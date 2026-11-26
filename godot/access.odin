@@ -5,6 +5,8 @@ package godot
 import "base:intrinsics"
 import "base:runtime"
 import "core:c/libc"
+import "core:encoding/endian"
+import "core:crypto/sha2"
 import "core:math"
 import "core:strconv"
 import "core:unicode/utf8"
@@ -1825,24 +1827,109 @@ utf8_buffered :: #force_inline proc "contextless" (self: ^String) -> (out: Packe
 	if n == 0 { return {}, true }
 	w := packed_byte_storage(&out, n)
 	at := 0
-	for c in chars {
+	for c in chars { at += utf8_put(w[at:], u32(c)) }
+	return out, true
+}
+
+// Writes character `u`, at most 0x1FFFFF, to the front of `w` as UTF-8 and returns its byte count.
+// Half of a surrogate pair takes three bytes, as the engine's `utf8()` writes it.
+@(private)
+utf8_put :: #force_inline proc "contextless" (w: [^]u8, u: u32) -> int {
+	#no_bounds_check switch {
+	case u <= 0x7f:
+		w[0] = u8(u)
+		return 1
+	case u <= 0x7ff:
+		w[0], w[1] = u8(0xc0 | u >> 6), u8(0x80 | u & 0x3f)
+		return 2
+	case u <= 0xffff:
+		w[0], w[1], w[2] = u8(0xe0 | u >> 12), u8(0x80 | u >> 6 & 0x3f), u8(0x80 | u & 0x3f)
+		return 3
+	case:
+		w[0], w[1] = u8(0xf0 | u >> 18), u8(0x80 | u >> 12 & 0x3f)
+		w[2], w[3] = u8(0x80 | u >> 6 & 0x3f), u8(0x80 | u & 0x3f)
+		return 4
+	}
+}
+
+// The hashes the engine's `md5_*`, `sha1_*` and `sha256_*` methods take of a string's UTF-8.
+@(private) Text_Hash :: enum { MD5, SHA1, SHA256 }
+
+// The byte count of each `Text_Hash` digest.
+@(private) TEXT_HASH_SIZE :: [Text_Hash]int { .MD5 = 16, .SHA1 = 20, .SHA256 = 32 }
+
+// The bytes `utf8_digest` gathers before it hashes them; a multiple of 64, MD5's and SHA-1's block.
+@(private) DIGEST_RUN :: 512
+
+// The digest of the UTF-8 of `self` by `H`, the engine's `CryptoCore` hash of `utf8()`. The bytes
+// go to the hash in runs of `DIGEST_RUN` from a stack buffer, so nothing is allocated. False for a
+// character above 0x1FFFFF, where the engine prints an error, and the caller then asks the engine.
+@(private)
+utf8_digest :: proc "contextless" (self: ^String, $H: Text_Hash) -> (digest: [TEXT_HASH_SIZE[H]]u8, ok: bool) {
+	when H == .SHA256 {
+		context = runtime.default_context()
+		ctx: sha2.Context_256
+		sha2.init_256(&ctx)
+	} else when H == .MD5 {
+		state := MD5_INIT
+	} else {
+		state := SHA1_INIT
+	}
+	// A run, the at most 3 bytes of the character that crossed its end, and room for the padding.
+	// Left unset: each byte is written before it is read.
+	buf: [DIGEST_RUN + 64]u8 = ---
+	n, total := 0, 0
+	for c in string_read(self) {
 		u := u32(c)
-		switch {
-		case u <= 0x7f:
-			w[at] = u8(u)
-			at += 1
-		case u <= 0x7ff:
-			w[at], w[at + 1] = u8(0xc0 | u >> 6), u8(0x80 | u & 0x3f)
-			at += 2
-		case u <= 0xffff:
-			w[at], w[at + 1], w[at + 2] = u8(0xe0 | u >> 12), u8(0x80 | u >> 6 & 0x3f), u8(0x80 | u & 0x3f)
-			at += 3
-		case:
-			w[at], w[at + 1] = u8(0xf0 | u >> 18), u8(0x80 | u >> 12 & 0x3f)
-			w[at + 2], w[at + 3] = u8(0x80 | u >> 6 & 0x3f), u8(0x80 | u & 0x3f)
-			at += 4
+		if u > 0x1fffff { return {}, false }
+		n += utf8_put(raw_data(buf[n:]), u)
+		if n < DIGEST_RUN { continue }
+		when H == .SHA256 { sha2.update(&ctx, buf[:DIGEST_RUN]) }
+		else when H == .MD5 { md5_blocks(&state, buf[:DIGEST_RUN]) }
+		else { sha1_blocks(&state, buf[:DIGEST_RUN]) }
+		total += DIGEST_RUN
+		n -= DIGEST_RUN
+		copy(buf[:n], buf[DIGEST_RUN:][:n])
+	}
+	when H == .SHA256 {
+		sha2.update(&ctx, buf[:n])
+		sha2.final(&ctx, digest[:])
+	} else {
+		// A 1 bit, zeros up to 8 bytes short of a block, then the message's bit count.
+		size := u64(total + n) * 8
+		buf[n] = 0x80
+		n += 1
+		zeros := (56 - n % 64 + 64) % 64
+		intrinsics.mem_zero(&buf[n], zeros)
+		n += zeros
+		when H == .MD5 {
+			endian.unchecked_put_u64le(buf[n:], size)
+			md5_blocks(&state, buf[:n + 8])
+			for v, i in state { endian.unchecked_put_u32le(digest[4 * i:], v) }
+		} else {
+			endian.unchecked_put_u64be(buf[n:], size)
+			sha1_blocks(&state, buf[:n + 8])
+			for v, i in state { endian.unchecked_put_u32be(digest[4 * i:], v) }
 		}
 	}
+	return digest, true
+}
+
+// The engine's `md5_text`, `sha1_text` and `sha256_text`: the digest as lower-case hexadecimal.
+@(private)
+utf8_digest_text :: proc "contextless" (self: ^String, $H: Text_Hash) -> (out: String, ok: bool) {
+	digest := utf8_digest(self, H) or_return
+	w := string_storage(&out, 2 * len(digest) + 1)
+	hex_put(w, digest[:])
+	w[2 * len(digest)] = 0
+	return out, true
+}
+
+// The engine's `md5_buffer`, `sha1_buffer` and `sha256_buffer`: the digest's bytes.
+@(private)
+utf8_digest_buffer :: proc "contextless" (self: ^String, $H: Text_Hash) -> (out: PackedByteArray, ok: bool) {
+	digest := utf8_digest(self, H) or_return
+	copy(packed_byte_storage(&out, len(digest))[:len(digest)], digest[:])
 	return out, true
 }
 

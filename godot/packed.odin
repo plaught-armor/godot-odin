@@ -228,12 +228,19 @@ bytes_hex_text :: #force_inline proc "contextless" (self: ^PackedByteArray) -> (
 	bytes := packed_read_byte(self)
 	if len(bytes) == 0 { return {}, true }
 	w := string_storage(&out, 2 * len(bytes) + 1)
+	hex_put(w, bytes)
+	w[2 * len(bytes)] = 0
+	return out, true
+}
+
+// Writes each byte of `bytes` to `w` as two hexadecimal digits, the letters in lower case, as the
+// engine's `hex_encode_buffer` does. `w` holds at least twice as many characters.
+@(private)
+hex_put :: #force_inline proc "contextless" (w: [^]rune, bytes: []u8) {
 	digits := "0123456789abcdef"
 	#no_bounds_check for b, i in bytes {
 		w[2 * i], w[2 * i + 1] = rune(digits[b >> 4]), rune(digits[b & 0xf])
 	}
-	w[2 * len(bytes)] = 0
-	return out, true
 }
 
 // The element count of packed array `a`, read from its storage's header. Only when

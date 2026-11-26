@@ -106,6 +106,12 @@ the engine changed the method's behaviour, and the replacement must follow it or
 | `String.to_utf16_buffer` | `string_to_utf16_buffer` | Godot 4.7-stable | 43 ns | 27 ns |
 | `String.to_utf32_buffer` | `string_to_utf32_buffer` | Godot 4.7-stable | 18 ns | 16 ns |
 | `String.to_wchar_buffer` | `string_to_wchar_buffer` | Godot 4.7-stable | 18 ns | 16 ns |
+| `String.md5_text` | `string_md5_text` | Godot 4.7-stable | 117 ns | 94 ns |
+| `String.sha1_text` | `string_sha1_text` | Godot 4.7-stable | 119 ns | 85 ns |
+| `String.sha256_text` | `string_sha256_text` | Godot 4.7-stable | 193 ns | 77 ns |
+| `String.md5_buffer` | `string_md5_buffer` | Godot 4.7-stable | 105 ns | 94 ns |
+| `String.sha1_buffer` | `string_sha1_buffer` | Godot 4.7-stable | 102 ns | 84 ns |
+| `String.sha256_buffer` | `string_sha256_buffer` | Godot 4.7-stable | 185 ns | 72 ns |
 | `PackedByteArray.get_string_from_ascii` | `packed_byte_array_get_string_from_ascii` | Godot 4.7-stable | 38 ns | 18 ns |
 | `PackedByteArray.get_string_from_utf8` | `packed_byte_array_get_string_from_utf8` | Godot 4.7-stable | 29 ns | 24 ns |
 | `PackedByteArray.get_string_from_utf16` | `packed_byte_array_get_string_from_utf16` | Godot 4.7-stable | 40 ns | 20 ns |
@@ -303,10 +309,27 @@ hexadecimal digits, a 24-character ASCII line, and a 24-character line with 3 ch
 not ASCII. `_check_replaced_buffers` checks them, as String and as StringName, on fixed Strings,
 on every character up to 0x300 alone and after a letter, on every 97th character above, and on
 4000 seeded random texts, and has the engine append a byte to each buffer so it grows storage the
-bindings made. The hashes (`md5_text`, `sha1_text`, `sha256_text` and their buffers), `format`,
-`to_multibyte_char_buffer` and `humanize_size` stay with the engine: hashing takes far longer than
-the call, `format` takes Variants, and the last two depend on the system's encodings and the
-engine's translations.
+bindings made. `format`, `to_multibyte_char_buffer` and `humanize_size` stay with the engine:
+`format` takes Variants, and the last two depend on the system's encodings and the engine's
+translations.
+
+`string_md5_text`, `string_sha1_text`, `string_sha256_text` and their buffers hash the String's
+UTF-8 as the engine's `utf8()` would write it, in runs of 512 bytes from a stack buffer, so they
+allocate only the result; the engine makes a UTF-8 copy first. They call the engine for a character
+above 0x1FFFFF, where its `utf8()` prints an error. SHA-256 is `core:crypto/sha2`, which uses the
+CPU's SHA instructions where it has them; the engine's mbedtls has none on x86, and spends about 172
+ns on each 64-byte block. MD5 and SHA-1 are written out in `godot/digest.odin`. Odin's
+`core:crypto/legacy` versions copy a byte at a time and lost to the engine (138 and 200 ns against
+121). For the baseline x86-64 target, LLVM writes each 32-bit rotate as `shld r, r, imm`, which is
+slow on AMD's Zen cores. There a block took 80 ns for MD5 and 112 ns for SHA-1, against the
+engine's 110 and 90. With BMI1 and BMI2 it writes `rorx` and `andn`, and the blocks take 76 and 63
+ns, so each is compiled twice and the CPU's features pick the copy at run time, as
+`core:crypto/sha2` picks its SHA code. The padding is zeroed in one call: a byte-at-a-time loop cost
+6 ns on a short line. They are timed on the 24-character line with 3 characters that are not ASCII.
+`_check_replaced_digests` checks all six, as String and as StringName, on fixed Strings, on every
+character up to 0x300, on every 997th character above, on repeats of one- to four-byte characters
+whose UTF-8 ends on, before and after each 64-byte and 512-byte boundary, and on 500 seeded random
+texts, and has the engine append a byte to each buffer so it grows storage the bindings made.
 
 `packed_byte_array_get_string_from_ascii`, `packed_byte_array_get_string_from_utf8`,
 `packed_byte_array_get_string_from_utf16`, `packed_byte_array_get_string_from_utf32`,

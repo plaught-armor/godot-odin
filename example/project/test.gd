@@ -590,6 +590,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_escapes(b2)
 	failures += _check_replaced_uri_decodes(b2)
 	failures += _check_replaced_buffers(b2)
+	failures += _check_replaced_digests(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)
 	failures += _check_replaced_packed_edits(b2)
@@ -2017,6 +2018,50 @@ func _check_replaced_buffers(b2: Bag) -> int:
 	if decoded < 3000 or plain < 2000:
 		print("FAIL: Bag.replaced_buffers saw only %d texts decoded and %d of ASCII, too few to prove anything" % [decoded, plain])
 		return 1
+	return 0
+
+
+# md5, sha1 and sha256 of String and StringName, as text and as buffers, from Bag.replaced_digests,
+# against the engine's methods called from GDScript: fixed cases, every character up to 0x300, a
+# sample of the higher ones, texts long enough to fill the bindings' 512-byte buffer several times
+# with one to four bytes a character, then 500 seeded random texts. Bag appends a byte of 0x5A to
+# each buffer before it spells it, so the engine grows storage the bindings made. The seed is fixed
+# so a failure repeats. Returns 1 on a mismatch.
+func _check_replaced_digests(b2: Bag) -> int:
+	var texts: PackedStringArray = ["", "a", "abc", "The quick brown fox jumps over the lazy dog", "é", "日本語", "😀",
+		"\u007f", "\u0080", "\u07ff", "\u0800", "\uffff", "\U010000", "\U10ffff", "\n", "\u0000x"]
+	for code: int in range(1, 0x300):
+		texts.append(String.chr(code))
+	for code: int in range(0x300, 0x110000, 997):
+		# No String holds half of a surrogate pair.
+		if code < 0xd800 or code > 0xdfff:
+			texts.append(String.chr(code))
+	for piece: String in ["a", "é", "日", "😀", "ab日😀"]:
+		for count: int in [55, 56, 63, 64, 127, 128, 129, 170, 171, 255, 256, 257, 511, 512, 513, 1500]:
+			texts.append(piece.repeat(count))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261126
+	var mixed: Array[String] = ["a", "b", "Z", " ", "0", "é", "日", "😀", "\u07ff", "~", "\n"]
+	for round: int in 500:
+		var s := ""
+		for i: int in rng.randi_range(0, 700):
+			s += mixed[rng.randi_range(0, mixed.size() - 1)]
+		texts.append(s)
+	var want := PackedStringArray()
+	for s: String in texts:
+		for v: Variant in [s, StringName(s)]:
+			want.append_array([v.md5_text(), v.sha1_text(), v.sha256_text()])
+			for bytes: PackedByteArray in [v.md5_buffer(), v.sha1_buffer(), v.sha256_buffer()]:
+				bytes.append(0x5a)
+				want.append(bytes.hex_encode())
+	var got: PackedStringArray = b2.replaced_digests(texts)
+	if got.size() != want.size():
+		print("FAIL: Bag.replaced_digests gave %d values, not %d" % [got.size(), want.size()])
+		return 1
+	for i: int in want.size():
+		if got[i] != want[i]:
+			print("FAIL: Bag.replaced_digests on %s, read %d, gave %s, not %s" % [texts[i / 12].left(80).c_escape(), i % 12, got[i], want[i]])
+			return 1
 	return 0
 
 
