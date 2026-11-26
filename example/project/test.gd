@@ -593,6 +593,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_digests(b2)
 	failures += _check_replaced_sizes(b2)
 	failures += _check_replaced_path_slices(b2)
+	failures += _check_multimesh_batch(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)
 	failures += _check_replaced_packed_edits(b2)
@@ -2514,6 +2515,78 @@ func _check_replaced_path_slices(b2: Bag) -> int:
 func _wrap32(x: int) -> int:
 	x &= 0xffffffff
 	return x - (1 << 32) if x >= (1 << 31) else x
+
+
+# Bag.multimesh_fill and multimesh_move against the buffer layout RenderingServer.multimesh_set_buffer
+# takes, read back from the server, which headless keeps as sent. The read after the fill must not
+# change when the move writes the batch again, since the server shares the buffer it was sent.
+func _check_multimesh_batch(b2: Bag) -> int:
+	var rs := RenderingServer
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261126
+	var failures := 0
+	# is_2d, colors, custom, allocate (false: a MultiMesh resource set up to match).
+	for config: Array in [[false, false, false, true], [false, true, true, false], [true, true, false, true], [true, false, true, false], [false, false, true, true]]:
+		var is_2d: bool = config[0]
+		var colors: bool = config[1]
+		var custom: bool = config[2]
+		var allocate: bool = config[3]
+		var n := 37
+		var axes := PackedVector3Array()
+		var tints := PackedColorArray()
+		var moved := PackedVector3Array()
+		for i: int in n:
+			for k: int in 4:
+				axes.append(Vector3(rng.randf_range(-100, 100), rng.randf_range(-100, 100), rng.randf_range(-100, 100)))
+			tints.append(Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
+			tints.append(Color(rng.randf_range(-9, 9), rng.randf_range(-9, 9), rng.randf_range(-9, 9), rng.randf_range(-9, 9)))
+			moved.append(Vector3(rng.randf_range(-100, 100), rng.randf_range(-100, 100), rng.randf_range(-100, 100)))
+		var mm: MultiMesh = null
+		var rid: RID
+		if allocate:
+			rid = rs.multimesh_create()
+		else:
+			mm = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_2D if is_2d else MultiMesh.TRANSFORM_3D
+			mm.use_colors = colors
+			mm.use_custom_data = custom
+			mm.instance_count = n
+			rid = mm.get_rid()
+		b2.multimesh_fill(rid, is_2d, colors, custom, allocate, axes, tints, n - 1)
+		var first: PackedFloat32Array = rs.multimesh_get_buffer(rid)
+		var want := _multimesh_layout(is_2d, colors, custom, axes, tints, PackedVector3Array())
+		b2.multimesh_move(moved, n)
+		var second: PackedFloat32Array = rs.multimesh_get_buffer(rid)
+		var want_moved := _multimesh_layout(is_2d, colors, custom, axes, tints, moved)
+		if first != want or second != want_moved:
+			print("FAIL: multimesh batch ", config, " fill ", first == want, " move ", second == want_moved)
+			failures += 1
+		b2.multimesh_done()
+		if allocate:
+			rs.free_rid(rid)
+	return failures
+
+
+# The multimesh_set_buffer floats of `axes` and `tints` as Bag.multimesh_fill reads them, with each
+# origin replaced by `moved`'s when it is not empty.
+func _multimesh_layout(is_2d: bool, colors: bool, custom: bool, axes: PackedVector3Array, tints: PackedColorArray, moved: PackedVector3Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for i: int in axes.size() / 4:
+		var o: Vector3 = moved[i] if not moved.is_empty() else axes[4 * i + 3]
+		if is_2d:
+			var t := Transform2D(Vector2(axes[4 * i].x, axes[4 * i].y), Vector2(axes[4 * i + 1].x, axes[4 * i + 1].y), Vector2(o.x, o.y))
+			out.append_array([t.x.x, t.y.x, 0.0, t.origin.x, t.x.y, t.y.y, 0.0, t.origin.y])
+		else:
+			var t := Transform3D(axes[4 * i], axes[4 * i + 1], axes[4 * i + 2], o)
+			for r: int in 3:
+				out.append_array([t.basis[0][r], t.basis[1][r], t.basis[2][r], t.origin[r]])
+		if colors:
+			var c: Color = tints[2 * i]
+			out.append_array([c.r, c.g, c.b, c.a])
+		if custom:
+			var d: Color = tints[2 * i + 1]
+			out.append_array([d.r, d.g, d.b, d.a])
+	return out
 
 
 # Every read of NodePath `p`, for _check_replaced_path_slices to compare.

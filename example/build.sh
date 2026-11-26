@@ -38,6 +38,14 @@ if [ $# -gt 0 ]; then
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
 	if ! grep -q 'a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
 	echo "task guard: PASS"
+	# The MultiMesh batch against the engine's per-instance setters needs a real renderer, so a window.
+	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+		for method in forward_plus mobile gl_compatibility; do
+			verdict=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 | grep '^multimesh render:\|^FAIL' || true)
+			echo "$method ${verdict:-multimesh render: FAIL no verdict}"
+			grep -qx 'multimesh render: PASS' <<<"$verdict" || exit 1
+		done
+	fi
 	mkdir -p golden
 	"$1" --headless --path project -s golden_classdb.gd -- "$scratch/classdb.txt" >/dev/null 2>&1 || { echo "classdb golden: FAIL run"; exit 1; }
 	golden classdb "$scratch/classdb.txt"

@@ -217,6 +217,9 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
+	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "axes", "tints", "visible"})
+	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible"})
+	godot.method(b, "multimesh_done", bag_multimesh_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -2053,6 +2056,55 @@ bag_replaced_callables :: proc(self: ^Bag, c: godot.Callable, s: godot.Signal) -
 // get_as_property_path of each text's NodePath, then for each three ints of `jobs`, a text's index,
 // a begin and an end, slice of that text's NodePath. test.gd builds the same array from the
 // engine's methods.
+// The one Multimesh_Batch the multimesh test procs share between calls.
+multimesh_test_batch: godot.Multimesh_Batch
+
+// Writes every instance of `multimesh` through a new Multimesh_Batch and sends it: instance i's
+// transform from the columns axes[4i], axes[4i+1], axes[4i+2] and origin axes[4i+3] (their x and y
+// alone for a 2D batch), its color tints[2i] and custom data tints[2i+1] when used, written by the
+// slice puts. `visible` as `multimesh_batch_send` takes it.
+bag_multimesh_fill :: proc(self: ^Bag, multimesh: godot.RID, is_2d, colors, custom, allocate: bool, axes: godot.PackedVector3Array, tints: godot.PackedColorArray, visible: i64) {
+	axes, tints := axes, tints
+	godot.multimesh_batch_destroy(&multimesh_test_batch)
+	vs := godot.packed_read_vector3(&axes)
+	cs := godot.packed_read_color(&tints)
+	n := len(vs) / 4
+	b := godot.multimesh_batch_make(multimesh, n, is_2d, colors, custom, allocate)
+	multimesh_test_batch = b
+	b2 := &multimesh_test_batch
+	if is_2d {
+		ts := make([]godot.Transform2D, n, context.temp_allocator)
+		for &t, i in ts { t = godot.transform2d_new_from_vector2_vector2_vector2(vs[4 * i].xy, vs[4 * i + 1].xy, vs[4 * i + 3].xy) }
+		godot.multimesh_put_transforms_2d(b2, 0, ts)
+	} else {
+		ts := make([]godot.Transform3D, n, context.temp_allocator)
+		for &t, i in ts { t = godot.transform3d_new_from_vector3_vector3_vector3_vector3(vs[4 * i], vs[4 * i + 1], vs[4 * i + 2], vs[4 * i + 3]) }
+		godot.multimesh_put_transforms(b2, 0, ts)
+	}
+	split := make([]godot.Color, 2 * n, context.temp_allocator)
+	for i in 0 ..< n { split[i], split[n + i] = cs[2 * i], cs[2 * i + 1] }
+	if colors { godot.multimesh_put_colors(b2, 0, split[:n]) }
+	if custom { godot.multimesh_put_customs(b2, 0, split[n:]) }
+	godot.multimesh_batch_send(b2, int(visible))
+}
+
+// Moves the instances `bag_multimesh_fill` last wrote to `origins` (their x and y alone for a 2D
+// batch), bases kept, and sends the batch again.
+bag_multimesh_move :: proc(self: ^Bag, origins: godot.PackedVector3Array, visible: i64) {
+	origins := origins
+	b := &multimesh_test_batch
+	os := godot.packed_read_vector3(&origins)
+	if b.is_2d {
+		for o, i in os { godot.multimesh_put_origin_2d(b, i, o.xy) }
+	} else {
+		godot.multimesh_put_origins(b, 0, os)
+	}
+	godot.multimesh_batch_send(b, int(visible))
+}
+
+// Frees the shared batch.
+bag_multimesh_done :: proc(self: ^Bag) { godot.multimesh_batch_destroy(&multimesh_test_batch) }
+
 bag_replaced_path_slices :: proc(self: ^Bag, texts: godot.PackedStringArray, jobs: godot.PackedInt64Array) -> godot.Array {
 	texts, jobs := texts, jobs
 	out := godot.array_new()
