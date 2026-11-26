@@ -129,6 +129,39 @@ func _check_bag() -> int:
 
 
 # Flags, a typed Dictionary, an unsigned byte, the singleton and the runtime class.
+# Typed Array and Dictionary parameters and returns carry their element types to the engine.
+func _check_typed_hints() -> int:
+	var failures: int = 0
+	var want: Dictionary = {
+		"typed_ghosts": [PROPERTY_HINT_ARRAY_TYPE, "Ghost"],
+		"zeros": [PROPERTY_HINT_ARRAY_TYPE, "int"],
+	}
+	var arg_want: Array = [PROPERTY_HINT_DICTIONARY_TYPE, "StringName;int"]
+	var arg_seen: Variant = null
+	for m: Dictionary in ClassDB.class_get_method_list(&"Bag", true):
+		if want.has(m.name):
+			var r: Dictionary = m.return
+			if r.hint != want[m.name][0] or r.hint_string != want[m.name][1]:
+				print("FAIL: Bag.%s returns hint %d \"%s\", not %s" % [m.name, r.hint, r.hint_string, want[m.name]])
+				failures += 1
+			want.erase(m.name)
+		elif m.name == "key_count":
+			arg_seen = [m.args[0].hint, m.args[0].hint_string]
+	if not want.is_empty():
+		print("FAIL: Bag has no methods %s" % [want.keys()])
+		failures += 1
+	if arg_seen != arg_want:
+		print("FAIL: Bag.key_count takes hint %s, not %s" % [arg_seen, arg_want])
+		failures += 1
+	var b: Bag = Bag.new()
+	var zs: Array[int] = b.zeros(3)
+	var d: Dictionary[StringName, int] = {&"a": 1, &"b": 2}
+	if zs != [0, 0, 0] or b.key_count(d) != 2:
+		print("FAIL: Bag.zeros gave %s, Bag.key_count %d" % [zs, b.key_count(d)])
+		failures += 1
+	return failures
+
+
 # Wired's onready fields, connection and group, made before its _ready, and kept single after
 # request_ready runs them again.
 func _check_wired() -> int:
@@ -225,6 +258,7 @@ func _check_extras() -> int:
 	if not hint_seen.has("kept") or hint_seen["kept"].usage != PROPERTY_USAGE_STORAGE:
 		print("FAIL: Hints.kept is not saved only, as godot:\"storage\" states")
 		failures += 1
+	failures += _check_typed_hints()
 	var u: Variant = Bag.new()
 	if u.total([1, 2, 3]) != 6 or u.total(PackedInt64Array([4, 5])) != 9:
 		print("FAIL: untyped Bag.total answered %s and %s, not 6 and 9" % [u.total([1, 2, 3]), u.total(PackedInt64Array([4, 5]))])

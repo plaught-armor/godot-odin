@@ -550,6 +550,12 @@
 		<method name="ghost_total">
 			<description>The sum of [code]seen[/code] over the Array[Ghost] [code]xs[/code]; -1 for any other Array.</description>
 		</method>
+		<method name="key_count">
+			<description>How many keys the Dictionary[StringName, int] [code]d[/code] has.</description>
+		</method>
+		<method name="zeros">
+			<description>[code]n[/code] zeros as an Array[int].</description>
+		</method>
 	</methods>
 	<members>
 		<member name="body" type=""></member>
