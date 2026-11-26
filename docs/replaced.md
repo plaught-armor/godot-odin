@@ -1301,8 +1301,11 @@ with typed values only a value of that type; over any other value it copies the 
 releases the old. `get_or_add` then returns a copy of the value.
 
 A key not yet there is added in house as the engine's `HashMap::insert` adds it. The first add
-allocates zeroed hashes and then the elements at the starting capacity, from `mem_alloc2`, which
-the engine's own allocator also serves. A Dictionary past three quarters full grows to the next
+allocates zeroed hashes and then the elements at the starting capacity. On a release engine,
+where `Memory::alloc_static` is a bare `malloc` and `Memory::free_static` a bare `free`, every table
+and element comes straight from libc's `malloc` and goes back to its `free`. A debug or editor
+engine pads each block with its size and adds it to the static memory usage, a count no API lets an
+extension add to, so there they come from `mem_alloc2` and go back through `mem_free2`. A Dictionary past three quarters full grows to the next
 prime, refiling every slot in order and freeing the old tables. The new element is allocated,
 holds copies of the key and value, is linked at the end of the insertion order, and is filed by
 Robin Hood probing, taking the slot of any element nearer its home slot. `erase` finds the
@@ -1381,7 +1384,9 @@ ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
 261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1821 ns
 against 1828 ns and the erase row 37.2 ns against 37.4 ns. Adding and erasing reuse the hash and
-slot the lookup found; hashing the key again cost the erase row 5.6 ns there.
+slot the lookup found; hashing the key again cost the erase row 5.6 ns there. On a 4.8 release build, where the
+elements come from libc, the add row takes 1948 ns against 1640 ns and the erase row 38.1 ns
+against 34.9 ns.
 
 ## StringName
 
