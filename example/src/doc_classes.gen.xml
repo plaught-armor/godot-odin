@@ -380,7 +380,7 @@
 			<description>For the bytes each of [code]digits[/code] spells in hexadecimal and the pair of [code]ranges[/code] at the same place, what [code]packed_copies[/code] appends for the bytes themselves and for their to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array: 27 texts each. Then the first text of [code]digits[/code] and of a reversed duplicate of it, when there is one. test.gd builds the same from the engine's methods.</description>
 		</method>
 		<method name="replaced_packed_edits">
-			<description>For the bytes each of [code]digits[/code] spells in hexadecimal and the pair of [code]ranges[/code] at the same place, what [code]packed_edits[/code] appends for their to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 63 texts each. test.gd builds the same from the engine's methods.</description>
+			<description>For the bytes each of [code]digits[/code] spells in hexadecimal and the pair of [code]ranges[/code] at the same place, what [code]packed_edits[/code] appends for their to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 72 texts each. test.gd builds the same from the engine's methods.</description>
 		</method>
 		<method name="replaced_packed_sorts">
 			<description>For the bytes each of [code]digits[/code] spells in hexadecimal, what [code]packed_sorts[/code] appends for their to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 45 texts each. test.gd builds the same from the engine's methods.</description>
@@ -414,6 +414,9 @@
 		</method>
 		<method name="replaced_array_moves">
 			<description>Runs on [code]a[/code] the generated Array edits that [code]ops[/code] lists, each a pair of numbers: the edit (0 insert, 1 push_back, 2 push_front, 3 append, 4 remove_at, 5 erase, 6 pop_at, 7 pop_back, 8 pop_front) and its index, the value for the edits that take one being the next of [code]values[/code] in turn. Returns what the edits return, in order: insert's error code and each popped value.</description>
+		</method>
+		<method name="storage_capacity">
+			<description>The capacity of the storage of the Array or packed array [code]v[/code] holds, in elements, as CowData keeps it in the storage's header: 0 for none, -1 for a Variant of another type. test.gd compares it after the same edits from the engine and from the bindings, which must grow and shrink the storage as CowData does.</description>
 		</method>
 		<method name="replaced_paths">
 			<description></description>

@@ -149,7 +149,7 @@ IN_PLACE = {
                     ("PackedFloat64Array", "value"), ("PackedVector2Array", "value"),
                     ("PackedVector3Array", "value"), ("PackedColorArray", "value"),
                     ("PackedVector4Array", "value"))},
-    # The writes that change the size, where the engine would neither allocate nor free.
+    # The writes that change the size, allocating, growing, shrinking and freeing as CowData does.
     **{k: s for t, e, v, fresh in (
            ("PackedByteArray", "u8", "u8(value)", "u8(0)"), ("PackedInt32Array", "i32", "i32(value)", "i32(0)"),
            ("PackedInt64Array", "i64", "value", "i64(0)"), ("PackedFloat32Array", "f32", "f32(value)", "f32(0)"),
@@ -163,7 +163,7 @@ IN_PLACE = {
            ((t, "resize"), f"\tif packed_layout_known && packed_stored_resize(self, new_size, {fresh}) {{ return 0 }}\n"),
            ((t, "append_array"), f"\tif packed_layout_known {{ other := transmute([2]rawptr)array; "
                                  f"if packed_stored_append({e}, self, other[PACKED_DATA_WORD]) {{ return }} }}\n"))},
-    # Moving elements in place; an index out of range, the last element and a shrink call the engine.
+    # Moving elements in place; an index out of range and shared storage call the engine.
     **{k: s for t, e, v in (
            ("PackedByteArray", "u8", "u8(value)"), ("PackedInt32Array", "i32", "i32(value)"),
            ("PackedInt64Array", "i64", "value"), ("PackedFloat32Array", "f32", "f32(value)"),

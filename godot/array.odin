@@ -57,6 +57,14 @@ array_stored_size :: #force_inline proc "contextless" (a: ^Array) -> i64 {
 	return (^i64)(uintptr(d) - PACKED_SIZE_OFFSET)^
 }
 
+// The capacity of the storage of `a`, in elements, read from its header: 0 for none. Only when
+// `array_layout_known`.
+array_stored_capacity :: #force_inline proc "contextless" (a: ^Array) -> i64 {
+	d := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)^
+	if d == nil { return 0 }
+	return ([^]i64)(uintptr(d) - PACKED_DATA_OFFSET)[1]
+}
+
 // Where ArrayPrivate keeps its read-only pointer, nil until `make_read_only`: between the pointer
 // to the elements and the element type.
 @(private)
@@ -517,39 +525,50 @@ array_stored_back :: #force_inline proc "contextless" (a: ^Array) -> (Variant, b
 	return array_stored_get(a, array_stored_size(a) - 1)
 }
 
-// The storage of `a` and its header when it alone holds it and is not read-only, to resize in
-// place. Nil when the engine must write: a read-only Array, where it prints its error; an Array with
-// no storage; and storage shared with a duplicate, which it copies first. Only when
-// `array_layout_known`.
+// The slot of `a` that holds its storage, and the storage's header, nil when `a` has none. Not ok
+// when the engine must write: a read-only Array, where it prints its error, and storage shared
+// with a duplicate, which it copies first. Only when `array_layout_known`.
 @(private)
-array_owned :: #force_inline proc "contextless" (a: ^Array) -> (xs: [^]Variant, h: [^]i64) {
-	if array_stored_read_only(a) { return nil, nil }
-	d := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)^
-	if d == nil { return nil, nil }
-	h = ([^]i64)(uintptr(d) - PACKED_DATA_OFFSET)
-	if intrinsics.atomic_load(&h[0]) != 1 { return nil, nil }
-	return ([^]Variant)(d), h
+array_slot :: #force_inline proc "contextless" (a: ^Array) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
+	if array_stored_read_only(a) { return nil, nil, false }
+	slot = (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)
+	if slot^ == nil { return slot, nil, true }
+	h = ([^]i64)(uintptr(slot^) - PACKED_DATA_OFFSET)
+	return slot, h, intrinsics.atomic_load(&h[0]) == 1
 }
 
-// Array.insert, push_back, push_front and append where they only store: a copy of `v` goes in at
-// `index` of `a`, counted from the end when negative as insert counts it, and the elements from
-// there move up one by their 24 bytes, as the engine's CowData relocates them. True when stored.
-// False with nothing written when the engine must do more: for an Array `array_owned` leaves to
-// it, for an index out of range, where it prints its error, for storage with no room left, which it
-// grows, and for a value `stored_kind` leaves to it. The generated methods try this first
-// (tools/odin_bindgen.py IN_PLACE), push_back and append at the size, push_front at 0.
+// The storage of `a` and its header when it alone holds it and is not read-only, to write in
+// place. Nil when `array_slot` is not ok and for an Array with no storage.
+@(private)
+array_owned :: #force_inline proc "contextless" (a: ^Array) -> (xs: [^]Variant, h: [^]i64) {
+	slot, sh, ok := array_slot(a)
+	if !ok || sh == nil { return nil, nil }
+	return ([^]Variant)(slot^), sh
+}
+
+// Array.insert, push_back, push_front and append in place: a copy of `v` goes in at `index` of
+// `a`, counted from the end when negative as insert counts it, and the elements from there move up
+// one by their 24 bytes, as the engine's CowData relocates them. Storage that is missing or full
+// is made or grown as CowData makes it (`cow_reserve`). True when stored. False with nothing
+// written when the engine must do more: for an Array `array_slot` leaves to it, for an index out
+// of range, where it prints its error, for a value `stored_kind` leaves to it, and for a failed
+// allocation. The generated methods try this first (tools/odin_bindgen.py IN_PLACE), push_back
+// and append at the size, push_front at 0.
 array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known { return false }
-	xs, h := array_owned(a)
-	if xs == nil { return false }
-	n := h[2]
-	at := index + n if index < 0 else index
-	if u64(at) > u64(n) || n >= h[1] { return false }
-	v := v
-	kind, ok := stored_kind(&v, array_stored_type(a))
+	slot, h, ok := array_slot(a)
 	if !ok { return false }
+	n: i64 = 0 if h == nil else h[2]
+	at := index + n if index < 0 else index
+	if u64(at) > u64(n) { return false }
+	v := v
+	kind, stores := stored_kind(&v, array_stored_type(a))
+	if !stores { return false }
+	h = cow_reserve(slot, h, 1, size_of(Variant))
+	if h == nil { return false }
+	xs := ([^]Variant)(slot^)
 	#no_bounds_check {
-		intrinsics.mem_copy(&xs[at + 1], &xs[at], int(n - at) * size_of(Variant))
+		if at < n { intrinsics.mem_copy(&xs[at + 1], &xs[at], int(n - at) * size_of(Variant)) }
 		stored_write(&xs[at], &v, kind)
 	}
 	h[2] = n + 1
@@ -562,47 +581,31 @@ array_stored_push_back :: #force_inline proc "contextless" (a: ^Array, v: Varian
 	return array_stored_insert(a, array_stored_size(a), v)
 }
 
-// Array.remove_at where it only moves: element `index` of `a`, counted from the end when negative,
-// is released, through the engine's Variant destructor when it holds something counted or
-// allocated, and the elements after it move down one by their 24 bytes, as the engine's CowData
-// destroys and relocates them. False with nothing written when the engine must do more: for an
-// Array `array_owned` leaves to it, for an index out of range, where it prints its error, and for
-// a removal that frees or shrinks the storage (`array_removable`). The generated `remove_at` tries
-// this first (tools/odin_bindgen.py IN_PLACE).
+// Array.remove_at in place: element `index` of `a`, counted from the end when negative, is taken
+// out as `array_taken` takes it, then released through the engine's Variant destructor when it
+// holds something counted or allocated. False with nothing written when the engine must do more:
+// for an Array `array_slot` leaves to it and for an index out of range, where it prints its error.
+// The generated `remove_at` tries this first (tools/odin_bindgen.py IN_PLACE).
 array_stored_remove_at :: #force_inline proc "contextless" (a: ^Array, index: i64) -> bool {
 	if !array_layout_known { return false }
-	xs, h := array_owned(a)
-	if xs == nil { return false }
-	at := index + h[2] if index < 0 else index
-	if u64(at) >= u64(h[2]) || !array_removable(h) { return false }
-	#no_bounds_check {
-		switch array_elem(variant_tag(&xs[at])) {
-		case .ENGINE, .STRING, .NAME: gde.variant_destroy(&xs[at])
-		case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
-		}
-		array_close(xs, h, at)
+	x, ok := array_taken(a, index)
+	if !ok { return false }
+	switch array_elem(variant_tag(&x)) {
+	case .ENGINE, .STRING, .NAME: gde.variant_destroy(&x)
+	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
 	}
 	return true
 }
 
-// Array.pop_at, pop_back and pop_front where they only move: element `index` of `a`, counted from
-// the end when negative, is moved out as its 24 bytes, taking its references with it, and the
-// elements after it move down one, as `array_stored_remove_at` moves them. A NIL Variant for an
+// Array.pop_at, pop_back and pop_front in place: element `index` of `a`, counted from the end when
+// negative, is taken out as `array_taken` takes it, with its references. A NIL Variant for an
 // empty Array, as the engine answers with no error. False with nothing written when the engine
 // must do more, as for `array_stored_remove_at`. The generated methods try this first
 // (tools/odin_bindgen.py IN_PLACE), pop_back at -1, pop_front at 0.
 array_stored_pop_at :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (out: Variant, ok: bool) {
 	if !array_layout_known || array_stored_read_only(a) { return }
 	if array_stored_size(a) == 0 { return {}, true }
-	xs, h := array_owned(a)
-	if xs == nil { return }
-	at := index + h[2] if index < 0 else index
-	if u64(at) >= u64(h[2]) || !array_removable(h) { return }
-	#no_bounds_check {
-		out = xs[at]
-		array_close(xs, h, at)
-	}
-	return out, true
+	return array_taken(a, index)
 }
 
 // Array.erase in place: the first element of `a` equal to `v`, as `array_stored_find` compares
@@ -616,20 +619,23 @@ array_stored_erase :: #force_inline proc "contextless" (a: ^Array, v: Variant) -
 	return at < 0 || array_stored_remove_at(a, at)
 }
 
-// Whether removing one element from the storage with header `h` keeps the storage as it is: the
-// engine frees it when the last element goes, and shrinks it when fewer than a quarter of its
-// capacity are left (CowData::smaller_capacity).
+// Element `index` of `a`, counted from the end when negative, moved out as its 24 bytes, the
+// elements after it moved down one over it as the engine's CowData relocates them, and the storage
+// then freed or shrunk as CowData frees or shrinks it (`cow_shrink`). Not ok with nothing written
+// for an Array `array_slot` leaves to the engine and for an index out of range.
 @(private)
-array_removable :: #force_inline proc "contextless" (h: [^]i64) -> bool {
+array_taken :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (x: Variant, ok: bool) {
+	slot, h, owned := array_slot(a)
+	if !owned || h == nil || h[2] == 0 { return }
 	n := h[2] - 1
-	return n > 0 && n >= h[1] >> 2
-}
-
-// Moves the elements after `at` down one over it, element `at` already released or moved out, and
-// shrinks the size by one.
-@(private)
-array_close :: #force_inline proc "contextless" (xs: [^]Variant, h: [^]i64, at: i64) {
-	n := h[2] - 1
-	intrinsics.mem_copy(&xs[at], &xs[at + 1], int(n - at) * size_of(Variant))
+	at := index + h[2] if index < 0 else index
+	if u64(at) > u64(n) { return }
+	xs := ([^]Variant)(slot^)
+	#no_bounds_check {
+		x = xs[at]
+		if at < n { intrinsics.mem_copy(&xs[at], &xs[at + 1], int(n - at) * size_of(Variant)) }
+	}
 	h[2] = n
+	cow_shrink(slot, h, n, size_of(Variant))
+	return x, true
 }

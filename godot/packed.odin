@@ -71,8 +71,9 @@ packed_byte_storage :: #force_inline proc "contextless" (a: ^PackedByteArray, n:
 // `resize` from empty would set, and the engine frees such storage as its own.
 @(private)
 packed_storage :: #force_inline proc "contextless" ($E: typeid, a: rawptr, n: int) -> [^]E {
-	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + n * size_of(E)), gde.Bool(0)))
-	base[0], base[1], base[2] = 1, i64(n), i64(n)
+	capacity := max(2, n)
+	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + capacity * size_of(E)), gde.Bool(0)))
+	base[0], base[1], base[2] = 1, i64(capacity), i64(n)
 	data := rawptr(uintptr(base) + PACKED_DATA_OFFSET)
 	([^]rawptr)(a)[PACKED_DATA_WORD] = data
 	return ([^]E)(data)
@@ -266,6 +267,14 @@ packed_stored_size :: #force_inline proc "contextless" (a: rawptr) -> i64 {
 	return (^i64)(uintptr(p) - PACKED_SIZE_OFFSET)^
 }
 
+// The capacity of the storage of packed array `a`, in elements, read from its header: 0 for none.
+// Only when `packed_layout_known`.
+packed_stored_capacity :: #force_inline proc "contextless" (a: rawptr) -> i64 {
+	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
+	if p == nil { return 0 }
+	return ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)[1]
+}
+
 // Vector::set where it only stores: element `index` of packed array `a` becomes `v` when `index`
 // is in range and `a` alone holds its storage. False with nothing written otherwise: out of range,
 // where the engine prints, and storage shared with another array, which the engine copies first.
@@ -309,50 +318,109 @@ packed_stored_reverse :: #force_inline proc "contextless" ($E: typeid, a: rawptr
 	return true
 }
 
-// The storage of packed array `a` and its header, when `a` has storage and alone holds it; nil
-// otherwise. The header is the reference count, the capacity and the size. Only when
+// The slot of packed array `a` that holds its storage, and the storage's header, nil when `a` has
+// none. Not ok when the storage is shared, which the engine copies before it writes. Only when
 // `packed_layout_known`.
 @(private)
-packed_owned :: #force_inline proc "contextless" (a: rawptr) -> (p: rawptr, h: [^]i64) {
-	p = ([^]rawptr)(a)[PACKED_DATA_WORD]
-	if p == nil { return nil, nil }
-	h = ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if intrinsics.atomic_load(&h[0]) != 1 { return nil, nil }
-	return p, h
+packed_slot :: #force_inline proc "contextless" (a: rawptr) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
+	slot = &([^]rawptr)(a)[PACKED_DATA_WORD]
+	if slot^ == nil { return slot, nil, true }
+	h = ([^]i64)(uintptr(slot^) - PACKED_DATA_OFFSET)
+	return slot, h, intrinsics.atomic_load(&h[0]) == 1
 }
 
-// The writes below change the size of packed array `a` where the engine would neither allocate
-// nor free: `a` alone holds its storage, the new size fits the capacity, and it is not so far
-// under the capacity that CowData shrinks the storage (below a quarter of it, or to nothing).
-// `packed_stored_resize` also grows an empty `a`, allocating as the engine does. Each returns
-// false with nothing written otherwise, and the generated method then calls the engine. Not for a String element, whose store counts references. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
+// CowData::grow_capacity: the capacity that storage of capacity `c` grows to.
+@(private)
+cow_grow :: #force_inline proc "contextless" (c: i64) -> i64 {
+	return max(2, c + ((1 + c) >> 1))
+}
+
+// CowData::_alloc_exact for no storage at `slot`, and _realloc_exact for storage there that its
+// array alone holds: storage for `capacity` elements of `elem` bytes from the allocator CowData
+// uses, with no padding, its header the reference count 1, `capacity` and the size, which a new
+// storage has 0 of and a resized one keeps. The new header, with the slot pointing at the data;
+// nil with nothing changed when the allocator fails or the bytes would not fit 1 << 40.
+@(private)
+cow_realloc :: proc "contextless" (slot: ^rawptr, capacity: i64, elem: int) -> [^]i64 {
+	if capacity <= 0 || capacity > (1 << 40) / i64(elem) { return nil }
+	bytes := uint(PACKED_DATA_OFFSET + int(capacity) * elem)
+	old := slot^
+	h: [^]i64
+	if old == nil {
+		h = ([^]i64)(gde.mem_alloc2(bytes, gde.Bool(0)))
+		if h == nil { return nil }
+		h[0], h[2] = 1, 0
+	} else {
+		h = ([^]i64)(gde.mem_realloc2(rawptr(uintptr(old) - PACKED_DATA_OFFSET), bytes, gde.Bool(0)))
+		if h == nil { return nil }
+	}
+	h[1] = capacity
+	slot^ = rawptr(uintptr(h) + PACKED_DATA_OFFSET)
+	return h
+}
+
+// CowData::_insert_uninitialized's room: storage at `slot`, with header `h` or none, that its
+// array alone holds, given room for `count` more elements of `elem` bytes. Kept when it has the
+// room; otherwise made or grown to CowData::next_capacity of the size it will have, which is at
+// least 2. The header, nil as for `cow_realloc`.
+@(private)
+cow_reserve :: #force_inline proc "contextless" (slot: ^rawptr, h: [^]i64, count: i64, elem: int) -> [^]i64 {
+	if h != nil && h[1] - h[2] >= count { return h }
+	capacity, size: i64 = 0, 0
+	if h != nil { capacity, size = h[1], h[2] }
+	return cow_realloc(slot, max(cow_grow(capacity), size + count), elem)
+}
+
+// CowData's shrink to the size `n` already set in header `h` of storage at `slot`, which its
+// array alone holds and whose elements past `n` are released: freed when `n` is 0, as `_unref`
+// frees it, and shrunk to CowData::smaller_capacity when `n` is under a quarter of the capacity.
+// A failed shrink keeps the larger storage, where the engine crashes.
+@(private)
+cow_shrink :: #force_inline proc "contextless" (slot: ^rawptr, h: [^]i64, n: i64, elem: int) {
+	if n == 0 {
+		slot^ = nil
+		gde.mem_free2(h, gde.Bool(0))
+	} else if n < h[1] >> 2 {
+		cow_realloc(slot, cow_grow(n), elem)
+	}
+}
+
+// The writes below change the size of packed array `a` as CowData does when `a` has no storage or
+// alone holds it: they allocate, grow, shrink and free it by the capacities CowData picks, through
+// the allocator it uses (`cow_reserve`, `cow_shrink`). Each returns false with nothing written for
+// shared storage, which the engine copies, and for a failed allocation, and the generated method
+// then calls the engine. Not for a String element, whose store counts references. Only when
+// `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
 
 // Vector::push_back: `v` after the last element.
 packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> bool {
-	p, h := packed_owned(a)
-	if p == nil || h[2] >= h[1] { return false }
-	#no_bounds_check ([^]E)(p)[h[2]] = v
+	slot, h, ok := packed_slot(a)
+	if !ok { return false }
+	h = cow_reserve(slot, h, 1, size_of(E))
+	if h == nil { return false }
+	#no_bounds_check ([^]E)(slot^)[h[2]] = v
 	h[2] += 1
 	return true
 }
 
 // Vector::resize_initialized, which the packed arrays' `resize` is: the size becomes `size`, each
-// new element `fresh`, the value the engine constructs. An empty `a` gets storage of capacity
-// CowData::next_capacity(0, size), which is at least 2, from the allocator CowData uses.
+// new element `fresh`, the value the engine constructs. A negative `size`, where the engine prints
+// its error, is left to it; the same size is nothing to do, whoever holds the storage.
 packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, fresh: $E) -> bool {
-	if ([^]rawptr)(a)[PACKED_DATA_WORD] == nil && size > 0 && size < 1 << 40 {
-		capacity := max(size, 2)
-		base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + int(capacity) * size_of(E)), gde.Bool(0)))
-		if base == nil { return false }
-		base[0], base[1], base[2] = 1, capacity, size
-		data := ([^]E)(uintptr(base) + PACKED_DATA_OFFSET)
-		#no_bounds_check for i in 0 ..< size { data[i] = fresh }
-		([^]rawptr)(a)[PACKED_DATA_WORD] = data
+	if size < 0 { return false }
+	slot, h, ok := packed_slot(a)
+	n: i64 = 0 if h == nil else h[2]
+	if size == n { return true }
+	if !ok { return false }
+	if size < n {
+		h[2] = size
+		cow_shrink(slot, h, size, size_of(E))
 		return true
 	}
-	p, h := packed_owned(a)
-	if p == nil || size <= 0 || size > h[1] || size < h[1] >> 2 { return false }
-	#no_bounds_check for i in h[2] ..< size { ([^]E)(p)[i] = fresh }
+	h = cow_reserve(slot, h, size - n, size_of(E))
+	if h == nil { return false }
+	xs := ([^]E)(slot^)
+	#no_bounds_check for i in n ..< size { xs[i] = fresh }
 	h[2] = size
 	return true
 }
@@ -361,24 +429,27 @@ packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, 
 // the generated `insert` returns OK. An out-of-range `index`, where the engine prints and returns
 // ERR_INVALID_PARAMETER, is left to the engine.
 packed_stored_insert :: #force_inline proc "contextless" (a: rawptr, index: i64, v: $E) -> bool {
-	p, h := packed_owned(a)
-	if p == nil || h[2] >= h[1] || u64(index) > u64(h[2]) { return false }
-	xs := ([^]E)(p)
+	slot, h, ok := packed_slot(a)
+	n: i64 = 0 if h == nil else h[2]
+	if !ok || u64(index) > u64(n) { return false }
+	h = cow_reserve(slot, h, 1, size_of(E))
+	if h == nil { return false }
+	xs := ([^]E)(slot^)
 	#no_bounds_check {
-		intrinsics.mem_copy(&xs[index + 1], &xs[index], int(h[2] - index) * size_of(E))
+		if index < n { intrinsics.mem_copy(&xs[index + 1], &xs[index], int(n - index) * size_of(E)) }
 		xs[index] = v
 	}
-	h[2] += 1
+	h[2] = n + 1
 	return true
 }
 
 // Vector::remove_at: element `index` taken out, the ones after it moved down. An out-of-range
-// `index`, where the engine prints, is left to the engine, as is the last element, whose removal
-// frees the storage.
+// `index`, where the engine prints, is left to the engine.
 packed_stored_remove_at :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index: i64) -> bool {
-	p, h := packed_owned(a)
-	if p == nil || u64(index) >= u64(h[2]) { return false }
-	return packed_removed(E, p, h, index)
+	slot, h, ok := packed_slot(a)
+	if !ok || h == nil || u64(index) >= u64(h[2]) { return false }
+	packed_removed(E, slot, h, index)
+	return true
 }
 
 // Vector::erase, which is Span::find then remove_at: the first element equal to `v` under its
@@ -386,36 +457,41 @@ packed_stored_remove_at :: #force_inline proc "contextless" ($E: typeid, a: rawp
 // is, whoever holds the storage; found and not done, with nothing written, when the engine must
 // remove it.
 packed_stored_erase :: #force_inline proc "contextless" (a: rawptr, v: $E) -> (found: bool, done: bool) {
-	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
-	if p == nil { return false, true }
-	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	slot, h, ok := packed_slot(a)
+	if h == nil { return false, true }
 	v := v
-	at := packed_find(([^]E)(p)[:h[2]], &v, 0)
+	at := packed_find(([^]E)(slot^)[:h[2]], &v, 0)
 	if at < 0 { return false, true }
-	return true, intrinsics.atomic_load(&h[0]) == 1 && packed_removed(E, p, h, at)
+	if !ok { return true, false }
+	packed_removed(E, slot, h, at)
+	return true, true
 }
 
-// Element `index` of the storage `p`, which its array alone holds, taken out when the size left
-// is neither nothing nor under a quarter of the capacity, where CowData frees or shrinks it.
+// Element `index` of the storage at `slot`, which its array alone holds, taken out: the ones after
+// it move down, then the storage shrinks as `cow_shrink` shrinks it.
 @(private)
-packed_removed :: #force_inline proc "contextless" ($E: typeid, p: rawptr, h: [^]i64, index: i64) -> bool {
+packed_removed :: #force_inline proc "contextless" ($E: typeid, slot: ^rawptr, h: [^]i64, index: i64) {
 	n := h[2] - 1
-	if n <= 0 || n < h[1] >> 2 { return false }
-	xs := ([^]E)(p)
-	#no_bounds_check { intrinsics.mem_copy(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) }
+	xs := ([^]E)(slot^)
+	if index < n { #no_bounds_check { intrinsics.mem_copy(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) } }
 	h[2] = n
-	return true
+	cow_shrink(slot, h, n, size_of(E))
 }
 
 // Vector::append_array: the `E` elements of the storage `other`, which may be that of `a`
-// itself, after the last element of `a`. Nothing to append is done whoever holds `a`.
+// itself, after the last element of `a`. Nothing to append is done whoever holds `a`. An empty
+// `a` is left to the engine, which shares `other` from 4.8 on.
 packed_stored_append :: #force_inline proc "contextless" ($E: typeid, a: rawptr, other: rawptr) -> bool {
 	if other == nil { return true }
 	count := (^i64)(uintptr(other) - PACKED_SIZE_OFFSET)^
 	if count == 0 { return true }
-	p, h := packed_owned(a)
-	if p == nil || count > h[1] - h[2] { return false }
-	#no_bounds_check { intrinsics.mem_copy_non_overlapping(&([^]E)(p)[h[2]], other, int(count) * size_of(E)) }
+	slot, h, ok := packed_slot(a)
+	if !ok || h == nil { return false }
+	self := slot^ == other
+	h = cow_reserve(slot, h, count, size_of(E))
+	if h == nil { return false }
+	from := slot^ if self else other
+	#no_bounds_check { intrinsics.mem_copy_non_overlapping(&([^]E)(slot^)[h[2]], from, int(count) * size_of(E)) }
 	h[2] += count
 	return true
 }

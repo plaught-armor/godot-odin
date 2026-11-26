@@ -179,6 +179,7 @@ class Bag : RefCounted
   method split_strip(s: String usage=6, part: String usage=6, left: bool usage=6, right: bool usage=6) -> PackedStringArray usage=6 flags=1
   method split_text(s: String usage=6, part: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedStringArray usage=6 flags=1
   method squares(n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method storage_capacity(v: Nil usage=131078) -> int usage=6 flags=1
   method string_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method tally(d: Dictionary usage=6, word: String usage=6) -> bool usage=6 flags=1
   method task_text(x: int usage=6) -> int usage=6 flags=1

@@ -2123,28 +2123,32 @@ func _packed_hex(r: Variant) -> String:
 
 # What Bag.replaced_packed_edits gives for the packed array `r`, built from the engine's methods
 # in the same order: see `packed_edits` in example/src/extras.odin. Changes `r`.
-func _packed_edits(r: Variant, begin: int, end: int) -> PackedStringArray:
+func _packed_edits(b2: Bag, r: Variant, begin: int, end: int) -> PackedStringArray:
 	var out := PackedStringArray()
 	if r.size() == 0:
 		r.resize(1)
 	var size: int = r.size()
 	var v: Variant = r[size >> 1]
 	var codes := PackedByteArray()
+	var caps := PackedInt64Array()
 	var shared: Variant = r.duplicate()
 	codes.append(int(shared.push_back(v)))
 	out.append(_packed_hex(shared))
 	out.append(_packed_hex(r))
+	caps.append(b2.storage_capacity(r))
 	codes.append(r.resize(size + 5))
 	codes.append(r.resize(size + 2))
 	codes.append(int(r.push_back(v)))
 	codes.append(int(r.append(v)))
 	out.append(_packed_hex(r))
+	caps.append(b2.storage_capacity(r))
 	codes.append(r.insert(begin, v))
 	codes.append(r.insert(1, v))
 	r.remove_at(end)
 	r.remove_at(0)
 	codes.append(int(r.erase(v)))
 	out.append(_packed_hex(r))
+	caps.append(b2.storage_capacity(r))
 	r.append_array(r)
 	var held: Variant = r.duplicate()
 	r.append_array(held)
@@ -2154,18 +2158,29 @@ func _packed_edits(r: Variant, begin: int, end: int) -> PackedStringArray:
 	r.resize(r.size() - 3)
 	r.append_array(tail)
 	out.append(_packed_hex(r))
+	caps.append(b2.storage_capacity(r))
 	codes.append(r.resize(begin % 50))
 	out.append(_packed_hex(r))
+	caps.append(b2.storage_capacity(r))
 	out.append(codes.hex_encode())
+	for k: int in 40:
+		r.push_back(v)
+	caps.append(b2.storage_capacity(r))
+	for k: int in r.size():
+		r.remove_at(r.size() >> 1)
+		caps.append(b2.storage_capacity(r))
+	out.append(caps.to_byte_array().hex_encode())
 	return out
 
 
 # push_back, append, append_array, insert, remove_at, erase and resize of the nine packed arrays
 # of plain values, from Bag.replaced_packed_edits, against the engine's methods called from
-# GDScript (the bindings replace the first three and resize, and call the engine for the rest): 1500 seeded random byte arrays and each array they convert to, written while the
+# GDScript: 1500 seeded random byte arrays and each array they convert to, written while the
 # storage is shared and while it is not, within the capacity and past it, at indices inside,
-# outside and before the start, where the engine prints an error and the bindings call it. The
-# seed is fixed so a failure repeats. Returns 1 on a mismatch.
+# outside and before the start, where the engine prints an error and the bindings call it, then
+# grown and emptied one element at a time. The storage's capacity is compared after each step, as
+# the bindings must allocate, grow, shrink and free it as CowData does. The seed is fixed so a
+# failure repeats. Returns 1 on a mismatch.
 func _check_replaced_packed_edits(b2: Bag) -> int:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261135
@@ -2189,15 +2204,15 @@ func _check_replaced_packed_edits(b2: Bag) -> int:
 		ranges.append(end)
 		for r: Variant in [bytes.to_int32_array(), bytes.to_int64_array(), bytes.to_float32_array(), bytes.to_float64_array(),
 				bytes.to_vector2_array(), bytes.to_vector3_array(), bytes.to_vector4_array(), bytes.to_color_array(), bytes]:
-			want.append_array(_packed_edits(r, begin, end))
+			want.append_array(_packed_edits(b2, r, begin, end))
 	var got: PackedStringArray = b2.replaced_packed_edits(digits, ranges)
 	if got.size() != want.size():
 		print("FAIL: Bag.replaced_packed_edits gave %d values, not %d" % [got.size(), want.size()])
 		return 1
 	for at: int in want.size():
 		if got[at] != want[at]:
-			print("FAIL: Bag.replaced_packed_edits on %s with %d and %d, array %d, text %d, gave %s, not %s" % [digits[at / 63],
-					ranges[2 * (at / 63)], ranges[2 * (at / 63) + 1], at % 63 / 7, at % 7, got[at], want[at]])
+			print("FAIL: Bag.replaced_packed_edits on %s with %d and %d, array %d, text %d, gave %s, not %s" % [digits[at / 72],
+					ranges[2 * (at / 72)], ranges[2 * (at / 72) + 1], at % 72 / 8, at % 8, got[at], want[at]])
 			return 1
 	return 0
 
@@ -4807,8 +4822,10 @@ func _check_array_moves_case(b2: Bag, a: Array, ops: PackedInt64Array, values: A
 			got.reverse()
 		var want_out: Array = _array_moves(want, ops, values)
 		var got_out: Array = b2.replaced_array_moves(got, ops, values)
-		if not _same_elements(got, want) or not _same_elements(got_out, want_out):
-			print("FAIL: Bag.replaced_array_moves(%s, %s, %s) gave %s and %s, not %s and %s" % [a, ops, values, got, got_out, want, want_out])
+		var got_capacity: int = b2.storage_capacity(got)
+		var want_capacity: int = b2.storage_capacity(want)
+		if not _same_elements(got, want) or not _same_elements(got_out, want_out) or got_capacity != want_capacity:
+			print("FAIL: Bag.replaced_array_moves(%s, %s, %s) gave %s and %s of capacity %d, not %s and %s of capacity %d" % [a, ops, values, got, got_out, got_capacity, want, want_out, want_capacity])
 			return 1
 	return 0
 
