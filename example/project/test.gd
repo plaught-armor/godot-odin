@@ -5225,6 +5225,66 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 		failures += _check_array_orders_case(b2, a, [pool[rng.randi() % pool.size()], pool[rng.randi() % pool.size()]])
 	return failures
 
+# The engine's run of Bag.replaced_array_traits on `a`: [hash, get_typed_class_name,
+# get_typed_script, duplicate_deep with modes 0 and 2, then make_read_only and is_read_only].
+func _array_traits(a: Array) -> Array:
+	var out: Array = [a.hash(), a.get_typed_class_name(), a.get_typed_script()]
+	out.append(a.duplicate_deep(Resource.DEEP_DUPLICATE_NONE))
+	out.append(a.duplicate_deep(Resource.DEEP_DUPLICATE_ALL))
+	a.make_read_only()
+	out.append(a.is_read_only())
+	return out
+
+
+# Bag.replaced_array_traits against the engine on two duplicates of `a`, or on `a` itself when it is
+# read-only: the answers, each deep copy's capacity and typing, the type of the script answered,
+# and the read-only state left. Returns the number of mismatches.
+func _check_array_traits_case(b2: Bag, a: Array) -> int:
+	var want: Array = a if a.is_read_only() else a.duplicate()
+	var got: Array = a if a.is_read_only() else a.duplicate()
+	var want_out: Array = _array_traits(want)
+	var got_out: Array = b2.replaced_array_traits(got)
+	var same: bool = _same_elements(got_out, want_out) and got.is_read_only() == want.is_read_only()
+	same = same and got_out[2] == want_out[2]
+	for k: int in [3, 4]:
+		var x: Array = got_out[k]
+		var y: Array = want_out[k]
+		same = same and b2.storage_capacity(x) == b2.storage_capacity(y) and x.is_same_typed(y)
+		same = same and x.get_typed_class_name() == y.get_typed_class_name() and x.get_typed_script() == y.get_typed_script()
+	if not same:
+		print("FAIL: Bag.replaced_array_traits(%s) gave %s, not %s" % [a, got_out, want_out])
+		return 1
+	return 0
+
+
+# The Array hash, get_typed_class_name, get_typed_script, duplicate_deep and make_read_only that
+# godot/array.odin answers, on the Arrays of _check_replaced_array: every type of element, Arrays
+# typed to builtins, to a class and to a class and a script, nested Arrays either side of the depth
+# where the engine's hash stops with its error, a read-only Array, and seeded random Arrays.
+func _check_replaced_array_traits(b2: Bag, arrays: Array, pool: Array) -> int:
+	var failures: int = 0
+	var script: Script = get_script()
+	var typed: Array = arrays.duplicate()
+	typed.append_array([pool, Array([b2, null], TYPE_OBJECT, &"RefCounted", null),
+		Array([self], TYPE_OBJECT, script.get_instance_base_type(), script), Array([], TYPE_OBJECT, &"Node", null),
+		Array([RID(), rid_from_int64(5)], TYPE_RID, &"", null), ["a" + String.chr(0) + "b", &"a", true, false]])
+	for depth: int in [1, 2, 99, 100, 101, 102]:
+		var nest: Array = [1, "a"]
+		for k: int in depth:
+			nest = [nest, k]
+		typed.append(nest)
+	for a: Array in typed:
+		failures += _check_array_traits_case(b2, a)
+	var read_only: Array = [3, "b", 2.5]
+	read_only.make_read_only()
+	failures += _check_array_traits_case(b2, read_only)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261126
+	for i: int in 300:
+		failures += _check_array_traits_case(b2, _random_array(rng, pool, 12, i % 2 == 1))
+	return failures
+
+
 # The Array.set that array_stored_set answers, on the Arrays and values of _check_replaced_array:
 # every type stored over every type, in untyped and typed Arrays, at indices either side of each
 # end, into a read-only Array, and on seeded random Arrays.
@@ -5298,6 +5358,7 @@ func _check_replaced_array(b2: Bag) -> int:
 	failures += _check_replaced_array_sizes(b2, arrays, pool)
 	failures += _check_replaced_array_joins(b2, arrays, pool)
 	failures += _check_replaced_array_orders(b2, arrays, pool)
+	failures += _check_replaced_array_traits(b2, arrays, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261113
 	for i: int in 300:

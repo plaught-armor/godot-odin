@@ -2333,6 +2333,7 @@ array_clear :: proc "contextless" (self: ^Array) {
 	__fn(self, nil, nil, 0)
 }
 array_hash :: proc "contextless" (self: ^Array) -> i64 {
+	if r, ok := array_stored_hash(self); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "hash", 3173160232) }
 	__ret: i64
@@ -2611,6 +2612,7 @@ array_duplicate :: proc "contextless" (self: ^Array, deep: bool) -> Array {
 	return __ret
 }
 array_duplicate_deep :: proc "contextless" (self: ^Array, deep_subresources_mode: i64) -> Array {
+	if out, ok := array_stored_duplicate(self, true); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "duplicate_deep", 1949240801) }
 	__a_deep_subresources_mode := deep_subresources_mode
@@ -2721,6 +2723,7 @@ array_get_typed_builtin :: proc "contextless" (self: ^Array) -> i64 {
 	return __ret
 }
 array_get_typed_class_name :: proc "contextless" (self: ^Array) -> StringName {
+	if r, ok := array_stored_typed_class_name(self); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "get_typed_class_name", 1825232092) }
 	__ret: StringName
@@ -2728,6 +2731,7 @@ array_get_typed_class_name :: proc "contextless" (self: ^Array) -> StringName {
 	return __ret
 }
 array_get_typed_script :: proc "contextless" (self: ^Array) -> Variant {
+	if r, ok := array_stored_typed_script(self); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "get_typed_script", 1460142086) }
 	__ret: Variant
@@ -2735,6 +2739,7 @@ array_get_typed_script :: proc "contextless" (self: ^Array) -> Variant {
 	return __ret
 }
 array_make_read_only :: proc "contextless" (self: ^Array) {
+	if array_stored_make_read_only(self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "make_read_only", 3218959716) }
 	__fn(self, nil, nil, 0)
