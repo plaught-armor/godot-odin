@@ -156,6 +156,8 @@ constant :: proc(c: ^Class($T), name: string, value: i64) {
 // Registers every field of `T` as a property with a `get_<field>` and `set_<field>` method (see
 // `accessor_names`), in field order, and makes `template` (copied) the value each new instance starts as. Tags on a
 // field: `godot:"-"` leaves it to Odin (not a property, never initialised or destroyed);
+// `onready:"Path"` fills an engine class or `^T` field with the node at the path before `_ready`
+// (see ready.odin), and is not a property either;
 // `range:"min,max,step"` and `hint:"kind"` or `hint:"kind:text"` set its inspector hint, each kind
 // named as its GDScript `@export_*` annotation (see `hint_kinds`); `category:"Name"`, `group:"Name"`
 // and `subgroup:"Name"` open a category or group before it; `godot:"storage"` saves it without
@@ -175,6 +177,8 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 	}
 	for sf in reflect.struct_fields_zipped(T) {
 		if reflect.struct_tag_get(sf.tag, "godot") == "-" { continue }
+		// A node `ready` fills, not a property.
+		if _, onready := reflect.struct_tag_lookup(sf.tag, "onready"); onready { continue }
 		f := new(Field)
 		f^ = field_of(sf)
 		if reflect.struct_tag_get(sf.tag, "godot") == "new" {

@@ -52,6 +52,8 @@ Class :: struct($T: typeid) {
 	parent:       StringName,
 	notification: proc(self: ^T, what: i64),
 	options:      Options(T),
+	// What the class wires before its `_ready` (see ready.odin); nil when nothing.
+	ready:        ^Ready,
 	layout:       Layout,
 	// Engine virtuals this class overrides, which `override` adds.
 	virtuals:     [dynamic]^Virtual,
@@ -82,6 +84,10 @@ Options :: struct($T: typeid) {
 	validate:      proc(self: ^T, info: ^gde.PropertyInfo),
 	// The object's text for `print` and `str`, as `Object._to_string` does. Temp memory will do.
 	to_string:     proc(self: ^T) -> string,
+	// Groups each instance joins, and signals connected to its methods, when it gets ready, before
+	// its `_ready`. For a class that extends Node only.
+	groups:        []string,
+	connects:      []Connect,
 }
 
 // One property `Options.property_list` reports. Text may be temp memory: the core copies it.
@@ -267,6 +273,8 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 		gde.classdb_unregister_extension_class(library, registered[i])
 	}
 	for name in owned { destroy[.STRING_NAME](name) }
+	for path in owned_paths { destroy[.NODE_PATH](path) }
+	clear(&owned_paths)
 }
 
 // Registers class `name` extending the engine class `parent`. Each instance carries a `T`, zeroed
@@ -293,6 +301,8 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	c.notification = notification
 	c.options = options
 	class_slot(T)^ = c
+	class_by_type[T] = c
+	when T != Static { c.ready = ready_of(T, c.title, c.parent, &c.options) }
 
 	create :: proc "c" (userdata: rawptr, notify_postinitialize: gde.Bool) -> gde.ObjectPtr {
 		c := (^Class(T))(userdata)
@@ -305,7 +315,14 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	// A hot reload freed the instance of `object` and re-registered the class: give the live object
 	// a fresh `T`. The engine sets the saved properties back afterwards.
 	recreate :: proc "c" (userdata: rawptr, object: gde.ObjectPtr) -> gde.ClassInstancePtr {
-		return attach((^Class(T))(userdata), object)
+		c := (^Class(T))(userdata)
+		instance := attach(c, object)
+		// A node already ready gets no second POST_ENTER_TREE: wire the fresh `T` now.
+		if c.ready != nil && node_is_node_ready(Node(object)) {
+			context = ctx
+			ready(c.ready, Object(object), self_of(T, instance))
+		}
+		return instance
 	}
 	// Makes the instance behind `object`: the header and a `T` as `fields` sets it.
 	attach :: proc "contextless" (c: ^Class(T), object: gde.ObjectPtr) -> gde.ClassInstancePtr {
@@ -354,6 +371,9 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		enter()
 		h := (^Header)(instance)
 		c := (^Class(T))(h.class)
+		if c.ready != nil && what == NOTIFICATION_POST_ENTER_TREE && !node_is_node_ready(Node(h.object)) {
+			ready(c.ready, h.object, self_of(T, instance))
+		}
 		if c.notification != nil { c.notification(self_of(T, instance), i64(what)) }
 	}
 
@@ -379,8 +399,9 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		info.free_instance_func = free
 		info.recreate_instance_func = recreate
 		info.get_virtual_func = virtual_func
-		// Every notification the object gets would cross into `notify`: only a class with a handler pays.
-		if notification != nil { info.notification_func = notify }
+		// Every notification the object gets would cross into `notify`: only a class with a handler
+		// or wiring pays.
+		if notification != nil || c.ready != nil { info.notification_func = notify }
 		hook_properties(&info, options)
 		hook_inspector(&info, options)
 	}

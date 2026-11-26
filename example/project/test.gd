@@ -129,6 +129,35 @@ func _check_bag() -> int:
 
 
 # Flags, a typed Dictionary, an unsigned byte, the singleton and the runtime class.
+# Wired's onready fields, connection and group, made before its _ready, and kept single after
+# request_ready runs them again.
+func _check_wired() -> int:
+	var failures: int = 0
+	var w: Wired = Wired.new()
+	var body: Node3D = Node3D.new()
+	body.name = &"Body"
+	w.add_child(body)
+	var inner: Ticker = Ticker.new()
+	inner.name = &"Inner"
+	w.add_child(inner)
+	root.add_child(w)
+	if w.seen != 3:
+		print("FAIL: Wired saw %d at ready, not 3 (Body and Inner)" % w.seen)
+		failures += 1
+	if not w.is_in_group(&"wired"):
+		print("FAIL: Wired is not in group wired")
+		failures += 1
+	w.request_ready()
+	root.remove_child(w)
+	root.add_child(w)
+	body.name = &"Renamed"
+	if w.renames != 1:
+		print("FAIL: renaming Body reached Wired %d times, not once" % w.renames)
+		failures += 1
+	w.free()
+	return failures
+
+
 func _check_extras() -> int:
 	var failures: int = 0
 	var b: Bag = Bag.new()
@@ -4321,6 +4350,7 @@ func _process(_delta: float) -> bool:
 		return true
 	if _frames == 1:
 		_add_ticker()
+		_failures += _check_wired()
 	if _frames < 4:
 		return false
 	if Bag.proc_total() - _deferred_from != 7 or _deferred.get(&"slot_2") != 7:

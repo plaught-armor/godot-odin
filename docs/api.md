@@ -55,6 +55,13 @@ in the source is the full contract. This page tells you which one to reach for. 
 | `get_revert: proc(self, name) -> (Variant, bool)` | `_property_get_revert` | The value the arrow reverts to. |
 | `validate: proc(self, info: ^gde.PropertyInfo)` | `_validate_property` | Changes how any property shows: `info.usage`, `info.hint`, or the hint text through `set_hint_string`. |
 | `to_string: proc(self) -> string` | `_to_string` | The object's text for `print` and `str`. Temp memory is fine. |
+| `groups: []string` | `add_to_group` in `_ready` | Groups each instance joins when it gets ready. Node classes only. |
+| `connects: []Connect` | `connect` in `_ready` | `Connect{from, signal, method}`: the signal of the node at `from` (`"."` for the node itself) is connected to the class's registered method `method` when the node gets ready. A connection already made is kept as is. Node classes only. |
+
+A Node class's `onready` fields, `groups` and `connects` are set up on
+NOTIFICATION_POST_ENTER_TREE the first time the node enters the tree, and again after
+`request_ready`: after its children are ready, and before NOTIFICATION_READY and any script's
+`_ready`. A script's `_ready` cannot skip this.
 
 | Helper | Use |
 |---|---|
@@ -94,6 +101,7 @@ for a short name: take `String` on a hot path.
 | `category:"Name"` | Opens an inspector category before this field. |
 | `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
 | `godot:"storage"` | Saved with the object but not shown in the inspector. |
+| `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
 | `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). |
 | `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. |
 | `class:"Name"` | Types an Object field to an extension class. Read it back with `instance_of`. |
