@@ -112,6 +112,7 @@ class Bag : RefCounted
   method replaced_dict(dicts: Array usage=6, keys: Array usage=6, key_sets: Array usage=6, default: Nil usage=131078) -> Array usage=6 flags=1
   method replaced_dict_copies(d: Dictionary usage=6, other: Dictionary usage=6, overwrite: bool usage=6) -> Array usage=6 flags=1
   method replaced_dict_ops(d: Dictionary usage=6, ops: PackedInt32Array usage=6, keys: Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
+  method replaced_dict_rest(d: Dictionary usage=6, s: Dictionary usage=6, other: Dictionary usage=6) -> bool usage=6 flags=1
   method replaced_dict_store(d: Dictionary usage=6, keys: Array usage=6, value: Nil usage=131078, add: bool usage=6) -> Array usage=6 flags=1
   method replaced_dict_traits(d: Dictionary usage=6) -> Array usage=6 flags=1
   method replaced_digests(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1

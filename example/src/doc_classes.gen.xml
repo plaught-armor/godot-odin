@@ -520,6 +520,9 @@
 		<method name="replaced_dict_copies">
 			<description>dictionary_duplicate of [code]d[/code], shallow and deep, dictionary_duplicate_deep of it with every subresource copied, and dictionary_merged of [code]other[/code] into it, in that order; then [code]other[/code] merged into [code]d[/code] itself by dictionary_merge. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
 		</method>
+		<method name="replaced_dict_rest">
+			<description>dictionary_recursive_equal of [code]d[/code] and [code]other[/code], then dictionary_sort of [code]s[/code] and dictionary_assign of [code]other[/code] to [code]d[/code]. test.gd compares the answer, [code]s[/code] and [code]d[/code] with the engine's.</description>
+		</method>
 		<method name="layouts_proven">
 			<description>Whether the layout checks at load all passed, so the in-place reads are on.</description>
 		</method>

@@ -633,6 +633,12 @@ func _initialize() -> void:
 	_report("Odin dictionary_duplicate, 64 ints", func() -> float: return b.dict_ns(23, N / 100))
 	_report("Engine Dictionary.merge call, 16 Strings present", func() -> float: return b.dict_ns(24, N / 10))
 	_report("Odin dictionary_merge, 16 Strings present", func() -> float: return b.dict_ns(25, N / 10))
+	_report("Engine Dictionary.assign call, 64 ints", func() -> float: return b.dict_ns(26, N / 100))
+	_report("Odin dictionary_assign, 64 ints", func() -> float: return b.dict_ns(27, N / 100))
+	_report("Engine Dictionary.sort call, 64 ints, one out of place", func() -> float: return b.dict_ns(28, N / 100))
+	_report("Odin dictionary_sort, 64 ints, one out of place", func() -> float: return b.dict_ns(29, N / 100))
+	_report("Engine Dictionary.recursive_equal call, 64 ints", func() -> float: return b.dict_ns(30, N / 10))
+	_report("Odin dictionary_recursive_equal, 64 ints", func() -> float: return b.dict_ns(31, N / 10))
 	_report("GDScript -> Odin, typed, String param", func() -> float: return _string_param(b, false))
 	_report("GDScript -> Odin, typed, string param", func() -> float: return _string_param(b, true))
 	var table: Dictionary = {}

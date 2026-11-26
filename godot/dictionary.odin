@@ -682,6 +682,199 @@ dict_stored_merged :: proc "contextless" (d: ^Dictionary, other: Dictionary, ove
 	return out, true
 }
 
+// Dictionary.assign in place, for the case Dictionary::assign copies the HashMap whole: keys and
+// values each typed as those of `other` or untyped. Then HashMap's copy assignment: `d` emptied as
+// `dict_stored_clear` empties it, its capacity raised to that of `other` as HashMap::reserve raises
+// it, and each entry of `other` added in insertion order (`dict_add`). Assigning a Dictionary to
+// itself changes nothing. False when the engine must assign: keys or values it converts or checks
+// against a class, a read-only Dictionary, and a key or an add `dict_add` leaves to it. The engine
+// then empties `d` and copies again, so an assign stopped partway leaves nothing behind. The
+// generated `assign` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> bool {
+	if !dict_same_typed_known || dict_read_only(d) { return false }
+	if dict_key_type(d) != .NIL && !dict_same_typed(d, other, DICT_KEY_TYPE_OFFSET) { return false }
+	if dict_value_type(d) != .NIL && !dict_same_typed(d, other, DICT_VALUE_TYPE_OFFSET) { return false }
+	o := transmute(rawptr)other
+	if o == (^rawptr)(d)^ { return true }
+	src := dict_map((^Dictionary)(&o))
+	m := dict_map(d)
+	if src.capacity_idx >= len(DICT_PRIMES) || m.capacity_idx >= len(DICT_PRIMES) { return false }
+	if !dict_stored_clear(d) { return false }
+	if src.capacity_idx > m.capacity_idx {
+		if m.elements == nil {
+			m.capacity_idx = src.capacity_idx
+		} else if !dict_rehash(m, src.capacity_idx) {
+			return false
+		}
+	}
+	e := src.head
+	for _ in 0 ..< src.size {
+		h, ok := dict_key_hash(&e.key)
+		if !ok || dict_add(d, h, &e.key, &e.value) == nil { return false }
+		e = e.next
+	}
+	return true
+}
+
+// Variant::OP_LESS of two keys of `dict_stored_sort`, both of the kind whose value is an `E`.
+@(private)
+dict_key_less :: #force_inline proc "contextless" ($E: typeid, a, b: ^Dict_Element) -> bool {
+	return sort_less((^E)(&a.key._opaque[8])^, (^E)(&b.key._opaque[8])^)
+}
+
+// The middle element of the list from `head`, as SortList::_get_mid finds it.
+@(private)
+dict_sort_mid :: #force_inline proc "contextless" (head: ^Dict_Element) -> ^Dict_Element {
+	end, mid := head, head
+	for end.next != nil && end.next.next != nil {
+		end = end.next.next
+		mid = mid.next
+	}
+	return mid
+}
+
+// SortList::_merge: the sorted lists `h1`..`t1` and `h2`..`t2` merged into `head`..`tail`, an
+// element of the second taken first only when its key is below.
+@(private)
+dict_sort_merge :: proc "contextless" ($E: typeid, h1, t1, h2, t2: ^Dict_Element, head, tail: ^^Dict_Element) {
+	h1, h2 := h1, h2
+	if dict_key_less(E, h2, h1) {
+		head^, h2 = h2, h2.next
+	} else {
+		head^, h1 = h1, h1.next
+	}
+	cur := head^
+	for h1 != nil && h2 != nil {
+		next: ^Dict_Element
+		if dict_key_less(E, h2, h1) {
+			next, h2 = h2, h2.next
+		} else {
+			next, h1 = h1, h1.next
+		}
+		cur.next, next.prev = next, cur
+		cur = next
+	}
+	if h1 != nil {
+		cur.next, h1.prev = h1, cur
+		tail^ = t1
+	} else {
+		cur.next, h2.prev = h2, cur
+		tail^ = t2
+	}
+}
+
+// SortList::_merge_sort of the list `head`..`tail`. It recurses once per halving, so no deeper
+// than 33 calls for the fewer than 1 << 32 elements a HashMap holds.
+@(private)
+dict_merge_sort :: proc "contextless" ($E: typeid, head, tail: ^^Dict_Element) {
+	if head^ == tail^ { return }
+	t1 := dict_sort_mid(head^)
+	h2 := t1.next
+	t1.next, h2.prev = nil, nil
+	t2 := tail^
+	dict_merge_sort(E, head, &t1)
+	dict_merge_sort(E, &h2, &t2)
+	dict_sort_merge(E, head^, t1, h2, t2, head, tail)
+}
+
+// SortList::sort over the elements of `m` by `dict_key_less`: nothing changed when they are in
+// order already, else the run past the sorted front merge sorted and merged with it. The elements
+// keep their slots; only the insertion order changes.
+@(private)
+dict_sort_list :: proc "contextless" ($E: typeid, m: ^Dict_Map) {
+	until := m.head
+	for until != m.tail {
+		if dict_key_less(E, until.next, until) { break }
+		until = until.next
+	}
+	if until == m.tail { return }
+	h2 := until.next
+	until.next, h2.prev = nil, nil
+	tail := m.tail
+	dict_merge_sort(E, &h2, &tail)
+	dict_sort_merge(E, m.head, until, h2, tail, &m.head, &m.tail)
+}
+
+// Dictionary.sort in place: the entries ordered by their keys with the engine's own merge sort of
+// its element list, its steps taken as SortList takes them, so any keys give the engine's order.
+// For keys all ints, all floats, or all Strings with no character 0, whose Variant::OP_LESS
+// `sort_less` computes. False with the order as it was when the engine sorts: other keys, and a
+// read-only Dictionary, where it prints its error. The generated `sort` tries this first
+// (tools/odin_bindgen.py IN_PLACE).
+dict_stored_sort :: proc "contextless" (d: ^Dictionary) -> bool {
+	if !dict_layout_known || dict_read_only(d) { return false }
+	m := dict_map(d)
+	if m.size < 2 { return true }
+	tag := variant_tag(&m.head.key)
+	if tag != .INT && tag != .FLOAT && !(tag == .STRING && string_layout_known) { return false }
+	e := m.head
+	for _ in 0 ..< m.size {
+		if variant_tag(&e.key) != tag { return false }
+		if tag == .STRING {
+			for c in string_read((^String)(&e.key._opaque[8])) { if c == 0 { return false } }
+		}
+		e = e.next
+	}
+	#partial switch tag {
+	case .INT:    dict_sort_list(i64, m)
+	case .FLOAT:  dict_sort_list(f64, m)
+	case .STRING: dict_sort_list(String, m)
+	}
+	return true
+}
+
+// Whether the values `x` and `v` compare equal under Variant::hash_compare with no semantic
+// comparison: never for two types, else by value. A float compares by `==`, so a NaN equals
+// nothing, while the vector kinds use is_same, under which NaN equals NaN. Not ok for a kind it
+// leaves to the engine.
+@(private)
+dict_value_same :: #force_inline proc "contextless" (x, v: ^Variant) -> (same, ok: bool) {
+	t := variant_tag(x)
+	if t != variant_tag(v) { return false, true }
+	switch array_elem(t) {
+	case .ENGINE: return false, false
+	case .NIL:    return true, true
+	case .BOOL:   return array_value_same(u8, x, v), true
+	case .WORD:   return array_value_same(i64, x, v), true
+	case .DOUBLE: return (^f64)(&x._opaque[8])^ == (^f64)(&v._opaque[8])^, true
+	case .REAL_2: return array_value_same([2]f32, x, v), true
+	case .REAL_3: return array_value_same([3]f32, x, v), true
+	case .REAL_4: return array_value_same([4]f32, x, v), true
+	case .INT_2:  return array_value_same([2]i32, x, v), true
+	case .INT_3:  return array_value_same([3]i32, x, v), true
+	case .INT_4:  return array_value_same([4]i32, x, v), true
+	case .STRING: return array_value_same(String, x, v), true
+	case .NAME:   return array_value_same(rawptr, x, v), true
+	}
+	return false, false
+}
+
+// Dictionary.recursive_equal in place, as Dictionary::recursive_equal compares: true for the same
+// storage, false for another size, else each entry's key found in `other` by its probe
+// (`dict_find`) and its value equal there (`dict_value_same`). False when the engine answers: a
+// recursion count past MAX_RECURSION, where it prints its error, a key the probe leaves to it, and
+// a value of a kind it compares itself, such as a nested container. The generated `recursive_equal`
+// tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_equal :: proc "contextless" (d: ^Dictionary, other: Dictionary, recursion_count: i64) -> (bool, bool) {
+	if !dict_layout_known { return false, false }
+	o := other
+	if transmute(rawptr)o == (^rawptr)(d)^ { return true, true }
+	m := dict_map(d)
+	if m.size != dict_map(&o).size { return false, true }
+	if recursion_count > HASH_DEPTH { return false, false }
+	e := m.head
+	for _ in 0 ..< m.size {
+		x, _, _, found := dict_find(&o, &e.key)
+		if !found { return false, false }
+		if x == nil { return false, true }
+		same, ok := dict_value_same(&e.value, &x.value)
+		if !ok { return false, false }
+		if !same { return false, true }
+		e = e.next
+	}
+	return true, true
+}
+
 // The first element of `m`, in insertion order, whose value equals `v` under Variant::hash_compare,
 // as Dictionary.find_key compares, both values comparing as `E`s; nil when none does.
 @(private)

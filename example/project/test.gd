@@ -4881,7 +4881,90 @@ func _check_replaced_dict_copies(b2: Bag, dicts: Array, pool: Array) -> int:
 			for overwrite: bool in [false, true]:
 				failures += _check_dict_copies_case(b2, d, other, overwrite)
 		failures += _check_dict_copies_case(b2, d, d, true)
+	failures += _check_replaced_dict_rest(b2, cases, pool)
 	return failures
+
+
+# Bag.replaced_dict_rest against the engine's recursive_equal, sort and assign: each of `cases`
+# compared with, and assigned, every other and itself, and sorted; then Dictionaries made to sort
+# (ints, floats with a NaN, -0 and infinities, Strings, sorted already, a mix) and to compare
+# (copies in another order, NaN and -0 values, a String against a StringName, a changed value), and
+# assigns between typed and untyped ones. Returns the number of mismatches.
+func _check_replaced_dict_rest(b2: Bag, cases: Array, pool: Array) -> int:
+	var failures: int = 0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261126
+	var shuffled: Dictionary = {}
+	var floats: Dictionary = {NAN: 1, -0.0: 2, INF: 3, -INF: 4}
+	var texts: Dictionary = {}
+	for i: int in 200:
+		shuffled[rng.randi_range(-1000, 1000)] = i
+		floats[rng.randf_range(-50.0, 50.0)] = i
+		texts["k%d" % rng.randi_range(0, 500) if i % 4 != 0 else "K%d" % i] = i
+	var in_order: Dictionary = {}
+	for i: int in 40:
+		in_order[i * 3] = i
+	var reversed: Dictionary = {}
+	var back: Array = shuffled.keys()
+	back.reverse()
+	for k: Variant in back:
+		reversed[k] = shuffled[k]
+	var mixed: Dictionary = {3: 1, 1.5: 2, "a": 3, &"b": 4, 0: 5}
+	var signed: Dictionary = {"z": -0.0, "n": NAN, "s": "a"}
+	var signed_other: Dictionary = {"n": NAN, "s": "a", "z": 0.0}
+	var named: Dictionary = {"z": -0.0, "n": NAN, "s": &"a"}
+	var changed: Dictionary = shuffled.duplicate()
+	changed[changed.keys()[7]] = -5
+	var typed_ints: Dictionary[int, int] = {3: 1, 1: 2}
+	var typed_floats: Dictionary[float, int] = {3.5: 1, 1.0: 2}
+	var typed_values: Dictionary[Variant, String] = {"a": "b"}
+	var more: Array = [shuffled, floats, texts, in_order, reversed, mixed, signed, signed_other, named,
+		changed, typed_ints, typed_floats, typed_values, {}]
+	var all: Array = cases.duplicate()
+	all.append_array(more)
+	for d: Dictionary in all:
+		for other: Dictionary in all:
+			failures += _check_dict_rest_case(b2, d, other)
+		failures += _check_dict_rest_case(b2, d, d)
+		if not d.is_read_only():
+			failures += _check_dict_rest_case(b2, d, d.duplicate())
+	for i: int in 200:
+		var d: Dictionary = {}
+		for j: int in rng.randi_range(0, 30):
+			d[rng.randi_range(-40, 40) if rng.randi() % 3 != 0 else "s%d" % rng.randi_range(0, 40)] = pool[rng.randi() % pool.size()]
+		var e: Dictionary = {}
+		var order: Array = d.keys()
+		order.shuffle()
+		for k: Variant in order:
+			e[k] = d[k]
+		failures += _check_dict_rest_case(b2, d, e)
+	return failures
+
+
+# One case of _check_replaced_dict_rest: a copy of `d` compared with `other`, another sorted, and
+# `other` assigned to the first, each copy read-only when `d` is. Returns the number of mismatches.
+func _check_dict_rest_case(b2: Bag, d: Dictionary, other: Dictionary) -> int:
+	var want: Dictionary = d.duplicate()
+	var got: Dictionary = d.duplicate()
+	var want_sorted: Dictionary = d.duplicate()
+	var got_sorted: Dictionary = d.duplicate()
+	# Dictionary::assign does not check for read-only, so each side gets its own read-only copy.
+	if d.is_read_only():
+		for c: Dictionary in [want, got, want_sorted, got_sorted]:
+			c.make_read_only()
+	var mine: bool = is_same(d, other)
+	var want_equal: bool = want.recursive_equal(want if mine else other, 0)
+	want_sorted.sort()
+	want.assign(want if mine else other)
+	var got_equal: bool = b2.replaced_dict_rest(got, got_sorted, got if mine else other)
+	var want_all: Array = [want_equal, want_sorted, want, want_sorted.keys(), want.keys()]
+	var got_all: Array = [got_equal, got_sorted, got, got_sorted.keys(), got.keys()]
+	if var_to_bytes(got_all) != var_to_bytes(want_all) or str(got_all) != str(want_all):
+		print("FAIL: Bag.replaced_dict_rest(%s, %s) gave %s, not %s" % [d, other, got_all, want_all])
+		return 1
+	if _check_dict_filed(got_sorted, want_sorted, "Bag.replaced_dict_rest sort") != 0:
+		return 1
+	return _check_dict_filed(got, want, "Bag.replaced_dict_rest assign")
 
 
 # One case of _check_replaced_dict_copies: `d`, a copy of it when it is not read-only, with
