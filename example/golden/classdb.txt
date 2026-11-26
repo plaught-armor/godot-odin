@@ -114,6 +114,7 @@ class Bag : RefCounted
   method replaced_float_texts(numbers: PackedFloat64Array usage=6, decimals: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_int_texts(numbers: PackedInt64Array usage=6, base: int usage=6, capitalize_hex: bool usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_matches(s: String usage=6, n: StringName usage=6, other: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_moves(ops: PackedInt64Array usage=6, bytes: PackedByteArray usage=6, i32s: PackedInt32Array usage=6, i64s: PackedInt64Array usage=6, f32s: PackedFloat32Array usage=6, f64s: PackedFloat64Array usage=6, v2s: PackedVector2Array usage=6, v3s: PackedVector3Array usage=6, colors: PackedColorArray usage=6, v4s: PackedVector4Array usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_name_ops(n: StringName usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_name_strs(n: StringName usage=6, part: String usage=6, with: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_naturals(s: String usage=6, n: StringName usage=6, to: String usage=6) -> PackedInt64Array usage=6 flags=1

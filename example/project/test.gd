@@ -594,6 +594,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_var_encodes(b2)
 	failures += _check_replaced_recasts(b2)
 	failures += _check_replaced_byte_arrays(b2)
+	failures += _check_replaced_moves(b2)
 	failures += _check_replaced_bswaps(b2)
 	failures += _check_replaced_container_flags(b2)
 	failures += _check_replaced_validity(b2)
@@ -1681,6 +1682,72 @@ func _check_replaced_byte_arrays(b2: Bag) -> int:
 			print("FAIL: Bag.replaced_byte_arrays of case %d gave %s, not %s" % [k, got.hex_encode(), want.hex_encode()])
 			return 1
 	return 0
+
+
+# insert, remove_at and erase, from Bag.replaced_moves, against the engine's called from GDScript,
+# on each numeric and vector packed array: random arrays of up to 12 elements and random ops, some
+# cases mostly removals so the size falls under a quarter of the capacity. Values 98 and 99 make
+# -0 and NaN floats, which erase must match as the engine does. Returns 1 on a mismatch.
+func _check_replaced_moves(b2: Bag) -> int:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261128
+	for k: int in 60:
+		var arrays: Array = [PackedByteArray(), PackedInt32Array(), PackedInt64Array(),
+				PackedFloat32Array(), PackedFloat64Array(), PackedVector2Array(), PackedVector3Array(),
+				PackedColorArray(), PackedVector4Array()]
+		for i: int in rng.randi_range(0, 12):
+			var v: int = _move_pick(rng)
+			for t: int in arrays.size():
+				arrays[t].append(_move_elem(t, v))
+		var ops: PackedInt64Array = []
+		var removals: int = 70 if k % 3 == 0 else 35
+		for i: int in 30:
+			var roll: int = rng.randi_range(0, 99)
+			var kind: int = 1 if roll < removals else 0 if roll < removals + (100 - removals) * 3 / 5 else 2
+			ops.append_array([kind, rng.randi_range(0, 1000), _move_pick(rng)])
+		var got: PackedByteArray = b2.replaced_moves(ops, arrays[0], arrays[1], arrays[2], arrays[3],
+				arrays[4], arrays[5], arrays[6], arrays[7], arrays[8])
+		var want: PackedByteArray = []
+		for t: int in arrays.size():
+			var a: Variant = arrays[t]
+			var results: PackedInt64Array = []
+			for i: int in range(0, ops.size(), 3):
+				var n: int = a.size()
+				var elem: Variant = _move_elem(t, ops[i + 2])
+				if ops[i] == 0:
+					results.append(a.insert(ops[i + 1] % (n + 1), elem))
+				elif ops[i] == 1 and n > 0:
+					a.remove_at(ops[i + 1] % n)
+					results.append(-1)
+				elif ops[i] == 1:
+					results.append(-2)
+				else:
+					results.append(1 if a.erase(elem) else 0)
+			want.append_array(var_to_bytes(a))
+			want.append_array(var_to_bytes(results))
+		if got != want:
+			print("FAIL: Bag.replaced_moves of case %d gave %s, not %s" % [k, got.hex_encode(), want.hex_encode()])
+			return 1
+	return 0
+
+
+# A value for _check_replaced_moves: mostly 0 to 9, sometimes 98 or 99.
+func _move_pick(rng: RandomNumberGenerator) -> int:
+	var roll: int = rng.randi_range(0, 11)
+	return 98 if roll == 10 else 99 if roll == 11 else roll
+
+
+# The element of packed array type `t`, in _check_replaced_moves's order, that Bag.move_value
+# and its vectors make from `v`. The -0 is made at run time: a -0.0 literal here turns the 0
+# literals below into -0 too.
+func _move_elem(t: int, v: int) -> Variant:
+	var f: float = NAN if v == 99 else -float(v - 98) if v == 98 else float(v)
+	match t:
+		5: return Vector2(f, 1)
+		6: return Vector3(1, f, 2)
+		7: return Color(0, 0, 0, f)
+		8: return Vector4(f, 0, f, 0)
+	return f if t == 3 or t == 4 else v
 
 
 # A value of every type the bindings encode themselves, at the edges of each one's encoding, and a

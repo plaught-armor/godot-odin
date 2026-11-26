@@ -102,6 +102,7 @@ class Bag
   replaced_float_texts(PackedFloat64Array(1.5, -2, 3.25), 3) = PackedStringArray("1.5", "-2.0", "3.25")
   replaced_int_texts(PackedInt64Array(1, -2, 3), 3, true) = PackedStringArray("1", "1", "-2", "11112220022122120101211020120210210211212", "10", "10")
   replaced_matches("Ab, cd ef", &"jump", "Ab, cd ef") = PackedInt64Array(2, 1, 1, 1, 1, 1, 0, 0, 0, 0)
+  replaced_moves(PackedInt64Array(1, -2, 3), PackedByteArray(1, 2, 250), PackedInt32Array(1, -2, 3), PackedInt64Array(1, -2, 3), PackedFloat32Array(1.5, -2, 3), PackedFloat64Array(1.5, -2, 3.25), PackedVector2Array(1, 2, 3, 4), PackedVector3Array(1, 2, 3), PackedColorArray(0.25, 0.5, 0.75, 1), PackedVector4Array(1, 2, 3, 4)) = PackedByteArray(29, 0, 0, 0, 3, 0, 0, 0, 1, 2, 250, 0, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 30, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 254, 255, 255, 255, 3, 0, 0, 0, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 31, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 254, 255, 255, 255, 255, 255, 255, 255, 3, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 32, 0, 0, 0, 3, 0, 0, 0, 0, 0, 192, 63, 0, 0, 0, 192, 0, 0, 64, 64, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 33, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 63, 0, 0, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 10, 64, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 35, 0, 0, 0, 1, 0, 0, 0, 0, 0, 64, 64, 0, 0, 128, 64, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 36, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 37, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 38, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255)
   replaced_name_ops(&"jump", "Ab, cd ef", 3, 3) = PackedInt64Array(-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 4, 0, 2090414049)
   replaced_name_strs(&"jump", "Ab, cd ef", "Ab, cd ef", true, 3) = PackedStringArray("jump", "jump", "jump")
   replaced_naturals("Ab, cd ef", &"jump", "Ab, cd ef") = PackedInt64Array(0, 0, 0, 0, 1, 1, 1, 1)
@@ -180,7 +181,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 197
+  variant_calls() = 198
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

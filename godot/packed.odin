@@ -357,6 +357,56 @@ packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, 
 	return true
 }
 
+// Vector::insert: `v` before element `index`, where `index` may be the size, to put it last. Then
+// the generated `insert` returns OK. An out-of-range `index`, where the engine prints and returns
+// ERR_INVALID_PARAMETER, is left to the engine.
+packed_stored_insert :: #force_inline proc "contextless" (a: rawptr, index: i64, v: $E) -> bool {
+	p, h := packed_owned(a)
+	if p == nil || h[2] >= h[1] || u64(index) > u64(h[2]) { return false }
+	xs := ([^]E)(p)
+	#no_bounds_check {
+		intrinsics.mem_copy(&xs[index + 1], &xs[index], int(h[2] - index) * size_of(E))
+		xs[index] = v
+	}
+	h[2] += 1
+	return true
+}
+
+// Vector::remove_at: element `index` taken out, the ones after it moved down. An out-of-range
+// `index`, where the engine prints, is left to the engine, as is the last element, whose removal
+// frees the storage.
+packed_stored_remove_at :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index: i64) -> bool {
+	p, h := packed_owned(a)
+	if p == nil || u64(index) >= u64(h[2]) { return false }
+	return packed_removed(E, p, h, index)
+}
+
+// Vector::erase, which is Span::find then remove_at: the first element equal to `v` under its
+// type's `==`, as `packed_find` finds it, taken out: found and done. Not found and done when none
+// is, whoever holds the storage; found and not done, with nothing written, when the engine must
+// remove it.
+packed_stored_erase :: #force_inline proc "contextless" (a: rawptr, v: $E) -> (found: bool, done: bool) {
+	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
+	if p == nil { return false, true }
+	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	v := v
+	at := packed_find(([^]E)(p)[:h[2]], &v, 0)
+	if at < 0 { return false, true }
+	return true, intrinsics.atomic_load(&h[0]) == 1 && packed_removed(E, p, h, at)
+}
+
+// Element `index` of the storage `p`, which its array alone holds, taken out when the size left
+// is neither nothing nor under a quarter of the capacity, where CowData frees or shrinks it.
+@(private)
+packed_removed :: #force_inline proc "contextless" ($E: typeid, p: rawptr, h: [^]i64, index: i64) -> bool {
+	n := h[2] - 1
+	if n <= 0 || n < h[1] >> 2 { return false }
+	xs := ([^]E)(p)
+	#no_bounds_check { intrinsics.mem_copy(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) }
+	h[2] = n
+	return true
+}
+
 // Vector::append_array: the `E` elements of the storage `other`, which may be that of `a`
 // itself, after the last element of `a`. Nothing to append is done whoever holds `a`.
 packed_stored_append :: #force_inline proc "contextless" ($E: typeid, a: rawptr, other: rawptr) -> bool {

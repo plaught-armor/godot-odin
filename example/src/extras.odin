@@ -201,6 +201,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_var_encodes", bag_replaced_var_encodes, {"bytes", "values", "at", "other"})
 	godot.method(b, "replaced_recasts", bag_replaced_recasts, {"bytes"})
 	godot.method(b, "replaced_byte_arrays", bag_replaced_byte_arrays, {"i32s", "i64s", "f32s", "f64s", "v2s", "v3s", "colors", "v4s", "strs"})
+	godot.method(b, "replaced_moves", bag_replaced_moves, {"ops", "bytes", "i32s", "i64s", "f32s", "f64s", "v2s", "v3s", "colors", "v4s"})
 	godot.method(b, "replaced_bswaps", bag_replaced_bswaps, {"bytes", "offset", "count", "other", "other_count"})
 	godot.method(b, "replaced_container_flags", bag_replaced_container_flags, {"a", "d"})
 	godot.method(b, "replaced_validity", bag_replaced_validity, {"texts"})
@@ -2311,6 +2312,69 @@ bag_replaced_byte_arrays :: proc(self: ^Bag, i32s: godot.PackedInt32Array, i64s:
 		godot.packed_byte_array_destroy(&x)
 	}
 	return out
+}
+
+// The generated insert, remove_at and erase run on each argument in turn: `ops` holds triples of a
+// kind, 0 insert, 1 remove_at and 2 erase, an index, taken modulo the sizes it may be, and a value,
+// which `move_value` makes an element. Each runs on a copy sharing its storage with test.gd's
+// array, so the first write finds it shared. The result is var_to_bytes of each array after its
+// ops, then of what each op returned.
+bag_replaced_moves :: proc(self: ^Bag, ops: godot.PackedInt64Array, bytes: godot.PackedByteArray, i32s: godot.PackedInt32Array, i64s: godot.PackedInt64Array, f32s: godot.PackedFloat32Array, f64s: godot.PackedFloat64Array, v2s: godot.PackedVector2Array, v3s: godot.PackedVector3Array, colors: godot.PackedColorArray, v4s: godot.PackedVector4Array) -> godot.PackedByteArray {
+	ops := ops
+	steps := godot.packed_read(&ops)
+	out := godot.packed_byte_array_new()
+	// Copies, which share the storage and own a reference: the arguments are borrowed.
+	bytes := godot.packed_byte_array_new_from_packed_byte_array(bytes)
+	i32s := godot.packed_int32_array_new_from_packed_int32_array(i32s)
+	i64s := godot.packed_int64_array_new_from_packed_int64_array(i64s)
+	f32s := godot.packed_float32_array_new_from_packed_float32_array(f32s)
+	f64s := godot.packed_float64_array_new_from_packed_float64_array(f64s)
+	v2s := godot.packed_vector2_array_new_from_packed_vector2_array(v2s)
+	v3s := godot.packed_vector3_array_new_from_packed_vector3_array(v3s)
+	colors := godot.packed_color_array_new_from_packed_color_array(colors)
+	v4s := godot.packed_vector4_array_new_from_packed_vector4_array(v4s)
+	moves(&out, steps, &bytes, godot.packed_byte_array_insert, godot.packed_byte_array_remove_at, godot.packed_byte_array_erase, godot.packed_byte_array_destroy, proc(v: i64) -> i64 { return v })
+	moves(&out, steps, &i32s, godot.packed_int32_array_insert, godot.packed_int32_array_remove_at, godot.packed_int32_array_erase, godot.packed_int32_array_destroy, proc(v: i64) -> i64 { return v })
+	moves(&out, steps, &i64s, godot.packed_int64_array_insert, godot.packed_int64_array_remove_at, godot.packed_int64_array_erase, godot.packed_int64_array_destroy, proc(v: i64) -> i64 { return v })
+	moves(&out, steps, &f32s, godot.packed_float32_array_insert, godot.packed_float32_array_remove_at, godot.packed_float32_array_erase, godot.packed_float32_array_destroy, move_value)
+	moves(&out, steps, &f64s, godot.packed_float64_array_insert, godot.packed_float64_array_remove_at, godot.packed_float64_array_erase, godot.packed_float64_array_destroy, move_value)
+	moves(&out, steps, &v2s, godot.packed_vector2_array_insert, godot.packed_vector2_array_remove_at, godot.packed_vector2_array_erase, godot.packed_vector2_array_destroy, proc(v: i64) -> godot.Vector2 { return {f32(move_value(v)), 1} })
+	moves(&out, steps, &v3s, godot.packed_vector3_array_insert, godot.packed_vector3_array_remove_at, godot.packed_vector3_array_erase, godot.packed_vector3_array_destroy, proc(v: i64) -> godot.Vector3 { return {1, f32(move_value(v)), 2} })
+	moves(&out, steps, &colors, godot.packed_color_array_insert, godot.packed_color_array_remove_at, godot.packed_color_array_erase, godot.packed_color_array_destroy, proc(v: i64) -> godot.Color { return {0, 0, 0, f32(move_value(v))} })
+	moves(&out, steps, &v4s, godot.packed_vector4_array_insert, godot.packed_vector4_array_remove_at, godot.packed_vector4_array_erase, godot.packed_vector4_array_destroy, proc(v: i64) -> godot.Vector4 { return {f32(move_value(v)), 0, f32(move_value(v)), 0} })
+	return out
+}
+
+// The float test.gd's `_move_elem` gives for `v`: GDScript's NAN for 99, -0 for 98, `v` itself
+// otherwise.
+move_value :: proc(v: i64) -> f64 {
+	return transmute(f64)u64(0x7ff8000000000000) if v == 99 else -0.0 if v == 98 else f64(v)
+}
+
+// `ops` run on `a`, then var_to_bytes of `a` and of what each op returned, an insert's Error and an
+// erase's bool as 0 or 1, -1 for a remove_at and -2 for one skipped on an empty `a`, appended to `out`; `a` is destroyed.
+moves :: proc(out: ^godot.PackedByteArray, ops: []i64, a: ^$A, insert: proc "contextless" (_: ^A, _: i64, _: $V) -> i64, remove_at: proc "contextless" (_: ^A, _: i64), erase: proc "contextless" (_: ^A, _: V) -> bool, destroy: proc "contextless" (_: ^A), value: proc(_: i64) -> V) {
+	got := godot.packed_int64_array_new()
+	for i := 0; i + 2 < len(ops); i += 3 {
+		r: i64 = -1
+		n := i64(len(godot.packed_read(a)))
+		switch {
+		case ops[i] == 0: r = insert(a, ops[i + 1] % (n + 1), value(ops[i + 2]))
+		case ops[i] == 1 && n > 0: remove_at(a, ops[i + 1] % n)
+		case ops[i] == 1: r = -2
+		case: r = 1 if erase(a, value(ops[i + 2])) else 0
+		}
+		godot.packed_int64_array_push_back(&got, r)
+	}
+	for v in ([2]godot.Variant{godot.variant(a^), godot.variant(got)}) {
+		v := v
+		x := godot.utility_var_to_bytes(v)
+		godot.packed_byte_array_append_array(out, x)
+		godot.packed_byte_array_destroy(&x)
+		gde.variant_destroy(&v)
+	}
+	godot.packed_int64_array_destroy(&got)
+	destroy(a)
 }
 
 // The bytes a copy of `bytes` holds after the generated PackedByteArray bswap16, then of another
