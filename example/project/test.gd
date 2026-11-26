@@ -4407,6 +4407,7 @@ func _process(_delta: float) -> bool:
 		_failures += 1
 	_failures += _check_reports()
 	_failures += _check_variant_ops()
+	_failures += _check_encodings()
 	print("example: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 	return false
@@ -4478,6 +4479,27 @@ func _check_variant_ops() -> int:
 	var got: Array = Bag.variant_ops()
 	if got != want:
 		print("FAIL: Bag.variant_ops gave %s, not %s" % [got, want])
+		return 1
+	return 0
+
+
+# Bag.encodings runs the godot package's String encodings, and Bag.odin_callable tells its own
+# Callables from others.
+func _check_encodings() -> int:
+	var text: String = "h\u00e9\u20ac\U01d11e"
+	var want: Array = [
+		5, text, true,  # to UTF-16 (the last character is a surrogate pair) and back
+		"A", "A", false,  # a swapped byte order mark, big-endian, a lone surrogate
+		text.length(), text, "a",  # to UTF-32 and back; a 0 ends it
+		"h\u00e9", [104, 233, 32, 32],  # from Latin-1; to it, with spaces for what it lacks
+		true,  # an Odin callable is its own
+	]
+	var got: Array = Bag.encodings()
+	if got != want:
+		print("FAIL: Bag.encodings gave %s, not %s" % [got, want])
+		return 1
+	if Bag.odin_callable(func() -> void: pass) or Bag.odin_callable(Callable()):
+		print("FAIL: Bag.odin_callable claims a GDScript Callable")
 		return 1
 	return 0
 

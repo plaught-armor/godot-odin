@@ -255,6 +255,8 @@ register_extras :: proc() {
 	godot.method(b, "lib_path", bag_lib_path)
 	godot.method(b, "report", bag_report, {"kind"})
 	godot.method(b, "variant_ops", bag_variant_ops)
+	godot.method(b, "encodings", bag_encodings)
+	godot.method(b, "odin_callable", bag_odin_callable, {"c"})
 	godot.method(b, "lookup", bag_lookup, {"d", "key"})
 	godot.method(b, "tally", bag_tally, {"d", "word"})
 	godot.method(b, "put", bag_put, {"d", "key", "value"})
@@ -2568,6 +2570,55 @@ bag_variant_ops :: proc() -> godot.Array {
 	append(&out, godot.variant(godot.variant_can_convert(.STRING, .INT)), godot.variant(godot.variant_can_convert(.STRING, .INT, strict = true)))
 	append(&out, godot.variant(godot.variant_can_convert(.FLOAT, .INT, strict = true)))
 	return godot.array_of(out[:])
+}
+
+// The String encodings of the godot package on fixed text, in the order test.gd lists what
+// GDScript gives for the same.
+bag_encodings :: proc() -> godot.Array {
+	out: [dynamic]godot.Variant
+	defer {
+		for &v in out { gde.variant_destroy(&v) }
+		delete(out)
+	}
+	text := godot.string_of("h\u00e9\u20ac\U0001d11e")
+	defer godot.destroy[.STRING](&text)
+	units := godot.utf16(text)
+	defer delete(units)
+	back, back_ok := godot.string_of_utf16(units)
+	append(&out, godot.variant(i64(len(units))), godot.variant(back), godot.variant(back_ok))
+	godot.destroy[.STRING](&back)
+	swapped, _ := godot.string_of_utf16([]u16{0xfffe, 0x4100})
+	big, _ := godot.string_of_utf16([]u16{0x4100}, big_endian = true)
+	_, lone_ok := godot.string_of_utf16([]u16{0x41, 0xd800})
+	append(&out, godot.variant(swapped), godot.variant(big), godot.variant(lone_ok))
+	godot.destroy[.STRING](&swapped)
+	godot.destroy[.STRING](&big)
+	chars := godot.utf32(text)
+	defer delete(chars)
+	again := godot.string_of_utf32(chars)
+	cut := godot.string_of_utf32([]rune{'a', 0, 'b'})
+	append(&out, godot.variant(i64(len(chars))), godot.variant(again), godot.variant(cut))
+	godot.destroy[.STRING](&again)
+	godot.destroy[.STRING](&cut)
+	he := godot.string_of_latin1([]u8{'h', 0xe9})
+	bytes := godot.latin1(text)
+	defer delete(bytes)
+	byte_list := godot.array_of(bytes)
+	append(&out, godot.variant(he), godot.variant(byte_list))
+	godot.destroy[.STRING](&he)
+	godot.destroy[.ARRAY](&byte_list)
+	plain := godot.callable(proc() {})
+	_, plain_ok := godot.callable_odin_self(&plain)
+	godot.destroy[.CALLABLE](&plain)
+	append(&out, godot.variant(plain_ok))
+	return godot.array_of(out[:])
+}
+
+// Whether `c` came from this library's `godot.callable`.
+bag_odin_callable :: proc(c: godot.Callable) -> bool {
+	c := c
+	_, ok := godot.callable_odin_self(&c)
+	return ok
 }
 
 // The live temp_text count between calls: 0.

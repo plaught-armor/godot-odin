@@ -149,6 +149,7 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `emit(self, signal, ..Variant)` | Emits from `self`'s object. It destroys the args. |
 | `callable(self, f, binds: ..Variant) -> Callable` | A Callable that calls `f(self, args..., binds...)`, for `connect`. The binds move in. The engine drops the connection when `self`'s object is freed. Destroy the Callable once it is connected. |
 | `callable(f, binds: ..Variant) -> Callable` | The same for a plain proc with no instance. It lives as long as the Callable. |
+| `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable`, and if so the `self` it carries (nil for the plain form). False for any other Callable. |
 | `call_deferred(self, f, binds: ..Variant)`, `call_deferred(f, binds: ..Variant)` | Calls `f` once at the end of the frame with `binds` as all its arguments, as GDScript's `call_deferred` does. The binds move in. The instance form is skipped if `self`'s object is freed first. |
 
 ## Engine virtuals
@@ -241,6 +242,8 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 |---|---|
 | `string_of(s: string) -> String` | A new engine String. You destroy it, or return it. |
 | `utf8(s: String / StringName / NodePath, allocator) -> string` | Engine text as Odin UTF-8, encoded in Odin from the String's characters read in place (layout checked at load): about 14 ns for a short String, most of it the allocation. A StringName or NodePath goes through a temporary String first. You delete it. |
+| `string_of_utf16(units, big_endian = false) -> (String, bool)`, `string_of_utf32(chars)`, `string_of_latin1(bytes)` | A new String from other encodings, which you destroy. UTF-16 honors a byte order mark and is false for an unpaired surrogate. UTF-32 and Latin-1 end at the first 0. On Linux a `wchar_t` is UTF-32, so there is no separate wide form. |
+| `utf16(s, allocator) -> []u16`, `utf32(s, allocator) -> []rune`, `latin1(s, allocator) -> []u8` | A String in other encodings, which you delete. UTF-16 is little-endian with no byte order mark. UTF-32 is copied from the characters in place. Latin-1 turns a code point past 255 into a space and logs an error, as the engine does. |
 | `intern("literal") -> StringName` | The StringName for a constant, made on the first call and kept for the life of the process. Each later call is one load, about 0.4 ns against 31 ns for `name_of`, so use it inline: `input_is_action_pressed(input, intern("jump"), false)`. Do not destroy it. Safe from any thread. |
 | `intern_path("Body/Sprite") -> NodePath` | The same for a constant NodePath: about 0.2 ns against 110 ns for `path_of`. Pass it to `get_node`. Do not destroy it. |
 | `intern_text("literal") -> String` | The same for a constant String, such as an editor description or a label passed as a String parameter. Do not destroy it. |

@@ -505,6 +505,12 @@
 		<method name="variant_ops">
 			<description>Each dynamic Variant op of the godot package run on fixed values, in the order test.gd lists what GDScript gives for the same.</description>
 		</method>
+		<method name="encodings">
+			<description>The String encodings of the godot package on fixed text, in the order test.gd lists what GDScript gives for the same.</description>
+		</method>
+		<method name="odin_callable">
+			<description>Whether [code]c[/code] came from this library's [code]godot.callable[/code].</description>
+		</method>
 		<method name="lookup">
 			<description>[code]d[key][/code], or "missing" when [code]d[/code] has no such key.</description>
 		</method>
