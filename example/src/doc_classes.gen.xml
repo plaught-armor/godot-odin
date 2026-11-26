@@ -337,6 +337,12 @@
 		<method name="replaced_var_encodes">
 			<description>For each of [code]values[/code], the bytes a copy of [code]bytes[/code] holds after the generated PackedByteArray encode_var of the value at [code]at[/code] and then at [code]other[/code], objects not allowed, followed by the two answers as the engine's var_to_bytes writes them. The first encode finds the copy sharing its storage with [code]bytes[/code], the second finds it alone when the first was in range.</description>
 		</method>
+		<method name="replaced_recasts">
+			<description>The generated PackedByteArray to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array of [code]bytes[/code], each as the engine's var_to_bytes writes it. test.gd builds the same bytes from the engine's methods.</description>
+		</method>
+		<method name="replaced_byte_arrays">
+			<description>The generated to_byte_array of each argument in turn, each byte array preceded by its size as four bytes, so test.gd can tell where one ends.</description>
+		</method>
 		<method name="replaced_bswaps">
 			<description>The bytes a copy of [code]bytes[/code] holds after the generated PackedByteArray bswap16, then of another copy after bswap32, then of a third after bswap64. Each copy is swapped at [code]offset[/code] for [code]count[/code] values and then at [code]other[/code] for [code]other_count[/code]: the first swap finds the copy sharing its storage with [code]bytes[/code], the second finds it alone when the first changed it.</description>
 		</method>

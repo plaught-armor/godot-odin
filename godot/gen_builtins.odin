@@ -3118,6 +3118,7 @@ packed_byte_array_decode_var_size :: proc "contextless" (self: ^PackedByteArray,
 	return __ret
 }
 packed_byte_array_to_int32_array :: proc "contextless" (self: ^PackedByteArray) -> PackedInt32Array {
+	if packed_layout_known { out: PackedInt32Array; if packed_recast(u8, i32, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_int32_array", 3158844420) }
 	__ret: PackedInt32Array
@@ -3125,6 +3126,7 @@ packed_byte_array_to_int32_array :: proc "contextless" (self: ^PackedByteArray) 
 	return __ret
 }
 packed_byte_array_to_int64_array :: proc "contextless" (self: ^PackedByteArray) -> PackedInt64Array {
+	if packed_layout_known { out: PackedInt64Array; if packed_recast(u8, i64, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_int64_array", 1961294120) }
 	__ret: PackedInt64Array
@@ -3132,6 +3134,7 @@ packed_byte_array_to_int64_array :: proc "contextless" (self: ^PackedByteArray) 
 	return __ret
 }
 packed_byte_array_to_float32_array :: proc "contextless" (self: ^PackedByteArray) -> PackedFloat32Array {
+	if packed_layout_known { out: PackedFloat32Array; if packed_recast(u8, f32, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_float32_array", 3575107827) }
 	__ret: PackedFloat32Array
@@ -3139,6 +3142,7 @@ packed_byte_array_to_float32_array :: proc "contextless" (self: ^PackedByteArray
 	return __ret
 }
 packed_byte_array_to_float64_array :: proc "contextless" (self: ^PackedByteArray) -> PackedFloat64Array {
+	if packed_layout_known { out: PackedFloat64Array; if packed_recast(u8, f64, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_float64_array", 1627308337) }
 	__ret: PackedFloat64Array
@@ -3146,6 +3150,7 @@ packed_byte_array_to_float64_array :: proc "contextless" (self: ^PackedByteArray
 	return __ret
 }
 packed_byte_array_to_vector2_array :: proc "contextless" (self: ^PackedByteArray) -> PackedVector2Array {
+	if packed_layout_known { out: PackedVector2Array; if packed_recast(u8, Vector2, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_vector2_array", 1660374357) }
 	__ret: PackedVector2Array
@@ -3153,6 +3158,7 @@ packed_byte_array_to_vector2_array :: proc "contextless" (self: ^PackedByteArray
 	return __ret
 }
 packed_byte_array_to_vector3_array :: proc "contextless" (self: ^PackedByteArray) -> PackedVector3Array {
+	if packed_layout_known { out: PackedVector3Array; if packed_recast(u8, Vector3, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_vector3_array", 4171207452) }
 	__ret: PackedVector3Array
@@ -3160,6 +3166,7 @@ packed_byte_array_to_vector3_array :: proc "contextless" (self: ^PackedByteArray
 	return __ret
 }
 packed_byte_array_to_vector4_array :: proc "contextless" (self: ^PackedByteArray) -> PackedVector4Array {
+	if packed_layout_known { out: PackedVector4Array; if packed_recast(u8, Vector4, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_vector4_array", 146203628) }
 	__ret: PackedVector4Array
@@ -3167,6 +3174,7 @@ packed_byte_array_to_vector4_array :: proc "contextless" (self: ^PackedByteArray
 	return __ret
 }
 packed_byte_array_to_color_array :: proc "contextless" (self: ^PackedByteArray) -> PackedColorArray {
+	if packed_layout_known { out: PackedColorArray; if packed_recast(u8, Color, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_color_array", 3072026941) }
 	__ret: PackedColorArray
@@ -3451,6 +3459,7 @@ packed_int32_array_slice :: proc "contextless" (self: ^PackedInt32Array, begin: 
 	return __ret
 }
 packed_int32_array_to_byte_array :: proc "contextless" (self: ^PackedInt32Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(i32, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -3618,6 +3627,7 @@ packed_int64_array_slice :: proc "contextless" (self: ^PackedInt64Array, begin: 
 	return __ret
 }
 packed_int64_array_to_byte_array :: proc "contextless" (self: ^PackedInt64Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(i64, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -3785,6 +3795,7 @@ packed_float32_array_slice :: proc "contextless" (self: ^PackedFloat32Array, beg
 	return __ret
 }
 packed_float32_array_to_byte_array :: proc "contextless" (self: ^PackedFloat32Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(f32, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -3952,6 +3963,7 @@ packed_float64_array_slice :: proc "contextless" (self: ^PackedFloat64Array, beg
 	return __ret
 }
 packed_float64_array_to_byte_array :: proc "contextless" (self: ^PackedFloat64Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(f64, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -4111,6 +4123,7 @@ packed_string_array_slice :: proc "contextless" (self: ^PackedStringArray, begin
 	return __ret
 }
 packed_string_array_to_byte_array :: proc "contextless" (self: ^PackedStringArray) -> PackedByteArray {
+	if packed_layout_known { if out, ok := strings_utf8_buffered(self); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -4276,6 +4289,7 @@ packed_vector2_array_slice :: proc "contextless" (self: ^PackedVector2Array, beg
 	return __ret
 }
 packed_vector2_array_to_byte_array :: proc "contextless" (self: ^PackedVector2Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(Vector2, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -4441,6 +4455,7 @@ packed_vector3_array_slice :: proc "contextless" (self: ^PackedVector3Array, beg
 	return __ret
 }
 packed_vector3_array_to_byte_array :: proc "contextless" (self: ^PackedVector3Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(Vector3, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -4606,6 +4621,7 @@ packed_color_array_slice :: proc "contextless" (self: ^PackedColorArray, begin: 
 	return __ret
 }
 packed_color_array_to_byte_array :: proc "contextless" (self: ^PackedColorArray) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(Color, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray
@@ -4771,6 +4787,7 @@ packed_vector4_array_slice :: proc "contextless" (self: ^PackedVector4Array, beg
 	return __ret
 }
 packed_vector4_array_to_byte_array :: proc "contextless" (self: ^PackedVector4Array) -> PackedByteArray {
+	if packed_layout_known { out: PackedByteArray; if packed_recast(Vector4, u8, self, &out) { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "to_byte_array", 247621236) }
 	__ret: PackedByteArray

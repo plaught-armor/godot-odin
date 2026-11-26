@@ -866,6 +866,12 @@ Ident :: enum i64 {
 	VAR_DECODE,         // the generated packed_byte_array_decode_var of the same, read from its storage
 	VAR_ENCODE_CALL,    // the engine's PackedByteArray.encode_var(0) of a Vector3 into 16 bytes, the storage not shared
 	VAR_ENCODE,         // the generated packed_byte_array_encode_var of the same, stored in place
+	RECAST_CALL,        // the engine's PackedByteArray.to_float32_array of 64 bytes, the result destroyed
+	RECAST,             // the generated packed_byte_array_to_float32_array of the same
+	TO_BYTES_CALL,      // the engine's PackedVector3Array.to_byte_array of 16 vectors, the result destroyed
+	TO_BYTES,           // the generated packed_vector3_array_to_byte_array of the same
+	STRINGS_BYTES_CALL, // the engine's PackedStringArray.to_byte_array of 3 short Strings, one not ASCII
+	STRINGS_BYTES,      // the generated packed_string_array_to_byte_array of the same
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1664,6 +1670,43 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], &r, 3)
 				sum += r
 			}
+		}
+	case .RECAST_CALL, .RECAST:
+		a := godot.packed_byte_array_new()
+		defer godot.packed_byte_array_destroy(&a)
+		godot.packed_byte_array_resize(&a, 64)
+		p := &a
+		fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "to_float32_array", 3575107827)
+		for _ in 0 ..< n {
+			r: godot.PackedFloat32Array
+			if kind == .RECAST { r = godot.packed_byte_array_to_float32_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
+			sum += godot.packed_float32_array_size(&r)
+			godot.packed_float32_array_destroy(&r)
+		}
+	case .TO_BYTES_CALL, .TO_BYTES:
+		a := godot.packed_vector3_array_new()
+		defer godot.packed_vector3_array_destroy(&a)
+		godot.packed_vector3_array_resize(&a, 16)
+		p := &a
+		fn := godot.builtin_method(.PACKED_VECTOR3_ARRAY, "to_byte_array", 247621236)
+		for _ in 0 ..< n {
+			r: godot.PackedByteArray
+			if kind == .TO_BYTES { r = godot.packed_vector3_array_to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
+			sum += godot.packed_byte_array_size(&r)
+			godot.packed_byte_array_destroy(&r)
+		}
+	case .STRINGS_BYTES_CALL, .STRINGS_BYTES:
+		texts := [3]godot.String{godot.string_of("alpha"), godot.string_of("na\u00efve"), godot.string_of("gamma ray")}
+		a := godot.packed_of_string(texts[:])
+		defer godot.packed_string_array_destroy(&a)
+		for &t in texts { godot.destroy[.STRING](&t) }
+		p := &a
+		fn := godot.builtin_method(.PACKED_STRING_ARRAY, "to_byte_array", 247621236)
+		for _ in 0 ..< n {
+			r: godot.PackedByteArray
+			if kind == .STRINGS_BYTES { r = godot.packed_string_array_to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
+			sum += godot.packed_byte_array_size(&r)
+			godot.packed_byte_array_destroy(&r)
 		}
 	case .PACKED_SET_V3_CALL, .PACKED_SET_V3:
 		a := godot.packed_vector3_array_new()
