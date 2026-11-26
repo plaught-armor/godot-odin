@@ -78,6 +78,8 @@ variant_type :: proc "contextless" ($A: typeid) -> gde.VariantType {
 	else when A == Signal { return .SIGNAL }
 	else when A == Dictionary { return .DICTIONARY }
 	else when A == Array { return .ARRAY }
+	else when intrinsics.type_is_specialization_of(A, TypedDictionary) { return .DICTIONARY }
+	else when intrinsics.type_is_specialization_of(A, TypedArray) { return .ARRAY }
 	else when A == PackedByteArray { return .PACKED_BYTE_ARRAY }
 	else when A == PackedInt32Array { return .PACKED_INT32_ARRAY }
 	else when A == PackedInt64Array { return .PACKED_INT64_ARRAY }

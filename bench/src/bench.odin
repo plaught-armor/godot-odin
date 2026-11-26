@@ -278,7 +278,7 @@ array_build_ns :: proc(self: ^Bench, typed, fast: bool, n: i64) -> f64 {
 // each. Over `n` rounds.
 array_write_ns :: proc(self: ^Bench, typed, fast: bool, n: i64) -> f64 {
 	src: [1000]i64
-	a := godot.array_typed_of(src[:]) if typed else godot.array_of(src[:])
+	a := godot.array_typed_of(src[:]).untyped if typed else godot.array_of(src[:])
 	defer godot.array_destroy(&a)
 	start := time.tick_now()
 	for r in 0 ..< n {

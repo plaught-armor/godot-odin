@@ -529,14 +529,25 @@ class Api:
         """enum::Node.ProcessMode -> Node_ProcessMode; enum::Error -> Error."""
         return ref.split("::", 1)[1].replace(".", "_")
 
+    def base_type(self, t):
+        """The builtin a typed container is: Array for TypedArray(T), Dictionary for
+        TypedDictionary(K, V), else `t`."""
+        if t.startswith("TypedArray("):
+            return "Array"
+        if t.startswith("TypedDictionary("):
+            return "Dictionary"
+        return t
+
     def odin_type(self, t):
         """The Odin type of an argument or return of type `t`, or None when it is not bound."""
         if t.startswith(("enum::", "bitfield::")):
             return self.enum_type(t)
         if t.startswith("typedarray::"):
-            return "Array"
+            e = self.odin_type(t.split("::", 1)[1])
+            return f"TypedArray({e})" if e else "Array"
         if t.startswith("typeddictionary::"):
-            return "Dictionary"
+            k, v = (self.odin_type(side) for side in t.split("::", 1)[1].split(";"))
+            return f"TypedDictionary({k}, {v})" if k and v else "Dictionary"
         if t in SCALAR:
             return SCALAR[t]
         if t in self.builtins or t == "Variant":
@@ -593,11 +604,11 @@ class Api:
                 locals_.append(f"\t__a_{n} := u8({n})\n")
             elif t in self.classes:
                 locals_.append(f"\t__a_{n} := rawptr({n})\n")
-            elif t == "Variant" or (t in self.builtins and not self.members.get(t) and self.sizes[t] % 8 == 0):
+            elif t == "Variant" or (self.base_type(t) in self.builtins and not self.members.get(self.base_type(t)) and self.sizes[self.base_type(t)] % 8 == 0):
                 # An opaque value is an array of bytes, and once the wrapper is inlined its copy is
                 # stored a byte at a time; the engine's word-sized read of it then waits on those
                 # stores, about 1 ns. Copied as words it is stored whole.
-                locals_.append(f"\t__a_{n} := transmute([{self.sizes[t] // 8}]uintptr){n}\n")
+                locals_.append(f"\t__a_{n} := transmute([{self.sizes[self.base_type(t)] // 8}]uintptr){n}\n")
             else:
                 locals_.append(f"\t__a_{n} := {n}\n")
             ptrs.append(f"&__a_{n}")

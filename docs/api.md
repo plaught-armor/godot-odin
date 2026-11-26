@@ -187,7 +187,7 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `layouts_proven() -> bool` | Whether every layout check at load passed, those of String, StringName, the packed arrays, Array, Dictionary and NodePath. When one fails the in-place reads call the engine instead, with the same answers, so this is the only sign: a test can assert it after an engine upgrade. |
 | `array_write(&a) -> []Variant` | The same, writable: about 1.8 ns per int element, against 10.5 ns for `array_set`. Nil for a typed or read-only Array, whose checks a direct write would skip; `array_write_typed` covers typed ones. Every holder of `a` sees the writes, as with `set`. Destroy an element before storing a new one in its place. |
 | `array_of(xs) -> Array` | A new untyped Array from an Odin slice, each element converted as `variant` does, in one resize: about 0.9 ns per int, against 13 ns for one `push_back` each. You destroy it, or return it. |
-| `array_typed_of(xs) -> Array` | A new Array typed to the slice's element type, as GDScript's `Array[T]`: an integer slice makes `Array[int]`, a float slice `Array[float]`, a slice of an engine class `Array[Node]`, a slice of `^S` for a registered struct `S` the Array of that class, and so on. Built in one resize, as `array_of` is: about 1.4 ns per int, against 13 ns for one `push_back` each. A registered class must register before its first typed Array. You destroy it, or return it. |
+| `array_typed_of(xs) -> TypedArray(T)` | A new Array typed to the slice's element type, as GDScript's `Array[T]`: an integer slice makes `Array[int]`, a float slice `Array[float]`, a slice of an engine class `Array[Node]`, a slice of `^S` for a registered struct `S` the Array of that class, and so on. Built in one resize, as `array_of` is: about 1.4 ns per int, against 13 ns for one `push_back` each. A registered class must register before its first typed Array. The result's Odin type follows the slice: `[]i32` gives `TypedArray(i32)`, which an engine method taking `TypedArray(i64)` takes only as `godot.TypedArray(i64){a.untyped}`. You destroy it, or return it. |
 | `array_write_typed(&a, T) -> []Variant` | `array_write` for a typed Array: the slice when `a` is typed exactly to `T` and writable, else nil: about 1.7 ns per int element, against 10 ns for `set`. Store only `T` values in it, since the direct write skips the engine's type check. An `Array[Node]` takes `T` Node, not a subclass, and an Array typed to a script class gives nil. `T` may be `^S` of a registered struct `S`; read an element with `from_variant(^S, &v)`. |
 | `dict_items(&d) -> (keys, values)` | A Dictionary's keys and values as two new Arrays in matching order, for reading with `array_read`: about 15 ns per entry to sum the values, against 26 ns for `keys()` and one `get` per key. You destroy both. |
 | `dict_get(&d, key) -> (Variant, bool)` | The value `key` maps to, and whether `d` has it; `key` is a `^Variant`, a Variant or any Odin value `variant` converts. One hash lookup, in place where `dictionary_has` looks in place: about 22 ns for an int key, as fast as `dictionary_get`, which cannot tell a missing key from its default. You destroy the value. |
@@ -195,7 +195,8 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `dict_set(&d, key, value) -> bool` | `d[key] = value`, each side a Variant or any Odin value. False when `d` is read-only, or typed and a side does not fit. |
 | `variant_get(&v, key) -> (Variant, bool)` / `variant_set(&v, key, value) -> bool` | `v[key]` on any Variant as GDScript reads and writes it: a Dictionary's value, an Array's element, an Object's property, a Vector2's `"x"`. A Dictionary, Array or Object shares its storage, so a set reaches every holder. You destroy what `variant_get` answers. |
 | `dict_of(keys, values) -> Dictionary` | A new untyped Dictionary mapping `keys[i]` to `values[i]`, from two Odin slices of the same length. A repeated key keeps its last value. About as fast as one `set` per entry (58 against 62 ns per int entry), since the engine's hashing dominates. You destroy it, or return it. |
-| `dict_typed_of(keys, values) -> Dictionary` | The same, typed as GDScript's `Dictionary[K, V]`. Each side is a builtin, an engine class, or `Variant` for an untyped side. |
+| `dict_typed_of(keys, values) -> TypedDictionary(K, V)` | The same, typed as GDScript's `Dictionary[K, V]`. Each side is a builtin, an engine class, or `Variant` for an untyped side. |
+| `TypedArray(T)`, `TypedDictionary(K, V)` | An Array or Dictionary the engine types to `T`, or to `K` and `V`, as GDScript's `Array[T]` and `Dictionary[K, V]`. Each is its container through `using untyped`, so it passes wherever an `Array` or `^Array` (a `Dictionary` or `^Dictionary`) is taken, and `.untyped` names the container itself. An untyped container becomes one only by an explicit `godot.TypedArray(godot.Node){a}`, which states, and does not check, that the engine types `a` to `T`. |
 
 ## Strings and names
 
@@ -298,6 +299,7 @@ Variant or Callable in between.
 | Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child, false, .INTERNAL_MODE_DISABLED)` |
 | Singletons are `<class>_singleton()` | `godot.engine_singleton()` |
 | Builtin methods are `<type>_<method>(&self, ...)` | `godot.callable_call(&f, arg)` |
+| Typed Arrays and Dictionaries are `TypedArray(T)` and `TypedDictionary(K, V)`; one whose element is not bound is a plain `Array` or `Dictionary` | `godot.node_get_children(node, false) -> TypedArray(Node)` |
 | Vararg methods end in `rest: ..Variant`, which the caller keeps | `godot.object_call(obj, name, a, b)` |
 | Utility functions are `utility_<name>` | `godot.utility_print(v)`, the `@GlobalScope` functions |
 | Enums are `<Class>_<Enum>` | `godot.Node_InternalMode` |
@@ -318,6 +320,7 @@ How an Odin type crosses to the engine, for parameters, returns and fields:
 | `f32`, `f64` | `float` |
 | `string` | `String`, copied each way (see Methods and properties) |
 | `String`, `StringName`, `NodePath`, `Vector2`...`Projection`, `Color`, `RID`, `Callable`, `Signal`, `Dictionary`, `Array`, packed arrays | the builtin of the same name |
+| `TypedArray(T)`, `TypedDictionary(K, V)` | `Array`, `Dictionary`, untyped to the engine: a method's signature does not show the element type. Not a field type; a field takes the `array` or `dict` tag. |
 | an engine class (`Node`...) or any `distinct rawptr` | `Object` |
 | `^T` of a registered class | `Object` of that class |
 | `Variant` | any value |

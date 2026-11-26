@@ -86,7 +86,7 @@ override_audio_stream_get_beat_count :: proc(c: ^Class($T), $f: proc(self: ^T) -
 override_audio_stream_get_tags :: proc(c: ^Class($T), $f: proc(self: ^T) -> Dictionary) {
 	override(c, "_get_tags", 3102165223, f)
 }
-override_audio_stream_get_parameter_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_audio_stream_get_parameter_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_parameter_list", 3995934104, f)
 }
 override_audio_stream_has_loop :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -158,7 +158,7 @@ override_code_edit_confirm_code_completion :: proc(c: ^Class($T), $f: proc(self:
 override_code_edit_request_code_completion :: proc(c: ^Class($T), $f: proc(self: ^T, force: bool)) {
 	override(c, "_request_code_completion", 2586408642, f)
 }
-override_code_edit_filter_code_completion_candidates :: proc(c: ^Class($T), $f: proc(self: ^T, candidates: Array) -> Array) {
+override_code_edit_filter_code_completion_candidates :: proc(c: ^Class($T), $f: proc(self: ^T, candidates: TypedArray(Dictionary)) -> TypedArray(Dictionary)) {
 	override(c, "_filter_code_completion_candidates", 2560709669, f)
 }
 override_collision_object2d_input_event :: proc(c: ^Class($T), $f: proc(self: ^T, viewport: Viewport, event: InputEvent, shape_idx: i64)) {
@@ -197,7 +197,7 @@ override_container_get_allowed_size_flags_vertical :: proc(c: ^Class($T), $f: pr
 override_control_has_point :: proc(c: ^Class($T), $f: proc(self: ^T, point: Vector2) -> bool) {
 	override(c, "_has_point", 556197845, f)
 }
-override_control_structured_text_parser :: proc(c: ^Class($T), $f: proc(self: ^T, args: Array, text: String) -> Array) {
+override_control_structured_text_parser :: proc(c: ^Class($T), $f: proc(self: ^T, args: Array, text: String) -> TypedArray(Vector3i)) {
 	override(c, "_structured_text_parser", 1292548940, f)
 }
 override_control_get_maximum_size :: proc(c: ^Class($T), $f: proc(self: ^T) -> Vector2) {
@@ -272,7 +272,7 @@ override_editor_export_platform_extension_get_preset_features :: proc(c: ^Class(
 override_editor_export_platform_extension_is_executable :: proc(c: ^Class($T), $f: proc(self: ^T, path: String) -> bool) {
 	override(c, "_is_executable", 3927539163, f)
 }
-override_editor_export_platform_extension_get_export_options :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_editor_export_platform_extension_get_export_options :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_export_options", 3995934104, f)
 }
 override_editor_export_platform_extension_should_update_export_options :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -392,7 +392,7 @@ override_editor_export_plugin_end_customize_scenes :: proc(c: ^Class($T), $f: pr
 override_editor_export_plugin_end_customize_resources :: proc(c: ^Class($T), $f: proc(self: ^T)) {
 	override(c, "_end_customize_resources", 3218959716, f)
 }
-override_editor_export_plugin_get_export_options :: proc(c: ^Class($T), $f: proc(self: ^T, platform: EditorExportPlatform) -> Array) {
+override_editor_export_plugin_get_export_options :: proc(c: ^Class($T), $f: proc(self: ^T, platform: EditorExportPlatform) -> TypedArray(Dictionary)) {
 	override(c, "_get_export_options", 488349689, f)
 }
 override_editor_export_plugin_get_export_options_overrides :: proc(c: ^Class($T), $f: proc(self: ^T, platform: EditorExportPlatform) -> Dictionary) {
@@ -461,7 +461,7 @@ override_editor_import_plugin_get_preset_name :: proc(c: ^Class($T), $f: proc(se
 override_editor_import_plugin_get_recognized_extensions :: proc(c: ^Class($T), $f: proc(self: ^T) -> PackedStringArray) {
 	override(c, "_get_recognized_extensions", 1139954409, f)
 }
-override_editor_import_plugin_get_import_options :: proc(c: ^Class($T), $f: proc(self: ^T, path: String, preset_index: i64) -> Array) {
+override_editor_import_plugin_get_import_options :: proc(c: ^Class($T), $f: proc(self: ^T, path: String, preset_index: i64) -> TypedArray(Dictionary)) {
 	override(c, "_get_import_options", 520498173, f)
 }
 override_editor_import_plugin_get_save_extension :: proc(c: ^Class($T), $f: proc(self: ^T) -> String) {
@@ -482,7 +482,7 @@ override_editor_import_plugin_get_format_version :: proc(c: ^Class($T), $f: proc
 override_editor_import_plugin_get_option_visibility :: proc(c: ^Class($T), $f: proc(self: ^T, path: String, option_name: StringName, options: Dictionary) -> bool) {
 	override(c, "_get_option_visibility", 240466755, f)
 }
-override_editor_import_plugin_import :: proc(c: ^Class($T), $f: proc(self: ^T, source_file: String, save_path: String, options: Dictionary, platform_variants: Array, gen_files: Array) -> Error) {
+override_editor_import_plugin_import :: proc(c: ^Class($T), $f: proc(self: ^T, source_file: String, save_path: String, options: Dictionary, platform_variants: TypedArray(String), gen_files: TypedArray(String)) -> Error) {
 	override(c, "_import", 4108152118, f)
 }
 override_editor_import_plugin_can_import_threaded :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -530,7 +530,7 @@ override_editor_node3d_gizmo_commit_handle :: proc(c: ^Class($T), $f: proc(self:
 override_editor_node3d_gizmo_subgizmos_intersect_ray :: proc(c: ^Class($T), $f: proc(self: ^T, camera: Camera3D, point: Vector2) -> i64) {
 	override(c, "_subgizmos_intersect_ray", 2055005479, f)
 }
-override_editor_node3d_gizmo_subgizmos_intersect_frustum :: proc(c: ^Class($T), $f: proc(self: ^T, camera: Camera3D, frustum: Array) -> PackedInt32Array) {
+override_editor_node3d_gizmo_subgizmos_intersect_frustum :: proc(c: ^Class($T), $f: proc(self: ^T, camera: Camera3D, frustum: TypedArray(Plane)) -> PackedInt32Array) {
 	override(c, "_subgizmos_intersect_frustum", 1653813165, f)
 }
 override_editor_node3d_gizmo_set_subgizmo_transform :: proc(c: ^Class($T), $f: proc(self: ^T, id: i64, transform: Transform3D)) {
@@ -539,7 +539,7 @@ override_editor_node3d_gizmo_set_subgizmo_transform :: proc(c: ^Class($T), $f: p
 override_editor_node3d_gizmo_get_subgizmo_transform :: proc(c: ^Class($T), $f: proc(self: ^T, id: i64) -> Transform3D) {
 	override(c, "_get_subgizmo_transform", 1965739696, f)
 }
-override_editor_node3d_gizmo_commit_subgizmos :: proc(c: ^Class($T), $f: proc(self: ^T, ids: PackedInt32Array, restores: Array, cancel: bool)) {
+override_editor_node3d_gizmo_commit_subgizmos :: proc(c: ^Class($T), $f: proc(self: ^T, ids: PackedInt32Array, restores: TypedArray(Transform3D), cancel: bool)) {
 	override(c, "_commit_subgizmos", 3411059856, f)
 }
 override_editor_node3d_gizmo_plugin_has_gizmo :: proc(c: ^Class($T), $f: proc(self: ^T, for_node_3d: Node3D) -> bool) {
@@ -587,7 +587,7 @@ override_editor_node3d_gizmo_plugin_commit_handle :: proc(c: ^Class($T), $f: pro
 override_editor_node3d_gizmo_plugin_subgizmos_intersect_ray :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, camera: Camera3D, screen_pos: Vector2) -> i64) {
 	override(c, "_subgizmos_intersect_ray", 1781916302, f)
 }
-override_editor_node3d_gizmo_plugin_subgizmos_intersect_frustum :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, camera: Camera3D, frustum_planes: Array) -> PackedInt32Array) {
+override_editor_node3d_gizmo_plugin_subgizmos_intersect_frustum :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, camera: Camera3D, frustum_planes: TypedArray(Plane)) -> PackedInt32Array) {
 	override(c, "_subgizmos_intersect_frustum", 3514748524, f)
 }
 override_editor_node3d_gizmo_plugin_get_subgizmo_transform :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, subgizmo_id: i64) -> Transform3D) {
@@ -596,7 +596,7 @@ override_editor_node3d_gizmo_plugin_get_subgizmo_transform :: proc(c: ^Class($T)
 override_editor_node3d_gizmo_plugin_set_subgizmo_transform :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, subgizmo_id: i64, transform: Transform3D)) {
 	override(c, "_set_subgizmo_transform", 2435388792, f)
 }
-override_editor_node3d_gizmo_plugin_commit_subgizmos :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, ids: PackedInt32Array, restores: Array, cancel: bool)) {
+override_editor_node3d_gizmo_plugin_commit_subgizmos :: proc(c: ^Class($T), $f: proc(self: ^T, gizmo: EditorNode3DGizmo, ids: PackedInt32Array, restores: TypedArray(Transform3D), cancel: bool)) {
 	override(c, "_commit_subgizmos", 2282018236, f)
 }
 override_editor_plugin_forward_canvas_gui_input :: proc(c: ^Class($T), $f: proc(self: ^T, event: InputEvent) -> bool) {
@@ -767,13 +767,13 @@ override_editor_syntax_highlighter_get_supported_languages :: proc(c: ^Class($T)
 override_editor_syntax_highlighter_create :: proc(c: ^Class($T), $f: proc(self: ^T) -> EditorSyntaxHighlighter) {
 	override(c, "_create", 3789807118, f)
 }
-override_editor_translation_parser_plugin_parse_file :: proc(c: ^Class($T), $f: proc(self: ^T, path: String) -> Array) {
+override_editor_translation_parser_plugin_parse_file :: proc(c: ^Class($T), $f: proc(self: ^T, path: String) -> TypedArray(PackedStringArray)) {
 	override(c, "_parse_file", 1576865988, f)
 }
 override_editor_translation_parser_plugin_get_recognized_extensions :: proc(c: ^Class($T), $f: proc(self: ^T) -> PackedStringArray) {
 	override(c, "_get_recognized_extensions", 1139954409, f)
 }
-override_editor_translation_parser_plugin_customize_strings :: proc(c: ^Class($T), $f: proc(self: ^T, strings: Array) -> Array) {
+override_editor_translation_parser_plugin_customize_strings :: proc(c: ^Class($T), $f: proc(self: ^T, strings: TypedArray(PackedStringArray)) -> TypedArray(PackedStringArray)) {
 	override(c, "_customize_strings", 2560709669, f)
 }
 override_editor_vcs_interface_initialize :: proc(c: ^Class($T), $f: proc(self: ^T, project_path: String) -> bool) {
@@ -782,7 +782,7 @@ override_editor_vcs_interface_initialize :: proc(c: ^Class($T), $f: proc(self: ^
 override_editor_vcs_interface_set_credentials :: proc(c: ^Class($T), $f: proc(self: ^T, username: String, password: String, ssh_public_key_path: String, ssh_private_key_path: String, ssh_passphrase: String)) {
 	override(c, "_set_credentials", 1336744649, f)
 }
-override_editor_vcs_interface_get_modified_files_data :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_editor_vcs_interface_get_modified_files_data :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_modified_files_data", 2915620761, f)
 }
 override_editor_vcs_interface_stage_file :: proc(c: ^Class($T), $f: proc(self: ^T, file_path: String)) {
@@ -800,7 +800,7 @@ override_editor_vcs_interface_commit :: proc(c: ^Class($T), $f: proc(self: ^T, m
 override_editor_vcs_interface_allow_amends :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
 	override(c, "_allow_amends", 2240911060, f)
 }
-override_editor_vcs_interface_get_diff :: proc(c: ^Class($T), $f: proc(self: ^T, identifier: String, area: i64) -> Array) {
+override_editor_vcs_interface_get_diff :: proc(c: ^Class($T), $f: proc(self: ^T, identifier: String, area: i64) -> TypedArray(Dictionary)) {
 	override(c, "_get_diff", 1366379175, f)
 }
 override_editor_vcs_interface_shut_down :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -809,13 +809,13 @@ override_editor_vcs_interface_shut_down :: proc(c: ^Class($T), $f: proc(self: ^T
 override_editor_vcs_interface_get_vcs_name :: proc(c: ^Class($T), $f: proc(self: ^T) -> String) {
 	override(c, "_get_vcs_name", 2841200299, f)
 }
-override_editor_vcs_interface_get_previous_commits :: proc(c: ^Class($T), $f: proc(self: ^T, max_commits: i64) -> Array) {
+override_editor_vcs_interface_get_previous_commits :: proc(c: ^Class($T), $f: proc(self: ^T, max_commits: i64) -> TypedArray(Dictionary)) {
 	override(c, "_get_previous_commits", 1171824711, f)
 }
-override_editor_vcs_interface_get_branch_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_editor_vcs_interface_get_branch_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(String)) {
 	override(c, "_get_branch_list", 2915620761, f)
 }
-override_editor_vcs_interface_get_remotes :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_editor_vcs_interface_get_remotes :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(String)) {
 	override(c, "_get_remotes", 2915620761, f)
 }
 override_editor_vcs_interface_create_branch :: proc(c: ^Class($T), $f: proc(self: ^T, branch_name: String)) {
@@ -845,7 +845,7 @@ override_editor_vcs_interface_push :: proc(c: ^Class($T), $f: proc(self: ^T, rem
 override_editor_vcs_interface_fetch :: proc(c: ^Class($T), $f: proc(self: ^T, remote: String)) {
 	override(c, "_fetch", 83702148, f)
 }
-override_editor_vcs_interface_get_line_diff :: proc(c: ^Class($T), $f: proc(self: ^T, file_path: String, text: String) -> Array) {
+override_editor_vcs_interface_get_line_diff :: proc(c: ^Class($T), $f: proc(self: ^T, file_path: String, text: String) -> TypedArray(Dictionary)) {
 	override(c, "_get_line_diff", 2796572089, f)
 }
 override_engine_profiler_toggle :: proc(c: ^Class($T), $f: proc(self: ^T, enable: bool, options: Array)) {
@@ -875,7 +875,7 @@ override_gltf_document_extension_get_image_file_extension :: proc(c: ^Class($T),
 override_gltf_document_extension_parse_texture_json :: proc(c: ^Class($T), $f: proc(self: ^T, state: GLTFState, texture_json: Dictionary, ret_gltf_texture: GLTFTexture) -> Error) {
 	override(c, "_parse_texture_json", 1624327185, f)
 }
-override_gltf_document_extension_import_object_model_property :: proc(c: ^Class($T), $f: proc(self: ^T, state: GLTFState, split_json_pointer: PackedStringArray, partial_paths: Array) -> GLTFObjectModelProperty) {
+override_gltf_document_extension_import_object_model_property :: proc(c: ^Class($T), $f: proc(self: ^T, state: GLTFState, split_json_pointer: PackedStringArray, partial_paths: TypedArray(NodePath)) -> GLTFObjectModelProperty) {
 	override(c, "_import_object_model_property", 1446147484, f)
 }
 override_gltf_document_extension_import_post_parse :: proc(c: ^Class($T), $f: proc(self: ^T, state: GLTFState) -> Error) {
@@ -893,7 +893,7 @@ override_gltf_document_extension_import_node :: proc(c: ^Class($T), $f: proc(sel
 override_gltf_document_extension_import_post :: proc(c: ^Class($T), $f: proc(self: ^T, state: GLTFState, root: Node) -> Error) {
 	override(c, "_import_post", 295478427, f)
 }
-override_gltf_document_extension_export_get_property_list :: proc(c: ^Class($T), $f: proc(self: ^T, root_node: Node) -> Array) {
+override_gltf_document_extension_export_get_property_list :: proc(c: ^Class($T), $f: proc(self: ^T, root_node: Node) -> TypedArray(Dictionary)) {
 	override(c, "_export_get_property_list", 186716585, f)
 }
 override_gltf_document_extension_export_preflight :: proc(c: ^Class($T), $f: proc(self: ^T, state: GLTFState, root: Node) -> Error) {
@@ -950,7 +950,7 @@ override_image_format_loader_extension_get_recognized_extensions :: proc(c: ^Cla
 override_image_format_loader_extension_load_image :: proc(c: ^Class($T), $f: proc(self: ^T, image: Image, fileaccess: FileAccess, flags: ImageFormatLoader_LoaderFlags, scale: f64) -> Error) {
 	override(c, "_load_image", 3760540541, f)
 }
-override_logger_log_error :: proc(c: ^Class($T), $f: proc(self: ^T, function: String, file: String, line: i64, code: String, rationale: String, editor_notify: bool, error_type: i64, script_backtraces: Array)) {
+override_logger_log_error :: proc(c: ^Class($T), $f: proc(self: ^T, function: String, file: String, line: i64, code: String, rationale: String, editor_notify: bool, error_type: i64, script_backtraces: TypedArray(ScriptBacktrace))) {
 	override(c, "_log_error", 27079556, f)
 }
 override_logger_log_message :: proc(c: ^Class($T), $f: proc(self: ^T, message: String, error: bool)) {
@@ -992,7 +992,7 @@ override_mesh_surface_get_array_index_len :: proc(c: ^Class($T), $f: proc(self: 
 override_mesh_surface_get_arrays :: proc(c: ^Class($T), $f: proc(self: ^T, index: i64) -> Array) {
 	override(c, "_surface_get_arrays", 663333327, f)
 }
-override_mesh_surface_get_blend_shape_arrays :: proc(c: ^Class($T), $f: proc(self: ^T, index: i64) -> Array) {
+override_mesh_surface_get_blend_shape_arrays :: proc(c: ^Class($T), $f: proc(self: ^T, index: i64) -> TypedArray(Array)) {
 	override(c, "_surface_get_blend_shape_arrays", 663333327, f)
 }
 override_mesh_surface_get_lods :: proc(c: ^Class($T), $f: proc(self: ^T, index: i64) -> Dictionary) {
@@ -1304,7 +1304,7 @@ override_open_xr_extension_wrapper_on_event_polled :: proc(c: ^Class($T), $f: pr
 override_open_xr_extension_wrapper_set_viewport_composition_layer_and_get_next_pointer :: proc(c: ^Class($T), $f: proc(self: ^T, layer: rawptr, property_values: Dictionary, next_pointer: rawptr) -> i64) {
 	override(c, "_set_viewport_composition_layer_and_get_next_pointer", 2250464348, f)
 }
-override_open_xr_extension_wrapper_get_viewport_composition_layer_extension_properties :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_open_xr_extension_wrapper_get_viewport_composition_layer_extension_properties :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_viewport_composition_layer_extension_properties", 2915620761, f)
 }
 override_open_xr_extension_wrapper_get_viewport_composition_layer_extension_property_defaults :: proc(c: ^Class($T), $f: proc(self: ^T) -> Dictionary) {
@@ -1979,7 +1979,7 @@ override_physics_server2d_extension_body_add_collision_exception :: proc(c: ^Cla
 override_physics_server2d_extension_body_remove_collision_exception :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, excepted_body: RID)) {
 	override(c, "_body_remove_collision_exception", 395945892, f)
 }
-override_physics_server2d_extension_body_get_collision_exceptions :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> Array) {
+override_physics_server2d_extension_body_get_collision_exceptions :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> TypedArray(RID)) {
 	override(c, "_body_get_collision_exceptions", 2684255073, f)
 }
 override_physics_server2d_extension_body_set_max_contacts_reported :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, amount: i64)) {
@@ -2399,7 +2399,7 @@ override_physics_server3d_extension_body_add_collision_exception :: proc(c: ^Cla
 override_physics_server3d_extension_body_remove_collision_exception :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, excepted_body: RID)) {
 	override(c, "_body_remove_collision_exception", 395945892, f)
 }
-override_physics_server3d_extension_body_get_collision_exceptions :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> Array) {
+override_physics_server3d_extension_body_get_collision_exceptions :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> TypedArray(RID)) {
 	override(c, "_body_get_collision_exceptions", 2684255073, f)
 }
 override_physics_server3d_extension_body_set_max_contacts_reported :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, amount: i64)) {
@@ -2468,7 +2468,7 @@ override_physics_server3d_extension_soft_body_add_collision_exception :: proc(c:
 override_physics_server3d_extension_soft_body_remove_collision_exception :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, body_b: RID)) {
 	override(c, "_soft_body_remove_collision_exception", 395945892, f)
 }
-override_physics_server3d_extension_soft_body_get_collision_exceptions :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> Array) {
+override_physics_server3d_extension_soft_body_get_collision_exceptions :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> TypedArray(RID)) {
 	override(c, "_soft_body_get_collision_exceptions", 2684255073, f)
 }
 override_physics_server3d_extension_soft_body_set_state :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, state: PhysicsServer3D_BodyState, variant: Variant)) {
@@ -2852,7 +2852,7 @@ override_script_extension_reload :: proc(c: ^Class($T), $f: proc(self: ^T, keep_
 override_script_extension_get_doc_class_name :: proc(c: ^Class($T), $f: proc(self: ^T) -> StringName) {
 	override(c, "_get_doc_class_name", 2002593661, f)
 }
-override_script_extension_get_documentation :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_extension_get_documentation :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_documentation", 3995934104, f)
 }
 override_script_extension_get_class_icon_path :: proc(c: ^Class($T), $f: proc(self: ^T) -> String) {
@@ -2885,7 +2885,7 @@ override_script_extension_get_language :: proc(c: ^Class($T), $f: proc(self: ^T)
 override_script_extension_has_script_signal :: proc(c: ^Class($T), $f: proc(self: ^T, signal: StringName) -> bool) {
 	override(c, "_has_script_signal", 2619796661, f)
 }
-override_script_extension_get_script_signal_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_extension_get_script_signal_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_script_signal_list", 3995934104, f)
 }
 override_script_extension_has_property_default_value :: proc(c: ^Class($T), $f: proc(self: ^T, property: StringName) -> bool) {
@@ -2897,10 +2897,10 @@ override_script_extension_get_property_default_value :: proc(c: ^Class($T), $f: 
 override_script_extension_update_exports :: proc(c: ^Class($T), $f: proc(self: ^T)) {
 	override(c, "_update_exports", 3218959716, f)
 }
-override_script_extension_get_script_method_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_extension_get_script_method_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_script_method_list", 3995934104, f)
 }
-override_script_extension_get_script_property_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_extension_get_script_property_list :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_script_property_list", 3995934104, f)
 }
 override_script_extension_get_member_line :: proc(c: ^Class($T), $f: proc(self: ^T, member: StringName) -> i64) {
@@ -2909,7 +2909,7 @@ override_script_extension_get_member_line :: proc(c: ^Class($T), $f: proc(self: 
 override_script_extension_get_constants :: proc(c: ^Class($T), $f: proc(self: ^T) -> Dictionary) {
 	override(c, "_get_constants", 3102165223, f)
 }
-override_script_extension_get_members :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_extension_get_members :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(StringName)) {
 	override(c, "_get_members", 3995934104, f)
 }
 override_script_extension_is_placeholder_fallback_enabled :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -2954,7 +2954,7 @@ override_script_language_extension_get_string_delimiters :: proc(c: ^Class($T), 
 override_script_language_extension_make_template :: proc(c: ^Class($T), $f: proc(self: ^T, template: String, class_name: String, base_class_name: String) -> Script) {
 	override(c, "_make_template", 3583744548, f)
 }
-override_script_language_extension_get_built_in_templates :: proc(c: ^Class($T), $f: proc(self: ^T, object: StringName) -> Array) {
+override_script_language_extension_get_built_in_templates :: proc(c: ^Class($T), $f: proc(self: ^T, object: StringName) -> TypedArray(Dictionary)) {
 	override(c, "_get_built_in_templates", 3147814860, f)
 }
 override_script_language_extension_is_using_templates :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -3053,7 +3053,7 @@ override_script_language_extension_debug_get_globals :: proc(c: ^Class($T), $f: 
 override_script_language_extension_debug_parse_stack_level_expression :: proc(c: ^Class($T), $f: proc(self: ^T, level: i64, expression: String, max_subitems: i64, max_depth: i64) -> String) {
 	override(c, "_debug_parse_stack_level_expression", 1135811067, f)
 }
-override_script_language_extension_debug_get_current_stack_info :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_language_extension_debug_get_current_stack_info :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_debug_get_current_stack_info", 2915620761, f)
 }
 override_script_language_extension_reload_all_scripts :: proc(c: ^Class($T), $f: proc(self: ^T)) {
@@ -3068,13 +3068,13 @@ override_script_language_extension_reload_tool_script :: proc(c: ^Class($T), $f:
 override_script_language_extension_get_recognized_extensions :: proc(c: ^Class($T), $f: proc(self: ^T) -> PackedStringArray) {
 	override(c, "_get_recognized_extensions", 1139954409, f)
 }
-override_script_language_extension_get_public_functions :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_language_extension_get_public_functions :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_public_functions", 3995934104, f)
 }
 override_script_language_extension_get_public_constants :: proc(c: ^Class($T), $f: proc(self: ^T) -> Dictionary) {
 	override(c, "_get_public_constants", 3102165223, f)
 }
-override_script_language_extension_get_public_annotations :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_script_language_extension_get_public_annotations :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_public_annotations", 3995934104, f)
 }
 override_script_language_extension_profiling_start :: proc(c: ^Class($T), $f: proc(self: ^T)) {
@@ -3419,7 +3419,7 @@ override_text_server_extension_font_set_oversampling :: proc(c: ^Class($T), $f: 
 override_text_server_extension_font_get_oversampling :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> f64) {
 	override(c, "_font_get_oversampling", 866169185, f)
 }
-override_text_server_extension_font_get_size_cache_list :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> Array) {
+override_text_server_extension_font_get_size_cache_list :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> TypedArray(Vector2i)) {
 	override(c, "_font_get_size_cache_list", 2684255073, f)
 }
 override_text_server_extension_font_clear_size_cache :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID)) {
@@ -3428,7 +3428,7 @@ override_text_server_extension_font_clear_size_cache :: proc(c: ^Class($T), $f: 
 override_text_server_extension_font_remove_size_cache :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, size: Vector2i)) {
 	override(c, "_font_remove_size_cache", 2450610377, f)
 }
-override_text_server_extension_font_get_size_cache_info :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> Array) {
+override_text_server_extension_font_get_size_cache_info :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> TypedArray(Dictionary)) {
 	override(c, "_font_get_size_cache_info", 2684255073, f)
 }
 override_text_server_extension_font_set_ascent :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, size: i64, ascent: f64)) {
@@ -3530,7 +3530,7 @@ override_text_server_extension_font_get_glyph_texture_size :: proc(c: ^Class($T)
 override_text_server_extension_font_get_glyph_contours :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, size: i64, index: i64) -> Dictionary) {
 	override(c, "_font_get_glyph_contours", 2903964473, f)
 }
-override_text_server_extension_font_get_kerning_list :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, size: i64) -> Array) {
+override_text_server_extension_font_get_kerning_list :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, size: i64) -> TypedArray(Vector2i)) {
 	override(c, "_font_get_kerning_list", 1778388067, f)
 }
 override_text_server_extension_font_clear_kerning_map :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, size: i64)) {
@@ -3689,7 +3689,7 @@ override_text_server_extension_shaped_text_set_spacing :: proc(c: ^Class($T), $f
 override_text_server_extension_shaped_text_get_spacing :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, spacing: TextServer_SpacingType) -> i64) {
 	override(c, "_shaped_text_get_spacing", 1213653558, f)
 }
-override_text_server_extension_shaped_text_add_string :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, text: String, fonts: Array, size: i64, opentype_features: Dictionary, language: String, meta: Variant) -> bool) {
+override_text_server_extension_shaped_text_add_string :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, text: String, fonts: TypedArray(RID), size: i64, opentype_features: Dictionary, language: String, meta: Variant) -> bool) {
 	override(c, "_shaped_text_add_string", 875249313, f)
 }
 override_text_server_extension_shaped_text_add_object :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, key: Variant, size: Vector2, inline_align: InlineAlignment, length: i64, baseline: f64) -> bool) {
@@ -3719,7 +3719,7 @@ override_text_server_extension_shaped_get_span_text :: proc(c: ^Class($T), $f: p
 override_text_server_extension_shaped_get_span_object :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, index: i64) -> Variant) {
 	override(c, "_shaped_get_span_object", 4069510997, f)
 }
-override_text_server_extension_shaped_set_span_update_font :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, index: i64, fonts: Array, size: i64, opentype_features: Dictionary)) {
+override_text_server_extension_shaped_set_span_update_font :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, index: i64, fonts: TypedArray(RID), size: i64, opentype_features: Dictionary)) {
 	override(c, "_shaped_set_span_update_font", 2569459151, f)
 }
 override_text_server_extension_shaped_get_run_count :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> i64) {
@@ -3920,7 +3920,7 @@ override_text_server_extension_string_to_lower :: proc(c: ^Class($T), $f: proc(s
 override_text_server_extension_string_to_title :: proc(c: ^Class($T), $f: proc(self: ^T, string_: String, language: String) -> String) {
 	override(c, "_string_to_title", 315676799, f)
 }
-override_text_server_extension_parse_structured_text :: proc(c: ^Class($T), $f: proc(self: ^T, parser_type: TextServer_StructuredTextParser, args: Array, text: String) -> Array) {
+override_text_server_extension_parse_structured_text :: proc(c: ^Class($T), $f: proc(self: ^T, parser_type: TextServer_StructuredTextParser, args: Array, text: String) -> TypedArray(Vector3i)) {
 	override(c, "_parse_structured_text", 3310685015, f)
 }
 override_text_server_extension_cleanup :: proc(c: ^Class($T), $f: proc(self: ^T)) {
@@ -3974,7 +3974,7 @@ override_texture3d_get_depth :: proc(c: ^Class($T), $f: proc(self: ^T) -> i64) {
 override_texture3d_has_mipmaps :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
 	override(c, "_has_mipmaps", 36873697, f)
 }
-override_texture3d_get_data :: proc(c: ^Class($T), $f: proc(self: ^T) -> Array) {
+override_texture3d_get_data :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Image)) {
 	override(c, "_get_data", 3995934104, f)
 }
 override_texture_layered_get_format :: proc(c: ^Class($T), $f: proc(self: ^T) -> Image_Format) {
@@ -4010,7 +4010,7 @@ override_tile_map_layer_use_tile_data_runtime_update :: proc(c: ^Class($T), $f: 
 override_tile_map_layer_tile_data_runtime_update :: proc(c: ^Class($T), $f: proc(self: ^T, coords: Vector2i, tile_data: TileData)) {
 	override(c, "_tile_data_runtime_update", 1627322126, f)
 }
-override_tile_map_layer_update_cells :: proc(c: ^Class($T), $f: proc(self: ^T, coords: Array, forced_cleanup: bool)) {
+override_tile_map_layer_update_cells :: proc(c: ^Class($T), $f: proc(self: ^T, coords: TypedArray(Vector2i), forced_cleanup: bool)) {
 	override(c, "_update_cells", 3156113851, f)
 }
 override_translation_get_plural_message :: proc(c: ^Class($T), $f: proc(self: ^T, src_message: StringName, src_plural_message: StringName, n: i64, context_: StringName) -> StringName) {
@@ -4112,7 +4112,7 @@ override_visual_shader_node_custom_get_property_default_index :: proc(c: ^Class(
 override_visual_shader_node_custom_get_property_options :: proc(c: ^Class($T), $f: proc(self: ^T, index: i64) -> PackedStringArray) {
 	override(c, "_get_property_options", 647634434, f)
 }
-override_visual_shader_node_custom_get_code :: proc(c: ^Class($T), $f: proc(self: ^T, input_vars: Array, output_vars: Array, mode: Shader_Mode, type_: VisualShader_Type) -> String) {
+override_visual_shader_node_custom_get_code :: proc(c: ^Class($T), $f: proc(self: ^T, input_vars: TypedArray(String), output_vars: TypedArray(String), mode: Shader_Mode, type_: VisualShader_Type) -> String) {
 	override(c, "_get_code", 4287175357, f)
 }
 override_visual_shader_node_custom_get_func_code :: proc(c: ^Class($T), $f: proc(self: ^T, mode: Shader_Mode, type_: VisualShader_Type) -> String) {
