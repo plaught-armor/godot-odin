@@ -258,32 +258,40 @@ dict_key_same :: #force_inline proc "contextless" (x, k: ^Variant) -> bool {
 
 // The element of `d` whose key equals `k`, nil when none does, found by the engine's probe: from
 // slot `hash % capacity` on, until an empty slot or one whose element sits nearer its own first
-// slot than the probe has come. False when the engine answers: before `check_dict_layout` proved the
-// layout, for a key of a type the probe does not hash, and for one a typed Dictionary would convert.
+// slot than the probe has come. Also the slot it was found in and the key's hash `h`, which adding
+// and erasing reuse. False when the engine answers: before `check_dict_layout` proved the layout,
+// for a key of a type the probe does not hash, and for one a typed Dictionary would convert.
 @(private)
-dict_lookup :: #force_inline proc "contextless" (d: ^Dictionary, k: ^Variant) -> (^Dict_Element, bool) {
-	if !dict_layout_known { return nil, false }
+dict_find :: #force_inline proc "contextless" (d: ^Dictionary, k: ^Variant) -> (e: ^Dict_Element, at, h: u32, ok: bool) {
+	if !dict_layout_known { return nil, 0, 0, false }
 	typed := dict_key_type(d)
-	if typed != .NIL && typed != variant_tag(k) { return nil, false }
-	h, ok := dict_key_hash(k)
-	if !ok { return nil, false }
+	if typed != .NIL && typed != variant_tag(k) { return nil, 0, 0, false }
+	h, ok = dict_key_hash(k)
+	if !ok { return nil, 0, 0, false }
 	m := dict_map(d)
-	if m.elements == nil || m.size == 0 { return nil, true }
-	if m.capacity_idx >= len(DICT_PRIMES) { return nil, false }
+	if m.elements == nil || m.size == 0 { return nil, 0, h, true }
+	if m.capacity_idx >= len(DICT_PRIMES) { return nil, 0, 0, false }
 	ci := m.capacity_idx
 	capacity := DICT_PRIMES[ci]
-	at := dict_mod(h, ci)
+	at = dict_mod(h, ci)
 	for distance in 0 ..< capacity {
 		held := m.hashes[at]
-		if held == 0 { return nil, true }
+		if held == 0 { return nil, 0, h, true }
 		probe := at + capacity - dict_mod(held, ci)
 		if probe >= capacity { probe -= capacity }
-		if distance > probe { return nil, true }
-		if held == h && dict_key_same(&m.elements[at].key, k) { return m.elements[at], true }
+		if distance > probe { return nil, 0, h, true }
+		if held == h && dict_key_same(&m.elements[at].key, k) { return m.elements[at], at, h, true }
 		at += 1
 		if at == capacity { at = 0 }
 	}
-	return nil, true
+	return nil, 0, h, true
+}
+
+// `dict_find`'s element alone.
+@(private)
+dict_lookup :: #force_inline proc "contextless" (d: ^Dictionary, k: ^Variant) -> (^Dict_Element, bool) {
+	e, _, _, ok := dict_find(d, k)
+	return e, ok
 }
 
 // Dictionary.has in place: whether a key equals `key`. False when the engine answers.
@@ -342,9 +350,9 @@ dict_stored_set :: proc "contextless" (d: ^Dictionary, key, value: Variant) -> b
 	value := variant_reload(value)
 	typed := dict_value_type(d)
 	if !dict_value_fits((^Variant)(&value), typed) { return false }
-	e, ok := dict_lookup(d, (^Variant)(&key))
+	e, _, h, ok := dict_find(d, (^Variant)(&key))
 	if !ok { return false }
-	if e == nil { return dict_add(d, (^Variant)(&key), (^Variant)(&value)) != nil }
+	if e == nil { return dict_add(d, h, (^Variant)(&key), (^Variant)(&value)) != nil }
 	if stored_put(&e.value, (^Variant)(&value), typed) { return true }
 	v := stored_copy((^Variant)(&value))
 	stored_release(&e.value)
@@ -359,12 +367,12 @@ dict_stored_set :: proc "contextless" (d: ^Dictionary, key, value: Variant) -> b
 // `dict_add` leaves to it.
 dict_stored_get_or_add :: proc "contextless" (d: ^Dictionary, key, default: Variant) -> (Variant, bool) {
 	key := variant_reload(key)
-	e, ok := dict_lookup(d, (^Variant)(&key))
+	e, _, h, ok := dict_find(d, (^Variant)(&key))
 	if !ok { return {}, false }
 	if e == nil {
 		default := variant_reload(default)
 		if dict_read_only(d) || !dict_value_fits((^Variant)(&default), dict_value_type(d)) { return {}, false }
-		e = dict_add(d, (^Variant)(&key), (^Variant)(&default))
+		e = dict_add(d, h, (^Variant)(&key), (^Variant)(&default))
 		if e == nil { return {}, false }
 	}
 	return stored_copy(&e.value), true
@@ -441,17 +449,16 @@ dict_rehash :: proc "contextless" (m: ^Dict_Map, ci: u32) -> bool {
 	return true
 }
 
-// Adds key `k`, which `dict_lookup` answered for and found no equal of in `d`, with a copy of
+// Adds key `k`, hashing as `h`, which `dict_find` answered for and found no equal of in `d`, with a copy of
 // `v`, as HashMap::_insert adds one: the slot arrays made on the first add (`dict_tables`), grown
 // to the next capacity once the new size would pass 3/4 of it (`dict_rehash`), the new element,
 // holding copies of both made by `stored_copy`, linked last in insertion order and filed by its
 // key's hash (`dict_file`). The new element; nil with no key added when the engine must add it: at
 // the largest capacity, where it prints its error, and when the allocator fails.
 @(private)
-dict_add :: proc "contextless" (d: ^Dictionary, k, v: ^Variant) -> ^Dict_Element {
+dict_add :: proc "contextless" (d: ^Dictionary, h: u32, k, v: ^Variant) -> ^Dict_Element {
 	m := dict_map(d)
 	if m.capacity_idx >= len(DICT_PRIMES) { return nil }
-	h, _ := dict_key_hash(k)
 	if m.elements == nil {
 		elements, hashes, ok := dict_tables(m.capacity_idx)
 		if !ok { return nil }
@@ -480,19 +487,14 @@ dict_element_free :: #force_inline proc "contextless" (e: ^Dict_Element) {
 	gde.mem_free2(e, gde.Bool(0))
 }
 
-// Takes element `e` of `m`, whose key hashes as `h`, out, as HashMap::erase does: from its slot on,
+// Takes element `e` of `m`, in slot `at`, out, as HashMap::erase does: from its slot on,
 // each next element not in its own first slot moves back one, the last slot moved from is left
 // empty, and `e` is unlinked from insertion order and freed (`dict_element_free`).
 @(private)
-dict_remove :: proc "contextless" (m: ^Dict_Map, e: ^Dict_Element, h: u32) {
+dict_remove :: proc "contextless" (m: ^Dict_Map, e: ^Dict_Element, at: u32) {
 	ci := m.capacity_idx
 	capacity := DICT_PRIMES[ci]
-	at := dict_mod(h, ci)
-	for _ in 0 ..< capacity {
-		if m.hashes[at] == h && m.elements[at] == e { break }
-		at += 1
-		if at == capacity { at = 0 }
-	}
+	at := at
 	next := at + 1
 	if next == capacity { next = 0 }
 	for _ in 0 ..< capacity {
@@ -519,11 +521,10 @@ dict_remove :: proc "contextless" (m: ^Dict_Map, e: ^Dict_Element, h: u32) {
 dict_stored_erase :: proc "contextless" (d: ^Dictionary, key: Variant) -> (bool, bool) {
 	if !dict_layout_known || dict_read_only(d) { return false, false }
 	key := variant_reload(key)
-	e, ok := dict_lookup(d, (^Variant)(&key))
+	e, at, _, ok := dict_find(d, (^Variant)(&key))
 	if !ok { return false, false }
 	if e == nil { return false, true }
-	h, _ := dict_key_hash(&e.key)
-	dict_remove(dict_map(d), e, h)
+	dict_remove(dict_map(d), e, at)
 	return true, true
 }
 

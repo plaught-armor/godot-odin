@@ -1379,8 +1379,9 @@ allocation and freeing of each element.
 each other as `Array.hash`'s do, under the same `HASH_TUNING`; without it the replacement took 270
 ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
-261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1818 ns
-against 1844 ns and the erase row 37.2 ns against 43.0 ns, where the replacement is slower.
+261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1821 ns
+against 1828 ns and the erase row 37.2 ns against 37.4 ns. Adding and erasing reuse the hash and
+slot the lookup found; hashing the key again cost the erase row 5.6 ns there.
 
 ## StringName
 
