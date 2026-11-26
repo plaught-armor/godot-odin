@@ -200,6 +200,13 @@ IN_PLACE = {
            ("u8", "u8", "i64(v)"), ("s8", "i8", "i64(v)"), ("u16", "u16", "i64(v)"), ("s16", "i16", "i64(v)"),
            ("u32", "u32", "i64(v)"), ("s32", "i32", "i64(v)"), ("u64", "i64", "v"), ("s64", "i64", "v"),
            ("half", "u16", "f64(half_to_float(v))"), ("float", "f32", "f64(v)"), ("double", "f64", "v"))},
+    # godot/packed.odin: the variant codec for the types held with nothing to count or free. The
+    # engine is called for the rest, for an error, where it prints one, and for shared storage.
+    ("PackedByteArray", "decode_var"): "\tif v, n := packed_decode_var(self, byte_offset); n > 0 { return v }\n",
+    ("PackedByteArray", "decode_var_size"): "\tif _, n := packed_decode_var(self, byte_offset); n > 0 { return n }\n",
+    ("PackedByteArray", "has_encoded_var"): "\tif _, n := packed_decode_var(self, byte_offset); n > 0 { return true }\n",
+    ("PackedByteArray", "encode_var"): ("\t__v := variant_reload(value)\n"
+                                           "\tif r, ok := packed_encode_var(self, byte_offset, (^Variant)(&__v)); ok { return r }\n"),
     # godot/array.odin: each returns false when the engine answers.
     ("Array", "size"): "\tif array_layout_known { return array_stored_size(self) }\n",
     ("Array", "is_empty"): "\tif array_layout_known { return array_stored_size(self) == 0 }\n",

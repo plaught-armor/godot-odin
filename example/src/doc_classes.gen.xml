@@ -331,6 +331,12 @@
 		<method name="replaced_encodes">
 			<description>The bytes a copy of [code]bytes[/code] holds after each generated PackedByteArray encode in turn, one copy after another: encode_u8, s8, u16, s16, u32, s32, u64 and s64 of each of [code]ints[/code], then encode_half, float and double of each of [code]floats[/code]. Each copy is encoded at [code]at[/code] and then at [code]other[/code]: the first encode finds the copy sharing its storage with [code]bytes[/code], the second finds it alone when the first was in range.</description>
 		</method>
+		<method name="replaced_var_decodes">
+			<description>The generated PackedByteArray decode_var, decode_var_size and has_encoded_var of [code]bytes[/code] at each of [code]offsets[/code], objects not allowed, each result in turn as the engine's var_to_bytes writes it. test.gd builds the same bytes from the engine's methods.</description>
+		</method>
+		<method name="replaced_var_encodes">
+			<description>For each of [code]values[/code], the bytes a copy of [code]bytes[/code] holds after the generated PackedByteArray encode_var of the value at [code]at[/code] and then at [code]other[/code], objects not allowed, followed by the two answers as the engine's var_to_bytes writes them. The first encode finds the copy sharing its storage with [code]bytes[/code], the second finds it alone when the first was in range.</description>
+		</method>
 		<method name="replaced_bswaps">
 			<description>The bytes a copy of [code]bytes[/code] holds after the generated PackedByteArray bswap16, then of another copy after bswap32, then of a third after bswap64. Each copy is swapped at [code]offset[/code] for [code]count[/code] values and then at [code]other[/code] for [code]other_count[/code]: the first swap finds the copy sharing its storage with [code]bytes[/code], the second finds it alone when the first changed it.</description>
 		</method>

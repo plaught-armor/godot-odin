@@ -197,6 +197,8 @@ register_extras :: proc() {
 	godot.method(b, "replaced_scalars", bag_replaced_scalars, {"texts"})
 	godot.method(b, "replaced_decodes", bag_replaced_decodes, {"bytes"})
 	godot.method(b, "replaced_encodes", bag_replaced_encodes, {"bytes", "ints", "floats", "at", "other"})
+	godot.method(b, "replaced_var_decodes", bag_replaced_var_decodes, {"bytes", "offsets"})
+	godot.method(b, "replaced_var_encodes", bag_replaced_var_encodes, {"bytes", "values", "at", "other"})
 	godot.method(b, "replaced_bswaps", bag_replaced_bswaps, {"bytes", "offset", "count", "other", "other_count"})
 	godot.method(b, "replaced_container_flags", bag_replaced_container_flags, {"a", "d"})
 	godot.method(b, "replaced_validity", bag_replaced_validity, {"texts"})
@@ -2208,6 +2210,50 @@ bag_replaced_encodes :: proc(self: ^Bag, bytes: godot.PackedByteArray, ints: god
 	}
 	for i in 0 ..< godot.packed_float64_array_size(&floats) {
 		for encode in float_encodes { put_encoded(&out, bytes, at, other, godot.packed_float64_array_get(&floats, i), encode) }
+	}
+	return out
+}
+
+// The generated PackedByteArray decode_var, decode_var_size and has_encoded_var of `bytes` at each
+// of `offsets`, objects not allowed, each result in turn as the engine's var_to_bytes writes it.
+// test.gd builds the same bytes from the engine's methods.
+bag_replaced_var_decodes :: proc(self: ^Bag, bytes: godot.PackedByteArray, offsets: godot.PackedInt64Array) -> godot.PackedByteArray {
+	bytes, offsets := bytes, offsets
+	out := godot.packed_byte_array_new()
+	for i in 0 ..< godot.packed_int64_array_size(&offsets) {
+		at := godot.packed_int64_array_get(&offsets, i)
+		r := [3]godot.Variant{
+			godot.packed_byte_array_decode_var(&bytes, at, false),
+			godot.variant(godot.packed_byte_array_decode_var_size(&bytes, at, false)),
+			godot.variant(godot.packed_byte_array_has_encoded_var(&bytes, at, false)),
+		}
+		for &v in r {
+			x := godot.utility_var_to_bytes(v)
+			godot.packed_byte_array_append_array(&out, x)
+			godot.packed_byte_array_destroy(&x)
+			gde.variant_destroy(&v)
+		}
+	}
+	return out
+}
+
+// For each of `values`, the bytes a copy of `bytes` holds after the generated PackedByteArray
+// encode_var of the value at `at` and then at `other`, objects not allowed, followed by the two
+// answers as the engine's var_to_bytes writes them. The first encode finds the copy sharing its
+// storage with `bytes`, the second finds it alone when the first was in range.
+bag_replaced_var_encodes :: proc(self: ^Bag, bytes: godot.PackedByteArray, values: godot.Array, at, other: i64) -> godot.PackedByteArray {
+	values := values
+	out := godot.packed_byte_array_new()
+	for v in godot.array_read(&values) {
+		x := godot.packed_byte_array_new_from_packed_byte_array(bytes)
+		r := [2]i64{godot.packed_byte_array_encode_var(&x, at, v, false), godot.packed_byte_array_encode_var(&x, other, v, false)}
+		godot.packed_byte_array_append_array(&out, x)
+		godot.packed_byte_array_destroy(&x)
+		for n in r {
+			y := godot.utility_var_to_bytes(godot.variant(n))
+			godot.packed_byte_array_append_array(&out, y)
+			godot.packed_byte_array_destroy(&y)
+		}
 	}
 	return out
 }

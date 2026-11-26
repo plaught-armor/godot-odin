@@ -151,6 +151,8 @@ class Bag : RefCounted
   method replaced_uri_decodes(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_validates(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_validity(texts: PackedStringArray usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_var_decodes(bytes: PackedByteArray usage=6, offsets: PackedInt64Array usage=6) -> PackedByteArray usage=6 flags=1
+  method replaced_var_encodes(bytes: PackedByteArray usage=6, values: Array usage=6, at: int usage=6, other: int usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_vectors(a: Vector4 usage=6, b: Vector4 usage=6, c: Vector4 usage=6, d: Vector4 usage=6, n2: Vector2 usage=6, n3: Vector3 usage=6, w: float usage=6, x: float usage=6, y: float usage=6, z: float usage=6) -> PackedFloat32Array usage=6 flags=1
   method replaced_vectorsi(a: Vector4i usage=6, b: Vector4i usage=6, c: Vector4i usage=6, x: int usage=6, y: int usage=6, f: Vector4 usage=6) -> PackedInt64Array usage=6 flags=1
   method report(kind: int usage=6) -> Nil usage=6 flags=33

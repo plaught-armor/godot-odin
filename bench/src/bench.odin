@@ -862,6 +862,10 @@ Ident :: enum i64 {
 	PACKED_REVERSE,     // the generated packed_int64_array_reverse of the same
 	BYTES_FILL_CALL,    // the engine's PackedByteArray.fill of 256
 	BYTES_FILL,         // the generated packed_byte_array_fill of the same
+	VAR_DECODE_CALL,    // the engine's PackedByteArray.decode_var(0) of a Vector3's 16-byte encoding, the Variant destroyed
+	VAR_DECODE,         // the generated packed_byte_array_decode_var of the same, read from its storage
+	VAR_ENCODE_CALL,    // the engine's PackedByteArray.encode_var(0) of a Vector3 into 16 bytes, the storage not shared
+	VAR_ENCODE,         // the generated packed_byte_array_encode_var of the same, stored in place
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1628,6 +1632,39 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 		sum += godot.packed_byte_array_get(&a, 4)
+	case .VAR_DECODE_CALL, .VAR_DECODE, .VAR_ENCODE_CALL, .VAR_ENCODE:
+		v := godot.variant(godot.Vector3{1.5, -2.25, 3})
+		a := godot.utility_var_to_bytes(v)
+		defer godot.packed_byte_array_destroy(&a)
+		p := &a
+		at, objects := i64(0), u8(0)
+		#partial switch kind {
+		case .VAR_DECODE:
+			for _ in 0 ..< n {
+				r := godot.packed_byte_array_decode_var(intrinsics.volatile_load(&p), 0, false)
+				sum += i64(gde.variant_get_type(&r))
+				gde.variant_destroy(&r)
+			}
+		case .VAR_DECODE_CALL:
+			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "decode_var", 1740420038)
+			args := [2]gde.ConstTypePtr{&at, &objects}
+			for _ in 0 ..< n {
+				r: godot.Variant
+				fn(intrinsics.volatile_load(&p), &args[0], &r, 2)
+				sum += i64(gde.variant_get_type(&r))
+				gde.variant_destroy(&r)
+			}
+		case .VAR_ENCODE:
+			for _ in 0 ..< n { sum += godot.packed_byte_array_encode_var(intrinsics.volatile_load(&p), 0, v, false) }
+		case:
+			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "encode_var", 2604460497)
+			args := [3]gde.ConstTypePtr{&at, &v, &objects}
+			for _ in 0 ..< n {
+				r: i64
+				fn(intrinsics.volatile_load(&p), &args[0], &r, 3)
+				sum += r
+			}
+		}
 	case .PACKED_SET_V3_CALL, .PACKED_SET_V3:
 		a := godot.packed_vector3_array_new()
 		defer godot.packed_vector3_array_destroy(&a)

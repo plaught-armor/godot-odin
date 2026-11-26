@@ -590,6 +590,8 @@ func _check_extras() -> int:
 	failures += _check_replaced_scalars(b2, scalar_texts)
 	failures += _check_replaced_decodes(b2)
 	failures += _check_replaced_encodes(b2)
+	failures += _check_replaced_var_decodes(b2)
+	failures += _check_replaced_var_encodes(b2)
 	failures += _check_replaced_bswaps(b2)
 	failures += _check_replaced_container_flags(b2)
 	failures += _check_replaced_validity(b2)
@@ -1523,6 +1525,112 @@ func _check_replaced_encodes(b2: Bag) -> int:
 		halves.encode_u16(2 * h, h)
 		floats.append(halves.decode_half(2 * h))
 	return _check_encodes_case(b2, bytes, ints, floats, 0, 1)
+
+
+# The 4-byte words after the header of each type the bindings decode and encode themselves, as
+# godot/packed.odin's CODEC_WORDS has them; a set 64-bit flag doubles them for an int, a float and
+# the real_t math types.
+const VAR_WORDS: Dictionary[int, int] = {
+	TYPE_NIL: 0, TYPE_BOOL: 1, TYPE_INT: 1, TYPE_FLOAT: 1, TYPE_VECTOR2: 2, TYPE_VECTOR2I: 2,
+	TYPE_RECT2: 4, TYPE_RECT2I: 4, TYPE_VECTOR3: 3, TYPE_VECTOR3I: 3, TYPE_TRANSFORM2D: 6,
+	TYPE_VECTOR4: 4, TYPE_VECTOR4I: 4, TYPE_PLANE: 4, TYPE_QUATERNION: 4, TYPE_AABB: 6,
+	TYPE_BASIS: 9, TYPE_TRANSFORM3D: 12, TYPE_PROJECTION: 16, TYPE_COLOR: 4, TYPE_RID: 2,
+}
+
+
+# The variant decodes, from Bag.replaced_var_decodes, against the engine's decode_var,
+# decode_var_size and has_encoded_var called from GDScript. Each type of VAR_WORDS, and the String
+# and an invalid type, takes a header with the 64-bit flag clear, set, and set among other high
+# bits, then seeded random bytes, cut to lengths short of, at and past both payload sizes, read
+# from one byte in. Then the engine's own encodings of _var_values, and offsets out of range.
+# Returns 1 on a mismatch.
+func _check_replaced_var_decodes(b2: Bag) -> int:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261126
+	var cases: Array[PackedByteArray] = []
+	var types: Array[int] = VAR_WORDS.keys()
+	types.append_array([TYPE_STRING, TYPE_MAX])
+	for t: int in types:
+		var words: int = VAR_WORDS.get(t, 4)
+		for flags: int in [0, 1 << 16, 0x7f7f0000]:
+			var full: PackedByteArray = [rng.randi() & 0xff, 0, 0, 0, 0]
+			full.encode_u32(1, t | flags)
+			for i: int in 72:
+				full.append(rng.randi() & 0xff)
+			for n: int in [3, 4, 4 + words * 4 - 1, 4 + words * 4, 4 + words * 8 - 1, 4 + words * 8, 72]:
+				cases.append(full.slice(0, 1 + maxi(n, 0)))
+	for v: Variant in _var_values():
+		var one: PackedByteArray = [7]
+		one.append_array(var_to_bytes(v))
+		cases.append(one)
+	var none: PackedByteArray = []
+	for bytes: PackedByteArray in cases + [none]:
+		var offsets: PackedInt64Array = [1, -1, bytes.size() - 3, bytes.size()]
+		var want: PackedByteArray = []
+		for at: int in offsets:
+			want.append_array(var_to_bytes(bytes.decode_var(at)))
+			want.append_array(var_to_bytes(bytes.decode_var_size(at)))
+			want.append_array(var_to_bytes(bytes.has_encoded_var(at)))
+		var got: PackedByteArray = b2.replaced_var_decodes(bytes, offsets)
+		if got != want:
+			print("FAIL: Bag.replaced_var_decodes of %s gave %s, not %s" % [bytes.hex_encode(), got.hex_encode(), want.hex_encode()])
+			return 1
+	return 0
+
+
+# The variant encodes, from Bag.replaced_var_encodes, against the engine's encode_var called from
+# GDScript: each of _var_values into 40 bytes, at the start and then at every offset from one
+# before the first byte to one past the last, and the other way round, so each meets shared and
+# unshared storage in and out of range, then into an empty array. Returns 1 on a mismatch.
+func _check_replaced_var_encodes(b2: Bag) -> int:
+	var values: Array = _var_values()
+	var bytes: PackedByteArray = []
+	for i: int in 40:
+		bytes.append((i * 151 + 77) & 0xff)
+	var pairs: Array[Vector2i] = [Vector2i(0, 0)]
+	for k: int in range(-1, bytes.size() + 1):
+		pairs.append_array([Vector2i(0, k), Vector2i(k, 0)])
+	var empty: Array[Vector2i] = [Vector2i(0, 1)]
+	if _check_var_encodes_case(b2, bytes, values, pairs) != 0:
+		return 1
+	return _check_var_encodes_case(b2, PackedByteArray(), values, empty)
+
+
+# Bag.replaced_var_encodes against the engine's encode_var of each of `values` at each pair of
+# `pairs` in turn, on copies of `bytes`, which must come back unchanged itself.
+func _check_var_encodes_case(b2: Bag, bytes: PackedByteArray, values: Array, pairs: Array[Vector2i]) -> int:
+	var before: PackedByteArray = bytes.duplicate()
+	for p: Vector2i in pairs:
+		var want: PackedByteArray = []
+		for v: Variant in values:
+			var c: PackedByteArray = bytes.duplicate()
+			var r1: int = c.encode_var(p.x, v)
+			var r2: int = c.encode_var(p.y, v)
+			want.append_array(c)
+			want.append_array(var_to_bytes(r1))
+			want.append_array(var_to_bytes(r2))
+		var got: PackedByteArray = b2.replaced_var_encodes(bytes, values, p.x, p.y)
+		if got != want or bytes != before:
+			print("FAIL: Bag.replaced_var_encodes at %d then %d gave %s, not %s" % [p.x, p.y, got.hex_encode(), want.hex_encode()])
+			return 1
+	return 0
+
+
+# A value of every type the bindings encode themselves, at the edges of each one's encoding, and a
+# few the engine still encodes.
+func _var_values() -> Array:
+	var values: Array = [null, true, false, 0, 1, -1, 0x7fffffff, -0x80000000, 0x80000000, -0x80000001,
+			0x7fffffffffffffff, -0x7fffffffffffffff - 1, 0.0, -0.0, 1.5, 0.1, 1e39, 1e-46, 3.4028234663852886e38,
+			INF, -INF, NAN, -NAN, PI,
+			Vector2(1.5, -2.25), Vector2i(-7, 0x7fffffff), Rect2(1, 2, 3, 4), Rect2i(-1, -2, 3, 4),
+			Vector3(0.1, -0.0, INF), Vector3i(1, -2, 3), Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6)),
+			Vector4(1, 2, 3, NAN), Vector4i(1, 2, 3, -4), Plane(1, 2, 3, 4), Quaternion(0.1, 0.2, 0.3, 0.4),
+			AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)), Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9)),
+			Transform3D(Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9)), Vector3(10, 11, 12)),
+			Projection(Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8), Vector4(9, 10, 11, 12), Vector4(13, 14, 15, 16)),
+			Color(0.1, 0.2, 0.3, 0.4), RID(), rid_from_int64(0x0123456789abcdef), "text", &"name", NodePath("a/b"), [1, "x"], {"k": 2},
+			Callable(), PackedByteArray([1, 2]), PackedVector3Array([Vector3(1, 2, 3)])]
+	return values
 
 
 # Bag.replaced_encodes against the engine's encodes at `at` and then `other` on a copy of `bytes`

@@ -1203,7 +1203,17 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   the offset (`packed_encode` in `godot/packed.odin`) when the offset is in range and the array's
   reference count is 1. The engine is called for an offset out of range, where it prints, and for
   storage shared with another array, which it copies first. `float_to_half` gives the bits of the
-  engine's `Math::make_half_float`. `encode_var` always calls the engine.
+  engine's `Math::make_half_float`.
+- `PackedByteArray.decode_var`, `decode_var_size` and `has_encoded_var` read a value of type nil,
+  bool, int, float, a math type, Color or RID in place (`packed_decode_var` in
+  `godot/packed.odin`), and `encode_var` writes one under the same two conditions as the encodes
+  (`packed_encode_var`). The header's 64-bit flag gives f64 components, narrowed to f32 on decode,
+  for int, float and the real math types; the int vectors, Color and RID ignore it, as the engine
+  does. An encoded int carries the flag outside the 32-bit range, a float when f32 cannot hold it
+  exactly. A value that does not fit returns -1 with no write, as the engine's. Every other type,
+  a negative offset, a payload past the end and shared storage go to the engine. A decoded type
+  that fits in the Variant's 16 bytes is written in place; `check_borrow_layout` proves where each
+  such type keeps its words.
 - `PackedByteArray.bswap16`, `bswap32` and `bswap64` reverse the bytes of each value in place
   (`packed_bswap` in `godot/packed.odin`) under the same two conditions, and do nothing for an
   empty array or a count of zero, as the engine does. The engine is called for an offset or a
@@ -1248,7 +1258,11 @@ Checked against Godot 4.7-stable and 4.8 by `_check_replaced_scalars`, `_check_r
 `_check_replaced_encodes` (shared and unshared storage at every offset from one before the first
 byte to one past the last, the limits of every integer width, every half float, floats a half cannot
 hold and NaNs), `_check_replaced_bswaps` (shared and unshared storage at every offset with counts of
-all, none, some and too many), `_check_replaced_container_flags`, `_check_replaced_validity` (fixed
+all, none, some and too many), `_check_replaced_var_decodes` (random payloads of every type with
+and without the 64-bit flag, cut short around each size, and the encodings of edge values, at
+offsets from one before the start to the end), `_check_replaced_var_encodes` (edge values of every
+type, NaN and infinities among them, at every offset of shared and unshared storage, and an empty
+array), `_check_replaced_container_flags`, `_check_replaced_validity` (fixed
 colours and addresses, then 12,000 texts made from them by one to three edits) and
 `_check_replaced_same_typed` (every pair of containers untyped and typed to builtin types, classes
 and scripts) and `_check_replaced_callables` (null, standard and custom Callables, and Signals, of
@@ -1261,6 +1275,8 @@ live and freed objects), each against the engine's methods called from GDScript.
 | `PackedByteArray.encode_u32` | 3.26 ns | 0.57 ns |
 | `PackedByteArray.encode_half` | 3.14 ns | 1.16 ns |
 | `PackedByteArray.bswap32` | 2.87 ns | 1.81 ns |
+| `PackedByteArray.decode_var`, a Vector3 | 14.17 ns | 8.68 ns |
+| `PackedByteArray.encode_var`, a Vector3 | 10.67 ns | 5.32 ns |
 | `PackedByteArray.bswap16`, 4096 bytes | 532 ns | 49.1 ns |
 | `String.unicode_at` | 2.46 ns | 1.14 ns |
 | `String.hex_to_int` | 9.50 ns | 6.84 ns |
@@ -1276,7 +1292,8 @@ live and freed objects), each against the engine's methods called from GDScript.
 | `Signal.is_null` | 2.33 ns | 0.97 ns |
 
 Timings are from `bench/build.sh` on 4.7-stable: the decodes and encodes at offset 4 of 16 bytes not
-shared, `bswap32` of two values at offset 4 of the same, the String reads of "7fffABCD1234",
+shared, `bswap32` of two values at offset 4 of the same, `decode_var` and `encode_var` of a Vector3 at
+offset 0 of its own encoding, the String reads of "7fffABCD1234",
 `is_valid_html_color` of "#7fffABCD", `is_valid_ip_address` of "2001:db8:85a3::8a2e:370:7334",
 `is_typed` of an empty Array, `is_same_typed` of two empty Arrays and of two empty Dictionaries, the
 Callable and Signal reads of ones naming a member of an Object. The 4.7-stable build swaps the 4096

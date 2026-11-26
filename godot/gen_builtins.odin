@@ -3085,6 +3085,7 @@ packed_byte_array_decode_double :: proc "contextless" (self: ^PackedByteArray, b
 	return __ret
 }
 packed_byte_array_has_encoded_var :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, allow_objects: bool) -> bool {
+	if _, n := packed_decode_var(self, byte_offset); n > 0 { return true }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "has_encoded_var", 2914632957) }
 	__a_byte_offset := byte_offset
@@ -3095,6 +3096,7 @@ packed_byte_array_has_encoded_var :: proc "contextless" (self: ^PackedByteArray,
 	return __ret != 0
 }
 packed_byte_array_decode_var :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, allow_objects: bool) -> Variant {
+	if v, n := packed_decode_var(self, byte_offset); n > 0 { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_var", 1740420038) }
 	__a_byte_offset := byte_offset
@@ -3105,6 +3107,7 @@ packed_byte_array_decode_var :: proc "contextless" (self: ^PackedByteArray, byte
 	return __ret
 }
 packed_byte_array_decode_var_size :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, allow_objects: bool) -> i64 {
+	if _, n := packed_decode_var(self, byte_offset); n > 0 { return n }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_var_size", 954237325) }
 	__a_byte_offset := byte_offset
@@ -3297,6 +3300,8 @@ packed_byte_array_encode_double :: proc "contextless" (self: ^PackedByteArray, b
 	__fn(self, &__args[0], nil, 2)
 }
 packed_byte_array_encode_var :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: Variant, allow_objects: bool) -> i64 {
+	__v := variant_reload(value)
+	if r, ok := packed_encode_var(self, byte_offset, (^Variant)(&__v)); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_var", 2604460497) }
 	__a_byte_offset := byte_offset
