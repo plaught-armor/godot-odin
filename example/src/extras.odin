@@ -2783,6 +2783,8 @@ bag_replaced_array :: proc(self: ^Bag, arrays: godot.Array, values: godot.Array,
 	arrays, values := arrays, values
 	out := godot.array_new()
 	for &e in godot.array_read(&arrays) {
+		// from_variant reads an Array's payload as given: an element of another type is skipped.
+		if godot.variant_tag(&e) != .ARRAY { continue }
 		a := godot.from_variant(godot.Array, &e)
 		godot.array_push_back(&out, godot.variant(godot.array_size(&a)))
 		godot.array_push_back(&out, godot.variant(godot.array_is_empty(&a)))
@@ -2814,10 +2816,13 @@ bag_replaced_dict :: proc(self: ^Bag, dicts: godot.Array, keys: godot.Array, key
 	dicts, keys, key_sets := dicts, keys, key_sets
 	out := godot.array_new()
 	for &e in godot.array_read(&dicts) {
+		// from_variant reads a Dictionary's payload as given: an element of another type is skipped.
+		if godot.variant_tag(&e) != .DICTIONARY { continue }
 		d := godot.from_variant(godot.Dictionary, &e)
 		godot.array_push_back(&out, godot.variant(godot.dictionary_size(&d)))
 		godot.array_push_back(&out, godot.variant(godot.dictionary_is_empty(&d)))
 		for &ks in godot.array_read(&key_sets) {
+			if godot.variant_tag(&ks) != .ARRAY { continue }
 			godot.array_push_back(&out, godot.variant(godot.dictionary_has_all(&d, godot.from_variant(godot.Array, &ks))))
 		}
 		ks, vs := godot.dictionary_keys(&d), godot.dictionary_values(&d)
@@ -2917,6 +2922,8 @@ bag_replaced_packed_fill :: proc(self: ^Bag, arrays: godot.Array, values: godot.
 // `fill` of the value `v` holds, and after `fill` alone.
 put_packed_fill :: proc(out: ^godot.Array, $A, $V: typeid, a, v: ^godot.Variant, dup: proc "contextless" (A) -> A,
 	fill: proc "contextless" (^A, V), reverse: proc "contextless" (^A), free: proc "contextless" (^A)) {
+	// from_variant reads the payloads as given: a Variant of another type is skipped.
+	if !godot.converts(godot.variant_tag(a), godot.variant_type(A)) || !godot.converts(godot.variant_tag(v), godot.variant_type(V)) { return }
 	y := godot.from_variant(V, v)
 	for round in 0 ..< 3 {
 		x := dup(godot.from_variant(A, a))
@@ -2944,6 +2951,8 @@ bag_replaced_array_fill :: proc(self: ^Bag, a: godot.Array, value: godot.Variant
 // then at `other`.
 put_packed_set :: proc(out: ^godot.Array, $A, $V: typeid, a, v: ^godot.Variant, index, other: i64,
 	dup: proc "contextless" (A) -> A, set: proc "contextless" (^A, i64, V), free: proc "contextless" (^A)) {
+	// from_variant reads the payloads as given: a Variant of another type is skipped.
+	if !godot.converts(godot.variant_tag(a), godot.variant_type(A)) || !godot.converts(godot.variant_tag(v), godot.variant_type(V)) { return }
 	x := dup(godot.from_variant(A, a))
 	y := godot.from_variant(V, v)
 	set(&x, index, y)
@@ -2960,6 +2969,8 @@ put_packed_reads :: proc(o: ^Basis_Results, $A, $V: typeid, a, v: ^godot.Variant
 	size: proc "contextless" (^A) -> i64, empty: proc "contextless" (^A) -> bool, get: proc "contextless" (^A, i64) -> $G,
 	has: proc "contextless" (^A, V) -> bool, find, rfind: proc "contextless" (^A, V, i64) -> i64,
 	count: proc "contextless" (^A, V) -> i64, bsearch: proc "contextless" (^A, V, bool) -> i64) {
+	// from_variant reads the payloads as given: a Variant of another type is skipped.
+	if !godot.converts(godot.variant_tag(a), godot.variant_type(A)) || !godot.converts(godot.variant_tag(v), godot.variant_type(V)) { return }
 	x, y := godot.from_variant(A, a), godot.from_variant(V, v)
 	put_basis_result(o, size(&x))
 	put_basis_result(o, empty(&x))
