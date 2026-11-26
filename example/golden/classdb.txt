@@ -33,6 +33,7 @@ class Bag : RefCounted
   method dict_squares(n: int usage=6) -> Dictionary usage=6 flags=1
   method dict_words() -> Dictionary usage=6 flags=1
   method doubled(xs: PackedInt64Array usage=6) -> PackedInt64Array usage=6 flags=1
+  method encodings() -> Array usage=6 flags=33
   method file_sum(path: String usage=6) -> int usage=6 flags=1
   method find_2d(root: Object class=Node usage=6, path: String usage=6) -> bool usage=6 flags=1
   method find_ghost(root: Object class=Node usage=6, path: String usage=6) -> int usage=6 flags=1
@@ -68,6 +69,7 @@ class Bag : RefCounted
   method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method named(s: String usage=6) -> StringName usage=6 flags=1
   method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
+  method odin_callable(c: Callable usage=6) -> bool usage=6 flags=33
   method parallel_sum(n: int usage=6) -> int usage=6 flags=1
   method part_floats(s: String usage=6, part: String usage=6) -> PackedFloat64Array usage=6 flags=1
   method part_ints(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1

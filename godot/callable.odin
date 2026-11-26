@@ -37,6 +37,14 @@ callable_proc :: proc(f: $P, binds: ..Variant) -> Callable where intrinsics.type
 	return make_hook(f, false, nil, 0, binds)
 }
 
+// Whether `c` is a Callable this library's `callable` made, and the instance its first form bound,
+// nil for a plain proc. False for any other Callable, a GDScript lambda or another library's.
+callable_odin_self :: proc "contextless" (c: ^Callable) -> (self: rawptr, ok: bool) {
+	h := (^Hook)(gde.callable_custom_get_userdata(c, library))
+	if h == nil { return nil, false }
+	return h.self, true
+}
+
 // Calls `f` once on the main thread at the end of this frame, as GDScript's `call_deferred` does,
 // with `binds` as its arguments, which move in. The forms are `callable`'s: `call_deferred(self,
 // f, binds..)` for an instance method, which the engine skips if `self`'s object is freed first,

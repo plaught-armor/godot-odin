@@ -277,6 +277,57 @@ utf8_engine :: proc(s: String, allocator := context.allocator) -> string {
 	return string(buf)
 }
 
+// A String from UTF-16 code units, which the caller destroys. A byte order mark at the start picks
+// the byte order and is dropped; without one the units are read in `big_endian` order, by
+// default little-endian, as on x86. False, with what decoded kept and the engine's error logged,
+// for an unpaired surrogate.
+string_of_utf16 :: proc "contextless" (units: []u16, big_endian := false) -> (out: String, ok: bool) {
+	err := gde.string_new_with_utf16_chars_and_len2(&out, raw_data(units), gde.Int(len(units)), gde.Bool(!big_endian))
+	return out, err == 0
+}
+
+// A String from Unicode code points, which the caller destroys. It ends at the first 0, as the
+// engine reads it.
+string_of_utf32 :: proc "contextless" (chars: []rune) -> (out: String) {
+	gde.string_new_with_utf32_chars_and_len(&out, raw_data(chars), gde.Int(len(chars)))
+	return
+}
+
+// A String from Latin-1 bytes, each byte the code point of the same value, which the caller
+// destroys. It ends at the first 0, as the engine reads it.
+string_of_latin1 :: proc "contextless" (bytes: []u8) -> (out: String) {
+	gde.string_new_with_latin1_chars_and_len(&out, cstring(raw_data(bytes)), gde.Int(len(bytes)))
+	return
+}
+
+// `s` as UTF-16 code units, little-endian with no byte order mark, as the engine encodes it. You
+// delete it.
+utf16 :: proc(s: String, allocator := context.allocator) -> []u16 {
+	t := s
+	n := int(gde.string_to_utf16_chars(&t, nil, 0))
+	buf := make([]u16, n, allocator)
+	if n > 0 { gde.string_to_utf16_chars(&t, raw_data(buf), gde.Int(n)) }
+	return buf
+}
+
+// `s`'s code points, copied from its characters read in place. You delete it.
+utf32 :: proc(s: String, allocator := context.allocator) -> []rune {
+	chars := string_chars(s)
+	buf := make([]rune, len(chars), allocator)
+	copy(buf, chars)
+	return buf
+}
+
+// `s` as Latin-1 bytes, as the engine encodes it: a code point past 255 becomes a space, with an
+// error logged. You delete it.
+latin1 :: proc(s: String, allocator := context.allocator) -> []u8 {
+	t := s
+	n := int(gde.string_to_latin1_chars(&t, nil, 0))
+	buf := make([]u8, n, allocator)
+	if n > 0 { gde.string_to_latin1_chars(&t, cstring(raw_data(buf)), gde.Int(n)) }
+	return buf
+}
+
 // Drops one reference to the counted object `obj` and frees it when that was the last.
 release :: proc "contextless" (obj: $T) where intrinsics.type_base_type(T) == rawptr {
 	if obj == nil { return }
