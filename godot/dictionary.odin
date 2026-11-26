@@ -541,7 +541,7 @@ dict_stored_hash :: proc "contextless" (d: ^Dictionary) -> (i64, bool) {
 
 // Dictionary::recursive_hash of `d` at recursion count `depth`, for `dict_stored_hash` and
 // `variant_stored_hash`. Recursion is held to HASH_DEPTH + 1 calls.
-@(private)
+@(private, enable_target_feature = HASH_TUNING)
 dict_hash_at :: proc "contextless" (d: ^Dictionary, depth: int) -> (u32, bool) {
 	if depth > HASH_DEPTH { return 0, false }
 	h := murmur3_one_32(u32(gde.VariantType.DICTIONARY), 0x7F07C65)
