@@ -254,6 +254,7 @@ register_extras :: proc() {
 	godot.property_indexed(b, "tint", {"tint_r", "tint_g", "tint_b"}, bag_get_tint, bag_set_tint, .PROPERTY_HINT_RANGE, "0,1")
 	godot.method(b, "lib_path", bag_lib_path)
 	godot.method(b, "report", bag_report, {"kind"})
+	godot.method(b, "variant_ops", bag_variant_ops)
 	godot.method(b, "lookup", bag_lookup, {"d", "key"})
 	godot.method(b, "tally", bag_tally, {"d", "word"})
 	godot.method(b, "put", bag_put, {"d", "key", "value"})
@@ -2443,6 +2444,130 @@ bag_report :: proc(kind: i64) {
 	case 2: godot.script_error("res://bag.gd", 7, "jump", "bag %d", 2, cause = "kind == 2")
 	case 3: godot.error("bag %d", 3)
 	}
+}
+
+// Each dynamic Variant op of the godot package run on fixed values, in the order test.gd lists
+// what GDScript gives for the same.
+bag_variant_ops :: proc() -> godot.Array {
+	out: [dynamic]godot.Variant
+	defer {
+		for &v in out { gde.variant_destroy(&v) }
+		delete(out)
+	}
+	three, four := godot.variant(i64(3)), godot.variant(i64(4))
+	defer { gde.variant_destroy(&three); gde.variant_destroy(&four) }
+	sum, sum_ok := godot.variant_eval(.ADD, &three, &four)
+	append(&out, sum, godot.variant(sum_ok))
+
+	list := godot.array_of([]i64{10, 20, 30})
+	lv := godot.variant(list)
+	godot.destroy[.ARRAY](&list)
+	defer gde.variant_destroy(&lv)
+	total: i64
+	it, walks := godot.variant_iter(&lv)
+	for x in godot.variant_next(&it) {
+		x := x
+		total += godot.variant_int(&x)
+		gde.variant_destroy(&x)
+	}
+	godot.variant_iter_end(&it)
+	append(&out, godot.variant(total), godot.variant(walks))
+	_, three_walks := godot.variant_iter(&three)
+	text := godot.variant("ab")
+	defer gde.variant_destroy(&text)
+	_, bad_ok := godot.variant_eval(.SUBTRACT, &three, &text)
+	inject_at(&out, 2, godot.variant(bad_ok))
+	chars: i64
+	it2, _ := godot.variant_iter(&text)
+	for x in godot.variant_next(&it2) {
+		chars += 1
+		x := x
+		gde.variant_destroy(&x)
+	}
+	godot.variant_iter_end(&it2)
+	append(&out, godot.variant(chars))
+	none := godot.array_of([]i64{})
+	nothing := godot.variant(none)
+	godot.destroy[.ARRAY](&none)
+	defer gde.variant_destroy(&nothing)
+	empty_steps: i64
+	it3, _ := godot.variant_iter(&nothing)
+	for x in godot.variant_next(&it3) {
+		empty_steps += 1
+		x := x
+		gde.variant_destroy(&x)
+	}
+	godot.variant_iter_end(&it3)
+	append(&out, godot.variant(empty_steps))
+	append(&out, godot.variant(three_walks))
+
+	upper, up_err := godot.variant_call(&text, godot.intern("to_upper"))
+	append(&out, upper, godot.variant(up_err.error == .OK))
+	_, no_err := godot.variant_call(&text, godot.intern("no_such"))
+	append(&out, godot.variant(no_err.error == .OK))
+	hex := godot.variant("#ff0000")
+	defer gde.variant_destroy(&hex)
+	red, _ := godot.variant_call_static(.COLOR, godot.intern("html"), hex)
+	append(&out, red)
+	append(&out, godot.variant(godot.variant_has_method(&text, godot.intern("to_upper"))))
+	append(&out, godot.variant(godot.variant_has_method(&text, godot.intern("no_such"))))
+	append(&out, godot.variant(godot.variant_has_member(.VECTOR2, godot.intern("x"))))
+	append(&out, godot.variant(godot.variant_has_member(.VECTOR2, godot.intern("w"))))
+	d := godot.dict_of([]string{"a"}, []i64{1})
+	dv := godot.variant(d)
+	godot.destroy[.DICTIONARY](&d)
+	defer gde.variant_destroy(&dv)
+	key := godot.variant("a")
+	defer gde.variant_destroy(&key)
+	has, has_valid := godot.variant_has_key(&dv, &key)
+	append(&out, godot.variant(has), godot.variant(has_valid))
+	_, int_keys := godot.variant_has_key(&three, &key)
+	append(&out, godot.variant(int_keys))
+
+	vec := godot.variant(godot.Vector2{1, 2})
+	y, y_found := godot.variant_get_named(&vec, godot.intern("y"))
+	append(&out, y, godot.variant(y_found))
+	_, w_found := godot.variant_get_named(&vec, godot.intern("w"))
+	append(&out, godot.variant(w_found))
+	five := godot.variant(f64(5))
+	defer gde.variant_destroy(&five)
+	set_x := godot.variant_set_named(&vec, godot.intern("x"), &five)
+	append(&out, vec, godot.variant(set_x))
+	second, i_valid, i_in := godot.variant_get_index(&lv, 1)
+	append(&out, second, godot.variant(i_valid), godot.variant(i_in))
+	_, o_valid, o_in := godot.variant_get_index(&lv, 9)
+	append(&out, godot.variant(o_valid), godot.variant(o_in))
+	s_valid, s_in := godot.variant_set_index(&lv, 2, &five)
+	append(&out, godot.variant(s_valid), godot.variant(s_in))
+	elem, _, _ := godot.variant_get_index(&lv, 2)
+	append(&out, elem)
+
+	inner := godot.array_of([]i64{1})
+	outer := godot.array_of([]godot.Array{inner})
+	godot.destroy[.ARRAY](&inner)
+	ov := godot.variant(outer)
+	godot.destroy[.ARRAY](&outer)
+	defer gde.variant_destroy(&ov)
+	deep := godot.variant_duplicate(&ov, deep = true)
+	shallow := godot.variant_duplicate(&ov)
+	defer { gde.variant_destroy(&deep); gde.variant_destroy(&shallow) }
+	first, _, _ := godot.variant_get_index(&ov, 0)
+	defer gde.variant_destroy(&first)
+	godot.variant_set_index(&first, 0, &five)
+	deep_first, _, _ := godot.variant_get_index(&deep, 0)
+	shallow_first, _, _ := godot.variant_get_index(&shallow, 0)
+	append(&out, deep_first, shallow_first)
+
+	empty := godot.variant("")
+	defer gde.variant_destroy(&empty)
+	append(&out, godot.variant(godot.variant_booleanize(&empty)), godot.variant(godot.variant_booleanize(&text)))
+	shown := godot.variant_stringify(&vec)
+	append(&out, godot.variant(shown))
+	godot.destroy[.STRING](&shown)
+	append(&out, godot.variant(godot.variant_hash(&text)), godot.variant(godot.variant_hash(&text, nested = 1)))
+	append(&out, godot.variant(godot.variant_can_convert(.STRING, .INT)), godot.variant(godot.variant_can_convert(.STRING, .INT, strict = true)))
+	append(&out, godot.variant(godot.variant_can_convert(.FLOAT, .INT, strict = true)))
+	return godot.array_of(out[:])
 }
 
 // The live temp_text count between calls: 0.

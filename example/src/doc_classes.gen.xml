@@ -502,6 +502,9 @@
 		<method name="report">
 			<description>Logs one report of each kind: 0 an error, 1 a warning, 2 a script error, each with a cause, and 3 a plain error. test.gd catches them with a Logger.</description>
 		</method>
+		<method name="variant_ops">
+			<description>Each dynamic Variant op of the godot package run on fixed values, in the order test.gd lists what GDScript gives for the same.</description>
+		</method>
 		<method name="lookup">
 			<description>[code]d[key][/code], or "missing" when [code]d[/code] has no such key.</description>
 		</method>
