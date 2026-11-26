@@ -978,6 +978,151 @@ packed_encode :: #force_inline proc "contextless" (a: ^PackedByteArray, offset: 
 	return true
 }
 
+// The 4-byte words after the header with which `encode_var` writes a Variant of each type, and
+// `decode_var` reads one when the header's 64-bit flag is clear, for the types the generated codec
+// methods of PackedByteArray handle themselves: those held in a Variant with nothing to count or
+// free. -1 for the rest, which the engine codes. RID's one word pair is its 64-bit id.
+@(private)
+CODEC_WORDS := [gde.VariantType]i8 {
+	.NIL = 0, .BOOL = 1, .INT = 1, .FLOAT = 1,
+	.VECTOR2 = 2, .VECTOR2I = 2, .RECT2 = 4, .RECT2I = 4, .VECTOR3 = 3, .VECTOR3I = 3,
+	.TRANSFORM2D = 6, .VECTOR4 = 4, .VECTOR4I = 4, .PLANE = 4, .QUATERNION = 4, .AABB = 6,
+	.BASIS = 9, .TRANSFORM3D = 12, .PROJECTION = 16, .COLOR = 4,
+	.STRING = -1, .STRING_NAME = -1, .NODE_PATH = -1, .RID = 2, .OBJECT = -1, .CALLABLE = -1,
+	.SIGNAL = -1, .DICTIONARY = -1, .ARRAY = -1, .PACKED_BYTE_ARRAY = -1, .PACKED_INT32_ARRAY = -1,
+	.PACKED_INT64_ARRAY = -1, .PACKED_FLOAT32_ARRAY = -1, .PACKED_FLOAT64_ARRAY = -1,
+	.PACKED_STRING_ARRAY = -1, .PACKED_VECTOR2_ARRAY = -1, .PACKED_VECTOR3_ARRAY = -1,
+	.PACKED_COLOR_ARRAY = -1, .PACKED_VECTOR4_ARRAY = -1, .VARIANT_MAX = -1,
+}
+
+// The types whose `decode_var` reads 8-byte words in place of 4-byte ones when the header's 64-bit
+// flag is set: the int, the float and every type of real_t components, each narrowed to the f32 a
+// single-precision build stores. The rest ignore the flag (core/io/marshalls.cpp).
+@(private)
+CODEC_WIDE :: bit_set[gde.VariantType]{
+	.INT, .FLOAT, .VECTOR2, .RECT2, .VECTOR3, .TRANSFORM2D, .VECTOR4, .PLANE, .QUATERNION, .AABB,
+	.BASIS, .TRANSFORM3D, .PROJECTION,
+}
+
+// The types of CODEC_WORDS beyond the scalars that a Variant holds inline at byte 8, as
+// `check_borrow_layout` proves at load, so the codec reads and writes them in place; the rest go
+// through the engine's conversions.
+@(private)
+CODEC_INLINE :: bit_set[gde.VariantType]{
+	.VECTOR2, .VECTOR2I, .RECT2, .RECT2I, .VECTOR3, .VECTOR3I, .VECTOR4, .VECTOR4I, .PLANE,
+	.QUATERNION, .COLOR, .RID,
+}
+
+@(private) CODEC_FLAG_64 :: u32(1) << 16
+
+// The Variant at byte `offset` of `a` and the bytes its encoding takes, as `decode_var`,
+// `decode_var_size` and `has_encoded_var` of PackedByteArray decode it, for a type in `CODEC_WORDS`
+// whose encoding fits. A size of 0 when the engine is to be called: the layout is unknown, the type
+// is another, or the encoding is in error, where the engine prints it. The Variant holds nothing to
+// free, so a caller may drop it. The components come in memory order, which in a single-precision
+// build is the order the engine writes them: Transform2D and Projection by columns, Basis and
+// Transform3D's basis by rows.
+packed_decode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> (out: Variant, size: i64) {
+	if !packed_layout_known { return }
+	xs := packed_stored(u8, a)
+	n := i64(len(xs))
+	// The engine passes the bytes left as an int.
+	if offset < 0 || n - offset < 4 || n > i64(max(i32)) { return }
+	p := uintptr(raw_data(xs)) + uintptr(offset)
+	header := intrinsics.unaligned_load((^u32)(p))
+	if header & 0xFF >= u32(gde.VariantType.VARIANT_MAX) { return }
+	t := gde.VariantType(header & 0xFF)
+	words := i64(CODEC_WORDS[t])
+	wide := header & CODEC_FLAG_64 != 0 && t in CODEC_WIDE
+	bytes := words * (8 if wide else 4)
+	if words < 0 || bytes > n - offset - 4 { return }
+	p += 4
+	#partial switch t {
+	case .NIL:
+	case .BOOL:
+		scalar_into(&out, .BOOL, u8(intrinsics.unaligned_load((^u32)(p)) != 0))
+	case .INT:
+		v := intrinsics.unaligned_load((^i64)(p)) if wide else i64(intrinsics.unaligned_load((^i32)(p)))
+		scalar_into(&out, .INT, v)
+	case .FLOAT:
+		v := intrinsics.unaligned_load((^f64)(p)) if wide else f64(intrinsics.unaligned_load((^f32)(p)))
+		scalar_into(&out, .FLOAT, v)
+	case:
+		buf: [16]u32
+		if wide {
+			#no_bounds_check for i in 0 ..< words {
+				buf[i] = transmute(u32)f32(intrinsics.unaligned_load((^f64)(p + uintptr(i) * 8)))
+			}
+		} else {
+			intrinsics.mem_copy_non_overlapping(&buf, rawptr(p), bytes)
+		}
+		if t in CODEC_INLINE {
+			w := (^[3]u64)(&out)
+			w[0] = u64(u32(t))
+			w[1] = u64(buf[0]) | u64(buf[1]) << 32
+			w[2] = u64(buf[2]) | u64(buf[3]) << 32
+		} else {
+			from_type[t](&out, &buf)
+		}
+	}
+	return out, 4 + bytes
+}
+
+// Writes `value` at byte `offset` of `a` as `encode_var` of PackedByteArray does, for a type in
+// `CODEC_WORDS`, and answers the bytes written, or -1 when they do not fit, where the engine writes
+// nothing and prints nothing. False when the engine is to be called: the layout is unknown, the
+// type is another, the offset is negative, where the engine prints its error, or the storage is
+// shared with another array, which the engine copies first. An int outside the i32 range and a
+// float an f32 does not hold exactly, a NaN among them, take the 64-bit flag and 8 bytes, as in the
+// engine; the real_t components of a single-precision build go in memory order.
+packed_encode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64, value: ^Variant) -> (written: i64, ok: bool) {
+	if !packed_layout_known || offset < 0 { return }
+	t := variant_tag(value)
+	words := i64(CODEC_WORDS[t])
+	if words < 0 { return }
+	buf: [17]u32
+	buf[0] = u32(t)
+	#partial switch t {
+	case .NIL:
+	case .BOOL:
+		buf[1] = u32(variant_value(u8, value) != 0)
+	case .INT:
+		v := variant_value(i64, value)
+		if v == i64(i32(v)) {
+			buf[1] = u32(v)
+		} else {
+			buf[0] |= CODEC_FLAG_64
+			intrinsics.unaligned_store((^i64)(&buf[1]), v)
+			words = 2
+		}
+	case .FLOAT:
+		v := variant_value(f64, value)
+		if f64(f32(v)) == v {
+			buf[1] = transmute(u32)f32(v)
+		} else {
+			buf[0] |= CODEC_FLAG_64
+			intrinsics.unaligned_store((^f64)(&buf[1]), v)
+			words = 2
+		}
+	case:
+		if t in CODEC_INLINE {
+			// All 16 bytes, fixed, which the copy below cuts to the words.
+			intrinsics.mem_copy_non_overlapping(&buf[1], rawptr(uintptr(value) + 8), 16)
+		} else {
+			to_type[t](&buf[1], value)
+		}
+	}
+	bytes := 4 + words * 4
+	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
+	// An empty array has no storage to copy, and no encoding fits it.
+	if p == nil { return -1, true }
+	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	if intrinsics.atomic_load(&h[0]) != 1 { return }
+	if offset > h[2] - bytes { return -1, true }
+	intrinsics.mem_copy_non_overlapping(rawptr(uintptr(p) + uintptr(offset)), &buf, bytes)
+	return bytes, true
+}
+
 // Reverses the bytes of each of `count` values of type `T` from byte `offset` of `a`, as the
 // generated `bswap16`, `bswap32` and `bswap64` of PackedByteArray do, a negative `count` standing
 // for every whole value from `offset` on. True when done, which for an empty array or a `count` of

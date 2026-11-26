@@ -329,8 +329,9 @@ variant_value :: #force_inline proc "contextless" ($A: typeid, v: gde.ConstVaria
 
 // Stops the load when the engine's Variant layout is not the one `borrowed`, `scalar_into`,
 // `variant_tag` and `variant_value` read, and plane.odin writes: the type tag first, an int's, a
-// float's, a bool's and a Vector3's value at byte 8, and a Callable's, a Signal's, a Dictionary's
-// and an Array's value at byte 8.
+// float's, a bool's and a Vector3's value at byte 8, the value of each inline type of the variant
+// codec in packed.odin at byte 8, and a Callable's, a Signal's, a Dictionary's and an Array's value
+// at byte 8.
 @(private)
 check_borrow_layout :: proc "contextless" () {
 	n := i64(0x0123_4567_89ab_cdef)
@@ -355,6 +356,17 @@ check_borrow_layout :: proc "contextless" () {
 	from_type[.VECTOR3](&v, &p)
 	if variant_tag(&v) != .VECTOR3 || variant_value(Vector3, &v) != p {
 		fail("odin: unexpected Variant layout", "VECTOR3")
+	}
+	// The inline types of the variant codec (packed.odin): each value at byte 8, as many words as
+	// the codec reads and writes. Each word is a float that makes a valid value of each type.
+	for type in CODEC_INLINE {
+		words: [4]u32 = {0x3fc0_0000, 0xc010_0000, 0x4048_0000, 0x3f80_0000}
+		w: Variant
+		from_type[type](&w, &words)
+		got := (^[4]u32)(&w._opaque[8])
+		for i in 0 ..< int(CODEC_WORDS[type]) {
+			if variant_tag(&w) != type || got[i] != words[i] { fail("odin: unexpected Variant layout", "inline codec type") }
+		}
 	}
 	for type in ([4]gde.VariantType{.CALLABLE, .SIGNAL, .DICTIONARY, .ARRAY}) {
 		e: Variant
