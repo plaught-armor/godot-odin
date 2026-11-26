@@ -2176,18 +2176,21 @@ func _packed_edits(b2: Bag, r: Variant, begin: int, end: int) -> PackedStringArr
 	for k: int in r.size():
 		r.remove_at(r.size() >> 1)
 		caps.append(b2.storage_capacity(r))
+	if r is PackedStringArray:
+		caps.append(1)
 	out.append(caps.to_byte_array().hex_encode())
 	return out
 
 
 # push_back, append, append_array, insert, remove_at, erase and resize of the nine packed arrays
-# of plain values, from Bag.replaced_packed_edits, against the engine's methods called from
-# GDScript: 1500 seeded random byte arrays and each array they convert to, written while the
-# storage is shared and while it is not, within the capacity and past it, at indices inside,
-# outside and before the start, where the engine prints an error and the bindings call it, then
-# grown and emptied one element at a time. The storage's capacity is compared after each step, as
-# the bindings must allocate, grow, shrink and free it as CowData does. The seed is fixed so a
-# failure repeats. Returns 1 on a mismatch.
+# of plain values and of PackedStringArray, from Bag.replaced_packed_edits, against the engine's
+# methods called from GDScript: 1500 seeded random byte arrays, each array they convert to and the
+# array of each byte's decimal text, written while the storage is shared and while it is not,
+# within the capacity and past it, at indices inside, outside and before the start, where the
+# engine prints an error and the bindings call it, then grown and emptied one element at a time.
+# The storage's capacity is compared after each step, as the bindings must allocate, grow, shrink
+# and free it as CowData does, and for the texts the references left to the value used, which no
+# write may keep. The seed is fixed so a failure repeats. Returns 1 on a mismatch.
 func _check_replaced_packed_edits(b2: Bag) -> int:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261135
@@ -2209,8 +2212,11 @@ func _check_replaced_packed_edits(b2: Bag) -> int:
 		digits.append(bytes.hex_encode())
 		ranges.append(begin)
 		ranges.append(end)
+		var texts := PackedStringArray()
+		for x: int in bytes:
+			texts.append(str(x))
 		for r: Variant in [bytes.to_int32_array(), bytes.to_int64_array(), bytes.to_float32_array(), bytes.to_float64_array(),
-				bytes.to_vector2_array(), bytes.to_vector3_array(), bytes.to_vector4_array(), bytes.to_color_array(), bytes]:
+				bytes.to_vector2_array(), bytes.to_vector3_array(), bytes.to_vector4_array(), bytes.to_color_array(), bytes, texts]:
 			want.append_array(_packed_edits(b2, r, begin, end))
 	var got: PackedStringArray = b2.replaced_packed_edits(digits, ranges)
 	if got.size() != want.size():
@@ -2218,8 +2224,8 @@ func _check_replaced_packed_edits(b2: Bag) -> int:
 		return 1
 	for at: int in want.size():
 		if got[at] != want[at]:
-			print("FAIL: Bag.replaced_packed_edits on %s with %d and %d, array %d, text %d, gave %s, not %s" % [digits[at / 72],
-					ranges[2 * (at / 72)], ranges[2 * (at / 72) + 1], at % 72 / 8, at % 8, got[at], want[at]])
+			print("FAIL: Bag.replaced_packed_edits on %s with %d and %d, array %d, text %d, gave %s, not %s" % [digits[at / 80],
+					ranges[2 * (at / 80)], ranges[2 * (at / 80) + 1], at % 80 / 8, at % 8, got[at], want[at]])
 			return 1
 	return 0
 

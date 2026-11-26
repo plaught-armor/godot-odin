@@ -53,6 +53,12 @@ PACKED_TYPES = ["PackedByteArray", "PackedInt32Array", "PackedInt64Array", "Pack
                 "PackedFloat64Array", "PackedStringArray", "PackedVector2Array", "PackedVector3Array",
                 "PackedVector4Array", "PackedColorArray"]
 
+
+# The proof a packed write in place needs: the packed layout, and the String layout too for a
+# String element, whose store counts references.
+def packed_gate(t):
+    return "packed_layout_known && string_layout_known" if t == "PackedStringArray" else "packed_layout_known"
+
 # Builtin methods answered from the storage when check_string_layout (godot/access.odin),
 # check_packed_layout (godot/packed.odin), check_array_layout (godot/array.odin) or
 # check_dict_layout (godot/dictionary.odin) proved its
@@ -141,14 +147,14 @@ IN_PLACE = {
     ("NodePath", "get_as_property_path"): "\tif out, ok := node_path_as_property_path(self); ok { return out }\n",
     **{(t, "size"): "\tif packed_layout_known { return packed_stored_size(self) }\n" for t in PACKED_TYPES},
     **{(t, "is_empty"): "\tif packed_layout_known { return packed_stored_size(self) == 0 }\n" for t in PACKED_TYPES},
-    # The value converted to the element type as the ptrcall converts it. PackedStringArray.set
-    # stays with the engine: storing a String counts references.
-    **{(t, "set"): f"\tif packed_layout_known && packed_stored_set(self, index, {v}) {{ return }}\n"
+    # The value converted to the element type as the ptrcall converts it. A String element counts
+    # references in house once check_string_layout proved its layout too.
+    **{(t, "set"): f"\tif {packed_gate(t)} && packed_stored_set(self, index, {v}) {{ return }}\n"
        for t, v in (("PackedByteArray", "u8(value)"), ("PackedInt32Array", "i32(value)"),
                     ("PackedInt64Array", "value"), ("PackedFloat32Array", "f32(value)"),
                     ("PackedFloat64Array", "value"), ("PackedVector2Array", "value"),
                     ("PackedVector3Array", "value"), ("PackedColorArray", "value"),
-                    ("PackedVector4Array", "value"))},
+                    ("PackedVector4Array", "value"), ("PackedStringArray", "value"))},
     # The writes that change the size, allocating, growing, shrinking and freeing as CowData does.
     **{k: s for t, e, v, fresh in (
            ("PackedByteArray", "u8", "u8(value)", "u8(0)"), ("PackedInt32Array", "i32", "i32(value)", "i32(0)"),
@@ -156,12 +162,13 @@ IN_PLACE = {
            ("PackedFloat64Array", "f64", "value", "f64(0)"), ("PackedVector2Array", "Vector2", "value", "Vector2{}"),
            ("PackedVector3Array", "Vector3", "value", "Vector3{}"),
            ("PackedColorArray", "Color", "value", "Color{0, 0, 0, 1}"),
-           ("PackedVector4Array", "Vector4", "value", "Vector4{}"))
+           ("PackedVector4Array", "Vector4", "value", "Vector4{}"),
+           ("PackedStringArray", "String", "value", "String{}"))
        for k, s in (
-           ((t, "push_back"), f"\tif packed_layout_known && packed_stored_push(self, {v}) {{ return false }}\n"),
-           ((t, "append"), f"\tif packed_layout_known && packed_stored_push(self, {v}) {{ return false }}\n"),
-           ((t, "resize"), f"\tif packed_layout_known && packed_stored_resize(self, new_size, {fresh}) {{ return 0 }}\n"),
-           ((t, "append_array"), f"\tif packed_layout_known {{ other := transmute([2]rawptr)array; "
+           ((t, "push_back"), f"\tif {packed_gate(t)} && packed_stored_push(self, {v}) {{ return false }}\n"),
+           ((t, "append"), f"\tif {packed_gate(t)} && packed_stored_push(self, {v}) {{ return false }}\n"),
+           ((t, "resize"), f"\tif {packed_gate(t)} && packed_stored_resize(self, new_size, {fresh}) {{ return 0 }}\n"),
+           ((t, "append_array"), f"\tif {packed_gate(t)} {{ other := transmute([2]rawptr)array; "
                                  f"if packed_stored_append({e}, self, other[PACKED_DATA_WORD]) {{ return }} }}\n"))},
     # Moving elements in place; an index out of range and shared storage call the engine.
     **{k: s for t, e, v in (
@@ -169,17 +176,17 @@ IN_PLACE = {
            ("PackedInt64Array", "i64", "value"), ("PackedFloat32Array", "f32", "f32(value)"),
            ("PackedFloat64Array", "f64", "value"), ("PackedVector2Array", "Vector2", "value"),
            ("PackedVector3Array", "Vector3", "value"), ("PackedColorArray", "Color", "value"),
-           ("PackedVector4Array", "Vector4", "value"))
+           ("PackedVector4Array", "Vector4", "value"), ("PackedStringArray", "String", "value"))
        for k, s in (
-           ((t, "insert"), f"\tif packed_layout_known && packed_stored_insert(self, at_index, {v}) {{ return 0 }}\n"),
-           ((t, "remove_at"), f"\tif packed_layout_known && packed_stored_remove_at({e}, self, index) {{ return }}\n"),
-           ((t, "erase"), f"\tif packed_layout_known {{ if found, done := packed_stored_erase(self, {v}); done {{ return found }} }}\n"))},
-    **{(t, "fill"): f"\tif packed_layout_known && packed_stored_fill(self, {v}) {{ return }}\n"
+           ((t, "insert"), f"\tif {packed_gate(t)} && packed_stored_insert(self, at_index, {v}) {{ return 0 }}\n"),
+           ((t, "remove_at"), f"\tif {packed_gate(t)} && packed_stored_remove_at({e}, self, index) {{ return }}\n"),
+           ((t, "erase"), f"\tif {packed_gate(t)} {{ if found, done := packed_stored_erase(self, {v}); done {{ return found }} }}\n"))},
+    **{(t, "fill"): f"\tif {packed_gate(t)} && packed_stored_fill(self, {v}) {{ return }}\n"
        for t, v in (("PackedByteArray", "u8(value)"), ("PackedInt32Array", "i32(value)"),
                     ("PackedInt64Array", "value"), ("PackedFloat32Array", "f32(value)"),
                     ("PackedFloat64Array", "value"), ("PackedVector2Array", "value"),
                     ("PackedVector3Array", "value"), ("PackedColorArray", "value"),
-                    ("PackedVector4Array", "value"))},
+                    ("PackedVector4Array", "value"), ("PackedStringArray", "value"))},
     **{(t, "reverse"): f"\tif packed_layout_known && packed_stored_reverse({e}, self) {{ return }}\n"
        for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
                     ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"),
@@ -192,8 +199,12 @@ IN_PLACE = {
     **{(t, "sort"): f"\tif packed_layout_known && packed_stored_sort({e}, self) {{ return }}\n"
        for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
                     ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"))},
-    **{(t, "clear"): "\tif packed_layout_known { packed_stored_clear(self); return }\n"
-       for t in PACKED_TYPES if t != "PackedStringArray"},
+    **{(t, "clear"): f"\tif {packed_gate(t)} {{ packed_stored_clear({e}, self); return }}\n"
+       for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
+                    ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"),
+                    ("PackedStringArray", "String"), ("PackedVector2Array", "Vector2"),
+                    ("PackedVector3Array", "Vector3"), ("PackedColorArray", "Color"),
+                    ("PackedVector4Array", "Vector4"))},
     # godot/packed.odin: the engine is called for an offset or count out of range, where it prints an
     # error, and for shared storage, which it copies.
     **{("PackedByteArray", f"bswap{n}"): f"\tif packed_bswap(u{n}, self, offset, count) {{ return }}\n"

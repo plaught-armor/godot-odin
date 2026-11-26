@@ -789,28 +789,30 @@ header, as the String `length` does. `check_packed_layout`, run at load, proves 
 shared array, a pushed one whose capacity differs from its size, and an emptied one; when it fails,
 these and `packed_read` fall back to engine calls.
 
-The generated `set` of the nine packed types other than `PackedStringArray` stores the element in
-place (`packed_stored_set`) when the index is in range and the reference count in that header is
-1, and copies storage shared with another array first (`cow_fork`), as CowData's `copy_on_write`
-does: a new allocation of the same capacity, the elements copied, one reference taken off the old
-storage and the old storage freed when that was the last. The engine is called for an index out of
-range, where it prints. `PackedStringArray.set` always calls the engine: storing a String counts
-references.
+The generated `set` of the ten packed types stores the element in place (`packed_stored_set`) when
+the index is in range and the reference count in that header is 1, and copies storage shared with
+another array first (`cow_fork`), as CowData's `copy_on_write` does: a new allocation of the same
+capacity, the elements copied, one reference taken off the old storage and the old storage freed
+when that was the last. The engine is called for an index out of range, where it prints. A String
+element takes a reference to the new String (`string_ref`) before it gives up the old one's
+(`string_release`, which frees that storage when it held the last), and a copy of shared storage
+takes one on each String it copies, so the String methods need `check_string_layout` to have proved
+the String header too.
 
-The generated `fill` of the same nine types (`packed_stored_fill`) and `reverse` of all ten
-(`packed_stored_reverse`) write the storage in place under the same condition, a reference count of
-1, and copy shared storage first as `set` does. `reverse` moves a String as its one pointer, as the
-engine's swap does; `PackedStringArray.fill` always calls the engine.
+The generated `fill` (`packed_stored_fill`) and `reverse` of all ten (`packed_stored_reverse`) write
+the storage in place under the same condition, a reference count of 1, and copy shared storage first
+as `set` does. `reverse` moves a String as its one pointer, as the engine's swap does; `fill` stores
+each String as `set` does.
 
-The generated `slice` of the same nine types (`packed_sliced`) follows `Vector::slice`: `begin` and
-`end` are held to the size either side of 0 and counted from the end when negative, and the
-elements between them are copied into storage that `packed_storage` allocates with its header
-already written. An empty range gives an empty array with no allocation. The engine is called when
-`begin` lies after `end`, where it prints. `PackedStringArray.slice` always calls the engine, and
-so do `duplicate`, `to_byte_array` and the `to_int32_array` family of `PackedByteArray`: a
-replacement of each was written and measured no faster than the engine call.
+The generated `slice` of the nine types other than `PackedStringArray` (`packed_sliced`) follows
+`Vector::slice`: `begin` and `end` are held to the size either side of 0 and counted from the end
+when negative, and the elements between them are copied into storage that `packed_storage` allocates
+with its header already written. An empty range gives an empty array with no allocation. The engine
+is called when `begin` lies after `end`, where it prints. `PackedStringArray.slice` always calls the
+engine, and so do `duplicate`, `to_byte_array` and the `to_int32_array` family of `PackedByteArray`:
+a replacement of each was written and measured no faster than the engine call.
 
-The generated `push_back`, `append`, `resize` and `append_array` of the same nine types
+The generated `push_back`, `append`, `resize` and `append_array` of all ten
 (`packed_stored_push`, `packed_stored_resize`, `packed_stored_append`) write the storage in place
 when its reference count is 1 or there is none, and allocate, grow, shrink and free it themselves
 through `mem_alloc2`, `mem_realloc2` and `mem_free2`, the allocator CowData uses, at the capacities
@@ -824,24 +826,24 @@ capacity CowData's growth picks for the new size; a removal copies it at its cap
 shrinks it, which gives the capacity CowData's copy picks, and a removal of the last element or a
 `resize` to 0 only takes the reference off. `append_array` onto an empty array shares the other's
 storage in 4.8, one more reference, and allocates in 4.7, as each engine's CowData does. The engine
-is called for a negative size, where it prints. Every `PackedStringArray` write that changes the
-size calls the engine.
+is called for a negative size, where it prints. A String stored takes a reference, once the room
+for it is made, and one removed or cut off by `resize` gives its reference up, as `set` does.
 
-`insert`, `remove_at` and `erase` of the same nine types (`packed_stored_insert`,
+`insert`, `remove_at` and `erase` of all ten (`packed_stored_insert`,
 `packed_stored_remove_at`, `packed_stored_erase`) move the elements in place under the same
 conditions, growing, shrinking and freeing the storage as those do. `insert` then returns OK.
 `erase` finds the value with `packed_find`, so a NaN matches nothing and -0 matches 0 as in the
 engine, and a value no element equals gives false in place whoever holds the storage. The engine is
 called for an index out of range, where it prints; shared storage is copied first as above.
 
-`clear` of the same nine types (`packed_stored_clear`) does what CowData's `_unref` does: it
-empties the array, takes one off the reference count, and frees the storage when that was the last
-reference. `sort` of the five number types (`packed_stored_sort`) sorts in place when the storage
-is not shared, or once copied as `set` copies it, and no float is a NaN or -0. Then two elements
-neither of which sorts before the other have the same bits, so any correct sort gives the engine's
-order. Up to 16 elements are sorted by insertion. Bytes from 64 are sorted by counting. 4-byte
-numbers from 256, and 8-byte ones from 12288, are sorted by radix: one stable pass per byte, on
-keys that order as the numbers do, skipping a pass where every key holds the same byte. 8-byte
+`clear` of all ten (`packed_stored_clear`) does what CowData's `_unref` does: it empties the array,
+takes one off the reference count, and frees the storage when that was the last reference, each
+String in it released first. `sort` of the five number types (`packed_stored_sort`) sorts in place
+when the storage is not shared, or once copied as `set` copies it, and no float is a NaN or -0. Then
+two elements neither of which sorts before the other have the same bits, so any correct sort gives
+the engine's order. Up to 16 elements are sorted by insertion. Bytes from 64 are sorted by counting.
+4-byte numbers from 256, and 8-byte ones from 12288, are sorted by radix: one stable pass per byte,
+on keys that order as the numbers do, skipping a pass where every key holds the same byte. 8-byte
 numbers from 128 to 12287 are sorted by a quicksort whose partition has no branch on the compare,
 with a heapsort past twice log2 of the size in depth. Every other size calls the engine, whose
 introsort measured as fast there or faster. The vector and Color arrays always call the engine for
@@ -915,6 +917,8 @@ twice, and grown again from empty.
 | `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 9.2 ns | 6.8 to 8.9 ns |
 | `PackedInt32Array.erase`, none of 64 equal | 15.0 ns | 3.5 ns |
 | `PackedInt32Array.push_back` onto shared storage of 64 | 26.5 ns | 24.2 ns |
+| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.6 ns | 5.7 ns |
+| `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 195 ns |
 | `PackedInt32Array.sort` of 16 | 36.3 ns | 26.8 ns |
 | `PackedInt32Array.sort` of 256 | 1360 ns | 857 ns |
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
@@ -937,9 +941,12 @@ elements in storage for 64: `resize` goes between 32 and 40 elements, and the ot
 removes it again, in storage the first engine `insert` grows to 128; the replacement measured 6.8 ns
 in some runs and 8.9 ns in others of the same build. The `erase` row looks for 7 among 64 zeros. The
 shared `push_back` row pushes onto a copy that shares the 64 elements' storage, which the push
-copies into storage for 96, and destroys the copy. Each `sort` row copies the same seeded random
-numbers into an array of its own and sorts them, and the `clear` row includes the `resize` back to
-16 elements, which allocates; the engine and replacement rows differ only in the `sort` or `clear`
+copies into storage for 96, and destroys the copy. The two `PackedStringArray` rows hold 64
+references to one String: the first sets element 32 to it, pushes it and removes it again, and the
+shared row pushes onto a copy as the `PackedInt32Array` row does, taking a reference on each of the
+64 Strings that the copy's destroy gives back. Each `sort` row copies the same seeded random numbers
+into an array of its own and sorts them, and the `clear` row includes the `resize` back to 16
+elements, which allocates; the engine and replacement rows differ only in the `sort` or `clear`
 call. These rows ran pinned to one core with `taskset -c 2`.
 
 ## Sine and cosine

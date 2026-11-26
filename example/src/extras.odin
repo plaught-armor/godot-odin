@@ -1879,7 +1879,9 @@ packed_hex :: proc(out: ^godot.PackedStringArray, v: ^$A, to_bytes: proc "contex
 // while it shares storage, `r` untouched by that, `r` after resize, push_back and append, after
 // insert, remove_at and erase, after append_array of itself, of a duplicate and of a short array
 // that fits its capacity, after a last resize, and the values the calls returned. Then destroys
-// `r`. An empty `r` is first resized to one element.
+// `r`. An empty `r` is first resized to one element. For a String element the last capacity is
+// followed by the number of references to the value once every copy is gone: 1, its own, when
+// every write gave back what it took.
 packed_edits :: proc(
 	out: ^godot.PackedStringArray,
 	r: ^$A,
@@ -1956,6 +1958,12 @@ packed_edits :: proc(
 		remove_at(r, godot.packed_stored_size(r) >> 1)
 		godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	}
+	when V == godot.String {
+		// The reference count sits in the header STRING_DATA_OFFSET (32) bytes before the characters.
+		p := (^rawptr)(&v)^
+		godot.packed_int64_array_append(&caps, 1 if p == nil else (^i64)(uintptr(p) - 32)^)
+		godot.destroy[.STRING](&v)
+	}
 	cap_bytes := godot.packed_int64_array_to_byte_array(&caps)
 	cap_text := godot.packed_byte_array_hex_encode(&cap_bytes)
 	godot.packed_string_array_append(out, cap_text)
@@ -1968,8 +1976,9 @@ packed_edits :: proc(
 
 // For the bytes each of `digits` spells in hexadecimal and the pair of `ranges` at the same
 // place, what `packed_edits` appends for their to_int32_array, to_int64_array, to_float32_array,
-// to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array and
-// then for the bytes themselves: 72 texts each. test.gd builds the same from the engine's methods.
+// to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array, for
+// the bytes themselves, and then for an array of each byte's decimal text: 80 texts each. test.gd
+// builds the same from the engine's methods.
 bag_replaced_packed_edits :: proc(self: ^Bag, digits: godot.PackedStringArray, ranges: godot.PackedInt64Array) -> godot.PackedStringArray {
 	digits, ranges := digits, ranges
 	out := godot.packed_string_array_new()
@@ -2034,11 +2043,24 @@ bag_replaced_packed_edits :: proc(self: ^Bag, digits: godot.PackedStringArray, r
 				godot.packed_color_array_insert, godot.packed_color_array_remove_at, godot.packed_color_array_erase, godot.packed_color_array_resize,
 				godot.packed_color_array_append_array)
 		}
+		// Built before `bytes` goes to its own edits, which destroy it.
+		texts := godot.packed_string_array_new()
+		for b in godot.packed_read_byte(&bytes) {
+			t := godot.string_of_int(i64(b))
+			godot.packed_string_array_push_back(&texts, t)
+			godot.destroy[.STRING](&t)
+		}
 		// A byte array is its own bytes, and a duplicate gives them as `to_byte_array` would.
 		packed_edits(&out, &bytes, godot.destroy[.PACKED_BYTE_ARRAY], begin, end, godot.packed_byte_array_duplicate,
 			godot.packed_byte_array_duplicate, godot.packed_byte_array_get, godot.packed_byte_array_push_back, godot.packed_byte_array_append,
 			godot.packed_byte_array_insert, godot.packed_byte_array_remove_at, godot.packed_byte_array_erase, godot.packed_byte_array_resize,
 			godot.packed_byte_array_append_array)
+		{
+			packed_edits(&out, &texts, godot.destroy[.PACKED_STRING_ARRAY], begin, end, godot.packed_string_array_to_byte_array,
+				godot.packed_string_array_duplicate, godot.packed_string_array_get, godot.packed_string_array_push_back, godot.packed_string_array_append,
+				godot.packed_string_array_insert, godot.packed_string_array_remove_at, godot.packed_string_array_erase, godot.packed_string_array_resize,
+				godot.packed_string_array_append_array)
+		}
 	}
 	return out
 }
