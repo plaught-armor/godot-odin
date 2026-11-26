@@ -257,6 +257,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_set", bag_replaced_array_set, {"a", "index", "value"})
 	godot.method(b, "replaced_dict", bag_replaced_dict, {"dicts", "keys", "key_sets", "default"})
 	godot.method(b, "replaced_dict_store", bag_replaced_dict_store, {"d", "keys", "value", "add"})
+	godot.method(b, "replaced_dict_traits", bag_replaced_dict_traits, {"d"})
 	godot.method(b, "layouts_proven", bag_layouts_proven)
 	godot.method(b, "find_text", bag_find_text, {"s", "part", "from"})
 	godot.method(b, "has_text", bag_has_text, {"s", "part"})
@@ -3925,6 +3926,30 @@ bag_replaced_array_traits :: proc(self: ^Bag, a: godot.Array) -> godot.Array {
 	}
 	godot.array_make_read_only(&a)
 	godot.array_push_back(&out, godot.variant(godot.array_is_read_only(&a)))
+	return out
+}
+
+// Dictionary.hash, get_typed_key_class_name, get_typed_value_class_name, get_typed_key_script and
+// get_typed_value_script of `d`, then make_read_only and is_read_only, through the bindings, which
+// answer each in place where godot/dictionary.odin can. test.gd compares them with the engine's.
+bag_replaced_dict_traits :: proc(self: ^Bag, d: godot.Dictionary) -> godot.Array {
+	d := d
+	out := godot.array_new()
+	godot.array_push_back(&out, godot.variant(godot.dictionary_hash(&d)))
+	names := [2]godot.StringName{godot.dictionary_get_typed_key_class_name(&d), godot.dictionary_get_typed_value_class_name(&d)}
+	for &name in names {
+		v := godot.variant(name)
+		godot.array_push_back(&out, v)
+		gde.variant_destroy(&v)
+		godot.destroy[.STRING_NAME](&name)
+	}
+	scripts := [2]godot.Variant{godot.dictionary_get_typed_key_script(&d), godot.dictionary_get_typed_value_script(&d)}
+	for &script in scripts {
+		godot.array_push_back(&out, script)
+		gde.variant_destroy(&script)
+	}
+	godot.dictionary_make_read_only(&d)
+	godot.array_push_back(&out, godot.variant(godot.dictionary_is_read_only(&d)))
 	return out
 }
 

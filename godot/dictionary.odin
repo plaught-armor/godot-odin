@@ -527,3 +527,61 @@ dict_holds :: proc "contextless" (d: ^Dictionary) -> bool {
 	}
 	return el == nil
 }
+
+// Dictionary.hash in place: Dictionary::recursive_hash of core/variant/dictionary.cpp, murmur3 over
+// each key's and then each value's Variant::recursive_hash in insertion order, from the hash of the
+// type DICTIONARY, then fmix32, as `variant_stored_hash` hashes each. False for a key or value it
+// leaves to the engine, and for nesting deeper than the engine's MAX_RECURSION of 100, where it
+// prints its error. The generated `hash` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_hash :: proc "contextless" (d: ^Dictionary) -> (i64, bool) {
+	if !dict_layout_known { return 0, false }
+	h, ok := dict_hash_at(d, 0)
+	return i64(h), ok
+}
+
+// Dictionary::recursive_hash of `d` at recursion count `depth`, for `dict_stored_hash` and
+// `variant_stored_hash`. Recursion is held to HASH_DEPTH + 1 calls.
+@(private)
+dict_hash_at :: proc "contextless" (d: ^Dictionary, depth: int) -> (u32, bool) {
+	if depth > HASH_DEPTH { return 0, false }
+	h := murmur3_one_32(u32(gde.VariantType.DICTIONARY), 0x7F07C65)
+	m := dict_map(d)
+	el := m.head
+	for _ in 0 ..< m.size {
+		k, k_ok := variant_int_hash(&el.key)
+		if !k_ok { k, k_ok = variant_stored_hash(&el.key, depth + 1) }
+		v, v_ok := variant_int_hash(&el.value)
+		if !v_ok { v, v_ok = variant_stored_hash(&el.value, depth + 1) }
+		if !k_ok || !v_ok { return 0, false }
+		h = murmur3_one_32(v, murmur3_one_32(k, h))
+		el = el.next
+	}
+	return fmix32(h), true
+}
+
+// Dictionary.get_typed_key_class_name and get_typed_value_class_name in place: a copy of the class
+// name the keys or values of `d` are typed with, empty when none, from the ContainerTypeValidate
+// `at` bytes into its storage. False without `name_layout_known`, when the engine answers. The
+// generated getters try this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_typed_class_name :: #force_inline proc "contextless" (d: ^Dictionary, at: uintptr) -> (StringName, bool) {
+	if !dict_layout_known || !name_layout_known { return {}, false }
+	return container_class_name(uintptr((^rawptr)(d)^) + at), true
+}
+
+// Dictionary.get_typed_key_script and get_typed_value_script in place for keys or values typed with
+// no script, from the ContainerTypeValidate `at` bytes into the storage of `d`: the Object Variant
+// with no object that the engine makes of its null Ref<Script>. False when they have a script,
+// whose reference the engine takes, and while `dict_same_typed_known` has not proven where it is
+// kept. The generated getters try this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_typed_script :: #force_inline proc "contextless" (d: ^Dictionary, at: uintptr) -> (Variant, bool) {
+	if !dict_same_typed_known { return {}, false }
+	return container_no_script(uintptr((^rawptr)(d)^) + at)
+}
+
+// Dictionary.make_read_only in place, as `array_stored_make_read_only` marks an Array. False when
+// the engine must mark it: without `dict_layout_known` and when the allocation fails. The generated
+// `make_read_only` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_make_read_only :: proc "contextless" (d: ^Dictionary) -> bool {
+	if !dict_layout_known { return false }
+	return read_only_mark((^rawptr)(uintptr((^rawptr)(d)^) + DICT_READ_ONLY_OFFSET))
+}

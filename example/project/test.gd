@@ -4628,6 +4628,75 @@ func _check_replaced_dict(b2: Bag) -> int:
 		for k: int in 12:
 			some_keys.append(pool[rng.randi() % pool.size()] if rng.randi() % 2 == 0 else rng.randi_range(-60, 60))
 		failures += _check_dict_case(b2, some, some_keys, [some_keys.slice(0, 3), some_keys.slice(3, 5)], pool[rng.randi() % pool.size()])
+	failures += _check_replaced_dict_traits(b2, dicts, pool)
+	return failures
+
+
+func _dict_traits(d: Dictionary) -> Array:
+	var out: Array = [d.hash(), d.get_typed_key_class_name(), d.get_typed_value_class_name()]
+	out.append_array([d.get_typed_key_script(), d.get_typed_value_script()])
+	d.make_read_only()
+	out.append(d.is_read_only())
+	return out
+
+
+# Bag.replaced_dict_traits against the engine on two duplicates of `d`, or on `d` itself when it is
+# read-only: the answers, the type of each script answered, and the read-only state left. Returns
+# the number of mismatches.
+func _check_dict_traits_case(b2: Bag, d: Dictionary) -> int:
+	var want: Dictionary = d if d.is_read_only() else d.duplicate()
+	var got: Dictionary = d if d.is_read_only() else d.duplicate()
+	var want_out: Array = _dict_traits(want)
+	var got_out: Array = b2.replaced_dict_traits(got)
+	var same: bool = _same_elements(got_out, want_out) and got.is_read_only() == want.is_read_only()
+	same = same and typeof(got_out[3]) == typeof(want_out[3]) and typeof(got_out[4]) == typeof(want_out[4])
+	if not same:
+		print("FAIL: Bag.replaced_dict_traits(%s) gave %s, not %s" % [d, got_out, want_out])
+		return 1
+	return 0
+
+
+# The Dictionary hash, get_typed_key_class_name, get_typed_value_class_name, get_typed_key_script,
+# get_typed_value_script and make_read_only that godot/dictionary.odin answers, on the Dictionaries
+# of _check_replaced_dict: keys and values of every type, Dictionaries typed to builtins, to classes
+# and to classes and scripts, Dictionaries and Arrays nested in each other either side of the depth
+# where the engine's hash stops with its error, a read-only Dictionary, and seeded random ones.
+func _check_replaced_dict_traits(b2: Bag, dicts: Array, pool: Array) -> int:
+	var failures: int = 0
+	var script: Script = get_script()
+	var base: String = script.get_instance_base_type()
+	var typed: Array = dicts.duplicate()
+	typed.append_array([Dictionary({b2: 1}, TYPE_OBJECT, &"RefCounted", null, TYPE_INT, &"", null),
+		Dictionary({1: self}, TYPE_INT, &"", null, TYPE_OBJECT, base, script),
+		Dictionary({self: b2}, TYPE_OBJECT, base, script, TYPE_OBJECT, &"RefCounted", null),
+		Dictionary({}, TYPE_OBJECT, &"Node", null, TYPE_RID, &"", null),
+		{"a" + String.chr(0) + "b": &"a", true: false, rid_from_int64(5): 1.5, NAN: -0.0}])
+	for depth: int in [1, 2, 99, 100, 101, 102]:
+		var nest: Dictionary = {1: "a"}
+		var mixed: Variant = [1, "a"]
+		for k: int in depth:
+			nest = {k: nest, "k": k}
+			mixed = {mixed: k} if k % 2 == 0 else [k, mixed]
+		typed.append(nest)
+		if mixed is Dictionary:
+			typed.append(mixed)
+		else:
+			typed.append({0: mixed})
+	for d: Dictionary in typed:
+		failures += _check_dict_traits_case(b2, d)
+	var read_only: Dictionary = {3: "b", "c": 2.5}
+	read_only.make_read_only()
+	failures += _check_dict_traits_case(b2, read_only)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261127
+	for i: int in 300:
+		var d: Dictionary = {}
+		for j: int in rng.randi_range(0, 12):
+			var value: Variant = pool[rng.randi() % pool.size()]
+			if rng.randi() % 4 == 0:
+				value = _random_array(rng, pool, 4, false)
+			d[pool[rng.randi() % pool.size()] if rng.randi() % 2 == 0 else rng.randi_range(-60, 60)] = value
+		failures += _check_dict_traits_case(b2, d)
 	return failures
 
 

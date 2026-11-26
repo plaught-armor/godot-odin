@@ -312,6 +312,12 @@ IN_PLACE = {
     ("Dictionary", "find_key"): "\tif k, ok := dict_stored_find_key(self, value); ok { return k }\n",
     ("Dictionary", "keys"): "\tif a, ok := dict_stored_list(self, false); ok { return a }\n",
     ("Dictionary", "values"): "\tif a, ok := dict_stored_list(self, true); ok { return a }\n",
+    ("Dictionary", "hash"): "\tif r, ok := dict_stored_hash(self); ok { return r }\n",
+    ("Dictionary", "get_typed_key_class_name"): "\tif r, ok := dict_stored_typed_class_name(self, DICT_KEY_TYPE_OFFSET); ok { return r }\n",
+    ("Dictionary", "get_typed_value_class_name"): "\tif r, ok := dict_stored_typed_class_name(self, DICT_VALUE_TYPE_OFFSET); ok { return r }\n",
+    ("Dictionary", "get_typed_key_script"): "\tif r, ok := dict_stored_typed_script(self, DICT_KEY_TYPE_OFFSET); ok { return r }\n",
+    ("Dictionary", "get_typed_value_script"): "\tif r, ok := dict_stored_typed_script(self, DICT_VALUE_TYPE_OFFSET); ok { return r }\n",
+    ("Dictionary", "make_read_only"): "\tif dict_stored_make_read_only(self) { return }\n",
     # godot/dictionary.odin: a StringName keeps its name String and hash in its interned data, which
     # check_dict_layout proves before it sets dict_layout_known. The engine converts a StringName
     # to that String and calls the String method, so each delegates to the String proc.
