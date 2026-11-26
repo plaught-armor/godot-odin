@@ -120,6 +120,7 @@ class Bag : RefCounted
   method replaced_packed_set(arrays: Array usage=6, values: Array usage=6, index: int usage=6, other: int usage=6) -> Array usage=6 flags=1
   method replaced_pads(s: String usage=6, n: StringName usage=6, min_length: int usage=6, character: String usage=6, digits: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_path_join(s: String usage=6, n: StringName usage=6, path: String usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_path_slices(texts: PackedStringArray usage=6, jobs: PackedInt64Array usage=6) -> Array usage=6 flags=1
   method replaced_paths(texts: PackedStringArray usage=6) -> Array usage=6 flags=1
   method replaced_planes(a: Plane usage=6, b: Plane usage=6, c: Plane usage=6, v: Vector3 usage=6, w: Vector3 usage=6, u: Vector3 usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_projections(a: Projection usage=6, t: Transform3D usage=6, r: Rect2 usage=6, box: AABB usage=6, w: Vector2 usage=6, q: Vector2 usage=6, x: float usage=6, y: float usage=6, z: float usage=6, u: float usage=6, n: int usage=6, m: int usage=6, flip: bool usage=6) -> PackedInt64Array usage=6 flags=1

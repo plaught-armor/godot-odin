@@ -216,6 +216,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_fill", bag_replaced_packed_fill, {"arrays", "values"})
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
+	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -2046,6 +2047,30 @@ bag_replaced_callables :: proc(self: ^Bag, c: godot.Callable, s: godot.Signal) -
 		godot.signal_get_object_id(&s),
 	}
 	for v in r { godot.packed_int64_array_append(&out, v) }
+	return out
+}
+
+// get_as_property_path of each text's NodePath, then for each three ints of `jobs`, a text's index,
+// a begin and an end, slice of that text's NodePath. test.gd builds the same array from the
+// engine's methods.
+bag_replaced_path_slices :: proc(self: ^Bag, texts: godot.PackedStringArray, jobs: godot.PackedInt64Array) -> godot.Array {
+	texts, jobs := texts, jobs
+	out := godot.array_new()
+	paths := make([]godot.NodePath, godot.packed_string_array_size(&texts), context.temp_allocator)
+	for &t, i in godot.packed_read_string(&texts) { paths[i] = godot.node_path_new_from_string(t) }
+	defer for &p in paths { godot.destroy[.NODE_PATH](&p) }
+	put :: proc(out: ^godot.Array, p: godot.NodePath) {
+		p := p
+		v := godot.variant(p)
+		godot.array_push_back(out, v)
+		gde.variant_destroy(&v)
+		godot.destroy[.NODE_PATH](&p)
+	}
+	for &p in paths { put(&out, godot.node_path_get_as_property_path(&p)) }
+	js := godot.packed_read_int64(&jobs)
+	for k := 0; k + 2 < len(js); k += 3 {
+		put(&out, godot.node_path_slice(&paths[js[k]], js[k + 1], js[k + 2]))
+	}
 	return out
 }
 

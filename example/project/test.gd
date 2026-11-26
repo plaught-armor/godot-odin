@@ -592,6 +592,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_buffers(b2)
 	failures += _check_replaced_digests(b2)
 	failures += _check_replaced_sizes(b2)
+	failures += _check_replaced_path_slices(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)
 	failures += _check_replaced_packed_edits(b2)
@@ -2466,6 +2467,64 @@ func _check_replaced_paths(b2: Bag, texts: PackedStringArray) -> int:
 		print("FAIL: Bag.replaced_paths gave %d values, not %d" % [got.size(), want.size()])
 		return 1
 	return 0
+
+
+# NodePath get_as_property_path and slice from Bag.replaced_path_slices against the engine's methods
+# called from GDScript, on paths with and without names, subnames and a leading '/', for every
+# begin and end from past the start to past the end of the names and subnames taken together,
+# except a begin after the end, where the engine prints an error, and for begins and ends past the
+# 32-bit range. Each result is compared by text, by ==, and by every read: its counts, names,
+# subnames, concatenations and hash. Returns 1 on a mismatch.
+func _check_replaced_path_slices(b2: Bag) -> int:
+	var texts: PackedStringArray = ["", "/", ".", "..", "a", "/root", "a/b", "/root/a/b", ":x", "/:x",
+		"a:x", "/root/Main/Sprite:position:x", "../Player/Gun:rotation", "a/b/c:d:e:f", "日本/語:位置",
+		"./a", "/a/b/c/d/e/f/g"]
+	var jobs := PackedInt64Array()
+	for i: int in texts.size():
+		var p := NodePath(texts[i])
+		var total: int = p.get_name_count() + p.get_subname_count()
+		var ends: Array[int] = [1 << 32, (1 << 32) + 1, -(1 << 32) - 1]
+		for at: int in range(-total - 2, total + 3):
+			ends.append(at)
+		for begin: int in ends:
+			for end: int in ends:
+				var b: int = clampi(_wrap32(begin), -total, total)
+				var e: int = clampi(_wrap32(end), -total, total)
+				if (b + total if b < 0 else b) <= (e + total if e < 0 else e):
+					jobs.append_array([i, begin, end])
+	var want: Array[NodePath] = []
+	for t: String in texts:
+		want.append(NodePath(t).get_as_property_path())
+	for k: int in range(0, jobs.size(), 3):
+		want.append(NodePath(texts[jobs[k]]).slice(jobs[k + 1], jobs[k + 2]))
+	var got: Array = b2.replaced_path_slices(texts, jobs)
+	if got.size() != want.size():
+		print("FAIL: Bag.replaced_path_slices gave %d values, not %d" % [got.size(), want.size()])
+		return 1
+	for i: int in want.size():
+		var what: String = "get_as_property_path of %s" % texts[i] if i < texts.size() else \
+			"slice(%d, %d) of %s" % [jobs[(i - texts.size()) * 3 + 1], jobs[(i - texts.size()) * 3 + 2], texts[jobs[(i - texts.size()) * 3]]]
+		if typeof(got[i]) != TYPE_NODE_PATH or got[i] != want[i] or _path_reads(got[i]) != _path_reads(want[i]):
+			print("FAIL: Bag.replaced_path_slices, %s, gave %s, not %s" % [what, _path_reads(got[i]) if typeof(got[i]) == TYPE_NODE_PATH else got[i], _path_reads(want[i])])
+			return 1
+	return 0
+
+
+# `x` read as a 32-bit int, as the engine reads an int argument.
+func _wrap32(x: int) -> int:
+	x &= 0xffffffff
+	return x - (1 << 32) if x >= (1 << 31) else x
+
+
+# Every read of NodePath `p`, for _check_replaced_path_slices to compare.
+func _path_reads(p: NodePath) -> Array:
+	var r: Array = [str(p), p.is_empty(), p.is_absolute(), p.get_name_count(), p.get_subname_count()]
+	for k: int in p.get_name_count():
+		r.append(p.get_name(k))
+	for k: int in p.get_subname_count():
+		r.append(p.get_subname(k))
+	r.append_array([p.get_concatenated_names(), p.get_concatenated_subnames(), p.hash()])
+	return r
 
 
 # _check_replaced_ops on seeded random Strings over a small alphabet with both cases, so most
