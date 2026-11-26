@@ -310,8 +310,8 @@ packed_owned :: #force_inline proc "contextless" (a: rawptr) -> (p: rawptr, h: [
 // The writes below change the size of packed array `a` where the engine would neither allocate
 // nor free: `a` alone holds its storage, the new size fits the capacity, and it is not so far
 // under the capacity that CowData shrinks the storage (below a quarter of it, or to nothing).
-// Each returns false with nothing written otherwise, and the generated method then calls the
-// engine. Not for a String element, whose store counts references. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
+// `packed_stored_resize` also grows an empty `a`, allocating as the engine does. Each returns
+// false with nothing written otherwise, and the generated method then calls the engine. Not for a String element, whose store counts references. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
 
 // Vector::push_back: `v` after the last element.
 packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> bool {
@@ -323,8 +323,19 @@ packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> boo
 }
 
 // Vector::resize_initialized, which the packed arrays' `resize` is: the size becomes `size`, each
-// new element `fresh`, the value the engine constructs.
+// new element `fresh`, the value the engine constructs. An empty `a` gets storage of capacity
+// CowData::next_capacity(0, size), which is at least 2, from the allocator CowData uses.
 packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, fresh: $E) -> bool {
+	if ([^]rawptr)(a)[PACKED_DATA_WORD] == nil && size > 0 && size < 1 << 40 {
+		capacity := max(size, 2)
+		base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + int(capacity) * size_of(E)), gde.Bool(0)))
+		if base == nil { return false }
+		base[0], base[1], base[2] = 1, capacity, size
+		data := ([^]E)(uintptr(base) + PACKED_DATA_OFFSET)
+		#no_bounds_check for i in 0 ..< size { data[i] = fresh }
+		([^]rawptr)(a)[PACKED_DATA_WORD] = data
+		return true
+	}
 	p, h := packed_owned(a)
 	if p == nil || size <= 0 || size > h[1] || size < h[1] >> 2 { return false }
 	#no_bounds_check for i in h[2] ..< size { ([^]E)(p)[i] = fresh }
@@ -342,6 +353,218 @@ packed_stored_append :: #force_inline proc "contextless" ($E: typeid, a: rawptr,
 	if p == nil || count > h[1] - h[2] { return false }
 	#no_bounds_check { intrinsics.mem_copy_non_overlapping(&([^]E)(p)[h[2]], other, int(count) * size_of(E)) }
 	h[2] += count
+	return true
+}
+
+// Vector::clear, which is CowData::_unref: `a` gives up its reference and is left empty, and the
+// storage is freed when that was the last reference, its elements needing no destructor. Not for
+// a String element. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
+packed_stored_clear :: #force_inline proc "contextless" (a: rawptr) {
+	slot := &([^]rawptr)(a)[PACKED_DATA_WORD]
+	p := slot^
+	if p == nil { return }
+	slot^ = nil
+	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	if intrinsics.atomic_sub(&h[0], 1) == 1 { gde.mem_free2(h, gde.Bool(0)) }
+}
+
+// Elements up to which `packed_stored_sort` inserts each in turn.
+@(private)
+SORT_INSERT_MAX :: 16
+
+// Elements from which `packed_stored_sort` sorts bytes by counting, 4-byte elements by radix and
+// 8-byte elements by quicksort. Between these and SORT_INSERT_MAX the engine's introsort is faster.
+@(private)
+SORT_COUNT_MIN :: 64
+@(private)
+SORT_RADIX_MIN_4 :: 256
+@(private)
+SORT_QUICK_MIN_8 :: 128
+
+// Elements from which `packed_stored_sort` sorts 8-byte elements by radix instead of quicksort.
+@(private)
+SORT_RADIX_MIN_8 :: 12288
+
+// Vector::sort, which orders by the element type's `<` with an introsort: the elements of `a`, one
+// number each, sorted in place. False with nothing written when `a` shares its storage, which the
+// engine copies first, when its size lies where the engine sorts faster, and when a float is a NaN
+// or -0. Without those, two elements that neither sorts before are the same bits, so every correct
+// sort gives the engine's order; with them the order follows the engine's steps. Short arrays are
+// sorted by insertion, long ones of bytes by counting, 8-byte numbers short of SORT_RADIX_MIN_8 by
+// `packed_quick_sort`, and the rest by radix: one stable pass per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key has
+// the same byte. Not for a vector, Color or String element: per component, the radix passes and
+// insertion measured slower than the engine at every size. Only when `packed_layout_known`
+// (tools/odin_bindgen.py IN_PLACE).
+packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where intrinsics.type_is_numeric(E) {
+	OWN_MIN :: SORT_COUNT_MIN when E == u8 else SORT_QUICK_MIN_8 when size_of(E) == 8 else SORT_RADIX_MIN_4
+	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
+	if p == nil { return true }
+	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	n := h[2]
+	if intrinsics.atomic_load(&h[0]) != 1 || (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
+	xs := ([^]E)(p)[:n]
+	when intrinsics.type_is_float(E) {
+		U :: u64 when size_of(E) == 8 else u32
+		odd := false
+		#no_bounds_check for x in xs { odd |= x != x || transmute(U)x == U(1) << (8 * size_of(E) - 1) }
+		if odd { return false }
+	}
+	if n <= SORT_INSERT_MAX {
+		packed_insertion_sort(xs)
+		return true
+	}
+	when size_of(E) == 8 {
+		if n < SORT_RADIX_MIN_8 {
+			packed_quick_sort(xs, 2 * (64 - int(intrinsics.count_leading_zeros(u64(n)))))
+			return true
+		}
+	}
+	when E == u8 {
+		counts: [256]int
+		#no_bounds_check for x in xs { counts[x] += 1 }
+		at := 0
+		#no_bounds_check for c, v in counts {
+			for k in at ..< at + c { xs[k] = u8(v) }
+			at += c
+		}
+		return true
+	} else {
+		return packed_radix_sort(xs)
+	}
+}
+
+// Sorts `xs` by inserting each element in turn, for `packed_stored_sort`.
+@(private)
+packed_insertion_sort :: #force_inline proc "contextless" (xs: []$E) {
+	#no_bounds_check for i in 1 ..< len(xs) {
+		v := xs[i]
+		j := i
+		for j > 0 && v < xs[j - 1] {
+			xs[j] = xs[j - 1]
+			j -= 1
+		}
+		xs[j] = v
+	}
+}
+
+// The quicksort of `packed_stored_sort` on `xs`, no float a NaN or -0: the median of three as the
+// pivot, then a partition with no branch on the comparison, which moves each element to the end of
+// the run below the pivot and advances that end only when the element is below. When none is, the
+// rest is partitioned again on not above the pivot, which takes every element equal to it, the same
+// bits, out of further passes. The smaller part recurses and the larger loops, so the stack holds
+// at most log2 of the size frames; past `depth` partitions a part is heap sorted, and a part of
+// SORT_INSERT_MAX or fewer is sorted by insertion.
+@(private)
+packed_quick_sort :: proc "contextless" (xs: []$E, depth: int) {
+	xs, depth := xs, depth
+	// Each pass leaves fewer elements in `xs`, at least the pivot gone.
+	#no_bounds_check for len(xs) > SORT_INSERT_MAX {
+		if depth == 0 {
+			packed_heap_sort(xs)
+			return
+		}
+		depth -= 1
+		n := len(xs)
+		a, b, c := xs[0], xs[n / 2], xs[n - 1]
+		mid := n / 2 if (a < b) == (b < c) else 0 if (b < a) == (a < c) else n - 1
+		xs[0], xs[mid] = xs[mid], xs[0]
+		pivot := xs[0]
+		m := 1
+		for i in 1 ..< n {
+			x := xs[i]
+			below := x < pivot
+			xs[i] = xs[m]
+			xs[m] = x
+			m += int(below)
+		}
+		if m == 1 {
+			for i in 1 ..< n {
+				x := xs[i]
+				same := !(pivot < x)
+				xs[i] = xs[m]
+				xs[m] = x
+				m += int(same)
+			}
+			xs = xs[m:]
+			continue
+		}
+		xs[0], xs[m - 1] = xs[m - 1], xs[0]
+		lower, upper := xs[:m - 1], xs[m:]
+		if len(lower) < len(upper) {
+			packed_quick_sort(lower, depth)
+			xs = upper
+		} else {
+			packed_quick_sort(upper, depth)
+			xs = lower
+		}
+	}
+	packed_insertion_sort(xs)
+}
+
+// Sorts `xs` with a binary max-heap, for the parts of `packed_quick_sort` past its depth.
+@(private)
+packed_heap_sort :: proc "contextless" (xs: []$E) {
+	sift :: #force_inline proc "contextless" (xs: []E, root: int, end: int) {
+		r := root
+		#no_bounds_check for {
+			child := 2 * r + 1
+			if child >= end { return }
+			if child + 1 < end && xs[child] < xs[child + 1] { child += 1 }
+			if !(xs[r] < xs[child]) { return }
+			xs[r], xs[child] = xs[child], xs[r]
+			r = child
+		}
+	}
+	n := len(xs)
+	for i := n / 2 - 1; i >= 0; i -= 1 { sift(xs, i, n) }
+	#no_bounds_check for end := n - 1; end > 0; end -= 1 {
+		xs[0], xs[end] = xs[end], xs[0]
+		sift(xs, 0, end)
+	}
+}
+
+// The radix passes of `packed_stored_sort` on `xs`, no float a NaN or -0. False with nothing
+// written when the scratch storage cannot be had.
+@(private)
+packed_radix_sort :: proc "contextless" (xs: []$E) -> bool {
+	K :: size_of(E)
+	U :: u64 when K == 8 else u32
+	S :: i64 when K == 8 else i32
+	SIGN :: U(1) << (8 * K - 1)
+	// The number as an unsigned value in the same order: a float's sign bit set and, when it was
+	// set already, every bit flipped; an integer's sign bit flipped.
+	key :: #force_inline proc "contextless" (x: E) -> U {
+		b := transmute(U)x
+		when intrinsics.type_is_float(E) {
+			return b ~ (U(transmute(S)b >> (8 * K - 1)) | SIGN)
+		} else {
+			return b ~ SIGN
+		}
+	}
+	counts: [K][256]u32
+	#no_bounds_check for x in xs {
+		k := key(x)
+		#unroll for q in 0 ..< K { counts[q][u8(k >> uint(8 * q))] += 1 }
+	}
+	scratch := ([^]E)(gde.mem_alloc2(uint(len(xs) * K), gde.Bool(0)))
+	if scratch == nil { return false }
+	src, dst := xs, scratch[:len(xs)]
+	#no_bounds_check for q in 0 ..< K {
+		hist := &counts[q]
+		if hist[u8(key(src[0]) >> uint(8 * q))] == u32(len(xs)) { continue }
+		sum: u32
+		for &c in hist { c, sum = sum, sum + c }
+		for x in src {
+			d := u8(key(x) >> uint(8 * q))
+			dst[hist[d]] = x
+			hist[d] += 1
+		}
+		src, dst = dst, src
+	}
+	if raw_data(src) != raw_data(xs) {
+		intrinsics.mem_copy_non_overlapping(raw_data(xs), raw_data(src), len(xs) * K)
+	}
+	gde.mem_free2(scratch, gde.Bool(0))
 	return true
 }
 

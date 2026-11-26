@@ -119,6 +119,7 @@ register :: proc() {
 	godot.method(c, "rect2_ns", rect2_ns, {"kind", "n"})
 	godot.method(c, "projection_ns", projection_ns, {"kind", "n"})
 	godot.method(c, "packed_ns", packed_ns, {"kind", "n"})
+	godot.method(c, "packed_sort_ns", packed_sort_ns, {"kind", "size", "n"})
 	godot.method(c, "array_ns", array_ns, {"kind", "n"})
 	godot.method(c, "dict_ns", dict_ns, {"kind", "n"})
 	godot.method(c, "replaced_count", replaced_count)
@@ -3607,6 +3608,96 @@ Packed_Op :: enum i64 {
 	RESIZE,           // packed_int64_array_resize of the same
 	APPEND_ARRAY_CALL, // the engine's PackedInt64Array.append_array of 8 elements within the capacity
 	APPEND_ARRAY,     // packed_int64_array_append_array of the same
+}
+
+// The packed array sorts and clears `packed_sort_ns` times, paired the same way as Vector_Op.
+Packed_Sort_Op :: enum i64 {
+	INT32_CALL,   // the engine's PackedInt32Array.sort
+	INT32,        // packed_int32_array_sort
+	FLOAT32_CALL, // the engine's PackedFloat32Array.sort
+	FLOAT32,      // packed_float32_array_sort
+	INT64_CALL,   // the engine's PackedInt64Array.sort
+	INT64,        // packed_int64_array_sort
+	FLOAT64_CALL, // the engine's PackedFloat64Array.sort
+	FLOAT64,      // packed_float64_array_sort
+	BYTE_CALL,    // the engine's PackedByteArray.sort
+	BYTE,         // packed_byte_array_sort
+	CLEAR_CALL,   // the engine's PackedInt32Array.clear, then a resize back
+	CLEAR,        // packed_int32_array_clear, then the same resize
+}
+
+// Nanoseconds per `kind` round on a packed array of `size` elements: a sort rewrites the array
+// with the same seeded random values first, the same copy for both sides, and a clear is followed
+// by a resize back to `size`.
+packed_sort_ns :: proc(self: ^Bench, kind: Packed_Sort_Op, size: i64, n: i64) -> f64 {
+	switch kind {
+	case .INT32_CALL, .INT32:
+		return packed_sort_rounds(self, i32, godot.PackedInt32Array, .PACKED_INT32_ARRAY, kind == .INT32_CALL, size, n)
+	case .FLOAT32_CALL, .FLOAT32:
+		return packed_sort_rounds(self, f32, godot.PackedFloat32Array, .PACKED_FLOAT32_ARRAY, kind == .FLOAT32_CALL, size, n)
+	case .INT64_CALL, .INT64:
+		return packed_sort_rounds(self, i64, godot.PackedInt64Array, .PACKED_INT64_ARRAY, kind == .INT64_CALL, size, n)
+	case .FLOAT64_CALL, .FLOAT64:
+		return packed_sort_rounds(self, f64, godot.PackedFloat64Array, .PACKED_FLOAT64_ARRAY, kind == .FLOAT64_CALL, size, n)
+	case .BYTE_CALL, .BYTE:
+		return packed_sort_rounds(self, u8, godot.PackedByteArray, .PACKED_BYTE_ARRAY, kind == .BYTE_CALL, size, n)
+	case .CLEAR_CALL, .CLEAR:
+		a: godot.PackedInt32Array
+		defer godot.destroy[.PACKED_INT32_ARRAY](&a)
+		clear_fn := godot.builtin_method(.PACKED_INT32_ARRAY, "clear", 3218959716)
+		start := time.tick_now()
+		for _ in 0 ..< n {
+			if kind == .CLEAR_CALL { clear_fn(&a, nil, nil, 0) } else { godot.packed_int32_array_clear(&a) }
+			godot.packed_int32_array_resize(&a, size)
+		}
+		ns := f64(time.tick_since(start)) / f64(n)
+		self.total += godot.packed_stored_size(&a)
+		return ns
+	}
+	return 0
+}
+
+// The sort rounds of `packed_sort_ns` on elements of `E`, each byte from a xorshift seeded the
+// same for both sides, with the engine's call when `call`.
+packed_sort_rounds :: proc(self: ^Bench, $E: typeid, $A: typeid, $T: gde.VariantType, call: bool, size: i64, n: i64) -> f64 {
+	source := make([]E, size)
+	defer delete(source)
+	bytes := ([^]u8)(raw_data(source))[:len(source) * size_of(E)]
+	seed := u32(2463534242)
+	for &b in bytes {
+		seed ~= seed << 13
+		seed ~= seed >> 17
+		seed ~= seed << 5
+		b = u8(seed >> 24)
+	}
+	// Keeps floats finite: no NaN, whose place follows the engine's steps.
+	when E == f32 {
+		for &f in source { f = f32(transmute(u32)f >> 9) / 1024 - 4096 }
+	} else when E == f64 {
+		for &f in source { f = f64(transmute(u64)f >> 12) / 1048576 - 2147483648 }
+	}
+	a := godot.packed_of(source)
+	defer godot.destroy[T](&a)
+	sort_fn := godot.builtin_method(T, "sort", 3218959716)
+	// Owned storage, which neither sort moves.
+	ys := godot.packed_write(&a)
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		intrinsics.mem_copy_non_overlapping(raw_data(ys), raw_data(source), len(source) * size_of(E))
+		if call { sort_fn(&a, nil, nil, 0) } else { godot_sort(E, &a) }
+	}
+	ns := f64(time.tick_since(start)) / f64(n)
+	self.total += i64(ys[0] == source[0])
+	return ns
+}
+
+// The bindings' sort of `a`, a packed array of `E`.
+godot_sort :: #force_inline proc "contextless" ($E: typeid, a: rawptr) {
+	when E == i32 { godot.packed_int32_array_sort((^godot.PackedInt32Array)(a)) }
+	else when E == f32 { godot.packed_float32_array_sort((^godot.PackedFloat32Array)(a)) }
+	else when E == i64 { godot.packed_int64_array_sort((^godot.PackedInt64Array)(a)) }
+	else when E == f64 { godot.packed_float64_array_sort((^godot.PackedFloat64Array)(a)) }
+	else { godot.packed_byte_array_sort((^godot.PackedByteArray)(a)) }
 }
 
 // Nanoseconds per `kind` round on 0 to 63 in a PackedInt64Array and "0" to "15" in a
