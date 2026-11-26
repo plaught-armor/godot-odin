@@ -2,8 +2,30 @@
 # Build the example extension into example/project/bin, then run its test with the given engine.
 #
 #   example/build.sh /path/to/godot
+#   example/build.sh --update /path/to/godot   # rewrite golden/*.txt from this build
+#
+# The golden checks compare what the bindings generate and what the example registers and
+# returns with the committed copies: the gen_ files, golden/classdb.txt and golden/trace.txt.
 set -euo pipefail
 cd "$(dirname "$0")"
+update=0
+if [ "${1:-}" = "--update" ]; then update=1; shift; fi
+mkdir -p ../tmp
+scratch=$(mktemp -d "$(cd .. && pwd)/tmp/golden.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+# golden NAME FILE: compares FILE with golden/NAME.txt, or with --update copies it there.
+golden() {
+	if [ "$update" = 1 ]; then cp "$2" "golden/$1.txt"; echo "$1 golden: UPDATED"; return; fi
+	if diff -u "golden/$1.txt" "$2"; then echo "$1 golden: PASS"; else echo "$1 golden: FAIL"; exit 1; fi
+}
+# The bindings regenerated from the committed API dumps match the committed gen_ files.
+python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
+for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
+	godot/gen_classes.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin \
+	godot/gen_skipped.txt; do
+	if ! diff -u "../$f" "$scratch/bindgen/$f"; then echo "bindgen golden: FAIL $f"; exit 1; fi
+done
+echo "bindgen golden: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
@@ -14,6 +36,12 @@ if [ $# -gt 0 ]; then
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
 	if ! grep -q 'a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
 	echo "task guard: PASS"
+	mkdir -p golden
+	"$1" --headless --path project -s golden_classdb.gd -- "$scratch/classdb.txt" >/dev/null 2>&1 || { echo "classdb golden: FAIL run"; exit 1; }
+	golden classdb "$scratch/classdb.txt"
+	# The calls log expected engine errors (bad offsets, a missing file): only the results count.
+	"$1" --headless --path project -s golden_trace.gd -- "$scratch/trace.txt" >/dev/null 2>&1 || { echo "trace golden: FAIL run"; exit 1; }
+	golden trace "$scratch/trace.txt"
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
 	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)
 	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; exit 1; fi

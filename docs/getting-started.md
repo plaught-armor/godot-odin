@@ -319,7 +319,7 @@ Each folder has a `build.sh` that takes the path to a Godot binary:
 
 | Command | What it does |
 |---|---|
-| `example/build.sh /path/to/godot` | Regenerates the example's help XML, builds `example/`, runs `test.gd` (which checks every feature of the core), then checks in the editor that the plugin loads with no errors and that hot reload keeps state. Prints `example: PASS`, `editor: PASS` and `reload: PASS`. |
+| `example/build.sh /path/to/godot` | Regenerates the example's help XML, builds `example/`, runs `test.gd` (which checks every feature of the core), compares the outputs with the golden files (see below), then checks in the editor that the plugin loads with no errors and that hot reload keeps state. Prints `example: PASS`, `editor: PASS`, `reload: PASS` and one `golden: PASS` line per golden file. |
 | `bench/build.sh /path/to/godot` | Times the call paths the core owns against the engine's own: ptrcall, Variant calls, virtual overrides, object creation. |
 | `demos/build.sh /path/to/godot` | Builds the demos, checks the Odin and GDScript versions give identical output, and times both. |
 | `godot --path demos/project` | Runs the demo menu. |
@@ -327,6 +327,21 @@ Each folder has a `build.sh` that takes the path to a Godot binary:
 `example/src/` is the best reference for real use. `example.odin` covers the basics, and
 `extras.odin` covers the class hooks, flags, a typed Dictionary, script virtuals, a singleton, a
 runtime-only class and an editor plugin.
+
+### Golden files
+
+`example/build.sh` compares three outputs with committed copies and prints the diff on a
+mismatch:
+
+| Verdict | Compares |
+|---|---|
+| `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
+| `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
+| `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
+
+After a change that is meant to alter one of them, check the diff, then rewrite the golden files
+with `example/build.sh --update /path/to/godot` and commit them with the change. For the
+bindings, run `tools/odin_bindgen.py` instead.
 
 ## Another engine version
 
