@@ -38,6 +38,20 @@ ARRAY_DATA_OFFSET :: 16
 @(private)
 ARRAY_TYPED_OFFSET :: 32
 
+// Where ArrayPrivate keeps `where`, the name its ContainerTypeValidate gives in its errors: its
+// last field, after the type, the class name and the script. ArrayPrivate ends after it,
+// ARRAY_PRIVATE_SIZE bytes in.
+@(private)
+ARRAY_WHERE_OFFSET :: 56
+@(private)
+ARRAY_PRIVATE_SIZE :: 64
+
+// True when `array_layout_known` and an ArrayPrivate is ARRAY_PRIVATE_SIZE bytes that
+// `array_made` can allocate and fill as memnew(ArrayPrivate) does. `check_array_layout` decides it
+// at load; without it `duplicate` and `slice` call the engine.
+@(private)
+array_private_known: bool
+
 #assert(size_of(Array) == size_of(rawptr))
 #assert(size_of(Variant) == 24)
 
@@ -167,9 +181,25 @@ check_array_layout :: proc "contextless" () {
 		array_stored_read_only(&ro) && !array_stored_read_only(&a) && !array_stored_read_only(&ti)
 	array_same_typed_known = array_layout_known && script != nil &&
 		array_stored_type(&ts) == .OBJECT && container_type_names(&ts, ARRAY_TYPED_OFFSET, &node, script)
+	debug := os_is_debug_build(os_singleton())
+	array_private_known = array_layout_known && name_layout_known && private_shaped(&e, "container", debug) &&
+		private_shaped(&ti, "TypedArray", debug) && private_shaped(&to, "TypedArray", debug)
 	for x in ([?]^Array{&ro, &ts, &to, &tn, &ti, &e, &c, &b, &a}) { destroy[.ARRAY](x) }
 	gde.variant_destroy(&script_owner)
 	destroy[.STRING_NAME](&node)
+}
+
+// Whether the ArrayPrivate of `a`, held by `a` alone and not read-only, is laid out as
+// `array_made` fills one: a reference count of 1, no read-only proxy, and `where` naming `named`,
+// as an untyped Array's names "container" and a typed one's "TypedArray". A `debug` build pads
+// each allocation with its size, so there the size must be ARRAY_PRIVATE_SIZE too.
+@(private)
+private_shaped :: proc "contextless" (a: ^Array, named: string, debug: bool) -> bool {
+	p := uintptr((^rawptr)(a)^)
+	at := (^cstring)(p + ARRAY_WHERE_OFFSET)^
+	if (^u32)(p)^ != 1 || (^rawptr)(p + ARRAY_READ_ONLY_OFFSET)^ != nil || at == nil || string(at) != named { return false }
+	// Memory::alloc_static's padding: the size, then the element count, then the data.
+	return !debug || (^u64)(p - 16)^ == ARRAY_PRIVATE_SIZE
 }
 
 // How the in-place reads compare and copy a Variant of each type: by its value at byte 8 (as
@@ -664,4 +694,172 @@ array_taken :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (x: V
 	h[2] = n
 	cow_shrink(slot, h, n, size_of(Variant))
 	return x, true
+}
+
+// Whether an Array typed `t` may hold elements `stored_release` must release: an untyped one, and
+// one typed to a String, a StringName or a type the engine counts or allocates. An Array typed to
+// a scalar holds only that type, which needs no release.
+@(private)
+array_counted :: #force_inline proc "contextless" (t: gde.VariantType) -> bool {
+	#partial switch array_elem(t) {
+	case .ENGINE, .NIL, .STRING, .NAME: return true
+	}
+	return false
+}
+
+// CowData::_unref for the elements of an Array, at `slot`: the Array gives up its reference to its
+// storage and is left with none, and the storage is freed when that was the last reference, each
+// element released first as `stored_release` releases it unless the Array is typed `t` to a
+// scalar, whose elements hold nothing to release.
+@(private)
+array_unref :: proc "contextless" (slot: ^rawptr, t: gde.VariantType) {
+	p := slot^
+	if p == nil { return }
+	slot^ = nil
+	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	if intrinsics.atomic_sub(&h[0], 1) != 1 { return }
+	if array_counted(t) {
+		#no_bounds_check for &x in ([^]Variant)(p)[:h[2]] { stored_release(&x) }
+	}
+	gde.mem_free2(h, gde.Bool(0))
+}
+
+// Array.clear in place, which is Vector::clear: `a` is left empty as `array_unref` leaves it.
+// False with nothing changed for a read-only Array, where the engine prints its error. The
+// generated `clear` tries this first (tools/odin_bindgen.py IN_PLACE).
+array_stored_clear :: #force_inline proc "contextless" (a: ^Array) -> bool {
+	if !array_layout_known || array_stored_read_only(a) { return false }
+	array_unref((^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET), array_stored_type(a))
+	return true
+}
+
+// The value Array::resize gives each new element of an Array typed `t`: NIL for an untyped Array
+// and for one typed OBJECT, and otherwise the default VariantInternal::initialize makes, all zeros
+// but a Quaternion's w and a Color's alpha of 1. Not ok for a type whose default the engine
+// allocates.
+@(private)
+array_fresh :: #force_inline proc "contextless" (t: gde.VariantType) -> (out: Variant, ok: bool) {
+	if t == .NIL || t == .OBJECT { return {}, true }
+	if array_elem(t) == .ENGINE { return {}, false }
+	(^u32)(&out)^ = u32(t)
+	if t == .QUATERNION || t == .COLOR { (^f32)(&out._opaque[VARIANT_DATA_OFFSET + 12])^ = 1 }
+	return out, true
+}
+
+// Array.resize in place: the size of `a` becomes `size`. The elements cut off are released as
+// `stored_release` releases them and the storage then shrunk as CowData shrinks it
+// (`cow_shrink`), a size of 0 leaving `a` with none as `array_unref` does; a new element is
+// `array_fresh`'s value, in storage grown as CowData grows it (`cow_reserve`). True when done,
+// and the generated `resize` then returns OK (tools/odin_bindgen.py IN_PLACE). False with nothing
+// changed when the engine must answer: for a negative size and a read-only Array, where it prints
+// its error and returns one, for an Array `array_slot` leaves to it, for new elements of a type
+// whose default it allocates, and for a failed allocation.
+array_stored_resize :: proc "contextless" (a: ^Array, size: i64) -> bool {
+	if !array_layout_known || size < 0 || array_stored_read_only(a) { return false }
+	n := array_stored_size(a)
+	if size == n { return true }
+	if size == 0 {
+		array_unref((^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET), array_stored_type(a))
+		return true
+	}
+	fresh: Variant
+	if size > n {
+		ok: bool
+		fresh, ok = array_fresh(array_stored_type(a))
+		if !ok { return false }
+	}
+	slot, h, owned := array_slot(a, size - n)
+	if !owned { return false }
+	if size < n {
+		if array_counted(array_stored_type(a)) {
+			#no_bounds_check for &x in ([^]Variant)(slot^)[size:n] { stored_release(&x) }
+		}
+		h[2] = size
+		cow_shrink(slot, h, size, size_of(Variant))
+		return true
+	}
+	h = cow_reserve(slot, h, size - n, size_of(Variant))
+	if h == nil { return false }
+	xs := ([^]Variant)(slot^)
+	#no_bounds_check for i in n ..< size { xs[i] = fresh }
+	h[2] = size
+	return true
+}
+
+// A new empty Array typed as `a`, allocated as memnew(ArrayPrivate) allocates one: a reference
+// count of 1, no read-only proxy, no elements, and the ContainerTypeValidate of `a` copied, its
+// class name with one more reference. Not ok, with nothing made, when the engine must make it:
+// before `array_private_known`, for a type with a script, whose references the engine counts, and
+// when the allocator fails.
+@(private)
+array_made :: proc "contextless" (a: ^Array) -> (out: Array, ok: bool) {
+	if !array_private_known { return }
+	from := uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET
+	if (^rawptr)(from + 16)^ != nil { return }
+	p := gde.mem_alloc2(ARRAY_PRIVATE_SIZE, gde.Bool(0))
+	if p == nil { return }
+	intrinsics.mem_zero(p, ARRAY_TYPED_OFFSET)
+	(^u32)(p)^ = 1
+	to := uintptr(p) + ARRAY_TYPED_OFFSET
+	intrinsics.mem_copy_non_overlapping(rawptr(to), rawptr(from), ARRAY_PRIVATE_SIZE - ARRAY_TYPED_OFFSET)
+	name_ref((^StringName)(to + 8))
+	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// Array.duplicate in place: a new Array typed as `a`, made as `array_made` makes it. Not `deep`,
+// it shares the storage of `a`, with one more reference, as a copy of the Vector shares it; `deep`,
+// it holds a copy of each element as `array_stored_slice` copies the whole Array. Not ok, with
+// nothing made, when the engine must make it, as for those two. The generated `duplicate` tries
+// this first (tools/odin_bindgen.py IN_PLACE).
+array_stored_duplicate :: proc "contextless" (a: ^Array, deep: bool) -> (out: Array, ok: bool) {
+	if deep { return array_stored_slice(a, 0, i64(max(i32)), 1, true) }
+	out = array_made(a) or_return
+	d := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)^
+	if d == nil { return out, true }
+	intrinsics.atomic_add(&([^]i64)(uintptr(d) - PACKED_DATA_OFFSET)[0], 1)
+	(^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)^ = d
+	return out, true
+}
+
+// Array.slice in place: a new Array typed as `a`, made as `array_made` makes it, holding the
+// elements of `a` from `begin` towards `end`, not included, `step` apart, each copied as
+// `stored_copy` copies it, in storage made as CowData makes it for that many (`cow_reserve`). The
+// bounds are counted from the end when negative and held to the size, as the engine holds them,
+// after the engine's cut of each argument to its 32-bit int. With `deep`, the engine's deep copy of
+// an element is that same copy for every kind but those it copies itself. Not ok, with nothing
+// made, when the engine must answer: for a step of 0 and bounds the step runs away from, where it
+// prints its error, `deep` for an element of a kind it copies itself, for an Array `array_made`
+// leaves to it and for a failed allocation. The generated `slice` tries this first
+// (tools/odin_bindgen.py IN_PLACE).
+array_stored_slice :: proc "contextless" (a: ^Array, begin, end, step: i64, deep: bool) -> (out: Array, ok: bool) {
+	if !array_layout_known { return }
+	first, last, by := i64(i32(begin)), i64(i32(end)), i64(i32(step))
+	if by == 0 { return }
+	xs := array_stored(a)
+	s := i64(len(xs))
+	if s == 0 || (first < -s && by < 0) || (first >= s && by > 0) { return array_made(a) }
+	first = clamp(first, -s, s - 1)
+	if first < 0 { first += s }
+	last = clamp(last, -s - 1, s)
+	if last < 0 { last += s }
+	if (by > 0 && first > last) || (by < 0 && first < last) { return }
+	count := (last - first) / by + (1 if (last - first) % by != 0 else 0)
+	if deep {
+		#no_bounds_check for i in 0 ..< count {
+			if array_elem(variant_tag(&xs[first + i * by])) == .ENGINE { return }
+		}
+	}
+	out = array_made(a) or_return
+	if count == 0 { return out, true }
+	slot := (^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)
+	h := cow_reserve(slot, nil, count, size_of(Variant))
+	if h == nil {
+		destroy[.ARRAY](&out)
+		return {}, false
+	}
+	ys := ([^]Variant)(slot^)
+	#no_bounds_check for i in 0 ..< count { ys[i] = stored_copy(&xs[first + i * by]) }
+	h[2] = count
+	return out, true
 }

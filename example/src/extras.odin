@@ -225,6 +225,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_fill", bag_replaced_packed_fill, {"arrays", "values"})
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
 	godot.method(b, "replaced_array_moves", bag_replaced_array_moves, {"a", "ops", "values"})
+	godot.method(b, "replaced_array_sizes", bag_replaced_array_sizes, {"a", "ops"})
 	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
@@ -3826,6 +3827,32 @@ bag_replaced_array_moves :: proc(self: ^Bag, a: godot.Array, ops: godot.PackedIn
 			godot.array_append(&out, popped)
 			gde.variant_destroy(&popped)
 		}
+	}
+	return out
+}
+
+// Runs on `a` the Array edits of `ops`, five numbers each, an op and four arguments: 0 clear, 1
+// resize to the first, 2 duplicate, deep if the first is not 0, and 3 slice from the first to the
+// second by the third, deep if the fourth is not 0. Returns the copies, in order, which test.gd
+// compares with the engine's, with their capacities and typing.
+bag_replaced_array_sizes :: proc(self: ^Bag, a: godot.Array, ops: godot.PackedInt64Array) -> godot.Array {
+	a, ops := a, ops
+	out := godot.array_new()
+	os := godot.packed_read(&ops)
+	for k := 0; k + 4 < len(os); k += 5 {
+		x, y, z, w := os[k + 1], os[k + 2], os[k + 3], os[k + 4]
+		copy: godot.Array
+		switch os[k] {
+		case 0: godot.array_clear(&a)
+		case 1: godot.array_resize(&a, x)
+		case 2: copy = godot.array_duplicate(&a, x != 0)
+		case 3: copy = godot.array_slice(&a, x, y, z, w != 0)
+		}
+		if os[k] < 2 { continue }
+		v := godot.variant(copy)
+		godot.array_append(&out, v)
+		gde.variant_destroy(&v)
+		godot.array_destroy(&copy)
 	}
 	return out
 }

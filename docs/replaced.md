@@ -1091,6 +1091,24 @@ for an empty Array with no error, as the engine does. `erase` searches as `find`
 `set` copies it, at the capacity the packed arrays' copy picks. Every other case calls the engine,
 which prints its error or converts the value.
 
+`clear` and `resize` change the size in place (`array_stored_clear`, `array_stored_resize`) when the
+Array is not read-only and the size is not negative: `clear` and a resize to 0 give up the
+storage's reference as CowData's `_unref` does, releasing each element on the last one unless the
+Array is typed to a scalar, a shrink releases the elements cut off and shrinks the storage as the
+removals do, and a growth fills the new elements with the default `VariantInternal::initialize`
+gives the Array's type, nil untyped or typed to an object, zeros but a Quaternion's w and a Color's
+alpha of 1 otherwise. `duplicate` and `slice` make the new Array in house (`array_stored_duplicate`,
+`array_stored_slice`) once `check_array_layout` proves the rest of the engine's `ArrayPrivate`: its
+64 bytes, the allocation size a debug build keeps before them, and the debug name of an untyped and
+a typed Array. The new one gets a reference count of 1 and the source's type, its class name with
+one more reference. A shallow `duplicate` shares the storage with one more reference, as a copy of
+the Vector does; `slice` truncates its bounds and step to 32 bits as the engine does, clamps them
+as it does and copies each element it picks into storage of exactly their number, and a deep copy
+is the same unless an element is one the engine copies deeply. The engine is called for a type
+whose default it allocates, for an Array typed to a script, whose reference it counts, for a deep
+copy of a nested container, an Object or another type it allocates, for a step of 0 and bounds
+that run against the step, where it prints its error, and when the allocator fails.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
@@ -1107,6 +1125,13 @@ of the Array's type at each end and inside the same Arrays through `Bag.replaced
 through the engine, in storage shared and not, a read-only Array and a duplicate included, and 200
 seeded runs of 30 random edits, one run in three mostly removals so the storage shrinks and empties,
 the capacity compared after each run.
+`_check_replaced_array_sizes` runs `clear`, `resize` to every size either side of each end,
+`duplicate` and `slice` through `Bag.replaced_array_sizes` and through the engine on the same
+Arrays and on ones typed to Color, Quaternion, Transform3D, Plane, RID, a class and a script, in
+storage shared and not, every slice the engine takes without an error from and to either side of
+each end, beyond 32 bits and the `int64` extremes, by steps of either sign, a read-only Array, a
+deep and a shallow copy of nested containers, and 300 seeded runs of 12 random edits, comparing
+each Array left and made, its capacity and its typing.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1120,6 +1145,9 @@ the capacity compared after each run.
 | `Array.push_back` then `pop_back` on 64 ints | 15.4 ns | 4.8 ns |
 | `Array.push_back` of 64 ints from empty, then `clear` | 657 ns | 382 ns |
 | `Array.push_back` onto a shallow `duplicate` of 64 ints | 166 ns | 130 ns |
+| `Array.duplicate` of 64 ints | 20.9 ns | 12.5 ns |
+| `Array.slice` of every other one of 64 ints | 187 ns | 55 ns |
+| `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 81 ns | 59 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
@@ -1135,6 +1163,8 @@ capacities; the allocator alone, `mem_realloc2` through the same ten capacities 
 The shared `push_back` row includes the `duplicate`, whose result shares the 64 ints' storage, the
 push that copies it into storage for 94, the capacity the 64 pushes grew it to, and the
 duplicate's destruction; on a 4.8 source build it takes 153 ns against 120 ns.
+`duplicate` and `slice` include destroying the new Array. On a 4.8 source build the `slice` call
+takes 161 ns, and the `resize` and `clear` calls 77 ns against 67 ns.
 
 ## Dictionary
 

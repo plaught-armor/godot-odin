@@ -4902,6 +4902,146 @@ func _check_replaced_array_moves(b2: Bag, arrays: Array, pool: Array) -> int:
 	return failures
 
 
+# The engine's run of the edits Bag.replaced_array_sizes takes on `a`, five numbers each: 0 clear,
+# 1 resize, 2 duplicate and 3 slice. Returns the copies, in order.
+func _array_sizes(a: Array, ops: PackedInt64Array) -> Array:
+	var out: Array = []
+	for k: int in range(0, ops.size() - 4, 5):
+		match ops[k]:
+			0:
+				a.clear()
+			1:
+				a.resize(ops[k + 1])
+			2:
+				out.append(a.duplicate(ops[k + 1] != 0))
+			3:
+				out.append(a.slice(ops[k + 1], ops[k + 2], ops[k + 3], ops[k + 4] != 0))
+	return out
+
+
+# `x` as the 32-bit int the engine takes for a slice bound or step.
+func _as_int32(x: int) -> int:
+	return ((x + 0x80000000) & 0xFFFFFFFF) - 0x80000000
+
+
+# Whether slicing an Array of `n` elements from `begin` to `end` by `step` leaves the engine silent:
+# a step of 0, or bounds that run against the step once clamped, make it report an error.
+func _slice_quiet(n: int, begin: int, end: int, step: int) -> bool:
+	var first: int = _as_int32(begin)
+	var last: int = _as_int32(end)
+	var by: int = _as_int32(step)
+	if by == 0:
+		return false
+	if n == 0 or (first < -n and by < 0) or (first >= n and by > 0):
+		return true
+	first = clampi(first, -n, n - 1)
+	if first < 0:
+		first += n
+	last = clampi(last, -n - 1, n)
+	if last < 0:
+		last += n
+	return not ((by > 0 and first > last) or (by < 0 and first < last))
+
+
+# Bag.replaced_array_sizes against the engine on a copy of `a`, once sharing its storage with `a`
+# and once owning it, made so by reversing it twice: the Array left, each copy, their capacities
+# and their typing. Returns the number of mismatches.
+func _check_array_sizes_case(b2: Bag, a: Array, ops: PackedInt64Array) -> int:
+	for own: bool in [false, true]:
+		var want: Array = a.duplicate()
+		var got: Array = a.duplicate()
+		if own:
+			want.reverse()
+			want.reverse()
+			got.reverse()
+			got.reverse()
+		var want_out: Array = _array_sizes(want, ops)
+		var got_out: Array = b2.replaced_array_sizes(got, ops)
+		var same: bool = _same_elements(got, want) and b2.storage_capacity(got) == b2.storage_capacity(want)
+		same = same and got_out.size() == want_out.size()
+		for i: int in mini(got_out.size(), want_out.size()):
+			var g: Array = got_out[i]
+			var w: Array = want_out[i]
+			same = same and _same_elements(g, w) and b2.storage_capacity(g) == b2.storage_capacity(w)
+			same = same and g.is_same_typed(w) and g.get_typed_class_name() == w.get_typed_class_name()
+			same = same and g.get_typed_script() == w.get_typed_script() and not g.is_read_only()
+		if not same:
+			print("FAIL: Bag.replaced_array_sizes(%s, %s) gave %s and %s of capacity %d, not %s and %s of capacity %d" % [a, ops, got, got_out, b2.storage_capacity(got), want, want_out, b2.storage_capacity(want)])
+			return 1
+	return 0
+
+
+# The Array clear, resize, duplicate and slice that godot/array.odin answers, on the Arrays of
+# _check_replaced_array and on Arrays typed to each kind whose resize fills with other than zeros,
+# to a class and to a script: every size at either side of each end, slices at each step, from and
+# to either side of each end and from bounds past 32 bits, which the engine truncates, a read-only
+# Array, a deep copy of nested containers, which must not share them, and seeded random edits. Each
+# slice is one the engine takes without an error.
+func _check_replaced_array_sizes(b2: Bag, arrays: Array, pool: Array) -> int:
+	var failures: int = 0
+	var lowest: int = -9223372036854775807 - 1
+	var script: Script = get_script()
+	var typed: Array = arrays.duplicate()
+	typed.append_array([Array([Color(1, 0, 0, 0.5), Color()], TYPE_COLOR, &"", null),
+		Array([Quaternion(0, 0, 0, 2)], TYPE_QUATERNION, &"", null), Array([Transform3D()], TYPE_TRANSFORM3D, &"", null),
+		Array([Plane(0, 1, 0, 0)], TYPE_PLANE, &"", null), Array([RID()], TYPE_RID, &"", null),
+		Array([b2, null], TYPE_OBJECT, &"RefCounted", null), Array([self], TYPE_OBJECT, script.get_instance_base_type(), script),
+		Array([[1], {1: 2}, PackedInt32Array([1])], TYPE_NIL, &"", null), Array([{1: [2]}], TYPE_DICTIONARY, &"", null)])
+	var bounds: Array[int] = [-100, -6, -5, -4, -1, 0, 1, 3, 4, 5, 6, 100, lowest, 9223372036854775807, 4294967298, -4294967295]
+	for a: Array in typed:
+		var n: int = a.size()
+		var ops: PackedInt64Array = [2, 0, 0, 0, 0, 2, 1, 0, 0, 0]
+		for size: int in [n, n + 1, n + 7, maxi(n - 1, 0), 0, n + 2]:
+			ops.append_array([1, size, 0, 0, 0, 2, 0, 0, 0, 0])
+		ops.append_array([0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 1, 3, 0, 0, 0])
+		failures += _check_array_sizes_case(b2, a, ops)
+		var slices: PackedInt64Array = []
+		for begin: int in bounds:
+			for end: int in bounds:
+				for step: int in [1, 2, 3, -1, -2, 9223372036854775807, 4294967297]:
+					if _slice_quiet(n, begin, end, step):
+						slices.append_array([3, begin, end, step, (begin + end) & 1])
+		failures += _check_array_sizes_case(b2, a, slices)
+	var read_only: Array = [1, "a", 2.0]
+	read_only.make_read_only()
+	var copies: Array = b2.replaced_array_sizes(read_only, [0, 0, 0, 0, 0, 1, 7, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 2, 1, 0])
+	if not _same_elements(read_only, [1, "a", 2.0]) or copies.size() != 2 or copies[0].is_read_only() or copies[1] != [1, "a"]:
+		print("FAIL: Bag.replaced_array_sizes on a read-only Array left %s and gave %s" % [read_only, copies])
+		failures += 1
+	var nested: Array = [[1], {1: [2]}, "a"]
+	var deep: Array = b2.replaced_array_sizes(nested, [2, 1, 0, 0, 0, 3, 0, 3, 1, 1])
+	for copy: Array in deep:
+		copy[0].append(5)
+		copy[1][1].append(5)
+	var shallow: Array = b2.replaced_array_sizes(nested, [2, 0, 0, 0, 0])
+	if nested != [[1], {1: [2]}, "a"] or not is_same(shallow[0][0], nested[0]):
+		print("FAIL: Bag.replaced_array_sizes copies of %s shared or split their nested containers wrongly" % [nested])
+		failures += 1
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261127
+	for i: int in 300:
+		var a: Array = _random_array(rng, pool, 12, i % 2 == 1)
+		# The sizes run on `n` as the edits are drawn, so each slice is drawn quiet.
+		var n: int = a.size()
+		var ops: PackedInt64Array = []
+		for k: int in 12:
+			var op: int = rng.randi_range(0, 3) if rng.randf() < 0.3 else rng.randi_range(1, 3)
+			var args: Array[int] = [rng.randi_range(0, 30), rng.randi_range(-20, 20), rng.randi_range(-4, 4), rng.randi_range(0, 1)]
+			if op == 2:
+				args[0] = rng.randi_range(0, 1)
+			elif op == 3:
+				args = [rng.randi_range(-20, 20), rng.randi_range(-20, 20), rng.randi_range(-4, 4), rng.randi_range(0, 1)]
+				if not _slice_quiet(n, args[0], args[1], args[2]):
+					continue
+			if op == 0:
+				n = 0
+			elif op == 1:
+				n = args[0]
+			ops.append_array([op, args[0], args[1], args[2], args[3]])
+		failures += _check_array_sizes_case(b2, a, ops)
+	return failures
+
+
 # The Array.set that array_stored_set answers, on the Arrays and values of _check_replaced_array:
 # every type stored over every type, in untyped and typed Arrays, at indices either side of each
 # end, into a read-only Array, and on seeded random Arrays.
@@ -4972,6 +5112,7 @@ func _check_replaced_array(b2: Bag) -> int:
 	failures += _check_replaced_array_set(b2, arrays, pool)
 	failures += _check_replaced_array_fill(b2, arrays, pool)
 	failures += _check_replaced_array_moves(b2, arrays, pool)
+	failures += _check_replaced_array_sizes(b2, arrays, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261113
 	for i: int in 300:
