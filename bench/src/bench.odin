@@ -885,6 +885,10 @@ Ident :: enum i64 {
 	SHARED_PUSH,        // the generated packed_int32_array_push_back of the same, the storage forked in house
 	ARRAY_FORK_CALL,    // the engine's Array.push_back onto a shallow duplicate of 64 ints, then the duplicate destroyed
 	ARRAY_FORK,         // the generated array_push_back of the same, the storage forked in house
+	STRINGS_EDIT_CALL,  // the engine's PackedStringArray.set at 32, push_back and remove_at of the last, on 64 Strings
+	STRINGS_EDIT,       // the generated packed_string_array_set, push_back and remove_at of the same, references counted in house
+	STRINGS_FORK_CALL,  // the engine's PackedStringArray.push_back onto a copy sharing 64 Strings, then the copy destroyed
+	STRINGS_FORK,       // the generated packed_string_array_push_back of the same, the storage forked in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1829,6 +1833,53 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 			sum += godot.array_size(p)
 			godot.array_destroy(&c)
+		}
+	case .STRINGS_EDIT_CALL, .STRINGS_EDIT:
+		a := godot.packed_string_array_new()
+		defer godot.packed_string_array_destroy(&a)
+		value := godot.string_of("seven")
+		defer godot.destroy[.STRING](&value)
+		for _ in 0 ..< 64 { godot.packed_string_array_push_back(&a, value) }
+		p := &a
+		set := godot.builtin_method(.PACKED_STRING_ARRAY, "set", 725585539)
+		push := godot.builtin_method(.PACKED_STRING_ARRAY, "push_back", 816187996)
+		remove := godot.builtin_method(.PACKED_STRING_ARRAY, "remove_at", 2823966027)
+		at, last := i64(32), i64(64)
+		set_args := [2]gde.ConstTypePtr{&at, &value}
+		push_args := [1]gde.ConstTypePtr{&value}
+		remove_args := [1]gde.ConstTypePtr{&last}
+		for _ in 0 ..< n {
+			if kind == .STRINGS_EDIT {
+				godot.packed_string_array_set(intrinsics.volatile_load(&p), at, value)
+				godot.packed_string_array_push_back(intrinsics.volatile_load(&p), value)
+				godot.packed_string_array_remove_at(intrinsics.volatile_load(&p), last)
+			} else {
+				r: u8
+				set(intrinsics.volatile_load(&p), &set_args[0], nil, 2)
+				push(intrinsics.volatile_load(&p), &push_args[0], &r, 1)
+				remove(intrinsics.volatile_load(&p), &remove_args[0], nil, 1)
+			}
+			sum += godot.packed_string_array_size(p)
+		}
+	case .STRINGS_FORK_CALL, .STRINGS_FORK:
+		a := godot.packed_string_array_new()
+		defer godot.packed_string_array_destroy(&a)
+		value := godot.string_of("seven")
+		defer godot.destroy[.STRING](&value)
+		for _ in 0 ..< 64 { godot.packed_string_array_push_back(&a, value) }
+		push := godot.builtin_method(.PACKED_STRING_ARRAY, "push_back", 816187996)
+		args := [1]gde.ConstTypePtr{&value}
+		for _ in 0 ..< n {
+			c := godot.packed_string_array_new_from_packed_string_array(a)
+			p := &c
+			if kind == .STRINGS_FORK {
+				godot.packed_string_array_push_back(intrinsics.volatile_load(&p), value)
+			} else {
+				r: u8
+				push(intrinsics.volatile_load(&p), &args[0], &r, 1)
+			}
+			sum += godot.packed_string_array_size(p)
+			godot.packed_string_array_destroy(&c)
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {

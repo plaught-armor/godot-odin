@@ -283,27 +283,45 @@ packed_stored_capacity :: #force_inline proc "contextless" (a: rawptr) -> i64 {
 
 // Vector::set where it only stores: element `index` of packed array `a` becomes `v` when `index`
 // is in range, storage that other arrays share forked first (`packed_own`). False with nothing
-// written otherwise: out of range, where the engine prints, and a failed allocation. Not for a
-// String element, whose store counts references. Only when `packed_layout_known`; the generated
-// `set` of the nine other packed types tries it first (tools/odin_bindgen.py IN_PLACE).
+// written otherwise: out of range, where the engine prints, and a failed allocation. A String
+// element takes a reference to `v` and gives up the old one's, in that order, so `v` may be read
+// from `a` itself. Only when `packed_layout_known`, and `string_layout_known` for a String; the
+// generated `set` tries it first (tools/odin_bindgen.py IN_PLACE).
 packed_stored_set :: #force_inline proc "contextless" (a: rawptr, index: i64, v: $E) -> bool {
 	if u64(index) >= u64(packed_stored_size(a)) { return false }
 	slot, _, ok := packed_own(E, a, 0)
 	if !ok { return false }
-	#no_bounds_check ([^]E)(slot^)[index] = v
+	v := v
+	x := &([^]E)(slot^)[index]
+	when E == String {
+		old := x^
+		x^ = string_ref(&v)
+		string_release(&old)
+	} else {
+		x^ = v
+	}
 	return true
 }
 
 // Vector::fill where it only stores: every element of packed array `a` becomes `v`, storage that
 // other arrays share forked first (`packed_own`). False with nothing written when the allocator
-// fails. Not for a
-// String element, whose store counts references. Only when `packed_layout_known`; the generated
-// `fill` of the nine other packed types tries it first (tools/odin_bindgen.py IN_PLACE).
+// fails. A String element is stored as `packed_stored_set` stores it. Only when
+// `packed_layout_known`, and `string_layout_known` for a String; the generated `fill` tries it
+// first (tools/odin_bindgen.py IN_PLACE).
 packed_stored_fill :: #force_inline proc "contextless" (a: rawptr, v: $E) -> bool {
 	slot, h, ok := packed_own(E, a, 0)
 	if !ok { return false }
 	if h == nil { return true }
-	#no_bounds_check for &x in ([^]E)(slot^)[:h[2]] { x = v }
+	v := v
+	#no_bounds_check for &x in ([^]E)(slot^)[:h[2]] {
+		when E == String {
+			old := x
+			x = string_ref(&v)
+			string_release(&old)
+		} else {
+			x = v
+		}
+	}
 	return true
 }
 
@@ -351,7 +369,7 @@ cow_capacity :: #force_inline proc "contextless" (c, n: i64) -> i64 {
 // its writes make it: the storage at `slot`, with header `h`, replaced by new storage of
 // `capacity`, at least its size, holding a copy of each of its `E` elements: copied as is, a String
 // with one more reference by `string_ref`. Then this array's reference to the old storage is given
-// up, which frees it when that was the last, its Strings destroyed first. Only for a String after
+// up, which frees it when that was the last, its Strings released first. Only for a String after
 // `string_layout_known`; `array_fork` copies Variants. The new header; nil with nothing changed
 // when the allocator fails.
 @(private)
@@ -368,7 +386,7 @@ cow_fork :: proc "contextless" ($E: typeid, slot: ^rawptr, h: [^]i64, capacity: 
 	n[2] = size
 	when E == String { #no_bounds_check for i in 0 ..< size { string_ref(&old[i]) } }
 	if intrinsics.atomic_sub(&h[0], 1) != 1 { return n }
-	when E == String { #no_bounds_check for i in 0 ..< size { destroy[.STRING](&old[i]) } }
+	when E == String { #no_bounds_check for i in 0 ..< size { string_release(&old[i]) } }
 	gde.mem_free2(h, gde.Bool(0))
 	return n
 }
@@ -433,8 +451,9 @@ cow_shrink :: #force_inline proc "contextless" (slot: ^rawptr, h: [^]i64, n: i64
 // other arrays share (`packed_own`), and allocate, grow, shrink and free it by the capacities
 // CowData picks, through the allocator it uses (`cow_reserve`, `cow_shrink`). Each returns false
 // with nothing written for a failed allocation, and the generated method then calls the engine.
-// Not for a String element, whose store counts references. Only when `packed_layout_known`
-// (tools/odin_bindgen.py IN_PLACE).
+// A String stored takes a reference by `string_ref`, once the room for it is made, and one taken
+// out gives its reference up by `string_release`. Only when `packed_layout_known`, and
+// `string_layout_known` for a String (tools/odin_bindgen.py IN_PLACE).
 
 // Vector::push_back: `v` after the last element.
 packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> bool {
@@ -442,6 +461,8 @@ packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> boo
 	if !ok { return false }
 	h = cow_reserve(slot, h, 1, size_of(E))
 	if h == nil { return false }
+	v := v
+	when E == String { v = string_ref(&v) }
 	#no_bounds_check ([^]E)(slot^)[h[2]] = v
 	h[2] += 1
 	return true
@@ -456,12 +477,13 @@ packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, 
 	n := packed_stored_size(a)
 	if size == n { return true }
 	if size == 0 {
-		packed_stored_clear(a)
+		packed_stored_clear(E, a)
 		return true
 	}
 	slot, h, ok := packed_own(E, a, size - n)
 	if !ok { return false }
 	if size < n {
+		when E == String { #no_bounds_check for &x in ([^]E)(slot^)[size:n] { string_release(&x) } }
 		h[2] = size
 		cow_shrink(slot, h, size, size_of(E))
 		return true
@@ -485,6 +507,8 @@ packed_stored_insert :: #force_inline proc "contextless" (a: rawptr, index: i64,
 	h = cow_reserve(slot, h, 1, size_of(E))
 	if h == nil { return false }
 	xs := ([^]E)(slot^)
+	v := v
+	when E == String { v = string_ref(&v) }
 	#no_bounds_check {
 		if index < n { intrinsics.mem_copy(&xs[index + 1], &xs[index], int(n - index) * size_of(E)) }
 		xs[index] = v
@@ -518,13 +542,14 @@ packed_stored_erase :: #force_inline proc "contextless" (a: rawptr, v: $E) -> (f
 @(private)
 packed_removed :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index: i64) -> bool {
 	if packed_stored_size(a) == 1 {
-		packed_stored_clear(a)
+		packed_stored_clear(E, a)
 		return true
 	}
 	slot, h, ok := packed_own(E, a, -1)
 	if !ok { return false }
 	n := h[2] - 1
 	xs := ([^]E)(slot^)
+	when E == String { string_release(&xs[index]) }
 	if index < n { #no_bounds_check { intrinsics.mem_copy(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) } }
 	h[2] = n
 	cow_shrink(slot, h, n, size_of(E))
@@ -551,21 +576,26 @@ packed_stored_append :: #force_inline proc "contextless" ($E: typeid, a: rawptr,
 	h = cow_reserve(slot, h, count, size_of(E))
 	if h == nil { return false }
 	from := slot^ if self else other
-	#no_bounds_check { intrinsics.mem_copy_non_overlapping(&([^]E)(slot^)[h[2]], from, int(count) * size_of(E)) }
+	xs := ([^]E)(slot^)[h[2]:]
+	#no_bounds_check { intrinsics.mem_copy_non_overlapping(&xs[0], from, int(count) * size_of(E)) }
+	when E == String { #no_bounds_check for &x in xs[:count] { string_ref(&x) } }
 	h[2] += count
 	return true
 }
 
-// Vector::clear, which is CowData::_unref: `a` gives up its reference and is left empty, and the
-// storage is freed when that was the last reference, its elements needing no destructor. Not for
-// a String element. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
-packed_stored_clear :: #force_inline proc "contextless" (a: rawptr) {
+// Vector::clear, which is CowData::_unref: `a` gives up its reference to its `E` elements and is
+// left empty, and the storage is freed when that was the last reference, each String in it
+// released first. Only when `packed_layout_known`, and `string_layout_known` for a String
+// (tools/odin_bindgen.py IN_PLACE).
+packed_stored_clear :: #force_inline proc "contextless" ($E: typeid, a: rawptr) {
 	slot := &([^]rawptr)(a)[PACKED_DATA_WORD]
 	p := slot^
 	if p == nil { return }
 	slot^ = nil
 	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if intrinsics.atomic_sub(&h[0], 1) == 1 { gde.mem_free2(h, gde.Bool(0)) }
+	if intrinsics.atomic_sub(&h[0], 1) != 1 { return }
+	when E == String { #no_bounds_check for &x in ([^]E)(p)[:h[2]] { string_release(&x) } }
+	gde.mem_free2(h, gde.Bool(0))
 }
 
 // Elements up to which `packed_stored_sort` inserts each in turn.

@@ -4153,9 +4153,21 @@ string_ref :: #force_inline proc "contextless" (s: ^String) -> String {
 	return s^
 }
 
+// The destructor of String `s` without the engine: its reference given up, and its storage freed
+// when that was the last, the characters needing no destructor. The empty String holds none. For
+// `check_string_layout` to prove and for callers that checked `string_layout_known` themselves;
+// `s` is left as it was, for the caller to drop.
+@(private)
+string_release :: #force_inline proc "contextless" (s: ^String) {
+	p := (^rawptr)(s)^
+	if p == nil { return }
+	h := (^u64)(uintptr(p) - STRING_DATA_OFFSET)
+	if intrinsics.atomic_sub_explicit(h, 1, .Acq_Rel) == 1 { gde.mem_free2(h, gde.Bool(0)) }
+}
+
 // Sets `string_layout_known` from Strings of known length: one shared by two references, and one
 // grown by an append so its capacity differs from its size. A `string_ref` copy must add one
-// reference and its destroy take it away, a STRING Variant made from a String must hold the same
+// reference and its destroy take it away, as must `string_release`, a STRING Variant made from a String must hold the same
 // storage at `VARIANT_DATA_OFFSET` with one reference more, one built by `counted_into` must read
 // the same to the engine and give its reference back when the engine destroys it, and the empty
 // String must copy as empty.
@@ -4177,6 +4189,9 @@ check_string_layout :: proc "contextless" () {
 	r := string_ref(&c)
 	copied := layout && (^rawptr)(&r)^ == (^rawptr)(&c)^ && holds(&c, len(long) + 1, 2)
 	destroy[.STRING](&r)
+	copied = copied && holds(&c, len(long) + 1, 1)
+	r = string_ref(&c)
+	string_release(&r)
 	copied = copied && holds(&c, len(long) + 1, 1)
 	v: Variant
 	from_type[.STRING](&v, &c)

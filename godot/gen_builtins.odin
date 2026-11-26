@@ -2855,7 +2855,7 @@ packed_byte_array_resize :: proc "contextless" (self: ^PackedByteArray, new_size
 	return __ret
 }
 packed_byte_array_clear :: proc "contextless" (self: ^PackedByteArray) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(u8, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -3450,7 +3450,7 @@ packed_int32_array_resize :: proc "contextless" (self: ^PackedInt32Array, new_si
 	return __ret
 }
 packed_int32_array_clear :: proc "contextless" (self: ^PackedInt32Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(i32, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -3621,7 +3621,7 @@ packed_int64_array_resize :: proc "contextless" (self: ^PackedInt64Array, new_si
 	return __ret
 }
 packed_int64_array_clear :: proc "contextless" (self: ^PackedInt64Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(i64, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -3792,7 +3792,7 @@ packed_float32_array_resize :: proc "contextless" (self: ^PackedFloat32Array, ne
 	return __ret
 }
 packed_float32_array_clear :: proc "contextless" (self: ^PackedFloat32Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(f32, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -3963,7 +3963,7 @@ packed_float64_array_resize :: proc "contextless" (self: ^PackedFloat64Array, ne
 	return __ret
 }
 packed_float64_array_clear :: proc "contextless" (self: ^PackedFloat64Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(f64, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4044,6 +4044,7 @@ packed_string_array_destroy :: proc "contextless" (self: ^PackedStringArray) {
 	__fn(self)
 }
 packed_string_array_set :: proc "contextless" (self: ^PackedStringArray, index: i64, value: String) {
+	if packed_layout_known && string_layout_known && packed_stored_set(self, index, value) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "set", 725585539) }
 	__a_index := index
@@ -4068,6 +4069,7 @@ packed_string_array_is_empty :: proc "contextless" (self: ^PackedStringArray) ->
 	return __ret != 0
 }
 packed_string_array_push_back :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool {
+	if packed_layout_known && string_layout_known && packed_stored_push(self, value) { return false }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "push_back", 816187996) }
 	__a_value := transmute([1]uintptr)value
@@ -4077,6 +4079,7 @@ packed_string_array_push_back :: proc "contextless" (self: ^PackedStringArray, v
 	return __ret != 0
 }
 packed_string_array_append :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool {
+	if packed_layout_known && string_layout_known && packed_stored_push(self, value) { return false }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "append", 816187996) }
 	__a_value := transmute([1]uintptr)value
@@ -4086,6 +4089,7 @@ packed_string_array_append :: proc "contextless" (self: ^PackedStringArray, valu
 	return __ret != 0
 }
 packed_string_array_append_array :: proc "contextless" (self: ^PackedStringArray, array: PackedStringArray) {
+	if packed_layout_known && string_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(String, self, other[PACKED_DATA_WORD]) { return } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "append_array", 1120103966) }
 	__a_array := transmute([2]uintptr)array
@@ -4093,6 +4097,7 @@ packed_string_array_append_array :: proc "contextless" (self: ^PackedStringArray
 	__fn(self, &__args[0], nil, 1)
 }
 packed_string_array_remove_at :: proc "contextless" (self: ^PackedStringArray, index: i64) {
+	if packed_layout_known && string_layout_known && packed_stored_remove_at(String, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -4100,6 +4105,7 @@ packed_string_array_remove_at :: proc "contextless" (self: ^PackedStringArray, i
 	__fn(self, &__args[0], nil, 1)
 }
 packed_string_array_insert :: proc "contextless" (self: ^PackedStringArray, at_index: i64, value: String) -> i64 {
+	if packed_layout_known && string_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "insert", 2432393153) }
 	__a_at_index := at_index
@@ -4110,6 +4116,7 @@ packed_string_array_insert :: proc "contextless" (self: ^PackedStringArray, at_i
 	return __ret
 }
 packed_string_array_fill :: proc "contextless" (self: ^PackedStringArray, value: String) {
+	if packed_layout_known && string_layout_known && packed_stored_fill(self, value) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "fill", 3174917410) }
 	__a_value := transmute([1]uintptr)value
@@ -4117,6 +4124,7 @@ packed_string_array_fill :: proc "contextless" (self: ^PackedStringArray, value:
 	__fn(self, &__args[0], nil, 1)
 }
 packed_string_array_resize :: proc "contextless" (self: ^PackedStringArray, new_size: i64) -> i64 {
+	if packed_layout_known && string_layout_known && packed_stored_resize(self, new_size, String{}) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "resize", 848867239) }
 	__a_new_size := new_size
@@ -4126,6 +4134,7 @@ packed_string_array_resize :: proc "contextless" (self: ^PackedStringArray, new_
 	return __ret
 }
 packed_string_array_clear :: proc "contextless" (self: ^PackedStringArray) {
+	if packed_layout_known && string_layout_known { packed_stored_clear(String, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4167,6 +4176,7 @@ packed_string_array_duplicate :: proc "contextless" (self: ^PackedStringArray) -
 	return __ret
 }
 packed_string_array_erase :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool {
+	if packed_layout_known && string_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "erase", 816187996) }
 	__a_value := transmute([1]uintptr)value
@@ -4293,7 +4303,7 @@ packed_vector2_array_resize :: proc "contextless" (self: ^PackedVector2Array, ne
 	return __ret
 }
 packed_vector2_array_clear :: proc "contextless" (self: ^PackedVector2Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(Vector2, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4462,7 +4472,7 @@ packed_vector3_array_resize :: proc "contextless" (self: ^PackedVector3Array, ne
 	return __ret
 }
 packed_vector3_array_clear :: proc "contextless" (self: ^PackedVector3Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(Vector3, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4631,7 +4641,7 @@ packed_color_array_resize :: proc "contextless" (self: ^PackedColorArray, new_si
 	return __ret
 }
 packed_color_array_clear :: proc "contextless" (self: ^PackedColorArray) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(Color, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4800,7 +4810,7 @@ packed_vector4_array_resize :: proc "contextless" (self: ^PackedVector4Array, ne
 	return __ret
 }
 packed_vector4_array_clear :: proc "contextless" (self: ^PackedVector4Array) {
-	if packed_layout_known { packed_stored_clear(self); return }
+	if packed_layout_known { packed_stored_clear(Vector4, self); return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
