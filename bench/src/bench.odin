@@ -881,6 +881,10 @@ Ident :: enum i64 {
 	ARRAY_GROW_CALL,    // the engine's Array.push_back of 64 ints onto an empty Array, then clear
 	ARRAY_GROW,         // the generated array_push_back of the same, the engine called to grow, then clear
 	GROW_RAW,           // mem_realloc2 through the capacities CowData grows 64 Variants by, then mem_free2
+	SHARED_PUSH_CALL,   // the engine's PackedInt32Array.push_back onto a copy sharing 64 elements, then the copy destroyed
+	SHARED_PUSH,        // the generated packed_int32_array_push_back of the same, the storage forked in house
+	ARRAY_FORK_CALL,    // the engine's Array.push_back onto a shallow duplicate of 64 ints, then the duplicate destroyed
+	ARRAY_FORK,         // the generated array_push_back of the same, the storage forked in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1788,6 +1792,43 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 			sum += godot.array_size(p)
 			godot.array_clear(intrinsics.volatile_load(&p))
+		}
+	case .SHARED_PUSH_CALL, .SHARED_PUSH:
+		a := godot.packed_int32_array_new()
+		defer godot.packed_int32_array_destroy(&a)
+		godot.packed_int32_array_resize(&a, 64)
+		push := godot.builtin_method(.PACKED_INT32_ARRAY, "push_back", 694024632)
+		value := i64(7)
+		args := [1]gde.ConstTypePtr{&value}
+		for _ in 0 ..< n {
+			c := godot.packed_int32_array_new_from_packed_int32_array(a)
+			p := &c
+			if kind == .SHARED_PUSH {
+				godot.packed_int32_array_push_back(intrinsics.volatile_load(&p), value)
+			} else {
+				r: u8
+				push(intrinsics.volatile_load(&p), &args[0], &r, 1)
+			}
+			sum += godot.packed_int32_array_size(p)
+			godot.packed_int32_array_destroy(&c)
+		}
+	case .ARRAY_FORK_CALL, .ARRAY_FORK:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		value := godot.variant(i64(7))
+		for _ in 0 ..< 64 { godot.array_push_back(&a, value) }
+		push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
+		args := [1]gde.ConstTypePtr{&value}
+		for _ in 0 ..< n {
+			c := godot.array_duplicate(&a, false)
+			p := &c
+			if kind == .ARRAY_FORK {
+				godot.array_push_back(intrinsics.volatile_load(&p), value)
+			} else {
+				push(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.array_size(p)
+			godot.array_destroy(&c)
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {

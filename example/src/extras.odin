@@ -1905,7 +1905,18 @@ packed_edits :: proc(
 	packed_hex(out, &shared, to_bytes)
 	packed_hex(out, r, to_bytes)
 	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(&shared))
 	free(&shared)
+	// Shared storage forked by a removal and by a shrink, the last element's removal and a size of
+	// 0 giving it up: each capacity.
+	cut := duplicate(r)
+	remove_at(&cut, size >> 1)
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(&cut))
+	free(&cut)
+	cut = duplicate(r)
+	godot.packed_byte_array_append(&codes, resize(&cut, size >> 3))
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(&cut))
+	free(&cut)
 	godot.packed_byte_array_append(&codes, resize(r, size + 5))
 	godot.packed_byte_array_append(&codes, resize(r, size + 2))
 	godot.packed_byte_array_append(&codes, i64(push_back(r, v)))

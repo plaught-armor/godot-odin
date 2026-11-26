@@ -22,6 +22,12 @@ import gde "../gdextension"
 @(private)
 packed_layout_known: bool
 
+// True on Godot 4.8 or later, whose CowData::append makes an array with no storage share the
+// storage it appends, where 4.7 copies it into new storage. Written once at load by
+// `check_packed_layout`.
+@(private)
+packed_48: bool
+
 // The word of a packed array that holds its element pointer: Vector<T> keeps an empty write
 // proxy, padded to 8 bytes, before its CowData.
 @(private)
@@ -276,42 +282,41 @@ packed_stored_capacity :: #force_inline proc "contextless" (a: rawptr) -> i64 {
 }
 
 // Vector::set where it only stores: element `index` of packed array `a` becomes `v` when `index`
-// is in range and `a` alone holds its storage. False with nothing written otherwise: out of range,
-// where the engine prints, and storage shared with another array, which the engine copies first.
-// Not for a String element, whose store counts references. Only when `packed_layout_known`; the
-// generated `set` of the nine other packed types tries it first (tools/odin_bindgen.py IN_PLACE).
+// is in range, storage that other arrays share forked first (`packed_own`). False with nothing
+// written otherwise: out of range, where the engine prints, and a failed allocation. Not for a
+// String element, whose store counts references. Only when `packed_layout_known`; the generated
+// `set` of the nine other packed types tries it first (tools/odin_bindgen.py IN_PLACE).
 packed_stored_set :: #force_inline proc "contextless" (a: rawptr, index: i64, v: $E) -> bool {
-	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
-	if p == nil { return false }
-	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if u64(index) >= u64(h[2]) || intrinsics.atomic_load(&h[0]) != 1 { return false }
-	#no_bounds_check ([^]E)(p)[index] = v
+	if u64(index) >= u64(packed_stored_size(a)) { return false }
+	slot, _, ok := packed_own(E, a, 0)
+	if !ok { return false }
+	#no_bounds_check ([^]E)(slot^)[index] = v
 	return true
 }
 
-// Vector::fill where it only stores: every element of packed array `a` becomes `v`. False with
-// nothing written when another array shares the storage, which the engine copies first. Not for a
+// Vector::fill where it only stores: every element of packed array `a` becomes `v`, storage that
+// other arrays share forked first (`packed_own`). False with nothing written when the allocator
+// fails. Not for a
 // String element, whose store counts references. Only when `packed_layout_known`; the generated
 // `fill` of the nine other packed types tries it first (tools/odin_bindgen.py IN_PLACE).
 packed_stored_fill :: #force_inline proc "contextless" (a: rawptr, v: $E) -> bool {
-	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
-	if p == nil { return true }
-	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if intrinsics.atomic_load(&h[0]) != 1 { return false }
-	#no_bounds_check for &x in ([^]E)(p)[:h[2]] { x = v }
+	slot, h, ok := packed_own(E, a, 0)
+	if !ok { return false }
+	if h == nil { return true }
+	#no_bounds_check for &x in ([^]E)(slot^)[:h[2]] { x = v }
 	return true
 }
 
-// Vector::reverse where it only swaps: the `E` elements of packed array `a` in the opposite order.
-// False with nothing written when another array shares the storage, which the engine copies first.
+// Vector::reverse where it only swaps: the `E` elements of packed array `a` in the opposite order,
+// storage that other arrays share forked first (`packed_own`). False with nothing written when
+// the allocator fails.
 // A String element moves as its one pointer, as the engine's swap moves it. Only when
 // `packed_layout_known`; the generated `reverse` tries it first (tools/odin_bindgen.py IN_PLACE).
 packed_stored_reverse :: #force_inline proc "contextless" ($E: typeid, a: rawptr) -> bool {
-	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
-	if p == nil { return true }
-	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if intrinsics.atomic_load(&h[0]) != 1 { return false }
-	xs := ([^]E)(p)[:h[2]]
+	slot, h, ok := packed_own(E, a, 0)
+	if !ok { return false }
+	if h == nil { return true }
+	xs := ([^]E)(slot^)[:h[2]]
 	#no_bounds_check for i in 0 ..< len(xs) / 2 {
 		xs[i], xs[len(xs) - 1 - i] = xs[len(xs) - 1 - i], xs[i]
 	}
@@ -319,14 +324,53 @@ packed_stored_reverse :: #force_inline proc "contextless" ($E: typeid, a: rawptr
 }
 
 // The slot of packed array `a` that holds its storage, and the storage's header, nil when `a` has
-// none. Not ok when the storage is shared, which the engine copies before it writes. Only when
-// `packed_layout_known`.
+// none, for a write that changes the size by `delta`. Storage that other arrays share is first
+// forked (`cow_fork`), as CowData forks it, to the capacity CowData gives it: next_capacity of the
+// size it will have when that grows past the capacity, and the capacity it has otherwise, a
+// shrink then left to `cow_shrink`. Then `a` alone holds it. Not ok, with nothing changed, when
+// the allocator fails, and for a String element before `string_layout_known`, whose copy the
+// engine makes then. Only when `packed_layout_known`.
 @(private)
-packed_slot :: #force_inline proc "contextless" (a: rawptr) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
+packed_own :: #force_inline proc "contextless" ($E: typeid, a: rawptr, delta: i64) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
 	slot = &([^]rawptr)(a)[PACKED_DATA_WORD]
 	if slot^ == nil { return slot, nil, true }
 	h = ([^]i64)(uintptr(slot^) - PACKED_DATA_OFFSET)
-	return slot, h, intrinsics.atomic_load(&h[0]) == 1
+	if intrinsics.atomic_load(&h[0]) == 1 { return slot, h, true }
+	when E == String { if !string_layout_known { return slot, h, false } }
+	h = cow_fork(E, slot, h, cow_capacity(h[1], h[2] + max(delta, 0)))
+	return slot, h, h != nil
+}
+
+// CowData::next_capacity: the capacity of storage of capacity `c` that is to hold `n` elements.
+@(private)
+cow_capacity :: #force_inline proc "contextless" (c, n: i64) -> i64 {
+	return c if n <= c else max(cow_grow(c), n)
+}
+
+// CowData's fork of storage other arrays share, as its _copy_on_write and the shared branches of
+// its writes make it: the storage at `slot`, with header `h`, replaced by new storage of
+// `capacity`, at least its size, holding a copy of each of its `E` elements: copied as is, a String
+// with one more reference by `string_ref`. Then this array's reference to the old storage is given
+// up, which frees it when that was the last, its Strings destroyed first. Only for a String after
+// `string_layout_known`; `array_fork` copies Variants. The new header; nil with nothing changed
+// when the allocator fails.
+@(private)
+cow_fork :: proc "contextless" ($E: typeid, slot: ^rawptr, h: [^]i64, capacity: i64) -> [^]i64 {
+	old := ([^]E)(slot^)
+	slot^ = nil
+	n := cow_realloc(slot, capacity, size_of(E))
+	if n == nil {
+		slot^ = old
+		return nil
+	}
+	size := h[2]
+	intrinsics.mem_copy_non_overlapping(slot^, old, int(size) * size_of(E))
+	n[2] = size
+	when E == String { #no_bounds_check for i in 0 ..< size { string_ref(&old[i]) } }
+	if intrinsics.atomic_sub(&h[0], 1) != 1 { return n }
+	when E == String { #no_bounds_check for i in 0 ..< size { destroy[.STRING](&old[i]) } }
+	gde.mem_free2(h, gde.Bool(0))
+	return n
 }
 
 // CowData::grow_capacity: the capacity that storage of capacity `c` grows to.
@@ -385,16 +429,16 @@ cow_shrink :: #force_inline proc "contextless" (slot: ^rawptr, h: [^]i64, n: i64
 	}
 }
 
-// The writes below change the size of packed array `a` as CowData does when `a` has no storage or
-// alone holds it: they allocate, grow, shrink and free it by the capacities CowData picks, through
-// the allocator it uses (`cow_reserve`, `cow_shrink`). Each returns false with nothing written for
-// shared storage, which the engine copies, and for a failed allocation, and the generated method
-// then calls the engine. Not for a String element, whose store counts references. Only when
-// `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
+// The writes below change the size of packed array `a` as CowData does: they fork storage that
+// other arrays share (`packed_own`), and allocate, grow, shrink and free it by the capacities
+// CowData picks, through the allocator it uses (`cow_reserve`, `cow_shrink`). Each returns false
+// with nothing written for a failed allocation, and the generated method then calls the engine.
+// Not for a String element, whose store counts references. Only when `packed_layout_known`
+// (tools/odin_bindgen.py IN_PLACE).
 
 // Vector::push_back: `v` after the last element.
 packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> bool {
-	slot, h, ok := packed_slot(a)
+	slot, h, ok := packed_own(E, a, 1)
 	if !ok { return false }
 	h = cow_reserve(slot, h, 1, size_of(E))
 	if h == nil { return false }
@@ -405,12 +449,17 @@ packed_stored_push :: #force_inline proc "contextless" (a: rawptr, v: $E) -> boo
 
 // Vector::resize_initialized, which the packed arrays' `resize` is: the size becomes `size`, each
 // new element `fresh`, the value the engine constructs. A negative `size`, where the engine prints
-// its error, is left to it; the same size is nothing to do, whoever holds the storage.
+// its error, is left to it; the same size is nothing to do, and a size of 0 gives up the storage
+// as `packed_stored_clear` does, whoever holds it.
 packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, fresh: $E) -> bool {
 	if size < 0 { return false }
-	slot, h, ok := packed_slot(a)
-	n: i64 = 0 if h == nil else h[2]
+	n := packed_stored_size(a)
 	if size == n { return true }
+	if size == 0 {
+		packed_stored_clear(a)
+		return true
+	}
+	slot, h, ok := packed_own(E, a, size - n)
 	if !ok { return false }
 	if size < n {
 		h[2] = size
@@ -429,9 +478,10 @@ packed_stored_resize :: #force_inline proc "contextless" (a: rawptr, size: i64, 
 // the generated `insert` returns OK. An out-of-range `index`, where the engine prints and returns
 // ERR_INVALID_PARAMETER, is left to the engine.
 packed_stored_insert :: #force_inline proc "contextless" (a: rawptr, index: i64, v: $E) -> bool {
-	slot, h, ok := packed_slot(a)
-	n: i64 = 0 if h == nil else h[2]
-	if !ok || u64(index) > u64(n) { return false }
+	n := packed_stored_size(a)
+	if u64(index) > u64(n) { return false }
+	slot, h, ok := packed_own(E, a, 1)
+	if !ok { return false }
 	h = cow_reserve(slot, h, 1, size_of(E))
 	if h == nil { return false }
 	xs := ([^]E)(slot^)
@@ -443,13 +493,11 @@ packed_stored_insert :: #force_inline proc "contextless" (a: rawptr, index: i64,
 	return true
 }
 
-// Vector::remove_at: element `index` taken out, the ones after it moved down. An out-of-range
+// Vector::remove_at: element `index` taken out, as `packed_removed` takes it. An out-of-range
 // `index`, where the engine prints, is left to the engine.
 packed_stored_remove_at :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index: i64) -> bool {
-	slot, h, ok := packed_slot(a)
-	if !ok || h == nil || u64(index) >= u64(h[2]) { return false }
-	packed_removed(E, slot, h, index)
-	return true
+	if u64(index) >= u64(packed_stored_size(a)) { return false }
+	return packed_removed(E, a, index)
 }
 
 // Vector::erase, which is Span::find then remove_at: the first element equal to `v` under its
@@ -457,37 +505,49 @@ packed_stored_remove_at :: #force_inline proc "contextless" ($E: typeid, a: rawp
 // is, whoever holds the storage; found and not done, with nothing written, when the engine must
 // remove it.
 packed_stored_erase :: #force_inline proc "contextless" (a: rawptr, v: $E) -> (found: bool, done: bool) {
-	slot, h, ok := packed_slot(a)
-	if h == nil { return false, true }
 	v := v
-	at := packed_find(([^]E)(slot^)[:h[2]], &v, 0)
+	at := packed_find(packed_stored(E, a), &v, 0)
 	if at < 0 { return false, true }
-	if !ok { return true, false }
-	packed_removed(E, slot, h, at)
-	return true, true
+	return true, packed_removed(E, a, at)
 }
 
-// Element `index` of the storage at `slot`, which its array alone holds, taken out: the ones after
-// it move down, then the storage shrinks as `cow_shrink` shrinks it.
+// Element `index` of packed array `a`, which is in range, taken out as CowData::_remove takes it:
+// the last one gives up the storage as `packed_stored_clear` does; otherwise shared storage is
+// forked (`packed_own`), the elements after `index` move down, and the storage shrinks as
+// `cow_shrink` shrinks it. False with nothing written when the allocator fails.
 @(private)
-packed_removed :: #force_inline proc "contextless" ($E: typeid, slot: ^rawptr, h: [^]i64, index: i64) {
+packed_removed :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index: i64) -> bool {
+	if packed_stored_size(a) == 1 {
+		packed_stored_clear(a)
+		return true
+	}
+	slot, h, ok := packed_own(E, a, -1)
+	if !ok { return false }
 	n := h[2] - 1
 	xs := ([^]E)(slot^)
 	if index < n { #no_bounds_check { intrinsics.mem_copy(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) } }
 	h[2] = n
 	cow_shrink(slot, h, n, size_of(E))
+	return true
 }
 
 // Vector::append_array: the `E` elements of the storage `other`, which may be that of `a`
-// itself, after the last element of `a`. Nothing to append is done whoever holds `a`. An empty
-// `a` is left to the engine, which shares `other` from 4.8 on.
+// itself, after the last element of `a`. Nothing to append is done whoever holds `a`. An `a` with
+// no storage takes a reference to `other` from 4.8 on, as CowData::append shares it, and new
+// storage on 4.7, as its resize makes it.
 packed_stored_append :: #force_inline proc "contextless" ($E: typeid, a: rawptr, other: rawptr) -> bool {
 	if other == nil { return true }
 	count := (^i64)(uintptr(other) - PACKED_SIZE_OFFSET)^
 	if count == 0 { return true }
-	slot, h, ok := packed_slot(a)
-	if !ok || h == nil { return false }
+	slot := &([^]rawptr)(a)[PACKED_DATA_WORD]
+	if slot^ == nil && packed_48 {
+		intrinsics.atomic_add(&([^]i64)(uintptr(other) - PACKED_DATA_OFFSET)[0], 1)
+		slot^ = other
+		return true
+	}
 	self := slot^ == other
+	_, h, ok := packed_own(E, a, count)
+	if !ok { return false }
 	h = cow_reserve(slot, h, count, size_of(E))
 	if h == nil { return false }
 	from := slot^ if self else other
@@ -526,9 +586,9 @@ SORT_QUICK_MIN_8 :: 128
 SORT_RADIX_MIN_8 :: 12288
 
 // Vector::sort, which orders by the element type's `<` with an introsort: the elements of `a`, one
-// number each, sorted in place. False with nothing written when `a` shares its storage, which the
-// engine copies first, when its size lies where the engine sorts faster, and when a float is a NaN
-// or -0. Without those, two elements that neither sorts before are the same bits, so every correct
+// number each, sorted in place, storage that other arrays share forked first (`packed_own`).
+// False with nothing written when the allocator fails, when its size lies where the engine sorts
+// faster, and when a float is a NaN or -0. Without those, two elements that neither sorts before are the same bits, so every correct
 // sort gives the engine's order; with them the order follows the engine's steps. Short arrays are
 // sorted by insertion, long ones of bytes by counting, 8-byte numbers short of SORT_RADIX_MIN_8 by
 // `packed_quick_sort`, and the rest by radix: one stable pass per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key has
@@ -541,14 +601,16 @@ packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where i
 	if p == nil { return true }
 	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
 	n := h[2]
-	if intrinsics.atomic_load(&h[0]) != 1 || (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
-	xs := ([^]E)(p)[:n]
+	if (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
 	when intrinsics.type_is_float(E) {
 		U :: u64 when size_of(E) == 8 else u32
 		odd := false
-		#no_bounds_check for x in xs { odd |= x != x || transmute(U)x == U(1) << (8 * size_of(E) - 1) }
+		#no_bounds_check for x in ([^]E)(p)[:n] { odd |= x != x || transmute(U)x == U(1) << (8 * size_of(E) - 1) }
 		if odd { return false }
 	}
+	slot, _, ok := packed_own(E, a, 0)
+	if !ok { return false }
+	xs := ([^]E)(slot^)[:n]
 	if n <= SORT_INSERT_MAX {
 		packed_insertion_sort(xs)
 		return true
@@ -730,6 +792,9 @@ check_packed_layout :: proc "contextless" () {
 	e := packed_int64_array_new()
 	packed_int64_array_resize(&e, 2)
 	packed_int64_array_resize(&e, 0)
+	v: gde.GodotVersion2
+	gde.get_godot_version2(&v)
+	packed_48 = v.major > 4 || (v.major == 4 && v.minor >= 8)
 	packed_layout_known =
 		holds(&a, gde.packed_byte_array_operator_index_const(&a, 0), 3, 2) &&
 		holds(&b, gde.packed_byte_array_operator_index_const(&b, 0), 3, 2) &&
@@ -1107,14 +1172,13 @@ packed_decode :: #force_inline proc "contextless" ($T: typeid, a: ^PackedByteArr
 // Stores `v` at byte `offset` of `a`, as the generated `encode_*` of PackedByteArray write it, or
 // answers false and stores nothing: the engine is called then. That is when the layout is unknown,
 // when the value does not fit inside the array, where the engine prints its error, and when the
-// storage is shared with another array, which the engine copies first.
+// allocator fails to fork storage that other arrays share (`packed_own`).
 packed_encode :: #force_inline proc "contextless" (a: ^PackedByteArray, offset: i64, v: $T) -> bool {
 	if !packed_layout_known { return false }
-	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
-	if p == nil { return false }
-	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if offset < 0 || offset > h[2] - size_of(T) || intrinsics.atomic_load(&h[0]) != 1 { return false }
-	intrinsics.unaligned_store((^T)(uintptr(p) + uintptr(offset)), v)
+	if offset < 0 || offset > packed_stored_size(a) - size_of(T) { return false }
+	slot, _, ok := packed_own(u8, a, 0)
+	if !ok { return false }
+	intrinsics.unaligned_store((^T)(uintptr(slot^) + uintptr(offset)), v)
 	return true
 }
 
@@ -1211,8 +1275,8 @@ packed_decode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> (o
 // Writes `value` at byte `offset` of `a` as `encode_var` of PackedByteArray does, for a type in
 // `CODEC_WORDS`, and answers the bytes written, or -1 when they do not fit, where the engine writes
 // nothing and prints nothing. False when the engine is to be called: the layout is unknown, the
-// type is another, the offset is negative, where the engine prints its error, or the storage is
-// shared with another array, which the engine copies first. An int outside the i32 range and a
+// type is another, the offset is negative, where the engine prints its error, or the allocator
+// fails to fork storage that other arrays share (`packed_own`). An int outside the i32 range and a
 // float an f32 does not hold exactly, a NaN among them, take the 64-bit flag and 8 bytes, as in the
 // engine; the real_t components of a single-precision build go in memory order.
 packed_encode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64, value: ^Variant) -> (written: i64, ok: bool) {
@@ -1256,10 +1320,10 @@ packed_encode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64, value
 	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
 	// An empty array has no storage to copy, and no encoding fits it.
 	if p == nil { return -1, true }
-	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
-	if intrinsics.atomic_load(&h[0]) != 1 { return }
-	if offset > h[2] - bytes { return -1, true }
-	intrinsics.mem_copy_non_overlapping(rawptr(uintptr(p) + uintptr(offset)), &buf, bytes)
+	if offset > packed_stored_size(a) - bytes { return -1, true }
+	slot, _, owned := packed_own(u8, a, 0)
+	if !owned { return }
+	intrinsics.mem_copy_non_overlapping(rawptr(uintptr(slot^) + uintptr(offset)), &buf, bytes)
 	return bytes, true
 }
 
@@ -1268,7 +1332,7 @@ packed_encode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64, value
 // for every whole value from `offset` on. True when done, which for an empty array or a `count` of
 // zero is nothing, as in the engine. False with nothing changed when the engine is to be called:
 // the layout is unknown, the offset or the count is out of range, where the engine prints its
-// error, or the storage is shared with another array, which the engine copies first.
+// error, or the allocator fails to fork storage that other arrays share (`packed_own`).
 packed_bswap :: proc "contextless" ($T: typeid, a: ^PackedByteArray, offset, count: i64) -> bool {
 	if !packed_layout_known { return false }
 	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
@@ -1279,8 +1343,10 @@ packed_bswap :: proc "contextless" ($T: typeid, a: ^PackedByteArray, offset, cou
 	if offset < 0 || offset > size - size_of(T) { return false }
 	most := (size - offset) / size_of(T)
 	n := count < 0 ? most : count
-	if n > most || intrinsics.atomic_load(&h[0]) != 1 { return false }
-	w := ([^]T)(uintptr(p) + uintptr(offset))
+	if n > most { return false }
+	slot, _, ok := packed_own(u8, a, 0)
+	if !ok { return false }
+	w := ([^]T)(uintptr(slot^) + uintptr(offset))
 	#no_bounds_check for i in 0 ..< n {
 		intrinsics.unaligned_store(&w[i], intrinsics.byte_swap(intrinsics.unaligned_load(&w[i])))
 	}
