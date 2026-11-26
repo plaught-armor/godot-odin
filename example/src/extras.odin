@@ -55,6 +55,22 @@ Ghost :: struct {
 // The registered Ghost class, for `get_node` to find Ghost structs.
 ghost_class: ^godot.Class(Ghost)
 
+// One field per inspector hint the `hint` tag names, under a category, and a field saved but not shown.
+Hints :: struct {
+	notes:  godot.String `category:"Text" hint:"multiline"`,
+	nick:   godot.String `hint:"placeholder:Your name"`,
+	secret: godot.String `hint:"password"`,
+	image:  godot.String `hint:"file:*.png,*.jpg"`,
+	folder: godot.String `hint:"dir"`,
+	mood:   i64 `hint:"enum:Calm,Angry"`,
+	pick:   godot.String `hint:"enum:Red,Blue"`,
+	layers: i64 `hint:"layers_3d_physics"`,
+	easing: f64 `hint:"exp_easing:attenuation"`,
+	target: godot.NodePath `hint:"node_path:Button"`,
+	press:  godot.Callable `hint:"tool_button:Press,Play"`,
+	kept:   i64 `godot:"storage"`,
+}
+
 // The editor plugin the extension adds to the editor.
 ExamplePlugin :: struct {}
 
@@ -72,6 +88,7 @@ register_extras :: proc() {
 	})
 	godot.enumerate_flags(b, "Mark", Mark)
 	godot.fields(b)
+	godot.fields(godot.class(Hints, "Hints", "RefCounted"))
 	godot.method(b, "score", bag_score, {"x"})
 	godot.method(b, "has_marks", bag_has_marks, {"marks"})
 	godot.method(b, "total", bag_total, {"xs"})

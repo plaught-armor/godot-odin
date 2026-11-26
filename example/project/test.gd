@@ -160,6 +160,42 @@ func _check_extras() -> int:
 		if p.name == "box" and p.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_EDITOR) != 0:
 			print("FAIL: Bag.box has usage %d, stored or shown in the inspector" % p.usage)
 			failures += 1
+	# Each `hint` tag kind gives the hint and text GDScript's matching `@export_*` gives.
+	var hint_want: Dictionary = {
+		"notes": [PROPERTY_HINT_MULTILINE_TEXT, ""],
+		"nick": [PROPERTY_HINT_PLACEHOLDER_TEXT, "Your name"],
+		"secret": [PROPERTY_HINT_PASSWORD, ""],
+		"image": [PROPERTY_HINT_FILE, "*.png,*.jpg"],
+		"folder": [PROPERTY_HINT_DIR, ""],
+		"mood": [PROPERTY_HINT_ENUM, "Calm,Angry"],
+		"pick": [PROPERTY_HINT_ENUM, "Red,Blue"],
+		"layers": [PROPERTY_HINT_LAYERS_3D_PHYSICS, ""],
+		"easing": [PROPERTY_HINT_EXP_EASING, "attenuation"],
+		"target": [PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Button"],
+		"press": [PROPERTY_HINT_TOOL_BUTTON, "Press,Play"],
+	}
+	var hint_seen: Dictionary = {}
+	var category_at: int = -1
+	var hint_list: Array[Dictionary] = ClassDB.class_get_property_list(&"Hints", true)
+	for i: int in hint_list.size():
+		var p: Dictionary = hint_list[i]
+		hint_seen[p.name] = p
+		if p.name == "Text" and p.usage == PROPERTY_USAGE_CATEGORY:
+			category_at = i
+	for n: String in hint_want:
+		var want: Array = hint_want[n]
+		if not hint_seen.has(n) or hint_seen[n].hint != want[0] or hint_seen[n].hint_string != want[1]:
+			print("FAIL: Hints.%s is %s, not hint %d \"%s\"" % [n, hint_seen.get(n), want[0], want[1]])
+			failures += 1
+	if category_at < 0 or hint_list.size() <= category_at + 1 or hint_list[category_at + 1].name != "notes":
+		print("FAIL: Hints has no category Text just before notes")
+		failures += 1
+	if not hint_seen.has("press") or hint_seen["press"].usage != PROPERTY_USAGE_EDITOR:
+		print("FAIL: Hints.press is not shown only, as a tool button is")
+		failures += 1
+	if not hint_seen.has("kept") or hint_seen["kept"].usage != PROPERTY_USAGE_STORAGE:
+		print("FAIL: Hints.kept is not saved only, as godot:\"storage\" states")
+		failures += 1
 	var u: Variant = Bag.new()
 	if u.total([1, 2, 3]) != 6 or u.total(PackedInt64Array([4, 5])) != 9:
 		print("FAIL: untyped Bag.total answered %s and %s, not 6 and 9" % [u.total([1, 2, 3]), u.total(PackedInt64Array([4, 5]))])
