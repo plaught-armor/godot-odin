@@ -889,6 +889,12 @@ Ident :: enum i64 {
 	STRINGS_EDIT,       // the generated packed_string_array_set, push_back and remove_at of the same, references counted in house
 	STRINGS_FORK_CALL,  // the engine's PackedStringArray.push_back onto a copy sharing 64 Strings, then the copy destroyed
 	STRINGS_FORK,       // the generated packed_string_array_push_back of the same, the storage forked in house
+	ARRAY_COPY_CALL,    // the engine's Array.duplicate of 64 ints, shallow, then the copy destroyed
+	ARRAY_COPY,         // the generated array_duplicate of the same, made in house
+	ARRAY_SLICE_CALL,   // the engine's Array.slice of every other one of 64 ints, then the slice destroyed
+	ARRAY_SLICE,        // the generated array_slice of the same, made in house
+	ARRAY_RESIZE_CALL,  // the engine's Array.resize of an Array[int] from empty to 64, then clear
+	ARRAY_RESIZE,       // the generated array_resize and array_clear of the same, in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1880,6 +1886,49 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 			sum += godot.packed_string_array_size(p)
 			godot.packed_string_array_destroy(&c)
+		}
+	case .ARRAY_COPY_CALL, .ARRAY_COPY, .ARRAY_SLICE_CALL, .ARRAY_SLICE:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		value := godot.variant(i64(7))
+		for _ in 0 ..< 64 { godot.array_push_back(&a, value) }
+		p := &a
+		copy_fn := godot.builtin_method(.ARRAY, "duplicate", 636440122)
+		slice_fn := godot.builtin_method(.ARRAY, "slice", 1393718243)
+		deep := u8(0)
+		begin, end, step := i64(0), i64(64), i64(2)
+		copy_args := [1]gde.ConstTypePtr{&deep}
+		slice_args := [4]gde.ConstTypePtr{&begin, &end, &step, &deep}
+		for _ in 0 ..< n {
+			c: godot.Array
+			#partial switch kind {
+			case .ARRAY_COPY: c = godot.array_duplicate(intrinsics.volatile_load(&p), false)
+			case .ARRAY_SLICE: c = godot.array_slice(intrinsics.volatile_load(&p), begin, end, step, false)
+			case .ARRAY_COPY_CALL: copy_fn(intrinsics.volatile_load(&p), &copy_args[0], &c, 1)
+			case: slice_fn(intrinsics.volatile_load(&p), &slice_args[0], &c, 4)
+			}
+			sum += godot.array_size(&c)
+			godot.array_destroy(&c)
+		}
+	case .ARRAY_RESIZE_CALL, .ARRAY_RESIZE:
+		a := godot.array_typed_of([]i64{}).untyped
+		defer godot.array_destroy(&a)
+		p := &a
+		resize := godot.builtin_method(.ARRAY, "resize", 848867239)
+		clear := godot.builtin_method(.ARRAY, "clear", 3218959716)
+		size := i64(64)
+		args := [1]gde.ConstTypePtr{&size}
+		for _ in 0 ..< n {
+			if kind == .ARRAY_RESIZE {
+				godot.array_resize(intrinsics.volatile_load(&p), size)
+				sum += godot.array_size(p)
+				godot.array_clear(intrinsics.volatile_load(&p))
+			} else {
+				r: i64
+				resize(intrinsics.volatile_load(&p), &args[0], &r, 1)
+				sum += godot.array_size(p)
+				clear(intrinsics.volatile_load(&p), nil, nil, 0)
+			}
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {

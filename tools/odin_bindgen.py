@@ -270,6 +270,10 @@ IN_PLACE = {
     ("Array", "get_typed_builtin"): "\tif array_layout_known { return i64(array_stored_type(self)) }\n",
     ("Array", "is_read_only"): "\tif array_layout_known { return array_stored_read_only(self) }\n",
     ("Array", "is_same_typed"): "\tif array_same_typed_known { return array_stored_same_typed(self, array) }\n",
+    ("Array", "clear"): "\tif array_stored_clear(self) { return }\n",
+    ("Array", "resize"): "\tif array_stored_resize(self, size) { return 0 }\n",
+    ("Array", "duplicate"): "\tif out, ok := array_stored_duplicate(self, deep); ok { return out }\n",
+    ("Array", "slice"): "\tif out, ok := array_stored_slice(self, begin, end, step, deep); ok { return out }\n",
     # godot/dictionary.odin, the same way.
     ("Dictionary", "is_typed"): "\tif dict_layout_known { return dict_key_type(self) != .NIL || dict_value_type(self) != .NIL }\n",
     ("Dictionary", "is_typed_key"): "\tif dict_layout_known { return dict_key_type(self) != .NIL }\n",

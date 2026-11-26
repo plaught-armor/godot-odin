@@ -2327,6 +2327,7 @@ array_is_empty :: proc "contextless" (self: ^Array) -> bool {
 	return __ret != 0
 }
 array_clear :: proc "contextless" (self: ^Array) {
+	if array_stored_clear(self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -2396,6 +2397,7 @@ array_append_array :: proc "contextless" (self: ^Array, array: Array) {
 	__fn(self, &__args[0], nil, 1)
 }
 array_resize :: proc "contextless" (self: ^Array, size: i64) -> i64 {
+	if array_stored_resize(self, size) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "resize", 848867239) }
 	__a_size := size
@@ -2595,6 +2597,7 @@ array_reverse :: proc "contextless" (self: ^Array) {
 	__fn(self, nil, nil, 0)
 }
 array_duplicate :: proc "contextless" (self: ^Array, deep: bool) -> Array {
+	if out, ok := array_stored_duplicate(self, deep); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "duplicate", 636440122) }
 	__a_deep := u8(deep)
@@ -2613,6 +2616,7 @@ array_duplicate_deep :: proc "contextless" (self: ^Array, deep_subresources_mode
 	return __ret
 }
 array_slice :: proc "contextless" (self: ^Array, begin: i64, end: i64, step: i64, deep: bool) -> Array {
+	if out, ok := array_stored_slice(self, begin, end, step, deep); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "slice", 1393718243) }
 	__a_begin := begin
