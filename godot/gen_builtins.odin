@@ -2555,6 +2555,7 @@ array_pop_at :: proc "contextless" (self: ^Array, position: i64) -> Variant {
 	return __ret
 }
 array_sort :: proc "contextless" (self: ^Array) {
+	if array_stored_sort(self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -2572,6 +2573,7 @@ array_shuffle :: proc "contextless" (self: ^Array) {
 	__fn(self, nil, nil, 0)
 }
 array_bsearch :: proc "contextless" (self: ^Array, value: Variant, before: bool) -> i64 {
+	if r, ok := array_stored_bsearch(self, value, before); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "bsearch", 3372222236) }
 	__a_value := transmute([3]uintptr)value
@@ -2677,6 +2679,7 @@ array_all :: proc "contextless" (self: ^Array, method: Callable) -> bool {
 	return __ret != 0
 }
 array_max :: proc "contextless" (self: ^Array) -> Variant {
+	if v, ok := array_stored_extreme(self, true); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "max", 1460142086) }
 	__ret: Variant
@@ -2684,6 +2687,7 @@ array_max :: proc "contextless" (self: ^Array) -> Variant {
 	return __ret
 }
 array_min :: proc "contextless" (self: ^Array) -> Variant {
+	if v, ok := array_stored_extreme(self, false); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "min", 1460142086) }
 	__ret: Variant

@@ -640,18 +640,26 @@ packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where i
 	}
 	slot, _, ok := packed_own(E, a, 0)
 	if !ok { return false }
-	xs := ([^]E)(slot^)[:n]
+	return sort_keys(([^]E)(slot^)[:n])
+}
+
+// Sorts `xs`, fewer than 1 << 32 numbers with no float a NaN or -0, or Strings with no character
+// 0, so two elements that neither sorts before are the same value: by insertion when short, by
+// counting for long ones of bytes, by `packed_quick_sort` for Strings and for 8-byte numbers short
+// of SORT_RADIX_MIN_8, and by radix otherwise. False with `xs` as it was when the radix scratch
+// storage cannot be had. `packed_stored_sort` and `array_stored_sort` sort with it.
+@(private)
+sort_keys :: proc "contextless" (xs: []$E) -> bool {
+	n := len(xs)
 	if n <= SORT_INSERT_MAX {
 		packed_insertion_sort(xs)
 		return true
 	}
-	when size_of(E) == 8 {
-		if n < SORT_RADIX_MIN_8 {
-			packed_quick_sort(xs, 2 * (64 - int(intrinsics.count_leading_zeros(u64(n)))))
-			return true
-		}
-	}
-	when E == u8 {
+	depth := 2 * (64 - int(intrinsics.count_leading_zeros(u64(n))))
+	when E == String {
+		packed_quick_sort(xs, depth)
+		return true
+	} else when E == u8 {
 		counts: [256]int
 		#no_bounds_check for x in xs { counts[x] += 1 }
 		at := 0
@@ -661,17 +669,35 @@ packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where i
 		}
 		return true
 	} else {
+		when size_of(E) == 8 {
+			if n < SORT_RADIX_MIN_8 {
+				packed_quick_sort(xs, depth)
+				return true
+			}
+		}
 		return packed_radix_sort(xs)
 	}
 }
 
-// Sorts `xs` by inserting each element in turn, for `packed_stored_sort`.
+// The `<` of `sort_keys`, by value so the numbers stay in registers: a number's own, a String's
+// `string_less`.
+@(private)
+sort_less :: #force_inline proc "contextless" (a, b: $E) -> bool {
+	when E == String {
+		a, b := a, b
+		return string_less(&a, &b)
+	} else {
+		return a < b
+	}
+}
+
+// Sorts `xs` by inserting each element in turn, for `sort_keys`.
 @(private)
 packed_insertion_sort :: #force_inline proc "contextless" (xs: []$E) {
 	#no_bounds_check for i in 1 ..< len(xs) {
 		v := xs[i]
 		j := i
-		for j > 0 && v < xs[j - 1] {
+		for j > 0 && sort_less(v, xs[j - 1]) {
 			xs[j] = xs[j - 1]
 			j -= 1
 		}
@@ -679,11 +705,11 @@ packed_insertion_sort :: #force_inline proc "contextless" (xs: []$E) {
 	}
 }
 
-// The quicksort of `packed_stored_sort` on `xs`, no float a NaN or -0: the median of three as the
-// pivot, then a partition with no branch on the comparison, which moves each element to the end of
-// the run below the pivot and advances that end only when the element is below. When none is, the
-// rest is partitioned again on not above the pivot, which takes every element equal to it, the same
-// bits, out of further passes. The smaller part recurses and the larger loops, so the stack holds
+// The quicksort of `sort_keys` on `xs`, no float a NaN or -0 and no String with a character 0:
+// the median of three as the pivot, then a partition with no branch on the comparison, which moves
+// each element to the end of the run below the pivot and advances that end only when the element
+// is below. When none is, the rest is partitioned again on not above the pivot, which takes every
+// element equal to it, the same value, out of further passes. The smaller part recurses and the larger loops, so the stack holds
 // at most log2 of the size frames; past `depth` partitions a part is heap sorted, and a part of
 // SORT_INSERT_MAX or fewer is sorted by insertion.
 @(private)
@@ -698,13 +724,13 @@ packed_quick_sort :: proc "contextless" (xs: []$E, depth: int) {
 		depth -= 1
 		n := len(xs)
 		a, b, c := xs[0], xs[n / 2], xs[n - 1]
-		mid := n / 2 if (a < b) == (b < c) else 0 if (b < a) == (a < c) else n - 1
+		mid := n / 2 if sort_less(a, b) == sort_less(b, c) else 0 if sort_less(b, a) == sort_less(a, c) else n - 1
 		xs[0], xs[mid] = xs[mid], xs[0]
 		pivot := xs[0]
 		m := 1
 		for i in 1 ..< n {
 			x := xs[i]
-			below := x < pivot
+			below := sort_less(x, pivot)
 			xs[i] = xs[m]
 			xs[m] = x
 			m += int(below)
@@ -712,7 +738,7 @@ packed_quick_sort :: proc "contextless" (xs: []$E, depth: int) {
 		if m == 1 {
 			for i in 1 ..< n {
 				x := xs[i]
-				same := !(pivot < x)
+				same := !sort_less(pivot, x)
 				xs[i] = xs[m]
 				xs[m] = x
 				m += int(same)
@@ -741,8 +767,8 @@ packed_heap_sort :: proc "contextless" (xs: []$E) {
 		#no_bounds_check for {
 			child := 2 * r + 1
 			if child >= end { return }
-			if child + 1 < end && xs[child] < xs[child + 1] { child += 1 }
-			if !(xs[r] < xs[child]) { return }
+			if child + 1 < end && sort_less(xs[child], xs[child + 1]) { child += 1 }
+			if !sort_less(xs[r], xs[child]) { return }
 			xs[r], xs[child] = xs[child], xs[r]
 			r = child
 		}
@@ -755,7 +781,7 @@ packed_heap_sort :: proc "contextless" (xs: []$E) {
 	}
 }
 
-// The radix passes of `packed_stored_sort` on `xs`, no float a NaN or -0. False with nothing
+// The radix passes of `sort_keys` on `xs`, no float a NaN or -0. False with nothing
 // written when the scratch storage cannot be had.
 @(private)
 packed_radix_sort :: proc "contextless" (xs: []$E) -> bool {

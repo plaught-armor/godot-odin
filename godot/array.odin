@@ -937,3 +937,137 @@ array_stored_assign :: proc "contextless" (a: ^Array, other: Array) -> bool {
 	slot^ = d
 	return true
 }
+
+// Whether `x` sorts before `y` under Variant::evaluate of OP_LESS, as _ArrayVariantSort and the
+// engine's min and max compare: two ints as ints, an int and a float as doubles, two Strings by
+// `string_less`. False for `ok` on any other pair, which the engine compares.
+@(private)
+array_less :: #force_inline proc "contextless" (x, y: ^Variant) -> (less: bool, ok: bool) {
+	tx, ty := variant_tag(x), variant_tag(y)
+	p, q := rawptr(&x._opaque[VARIANT_DATA_OFFSET]), rawptr(&y._opaque[VARIANT_DATA_OFFSET])
+	if tx == .INT && ty == .INT { return (^i64)(p)^ < (^i64)(q)^, true }
+	if (tx == .INT || tx == .FLOAT) && (ty == .INT || ty == .FLOAT) {
+		a := f64((^i64)(p)^) if tx == .INT else (^f64)(p)^
+		b := f64((^i64)(q)^) if ty == .INT else (^f64)(q)^
+		return a < b, true
+	}
+	if tx == .STRING && ty == .STRING && string_layout_known { return string_less((^String)(p), (^String)(q)), true }
+	return false, false
+}
+
+// Array.min, or Array.max for MAX, in place: from an empty Array NIL, otherwise a copy of the
+// element the engine's loop keeps, the first that each later one is not below (above for MAX).
+// False when two elements compared are a pair `array_less` leaves to the engine, which answers NIL
+// for one it cannot compare. The generated `min` and `max` try this first
+// (tools/odin_bindgen.py IN_PLACE).
+array_stored_extreme :: proc "contextless" (a: ^Array, $MAX: bool) -> (out: Variant, ok: bool) {
+	if !array_layout_known { return }
+	xs := array_stored(a)
+	if len(xs) == 0 { return {}, true }
+	at := 0
+	#no_bounds_check for i in 1 ..< len(xs) {
+		when MAX {
+			moves, valid := array_less(&xs[at], &xs[i])
+		} else {
+			moves, valid := array_less(&xs[i], &xs[at])
+		}
+		if !valid { return }
+		if moves { at = i }
+	}
+	#no_bounds_check return stored_copy(&xs[at]), true
+}
+
+// The kind `array_stored_sort` sorts the elements `xs` as: INT when every one is an int, FLOAT when
+// every one is a float and none a NaN or -0, STRING when every one is a String with no character 0.
+// So two elements that neither sorts before are the same value, and every correct sort gives the
+// engine's order. False for any other mix, sorted then by the engine's steps.
+@(private)
+array_sort_kind :: proc "contextless" (xs: []Variant) -> (gde.VariantType, bool) {
+	tag := variant_tag(&xs[0])
+	#no_bounds_check #partial switch tag {
+	case .INT:
+		for &x in xs { if variant_tag(&x) != .INT { return tag, false } }
+	case .FLOAT:
+		for &x in xs {
+			b := (^u64)(&x._opaque[VARIANT_DATA_OFFSET])^
+			if variant_tag(&x) != .FLOAT || transmute(f64)b != transmute(f64)b || b == 1 << 63 { return tag, false }
+		}
+	case .STRING:
+		if !string_layout_known { return tag, false }
+		for &x in xs {
+			if variant_tag(&x) != .STRING { return tag, false }
+			for c in string_read((^String)(&x._opaque[VARIANT_DATA_OFFSET])) { if c == 0 { return tag, false } }
+		}
+	case:
+		return tag, false
+	}
+	return tag, true
+}
+
+// Array.sort in place for the elements `array_sort_kind` takes, and for any one or none, storage
+// that a duplicate shares forked first (`array_stored_own`). The values, 8 bytes each, are gathered
+// to the front of the storage, sorted there by `sort_keys`, and spread back to their Variants: each
+// write lands on words already read, so no other storage is needed but the radix scratch. False
+// with the order as it was for what the engine sorts: another mix of elements, a read-only Array,
+// where it prints its error, and a failed allocation. The generated `sort` tries this first
+// (tools/odin_bindgen.py IN_PLACE).
+array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
+	if !array_layout_known { return false }
+	xs := array_stored(a)
+	n := len(xs)
+	if n >= 1 << 32 { return false }
+	tag := gde.VariantType.NIL
+	if n >= 2 {
+		kind, ok := array_sort_kind(xs)
+		if !ok { return false }
+		tag = kind
+	}
+	ys, ok := array_stored_own(a)
+	if !ok { return false }
+	if n < 2 { return true }
+	words := ([^]u64)(raw_data(ys))
+	#no_bounds_check for i in 0 ..< n { words[i] = words[3 * i + 1] }
+	sorted: bool
+	#partial switch tag {
+	case .INT:    sorted = sort_keys(([^]i64)(words)[:n])
+	case .FLOAT:  sorted = sort_keys(([^]f64)(words)[:n])
+	case .STRING: sorted = sort_keys(([^]String)(words)[:n])
+	case:         sorted = false
+	}
+	#no_bounds_check for k in 0 ..< n {
+		i := n - 1 - k
+		v := words[i]
+		words[3 * i], words[3 * i + 1], words[3 * i + 2] = u64(tag), v, 0
+	}
+	return sorted
+}
+
+// Array.bsearch in place: Span::bisect with `array_less`, the index of the first element not below
+// `v`, or with `before` false the first that `v` is below. False when the engine answers: for a
+// typed Array given a value of another type, which it converts or refuses, for one typed to a
+// class, whose value it checks against the class, and when an element met and `v` are a pair
+// `array_less` leaves to it. The generated `bsearch` tries this first
+// (tools/odin_bindgen.py IN_PLACE).
+array_stored_bsearch :: proc "contextless" (a: ^Array, v: Variant, before: bool) -> (i64, bool) {
+	if !array_layout_known { return 0, false }
+	v := v
+	typed := array_stored_type(a)
+	if typed == .OBJECT || (typed != .NIL && typed != variant_tag(&v)) { return 0, false }
+	xs := array_stored(a)
+	lo, hi := 0, len(xs)
+	// Each step halves hi - lo, so 64 steps cover any length.
+	#no_bounds_check for _ in 0 ..< 64 {
+		if lo >= hi { break }
+		mid := int(uint(lo + hi) >> 1)
+		less, ok: bool
+		if before {
+			less, ok = array_less(&xs[mid], &v)
+		} else {
+			less, ok = array_less(&v, &xs[mid])
+			less = !less
+		}
+		if !ok { return 0, false }
+		if less { lo = mid + 1 } else { hi = mid }
+	}
+	return i64(lo), true
+}

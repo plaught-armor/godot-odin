@@ -276,6 +276,10 @@ IN_PLACE = {
     ("Array", "slice"): "\tif out, ok := array_stored_slice(self, begin, end, step, deep); ok { return out }\n",
     ("Array", "append_array"): "\tif array_stored_append_array(self, array) { return }\n",
     ("Array", "assign"): "\tif array_stored_assign(self, array) { return }\n",
+    ("Array", "min"): "\tif v, ok := array_stored_extreme(self, false); ok { return v }\n",
+    ("Array", "max"): "\tif v, ok := array_stored_extreme(self, true); ok { return v }\n",
+    ("Array", "sort"): "\tif array_stored_sort(self) { return }\n",
+    ("Array", "bsearch"): "\tif r, ok := array_stored_bsearch(self, value, before); ok { return r }\n",
     # godot/dictionary.odin, the same way.
     ("Dictionary", "is_typed"): "\tif dict_layout_known { return dict_key_type(self) != .NIL || dict_value_type(self) != .NIL }\n",
     ("Dictionary", "is_typed_key"): "\tif dict_layout_known { return dict_key_type(self) != .NIL }\n",

@@ -1123,6 +1123,20 @@ does nothing when the two already share it. As in the engine, `assign` does not 
 Any other pair of types, which the engine converts or checks element by element, goes to the
 engine.
 
+`min`, `max`, `sort` and `bsearch` compare in house (`array_less`) what the engine's `<` compares
+as numbers or text: two ints, an int and a float as doubles, and two Strings by their characters
+as `string_less` reads them. `min` and `max` run the engine's loop, keeping the first element each
+later one is not below (above for `max`), and answer a copy of it, NIL for an empty Array.
+`bsearch` runs `Span::bisect` with the same comparison. `sort` takes an Array whose elements are
+all ints, all floats with no NaN and no -0, or all Strings with no character 0: it gathers the 8
+byte values to the front of the storage, forked if shared, sorts them there as the packed sorts do
+(`sort_keys`), and spreads them back to their Variants, so it needs no storage but the radix
+scratch. The engine is called for what only its own steps decide: a pair `<` cannot compare, for
+which `min` and `max` answer NIL; a sort with NaN, -0, character 0 or another mix of types, whose
+order the engine's introsort fixes; a sort of a read-only Array, where it prints its error; a
+`bsearch` with a value of another type than the Array's, which it converts or refuses, or into an
+Array typed to a class, whose value it checks against the class; and a failed allocation.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
@@ -1152,6 +1166,13 @@ itself, onto empty Arrays of each type and onto a read-only Array, in storage sh
 300 seeded runs of random joins with an Array, its duplicate and itself, through
 `Bag.replaced_array_joins` and through the engine, comparing each Array left, its capacity and its
 typing, and that the others are left as they were.
+`_check_replaced_array_orders` runs `min`, `max`, `bsearch` either way of every value before and
+after `sort` through `Bag.replaced_array_orders` and through the engine on all those Arrays, on
+seeded ints, floats and Strings of 0 to 13000 elements, typed and not, either side of the
+insertion sort and radix bounds, mixed ints and floats, each with NaN, -0, a String with character
+0, a StringName, null or a Vector2 put in, on a read-only Array, on Arrays typed to a class with
+values of other classes, and on 300 seeded random Arrays, in storage shared and not, comparing
+every answer, each Array left, its capacity and its typing, and that the source is left as it was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1171,6 +1192,10 @@ typing, and that the others are left as they were.
 | `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
 | `Array.append_array` of an `Array[int]` of 64 onto one of 1, then `clear` | 217 ns | 42 ns |
 | `Array.assign` of an Array of 64 | 4.8 ns | 3.2 ns |
+| `Array.min` of 64 ints | 229 ns | 37 ns |
+| `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
+| `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
+| `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
@@ -1194,6 +1219,12 @@ The `append_array` row pushes one int, appends the 64 and clears, each through t
 in house; the 64 ints are copied as their bytes and not released by `clear`. `assign` alternates
 between two untyped Arrays of 64, sharing each one's storage in turn. On a 4.8 source build they
 take 181 ns against 45 ns and 4.9 ns against 3.2 ns.
+`min` runs on the ints `i * 37 % 101` for i from 0 to 63, and `bsearch` looks for each of 0 to 127
+in the even ints 0 to 126. Each
+`sort` first takes an unsorted source of the same 64 values by `assign`, so it sorts a fresh copy
+of the storage each time; the Strings are those values' texts. On a 4.8 source build the rows
+take 241 ns against 37 ns, 2732 ns against 335 ns, 4126 ns against 994 ns and 27.9 ns against 5.1
+ns.
 
 ## Dictionary
 

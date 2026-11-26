@@ -227,6 +227,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_moves", bag_replaced_array_moves, {"a", "ops", "values"})
 	godot.method(b, "replaced_array_sizes", bag_replaced_array_sizes, {"a", "ops"})
 	godot.method(b, "replaced_array_joins", bag_replaced_array_joins, {"a", "others", "ops"})
+	godot.method(b, "replaced_array_orders", bag_replaced_array_orders, {"a", "values", "before"})
 	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
@@ -3879,6 +3880,24 @@ bag_replaced_array_joins :: proc(self: ^Bag, a: godot.Array, others: godot.Array
 		case 3: godot.array_assign(&a, a)
 		}
 	}
+}
+
+// Array.min, Array.max and Array.bsearch of each of `values` on `a`, then the same bsearches after
+// Array.sort, which sorts `a` in place, all from the bindings: [min, max, the bsearch indices before
+// the sort, those after]. test.gd runs the same through the engine.
+bag_replaced_array_orders :: proc(self: ^Bag, a: godot.Array, values: godot.Array, before: bool) -> godot.Array {
+	a, values := a, values
+	out := godot.array_new()
+	ends := [2]godot.Variant{godot.array_min(&a), godot.array_max(&a)}
+	for &v in ends {
+		godot.array_push_back(&out, v)
+		gde.variant_destroy(&v)
+	}
+	vs := godot.array_read(&values)
+	for &v in vs { godot.array_push_back(&out, godot.variant(godot.array_bsearch(&a, v, before))) }
+	godot.array_sort(&a)
+	for &v in vs { godot.array_push_back(&out, godot.variant(godot.array_bsearch(&a, v, before))) }
+	return out
 }
 
 // The capacity of the storage of the Array or packed array `v` holds, in elements, as CowData
