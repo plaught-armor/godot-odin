@@ -4612,6 +4612,7 @@ func _check_replaced_dict(b2: Bag) -> int:
 	failures += _check_dict_case(b2, dicts, keys, key_sets, "default")
 	failures += _check_dict_case(b2, dicts, keys, key_sets, Vector2(1, 2))
 	failures += _check_replaced_dict_store(b2, dicts, keys, pool)
+	failures += _check_replaced_dict_ops(b2, dicts, keys, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261114
 	for i: int in 300:
@@ -4697,6 +4698,152 @@ func _check_replaced_dict_traits(b2: Bag, dicts: Array, pool: Array) -> int:
 				value = _random_array(rng, pool, 4, false)
 			d[pool[rng.randi() % pool.size()] if rng.randi() % 2 == 0 else rng.randi_range(-60, 60)] = value
 		failures += _check_dict_traits_case(b2, d)
+	return failures
+
+
+# The engine's Dictionary set, get_or_add, erase and clear, run as Bag.replaced_dict_ops runs them.
+func _dict_ops(d: Dictionary, ops: PackedInt32Array, keys: Array, values: Array) -> Array:
+	var out: Array = []
+	for i: int in ops.size():
+		match ops[i]:
+			0:
+				out.append(d.set(keys[i], values[i]))
+			1:
+				out.append(d.get_or_add(keys[i], values[i]))
+			2:
+				out.append(d.erase(keys[i]))
+			3:
+				d.clear()
+	return out
+
+
+# Bag.replaced_dict_ops against the engine on two duplicates of `d`, or on `d` itself when it is
+# read-only: what each call returned and the Dictionary left. Then the engine's own probe must find
+# every key of the Dictionary the bindings filled, and erasing its keys through the engine in a
+# seeded order, half of them and then the rest, must leave both Dictionaries the same. Returns the
+# number of mismatches.
+func _check_dict_ops_case(b2: Bag, d: Dictionary, ops: PackedInt32Array, keys: Array, values: Array) -> int:
+	var want: Dictionary = d if d.is_read_only() else d.duplicate()
+	var got: Dictionary = d if d.is_read_only() else d.duplicate()
+	var want_out: Array = _dict_ops(want, ops, keys, values)
+	var got_out: Array = b2.replaced_dict_ops(got, ops, keys, values)
+	if var_to_bytes([got_out, got]) != var_to_bytes([want_out, want]) or str(got) != str(want):
+		print("FAIL: Bag.replaced_dict_ops(%s, %s, %s, %s) gave %s and left %s, not %s and %s" % [d, ops, keys, values, got_out, got, want_out, want])
+		return 1
+	if got.is_read_only():
+		return 0
+	var order: Array = got.keys()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261126 + order.size()
+	for i: int in range(order.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var swap: Variant = order[i]
+		order[i] = order[j]
+		order[j] = swap
+	for k: Variant in order:
+		if not got.has(k):
+			print("FAIL: the engine does not find key %s of the Dictionary Bag.replaced_dict_ops left: %s" % [k, got])
+			return 1
+	@warning_ignore("integer_division")
+	var mid: int = order.size() / 2
+	for half: int in 2:
+		var from: int = 0 if half == 0 else mid
+		var to: int = mid if half == 0 else order.size()
+		for i: int in range(from, to):
+			if got.erase(order[i]) != want.erase(order[i]):
+				print("FAIL: the engine erased key %s differently from the Dictionary Bag.replaced_dict_ops left: %s, not %s" % [order[i], got, want])
+				return 1
+		for k: Variant in order.slice(to):
+			if not got.has(k):
+				print("FAIL: the engine does not find key %s after erasing keys %s of the Dictionary Bag.replaced_dict_ops left" % [k, order.slice(0, to)])
+				return 1
+		if var_to_bytes(got) != var_to_bytes(want):
+			print("FAIL: erasing keys %s through the engine left %s, not %s" % [order.slice(0, to), got, want])
+			return 1
+	return 0
+
+
+# The Dictionary set, get_or_add, erase and clear that godot/dictionary.odin does, which add keys
+# through the engine's Robin Hood filing and growth and take them out by its backward shift:
+# Dictionaries grown key by key through every capacity up to 3079 slots, with ints, colliding keys,
+# Strings and StringNames; grown and then erased in a seeded order and grown again; cleared and
+# refilled; the Dictionaries of _check_replaced_dict, typed ones among them, whose keys and values
+# the engine converts or rejects; Dictionaries typed to an Object value, which take nil in place
+# and leave an Object to the engine's class check; a read-only Dictionary; and seeded random runs.
+func _check_replaced_dict_ops(b2: Bag, dicts: Array, keys: Array, pool: Array) -> int:
+	var failures: int = 0
+	for n: int in [1, 17, 18, 35, 36, 72, 73, 144, 145, 291, 292, 577, 578, 1157, 1158, 2000]:
+		var ops: PackedInt32Array = []
+		var ks: Array = []
+		var vs: Array = []
+		for i: int in n:
+			ops.append(i % 2)
+			ks.append(i * 7919 - 1000 if i % 3 != 0 else ("k%d" % i if i % 2 == 0 else StringName("n%d" % i)))
+			vs.append(i)
+		failures += _check_dict_ops_case(b2, {}, ops, ks, vs)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261126
+	# Grown, erased in a seeded order to empty, then grown again over the slots it left.
+	for n: int in [5, 40, 300]:
+		var ops: PackedInt32Array = []
+		var ks: Array = []
+		var vs: Array = []
+		var grown: Array = []
+		for i: int in n:
+			grown.append(rng.randi_range(-100000, 100000))
+		for k: Variant in grown:
+			ops.append(0)
+			ks.append(k)
+			vs.append(str(k))
+		grown.shuffle()
+		for k: Variant in grown:
+			ops.append(2)
+			ks.append(k)
+			vs.append(null)
+		for k: Variant in grown:
+			ops.append(1)
+			ks.append(k)
+			vs.append(k)
+		ops.append(3)
+		ks.append(null)
+		vs.append(null)
+		@warning_ignore("integer_division")
+		for k: Variant in grown.slice(0, n / 2):
+			ops.append(0)
+			ks.append(k)
+			vs.append([k])
+		failures += _check_dict_ops_case(b2, {}, ops, ks, vs)
+	var objects: Dictionary = Dictionary({1: b2}, TYPE_INT, &"", null, TYPE_OBJECT, &"RefCounted", null)
+	var read_only: Dictionary = {3: "b", "c": 2.5}
+	read_only.make_read_only()
+	var cases: Array = dicts.duplicate()
+	cases.append_array([objects, read_only])
+	var values: Array = pool.duplicate()
+	values.append(self)
+	for d: Dictionary in cases:
+		var ops: PackedInt32Array = []
+		var ks: Array = []
+		var vs: Array = []
+		for i: int in keys.size():
+			for op: int in [0, 1, 2]:
+				ops.append(op)
+				ks.append(keys[i])
+				vs.append(values[(i + op) % values.size()])
+		ops.append(3)
+		ks.append(null)
+		vs.append(null)
+		failures += _check_dict_ops_case(b2, d, ops, ks, vs)
+	for i: int in 300:
+		var d: Dictionary = cases[rng.randi() % cases.size()]
+		var ops: PackedInt32Array = []
+		var ks: Array = []
+		var vs: Array = []
+		for j: int in rng.randi_range(0, 120):
+			var roll: int = rng.randi() % 100
+			ops.append(0 if roll < 40 else (1 if roll < 65 else (2 if roll < 98 else 3)))
+			ks.append(pool[rng.randi() % pool.size()] if rng.randi() % 3 == 0 else rng.randi_range(-60, 60))
+			vs.append(values[rng.randi() % values.size()])
+		failures += _check_dict_ops_case(b2, d, ops, ks, vs)
 	return failures
 
 

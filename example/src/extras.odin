@@ -258,6 +258,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_dict", bag_replaced_dict, {"dicts", "keys", "key_sets", "default"})
 	godot.method(b, "replaced_dict_store", bag_replaced_dict_store, {"d", "keys", "value", "add"})
 	godot.method(b, "replaced_dict_traits", bag_replaced_dict_traits, {"d"})
+	godot.method(b, "replaced_dict_ops", bag_replaced_dict_ops, {"d", "ops", "keys", "values"})
 	godot.method(b, "layouts_proven", bag_layouts_proven)
 	godot.method(b, "find_text", bag_find_text, {"s", "part", "from"})
 	godot.method(b, "has_text", bag_has_text, {"s", "part"})
@@ -3713,6 +3714,28 @@ bag_replaced_dict_store :: proc(self: ^Bag, d: godot.Dictionary, keys: godot.Arr
 		got := godot.dictionary_get_or_add(&d, k, value)
 		godot.array_push_back(&out, got)
 		gde.variant_destroy(&got)
+	}
+	return out
+}
+
+// What dictionary_set, dictionary_get_or_add, dictionary_erase and dictionary_clear return run on
+// `d` in turn, one per element of `ops`: 0 sets element `i` of `values` at element `i` of `keys`, 1
+// gets or adds it, 2 erases the key and 3 clears `d`, which returns nothing. test.gd compares them,
+// and `d` after, with the engine's.
+bag_replaced_dict_ops :: proc(self: ^Bag, d: godot.Dictionary, ops: godot.PackedInt32Array, keys: godot.Array, values: godot.Array) -> godot.Array {
+	d, ops, keys, values := d, ops, keys, values
+	ks, vs := godot.array_read(&keys), godot.array_read(&values)
+	out := godot.array_new()
+	for op, i in godot.packed_read(&ops) {
+		switch op {
+		case 0: godot.array_push_back(&out, godot.variant(godot.dictionary_set(&d, ks[i], vs[i])))
+		case 1:
+			got := godot.dictionary_get_or_add(&d, ks[i], vs[i])
+			godot.array_push_back(&out, got)
+			gde.variant_destroy(&got)
+		case 2: godot.array_push_back(&out, godot.variant(godot.dictionary_erase(&d, ks[i])))
+		case 3: godot.dictionary_clear(&d)
+		}
 	}
 	return out
 }

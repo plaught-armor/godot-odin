@@ -514,6 +514,9 @@
 		<method name="replaced_dict_traits">
 			<description>Dictionary.hash, get_typed_key_class_name, get_typed_value_class_name, get_typed_key_script and get_typed_value_script of [code]d[/code], then make_read_only and is_read_only, through the bindings, which answer each in place where godot/dictionary.odin can. test.gd compares them with the engine's.</description>
 		</method>
+		<method name="replaced_dict_ops">
+			<description>What dictionary_set, dictionary_get_or_add, dictionary_erase and dictionary_clear return run on [code]d[/code] in turn, one per element of [code]ops[/code]: 0 sets element [code]i[/code] of [code]values[/code] at element [code]i[/code] of [code]keys[/code], 1 gets or adds it, 2 erases the key and 3 clears [code]d[/code], which returns nothing. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
+		</method>
 		<method name="layouts_proven">
 			<description>Whether the layout checks at load all passed, so the in-place reads are on.</description>
 		</method>

@@ -1,5 +1,6 @@
 package godot
 
+import "base:intrinsics"
 import gde "../gdextension"
 
 // Dictionary reads answered from the engine's storage, with no call, once `check_dict_layout`
@@ -317,27 +318,233 @@ dict_stored_get :: #force_inline proc "contextless" (d: ^Dictionary, key, defaul
 	return stored_copy((^Variant)(&default)), true
 }
 
-// Dictionary.set where it only stores: the value `key` maps to becomes a copy of `value`. True when
-// stored, as the engine's set then returns. False with nothing written when the engine must do
-// more: a read-only Dictionary, where it prints its error; a key the lookup leaves to the engine or
-// one not in `d` yet, which it adds; and a value `stored_put` does not store. The generated `set`
-// tries this first (tools/odin_bindgen.py IN_PLACE).
-dict_stored_set :: #force_inline proc "contextless" (d: ^Dictionary, key, value: Variant) -> bool {
-	if !dict_layout_known || dict_read_only(d) { return false }
-	key := variant_reload(key)
-	e, ok := dict_lookup(d, (^Variant)(&key))
-	if !ok || e == nil { return false }
-	value := value
-	return stored_put(&e.value, &value, dict_value_type(d))
+// Whether a Dictionary whose values are typed `typed` (NIL when untyped) keeps `v` as given, as
+// ContainerTypeValidate passes it: any value when untyped, a value of that type, and nil for an
+// Object type. False for a value the engine converts or refuses, and for an Object, which it checks
+// against the class and script of the type.
+@(private)
+dict_value_fits :: #force_inline proc "contextless" (v: ^Variant, typed: gde.VariantType) -> bool {
+	tag := variant_tag(v)
+	if typed == .NIL { return true }
+	if typed == .OBJECT { return tag == .NIL }
+	return tag == typed
 }
 
-// Dictionary.get_or_add where it only reads: a copy of the value `key` maps to. False when the
-// engine answers: for a key the lookup leaves to it, and for one not in `d` yet, which it adds.
-dict_stored_get_or_add :: #force_inline proc "contextless" (d: ^Dictionary, key: Variant) -> (Variant, bool) {
+// Dictionary.set in place: the value `key` maps to becomes a copy of `value`, made by
+// `stored_copy`, the old value released by `stored_release` after the copy is taken; a key not in
+// `d` yet is added (`dict_add`). True when stored, as the engine's set then returns. False with
+// nothing written when the engine must do more: a read-only Dictionary, where it prints its error;
+// a key the lookup leaves to the engine; a value `dict_value_fits` leaves to it; and an add
+// `dict_add` leaves to it. The generated `set` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_set :: proc "contextless" (d: ^Dictionary, key, value: Variant) -> bool {
+	if !dict_layout_known || dict_read_only(d) { return false }
+	key := variant_reload(key)
+	value := variant_reload(value)
+	typed := dict_value_type(d)
+	if !dict_value_fits((^Variant)(&value), typed) { return false }
+	e, ok := dict_lookup(d, (^Variant)(&key))
+	if !ok { return false }
+	if e == nil { return dict_add(d, (^Variant)(&key), (^Variant)(&value)) != nil }
+	if stored_put(&e.value, (^Variant)(&value), typed) { return true }
+	v := stored_copy((^Variant)(&value))
+	stored_release(&e.value)
+	e.value = v
+	return true
+}
+
+// Dictionary.get_or_add in place: a copy of the value `key` maps to; for a key not in `d` yet, it
+// is first added (`dict_add`) with a copy of `default`. False when the engine answers: for a key
+// the lookup leaves to it, and, for a key not in `d`, on a read-only Dictionary, whose scratch
+// value the engine writes instead, for a `default` `dict_value_fits` leaves to it, and for an add
+// `dict_add` leaves to it.
+dict_stored_get_or_add :: proc "contextless" (d: ^Dictionary, key, default: Variant) -> (Variant, bool) {
 	key := variant_reload(key)
 	e, ok := dict_lookup(d, (^Variant)(&key))
-	if !ok || e == nil { return {}, false }
+	if !ok { return {}, false }
+	if e == nil {
+		default := variant_reload(default)
+		if dict_read_only(d) || !dict_value_fits((^Variant)(&default), dict_value_type(d)) { return {}, false }
+		e = dict_add(d, (^Variant)(&key), (^Variant)(&default))
+		if e == nil { return {}, false }
+	}
 	return stored_copy(&e.value), true
+}
+
+// HashMap's MIN_CAPACITY_INDEX, the smallest capacity index a rehash grows to.
+@(private)
+DICT_MIN_CAPACITY_INDEX :: 2
+
+// New slot arrays for capacity index `ci`, as HashMap allocates them: the hashes zeroed, all slots
+// empty, and the element pointers unset. False with nothing allocated when the allocator fails.
+@(private)
+dict_tables :: proc "contextless" (ci: u32) -> (elements: [^]^Dict_Element, hashes: [^]u32, ok: bool) {
+	n := uint(DICT_PRIMES[ci])
+	hashes = ([^]u32)(gde.mem_alloc2(n * size_of(u32), gde.Bool(0)))
+	if hashes == nil { return nil, nil, false }
+	elements = ([^]^Dict_Element)(gde.mem_alloc2(n * size_of(rawptr), gde.Bool(0)))
+	if elements == nil {
+		gde.mem_free2(hashes, gde.Bool(0))
+		return nil, nil, false
+	}
+	intrinsics.mem_zero(hashes, int(n) * size_of(u32))
+	return elements, hashes, true
+}
+
+// Files element `e`, whose key hashes as `h`, into a free slot of `m`, as HashMap::_insert_element
+// files one: from slot `h % capacity` on, it takes the first empty slot, and on the way it swaps
+// with each element that sits nearer its own first slot than `e` has come, which then goes on in
+// its place. `m` has a free slot.
+@(private)
+dict_file :: proc "contextless" (m: ^Dict_Map, h: u32, e: ^Dict_Element) {
+	ci := m.capacity_idx
+	capacity := DICT_PRIMES[ci]
+	h, e := h, e
+	at := dict_mod(h, ci)
+	distance := u32(0)
+	for _ in 0 ..< capacity {
+		held := m.hashes[at]
+		if held == 0 {
+			m.hashes[at], m.elements[at] = h, e
+			m.size += 1
+			return
+		}
+		probe := at + capacity - dict_mod(held, ci)
+		if probe >= capacity { probe -= capacity }
+		if probe < distance {
+			m.hashes[at], h = h, held
+			m.elements[at], e = e, m.elements[at]
+			distance = probe
+		}
+		at += 1
+		if at == capacity { at = 0 }
+		distance += 1
+	}
+}
+
+// Moves the elements of `m` to new slot arrays of capacity index `ci`, at least
+// DICT_MIN_CAPACITY_INDEX, as HashMap::_resize_and_rehash does: each old slot in order is filed
+// again (`dict_file`), then the old arrays are freed. False with nothing changed when the allocator
+// fails.
+@(private)
+dict_rehash :: proc "contextless" (m: ^Dict_Map, ci: u32) -> bool {
+	ci := max(ci, DICT_MIN_CAPACITY_INDEX)
+	elements, hashes, ok := dict_tables(ci)
+	if !ok { return false }
+	old_elements, old_hashes := m.elements, m.hashes
+	old_capacity := DICT_PRIMES[m.capacity_idx]
+	m.elements, m.hashes, m.capacity_idx, m.size = elements, hashes, ci, 0
+	for i in 0 ..< old_capacity {
+		if old_hashes[i] != 0 { dict_file(m, old_hashes[i], old_elements[i]) }
+	}
+	gde.mem_free2(old_elements, gde.Bool(0))
+	gde.mem_free2(old_hashes, gde.Bool(0))
+	return true
+}
+
+// Adds key `k`, which `dict_lookup` answered for and found no equal of in `d`, with a copy of
+// `v`, as HashMap::_insert adds one: the slot arrays made on the first add (`dict_tables`), grown
+// to the next capacity once the new size would pass 3/4 of it (`dict_rehash`), the new element,
+// holding copies of both made by `stored_copy`, linked last in insertion order and filed by its
+// key's hash (`dict_file`). The new element; nil with no key added when the engine must add it: at
+// the largest capacity, where it prints its error, and when the allocator fails.
+@(private)
+dict_add :: proc "contextless" (d: ^Dictionary, k, v: ^Variant) -> ^Dict_Element {
+	m := dict_map(d)
+	if m.capacity_idx >= len(DICT_PRIMES) { return nil }
+	h, _ := dict_key_hash(k)
+	if m.elements == nil {
+		elements, hashes, ok := dict_tables(m.capacity_idx)
+		if !ok { return nil }
+		m.elements, m.hashes = elements, hashes
+	}
+	// The engine compares in float: `_size + 1 > MAX_OCCUPANCY * capacity`.
+	if f32(m.size + 1) > 0.75 * f32(DICT_PRIMES[m.capacity_idx]) {
+		if m.capacity_idx + 1 == len(DICT_PRIMES) || !dict_rehash(m, m.capacity_idx + 1) { return nil }
+	}
+	e := (^Dict_Element)(gde.mem_alloc2(size_of(Dict_Element), gde.Bool(0)))
+	if e == nil { return nil }
+	e.key = stored_copy(k)
+	e.value = stored_copy(v)
+	e.next, e.prev = nil, m.tail
+	if m.tail == nil { m.head = e } else { m.tail.next = e }
+	m.tail = e
+	dict_file(m, h, e)
+	return e
+}
+
+// Releases the value, then the key, of element `e`, as its destructor does, and frees it.
+@(private)
+dict_element_free :: #force_inline proc "contextless" (e: ^Dict_Element) {
+	stored_release(&e.value)
+	stored_release(&e.key)
+	gde.mem_free2(e, gde.Bool(0))
+}
+
+// Takes element `e` of `m`, whose key hashes as `h`, out, as HashMap::erase does: from its slot on,
+// each next element not in its own first slot moves back one, the last slot moved from is left
+// empty, and `e` is unlinked from insertion order and freed (`dict_element_free`).
+@(private)
+dict_remove :: proc "contextless" (m: ^Dict_Map, e: ^Dict_Element, h: u32) {
+	ci := m.capacity_idx
+	capacity := DICT_PRIMES[ci]
+	at := dict_mod(h, ci)
+	for _ in 0 ..< capacity {
+		if m.hashes[at] == h && m.elements[at] == e { break }
+		at += 1
+		if at == capacity { at = 0 }
+	}
+	next := at + 1
+	if next == capacity { next = 0 }
+	for _ in 0 ..< capacity {
+		held := m.hashes[next]
+		if held == 0 || dict_mod(held, ci) == next { break }
+		m.hashes[at], m.hashes[next] = held, m.hashes[at]
+		m.elements[at], m.elements[next] = m.elements[next], m.elements[at]
+		at = next
+		next += 1
+		if next == capacity { next = 0 }
+	}
+	m.hashes[at] = 0
+	if m.head == e { m.head = e.next }
+	if m.tail == e { m.tail = e.prev }
+	if e.prev != nil { e.prev.next = e.next }
+	if e.next != nil { e.next.prev = e.prev }
+	dict_element_free(e)
+	m.size -= 1
+}
+
+// Dictionary.erase in place: whether a key equals `key`, that entry taken out (`dict_remove`).
+// False when the engine answers: a read-only Dictionary, where it prints its error, and a key the
+// lookup leaves to it. The generated `erase` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_erase :: proc "contextless" (d: ^Dictionary, key: Variant) -> (bool, bool) {
+	if !dict_layout_known || dict_read_only(d) { return false, false }
+	key := variant_reload(key)
+	e, ok := dict_lookup(d, (^Variant)(&key))
+	if !ok { return false, false }
+	if e == nil { return false, true }
+	h, _ := dict_key_hash(&e.key)
+	dict_remove(dict_map(d), e, h)
+	return true, true
+}
+
+// Dictionary.clear in place, as HashMap::clear empties one: each element, last to first, freed
+// (`dict_element_free`), every slot made empty, the slot arrays kept. False with nothing changed
+// when the engine answers: a read-only Dictionary, where it prints its error. The generated
+// `clear` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_clear :: proc "contextless" (d: ^Dictionary) -> bool {
+	if !dict_layout_known || dict_read_only(d) { return false }
+	m := dict_map(d)
+	if m.elements == nil || m.size == 0 { return true }
+	if m.capacity_idx >= len(DICT_PRIMES) { return false }
+	e := m.tail
+	for _ in 0 ..< m.size {
+		prev := e.prev
+		dict_element_free(e)
+		e = prev
+	}
+	intrinsics.mem_zero(m.hashes, int(DICT_PRIMES[m.capacity_idx]) * size_of(u32))
+	m.head, m.tail, m.size = nil, nil, 0
+	return true
 }
 
 // The first element of `m`, in insertion order, whose value equals `v` under Variant::hash_compare,

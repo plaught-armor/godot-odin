@@ -1297,8 +1297,24 @@ The generated `set` and `get_or_add` use the same lookup when the key is already
 Dictionary. `set` then stores a copy of the value over the old one and returns true, as
 `Array.set` stores an element: only over a value that holds nothing counted or allocated, only a
 value of a type copied in place (a String or StringName takes a reference), and in a Dictionary
-with typed values only a value of that type. `get_or_add` then returns a copy of the value. A key
-not yet there, which the engine adds, a read-only Dictionary and every other case go to the engine.
+with typed values only a value of that type; over any other value it copies the new one and
+releases the old. `get_or_add` then returns a copy of the value.
+
+A key not yet there is added in house as the engine's `HashMap::insert` adds it. The first add
+allocates zeroed hashes and then the elements at the starting capacity, from `mem_alloc2`, which
+the engine's own allocator also serves. A Dictionary past three quarters full grows to the next
+prime, refiling every slot in order and freeing the old tables. The new element is allocated,
+holds copies of the key and value, is linked at the end of the insertion order, and is filed by
+Robin Hood probing, taking the slot of any element nearer its home slot. `erase` finds the
+element's slot by hash and element, shifts the elements after it back, unlinks it and frees its
+value, then its key. `clear` frees every element from the last, zeroes the hashes and keeps the
+tables, as the engine does.
+
+The engine is called for what only it can do, or must report: a read-only Dictionary, where it
+prints its error and `get_or_add` returns from its scratch Variant; a key or value whose type
+differs from a typed Dictionary's, which it converts or rejects, and an Object checked against a
+class or script; a Dictionary at its largest capacity, where it prints its error; an allocation
+that fails; and a key of a type the in-house hash does not cover.
 
 `hash` runs the engine's `Dictionary::recursive_hash` in house: murmur3 of the DICTIONARY type,
 then of each key's hash and each value's in insertion order, then its final mix. Keys and values
@@ -1323,6 +1339,13 @@ values, and ones with typed values; and on 300 seeded random sets of three Dicti
 `_check_replaced_dict_store` compares what `set` and `get_or_add` from `Bag.replaced_dict_store`
 return, and the Dictionary they leave, with the engine's: values of thirteen types at every key in
 turn of a copy of each of those Dictionaries, on a read-only one, and on 300 seeded random ones.
+`_check_replaced_dict_ops` runs sequences of `set`, `get_or_add`, `erase` and `clear` through
+`Bag.replaced_dict_ops` and through the engine, comparing every result, the Dictionary left and
+that the engine's `has` still finds each key, then erases a seeded shuffle of the keys through the
+engine in two halves and compares again. It fills Dictionaries of ints, Strings and StringNames
+across every growth step up to 2000 keys, grows, empties, refills and clears at 5, 40 and 300 keys,
+runs every key of those Dictionaries, one typed to RefCounted values and a read-only one, and 300
+seeded random sequences.
 `_check_replaced_dict_traits` runs `hash`, the four typed getters and `make_read_only` through
 `Bag.replaced_dict_traits` and through the engine on all those Dictionaries, on ones typed to
 RefCounted, to a script for keys and for values, and to Node and RID, on one holding a String with
@@ -1339,6 +1362,8 @@ Arrays, comparing every answer and the read-only state left.
 | `Dictionary.find_key` on ints | 63 ns | 30 ns |
 | `Dictionary.set` on ints | 16.1 ns | 8.2 ns |
 | `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
+| `Dictionary.set` of 64 new ints, then `clear` | 2239 ns | 1900 ns |
+| `Dictionary.erase` on ints, then `set` back | 47.5 ns | 42.8 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
 | `Dictionary.hash` of 64 ints | 237 ns | 233 ns |
@@ -1347,12 +1372,15 @@ Arrays, comparing every answer and the read-only state left.
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
-it, and `has` of "12" in one of the Strings "0" to "15".
+it, and `has` of "12" in one of the Strings "0" to "15". The add row sets 64 new ints into an
+empty Dictionary and clears it, and the erase row erases 40 and sets it back; both are mostly the
+allocation and freeing of each element.
 `hash` runs on 64 int keys `i * 37 % 101` mapped to i. Its two murmur3 steps per entry wait on
 each other as `Array.hash`'s do, under the same `HASH_TUNING`; without it the replacement took 270
 ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
-261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns.
+261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1818 ns
+against 1844 ns and the erase row 37.2 ns against 43.0 ns, where the replacement is slower.
 
 ## StringName
 

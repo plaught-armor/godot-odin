@@ -4559,6 +4559,10 @@ Dict_Op :: enum i64 {
 	SET,             // dictionary_set, of an int at a key present
 	GET_OR_ADD_CALL, // the engine's Dictionary.get_or_add, at a key present
 	GET_OR_ADD,      // dictionary_get_or_add, at a key present
+	FILL_CALL,       // the engine's Dictionary.set of the ints 0 to 63, each new, then its clear
+	FILL,            // dictionary_set and dictionary_clear of the same
+	ERASE_CALL,      // the engine's Dictionary.erase of a key present, then its set of it again
+	ERASE,           // dictionary_erase and dictionary_set of the same
 }
 
 // Nanoseconds per `kind` round on a Dictionary of the ints 0 to 63, each mapped to three times
@@ -4591,6 +4595,8 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 	find_key_fn := godot.builtin_method(.DICTIONARY, "find_key", 1988825835)
 	set_fn := godot.builtin_method(.DICTIONARY, "set", 2175348267)
 	get_or_add_fn := godot.builtin_method(.DICTIONARY, "get_or_add", 1052551076)
+	clear_fn := godot.builtin_method(.DICTIONARY, "clear", 3218959716)
+	erase_fn := godot.builtin_method(.DICTIONARY, "erase", 1776646889)
 	value := i64(120)
 	sum: i64
 	start := time.tick_now()
@@ -4686,6 +4692,41 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r := godot.dictionary_get_or_add(&d, godot.variant(intrinsics.volatile_load(&at)), nothing)
 			sum += godot.from_variant(i64, &r)
+		}
+	case .FILL_CALL:
+		for _ in 0 ..< n {
+			for i in 0 ..< i64(64) {
+				k := godot.variant(intrinsics.volatile_load(&at) + i)
+				args := [2]gde.ConstTypePtr{&k, &k}
+				r: u8
+				set_fn(&sd, &args[0], &r, 2)
+			}
+			sum += godot.dictionary_size(&sd)
+			clear_fn(&sd, nil, nil, 0)
+		}
+	case .FILL:
+		for _ in 0 ..< n {
+			for i in 0 ..< i64(64) {
+				k := godot.variant(intrinsics.volatile_load(&at) + i)
+				godot.dictionary_set(&sd, k, k)
+			}
+			sum += godot.dictionary_size(&sd)
+			godot.dictionary_clear(&sd)
+		}
+	case .ERASE_CALL:
+		for i in 0 ..< n {
+			k, v := godot.variant(intrinsics.volatile_load(&at)), godot.variant(i)
+			args := [2]gde.ConstTypePtr{&k, &v}
+			r: u8
+			erase_fn(&d, &args[0], &r, 1)
+			sum += i64(r)
+			set_fn(&d, &args[0], &r, 2)
+		}
+	case .ERASE:
+		for i in 0 ..< n {
+			k := godot.variant(intrinsics.volatile_load(&at))
+			sum += i64(godot.dictionary_erase(&d, k))
+			godot.dictionary_set(&d, k, godot.variant(i))
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
