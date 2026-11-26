@@ -134,8 +134,9 @@ node_path_built :: proc "contextless" (names, lead, subnames: []StringName, abso
 node_path_put_list :: #force_inline proc "contextless" (data: rawptr, offset: uintptr, head, tail: []StringName) {
 	n := len(head) + len(tail)
 	if n == 0 { return }
-	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + n * size_of(StringName)), gde.Bool(0)))
-	base[0], base[1], base[2] = 1, i64(n), i64(n)
+	capacity := max(2, n)
+	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + capacity * size_of(StringName)), gde.Bool(0)))
+	base[0], base[1], base[2] = 1, i64(capacity), i64(n)
 	w := ([^]StringName)(uintptr(base) + PACKED_DATA_OFFSET)
 	for &name, k in head { w[k] = name_ref(&name) }
 	for &name, k in tail { w[len(head) + k] = name_ref(&name) }

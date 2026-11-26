@@ -810,24 +810,24 @@ replacement of each was written and measured no faster than the engine call.
 
 The generated `push_back`, `append`, `resize` and `append_array` of the same nine types
 (`packed_stored_push`, `packed_stored_resize`, `packed_stored_append`) write the storage in place
-where the engine would neither allocate nor free: the reference count is 1, the new size fits the
-capacity in the header, and a `resize` leaves more than nothing and at least a quarter of the
-capacity, below which CowData shrinks the storage. A `resize` of an empty array allocates its
-storage as CowData does, from the same allocator with a capacity of the size or 2, whichever is
-more. `resize` gives new elements the value the engine constructs, zero or opaque black for a
-Color, and `append_array` of an array onto itself copies the elements as they stood. Every other
-case calls the engine: shared storage, absent storage outside `resize`, growth past the capacity,
-and a negative size, where it prints. Every `PackedStringArray` write that changes the size calls
-the engine.
+when its reference count is 1 or there is none, and allocate, grow, shrink and free it themselves
+through `mem_alloc2`, `mem_realloc2` and `mem_free2`, the allocator CowData uses, at the
+capacities CowData picks (`cow_reserve`, `cow_shrink`): growth past the capacity to
+`max(c + (c + 1) / 2, 2)` or the new size, whichever is more, storage made from nothing at the size
+or 2, whichever is more, storage that empties freed, and storage left with fewer elements than a
+quarter of its capacity reallocated to the growth of its size. `resize` gives new elements the
+value the engine constructs, zero or opaque black for a Color, and `append_array` of an array onto
+itself copies the elements as they stood, after the storage moves. The engine is called for shared
+storage, which it copies, for `append_array` onto an empty array, which shares the other's storage
+in 4.8 and allocates in 4.7, and for a negative size, where it prints. Every `PackedStringArray`
+write that changes the size calls the engine.
 
 `insert`, `remove_at` and `erase` of the same nine types (`packed_stored_insert`,
 `packed_stored_remove_at`, `packed_stored_erase`) move the elements in place under the same
-conditions: the reference count is 1, an `insert` fits the capacity, and a removal leaves more than
-nothing and at least a quarter of the capacity. `insert` then returns OK. `erase` finds the value
-with `packed_find`, so a NaN matches nothing and -0 matches 0 as in the engine, and a value no
-element equals gives false in place whoever holds the storage. The engine is called for an index
-out of range, where it prints, for shared storage, which it copies, for an `insert` past the
-capacity, and for the removal of the last element, which frees the storage.
+conditions, growing, shrinking and freeing the storage as those do. `insert` then returns OK.
+`erase` finds the value with `packed_find`, so a NaN matches nothing and -0 matches 0 as in the
+engine, and a value no element equals gives false in place whoever holds the storage. The engine is
+called for an index out of range, where it prints, and for shared storage, which it copies.
 
 `clear` of the same nine types (`packed_stored_clear`) does what CowData's `_unref` does: it
 empties the array, takes one off the reference count, and frees the storage when that was the last
@@ -871,7 +871,9 @@ side of 0, of each end and of each other, the result grown and shrunk to prove i
 change the size are checked by `_check_replaced_packed_edits`: on 1500 seeded arrays of every
 type, `push_back`, `append`, `resize`, `insert`, `remove_at`, `erase` and `append_array` in turn,
 on storage shared and not, within the capacity and past it, at indices in range and out of it,
-with the bytes after each step and every returned value compared. `insert`, `remove_at` and
+with the bytes after each step and every returned value compared, and then the capacity, read
+from the header by `Bag.storage_capacity`, after each step, after 40 pushes and after each removal
+from the middle that empties the array. `insert`, `remove_at` and
 `erase` are also checked by `_check_replaced_moves`: 60 seeded arrays of up to 12 elements, each
 given 30 random ops on every type, a third of the cases mostly removals so the size falls under a
 quarter of the capacity, with values that make -0 and NaN floats. `sort` and `clear` are
@@ -1059,18 +1061,18 @@ through the engine's Variant destructor, as the engine's assignment releases it.
 other type, or of another type than a typed Array's, goes to the engine call with nothing written.
 
 `insert`, `push_back`, `push_front` and `append` store in place (`array_stored_insert`) when the
-Array is not read-only, its storage is not shared and has room for one more, the index is in range,
-counted from the end when negative as the engine counts it, and the value is one `set` would
-store; the elements from the index move up as their 24 bytes, as CowData relocates them. `insert`
-then returns 0. `remove_at`, `pop_at`, `pop_back` and `pop_front` move in place
-(`array_stored_remove_at`, `array_stored_pop_at`) when the Array is not read-only, its storage is
-not shared, the index is in range and the removal neither empties the storage, which the engine
-frees, nor leaves fewer elements than a quarter of its capacity, which it shrinks. `remove_at`
+Array is not read-only, its storage is not shared, the index is in range, counted from the end
+when negative as the engine counts it, and the value is one `set` would store; the elements from
+the index move up as their 24 bytes, as CowData relocates them, and full or absent storage grows
+or is made as the packed arrays' does (`cow_reserve`). `insert` then returns 0. `remove_at`,
+`pop_at`, `pop_back` and `pop_front` move in place (`array_stored_remove_at`,
+`array_stored_pop_at`) when the Array is not read-only, its storage is not shared and the index is
+in range, and free or shrink the storage as the packed arrays' removals do (`cow_shrink`). `remove_at`
 releases the element through the engine's Variant destructor when it holds something counted or
 allocated; the pops move it out with its references. The pops return nil for an empty Array with
 no error, as the engine does. `erase` searches as `find` does and removes as `remove_at` does; a
 value it finds nowhere leaves the Array alone. Every other case calls the engine, which prints its
-error, converts the value, copies shared storage, or grows, shrinks or frees the storage.
+error, converts the value or copies shared storage.
 
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
@@ -1086,7 +1088,8 @@ engine, in storage shared and not, a read-only Array and a duplicate included, a
 seeded random sets. `_check_replaced_array_moves` runs every one of those edits with every value
 of the Array's type at each end and inside the same Arrays through `Bag.replaced_array_moves` and
 through the engine, in storage shared and not, a read-only Array and a duplicate included, and 200
-seeded runs of 30 random edits, one run in three mostly removals so the storage shrinks and empties.
+seeded runs of 30 random edits, one run in three mostly removals so the storage shrinks and empties,
+the capacity compared after each run.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1098,7 +1101,7 @@ seeded runs of 30 random edits, one run in three mostly removals so the storage 
 | `Array.fill` of 64 ints | 150 ns | 52 ns |
 | `Array.reverse` of 64 ints | 54 ns | 19 ns |
 | `Array.push_back` then `pop_back` on 64 ints | 15.4 ns | 4.8 ns |
-| `Array.push_back` of 64 ints from empty, then `clear` | 611 ns | 435 ns |
+| `Array.push_back` of 64 ints from empty, then `clear` | 657 ns | 382 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
@@ -1107,9 +1110,10 @@ int and then the int back takes 13.8 ns against 14.1 ns for the two engine calls
 store is in place, and the engine releases the String for the second. `fill` and `reverse` run
 on the 64 ints; `fill` of an int after a String was stored as the last element takes 55 ns against
 118 ns.
-The 64 pushes from empty grow the storage ten times, each through the engine call; the allocator
-alone, `mem_realloc2` through the same ten capacities and then `mem_free2`, takes 146 ns of the
-435.
+The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's
+capacities; the allocator alone, `mem_realloc2` through the same ten capacities and then
+`mem_free2`, takes 162 ns of the 382, and glibc's `realloc` is a third of the samples under
+`perf`. On a 4.8 source build the engine calls take 496 ns and the replacement 367 ns.
 
 ## Dictionary
 

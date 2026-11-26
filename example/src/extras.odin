@@ -225,6 +225,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_fill", bag_replaced_packed_fill, {"arrays", "values"})
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
 	godot.method(b, "replaced_array_moves", bag_replaced_array_moves, {"a", "ops", "values"})
+	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
@@ -1898,22 +1899,26 @@ packed_edits :: proc(
 	size := godot.packed_stored_size(r)
 	v := get(r, size >> 1)
 	codes := godot.packed_byte_array_new()
+	caps := godot.packed_int64_array_new()
 	shared := duplicate(r)
 	godot.packed_byte_array_append(&codes, i64(push_back(&shared, v)))
 	packed_hex(out, &shared, to_bytes)
 	packed_hex(out, r, to_bytes)
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	free(&shared)
 	godot.packed_byte_array_append(&codes, resize(r, size + 5))
 	godot.packed_byte_array_append(&codes, resize(r, size + 2))
 	godot.packed_byte_array_append(&codes, i64(push_back(r, v)))
 	godot.packed_byte_array_append(&codes, i64(append(r, v)))
 	packed_hex(out, r, to_bytes)
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	godot.packed_byte_array_append(&codes, insert(r, begin, v))
 	godot.packed_byte_array_append(&codes, insert(r, 1, v))
 	remove_at(r, end)
 	remove_at(r, 0)
 	godot.packed_byte_array_append(&codes, i64(erase(r, v)))
 	packed_hex(out, r, to_bytes)
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	append_array(r, r^)
 	held := duplicate(r)
 	append_array(r, held)
@@ -1925,11 +1930,27 @@ packed_edits :: proc(
 	append_array(r, tail)
 	free(&tail)
 	packed_hex(out, r, to_bytes)
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	godot.packed_byte_array_append(&codes, resize(r, begin % 50))
 	packed_hex(out, r, to_bytes)
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	text := godot.packed_byte_array_hex_encode(&codes)
 	godot.packed_string_array_append(out, text)
 	godot.destroy[.STRING](&text)
+	// Grown past its capacity from what is left, then emptied from the middle: each capacity.
+	for _ in 0 ..< 40 { push_back(r, v) }
+	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
+	filled := godot.packed_stored_size(r)
+	for _ in 0 ..< filled {
+		remove_at(r, godot.packed_stored_size(r) >> 1)
+		godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
+	}
+	cap_bytes := godot.packed_int64_array_to_byte_array(&caps)
+	cap_text := godot.packed_byte_array_hex_encode(&cap_bytes)
+	godot.packed_string_array_append(out, cap_text)
+	godot.destroy[.STRING](&cap_text)
+	godot.destroy[.PACKED_BYTE_ARRAY](&cap_bytes)
+	godot.destroy[.PACKED_INT64_ARRAY](&caps)
 	godot.destroy[.PACKED_BYTE_ARRAY](&codes)
 	free(r)
 }
@@ -1937,7 +1958,7 @@ packed_edits :: proc(
 // For the bytes each of `digits` spells in hexadecimal and the pair of `ranges` at the same
 // place, what `packed_edits` appends for their to_int32_array, to_int64_array, to_float32_array,
 // to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array and
-// then for the bytes themselves: 63 texts each. test.gd builds the same from the engine's methods.
+// then for the bytes themselves: 72 texts each. test.gd builds the same from the engine's methods.
 bag_replaced_packed_edits :: proc(self: ^Bag, digits: godot.PackedStringArray, ranges: godot.PackedInt64Array) -> godot.PackedStringArray {
 	digits, ranges := digits, ranges
 	out := godot.packed_string_array_new()
@@ -3774,6 +3795,37 @@ bag_replaced_array_moves :: proc(self: ^Bag, a: godot.Array, ops: godot.PackedIn
 		}
 	}
 	return out
+}
+
+// The capacity of the storage of the Array or packed array `v` holds, in elements, as CowData
+// keeps it in the storage's header: 0 for none, -1 for a Variant of another type. test.gd compares
+// it after the same edits from the engine and from the bindings, which must grow and shrink the
+// storage as CowData does.
+bag_storage_capacity :: proc(self: ^Bag, v: godot.Variant) -> i64 {
+	v := v
+	#partial switch godot.variant_tag(&v) {
+	case .ARRAY:
+		a := godot.from_variant(godot.Array, &v)
+		return godot.array_stored_capacity(&a)
+	case .PACKED_BYTE_ARRAY: return held_capacity(godot.PackedByteArray, &v)
+	case .PACKED_INT32_ARRAY: return held_capacity(godot.PackedInt32Array, &v)
+	case .PACKED_INT64_ARRAY: return held_capacity(godot.PackedInt64Array, &v)
+	case .PACKED_FLOAT32_ARRAY: return held_capacity(godot.PackedFloat32Array, &v)
+	case .PACKED_FLOAT64_ARRAY: return held_capacity(godot.PackedFloat64Array, &v)
+	case .PACKED_STRING_ARRAY: return held_capacity(godot.PackedStringArray, &v)
+	case .PACKED_VECTOR2_ARRAY: return held_capacity(godot.PackedVector2Array, &v)
+	case .PACKED_VECTOR3_ARRAY: return held_capacity(godot.PackedVector3Array, &v)
+	case .PACKED_COLOR_ARRAY: return held_capacity(godot.PackedColorArray, &v)
+	case .PACKED_VECTOR4_ARRAY: return held_capacity(godot.PackedVector4Array, &v)
+	}
+	return -1
+}
+
+// The capacity of the packed array of type `A` that `v` holds. `from_variant`
+// aliases the storage with no new reference, so nothing is destroyed.
+held_capacity :: proc($A: typeid, v: ^godot.Variant) -> i64 {
+	x := godot.from_variant(A, v)
+	return godot.packed_stored_capacity(&x)
 }
 
 // Appends to `out` a copy of the array `a` holds after `set` of the value `v` holds at `index` and
