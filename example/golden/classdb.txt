@@ -80,6 +80,7 @@ class Bag : RefCounted
   method part_ints(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
   method part_is(s: String usage=6, part: String usage=6, word: String usage=6) -> PackedInt64Array usage=6 flags=1
   method pathed(s: String usage=6) -> NodePath usage=6 flags=1
+  method physics_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method proc_total() -> int usage=6 flags=33
   method put(d: Dictionary usage=6, key: Nil usage=131078, value: Nil usage=131078) -> bool usage=6 flags=1
   method range_of(n: int usage=6) -> Array usage=6 flags=1

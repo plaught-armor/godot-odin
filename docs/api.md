@@ -322,6 +322,31 @@ test.gd checks the layout headless, and that a buffer the server still holds is 
 display is there, checks the buffer the server hands back against the engine's own per-instance
 setters.
 
+## Physics bodies
+
+`godot/physics.odin` reads and writes many physics bodies through their direct states. A body's
+PhysicsDirectBodyState3D (or 2D) belongs to the body for its whole life, so it is fetched once into a
+slice; each read or write after that is one ptrcall, with no RID lookup and no Variant, where
+`body_get_state` and `body_set_state` pack each value into one. Reading a transform takes about 7 ns
+per body this way, against 22 ns for `body_get_state` from Odin and about 50 ns from GDScript, with
+Godot Physics on 4.7 and 4.8 (`bench/project/bench.gd`); with Jolt on 4.8 it is about 18 ns against 38 ns.
+
+| Proc | Use |
+|---|---|
+| `physics_body_states_3d(bodies, states)`, `_2d` | Fills `states` with the direct state of each body. Each body must be in a space. |
+| `physics_get_transforms_3d(states, out)`, `physics_set_transforms_3d(states, ts)`, `_2d` | Each body's transform, read into `out` or written from `ts`. |
+| `physics_get_linear_velocities_3d(states, out)`, `physics_set_linear_velocities_3d(states, vs)`, `_2d` | The same for linear velocities. |
+| `physics_apply_central_impulses_3d(states, impulses)`, `_2d` | Applies one impulse to each body's center. |
+
+The value at `i` belongs to the body at `i`, and the lengths must match; sub-slices of both serve for
+a range of bodies. A state is only valid while its body exists, so fetch the states again after
+freeing a body. With physics on a thread of its own, use them only where the engine allows direct
+state access: in `_physics_process` or a state sync callback. A pass over server-only bodies, with no
+nodes, pairs with a MultiMesh batch: read every transform, then put it with
+`multimesh_put_transforms`. `Bag.physics_mismatches`, which test.gd runs, checks every proc against
+the server's own `body_set_state`, `body_get_state` and `body_apply_central_impulse` on a twin of
+each body.
+
 ## Worker threads
 
 | Proc | Use |

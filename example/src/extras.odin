@@ -8,6 +8,7 @@ import gde "../../gdextension"
 import "base:intrinsics"
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 
 // The flags a Bag can carry; bit_set[Mark] crosses as their bitfield.
 Mark :: enum {
@@ -128,6 +129,7 @@ register_extras :: proc() {
 	godot.method(b, "shout", bag_shout, {"s"})
 	godot.method(b, "parallel_sum", bag_parallel_sum, {"n"})
 	godot.method(b, "parallel_visits", bag_parallel_visits, {"count", "chunk"})
+	godot.method(b, "physics_mismatches", bag_physics_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
@@ -503,6 +505,127 @@ bag_parallel_visits :: proc(self: ^Bag, count, chunk: i64) -> bool {
 visit_range :: proc(job: ^Visit_Job, begin, end: int) {
 	if begin % job.chunk != 0 || end <= begin || end - begin > job.chunk { intrinsics.atomic_store(&job.bad, true) }
 	for i in begin ..< end { job.seen[i] += 1 }
+}
+
+PHYSICS_BODIES :: 37
+
+// How many values the bulk physics procs got wrong, checked against the server's own
+// `body_set_state`, `body_get_state` and `body_apply_central_impulse` on a twin of each body, in
+// `space_3d` and `space_2d`, whichever physics engine the project uses. 0 when all match.
+bag_physics_mismatches :: proc(self: ^Bag, space_3d, space_2d: godot.RID) -> i64 {
+	return physics_mismatches_3d(space_3d) + physics_mismatches_2d(space_2d)
+}
+
+physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
+	N :: PHYSICS_BODIES
+	ps := godot.physics_server3d_singleton()
+	shape := godot.physics_server3d_sphere_shape_create(ps)
+	defer godot.physics_server3d_free_rid(ps, shape)
+	radius := godot.variant(f64(0.5))
+	godot.physics_server3d_shape_set_data(ps, shape, radius)
+	// Ours, then their twins. Each twin sits where its body does; all are freed before the space
+	// steps, so the overlaps never reach a contact.
+	bodies: [2 * N]godot.RID
+	for &b, i in bodies {
+		b = godot.physics_server3d_body_create(ps)
+		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)
+		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
+		godot.physics_server3d_body_set_space(ps, b, space)
+	}
+	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
+	states: [N]godot.PhysicsDirectBodyState3D
+	godot.physics_body_states_3d(bodies[:N], states[:])
+	get :: proc(ps: godot.PhysicsServer3D, b: godot.RID, state: godot.PhysicsServer3D_BodyState, $T: typeid) -> T {
+		v := godot.physics_server3d_body_get_state(ps, b, state)
+		defer gde.variant_destroy(&v)
+		return godot.from_variant(T, &v)
+	}
+	set :: proc(ps: godot.PhysicsServer3D, b: godot.RID, state: godot.PhysicsServer3D_BodyState, x: $T) {
+		v := godot.variant(x)
+		defer gde.variant_destroy(&v)
+		godot.physics_server3d_body_set_state(ps, b, state, v)
+	}
+	ts, got: [N]godot.Transform3D
+	vs, impulses, got_v: [N]godot.Vector3
+	for i in 0 ..< N {
+		f := f32(i)
+		ts[i] = {godot.basis_from_euler({f * 0.3, f * 0.7, -f * 0.2}, 2), {f * 2, -f, f * 0.5}}
+		vs[i] = {f * 0.25, -1, 3 - f}
+		impulses[i] = {1, f * 0.5, -f}
+	}
+	godot.physics_set_transforms_3d(states[:], ts[:])
+	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_TRANSFORM, ts[i]) }
+	godot.physics_get_transforms_3d(states[:], got[:])
+	for i in 0 ..< N {
+		theirs := get(ps, bodies[N + i], .BODY_STATE_TRANSFORM, godot.Transform3D)
+		if got[i] != theirs || get(ps, bodies[i], .BODY_STATE_TRANSFORM, godot.Transform3D) != theirs { bad += 1 }
+	}
+	godot.physics_set_linear_velocities_3d(states[:], vs[:])
+	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, vs[i]) }
+	godot.physics_apply_central_impulses_3d(states[:], impulses[:])
+	for i in 0 ..< N { godot.physics_server3d_body_apply_central_impulse(ps, bodies[N + i], impulses[i]) }
+	godot.physics_get_linear_velocities_3d(states[:], got_v[:])
+	for i in 0 ..< N {
+		theirs := get(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, godot.Vector3)
+		// The impulse must have changed the velocity, or the check would pass with impulses ignored.
+		if got_v[i] != theirs || theirs == vs[i] { bad += 1 }
+	}
+	return
+}
+
+physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
+	N :: PHYSICS_BODIES
+	ps := godot.physics_server2d_singleton()
+	shape := godot.physics_server2d_circle_shape_create(ps)
+	defer godot.physics_server2d_free_rid(ps, shape)
+	radius := godot.variant(f64(0.5))
+	godot.physics_server2d_shape_set_data(ps, shape, radius)
+	bodies: [2 * N]godot.RID
+	for &b, i in bodies {
+		b = godot.physics_server2d_body_create(ps)
+		godot.physics_server2d_body_set_mode(ps, b, .BODY_MODE_RIGID)
+		godot.physics_server2d_body_add_shape(ps, b, shape, godot.transform2d_new(), false)
+		godot.physics_server2d_body_set_space(ps, b, space)
+	}
+	defer for b in bodies { godot.physics_server2d_free_rid(ps, b) }
+	states: [N]godot.PhysicsDirectBodyState2D
+	godot.physics_body_states_2d(bodies[:N], states[:])
+	get :: proc(ps: godot.PhysicsServer2D, b: godot.RID, state: godot.PhysicsServer2D_BodyState, $T: typeid) -> T {
+		v := godot.physics_server2d_body_get_state(ps, b, state)
+		defer gde.variant_destroy(&v)
+		return godot.from_variant(T, &v)
+	}
+	set :: proc(ps: godot.PhysicsServer2D, b: godot.RID, state: godot.PhysicsServer2D_BodyState, x: $T) {
+		v := godot.variant(x)
+		defer gde.variant_destroy(&v)
+		godot.physics_server2d_body_set_state(ps, b, state, v)
+	}
+	ts, got: [N]godot.Transform2D
+	vs, impulses, got_v: [N]godot.Vector2
+	for i in 0 ..< N {
+		f := f32(i)
+		c, s := math.cos(f * 0.4), math.sin(f * 0.4)
+		ts[i] = {{c, s}, {-s, c}, {f * 2, -f}}
+		vs[i] = {f * 0.25, 3 - f}
+		impulses[i] = {1, -f}
+	}
+	godot.physics_set_transforms_2d(states[:], ts[:])
+	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_TRANSFORM, ts[i]) }
+	godot.physics_get_transforms_2d(states[:], got[:])
+	for i in 0 ..< N {
+		theirs := get(ps, bodies[N + i], .BODY_STATE_TRANSFORM, godot.Transform2D)
+		if got[i] != theirs || get(ps, bodies[i], .BODY_STATE_TRANSFORM, godot.Transform2D) != theirs { bad += 1 }
+	}
+	godot.physics_set_linear_velocities_2d(states[:], vs[:])
+	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, vs[i]) }
+	godot.physics_apply_central_impulses_2d(states[:], impulses[:])
+	for i in 0 ..< N { godot.physics_server2d_body_apply_central_impulse(ps, bodies[N + i], impulses[i]) }
+	godot.physics_get_linear_velocities_2d(states[:], got_v[:])
+	for i in 0 ..< N {
+		theirs := get(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, godot.Vector2)
+		if got_v[i] != theirs || theirs == vs[i] { bad += 1 }
+	}
+	return
 }
 
 // The input and result of one worker task.

@@ -127,6 +127,9 @@
 		<method name="parallel_visits">
 			<description>Whether [code]parallel_for[/code] over [code]count[/code] items in chunks of [code]chunk[/code] visits each index once, in whole ranges.</description>
 		</method>
+		<method name="physics_mismatches">
+			<description>How many values the bulk physics procs got wrong, checked against the server's own [code]body_set_state[/code], [code]body_get_state[/code] and [code]body_apply_central_impulse[/code] on a twin of each body, in [code]space_3d[/code] and [code]space_2d[/code], whichever physics engine the project uses. 0 when all match.</description>
+		</method>
 		<method name="worker_temp_freed">
 			<description>Whether worker threads give back the temp memory a task used: one group takes 8 MiB of temp per call, twice the default block, then a second group finds every worker's temp arena empty and no bigger than one default block.</description>
 		</method>

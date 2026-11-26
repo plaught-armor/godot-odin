@@ -314,6 +314,10 @@ func _check_extras() -> int:
 		if not b2.parallel_visits(case[0], case[1]):
 			print("FAIL: Bag.parallel_visits(%d, %d) missed or repeated an index" % [case[0], case[1]])
 			failures += 1
+	var physics_bad: int = b2.physics_mismatches(get_root().world_3d.space, get_root().world_2d.space)
+	if physics_bad != 0:
+		print("FAIL: the bulk physics procs got %d values wrong" % physics_bad)
+		failures += 1
 	if b2.parallel_sum(100000) != 4999950000 or b2.parallel_sum(0) != 0:
 		print("FAIL: Bag.parallel_sum gave %d, not 4999950000" % b2.parallel_sum(100000))
 		failures += 1
