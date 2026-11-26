@@ -1938,6 +1938,7 @@ dictionary_clear :: proc "contextless" (self: ^Dictionary) {
 	__fn(self, nil, nil, 0)
 }
 dictionary_assign :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) {
+	if dict_stored_assign(self, dictionary) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "assign", 3642266950) }
 	__a_dictionary := transmute([1]uintptr)dictionary
@@ -1945,6 +1946,7 @@ dictionary_assign :: proc "contextless" (self: ^Dictionary, dictionary: Dictiona
 	__fn(self, &__args[0], nil, 1)
 }
 dictionary_sort :: proc "contextless" (self: ^Dictionary) {
+	if dict_stored_sort(self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -2203,6 +2205,7 @@ dictionary_is_read_only :: proc "contextless" (self: ^Dictionary) -> bool {
 	return __ret != 0
 }
 dictionary_recursive_equal :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary, recursion_count: i64) -> bool {
+	if r, ok := dict_stored_equal(self, dictionary, recursion_count); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "recursive_equal", 1404404751) }
 	__a_dictionary := transmute([1]uintptr)dictionary

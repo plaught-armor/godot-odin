@@ -260,6 +260,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_dict_traits", bag_replaced_dict_traits, {"d"})
 	godot.method(b, "replaced_dict_ops", bag_replaced_dict_ops, {"d", "ops", "keys", "values"})
 	godot.method(b, "replaced_dict_copies", bag_replaced_dict_copies, {"d", "other", "overwrite"})
+	godot.method(b, "replaced_dict_rest", bag_replaced_dict_rest, {"d", "s", "other"})
 	godot.method(b, "layouts_proven", bag_layouts_proven)
 	godot.method(b, "find_text", bag_find_text, {"s", "part", "from"})
 	godot.method(b, "has_text", bag_has_text, {"s", "part"})
@@ -3761,6 +3762,16 @@ bag_replaced_dict_copies :: proc(self: ^Bag, d: godot.Dictionary, other: godot.D
 	}
 	godot.dictionary_merge(&d, other, overwrite)
 	return out
+}
+
+// dictionary_recursive_equal of `d` and `other`, then dictionary_sort of `s` and dictionary_assign
+// of `other` to `d`. test.gd compares the answer, `s` and `d` with the engine's.
+bag_replaced_dict_rest :: proc(self: ^Bag, d: godot.Dictionary, s: godot.Dictionary, other: godot.Dictionary) -> bool {
+	d, s := d, s
+	equal := godot.dictionary_recursive_equal(&d, other, 0)
+	godot.dictionary_sort(&s)
+	godot.dictionary_assign(&d, other)
+	return equal
 }
 
 // array_set of `value` at `index` of `a`, which test.gd then compares with an Array the engine's

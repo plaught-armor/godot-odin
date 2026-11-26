@@ -1338,6 +1338,26 @@ leaves the entries already merged as they are. `dict_private_known` holds the co
 layout checks prove a new Dictionary and typed ones are laid out as the copy fills them, and in a
 debug build that the engine pads each one with its 128-byte size.
 
+`assign` takes the engine's direct path when the key and value types each match the source's or
+are untyped: the Dictionary is cleared, its table grown to the source's capacity when that is
+larger, as `HashMap::operator=` reserves it, and each source entry added in insertion order as
+`set` adds it; assigning a Dictionary its own storage changes nothing. `sort` runs the engine's
+`SortList` merge sort over the insertion-order list in house: the sorted prefix is found first,
+the rest is split and merged as `SortList` splits and merges it, taking the second list's head only
+when it is less, and the result merged with the prefix, so equal keys keep their order. It sorts
+keys all of one type, ints, floats compared with `<` (so a NaN is never less) or Strings with no
+character 0. `recursive_equal` answers true for the same storage and false for another size, then
+finds each key in the other Dictionary by the same probe `has` uses and compares the values as
+`Variant::hash_compare` does without semantic comparison: values of two types are never equal, a
+float compares by `==`, so NaN equals nothing and -0 equals 0, and the vector kinds by `is_same`,
+under which NaN equals NaN. The engine is called for `assign` when the types differ, which converts
+or checks a class, and on a read-only Dictionary, which the engine's `assign` changes anyway; for
+`sort` of keys of other or mixed types and of a read-only Dictionary, where it prints its error;
+and for `recursive_equal` past `MAX_RECURSION` (100), where it prints its error, for a key of a
+type the probe does not cover, and for values of kinds it compares itself, such as nested Arrays,
+Dictionaries, packed arrays and Objects. An `assign` the engine finishes starts again from its
+clear.
+
 `hash` runs the engine's `Dictionary::recursive_hash` in house: murmur3 of the DICTIONARY type,
 then of each key's hash and each value's in insertion order, then its final mix. Keys and values
 are hashed as `Array.hash` hashes its elements, a nested Dictionary by the same steps, and an int
@@ -1375,6 +1395,14 @@ keys and a read-only one, each merged with every other and with itself, with and
 overwrite. It compares every copy and the merged Dictionary with the engine's, their key and value
 types, that a shallow copy shares nested containers where the engine's does, and, through the
 erasing of `_check_replaced_dict_ops`, that each is filed where the engine's probe finds its keys.
+`_check_replaced_dict_rest` runs `recursive_equal`, `sort` and `assign` through
+`Bag.replaced_dict_rest` and through the engine on each pair of those Dictionaries and of ones of
+200 shuffled, ascending and reversed ints, of float keys with NaN, -0 and the infinities, of
+Strings differing in case, of mixed key types, of values -0, NaN and a String or StringName in two
+key orders, of one value changed, and typed ones, each with itself and its duplicate, and on 200
+seeded random Dictionaries against a copy in another order. It compares the answer, the keys
+sorted and assigned, and, through the erasing of `_check_replaced_dict_ops`, that the sorted and
+assigned Dictionaries are filed where the engine's probe finds their keys.
 `_check_replaced_dict_traits` runs `hash`, the four typed getters and `make_read_only` through
 `Bag.replaced_dict_traits` and through the engine on all those Dictionaries, on ones typed to
 RefCounted, to a script for keys and for values, and to Node and RID, on one holding a String with
@@ -1395,6 +1423,9 @@ Arrays, comparing every answer and the read-only state left.
 | `Dictionary.erase` on ints, then `set` back | 47.5 ns | 42.8 ns |
 | `Dictionary.duplicate` of 64 ints | 1958 ns | 1351 ns |
 | `Dictionary.merge` of 16 Strings present | 413 ns | 133 ns |
+| `Dictionary.assign` of 64 ints | 1669 ns | 1380 ns |
+| `Dictionary.sort` of 64 ints, one out of place | 398 ns | 150 ns |
+| `Dictionary.recursive_equal` of 64 ints | 479 ns | 456 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
 | `Dictionary.hash` of 64 ints | 237 ns | 233 ns |
@@ -1418,6 +1449,11 @@ against 34.9 ns. The duplicate row copies that Dictionary of 64 ints, and the me
 Dictionary of 16 Strings into it, overwriting the values each round. On a 4.8 source build they
 take 1869 ns against 1347 ns and 228 ns against 133 ns, and on a 4.8 release build 2009 ns against
 1274 ns and 225 ns against 133 ns.
+The assign row assigns that Dictionary of 64 ints to its duplicate, the sort row erases 40 and sets
+it back last through the in-house `erase` and `set` before each sort, and the equal row compares
+that Dictionary with its duplicate, which is mostly the 64 lookups. On a 4.8 source build they take
+1536 ns against 1416 ns, 516 ns against 148 ns and 498 ns against 454 ns, and on a 4.8 release
+build 1592 ns against 1217 ns, 455 ns against 147 ns and 455 ns against 455 ns.
 
 ## StringName
 

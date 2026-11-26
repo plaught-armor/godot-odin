@@ -324,6 +324,9 @@ IN_PLACE = {
     ("Dictionary", "duplicate_deep"): "\tif out, ok := dict_stored_duplicate(self, true); ok { return out }\n",
     ("Dictionary", "merge"): "\tif dict_stored_merge(self, dictionary, overwrite) { return }\n",
     ("Dictionary", "merged"): "\tif out, ok := dict_stored_merged(self, dictionary, overwrite); ok { return out }\n",
+    ("Dictionary", "assign"): "\tif dict_stored_assign(self, dictionary) { return }\n",
+    ("Dictionary", "sort"): "\tif dict_stored_sort(self) { return }\n",
+    ("Dictionary", "recursive_equal"): "\tif r, ok := dict_stored_equal(self, dictionary, recursion_count); ok { return r }\n",
     # godot/dictionary.odin: a StringName keeps its name String and hash in its interned data, which
     # check_dict_layout proves before it sets dict_layout_known. The engine converts a StringName
     # to that String and calls the String method, so each delegates to the String proc.

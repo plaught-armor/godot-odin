@@ -4567,6 +4567,12 @@ Dict_Op :: enum i64 {
 	DUPLICATE,       // dictionary_duplicate, of 64 ints
 	MERGE_CALL,      // the engine's Dictionary.merge, overwriting, of 16 Strings already present
 	MERGE,           // dictionary_merge of the same
+	ASSIGN_CALL,     // the engine's Dictionary.assign, of 64 ints into a Dictionary of 64 ints
+	ASSIGN,          // dictionary_assign of the same
+	SORT_CALL,       // the engine's Dictionary.sort, of 64 ints with key 40 erased and set back last
+	SORT,            // dictionary_sort of the same, the key moved by the same in-house calls
+	EQUAL_CALL,      // the engine's Dictionary.recursive_equal, of 64 ints and a duplicate of them
+	EQUAL,           // dictionary_recursive_equal of the same
 }
 
 // Nanoseconds per `kind` round on a Dictionary of the ints 0 to 63, each mapped to three times
@@ -4603,6 +4609,11 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 	erase_fn := godot.builtin_method(.DICTIONARY, "erase", 1776646889)
 	duplicate_fn := godot.builtin_method(.DICTIONARY, "duplicate", 830099069)
 	merge_fn := godot.builtin_method(.DICTIONARY, "merge", 2079548978)
+	assign_fn := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
+	sort_fn := godot.builtin_method(.DICTIONARY, "sort", 3218959716)
+	equal_fn := godot.builtin_method(.DICTIONARY, "recursive_equal", 1404404751)
+	twin := godot.dictionary_duplicate(&d, false)
+	defer godot.destroy[.DICTIONARY](&twin)
 	if kind == .MERGE_CALL || kind == .MERGE { godot.dictionary_merge(&d, sd, true) }
 	value := i64(120)
 	sum: i64
@@ -4762,6 +4773,43 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			godot.dictionary_merge(intrinsics.volatile_load(&ref), sd, true)
 			sum += godot.dictionary_size(&d)
 		}
+	case .ASSIGN_CALL:
+		for _ in 0 ..< n {
+			args := [1]gde.ConstTypePtr{&d}
+			assign_fn(&twin, &args[0], nil, 1)
+			sum += godot.dictionary_size(&twin)
+		}
+	case .ASSIGN:
+		for _ in 0 ..< n {
+			godot.dictionary_assign(&twin, intrinsics.volatile_load(&ref)^)
+			sum += godot.dictionary_size(&twin)
+		}
+	case .SORT_CALL:
+		for i in 0 ..< n {
+			k := godot.variant(intrinsics.volatile_load(&at))
+			godot.dictionary_erase(&d, k)
+			godot.dictionary_set(&d, k, godot.variant(i))
+			sort_fn(&d, nil, nil, 0)
+			sum += godot.dictionary_size(&d)
+		}
+	case .SORT:
+		for i in 0 ..< n {
+			k := godot.variant(intrinsics.volatile_load(&at))
+			godot.dictionary_erase(&d, k)
+			godot.dictionary_set(&d, k, godot.variant(i))
+			godot.dictionary_sort(&d)
+			sum += godot.dictionary_size(&d)
+		}
+	case .EQUAL_CALL:
+		for _ in 0 ..< n {
+			count := i64(0)
+			args := [2]gde.ConstTypePtr{&twin, &count}
+			r: bool
+			equal_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
+			sum += i64(r)
+		}
+	case .EQUAL:
+		for _ in 0 ..< n { sum += i64(godot.dictionary_recursive_equal(intrinsics.volatile_load(&ref), twin, 0)) }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += sum
