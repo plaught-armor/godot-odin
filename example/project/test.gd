@@ -4393,6 +4393,18 @@ func _process(_delta: float) -> bool:
 	if _ticker.ticks < 2:
 		print("FAIL: Ticker._process ran %d times in %d frames" % [_ticker.ticks, _frames])
 		_failures += 1
+	# godot.main_loop's startup ran once before the first frame, and its frame proc once a frame.
+	if Bag.loop_startups() != 1 or Bag.loop_frames() < _frames - 1:
+		print("FAIL: main loop ran startup %d times and frame %d times in %d frames" % [Bag.loop_startups(), Bag.loop_frames(), _frames])
+		_failures += 1
+	var used: PackedStringArray = Bag.classes_used()
+	for c: String in ["RefCounted", "Node", "Object", "Resource", "Image", "FileAccess"]:
+		if not used.has(c):
+			print("FAIL: classes_used %s lacks %s" % [used, c])
+			_failures += 1
+	if used.has("Bag") or used.has("Walker"):
+		print("FAIL: classes_used %s names an extension class" % used)
+		_failures += 1
 	print("example: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 	return false

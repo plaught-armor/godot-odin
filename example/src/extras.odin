@@ -101,6 +101,8 @@ ExamplePlugin :: struct {}
 register_extras :: proc() {
 	for i in 0 ..< SLOTS { slot_names[i] = godot.static_name(fmt.ctprintf("slot_%d", i)) }
 	note_name = godot.static_name("note")
+	godot.main_loop(loop_startup, loop_shutdown, loop_frame)
+	godot.uses_classes("Image", "FileAccess")
 	b := godot.class(Bag, "Bag", "RefCounted", nil, godot.Options(Bag){
 		get = bag_get,
 		set = bag_set,
@@ -151,6 +153,9 @@ register_extras :: proc() {
 	godot.method(b, "variant_calls", bag_variant_calls)
 	godot.method(b, "defer", bag_defer, {"n"})
 	godot.method(b, "proc_total", bag_proc_total)
+	godot.method(b, "loop_startups", bag_loop_startups)
+	godot.method(b, "loop_frames", bag_loop_frames)
+	godot.method(b, "classes_used", bag_classes_used)
 	godot.method(b, "dict_squares", bag_dict_squares, {"n"})
 	godot.method(b, "dict_words", bag_dict_words)
 	godot.method(b, "dict_loose", bag_dict_loose)
@@ -2512,6 +2517,37 @@ bag_defer :: proc(self: ^Bag, n: i64) {
 // `godot.variant_calls`, a static method: how many calls took the Variant path, in a debug build.
 bag_variant_calls :: proc() -> i64 {
 	return godot.variant_calls
+}
+
+// What `godot.main_loop` has run: startups, and frames since the first.
+loop_startups, loop_frames: i64
+
+loop_startup :: proc() { loop_startups += 1 }
+
+loop_frame :: proc() { loop_frames += 1 }
+
+// example/build.sh looks for this line: the engine ran `shutdown` once, after one startup and
+// some frames.
+loop_shutdown :: proc() {
+	ok := loop_startups == 1 && loop_frames > 0
+	godot.print("main loop: %s (%d startups, %d frames)", "PASS" if ok else "FAIL", loop_startups, loop_frames)
+}
+
+// `loop_startups`, a static method.
+bag_loop_startups :: proc() -> i64 {
+	return loop_startups
+}
+
+// `loop_frames`, a static method.
+bag_loop_frames :: proc() -> i64 {
+	return loop_frames
+}
+
+// The engine classes the editor's build profile would keep for this library, a static method.
+bag_classes_used :: proc() -> godot.PackedStringArray {
+	out := godot.packed_string_array_new()
+	godot.classes_used_into(&out)
+	return out
 }
 
 // `proc_total`, a static method.

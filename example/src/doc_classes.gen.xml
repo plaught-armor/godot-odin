@@ -202,6 +202,15 @@
 		<method name="proc_total">
 			<description>[code]proc_total[/code], a static method.</description>
 		</method>
+		<method name="loop_startups">
+			<description>[code]loop_startups[/code], a static method.</description>
+		</method>
+		<method name="loop_frames">
+			<description>[code]loop_frames[/code], a static method.</description>
+		</method>
+		<method name="classes_used">
+			<description>The engine classes the editor's build profile would keep for this library, a static method.</description>
+		</method>
 		<method name="dict_squares">
 			<description>{0: 0, 1: 1, 2: 4...} up to [code]n - 1[/code], untyped.</description>
 		</method>

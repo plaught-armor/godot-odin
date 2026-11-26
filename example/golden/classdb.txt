@@ -23,6 +23,7 @@ class Bag : RefCounted
   method adder(n: int usage=6) -> Callable usage=6 flags=1
   method bump_all(xs: Array usage=6) -> bool usage=6 flags=1
   method bumper() -> Callable usage=6 flags=1
+  method classes_used() -> PackedStringArray usage=6 flags=33
   method colors() -> PackedStringArray usage=6 flags=1
   method count() -> int usage=6 flags=49
   method count_text(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> int usage=6 flags=1
@@ -60,6 +61,8 @@ class Bag : RefCounted
   method load_speed(path: String usage=6) -> float usage=6 flags=1
   method lone_byte_matches() -> bool usage=6 flags=1
   method lookup(d: Dictionary usage=6, key: Nil usage=131078) -> Nil usage=131078 flags=1
+  method loop_frames() -> int usage=6 flags=33
+  method loop_startups() -> int usage=6 flags=33
   method member(v: Nil usage=131078, key: String usage=6) -> Nil usage=131078 flags=1
   method misuse_task() -> Nil usage=6 flags=1
   method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1

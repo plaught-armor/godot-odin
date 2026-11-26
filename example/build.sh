@@ -31,7 +31,9 @@ mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
 if [ $# -gt 0 ]; then
 	"$1" --headless --path project --import >/dev/null 2>&1 || true
-	"$1" --headless --path project -s test.gd
+	# godot.main_loop's shutdown proc prints its verdict as the engine quits.
+	out=$("$1" --headless --path project -s test.gd 2>&1 | tee /dev/stderr)
+	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
 	# A worker task that calls into an Odin class stops the debug build with its own message.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
 	if ! grep -q 'a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
