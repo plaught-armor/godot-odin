@@ -1137,6 +1137,21 @@ order the engine's introsort fixes; a sort of a read-only Array, where it prints
 `bsearch` with a value of another type than the Array's, which it converts or refuses, or into an
 Array typed to a class, whose value it checks against the class; and a failed allocation.
 
+`hash` runs the engine's `Array::recursive_hash` in house: murmur3 of the ARRAY type, then of each
+element's hash, then its final mix. Each element is hashed as `Variant::recursive_hash` hashes it:
+NIL as 0, a bool as 0 or 1, an int or RID by `hash_one_uint64`, a float by `murmur3_one_double`, an
+Object by its pointer, a String by djb2 up to its first character 0, a StringName by the hash it
+keeps, and a nested Array by the same steps. `get_typed_class_name` answers a reference to the
+class name the Array keeps, and `get_typed_script` the Object Variant with no object that the
+engine makes of an Array with no script. `make_read_only` stores a zeroed Variant from `mem_alloc2`
+where the engine's `memnew` puts it, and does nothing to an Array already read-only.
+`duplicate_deep` is `duplicate` with `deep`, whatever its mode, which only changes how the engine
+copies Objects and Resources. The engine is called for what only it can do: `hash` of another
+element type, which runs that type's own hash, or of Arrays nested past `MAX_RECURSION` (100),
+where it prints its error; `get_typed_script` of an Array typed to a script, whose reference it
+counts; `make_read_only` when the allocation fails; and `duplicate_deep` of an element the engine
+copies itself, as for `duplicate`.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
@@ -1173,6 +1188,12 @@ insertion sort and radix bounds, mixed ints and floats, each with NaN, -0, a Str
 0, a StringName, null or a Vector2 put in, on a read-only Array, on Arrays typed to a class with
 values of other classes, and on 300 seeded random Arrays, in storage shared and not, comparing
 every answer, each Array left, its capacity and its typing, and that the source is left as it was.
+`_check_replaced_array_traits` runs `hash`, `get_typed_class_name`, `get_typed_script`,
+`duplicate_deep` with modes none and all, and `make_read_only` through `Bag.replaced_array_traits`
+and through the engine on all those Arrays, on Arrays typed to RefCounted, to a script, to Node
+and to RID, on a String with character 0, StringNames and bools, on Arrays nested 1, 2, 99, 100,
+101 and 102 deep, on a read-only Array and on 300 seeded random Arrays, comparing every answer, the
+copies' capacity and typing, and the read-only state left.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1196,6 +1217,10 @@ every answer, each Array left, its capacity and its typing, and that the source 
 | `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
 | `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
+| `Array.hash` of 64 ints | 148 ns | 149 ns |
+| `Array.get_typed_class_name`, destroyed | 8.9 ns | 2.5 ns |
+| `Array.make_read_only` of a new Array, destroyed | 20.7 ns | 20.7 ns |
+| `Array.duplicate_deep` of 64 ints, destroyed | 422 ns | 130 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
@@ -1224,6 +1249,12 @@ in the even ints 0 to 126. Each
 `sort` first takes an unsorted source of the same 64 values by `assign`, so it sorts a fresh copy
 of the storage each time; the Strings are those values' texts. On a 4.8 source build the rows
 take 241 ns against 37 ns, 2732 ns against 335 ns, 4126 ns against 994 ns and 27.9 ns against 5.1
+ns.
+`hash` runs on the same ints `i * 37 % 101`. Both answers wait on the murmur3 chain, each element's
+step needing the last one's result, so the replacement only saves the engine call. The
+`get_typed_class_name` row reads an Array typed to RefCounted. `make_read_only` includes making and
+destroying the Array, and its time is those and the allocation. On a 4.8 source build the rows
+take 149 ns against 149 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
 ns.
 
 ## Dictionary

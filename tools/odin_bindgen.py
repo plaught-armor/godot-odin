@@ -280,6 +280,11 @@ IN_PLACE = {
     ("Array", "max"): "\tif v, ok := array_stored_extreme(self, true); ok { return v }\n",
     ("Array", "sort"): "\tif array_stored_sort(self) { return }\n",
     ("Array", "bsearch"): "\tif r, ok := array_stored_bsearch(self, value, before); ok { return r }\n",
+    ("Array", "hash"): "\tif r, ok := array_stored_hash(self); ok { return r }\n",
+    ("Array", "duplicate_deep"): "\tif out, ok := array_stored_duplicate(self, true); ok { return out }\n",
+    ("Array", "get_typed_class_name"): "\tif r, ok := array_stored_typed_class_name(self); ok { return r }\n",
+    ("Array", "get_typed_script"): "\tif r, ok := array_stored_typed_script(self); ok { return r }\n",
+    ("Array", "make_read_only"): "\tif array_stored_make_read_only(self) { return }\n",
     # godot/dictionary.odin, the same way.
     ("Dictionary", "is_typed"): "\tif dict_layout_known { return dict_key_type(self) != .NIL || dict_value_type(self) != .NIL }\n",
     ("Dictionary", "is_typed_key"): "\tif dict_layout_known { return dict_key_type(self) != .NIL }\n",

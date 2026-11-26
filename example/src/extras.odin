@@ -228,6 +228,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_sizes", bag_replaced_array_sizes, {"a", "ops"})
 	godot.method(b, "replaced_array_joins", bag_replaced_array_joins, {"a", "others", "ops"})
 	godot.method(b, "replaced_array_orders", bag_replaced_array_orders, {"a", "values", "before"})
+	godot.method(b, "replaced_array_traits", bag_replaced_array_traits, {"a"})
 	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
@@ -3897,6 +3898,33 @@ bag_replaced_array_orders :: proc(self: ^Bag, a: godot.Array, values: godot.Arra
 	for &v in vs { godot.array_push_back(&out, godot.variant(godot.array_bsearch(&a, v, before))) }
 	godot.array_sort(&a)
 	for &v in vs { godot.array_push_back(&out, godot.variant(godot.array_bsearch(&a, v, before))) }
+	return out
+}
+
+// Array.hash, get_typed_class_name, get_typed_script, duplicate_deep with modes 0 and 2, and then
+// make_read_only of `a` and its is_read_only, all from the bindings, in that order. test.gd runs
+// the same through the engine.
+bag_replaced_array_traits :: proc(self: ^Bag, a: godot.Array) -> godot.Array {
+	a := a
+	out := godot.array_new()
+	godot.array_push_back(&out, godot.variant(godot.array_hash(&a)))
+	name := godot.array_get_typed_class_name(&a)
+	v := godot.variant(name)
+	godot.array_push_back(&out, v)
+	gde.variant_destroy(&v)
+	godot.destroy[.STRING_NAME](&name)
+	script := godot.array_get_typed_script(&a)
+	godot.array_push_back(&out, script)
+	gde.variant_destroy(&script)
+	for mode in ([2]i64{0, 2}) {
+		d := godot.array_duplicate_deep(&a, mode)
+		dv := godot.variant(d)
+		godot.array_push_back(&out, dv)
+		gde.variant_destroy(&dv)
+		godot.destroy[.ARRAY](&d)
+	}
+	godot.array_make_read_only(&a)
+	godot.array_push_back(&out, godot.variant(godot.array_is_read_only(&a)))
 	return out
 }
 

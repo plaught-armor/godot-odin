@@ -909,6 +909,14 @@ Ident :: enum i64 {
 	TEXTS_SORT,         // the generated array_sort of the same, in house
 	ARRAY_BSEARCH_CALL, // the engine's Array.bsearch of an int in a sorted Array of 64 ints
 	ARRAY_BSEARCH,      // the generated array_bsearch of the same, in house
+	ARRAY_HASH_CALL,    // the engine's Array.hash of an Array of 64 ints
+	ARRAY_HASH,         // the generated array_hash of the same, in house
+	ARRAY_CLASS_CALL,   // the engine's Array.get_typed_class_name of an Array typed to RefCounted, destroyed
+	ARRAY_CLASS,        // the generated array_get_typed_class_name of the same, in house
+	ARRAY_FREEZE_CALL,  // the engine's Array.make_read_only of a new Array, then destroyed
+	ARRAY_FREEZE,       // the generated array_make_read_only of the same, in house
+	ARRAY_DEEP_CALL,    // the engine's Array.duplicate_deep of an Array of 64 ints, destroyed
+	ARRAY_DEEP,         // the generated array_duplicate_deep of the same, in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -2047,6 +2055,66 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				sort(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
 			sum += godot.array_size(p)
+		}
+	case .ARRAY_HASH_CALL, .ARRAY_HASH, .ARRAY_DEEP_CALL, .ARRAY_DEEP:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		for i in 0 ..< 64 { godot.array_push_back(&a, godot.variant(i64(i * 37 % 101))) }
+		p := &a
+		hash := godot.builtin_method(.ARRAY, "hash", 3173160232)
+		deep := godot.builtin_method(.ARRAY, "duplicate_deep", 1949240801)
+		for _ in 0 ..< n {
+			#partial switch kind {
+			case .ARRAY_HASH:
+				sum += godot.array_hash(intrinsics.volatile_load(&p))
+			case .ARRAY_HASH_CALL:
+				r: i64
+				hash(intrinsics.volatile_load(&p), nil, &r, 0)
+				sum += r
+			case .ARRAY_DEEP:
+				d := godot.array_duplicate_deep(intrinsics.volatile_load(&p), 0)
+				sum += godot.array_size(&d)
+				godot.array_destroy(&d)
+			case:
+				mode := i64(0)
+				args := [1]gde.ConstTypePtr{&mode}
+				d: godot.Array
+				deep(intrinsics.volatile_load(&p), &args[0], &d, 1)
+				sum += godot.array_size(&d)
+				godot.array_destroy(&d)
+			}
+		}
+	case .ARRAY_CLASS_CALL, .ARRAY_CLASS:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		class := godot.name_of("RefCounted")
+		defer godot.destroy[.STRING_NAME](&class)
+		no_script: godot.Variant
+		gde.array_set_typed(&a, .OBJECT, &class, &no_script)
+		p := &a
+		get := godot.builtin_method(.ARRAY, "get_typed_class_name", 1825232092)
+		for _ in 0 ..< n {
+			r: godot.StringName
+			if kind == .ARRAY_CLASS {
+				r = godot.array_get_typed_class_name(intrinsics.volatile_load(&p))
+			} else {
+				get(intrinsics.volatile_load(&p), nil, &r, 0)
+			}
+			sum += i64(uintptr((^rawptr)(&r)^) & 1)
+			godot.destroy[.STRING_NAME](&r)
+		}
+	case .ARRAY_FREEZE_CALL, .ARRAY_FREEZE:
+		freeze := godot.builtin_method(.ARRAY, "make_read_only", 3218959716)
+		for _ in 0 ..< n {
+			a := godot.array_new()
+			p := &a
+			if kind == .ARRAY_FREEZE {
+				godot.array_make_read_only(intrinsics.volatile_load(&p))
+			} else {
+				freeze(intrinsics.volatile_load(&p), nil, nil, 0)
+			}
+			sum += i64(godot.array_is_read_only(&a))
+			godot.array_destroy(&a)
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {
