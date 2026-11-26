@@ -1,0 +1,286 @@
+extends SceneTree
+# Calls every method the example extension registers, with arguments made from each parameter's
+# registered type, and sets and reads back every property, then writes each result, one line per
+# call, to the file named after `--`. example/build.sh compares it with golden/trace.txt, so a
+# change in what any method returns, or in the errors it logs, shows as a diff. A method added
+# to the example is covered without editing this script; its line shows up in the diff.
+#
+#   godot --headless --path project -s golden_trace.gd -- out.txt
+#
+# Objects print as their class, never their id, and Callables print what calling them returns,
+# so the trace is the same on every run.
+
+# Methods left out, as "Class.method", with why.
+const SKIP: Dictionary[String, String] = {
+	"Bag.misuse_task": "stops the debug build on purpose; task_guard_test.gd runs it",
+	"Bag.lib_path": "the absolute path of the build",
+	"Bag.defer": "runs after this script quits",
+	"Bag.parallel_sum": "worker threads; test.gd checks it",
+	"Bag.worker_temp_freed": "worker threads; test.gd checks it",
+	"ExamplePlugin.*": "an editor class",
+}
+
+# Arguments that differ from the generated ones, as "Class.method": [args].
+var overrides: Dictionary[String, Array] = { }
+
+# The node tree Node arguments come from: a Node named Root with a Body (Node3D), an Inner
+# (Ticker) and a Ghost under it.
+var tree_root: Node
+
+var lines: PackedStringArray = []
+
+# The value made for a parameter of each builtin type that needs no context.
+var values: Dictionary[int, Variant] = {
+	TYPE_NIL: 7,
+	TYPE_BOOL: true,
+	TYPE_INT: 3,
+	TYPE_FLOAT: 1.5,
+	TYPE_STRING: "Ab, cd ef",
+	TYPE_STRING_NAME: &"jump",
+	TYPE_NODE_PATH: ^"Body",
+	TYPE_VECTOR2: Vector2(1, 2),
+	TYPE_VECTOR2I: Vector2i(1, 2),
+	TYPE_VECTOR3: Vector3(1, 2, 3),
+	TYPE_VECTOR3I: Vector3i(1, 2, 3),
+	TYPE_VECTOR4: Vector4(1, 2, 3, 4),
+	TYPE_VECTOR4I: Vector4i(1, 2, 3, 4),
+	TYPE_RECT2: Rect2(1, 2, 3, 4),
+	TYPE_RECT2I: Rect2i(1, 2, 3, 4),
+	TYPE_TRANSFORM2D: Transform2D(0.5, Vector2(2, 3), 0.25, Vector2(1, 2)),
+	TYPE_PLANE: Plane(Vector3(0, 1, 0), 2),
+	TYPE_QUATERNION: Quaternion(Vector3(0, 1, 0), 0.5),
+	TYPE_AABB: AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)),
+	TYPE_BASIS: Basis(Vector3(0, 1, 0), 0.5),
+	TYPE_TRANSFORM3D: Transform3D(Basis(Vector3(0, 1, 0), 0.5), Vector3(1, 2, 3)),
+	TYPE_PROJECTION: Projection.create_perspective(60, 1.5, 0.1, 100),
+	TYPE_COLOR: Color(0.25, 0.5, 0.75, 1),
+	TYPE_RID: RID(),
+	TYPE_PACKED_BYTE_ARRAY: PackedByteArray([1, 2, 250]),
+	TYPE_PACKED_INT32_ARRAY: PackedInt32Array([1, -2, 3]),
+	TYPE_PACKED_INT64_ARRAY: PackedInt64Array([1, -2, 3]),
+	TYPE_PACKED_FLOAT32_ARRAY: PackedFloat32Array([1.5, -2, 3]),
+	TYPE_PACKED_FLOAT64_ARRAY: PackedFloat64Array([1.5, -2, 3.25]),
+	TYPE_PACKED_STRING_ARRAY: PackedStringArray(["Ab", "c d", "12"]),
+	TYPE_PACKED_VECTOR2_ARRAY: PackedVector2Array([Vector2(1, 2), Vector2(3, 4)]),
+	TYPE_PACKED_VECTOR3_ARRAY: PackedVector3Array([Vector3(1, 2, 3)]),
+	TYPE_PACKED_COLOR_ARRAY: PackedColorArray([Color(0.25, 0.5, 0.75)]),
+	TYPE_PACKED_VECTOR4_ARRAY: PackedVector4Array([Vector4(1, 2, 3, 4)]),
+}
+
+
+func _initialize() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.size() != 1:
+		printerr("golden_trace: give the output file after --")
+		quit(2)
+		return
+	tree_root = _make_tree()
+	overrides = {
+		"WalkMath.call_float": [Walker.new(), &"walk", 2.0],
+		"WalkMath.speed_of": [Walker.new()],
+		"WalkMath.is_walker": [Walker.new()],
+		"Bag.find_2d": [tree_root, "Body"],
+		"Bag.find_ghost": [tree_root, "Ghost"],
+		"Bag.load_kinds": ["res://none.tres"],
+		"Bag.load_speed": ["res://none.tres"],
+		"Bag.file_sum": ["res://none.txt"],
+	}
+	var classes: PackedStringArray = []
+	for c: String in ClassDB.get_class_list():
+		var api: int = ClassDB.class_get_api_type(c)
+		if api == ClassDB.API_EXTENSION or api == ClassDB.API_EDITOR_EXTENSION:
+			classes.append(c)
+	classes.sort()
+	for c: String in classes:
+		if SKIP.has(c + ".*"):
+			continue
+		_trace_class(c)
+	tree_root.free()
+	var f: FileAccess = FileAccess.open(args[0], FileAccess.WRITE)
+	if f == null:
+		printerr(
+			"golden_trace: cannot write %s: %s"
+			% [args[0], error_string(FileAccess.get_open_error())]
+		)
+		quit(2)
+		return
+	f.store_string("\n".join(lines) + "\n")
+	f.close()
+	quit(0)
+
+
+func _make_tree() -> Node:
+	var root: Node = Node.new()
+	root.name = &"Root"
+	var body: Node3D = Node3D.new()
+	body.name = &"Body"
+	root.add_child(body)
+	var inner: Node = ClassDB.instantiate(&"Ticker")
+	inner.name = &"Inner"
+	root.add_child(inner)
+	var ghost: Node = ClassDB.instantiate(&"Ghost")
+	ghost.name = &"Ghost"
+	root.add_child(ghost)
+	return root
+
+
+func _trace_class(c: String) -> void:
+	lines.append("class " + c)
+	var o: Object = ClassDB.instantiate(c) if ClassDB.can_instantiate(c) else null
+	if o != null:
+		# An instance id changes with every object made before it, so it is cut from the text.
+		var id_pattern: RegEx = RegEx.create_from_string("#-?\\d+")
+		lines.append("  str " + _show(id_pattern.sub(o.to_string(), "#id", true)))
+		_trace_properties(c, o)
+	var methods: Array[Dictionary] = ClassDB.class_get_method_list(c, true)
+	methods.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool:
+			return String(a.name) < String(b.name),
+	)
+	for m: Dictionary in methods:
+		var key: String = "%s.%s" % [c, m.name]
+		if SKIP.has(key) or String(m.name).begins_with("_"):
+			continue
+		var call_args: Array = overrides[key] if overrides.has(key) else _args_for(m.args)
+		var got: Variant
+		if m.flags & METHOD_FLAG_STATIC:
+			got = ClassDB.class_call_static.callv([c, m.name] + call_args)
+		elif o != null:
+			got = o.callv(m.name, call_args)
+		else:
+			continue
+		lines.append("  %s(%s) = %s" % [m.name, _show_list(call_args), _show(got)])
+	if o != null and not (o is RefCounted):
+		o.free()
+
+
+# Sets each property ClassDB holds to a made value and reads it back, then reads each property
+# an instance adds.
+func _trace_properties(c: String, o: Object) -> void:
+	for p: Dictionary in ClassDB.class_get_property_list(c, true):
+		if p.usage & PROPERTY_USAGE_CATEGORY or p.usage & PROPERTY_USAGE_GROUP:
+			continue
+		var before: Variant = o.get(p.name)
+		o.set(p.name, _value_for(p))
+		lines.append("  property %s: %s then %s" % [p.name, _show(before), _show(o.get(p.name))])
+	for p: Dictionary in o.get_property_list():
+		if String(p.name).begins_with("slot_") or String(p.name).begins_with("tint_"):
+			lines.append("  instance %s = %s" % [p.name, _show(o.get(p.name))])
+
+
+func _args_for(params: Array) -> Array:
+	var out: Array = []
+	for p: Dictionary in params:
+		out.append(_value_for(p))
+	return out
+
+
+# A value of the parameter's registered type: small, with no two elements alike, so a result
+# shows which input it came from.
+func _value_for(p: Dictionary) -> Variant:
+	var t: int = p.type
+	if t == TYPE_CALLABLE:
+		return _echo
+	if t == TYPE_SIGNAL:
+		return Signal(tree_root, &"renamed")
+	if t == TYPE_OBJECT:
+		return _object_for(p.class_name)
+	if t == TYPE_DICTIONARY:
+		return _dict_for(p.hint, p.hint_string)
+	if t == TYPE_ARRAY:
+		return _array_for(p.hint, p.hint_string)
+	return values.get(t)
+
+
+func _echo(x: Variant = 2.0) -> Variant:
+	return x
+
+
+func _object_for(class_text: String) -> Object:
+	if class_text.is_empty():
+		return null
+	if class_text == "Node":
+		return tree_root
+	if class_text == "Image":
+		return Image.create_empty(2, 2, false, Image.FORMAT_RGBA8)
+	if ClassDB.class_exists(class_text) and ClassDB.can_instantiate(class_text):
+		var o: Object = ClassDB.instantiate(class_text)
+		if o is Node:
+			tree_root.add_child(o)
+		return o
+	return null
+
+
+func _element(type_text: String, i: int) -> Variant:
+	match type_text:
+		"int":
+			return i
+		"float":
+			return i + 0.5
+		"String":
+			return "w%d" % i
+		"StringName":
+			return StringName("w%d" % i)
+	return _object_for(type_text)
+
+
+func _array_for(hint: int, hint_text: String) -> Array:
+	if hint != PROPERTY_HINT_ARRAY_TYPE or hint_text.is_empty():
+		return [1, 2, 3]
+	var a: Array = []
+	for i: int in 3:
+		a.append(_element(hint_text, i + 1))
+	var e: Variant = a[0]
+	if e is Object:
+		return Array(a, TYPE_OBJECT, StringName(hint_text), null)
+	return Array(a, typeof(e), &"", null)
+
+
+func _dict_for(hint: int, hint_text: String) -> Dictionary:
+	if hint != PROPERTY_HINT_DICTIONARY_TYPE or not hint_text.contains(";"):
+		return { "a": 1, "b": 2 }
+	var kv: PackedStringArray = hint_text.split(";")
+	var d: Dictionary = { }
+	for i: int in 2:
+		d[_element(kv[0], i + 1)] = _element(kv[1], i + 1)
+	var k: Variant = d.keys()[0]
+	var v: Variant = d.values()[0]
+	return Dictionary(d, typeof(k), &"", null, typeof(v), &"", null)
+
+
+func _show_list(values: Array) -> String:
+	var parts: PackedStringArray = []
+	for v: Variant in values:
+		parts.append(_show(v))
+	return ", ".join(parts)
+
+
+func _show(v: Variant) -> String:
+	if v is Object:
+		var o: Object = v
+		return "<%s>" % o.get_class() if o != null else "null"
+	if v is Callable:
+		var c: Callable = v
+		if not c.is_valid():
+			return "Callable(invalid)"
+		var call_args: Array = []
+		for i: int in c.get_argument_count():
+			call_args.append(i + 2)
+		return "Callable(%s) -> %s" % [_show_list(call_args), _show(c.callv(call_args))]
+	if v is Array:
+		var a: Array = v
+		var head: String = "Array"
+		if a.is_typed():
+			head += "[%s]" % (
+				a.get_typed_class_name()
+				if a.get_typed_builtin() == TYPE_OBJECT
+				else type_string(a.get_typed_builtin())
+			)
+		return "%s(%s)" % [head, _show_list(a)]
+	if v is Dictionary:
+		var d: Dictionary = v
+		var parts: PackedStringArray = []
+		for k: Variant in d:
+			parts.append("%s: %s" % [_show(k), _show(d[k])])
+		return "{%s}" % ", ".join(parts)
+	return var_to_str(v)

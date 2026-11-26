@@ -1,0 +1,295 @@
+class Bag : RefCounted
+  property marks: int class=Bag.Mark hint=6 "Red:1,Green:2,Blue:4" usage=518
+    get get_marks set set_marks
+  property counts: Dictionary hint=38 "String;int" usage=6
+    get get_counts set set_counts
+  property level: int usage=6
+    get get_level set set_level
+  property note: int usage=6
+    get get_note set set_note
+  property show_note: bool usage=6
+    get get_show_note set set_show_note
+  property box: Object class=RefCounted usage=0
+    get get_box set set_box
+  property tint_r: float hint=1 "0,1" usage=6
+    get get_tint set set_tint
+  property tint_g: float hint=1 "0,1" usage=6
+    get get_tint set set_tint
+  property tint_b: float hint=1 "0,1" usage=6
+    get get_tint set set_tint
+  property brightness: float usage=6
+    get get_brightness set set_brightness
+  method _score(x: int usage=6) -> int usage=6 flags=9
+  method adder(n: int usage=6) -> Callable usage=6 flags=1
+  method bump_all(xs: Array usage=6) -> bool usage=6 flags=1
+  method bumper() -> Callable usage=6 flags=1
+  method colors() -> PackedStringArray usage=6 flags=1
+  method count() -> int usage=6 flags=49
+  method count_text(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> int usage=6 flags=1
+  method defer(n: int usage=6) -> Nil usage=6 flags=1
+  method describe(node: Object class=Node usage=6, n: int usage=6) -> int usage=6 flags=1
+  method dict_loose() -> Dictionary usage=6 flags=1
+  method dict_squares(n: int usage=6) -> Dictionary usage=6 flags=1
+  method dict_words() -> Dictionary usage=6 flags=1
+  method doubled(xs: PackedInt64Array usage=6) -> PackedInt64Array usage=6 flags=1
+  method file_sum(path: String usage=6) -> int usage=6 flags=1
+  method find_2d(root: Object class=Node usage=6, path: String usage=6) -> bool usage=6 flags=1
+  method find_ghost(root: Object class=Node usage=6, path: String usage=6) -> int usage=6 flags=1
+  method find_text(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
+  method float_texts(numbers: PackedFloat64Array usage=6, decimals: int usage=6) -> PackedStringArray usage=6 flags=1
+  method get_box() -> Object class=RefCounted usage=6 flags=5
+  method get_brightness() -> float usage=6 flags=1
+  method get_counts() -> Dictionary hint=38 "String;int" usage=6 flags=5
+  method get_level() -> int usage=6 flags=5
+  method get_marks() -> int class=Bag.Mark hint=6 "Red:1,Green:2,Blue:4" usage=518 flags=5
+  method get_note() -> int usage=6 flags=5
+  method get_show_note() -> bool usage=6 flags=5
+  method get_tint(index: int usage=6) -> float usage=6 flags=1
+  method ghost_seen(root: Object class=Node usage=6) -> int usage=6 flags=1
+  method ghost_total(xs: Array usage=6) -> int usage=6 flags=1
+  method greet(name: String usage=6) -> String usage=6 flags=1
+  method has_marks(marks: int class=Bag.Mark usage=518) -> bool usage=6 flags=1
+  method has_text(s: String usage=6, part: String usage=6) -> bool usage=6 flags=1
+  method int_texts(numbers: PackedInt64Array usage=6, base: int usage=6, capitalize_hex: bool usage=6) -> PackedStringArray usage=6 flags=1
+  method is_jump(name: StringName usage=6) -> bool usage=6 flags=1
+  method key_count(d: Dictionary hint=38 "StringName;int" usage=6) -> int usage=6 flags=1
+  method kinds(label: String usage=6) -> String usage=6 flags=17
+  method layouts_proven() -> bool usage=6 flags=1
+  method lib_path() -> String usage=6 flags=33
+  method load_kinds(path: String usage=6) -> int usage=6 flags=1
+  method load_speed(path: String usage=6) -> float usage=6 flags=1
+  method lone_byte_matches() -> bool usage=6 flags=1
+  method lookup(d: Dictionary usage=6, key: Nil usage=131078) -> Nil usage=131078 flags=1
+  method member(v: Nil usage=131078, key: String usage=6) -> Nil usage=131078 flags=1
+  method misuse_task() -> Nil usage=6 flags=1
+  method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
+  method named(s: String usage=6) -> StringName usage=6 flags=1
+  method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
+  method parallel_sum(n: int usage=6) -> int usage=6 flags=1
+  method part_floats(s: String usage=6, part: String usage=6) -> PackedFloat64Array usage=6 flags=1
+  method part_ints(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method part_is(s: String usage=6, part: String usage=6, word: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method pathed(s: String usage=6) -> NodePath usage=6 flags=1
+  method proc_total() -> int usage=6 flags=33
+  method put(d: Dictionary usage=6, key: Nil usage=131078, value: Nil usage=131078) -> bool usage=6 flags=1
+  method range_of(n: int usage=6) -> Array usage=6 flags=1
+  method real_texts(numbers: PackedFloat64Array usage=6, trailing: bool usage=6) -> PackedStringArray usage=6 flags=1
+  method redden(img: Object class=Image usage=6) -> Nil usage=6 flags=1
+  method replace_text(s: String usage=6, part: String usage=6, with: String usage=6, nocase: bool usage=6) -> String usage=6 flags=1
+  method replaced_aabbs(a: AABB usage=6, b: AABB usage=6, p: Plane usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_array(arrays: Array usage=6, values: Array usage=6, index: int usage=6, from: int usage=6) -> Array usage=6 flags=1
+  method replaced_array_fill(a: Array usage=6, value: Nil usage=131078, reverse: bool usage=6) -> Nil usage=6 flags=1
+  method replaced_array_set(a: Array usage=6, index: int usage=6, value: Nil usage=131078) -> Nil usage=6 flags=1
+  method replaced_bases(a: Basis usage=6, b: Basis usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_bswaps(bytes: PackedByteArray usage=6, offset: int usage=6, count: int usage=6, other: int usage=6, other_count: int usage=6) -> PackedByteArray usage=6 flags=1
+  method replaced_buffers(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_byte_texts(digits: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_callables(c: Callable usage=6, s: Signal usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_case(s: String usage=6, n: StringName usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_char_sets(s: String usage=6, n: StringName usage=6, keys: String usage=6, with: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_chrs(codes: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_color_texts(a: Color usage=6, s: String usage=6, d: Color usage=6, x: float usage=6, h: float usage=6, sat: float usage=6, l: float usage=6, r: RID usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_colors(a: Color usage=6, b: Color usage=6, c: Color usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_container_flags(a: Array usage=6, d: Dictionary usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_decodes(bytes: PackedByteArray usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_dict(dicts: Array usage=6, keys: Array usage=6, key_sets: Array usage=6, default: Nil usage=131078) -> Array usage=6 flags=1
+  method replaced_dict_store(d: Dictionary usage=6, keys: Array usage=6, value: Nil usage=131078, add: bool usage=6) -> Array usage=6 flags=1
+  method replaced_edits(s: String usage=6, n: StringName usage=6, count: int usage=6, position: int usage=6, what: String usage=6, chars: int usage=6, key: int usage=6, with: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_encodes(bytes: PackedByteArray usage=6, ints: PackedInt64Array usage=6, floats: PackedFloat64Array usage=6, at: int usage=6, other: int usage=6) -> PackedByteArray usage=6 flags=1
+  method replaced_escapes(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_file_paths(s: String usage=6, n: StringName usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_float_texts(numbers: PackedFloat64Array usage=6, decimals: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_int_texts(numbers: PackedInt64Array usage=6, base: int usage=6, capitalize_hex: bool usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_matches(s: String usage=6, n: StringName usage=6, other: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_name_ops(n: StringName usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_name_strs(n: StringName usage=6, part: String usage=6, with: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_naturals(s: String usage=6, n: StringName usage=6, to: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_numbers(texts: PackedStringArray usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_ops(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_packed(arrays: Array usage=6, values: Array usage=6, index: int usage=6, from: int usage=6, before: bool usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_packed_copies(digits: PackedStringArray usage=6, ranges: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_packed_edits(digits: PackedStringArray usage=6, ranges: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_packed_fill(arrays: Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
+  method replaced_packed_set(arrays: Array usage=6, values: Array usage=6, index: int usage=6, other: int usage=6) -> Array usage=6 flags=1
+  method replaced_pads(s: String usage=6, n: StringName usage=6, min_length: int usage=6, character: String usage=6, digits: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_path_join(s: String usage=6, n: StringName usage=6, path: String usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_paths(texts: PackedStringArray usage=6) -> Array usage=6 flags=1
+  method replaced_planes(a: Plane usage=6, b: Plane usage=6, c: Plane usage=6, v: Vector3 usage=6, w: Vector3 usage=6, u: Vector3 usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_projections(a: Projection usage=6, t: Transform3D usage=6, r: Rect2 usage=6, box: AABB usage=6, w: Vector2 usage=6, q: Vector2 usage=6, x: float usage=6, y: float usage=6, z: float usage=6, u: float usage=6, n: int usage=6, m: int usage=6, flip: bool usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_quaternions(a: Quaternion usage=6, b: Quaternion usage=6, c: Quaternion usage=6, d: Quaternion usage=6, m: Basis usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_recase(s: String usage=6, n: StringName usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_rect2is(a: Rect2i usage=6, b: Rect2i usage=6, v: Vector2i usage=6, w: Vector2i usage=6, n: int usage=6, m: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_rect2s(a: Rect2 usage=6, b: Rect2 usage=6, c: Rect2i usage=6, v: Vector2 usage=6, w: Vector2 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_same_typed(a: Array usage=6, b: Array usage=6, d: Dictionary usage=6, e: Dictionary usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_scalars(texts: PackedStringArray usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_scientifics(numbers: PackedFloat64Array usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_similarity(s: String usage=6, n: StringName usage=6, text: String usage=6) -> PackedFloat64Array usage=6 flags=1
+  method replaced_slices(s: String usage=6, n: StringName usage=6, from: int usage=6, len: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_split_floats(s: String usage=6, n: StringName usage=6, delimiter: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedFloat64Array usage=6 flags=1
+  method replaced_splits(s: String usage=6, n: StringName usage=6, delimiter: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6, parts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_strips(s: String usage=6, n: StringName usage=6, chars: String usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_strs(s: String usage=6, part: String usage=6, with: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_texts(s: String usage=6, n: StringName usage=6, prefix: String usage=6, delimiter: int usage=6, slice: int usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_transforms2d(a: Transform2D usage=6, b: Transform2D usage=6, p: Vector2 usage=6, q: Vector2 usage=6, x: float usage=6, y: float usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_transforms3d(a: Transform3D usage=6, b: Transform3D usage=6, v: Vector3 usage=6, w: Vector3 usage=6, m: Projection usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_trims(s: String usage=6, n: StringName usage=6, other: String usage=6, slice: int usage=6, left: bool usage=6, right: bool usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_uri_decodes(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_validates(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_validity(texts: PackedStringArray usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_vectors(a: Vector4 usage=6, b: Vector4 usage=6, c: Vector4 usage=6, d: Vector4 usage=6, n2: Vector2 usage=6, n3: Vector3 usage=6, w: float usage=6, x: float usage=6, y: float usage=6, z: float usage=6) -> PackedFloat32Array usage=6 flags=1
+  method replaced_vectorsi(a: Vector4i usage=6, b: Vector4i usage=6, c: Vector4i usage=6, x: int usage=6, y: int usage=6, f: Vector4 usage=6) -> PackedInt64Array usage=6 flags=1
+  method rfind_text(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
+  method same_text(a: String usage=6, b: String usage=6) -> int usage=6 flags=1
+  method say(n: int usage=6) -> Nil usage=6 flags=1
+  method score(x: int usage=6) -> int usage=6 flags=1
+  method second(xs: Array usage=6) -> Nil usage=131078 flags=1
+  method set_box(value: Object class=RefCounted usage=6) -> Nil usage=6 flags=1
+  method set_brightness(value: float usage=6) -> Nil usage=6 flags=1
+  method set_counts(value: Dictionary hint=38 "String;int" usage=6) -> Nil usage=6 flags=1
+  method set_level(value: int usage=6) -> Nil usage=6 flags=1
+  method set_marks(value: int class=Bag.Mark hint=6 "Red:1,Green:2,Blue:4" usage=518) -> Nil usage=6 flags=1
+  method set_note(value: int usage=6) -> Nil usage=6 flags=1
+  method set_show_note(value: bool usage=6) -> Nil usage=6 flags=1
+  method set_tint(index: int usage=6, value: float usage=6) -> Nil usage=6 flags=1
+  method shout(s: String usage=6) -> String usage=6 flags=1
+  method slot_adder(slot: int usage=6) -> Callable usage=6 flags=1
+  method split_lengths(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method split_strip(s: String usage=6, part: String usage=6, left: bool usage=6, right: bool usage=6) -> PackedStringArray usage=6 flags=1
+  method split_text(s: String usage=6, part: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedStringArray usage=6 flags=1
+  method squares(n: int usage=6) -> PackedInt64Array usage=6 flags=1
+  method string_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
+  method tally(d: Dictionary usage=6, word: String usage=6) -> bool usage=6 flags=1
+  method task_text(x: int usage=6) -> int usage=6 flags=1
+  method temp_live() -> int usage=6 flags=33
+  method text_ends(s: String usage=6, part: String usage=6) -> int usage=6 flags=1
+  method text_size(s: String usage=6) -> int usage=6 flags=1
+  method texts(name: StringName usage=6, path: NodePath usage=6) -> String usage=6 flags=1
+  method ticker() -> Callable usage=6 flags=1
+  method total(xs: PackedInt64Array usage=6) -> int usage=6 flags=1
+  method typed_bump(xs: Array usage=6) -> bool usage=6 flags=1
+  method typed_ghosts(g: Object class=Ghost usage=6, n: int usage=6) -> Array hint=31 "Ghost" usage=6 flags=1
+  method typed_nodes(n: int usage=6) -> Array usage=6 flags=1
+  method typed_range(n: int usage=6) -> Array usage=6 flags=1
+  method typed_shout(xs: Array usage=6) -> bool usage=6 flags=1
+  method typed_words() -> Array usage=6 flags=1
+  method variant_calls() -> int usage=6 flags=33
+  method variants_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
+  method vowels(s: String usage=6) -> int usage=6 flags=1
+  method weighted(d: Dictionary usage=6) -> int usage=6 flags=1
+  method which(s: String usage=6) -> int usage=6 flags=1
+  method which_name(name: StringName usage=6) -> int usage=6 flags=1
+  method worker_temp_freed() -> bool usage=6 flags=1
+  method zeros(n: int usage=6) -> Array hint=31 "int" usage=6 flags=1
+  enum Mark (bitfield): RED, GREEN, BLUE
+  constant BLUE = 4
+  constant GREEN = 2
+  constant RED = 1
+  instance property slot_0: int usage=6
+  instance property slot_1: int usage=6
+  instance property slot_2: int usage=6
+  instance property slot_3: int usage=6
+class ExamplePlugin : EditorPlugin (not instantiable)
+class Ghost : Node
+  property seen: int usage=6
+    get get_seen set set_seen
+  method get_seen() -> int usage=6 flags=5
+  method set_seen(value: int usage=6) -> Nil usage=6 flags=1
+class Hints : RefCounted
+  property Text: Nil usage=128
+  property notes: String hint=18 "" usage=6
+    get get_notes set set_notes
+  property nick: String hint=20 "Your name" usage=6
+    get get_nick set set_nick
+  property secret: String hint=36 "" usage=6
+    get get_secret set set_secret
+  property image: String hint=13 "*.png,*.jpg" usage=6
+    get get_image set set_image
+  property folder: String hint=14 "" usage=6
+    get get_folder set set_folder
+  property mood: int hint=2 "Calm,Angry" usage=6
+    get get_mood set set_mood
+  property pick: String hint=2 "Red,Blue" usage=6
+    get get_pick set set_pick
+  property layers: int hint=11 "" usage=6
+    get get_layers set set_layers
+  property easing: float hint=4 "attenuation" usage=6
+    get get_easing set set_easing
+  property target: NodePath hint=26 "Button" usage=6
+    get get_target set set_target
+  property press: Callable hint=39 "Press,Play" usage=4
+    get get_press set set_press
+  property kept: int usage=2
+    get get_kept set set_kept
+  method get_easing() -> float hint=4 "attenuation" usage=6 flags=5
+  method get_folder() -> String hint=14 "" usage=6 flags=5
+  method get_image() -> String hint=13 "*.png,*.jpg" usage=6 flags=5
+  method get_kept() -> int usage=6 flags=5
+  method get_layers() -> int hint=11 "" usage=6 flags=5
+  method get_mood() -> int hint=2 "Calm,Angry" usage=6 flags=5
+  method get_nick() -> String hint=20 "Your name" usage=6 flags=5
+  method get_notes() -> String hint=18 "" usage=6 flags=5
+  method get_pick() -> String hint=2 "Red,Blue" usage=6 flags=5
+  method get_press() -> Callable hint=39 "Press,Play" usage=4 flags=5
+  method get_secret() -> String hint=36 "" usage=6 flags=5
+  method get_target() -> NodePath hint=26 "Button" usage=6 flags=5
+  method set_easing(value: float hint=4 "attenuation" usage=6) -> Nil usage=6 flags=1
+  method set_folder(value: String hint=14 "" usage=6) -> Nil usage=6 flags=1
+  method set_image(value: String hint=13 "*.png,*.jpg" usage=6) -> Nil usage=6 flags=1
+  method set_kept(value: int usage=6) -> Nil usage=6 flags=1
+  method set_layers(value: int hint=11 "" usage=6) -> Nil usage=6 flags=1
+  method set_mood(value: int hint=2 "Calm,Angry" usage=6) -> Nil usage=6 flags=1
+  method set_nick(value: String hint=20 "Your name" usage=6) -> Nil usage=6 flags=1
+  method set_notes(value: String hint=18 "" usage=6) -> Nil usage=6 flags=1
+  method set_pick(value: String hint=2 "Red,Blue" usage=6) -> Nil usage=6 flags=1
+  method set_press(value: Callable hint=39 "Press,Play" usage=4) -> Nil usage=6 flags=1
+  method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
+  method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
+class Tally : Object
+  method bump() -> int usage=6 flags=1
+class Ticker : Node
+  property readied: bool usage=6
+    get get_readied set set_readied
+  property ticks: int usage=6
+    get get_ticks set set_ticks
+  property last_key: int usage=6
+    get get_last_key set set_last_key
+  method get_last_key() -> int usage=6 flags=5
+  method get_readied() -> bool usage=6 flags=5
+  method get_ticks() -> int usage=6 flags=5
+  method set_last_key(value: int usage=6) -> Nil usage=6 flags=1
+  method set_readied(value: bool usage=6) -> Nil usage=6 flags=1
+  method set_ticks(value: int usage=6) -> Nil usage=6 flags=1
+class WalkMath : Object (not instantiable)
+  method apply(f: Callable usage=6, x: float usage=6) -> float usage=6 flags=33
+  method call_float(target: Object usage=6, method: StringName usage=6, x: float usage=6) -> float usage=6 flags=33
+  method distance(speed: float usage=6, time: float usage=6) -> float usage=6 flags=33
+  method is_walker(obj: Object usage=6) -> bool usage=6 flags=33
+  method scratch(bytes: int usage=6) -> int usage=6 flags=33
+  method speed_of(walker: Object class=Walker usage=6) -> float usage=6 flags=33
+  method temp_in_use() -> int usage=6 flags=33
+class Walker : Resource
+  property speed: float hint=1 "0,10,0.1" usage=6
+    get get_speed set set_speed
+  property steps: int usage=6
+    get get_steps set set_steps
+  property position: Vector3 usage=6
+    get get_position set set_position
+  method get_position() -> Vector3 usage=6 flags=5
+  method get_speed() -> float hint=1 "0,10,0.1" usage=6 flags=5
+  method get_steps() -> int usage=6 flags=5
+  method set_position(value: Vector3 usage=6) -> Nil usage=6 flags=1
+  method set_speed(value: float hint=1 "0,10,0.1" usage=6) -> Nil usage=6 flags=1
+  method set_steps(value: int usage=6) -> Nil usage=6 flags=1
+  method walk(direction: Vector3 usage=6, time: float usage=6) defaults=[1.0] -> float usage=6 flags=1
+  signal arrived(steps: int usage=6) -> Nil usage=6 flags=1
+class Wired : Node
+  property seen: int usage=6
+    get get_seen set set_seen
+  property renames: int usage=6
+    get get_renames set set_renames
+  method found() -> int usage=6 flags=1
+  method get_renames() -> int usage=6 flags=5
+  method get_seen() -> int usage=6 flags=5
+  method on_body_renamed() -> Nil usage=6 flags=1
+  method set_renames(value: int usage=6) -> Nil usage=6 flags=1
+  method set_seen(value: int usage=6) -> Nil usage=6 flags=1
