@@ -44,6 +44,9 @@ if [ $# -gt 0 ]; then
 			verdict=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 | grep '^multimesh render:\|^FAIL' || true)
 			echo "$method ${verdict:-multimesh render: FAIL no verdict}"
 			grep -qx 'multimesh render: PASS' <<<"$verdict" || exit 1
+			verdict=$("$1" --path project --rendering-method "$method" -s multimesh_interp_test.gd 2>&1 | grep '^multimesh interpolation:\|^FAIL' || true)
+			echo "$method ${verdict:-multimesh interpolation: FAIL no verdict}"
+			grep -qx 'multimesh interpolation: PASS' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden

@@ -310,10 +310,11 @@ included, against 12 ns for `multimesh_instance_set_transform` from Odin, which 
 
 | Proc | Use |
 |---|---|
-| `multimesh_batch_make(multimesh, count, is_2d, colors, custom, allocate) -> Multimesh_Batch` | A batch for `count` instances of `multimesh` (a RID: `rendering_server_multimesh_create`, or a MultiMesh resource's `get_rid`). With `allocate`, the default, it sets the multimesh's data to that count and format first. Without it, the multimesh must already hold them, as an editor-made MultiMesh resource does. |
+| `multimesh_batch_make(multimesh, count, is_2d, colors, custom, allocate, interpolated) -> Multimesh_Batch` | A batch for `count` instances of `multimesh` (a RID: `rendering_server_multimesh_create`, or a MultiMesh resource's `get_rid`). With `allocate`, the default, it sets the multimesh's data to that count and format first. Without it, the multimesh must already hold them, as an editor-made MultiMesh resource does. With `interpolated`, it turns on the multimesh's physics interpolation (below). |
 | `multimesh_put_transform(&b, i, t)`, `_transform_2d`, `_origin`, `_origin_2d`, `_color`, `_custom` | One instance's transform, its origin alone (the basis left as last written), its color or its custom data, written to the buffer. |
 | `multimesh_put_transforms(&b, first, ts)`, `_transforms_2d`, `_origins`, `_origins_2d`, `_colors`, `_customs` | The same for instances `first ..< first + len(xs)`. They take plain slices, so an `#soa` field serves as `entities.transform[:len(entities)]`, and disjoint ranges may be written from different `run_group` items at once. |
-| `multimesh_batch_send(&b, visible = -1)` | Sends the buffer in one call. With `visible` of 0 or more, only that many instances, the first ones, are drawn. Writing for the next frame may start at once: the server copies, and a buffer it still shares is copied first. |
+| `multimesh_batch_send(&b, visible = -1, teleport = false)` | Sends the buffer in one call. With `visible` of 0 or more, only that many instances, the first ones, are drawn. Writing for the next frame may start at once: the server copies, and a buffer it still shares is copied first. On an interpolated multimesh, `teleport` draws every instance at its new place from the next frame, with no blend. |
+| `multimesh_batch_teleport(&b, i)` | After a send on an interpolated multimesh, draws instance `i` at its new place from the next frame, with no blend: a spawn or a teleport. |
 | `multimesh_batch_destroy(&b)` | Frees the buffer. The multimesh keeps what it was last sent. |
 
 The puts assert the batch has the format they write and the range fits. `_check_multimesh_batch` in
@@ -321,6 +322,16 @@ test.gd checks the layout headless, and that a buffer the server still holds is 
 `multimesh_render_test.gd`, which example/build.sh runs on Forward+, Mobile and Compatibility when a
 display is there, checks the buffer the server hands back against the engine's own per-instance
 setters.
+
+For instances moved on the physics tick, such as bodies read with the procs of the next section, an
+interpolated batch draws smoothly at any frame rate. Each send in `_physics_process` is that tick's
+state; the server keeps the tick before it and blends the two by each frame's place between ticks,
+as a MultiMeshInstance3D with physics interpolation does. Plain sends serve: no second buffer is
+kept on the Odin side. It needs `physics/common/physics_interpolation` on in the project, and sends
+from `_physics_process` alone. Send the first fill with `teleport`, or every instance slides up from
+the origin over the first tick. `multimesh_interp_test.gd`, run by example/build.sh with the render
+test, checks the blend, the first-fill teleport, and a teleport of one instance against another
+left to blend.
 
 ## Physics bodies
 

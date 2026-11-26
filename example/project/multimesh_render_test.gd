@@ -60,12 +60,12 @@ func _initialize() -> void:
 		RenderingServer.multimesh_set_mesh(theirs, box.get_rid())
 		var format: RenderingServer.MultimeshTransformFormat = RenderingServer.MULTIMESH_TRANSFORM_2D if is_2d else RenderingServer.MULTIMESH_TRANSFORM_3D
 		RenderingServer.multimesh_allocate_data(theirs, n, format, colors, custom)
-		b.multimesh_fill(ours, is_2d, colors, custom, true, axes, tints, n)
+		b.multimesh_fill(ours, is_2d, colors, custom, true, false, axes, tints, n)
 		_set_each(theirs, is_2d, colors, custom, axes, tints, PackedVector3Array())
 		var filled: bool = RenderingServer.multimesh_get_buffer(ours) == RenderingServer.multimesh_get_buffer(
 			theirs
 		)
-		b.multimesh_move(moved, n)
+		b.multimesh_move(moved, n, -1)
 		_set_each(theirs, is_2d, colors, custom, axes, tints, moved)
 		var same_moved: bool = RenderingServer.multimesh_get_buffer(ours) == RenderingServer.multimesh_get_buffer(
 			theirs

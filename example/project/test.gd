@@ -2560,10 +2560,10 @@ func _check_multimesh_batch(b2: Bag) -> int:
 			mm.use_custom_data = custom
 			mm.instance_count = n
 			rid = mm.get_rid()
-		b2.multimesh_fill(rid, is_2d, colors, custom, allocate, axes, tints, n - 1)
+		b2.multimesh_fill(rid, is_2d, colors, custom, allocate, false, axes, tints, n - 1)
 		var first: PackedFloat32Array = rs.multimesh_get_buffer(rid)
 		var want := _multimesh_layout(is_2d, colors, custom, axes, tints, PackedVector3Array())
-		b2.multimesh_move(moved, n)
+		b2.multimesh_move(moved, n, -1)
 		var second: PackedFloat32Array = rs.multimesh_get_buffer(rid)
 		var want_moved := _multimesh_layout(is_2d, colors, custom, axes, tints, moved)
 		if first != want or second != want_moved:
