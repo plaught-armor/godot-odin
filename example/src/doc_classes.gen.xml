@@ -511,6 +511,9 @@
 		<method name="replaced_dict_store">
 			<description>What dictionary_set of [code]value[/code] returns at each of [code]keys[/code] of [code]d[/code] in turn, or with [code]add[/code] what dictionary_get_or_add of it returns; test.gd compares them, and [code]d[/code] after, with the engine's.</description>
 		</method>
+		<method name="replaced_dict_traits">
+			<description>Dictionary.hash, get_typed_key_class_name, get_typed_value_class_name, get_typed_key_script and get_typed_value_script of [code]d[/code], then make_read_only and is_read_only, through the bindings, which answer each in place where godot/dictionary.odin can. test.gd compares them with the engine's.</description>
+		</method>
 		<method name="layouts_proven">
 			<description>Whether the layout checks at load all passed, so the in-place reads are on.</description>
 		</method>

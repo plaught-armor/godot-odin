@@ -1217,7 +1217,7 @@ copies' capacity and typing, and the read-only state left.
 | `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
 | `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
-| `Array.hash` of 64 ints | 148 ns | 149 ns |
+| `Array.hash` of 64 ints | 149 ns | 152 ns |
 | `Array.get_typed_class_name`, destroyed | 8.9 ns | 2.5 ns |
 | `Array.make_read_only` of a new Array, destroyed | 20.7 ns | 20.7 ns |
 | `Array.duplicate_deep` of 64 ints, destroyed | 422 ns | 130 ns |
@@ -1251,10 +1251,11 @@ of the storage each time; the Strings are those values' texts. On a 4.8 source b
 take 241 ns against 37 ns, 2732 ns against 335 ns, 4126 ns against 994 ns and 27.9 ns against 5.1
 ns.
 `hash` runs on the same ints `i * 37 % 101`. Both answers wait on the murmur3 chain, each element's
-step needing the last one's result, so the replacement only saves the engine call. The
-`get_typed_class_name` row reads an Array typed to RefCounted. `make_read_only` includes making and
+step needing the last one's result, so the replacement only saves the engine call, and LLVM's
+default tuning loses that again: it rotates by `shld`, a cycle slower than the engine build's `rol`.
+The `get_typed_class_name` row reads an Array typed to RefCounted. `make_read_only` includes making and
 destroying the Array, and its time is those and the allocation. On a 4.8 source build the rows
-take 149 ns against 149 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
+take 152 ns against 157 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
 ns.
 
 ## Dictionary
@@ -1297,6 +1298,20 @@ value of a type copied in place (a String or StringName takes a reference), and 
 with typed values only a value of that type. `get_or_add` then returns a copy of the value. A key
 not yet there, which the engine adds, a read-only Dictionary and every other case go to the engine.
 
+`hash` runs the engine's `Dictionary::recursive_hash` in house: murmur3 of the DICTIONARY type,
+then of each key's hash and each value's in insertion order, then its final mix. Keys and values
+are hashed as `Array.hash` hashes its elements, a nested Dictionary by the same steps, and an int
+without the jump over the types, the common case. `get_typed_key_class_name` and
+`get_typed_value_class_name` answer a reference to the class name the Dictionary keeps for its
+keys or values, and `get_typed_key_script` and `get_typed_value_script` the Object Variant with no
+object that the engine makes when they have no script. `make_read_only` stores a zeroed Variant
+from `mem_alloc2` where the engine's `memnew` puts it, and does nothing to a Dictionary already
+read-only. The engine is called for what only it can do: `hash` of a key or value of another type,
+which runs that type's own hash, or of nesting past `MAX_RECURSION` (100), where it prints its
+error; the script getters of keys or values typed to a script, whose reference it counts; and
+`make_read_only` when the allocation fails. Each waits for the layout checks that prove where it
+reads: `dict_layout_known`, and `name_layout_known` for the class names.
+
 Checked against Godot 4.7-stable by `_check_replaced_dict`, which compares every read from GDScript
 and from `Bag.replaced_dict` on empty, emptied, typed and mixed Dictionaries, one of 300 ints
 thinned by erasing, keys of every type with NaN, -0, the empty String and StringName, a String
@@ -1306,6 +1321,12 @@ values, and ones with typed values; and on 300 seeded random sets of three Dicti
 `_check_replaced_dict_store` compares what `set` and `get_or_add` from `Bag.replaced_dict_store`
 return, and the Dictionary they leave, with the engine's: values of thirteen types at every key in
 turn of a copy of each of those Dictionaries, on a read-only one, and on 300 seeded random ones.
+`_check_replaced_dict_traits` runs `hash`, the four typed getters and `make_read_only` through
+`Bag.replaced_dict_traits` and through the engine on all those Dictionaries, on ones typed to
+RefCounted, to a script for keys and for values, and to Node and RID, on one holding a String with
+character 0, bools, a RID, NaN and -0, on Dictionaries and mixed Dictionaries and Arrays nested 1,
+2, 99, 100, 101 and 102 deep, on a read-only one and on 300 seeded random ones holding random
+Arrays, comparing every answer and the read-only state left.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1318,10 +1339,19 @@ turn of a copy of each of those Dictionaries, on a read-only one, and on 300 see
 | `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
+| `Dictionary.hash` of 64 ints | 238 ns | 270 ns |
+| `Dictionary.get_typed_key_class_name`, destroyed | 8.0 ns | 2.5 ns |
+| `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
 it, and `has` of "12" in one of the Strings "0" to "15".
+`hash` runs on 64 int keys `i * 37 % 101` mapped to i. Two murmur3 steps per entry wait on each
+other, and LLVM's default tuning takes a cycle more on each than the engine build: it rotates by
+`shld` where the engine uses `rol`, and splits `h * 5 + c` into a `lea` and an `add`. That is the
+32 ns over 128 steps. The class row reads a Dictionary with keys typed to RefCounted, and
+`make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
+267 ns against 275 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns.
 
 ## StringName
 

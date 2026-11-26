@@ -1073,57 +1073,87 @@ array_stored_bsearch :: proc "contextless" (a: ^Array, v: Variant, before: bool)
 }
 
 // Array.hash in place: Array::recursive_hash of core/variant/array.cpp, murmur3 over each element's
-// Variant::recursive_hash from the hash of the type ARRAY, then fmix32. Elements hash in house when
-// they are nil, bools, ints, floats, Strings, StringNames, RIDs, Objects, whose pointer is hashed,
-// and Arrays of those, nested as far as the engine's MAX_RECURSION of 100. False for any other
-// element, which the engine hashes, and for deeper nesting, where it prints its error. The
-// generated `hash` tries this first (tools/odin_bindgen.py IN_PLACE).
+// Variant::recursive_hash from the hash of the type ARRAY, then fmix32, as `variant_stored_hash`
+// hashes each. False for an element it leaves to the engine, and for nesting deeper than the
+// engine's MAX_RECURSION of 100, where it prints its error. The generated `hash` tries this first
+// (tools/odin_bindgen.py IN_PLACE).
 array_stored_hash :: proc "contextless" (a: ^Array) -> (i64, bool) {
 	if !array_layout_known { return 0, false }
 	h, ok := array_hash_at(a, 0)
 	return i64(h), ok
 }
 
-// MAX_RECURSION of core/typedefs.h: how deep Array::recursive_hash goes before its error.
+// MAX_RECURSION of core/typedefs.h: how deep Array::recursive_hash and Dictionary::recursive_hash
+// go before their error.
 @(private)
-ARRAY_HASH_DEPTH :: 100
+HASH_DEPTH :: 100
 
-// Array::recursive_hash of `a` at recursion count `depth`, for `array_stored_hash`. Recursion is
-// held to ARRAY_HASH_DEPTH + 1 calls.
+// The hash of `x` when it holds an int, the common element and key, without the jump table of
+// `variant_stored_hash`: a branch the loop predicts beats the indirect jump. False for other types.
 @(private)
-array_hash_at :: proc "contextless" (a: ^Array, depth: int) -> (u32, bool) {
-	if depth > ARRAY_HASH_DEPTH { return 0, false }
-	h := murmur3_one_32(u32(gde.VariantType.ARRAY), 0x7F07C65)
-	for &x in array_stored(a) {
-		at := rawptr(&x._opaque[VARIANT_DATA_OFFSET])
-		e: u32
-		#partial switch variant_tag(&x) {
-		case .NIL:       e = 0
-		case .BOOL:      e = u32((^u8)(at)^ != 0)
-		case .INT, .RID: e = hash_one_u64((^u64)(at)^)
-		case .FLOAT:     e = murmur3_one_double((^f64)(at)^)
-		case .OBJECT:    e = hash_one_u64((^u64)(uintptr(at) + 8)^)
-		case .STRING:
-			if !string_layout_known { return 0, false }
-			e = string_djb2((^String)(at))
-		case .STRING_NAME:
-			if !dict_layout_known { return 0, false }
-			e = name_stored_hash((^StringName)(at))
-		case .ARRAY:
-			inner, ok := array_hash_at((^Array)(at), depth + 1)
-			if !ok { return 0, false }
-			e = inner
-		case:
-			return 0, false
-		}
-		h = murmur3_one_32(e, h)
+variant_int_hash :: #force_inline proc "contextless" (x: ^Variant) -> (u32, bool) {
+	if variant_tag(x) != .INT { return 0, false }
+	return hash_one_u64((^u64)(&x._opaque[VARIANT_DATA_OFFSET])^), true
+}
+
+// Variant::recursive_hash of `x` at recursion count `depth`: nil, bools, ints, floats, Strings,
+// StringNames, RIDs, Objects, whose pointer is hashed, and Arrays and Dictionaries of those. False
+// for any other type, whose hash the engine computes, and for a String or StringName or Dictionary
+// before the layout checks that read them have passed.
+@(private)
+variant_stored_hash :: #force_inline proc "contextless" (x: ^Variant, depth: int) -> (e: u32, ok: bool) {
+	at := rawptr(&x._opaque[VARIANT_DATA_OFFSET])
+	ok = true
+	#partial switch variant_tag(x) {
+	case .NIL:       e = 0
+	case .BOOL:      e = u32((^u8)(at)^ != 0)
+	case .INT, .RID: e = hash_one_u64((^u64)(at)^)
+	case .FLOAT:     e = murmur3_one_double((^f64)(at)^)
+	case .OBJECT:    e = hash_one_u64((^u64)(uintptr(at) + 8)^)
+	case .STRING:
+		ok = string_layout_known
+		if ok { e = string_djb2((^String)(at)) }
+	case .STRING_NAME:
+		ok = dict_layout_known
+		if ok { e = name_stored_hash((^StringName)(at)) }
+	case .ARRAY:
+		e, ok = array_hash_at((^Array)(at), depth)
+	case .DICTIONARY:
+		ok = dict_layout_known
+		if ok { e, ok = dict_hash_at((^Dictionary)(at), depth) }
+	case:
+		ok = false
 	}
+	return
+}
+
+// hash_fmix32 of core/templates/hashfuncs.h.
+@(private)
+fmix32 :: #force_inline proc "contextless" (x: u32) -> u32 {
+	h := x
 	h ~= h >> 16
 	h *= 0x85ebca6b
 	h ~= h >> 13
 	h *= 0xc2b2ae35
 	h ~= h >> 16
-	return h, true
+	return h
+}
+
+// Array::recursive_hash of `a` at recursion count `depth`, for `array_stored_hash`. Recursion is
+// held to HASH_DEPTH + 1 calls.
+@(private)
+array_hash_at :: proc "contextless" (a: ^Array, depth: int) -> (u32, bool) {
+	if depth > HASH_DEPTH { return 0, false }
+	h := murmur3_one_32(u32(gde.VariantType.ARRAY), 0x7F07C65)
+	for &x in array_stored(a) {
+		e, ok := variant_int_hash(&x)
+		if !ok {
+			e, ok = variant_stored_hash(&x, depth + 1)
+			if !ok { return 0, false }
+		}
+		h = murmur3_one_32(e, h)
+	}
+	return fmix32(h), true
 }
 
 // Array.get_typed_class_name in place: a copy of the class name `a` is typed with, empty when none.
@@ -1131,7 +1161,13 @@ array_hash_at :: proc "contextless" (a: ^Array, depth: int) -> (u32, bool) {
 // `get_typed_class_name` tries this first (tools/odin_bindgen.py IN_PLACE).
 array_stored_typed_class_name :: #force_inline proc "contextless" (a: ^Array) -> (StringName, bool) {
 	if !array_layout_known || !name_layout_known { return {}, false }
-	return name_ref((^StringName)(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET + 8)), true
+	return container_class_name(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET), true
+}
+
+// A copy of the class name of the ContainerTypeValidate at `at`, empty when it has none.
+@(private)
+container_class_name :: #force_inline proc "contextless" (at: uintptr) -> StringName {
+	return name_ref((^StringName)(at + 8))
 }
 
 // Array.get_typed_script in place for an Array typed with no script: the Object Variant with no
@@ -1140,7 +1176,14 @@ array_stored_typed_class_name :: #force_inline proc "contextless" (a: ^Array) ->
 // The generated `get_typed_script` tries this first (tools/odin_bindgen.py IN_PLACE).
 array_stored_typed_script :: #force_inline proc "contextless" (a: ^Array) -> (out: Variant, ok: bool) {
 	if !array_same_typed_known { return }
-	if (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET + 16)^ != nil { return }
+	return container_no_script(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET)
+}
+
+// The script of the ContainerTypeValidate at `at` when it has none: the Object Variant with no
+// object the engine makes of its null Ref<Script>. False when it has one.
+@(private)
+container_no_script :: #force_inline proc "contextless" (at: uintptr) -> (out: Variant, ok: bool) {
+	if (^rawptr)(at + 16)^ != nil { return }
 	(^i32)(&out)^ = i32(gde.VariantType.OBJECT)
 	return out, true
 }
@@ -1152,7 +1195,14 @@ array_stored_typed_script :: #force_inline proc "contextless" (a: ^Array) -> (ou
 // IN_PLACE).
 array_stored_make_read_only :: proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known { return false }
-	slot := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_READ_ONLY_OFFSET)
+	return read_only_mark((^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_READ_ONLY_OFFSET))
+}
+
+// Sets the read-only pointer at `slot` of an Array or Dictionary, when unset, to a NIL Variant
+// allocated as memnew(Variant) allocates it, which the engine frees with the container. False when
+// the allocation fails.
+@(private)
+read_only_mark :: proc "contextless" (slot: ^rawptr) -> bool {
 	if slot^ != nil { return true }
 	v := (^Variant)(gde.mem_alloc2(size_of(Variant), 0))
 	if v == nil { return false }

@@ -2006,6 +2006,7 @@ dictionary_erase :: proc "contextless" (self: ^Dictionary, key: Variant) -> bool
 	return __ret != 0
 }
 dictionary_hash :: proc "contextless" (self: ^Dictionary) -> i64 {
+	if r, ok := dict_stored_hash(self); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "hash", 3173160232) }
 	__ret: i64
@@ -2150,6 +2151,7 @@ dictionary_get_typed_value_builtin :: proc "contextless" (self: ^Dictionary) -> 
 	return __ret
 }
 dictionary_get_typed_key_class_name :: proc "contextless" (self: ^Dictionary) -> StringName {
+	if r, ok := dict_stored_typed_class_name(self, DICT_KEY_TYPE_OFFSET); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_key_class_name", 1825232092) }
 	__ret: StringName
@@ -2157,6 +2159,7 @@ dictionary_get_typed_key_class_name :: proc "contextless" (self: ^Dictionary) ->
 	return __ret
 }
 dictionary_get_typed_value_class_name :: proc "contextless" (self: ^Dictionary) -> StringName {
+	if r, ok := dict_stored_typed_class_name(self, DICT_VALUE_TYPE_OFFSET); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_class_name", 1825232092) }
 	__ret: StringName
@@ -2164,6 +2167,7 @@ dictionary_get_typed_value_class_name :: proc "contextless" (self: ^Dictionary) 
 	return __ret
 }
 dictionary_get_typed_key_script :: proc "contextless" (self: ^Dictionary) -> Variant {
+	if r, ok := dict_stored_typed_script(self, DICT_KEY_TYPE_OFFSET); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_key_script", 1460142086) }
 	__ret: Variant
@@ -2171,6 +2175,7 @@ dictionary_get_typed_key_script :: proc "contextless" (self: ^Dictionary) -> Var
 	return __ret
 }
 dictionary_get_typed_value_script :: proc "contextless" (self: ^Dictionary) -> Variant {
+	if r, ok := dict_stored_typed_script(self, DICT_VALUE_TYPE_OFFSET); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_script", 1460142086) }
 	__ret: Variant
@@ -2178,6 +2183,7 @@ dictionary_get_typed_value_script :: proc "contextless" (self: ^Dictionary) -> V
 	return __ret
 }
 dictionary_make_read_only :: proc "contextless" (self: ^Dictionary) {
+	if dict_stored_make_read_only(self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "make_read_only", 3218959716) }
 	__fn(self, nil, nil, 0)

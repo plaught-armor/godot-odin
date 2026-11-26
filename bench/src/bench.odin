@@ -917,6 +917,12 @@ Ident :: enum i64 {
 	ARRAY_FREEZE,       // the generated array_make_read_only of the same, in house
 	ARRAY_DEEP_CALL,    // the engine's Array.duplicate_deep of an Array of 64 ints, destroyed
 	ARRAY_DEEP,         // the generated array_duplicate_deep of the same, in house
+	DICT_HASH_CALL,     // the engine's Dictionary.hash of a Dictionary of 64 ints to ints
+	DICT_HASH,          // the generated dictionary_hash of the same, in house
+	DICT_CLASS_CALL,    // the engine's Dictionary.get_typed_key_class_name of keys typed to RefCounted, destroyed
+	DICT_CLASS,         // the generated dictionary_get_typed_key_class_name of the same, in house
+	DICT_FREEZE_CALL,   // the engine's Dictionary.make_read_only of a new Dictionary, then destroyed
+	DICT_FREEZE,        // the generated dictionary_make_read_only of the same, in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -2115,6 +2121,54 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 			sum += i64(godot.array_is_read_only(&a))
 			godot.array_destroy(&a)
+		}
+	case .DICT_HASH_CALL, .DICT_HASH:
+		d := godot.dictionary_new()
+		defer godot.destroy[.DICTIONARY](&d)
+		for i in 0 ..< 64 { godot.dict_set(&d, i64(i), i64(i * 37 % 101)) }
+		p := &d
+		hash := godot.builtin_method(.DICTIONARY, "hash", 3173160232)
+		for _ in 0 ..< n {
+			if kind == .DICT_HASH {
+				sum += godot.dictionary_hash(intrinsics.volatile_load(&p))
+			} else {
+				r: i64
+				hash(intrinsics.volatile_load(&p), nil, &r, 0)
+				sum += r
+			}
+		}
+	case .DICT_CLASS_CALL, .DICT_CLASS:
+		d := godot.dictionary_new()
+		defer godot.destroy[.DICTIONARY](&d)
+		class := godot.name_of("RefCounted")
+		defer godot.destroy[.STRING_NAME](&class)
+		no_class: godot.StringName
+		no_script: godot.Variant
+		gde.dictionary_set_typed(&d, .OBJECT, &class, &no_script, .INT, &no_class, &no_script)
+		p := &d
+		get := godot.builtin_method(.DICTIONARY, "get_typed_key_class_name", 1825232092)
+		for _ in 0 ..< n {
+			r: godot.StringName
+			if kind == .DICT_CLASS {
+				r = godot.dictionary_get_typed_key_class_name(intrinsics.volatile_load(&p))
+			} else {
+				get(intrinsics.volatile_load(&p), nil, &r, 0)
+			}
+			sum += i64(uintptr((^rawptr)(&r)^) & 1)
+			godot.destroy[.STRING_NAME](&r)
+		}
+	case .DICT_FREEZE_CALL, .DICT_FREEZE:
+		freeze := godot.builtin_method(.DICTIONARY, "make_read_only", 3218959716)
+		for _ in 0 ..< n {
+			d := godot.dictionary_new()
+			p := &d
+			if kind == .DICT_FREEZE {
+				godot.dictionary_make_read_only(intrinsics.volatile_load(&p))
+			} else {
+				freeze(intrinsics.volatile_load(&p), nil, nil, 0)
+			}
+			sum += i64(godot.dictionary_is_read_only(&d))
+			godot.destroy[.DICTIONARY](&d)
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {
