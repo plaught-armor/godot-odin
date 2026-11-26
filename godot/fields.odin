@@ -156,8 +156,10 @@ constant :: proc(c: ^Class($T), name: string, value: i64) {
 // Registers every field of `T` as a property with a `get_<field>` and `set_<field>` method (see
 // `accessor_names`), in field order, and makes `template` (copied) the value each new instance starts as. Tags on a
 // field: `godot:"-"` leaves it to Odin (not a property, never initialised or destroyed);
-// `range:"min,max,step"` and `hint:"color_no_alpha"` set its inspector hint; `group:"Name"` and
-// `subgroup:"Name"` open a group before it; `array:"Class"` types an Array field's elements to that
+// `range:"min,max,step"` and `hint:"kind"` or `hint:"kind:text"` set its inspector hint, each kind
+// named as its GDScript `@export_*` annotation (see `hint_kinds`); `category:"Name"`, `group:"Name"`
+// and `subgroup:"Name"` open a category or group before it; `godot:"storage"` saves it without
+// showing it in the inspector; `array:"Class"` types an Array field's elements to that
 // class, or to the builtin it names (`array:"PackedInt32Array"`);
 // `dict:"Key,Value"` types a Dictionary field's keys and values, each a builtin, a class or `Variant`;
 // `class:"Name"` types an Object field to an extension class, read back through `instance_of`;
@@ -197,6 +199,7 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 		}
 		if counted(f.type) || (f.type == .OBJECT && f.counted) { c.layout.counted = true }
 		append(&c.layout.fields, f)
+		if g, ok := reflect.struct_tag_lookup(sf.tag, "category"); ok { open_category(&c.name, g) }
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "group"); ok { open_group(&c.name, g, false) }
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "subgroup"); ok { open_group(&c.name, g, true) }
 		register_field(&c.name, sf, f)
@@ -219,6 +222,22 @@ open_group :: proc(class: ^StringName, name: string, sub: bool) {
 		gde.classdb_register_extension_class_property_group(library, class, &group, &empty_string)
 	}
 	destroy[.STRING](&group)
+}
+
+// Opens an inspector category, GDScript's `@export_category`: a property with no accessors that
+// the inspector draws as a header over the fields after it.
+@(private)
+open_category :: proc(class: ^StringName, name: string) {
+	name_sn := name_of(name)
+	info := gde.PropertyInfo {
+		type_       = .NIL,
+		name        = &name_sn,
+		class_name  = &empty_name,
+		hint_string = &empty_string,
+		usage       = u32(PropertyUsageFlags_PROPERTY_USAGE_CATEGORY),
+	}
+	gde.classdb_register_extension_class_property(library, class, &info, &empty_name, &empty_name)
+	destroy[.STRING_NAME](&name_sn)
 }
 
 // The Variant type a field crosses as, from its Odin type.
@@ -356,8 +375,9 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		info.hint = u32(PropertyHint.PROPERTY_HINT_RANGE)
 		hint_text = r
 	} else if h, has_hint := reflect.struct_tag_lookup(sf.tag, "hint"); has_hint {
-		assert(h == "color_no_alpha", "godot_odin: the only hint tag is color_no_alpha")
-		info.hint = u32(PropertyHint.PROPERTY_HINT_COLOR_NO_ALPHA)
+		info.hint, hint_text = field_hint(f.type, h)
+		// A tool button is a Callable the inspector calls, not a value to save.
+		if info.hint == u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON) { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR) }
 	} else if a, has_array := reflect.struct_tag_lookup(sf.tag, "array"); has_array {
 		assert(f.type == .ARRAY, "godot_odin: an array tag on a field that is not an Array")
 		f.array_of = new(StringName)
@@ -449,12 +469,68 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	// the engine would take that object as the property's default and warn of an instantiated
 	// default, so the property is neither. Scripts still read and write it.
 	if f.fresh != nil { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
+	// `godot:"storage"`, GDScript's `@export_storage`: saved with the object, not shown in the inspector.
+	if reflect.struct_tag_get(sf.tag, "godot") == "storage" { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_STORAGE) }
 	gde.classdb_register_extension_class_property(library, class, &info, &set_sn, &get_sn)
 	destroy[.STRING_NAME](&get_sn)
 	destroy[.STRING_NAME](&set_sn)
 	destroy[.STRING_NAME](&arg_name)
 	destroy[.STRING](hint_string)
 	free(hint_string)
+}
+
+// One `hint:"kind"` or `hint:"kind:text"` of a field: the engine hint, the Variant types it fits,
+// and whether its text after the colon is required, allowed or refused.
+@(private)
+Hint_Kind :: struct {
+	name:  string,
+	hint:  PropertyHint,
+	types: bit_set[gde.VariantType],
+	text:  enum u8 {NONE, OPTIONAL, REQUIRED},
+}
+
+// The `hint` tag's kinds, each named as the GDScript `@export_*` annotation it matches.
+@(private)
+hint_kinds := [?]Hint_Kind {
+	{"color_no_alpha", .PROPERTY_HINT_COLOR_NO_ALPHA, {.COLOR}, .NONE},
+	{"multiline", .PROPERTY_HINT_MULTILINE_TEXT, {.STRING}, .NONE},
+	{"placeholder", .PROPERTY_HINT_PLACEHOLDER_TEXT, {.STRING, .STRING_NAME}, .REQUIRED},
+	{"password", .PROPERTY_HINT_PASSWORD, {.STRING}, .NONE},
+	{"file", .PROPERTY_HINT_FILE, {.STRING}, .OPTIONAL},
+	{"file_path", .PROPERTY_HINT_FILE_PATH, {.STRING}, .OPTIONAL},
+	{"dir", .PROPERTY_HINT_DIR, {.STRING}, .NONE},
+	{"global_file", .PROPERTY_HINT_GLOBAL_FILE, {.STRING}, .OPTIONAL},
+	{"global_dir", .PROPERTY_HINT_GLOBAL_DIR, {.STRING}, .NONE},
+	{"input_name", .PROPERTY_HINT_INPUT_NAME, {.STRING, .STRING_NAME}, .OPTIONAL},
+	{"enum", .PROPERTY_HINT_ENUM, {.INT, .STRING}, .REQUIRED},
+	{"flags", .PROPERTY_HINT_FLAGS, {.INT}, .REQUIRED},
+	{"exp_easing", .PROPERTY_HINT_EXP_EASING, {.FLOAT}, .OPTIONAL},
+	{"layers_2d_render", .PROPERTY_HINT_LAYERS_2D_RENDER, {.INT}, .NONE},
+	{"layers_2d_physics", .PROPERTY_HINT_LAYERS_2D_PHYSICS, {.INT}, .NONE},
+	{"layers_2d_navigation", .PROPERTY_HINT_LAYERS_2D_NAVIGATION, {.INT}, .NONE},
+	{"layers_3d_render", .PROPERTY_HINT_LAYERS_3D_RENDER, {.INT}, .NONE},
+	{"layers_3d_physics", .PROPERTY_HINT_LAYERS_3D_PHYSICS, {.INT}, .NONE},
+	{"layers_3d_navigation", .PROPERTY_HINT_LAYERS_3D_NAVIGATION, {.INT}, .NONE},
+	{"layers_avoidance", .PROPERTY_HINT_LAYERS_AVOIDANCE, {.INT}, .NONE},
+	{"node_path", .PROPERTY_HINT_NODE_PATH_VALID_TYPES, {.NODE_PATH}, .REQUIRED},
+	{"tool_button", .PROPERTY_HINT_TOOL_BUTTON, {.CALLABLE}, .REQUIRED},
+}
+
+// The engine hint and hint text of a field of Variant type `t` tagged `hint:"<tag>"`: the kind
+// before the first colon, and the text after it as the engine reads it ("*.png,*.jpg" for a file,
+// "Idle,Walk,Run" for an enum, "Text,Icon" for a tool button).
+@(private)
+field_hint :: proc(t: gde.VariantType, tag: string) -> (u32, string) {
+	name, _, text := strings.partition(tag, ":")
+	has_text := len(name) < len(tag)
+	for k in hint_kinds {
+		if k.name != name { continue }
+		fmt.assertf(t in k.types, "godot_odin: hint %s does not fit a field of type %v", name, t)
+		fmt.assertf(k.text != .NONE || !has_text, "godot_odin: hint %s takes no text", name)
+		fmt.assertf(k.text != .REQUIRED || text != "", "godot_odin: hint %s needs its text, hint:\"%s:...\"", name, name)
+		return u32(k.hint), text
+	}
+	fmt.panicf("godot_odin: no hint %s", name)
 }
 
 // The hint for an Array of `class` elements, as GDScript states it for an exported typed array: a

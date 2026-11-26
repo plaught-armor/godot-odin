@@ -69,6 +69,25 @@
 	<brief_description>A bag of four numbered slots, read and written as the properties [code]slot_0[/code] to [code]slot_3[/code].</brief_description>
 	<description></description>
 	<methods>
+	</methods>
+	<members>
+		<member name="marks" type="">Flags, a checklist in the inspector.</member>
+		<member name="counts" type="">Names to counts.</member>
+		<member name="level" type="">An unsigned byte, which reads back past 127.</member>
+		<member name="note" type="">Shown in the inspector only while [code]show_note[/code] is set.</member>
+		<member name="show_note" type=""></member>
+		<member name="box" type="">An object of its own, made with the bag and released with it.</member>
+	</members>
+	<constants>
+		<constant name="RED" value="0" enum="Mark"></constant>
+		<constant name="GREEN" value="0" enum="Mark"></constant>
+		<constant name="BLUE" value="0" enum="Mark"></constant>
+	</constants>
+</class>
+<class name="Hints" inherits="RefCounted">
+	<brief_description>One field per inspector hint the [code]hint[/code] tag names, under a category, and a field saved but not shown.</brief_description>
+	<description></description>
+	<methods>
 		<method name="score">
 			<description>The script's [code]_score(x)[/code], or -1 when the script has none.</description>
 		</method>
@@ -490,18 +509,7 @@
 			<description>How many arguments it got: a static vararg method with no other parameters.</description>
 		</method>
 	</methods>
-	<members>
-		<member name="marks" type="">Flags, a checklist in the inspector.</member>
-		<member name="counts" type="">Names to counts.</member>
-		<member name="level" type="">An unsigned byte, which reads back past 127.</member>
-		<member name="note" type="">Shown in the inspector only while [code]show_note[/code] is set.</member>
-		<member name="show_note" type=""></member>
-		<member name="box" type="">An object of its own, made with the bag and released with it.</member>
-	</members>
 	<constants>
-		<constant name="RED" value="0" enum="Mark"></constant>
-		<constant name="GREEN" value="0" enum="Mark"></constant>
-		<constant name="BLUE" value="0" enum="Mark"></constant>
 	</constants>
 </class>
 <class name="Tally" inherits="Object">

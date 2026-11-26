@@ -90,13 +90,31 @@ for a short name: take `String` on a hot path.
 | Tag | Effect |
 |---|---|
 | `range:"min,max,step"` | An inspector slider. |
-| `hint:"color_no_alpha"` | A Color with no alpha channel. |
+| `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). |
+| `category:"Name"` | Opens an inspector category before this field. |
 | `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
+| `godot:"storage"` | Saved with the object but not shown in the inspector. |
 | `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). |
 | `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. |
 | `class:"Name"` | Types an Object field to an extension class. Read it back with `instance_of`. |
 | `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
+
+| Hint kind | Field types | Text |
+|---|---|---|
+| `color_no_alpha` | Color | none |
+| `multiline`, `password`, `dir`, `global_dir` | String | none |
+| `placeholder` | String, StringName | required: the placeholder |
+| `file`, `file_path`, `global_file` | String | optional: filters, such as `*.png,*.jpg` |
+| `input_name` | String, StringName | optional |
+| `enum` | int, String | required: `A,B` or `A:1,B:5` |
+| `flags` | int | required |
+| `exp_easing` | float | optional: `attenuation`, `positive_only` |
+| `layers_2d_render`, `layers_2d_physics`, `layers_2d_navigation`, `layers_3d_render`, `layers_3d_physics`, `layers_3d_navigation`, `layers_avoidance` | int | none |
+| `node_path` | NodePath | required: the allowed classes |
+| `tool_button` | Callable | required: `Text` or `Text,Icon`; shown, not saved |
+
+A hint on a field of another type, a missing or extra text, or an unknown kind stops registration.
 
 Integers `u8` to `u64` read back unsigned. A `bit_set` field crosses as an integer of its bits and
 shows as a flags checklist. Array and Dictionary fields always start empty.
