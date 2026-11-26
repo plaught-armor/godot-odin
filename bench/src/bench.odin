@@ -895,6 +895,8 @@ Ident :: enum i64 {
 	ARRAY_SLICE,        // the generated array_slice of the same, made in house
 	ARRAY_RESIZE_CALL,  // the engine's Array.resize of an Array[int] from empty to 64, then clear
 	ARRAY_RESIZE,       // the generated array_resize and array_clear of the same, in house
+	INTS_FORK_CALL,     // the engine's Array.push_back onto a shallow duplicate of an Array[int] of 64, then the duplicate destroyed
+	INTS_FORK,          // the generated array_push_back of the same, the storage forked in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1822,8 +1824,8 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += godot.packed_int32_array_size(p)
 			godot.packed_int32_array_destroy(&c)
 		}
-	case .ARRAY_FORK_CALL, .ARRAY_FORK:
-		a := godot.array_new()
+	case .ARRAY_FORK_CALL, .ARRAY_FORK, .INTS_FORK_CALL, .INTS_FORK:
+		a := godot.array_typed_of([]i64{}).untyped if kind == .INTS_FORK_CALL || kind == .INTS_FORK else godot.array_new()
 		defer godot.array_destroy(&a)
 		value := godot.variant(i64(7))
 		for _ in 0 ..< 64 { godot.array_push_back(&a, value) }
@@ -1832,7 +1834,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			c := godot.array_duplicate(&a, false)
 			p := &c
-			if kind == .ARRAY_FORK {
+			if kind == .ARRAY_FORK || kind == .INTS_FORK {
 				godot.array_push_back(intrinsics.volatile_load(&p), value)
 			} else {
 				push(intrinsics.volatile_load(&p), &args[0], nil, 1)

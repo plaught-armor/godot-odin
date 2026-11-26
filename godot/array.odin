@@ -564,17 +564,18 @@ array_slot :: #force_inline proc "contextless" (a: ^Array, delta: i64) -> (slot:
 	if slot^ == nil { return slot, nil, true }
 	h = ([^]i64)(uintptr(slot^) - PACKED_DATA_OFFSET)
 	if intrinsics.atomic_load(&h[0]) == 1 { return slot, h, true }
-	h = array_fork(slot, h, cow_capacity(h[1], h[2] + max(delta, 0)))
+	h = array_fork(slot, h, cow_capacity(h[1], h[2] + max(delta, 0)), array_stored_type(a))
 	return slot, h, h != nil
 }
 
 // `cow_fork` for Variants: the storage at `slot`, with header `h`, that other Arrays share,
 // replaced by new storage of `capacity`, at least its size, holding a copy of each element made by
-// `stored_copy`. Then this Array's reference to the old storage is given up, which frees it when
-// that was the last, each element released first as `stored_release` releases it. The new header;
-// nil with nothing changed when the allocator fails.
+// `stored_copy`, or as its 24 bytes for an Array typed `t` to a scalar (`array_counted`). Then this
+// Array's reference to the old storage is given up, which frees it when that was the last, each
+// element of an Array `array_counted` holds released first as `stored_release` releases it. The new
+// header; nil with nothing changed when the allocator fails.
 @(private)
-array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64) -> [^]i64 {
+array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64, t: gde.VariantType) -> [^]i64 {
 	old := ([^]Variant)(slot^)
 	slot^ = nil
 	n := cow_realloc(slot, capacity, size_of(Variant))
@@ -584,10 +585,17 @@ array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64) -> [^
 	}
 	size := h[2]
 	xs := ([^]Variant)(slot^)
-	#no_bounds_check for i in 0 ..< size { xs[i] = stored_copy(&old[i]) }
+	counted := array_counted(t)
+	if counted {
+		#no_bounds_check for i in 0 ..< size { xs[i] = stored_copy(&old[i]) }
+	} else {
+		intrinsics.mem_copy_non_overlapping(xs, old, int(size) * size_of(Variant))
+	}
 	n[2] = size
 	if intrinsics.atomic_sub(&h[0], 1) != 1 { return n }
-	#no_bounds_check for i in 0 ..< size { stored_release(&old[i]) }
+	if counted {
+		#no_bounds_check for i in 0 ..< size { stored_release(&old[i]) }
+	}
 	gde.mem_free2(h, gde.Bool(0))
 	return n
 }
