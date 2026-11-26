@@ -1064,7 +1064,8 @@ shared with a duplicate, the element it replaces holds nothing counted or alloca
 is of a type the reads copy in place, a String or StringName taking one more reference. Storage
 shared with a duplicate is copied first (`array_fork`): each element copied as the reads copy it,
 one reference taken off the old storage, and the old elements released and the storage freed when
-that was the last. Every other case goes to the engine call, which prints its error, converts the
+that was the last. An Array typed to a scalar holds nothing to count, so its storage is copied as
+its bytes and the old elements are not released. Every other case goes to the engine call, which prints its error, converts the
 value or releases the old element. The value is copied as its type and two words, not as one 24-byte
 block, which would wait on a value the caller has just written.
 
@@ -1145,6 +1146,7 @@ each Array left and made, its capacity and its typing.
 | `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
 | `Array.push_back` of 64 ints from empty, then `clear` | 644 ns | 377 ns |
 | `Array.push_back` onto a shallow `duplicate` of 64 ints | 192 ns | 111 ns |
+| `Array.push_back` onto a shallow `duplicate` of an `Array[int]` of 64 | 149 ns | 68 ns |
 | `Array.duplicate` of 64 ints | 19.7 ns | 11.7 ns |
 | `Array.slice` of every other one of 64 ints | 204 ns | 55 ns |
 | `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
@@ -1162,7 +1164,9 @@ capacities; the allocator alone, `mem_realloc2` through the same ten capacities 
 `perf`. On a 4.8 source build the engine calls take 487 ns and the replacement 367 ns.
 The shared `push_back` row includes the `duplicate`, whose result shares the 64 ints' storage, the
 push that copies it into storage for 94, the capacity the 64 pushes grew it to, and the
-duplicate's destruction; on a 4.8 source build it takes 135 ns against 110 ns.
+duplicate's destruction; on a 4.8 source build it takes 135 ns against 110 ns. The `Array[int]`
+row copies the 64 ints' storage as its bytes; on a 4.8 source build it takes 142 ns against 66
+ns.
 `duplicate` and `slice` include destroying the new Array. On a 4.8 source build the `slice` call
 takes 166 ns, and the `resize` and `clear` calls 68 ns against 59 ns.
 

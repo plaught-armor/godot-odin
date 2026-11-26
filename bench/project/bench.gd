@@ -427,6 +427,8 @@ func _initialize() -> void:
 	_report("Odin array_slice, every other of 64", func() -> float: return b.ident_ns(169, N))
 	_report("Engine Array.resize call, Array[int] 0 to 64, then clear", func() -> float: return b.ident_ns(170, N))
 	_report("Odin array_resize, Array[int] 0 to 64, then array_clear", func() -> float: return b.ident_ns(171, N))
+	_report("Engine Array.push_back call, shared Array[int] of 64", func() -> float: return b.ident_ns(172, N))
+	_report("Odin array_push_back, shared Array[int] of 64", func() -> float: return b.ident_ns(173, N))
 	_report("Engine String.num_int64 call, made and destroyed", func() -> float: return b.ident_ns(43, N))
 	_report("Odin string_of_int, made and destroyed", func() -> float: return b.ident_ns(44, N))
 	_report("Engine String.num call, made and destroyed", func() -> float: return b.ident_ns(45, N))
