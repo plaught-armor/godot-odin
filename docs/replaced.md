@@ -1214,6 +1214,14 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   a negative offset, a payload past the end and shared storage go to the engine. A decoded type
   that fits in the Variant's 16 bytes is written in place; `check_borrow_layout` proves where each
   such type keeps its words.
+- `PackedByteArray.to_int32_array`, `to_int64_array`, `to_float32_array`, `to_float64_array`,
+  `to_vector2_array`, `to_vector3_array`, `to_vector4_array` and `to_color_array`, and every numeric
+  and vector packed array's `to_byte_array`, copy the bytes into storage `packed_storage` makes
+  (`packed_recast` in `godot/packed.odin`). The engine is called where it prints an error: a byte
+  count that is no multiple of the element size. `PackedStringArray.to_byte_array` writes the UTF-8
+  of each String followed by a 0 byte into one allocation (`strings_utf8_buffered` in
+  `godot/access.odin`), where the engine grows the array once a String; the engine is called for a
+  character above 0x1FFFFF, as `to_utf8_buffer` is.
 - `PackedByteArray.bswap16`, `bswap32` and `bswap64` reverse the bytes of each value in place
   (`packed_bswap` in `godot/packed.odin`) under the same two conditions, and do nothing for an
   empty array or a count of zero, as the engine does. The engine is called for an offset or a
@@ -1262,7 +1270,9 @@ all, none, some and too many), `_check_replaced_var_decodes` (random payloads of
 and without the 64-bit flag, cut short around each size, and the encodings of edge values, at
 offsets from one before the start to the end), `_check_replaced_var_encodes` (edge values of every
 type, NaN and infinities among them, at every offset of shared and unshared storage, and an empty
-array), `_check_replaced_container_flags`, `_check_replaced_validity` (fixed
+array), `_check_replaced_recasts` (random bytes of every count from 0 to 72),
+`_check_replaced_byte_arrays` (empty arrays and arrays of one to three elements with NaNs, and
+String arrays with empty Strings, multibyte characters and a lone surrogate), `_check_replaced_container_flags`, `_check_replaced_validity` (fixed
 colours and addresses, then 12,000 texts made from them by one to three edits) and
 `_check_replaced_same_typed` (every pair of containers untyped and typed to builtin types, classes
 and scripts) and `_check_replaced_callables` (null, standard and custom Callables, and Signals, of
@@ -1277,6 +1287,9 @@ live and freed objects), each against the engine's methods called from GDScript.
 | `PackedByteArray.bswap32` | 2.87 ns | 1.81 ns |
 | `PackedByteArray.decode_var`, a Vector3 | 14.17 ns | 8.68 ns |
 | `PackedByteArray.encode_var`, a Vector3 | 10.67 ns | 5.32 ns |
+| `PackedByteArray.to_float32_array`, 64 bytes | 17.3 ns | 15.5 ns |
+| `PackedVector3Array.to_byte_array`, 16 vectors | 18.7 ns | 16.9 ns |
+| `PackedStringArray.to_byte_array`, 3 Strings | 182 ns | 31.9 ns |
 | `PackedByteArray.bswap16`, 4096 bytes | 532 ns | 49.1 ns |
 | `String.unicode_at` | 2.46 ns | 1.14 ns |
 | `String.hex_to_int` | 9.50 ns | 6.84 ns |
@@ -1293,7 +1306,8 @@ live and freed objects), each against the engine's methods called from GDScript.
 
 Timings are from `bench/build.sh` on 4.7-stable: the decodes and encodes at offset 4 of 16 bytes not
 shared, `bswap32` of two values at offset 4 of the same, `decode_var` and `encode_var` of a Vector3 at
-offset 0 of its own encoding, the String reads of "7fffABCD1234",
+offset 0 of its own encoding, the reinterprets with the result freed each call, which allocating
+and freeing dominate, `to_byte_array` of "alpha", "naïve" and "gamma ray", the String reads of "7fffABCD1234",
 `is_valid_html_color` of "#7fffABCD", `is_valid_ip_address` of "2001:db8:85a3::8a2e:370:7334",
 `is_typed` of an empty Array, `is_same_typed` of two empty Arrays and of two empty Dictionaries, the
 Callable and Signal reads of ones naming a member of an Object. The 4.7-stable build swaps the 4096

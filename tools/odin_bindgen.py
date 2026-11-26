@@ -200,6 +200,21 @@ IN_PLACE = {
            ("u8", "u8", "i64(v)"), ("s8", "i8", "i64(v)"), ("u16", "u16", "i64(v)"), ("s16", "i16", "i64(v)"),
            ("u32", "u32", "i64(v)"), ("s32", "i32", "i64(v)"), ("u64", "i64", "v"), ("s64", "i64", "v"),
            ("half", "u16", "f64(half_to_float(v))"), ("float", "f32", "f64(v)"), ("double", "f64", "v"))},
+    # godot/packed.odin: the bytes copied into a new array. The engine is called where it prints an
+    # error: a byte count that is no multiple of the element size.
+    **{("PackedByteArray", f"to_{m}_array"): f"\tif packed_layout_known {{ out: {r}; if packed_recast(u8, {e}, self, &out) {{ return out }} }}\n"
+       for m, r, e in (
+           ("int32", "PackedInt32Array", "i32"), ("int64", "PackedInt64Array", "i64"),
+           ("float32", "PackedFloat32Array", "f32"), ("float64", "PackedFloat64Array", "f64"),
+           ("vector2", "PackedVector2Array", "Vector2"), ("vector3", "PackedVector3Array", "Vector3"),
+           ("vector4", "PackedVector4Array", "Vector4"), ("color", "PackedColorArray", "Color"))},
+    **{(t, "to_byte_array"): f"\tif packed_layout_known {{ out: PackedByteArray; if packed_recast({e}, u8, self, &out) {{ return out }} }}\n"
+       for t, e in (("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
+                    ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"),
+                    ("PackedVector2Array", "Vector2"), ("PackedVector3Array", "Vector3"),
+                    ("PackedColorArray", "Color"), ("PackedVector4Array", "Vector4"))},
+    # godot/access.odin: the engine is called for a character past 0x1FFFFF, which it reports.
+    ("PackedStringArray", "to_byte_array"): "\tif packed_layout_known { if out, ok := strings_utf8_buffered(self); ok { return out } }\n",
     # godot/packed.odin: the variant codec for the types held with nothing to count or free. The
     # engine is called for the rest, for an error, where it prints one, and for shared storage.
     ("PackedByteArray", "decode_var"): "\tif v, n := packed_decode_var(self, byte_offset); n > 0 { return v }\n",

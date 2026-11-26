@@ -592,6 +592,8 @@ func _check_extras() -> int:
 	failures += _check_replaced_encodes(b2)
 	failures += _check_replaced_var_decodes(b2)
 	failures += _check_replaced_var_encodes(b2)
+	failures += _check_replaced_recasts(b2)
+	failures += _check_replaced_byte_arrays(b2)
 	failures += _check_replaced_bswaps(b2)
 	failures += _check_replaced_container_flags(b2)
 	failures += _check_replaced_validity(b2)
@@ -1612,6 +1614,71 @@ func _check_var_encodes_case(b2: Bag, bytes: PackedByteArray, values: Array, pai
 		var got: PackedByteArray = b2.replaced_var_encodes(bytes, values, p.x, p.y)
 		if got != want or bytes != before:
 			print("FAIL: Bag.replaced_var_encodes at %d then %d gave %s, not %s" % [p.x, p.y, got.hex_encode(), want.hex_encode()])
+			return 1
+	return 0
+
+
+# The byte reinterprets, from Bag.replaced_recasts, against the engine's to_*_array called from
+# GDScript, of random bytes of every size from 0 to 72, so each element size meets sizes it divides
+# and sizes it does not. Returns 1 on a mismatch.
+func _check_replaced_recasts(b2: Bag) -> int:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261127
+	for n: int in 73:
+		var bytes: PackedByteArray = []
+		for i: int in n:
+			bytes.append(rng.randi() & 0xff)
+		var want: PackedByteArray = []
+		for r: Variant in [bytes.to_int32_array(), bytes.to_int64_array(), bytes.to_float32_array(),
+				bytes.to_float64_array(), bytes.to_vector2_array(), bytes.to_vector3_array(),
+				bytes.to_vector4_array(), bytes.to_color_array()]:
+			want.append_array(var_to_bytes(r))
+		var got: PackedByteArray = b2.replaced_recasts(bytes)
+		if got != want:
+			print("FAIL: Bag.replaced_recasts of %s gave %s, not %s" % [bytes.hex_encode(), got.hex_encode(), want.hex_encode()])
+			return 1
+	return 0
+
+
+# Each packed array's to_byte_array, from Bag.replaced_byte_arrays, against the engine's called
+# from GDScript: empty arrays, then arrays of one to three elements with NaNs and edge values, and
+# String arrays with empty Strings, multibyte characters and a lone surrogate. Returns 1 on a
+# mismatch.
+func _check_replaced_byte_arrays(b2: Bag) -> int:
+	var texts: Array[PackedStringArray] = [
+		PackedStringArray(), PackedStringArray([""]), PackedStringArray(["", ""]),
+		PackedStringArray(["a", "\u00e9", "\u65e5\u672c", "\U01f600"]),
+		PackedStringArray([String.chr(0xd800), String.chr(0x10ffff), "x"]),
+	]
+	for k: int in texts.size():
+		var i32s: PackedInt32Array = []
+		var i64s: PackedInt64Array = []
+		var f32s: PackedFloat32Array = []
+		var f64s: PackedFloat64Array = []
+		var v2s: PackedVector2Array = []
+		var v3s: PackedVector3Array = []
+		var colors: PackedColorArray = []
+		var v4s: PackedVector4Array = []
+		for i: int in k % 4:
+			i32s.append(-0x80000000 + i)
+			i64s.append(0x7fffffffffffffff - i)
+			f32s.append([NAN, -0.0, 1e-40][i])
+			f64s.append([INF, 0.1, -NAN][i])
+			v2s.append(Vector2(i, NAN))
+			v3s.append(Vector3(1.5, -i, INF))
+			colors.append(Color(0.1, 0.2, i, NAN))
+			v4s.append(Vector4(i, -0.0, 3, 4))
+		var want: PackedByteArray = []
+		for x: PackedByteArray in [i32s.to_byte_array(), i64s.to_byte_array(), f32s.to_byte_array(),
+				f64s.to_byte_array(), v2s.to_byte_array(), v3s.to_byte_array(), colors.to_byte_array(),
+				v4s.to_byte_array(), texts[k].to_byte_array()]:
+			var at: int = want.size()
+			want.resize(at + 4)
+			want.encode_u32(at, x.size())
+			want.append_array(x)
+		var got: PackedByteArray = b2.replaced_byte_arrays(i32s, i64s, f32s, f64s, v2s, v3s, colors, v4s, texts[k])
+		if got != want:
+			print("FAIL: Bag.replaced_byte_arrays of case %d gave %s, not %s" % [k, got.hex_encode(), want.hex_encode()])
 			return 1
 	return 0
 

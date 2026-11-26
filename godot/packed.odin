@@ -78,6 +78,20 @@ packed_storage :: #force_inline proc "contextless" ($E: typeid, a: rawptr, n: in
 	return ([^]E)(data)
 }
 
+// The bytes of packed array `a` of `E` as a new packed array `out` of `F`, which must be all zero
+// bits: the engine's `PackedByteArray.to_*_array` and every `to_byte_array`. Only when
+// `packed_layout_known`. False with nothing made where the engine prints an error: a byte count
+// that is no multiple of `F`'s size. An empty `a` leaves `out` empty, as the engine does.
+@(private)
+packed_recast :: #force_inline proc "contextless" ($E, $F: typeid, a: rawptr, out: rawptr) -> bool {
+	xs := packed_stored(E, a)
+	n := len(xs) * size_of(E)
+	if n % size_of(F) != 0 { return false }
+	if n == 0 { return true }
+	intrinsics.mem_copy_non_overlapping(packed_storage(F, out, n / size_of(F)), raw_data(xs), n)
+	return true
+}
+
 // Vector::slice for elements that are plain values: the elements of `self` from `begin` up to
 // `end`, each counted from the end when negative and held to the size. False when the layout is
 // not proven and when `begin` lies after `end`, where the engine prints an error.

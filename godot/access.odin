@@ -1953,6 +1953,31 @@ utf8_buffered :: #force_inline proc "contextless" (self: ^String) -> (out: Packe
 	return out, true
 }
 
+// The UTF-8 of each String of `a`, each followed by a 0 byte: the engine's
+// `PackedStringArray.to_byte_array`. Only when `packed_layout_known`. False where `utf8_buffered`
+// is: a character past 0x1FFFFF, which the engine reports.
+@(private)
+strings_utf8_buffered :: proc "contextless" (a: ^PackedStringArray) -> (out: PackedByteArray, ok: bool) {
+	strs := packed_stored(String, a)
+	n := len(strs)
+	for &s in strs {
+		for c in string_read(&s) {
+			u := u32(c)
+			if u > 0x1fffff { return {}, false }
+			n += 1 + int(u > 0x7f) + int(u > 0x7ff) + int(u > 0xffff)
+		}
+	}
+	if n == 0 { return {}, true }
+	w := packed_storage(u8, &out, n)
+	at := 0
+	for &s in strs {
+		for c in string_read(&s) { at += utf8_put(w[at:], u32(c)) }
+		w[at] = 0
+		at += 1
+	}
+	return out, true
+}
+
 // Writes character `u`, at most 0x1FFFFF, to the front of `w` as UTF-8 and returns its byte count.
 // Half of a surrogate pair takes three bytes, as the engine's `utf8()` writes it.
 @(private)

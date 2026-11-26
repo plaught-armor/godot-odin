@@ -199,6 +199,8 @@ register_extras :: proc() {
 	godot.method(b, "replaced_encodes", bag_replaced_encodes, {"bytes", "ints", "floats", "at", "other"})
 	godot.method(b, "replaced_var_decodes", bag_replaced_var_decodes, {"bytes", "offsets"})
 	godot.method(b, "replaced_var_encodes", bag_replaced_var_encodes, {"bytes", "values", "at", "other"})
+	godot.method(b, "replaced_recasts", bag_replaced_recasts, {"bytes"})
+	godot.method(b, "replaced_byte_arrays", bag_replaced_byte_arrays, {"i32s", "i64s", "f32s", "f64s", "v2s", "v3s", "colors", "v4s", "strs"})
 	godot.method(b, "replaced_bswaps", bag_replaced_bswaps, {"bytes", "offset", "count", "other", "other_count"})
 	godot.method(b, "replaced_container_flags", bag_replaced_container_flags, {"a", "d"})
 	godot.method(b, "replaced_validity", bag_replaced_validity, {"texts"})
@@ -2254,6 +2256,59 @@ bag_replaced_var_encodes :: proc(self: ^Bag, bytes: godot.PackedByteArray, value
 			godot.packed_byte_array_append_array(&out, y)
 			godot.packed_byte_array_destroy(&y)
 		}
+	}
+	return out
+}
+
+// The generated PackedByteArray to_int32_array, to_int64_array, to_float32_array,
+// to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array of
+// `bytes`, each as the engine's var_to_bytes writes it. test.gd builds the same bytes from the
+// engine's methods.
+bag_replaced_recasts :: proc(self: ^Bag, bytes: godot.PackedByteArray) -> godot.PackedByteArray {
+	bytes := bytes
+	r := [8]godot.Variant{
+		godot.variant(godot.packed_byte_array_to_int32_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_int64_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_float32_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_float64_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_vector2_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_vector3_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_vector4_array(&bytes)),
+		godot.variant(godot.packed_byte_array_to_color_array(&bytes)),
+	}
+	out := godot.packed_byte_array_new()
+	for &v in r {
+		x := godot.utility_var_to_bytes(v)
+		godot.packed_byte_array_append_array(&out, x)
+		godot.packed_byte_array_destroy(&x)
+		gde.variant_destroy(&v)
+	}
+	return out
+}
+
+// The generated to_byte_array of each argument in turn, each byte array preceded by its size as
+// four bytes, so test.gd can tell where one ends.
+bag_replaced_byte_arrays :: proc(self: ^Bag, i32s: godot.PackedInt32Array, i64s: godot.PackedInt64Array, f32s: godot.PackedFloat32Array, f64s: godot.PackedFloat64Array, v2s: godot.PackedVector2Array, v3s: godot.PackedVector3Array, colors: godot.PackedColorArray, v4s: godot.PackedVector4Array, strs: godot.PackedStringArray) -> godot.PackedByteArray {
+	i32s, i64s, f32s, f64s, v2s, v3s, colors, v4s, strs := i32s, i64s, f32s, f64s, v2s, v3s, colors, v4s, strs
+	r := [9]godot.PackedByteArray{
+		godot.packed_int32_array_to_byte_array(&i32s),
+		godot.packed_int64_array_to_byte_array(&i64s),
+		godot.packed_float32_array_to_byte_array(&f32s),
+		godot.packed_float64_array_to_byte_array(&f64s),
+		godot.packed_vector2_array_to_byte_array(&v2s),
+		godot.packed_vector3_array_to_byte_array(&v3s),
+		godot.packed_color_array_to_byte_array(&colors),
+		godot.packed_vector4_array_to_byte_array(&v4s),
+		godot.packed_string_array_to_byte_array(&strs),
+	}
+	out := godot.packed_byte_array_new()
+	for &x in r {
+		n := godot.packed_byte_array_size(&x)
+		at := godot.packed_byte_array_size(&out)
+		godot.packed_byte_array_resize(&out, at + 4)
+		godot.packed_byte_array_encode_u32(&out, at, n)
+		godot.packed_byte_array_append_array(&out, x)
+		godot.packed_byte_array_destroy(&x)
 	}
 	return out
 }
