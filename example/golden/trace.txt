@@ -98,6 +98,7 @@ class Bag
   replaced_container_flags(Array(1, 2, 3), {"a": 1, "b": 2}) = PackedInt64Array(0, 0, 0, 0, 0, 0, 0, 0, 0)
   replaced_decodes(PackedByteArray(1, 2, 250)) = PackedInt64Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 513, 513, 0, 0, 0, 0, 4539637220482482176, 0, 0, 2, 2, 64002, -1534, 0, 0, 0, 0, -4546375027737493504, 0, 0, 250, -6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
   replaced_dict(Array(1, 2, 3), Array(1, 2, 3), Array(1, 2, 3), 7) = Array()
+  replaced_dict_ops({}, PackedInt32Array(1, -2, 3), Array(1, 2, 3), Array(1, 2, 3)) = Array(1)
   replaced_dict_store({"a": 1, "b": 2, 1: 7, 2: 7, 3: 7}, Array(1, 2, 3), 7, true) = Array(7, 7, 7)
   replaced_dict_traits({"a": 1, "b": 2}) = Array(3047696024, &"", &"", null, null, true)
   replaced_digests(PackedStringArray("Ab", "c d", "12")) = PackedStringArray("0e4c46df226b9c0cb391311c54f28efe", "1f43cf7be94816f2a2c7cc9ac8a65b1a4db8e65d", "025b5573cb68f3af8b09ad8f678555ecb185f7832b0d156800f40c300649a56c", "0e4c46df226b9c0cb391311c54f28efe5a", "1f43cf7be94816f2a2c7cc9ac8a65b1a4db8e65d5a", "025b5573cb68f3af8b09ad8f678555ecb185f7832b0d156800f40c300649a56c5a", "0e4c46df226b9c0cb391311c54f28efe", "1f43cf7be94816f2a2c7cc9ac8a65b1a4db8e65d", "025b5573cb68f3af8b09ad8f678555ecb185f7832b0d156800f40c300649a56c", "0e4c46df226b9c0cb391311c54f28efe5a", "1f43cf7be94816f2a2c7cc9ac8a65b1a4db8e65d5a", "025b5573cb68f3af8b09ad8f678555ecb185f7832b0d156800f40c300649a56c5a", "a761a01e4e85131529c1b1948648cd9a", "3526a043590f9f9ab34a12599ed49e43e4715f13", "b561f19fc16eaaacfc4cf029b14caa32eb4e27b2959e166ac92ce356d314e8dc", "a761a01e4e85131529c1b1948648cd9a5a", "3526a043590f9f9ab34a12599ed49e43e4715f135a", "b561f19fc16eaaacfc4cf029b14caa32eb4e27b2959e166ac92ce356d314e8dc5a", "a761a01e4e85131529c1b1948648cd9a", "3526a043590f9f9ab34a12599ed49e43e4715f13", "b561f19fc16eaaacfc4cf029b14caa32eb4e27b2959e166ac92ce356d314e8dc", "a761a01e4e85131529c1b1948648cd9a5a", "3526a043590f9f9ab34a12599ed49e43e4715f135a", "b561f19fc16eaaacfc4cf029b14caa32eb4e27b2959e166ac92ce356d314e8dc5a", "c20ad4d76fe97759aa27a0c99bff6710", "7b52009b64fd0a2a49e6d8a939753077792b0554", "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918", "c20ad4d76fe97759aa27a0c99bff67105a", "7b52009b64fd0a2a49e6d8a939753077792b05545a", "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba9185a", "c20ad4d76fe97759aa27a0c99bff6710", "7b52009b64fd0a2a49e6d8a939753077792b0554", "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918", "c20ad4d76fe97759aa27a0c99bff67105a", "7b52009b64fd0a2a49e6d8a939753077792b05545a", "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba9185a")
@@ -188,7 +189,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 205
+  variant_calls() = 206
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

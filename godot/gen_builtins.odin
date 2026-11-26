@@ -1932,6 +1932,7 @@ dictionary_is_empty :: proc "contextless" (self: ^Dictionary) -> bool {
 	return __ret != 0
 }
 dictionary_clear :: proc "contextless" (self: ^Dictionary) {
+	if dict_stored_clear(self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "clear", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -1997,6 +1998,7 @@ dictionary_find_key :: proc "contextless" (self: ^Dictionary, value: Variant) ->
 	return __ret
 }
 dictionary_erase :: proc "contextless" (self: ^Dictionary, key: Variant) -> bool {
+	if r, ok := dict_stored_erase(self, key); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "erase", 1776646889) }
 	__a_key := transmute([3]uintptr)key
@@ -2059,7 +2061,7 @@ dictionary_get :: proc "contextless" (self: ^Dictionary, key: Variant, default: 
 	return __ret
 }
 dictionary_get_or_add :: proc "contextless" (self: ^Dictionary, key: Variant, default: Variant) -> Variant {
-	if v, ok := dict_stored_get_or_add(self, key); ok { return v }
+	if v, ok := dict_stored_get_or_add(self, key, default); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_or_add", 1052551076) }
 	__a_key := transmute([3]uintptr)key
