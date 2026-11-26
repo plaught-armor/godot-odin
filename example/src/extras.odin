@@ -277,6 +277,8 @@ register_extras :: proc() {
 	// Bag methods that take or make Ghosts register after Ghost.
 	godot.method(b, "typed_ghosts", bag_typed_ghosts, {"g", "n"})
 	godot.method(b, "ghost_total", bag_ghost_total, {"xs"})
+	godot.method(b, "key_count", bag_key_count, {"d"})
+	godot.method(b, "zeros", bag_zeros, {"n"})
 }
 
 unload_extras :: proc() {
@@ -556,10 +558,21 @@ bag_typed_nodes :: proc(self: ^Bag, n: i64) -> godot.Array {
 }
 
 // `g`, `n` times, in a new Array[Ghost]: a typed Array of a registered class.
-bag_typed_ghosts :: proc(self: ^Bag, g: ^Ghost, n: i64) -> godot.Array {
+bag_typed_ghosts :: proc(self: ^Bag, g: ^Ghost, n: i64) -> godot.TypedArray(^Ghost) {
 	xs := make([]^Ghost, max(n, 0), context.temp_allocator)
 	for &x in xs { x = g }
 	return godot.array_typed_of(xs)
+}
+
+// How many keys the Dictionary[StringName, int] `d` has.
+bag_key_count :: proc(self: ^Bag, d: godot.TypedDictionary(godot.StringName, i64)) -> i64 {
+	d := d
+	return godot.dictionary_size(&d.untyped)
+}
+
+// `n` zeros as an Array[int].
+bag_zeros :: proc(self: ^Bag, n: i64) -> godot.TypedArray(i64) {
+	return godot.array_typed_of(make([]i64, max(n, 0), context.temp_allocator))
 }
 
 // The sum of `seen` over the Array[Ghost] `xs`; -1 for any other Array.

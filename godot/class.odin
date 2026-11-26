@@ -1013,6 +1013,15 @@ info_of :: proc($A: typeid, name: ^StringName) -> gde.PropertyInfo {
 			info.class_name = qualified
 			info.usage |= u32(PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD)
 		}
+	} else when intrinsics.type_is_specialization_of(A, TypedArray) {
+		// The element type, so a typed GDScript call site sees Array[T].
+		info.hint = u32(PropertyHint.PROPERTY_HINT_ARRAY_TYPE)
+		info.hint_string = typed_hint(A, type_name_of(intrinsics.type_polymorphic_record_parameter_value(A, 0)))
+	} else when intrinsics.type_is_specialization_of(A, TypedDictionary) {
+		info.hint = u32(PropertyHint.PROPERTY_HINT_DICTIONARY_TYPE)
+		key := type_name_of(intrinsics.type_polymorphic_record_parameter_value(A, 0))
+		value := type_name_of(intrinsics.type_polymorphic_record_parameter_value(A, 1))
+		info.hint_string = typed_hint(A, fmt.tprintf("%s;%s", key, value))
 	} else when intrinsics.type_is_pointer(A) && intrinsics.type_base_type(A) != rawptr {
 		c := (^Class(intrinsics.type_elem_type(A)))(class_slot(intrinsics.type_elem_type(A))^)
 		assert(c != nil, "godot_odin: a parameter's class must register before the method")
@@ -1030,6 +1039,39 @@ info_of :: proc($A: typeid, name: ^StringName) -> gde.PropertyInfo {
 		info.class_name = &class_sn
 	}
 	return info
+}
+
+// The hint text of the typed container `A`, `text` made into a String once per `A` and kept for the
+// life of the process.
+@(private)
+typed_hint :: proc($A: typeid, text: string) -> ^String {
+	@(static) s: String
+	@(static) made: bool
+	if !made {
+		s = string_of(text)
+		made = true
+	}
+	return &s
+}
+
+// The name GDScript gives the element type `T` of a typed container: a builtin's ("int",
+// "String"), an engine class's, a registered class's for `^S`, or "Variant".
+@(private)
+type_name_of :: proc($T: typeid) -> string {
+	when T == Variant {
+		return "Variant"
+	} else when intrinsics.type_is_pointer(T) && intrinsics.type_base_type(T) != rawptr {
+		c := (^Class(intrinsics.type_elem_type(T)))(class_slot(intrinsics.type_elem_type(T))^)
+		assert(c != nil, "godot_odin: a typed container's class must register before the method")
+		return c.title
+	} else when intrinsics.type_base_type(T) == rawptr {
+		return type_info_of(T).variant.(runtime.Type_Info_Named).name
+	} else {
+		s: String
+		gde.variant_get_type_name(variant_type(T), &s)
+		defer destroy[.STRING](&s)
+		return utf8(s, context.temp_allocator)
+	}
 }
 
 // The Variant for a default value `d` given to `method`, converted to the parameter's type `type`.

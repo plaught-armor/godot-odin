@@ -346,7 +346,7 @@ How an Odin type crosses to the engine, for parameters, returns and fields:
 | `f32`, `f64` | `float` |
 | `string` | `String`, copied each way (see Methods and properties) |
 | `String`, `StringName`, `NodePath`, `Vector2`...`Projection`, `Color`, `RID`, `Callable`, `Signal`, `Dictionary`, `Array`, packed arrays | the builtin of the same name |
-| `TypedArray(T)`, `TypedDictionary(K, V)` | `Array`, `Dictionary`, untyped to the engine: a method's signature does not show the element type. Not a field type; a field takes the `array` or `dict` tag. |
+| `TypedArray(T)`, `TypedDictionary(K, V)` | `Array[T]`, `Dictionary[K, V]`: a registered method's parameter or return carries the element types, so GDScript types its call site. A class element must register before the method. Not a field type; a field takes the `array` or `dict` tag. |
 | an engine class (`Node`...) or any `distinct rawptr` | `Object` |
 | `^T` of a registered class | `Object` of that class |
 | `Variant` | any value |
