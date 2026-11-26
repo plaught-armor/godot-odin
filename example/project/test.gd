@@ -4613,6 +4613,7 @@ func _check_replaced_dict(b2: Bag) -> int:
 	failures += _check_dict_case(b2, dicts, keys, key_sets, Vector2(1, 2))
 	failures += _check_replaced_dict_store(b2, dicts, keys, pool)
 	failures += _check_replaced_dict_ops(b2, dicts, keys, pool)
+	failures += _check_replaced_dict_copies(b2, dicts, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261114
 	for i: int in 300:
@@ -4730,6 +4731,14 @@ func _check_dict_ops_case(b2: Bag, d: Dictionary, ops: PackedInt32Array, keys: A
 	if var_to_bytes([got_out, got]) != var_to_bytes([want_out, want]) or str(got) != str(want):
 		print("FAIL: Bag.replaced_dict_ops(%s, %s, %s, %s) gave %s and left %s, not %s and %s" % [d, ops, keys, values, got_out, got, want_out, want])
 		return 1
+	return _check_dict_filed(got, want, "Bag.replaced_dict_ops")
+
+
+# Whether the engine's own probe finds every key of `got`, which the bindings filled and which
+# holds what `want` does, and erasing its keys through the engine in a seeded order, half of them
+# and then the rest, leaves `got` and `want` the same. `what` names the source of `got` in the
+# failure. Returns the number of mismatches.
+func _check_dict_filed(got: Dictionary, want: Dictionary, what: String) -> int:
 	if got.is_read_only():
 		return 0
 	var order: Array = got.keys()
@@ -4742,7 +4751,7 @@ func _check_dict_ops_case(b2: Bag, d: Dictionary, ops: PackedInt32Array, keys: A
 		order[j] = swap
 	for k: Variant in order:
 		if not got.has(k):
-			print("FAIL: the engine does not find key %s of the Dictionary Bag.replaced_dict_ops left: %s" % [k, got])
+			print("FAIL: the engine does not find key %s of the Dictionary %s left: %s" % [k, what, got])
 			return 1
 	@warning_ignore("integer_division")
 	var mid: int = order.size() / 2
@@ -4751,11 +4760,11 @@ func _check_dict_ops_case(b2: Bag, d: Dictionary, ops: PackedInt32Array, keys: A
 		var to: int = mid if half == 0 else order.size()
 		for i: int in range(from, to):
 			if got.erase(order[i]) != want.erase(order[i]):
-				print("FAIL: the engine erased key %s differently from the Dictionary Bag.replaced_dict_ops left: %s, not %s" % [order[i], got, want])
+				print("FAIL: the engine erased key %s differently from the Dictionary %s left: %s, not %s" % [order[i], what, got, want])
 				return 1
 		for k: Variant in order.slice(to):
 			if not got.has(k):
-				print("FAIL: the engine does not find key %s after erasing keys %s of the Dictionary Bag.replaced_dict_ops left" % [k, order.slice(0, to)])
+				print("FAIL: the engine does not find key %s after erasing keys %s of the Dictionary %s left" % [k, order.slice(0, to), what])
 				return 1
 		if var_to_bytes(got) != var_to_bytes(want):
 			print("FAIL: erasing keys %s through the engine left %s, not %s" % [order.slice(0, to), got, want])
@@ -4845,6 +4854,68 @@ func _check_replaced_dict_ops(b2: Bag, dicts: Array, keys: Array, pool: Array) -
 			vs.append(values[rng.randi() % values.size()])
 		failures += _check_dict_ops_case(b2, d, ops, ks, vs)
 	return failures
+
+
+# The Dictionary duplicate, duplicate_deep, merged and merge that godot/dictionary.odin does, from
+# Bag.replaced_dict_copies against the engine's: each of the Dictionaries of _check_replaced_dict,
+# a Dictionary typed to Objects with a script and one with nested Arrays, Dictionaries and Objects
+# as values, each merged with every other and with itself, with and without overwrite. Every copy
+# must hold what the engine's does, typed as it is, its nested containers shared or copied as the
+# engine's are, and filed where the engine's probe finds each key (_check_dict_filed). Returns the
+# number of mismatches.
+func _check_replaced_dict_copies(b2: Bag, dicts: Array, pool: Array) -> int:
+	var failures: int = 0
+	var script: Script = get_script()
+	var scripted: Dictionary = Dictionary({}, TYPE_INT, &"", null, TYPE_OBJECT, &"SceneTree", script)
+	scripted[4] = self
+	var nested: Dictionary = {1: [1, 2], "d": {"x": [3]}, &"o": b2, 2.5: PackedInt32Array([7]), null: "n"}
+	var big: Dictionary = {}
+	for i: int in 300:
+		big[i * 7919 - 1000 if i % 3 != 0 else "k%d" % i] = pool[i % pool.size()]
+	var read_only: Dictionary = {3: "b", "c": 2.5}
+	read_only.make_read_only()
+	var cases: Array = dicts.duplicate()
+	cases.append_array([scripted, nested, big, read_only])
+	for d: Dictionary in cases:
+		for other: Dictionary in cases:
+			for overwrite: bool in [false, true]:
+				failures += _check_dict_copies_case(b2, d, other, overwrite)
+		failures += _check_dict_copies_case(b2, d, d, true)
+	return failures
+
+
+# One case of _check_replaced_dict_copies: `d`, a copy of it when it is not read-only, with
+# `other` merged into it by `overwrite`. Returns the number of mismatches.
+func _check_dict_copies_case(b2: Bag, d: Dictionary, other: Dictionary, overwrite: bool) -> int:
+	var want: Dictionary = d if d.is_read_only() else d.duplicate()
+	var got: Dictionary = d if d.is_read_only() else d.duplicate()
+	var same: bool = is_same(d, other)
+	var want_out: Array = [want.duplicate(), want.duplicate(true), want.duplicate_deep(Resource.DEEP_DUPLICATE_ALL),
+		want.merged(want if same else other, overwrite)]
+	want.merge(want if same else other, overwrite)
+	var got_out: Array = b2.replaced_dict_copies(got, got if same else other, overwrite)
+	if var_to_bytes([got_out, got]) != var_to_bytes([want_out, want]) or str([got_out, got]) != str([want_out, want]):
+		print("FAIL: Bag.replaced_dict_copies(%s, %s, %s) gave %s and left %s, not %s and %s" % [d, other, overwrite, got_out, got, want_out, want])
+		return 1
+	for i: int in got_out.size():
+		var g: Dictionary = got_out[i]
+		var w: Dictionary = want_out[i]
+		var typing: Array = [g.get_typed_key_builtin(), g.get_typed_key_class_name(), g.get_typed_key_script(),
+			g.get_typed_value_builtin(), g.get_typed_value_class_name(), g.get_typed_value_script(), g.is_read_only()]
+		var want_typing: Array = [w.get_typed_key_builtin(), w.get_typed_key_class_name(), w.get_typed_key_script(),
+			w.get_typed_value_builtin(), w.get_typed_value_class_name(), w.get_typed_value_script(), w.is_read_only()]
+		if typing != want_typing:
+			print("FAIL: copy %d of Bag.replaced_dict_copies(%s) is typed %s, not %s" % [i, d, typing, want_typing])
+			return 1
+		if i < 3:
+			for k: Variant in g.keys():
+				if g[k] is Array or g[k] is Dictionary:
+					if is_same(g[k], d[k]) != is_same(w[k], d[k]):
+						print("FAIL: copy %d of Bag.replaced_dict_copies(%s) shares its value at %s unlike the engine's" % [i, d, k])
+						return 1
+		if _check_dict_filed(g, w, "Bag.replaced_dict_copies") != 0:
+			return 1
+	return _check_dict_filed(got, want, "Bag.replaced_dict_copies merge")
 
 
 # Dictionary.set, or with `add` Dictionary.get_or_add, from Bag.replaced_dict_store against the

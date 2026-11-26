@@ -1950,6 +1950,7 @@ dictionary_sort :: proc "contextless" (self: ^Dictionary) {
 	__fn(self, nil, nil, 0)
 }
 dictionary_merge :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary, overwrite: bool) {
+	if dict_stored_merge(self, dictionary, overwrite) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "merge", 2079548978) }
 	__a_dictionary := transmute([1]uintptr)dictionary
@@ -1958,6 +1959,7 @@ dictionary_merge :: proc "contextless" (self: ^Dictionary, dictionary: Dictionar
 	__fn(self, &__args[0], nil, 2)
 }
 dictionary_merged :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary, overwrite: bool) -> Dictionary {
+	if out, ok := dict_stored_merged(self, dictionary, overwrite); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "merged", 2271165639) }
 	__a_dictionary := transmute([1]uintptr)dictionary
@@ -2032,6 +2034,7 @@ dictionary_values :: proc "contextless" (self: ^Dictionary) -> Array {
 	return __ret
 }
 dictionary_duplicate :: proc "contextless" (self: ^Dictionary, deep: bool) -> Dictionary {
+	if out, ok := dict_stored_duplicate(self, deep); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "duplicate", 830099069) }
 	__a_deep := u8(deep)
@@ -2041,6 +2044,7 @@ dictionary_duplicate :: proc "contextless" (self: ^Dictionary, deep: bool) -> Di
 	return __ret
 }
 dictionary_duplicate_deep :: proc "contextless" (self: ^Dictionary, deep_subresources_mode: i64) -> Dictionary {
+	if out, ok := dict_stored_duplicate(self, true); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "duplicate_deep", 2160600714) }
 	__a_deep_subresources_mode := deep_subresources_mode

@@ -259,6 +259,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_dict_store", bag_replaced_dict_store, {"d", "keys", "value", "add"})
 	godot.method(b, "replaced_dict_traits", bag_replaced_dict_traits, {"d"})
 	godot.method(b, "replaced_dict_ops", bag_replaced_dict_ops, {"d", "ops", "keys", "values"})
+	godot.method(b, "replaced_dict_copies", bag_replaced_dict_copies, {"d", "other", "overwrite"})
 	godot.method(b, "layouts_proven", bag_layouts_proven)
 	godot.method(b, "find_text", bag_find_text, {"s", "part", "from"})
 	godot.method(b, "has_text", bag_has_text, {"s", "part"})
@@ -3737,6 +3738,28 @@ bag_replaced_dict_ops :: proc(self: ^Bag, d: godot.Dictionary, ops: godot.Packed
 		case 3: godot.dictionary_clear(&d)
 		}
 	}
+	return out
+}
+
+// dictionary_duplicate of `d`, shallow and deep, dictionary_duplicate_deep of it with every
+// subresource copied, and dictionary_merged of `other` into it, in that order; then `other` merged
+// into `d` itself by dictionary_merge. test.gd compares them, and `d` after, with the engine's.
+bag_replaced_dict_copies :: proc(self: ^Bag, d: godot.Dictionary, other: godot.Dictionary, overwrite: bool) -> godot.Array {
+	d := d
+	out := godot.array_new()
+	copies := [4]godot.Dictionary{
+		godot.dictionary_duplicate(&d, false),
+		godot.dictionary_duplicate(&d, true),
+		godot.dictionary_duplicate_deep(&d, 2),
+		godot.dictionary_merged(&d, other, overwrite),
+	}
+	for &c in copies {
+		v := godot.variant(c)
+		godot.array_push_back(&out, v)
+		gde.variant_destroy(&v)
+		godot.destroy[.DICTIONARY](&c)
+	}
+	godot.dictionary_merge(&d, other, overwrite)
 	return out
 }
 

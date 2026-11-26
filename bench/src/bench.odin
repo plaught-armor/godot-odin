@@ -4563,6 +4563,10 @@ Dict_Op :: enum i64 {
 	FILL,            // dictionary_set and dictionary_clear of the same
 	ERASE_CALL,      // the engine's Dictionary.erase of a key present, then its set of it again
 	ERASE,           // dictionary_erase and dictionary_set of the same
+	DUPLICATE_CALL,  // the engine's Dictionary.duplicate, of 64 ints
+	DUPLICATE,       // dictionary_duplicate, of 64 ints
+	MERGE_CALL,      // the engine's Dictionary.merge, overwriting, of 16 Strings already present
+	MERGE,           // dictionary_merge of the same
 }
 
 // Nanoseconds per `kind` round on a Dictionary of the ints 0 to 63, each mapped to three times
@@ -4597,6 +4601,9 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 	get_or_add_fn := godot.builtin_method(.DICTIONARY, "get_or_add", 1052551076)
 	clear_fn := godot.builtin_method(.DICTIONARY, "clear", 3218959716)
 	erase_fn := godot.builtin_method(.DICTIONARY, "erase", 1776646889)
+	duplicate_fn := godot.builtin_method(.DICTIONARY, "duplicate", 830099069)
+	merge_fn := godot.builtin_method(.DICTIONARY, "merge", 2079548978)
+	if kind == .MERGE_CALL || kind == .MERGE { godot.dictionary_merge(&d, sd, true) }
 	value := i64(120)
 	sum: i64
 	start := time.tick_now()
@@ -4727,6 +4734,33 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			k := godot.variant(intrinsics.volatile_load(&at))
 			sum += i64(godot.dictionary_erase(&d, k))
 			godot.dictionary_set(&d, k, godot.variant(i))
+		}
+	case .DUPLICATE_CALL:
+		for _ in 0 ..< n {
+			deep := false
+			args := [1]gde.ConstTypePtr{&deep}
+			r: godot.Dictionary
+			duplicate_fn(intrinsics.volatile_load(&ref), &args[0], &r, 1)
+			sum += godot.dictionary_size(&r)
+			godot.destroy[.DICTIONARY](&r)
+		}
+	case .DUPLICATE:
+		for _ in 0 ..< n {
+			r := godot.dictionary_duplicate(intrinsics.volatile_load(&ref), false)
+			sum += godot.dictionary_size(&r)
+			godot.destroy[.DICTIONARY](&r)
+		}
+	case .MERGE_CALL:
+		for _ in 0 ..< n {
+			overwrite := true
+			args := [2]gde.ConstTypePtr{&sd, &overwrite}
+			merge_fn(intrinsics.volatile_load(&ref), &args[0], nil, 2)
+			sum += godot.dictionary_size(&d)
+		}
+	case .MERGE:
+		for _ in 0 ..< n {
+			godot.dictionary_merge(intrinsics.volatile_load(&ref), sd, true)
+			sum += godot.dictionary_size(&d)
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
