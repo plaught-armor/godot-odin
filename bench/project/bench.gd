@@ -562,6 +562,8 @@ func _initialize() -> void:
 	_report("GDScript add_task + wait, per task (Callable)", func() -> float: return _gd_tasks())
 	_report("Odin run_group of 1024 + wait, per call", func() -> float: return b.group_item_ns(N / 10000))
 	_report("GDScript add_group_task of 1024 + wait, per call", func() -> float: return _gd_groups())
+	_report("Odin move 1M particles, serial loop, per particle", func() -> float: return b.parallel_for_ns(false, N / 50000))
+	_report("Odin move 1M particles, parallel_for 16384, per particle", func() -> float: return b.parallel_for_ns(true, N / 50000))
 	var bump: Callable = func(x: int) -> int: return x + 1
 	_report("Odin -> Callable.call (GDScript lambda)", func() -> float: return b.callable_call_ns(bump, N))
 	_report("GDScript -> Callable.call (same lambda)", func() -> float: return _callable_calls(bump))

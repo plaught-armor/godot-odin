@@ -329,6 +329,7 @@ setters.
 | `run_task(f, &data) -> id` | Runs `f(&data)` once on the engine's WorkerThreadPool. `f` is a compile-time constant proc. |
 | `run_group(f, &data, count) -> id` | Runs `f(&data, i)` for `i` in `0 ..< count`, spread over the pool. `tasks` caps the threads; -1 lets the engine choose. |
 | `wait_task(id)` / `wait_group(id)` | Waits for a task or group to finish. Wait before `data` goes out of scope. |
+| `parallel_for(f, &data, count, chunk)` | Runs `f(&data, begin, end)` over `0 ..< count` in ranges of `chunk` items, spread over the pool, and waits for all of them. One range runs on the calling thread with no pool round trip. |
 
 Each worker call runs with the core's allocator and that worker thread's own temp allocator, rolled
 back when `f` returns. Once a thread's outermost call returns, its temp arena is emptied, down to one
@@ -339,6 +340,15 @@ an Odin class` when a task does, directly or through an engine call that reaches
 build does not check, and the call races the main thread's temp memory. Queueing and waiting cost the same as the engine's own `add_task` with a
 Callable, about 4 µs for one task and 23 ns per group call; `f` itself runs as plain Odin, with no
 Variant or Callable in between.
+
+`parallel_for` is the shape for a per-frame pass over flat data: each call gets a whole range, so the
+loop inside it runs with no per-item call, and calls that write only their own range of a slice, or
+of an `#soa` slice's fields, never overlap. Give each range several microseconds of work, a few
+thousand light items, to cover the 23 ns per group call. Moving 1M particles one step (position
+plus velocity times the step) takes 0.82 ns per particle in one loop and 0.24 ns with
+`parallel_for` in ranges of 16384, on 16 threads in Godot 4.7 and 4.8; the pass is bound by memory,
+not by the threads. The one-range path calls `f` with the caller's context, so its temp memory is
+the caller's, and a debug build still stops when `f` calls into an Odin class.
 
 ## Temp memory and threads
 

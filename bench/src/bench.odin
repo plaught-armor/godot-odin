@@ -102,6 +102,7 @@ register :: proc() {
 	godot.method(c, "file_read_ns", file_read_ns, {"path", "fast", "n"})
 	godot.method(c, "task_ns", task_ns, {"n"})
 	godot.method(c, "group_item_ns", group_item_ns, {"n"})
+	godot.method(c, "parallel_for_ns", parallel_for_ns, {"parallel", "n"})
 	godot.method(c, "callable_call_ns", callable_call_ns, {"f", "n"})
 	godot.method(c, "ident_ns", ident_ns, {"kind", "n"})
 	godot.method(c, "vector_ns", vector_ns, {"kind", "n"})
@@ -477,6 +478,33 @@ group_item_ns :: proc(self: ^Bench, n: i64) -> f64 {
 	for _ in 0 ..< n { godot.wait_group(godot.run_group(bump_item, &xs, len(xs))) }
 	ns := f64(time.tick_since(start)) / f64(n * len(xs))
 	self.total += xs[0]
+	return ns
+}
+
+PARTICLES :: 1 << 20
+
+// Particles moved by one step: each position plus its velocity times the step.
+Particles :: struct {
+	pos, vel: []godot.Vector3,
+}
+
+move_particles :: proc(p: ^Particles, begin, end: int) {
+	for i in begin ..< end { p.pos[i] += p.vel[i] * (1.0 / 60.0) }
+}
+
+// Nanoseconds per particle to move `PARTICLES` of them one step, `n` steps, in one serial loop or
+// with `parallel_for` in chunks of 16384.
+parallel_for_ns :: proc(self: ^Bench, parallel: bool, n: i64) -> f64 {
+	p := Particles{pos = make([]godot.Vector3, PARTICLES), vel = make([]godot.Vector3, PARTICLES)}
+	defer delete(p.pos)
+	defer delete(p.vel)
+	for &v, i in p.vel { v = {f32(i & 7), 1, -1} }
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		if parallel { godot.parallel_for(move_particles, &p, PARTICLES, 16384) } else { move_particles(&p, 0, PARTICLES) }
+	}
+	ns := f64(time.tick_since(start)) / f64(n * PARTICLES)
+	self.total += i64(p.pos[PARTICLES - 1].x)
 	return ns
 }
 

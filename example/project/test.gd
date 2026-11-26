@@ -310,6 +310,10 @@ func _check_extras() -> int:
 	if b2.shout("hé") != "hé!¡?hé" or b2.shout("") != "!¡?":
 		print("FAIL: Bag.shout gave %s and %s" % [b2.shout("hé"), b2.shout("")])
 		failures += 1
+	for case: Array in [[0, 64], [1, 64], [63, 64], [64, 64], [65, 64], [100003, 1000], [5, 1]]:
+		if not b2.parallel_visits(case[0], case[1]):
+			print("FAIL: Bag.parallel_visits(%d, %d) missed or repeated an index" % [case[0], case[1]])
+			failures += 1
 	if b2.parallel_sum(100000) != 4999950000 or b2.parallel_sum(0) != 0:
 		print("FAIL: Bag.parallel_sum gave %d, not 4999950000" % b2.parallel_sum(100000))
 		failures += 1
