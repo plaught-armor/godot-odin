@@ -141,6 +141,7 @@ class Bag : RefCounted
   method replaced_validity(texts: PackedStringArray usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_vectors(a: Vector4 usage=6, b: Vector4 usage=6, c: Vector4 usage=6, d: Vector4 usage=6, n2: Vector2 usage=6, n3: Vector3 usage=6, w: float usage=6, x: float usage=6, y: float usage=6, z: float usage=6) -> PackedFloat32Array usage=6 flags=1
   method replaced_vectorsi(a: Vector4i usage=6, b: Vector4i usage=6, c: Vector4i usage=6, x: int usage=6, y: int usage=6, f: Vector4 usage=6) -> PackedInt64Array usage=6 flags=1
+  method report(kind: int usage=6) -> Nil usage=6 flags=33
   method rfind_text(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method same_text(a: String usage=6, b: String usage=6) -> int usage=6 flags=1
   method say(n: int usage=6) -> Nil usage=6 flags=1
