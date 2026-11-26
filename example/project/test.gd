@@ -4405,9 +4405,54 @@ func _process(_delta: float) -> bool:
 	if used.has("Bag") or used.has("Walker"):
 		print("FAIL: classes_used %s names an extension class" % used)
 		_failures += 1
+	_failures += _check_reports()
 	print("example: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 	return false
+
+
+# Catches what godot.error, godot.warn and godot.script_error hand the engine.
+class ReportLogger:
+	extends Logger
+	var seen: Array[Array] = []
+
+	func _log_error(
+		function: String,
+		file: String,
+		line: int,
+		code: String,
+		rationale: String,
+		_editor_notify: bool,
+		error_type: int,
+		_script_backtraces: Array[ScriptBacktrace],
+	) -> void:
+		seen.append([error_type, function, file.get_file(), line, code, rationale])
+
+
+# Bag.report logs one of each kind; each arrives with its type, place, cause and text. A line of
+# -1 stands for any line in the Odin file.
+func _check_reports() -> int:
+	var logger: ReportLogger = ReportLogger.new()
+	OS.add_logger(logger)
+	for kind: int in 4:
+		Bag.report(kind)
+	OS.remove_logger(logger)
+	var want: Array[Array] = [
+		[Logger.ERROR_TYPE_ERROR, "bag_report", "extras.odin", -1, "kind == 0", "bag 0"],
+		[Logger.ERROR_TYPE_WARNING, "bag_report", "extras.odin", -1, "kind == 1", "bag 1"],
+		[Logger.ERROR_TYPE_SCRIPT, "jump", "bag.gd", 7, "kind == 2", "bag 2"],
+		[Logger.ERROR_TYPE_ERROR, "bag_report", "extras.odin", -1, "bag 3", ""],
+	]
+	var got: Array[Array] = []
+	for e: Array in logger.seen:
+		var shown: Array = e.duplicate()
+		if shown[2] == "extras.odin" and shown[3] > 0:
+			shown[3] = -1
+		got.append(shown)
+	if got != want:
+		print("FAIL: Bag.report logged %s, not %s" % [logger.seen, want])
+		return 1
+	return 0
 
 
 func _add_ticker() -> void:

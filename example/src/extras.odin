@@ -253,6 +253,7 @@ register_extras :: proc() {
 	godot.method(b, "real_texts", bag_real_texts, {"numbers", "trailing"})
 	godot.property_indexed(b, "tint", {"tint_r", "tint_g", "tint_b"}, bag_get_tint, bag_set_tint, .PROPERTY_HINT_RANGE, "0,1")
 	godot.method(b, "lib_path", bag_lib_path)
+	godot.method(b, "report", bag_report, {"kind"})
 	godot.method(b, "lookup", bag_lookup, {"d", "key"})
 	godot.method(b, "tally", bag_tally, {"d", "word"})
 	godot.method(b, "put", bag_put, {"d", "key", "value"})
@@ -2431,6 +2432,17 @@ bag_member :: proc(self: ^Bag, v: godot.Variant, key: string) -> godot.Variant {
 // This library's path, as the engine reports it.
 bag_lib_path :: proc() -> godot.String {
 	return godot.library_path()
+}
+
+// Logs one report of each kind: 0 an error, 1 a warning, 2 a script error, each with a cause,
+// and 3 a plain error. test.gd catches them with a Logger.
+bag_report :: proc(kind: i64) {
+	switch kind {
+	case 0: godot.error("bag %d", 0, cause = "kind == 0")
+	case 1: godot.warn("bag %d", 1, cause = "kind == 1")
+	case 2: godot.script_error("res://bag.gd", 7, "jump", "bag %d", 2, cause = "kind == 2")
+	case 3: godot.error("bag %d", 3)
+	}
 }
 
 // The live temp_text count between calls: 0.

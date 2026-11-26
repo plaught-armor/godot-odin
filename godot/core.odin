@@ -473,14 +473,40 @@ print :: proc(format: string, args: ..any) {
 	utility_print(v)
 }
 
-// Logs a formatted warning in the engine's log and editor, as `push_warning` does.
-warn :: proc(format: string, args: ..any, loc := #caller_location) {
-	gde.print_warning(fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path), loc.line, 1)
+// Logs a formatted warning in the engine's log and editor, as `push_warning` does. The text is
+// what the log shows. A `cause`, such as the check that failed, goes beside it, where a Logger
+// and the editor's Errors panel see it.
+warn :: proc(format: string, args: ..any, cause := "", loc := #caller_location) {
+	text, function, file := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path)
+	if cause == "" {
+		gde.print_warning(text, function, file, loc.line, 1)
+	} else {
+		gde.print_warning_with_message(fmt.ctprintf("%s", cause), text, function, file, loc.line, 1)
+	}
 }
 
-// Logs a formatted error in the engine's log and editor, as `push_error` does.
-error :: proc(format: string, args: ..any, loc := #caller_location) {
-	gde.print_error(fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path), loc.line, 1)
+// Logs a formatted error in the engine's log and editor, as `push_error` does. `cause` as for
+// `warn`, the way `ERR_FAIL_COND_MSG` keeps the condition beside its message.
+error :: proc(format: string, args: ..any, cause := "", loc := #caller_location) {
+	text, function, file := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path)
+	if cause == "" {
+		gde.print_error(text, function, file, loc.line, 1)
+	} else {
+		gde.print_error_with_message(fmt.ctprintf("%s", cause), text, function, file, loc.line, 1)
+	}
+}
+
+// Logs a formatted script error placed in a script rather than in Odin: `file` is its path, such
+// as "res://player.gd", and `line` and `function` the place in it. The log prints it as
+// "SCRIPT ERROR", and the editor lists it as a script's error. `cause` as for `warn`. For an Odin
+// language or tool that reports errors in the scripts it runs.
+script_error :: proc(file: string, line: int, function: string, format: string, args: ..any, cause := "") {
+	text, fn, path := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", function), fmt.ctprintf("%s", file)
+	if cause == "" {
+		gde.print_script_error(text, fn, path, i32(line), 1)
+	} else {
+		gde.print_script_error_with_message(fmt.ctprintf("%s", cause), text, fn, path, i32(line), 1)
+	}
 }
 
 // A new instance of engine class `T`, which the caller owns: a RefCounted one starts with one

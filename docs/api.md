@@ -315,8 +315,9 @@ Variant or Callable in between.
 | Proc | Use |
 |---|---|
 | `print(format, ..args)` | Prints a formatted line to the engine's output, as GDScript's `print` does. `fmt.println` reaches stdout only, not the editor's Output panel. |
-| `error(format, ..args)` | `push_error` with the Odin file and line. It shows in the log and the debugger. |
-| `warn(format, ..args)` | `push_warning`, the same way. |
+| `error(format, ..args, cause = "")` | `push_error` with the Odin file and line. It shows in the log and the debugger. A `cause`, such as the check that failed, goes beside the text, as `ERR_FAIL_COND_MSG` keeps its condition: the log prints the text, and a Logger and the editor's Errors panel get both. |
+| `warn(format, ..args, cause = "")` | `push_warning`, the same way. |
+| `script_error(file, line, function, format, ..args, cause = "")` | A `SCRIPT ERROR` placed in a script, such as `"res://player.gd"`, rather than in Odin. For a language or tool that runs scripts of its own. |
 | `fail(message, what) -> !` | Stops the process with a message. For a binding the engine lacks. |
 
 ## Generated bindings
