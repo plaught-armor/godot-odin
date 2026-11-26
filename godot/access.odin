@@ -541,7 +541,8 @@ string_substr :: proc "contextless" (self: ^String, from: i64, len: i64) -> Stri
 substr_of :: #force_inline proc "contextless" (self: ^String, from, count: i64) -> String {
 	chars := string_read(self)
 	length := i64(len(chars))
-	from, n := i64(i32(from)), i64(i32(count))
+	from, n := from, i64(i32(count))
+	from = i64(i32(from))
 	if n == -1 { n = length - from }
 	if from < 0 || from >= length || n <= 0 { return {} }
 	return slice_of(self, chars, from, min(n, length - from))
@@ -597,7 +598,8 @@ string_to_lower :: proc "contextless" (self: ^String) -> (out: String) {
 // destroys the result.
 string_get_slice :: proc "contextless" (self: ^String, delimiter: String, slice: i64) -> String {
 	chars, d := string_read(self), string_chars(delimiter)
-	slice := i64(i32(slice))
+	slice := slice
+	slice = i64(i32(slice))
 	if len(chars) == 0 || len(d) == 0 || slice < 0 { return {} }
 	pos := find_string(self, delimiter, 0, false)
 	if pos == -1 { return string_copy(self) }
@@ -698,7 +700,8 @@ runes_recase :: proc "contextless" (text: []rune, out: []rune, $KIND: Recase) ->
 	n := 0
 	prev := Letter.OTHER
 	curr := letter_of(text[0]) if len(text) > 0 else Letter.OTHER
-	starts := true // The next character written is the first of a word.
+	// The next character written is the first of a word; a proc's `when` opens no scope.
+	when KIND != .SNAKE && KIND != .KEBAB { starts := true }
 	for c, i in text {
 		next := letter_of(text[i + 1]) if i + 1 < len(text) else Letter.OTHER
 		split := (prev == .LOWER && curr == .UPPER) ||
@@ -1014,7 +1017,8 @@ string_path_join :: proc "contextless" (self: ^String, path: String) -> (out: St
 // `self` `count` times over: the engine's `repeat`. A negative `count` prints the engine's error
 // and gives an empty String. The caller destroys the result.
 string_repeat :: proc "contextless" (self: ^String, count: i64) -> (out: String) {
-	count := i64(i32(count))
+	count := count
+	count = i64(i32(count))
 	if count < 0 {
 		math_error("Parameter count should be a positive number.")
 		return
@@ -1096,7 +1100,8 @@ string_pad_zeros :: proc "contextless" (self: ^String, digits: i64) -> (out: Str
 // `pad_decimals`. The caller destroys the result.
 string_pad_decimals :: proc "contextless" (self: ^String, digits: i64) -> (out: String) {
 	a := string_read(self)
-	digits := i64(i32(digits))
+	digits := digits
+	digits = i64(i32(digits))
 	dot := runes_index(a, '.', 0)
 	if digits <= 0 { return string_copy(self) if dot < 0 else head_of(self, a, dot) }
 	// The `.` to add, and how many characters follow the `.` now.
@@ -1131,7 +1136,8 @@ string_reverse :: proc "contextless" (self: ^String) -> (out: String) {
 // caller destroys the result.
 string_insert :: proc "contextless" (self: ^String, position: i64, what: String) -> (out: String) {
 	a, b := string_read(self), string_chars(what)
-	position := i64(i32(position))
+	position := position
+	position = i64(i32(position))
 	if len(b) == 0 || position < 0 { return string_copy(self) }
 	at := int(min(position, i64(len(a))))
 	n := len(a) + len(b)
@@ -1147,7 +1153,8 @@ string_insert :: proc "contextless" (self: ^String, position: i64, what: String)
 // `position` or `chars` prints the engine's error and gives an empty String. The caller destroys
 // the result.
 string_erase :: proc "contextless" (self: ^String, position: i64, chars: i64) -> (out: String) {
-	position, chars := i64(i32(position)), i64(i32(chars))
+	position, chars := position, chars
+	position, chars = i64(i32(position)), i64(i32(chars))
 	if position < 0 {
 		erase_error("Invalid starting position for `String.erase()`: ", position, ". Starting position must be positive or zero.")
 		return
@@ -1438,7 +1445,8 @@ string_rsplit :: proc "contextless" (self: ^String, delimiter: String, allow_emp
 @(private)
 rsplit_in :: proc "contextless" (chars: []rune, n: Rune_Needle, allow_empty: bool, maxsplit: i64, bounds: [][2]int, out: []String) -> (k: int) {
 	// The engine's `maxsplit` is a 32-bit int: keep the low 32 bits, sign-extended.
-	maxsplit := i64(i32(maxsplit))
+	maxsplit := maxsplit
+	maxsplit = i64(i32(maxsplit))
 	// The characters left of the last part found.
 	rest := len(chars)
 	for _ in 0 ..= len(chars) {
@@ -2180,10 +2188,9 @@ replace_in :: proc "contextless" (s: ^String, n: $N, with: $W, $NOCASE: bool) ->
 	hits := int(count_in(chars, n, 0, 0, NOCASE))
 	if hits == 0 { return string_copy(s) }
 	// `with` is Odin text, decoded as it is written, or characters read from a String.
-	with_ascii: bool
 	with_count: int
 	when W == string {
-		with_ascii = text_is_ascii(with)
+		with_ascii := text_is_ascii(with)
 		with_count = len(with) if with_ascii else text_rune_count(with)
 	} else {
 		with_count = len(with)
@@ -3070,7 +3077,8 @@ split_make :: proc "contextless" (chars: []rune, n: $N, allow_empty: bool, maxsp
 @(private)
 split_in :: proc "contextless" (chars: []rune, n: $N, allow_empty: bool, maxsplit: i64, bounds: [][2]int, out: []String) -> (k: int) {
 	// The engine's `maxsplit` is a 32-bit int: keep the low 32 bits, sign-extended.
-	maxsplit := i64(i32(maxsplit))
+	maxsplit := maxsplit
+	maxsplit = i64(i32(maxsplit))
 	from := 0
 	for _ in 0 ..= len(chars) {
 		end := split_end(chars, from, n)
@@ -3158,7 +3166,8 @@ text_put :: #force_inline proc "contextless" (dst: []rune, text: string, ascii: 
 @(private)
 count_in :: #force_inline proc "contextless" (chars: []rune, n: $N, from, to: i64, $NOCASE: bool) -> (count: i64) {
 	// The engine's bounds are 32-bit ints: wrap them as it does.
-	from, to := i64(i32(from)), i64(i32(to))
+	from, to := from, to
+	from, to = i64(i32(from)), i64(i32(to))
 	if n.count == 0 || from < 0 || to < 0 { return 0 }
 	end := i64(len(chars)) if to == 0 else min(to, i64(len(chars)))
 	if from >= end { return 0 }
@@ -3305,7 +3314,8 @@ rune_needle_at :: #force_inline proc "contextless" (chars: []rune, i: int, n: Ru
 find_start :: #force_inline proc "contextless" (length: int, n: $N, from: i64) -> (start, last: int, ok: bool) {
 	if n.count == 0 { return }
 	l := i64(length - n.count)
-	from := i64(i32(from))
+	from := from
+	from = i64(i32(from))
 	f := from if from >= 0 else l + from + 1
 	if f < 0 || f > l { return }
 	return int(f), int(l), true

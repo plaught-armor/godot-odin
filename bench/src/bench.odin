@@ -1206,7 +1206,6 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			gde.variant_destroy(&v)
 		}
 	case .TEXT_VARIANT_CALL, .TEXT_VARIANT:
-		text := "player_jump"
 		r := &text
 		for _ in 0 ..< n {
 			v: godot.Variant
@@ -2504,17 +2503,17 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n { sum += godot.string_filenocasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
 	case .SIMPLIFY_CALL, .SIMPLIFY_SAME_CALL:
 		fn := godot.builtin_method(.STRING, "simplify_path", 3942272618)
-		p := dt if kind == .SIMPLIFY_CALL else sc
+		src := dt if kind == .SIMPLIFY_CALL else sc
 		for _ in 0 ..< n {
 			r: godot.String
-			fn(intrinsics.volatile_load(&p), nil, &r, 0)
+			fn(intrinsics.volatile_load(&src), nil, &r, 0)
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SIMPLIFY, .SIMPLIFY_SAME:
-		p := dt if kind == .SIMPLIFY else sc
+		src := dt if kind == .SIMPLIFY else sc
 		for _ in 0 ..< n {
-			r := godot.string_simplify_path(intrinsics.volatile_load(&p))
+			r := godot.string_simplify_path(intrinsics.volatile_load(&src))
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}

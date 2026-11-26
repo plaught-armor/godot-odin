@@ -9,7 +9,6 @@ package godot
 
 import "base:intrinsics"
 import "core:c/libc"
-import "core:math"
 import gde "../gdextension"
 
 // The engine's real_t helpers (core/math/math_funcs.h and typedefs.h), kept to their exact
