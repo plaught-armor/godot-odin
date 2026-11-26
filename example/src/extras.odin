@@ -71,6 +71,30 @@ Hints :: struct {
 	kept:   i64 `godot:"storage"`,
 }
 
+// A Node wired before its `_ready`: its children found, a signal connected, a group joined.
+Wired :: struct {
+	body:    godot.Node3D `onready:"Body"`,
+	inner:   ^Ticker `onready:"Inner"`,
+	// What was found when NOTIFICATION_READY came: 1 for body, 2 for inner.
+	seen:    i64,
+	renames: i64,
+}
+
+wired_notification :: proc(self: ^Wired, what: i64) {
+	NOTIFICATION_READY :: 13
+	if what != NOTIFICATION_READY { return }
+	self.seen = wired_found(self)
+}
+
+// What the onready fields hold now: 1 for body, 2 for inner.
+wired_found :: proc(self: ^Wired) -> i64 {
+	return (self.body != nil ? 1 : 0) | (self.inner != nil ? 2 : 0)
+}
+
+wired_on_body_renamed :: proc(self: ^Wired) {
+	self.renames += 1
+}
+
 // The editor plugin the extension adds to the editor.
 ExamplePlugin :: struct {}
 
@@ -243,6 +267,13 @@ register_extras :: proc() {
 
 	ghost_class = godot.class(Ghost, "Ghost", "Node", nil, godot.Options(Ghost){runtime = true})
 	godot.fields(ghost_class)
+	w := godot.class(Wired, "Wired", "Node", wired_notification, godot.Options(Wired){
+		groups   = {"wired"},
+		connects = {{from = "Body", signal = "renamed", method = "on_body_renamed"}},
+	})
+	godot.fields(w)
+	godot.method(w, "on_body_renamed", wired_on_body_renamed)
+	godot.method(w, "found", wired_found)
 	// Bag methods that take or make Ghosts register after Ghost.
 	godot.method(b, "typed_ghosts", bag_typed_ghosts, {"g", "n"})
 	godot.method(b, "ghost_total", bag_ghost_total, {"xs"})

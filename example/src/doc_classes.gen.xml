@@ -527,6 +527,23 @@
 	<brief_description>A Node that exists only in a running game: in the editor its instances are placeholders.</brief_description>
 	<description></description>
 	<methods>
+	</methods>
+	<members>
+		<member name="seen" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
+<class name="Wired" inherits="Node">
+	<brief_description>A Node wired before its [code]_ready[/code]: its children found, a signal connected, a group joined.</brief_description>
+	<description></description>
+	<methods>
+		<method name="on_body_renamed">
+			<description></description>
+		</method>
+		<method name="found">
+			<description>What the onready fields hold now: 1 for body, 2 for inner.</description>
+		</method>
 		<method name="typed_ghosts">
 			<description>[code]g[/code], [code]n[/code] times, in a new Array[Ghost]: a typed Array of a registered class.</description>
 		</method>
@@ -535,7 +552,10 @@
 		</method>
 	</methods>
 	<members>
-		<member name="seen" type=""></member>
+		<member name="body" type=""></member>
+		<member name="inner" type=""></member>
+		<member name="seen" type="">What was found when NOTIFICATION_READY came: 1 for body, 2 for inner.</member>
+		<member name="renames" type=""></member>
 	</members>
 	<constants>
 	</constants>
