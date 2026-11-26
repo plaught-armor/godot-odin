@@ -1217,7 +1217,7 @@ copies' capacity and typing, and the read-only state left.
 | `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
 | `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
-| `Array.hash` of 64 ints | 149 ns | 152 ns |
+| `Array.hash` of 64 ints | 147 ns | 127 ns |
 | `Array.get_typed_class_name`, destroyed | 8.9 ns | 2.5 ns |
 | `Array.make_read_only` of a new Array, destroyed | 20.7 ns | 20.7 ns |
 | `Array.duplicate_deep` of 64 ints, destroyed | 422 ns | 130 ns |
@@ -1251,11 +1251,13 @@ of the storage each time; the Strings are those values' texts. On a 4.8 source b
 take 241 ns against 37 ns, 2732 ns against 335 ns, 4126 ns against 994 ns and 27.9 ns against 5.1
 ns.
 `hash` runs on the same ints `i * 37 % 101`. Both answers wait on the murmur3 chain, each element's
-step needing the last one's result, so the replacement only saves the engine call, and LLVM's
-default tuning loses that again: it rotates by `shld`, a cycle slower than the engine build's `rol`.
-The `get_typed_class_name` row reads an Array typed to RefCounted. `make_read_only` includes making and
+step needing the last one's result. Odin's default x86-64-v2 tuning would rotate by `shld`, a
+cycle slower on Zen 4 than the engine build's `rol`, and split `h * 5 + c` into a `lea` and an
+`add`, which lost the engine call saved and more; `HASH_TUNING` turns both tuning choices off for
+the hash procs, and the replacement then also skips the type jump for an int. The
+`get_typed_class_name` row reads an Array typed to RefCounted. `make_read_only` includes making and
 destroying the Array, and its time is those and the allocation. On a 4.8 source build the rows
-take 152 ns against 157 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
+take 151 ns against 126 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
 ns.
 
 ## Dictionary
@@ -1339,19 +1341,18 @@ Arrays, comparing every answer and the read-only state left.
 | `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
-| `Dictionary.hash` of 64 ints | 238 ns | 270 ns |
+| `Dictionary.hash` of 64 ints | 237 ns | 233 ns |
 | `Dictionary.get_typed_key_class_name`, destroyed | 8.0 ns | 2.5 ns |
 | `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
 it, and `has` of "12" in one of the Strings "0" to "15".
-`hash` runs on 64 int keys `i * 37 % 101` mapped to i. Two murmur3 steps per entry wait on each
-other, and LLVM's default tuning takes a cycle more on each than the engine build: it rotates by
-`shld` where the engine uses `rol`, and splits `h * 5 + c` into a `lea` and an `add`. That is the
-32 ns over 128 steps. The class row reads a Dictionary with keys typed to RefCounted, and
+`hash` runs on 64 int keys `i * 37 % 101` mapped to i. Its two murmur3 steps per entry wait on
+each other as `Array.hash`'s do, under the same `HASH_TUNING`; without it the replacement took 270
+ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
-267 ns against 275 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns.
+261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns.
 
 ## StringName
 

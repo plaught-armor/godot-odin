@@ -1088,6 +1088,13 @@ array_stored_hash :: proc "contextless" (a: ^Array) -> (i64, bool) {
 @(private)
 HASH_DEPTH :: 100
 
+// LLVM tuning for `array_hash_at` and `dict_hash_at`, whose murmur3 chains wait on each step: a
+// `rol` for the rotate where the default x86-64-v2 tuning picks `shld`, a cycle slower on Zen 4,
+// and `h * 5 + c` in one `lea` instead of a `lea` and an `add`, as the engine build compiles them.
+// Tuning only: no instruction the CPU might lack.
+@(private)
+HASH_TUNING :: "-fast-shld-rotate,-slow-3ops-lea" when ODIN_ARCH == .amd64 else ""
+
 // The hash of `x` when it holds an int, the common element and key, without the jump table of
 // `variant_stored_hash`: a branch the loop predicts beats the indirect jump. False for other types.
 @(private)
@@ -1141,7 +1148,7 @@ fmix32 :: #force_inline proc "contextless" (x: u32) -> u32 {
 
 // Array::recursive_hash of `a` at recursion count `depth`, for `array_stored_hash`. Recursion is
 // held to HASH_DEPTH + 1 calls.
-@(private)
+@(private, enable_target_feature = HASH_TUNING)
 array_hash_at :: proc "contextless" (a: ^Array, depth: int) -> (u32, bool) {
 	if depth > HASH_DEPTH { return 0, false }
 	h := murmur3_one_32(u32(gde.VariantType.ARRAY), 0x7F07C65)
