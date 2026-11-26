@@ -614,3 +614,21 @@
 	<constants>
 	</constants>
 </class>
+<class name="Swarm" inherits="MultiMeshInstance3D">
+	<brief_description>A MultiMeshInstance3D that owns [code]count[/code] rigid spheres of radius 0.5 and draws each with its multimesh's mesh. The bodies are server RIDs alone, with no node each. They are made when the swarm enters the tree, in columns of 10 by 10 two metres apart above where the swarm stands, and freed when it leaves. The swarm then sets itself top-level at the world origin, so the bodies' world transforms serve as the instance transforms with no conversion. Every physics tick reads the transforms through the bodies' direct states and sends them in one Multimesh_Batch; with physics interpolation on, the MultiMeshInstance3D has its multimesh blend them between ticks. The scene gives the floor.</brief_description>
+	<description></description>
+	<methods>
+		<method name="sync">
+			<description>Reads every body's transform and sends them all as the instances; the first send teleports, so the instances do not blend up from the origin.</description>
+		</method>
+		<method name="body">
+			<description>The RID of body [code]index[/code], for the physics server's own calls; an empty RID out of range.</description>
+		</method>
+	</methods>
+	<members>
+		<member name="count" type="">Bodies made on entering the tree.</member>
+		<member name="synced" type="">Physics ticks sent so far.</member>
+	</members>
+	<constants>
+	</constants>
+</class>
