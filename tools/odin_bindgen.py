@@ -128,9 +128,7 @@ IN_PLACE = {
     ("PackedByteArray", "get_string_from_wchar"): "\twhen ODIN_OS != .Windows { if out, ok := bytes_utf32_text(self); ok { return out } }\n",
     **{(t, "slice"): f"\tif out, ok := packed_sliced({t}, {e}, self, begin, end); ok {{ return out }}\n"
        for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
-                    ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"),
-                    ("PackedVector2Array", "Vector2"), ("PackedVector3Array", "Vector3"),
-                    ("PackedColorArray", "Color"), ("PackedVector4Array", "Vector4"))},
+                    ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"))},
     ("String", "uri_decode"): "\tif out, ok := uri_decoded(self, true); ok { return out }\n",
     ("String", "uri_file_decode"): "\tif out, ok := uri_decoded(self, false); ok { return out }\n",
     ("StringName", "uri_decode"): "\tif dict_layout_known { if out, ok := uri_decoded(name_text(self), true); ok { return out } }\n",
@@ -177,6 +175,14 @@ IN_PLACE = {
                     ("PackedStringArray", "String"), ("PackedVector2Array", "Vector2"),
                     ("PackedVector3Array", "Vector3"), ("PackedColorArray", "Color"),
                     ("PackedVector4Array", "Vector4"))},
+    # godot/packed.odin: `sort` calls the engine for shared storage, which it copies, for a size
+    # where the engine sorts faster, and for a float that is a NaN or -0, whose place follows the
+    # engine's steps. The vector and Color sorts always call it: none measured faster.
+    **{(t, "sort"): f"\tif packed_layout_known && packed_stored_sort({e}, self) {{ return }}\n"
+       for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
+                    ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"))},
+    **{(t, "clear"): "\tif packed_layout_known { packed_stored_clear(self); return }\n"
+       for t in PACKED_TYPES if t != "PackedStringArray"},
     # godot/packed.odin: the engine is called for an offset or count out of range, where it prints an
     # error, and for shared storage, which it copies.
     **{("PackedByteArray", f"bswap{n}"): f"\tif packed_bswap(u{n}, self, offset, count) {{ return }}\n"

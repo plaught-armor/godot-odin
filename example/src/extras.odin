@@ -209,6 +209,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_byte_texts", bag_replaced_byte_texts, {"digits"})
 	godot.method(b, "replaced_packed_copies", bag_replaced_packed_copies, {"digits", "ranges"})
 	godot.method(b, "replaced_packed_edits", bag_replaced_packed_edits, {"digits", "ranges"})
+	godot.method(b, "replaced_packed_sorts", bag_replaced_packed_sorts, {"digits"})
 	godot.method(b, "replaced_int_texts", bag_replaced_int_texts, {"numbers", "base", "capitalize_hex"})
 	godot.method(b, "replaced_chrs", bag_replaced_chrs, {"codes"})
 	godot.method(b, "replaced_scientifics", bag_replaced_scientifics, {"numbers"})
@@ -1758,6 +1759,101 @@ bag_replaced_packed_copies :: proc(self: ^Bag, digits: godot.PackedStringArray, 
 		godot.packed_string_array_append(&out, godot.packed_read_string(&digits)[0])
 		godot.packed_string_array_append(&out, godot.packed_read_string(&copied)[0])
 		godot.destroy[.PACKED_STRING_ARRAY](&copied)
+	}
+	return out
+}
+
+// Appends to `out` the bytes, in hexadecimal, of the packed array `r` sorted and of a duplicate
+// sorted while it still shared storage with `r`; of `r` again after a second duplicate was
+// cleared, which must leave `r` alone; of that cleared duplicate grown to two elements; and of `r`
+// cleared twice and grown to one. Then destroys the three.
+packed_sorts :: proc(
+	out: ^godot.PackedStringArray,
+	r: ^$A,
+	free: gde.PtrDestructor,
+	to_bytes: proc "contextless" (_: ^A) -> godot.PackedByteArray,
+	duplicate: proc "contextless" (_: ^A) -> A,
+	sort: proc "contextless" (_: ^A),
+	clear: proc "contextless" (_: ^A),
+	resize: proc "contextless" (_: ^A, _: i64) -> i64,
+) {
+	d := duplicate(r)
+	sort(&d)
+	sort(r)
+	packed_hex(out, r, to_bytes)
+	packed_hex(out, &d, to_bytes)
+	c := duplicate(r)
+	clear(&c)
+	packed_hex(out, r, to_bytes)
+	resize(&c, 2)
+	packed_hex(out, &c, to_bytes)
+	clear(r)
+	clear(r)
+	resize(r, 1)
+	packed_hex(out, r, to_bytes)
+	for v in ([3]^A{r, &d, &c}) { free(v) }
+}
+
+// For the bytes each of `digits` spells in hexadecimal, what `packed_sorts` appends for their
+// to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array,
+// to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 45
+// texts each. test.gd builds the same from the engine's methods.
+bag_replaced_packed_sorts :: proc(self: ^Bag, digits: godot.PackedStringArray) -> godot.PackedStringArray {
+	digits := digits
+	out := godot.packed_string_array_new()
+	for &d in godot.packed_read_string(&digits) {
+		bytes := godot.string_hex_decode(&d)
+		{
+			r := godot.packed_byte_array_to_int32_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_INT32_ARRAY], godot.packed_int32_array_to_byte_array,
+				godot.packed_int32_array_duplicate, godot.packed_int32_array_sort, godot.packed_int32_array_clear,
+				godot.packed_int32_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_int64_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_INT64_ARRAY], godot.packed_int64_array_to_byte_array,
+				godot.packed_int64_array_duplicate, godot.packed_int64_array_sort, godot.packed_int64_array_clear,
+				godot.packed_int64_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_float32_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_FLOAT32_ARRAY], godot.packed_float32_array_to_byte_array,
+				godot.packed_float32_array_duplicate, godot.packed_float32_array_sort, godot.packed_float32_array_clear,
+				godot.packed_float32_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_float64_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_FLOAT64_ARRAY], godot.packed_float64_array_to_byte_array,
+				godot.packed_float64_array_duplicate, godot.packed_float64_array_sort, godot.packed_float64_array_clear,
+				godot.packed_float64_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_vector2_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_VECTOR2_ARRAY], godot.packed_vector2_array_to_byte_array,
+				godot.packed_vector2_array_duplicate, godot.packed_vector2_array_sort, godot.packed_vector2_array_clear,
+				godot.packed_vector2_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_vector3_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_VECTOR3_ARRAY], godot.packed_vector3_array_to_byte_array,
+				godot.packed_vector3_array_duplicate, godot.packed_vector3_array_sort, godot.packed_vector3_array_clear,
+				godot.packed_vector3_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_vector4_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_VECTOR4_ARRAY], godot.packed_vector4_array_to_byte_array,
+				godot.packed_vector4_array_duplicate, godot.packed_vector4_array_sort, godot.packed_vector4_array_clear,
+				godot.packed_vector4_array_resize)
+		}
+		{
+			r := godot.packed_byte_array_to_color_array(&bytes)
+			packed_sorts(&out, &r, godot.destroy[.PACKED_COLOR_ARRAY], godot.packed_color_array_to_byte_array,
+				godot.packed_color_array_duplicate, godot.packed_color_array_sort, godot.packed_color_array_clear,
+				godot.packed_color_array_resize)
+		}
+		packed_sorts(&out, &bytes, godot.destroy[.PACKED_BYTE_ARRAY], godot.packed_byte_array_duplicate,
+			godot.packed_byte_array_duplicate, godot.packed_byte_array_sort, godot.packed_byte_array_clear,
+			godot.packed_byte_array_resize)
 	}
 	return out
 }

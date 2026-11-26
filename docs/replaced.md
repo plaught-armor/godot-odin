@@ -812,12 +812,27 @@ The generated `push_back`, `append`, `resize` and `append_array` of the same nin
 (`packed_stored_push`, `packed_stored_resize`, `packed_stored_append`) write the storage in place
 where the engine would neither allocate nor free: the reference count is 1, the new size fits the
 capacity in the header, and a `resize` leaves more than nothing and at least a quarter of the
-capacity, below which CowData shrinks the storage. `resize` gives new elements the value the
-engine constructs, zero or opaque black for a Color, and `append_array` of an array onto itself
-copies the elements as they stood. Every other case calls the engine: shared or absent storage,
-growth past the capacity, and a negative size, where it prints. `insert`, `remove_at` and `erase`
-always call the engine, because their in-place replacements measured no faster than the engine
-call, and so do `sort`, `clear` and every `PackedStringArray` write that changes the size.
+capacity, below which CowData shrinks the storage. A `resize` of an empty array allocates its
+storage as CowData does, from the same allocator with a capacity of the size or 2, whichever is
+more. `resize` gives new elements the value the engine constructs, zero or opaque black for a
+Color, and `append_array` of an array onto itself copies the elements as they stood. Every other
+case calls the engine: shared storage, absent storage outside `resize`, growth past the capacity,
+and a negative size, where it prints. `insert`, `remove_at` and `erase` always call the engine,
+because their in-place replacements measured no faster than the engine call, and so does every
+`PackedStringArray` write that changes the size.
+
+`clear` of the same nine types (`packed_stored_clear`) does what CowData's `_unref` does: it
+empties the array, takes one off the reference count, and frees the storage when that was the last
+reference. `sort` of the five number types (`packed_stored_sort`) sorts in place when the storage
+is not shared, where the engine copies it first, and no float is a NaN or -0. Then two elements
+neither of which sorts before the other have the same bits, so any correct sort gives the engine's
+order. Up to 16 elements are sorted by insertion. Bytes from 64 are sorted by counting. 4-byte
+numbers from 256, and 8-byte ones from 12288, are sorted by radix: one stable pass per byte, on
+keys that order as the numbers do, skipping a pass where every key holds the same byte. 8-byte
+numbers from 128 to 12287 are sorted by a quicksort whose partition has no branch on the compare,
+with a heapsort past twice log2 of the size in depth. Every other size calls the engine, whose
+introsort measured as fast there or faster. The vector and Color arrays always call the engine for
+`sort`: radix passes over each component, and insertion even of 8 elements, measured slower.
 
 `find` and `rfind` test whole blocks of eight elements with no branch per element, so the
 compares vectorize, and search the block holding a match one by one. Vector4 and Color elements
@@ -848,7 +863,11 @@ side of 0, of each end and of each other, the result grown and shrunk to prove i
 change the size are checked by `_check_replaced_packed_edits`: on 1500 seeded arrays of every
 type, `push_back`, `append`, `resize`, `insert`, `remove_at`, `erase` and `append_array` in turn,
 on storage shared and not, within the capacity and past it, at indices in range and out of it,
-with the bytes after each step and every returned value compared.
+with the bytes after each step and every returned value compared. `sort` and `clear` are
+checked by `_check_replaced_packed_sorts`: 900 seeded byte arrays, each read as every type, sized
+either side of each switch between the engine and the sorts above and taking bytes that give NaN,
+-0, many equal elements or neither; each is sorted with storage shared and not, cleared, cleared
+twice, and grown again from empty.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -875,6 +894,17 @@ with the bytes after each step and every returned value compared.
 | `PackedInt64Array.push_back` | 4.4 ns | 2.2 ns |
 | `PackedInt64Array.resize` | 5.5 ns | 2.6 ns |
 | `PackedInt64Array.append_array` of 8 | 11.2 ns | 3.6 ns |
+| `PackedInt32Array.sort` of 16 | 36.3 ns | 26.8 ns |
+| `PackedInt32Array.sort` of 256 | 1360 ns | 857 ns |
+| `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
+| `PackedFloat32Array.sort` of 256 | 1312 ns | 1209 ns |
+| `PackedFloat32Array.sort` of 4096 | 33.6 µs | 16.4 µs |
+| `PackedFloat64Array.sort` of 256 | 1521 ns | 1321 ns |
+| `PackedInt64Array.sort` of 4096 | 33.3 µs | 25.0 µs |
+| `PackedFloat64Array.sort` of 4096 | 39.9 µs | 29.0 µs |
+| `PackedInt64Array.sort` of 16384 | 516 µs | 112 µs |
+| `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
+| `PackedInt32Array.clear` of 16 | 10.1 ns | 9.3 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63,
 and `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count`
@@ -882,7 +912,10 @@ down search 64 ascending elements for element 40, `rfind` from the end. `set` st
 of 16 in an array that shares its storage with no other, as do the `fill` and `reverse` rows.
 `slice` takes elements 8 to 40 of 64 and destroys the result. The last three rows write an array
 of 32 to 64 elements in storage for 64: `resize` goes between 32 and 40 elements, and the other
-two include a `resize` back to 32 each time the storage fills.
+two include a `resize` back to 32 each time the storage fills. Each `sort` row copies the same
+seeded random numbers into an array of its own and sorts them, and the `clear` row includes the
+`resize` back to 16 elements, which allocates; the engine and replacement rows differ only in the
+`sort` or `clear` call. These rows ran pinned to one core with `taskset -c 2`.
 
 ## Sine and cosine
 
