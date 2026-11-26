@@ -15,6 +15,9 @@ var _demos: PackedStringArray = [
 	"Procedural terrain",
 	"res://terrain/terrain.tscn",
 	"Fractal Perlin noise, normals and colours for a mesh of up to 262 000 vertices.",
+	"Rigid body swarm",
+	"res://swarm/swarm.tscn",
+	"Thousands of physics bodies with no node each, drawn as one MultiMesh, synced every tick.",
 ]
 
 

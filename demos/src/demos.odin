@@ -1,6 +1,6 @@
-// Four simulations that each run in Odin and, line for line, in GDScript (`project/*/sim.gd`), so
+// Five demos that each run in Odin and, line for line, in GDScript (`project/*/sim.gd`), so
 // a scene can switch between them and show what the same work costs in each. Every class is a
-// RefCounted the scene steps once a frame and reads packed arrays back from.
+// RefCounted the scene steps once a frame, or once a physics tick, and reads results back from.
 package demos
 
 import gde "../../gdextension"
@@ -16,6 +16,7 @@ register :: proc() {
 	register_sand()
 	register_flow()
 	register_terrain()
+	register_swarm()
 }
 
 // Object's NOTIFICATION_PREDELETE: the object is about to be freed.
