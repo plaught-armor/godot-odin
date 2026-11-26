@@ -124,6 +124,7 @@ In every demo: Tab switches Odin/GDScript, R resets, Esc goes back to the menu (
 | Falling sand | Byte reads and writes over a 480 by 270 grid, every cell every frame | Left mouse paints, right mouse erases, 1-4 pick sand/water/wall/erase, wheel sets the radius, E toggles the emitters |
 | Pathfinding swarm | Dijkstra over 37 000 cells with a heap, rebuilt while the target moves | Hold left mouse to drag the target, Up/Down double/halve the units |
 | Procedural terrain | Fractal Perlin noise, normals and colours for up to 262 000 vertices | Right mouse drag orbits, wheel zooms, sliders rebuild, M morphs every frame |
+| Rigid body swarm | Thousands of physics server bodies with no node each, their transforms read through direct states and sent as one MultiMesh buffer each tick, blended by physics interpolation. Only that sync is timed: the physics step is the engine's on both sides | Up/Down double/halve the bodies |
 
 What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for bit on both sides):
 
@@ -133,6 +134,7 @@ What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for b
 | Falling sand | 120 steps | 14.0 ms | 3054 ms | 218x |
 | Pathfinding | 4000 units, 120 steps | 18.8 ms | 1699 ms | 90x |
 | Terrain | 256 by 256 vertices, 6 octaves | 4.14 ms | 340 ms | 82x |
+| Swarm | 10 000 bodies, 60 syncs | 5.69 ms | 198 ms | 35x |
 
 ## Another engine version or a custom build
 

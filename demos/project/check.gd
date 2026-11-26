@@ -14,6 +14,7 @@ var _scenes: PackedStringArray = [
 	"res://sand/sand.tscn",
 	"res://flow/flow.tscn",
 	"res://terrain/terrain.tscn",
+	"res://swarm/swarm.tscn",
 ]
 var _failures: int = 0
 var _scene: int = -1
@@ -25,6 +26,7 @@ func _initialize() -> void:
 	_check_sand()
 	_check_flow()
 	_check_terrain()
+	_check_swarm()
 
 
 func _process(_delta: float) -> bool:
@@ -180,3 +182,79 @@ func _check_terrain() -> void:
 	if odin.indices != gd.indices:
 		_fail("terrain: indices differ")
 	_report("terrain", t1 - t0, t2 - t1)
+
+
+## Both backends sync the same bodies, each turned at random from the seed so every float of the
+## basis counts, into a multimesh each; the two buffers the server holds must match, and match the
+## bodies' own transforms.
+func _check_swarm() -> void:
+	const COUNT: int = 10000
+	const STEPS: int = 60
+	var space: RID = PhysicsServer3D.space_create()
+	var shape: RID = PhysicsServer3D.sphere_shape_create()
+	PhysicsServer3D.shape_set_data(shape, 0.5)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = SEED
+	var bodies: Array[RID] = []
+	for i: int in COUNT:
+		var b: RID = PhysicsServer3D.body_create()
+		PhysicsServer3D.body_set_mode(b, PhysicsServer3D.BODY_MODE_RIGID)
+		PhysicsServer3D.body_add_shape(b, shape)
+		var axis: Vector3 = Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() + 0.1).normalized()
+		var spot: Vector3 = Vector3(
+			rng.randf_range(-50, 50),
+			rng.randf_range(0, 50),
+			rng.randf_range(-50, 50),
+		)
+		var at: Transform3D = Transform3D(Basis(axis, rng.randf_range(-PI, PI)), spot)
+		PhysicsServer3D.body_set_state(b, PhysicsServer3D.BODY_STATE_TRANSFORM, at)
+		PhysicsServer3D.body_set_space(b, space)
+		bodies.append(b)
+	var meshes: Array[RID] = [
+		RenderingServer.multimesh_create(),
+		RenderingServer.multimesh_create(),
+	]
+	for m: RID in meshes:
+		RenderingServer.multimesh_allocate_data(m, COUNT, RenderingServer.MULTIMESH_TRANSFORM_3D)
+	var odin: SwarmOdin = SwarmOdin.new()
+	var gd: SwarmSim = SwarmSim.new()
+	odin.setup(bodies, meshes[0])
+	gd.setup(bodies, meshes[1])
+	var t0: int = Time.get_ticks_usec()
+	for s: int in STEPS:
+		odin.sync()
+	var t1: int = Time.get_ticks_usec()
+	for s: int in STEPS:
+		gd.sync()
+	var t2: int = Time.get_ticks_usec()
+	var drawn: PackedFloat32Array = RenderingServer.multimesh_get_buffer(meshes[0])
+	_same_floats("swarm", drawn, RenderingServer.multimesh_get_buffer(meshes[1]))
+	var last: int = COUNT - 1
+	var t: Transform3D = PhysicsServer3D.body_get_state(
+		bodies[last],
+		PhysicsServer3D.BODY_STATE_TRANSFORM,
+	)
+	var want: PackedFloat32Array = [
+		t.basis.x.x,
+		t.basis.y.x,
+		t.basis.z.x,
+		t.origin.x,
+		t.basis.x.y,
+		t.basis.y.y,
+		t.basis.z.y,
+		t.origin.y,
+		t.basis.x.z,
+		t.basis.y.z,
+		t.basis.z.z,
+		t.origin.z,
+	]
+	_same_floats("swarm body", drawn.slice(last * 12), want)
+	_report("swarm", t1 - t0, t2 - t1)
+	odin = null
+	gd = null
+	for m: RID in meshes:
+		RenderingServer.free_rid(m)
+	for b: RID in bodies:
+		PhysicsServer3D.free_rid(b)
+	PhysicsServer3D.free_rid(shape)
+	PhysicsServer3D.free_rid(space)
