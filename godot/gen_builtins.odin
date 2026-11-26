@@ -2365,6 +2365,7 @@ array_set :: proc "contextless" (self: ^Array, index: i64, value: Variant) {
 	__fn(self, &__args[0], nil, 2)
 }
 array_push_back :: proc "contextless" (self: ^Array, value: Variant) {
+	if array_stored_push_back(self, value) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "push_back", 3316032543) }
 	__a_value := transmute([3]uintptr)value
@@ -2372,6 +2373,7 @@ array_push_back :: proc "contextless" (self: ^Array, value: Variant) {
 	__fn(self, &__args[0], nil, 1)
 }
 array_push_front :: proc "contextless" (self: ^Array, value: Variant) {
+	if array_stored_insert(self, 0, value) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "push_front", 3316032543) }
 	__a_value := transmute([3]uintptr)value
@@ -2379,6 +2381,7 @@ array_push_front :: proc "contextless" (self: ^Array, value: Variant) {
 	__fn(self, &__args[0], nil, 1)
 }
 array_append :: proc "contextless" (self: ^Array, value: Variant) {
+	if array_stored_push_back(self, value) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "append", 3316032543) }
 	__a_value := transmute([3]uintptr)value
@@ -2402,6 +2405,7 @@ array_resize :: proc "contextless" (self: ^Array, size: i64) -> i64 {
 	return __ret
 }
 array_insert :: proc "contextless" (self: ^Array, position: i64, value: Variant) -> i64 {
+	if array_stored_insert(self, position, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "insert", 3176316662) }
 	__a_position := position
@@ -2412,6 +2416,7 @@ array_insert :: proc "contextless" (self: ^Array, position: i64, value: Variant)
 	return __ret
 }
 array_remove_at :: proc "contextless" (self: ^Array, position: i64) {
+	if array_stored_remove_at(self, position) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "remove_at", 2823966027) }
 	__a_position := position
@@ -2427,6 +2432,7 @@ array_fill :: proc "contextless" (self: ^Array, value: Variant) {
 	__fn(self, &__args[0], nil, 1)
 }
 array_erase :: proc "contextless" (self: ^Array, value: Variant) {
+	if array_stored_erase(self, value) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "erase", 3316032543) }
 	__a_value := transmute([3]uintptr)value
@@ -2519,6 +2525,7 @@ array_has :: proc "contextless" (self: ^Array, value: Variant) -> bool {
 	return __ret != 0
 }
 array_pop_back :: proc "contextless" (self: ^Array) -> Variant {
+	if v, ok := array_stored_pop_at(self, -1); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "pop_back", 1321915136) }
 	__ret: Variant
@@ -2526,6 +2533,7 @@ array_pop_back :: proc "contextless" (self: ^Array) -> Variant {
 	return __ret
 }
 array_pop_front :: proc "contextless" (self: ^Array) -> Variant {
+	if v, ok := array_stored_pop_at(self, 0); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "pop_front", 1321915136) }
 	__ret: Variant
@@ -2533,6 +2541,7 @@ array_pop_front :: proc "contextless" (self: ^Array) -> Variant {
 	return __ret
 }
 array_pop_at :: proc "contextless" (self: ^Array, position: i64) -> Variant {
+	if v, ok := array_stored_pop_at(self, position); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "pop_at", 3518259424) }
 	__a_position := position

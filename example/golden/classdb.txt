@@ -90,6 +90,7 @@ class Bag : RefCounted
   method replaced_aabbs(a: AABB usage=6, b: AABB usage=6, p: Plane usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_array(arrays: Array usage=6, values: Array usage=6, index: int usage=6, from: int usage=6) -> Array usage=6 flags=1
   method replaced_array_fill(a: Array usage=6, value: Nil usage=131078, reverse: bool usage=6) -> Nil usage=6 flags=1
+  method replaced_array_moves(a: Array usage=6, ops: PackedInt64Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
   method replaced_array_set(a: Array usage=6, index: int usage=6, value: Nil usage=131078) -> Nil usage=6 flags=1
   method replaced_bases(a: Basis usage=6, b: Basis usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_bswaps(bytes: PackedByteArray usage=6, offset: int usage=6, count: int usage=6, other: int usage=6, other_count: int usage=6) -> PackedByteArray usage=6 flags=1

@@ -224,6 +224,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_set", bag_replaced_packed_set, {"arrays", "values", "index", "other"})
 	godot.method(b, "replaced_packed_fill", bag_replaced_packed_fill, {"arrays", "values"})
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
+	godot.method(b, "replaced_array_moves", bag_replaced_array_moves, {"a", "ops", "values"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
@@ -3735,6 +3736,44 @@ bag_replaced_array_fill :: proc(self: ^Bag, a: godot.Array, value: godot.Variant
 	} else {
 		godot.array_fill(&a, value)
 	}
+}
+
+// Runs on `a` the generated Array edits that `ops` lists, each a pair of numbers: the edit (0
+// insert, 1 push_back, 2 push_front, 3 append, 4 remove_at, 5 erase, 6 pop_at, 7 pop_back, 8
+// pop_front) and its index, the value for the edits that take one being the next of `values` in
+// turn. Returns what the edits return, in order: insert's error code and each popped value.
+bag_replaced_array_moves :: proc(self: ^Bag, a: godot.Array, ops: godot.PackedInt64Array, values: godot.Array) -> godot.Array {
+	a, ops, values := a, ops, values
+	out := godot.array_new()
+	vs := godot.array_read(&values)
+	os := godot.packed_read(&ops)
+	next := 0
+	for k := 0; k + 1 < len(os); k += 2 {
+		op, at := os[k], os[k + 1]
+		takes := op <= 3 || op == 5
+		if takes && next >= len(vs) { break }
+		v: godot.Variant
+		if takes { v = vs[next]; next += 1 }
+		popped: godot.Variant
+		switch op {
+		case 0:
+			r := godot.variant(godot.array_insert(&a, at, v))
+			godot.array_append(&out, r)
+		case 1: godot.array_push_back(&a, v)
+		case 2: godot.array_push_front(&a, v)
+		case 3: godot.array_append(&a, v)
+		case 4: godot.array_remove_at(&a, at)
+		case 5: godot.array_erase(&a, v)
+		case 6: popped = godot.array_pop_at(&a, at)
+		case 7: popped = godot.array_pop_back(&a)
+		case 8: popped = godot.array_pop_front(&a)
+		}
+		if op >= 6 && op <= 8 {
+			godot.array_append(&out, popped)
+			gde.variant_destroy(&popped)
+		}
+	}
+	return out
 }
 
 // Appends to `out` a copy of the array `a` holds after `set` of the value `v` holds at `index` and
