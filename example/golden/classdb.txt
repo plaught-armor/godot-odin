@@ -39,6 +39,7 @@ class Bag : RefCounted
   method find_ghost(root: Object class=Node usage=6, path: String usage=6) -> int usage=6 flags=1
   method find_text(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method float_texts(numbers: PackedFloat64Array usage=6, decimals: int usage=6) -> PackedStringArray usage=6 flags=1
+  method follow(walker: Object class=Walker usage=6) -> bool usage=6 flags=1
   method get_box() -> Object class=RefCounted usage=6 flags=5
   method get_brightness() -> float usage=6 flags=1
   method get_counts() -> Dictionary hint=38 "String;int" usage=6 flags=5
@@ -289,6 +290,7 @@ class Walker : Resource
   method set_steps(value: int usage=6) -> Nil usage=6 flags=1
   method walk(direction: Vector3 usage=6, time: float usage=6) defaults=[1.0] -> float usage=6 flags=1
   signal arrived(steps: int usage=6) -> Nil usage=6 flags=1
+  signal moved(steps: int usage=6, to: Vector3 usage=6) -> Nil usage=6 flags=1
 class Wired : Node
   property seen: int usage=6
     get get_seen set set_seen

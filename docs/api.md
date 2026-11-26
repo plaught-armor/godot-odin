@@ -144,9 +144,13 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 
 | Proc / type | Use |
 |---|---|
-| `Arg{name, type}` | One signal argument. |
-| `signal(c, name, ..Arg) -> ^StringName` | Registers a signal. Keep the returned name for `emit`. |
-| `emit(self, signal, ..Variant)` | Emits from `self`'s object. It destroys the args. |
+| `TypedSignal(P)` | A signal typed by proc type `P`, such as `TypedSignal(proc(steps: i64, to: Vector3))`. `P`'s parameters, names included, are the signal's. |
+| `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. |
+| `emit(self, s, values...)` | Emits typed signal `s` from `self`'s object, with one value per parameter of `P`. The compiler checks each value's type. |
+| `connect(from, s, self, f, flags = 0) -> Error` | Connects typed signal `s` of Odin instance `from` to `f(self, values...)`. The compiler checks `f`'s parameters after `self` against `P`. The engine drops the connection when `self`'s object is freed. `flags` takes `Object_ConnectFlags_CONNECT_*` values. |
+| `Arg{name, type}` | One argument of a signal whose types are only known at run time. |
+| `signal(c, name, ..Arg) -> ^StringName` | Registers such a signal. Keep the returned name for `emit`. |
+| `emit(self, signal, ..Variant)` | Emits it from `self`'s object. It destroys the args. |
 | `callable(self, f, binds: ..Variant) -> Callable` | A Callable that calls `f(self, args..., binds...)`, for `connect`. The binds move in. The engine drops the connection when `self`'s object is freed. Destroy the Callable once it is connected. |
 | `callable(f, binds: ..Variant) -> Callable` | The same for a plain proc with no instance. It lives as long as the Callable. |
 | `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable`, and if so the `self` it carries (nil for the plain form). False for any other Callable. |

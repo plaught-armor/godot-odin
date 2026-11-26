@@ -133,19 +133,19 @@ Walker :: struct {
 	trail: [dynamic]godot.Vector2 `godot:"-"`,
 }
 
-arrived: ^godot.StringName
+arrived: godot.TypedSignal(proc(steps: i64))
 
 register :: proc() {
 	c := godot.class(Walker, "Walker", "Node")
 	godot.fields(c, &Walker{speed = 1.5})           // fields become properties; the template sets defaults
 	godot.method(c, "walk", walk, {"time"}, {1.0})  // parameter names, then defaults for the last ones
-	arrived = godot.signal(c, "arrived", godot.Arg{name = "steps", type = .INT})
+	arrived = godot.signal(c, "arrived", proc(steps: i64))
 	godot.override_node_process(c, process)         // the class's _process
 }
 
 walk :: proc(self: ^Walker, time: f64) -> f64 {
 	self.steps += 1
-	godot.emit(self, arrived, godot.variant(self.steps))
+	godot.emit(self, arrived, self.steps)
 	return self.speed * time
 }
 
@@ -168,7 +168,9 @@ What each call does:
   parameter is `^Walker`, it is an instance method; otherwise it is static. The parameter and
   return types come from the signature. The proc must be a compile-time constant, a named proc
   or a proc literal, so each method gets its own entry points that call it directly.
-- **`godot.signal` / `godot.emit`** register a signal and emit it.
+- **`godot.signal` / `godot.emit`** register a signal and emit it. The signal's proc type gives its
+  parameter names and types, and the compiler checks each `emit` against them. `godot.connect`
+  connects an Odin handler to it with the same check.
 - **`godot.override_<class>_<virtual>`** procs, one per engine virtual (`override_node_process`,
   `override_node_ready`, `override_node_input`...), make your proc the override. The compiler
   checks its signature.

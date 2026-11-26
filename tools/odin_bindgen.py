@@ -911,6 +911,37 @@ def emit_calls():
     for k in range(MOST_PARAMS - 1):
         out.append(f"\twhen N > FIRST + {k} {{ describe_param(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, d) }}\n")
     out.append("}\n")
+    out.append(emit_signal_calls())
+    return "".join(out)
+
+
+def emit_signal_calls():
+    """emit / connect for typed signals: one overload per arity, so each value and the handler take
+    the types of the signal's proc type, which the compiler then checks."""
+    most = MOST_PARAMS - 1
+    out = ["\n// Emits a signal from `self`'s object. `emit(self, s, values...)` takes typed signal `s` and one\n"
+           "// value per parameter of its proc type, which the compiler checks. `emit(self, name, ..Variant)`\n"
+           "// takes the name the Variant form of `signal` returns, and destroys the Variants.\n"
+           "emit :: proc{emit_variants, " + ", ".join(f"emit_{n}" for n in range(most + 1)) + "}\n\n"
+           "// Connects typed signal `s` of Odin instance `from` to `f(self, values...)`; the compiler checks\n"
+           "// `f`'s parameters after `self` against `s`'s. The engine drops the connection when `self`'s\n"
+           "// object is freed. `flags` are `Object_ConnectFlags_CONNECT_*` values or'ed together.\n"
+           "connect :: proc{" + ", ".join(f"connect_{n}" for n in range(most + 1)) + "}\n"]
+    for n in range(most + 1):
+        types = ", ".join(f"$A{i}" for i in range(n))
+        values = "".join(f", a{i}: A{i}" for i in range(n))
+        out.append(f"\n@(private)\nemit_{n} :: proc \"contextless\" (self: ^$T, s: TypedSignal(proc({types})){values}) {{\n")
+        if n == 0:
+            out.append("\temit_variants(self, s.name)\n}\n")
+        else:
+            out.append(f"\targs: [{n}]Variant = ---\n")
+            for i in range(n):
+                out.append(f"\tvariant_into(&args[{i}], a{i})\n")
+            out.append("\temit_variants(self, s.name, ..args[:])\n}\n")
+        handler = "".join(f", A{i}" for i in range(n))
+        out.append(f"\n@(private)\nconnect_{n} :: proc(from: ^$F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}), "
+                   "flags := Object_ConnectFlags(0)) -> Error {\n"
+                   "\treturn connect_hook(object_of(from), s.name, self, f, flags)\n}\n")
     return "".join(out)
 
 
