@@ -20,6 +20,51 @@ Bench :: struct {
 	rate:  f64,
 }
 
+// A class with many fields, for timing how a property name finds its field: GDScript reads the
+// last one, and asks for `script`, which no field answers.
+Wide :: struct {
+	f00: i64,
+	f01: i64,
+	f02: i64,
+	f03: i64,
+	f04: i64,
+	f05: i64,
+	f06: i64,
+	f07: i64,
+	f08: i64,
+	f09: i64,
+	f10: i64,
+	f11: i64,
+	f12: i64,
+	f13: i64,
+	f14: i64,
+	f15: i64,
+	f16: i64,
+	f17: i64,
+	f18: i64,
+	f19: i64,
+	f20: i64,
+	f21: i64,
+	f22: i64,
+	f23: i64,
+	f24: i64,
+	f25: i64,
+	f26: i64,
+	f27: i64,
+	f28: i64,
+	f29: i64,
+	f30: i64,
+	f31: i64,
+	f32: i64,
+	f33: i64,
+	f34: i64,
+	f35: i64,
+	f36: i64,
+	f37: i64,
+	f38: i64,
+	f39: i64,
+}
+
 // `Bench.ping(x)`, emitted from Odin with no connections.
 ping: ^godot.StringName
 
@@ -33,6 +78,7 @@ register :: proc() {
 	godot.override_node_process(t, tick)
 	c := godot.class(Bench, "Bench", "RefCounted")
 	godot.fields(c)
+	godot.fields(godot.class(Wide, "BenchWide", "RefCounted"))
 	ping = godot.signal(c, "ping", godot.Arg{name = "x", type = .INT})
 	godot.method(c, "emit_ns", emit_ns, {"n"})
 	godot.method(c, "odin_callable", odin_callable)

@@ -425,8 +425,7 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 	// wrapper behind a property's getter and setter cost more than the field read itself.
 	get :: proc "c" (instance: gde.ClassInstancePtr, name: gde.ConstStringNamePtr, ret: gde.VariantPtr) -> gde.Bool {
 		want := (^StringName)(name)^
-		for f in (^Class(T))((^Header)(instance).class).layout.fields {
-			if !same_name(f.name^, want) { continue }
+		if f := field_named(&(^Class(T))((^Header)(instance).class).layout, want); f != nil {
 			err: gde.CallError
 			field_get_call(f, instance, nil, 0, ret, &err)
 			return 1
@@ -443,8 +442,7 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 	}
 	set :: proc "c" (instance: gde.ClassInstancePtr, name: gde.ConstStringNamePtr, value: gde.ConstVariantPtr) -> gde.Bool {
 		want := (^StringName)(name)^
-		for f in (^Class(T))((^Header)(instance).class).layout.fields {
-			if !same_name(f.name^, want) { continue }
+		if f := field_named(&(^Class(T))((^Header)(instance).class).layout, want); f != nil {
 			// A value the field cannot take falls through to the engine's setter, which fails the
 			// same way and reports it.
 			args := [1]gde.ConstVariantPtr{value}
@@ -471,7 +469,7 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 		free_property_infos(list, int(count))
 	}
 	// The fields are not known yet (`fields` comes after `class`), so every class takes the hooks;
-	// one with no fields pays a pointer compare loop of length zero on each engine property.
+	// one with no fields pays a length check on each engine property.
 	info.get_func = get
 	info.set_func = set
 	if options.property_list != nil {

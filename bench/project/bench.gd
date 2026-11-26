@@ -547,6 +547,9 @@ func _initialize() -> void:
 	_report("GDScript emit (same signal)", func() -> float: return _emits(b))
 	_report("GDScript -> Odin field get, typed", func() -> float: return _field_get(b))
 	_report("GDScript -> Odin field set, typed", func() -> float: return _field_set(b))
+	var w: BenchWide = BenchWide.new()
+	_report("GDScript -> Odin field get, typed, 40th of 40", func() -> float: return _wide_get(w))
+	_report("GDScript -> engine property get by name, past 40 fields", func() -> float: return _wide_miss(w))
 	var timer: Timer = Timer.new()
 	_report("GDScript -> engine property get, typed", func() -> float: return _prop_get(timer))
 	_report("GDScript -> engine property set, typed", func() -> float: return _prop_set(timer))
@@ -683,6 +686,21 @@ func _field_get(b: Bench) -> float:
 	var s: float = 0.0
 	for i in N:
 		s += b.rate
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _wide_get(w: BenchWide) -> float:
+	var t: int = Time.get_ticks_usec()
+	var s: int = 0
+	for i in N:
+		s += w.f39
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _wide_miss(w: BenchWide) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		w.get(&"script")
 	return float(Time.get_ticks_usec() - t) * 1000.0 / N
 
 

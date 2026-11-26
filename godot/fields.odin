@@ -58,6 +58,69 @@ Layout :: struct {
 	// Some field needs work at create or free: an Array, Dictionary, counted builtin or counted
 	// object. Without one, create only copies the template in and free does nothing.
 	counted:  bool,
+	// `fields` again, open addressed by the name's handle, for the get and set hooks: a slot with
+	// key 0 is empty (no field has the empty name). Length a power of two, at least twice the field
+	// count, so a probe always ends at an empty slot; empty when the class has no fields.
+	by_name:  []Name_Slot,
+	// 64 minus log2 of len(by_name): the hash keeps the top bits of the product.
+	shift:    u64,
+}
+
+@(private)
+Name_Slot :: struct {
+	key:   u64,
+	field: ^Field,
+}
+
+// The slot a name's handle starts probing at: Fibonacci hashing, whose top bits mix every bit of
+// the handle, low alignment zeros included.
+@(private)
+name_slot :: #force_inline proc "contextless" (key, shift: u64) -> u64 {
+	return (key * 0x9E3779B97F4A7C15) >> shift
+}
+
+// Rebuilds `l.by_name` from every field in `l.fields`, so a second `fields` call on one class
+// indexes the fields of both.
+@(private)
+index_fields :: proc(l: ^Layout) {
+	delete(l.by_name)
+	size := 2
+	shift := u64(63)
+	for size < 2 * len(l.fields) {
+		size *= 2
+		shift -= 1
+	}
+	l.by_name = make([]Name_Slot, size)
+	l.shift = shift
+	mask := u64(size - 1)
+	for f in l.fields {
+		key := transmute(u64)f.name^._opaque
+		assert(key != 0, "godot_odin: a field with the empty name")
+		i := name_slot(key, shift)
+		for l.by_name[i].key != 0 {
+			assert(l.by_name[i].key != key, "godot_odin: two fields with one name")
+			i = (i + 1) & mask
+		}
+		l.by_name[i] = {key, f}
+	}
+}
+
+// The field registered under `name`, or nil. A probe visits at most every slot; the table is never
+// full, so it stops at an empty one before that.
+@(private)
+field_named :: #force_inline proc "contextless" (l: ^Layout, name: StringName) -> ^Field {
+	n := u64(len(l.by_name))
+	if n == 0 { return nil }
+	key := transmute(u64)name._opaque
+	mask := n - 1
+	i := name_slot(key, l.shift)
+	for _ in 0 ..< n {
+		s := l.by_name[i]
+		if s.key == key { return s.field }
+		if s.key == 0 { return nil }
+		i = (i + 1) & mask
+	}
+	return nil
 }
 
 // The "Class.Enum" name each enumerated Odin enum crosses as, set by `enumerate`.
@@ -208,6 +271,7 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "subgroup"); ok { open_group(&c.name, g, true) }
 		register_field(&c.name, sf, f)
 	}
+	index_fields(&c.layout)
 }
 
 @(private)
