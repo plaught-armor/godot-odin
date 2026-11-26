@@ -17,6 +17,7 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.defer": "runs after this script quits",
 	"Bag.parallel_sum": "worker threads; test.gd checks it",
 	"Bag.parallel_visits": "worker threads; test.gd checks it",
+	"Bag.physics_mismatches": "needs the scene's physics spaces; test.gd checks it",
 	"Bag.worker_temp_freed": "worker threads; test.gd checks it",
 	"Bag.multimesh_fill": "needs a multimesh; test.gd checks it",
 	"Bag.multimesh_move": "asserts without a filled batch; test.gd checks it",

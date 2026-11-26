@@ -564,6 +564,9 @@ func _initialize() -> void:
 	_report("GDScript add_group_task of 1024 + wait, per call", func() -> float: return _gd_groups())
 	_report("Odin move 1M particles, serial loop, per particle", func() -> float: return b.parallel_for_ns(false, N / 50000))
 	_report("Odin move 1M particles, parallel_for 16384, per particle", func() -> float: return b.parallel_for_ns(true, N / 50000))
+	var space: RID = get_root().world_3d.space
+	_report("Odin body_get_state transform, 10000 bodies, per body", func() -> float: return b.body_read_ns(space, 10000, false, N / 50000))
+	_report("Odin physics_get_transforms_3d, 10000 bodies, per body", func() -> float: return b.body_read_ns(space, 10000, true, N / 50000))
 	var bump: Callable = func(x: int) -> int: return x + 1
 	_report("Odin -> Callable.call (GDScript lambda)", func() -> float: return b.callable_call_ns(bump, N))
 	_report("GDScript -> Callable.call (same lambda)", func() -> float: return _callable_calls(bump))

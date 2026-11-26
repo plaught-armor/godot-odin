@@ -103,6 +103,7 @@ register :: proc() {
 	godot.method(c, "task_ns", task_ns, {"n"})
 	godot.method(c, "group_item_ns", group_item_ns, {"n"})
 	godot.method(c, "parallel_for_ns", parallel_for_ns, {"parallel", "n"})
+	godot.method(c, "body_read_ns", body_read_ns, {"space", "count", "fast", "n"})
 	godot.method(c, "callable_call_ns", callable_call_ns, {"f", "n"})
 	godot.method(c, "ident_ns", ident_ns, {"kind", "n"})
 	godot.method(c, "vector_ns", vector_ns, {"kind", "n"})
@@ -505,6 +506,54 @@ parallel_for_ns :: proc(self: ^Bench, parallel: bool, n: i64) -> f64 {
 	}
 	ns := f64(time.tick_since(start)) / f64(n * PARTICLES)
 	self.total += i64(p.pos[PARTICLES - 1].x)
+	return ns
+}
+
+// Nanoseconds per body to read the transforms of `count` rigid spheres in `space`, `n` rounds:
+// through body_get_state's Variant, or with `fast` through `physics_get_transforms_3d` on direct
+// states fetched once.
+body_read_ns :: proc(self: ^Bench, space: godot.RID, count: i64, fast: bool, n: i64) -> f64 {
+	ps := godot.physics_server3d_singleton()
+	shape := godot.physics_server3d_sphere_shape_create(ps)
+	defer godot.physics_server3d_free_rid(ps, shape)
+	radius := godot.variant(f64(0.5))
+	godot.physics_server3d_shape_set_data(ps, shape, radius)
+	bodies := make([]godot.RID, count)
+	states := make([]godot.PhysicsDirectBodyState3D, count)
+	out := make([]godot.Transform3D, count)
+	defer delete(bodies)
+	defer delete(states)
+	defer delete(out)
+	for &b, i in bodies {
+		b = godot.physics_server3d_body_create(ps)
+		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)
+		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
+		// Two units apart on a grid, so no two spheres touch and the broadphase pairs none.
+		at := godot.transform3d_new()
+		at.origin = {f32(i % 100) * 2, f32(i / 100 % 100) * 2, f32(i / 10000) * 2}
+		at_v := godot.variant(at)
+		godot.physics_server3d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, at_v)
+		gde.variant_destroy(&at_v)
+		godot.physics_server3d_body_set_space(ps, b, space)
+	}
+	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
+	godot.physics_body_states_3d(bodies, states)
+	sum: f32
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		if fast {
+			godot.physics_get_transforms_3d(states, out)
+			for t in out { sum += t.origin.x }
+		} else {
+			for b in bodies {
+				v := godot.physics_server3d_body_get_state(ps, b, .BODY_STATE_TRANSFORM)
+				sum += godot.from_variant(godot.Transform3D, &v).origin.x
+				gde.variant_destroy(&v)
+			}
+		}
+	}
+	ns := f64(time.tick_since(start)) / f64(n * count)
+	self.total += i64(sum)
 	return ns
 }
 
