@@ -20,7 +20,10 @@ Walker :: struct {
 	position: godot.Vector3,
 }
 
-arrived: ^godot.StringName
+// Emitted by `walk` with the step count; GDScript and `Bag.follow` connect to it.
+arrived: godot.TypedSignal(proc(steps: i64))
+// Emitted by `walk` with the step count and where the walker now stands.
+moved: godot.TypedSignal(proc(steps: i64, to: godot.Vector3))
 walker_class: ^godot.Class(Walker)
 
 // A node that counts the engine's calls into its virtual overrides.
@@ -38,7 +41,8 @@ register :: proc() {
 	walker_class = c
 	godot.fields(c, &Walker{speed = 1.5})
 	godot.method(c, "walk", walk, {"direction", "time"}, {1.0})
-	arrived = godot.signal(c, "arrived", godot.Arg{name = "steps", type = .INT})
+	arrived = godot.signal(c, "arrived", proc(steps: i64))
+	moved = godot.signal(c, "moved", proc(steps: i64, to: godot.Vector3))
 
 	t := godot.class(Ticker, "Ticker", "Node")
 	godot.fields(t)
@@ -59,12 +63,13 @@ register :: proc() {
 }
 
 // Moves the walker along `direction` (normalised by the caller) for `time` seconds at its speed,
-// counts one step, and emits `arrived` with the step count. Answers the distance moved (m).
+// counts one step, and emits `arrived` and `moved`. Answers the distance moved (m).
 walk :: proc(self: ^Walker, direction: godot.Vector3, time: f64) -> f64 {
 	d := distance(self.speed, time)
 	self.position = {self.position.x + direction.x * f32(d), self.position.y + direction.y * f32(d), self.position.z + direction.z * f32(d)}
 	self.steps += 1
-	godot.emit(self, arrived, godot.variant(self.steps))
+	godot.emit(self, arrived, self.steps)
+	godot.emit(self, moved, self.steps, self.position)
 	return d
 }
 

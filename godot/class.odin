@@ -947,14 +947,51 @@ add_property :: proc(
 	destroy[.STRING](&hint_text)
 }
 
-// One signal argument: its name and Variant type.
+// A signal `signal` registers from proc type `P`, which returns nothing. `P`'s parameters, names
+// included, are the signal's, so `emit` and `connect` check their values and handler against them
+// when they compile.
+TypedSignal :: struct($P: typeid) where intrinsics.type_is_proc(P) {
+	name: ^StringName,
+}
+
+// One signal argument: its name and Variant type, for a signal `signal_args` registers.
 Arg :: struct {
 	name: cstring,
 	type: gde.VariantType,
 }
 
-// Registers signal `name` with `args`; the name it returns is what `emit` takes.
-signal :: proc(c: ^Class($T), name: cstring, args: ..Arg) -> ^StringName {
+// `signal(c, name, P)` registers a typed signal: `signal(c, "hit", proc(amount: i64, from:
+// Vector3))`. Every parameter of `P` needs a name, which the editor shows.
+// `signal(c, name, ..Arg)` registers one whose argument types are only known at run time; the
+// name it returns is what the Variant form of `emit` takes.
+signal :: proc{signal_typed, signal_args}
+
+@(private)
+signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P) where intrinsics.type_is_proc(P) {
+	N :: intrinsics.type_proc_parameter_count(P)
+	#assert(N <= MAX_ARGS, "godot_odin: too many signal parameters")
+	#assert(intrinsics.type_proc_return_count(P) == 0, "godot_odin: a signal returns nothing")
+	d: Params
+	when N > 0 {
+		params := runtime.type_info_base(type_info_of(P)).variant.(runtime.Type_Info_Procedure).params
+		names := params.variant.(runtime.Type_Info_Parameters).names
+		for i in 0 ..< N {
+			assert(names[i] != "" && names[i] != "_", "godot_odin: every signal parameter needs a name")
+			gde.string_name_new_with_utf8_chars_and_len(&d.names[i], cstring(raw_data(names[i])), gde.Int(len(names[i])))
+		}
+	}
+	describe_params(P, 0, &d)
+	for i in 0 ..< N { assert(d.types[i] != .VARIANT_MAX, "godot_odin: a signal takes no vararg rest") }
+	signal_name := new(StringName)
+	gde.string_name_new_with_utf8_chars(signal_name, name)
+	gde.classdb_register_extension_class_signal(library, &c.name, signal_name, &d.infos[0], gde.Int(N))
+	for i in 0 ..< N { destroy[.STRING_NAME](&d.names[i]) }
+	append(&owned, signal_name)
+	return {signal_name}
+}
+
+@(private)
+signal_args :: proc(c: ^Class($T), name: cstring, args: ..Arg) -> ^StringName {
 	signal_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(signal_name, name)
 	infos: [MAX_ARGS]gde.PropertyInfo
@@ -971,8 +1008,9 @@ signal :: proc(c: ^Class($T), name: cstring, args: ..Arg) -> ^StringName {
 }
 
 // Emits `signal` from `self`'s object with `args`, which it destroys. A Variant call: per emission,
-// not per tick.
-emit :: proc "contextless" (self: ^$T, signal: ^StringName, args: ..Variant) {
+// not per tick. The typed forms of `emit` end here.
+@(private)
+emit_variants :: proc "contextless" (self: ^$T, signal: ^StringName, args: ..Variant) {
 	MOST :: 31
 	if len(args) > MOST { fail("odin: too many arguments", "emit") }
 	n := len(args)
@@ -986,6 +1024,17 @@ emit :: proc "contextless" (self: ^$T, signal: ^StringName, args: ..Variant) {
 	gde.variant_destroy(&ret)
 	gde.variant_destroy(&name)
 	for i in 0 ..< len(args) { gde.variant_destroy(&args[i]) }
+}
+
+// Connects typed signal `s` of `from`'s object to `f(self, args...)`, whose parameters after `self`
+// are `s`'s. The engine drops the connection when `self`'s object is freed. `flags` are
+// `Object_ConnectFlags_CONNECT_*` values or'ed together.
+@(private)
+connect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P, flags: Object_ConnectFlags) -> Error {
+	c := callable_method(self, f)
+	err := object_connect(from, s^, c, i64(flags))
+	destroy[.CALLABLE](&c)
+	return err
 }
 
 // Registers `name` as a virtual a script extending class `c` can override, as `GDVIRTUAL` does in

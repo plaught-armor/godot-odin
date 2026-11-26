@@ -100,3 +100,257 @@ describe_params :: proc($P: typeid, $FIRST: int, d: ^Params) {
 	when N > FIRST + 11 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 11), 11, d) }
 	when N > FIRST + 12 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 12), 12, d) }
 }
+
+// Emits a signal from `self`'s object. `emit(self, s, values...)` takes typed signal `s` and one
+// value per parameter of its proc type, which the compiler checks. `emit(self, name, ..Variant)`
+// takes the name the Variant form of `signal` returns, and destroys the Variants.
+emit :: proc{emit_variants, emit_0, emit_1, emit_2, emit_3, emit_4, emit_5, emit_6, emit_7, emit_8, emit_9, emit_10, emit_11, emit_12, emit_13}
+
+// Connects typed signal `s` of Odin instance `from` to `f(self, values...)`; the compiler checks
+// `f`'s parameters after `self` against `s`'s. The engine drops the connection when `self`'s
+// object is freed. `flags` are `Object_ConnectFlags_CONNECT_*` values or'ed together.
+connect :: proc{connect_0, connect_1, connect_2, connect_3, connect_4, connect_5, connect_6, connect_7, connect_8, connect_9, connect_10, connect_11, connect_12, connect_13}
+
+@(private)
+emit_0 :: proc "contextless" (self: ^$T, s: TypedSignal(proc())) {
+	emit_variants(self, s.name)
+}
+
+@(private)
+connect_0 :: proc(from: ^$F, s: TypedSignal(proc()), self: ^$T, f: proc(^T), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_1 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0)), a0: A0) {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_1 :: proc(from: ^$F, s: TypedSignal(proc($A0)), self: ^$T, f: proc(^T, A0), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_2 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1)), a0: A0, a1: A1) {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_2 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1)), self: ^$T, f: proc(^T, A0, A1), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_3 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2)), a0: A0, a1: A1, a2: A2) {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_3 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2)), self: ^$T, f: proc(^T, A0, A1, A2), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_4 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3)), a0: A0, a1: A1, a2: A2, a3: A3) {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_4 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3)), self: ^$T, f: proc(^T, A0, A1, A2, A3), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_5 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4) {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_5 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_6 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5) {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_6 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_7 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6) {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_7 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_8 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7) {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_8 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_9 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8) {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_9 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_10 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9) {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_10 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_11 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10) {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_11 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_12 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11) {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_12 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}
+
+@(private)
+emit_13 :: proc "contextless" (self: ^$T, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, a12: A12) {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	emit_variants(self, s.name, ..args[:])
+}
+
+@(private)
+connect_13 :: proc(from: ^$F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12), flags := Object_ConnectFlags(0)) -> Error {
+	return connect_hook(object_of(from), s.name, self, f, flags)
+}

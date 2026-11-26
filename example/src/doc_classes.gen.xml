@@ -4,7 +4,7 @@
 	<description></description>
 	<methods>
 		<method name="walk">
-			<description>Moves the walker along [code]direction[/code] (normalised by the caller) for [code]time[/code] seconds at its speed, counts one step, and emits [code]arrived[/code] with the step count. Answers the distance moved (m).</description>
+			<description>Moves the walker along [code]direction[/code] (normalised by the caller) for [code]time[/code] seconds at its speed, counts one step, and emits [code]arrived[/code] and [code]moved[/code]. Answers the distance moved (m).</description>
 		</method>
 	</methods>
 	<members>
@@ -156,6 +156,9 @@
 		</method>
 		<method name="typed_shout">
 			<description>Appends "!" to every element of the Array[String] [code]xs[/code] in place. False, with [code]xs[/code] untouched, for any other Array.</description>
+		</method>
+		<method name="follow">
+			<description>Connects [code]walker[/code]'s typed signals [code]arrived[/code] and [code]moved[/code] to this bag, which keeps what they carry in slots 1 to 3. Answers whether both connected.</description>
 		</method>
 		<method name="named">
 			<description>[code]s[/code] made into a StringName from Odin text.</description>

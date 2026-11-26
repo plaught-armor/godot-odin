@@ -35,6 +35,14 @@ func _initialize() -> void:
 	if w.steps != 2 or _arrived != 2:
 		print("FAIL: steps %d, arrived %d, not 2 and 2" % [w.steps, _arrived])
 		failures += 1
+	# Odin connects to the typed signals from Odin; the handlers keep what they carry in slots 1 to 3.
+	var follower: Bag = Bag.new()
+	var followed: Walker = Walker.new()
+	var connected: bool = follower.follow(followed)
+	followed.walk(Vector3(2, 0, 3), 1.0)
+	if not connected or follower.get(&"slot_1") != 1 or follower.get(&"slot_2") != 103 or follower.get(&"slot_3") != 4:
+		print("FAIL: Bag.follow connected %s, slots %s %s %s, not 1 103 4" % [connected, follower.get(&"slot_1"), follower.get(&"slot_2"), follower.get(&"slot_3")])
+		failures += 1
 	if not is_equal_approx(WalkMath.distance(0.5, 4.0), 2.0):
 		print("FAIL: WalkMath.distance(0.5, 4.0) is not 2")
 		failures += 1

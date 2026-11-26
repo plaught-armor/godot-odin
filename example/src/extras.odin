@@ -138,6 +138,7 @@ register_extras :: proc() {
 	godot.method(b, "typed_nodes", bag_typed_nodes, {"n"})
 	godot.method(b, "typed_bump", bag_typed_bump, {"xs"})
 	godot.method(b, "typed_shout", bag_typed_shout, {"xs"})
+	godot.method(b, "follow", bag_follow, {"walker"})
 	godot.method(b, "named", bag_named, {"s"})
 	godot.method(b, "pathed", bag_pathed, {"s"})
 	godot.method(b, "find_2d", bag_find_2d, {"root", "path"})
@@ -2678,6 +2679,26 @@ bag_slot_adder :: proc(self: ^Bag, slot: i64) -> godot.Callable {
 // Adds 1 to `proc_total`: a plain proc with no parameters, for `callable(f)`.
 tick_total :: proc() {
 	proc_total += 1
+}
+
+// Connects `walker`'s typed signals `arrived` and `moved` to this bag, which keeps what they carry in
+// slots 1 to 3. Answers whether both connected.
+bag_follow :: proc(self: ^Bag, walker: ^Walker) -> bool {
+	if walker == nil { return false }
+	a := godot.connect(walker, arrived, self, bag_on_arrived)
+	m := godot.connect(walker, moved, self, bag_on_moved)
+	return a == .OK && m == .OK
+}
+
+// Keeps the step count `arrived` carries in slot 1.
+bag_on_arrived :: proc(self: ^Bag, steps: i64) {
+	self.slots[1] = steps
+}
+
+// Keeps the step count and the x and z `moved` carries in slots 2 and 3, as steps * 100 + x and z.
+bag_on_moved :: proc(self: ^Bag, steps: i64, to: godot.Vector3) {
+	self.slots[2] = steps * 100 + i64(to.x)
+	self.slots[3] = i64(to.z)
 }
 
 // Adds 1 to slot 0.
