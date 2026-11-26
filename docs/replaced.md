@@ -17,108 +17,108 @@ the engine changed the method's behaviour, and the replacement must follow it or
 
 | Method | Replacement | Checked against | Engine call | Replacement |
 |---|---|---|---|---|
-| `String.find` | `string_find` | Godot 4.7-stable | 75 ns | 12 ns |
-| `String.rfind` | `string_rfind` | Godot 4.7-stable | 80 ns | 13 ns |
-| `String.findn` | `string_findn` | Godot 4.7-stable | 700 ns | 19 ns |
-| `String.rfindn` | `string_rfindn` | Godot 4.7-stable | 586 ns | 14 ns |
-| `String.contains` | `string_contains` | Godot 4.7-stable | 72 ns | 10 ns |
-| `String.containsn` | `string_containsn` | Godot 4.7-stable | 665 ns | 15 ns |
-| `String.count` | `string_count` | Godot 4.7-stable | 81 ns | 12 ns |
-| `String.countn` | `string_countn` | Godot 4.7-stable | 660 ns | 20 ns |
-| `String.begins_with` | `string_begins_with` | Godot 4.7-stable | 4.4 ns | 2.8 ns |
-| `String.ends_with` | `string_ends_with` | Godot 4.7-stable | 4.0 ns | 1.9 ns |
-| `String.casecmp_to` | `string_casecmp_to` | Godot 4.7-stable | 18 ns | 7.7 ns |
-| `String.nocasecmp_to` | `string_nocasecmp_to` | Godot 4.7-stable | 360 ns | 18 ns |
-| `String.replace` | `string_replace` | Godot 4.7-stable | 109 ns | 37 ns |
-| `String.replacen` | `string_replacen` | Godot 4.7-stable | 679 ns | 43 ns |
-| `String.split` | `string_split` | Godot 4.7-stable | 235 ns | 144 ns |
-| `String.get_slice_count` | `string_get_slice_count` | Godot 4.7-stable | 14 ns | 9.9 ns |
-| `String.match` | `string_match` | Godot 4.7-stable | 34 ns | 26 ns |
-| `String.matchn` | `string_matchn` | Godot 4.7-stable | 378 ns | 32 ns |
-| `String.is_subsequence_of` | `string_is_subsequence_of` | Godot 4.7-stable | 12 ns | 11 ns |
-| `String.is_subsequence_ofn` | `string_is_subsequence_ofn` | Godot 4.7-stable | 346 ns | 20 ns |
-| `String.substr` | `string_substr` | Godot 4.7-stable | 18.5 ns | 10.5 ns |
-| `String.left` | `string_left` | Godot 4.7-stable | 18.3 ns | 10.1 ns |
-| `String.right` | `string_right` | Godot 4.7-stable | 18.3 ns | 10.5 ns |
-| `String.to_upper` | `string_to_upper` | Godot 4.7-stable | 341 ns | 29 ns |
-| `String.to_lower` | `string_to_lower` | Godot 4.7-stable | 392 ns | 31 ns |
-| `String.get_slice` | `string_get_slice` | Godot 4.7-stable | 34 ns | 28 ns |
-| `String.trim_prefix` | `string_trim_prefix` | Godot 4.7-stable | 26 ns | 12 ns |
+| `String.find` | `string_find` | Godot 4.7-stable | 70 ns | 9.4 ns |
+| `String.rfind` | `string_rfind` | Godot 4.7-stable | 74 ns | 8.1 ns |
+| `String.findn` | `string_findn` | Godot 4.7-stable | 644 ns | 15 ns |
+| `String.rfindn` | `string_rfindn` | Godot 4.7-stable | 571 ns | 17 ns |
+| `String.contains` | `string_contains` | Godot 4.7-stable | 71 ns | 8.9 ns |
+| `String.containsn` | `string_containsn` | Godot 4.7-stable | 646 ns | 14 ns |
+| `String.count` | `string_count` | Godot 4.7-stable | 79 ns | 11 ns |
+| `String.countn` | `string_countn` | Godot 4.7-stable | 641 ns | 19 ns |
+| `String.begins_with` | `string_begins_with` | Godot 4.7-stable | 4.3 ns | 2.6 ns |
+| `String.ends_with` | `string_ends_with` | Godot 4.7-stable | 4.1 ns | 2.6 ns |
+| `String.casecmp_to` | `string_casecmp_to` | Godot 4.7-stable | 17 ns | 7.5 ns |
+| `String.nocasecmp_to` | `string_nocasecmp_to` | Godot 4.7-stable | 333 ns | 13 ns |
+| `String.replace` | `string_replace` | Godot 4.7-stable | 107 ns | 34 ns |
+| `String.replacen` | `string_replacen` | Godot 4.7-stable | 661 ns | 41 ns |
+| `String.split` | `string_split` | Godot 4.7-stable | 235 ns | 146 ns |
+| `String.get_slice_count` | `string_get_slice_count` | Godot 4.7-stable | 13 ns | 10.1 ns |
+| `String.match` | `string_match` | Godot 4.7-stable | 33 ns | 25 ns |
+| `String.matchn` | `string_matchn` | Godot 4.7-stable | 371 ns | 32 ns |
+| `String.is_subsequence_of` | `string_is_subsequence_of` | Godot 4.7-stable | 11 ns | 11 ns |
+| `String.is_subsequence_ofn` | `string_is_subsequence_ofn` | Godot 4.7-stable | 339 ns | 20 ns |
+| `String.substr` | `string_substr` | Godot 4.7-stable | 18.8 ns | 10.8 ns |
+| `String.left` | `string_left` | Godot 4.7-stable | 18.8 ns | 10.9 ns |
+| `String.right` | `string_right` | Godot 4.7-stable | 18.6 ns | 10.6 ns |
+| `String.to_upper` | `string_to_upper` | Godot 4.7-stable | 329 ns | 29 ns |
+| `String.to_lower` | `string_to_lower` | Godot 4.7-stable | 377 ns | 26 ns |
+| `String.get_slice` | `string_get_slice` | Godot 4.7-stable | 33 ns | 29 ns |
+| `String.trim_prefix` | `string_trim_prefix` | Godot 4.7-stable | 25 ns | 13 ns |
 | `String.trim_suffix` | `string_trim_suffix` | Godot 4.7-stable | 26 ns | 14 ns |
-| `String.strip_edges` | `string_strip_edges` | Godot 4.7-stable | 22 ns | 12 ns |
-| `String.lstrip` | `string_lstrip` | Godot 4.7-stable | 33 ns | 16 ns |
-| `String.rstrip` | `string_rstrip` | Godot 4.7-stable | 33 ns | 16 ns |
-| `String.capitalize` | `string_capitalize` | Godot 4.7-stable | 2006 ns | 144 ns |
-| `String.to_camel_case` | `string_to_camel_case` | Godot 4.7-stable | 1957 ns | 152 ns |
-| `String.to_pascal_case` | `string_to_pascal_case` | Godot 4.7-stable | 1976 ns | 153 ns |
-| `String.to_snake_case` | `string_to_snake_case` | Godot 4.7-stable | 1154 ns | 152 ns |
-| `String.to_kebab_case` | `string_to_kebab_case` | Godot 4.7-stable | 1156 ns | 153 ns |
-| `String.get_extension` | `string_get_extension` | Godot 4.7-stable | 32 ns | 12 ns |
-| `String.get_basename` | `string_get_basename` | Godot 4.7-stable | 32 ns | 12 ns |
-| `String.get_file` | `string_get_file` | Godot 4.7-stable | 31 ns | 14 ns |
-| `String.get_base_dir` | `string_get_base_dir` | Godot 4.7-stable | 88 ns | 19 ns |
-| `String.naturalcasecmp_to` | `string_naturalcasecmp_to` | Godot 4.7-stable | 17 ns | 15 ns |
-| `String.naturalnocasecmp_to` | `string_naturalnocasecmp_to` | Godot 4.7-stable | 694 ns | 14 ns |
-| `String.filecasecmp_to` | `string_filecasecmp_to` | Godot 4.7-stable | 17 ns | 14 ns |
-| `String.filenocasecmp_to` | `string_filenocasecmp_to` | Godot 4.7-stable | 666 ns | 14 ns |
-| `String.path_join` | `string_path_join` | Godot 4.7-stable | 49 ns | 12 ns |
-| `String.simplify_path` | `string_simplify_path` | Godot 4.7-stable | 477 ns | 58 ns |
-| `String.repeat` | `string_repeat` | Godot 4.7-stable | 34 ns | 21 ns |
-| `String.reverse` | `string_reverse` | Godot 4.7-stable | 26 ns | 14 ns |
-| `String.insert` | `string_insert` | Godot 4.7-stable | 27 ns | 17 ns |
-| `String.erase` | `string_erase` | Godot 4.7-stable | 67 ns | 14 ns |
-| `String.replace_char` | `string_replace_char` | Godot 4.7-stable | 34 ns | 19 ns |
-| `String.remove_char` | `string_remove_char` | Godot 4.7-stable | 28 ns | 16 ns |
-| `String.replace_chars` | `string_replace_chars` | Godot 4.7-stable | 52 ns | 32 ns |
-| `String.remove_chars` | `string_remove_chars` | Godot 4.7-stable | 44 ns | 34 ns |
-| `String.lpad` | `string_lpad` | Godot 4.7-stable | 59 ns | 18 ns |
-| `String.rpad` | `string_rpad` | Godot 4.7-stable | 55 ns | 20 ns |
-| `String.pad_zeros` | `string_pad_zeros` | Godot 4.7-stable | 63 ns | 12 ns |
-| `String.pad_decimals` | `string_pad_decimals` | Godot 4.7-stable | 68 ns | 12 ns |
-| `String.indent` | `string_indent` | Godot 4.7-stable | 231 ns | 51 ns |
-| `String.dedent` | `string_dedent` | Godot 4.7-stable | 198 ns | 37 ns |
-| `String.strip_escapes` | `string_strip_escapes` | Godot 4.7-stable | 263 ns | 20 ns |
-| `String.get_slicec` | `string_get_slicec` | Godot 4.7-stable | 28 ns | 19 ns |
-| `String.bigrams` | `string_bigrams` | Godot 4.7-stable | 287 ns | 197 ns |
-| `String.similarity` | `string_similarity` | Godot 4.7-stable | 82 ns | 79 ns |
-| `String.rsplit` | `string_rsplit` | Godot 4.7-stable | 247 ns | 150 ns |
-| `String.split_floats` | `string_split_floats` | Godot 4.7-stable | 117 ns | 67 ns |
-| `String.join` | `string_join` | Godot 4.7-stable | 60 ns | 44 ns |
-| `String.validate_node_name` | `string_validate_node_name` | Godot 4.7-stable | 50 ns | 15 ns |
-| `String.validate_filename` | `string_validate_filename` | Godot 4.7-stable | 293 ns | 26 ns |
-| `String.is_valid_unicode_identifier` | `runes_is_valid_unicode_identifier` | Godot 4.7-stable | 63 ns | 34 ns |
-| `String.num_int64` | `string_of_int` | Godot 4.7-stable | 20 ns | 16 ns |
-| `String.num_uint64` | `string_of_uint` | Godot 4.7-stable | 58 ns | 38 ns |
-| `String.num` | `string_of_float` | Godot 4.7-stable | 173 ns | 54 ns |
-| `String.chr` | `string_of_runes` | Godot 4.7-stable | 17 ns | 9 ns |
-| `String.num_scientific` | `string_num_scientific` | Godot 4.7-stable | 40 ns | 25 ns |
-| `String.c_escape` | `string_c_escape` | Godot 4.7-stable | 410 ns | 57 ns |
-| `String.json_escape` | `string_json_escape` | Godot 4.7-stable | 362 ns | 47 ns |
-| `String.xml_escape` | `string_xml_escape` | Godot 4.7-stable | 347 ns | 54 ns |
-| `String.c_unescape` | `string_c_unescape` | Godot 4.7-stable | 435 ns | 117 ns |
-| `String.xml_unescape` | `string_xml_unescape` | Godot 4.7-stable | 52 ns | 27 ns |
-| `String.uri_encode` | `string_uri_encode` | Godot 4.7-stable | 234 ns | 40 ns |
-| `String.uri_decode` | `string_uri_decode` | Godot 4.7-stable | 251 ns | 41 ns |
-| `String.uri_file_decode` | `string_uri_file_decode` | Godot 4.7-stable | 247 ns | 43 ns |
-| `String.hex_decode` | `string_hex_decode` | Godot 4.7-stable | 25 ns | 23 ns |
-| `String.to_ascii_buffer` | `string_to_ascii_buffer` | Godot 4.7-stable | 44 ns | 17 ns |
-| `String.to_utf8_buffer` | `string_to_utf8_buffer` | Godot 4.7-stable | 48 ns | 33 ns |
-| `String.to_utf16_buffer` | `string_to_utf16_buffer` | Godot 4.7-stable | 43 ns | 27 ns |
-| `String.to_utf32_buffer` | `string_to_utf32_buffer` | Godot 4.7-stable | 18 ns | 16 ns |
+| `String.strip_edges` | `string_strip_edges` | Godot 4.7-stable | 22 ns | 13 ns |
+| `String.lstrip` | `string_lstrip` | Godot 4.7-stable | 30 ns | 15 ns |
+| `String.rstrip` | `string_rstrip` | Godot 4.7-stable | 30 ns | 15 ns |
+| `String.capitalize` | `string_capitalize` | Godot 4.7-stable | 1970 ns | 145 ns |
+| `String.to_camel_case` | `string_to_camel_case` | Godot 4.7-stable | 1933 ns | 130 ns |
+| `String.to_pascal_case` | `string_to_pascal_case` | Godot 4.7-stable | 1953 ns | 130 ns |
+| `String.to_snake_case` | `string_to_snake_case` | Godot 4.7-stable | 1141 ns | 121 ns |
+| `String.to_kebab_case` | `string_to_kebab_case` | Godot 4.7-stable | 1140 ns | 121 ns |
+| `String.get_extension` | `string_get_extension` | Godot 4.7-stable | 31 ns | 11 ns |
+| `String.get_basename` | `string_get_basename` | Godot 4.7-stable | 33 ns | 11 ns |
+| `String.get_file` | `string_get_file` | Godot 4.7-stable | 30 ns | 13 ns |
+| `String.get_base_dir` | `string_get_base_dir` | Godot 4.7-stable | 85 ns | 18 ns |
+| `String.naturalcasecmp_to` | `string_naturalcasecmp_to` | Godot 4.7-stable | 18 ns | 14 ns |
+| `String.naturalnocasecmp_to` | `string_naturalnocasecmp_to` | Godot 4.7-stable | 682 ns | 14 ns |
+| `String.filecasecmp_to` | `string_filecasecmp_to` | Godot 4.7-stable | 17 ns | 13 ns |
+| `String.filenocasecmp_to` | `string_filenocasecmp_to` | Godot 4.7-stable | 656 ns | 13 ns |
+| `String.path_join` | `string_path_join` | Godot 4.7-stable | 47 ns | 12 ns |
+| `String.simplify_path` | `string_simplify_path` | Godot 4.7-stable | 396 ns | 46 ns |
+| `String.repeat` | `string_repeat` | Godot 4.7-stable | 27 ns | 17 ns |
+| `String.reverse` | `string_reverse` | Godot 4.7-stable | 20 ns | 11 ns |
+| `String.insert` | `string_insert` | Godot 4.7-stable | 22 ns | 14 ns |
+| `String.erase` | `string_erase` | Godot 4.7-stable | 54 ns | 12 ns |
+| `String.replace_char` | `string_replace_char` | Godot 4.7-stable | 26 ns | 14 ns |
+| `String.remove_char` | `string_remove_char` | Godot 4.7-stable | 27 ns | 16 ns |
+| `String.replace_chars` | `string_replace_chars` | Godot 4.7-stable | 48 ns | 31 ns |
+| `String.remove_chars` | `string_remove_chars` | Godot 4.7-stable | 41 ns | 30 ns |
+| `String.lpad` | `string_lpad` | Godot 4.7-stable | 56 ns | 19 ns |
+| `String.rpad` | `string_rpad` | Godot 4.7-stable | 51 ns | 18 ns |
+| `String.pad_zeros` | `string_pad_zeros` | Godot 4.7-stable | 61 ns | 12 ns |
+| `String.pad_decimals` | `string_pad_decimals` | Godot 4.7-stable | 67 ns | 12 ns |
+| `String.indent` | `string_indent` | Godot 4.7-stable | 200 ns | 50 ns |
+| `String.dedent` | `string_dedent` | Godot 4.7-stable | 173 ns | 30 ns |
+| `String.strip_escapes` | `string_strip_escapes` | Godot 4.7-stable | 226 ns | 17 ns |
+| `String.get_slicec` | `string_get_slicec` | Godot 4.7-stable | 25 ns | 19 ns |
+| `String.bigrams` | `string_bigrams` | Godot 4.7-stable | 279 ns | 192 ns |
+| `String.similarity` | `string_similarity` | Godot 4.7-stable | 75 ns | 70 ns |
+| `String.rsplit` | `string_rsplit` | Godot 4.7-stable | 251 ns | 153 ns |
+| `String.split_floats` | `string_split_floats` | Godot 4.7-stable | 115 ns | 66 ns |
+| `String.join` | `string_join` | Godot 4.7-stable | 55 ns | 39 ns |
+| `String.validate_node_name` | `string_validate_node_name` | Godot 4.7-stable | 45 ns | 15 ns |
+| `String.validate_filename` | `string_validate_filename` | Godot 4.7-stable | 267 ns | 22 ns |
+| `String.is_valid_unicode_identifier` | `runes_is_valid_unicode_identifier` | Godot 4.7-stable | 57 ns | 30 ns |
+| `String.num_int64` | `string_of_int` | Godot 4.7-stable | 19 ns | 15 ns |
+| `String.num_uint64` | `string_of_uint` | Godot 4.7-stable | 52 ns | 36 ns |
+| `String.num` | `string_of_float` | Godot 4.7-stable | 162 ns | 49 ns |
+| `String.chr` | `string_of_runes` | Godot 4.7-stable | 16 ns | 8.5 ns |
+| `String.num_scientific` | `string_num_scientific` | Godot 4.7-stable | 38 ns | 24 ns |
+| `String.c_escape` | `string_c_escape` | Godot 4.7-stable | 409 ns | 55 ns |
+| `String.json_escape` | `string_json_escape` | Godot 4.7-stable | 360 ns | 48 ns |
+| `String.xml_escape` | `string_xml_escape` | Godot 4.7-stable | 346 ns | 60 ns |
+| `String.c_unescape` | `string_c_unescape` | Godot 4.7-stable | 441 ns | 121 ns |
+| `String.xml_unescape` | `string_xml_unescape` | Godot 4.7-stable | 53 ns | 26 ns |
+| `String.uri_encode` | `string_uri_encode` | Godot 4.7-stable | 254 ns | 39 ns |
+| `String.uri_decode` | `string_uri_decode` | Godot 4.7-stable | 229 ns | 43 ns |
+| `String.uri_file_decode` | `string_uri_file_decode` | Godot 4.7-stable | 235 ns | 40 ns |
+| `String.hex_decode` | `string_hex_decode` | Godot 4.7-stable | 24 ns | 24 ns |
+| `String.to_ascii_buffer` | `string_to_ascii_buffer` | Godot 4.7-stable | 43 ns | 17 ns |
+| `String.to_utf8_buffer` | `string_to_utf8_buffer` | Godot 4.7-stable | 47 ns | 34 ns |
+| `String.to_utf16_buffer` | `string_to_utf16_buffer` | Godot 4.7-stable | 42 ns | 28 ns |
+| `String.to_utf32_buffer` | `string_to_utf32_buffer` | Godot 4.7-stable | 17 ns | 16 ns |
 | `String.to_wchar_buffer` | `string_to_wchar_buffer` | Godot 4.7-stable | 18 ns | 16 ns |
 | `String.md5_text` | `string_md5_text` | Godot 4.7-stable | 117 ns | 94 ns |
-| `String.sha1_text` | `string_sha1_text` | Godot 4.7-stable | 119 ns | 85 ns |
-| `String.sha256_text` | `string_sha256_text` | Godot 4.7-stable | 193 ns | 77 ns |
-| `String.md5_buffer` | `string_md5_buffer` | Godot 4.7-stable | 105 ns | 94 ns |
-| `String.sha1_buffer` | `string_sha1_buffer` | Godot 4.7-stable | 102 ns | 84 ns |
-| `String.sha256_buffer` | `string_sha256_buffer` | Godot 4.7-stable | 185 ns | 72 ns |
-| `String.humanize_size` | `string_humanize_size` | Godot 4.7-stable | 284 ns | 89 ns |
-| `PackedByteArray.get_string_from_ascii` | `packed_byte_array_get_string_from_ascii` | Godot 4.7-stable | 38 ns | 18 ns |
-| `PackedByteArray.get_string_from_utf8` | `packed_byte_array_get_string_from_utf8` | Godot 4.7-stable | 29 ns | 24 ns |
-| `PackedByteArray.get_string_from_utf16` | `packed_byte_array_get_string_from_utf16` | Godot 4.7-stable | 40 ns | 20 ns |
-| `PackedByteArray.get_string_from_utf32` | `packed_byte_array_get_string_from_utf32` | Godot 4.7-stable | 25 ns | 18 ns |
-| `PackedByteArray.get_string_from_wchar` | `packed_byte_array_get_string_from_wchar` | Godot 4.7-stable | 26 ns | 19 ns |
-| `PackedByteArray.hex_encode` | `packed_byte_array_hex_encode` | Godot 4.7-stable | 20 ns | 12 ns |
+| `String.sha1_text` | `string_sha1_text` | Godot 4.7-stable | 112 ns | 85 ns |
+| `String.sha256_text` | `string_sha256_text` | Godot 4.7-stable | 195 ns | 77 ns |
+| `String.md5_buffer` | `string_md5_buffer` | Godot 4.7-stable | 108 ns | 94 ns |
+| `String.sha1_buffer` | `string_sha1_buffer` | Godot 4.7-stable | 105 ns | 84 ns |
+| `String.sha256_buffer` | `string_sha256_buffer` | Godot 4.7-stable | 179 ns | 71 ns |
+| `String.humanize_size` | `string_humanize_size` | Godot 4.7-stable | 286 ns | 89 ns |
+| `PackedByteArray.get_string_from_ascii` | `packed_byte_array_get_string_from_ascii` | Godot 4.7-stable | 37 ns | 17 ns |
+| `PackedByteArray.get_string_from_utf8` | `packed_byte_array_get_string_from_utf8` | Godot 4.7-stable | 30 ns | 28 ns |
+| `PackedByteArray.get_string_from_utf16` | `packed_byte_array_get_string_from_utf16` | Godot 4.7-stable | 39 ns | 19 ns |
+| `PackedByteArray.get_string_from_utf32` | `packed_byte_array_get_string_from_utf32` | Godot 4.7-stable | 25 ns | 16 ns |
+| `PackedByteArray.get_string_from_wchar` | `packed_byte_array_get_string_from_wchar` | Godot 4.7-stable | 26 ns | 16 ns |
+| `PackedByteArray.hex_encode` | `packed_byte_array_hex_encode` | Godot 4.7-stable | 19 ns | 12 ns |
 
 Timings are from `bench/build.sh`, the argument Strings already made: a short word found in, or
 replaced in, a 43-character sentence; an 11-character name compared in the other case; the
@@ -178,7 +178,7 @@ parts with the engine's.
 `string_simplify_path` copies the start the engine keeps as it is and then writes each name once,
 taking the last one back for a `..`, where the engine replaces, splits into a String per name and
 joins. A path of up to 256 characters is worked out on the stack, and one that is simple already
-comes back as a copy that shares the storage, which takes 39 ns against 295 ns for
+comes back as a copy that shares the storage, which takes 31 ns against 233 ns for
 `res://scenes/level_01.tscn`. The timing in the table is of
 `res://scenes/../levels/./level_01.tscn`. `_check_replaced_file_paths` checks it with the four
 above, with fixed paths of `.` and `..` in each place and paths either side of 256 characters.
@@ -201,7 +201,7 @@ and positions at and past each end, on the refused arguments, on numbers past 32
 look for, searched for each character as the engine does; a set of one character goes to the
 single-character method, as in the engine. They are timed replacing and removing `/` and `_` in
 the same path, and `remove_char` and `remove_chars` are also benched on that path 40 times over
-(1040 characters: 467 ns to 340 ns and 1192 ns to 977 ns). `_check_replaced_char_sets` checks
+(1040 characters: 443 ns to 328 ns and 996 ns to 902 ns). `_check_replaced_char_sets` checks
 both, as String and as StringName, on every pair of 9 fixed Strings and 11 sets, on longer
 Strings, on the refused NUL replacement and on 20000 seeded random rounds.
 
@@ -217,8 +217,8 @@ near the 32-bit limits is not checked, since the engine itself overflows and cra
 `string_indent` counts the lines that get the prefix and writes the result once; `string_dedent`
 and `string_strip_escapes` write into storage as long as the String and lower its stored length,
 as `string_remove_char` does. The engine appends to its result a line or a character at a time.
-The three are timed on four lines of code with tabs, and on those 40 times over (160 lines: 6804
-ns to 1455 ns, 5334 ns to 1154 ns and 5387 ns to 470 ns). `string_get_slicec` is timed taking
+The three are timed on four lines of code with tabs, and on those 40 times over (160 lines: 6137
+ns to 1585 ns, 4597 ns to 935 ns and 5385 ns to 357 ns). `string_get_slicec` is timed taking
 part 3 of the scene path split on `/`, `string_bigrams` on `level_01.tscn`, which costs one
 allocation for each pair in either, and `string_similarity` on the path against that file name:
 both walk the same pairs, so that one is a tie.
@@ -240,7 +240,7 @@ between commas and on the sentence's nine words joined with `, `.
 random rounds, with the numbers compared as bytes.
 
 `string_validate_node_name` and `string_validate_filename` share `string_underscored`: a String
-with nothing to replace shares its storage (43 ns to 10 ns for a valid node name), and otherwise
+with nothing to replace shares its storage (39 ns to 10 ns for a valid node name), and otherwise
 one allocation is written in one pass, where the engine's `validate_filename` trims and then
 makes a new String for each of its ten characters. `runes_is_valid_unicode_identifier` tests
 ASCII by comparison and other characters against the identifier ranges of the running engine's
@@ -272,8 +272,8 @@ cut, and asks the TranslationServer for the unit's name on every call, as the en
 the editor's translations first on an editor build, when they change the name, then the project's.
 The names are not kept, since the locale and the loaded translations can change at any time. The
 editor's domain is fetched once and kept by instance id, and only on an editor build, where the
-engine has made it; elsewhere fetching it would add it. Timed on 1536 bytes, 284 ns for the engine
-and 89 ns here, and on 100 bytes, 149 ns and 65 ns. `_check_replaced_sizes` checks every size up
+engine has made it; elsewhere fetching it would add it. Timed on 1536 bytes, 286 ns for the engine
+and 89 ns here, and on 100 bytes, 147 ns and 65 ns. `_check_replaced_sizes` checks every size up
 to 3000, each power of 1024 and its neighbours, negative sizes and 2000 seeded random sizes, with
 no translation, with French unit names, and on an editor build with an editor translation that
 changes one name and keeps another.
@@ -392,10 +392,10 @@ seeded random cases, and compares the float bits.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Vector3.length` | 2.9 ns | 1.1 ns |
-| `Vector3.normalized` | 4.9 ns | 1.9 to 2.6 ns |
-| `Vector3.dot` | 2.7 ns | 0.6 ns |
-| `Vector3.lerp` | 3.5 ns | 0.6 ns |
+| `Vector3.length` | 2.2 ns | 0.9 ns |
+| `Vector3.normalized` | 3.0 ns | 1.5 to 1.5 ns |
+| `Vector3.dot` | 2.2 ns | 0.6 ns |
+| `Vector3.lerp` | 2.8 ns | 0.6 ns |
 
 Known differences from the engine, all deliberate:
 
@@ -424,9 +424,9 @@ scalars, infinite, NaN and out-of-range float sources) and on 2000 seeded random
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Vector3i.length` | 2.9 ns | 1.9 ns |
-| `Vector3i.distance_squared_to` | 2.9 ns | 1.2 to 1.3 ns |
-| `Vector3i.snapped` | 7.4 ns | 1.0 to 1.1 ns |
+| `Vector3i.length` | 2.4 ns | 1.6 ns |
+| `Vector3i.distance_squared_to` | 2.4 ns | 0.9 to 0.9 ns |
+| `Vector3i.snapped` | 6.4 ns | 0.4 to 0.4 ns |
 
 Float to `int32` conversion, in the constructors from float vectors and in `snapped`, follows the
 x86-64 engine build: a value outside the `int32` range, or NaN, becomes `-2147483648`. Odin's own
@@ -450,13 +450,13 @@ and on 500 seeded random Strings and OkHSL inputs.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Color.to_rgba32` | 7.5 ns | 1.2 ns |
-| `Color.lerp` | 2.5 ns | 0.6 ns |
-| `Color.linear_to_srgb` | 15.0 ns | 11.7 ns |
-| `Color.from_hsv` | 12.8 ns | 2.4 ns |
-| `Color.to_html` | 21.1 ns | 10.8 ns |
-| `Color.from_string` | 172 ns | 77 ns |
-| `Color.from_ok_hsl` | 112 ns | 96 ns |
+| `Color.to_rgba32` | 6.6 ns | 1.1 ns |
+| `Color.lerp` | 2.2 ns | 0.6 ns |
+| `Color.linear_to_srgb` | 13.5 ns | 10.4 ns |
+| `Color.from_hsv` | 11.3 ns | 2.2 ns |
+| `Color.to_html` | 20.6 ns | 10.5 ns |
+| `Color.from_string` | 163 ns | 76 ns |
+| `Color.from_ok_hsl` | 110 ns | 96 ns |
 
 The packings round each channel half away from zero as `roundf` does, but inline: within the
 `int32` range the fraction `x - trunc(x)` is exact, and the result matches `roundf` on every one of
@@ -522,10 +522,10 @@ now builds its rotation with the same `b_axis_angle` helper.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Basis.inverse` | 6.6 ns | 1.8 ns |
-| `Basis.rotated` | 13.9 ns | 4.0 ns |
-| `Basis.get_euler` | 23 to 29 ns | 17.5 ns |
-| `Basis.slerp` | 61 ns | 45 ns |
+| `Basis.inverse` | 6.2 ns | 1.7 ns |
+| `Basis.rotated` | 13.3 ns | 3.5 ns |
+| `Basis.get_euler` | 15 to 15 ns | 12.7 ns |
+| `Basis.slerp` | 60 ns | 45 ns |
 
 `get_euler` and `slerp` keep most of their cost in the libm calls (`atan2f`, `asinf`, `acosf`,
 `sin`). The editor and debug builds of the engine compile with `MATH_CHECKS`, and the replacements
@@ -563,10 +563,10 @@ vectors) and on 1500 seeded random cases of each type.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Transform2D.affine_inverse` | 3.9 ns | 0.8 ns |
-| `Transform2D.interpolate_with` | 70 ns | 28 ns |
-| `Transform3D.affine_inverse` | 9.5 ns | 1.8 ns |
-| `Transform3D.interpolate_with` | 135 ns | 106 ns |
+| `Transform2D.affine_inverse` | 3.5 ns | 0.8 ns |
+| `Transform2D.interpolate_with` | 69 ns | 27 ns |
+| `Transform3D.affine_inverse` | 8.9 ns | 2.2 ns |
+| `Transform3D.interpolate_with` | 134 ns | 105 ns |
 
 `Transform3D.interpolate_with` keeps most of its cost in two serial chains of square roots and
 divisions, one per basis, as each is orthonormalized and turned into a quaternion, and in the
@@ -606,16 +606,16 @@ every Euler order and invalid ones) and on 1500 seeded random cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Quaternion.inverse` | 2.7 ns | 1.1 ns |
-| `Quaternion.slerp` | 19.6 ns | 19.3 ns |
-| `Quaternion.get_euler` | 23 ns | 20 ns |
-| `Quaternion.log` | 9.1 ns | 4.5 ns |
-| `Quaternion.exp` | 10.9 ns | 6.4 ns |
-| `Quaternion.spherical_cubic_interpolate` | 345 ns | 249 ns |
-| `Quaternion.spherical_cubic_interpolate_in_time` | 337 ns | 246 ns |
+| `Quaternion.inverse` | 2.8 ns | 1.0 ns |
+| `Quaternion.slerp` | 19.1 ns | 18.9 ns |
+| `Quaternion.get_euler` | 21 ns | 19 ns |
+| `Quaternion.log` | 8.8 ns | 4.4 ns |
+| `Quaternion.exp` | 10.6 ns | 6.3 ns |
+| `Quaternion.spherical_cubic_interpolate` | 339 ns | 249 ns |
+| `Quaternion.spherical_cubic_interpolate_in_time` | 335 ns | 252 ns |
 
-On the Godot 4.8 beta build, where the 4.8 code runs, the same rows read 6.9 ns and 4.8 ns for
-`log`, 381 ns and 253 ns for the spherical cubic, and 384 ns and 257 ns for the one in time.
+On the Godot 4.8 beta build, where the 4.8 code runs, the same rows read 6.8 ns and 4.7 ns for
+`log`, 342 ns and 243 ns for the spherical cubic, and 344 ns and 247 ns for the one in time.
 
 `slerp`, `get_euler` and the spherical cubic keep most of their cost in sines, cosines and
 libm (`acosf`, `atan2f`, `asinf`, and `sin` in double for `slerp`), so the gain is the call overhead and
@@ -648,10 +648,10 @@ cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Plane.distance_to` | 2.8 ns | 0.6 ns |
-| `Plane.intersects_ray` | 5.0 ns | 1.4 ns |
-| `Plane.intersect_3` | 7.0 ns | 2.3 ns |
-| `Plane.normalized` | 14.5 ns | 1.7 ns |
+| `Plane.distance_to` | 2.5 ns | 0.6 ns |
+| `Plane.intersects_ray` | 4.7 ns | 1.3 ns |
+| `Plane.intersect_3` | 6.6 ns | 2.1 ns |
+| `Plane.normalized` | 13.2 ns | 1.5 ns |
 
 The intersection replacements also skip the engine's Variant construction and assignment of the
 result. `normalized` reproduces the engine's `MATH_CHECKS` warning for a non-finite plane, and the
@@ -681,10 +681,10 @@ rays aimed at a box corner, where the axes' entry distances tie.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `AABB.merge` | 4.1 ns | 1.0 ns |
-| `AABB.intersects` | 3.1 ns | 1.9 ns |
-| `AABB.intersects_plane` | 7.9 ns | 3.2 ns |
-| `AABB.intersects_ray` | 11.9 ns | 5.1 ns |
+| `AABB.merge` | 3.9 ns | 0.9 ns |
+| `AABB.intersects` | 2.9 ns | 1.8 ns |
+| `AABB.intersects_plane` | 7.5 ns | 3.0 ns |
+| `AABB.intersects_ray` | 11.1 ns | 4.8 ns |
 
 The ray replacement also skips the engine's Variant construction and assignment of the result.
 The error the engine prints under `MATH_CHECKS` for a negative size is printed by the same methods
@@ -715,10 +715,10 @@ points often on an edge.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Rect2.has_point` | 2.7 ns | 1.1 ns |
-| `Rect2.intersection` | 3.3 ns | 1.0 ns |
-| `Rect2.merge` | 2.9 ns | 0.8 ns |
-| `Rect2i.intersection` | 3.1 ns | 0.9 ns |
+| `Rect2.has_point` | 2.5 ns | 1.0 ns |
+| `Rect2.intersection` | 3.2 ns | 0.9 ns |
+| `Rect2.merge` | 2.6 ns | 0.7 ns |
+| `Rect2i.intersection` | 3.2 ns | 0.8 ns |
 
 The error the engine prints under `MATH_CHECKS` for a negative size is printed by the same methods
 here, once for a two-rect method, whichever rect is negative. `intersection` prints it through its
@@ -758,10 +758,10 @@ takes most matrix entries from 0, -0, ±1 and ±2, so pivot candidates tie in ma
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Projection.inverse` | 34.9 ns | 13.7 ns |
-| `Projection.determinant` | 11.3 ns | 8.6 ns |
-| `Projection.get_projection_plane` | 15.2 ns | 2.5 ns |
-| `Projection.create_perspective` | 11.2 ns | 6.0 ns |
+| `Projection.inverse` | 30.5 ns | 12.1 ns |
+| `Projection.determinant` | 10.1 ns | 7.5 ns |
+| `Projection.get_projection_plane` | 13.8 ns | 2.1 ns |
+| `Projection.create_perspective` | 11.1 ns | 5.6 ns |
 
 The errors the engine prints when it refuses a frustum (`p_right <= p_left`, `p_top <= p_bottom`,
 `p_far <= p_near`) or meets a zero pivot in `inverse` (`0.0 == r0[0]` to `0.0 == r3[3]`) are
@@ -891,45 +891,45 @@ twice, and grown again from empty.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `PackedInt64Array.size` | 2.4 ns | 1.2 ns |
-| `PackedInt64Array.get` | 1.8 ns | 1.4 ns |
-| `PackedInt64Array.find` | 12.0 ns | 5.1 ns |
-| `PackedStringArray.find` | 13.3 ns | 11.7 ns |
-| `PackedByteArray.count` | 25.0 ns | 2.5 ns |
-| `PackedByteArray.bsearch` | 4.6 ns | 2.5 ns |
-| `PackedVector2Array.rfind` | 13.4 ns | 7.1 ns |
-| `PackedVector4Array.find` | 18.3 ns | 11.9 ns |
-| `PackedVector4Array.rfind` | 9.2 ns | 6.6 ns |
-| `PackedVector3Array.find` | 18.0 ns | 11.0 ns |
-| `PackedVector3Array.count` | 26.0 ns | 16.0 ns |
-| `PackedVector4Array.count` | 26.2 ns | 22.6 ns |
-| `PackedVector4Array.bsearch` | 7.2 ns | 4.0 ns |
-| `PackedInt64Array.set` | 2.65 ns | 1.33 ns |
-| `PackedVector3Array.set` | 3.99 ns | 1.05 ns |
-| `PackedInt64Array.fill` of 16 | 5.7 ns | 1.5 ns |
-| `PackedInt64Array.reverse` of 16 | 5.6 ns | 4.3 ns |
-| `PackedByteArray.fill` of 256 | 105 ns | 1.7 ns |
-| `PackedStringArray.bsearch` | 13.9 ns | 10.3 ns |
-| `PackedInt64Array.slice` of 32 | 22.0 ns | 17.5 ns |
-| `PackedInt64Array.push_back` | 4.4 ns | 2.2 ns |
-| `PackedInt64Array.resize` | 5.5 ns | 2.6 ns |
-| `PackedInt64Array.append_array` of 8 | 11.2 ns | 3.6 ns |
-| `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 9.2 ns | 6.8 to 8.9 ns |
-| `PackedInt32Array.erase`, none of 64 equal | 15.0 ns | 3.5 ns |
-| `PackedInt32Array.push_back` onto shared storage of 64 | 26.5 ns | 24.2 ns |
-| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.6 ns | 5.7 ns |
-| `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 195 ns |
-| `PackedInt32Array.sort` of 16 | 36.3 ns | 26.8 ns |
-| `PackedInt32Array.sort` of 256 | 1360 ns | 857 ns |
+| `PackedInt64Array.size` | 2.2 ns | 1.1 ns |
+| `PackedInt64Array.get` | 1.7 ns | 0.6 ns |
+| `PackedInt64Array.find` | 10.4 ns | 4.3 ns |
+| `PackedStringArray.find` | 12.3 ns | 10.1 ns |
+| `PackedByteArray.count` | 22.9 ns | 2.1 ns |
+| `PackedByteArray.bsearch` | 4.5 ns | 2.1 ns |
+| `PackedVector2Array.rfind` | 11.2 ns | 6.2 ns |
+| `PackedVector4Array.find` | 17.7 ns | 11.4 ns |
+| `PackedVector4Array.rfind` | 8.9 ns | 6.4 ns |
+| `PackedVector3Array.find` | 17.6 ns | 10.8 ns |
+| `PackedVector3Array.count` | 25.5 ns | 15.6 ns |
+| `PackedVector4Array.count` | 25.5 ns | 21.9 ns |
+| `PackedVector4Array.bsearch` | 7.2 ns | 3.7 ns |
+| `PackedInt64Array.set` | 2.60 ns | 1.53 ns |
+| `PackedVector3Array.set` | 3.88 ns | 0.77 ns |
+| `PackedInt64Array.fill` of 16 | 5.6 ns | 1.5 ns |
+| `PackedInt64Array.reverse` of 16 | 5.4 ns | 4.0 ns |
+| `PackedByteArray.fill` of 256 | 102 ns | 1.7 ns |
+| `PackedStringArray.bsearch` | 11.7 ns | 8.7 ns |
+| `PackedInt64Array.slice` of 32 | 20.6 ns | 16.6 ns |
+| `PackedInt64Array.push_back` | 4.2 ns | 1.8 ns |
+| `PackedInt64Array.resize` | 4.5 ns | 3.3 ns |
+| `PackedInt64Array.append_array` of 8 | 10.7 ns | 3.5 ns |
+| `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 8.9 ns | 6.7 to 6.7 ns |
+| `PackedInt32Array.erase`, none of 64 equal | 15.1 ns | 4.2 ns |
+| `PackedInt32Array.push_back` onto shared storage of 64 | 27.9 ns | 24.1 ns |
+| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.5 ns | 5.7 ns |
+| `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 196 ns |
+| `PackedInt32Array.sort` of 16 | 35.6 ns | 24.9 ns |
+| `PackedInt32Array.sort` of 256 | 1451 ns | 848 ns |
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
-| `PackedFloat32Array.sort` of 256 | 1312 ns | 1209 ns |
+| `PackedFloat32Array.sort` of 256 | 1375 ns | 1193 ns |
 | `PackedFloat32Array.sort` of 4096 | 33.6 µs | 16.4 µs |
-| `PackedFloat64Array.sort` of 256 | 1521 ns | 1321 ns |
+| `PackedFloat64Array.sort` of 256 | 1306 ns | 1306 ns |
 | `PackedInt64Array.sort` of 4096 | 33.3 µs | 25.0 µs |
 | `PackedFloat64Array.sort` of 4096 | 39.9 µs | 29.0 µs |
 | `PackedInt64Array.sort` of 16384 | 516 µs | 112 µs |
 | `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
-| `PackedInt32Array.clear` of 16 | 10.1 ns | 9.3 ns |
+| `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
 `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count` down
@@ -979,8 +979,8 @@ against GDScript's double `sin` and `cos` rounded to single.
 The pair takes 2.7 ns below pi/4 and 4.1 ns above, against 3.8 ns and 4.1 ns for separate calls
 of glibc's `sinf` and `cosf`. The methods built on it are at or ahead of the engine, since they
 take the pair in one call and skip the engine's call overhead: `Quaternion.from_euler` takes
-7.6 ns against 9.2 ns, `Basis.from_euler` 11.5 ns against 14.5 ns, `Vector2.from_angle` 2.0 ns
-against 3.7 ns, `Vector2.slerp` 13.4 ns against 13.8 ns on 4.7-stable and 13.1 ns on both sides
+7.5 ns against 9.0 ns, `Basis.from_euler` 11.2 ns against 14.1 ns, `Vector2.from_angle` 2.0 ns
+against 3.5 ns, `Vector2.slerp` 12.9 ns against 13.3 ns on 4.7-stable and 12.9 ns against 14.5 ns
 on a locally built 4.8.
 
 Three things in the code are there for speed and all were rechecked against MPFR over all 2^32
@@ -1004,18 +1004,18 @@ or drop. On Godot 4.7-stable every pair is at or ahead of the engine within run-
 about 5%, and the same holds on a locally built 4.8. Where a loop lands in the library can move
 a row by 1 ns between builds with no change in its code: `PackedVector4Array.rfind` and
 `PackedColorArray.rfind` once read 8.6 ns and 9.8 ns against the engine's 9.2 ns for that reason,
-and now take four elements to a pass and read 6.6 ns.
+and now take four elements to a pass and read 6.4 ns.
 
 The replacement's loop rereads a pointer to every argument each round and loads through it, as
 the engine call must. Passing an argument as a loop constant lets the compiler hoist whatever
 depends on it alone, which once made `Transform3D.interpolate_with` read 77 ns when it takes
-106 ns; rereading the value instead of a pointer hides the cost of loading it.
+105 ns; rereading the value instead of a pointer hides the cost of loading it.
 
 Two replacements are written for the compiler rather than for the reader. `is_equal_approx` of
 Basis, Transform2D and Transform3D compares through pointers, so that a mismatch returns before
 the rest is loaded: 1.8 ns against the engine's 2.6 ns for Transform3D, where comparing loaded
 values took 2.8 ns. `Vector2.cubic_interpolate` uses explicit four-lane vectors with two lanes
-unused, 1.9 ns against 2.8 ns; as plain code the compiler emits scalar instructions for two
+unused, 1.9 ns against 2.9 ns; as plain code the compiler emits scalar instructions for two
 lanes, 3.0 ns.
 
 `PackedVector3Array.count` compares four elements as three vectors of four floats and counts the
@@ -1136,35 +1136,35 @@ each Array left and made, its capacity and its typing.
 | Method | Engine call | Replacement |
 |---|---|---|
 | `Array.size` | 2.3 ns | 1.5 ns |
-| `Array.get` | 7.1 ns | 2.6 ns |
-| `Array.find` on ints | 109 ns | 24 ns |
-| `Array.find` on Strings | 66 ns | 17 ns |
-| `Array.set` | 9.5 ns | 2.6 ns |
-| `Array.fill` of 64 ints | 150 ns | 52 ns |
-| `Array.reverse` of 64 ints | 54 ns | 19 ns |
-| `Array.push_back` then `pop_back` on 64 ints | 15.4 ns | 4.8 ns |
-| `Array.push_back` of 64 ints from empty, then `clear` | 657 ns | 382 ns |
-| `Array.push_back` onto a shallow `duplicate` of 64 ints | 166 ns | 130 ns |
-| `Array.duplicate` of 64 ints | 20.9 ns | 12.5 ns |
-| `Array.slice` of every other one of 64 ints | 187 ns | 55 ns |
-| `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 81 ns | 59 ns |
+| `Array.get` | 7.1 ns | 2.5 ns |
+| `Array.find` on ints | 107 ns | 23 ns |
+| `Array.find` on Strings | 65 ns | 17 ns |
+| `Array.set` | 9.0 ns | 2.8 ns |
+| `Array.fill` of 64 ints | 148 ns | 52 ns |
+| `Array.reverse` of 64 ints | 49 ns | 19 ns |
+| `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
+| `Array.push_back` of 64 ints from empty, then `clear` | 644 ns | 377 ns |
+| `Array.push_back` onto a shallow `duplicate` of 64 ints | 192 ns | 111 ns |
+| `Array.duplicate` of 64 ints | 19.7 ns | 11.7 ns |
+| `Array.slice` of every other one of 64 ints | 204 ns | 55 ns |
+| `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
-to 40. On a 4.8 source build the `set` call takes 5.9 ns. Storing a String or StringName over that
-int and then the int back takes 13.8 ns against 14.1 ns for the two engine calls: only the first
+to 40. On a 4.8 source build the `set` call takes 6.4 ns. Storing a String or StringName over that
+int and then the int back takes 13.9 ns against 13.8 ns for the two engine calls: only the first
 store is in place, and the engine releases the String for the second. `fill` and `reverse` run
-on the 64 ints; `fill` of an int after a String was stored as the last element takes 55 ns against
-118 ns.
+on the 64 ints; `fill` of an int after a String was stored as the last element takes 57 ns against
+151 ns.
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's
 capacities; the allocator alone, `mem_realloc2` through the same ten capacities and then
-`mem_free2`, takes 162 ns of the 382, and glibc's `realloc` is a third of the samples under
-`perf`. On a 4.8 source build the engine calls take 496 ns and the replacement 367 ns.
+`mem_free2`, takes 145 ns of the 377, and glibc's `realloc` is a third of the samples under
+`perf`. On a 4.8 source build the engine calls take 487 ns and the replacement 367 ns.
 The shared `push_back` row includes the `duplicate`, whose result shares the 64 ints' storage, the
 push that copies it into storage for 94, the capacity the 64 pushes grew it to, and the
-duplicate's destruction; on a 4.8 source build it takes 153 ns against 120 ns.
+duplicate's destruction; on a 4.8 source build it takes 135 ns against 110 ns.
 `duplicate` and `slice` include destroying the new Array. On a 4.8 source build the `slice` call
-takes 161 ns, and the `resize` and `clear` calls 77 ns against 67 ns.
+takes 166 ns, and the `resize` and `clear` calls 68 ns against 59 ns.
 
 ## Dictionary
 
@@ -1218,15 +1218,15 @@ turn of a copy of each of those Dictionaries, on a read-only one, and on 300 see
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `Dictionary.size` | 2.44 ns | 1.14 ns |
-| `Dictionary.has` on ints | 16.0 ns | 8.8 ns |
-| `Dictionary.get` on ints | 23.3 ns | 11.6 ns |
-| `Dictionary.has` on Strings | 19.1 ns | 10.2 ns |
-| `Dictionary.find_key` on ints | 86 ns | 38 ns |
-| `Dictionary.set` on ints | 16.4 ns | 8.4 ns |
-| `Dictionary.get_or_add` on ints | 17.6 ns | 6.6 ns |
-| `Dictionary.keys` of 64 ints | 412 ns | 186 ns |
-| `Dictionary.values` of 64 ints | 357 ns | 198 ns |
+| `Dictionary.size` | 2.27 ns | 0.92 ns |
+| `Dictionary.has` on ints | 13.7 ns | 7.0 ns |
+| `Dictionary.get` on ints | 17.8 ns | 8.2 ns |
+| `Dictionary.has` on Strings | 15.7 ns | 7.3 ns |
+| `Dictionary.find_key` on ints | 63 ns | 30 ns |
+| `Dictionary.set` on ints | 16.1 ns | 8.2 ns |
+| `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
+| `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
+| `Dictionary.values` of 64 ints | 327 ns | 161 ns |
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
@@ -1251,9 +1251,9 @@ same text, against the engine's StringName methods called from GDScript.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `StringName.length` | 5.43 ns | 0.47 ns |
-| `StringName.hash` | 2.30 ns | 1.16 ns |
-| `StringName.find` | 76 ns | 10.6 ns |
+| `StringName.length` | 5.43 ns | 0.46 ns |
+| `StringName.hash` | 2.40 ns | 0.92 ns |
+| `StringName.find` | 73 ns | 10.0 ns |
 
 Timings are from `bench/build.sh`: `length` and `hash` of "player_jump", and `find` of a cached
 "lazy" in the 43-character sentence as a StringName.
@@ -1275,9 +1275,9 @@ methods called from GDScript, comparing `to_float` by its bits.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `String.to_int` | 7.64 ns | 3.28 ns |
-| `String.to_float` | 11.0 ns | 8.06 ns |
-| `String.is_valid_float` | 8.43 ns | 6.02 ns |
+| `String.to_int` | 7.65 ns | 3.22 ns |
+| `String.to_float` | 10.1 ns | 7.57 ns |
+| `String.is_valid_float` | 7.79 ns | 6.29 ns |
 
 Timings are from `bench/build.sh` on a cached String: `to_int` of "-12345", the others of
 "-123.456e-2".
@@ -1373,29 +1373,29 @@ live and freed objects), each against the engine's methods called from GDScript.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `PackedByteArray.decode_u32` | 2.68 ns | 0.47 ns |
-| `PackedByteArray.decode_half` | 1.91 ns | 1.14 ns |
-| `PackedByteArray.encode_u32` | 3.26 ns | 0.57 ns |
-| `PackedByteArray.encode_half` | 3.14 ns | 1.16 ns |
-| `PackedByteArray.bswap32` | 2.87 ns | 1.81 ns |
-| `PackedByteArray.decode_var`, a Vector3 | 14.17 ns | 8.68 ns |
-| `PackedByteArray.encode_var`, a Vector3 | 10.67 ns | 5.32 ns |
-| `PackedByteArray.to_float32_array`, 64 bytes | 17.3 ns | 15.5 ns |
-| `PackedVector3Array.to_byte_array`, 16 vectors | 18.7 ns | 16.9 ns |
-| `PackedStringArray.to_byte_array`, 3 Strings | 182 ns | 31.9 ns |
-| `PackedByteArray.bswap16`, 4096 bytes | 532 ns | 49.1 ns |
-| `String.unicode_at` | 2.46 ns | 1.14 ns |
-| `String.hex_to_int` | 9.50 ns | 6.84 ns |
-| `String.hash` | 4.57 ns | 3.55 ns |
-| `String.is_valid_filename` | 88.5 ns | 5.74 ns |
-| `String.is_valid_html_color` | 9.09 ns | 3.38 ns |
-| `String.is_valid_ip_address` | 25.7 ns | 22.4 ns |
-| `Array.is_typed` | 2.25 ns | 0.94 ns |
-| `Array.is_same_typed` | 2.35 ns | 0.85 ns |
-| `Dictionary.is_same_typed` | 2.58 ns | 1.34 ns |
-| `Callable.is_null` | 2.34 ns | 0.97 ns |
-| `Callable.get_object_id` | 2.53 ns | 1.17 ns |
-| `Signal.is_null` | 2.33 ns | 0.97 ns |
+| `PackedByteArray.decode_u32` | 2.64 ns | 1.12 ns |
+| `PackedByteArray.decode_half` | 1.88 ns | 0.94 ns |
+| `PackedByteArray.encode_u32` | 3.02 ns | 1.36 ns |
+| `PackedByteArray.encode_half` | 3.24 ns | 1.14 ns |
+| `PackedByteArray.bswap32` | 2.84 ns | 1.85 ns |
+| `PackedByteArray.decode_var`, a Vector3 | 14.35 ns | 8.52 ns |
+| `PackedByteArray.encode_var`, a Vector3 | 10.79 ns | 5.20 ns |
+| `PackedByteArray.to_float32_array`, 64 bytes | 16.6 ns | 15.8 ns |
+| `PackedVector3Array.to_byte_array`, 16 vectors | 17.8 ns | 16.3 ns |
+| `PackedStringArray.to_byte_array`, 3 Strings | 149 ns | 31.7 ns |
+| `PackedByteArray.bswap16`, 4096 bytes | 522 ns | 48.6 ns |
+| `String.unicode_at` | 2.46 ns | 1.11 ns |
+| `String.hex_to_int` | 9.37 ns | 6.71 ns |
+| `String.hash` | 4.51 ns | 3.46 ns |
+| `String.is_valid_filename` | 86.1 ns | 5.68 ns |
+| `String.is_valid_html_color` | 8.40 ns | 3.16 ns |
+| `String.is_valid_ip_address` | 23.9 ns | 20.7 ns |
+| `Array.is_typed` | 2.21 ns | 1.29 ns |
+| `Array.is_same_typed` | 2.24 ns | 0.72 ns |
+| `Dictionary.is_same_typed` | 2.46 ns | 1.26 ns |
+| `Callable.is_null` | 2.25 ns | 1.11 ns |
+| `Callable.get_object_id` | 2.38 ns | 0.92 ns |
+| `Signal.is_null` | 2.57 ns | 0.92 ns |
 
 Timings are from `bench/build.sh` on 4.7-stable: the decodes and encodes at offset 4 of 16 bytes not
 shared, `bswap32` of two values at offset 4 of the same, `decode_var` and `encode_var` of a Vector3 at
@@ -1404,8 +1404,8 @@ and freeing dominate, `to_byte_array` of "alpha", "naïve" and "gamma ray", the 
 `is_valid_html_color` of "#7fffABCD", `is_valid_ip_address` of "2001:db8:85a3::8a2e:370:7334",
 `is_typed` of an empty Array, `is_same_typed` of two empty Arrays and of two empty Dictionaries, the
 Callable and Signal reads of ones naming a member of an Object. The 4.7-stable build swaps the 4096
-bytes one value at a time; a 4.8 build from source swaps several to a pass and takes 54.4 ns against
-51.3 ns.
+bytes one value at a time; a 4.8 build from source swaps several to a pass and takes 49.2 ns against
+51.8 ns.
 
 ## NodePath
 
@@ -1429,9 +1429,9 @@ reference.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `NodePath.get_name_count` | 2.36 ns | 1.20 ns |
-| `NodePath.hash` | 2.57 ns | 1.19 ns |
-| `NodePath.get_name` | 9.98 ns | 3.72 ns |
+| `NodePath.get_name_count` | 2.23 ns | 0.93 ns |
+| `NodePath.hash` | 2.76 ns | 1.22 ns |
+| `NodePath.get_name` | 8.70 ns | 3.22 ns |
 
 Timings are from `bench/build.sh` on "Body/Sprite:position", `hash` with its cache filled and
 `get_name(1)` with the copy destroyed.
@@ -1451,9 +1451,9 @@ its text and hash; the same for each path's property path.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `NodePath.slice` | 59 ns | 31 ns |
-| `NodePath.get_as_property_path`, 1 name | 48 ns | 22 ns |
-| `NodePath.get_as_property_path`, 2 names | 109 ns | 61 ns |
+| `NodePath.slice` | 60 ns | 32 ns |
+| `NodePath.get_as_property_path`, 1 name | 47 ns | 22 ns |
+| `NodePath.get_as_property_path`, 2 names | 109 ns | 60 ns |
 
 Timed on Godot 4.7-stable, `slice(1, 4)` of "/root/Main/Sprite:position:x" and the property path
 of "Sprite:position" and of "Main/Sprite:position".
@@ -1479,8 +1479,8 @@ holds: `name_copy`, two `hold_name` writes, and the Array and Dictionary reads a
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| StringName copy constructor | 12.7 ns | 2.8 ns |
-| `Array.get` of a StringName | 15.3 ns | 6.5 ns |
+| StringName copy constructor | 7.1 ns | 2.4 ns |
+| `Array.get` of a StringName | 12.7 ns | 5.3 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, and `get`
 of the one element of an Array holding it.
@@ -1506,8 +1506,8 @@ and Dictionary reads above.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| String copy constructor | 12.7 ns | 2.5 ns |
-| `Array.get` of a String | 14.5 ns | 5.1 ns |
+| String copy constructor | 8.1 ns | 2.4 ns |
+| `Array.get` of a String | 14.2 ns | 4.8 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, and `get`
 of the one element of an Array holding it.
@@ -1531,9 +1531,9 @@ reference for the String made from an Odin string.
 
 | Variant from | Engine call | Replacement |
 |---|---|---|
-| StringName | 4.5 ns | 3.5 ns |
-| String | 5.0 ns | 3.0 ns |
-| Odin `string` | 23.0 ns | 19.0 ns |
+| StringName | 5.2 ns | 4.0 ns |
+| String | 5.4 ns | 3.0 ns |
+| Odin `string` | 23.0 ns | 19.2 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each Variant destroyed; the Odin `string` row
 includes making the String.
