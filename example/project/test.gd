@@ -2383,7 +2383,8 @@ func _check_replaced_random(b2: Bag) -> int:
 	return failures
 
 
-# Slot ranges, as (first, end) pairs, of the results built last that depend on a sine or cosine.
+# Slot ranges, as (first, end, ulps) triples, of the results built last that depend on a sine or
+# cosine, each with the TRIG_ULPS-style bound it is held to.
 var _trig_spans: PackedInt32Array = PackedInt32Array()
 # How far a marked result may sit from the engine's, in units in the last place of its largest
 # component. The differences measured stay within four.
@@ -2392,9 +2393,18 @@ const TRIG_ULPS: float = 16.0
 
 # Marks a result that depends on a sine or cosine. The Odin procs round those two correctly and the
 # engine's C library does not always, so such a result may differ from the engine's in its last
-# bits. The encoders note the slots a marked result fills; it must fill them with f32 bits.
-func _trig(v: Variant) -> Array:
-	return [v]
+# bits. The encoders note the slots a marked result fills; it must fill them with f32 bits. `ulps`
+# widens the bound for a result that magnifies the sine's error.
+func _trig(v: Variant, ulps: float = TRIG_ULPS) -> Array:
+	return [v, ulps]
+
+
+# The bound for a spherical cubic interpolation at weight `w`. From 4.8 the engine takes the cubic
+# in the space of the ends' slerp, so a last-bit difference in that slerp's sine reaches the result
+# scaled by up to the cube of the weight; the differences measured at |w| up to 2 stay within 110.
+func _cubic_ulps(w: float) -> float:
+	var s := maxf(1.0, absf(w))
+	return minf(2.0 * TRIG_ULPS * s * s * s, 1e6) if is_finite(s) else TRIG_ULPS
 
 
 # The floats of `a` as their bits, every NaN as one value.
@@ -2406,18 +2416,18 @@ func _float_bits(a: PackedFloat32Array) -> PackedInt64Array:
 	return o
 
 
-# Whether slot `at` lies in a marked result of `spans` and `got` is within TRIG_ULPS of `want`
+# Whether slot `at` lies in a marked result of `spans` and `got` is within its bound of `want`
 # there, measured against the largest finite component the engine gave that result.
 func _trig_close(spans: PackedInt32Array, got: PackedInt64Array, want: PackedInt64Array, at: int) -> bool:
-	for s: int in spans.size() / 2:
-		if at < spans[2 * s] or at >= spans[2 * s + 1]:
+	for s: int in spans.size() / 3:
+		if at < spans[3 * s] or at >= spans[3 * s + 1]:
 			continue
 		var largest := 0.0
-		for k: int in range(spans[2 * s], spans[2 * s + 1]):
+		for k: int in range(spans[3 * s], spans[3 * s + 1]):
 			var e := absf(_f32_bits(want[k]))
 			if is_finite(e):
 				largest = maxf(largest, e)
-		return absf(_f32_bits(got[at]) - _f32_bits(want[at])) <= TRIG_ULPS * 1.1920929e-07 * largest
+		return absf(_f32_bits(got[at]) - _f32_bits(want[at])) <= spans[3 * s + 2] * 1.1920929e-07 * largest
 	return false
 
 
@@ -2478,7 +2488,7 @@ func _put_result(out: PackedFloat32Array, v: Variant) -> void:
 		TYPE_ARRAY:
 			var from := out.size()
 			_put_result(out, v[0])
-			_trig_spans.append_array([from, out.size()])
+			_trig_spans.append_array([from, out.size(), int(v[1])])
 		_:
 			out.append(float(v))
 
@@ -2707,7 +2717,7 @@ func _put_color_result(out: PackedInt64Array, v: Variant) -> void:
 			assert(typeof(v[0]) == TYPE_COLOR, "a marked result must be stored as f32 bits")
 			var from := out.size()
 			_put_color_result(out, v[0])
-			_trig_spans.append_array([from, out.size()])
+			_trig_spans.append_array([from, out.size(), int(v[1])])
 		_:
 			out.append(int(v))
 
@@ -2928,7 +2938,7 @@ func _put_basis_result(out: PackedInt64Array, v: Variant) -> void:
 			assert(typeof(v[0]) != TYPE_FLOAT, "a marked result must be stored as f32 bits")
 			var from: int = out.size()
 			_put_basis_result(out, v[0])
-			_trig_spans.append_array([from, out.size()])
+			_trig_spans.append_array([from, out.size(), int(v[1])])
 		_:
 			out.append(int(v))
 
@@ -3194,7 +3204,8 @@ func _quaternion_results(a: Quaternion, b: Quaternion, c: Quaternion, d: Quatern
 	var vs: Array = [Quaternion(), Quaternion(a), Quaternion(m), _trig(Quaternion(v, x)), Quaternion(v, w), Quaternion(x, v.x, v.y, v.z),
 		a.length(), a.length_squared(), a.normalized(), a.is_normalized(), a.is_equal_approx(b), a.is_finite(),
 		a.inverse(), a.log(), _trig(a.exp()), a.angle_to(b), a.dot(b), _trig(a.slerp(b, x)), _trig(a.slerpni(b, x)),
-		_trig(a.spherical_cubic_interpolate(b, c, d, x)), _trig(a.spherical_cubic_interpolate_in_time(b, c, d, x, w.x, w.y, w.z)),
+		_trig(a.spherical_cubic_interpolate(b, c, d, x), _cubic_ulps(x)),
+		_trig(a.spherical_cubic_interpolate_in_time(b, c, d, x, w.x, w.y, w.z), _cubic_ulps(x)),
 		a.get_euler(n)]
 	for k: int in 6:
 		vs.append(a.get_euler(k))
