@@ -358,6 +358,16 @@ nodes, pairs with a MultiMesh batch: read every transform, then put it with
 the server's own `body_set_state`, `body_get_state` and `body_apply_central_impulse` on a twin of
 each body.
 
+`Swarm` in example/src/swarm.odin puts the two together: a MultiMeshInstance3D that owns `count`
+rigid spheres as server RIDs, with no node each, and in `_physics_process` reads their transforms
+through direct states into one slice, puts the slice into a Multimesh_Batch, and sends it. The
+MultiMeshInstance3D turns on its multimesh's interpolation when physics interpolation is on, so the
+spheres draw smoothly between ticks; the first send goes with `teleport`. Per body and tick, on a
+real renderer, that costs 7.5 to 8.9 ns with Godot Physics against 51 to 55 ns for `body_get_state`
+and `multimesh_instance_set_transform`, and 32 ns against 69 ns with Jolt (`Bench.swarm_ns`, at 1000
+and 10000 bodies, in `bench/project/multimesh_bench.gd`). test.gd checks each instance a sync sends
+against the server's `body_get_state`.
+
 ## Worker threads
 
 | Proc | Use |

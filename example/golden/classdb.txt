@@ -260,6 +260,17 @@ class Hints : RefCounted
   method set_press(value: Callable hint=39 "Press,Play" usage=4) -> Nil usage=6 flags=1
   method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
+class Swarm : MultiMeshInstance3D
+  property count: int hint=1 "1,100000" usage=6
+    get get_count set set_count
+  property synced: int usage=6
+    get get_synced set set_synced
+  method body(index: int usage=6) -> RID usage=6 flags=1
+  method get_count() -> int hint=1 "1,100000" usage=6 flags=5
+  method get_synced() -> int usage=6 flags=5
+  method set_count(value: int hint=1 "1,100000" usage=6) -> Nil usage=6 flags=1
+  method set_synced(value: int usage=6) -> Nil usage=6 flags=1
+  method sync() -> Nil usage=6 flags=1
 class Tally : Object
   method bump() -> int usage=6 flags=1
 class Ticker : Node

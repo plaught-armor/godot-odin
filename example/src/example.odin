@@ -60,6 +60,7 @@ register :: proc() {
 	godot.method(m, "temp_in_use", temp_in_use)
 
 	register_extras()
+	register_swarm()
 }
 
 // Moves the walker along `direction` (normalised by the caller) for `time` seconds at its speed,

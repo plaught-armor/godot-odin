@@ -4656,6 +4656,7 @@ func _process(_delta: float) -> bool:
 	if _frames == 1:
 		_add_ticker()
 		_failures += _check_wired()
+		_failures += _check_swarm()
 	if _frames < 4:
 		return false
 	if Bag.proc_total() - _deferred_from != 7 or _deferred.get(&"slot_2") != 7:
@@ -4773,6 +4774,44 @@ func _check_encodings() -> int:
 		print("FAIL: Bag.odin_callable claims a GDScript Callable")
 		return 1
 	return 0
+
+
+# A Swarm of 37 bodies placed at (5, 0, 0): entering the tree makes the bodies above that spot and
+# puts the swarm top-level at the world origin; one sync sends each body's transform, as the physics
+# server reports it, as its instance's; leaving the tree frees the bodies.
+func _check_swarm() -> int:
+	var swarm: Swarm = Swarm.new()
+	swarm.count = 37
+	var mm: MultiMesh = MultiMesh.new()
+	mm.mesh = BoxMesh.new()
+	swarm.multimesh = mm
+	swarm.position = Vector3(5, 0, 0)
+	root.add_child(swarm)
+	swarm.sync()
+	var buffer: PackedFloat32Array = mm.buffer
+	var failures: int = 0
+	if mm.instance_count != 37 or buffer.size() != 37 * 12 or swarm.synced != 1 or swarm.global_position != Vector3():
+		print("FAIL: Swarm has %d instances, %d floats, %d syncs, at %s" % [mm.instance_count, buffer.size(), swarm.synced, swarm.global_position])
+		failures += 1
+	else:
+		var wrong: int = 0
+		for i: int in 37:
+			var t: Transform3D = PhysicsServer3D.body_get_state(swarm.body(i), PhysicsServer3D.BODY_STATE_TRANSFORM)
+			var b: Basis = t.basis
+			var want: PackedFloat32Array = [b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z]
+			if buffer.slice(12 * i, 12 * i + 12) != want:
+				wrong += 1
+		var first: Vector3 = Vector3(buffer[3], buffer[7], buffer[11])
+		var last: Vector3 = Vector3(buffer[36 * 12 + 3], buffer[36 * 12 + 7], buffer[36 * 12 + 11])
+		if wrong != 0 or first != Vector3(5, 0, 0) or last != Vector3(17, 0, 6):
+			print("FAIL: Swarm sent %d wrong instances, first at %s, last at %s" % [wrong, first, last])
+			failures += 1
+	root.remove_child(swarm)
+	if swarm.body(0) != RID() or swarm.synced != 0:
+		print("FAIL: Swarm kept its bodies after leaving the tree")
+		failures += 1
+	swarm.free()
+	return failures
 
 
 func _add_ticker() -> void:

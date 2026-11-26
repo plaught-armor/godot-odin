@@ -20,7 +20,7 @@ class Bag
   adder(3) = Callable(2) -> null
   bump_all(Array(2, 3, 4)) = true
   bumper() = Callable() -> null
-  classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "EditorPlugin", "Image", "FileAccess")
+  classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "MultiMeshInstance3D", "EditorPlugin", "Image", "FileAccess")
   colors() = PackedStringArray("red", "green", "blue")
   count() = 0
   count_text("Ab, cd ef", "Ab, cd ef", 3, 3) = 0
@@ -83,7 +83,7 @@ class Bag
   replaced_bswaps(PackedByteArray(1, 2, 250), 3, 3, 3, 3) = PackedByteArray(1, 2, 250, 1, 2, 250, 1, 2, 250)
   replaced_buffers(PackedStringArray("Ab", "c d", "12")) = PackedStringArray("ab5a", "41625a", "41625a", "410062005a", "41000000620000005a", "41000000620000005a", "ab5a", "41625a", "41625a", "410062005a", "41000000620000005a", "41000000620000005a", "5a", "6320645a", "6320645a", "6300200064005a", "6300000020000000640000005a", "6300000020000000640000005a", "5a", "6320645a", "6320645a", "6300200064005a", "6300000020000000640000005a", "6300000020000000640000005a", "125a", "31325a", "31325a", "310032005a", "31000000320000005a", "31000000320000005a", "125a", "31325a", "31325a", "310032005a", "31000000320000005a", "31000000320000005a")
   replaced_byte_texts(PackedStringArray("Ab", "c d", "12")) = PackedStringArray("«", "�", "", "", "", "ab", "", "", "", "", "", "", "", "", "", "", "", "12")
-  replaced_callables(Callable(2) -> 2, Signal()) = PackedInt64Array(0, 0, 1, 27262977518, 0, 27514635772)
+  replaced_callables(Callable(2) -> 2, Signal()) = PackedInt64Array(0, 0, 1, 27279754735, 0, 27531412989)
   replaced_case("Ab, cd ef", &"jump") = PackedStringArray("AB, CD EF", "ab, cd ef", "JUMP", "jump")
   replaced_char_sets("Ab, cd ef", &"jump", "Ab, cd ef", 3) = PackedStringArray("", "", "jump", "jump")
   replaced_chrs(PackedInt64Array(1, -2, 3)) = PackedStringArray("", "�", "")
@@ -226,6 +226,16 @@ class Hints
   set_press(Callable(2) -> 2) = null
   set_secret("Ab, cd ef") = null
   set_target(NodePath("Body")) = null
+class Swarm
+  str "<Swarm#id>"
+  property count: 1000 then 3
+  property synced: 0 then 3
+  body(3) = RID()
+  get_count() = 3
+  get_synced() = 3
+  set_count(3) = null
+  set_synced(3) = null
+  sync() = null
 class Tally
   str "<Tally#id>"
   bump() = 1
@@ -247,7 +257,7 @@ class WalkMath
   is_walker(<Walker>) = true
   scratch(3) = 3
   speed_of(<Walker>) = 1.5
-  temp_in_use() = 1307
+  temp_in_use() = 1403
 class Walker
   str "():<Walker#id>"
   property speed: 1.5 then 1.5
