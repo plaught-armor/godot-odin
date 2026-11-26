@@ -30,6 +30,9 @@ in the source is the full contract. This page tells you which one to reach for. 
 | Proc | Use |
 |---|---|
 | `entry(gpa, lib, init, register, unload = nil, docs = "", editor = nil) -> gde.Bool` | Return it from your exported init proc. `register` registers the game classes at the scene level. `unload` frees what the library holds. `docs` is help XML. `editor` registers editor-only classes. |
+| `main_loop(startup = nil, shutdown = nil, frame = nil)` | Call it from `register`. The engine calls `startup` once its main loop is up, or at once if the library loads later, `frame` after each frame is drawn, and `shutdown` as the engine quits, or at unload if that comes first. Leave a proc `nil` to skip it. |
+| `uses_classes(names: ..cstring)` | Names the engine classes the library calls, for the editor's build profile ("Detect from Project"). The parents of the registered classes are reported without it. |
+| `classes_used_into(out: ^PackedStringArray)` | Appends what the editor is told: each engine parent once, then the `uses_classes` names. |
 
 ## Classes
 

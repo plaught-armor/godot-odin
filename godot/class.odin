@@ -132,6 +132,15 @@ HEADER :: 16
 
 @(private)
 registered: [dynamic]^StringName
+// The parent of each of `registered`, at the same index.
+@(private)
+parents: [dynamic]^StringName
+// Engine classes `uses_classes` named, for the editor's build profile.
+@(private)
+classes_used: [dynamic]cstring
+// The procs `main_loop` registered.
+@(private)
+on_startup, on_shutdown, on_frame: proc()
 // How many of `registered` came from `register`; the rest came from `editor`, at the editor level.
 @(private)
 scene_classes: int
@@ -233,6 +242,75 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	emit_bind = method_bind("Object", "emit_signal", 4047867050)
 	on_register()
 	scene_classes = len(registered)
+	gde.editor_register_get_classes_used_callback(library, report_classes_used)
+}
+
+// Names engine classes this library uses, beyond the parents of its classes, which count already,
+// for the editor's build profile: "Detect from Project" keeps each one in the engine build it
+// makes. Name the engine classes your code constructs, loads or calls into; a profile without one
+// compiles it out. Call it from `register`.
+uses_classes :: proc(names: ..cstring) {
+	append(&classes_used, ..names)
+}
+
+// Appends to `out` the engine classes this library needs, as the editor's build profile asks:
+// the parent of each class it registers that is not its own, and the names `uses_classes` gave.
+// Each parent comes once; the editor drops a name that is not a class.
+classes_used_into :: proc(out: ^PackedStringArray) {
+	outer: for p, i in parents {
+		for r in registered { if same_name(p^, r^) { continue outer } }
+		for q in parents[:i] { if same_name(p^, q^) { continue outer } }
+		s := string_new_from_string_name(p^)
+		packed_string_array_push_back(out, s)
+		destroy[.STRING](&s)
+	}
+	for name in classes_used {
+		s := string_of(string(name))
+		packed_string_array_push_back(out, s)
+		destroy[.STRING](&s)
+	}
+}
+
+@(private)
+report_classes_used :: proc "c" (out: gde.TypePtr) {
+	context = ctx
+	enter()
+	classes_used_into((^PackedStringArray)(out))
+}
+
+// Runs `startup` once, at the end of the engine's start, after the main scene and autoloads are
+// set up (at once for a library loaded after that, as on a hot reload); `frame` once per main loop
+// iteration, after the frame is processed and drawn; `shutdown` once, as the engine shuts down,
+// before it frees its servers, or when the library unloads first. Each may be nil. Call it from `register`; a second call replaces
+// the procs of the first.
+main_loop :: proc(startup: proc() = nil, shutdown: proc() = nil, frame: proc() = nil) {
+	on_startup, on_shutdown, on_frame = startup, shutdown, frame
+	calls: gde.MainLoopCallbacks
+	if startup != nil { calls.startup_func = startup_call }
+	if shutdown != nil { calls.shutdown_func = shutdown_call }
+	if frame != nil { calls.frame_func = frame_call }
+	gde.register_main_loop_callbacks(library, &calls)
+}
+
+@(private)
+startup_call :: proc "c" () {
+	context = ctx
+	enter()
+	on_startup()
+}
+
+@(private)
+shutdown_call :: proc "c" () {
+	context = ctx
+	enter()
+	on_shutdown()
+}
+
+@(private)
+frame_call :: proc "c" () {
+	context = ctx
+	enter()
+	on_frame()
 }
 
 // The newest engine minor version whose behaviour changes the replaced builtin methods follow
@@ -407,6 +485,7 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	}
 	gde.classdb_register_extension_class6(library, &c.name, &c.parent, &info)
 	append(&registered, &c.name)
+	append(&parents, &c.parent)
 	append(&owned, &c.name, &c.parent)
 	return c
 }
