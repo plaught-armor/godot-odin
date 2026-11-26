@@ -949,8 +949,11 @@ add_property :: proc(
 
 // A signal `signal` registers from proc type `P`, which returns nothing. `P`'s parameters, names
 // included, are the signal's, so `emit` and `connect` check their values and handler against them
-// when they compile.
-TypedSignal :: struct($P: typeid) where intrinsics.type_is_proc(P) {
+// when they compile. `signal_typed`, which makes one, checks that `P` is a proc type; the struct
+// has no `where` of its own, since `emit` and `connect` are groups whose typed members are tried
+// against a plain StringName too, and a failed `where` there stops the build instead of passing
+// over the member.
+TypedSignal :: struct($P: typeid) {
 	name: ^StringName,
 }
 
