@@ -259,7 +259,7 @@ field_of :: proc(sf: reflect.Struct_Field) -> (f: Field) {
 		destroy[.STRING_NAME](&counted_sn)
 		destroy[.STRING_NAME](&class_sn)
 	case:
-		fmt.panicf("godot_odin: field %s has no Variant type; tag it godot:\"-\"", sf.name)
+		fmt.panicf("godot_odin: field %s has no Variant type; tag it godot:\"-\" (a TypedArray or TypedDictionary field is an Array or Dictionary with the array or dict tag)", sf.name)
 	}
 	assert(f.type != .INT || f.size == 1 || f.size == 2 || f.size == 4 || f.size == 8)
 	assert(f.type != .FLOAT || f.size == 4 || f.size == 8)

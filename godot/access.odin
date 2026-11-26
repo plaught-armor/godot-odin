@@ -3644,11 +3644,25 @@ array_of :: proc "contextless" (xs: []$T) -> (out: Array) {
 	return
 }
 
+// An Array the engine types to `T`, GDScript's `Array[T]`: what an engine method takes or returns
+// for one, and what `array_typed_of` builds. It is an Array, so it passes as one, by value or by
+// pointer; an untyped Array becomes one only by an explicit `TypedArray(T){a}`, which states, and does
+// not check, that the engine types `a` to `T`.
+TypedArray :: struct($T: typeid) {
+	using untyped: Array,
+}
+
+// A Dictionary the engine types to keys `K` and values `V`, GDScript's `Dictionary[K, V]`, as
+// `TypedArray` is to an Array; `Variant` stands for an untyped side.
+TypedDictionary :: struct($K, $V: typeid) {
+	using untyped: Dictionary,
+}
+
 // A new Array typed to `T`, as GDScript's `Array[T]`, holding `xs`, in one resize as `array_of`
 // builds. `T` is a builtin type or an engine class; an integer type makes `Array[int]` and a float type
 // `Array[float]`. You destroy it, or return it.
-array_typed_of :: proc "contextless" (xs: []$T) -> (out: Array) {
-	out = array_new()
+array_typed_of :: proc "contextless" (xs: []$T) -> (out: TypedArray(T)) {
+	out.untyped = array_new()
 	array_type_as(&out, variant_type(T), typed_class(T))
 	if len(xs) == 0 { return }
 	array_resize(&out, i64(len(xs)))
@@ -3835,8 +3849,8 @@ dict_of :: proc "contextless" (keys: []$K, values: []$V) -> (out: Dictionary) {
 
 // A new Dictionary typed to `K` and `V`, as GDScript's `Dictionary[K, V]`, built as `dict_of`
 // builds. Each side is a builtin type, an engine class, or `Variant` for an untyped side.
-dict_typed_of :: proc "contextless" (keys: []$K, values: []$V) -> (out: Dictionary) {
-	out = dictionary_new()
+dict_typed_of :: proc "contextless" (keys: []$K, values: []$V) -> (out: TypedDictionary(K, V)) {
+	out.untyped = dictionary_new()
 	// An untyped side, `Variant`, has no class: the empty name.
 	script: Variant
 	when K == Variant { key_none: StringName; key_class := &key_none } else { key_class := typed_class(K) }
