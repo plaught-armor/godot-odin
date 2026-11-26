@@ -58,6 +58,40 @@ run_group :: proc($f: $P, data: ^$D, count: int, tasks := -1, high_priority := f
 	return add_group(run, data, count, tasks, high_priority, description)
 }
 
+// Runs `f(data, begin, end)` over `0 ..< count` in chunks of `chunk` items, the last one shorter,
+// spread over up to `tasks` worker threads (-1 for the engine's choice), and returns once every
+// chunk is done. Each call covers `begin ..< end` alone, so calls that write only their own range of
+// a slice, or of an `#soa` slice's fields, never overlap. Pick `chunk` so one call does several
+// microseconds of work: a few thousand light items. `f` follows `run_task`'s rules, including on
+// the one-chunk path, which calls `f` on this thread with no pool round trip.
+parallel_for :: proc($f: $P, data: ^$D, count, chunk: int, tasks := -1, high_priority := false, description := "") where intrinsics.type_is_proc(P) {
+	run :: proc(c: ^Chunks, k: int) {
+		begin := k * c.chunk
+		f((^D)(c.data), begin, min(begin + c.chunk, c.count))
+	}
+	assert(count >= 0 && chunk > 0, "godot_odin: parallel_for count or chunk out of range")
+	chunks := (count + chunk - 1) / chunk
+	if chunks == 0 { return }
+	c := Chunks{data = data, count = count, chunk = chunk}
+	if chunks == 1 {
+		when ODIN_DEBUG {
+			was := in_task
+			in_task = true
+		}
+		run(&c, 0)
+		when ODIN_DEBUG { in_task = was }
+		return
+	}
+	wait_group(run_group(run, &c, chunks, tasks, high_priority, description))
+}
+
+// The split `parallel_for` hands each group call.
+@(private)
+Chunks :: struct {
+	data:         rawptr,
+	count, chunk: int,
+}
+
 // Waits until task `id` from `run_task` has finished.
 wait_task :: proc "contextless" (id: i64) {
 	worker_thread_pool_wait_for_task_completion(worker_thread_pool_singleton(), id)

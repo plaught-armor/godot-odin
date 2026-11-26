@@ -127,6 +127,7 @@ register_extras :: proc() {
 	godot.method(b, "file_sum", bag_file_sum, {"path"})
 	godot.method(b, "shout", bag_shout, {"s"})
 	godot.method(b, "parallel_sum", bag_parallel_sum, {"n"})
+	godot.method(b, "parallel_visits", bag_parallel_visits, {"count", "chunk"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
@@ -480,6 +481,28 @@ bag_parallel_sum :: proc(self: ^Bag, n: i64) -> i64 {
 
 sum_chunk :: proc(job: ^Sum_Job, i: int) {
 	for k in i * SUM_CHUNK ..< min((i + 1) * SUM_CHUNK, job.n) { job.parts[i] += i64(k) }
+}
+
+// Each index's visit count, and whether every range came whole: `chunk`-aligned, at most `chunk`
+// long. Each call writes only its own range of `seen`, and `bad` only when it finds a fault.
+Visit_Job :: struct {
+	seen:  []u8,
+	chunk: int,
+	bad:   bool,
+}
+
+// Whether `parallel_for` over `count` items in chunks of `chunk` visits each index once, in whole
+// ranges.
+bag_parallel_visits :: proc(self: ^Bag, count, chunk: i64) -> bool {
+	job := Visit_Job{seen = make([]u8, int(count), context.temp_allocator), chunk = int(chunk)}
+	godot.parallel_for(visit_range, &job, int(count), int(chunk), description = "Bag.parallel_visits")
+	for v in job.seen { if v != 1 { return false } }
+	return !intrinsics.atomic_load(&job.bad)
+}
+
+visit_range :: proc(job: ^Visit_Job, begin, end: int) {
+	if begin % job.chunk != 0 || end <= begin || end - begin > job.chunk { intrinsics.atomic_store(&job.bad, true) }
+	for i in begin ..< end { job.seen[i] += 1 }
 }
 
 // The input and result of one worker task.

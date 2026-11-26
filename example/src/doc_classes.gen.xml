@@ -124,6 +124,9 @@
 		<method name="parallel_sum">
 			<description>The sum of 0 to [code]n - 1[/code], in chunks spread over the engine's worker threads.</description>
 		</method>
+		<method name="parallel_visits">
+			<description>Whether [code]parallel_for[/code] over [code]count[/code] items in chunks of [code]chunk[/code] visits each index once, in whole ranges.</description>
+		</method>
 		<method name="worker_temp_freed">
 			<description>Whether worker threads give back the temp memory a task used: one group takes 8 MiB of temp per call, twice the default block, then a second group finds every worker's temp arena empty and no bigger than one default block.</description>
 		</method>
