@@ -369,28 +369,28 @@ array_stored_get :: #force_inline proc "contextless" (a: ^Array, index: i64) -> 
 // Array.set where it only stores: element `index` of `a` becomes a copy of `v`. True when stored.
 // False with nothing written when the engine must do more than store: a read-only Array or an
 // index out of range, where it prints its error; a typed Array given a value of another type,
-// which it converts or refuses; storage shared with a duplicate, which it copies first; an element
-// that holds something counted or allocated, which it releases; and a value of a type it copies
-// itself. The generated `set` tries this first (tools/odin_bindgen.py IN_PLACE).
+// which it converts or refuses; an element that holds something counted or allocated, which it
+// releases; a value of a type it copies itself; and a failed allocation. Storage shared with a
+// duplicate is forked first (`array_slot`). The generated `set` tries this first
+// (tools/odin_bindgen.py IN_PLACE).
 array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known || array_stored_read_only(a) { return false }
+	if u64(index) >= u64(array_stored_size(a)) { return false }
 	v := v
-	d := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)^
-	if d == nil { return false }
-	h := ([^]i64)(uintptr(d) - PACKED_DATA_OFFSET)
-	if u64(index) >= u64(h[2]) || intrinsics.atomic_load(&h[0]) != 1 { return false }
-	return stored_put(&([^]Variant)(d)[index], &v, array_stored_type(a))
+	slot, _, ok := array_slot(a, 0)
+	if !ok { return false }
+	return stored_put(&([^]Variant)(slot^)[index], &v, array_stored_type(a))
 }
 
-// The elements of `a` when it alone holds its storage and is not read-only, to write in place. False
-// when the engine must write: a read-only Array, where it prints its error; an Array with no
-// storage; and storage shared with a duplicate, which it copies first. Only when
-// `array_layout_known`.
+// The elements of `a`, which is not read-only, to write in place, storage shared with a duplicate
+// forked first (`array_slot`). False when the engine must write: a read-only Array, where it
+// prints its error, and a failed allocation. Only when `array_layout_known`.
 @(private)
 array_stored_own :: #force_inline proc "contextless" (a: ^Array) -> ([]Variant, bool) {
-	xs, h := array_owned(a)
-	if xs == nil { return nil, false }
-	return xs[:h[2]], true
+	slot, h, ok := array_slot(a, 0)
+	if !ok { return nil, false }
+	if h == nil { return nil, true }
+	return ([^]Variant)(slot^)[:h[2]], true
 }
 
 // Array.fill in place: every element of `a` becomes a copy of `v`, an element that holds something
@@ -401,14 +401,14 @@ array_stored_own :: #force_inline proc "contextless" (a: ^Array) -> ([]Variant, 
 // first (tools/odin_bindgen.py IN_PLACE).
 array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> bool {
 	if !array_layout_known { return false }
-	xs, ok := array_stored_own(a)
-	if !ok { return false }
 	v := v
 	tag := variant_tag(&v)
 	typed := array_stored_type(a)
 	if typed != .NIL && typed != tag { return false }
 	kind := array_elem(tag)
 	if kind == .ENGINE || (kind == .STRING && !string_layout_known) || (kind == .NAME && !name_layout_known) { return false }
+	xs, ok := array_stored_own(a)
+	if !ok { return false }
 	at := rawptr(&v._opaque[VARIANT_DATA_OFFSET])
 	from := ([^]u64)(&v)
 	for &x in xs {
@@ -418,10 +418,7 @@ array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) ->
 		} else if kind == .STRING {
 			string_ref((^String)(at))
 		}
-		switch array_elem(variant_tag(&x)) {
-		case .ENGINE, .STRING, .NAME: gde.variant_destroy(&x)
-		case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
-		}
+		stored_release(&x)
 		(^u32)(&x)^ = u32(tag)
 		to := ([^]u64)(&x)
 		to[1], to[2] = from[1], from[2]
@@ -525,25 +522,54 @@ array_stored_back :: #force_inline proc "contextless" (a: ^Array) -> (Variant, b
 	return array_stored_get(a, array_stored_size(a) - 1)
 }
 
-// The slot of `a` that holds its storage, and the storage's header, nil when `a` has none. Not ok
-// when the engine must write: a read-only Array, where it prints its error, and storage shared
-// with a duplicate, which it copies first. Only when `array_layout_known`.
+// The slot of `a` that holds its storage, and the storage's header, nil when `a` has none, for a
+// write that changes the size by `delta`, as `packed_own` gives a packed array's: storage shared
+// with a duplicate is first forked (`array_fork`) to the capacity CowData gives it. Then `a` alone
+// holds it. Not ok, with nothing changed, when the engine must write: a read-only Array, where it
+// prints its error, and a failed allocation. Only when `array_layout_known`.
 @(private)
-array_slot :: #force_inline proc "contextless" (a: ^Array) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
+array_slot :: #force_inline proc "contextless" (a: ^Array, delta: i64) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
 	if array_stored_read_only(a) { return nil, nil, false }
 	slot = (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)
 	if slot^ == nil { return slot, nil, true }
 	h = ([^]i64)(uintptr(slot^) - PACKED_DATA_OFFSET)
-	return slot, h, intrinsics.atomic_load(&h[0]) == 1
+	if intrinsics.atomic_load(&h[0]) == 1 { return slot, h, true }
+	h = array_fork(slot, h, cow_capacity(h[1], h[2] + max(delta, 0)))
+	return slot, h, h != nil
 }
 
-// The storage of `a` and its header when it alone holds it and is not read-only, to write in
-// place. Nil when `array_slot` is not ok and for an Array with no storage.
+// `cow_fork` for Variants: the storage at `slot`, with header `h`, that other Arrays share,
+// replaced by new storage of `capacity`, at least its size, holding a copy of each element made by
+// `stored_copy`. Then this Array's reference to the old storage is given up, which frees it when
+// that was the last, each element released first as `stored_release` releases it. The new header;
+// nil with nothing changed when the allocator fails.
 @(private)
-array_owned :: #force_inline proc "contextless" (a: ^Array) -> (xs: [^]Variant, h: [^]i64) {
-	slot, sh, ok := array_slot(a)
-	if !ok || sh == nil { return nil, nil }
-	return ([^]Variant)(slot^), sh
+array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64) -> [^]i64 {
+	old := ([^]Variant)(slot^)
+	slot^ = nil
+	n := cow_realloc(slot, capacity, size_of(Variant))
+	if n == nil {
+		slot^ = old
+		return nil
+	}
+	size := h[2]
+	xs := ([^]Variant)(slot^)
+	#no_bounds_check for i in 0 ..< size { xs[i] = stored_copy(&old[i]) }
+	n[2] = size
+	if intrinsics.atomic_sub(&h[0], 1) != 1 { return n }
+	#no_bounds_check for i in 0 ..< size { stored_release(&old[i]) }
+	gde.mem_free2(h, gde.Bool(0))
+	return n
+}
+
+// Releases what Variant `x` holds through the engine's Variant destructor when it holds something
+// counted or allocated, as the destructor of an Array's element does.
+@(private)
+stored_release :: #force_inline proc "contextless" (x: ^Variant) {
+	switch array_elem(variant_tag(x)) {
+	case .ENGINE, .STRING, .NAME: gde.variant_destroy(x)
+	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
+	}
 }
 
 // Array.insert, push_back, push_front and append in place: a copy of `v` goes in at `index` of
@@ -556,14 +582,15 @@ array_owned :: #force_inline proc "contextless" (a: ^Array) -> (xs: [^]Variant, 
 // and append at the size, push_front at 0.
 array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known { return false }
-	slot, h, ok := array_slot(a)
-	if !ok { return false }
-	n: i64 = 0 if h == nil else h[2]
+	if array_stored_read_only(a) { return false }
+	n := array_stored_size(a)
 	at := index + n if index < 0 else index
 	if u64(at) > u64(n) { return false }
 	v := v
 	kind, stores := stored_kind(&v, array_stored_type(a))
 	if !stores { return false }
+	slot, h, ok := array_slot(a, 1)
+	if !ok { return false }
 	h = cow_reserve(slot, h, 1, size_of(Variant))
 	if h == nil { return false }
 	xs := ([^]Variant)(slot^)
@@ -590,10 +617,7 @@ array_stored_remove_at :: #force_inline proc "contextless" (a: ^Array, index: i6
 	if !array_layout_known { return false }
 	x, ok := array_taken(a, index)
 	if !ok { return false }
-	switch array_elem(variant_tag(&x)) {
-	case .ENGINE, .STRING, .NAME: gde.variant_destroy(&x)
-	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
-	}
+	stored_release(&x)
 	return true
 }
 
@@ -625,11 +649,13 @@ array_stored_erase :: #force_inline proc "contextless" (a: ^Array, v: Variant) -
 // for an Array `array_slot` leaves to the engine and for an index out of range.
 @(private)
 array_taken :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (x: Variant, ok: bool) {
-	slot, h, owned := array_slot(a)
-	if !owned || h == nil || h[2] == 0 { return }
-	n := h[2] - 1
-	at := index + h[2] if index < 0 else index
-	if u64(at) > u64(n) { return }
+	if array_stored_read_only(a) { return }
+	size := array_stored_size(a)
+	at := index + size if index < 0 else index
+	if u64(at) >= u64(size) { return }
+	slot, h, owned := array_slot(a, -1)
+	if !owned { return }
+	n := size - 1
 	xs := ([^]Variant)(slot^)
 	#no_bounds_check {
 		x = xs[at]
