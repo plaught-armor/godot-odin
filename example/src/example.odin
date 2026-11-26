@@ -31,9 +31,9 @@ Ticker :: struct {
 	// Whether `_ready` ran.
 	readied:  bool,
 	// `_process` calls so far.
-	ticks:    i64,
+	ticks:    i64 `godot:"readonly"`,
 	// The keycode of the last key event `_input` received; 0 before one.
-	last_key: i64,
+	last_key: i64 `godot:"readonly"`,
 }
 
 register :: proc() {

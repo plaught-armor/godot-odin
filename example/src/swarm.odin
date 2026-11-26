@@ -17,7 +17,7 @@ Swarm :: struct {
 	// Bodies made on entering the tree.
 	count:      i64 `range:"1,100000"`,
 	// Physics ticks sent so far.
-	synced:     i64,
+	synced:     i64 `godot:"readonly"`,
 	bodies:     []godot.RID `godot:"-"`,
 	states:     []godot.PhysicsDirectBodyState3D `godot:"-"`,
 	transforms: []godot.Transform3D `godot:"-"`,

@@ -47,6 +47,8 @@ Field :: struct {
 	// OBJECT, tagged `class:"Name"`: the extension class a Variant write must be, which its class
 	// tag cannot tell: an extension class's tag is its engine parent's.
 	exact:    ^StringName,
+	// Tagged `godot:"readonly"`: no setter, and the instance's `set` refuses it.
+	readonly: bool,
 }
 
 // What create and free do to an instance beyond zeroing it: copy the defaults in, make every
@@ -224,7 +226,8 @@ constant :: proc(c: ^Class($T), name: string, value: i64) {
 // `range:"min,max,step"` and `hint:"kind"` or `hint:"kind:text"` set its inspector hint, each kind
 // named as its GDScript `@export_*` annotation (see `hint_kinds`); `category:"Name"`, `group:"Name"`
 // and `subgroup:"Name"` open a category or group before it; `godot:"storage"` saves it without
-// showing it in the inspector; `array:"Class"` types an Array field's elements to that
+// showing it in the inspector; `godot:"readonly"` registers its getter alone, shown greyed in the
+// inspector and not saved, for a value the instance's own code keeps (a count, a state); `array:"Class"` types an Array field's elements to that
 // class, or to the builtin it names (`array:"PackedInt32Array"`);
 // `dict:"Key,Value"` types a Dictionary field's keys and values, each a builtin, a class or `Variant`;
 // `class:"Name"` types an Object field to an extension class, read back through `instance_of`;
@@ -531,8 +534,17 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		arguments_info     = &arg_info,
 		arguments_metadata = &meta,
 	}
+	// `godot:"readonly"`: no setter, so a script's assignment fails and `set` leaves the value. It is
+	// shown, not saved: a saved value would be refused at load for want of a setter.
+	f.readonly = reflect.struct_tag_get(sf.tag, "godot") == "readonly"
 	gde.classdb_register_extension_class_method(library, class, &getter)
-	gde.classdb_register_extension_class_method(library, class, &setter)
+	if f.readonly {
+		destroy[.STRING_NAME](&set_sn)
+		set_sn = name_of("")
+		info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR | PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY)
+	} else {
+		gde.classdb_register_extension_class_method(library, class, &setter)
+	}
 	// A `godot:"new"` field holds an object of the instance's own. Stored or shown in the inspector,
 	// the engine would take that object as the property's default and warn of an instantiated
 	// default, so the property is neither. Scripts still read and write it.

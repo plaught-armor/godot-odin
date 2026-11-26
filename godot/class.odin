@@ -522,6 +522,8 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 	set :: proc "c" (instance: gde.ClassInstancePtr, name: gde.ConstStringNamePtr, value: gde.ConstVariantPtr) -> gde.Bool {
 		want := (^StringName)(name)^
 		if f := field_named(&(^Class(T))((^Header)(instance).class).layout, want); f != nil {
+			// Left to the engine, which finds no setter and leaves the value.
+			if f.readonly { return 0 }
 			// A value the field cannot take falls through to the engine's setter, which fails the
 			// same way and reports it.
 			args := [1]gde.ConstVariantPtr{value}
