@@ -2236,6 +2236,10 @@ String_Op :: enum i64 {
 	SHA1_BUFFER, // string_sha1_buffer of the same
 	SHA256_BUFFER_CALL, // the engine's String.sha256_buffer of the same line
 	SHA256_BUFFER, // string_sha256_buffer of the same
+	HUMANIZE_BYTES_CALL, // the engine's String.humanize_size of 100, in bytes
+	HUMANIZE_BYTES, // string_humanize_size of the same
+	HUMANIZE_KIB_CALL, // the engine's String.humanize_size of 1536, in KiB with two decimals
+	HUMANIZE_KIB, // string_humanize_size of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -2840,6 +2844,21 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.packed_stored_size(&r)
 			godot.destroy[.PACKED_BYTE_ARRAY](&r)
+		}
+	case .HUMANIZE_BYTES_CALL, .HUMANIZE_BYTES, .HUMANIZE_KIB_CALL, .HUMANIZE_KIB:
+		size: i64 = 100 if kind == .HUMANIZE_BYTES_CALL || kind == .HUMANIZE_BYTES else 1536
+		fn := godot.builtin_method(.STRING, "humanize_size", 897497541)
+		for _ in 0 ..< n {
+			a := intrinsics.volatile_load(&size)
+			r: godot.String
+			if kind == .HUMANIZE_BYTES || kind == .HUMANIZE_KIB {
+				r = godot.string_humanize_size(a)
+			} else {
+				args := [1]gde.ConstTypePtr{&a}
+				fn(nil, &args[0], &r, 1)
+			}
+			sum += godot.string_stored_length(&r)
+			godot.destroy[.STRING](&r)
 		}
 	case .MD5_TEXT_CALL, .MD5_TEXT, .SHA1_TEXT_CALL, .SHA1_TEXT, .SHA256_TEXT_CALL, .SHA256_TEXT:
 		name: cstring = "md5_text"

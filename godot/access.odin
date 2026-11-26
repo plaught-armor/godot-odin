@@ -1121,6 +1121,128 @@ string_pad_decimals :: proc "contextless" (self: ^String, digits: i64) -> (out: 
 	return
 }
 
+// The engine's `String.humanize_size`: `size`, read as unsigned, in bytes up to 1024 and otherwise
+// in the largest binary unit up to EiB that it is more than 1024 of the one below, with two
+// decimals under 100 of that unit, one under 1024 and none above, then a space and the unit's name
+// as the engine's `RTR` translates it now. Without `dict_layout_known`, which reading that name
+// needs, it returns false and makes nothing. The caller destroys the result.
+@(private)
+humanized_size :: proc "contextless" (size: i64) -> (out: String, ok: bool) {
+	if !dict_layout_known { return }
+	n := u64(size)
+	magnitude := 0
+	div: u64 = 1
+	// At EiB `div * 1024` wraps to 0, as in the engine, and the magnitude check stops the loop.
+	for n > div * 1024 && magnitude < 6 {
+		div *= 1024
+		magnitude += 1
+	}
+	// The number's text: at most 4 digits in bytes, or for a unit 4 before the '.' and 14 after.
+	chars: [24]rune
+	k := 0
+	if magnitude == 0 {
+		buf: [65]rune
+		at := digits_text(&buf, n, 10, false)
+		k = copy(chars[:], buf[at:])
+	} else {
+		context = runtime.default_context()
+		bytes: [400]byte
+		text := float_text(bytes[:], f64(n) / f64(div), -1)
+		whole := n / div
+		places := 2 if whole < 100 else 1 if whole < 1024 else 0
+		// The engine's `pad_decimals(places)` on that text.
+		dot := -1
+		for b, i in text { if b == '.' { dot = i; break } }
+		if dot < 0 && places > 0 {
+			for b in text { chars[k] = rune(b); k += 1 }
+			chars[k] = '.'
+			k += 1
+			dot = k - 1
+		} else {
+			end := len(text) if dot < 0 else dot if places == 0 else min(len(text), dot + 1 + places)
+			for b in text[:end] { chars[k] = rune(b); k += 1 }
+		}
+		for places > 0 && k - (dot + 1) < places { chars[k] = '0'; k += 1 }
+	}
+	name := engine_rtr(size_unit(magnitude))
+	defer destroy[.STRING_NAME](&name)
+	unit := string_read(name_text(&name))
+	total := k + 1 + len(unit)
+	w := string_storage(&out, total + 1)
+	copy(w[:k], chars[:k])
+	w[k] = ' '
+	copy(w[k + 1:total], unit)
+	w[total] = 0
+	return out, true
+}
+
+// The name `humanized_size` gives the unit of `magnitude`, 0 for bytes to 6 for EiB, before it is
+// translated. Do not destroy it.
+@(private)
+size_unit :: proc "contextless" (magnitude: int) -> StringName {
+	switch magnitude {
+	case 1: return intern("KiB")
+	case 2: return intern("MiB")
+	case 3: return intern("GiB")
+	case 4: return intern("TiB")
+	case 5: return intern("PiB")
+	case 6: return intern("EiB")
+	}
+	return intern("B")
+}
+
+// The engine's `RTR` with no context: on an editor build the editor's translation of `text` when
+// it has one that differs, and otherwise the project's, from the TranslationServer on each call,
+// since the locale and the loaded translations can change at any time. Borrows `text`; the caller
+// destroys the result.
+@(private)
+engine_rtr :: proc "contextless" (text: StringName) -> StringName {
+	server := translation_server_singleton()
+	none: StringName
+	if editor_build() {
+		if domain := editor_translations(server); domain != nil {
+			t := translation_domain_translate(domain, text, none)
+			if t._opaque != {} && t._opaque != text._opaque { return t }
+			destroy[.STRING_NAME](&t)
+		}
+	}
+	return translation_server_translate(server, text, none)
+}
+
+// Whether this engine is an editor build, one with the engine's tools, which `RTR` checks before
+// it asks the editor's translations. Asked of the engine once.
+@(private)
+editor_build :: proc "contextless" () -> bool {
+	// 0 before the first call, then 1 for an export template and 2 for an editor build.
+	@(static) known: i32
+	k := intrinsics.atomic_load_explicit(&known, .Relaxed)
+	if k == 0 {
+		k = 2 if os_has_feature(os_singleton(), intern_text("editor")) else 1
+		intrinsics.atomic_store_explicit(&known, k, .Relaxed)
+	}
+	return k == 2
+}
+
+// The TranslationServer's "godot.editor" domain, which an editor build makes when it starts, so
+// fetching it adds nothing. Its instance id is kept rather than a reference, so this holds nothing
+// past the server's own life, and each call checks the domain still exists. Only on an editor
+// build: elsewhere fetching it would add the domain. Borrowed: do not release it.
+@(private)
+editor_translations :: proc "contextless" (server: TranslationServer) -> TranslationDomain {
+	@(static) id: u64
+	if known := intrinsics.atomic_load_explicit(&id, .Relaxed); known != 0 {
+		if p := gde.object_get_instance_from_id(gde.ObjectInstanceID(known)); p != nil {
+			return TranslationDomain(p)
+		}
+	}
+	domain := translation_server_get_or_add_domain(server, intern("godot.editor"))
+	if domain == nil { return nil }
+	intrinsics.atomic_store_explicit(&id, u64(gde.object_get_instance_id(gde.ConstObjectPtr(domain))), .Relaxed)
+	// The server holds the domain too; this drops only the reference the fetch added.
+	release(domain)
+	return domain
+}
+
 // `self` with its characters in the opposite order: the engine's `reverse`. The caller destroys
 // the result.
 string_reverse :: proc "contextless" (self: ^String) -> (out: String) {
