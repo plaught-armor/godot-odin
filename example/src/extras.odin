@@ -201,6 +201,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_escapes", bag_replaced_escapes, {"texts"})
 	godot.method(b, "replaced_uri_decodes", bag_replaced_uri_decodes, {"texts"})
 	godot.method(b, "replaced_buffers", bag_replaced_buffers, {"texts"})
+	godot.method(b, "replaced_digests", bag_replaced_digests, {"texts"})
 	godot.method(b, "replaced_byte_texts", bag_replaced_byte_texts, {"digits"})
 	godot.method(b, "replaced_packed_copies", bag_replaced_packed_copies, {"digits", "ranges"})
 	godot.method(b, "replaced_packed_edits", bag_replaced_packed_edits, {"digits", "ranges"})
@@ -1787,6 +1788,49 @@ bag_replaced_buffers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 			godot.packed_string_array_append(&out, text)
 			godot.destroy[.STRING](&text)
 			godot.destroy[.PACKED_BYTE_ARRAY](&v)
+		}
+	}
+	return out
+}
+
+// md5_text, sha1_text and sha256_text of each text, then its md5, sha1 and sha256 buffers as the
+// hexadecimal text of their bytes, then the same six of its StringName, twelve per text. test.gd
+// builds the same array from the engine's methods.
+bag_replaced_digests :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godot.PackedStringArray {
+	texts := texts
+	out := godot.packed_string_array_new()
+	for &t in godot.packed_read_string(&texts) {
+		n := godot.string_name_new_from_string(t)
+		defer godot.destroy[.STRING_NAME](&n)
+		hex := [6]godot.String {
+			godot.string_md5_text(&t),
+			godot.string_sha1_text(&t),
+			godot.string_sha256_text(&t),
+			godot.string_name_md5_text(&n),
+			godot.string_name_sha1_text(&n),
+			godot.string_name_sha256_text(&n),
+		}
+		bytes := [6]godot.PackedByteArray {
+			godot.string_md5_buffer(&t),
+			godot.string_sha1_buffer(&t),
+			godot.string_sha256_buffer(&t),
+			godot.string_name_md5_buffer(&n),
+			godot.string_name_sha1_buffer(&n),
+			godot.string_name_sha256_buffer(&n),
+		}
+		for k in 0 ..< 12 {
+			i := k % 3 + (k / 6) * 3
+			if k % 6 < 3 {
+				godot.packed_string_array_append(&out, hex[i])
+				godot.destroy[.STRING](&hex[i])
+				continue
+			}
+			// The engine grows and frees the storage the bindings made, as it would its own.
+			godot.packed_byte_array_append(&bytes[i], 0x5a)
+			text := godot.packed_byte_array_hex_encode(&bytes[i])
+			godot.packed_string_array_append(&out, text)
+			godot.destroy[.STRING](&text)
+			godot.destroy[.PACKED_BYTE_ARRAY](&bytes[i])
 		}
 	}
 	return out

@@ -76,6 +76,7 @@ string_hash :: proc "contextless" (self: ^String) -> i64 {
 	return __ret
 }
 string_md5_text :: proc "contextless" (self: ^String) -> String {
+	if out, ok := utf8_digest_text(self, .MD5); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "md5_text", 3942272618) }
 	__ret: String
@@ -83,6 +84,7 @@ string_md5_text :: proc "contextless" (self: ^String) -> String {
 	return __ret
 }
 string_sha1_text :: proc "contextless" (self: ^String) -> String {
+	if out, ok := utf8_digest_text(self, .SHA1); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "sha1_text", 3942272618) }
 	__ret: String
@@ -90,6 +92,7 @@ string_sha1_text :: proc "contextless" (self: ^String) -> String {
 	return __ret
 }
 string_sha256_text :: proc "contextless" (self: ^String) -> String {
+	if out, ok := utf8_digest_text(self, .SHA256); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "sha256_text", 3942272618) }
 	__ret: String
@@ -97,6 +100,7 @@ string_sha256_text :: proc "contextless" (self: ^String) -> String {
 	return __ret
 }
 string_md5_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
+	if out, ok := utf8_digest_buffer(self, .MD5); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "md5_buffer", 247621236) }
 	__ret: PackedByteArray
@@ -104,6 +108,7 @@ string_md5_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	return __ret
 }
 string_sha1_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
+	if out, ok := utf8_digest_buffer(self, .SHA1); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "sha1_buffer", 247621236) }
 	__ret: PackedByteArray
@@ -111,6 +116,7 @@ string_sha1_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	return __ret
 }
 string_sha256_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
+	if out, ok := utf8_digest_buffer(self, .SHA256); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "sha256_buffer", 247621236) }
 	__ret: PackedByteArray
@@ -992,6 +998,7 @@ string_name_dedent :: proc "contextless" (self: ^StringName) -> String {
 	return __ret
 }
 string_name_md5_text :: proc "contextless" (self: ^StringName) -> String {
+	if dict_layout_known { if out, ok := utf8_digest_text(name_text(self), .MD5); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "md5_text", 3942272618) }
 	__ret: String
@@ -999,6 +1006,7 @@ string_name_md5_text :: proc "contextless" (self: ^StringName) -> String {
 	return __ret
 }
 string_name_sha1_text :: proc "contextless" (self: ^StringName) -> String {
+	if dict_layout_known { if out, ok := utf8_digest_text(name_text(self), .SHA1); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha1_text", 3942272618) }
 	__ret: String
@@ -1006,6 +1014,7 @@ string_name_sha1_text :: proc "contextless" (self: ^StringName) -> String {
 	return __ret
 }
 string_name_sha256_text :: proc "contextless" (self: ^StringName) -> String {
+	if dict_layout_known { if out, ok := utf8_digest_text(name_text(self), .SHA256); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha256_text", 3942272618) }
 	__ret: String
@@ -1013,6 +1022,7 @@ string_name_sha256_text :: proc "contextless" (self: ^StringName) -> String {
 	return __ret
 }
 string_name_md5_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
+	if dict_layout_known { if out, ok := utf8_digest_buffer(name_text(self), .MD5); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "md5_buffer", 247621236) }
 	__ret: PackedByteArray
@@ -1020,6 +1030,7 @@ string_name_md5_buffer :: proc "contextless" (self: ^StringName) -> PackedByteAr
 	return __ret
 }
 string_name_sha1_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
+	if dict_layout_known { if out, ok := utf8_digest_buffer(name_text(self), .SHA1); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha1_buffer", 247621236) }
 	__ret: PackedByteArray
@@ -1027,6 +1038,7 @@ string_name_sha1_buffer :: proc "contextless" (self: ^StringName) -> PackedByteA
 	return __ret
 }
 string_name_sha256_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
+	if dict_layout_known { if out, ok := utf8_digest_buffer(name_text(self), .SHA256); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha256_buffer", 247621236) }
 	__ret: PackedByteArray

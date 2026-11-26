@@ -2224,6 +2224,18 @@ String_Op :: enum i64 {
 	BYTES_WCHAR, // packed_byte_array_get_string_from_wchar of the same
 	BYTES_HEX_CALL, // the engine's PackedByteArray.hex_encode of 12 bytes
 	BYTES_HEX, // packed_byte_array_hex_encode of the same
+	MD5_TEXT_CALL, // the engine's String.md5_text of a 24-character line, 3 of them not ASCII
+	MD5_TEXT, // string_md5_text of the same
+	SHA1_TEXT_CALL, // the engine's String.sha1_text of the same line
+	SHA1_TEXT, // string_sha1_text of the same
+	SHA256_TEXT_CALL, // the engine's String.sha256_text of the same line
+	SHA256_TEXT, // string_sha256_text of the same
+	MD5_BUFFER_CALL, // the engine's String.md5_buffer of the same line
+	MD5_BUFFER, // string_md5_buffer of the same
+	SHA1_BUFFER_CALL, // the engine's String.sha1_buffer of the same line
+	SHA1_BUFFER, // string_sha1_buffer of the same
+	SHA256_BUFFER_CALL, // the engine's String.sha256_buffer of the same line
+	SHA256_BUFFER, // string_sha256_buffer of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -2793,7 +2805,8 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			godot.destroy[.STRING](&r)
 		}
 	case .HEX_DECODE_CALL, .HEX_DECODE, .ASCII_BUFFER_CALL, .ASCII_BUFFER, .UTF8_BUFFER_CALL, .UTF8_BUFFER, .UTF16_BUFFER_CALL,
-	     .UTF16_BUFFER, .UTF32_BUFFER_CALL, .UTF32_BUFFER, .WCHAR_BUFFER_CALL, .WCHAR_BUFFER:
+	     .UTF16_BUFFER, .UTF32_BUFFER_CALL, .UTF32_BUFFER, .WCHAR_BUFFER_CALL, .WCHAR_BUFFER, .MD5_BUFFER_CALL, .MD5_BUFFER,
+	     .SHA1_BUFFER_CALL, .SHA1_BUFFER, .SHA256_BUFFER_CALL, .SHA256_BUFFER:
 		source := "a line of text, na\u00efve \u65e5\u672c"
 		name: cstring = "to_utf8_buffer"
 		#partial switch kind {
@@ -2802,6 +2815,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		case .UTF16_BUFFER_CALL, .UTF16_BUFFER: name = "to_utf16_buffer"
 		case .UTF32_BUFFER_CALL, .UTF32_BUFFER: name = "to_utf32_buffer"
 		case .WCHAR_BUFFER_CALL, .WCHAR_BUFFER: name = "to_wchar_buffer"
+		case .MD5_BUFFER_CALL, .MD5_BUFFER: name = "md5_buffer"
+		case .SHA1_BUFFER_CALL, .SHA1_BUFFER: name = "sha1_buffer"
+		case .SHA256_BUFFER_CALL, .SHA256_BUFFER: name = "sha256_buffer"
 		}
 		subject := godot.string_of(source)
 		defer godot.destroy[.STRING](&subject)
@@ -2817,10 +2833,35 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			case .UTF16_BUFFER: r = godot.string_to_utf16_buffer(s)
 			case .UTF32_BUFFER: r = godot.string_to_utf32_buffer(s)
 			case .WCHAR_BUFFER: r = godot.string_to_wchar_buffer(s)
+			case .MD5_BUFFER: r = godot.string_md5_buffer(s)
+			case .SHA1_BUFFER: r = godot.string_sha1_buffer(s)
+			case .SHA256_BUFFER: r = godot.string_sha256_buffer(s)
 			case: fn(s, nil, &r, 0)
 			}
 			sum += godot.packed_stored_size(&r)
 			godot.destroy[.PACKED_BYTE_ARRAY](&r)
+		}
+	case .MD5_TEXT_CALL, .MD5_TEXT, .SHA1_TEXT_CALL, .SHA1_TEXT, .SHA256_TEXT_CALL, .SHA256_TEXT:
+		name: cstring = "md5_text"
+		#partial switch kind {
+		case .SHA1_TEXT_CALL, .SHA1_TEXT: name = "sha1_text"
+		case .SHA256_TEXT_CALL, .SHA256_TEXT: name = "sha256_text"
+		}
+		subject := godot.string_of("a line of text, na\u00efve \u65e5\u672c")
+		defer godot.destroy[.STRING](&subject)
+		text := &subject
+		fn := godot.builtin_method(.STRING, name, 3942272618)
+		for _ in 0 ..< n {
+			s := intrinsics.volatile_load(&text)
+			r: godot.String
+			#partial switch kind {
+			case .MD5_TEXT: r = godot.string_md5_text(s)
+			case .SHA1_TEXT: r = godot.string_sha1_text(s)
+			case .SHA256_TEXT: r = godot.string_sha256_text(s)
+			case: fn(s, nil, &r, 0)
+			}
+			sum += godot.string_stored_length(&r)
+			godot.destroy[.STRING](&r)
 		}
 	case .BYTES_ASCII_CALL, .BYTES_ASCII, .BYTES_UTF8_CALL, .BYTES_UTF8, .BYTES_UTF16_CALL, .BYTES_UTF16, .BYTES_UTF32_CALL,
 	     .BYTES_UTF32, .BYTES_WCHAR_CALL, .BYTES_WCHAR, .BYTES_HEX_CALL, .BYTES_HEX:

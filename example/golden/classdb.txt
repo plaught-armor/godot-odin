@@ -100,6 +100,7 @@ class Bag : RefCounted
   method replaced_decodes(bytes: PackedByteArray usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_dict(dicts: Array usage=6, keys: Array usage=6, key_sets: Array usage=6, default: Nil usage=131078) -> Array usage=6 flags=1
   method replaced_dict_store(d: Dictionary usage=6, keys: Array usage=6, value: Nil usage=131078, add: bool usage=6) -> Array usage=6 flags=1
+  method replaced_digests(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_edits(s: String usage=6, n: StringName usage=6, count: int usage=6, position: int usage=6, what: String usage=6, chars: int usage=6, key: int usage=6, with: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_encodes(bytes: PackedByteArray usage=6, ints: PackedInt64Array usage=6, floats: PackedFloat64Array usage=6, at: int usage=6, other: int usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_escapes(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
