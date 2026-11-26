@@ -2809,6 +2809,7 @@ packed_byte_array_append_array :: proc "contextless" (self: ^PackedByteArray, ar
 	__fn(self, &__args[0], nil, 1)
 }
 packed_byte_array_remove_at :: proc "contextless" (self: ^PackedByteArray, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(u8, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -2816,6 +2817,7 @@ packed_byte_array_remove_at :: proc "contextless" (self: ^PackedByteArray, index
 	__fn(self, &__args[0], nil, 1)
 }
 packed_byte_array_insert :: proc "contextless" (self: ^PackedByteArray, at_index: i64, value: i64) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, u8(value)) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "insert", 1487112728) }
 	__a_at_index := at_index
@@ -2880,6 +2882,7 @@ packed_byte_array_duplicate :: proc "contextless" (self: ^PackedByteArray) -> Pa
 	return __ret
 }
 packed_byte_array_erase :: proc "contextless" (self: ^PackedByteArray, value: i64) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, u8(value)); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "erase", 694024632) }
 	__a_value := value
@@ -3401,6 +3404,7 @@ packed_int32_array_append_array :: proc "contextless" (self: ^PackedInt32Array, 
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int32_array_remove_at :: proc "contextless" (self: ^PackedInt32Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(i32, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -3408,6 +3412,7 @@ packed_int32_array_remove_at :: proc "contextless" (self: ^PackedInt32Array, ind
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int32_array_insert :: proc "contextless" (self: ^PackedInt32Array, at_index: i64, value: i64) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, i32(value)) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "insert", 1487112728) }
 	__a_at_index := at_index
@@ -3480,6 +3485,7 @@ packed_int32_array_duplicate :: proc "contextless" (self: ^PackedInt32Array) -> 
 	return __ret
 }
 packed_int32_array_erase :: proc "contextless" (self: ^PackedInt32Array, value: i64) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, i32(value)); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "erase", 694024632) }
 	__a_value := value
@@ -3569,6 +3575,7 @@ packed_int64_array_append_array :: proc "contextless" (self: ^PackedInt64Array, 
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int64_array_remove_at :: proc "contextless" (self: ^PackedInt64Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(i64, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -3576,6 +3583,7 @@ packed_int64_array_remove_at :: proc "contextless" (self: ^PackedInt64Array, ind
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int64_array_insert :: proc "contextless" (self: ^PackedInt64Array, at_index: i64, value: i64) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "insert", 1487112728) }
 	__a_at_index := at_index
@@ -3648,6 +3656,7 @@ packed_int64_array_duplicate :: proc "contextless" (self: ^PackedInt64Array) -> 
 	return __ret
 }
 packed_int64_array_erase :: proc "contextless" (self: ^PackedInt64Array, value: i64) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "erase", 694024632) }
 	__a_value := value
@@ -3737,6 +3746,7 @@ packed_float32_array_append_array :: proc "contextless" (self: ^PackedFloat32Arr
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float32_array_remove_at :: proc "contextless" (self: ^PackedFloat32Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(f32, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -3744,6 +3754,7 @@ packed_float32_array_remove_at :: proc "contextless" (self: ^PackedFloat32Array,
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float32_array_insert :: proc "contextless" (self: ^PackedFloat32Array, at_index: i64, value: f64) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, f32(value)) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "insert", 1379903876) }
 	__a_at_index := at_index
@@ -3816,6 +3827,7 @@ packed_float32_array_duplicate :: proc "contextless" (self: ^PackedFloat32Array)
 	return __ret
 }
 packed_float32_array_erase :: proc "contextless" (self: ^PackedFloat32Array, value: f64) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, f32(value)); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "erase", 4094791666) }
 	__a_value := value
@@ -3905,6 +3917,7 @@ packed_float64_array_append_array :: proc "contextless" (self: ^PackedFloat64Arr
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float64_array_remove_at :: proc "contextless" (self: ^PackedFloat64Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(f64, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -3912,6 +3925,7 @@ packed_float64_array_remove_at :: proc "contextless" (self: ^PackedFloat64Array,
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float64_array_insert :: proc "contextless" (self: ^PackedFloat64Array, at_index: i64, value: f64) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "insert", 1379903876) }
 	__a_at_index := at_index
@@ -3984,6 +3998,7 @@ packed_float64_array_duplicate :: proc "contextless" (self: ^PackedFloat64Array)
 	return __ret
 }
 packed_float64_array_erase :: proc "contextless" (self: ^PackedFloat64Array, value: f64) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "erase", 4094791666) }
 	__a_value := value
@@ -4232,6 +4247,7 @@ packed_vector2_array_append_array :: proc "contextless" (self: ^PackedVector2Arr
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector2_array_remove_at :: proc "contextless" (self: ^PackedVector2Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(Vector2, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -4239,6 +4255,7 @@ packed_vector2_array_remove_at :: proc "contextless" (self: ^PackedVector2Array,
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector2_array_insert :: proc "contextless" (self: ^PackedVector2Array, at_index: i64, value: Vector2) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "insert", 2225629369) }
 	__a_at_index := at_index
@@ -4309,6 +4326,7 @@ packed_vector2_array_duplicate :: proc "contextless" (self: ^PackedVector2Array)
 	return __ret
 }
 packed_vector2_array_erase :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "erase", 4188891560) }
 	__a_value := value
@@ -4398,6 +4416,7 @@ packed_vector3_array_append_array :: proc "contextless" (self: ^PackedVector3Arr
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector3_array_remove_at :: proc "contextless" (self: ^PackedVector3Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(Vector3, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -4405,6 +4424,7 @@ packed_vector3_array_remove_at :: proc "contextless" (self: ^PackedVector3Array,
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector3_array_insert :: proc "contextless" (self: ^PackedVector3Array, at_index: i64, value: Vector3) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "insert", 3892262309) }
 	__a_at_index := at_index
@@ -4475,6 +4495,7 @@ packed_vector3_array_duplicate :: proc "contextless" (self: ^PackedVector3Array)
 	return __ret
 }
 packed_vector3_array_erase :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "erase", 3295363524) }
 	__a_value := value
@@ -4564,6 +4585,7 @@ packed_color_array_append_array :: proc "contextless" (self: ^PackedColorArray, 
 	__fn(self, &__args[0], nil, 1)
 }
 packed_color_array_remove_at :: proc "contextless" (self: ^PackedColorArray, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(Color, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -4571,6 +4593,7 @@ packed_color_array_remove_at :: proc "contextless" (self: ^PackedColorArray, ind
 	__fn(self, &__args[0], nil, 1)
 }
 packed_color_array_insert :: proc "contextless" (self: ^PackedColorArray, at_index: i64, value: Color) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "insert", 785289703) }
 	__a_at_index := at_index
@@ -4641,6 +4664,7 @@ packed_color_array_duplicate :: proc "contextless" (self: ^PackedColorArray) -> 
 	return __ret
 }
 packed_color_array_erase :: proc "contextless" (self: ^PackedColorArray, value: Color) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "erase", 1007858200) }
 	__a_value := value
@@ -4730,6 +4754,7 @@ packed_vector4_array_append_array :: proc "contextless" (self: ^PackedVector4Arr
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector4_array_remove_at :: proc "contextless" (self: ^PackedVector4Array, index: i64) {
+	if packed_layout_known && packed_stored_remove_at(Vector4, self, index) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "remove_at", 2823966027) }
 	__a_index := index
@@ -4737,6 +4762,7 @@ packed_vector4_array_remove_at :: proc "contextless" (self: ^PackedVector4Array,
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector4_array_insert :: proc "contextless" (self: ^PackedVector4Array, at_index: i64, value: Vector4) -> i64 {
+	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "insert", 11085009) }
 	__a_at_index := at_index
@@ -4807,6 +4833,7 @@ packed_vector4_array_duplicate :: proc "contextless" (self: ^PackedVector4Array)
 	return __ret
 }
 packed_vector4_array_erase :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) -> bool {
+	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "erase", 3289167688) }
 	__a_value := value

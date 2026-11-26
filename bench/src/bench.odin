@@ -872,6 +872,10 @@ Ident :: enum i64 {
 	TO_BYTES,           // the generated packed_vector3_array_to_byte_array of the same
 	STRINGS_BYTES_CALL, // the engine's PackedStringArray.to_byte_array of 3 short Strings, one not ASCII
 	STRINGS_BYTES,      // the generated packed_string_array_to_byte_array of the same
+	MOVE_CALL,          // the engine's PackedInt32Array.insert then remove_at at 32 of 64 elements, the storage not shared
+	MOVE,               // the generated packed_int32_array_insert and remove_at of the same, moved in place
+	ERASE_CALL,         // the engine's PackedInt32Array.erase of a value none of 64 elements is
+	ERASE,              // the generated packed_int32_array_erase of the same, searched in its storage
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1707,6 +1711,39 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			if kind == .STRINGS_BYTES { r = godot.packed_string_array_to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
 			sum += godot.packed_byte_array_size(&r)
 			godot.packed_byte_array_destroy(&r)
+		}
+	case .MOVE_CALL, .MOVE, .ERASE_CALL, .ERASE:
+		a := godot.packed_int32_array_new()
+		defer godot.packed_int32_array_destroy(&a)
+		godot.packed_int32_array_resize(&a, 64)
+		p := &a
+		at, value := i64(32), i64(7)
+		#partial switch kind {
+		case .MOVE:
+			for _ in 0 ..< n {
+				sum += godot.packed_int32_array_insert(intrinsics.volatile_load(&p), at, value)
+				godot.packed_int32_array_remove_at(intrinsics.volatile_load(&p), at)
+			}
+		case .MOVE_CALL:
+			insert := godot.builtin_method(.PACKED_INT32_ARRAY, "insert", 1487112728)
+			remove_at := godot.builtin_method(.PACKED_INT32_ARRAY, "remove_at", 2823966027)
+			args := [2]gde.ConstTypePtr{&at, &value}
+			for _ in 0 ..< n {
+				r: i64
+				insert(intrinsics.volatile_load(&p), &args[0], &r, 2)
+				remove_at(intrinsics.volatile_load(&p), &args[0], nil, 1)
+				sum += r
+			}
+		case .ERASE:
+			for _ in 0 ..< n { sum += i64(godot.packed_int32_array_erase(intrinsics.volatile_load(&p), value)) }
+		case:
+			fn := godot.builtin_method(.PACKED_INT32_ARRAY, "erase", 694024632)
+			args := [1]gde.ConstTypePtr{&value}
+			for _ in 0 ..< n {
+				r: bool
+				fn(intrinsics.volatile_load(&p), &args[0], &r, 1)
+				sum += i64(r)
+			}
 		}
 	case .PACKED_SET_V3_CALL, .PACKED_SET_V3:
 		a := godot.packed_vector3_array_new()

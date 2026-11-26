@@ -817,9 +817,17 @@ storage as CowData does, from the same allocator with a capacity of the size or 
 more. `resize` gives new elements the value the engine constructs, zero or opaque black for a
 Color, and `append_array` of an array onto itself copies the elements as they stood. Every other
 case calls the engine: shared storage, absent storage outside `resize`, growth past the capacity,
-and a negative size, where it prints. `insert`, `remove_at` and `erase` always call the engine,
-because their in-place replacements measured no faster than the engine call, and so does every
-`PackedStringArray` write that changes the size.
+and a negative size, where it prints. Every `PackedStringArray` write that changes the size calls
+the engine.
+
+`insert`, `remove_at` and `erase` of the same nine types (`packed_stored_insert`,
+`packed_stored_remove_at`, `packed_stored_erase`) move the elements in place under the same
+conditions: the reference count is 1, an `insert` fits the capacity, and a removal leaves more than
+nothing and at least a quarter of the capacity. `insert` then returns OK. `erase` finds the value
+with `packed_find`, so a NaN matches nothing and -0 matches 0 as in the engine, and a value no
+element equals gives false in place whoever holds the storage. The engine is called for an index
+out of range, where it prints, for shared storage, which it copies, for an `insert` past the
+capacity, and for the removal of the last element, which frees the storage.
 
 `clear` of the same nine types (`packed_stored_clear`) does what CowData's `_unref` does: it
 empties the array, takes one off the reference count, and frees the storage when that was the last
@@ -863,7 +871,10 @@ side of 0, of each end and of each other, the result grown and shrunk to prove i
 change the size are checked by `_check_replaced_packed_edits`: on 1500 seeded arrays of every
 type, `push_back`, `append`, `resize`, `insert`, `remove_at`, `erase` and `append_array` in turn,
 on storage shared and not, within the capacity and past it, at indices in range and out of it,
-with the bytes after each step and every returned value compared. `sort` and `clear` are
+with the bytes after each step and every returned value compared. `insert`, `remove_at` and
+`erase` are also checked by `_check_replaced_moves`: 60 seeded arrays of up to 12 elements, each
+given 30 random ops on every type, a third of the cases mostly removals so the size falls under a
+quarter of the capacity, with values that make -0 and NaN floats. `sort` and `clear` are
 checked by `_check_replaced_packed_sorts`: 900 seeded byte arrays, each read as every type, sized
 either side of each switch between the engine and the sorts above and taking bytes that give NaN,
 -0, many equal elements or neither; each is sorted with storage shared and not, cleared, cleared
@@ -894,6 +905,8 @@ twice, and grown again from empty.
 | `PackedInt64Array.push_back` | 4.4 ns | 2.2 ns |
 | `PackedInt64Array.resize` | 5.5 ns | 2.6 ns |
 | `PackedInt64Array.append_array` of 8 | 11.2 ns | 3.6 ns |
+| `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 9.2 ns | 6.8 to 8.9 ns |
+| `PackedInt32Array.erase`, none of 64 equal | 15.0 ns | 3.5 ns |
 | `PackedInt32Array.sort` of 16 | 36.3 ns | 26.8 ns |
 | `PackedInt32Array.sort` of 256 | 1360 ns | 857 ns |
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
@@ -912,7 +925,10 @@ down search 64 ascending elements for element 40, `rfind` from the end. `set` st
 of 16 in an array that shares its storage with no other, as do the `fill` and `reverse` rows.
 `slice` takes elements 8 to 40 of 64 and destroys the result. The last three rows write an array
 of 32 to 64 elements in storage for 64: `resize` goes between 32 and 40 elements, and the other
-two include a `resize` back to 32 each time the storage fills. Each `sort` row copies the same
+two include a `resize` back to 32 each time the storage fills. The `insert` row inserts 7 at 32 of
+64 elements and removes it again, in storage the first engine `insert` grows to 128; the
+replacement measured 6.8 ns in some runs and 8.9 ns in others of the same build. The `erase` row
+looks for 7 among 64 zeros. Each `sort` row copies the same
 seeded random numbers into an array of its own and sorts them, and the `clear` row includes the
 `resize` back to 16 elements, which allocates; the engine and replacement rows differ only in the
 `sort` or `clear` call. These rows ran pinned to one core with `taskset -c 2`.

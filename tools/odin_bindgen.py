@@ -163,6 +163,17 @@ IN_PLACE = {
            ((t, "resize"), f"\tif packed_layout_known && packed_stored_resize(self, new_size, {fresh}) {{ return 0 }}\n"),
            ((t, "append_array"), f"\tif packed_layout_known {{ other := transmute([2]rawptr)array; "
                                  f"if packed_stored_append({e}, self, other[PACKED_DATA_WORD]) {{ return }} }}\n"))},
+    # Moving elements in place; an index out of range, the last element and a shrink call the engine.
+    **{k: s for t, e, v in (
+           ("PackedByteArray", "u8", "u8(value)"), ("PackedInt32Array", "i32", "i32(value)"),
+           ("PackedInt64Array", "i64", "value"), ("PackedFloat32Array", "f32", "f32(value)"),
+           ("PackedFloat64Array", "f64", "value"), ("PackedVector2Array", "Vector2", "value"),
+           ("PackedVector3Array", "Vector3", "value"), ("PackedColorArray", "Color", "value"),
+           ("PackedVector4Array", "Vector4", "value"))
+       for k, s in (
+           ((t, "insert"), f"\tif packed_layout_known && packed_stored_insert(self, at_index, {v}) {{ return 0 }}\n"),
+           ((t, "remove_at"), f"\tif packed_layout_known && packed_stored_remove_at({e}, self, index) {{ return }}\n"),
+           ((t, "erase"), f"\tif packed_layout_known {{ if found, done := packed_stored_erase(self, {v}); done {{ return found }} }}\n"))},
     **{(t, "fill"): f"\tif packed_layout_known && packed_stored_fill(self, {v}) {{ return }}\n"
        for t, v in (("PackedByteArray", "u8(value)"), ("PackedInt32Array", "i32(value)"),
                     ("PackedInt64Array", "value"), ("PackedFloat32Array", "f32(value)"),
