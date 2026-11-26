@@ -517,6 +517,9 @@
 		<method name="replaced_dict_ops">
 			<description>What dictionary_set, dictionary_get_or_add, dictionary_erase and dictionary_clear return run on [code]d[/code] in turn, one per element of [code]ops[/code]: 0 sets element [code]i[/code] of [code]values[/code] at element [code]i[/code] of [code]keys[/code], 1 gets or adds it, 2 erases the key and 3 clears [code]d[/code], which returns nothing. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
 		</method>
+		<method name="replaced_dict_copies">
+			<description>dictionary_duplicate of [code]d[/code], shallow and deep, dictionary_duplicate_deep of it with every subresource copied, and dictionary_merged of [code]other[/code] into it, in that order; then [code]other[/code] merged into [code]d[/code] itself by dictionary_merge. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
+		</method>
 		<method name="layouts_proven">
 			<description>Whether the layout checks at load all passed, so the in-place reads are on.</description>
 		</method>

@@ -1319,6 +1319,25 @@ differs from a typed Dictionary's, which it converts or rejects, and an Object c
 class or script; a Dictionary at its largest capacity, where it prints its error; an allocation
 that fails; and a key of a type the in-house hash does not cover.
 
+`duplicate` and `duplicate_deep` build the copy in house as `Dictionary::recursive_duplicate`
+does. A new DictionaryPrivate is allocated as `memnew` allocates one, from libc on a release
+engine and `mem_alloc2` otherwise: a reference count of 1, an empty table at the starting
+capacity, and the key and value types copied from the source, with a reference taken on each
+class name. Its capacity is reserved for the source's size as `HashMap::reserve` reserves it, and
+each entry is added in insertion order with copies of its key and value, the same add `set` makes.
+A deep copy of a key or value of a kind that needs no copy of its own (nil, bool, int, float, the
+vectors, String and StringName) is that same copy. `merged` is that copy with the other Dictionary
+merged in. `merge` takes each entry of the other Dictionary in its insertion order and, when
+overwriting or when the key is not there yet, stores it as `set` stores it; merging a Dictionary
+into itself changes nothing. The engine makes the copy when the keys or values are typed to a
+script, whose reference it counts, for a key of a type the in-house hash does not cover, and in a
+deep copy for any Array, Dictionary, packed array or Object, which it copies itself, and on a
+failed allocation. `merge` hands an entry to the engine where `set` would, and on a read-only
+Dictionary, where it prints its error. The engine then merges from the first entry again, which
+leaves the entries already merged as they are. `dict_private_known` holds the copy until the
+layout checks prove a new Dictionary and typed ones are laid out as the copy fills them, and in a
+debug build that the engine pads each one with its 128-byte size.
+
 `hash` runs the engine's `Dictionary::recursive_hash` in house: murmur3 of the DICTIONARY type,
 then of each key's hash and each value's in insertion order, then its final mix. Keys and values
 are hashed as `Array.hash` hashes its elements, a nested Dictionary by the same steps, and an int
@@ -1349,6 +1368,13 @@ engine in two halves and compares again. It fills Dictionaries of ints, Strings 
 across every growth step up to 2000 keys, grows, empties, refills and clears at 5, 40 and 300 keys,
 runs every key of those Dictionaries, one typed to RefCounted values and a read-only one, and 300
 seeded random sequences.
+`_check_replaced_dict_copies` runs `duplicate`, deep `duplicate`, `duplicate_deep`, `merged` and
+`merge` through `Bag.replaced_dict_copies` and through the engine on each of those Dictionaries, one
+typed to a script, one with nested Arrays, Dictionaries, a packed array and an Object, one of 300
+keys and a read-only one, each merged with every other and with itself, with and without
+overwrite. It compares every copy and the merged Dictionary with the engine's, their key and value
+types, that a shallow copy shares nested containers where the engine's does, and, through the
+erasing of `_check_replaced_dict_ops`, that each is filed where the engine's probe finds its keys.
 `_check_replaced_dict_traits` runs `hash`, the four typed getters and `make_read_only` through
 `Bag.replaced_dict_traits` and through the engine on all those Dictionaries, on ones typed to
 RefCounted, to a script for keys and for values, and to Node and RID, on one holding a String with
@@ -1367,6 +1393,8 @@ Arrays, comparing every answer and the read-only state left.
 | `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
 | `Dictionary.set` of 64 new ints, then `clear` | 2239 ns | 1900 ns |
 | `Dictionary.erase` on ints, then `set` back | 47.5 ns | 42.8 ns |
+| `Dictionary.duplicate` of 64 ints | 1958 ns | 1351 ns |
+| `Dictionary.merge` of 16 Strings present | 413 ns | 133 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
 | `Dictionary.hash` of 64 ints | 237 ns | 233 ns |
@@ -1386,7 +1414,10 @@ ns. The class row reads a Dictionary with keys typed to RefCounted, and
 against 1828 ns and the erase row 37.2 ns against 37.4 ns. Adding and erasing reuse the hash and
 slot the lookup found; hashing the key again cost the erase row 5.6 ns there. On a 4.8 release build, where the
 elements come from libc, the add row takes 1948 ns against 1640 ns and the erase row 38.1 ns
-against 34.9 ns.
+against 34.9 ns. The duplicate row copies that Dictionary of 64 ints, and the merge row merges the
+Dictionary of 16 Strings into it, overwriting the values each round. On a 4.8 source build they
+take 1869 ns against 1347 ns and 228 ns against 133 ns, and on a 4.8 release build 2009 ns against
+1274 ns and 225 ns against 133 ns.
 
 ## StringName
 

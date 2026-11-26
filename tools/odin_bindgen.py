@@ -320,6 +320,10 @@ IN_PLACE = {
     ("Dictionary", "get_typed_key_script"): "\tif r, ok := dict_stored_typed_script(self, DICT_KEY_TYPE_OFFSET); ok { return r }\n",
     ("Dictionary", "get_typed_value_script"): "\tif r, ok := dict_stored_typed_script(self, DICT_VALUE_TYPE_OFFSET); ok { return r }\n",
     ("Dictionary", "make_read_only"): "\tif dict_stored_make_read_only(self) { return }\n",
+    ("Dictionary", "duplicate"): "\tif out, ok := dict_stored_duplicate(self, deep); ok { return out }\n",
+    ("Dictionary", "duplicate_deep"): "\tif out, ok := dict_stored_duplicate(self, true); ok { return out }\n",
+    ("Dictionary", "merge"): "\tif dict_stored_merge(self, dictionary, overwrite) { return }\n",
+    ("Dictionary", "merged"): "\tif out, ok := dict_stored_merged(self, dictionary, overwrite); ok { return out }\n",
     # godot/dictionary.odin: a StringName keeps its name String and hash in its interned data, which
     # check_dict_layout proves before it sets dict_layout_known. The engine converts a StringName
     # to that String and calls the String method, so each delegates to the String proc.

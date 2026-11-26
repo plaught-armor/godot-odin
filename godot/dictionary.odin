@@ -83,7 +83,27 @@ Dict_Element :: struct {
 	key, value: Variant,
 }
 
+// Where each ContainerTypeValidate keeps `where`, the name it gives in its errors: after its type
+// (padded to 8 bytes), class name and script.
+@(private)
+CONTAINER_WHERE_OFFSET :: 24
+
+// Where DictionaryPrivate keeps its typed fallback Variant pointer, its last field, after the value
+// type's ContainerTypeValidate. DictionaryPrivate ends after it, DICT_PRIVATE_SIZE bytes in.
+@(private)
+DICT_FALLBACK_OFFSET :: DICT_VALUE_TYPE_OFFSET + 32
+@(private)
+DICT_PRIVATE_SIZE :: DICT_FALLBACK_OFFSET + 8
+
+// True when `dict_layout_known`, `name_layout_known`, and a DictionaryPrivate is DICT_PRIVATE_SIZE
+// bytes that `dict_made` can allocate and fill as memnew(DictionaryPrivate) does.
+// `check_dict_layout` decides it at load; without it `duplicate`, `duplicate_deep` and `merged`
+// call the engine.
+@(private)
+dict_private_known: bool
+
 #assert(size_of(Dict_Map) == 40)
+#assert(DICT_PRIVATE_SIZE == 128)
 #assert(offset_of(Dict_Element, key) == 16)
 #assert(size_of(Dictionary) == size_of(rawptr))
 
@@ -570,6 +590,98 @@ dict_stored_clear :: proc "contextless" (d: ^Dictionary) -> bool {
 	return true
 }
 
+// A new empty Dictionary typed as `d`, allocated as memnew(DictionaryPrivate) allocates one
+// (`dict_alloc`): a reference count of 1, no read-only proxy, an empty HashMap of capacity index
+// DICT_MIN_CAPACITY_INDEX with no slot arrays, no typed fallback, and the key and value
+// ContainerTypeValidates of `d` copied, each class name with one more reference, as
+// Dictionary::recursive_duplicate types its copy. Not ok, with nothing made, when the engine must
+// make it: before `dict_private_known`, for keys or values typed with a script, whose references
+// the engine counts, and when the allocator fails.
+@(private)
+dict_made :: proc "contextless" (d: ^Dictionary) -> (out: Dictionary, ok: bool) {
+	if !dict_private_known { return }
+	from := uintptr((^rawptr)(d)^)
+	if (^rawptr)(from + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(from + DICT_VALUE_TYPE_OFFSET + 16)^ != nil { return }
+	p := dict_alloc(DICT_PRIVATE_SIZE)
+	if p == nil { return }
+	intrinsics.mem_zero(p, DICT_KEY_TYPE_OFFSET)
+	(^u32)(p)^ = 1
+	(^Dict_Map)(uintptr(p) + DICT_MAP_OFFSET).capacity_idx = DICT_MIN_CAPACITY_INDEX
+	to := uintptr(p)
+	intrinsics.mem_copy_non_overlapping(rawptr(to + DICT_KEY_TYPE_OFFSET), rawptr(from + DICT_KEY_TYPE_OFFSET), DICT_FALLBACK_OFFSET - DICT_KEY_TYPE_OFFSET)
+	name_ref((^StringName)(to + DICT_KEY_TYPE_OFFSET + 8))
+	name_ref((^StringName)(to + DICT_VALUE_TYPE_OFFSET + 8))
+	(^rawptr)(to + DICT_FALLBACK_OFFSET)^ = nil
+	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// Dictionary.duplicate in place, Dictionary::recursive_duplicate at recursion count 0: a new
+// Dictionary typed as `d`, made by `dict_made`, its capacity reserved for the size of `d` as
+// HashMap::reserve reserves it, then each entry of `d` in insertion order added (`dict_add`) with
+// copies of its key and value. With `deep`, the engine's deep copy of each key and value is that
+// same copy for every kind but those it copies itself, as `array_stored_slice` copies elements.
+// Not ok, with nothing made, when the engine must make it: for a Dictionary `dict_made` leaves to
+// it, a key `dict_key_hash` leaves to it, `deep` for a key or value of a kind the engine copies
+// itself, and an add `dict_add` leaves to it. The generated `duplicate`, `duplicate_deep` and
+// `merged` try this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_duplicate :: proc "contextless" (d: ^Dictionary, deep: bool) -> (out: Dictionary, ok: bool) {
+	out = dict_made(d) or_return
+	m := dict_map(d)
+	if m.size == 0 { return out, true }
+	n := dict_map(&out)
+	for DICT_PRIMES[n.capacity_idx] < m.size { n.capacity_idx += 1 }
+	e := m.head
+	for _ in 0 ..< m.size {
+		h, hashed := dict_key_hash(&e.key)
+		fits := hashed && (!deep || (array_elem(variant_tag(&e.key)) != .ENGINE && array_elem(variant_tag(&e.value)) != .ENGINE))
+		if !fits || dict_add(&out, h, &e.key, &e.value) == nil {
+			destroy[.DICTIONARY](&out)
+			return {}, false
+		}
+		e = e.next
+	}
+	return out, true
+}
+
+// Dictionary.merge in place: each entry of `other` in insertion order, when `overwrite` or its key
+// is not in `d` yet, stored as `dict_stored_set` stores it. False when the engine must merge: a
+// read-only Dictionary, where it prints its error, and at the first entry whose key or value
+// `dict_stored_set` leaves to it. The engine then merges from the start, which leaves the entries
+// already merged as they are: merging an entry twice stores what merging it once does. The
+// generated `merge` tries this first (tools/odin_bindgen.py IN_PLACE).
+dict_stored_merge :: proc "contextless" (d: ^Dictionary, other: Dictionary, overwrite: bool) -> bool {
+	if !dict_layout_known || dict_read_only(d) { return false }
+	o := transmute(rawptr)other
+	// Merging a Dictionary into itself finds every key and stores each value over itself.
+	if o == (^rawptr)(d)^ { return true }
+	typed := dict_value_type(d)
+	m := dict_map((^Dictionary)(&o))
+	src := m.head
+	for _ in 0 ..< m.size {
+		if !dict_value_fits(&src.value, typed) { return false }
+		e, _, h, ok := dict_find(d, &src.key)
+		if !ok { return false }
+		if e == nil {
+			if dict_add(d, h, &src.key, &src.value) == nil { return false }
+		} else if overwrite && !stored_put(&e.value, &src.value, typed) {
+			v := stored_copy(&src.value)
+			stored_release(&e.value)
+			e.value = v
+		}
+		src = src.next
+	}
+	return true
+}
+
+// Dictionary.merged in place: `dict_stored_duplicate` of `d`, then `other` merged into it by the
+// generated `merge`. Not ok when `dict_stored_duplicate` leaves the copy to the engine.
+dict_stored_merged :: proc "contextless" (d: ^Dictionary, other: Dictionary, overwrite: bool) -> (out: Dictionary, ok: bool) {
+	out = dict_stored_duplicate(d, false) or_return
+	dictionary_merge(&out, other, overwrite)
+	return out, true
+}
+
 // The first element of `m`, in insertion order, whose value equals `v` under Variant::hash_compare,
 // as Dictionary.find_key compares, both values comparing as `E`s; nil when none does.
 @(private)
@@ -652,6 +764,7 @@ check_dict_layout :: proc "contextless" () {
 	dict_layout_known = false
 	dict_libc_alloc = false
 	dict_same_typed_known = false
+	dict_private_known = false
 	if !array_layout_known || !string_layout_known { return }
 	name := name_of("check_dict_layout")
 	defer destroy[.STRING_NAME](&name)
@@ -734,7 +847,32 @@ check_dict_layout :: proc "contextless" () {
 		el = el.next
 	}
 	dict_same_typed_known = dict_layout_known && scripts_known
-	dict_libc_alloc = dict_layout_known && !os_is_debug_build(os_singleton())
+	debug := os_is_debug_build(os_singleton())
+	dict_libc_alloc = dict_layout_known && !debug
+	f := dictionary_new()
+	defer destroy[.DICTIONARY](&f)
+	dict_private_known = dict_layout_known && name_layout_known &&
+		dict_private_shaped(&f, "container", "container", debug) &&
+		dict_private_shaped(&t, "TypedDictionary.Key", "TypedDictionary.Value", debug) &&
+		dict_private_shaped(&to, "TypedDictionary.Key", "TypedDictionary.Value", debug)
+}
+
+// Whether the DictionaryPrivate of `d`, held by `d` alone, not read-only and never accessed out of
+// its type, is laid out as `dict_made` fills one: a reference count of 1, no read-only proxy, no
+// typed fallback, and the key and value ContainerTypeValidates' `where` naming `key` and `value`. A
+// fresh one also has an empty HashMap of capacity index DICT_MIN_CAPACITY_INDEX with no slot
+// arrays. A `debug` build pads each allocation with its size, so there the size must be
+// DICT_PRIVATE_SIZE too.
+@(private)
+dict_private_shaped :: proc "contextless" (d: ^Dictionary, key, value: string, debug: bool) -> bool {
+	p := uintptr((^rawptr)(d)^)
+	kw := (^cstring)(p + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^
+	vw := (^cstring)(p + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^
+	if (^u32)(p)^ != 1 || dict_read_only(d) || (^rawptr)(p + DICT_FALLBACK_OFFSET)^ != nil { return false }
+	if kw == nil || vw == nil || string(kw) != key || string(vw) != value { return false }
+	m := dict_map(d)
+	if m.size == 0 && (m.elements != nil || m.hashes != nil || m.head != nil || m.tail != nil || m.capacity_idx != DICT_MIN_CAPACITY_INDEX) { return false }
+	return !debug || (^u64)(p - 16)^ == DICT_PRIVATE_SIZE
 }
 
 // Whether `d`'s HashMap holds what the engine says it does: its size, and its elements linked in the
