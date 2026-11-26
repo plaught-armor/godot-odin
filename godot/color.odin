@@ -68,13 +68,13 @@ color_to_rgba32 :: proc "contextless" (self: ^Color) -> i64 {
 	return i64(c_byte(self.r) << 24 | c_byte(self.g) << 16 | c_byte(self.b) << 8 | c_byte(self.a))
 }
 color_to_argb64 :: proc "contextless" (self: ^Color) -> i64 {
-	return transmute(i64)(c_word(self.a) << 48 | c_word(self.r) << 32 | c_word(self.g) << 16 | c_word(self.b))
+	return i64(c_word(self.a) << 48 | c_word(self.r) << 32 | c_word(self.g) << 16 | c_word(self.b))
 }
 color_to_abgr64 :: proc "contextless" (self: ^Color) -> i64 {
-	return transmute(i64)(c_word(self.a) << 48 | c_word(self.b) << 32 | c_word(self.g) << 16 | c_word(self.r))
+	return i64(c_word(self.a) << 48 | c_word(self.b) << 32 | c_word(self.g) << 16 | c_word(self.r))
 }
 color_to_rgba64 :: proc "contextless" (self: ^Color) -> i64 {
-	return transmute(i64)(c_word(self.r) << 48 | c_word(self.g) << 32 | c_word(self.b) << 16 | c_word(self.a))
+	return i64(c_word(self.r) << 48 | c_word(self.g) << 32 | c_word(self.b) << 16 | c_word(self.a))
 }
 
 color_clamp :: proc "contextless" (self: ^Color, min: Color, max: Color) -> Color {

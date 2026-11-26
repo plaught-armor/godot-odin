@@ -244,7 +244,6 @@ array_value_same :: #force_inline proc "contextless" ($E: typeid, x, v: ^Variant
 @(private)
 array_scan :: proc "contextless" ($E: typeid, xs: []Variant, v: ^Variant, cross: gde.VariantType, from: i64, $OP: Array_Search) -> (i64, bool) {
 	tag := variant_tag(v)
-	n := i64(len(xs))
 	when OP == .RFIND {
 		for k in 0 ..= from {
 			x := &xs[from - k]
@@ -256,8 +255,9 @@ array_scan :: proc "contextless" ($E: typeid, xs: []Variant, v: ^Variant, cross:
 		}
 		return -1, true
 	} else {
-		found := i64(0)
-		for i in from ..< n {
+		// A proc's `when` opens no scope: `found` exists only for the COUNT it serves.
+		when OP != .FIND { found := i64(0) }
+		for i in from ..< i64(len(xs)) {
 			x := &xs[i]
 			t := variant_tag(x)
 			if t == cross { return 0, false }
@@ -312,7 +312,8 @@ array_stored_find :: #force_inline proc "contextless" (a: ^Array, v: Variant, fr
 	v := v
 	xs, ok := array_searchable(a, &v)
 	if !ok { return 0, false }
-	from := i64(i32(from))
+	from := from
+	from = i64(i32(from))
 	if len(xs) == 0 || from < 0 { return -1, true }
 	return array_search(xs, &v, from, .FIND)
 }
@@ -326,7 +327,8 @@ array_stored_rfind :: #force_inline proc "contextless" (a: ^Array, v: Variant, f
 	if !ok { return 0, false }
 	n := i64(len(xs))
 	if n == 0 { return -1, true }
-	from := i64(i32(from))
+	from := from
+	from = i64(i32(from))
 	if from < 0 { from += n }
 	if from < 0 || from >= n { from = n - 1 }
 	return array_search(xs, &v, from, .RFIND)

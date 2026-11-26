@@ -14,7 +14,6 @@ package godot
 // Godot 4.8 changed Quaternion::log and the blend that ends the two spherical cubic interpolations.
 // `q_blend_log`, set once at load from the engine's version, picks that code on 4.8 or later.
 
-import "core:c/libc"
 import gde "../gdextension"
 
 @(private) Q_IDENTITY :: Quaternion{0, 0, 0, 1}
