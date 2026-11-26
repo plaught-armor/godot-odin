@@ -871,3 +871,69 @@ array_stored_slice :: proc "contextless" (a: ^Array, begin, end, step: i64, deep
 	h[2] = count
 	return out, true
 }
+
+// Whether Array.append_array and assign take the elements of an Array typed `from` into one typed
+// `to` as they are, sharing or copying them with no conversion: when `to` is untyped, or both are
+// typed to the same builtin type. The engine converts or checks for any other pair, and for an
+// OBJECT type, whose class and script it compares, so those are left to it.
+@(private)
+array_takes_as_is :: #force_inline proc "contextless" (to, from: gde.VariantType) -> bool {
+	return to == .NIL || (to == from && to != .OBJECT)
+}
+
+// Array.append_array in place: a copy of each element of `other`, made as `stored_copy` makes it or
+// as its 24 bytes when `other` is typed to a scalar (`array_counted`), goes on the end of `a`, in
+// storage forked (`array_slot`) and grown as CowData grows it (`cow_reserve`). On 4.8 an `a` with
+// no storage shares that of `other` instead, with one more reference, as CowData::append does; 4.7
+// allocates it. `other` may be `a` or share its storage: its elements are read after the growth,
+// from wherever its storage then is. False with nothing written when the engine must append: for
+// a pair of types `array_takes_as_is` leaves to it, for an Array `array_slot` leaves to it and for
+// a failed allocation. The generated `append_array` tries this first (tools/odin_bindgen.py
+// IN_PLACE).
+array_stored_append_array :: proc "contextless" (a: ^Array, other: Array) -> bool {
+	if !array_layout_known || array_stored_read_only(a) { return false }
+	o := transmute(rawptr)other
+	from := array_stored_type((^Array)(&o))
+	if !array_takes_as_is(array_stored_type(a), from) { return false }
+	src := (^rawptr)(uintptr(o) + ARRAY_DATA_OFFSET)
+	if src^ == nil { return true }
+	count := (^i64)(uintptr(src^) - PACKED_SIZE_OFFSET)^
+	slot := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)
+	if slot^ == nil && packed_48 {
+		intrinsics.atomic_add(&([^]i64)(uintptr(src^) - PACKED_DATA_OFFSET)[0], 1)
+		slot^ = src^
+		return true
+	}
+	if count == 0 { return true }
+	_, h, ok := array_slot(a, count)
+	if !ok { return false }
+	h = cow_reserve(slot, h, count, size_of(Variant))
+	if h == nil { return false }
+	xs := ([^]Variant)(slot^)[h[2]:]
+	ys := ([^]Variant)(src^)
+	if array_counted(from) {
+		#no_bounds_check for i in 0 ..< count { xs[i] = stored_copy(&ys[i]) }
+	} else {
+		intrinsics.mem_copy_non_overlapping(xs, ys, int(count) * size_of(Variant))
+	}
+	h[2] += count
+	return true
+}
+
+// Array.assign in place, for a pair of types `array_takes_as_is` passes: `a` gives up its storage
+// as `array_unref` gives it up and shares that of `other`, with one more reference, as the
+// engine's Vector assignment does, nothing changed when they already share it. As in the engine, a
+// read-only `a` is assigned too. False with nothing written for any other pair, which the engine
+// converts or checks.
+array_stored_assign :: proc "contextless" (a: ^Array, other: Array) -> bool {
+	if !array_layout_known { return false }
+	o := transmute(rawptr)other
+	if !array_takes_as_is(array_stored_type(a), array_stored_type((^Array)(&o))) { return false }
+	d := (^rawptr)(uintptr(o) + ARRAY_DATA_OFFSET)^
+	slot := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)
+	if slot^ == d { return true }
+	if d != nil { intrinsics.atomic_add(&([^]i64)(uintptr(d) - PACKED_DATA_OFFSET)[0], 1) }
+	array_unref(slot, array_stored_type(a))
+	slot^ = d
+	return true
+}

@@ -2340,6 +2340,7 @@ array_hash :: proc "contextless" (self: ^Array) -> i64 {
 	return __ret
 }
 array_assign :: proc "contextless" (self: ^Array, array: Array) {
+	if array_stored_assign(self, array) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "assign", 2307260970) }
 	__a_array := transmute([1]uintptr)array
@@ -2390,6 +2391,7 @@ array_append :: proc "contextless" (self: ^Array, value: Variant) {
 	__fn(self, &__args[0], nil, 1)
 }
 array_append_array :: proc "contextless" (self: ^Array, array: Array) {
+	if array_stored_append_array(self, array) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "append_array", 2307260970) }
 	__a_array := transmute([1]uintptr)array

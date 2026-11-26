@@ -274,6 +274,8 @@ IN_PLACE = {
     ("Array", "resize"): "\tif array_stored_resize(self, size) { return 0 }\n",
     ("Array", "duplicate"): "\tif out, ok := array_stored_duplicate(self, deep); ok { return out }\n",
     ("Array", "slice"): "\tif out, ok := array_stored_slice(self, begin, end, step, deep); ok { return out }\n",
+    ("Array", "append_array"): "\tif array_stored_append_array(self, array) { return }\n",
+    ("Array", "assign"): "\tif array_stored_assign(self, array) { return }\n",
     # godot/dictionary.odin, the same way.
     ("Dictionary", "is_typed"): "\tif dict_layout_known { return dict_key_type(self) != .NIL || dict_value_type(self) != .NIL }\n",
     ("Dictionary", "is_typed_key"): "\tif dict_layout_known { return dict_key_type(self) != .NIL }\n",

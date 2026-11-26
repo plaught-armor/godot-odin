@@ -1110,6 +1110,19 @@ whose default it allocates, for an Array typed to a script, whose reference it c
 copy of a nested container, an Object or another type it allocates, for a step of 0 and bounds
 that run against the step, where it prints its error, and when the allocator fails.
 
+`append_array` and `assign` take the other Array's elements in house (`array_stored_append_array`,
+`array_stored_assign`) when the engine would take them as they are: the Array is untyped, or both
+are typed to the same builtin type other than Object. `append_array` copies each element as the
+reads copy it, or as its bytes from an Array typed to a scalar, onto the end of storage forked if
+shared and grown as `push_back` grows it, and reads the other's elements after the growth, so an
+Array appended to itself or to one sharing its storage reads them where they then are. On 4.8 an
+Array with no storage shares the other's instead, with one more reference, as `CowData::append`
+does; 4.7 allocates it. A read-only Array goes to the engine, which prints its error. `assign`
+gives up the Array's storage as `clear` does and shares the other's, with one more reference, and
+does nothing when the two already share it. As in the engine, `assign` does not check read-only.
+Any other pair of types, which the engine converts or checks element by element, goes to the
+engine.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
@@ -1133,6 +1146,12 @@ storage shared and not, every slice the engine takes without an error from and t
 each end, beyond 32 bits and the `int64` extremes, by steps of either sign, a read-only Array, a
 deep and a shallow copy of nested containers, and 300 seeded runs of 12 random edits, comparing
 each Array left and made, its capacity and its typing.
+`_check_replaced_array_joins` runs `append_array` and `assign` of every pair of those Arrays and
+ones typed to a class and a script that the engine takes without an error, of each Array with
+itself, onto empty Arrays of each type and onto a read-only Array, in storage shared and not, and
+300 seeded runs of random joins with an Array, its duplicate and itself, through
+`Bag.replaced_array_joins` and through the engine, comparing each Array left, its capacity and its
+typing, and that the others are left as they were.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1150,6 +1169,8 @@ each Array left and made, its capacity and its typing.
 | `Array.duplicate` of 64 ints | 19.7 ns | 11.7 ns |
 | `Array.slice` of every other one of 64 ints | 204 ns | 55 ns |
 | `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
+| `Array.append_array` of an `Array[int]` of 64 onto one of 1, then `clear` | 217 ns | 42 ns |
+| `Array.assign` of an Array of 64 | 4.8 ns | 3.2 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
@@ -1169,6 +1190,10 @@ row copies the 64 ints' storage as its bytes; on a 4.8 source build it takes 142
 ns.
 `duplicate` and `slice` include destroying the new Array. On a 4.8 source build the `slice` call
 takes 166 ns, and the `resize` and `clear` calls 68 ns against 59 ns.
+The `append_array` row pushes one int, appends the 64 and clears, each through the engine call or
+in house; the 64 ints are copied as their bytes and not released by `clear`. `assign` alternates
+between two untyped Arrays of 64, sharing each one's storage in turn. On a 4.8 source build they
+take 181 ns against 45 ns and 4.9 ns against 3.2 ns.
 
 ## Dictionary
 
