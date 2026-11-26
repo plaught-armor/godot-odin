@@ -202,6 +202,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_uri_decodes", bag_replaced_uri_decodes, {"texts"})
 	godot.method(b, "replaced_buffers", bag_replaced_buffers, {"texts"})
 	godot.method(b, "replaced_digests", bag_replaced_digests, {"texts"})
+	godot.method(b, "replaced_sizes", bag_replaced_sizes, {"sizes"})
 	godot.method(b, "replaced_byte_texts", bag_replaced_byte_texts, {"digits"})
 	godot.method(b, "replaced_packed_copies", bag_replaced_packed_copies, {"digits", "ranges"})
 	godot.method(b, "replaced_packed_edits", bag_replaced_packed_edits, {"digits", "ranges"})
@@ -1832,6 +1833,18 @@ bag_replaced_digests :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 			godot.destroy[.STRING](&text)
 			godot.destroy[.PACKED_BYTE_ARRAY](&bytes[i])
 		}
+	}
+	return out
+}
+
+// humanize_size of each size. test.gd builds the same array from the engine's method.
+bag_replaced_sizes :: proc(self: ^Bag, sizes: godot.PackedInt64Array) -> godot.PackedStringArray {
+	sizes := sizes
+	out := godot.packed_string_array_new()
+	for size in godot.packed_read_int64(&sizes) {
+		text := godot.string_humanize_size(size)
+		godot.packed_string_array_append(&out, text)
+		godot.destroy[.STRING](&text)
 	}
 	return out
 }

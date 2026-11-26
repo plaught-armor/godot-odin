@@ -124,6 +124,7 @@ class Bag
   replaced_scalars(PackedStringArray("Ab", "c d", "12")) = PackedInt64Array(65, 98, 5862152, 0, 1, 1, 1, 1, 0, 1, 171, 0, 65, 98, 5862152, 0, 1, 1, 1, 1, 0, 1, 171, 0, 99, 100, 193485964, 0, 1, 0, 0, 0, 0, 1, 0, 0, 99, 100, 193485964, 0, 1, 0, 0, 0, 0, 1, 0, 0, 49, 50, 5861576, 0, 1, 0, 0, 1, 0, 1, 18, 0, 49, 50, 5861576, 0, 1, 0, 0, 1, 0, 1, 18, 0)
   replaced_scientifics(PackedFloat64Array(1.5, -2, 3.25)) = PackedStringArray("1.5", "-2", "3.25")
   replaced_similarity("Ab, cd ef", &"jump", "Ab, cd ef") = PackedFloat64Array(1, 0)
+  replaced_sizes(PackedInt64Array(1, -2, 3)) = PackedStringArray("1 B", "16.00 EiB", "3 B")
   replaced_slices("Ab, cd ef", &"jump", 3, 3) = PackedStringArray(" cd", "Ab,", " ef", "p", "jum", "ump")
   replaced_split_floats("Ab, cd ef", &"jump", "Ab, cd ef", true, 3) = PackedFloat64Array(0, 0, 0, 2, 1)
   replaced_splits("Ab, cd ef", &"jump", "Ab, cd ef", true, 3, PackedStringArray("Ab", "c d", "12")) = PackedStringArray("", "", "AbAb, cd efc dAb, cd ef12", "jump", "Abjumpc djump12")
@@ -173,7 +174,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 190
+  variant_calls() = 191
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

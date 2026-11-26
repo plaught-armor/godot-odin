@@ -112,6 +112,7 @@ the engine changed the method's behaviour, and the replacement must follow it or
 | `String.md5_buffer` | `string_md5_buffer` | Godot 4.7-stable | 105 ns | 94 ns |
 | `String.sha1_buffer` | `string_sha1_buffer` | Godot 4.7-stable | 102 ns | 84 ns |
 | `String.sha256_buffer` | `string_sha256_buffer` | Godot 4.7-stable | 185 ns | 72 ns |
+| `String.humanize_size` | `string_humanize_size` | Godot 4.7-stable | 284 ns | 89 ns |
 | `PackedByteArray.get_string_from_ascii` | `packed_byte_array_get_string_from_ascii` | Godot 4.7-stable | 38 ns | 18 ns |
 | `PackedByteArray.get_string_from_utf8` | `packed_byte_array_get_string_from_utf8` | Godot 4.7-stable | 29 ns | 24 ns |
 | `PackedByteArray.get_string_from_utf16` | `packed_byte_array_get_string_from_utf16` | Godot 4.7-stable | 40 ns | 20 ns |
@@ -264,8 +265,18 @@ and on 2000 seeded random integers and floats.
 Its multiply is one 128-bit product where the C code adds four 32-bit ones, and the digits are
 written straight to their place where the C code moves them. It is timed on -123.456 and checked
 on every power of ten and of two a double holds, the doubles beside each power of ten, and
-100000 doubles of random bits, NaN and infinity among them. `String.humanize_size` stays with the
-engine: its unit names go through the project's translations.
+100000 doubles of random bits, NaN and infinity among them.
+
+`string_humanize_size` writes the number itself, with `string_num`'s digits and `pad_decimals`'s
+cut, and asks the TranslationServer for the unit's name on every call, as the engine's `RTR` does:
+the editor's translations first on an editor build, when they change the name, then the project's.
+The names are not kept, since the locale and the loaded translations can change at any time. The
+editor's domain is fetched once and kept by instance id, and only on an editor build, where the
+engine has made it; elsewhere fetching it would add it. Timed on 1536 bytes, 284 ns for the engine
+and 89 ns here, and on 100 bytes, 149 ns and 65 ns. `_check_replaced_sizes` checks every size up
+to 3000, each power of 1024 and its neighbours, negative sizes and 2000 seeded random sizes, with
+no translation, with French unit names, and on an editor build with an editor translation that
+changes one name and keeps another.
 
 `string_c_escape`, `string_json_escape` and `string_xml_escape` share `string_escaped`: one pass
 counts, one writes into a single allocation, and a String with nothing to escape shares its
@@ -309,9 +320,8 @@ hexadecimal digits, a 24-character ASCII line, and a 24-character line with 3 ch
 not ASCII. `_check_replaced_buffers` checks them, as String and as StringName, on fixed Strings,
 on every character up to 0x300 alone and after a letter, on every 97th character above, and on
 4000 seeded random texts, and has the engine append a byte to each buffer so it grows storage the
-bindings made. `format`, `to_multibyte_char_buffer` and `humanize_size` stay with the engine:
-`format` takes Variants, and the last two depend on the system's encodings and the engine's
-translations.
+bindings made. `format` and `to_multibyte_char_buffer` stay with the engine: `format` takes
+Variants, and `to_multibyte_char_buffer` depends on the system's encodings.
 
 `string_md5_text`, `string_sha1_text`, `string_sha256_text` and their buffers hash the String's
 UTF-8 as the engine's `utf8()` would write it, in runs of 512 bytes from a stack buffer, so they

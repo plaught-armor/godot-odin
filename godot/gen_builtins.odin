@@ -377,6 +377,7 @@ string_chr :: proc "contextless" (code: i64) -> String {
 	return __ret
 }
 string_humanize_size :: proc "contextless" (size: i64) -> String {
+	if out, ok := humanized_size(size); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "humanize_size", 897497541) }
 	__a_size := size

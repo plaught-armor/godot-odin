@@ -591,6 +591,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_uri_decodes(b2)
 	failures += _check_replaced_buffers(b2)
 	failures += _check_replaced_digests(b2)
+	failures += _check_replaced_sizes(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)
 	failures += _check_replaced_packed_edits(b2)
@@ -2063,6 +2064,72 @@ func _check_replaced_digests(b2: Bag) -> int:
 			print("FAIL: Bag.replaced_digests on %s, read %d, gave %s, not %s" % [texts[i / 12].left(80).c_escape(), i % 12, got[i], want[i]])
 			return 1
 	return 0
+
+
+# humanize_size from Bag.replaced_sizes against the engine's method called from GDScript: every size
+# up to 3000, each power of 1024 and its neighbours, the sizes where the decimals change, negative
+# sizes, which read as unsigned, and 2000 seeded random sizes of every bit length. Then the same
+# again with a French translation of the unit names, and on an editor build with an editor
+# translation that changes one name and keeps another, which the bindings must pass on to the
+# project's. The seed is fixed so a failure repeats. Returns 1 on a mismatch.
+func _check_replaced_sizes(b2: Bag) -> int:
+	var sizes := PackedInt64Array()
+	for size: int in 3000:
+		sizes.append(size)
+	for shift: int in range(10, 64, 10):
+		for unit: int in [1 << shift, (1 << shift) * 100, (1 << shift) * 1023, (1 << shift) * 1024]:
+			for step: int in range(-2, 3):
+				sizes.append(unit + step)
+	sizes.append_array([-1, -2, -1024, 1 << 63, (1 << 63) - 1, -(1 << 60), 1 << 62, 15 << 60])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261126
+	for i: int in 2000:
+		var bits: int = rng.randi_range(1, 64)
+		var size: int = (rng.randi() << 32) | rng.randi()
+		sizes.append(size if bits == 64 else size & ((1 << bits) - 1))
+	var fr := Translation.new()
+	fr.locale = "fr"
+	for unit: String in ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]:
+		fr.add_message(unit, unit.replace("i", "").replace("B", "o"))
+	var editor := Translation.new()
+	editor.locale = "fr"
+	editor.add_message("MiB", "Mo (éditeur)")
+	editor.add_message("KiB", "KiB")
+	var locale := TranslationServer.get_locale()
+	var failures := 0
+	for pass_: int in 3:
+		if pass_ == 1:
+			TranslationServer.add_translation(fr)
+			TranslationServer.set_locale("fr")
+		elif pass_ == 2:
+			# Fetching the editor domain elsewhere would add it, so only on an editor build.
+			if not OS.has_feature("editor"):
+				break
+			TranslationServer.get_or_add_domain("godot.editor").add_translation(editor)
+		var want := PackedStringArray()
+		for size: int in sizes:
+			want.append(String.humanize_size(size))
+		var got: PackedStringArray = b2.replaced_sizes(sizes)
+		if got != want:
+			for i: int in want.size():
+				if i >= got.size() or got[i] != want[i]:
+					print("FAIL: Bag.replaced_sizes pass %d on %d gave %s, not %s" % [pass_, sizes[i], got[i] if i < got.size() else "nothing", want[i]])
+					break
+			failures = 1
+			break
+		if pass_ == 1 and want[1500] != "1.46 Ko":
+			print("FAIL: humanize_size(1500) with French units gave %s" % want[1500])
+			failures = 1
+			break
+		if pass_ == 2 and String.humanize_size(3 << 20) != "3.00 Mo (éditeur)":
+			print("FAIL: humanize_size(3 << 20) with editor units gave %s" % String.humanize_size(3 << 20))
+			failures = 1
+			break
+	if OS.has_feature("editor"):
+		TranslationServer.get_or_add_domain("godot.editor").remove_translation(editor)
+	TranslationServer.remove_translation(fr)
+	TranslationServer.set_locale(locale)
+	return failures
 
 
 # uri_decode and uri_file_decode of String and StringName, from Bag.replaced_uri_decodes, against

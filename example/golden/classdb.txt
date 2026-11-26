@@ -131,6 +131,7 @@ class Bag : RefCounted
   method replaced_scalars(texts: PackedStringArray usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_scientifics(numbers: PackedFloat64Array usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_similarity(s: String usage=6, n: StringName usage=6, text: String usage=6) -> PackedFloat64Array usage=6 flags=1
+  method replaced_sizes(sizes: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_slices(s: String usage=6, n: StringName usage=6, from: int usage=6, len: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_split_floats(s: String usage=6, n: StringName usage=6, delimiter: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedFloat64Array usage=6 flags=1
   method replaced_splits(s: String usage=6, n: StringName usage=6, delimiter: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6, parts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1

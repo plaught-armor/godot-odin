@@ -349,6 +349,9 @@
 		<method name="replaced_digests">
 			<description>md5_text, sha1_text and sha256_text of each text, then its md5, sha1 and sha256 buffers as the hexadecimal text of their bytes, then the same six of its StringName, twelve per text. test.gd builds the same array from the engine's methods.</description>
 		</method>
+		<method name="replaced_sizes">
+			<description>humanize_size of each size. test.gd builds the same array from the engine's method.</description>
+		</method>
 		<method name="replaced_byte_texts">
 			<description>The six texts of the bytes each of [code]digits[/code] spells in hexadecimal: get_string_from_ascii, get_string_from_utf8, get_string_from_utf16, get_string_from_utf32, get_string_from_wchar and hex_encode. test.gd builds the same array from the engine's methods.</description>
 		</method>
