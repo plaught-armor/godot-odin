@@ -4406,6 +4406,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: classes_used %s names an extension class" % used)
 		_failures += 1
 	_failures += _check_reports()
+	_failures += _check_variant_ops()
 	print("example: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 	return false
@@ -4451,6 +4452,32 @@ func _check_reports() -> int:
 		got.append(shown)
 	if got != want:
 		print("FAIL: Bag.report logged %s, not %s" % [logger.seen, want])
+		return 1
+	return 0
+
+
+# Bag.variant_ops runs each of the godot package's dynamic Variant ops; GDScript gives the same.
+func _check_variant_ops() -> int:
+	var want: Array = [
+		7, true, false,  # 3 + 4, and 3 - "ab" refused
+		60, true, 2, 0, true,  # walks [10, 20, 30], "ab", [] and 3
+		"AB", true, false,  # "ab".to_upper(), "ab".no_such()
+		Color.html("#ff0000"),
+		true, false, true, false,  # has_method to_upper, no_such; Vector2 has x, w
+		true, true, false,  # {"a": 1} has "a"; an int takes no keys
+		2.0, true, false,  # Vector2(1, 2).y, .w
+		Vector2(5, 2), true,  # .x = 5
+		20, true, true, false, false,  # [10, 20, 30][1], [9]
+		true, true, 5.0,  # [2] = 5
+		[1], [5.0],  # deep and shallow duplicates of [[1]] after [0][0] = 5
+		false, true,  # "" and "ab" as bools
+		str(Vector2(5, 2)),
+		hash("ab"), hash("ab"),
+		true, false, true,  # can_convert String to int, strictly, float to int strictly
+	]
+	var got: Array = Bag.variant_ops()
+	if got != want:
+		print("FAIL: Bag.variant_ops gave %s, not %s" % [got, want])
 		return 1
 	return 0
 

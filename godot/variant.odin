@@ -470,3 +470,167 @@ variant_bool :: proc "contextless" (v: gde.ConstVariantPtr) -> bool {
 	}
 	return false
 }
+
+// The dynamic Variant operations, as GDScript runs them on an untyped value. Each borrows its
+// arguments; what it answers is new, and the caller destroys it.
+
+// `a op b`, as GDScript evaluates it: `.ADD` adds, `.EQUAL` compares, `.IN` tests whether `a` is
+// in `b`. For a unary operator, `.NEGATE` or `.NOT`, `b` is ignored: pass `a` again.
+// False, with `out` nil, when the two types do not take the operator.
+variant_eval :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, ok: bool) {
+	valid: gde.Bool
+	gde.variant_evaluate(op, a, b, &out, &valid)
+	return out, valid != 0
+}
+
+// Walks any Variant GDScript's `for` walks: an Array's elements, a Dictionary's keys, a String's
+// characters, a range's ints, an object that defines `_iter_init`. Made by `variant_iter`, read by
+// `variant_next` and freed by `variant_iter_end`.
+Variant_Iter :: struct {
+	self: ^Variant,
+	iter: Variant,
+	more: bool,
+}
+
+// An iterator over `v`, which must outlive it, and false when `v` cannot be walked. Free it with
+// `variant_iter_end` either way:
+//
+//	it, ok := godot.variant_iter(&v)
+//	defer godot.variant_iter_end(&it)
+//	for x in godot.variant_next(&it) { defer gde.variant_destroy(&x); ... }
+variant_iter :: proc "contextless" (v: ^Variant) -> (it: Variant_Iter, ok: bool) {
+	valid: gde.Bool
+	it.self = v
+	it.more = gde.variant_iter_init(v, &it.iter, &valid) != 0
+	if valid == 0 { it.more = false }
+	return it, valid != 0
+}
+
+// The next value of `it`, which the caller destroys, and false once there are none.
+variant_next :: proc "contextless" (it: ^Variant_Iter) -> (value: Variant, more: bool) {
+	if !it.more { return {}, false }
+	valid: gde.Bool
+	gde.variant_iter_get(it.self, &it.iter, &value, &valid)
+	if valid == 0 {
+		gde.variant_destroy(&value)
+		it.more = false
+		return {}, false
+	}
+	it.more = gde.variant_iter_next(it.self, &it.iter, &valid) != 0 && valid != 0
+	return value, true
+}
+
+// Frees what `variant_iter` made.
+variant_iter_end :: proc "contextless" (it: ^Variant_Iter) {
+	gde.variant_destroy(&it.iter)
+	it.more = false
+}
+
+// `v.method(args)`, called by name as GDScript calls an untyped value: a builtin's method or an
+// object's. The error is `.OK` when the call ran.
+variant_call :: proc "contextless" (v: ^Variant, method: StringName, args: ..Variant) -> (out: Variant, err: gde.CallError) {
+	method := method
+	ptrs: [32]rawptr = ---
+	if len(args) > 32 { fail("odin: too many arguments", "variant_call") }
+	for i in 0 ..< len(args) { ptrs[i] = &args[i] }
+	gde.variant_call(v, &method, auto_cast &ptrs[0], gde.Int(len(args)), &out, &err)
+	return
+}
+
+// `Type.method(args)`, a builtin type's static method called by name, such as
+// `Color.html("#fff")`.
+variant_call_static :: proc "contextless" (type: gde.VariantType, method: StringName, args: ..Variant) -> (out: Variant, err: gde.CallError) {
+	method := method
+	ptrs: [32]rawptr = ---
+	if len(args) > 32 { fail("odin: too many arguments", "variant_call_static") }
+	for i in 0 ..< len(args) { ptrs[i] = &args[i] }
+	gde.variant_call_static(type, &method, auto_cast &ptrs[0], gde.Int(len(args)), &out, &err)
+	return
+}
+
+// Whether `v` has a method named `method`: a builtin's, or an object's, script methods included.
+variant_has_method :: proc "contextless" (v: ^Variant, method: StringName) -> bool {
+	method := method
+	return gde.variant_has_method(v, &method) != 0
+}
+
+// Whether builtin type `type` has a member named `member`, as Vector2 has `x`.
+variant_has_member :: proc "contextless" (type: gde.VariantType, member: StringName) -> bool {
+	member := member
+	return gde.variant_has_member(type, &member) != 0
+}
+
+// Whether `key in v` holds, and false for `valid` when `v` takes no keys.
+variant_has_key :: proc "contextless" (v, key: ^Variant) -> (has: bool, valid: bool) {
+	ok: gde.Bool
+	has = gde.variant_has_key(v, key, &ok) != 0
+	return has, ok != 0
+}
+
+// `v.name`, a builtin's member or an object's property, as `v.get(name)` reads it. False, with
+// `out` nil, when `v` has no such member.
+variant_get_named :: proc "contextless" (v: ^Variant, name: StringName) -> (out: Variant, found: bool) {
+	name := name
+	valid: gde.Bool
+	gde.variant_get_named(v, &name, &out, &valid)
+	return out, valid != 0
+}
+
+// `v.name = value`. False when `v` has no such member or it does not take `value`.
+variant_set_named :: proc "contextless" (v: ^Variant, name: StringName, value: ^Variant) -> bool {
+	name := name
+	valid: gde.Bool
+	gde.variant_set_named(v, &name, value, &valid)
+	return valid != 0
+}
+
+// `v[i]` for an Array, packed array, String or vector; a negative `i` counts from the end. `valid`
+// is false when the read failed, and `in_range` then tells an `i` out of range from a `v` that
+// takes no index.
+variant_get_index :: proc "contextless" (v: ^Variant, i: int) -> (out: Variant, valid: bool, in_range: bool) {
+	ok, oob: gde.Bool
+	gde.variant_get_indexed(v, gde.Int(i), &out, &ok, &oob)
+	return out, ok != 0, oob == 0
+}
+
+// `v[i] = value`, with `valid` and `in_range` as for `variant_get_index`.
+variant_set_index :: proc "contextless" (v: ^Variant, i: int, value: ^Variant) -> (valid: bool, in_range: bool) {
+	ok, oob: gde.Bool
+	gde.variant_set_indexed(v, gde.Int(i), value, &ok, &oob)
+	return ok != 0, oob == 0
+}
+
+// A copy of `v`, as `duplicate` copies: an Array or Dictionary gets new storage, its elements
+// copied too when `deep`, and a Resource a new instance. Any other value is copied as is.
+variant_duplicate :: proc "contextless" (v: ^Variant, deep := false) -> (out: Variant) {
+	gde.variant_duplicate(v, &out, gde.Bool(deep))
+	return
+}
+
+// `bool(v)` as an `if` reads it: false for null, zero, an empty String or container, or a freed
+// object.
+variant_booleanize :: proc "contextless" (v: ^Variant) -> bool {
+	return gde.variant_booleanize(v) != 0
+}
+
+// `str(v)`, which the caller destroys.
+variant_stringify :: proc "contextless" (v: ^Variant) -> (out: String) {
+	gde.variant_stringify(v, &out)
+	return
+}
+
+// The hash GDScript's `hash(v)` gives. `nested` is how many containers deep `v` sits when the hash
+// is taken inside another container's: the engine stops, with an error, past 100 levels counted
+// from there.
+variant_hash :: proc "contextless" (v: ^Variant, nested := 0) -> i64 {
+	if nested > 0 { return i64(gde.variant_recursive_hash(v, gde.Int(nested))) }
+	return i64(gde.variant_hash(v))
+}
+
+// Whether a Variant of type `from` converts to `to`, as the engine's `Variant::can_convert`
+// decides, or with `strict` as `can_convert_strict` does, which refuses lossy conversions such as
+// a String to an int. Wider than `converts`, which follows the rules of a bound call.
+variant_can_convert :: proc "contextless" (from, to: gde.VariantType, strict := false) -> bool {
+	if strict { return gde.variant_can_convert_strict(from, to) != 0 }
+	return gde.variant_can_convert(from, to) != 0
+}

@@ -177,6 +177,7 @@ class Bag : RefCounted
   method typed_shout(xs: Array usage=6) -> bool usage=6 flags=1
   method typed_words() -> Array usage=6 flags=1
   method variant_calls() -> int usage=6 flags=33
+  method variant_ops() -> Array usage=6 flags=33
   method variants_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method vowels(s: String usage=6) -> int usage=6 flags=1
   method weighted(d: Dictionary usage=6) -> int usage=6 flags=1
