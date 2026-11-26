@@ -2,6 +2,16 @@
 // Odin-side float buffer, then sent to the RenderingServer in one `multimesh_set_buffer` call,
 // instead of one `multimesh_instance_set_transform` (and its locking, checks and dirty marking)
 // per instance.
+//
+// For instances moved on the physics tick, `interpolated` in `multimesh_batch_make` turns on the
+// server's physics interpolation for the multimesh: each send in `_physics_process` is then the
+// tick's current state, the server keeps the tick before it, and each drawn frame shows the two
+// blended by the frame's place between ticks, as a MultiMeshInstance3D with physics interpolation
+// does. It needs `physics/common/physics_interpolation` on in the project (or
+// `SceneTree.physics_interpolation`), and sends from `_physics_process` alone; the editor build
+// warns about a send outside it. An instance that jumps, a spawn or a teleport, is sent with
+// `teleport` or followed by `multimesh_batch_teleport`, so it is drawn at its new place at once
+// instead of sliding there over one tick.
 package godot
 
 // The buffer layout `multimesh_set_buffer` takes, the same for the Forward+, Mobile and
@@ -31,8 +41,10 @@ Multimesh_Batch :: struct {
 // custom value 0. With `allocate`, it first sets the multimesh's data to that count and format,
 // as `RenderingServer.multimesh_allocate_data` does; without it, the multimesh must already hold
 // that count and format, as a MultiMesh resource set up in the editor does, or the server
-// rejects each `multimesh_batch_send` with an error. Destroy with `multimesh_batch_destroy`.
-multimesh_batch_make :: proc "contextless" (multimesh: RID, count: int, is_2d := false, colors := false, custom := false, allocate := true) -> (b: Multimesh_Batch) {
+// rejects each `multimesh_batch_send` with an error. With `interpolated`, it then turns on the
+// multimesh's physics interpolation, as described at the top of this file; without it, the
+// multimesh's setting is left as it is. Destroy with `multimesh_batch_destroy`.
+multimesh_batch_make :: proc "contextless" (multimesh: RID, count: int, is_2d := false, colors := false, custom := false, allocate := true, interpolated := false) -> (b: Multimesh_Batch) {
 	assert_contextless(count >= 0, "multimesh_batch_make: negative instance count")
 	b.multimesh = multimesh
 	b.count = count
@@ -45,6 +57,8 @@ multimesh_batch_make :: proc "contextless" (multimesh: RID, count: int, is_2d :=
 		format := RenderingServer_MultimeshTransformFormat.MULTIMESH_TRANSFORM_2D if is_2d else .MULTIMESH_TRANSFORM_3D
 		rendering_server_multimesh_allocate_data(rendering_server_singleton(), multimesh, i64(count), format, colors, custom, false)
 	}
+	// After the allocation, which sizes the server's interpolation buffers.
+	if interpolated { rendering_server_multimesh_set_physics_interpolated(rendering_server_singleton(), multimesh, true) }
 	b.buffer = packed_float32_array_new()
 	packed_float32_array_resize(&b.buffer, i64(count * b.stride))
 	b.floats = packed_write(&b.buffer)
@@ -59,14 +73,26 @@ multimesh_batch_destroy :: proc "contextless" (b: ^Multimesh_Batch) {
 
 // Sends every instance written so far to the server, in one call. With `visible` of 0 or more,
 // only that many instances, the first ones, are drawn; -1 leaves the visible count as it is.
-// The server copies the buffer, so writes for the next frame may start at once.
-multimesh_batch_send :: proc "contextless" (b: ^Multimesh_Batch, visible := -1) {
+// The server copies the buffer, so writes for the next frame may start at once. On an
+// interpolated multimesh, `teleport` draws every instance where this send puts it from the next
+// frame on, with no blend from the tick before: for the first send, whose tick before is all
+// zeros, or a scene reset.
+multimesh_batch_send :: proc "contextless" (b: ^Multimesh_Batch, visible := -1, teleport := false) {
 	rs := rendering_server_singleton()
 	rendering_server_multimesh_set_buffer(rs, b.multimesh, b.buffer)
+	// The server's reset copies the current state over the one before, so it follows the send.
+	if teleport { rendering_server_multimesh_instances_reset_physics_interpolation(rs, b.multimesh) }
 	if visible >= 0 { rendering_server_multimesh_set_visible_instances(rs, b.multimesh, i64(visible)) }
 	// A threaded server, or one that keeps the buffer, may still hold a reference: write to the
 	// buffer's own storage again, a copy when it is shared, as `packed_write` makes.
 	b.floats = packed_write(&b.buffer)
+}
+
+// On an interpolated multimesh, draws instance `i` where the last send put it from the next frame
+// on, with no blend from the tick before: call it after the send that moved the instance.
+multimesh_batch_teleport :: proc "contextless" (b: ^Multimesh_Batch, i: int) {
+	assert_contextless(i >= 0 && i < b.count, "multimesh_batch_teleport: out of range")
+	rendering_server_multimesh_instance_reset_physics_interpolation(rendering_server_singleton(), b.multimesh, i64(i))
 }
 
 // The floats of instance `i`. Each put below writes through it.
