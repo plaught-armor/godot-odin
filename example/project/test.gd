@@ -4665,6 +4665,7 @@ func _process(_delta: float) -> bool:
 	if _ticker.ticks < 2:
 		print("FAIL: Ticker._process ran %d times in %d frames" % [_ticker.ticks, _frames])
 		_failures += 1
+	_failures += _check_readonly()
 	# godot.main_loop's startup ran once before the first frame, and its frame proc once a frame.
 	if Bag.loop_startups() != 1 or Bag.loop_frames() < _frames - 1:
 		print("FAIL: main loop ran startup %d times and frame %d times in %d frames" % [Bag.loop_startups(), Bag.loop_frames(), _frames])
@@ -4779,6 +4780,21 @@ func _check_encodings() -> int:
 # A Swarm of 37 bodies placed at (5, 0, 0): entering the tree makes the bodies above that spot and
 # puts the swarm top-level at the world origin; one sync sends each body's transform, as the physics
 # server reports it, as its instance's; leaving the tree frees the bodies.
+# A godot:"readonly" field: a getter and no setter, `set` leaves it, shown read-only and not saved.
+func _check_readonly() -> int:
+	var ticks: int = _ticker.ticks
+	_ticker.set(&"ticks", ticks + 100)
+	var usage: int = -1
+	for p: Dictionary in _ticker.get_property_list():
+		if p.name == &"ticks":
+			usage = p.usage
+	var want: int = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY
+	if _ticker.ticks != ticks or _ticker.has_method(&"set_ticks") or not _ticker.has_method(&"get_ticks") or usage != want:
+		print("FAIL: readonly ticks went %d to %d, setter %s, usage %d" % [ticks, _ticker.ticks, _ticker.has_method(&"set_ticks"), usage])
+		return 1
+	return 0
+
+
 func _check_swarm() -> int:
 	var swarm: Swarm = Swarm.new()
 	swarm.count = 37

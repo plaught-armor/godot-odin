@@ -104,6 +104,7 @@ for a short name: take `String` on a hot path.
 | `category:"Name"` | Opens an inspector category before this field. |
 | `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
 | `godot:"storage"` | Saved with the object but not shown in the inspector. |
+| `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
 | `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
 | `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). |
 | `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. |

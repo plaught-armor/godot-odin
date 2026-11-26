@@ -229,12 +229,11 @@ class Hints
 class Swarm
   str "<Swarm#id>"
   property count: 1000 then 3
-  property synced: 0 then 3
+  property synced: 0 then 0
   body(3) = RID()
   get_count() = 3
-  get_synced() = 3
+  get_synced() = 0
   set_count(3) = null
-  set_synced(3) = null
   sync() = null
 class Tally
   str "<Tally#id>"
@@ -242,14 +241,12 @@ class Tally
 class Ticker
   str "<Ticker#id>"
   property readied: false then true
-  property ticks: 0 then 3
-  property last_key: 0 then 3
-  get_last_key() = 3
+  property ticks: 0 then 0
+  property last_key: 0 then 0
+  get_last_key() = 0
   get_readied() = true
-  get_ticks() = 3
-  set_last_key(3) = null
+  get_ticks() = 0
   set_readied(true) = null
-  set_ticks(3) = null
 class WalkMath
   apply(Callable(2) -> 2, 1.5) = 1.5
   call_float(<Walker>, &"walk", 2.0) = 0.0
