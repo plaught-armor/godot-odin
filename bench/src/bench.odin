@@ -901,6 +901,14 @@ Ident :: enum i64 {
 	ARRAY_JOIN,         // the generated array_push_back, array_append_array and array_clear of the same, in house
 	ARRAY_ASSIGN_CALL,  // the engine's Array.assign of one of two Arrays of 64 in turn
 	ARRAY_ASSIGN,       // the generated array_assign of the same, in house
+	ARRAY_MIN_CALL,     // the engine's Array.min of an Array of 64 ints
+	ARRAY_MIN,          // the generated array_min of the same, in house
+	ARRAY_SORT_CALL,    // the engine's Array.sort of an Array of 64 ints in no order, assigned before each in house
+	ARRAY_SORT,         // the generated array_sort of the same, in house
+	TEXTS_SORT_CALL,    // the engine's Array.sort of an Array of 64 Strings in no order, assigned before each in house
+	TEXTS_SORT,         // the generated array_sort of the same, in house
+	ARRAY_BSEARCH_CALL, // the engine's Array.bsearch of an int in a sorted Array of 64 ints
+	ARRAY_BSEARCH,      // the generated array_bsearch of the same, in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1978,6 +1986,65 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				args := [1]gde.ConstTypePtr{from}
 				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.array_size(p)
+		}
+	case .ARRAY_MIN_CALL, .ARRAY_MIN, .ARRAY_BSEARCH_CALL, .ARRAY_BSEARCH:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		for i in 0 ..< 64 {
+			x := i64(i * 2) if kind == .ARRAY_BSEARCH_CALL || kind == .ARRAY_BSEARCH else i64(i * 37 % 101)
+			godot.array_push_back(&a, godot.variant(x))
+		}
+		p := &a
+		least := godot.builtin_method(.ARRAY, "min", 1460142086)
+		bsearch := godot.builtin_method(.ARRAY, "bsearch", 3372222236)
+		for i in 0 ..< n {
+			#partial switch kind {
+			case .ARRAY_MIN:
+				r := godot.array_min(intrinsics.volatile_load(&p))
+				sum += (^i64)(&r._opaque[8])^
+			case .ARRAY_MIN_CALL:
+				r: godot.Variant
+				least(intrinsics.volatile_load(&p), nil, &r, 0)
+				sum += (^i64)(&r._opaque[8])^
+			case .ARRAY_BSEARCH:
+				sum += godot.array_bsearch(intrinsics.volatile_load(&p), godot.variant(i64(i & 127)), true)
+			case:
+				v := godot.variant(i64(i & 127))
+				before := u8(1)
+				args := [2]gde.ConstTypePtr{&v, &before}
+				r: i64
+				bsearch(intrinsics.volatile_load(&p), &args[0], &r, 2)
+				sum += r
+			}
+		}
+	case .ARRAY_SORT_CALL, .ARRAY_SORT, .TEXTS_SORT_CALL, .TEXTS_SORT:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		src := godot.array_new()
+		defer godot.array_destroy(&src)
+		texts := kind == .TEXTS_SORT_CALL || kind == .TEXTS_SORT
+		for i in 0 ..< 64 {
+			x := i64(i * 37 % 101)
+			if texts {
+				t := godot.utility_str(godot.variant(x))
+				v := godot.variant(t)
+				godot.array_push_back(&src, v)
+				gde.variant_destroy(&v)
+				godot.string_destroy(&t)
+			} else {
+				godot.array_push_back(&src, godot.variant(x))
+			}
+		}
+		p := &a
+		sort := godot.builtin_method(.ARRAY, "sort", 3218959716)
+		for _ in 0 ..< n {
+			godot.array_assign(intrinsics.volatile_load(&p), src)
+			if kind == .ARRAY_SORT || kind == .TEXTS_SORT {
+				godot.array_sort(intrinsics.volatile_load(&p))
+			} else {
+				sort(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
 			sum += godot.array_size(p)
 		}

@@ -5138,6 +5138,93 @@ func _check_replaced_array_joins(b2: Bag, arrays: Array, pool: Array) -> int:
 	return failures
 
 
+# The engine's run of Bag.replaced_array_orders on `a`: [min, max, the bsearch of each of `values`,
+# then the same bsearches after sorting `a` in place].
+func _array_orders(a: Array, values: Array, before: bool) -> Array:
+	var out: Array = [a.min(), a.max()]
+	for v: Variant in values:
+		out.append(a.bsearch(v, before))
+	a.sort()
+	for v: Variant in values:
+		out.append(a.bsearch(v, before))
+	return out
+
+
+# Bag.replaced_array_orders against the engine on a copy of `a`, once sharing its storage with `a`
+# and once owning it, with `before` both ways: the answers, and the Array left with its capacity,
+# typing and `a` as it was. Returns the number of mismatches.
+func _check_array_orders_case(b2: Bag, a: Array, values: Array) -> int:
+	var kept: Array = a.duplicate()
+	for own: bool in [false, true]:
+		for before: bool in [true, false]:
+			var want: Array = a.duplicate()
+			var got: Array = a.duplicate()
+			if a.is_read_only():
+				want = a
+				got = a
+			elif own:
+				want.reverse()
+				want.reverse()
+				got.reverse()
+				got.reverse()
+			var want_out: Array = _array_orders(want, values, before)
+			var got_out: Array = b2.replaced_array_orders(got, values, before)
+			var same: bool = _same_elements(got_out, want_out) and _same_elements(got, want)
+			same = same and b2.storage_capacity(got) == b2.storage_capacity(want) and got.is_same_typed(want)
+			same = same and _same_elements(a, kept)
+			if not same:
+				print("FAIL: Bag.replaced_array_orders(%s, %s, %s) gave %s leaving %s, not %s leaving %s" % [a, values, before, got_out, got, want_out, want])
+				return 1
+	return 0
+
+
+# The Array min, max, sort and bsearch that godot/array.odin answers, on the Arrays and values of
+# _check_replaced_array: ints, floats and Strings at every size the sorts switch at, mixed ints and
+# floats, the NaN, -0 and character 0 the engine sorts by its own steps, typed Arrays given values
+# of another type, a read-only Array, which the engine refuses to sort, and seeded random Arrays.
+func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
+	var failures: int = 0
+	for a: Array in arrays:
+		failures += _check_array_orders_case(b2, a, pool)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261129
+	var nul: String = "a" + String.chr(0) + "b"
+	for n: int in [0, 1, 2, 3, 16, 17, 127, 128, 129, 300, 12287, 12288, 13000]:
+		var ints: Array = []
+		var floats: Array = []
+		var texts: Array = []
+		for i: int in n:
+			ints.append(rng.randi_range(-50, 50) if i % 2 == 0 else (rng.randi() << 31) - (rng.randi() << 30))
+			floats.append(rng.randf_range(-100.0, 100.0) if i % 3 != 0 else float(rng.randi_range(-5, 5)))
+			texts.append(str(rng.randi_range(0, 99)).repeat(rng.randi_range(0, 2)) + ("é" if i % 5 == 0 else ""))
+		var values: Array = [0, -1, 1, 50, 0.5, -100.0, "", "5", "55", nul, 9223372036854775807]
+		if n > 0:
+			values.append_array([ints[n >> 1], floats[n >> 1], texts[n >> 1]])
+		failures += _check_array_orders_case(b2, ints, values)
+		failures += _check_array_orders_case(b2, floats, values)
+		failures += _check_array_orders_case(b2, texts, values)
+		if n > 300:
+			continue
+		failures += _check_array_orders_case(b2, Array(ints, TYPE_INT, &"", null), values)
+		failures += _check_array_orders_case(b2, Array(floats, TYPE_FLOAT, &"", null), values)
+		failures += _check_array_orders_case(b2, Array(texts, TYPE_STRING, &"", null), values)
+		var mixed: Array = ints.duplicate()
+		mixed.append_array(floats)
+		failures += _check_array_orders_case(b2, mixed, values)
+		for odd: Variant in [NAN, -0.0, nul, &"5", null, Vector2(1, 2)]:
+			var bent: Array = (texts if odd is String or odd is StringName else floats).duplicate()
+			bent.insert(bent.size() >> 1, odd)
+			failures += _check_array_orders_case(b2, bent, values)
+	var read_only: Array = [3, 1, 2]
+	read_only.make_read_only()
+	failures += _check_array_orders_case(b2, read_only, [2, 0.5])
+	for a: Array in [Array([], TYPE_OBJECT, &"RefCounted", null), Array([b2, null], TYPE_OBJECT, &"RefCounted", null)]:
+		failures += _check_array_orders_case(b2, a, [b2, self, null, 1])
+	for i: int in 300:
+		var a: Array = _random_array(rng, pool, 12, i % 2 == 1)
+		failures += _check_array_orders_case(b2, a, [pool[rng.randi() % pool.size()], pool[rng.randi() % pool.size()]])
+	return failures
+
 # The Array.set that array_stored_set answers, on the Arrays and values of _check_replaced_array:
 # every type stored over every type, in untyped and typed Arrays, at indices either side of each
 # end, into a read-only Array, and on seeded random Arrays.
@@ -5210,6 +5297,7 @@ func _check_replaced_array(b2: Bag) -> int:
 	failures += _check_replaced_array_moves(b2, arrays, pool)
 	failures += _check_replaced_array_sizes(b2, arrays, pool)
 	failures += _check_replaced_array_joins(b2, arrays, pool)
+	failures += _check_replaced_array_orders(b2, arrays, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261113
 	for i: int in 300:
