@@ -300,6 +300,28 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `file_read(f, dst) -> int` | Reads up to `len(dst)` bytes of `f` into `dst` and returns how many it read, without a PackedByteArray: about 470 ns per 4 KiB, against 535 ns for `get_buffer`. |
 | `file_write(f, src)` | Writes `src` to `f`. `file_access_get_error` reports a failure. |
 
+## MultiMesh batches
+
+`godot/multimesh.odin` writes every instance of a MultiMesh into one Odin-side float buffer and sends it
+to the RenderingServer in one `multimesh_set_buffer` call, instead of one setter call per instance. On
+Godot 4.7-stable it takes about 4.3 ns per instance on Forward+ and 5.5 ns on Compatibility, upload
+included, against 12 ns for `multimesh_instance_set_transform` from Odin, which uploads later at draw
+(`bench/project/multimesh_bench.gd`, by hand, as it needs a window).
+
+| Proc | Use |
+|---|---|
+| `multimesh_batch_make(multimesh, count, is_2d, colors, custom, allocate) -> Multimesh_Batch` | A batch for `count` instances of `multimesh` (a RID: `rendering_server_multimesh_create`, or a MultiMesh resource's `get_rid`). With `allocate`, the default, it sets the multimesh's data to that count and format first. Without it, the multimesh must already hold them, as an editor-made MultiMesh resource does. |
+| `multimesh_put_transform(&b, i, t)`, `_transform_2d`, `_origin`, `_origin_2d`, `_color`, `_custom` | One instance's transform, its origin alone (the basis left as last written), its color or its custom data, written to the buffer. |
+| `multimesh_put_transforms(&b, first, ts)`, `_transforms_2d`, `_origins`, `_origins_2d`, `_colors`, `_customs` | The same for instances `first ..< first + len(xs)`. They take plain slices, so an `#soa` field serves as `entities.transform[:len(entities)]`, and disjoint ranges may be written from different `run_group` items at once. |
+| `multimesh_batch_send(&b, visible = -1)` | Sends the buffer in one call. With `visible` of 0 or more, only that many instances, the first ones, are drawn. Writing for the next frame may start at once: the server copies, and a buffer it still shares is copied first. |
+| `multimesh_batch_destroy(&b)` | Frees the buffer. The multimesh keeps what it was last sent. |
+
+The puts assert the batch has the format they write and the range fits. `_check_multimesh_batch` in
+test.gd checks the layout headless, and that a buffer the server still holds is not written to.
+`multimesh_render_test.gd`, which example/build.sh runs on Forward+, Mobile and Compatibility when a
+display is there, checks the buffer the server hands back against the engine's own per-instance
+setters.
+
 ## Worker threads
 
 | Proc | Use |

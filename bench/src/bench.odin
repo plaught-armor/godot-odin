@@ -98,6 +98,7 @@ register :: proc() {
 	godot.method(c, "dict_build_ns", dict_build_ns, {"fast", "n"})
 	godot.method(c, "dict_get_ns", dict_get_ns, {"kind", "n"})
 	godot.method(c, "image_fill_ns", image_fill_ns, {"fast", "n"})
+	godot.method(c, "multimesh_ns", multimesh_ns, {"multimesh", "count", "fast", "n"})
 	godot.method(c, "file_read_ns", file_read_ns, {"path", "fast", "n"})
 	godot.method(c, "task_ns", task_ns, {"n"})
 	godot.method(c, "group_item_ns", group_item_ns, {"n"})
@@ -398,6 +399,25 @@ image_fill_ns :: proc(self: ^Bench, fast: bool, n: i64) -> f64 {
 	ns := f64(time.tick_since(start)) / f64(n * SIDE * SIDE)
 	self.total += godot.image_get_data_size(img)
 	return ns
+}
+
+// Nanoseconds per instance to write the transforms of all `count` 3D instances of `multimesh`,
+// a new set each round, over `n` rounds: in one `multimesh_batch_send` of a Multimesh_Batch when
+// `fast`, else one RenderingServer.multimesh_instance_set_transform each. multimesh_bench.gd runs
+// it on a real renderer; the headless one does nothing with either.
+multimesh_ns :: proc(self: ^Bench, multimesh: godot.RID, count: i64, fast: bool, n: i64) -> f64 {
+	rs := godot.rendering_server_singleton()
+	b := godot.multimesh_batch_make(multimesh, int(count))
+	defer godot.multimesh_batch_destroy(&b)
+	start := time.tick_now()
+	for r in 0 ..< n {
+		for i in 0 ..< int(count) {
+			t := godot.Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {f32(i), f32(r), 0}}
+			if fast { godot.multimesh_put_transform(&b, i, t) } else { godot.rendering_server_multimesh_instance_set_transform(rs, multimesh, i64(i), t) }
+		}
+		if fast { godot.multimesh_batch_send(&b) }
+	}
+	return f64(time.tick_since(start)) / f64(n * count)
 }
 
 // Nanoseconds per 4 KiB chunk to read the file at `path` from start to end: into an Odin buffer with
