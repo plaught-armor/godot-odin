@@ -1058,6 +1058,20 @@ for a String or StringName; an element that holds something counted or allocated
 through the engine's Variant destructor, as the engine's assignment releases it. A value of any
 other type, or of another type than a typed Array's, goes to the engine call with nothing written.
 
+`insert`, `push_back`, `push_front` and `append` store in place (`array_stored_insert`) when the
+Array is not read-only, its storage is not shared and has room for one more, the index is in range,
+counted from the end when negative as the engine counts it, and the value is one `set` would
+store; the elements from the index move up as their 24 bytes, as CowData relocates them. `insert`
+then returns 0. `remove_at`, `pop_at`, `pop_back` and `pop_front` move in place
+(`array_stored_remove_at`, `array_stored_pop_at`) when the Array is not read-only, its storage is
+not shared, the index is in range and the removal neither empties the storage, which the engine
+frees, nor leaves fewer elements than a quarter of its capacity, which it shrinks. `remove_at`
+releases the element through the engine's Variant destructor when it holds something counted or
+allocated; the pops move it out with its references. The pops return nil for an empty Array with
+no error, as the engine does. `erase` searches as `find` does and removes as `remove_at` does; a
+value it finds nowhere leaves the Array alone. Every other case calls the engine, which prints its
+error, converts the value, copies shared storage, or grows, shrinks or frees the storage.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
@@ -1069,7 +1083,10 @@ duplicate and not, at indices either side of each end and the `int64` extremes, 
 Array, and on 300 more seeded random sets. `_check_replaced_array_fill` fills the same Arrays
 with every one of those values and reverses them through `Bag.replaced_array_fill` and through the
 engine, in storage shared and not, a read-only Array and a duplicate included, and on 300 more
-seeded random sets.
+seeded random sets. `_check_replaced_array_moves` runs every one of those edits with every value
+of the Array's type at each end and inside the same Arrays through `Bag.replaced_array_moves` and
+through the engine, in storage shared and not, a read-only Array and a duplicate included, and 200
+seeded runs of 30 random edits, one run in three mostly removals so the storage shrinks and empties.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1080,6 +1097,8 @@ seeded random sets.
 | `Array.set` | 9.5 ns | 2.6 ns |
 | `Array.fill` of 64 ints | 150 ns | 52 ns |
 | `Array.reverse` of 64 ints | 54 ns | 19 ns |
+| `Array.push_back` then `pop_back` on 64 ints | 15.4 ns | 4.8 ns |
+| `Array.push_back` of 64 ints from empty, then `clear` | 611 ns | 435 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
@@ -1088,6 +1107,9 @@ int and then the int back takes 13.8 ns against 14.1 ns for the two engine calls
 store is in place, and the engine releases the String for the second. `fill` and `reverse` run
 on the 64 ints; `fill` of an int after a String was stored as the last element takes 55 ns against
 118 ns.
+The 64 pushes from empty grow the storage ten times, each through the engine call; the allocator
+alone, `mem_realloc2` through the same ten capacities and then `mem_free2`, takes 146 ns of the
+435.
 
 ## Dictionary
 

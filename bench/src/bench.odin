@@ -876,6 +876,11 @@ Ident :: enum i64 {
 	MOVE,               // the generated packed_int32_array_insert and remove_at of the same, moved in place
 	ERASE_CALL,         // the engine's PackedInt32Array.erase of a value none of 64 elements is
 	ERASE,              // the generated packed_int32_array_erase of the same, searched in its storage
+	ARRAY_MOVE_CALL,    // the engine's Array.push_back of 7 then pop_back on 64 ints, the storage not shared
+	ARRAY_MOVE,         // the generated array_push_back and array_pop_back of the same, moved in place
+	ARRAY_GROW_CALL,    // the engine's Array.push_back of 64 ints onto an empty Array, then clear
+	ARRAY_GROW,         // the generated array_push_back of the same, the engine called to grow, then clear
+	GROW_RAW,           // mem_realloc2 through the capacities CowData grows 64 Variants by, then mem_free2
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1744,6 +1749,56 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], &r, 1)
 				sum += i64(r)
 			}
+		}
+	case .ARRAY_MOVE_CALL, .ARRAY_MOVE:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		godot.array_resize(&a, 64)
+		p := &a
+		value := godot.variant(i64(7))
+		if kind == .ARRAY_MOVE {
+			for _ in 0 ..< n {
+				godot.array_push_back(intrinsics.volatile_load(&p), value)
+				r := godot.array_pop_back(intrinsics.volatile_load(&p))
+				sum += i64(godot.variant_tag(&r))
+			}
+		} else {
+			push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
+			pop := godot.builtin_method(.ARRAY, "pop_back", 1321915136)
+			args := [1]gde.ConstTypePtr{&value}
+			for _ in 0 ..< n {
+				r: godot.Variant
+				push(intrinsics.volatile_load(&p), &args[0], nil, 1)
+				pop(intrinsics.volatile_load(&p), nil, &r, 0)
+				sum += i64(godot.variant_tag(&r))
+			}
+		}
+	case .ARRAY_GROW_CALL, .ARRAY_GROW:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		p := &a
+		value := godot.variant(i64(7))
+		push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
+		args := [1]gde.ConstTypePtr{&value}
+		for _ in 0 ..< n {
+			if kind == .ARRAY_GROW {
+				for _ in 0 ..< 64 { godot.array_push_back(intrinsics.volatile_load(&p), value) }
+			} else {
+				for _ in 0 ..< 64 { push(intrinsics.volatile_load(&p), &args[0], nil, 1) }
+			}
+			sum += godot.array_size(p)
+			godot.array_clear(intrinsics.volatile_load(&p))
+		}
+	case .GROW_RAW:
+		for _ in 0 ..< n {
+			m: rawptr
+			c: uint = 0
+			for c < 64 {
+				c = max(2, c + ((1 + c) >> 1))
+				m = gde.mem_realloc2(intrinsics.volatile_load(&m), c * size_of(godot.Variant) + 32, 0) if m != nil else gde.mem_alloc2(c * size_of(godot.Variant) + 32, 0)
+			}
+			sum += i64(uintptr(m) & 1)
+			gde.mem_free2(m, 0)
 		}
 	case .PACKED_SET_V3_CALL, .PACKED_SET_V3:
 		a := godot.packed_vector3_array_new()

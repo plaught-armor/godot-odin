@@ -4760,6 +4760,118 @@ func _check_replaced_array_fill(b2: Bag, arrays: Array, pool: Array) -> int:
 	return failures
 
 
+# The edits of Bag.replaced_array_moves run by the engine on `a`: `ops` pairs of an edit and its
+# index, `values` taken in turn. Returns what the edits return, as Bag.replaced_array_moves does.
+func _array_moves(a: Array, ops: PackedInt64Array, values: Array) -> Array:
+	var out: Array = []
+	var next: int = 0
+	for k: int in range(0, ops.size() - 1, 2):
+		var op: int = ops[k]
+		var at: int = ops[k + 1]
+		var v: Variant = null
+		if op <= 3 or op == 5:
+			v = values[next]
+			next += 1
+		match op:
+			0:
+				out.append(a.insert(at, v))
+			1:
+				a.push_back(v)
+			2:
+				a.push_front(v)
+			3:
+				a.append(v)
+			4:
+				a.remove_at(at)
+			5:
+				a.erase(v)
+			6:
+				out.append(a.pop_at(at))
+			7:
+				out.append(a.pop_back())
+			8:
+				out.append(a.pop_front())
+	return out
+
+
+# Bag.replaced_array_moves against the engine on a copy of `a`, once sharing its storage with `a`
+# and once owning it, made so by reversing it twice. Returns the number of mismatches.
+func _check_array_moves_case(b2: Bag, a: Array, ops: PackedInt64Array, values: Array) -> int:
+	for own: bool in [false, true]:
+		var want: Array = a.duplicate()
+		var got: Array = a.duplicate()
+		if own:
+			want.reverse()
+			want.reverse()
+			got.reverse()
+			got.reverse()
+		var want_out: Array = _array_moves(want, ops, values)
+		var got_out: Array = b2.replaced_array_moves(got, ops, values)
+		if not _same_elements(got, want) or not _same_elements(got_out, want_out):
+			print("FAIL: Bag.replaced_array_moves(%s, %s, %s) gave %s and %s, not %s and %s" % [a, ops, values, got, got_out, want, want_out])
+			return 1
+	return 0
+
+
+# The Array insert, push_back, push_front, append, remove_at, erase, pop_at, pop_back and pop_front
+# that godot/array.odin answers, on the Arrays and values of _check_replaced_array: each edit of
+# each value at either end and inside, a read-only Array, a duplicate, which must leave the
+# original alone, and seeded random edits, one case in three mostly removals so that the storage
+# shrinks and empties. Indices stay in range, which the engine reports otherwise; values of a typed
+# Array are of its type, which it converts or reports otherwise.
+func _check_replaced_array_moves(b2: Bag, arrays: Array, pool: Array) -> int:
+	var failures: int = 0
+	for a: Array in arrays:
+		var fits: Array = pool if not a.is_typed() else pool.filter(func(x: Variant) -> bool: return typeof(x) == a.get_typed_builtin())
+		for v: Variant in fits:
+			var n: int = a.size()
+			var ops: PackedInt64Array = [0, 0, 0, n + 1, 0, -1, 1, 0, 2, 0, 3, 0, 5, 0, 7, 0, 8, 0]
+			if n > 0:
+				ops.append_array([6, n >> 1, 4, -1, 6, -1, 4, 0])
+			failures += _check_array_moves_case(b2, a, ops, [v, v, v, v, v, v, v])
+	var read_only: Array = [1, "a", 2.0]
+	read_only.make_read_only()
+	b2.replaced_array_moves(read_only, [1, 0, 7, 0, 5, 0], [5, 1])
+	if not _same_elements(read_only, [1, "a", 2.0]):
+		print("FAIL: Bag.replaced_array_moves wrote to a read-only Array: %s" % [read_only])
+		failures += 1
+	var shared: Array = [1, "a", 3, 4]
+	var copy: Array = shared.duplicate()
+	b2.replaced_array_moves(copy, [1, 0, 8, 0, 5, 0], [7, 3])
+	if shared != [1, "a", 3, 4] or copy != ["a", 4, 7]:
+		print("FAIL: Bag.replaced_array_moves on a duplicate gave %s and left %s" % [copy, shared])
+		failures += 1
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261126
+	for i: int in 200:
+		var a: Array = _random_array(rng, pool, 12, i % 2 == 1)
+		var fits: Array = pool if not a.is_typed() else pool.filter(func(x: Variant) -> bool: return typeof(x) == a.get_typed_builtin())
+		if fits.is_empty():
+			continue
+		# The edits run on `shadow` as they are drawn, so each index is drawn in range.
+		var shadow: Array = a.duplicate()
+		var ops: PackedInt64Array = []
+		var values: Array = []
+		for k: int in 30:
+			var n: int = shadow.size()
+			var op: int = rng.randi_range(4, 8) if i % 3 == 0 and rng.randf() < 0.7 else rng.randi_range(0, 8)
+			if op == 4 and n == 0:
+				op = 1
+			var at: int = 0
+			if op == 0:
+				at = rng.randi_range(-n, n)
+			elif op == 4 or op == 6:
+				at = rng.randi_range(-n, n - 1) if n > 0 else 0
+			var step: Array = []
+			if op <= 3 or op == 5:
+				step.append(fits[rng.randi() % fits.size()])
+			values.append_array(step)
+			ops.append_array([op, at])
+			_array_moves(shadow, PackedInt64Array([op, at]), step)
+		failures += _check_array_moves_case(b2, a, ops, values)
+	return failures
+
+
 # The Array.set that array_stored_set answers, on the Arrays and values of _check_replaced_array:
 # every type stored over every type, in untyped and typed Arrays, at indices either side of each
 # end, into a read-only Array, and on seeded random Arrays.
@@ -4829,6 +4941,7 @@ func _check_replaced_array(b2: Bag) -> int:
 		failures += _check_array_case(b2, arrays, pool, indices[fi % indices.size()], froms[fi])
 	failures += _check_replaced_array_set(b2, arrays, pool)
 	failures += _check_replaced_array_fill(b2, arrays, pool)
+	failures += _check_replaced_array_moves(b2, arrays, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261113
 	for i: int in 300:

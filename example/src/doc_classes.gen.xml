@@ -412,6 +412,9 @@
 		<method name="replaced_array_fill">
 			<description>array_reverse of [code]a[/code] when [code]reverse[/code], else array_fill of it with [code]value[/code]; test.gd then compares [code]a[/code] with an Array the engine's call wrote to.</description>
 		</method>
+		<method name="replaced_array_moves">
+			<description>Runs on [code]a[/code] the generated Array edits that [code]ops[/code] lists, each a pair of numbers: the edit (0 insert, 1 push_back, 2 push_front, 3 append, 4 remove_at, 5 erase, 6 pop_at, 7 pop_back, 8 pop_front) and its index, the value for the edits that take one being the next of [code]values[/code] in turn. Returns what the edits return, in order: insert's error code and each popped value.</description>
+		</method>
 		<method name="replaced_paths">
 			<description></description>
 		</method>
