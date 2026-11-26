@@ -226,6 +226,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
 	godot.method(b, "replaced_array_moves", bag_replaced_array_moves, {"a", "ops", "values"})
 	godot.method(b, "replaced_array_sizes", bag_replaced_array_sizes, {"a", "ops"})
+	godot.method(b, "replaced_array_joins", bag_replaced_array_joins, {"a", "others", "ops"})
 	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
@@ -3855,6 +3856,29 @@ bag_replaced_array_sizes :: proc(self: ^Bag, a: godot.Array, ops: godot.PackedIn
 		godot.array_destroy(&copy)
 	}
 	return out
+}
+
+// Runs on `a` the Array joins of `ops`, two numbers each, an op and an index into `others`: 0
+// append_array of that Array, 1 assign of it, 2 append_array of `a` itself and 3 assign of `a`
+// itself. test.gd compares `a` with the engine's, with its capacity and typing, and checks that
+// `others` are left as they were.
+bag_replaced_array_joins :: proc(self: ^Bag, a: godot.Array, others: godot.Array, ops: godot.PackedInt64Array) {
+	a, others, ops := a, others, ops
+	os := godot.packed_read(&ops)
+	for k := 0; k + 1 < len(os); k += 2 {
+		v := godot.array_get(&others, os[k + 1])
+		defer gde.variant_destroy(&v)
+		// from_variant reads the payload as given: `v` keeps the reference, and an element of
+		// another type is skipped.
+		if godot.variant_tag(&v) != .ARRAY { continue }
+		other := godot.from_variant(godot.Array, &v)
+		switch os[k] {
+		case 0: godot.array_append_array(&a, other)
+		case 1: godot.array_assign(&a, other)
+		case 2: godot.array_append_array(&a, a)
+		case 3: godot.array_assign(&a, a)
+		}
+	}
 }
 
 // The capacity of the storage of the Array or packed array `v` holds, in elements, as CowData

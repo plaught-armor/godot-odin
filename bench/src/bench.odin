@@ -897,6 +897,10 @@ Ident :: enum i64 {
 	ARRAY_RESIZE,       // the generated array_resize and array_clear of the same, in house
 	INTS_FORK_CALL,     // the engine's Array.push_back onto a shallow duplicate of an Array[int] of 64, then the duplicate destroyed
 	INTS_FORK,          // the generated array_push_back of the same, the storage forked in house
+	ARRAY_JOIN_CALL,    // the engine's Array.push_back, append_array of an Array[int] of 64 and clear, on an Array[int]
+	ARRAY_JOIN,         // the generated array_push_back, array_append_array and array_clear of the same, in house
+	ARRAY_ASSIGN_CALL,  // the engine's Array.assign of one of two Arrays of 64 in turn
+	ARRAY_ASSIGN,       // the generated array_assign of the same, in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1931,6 +1935,51 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				sum += godot.array_size(p)
 				clear(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
+		}
+	case .ARRAY_JOIN_CALL, .ARRAY_JOIN:
+		a := godot.array_typed_of([]i64{}).untyped
+		defer godot.array_destroy(&a)
+		b := godot.array_typed_of([]i64{}).untyped
+		defer godot.array_destroy(&b)
+		value := godot.variant(i64(7))
+		for _ in 0 ..< 64 { godot.array_push_back(&b, value) }
+		p := &a
+		push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
+		join := godot.builtin_method(.ARRAY, "append_array", 2307260970)
+		clear := godot.builtin_method(.ARRAY, "clear", 3218959716)
+		push_args := [1]gde.ConstTypePtr{&value}
+		join_args := [1]gde.ConstTypePtr{&b}
+		for _ in 0 ..< n {
+			if kind == .ARRAY_JOIN {
+				godot.array_push_back(intrinsics.volatile_load(&p), value)
+				godot.array_append_array(intrinsics.volatile_load(&p), b)
+				sum += godot.array_size(p)
+				godot.array_clear(intrinsics.volatile_load(&p))
+			} else {
+				push(intrinsics.volatile_load(&p), &push_args[0], nil, 1)
+				join(intrinsics.volatile_load(&p), &join_args[0], nil, 1)
+				sum += godot.array_size(p)
+				clear(intrinsics.volatile_load(&p), nil, nil, 0)
+			}
+		}
+	case .ARRAY_ASSIGN_CALL, .ARRAY_ASSIGN:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		sources := [2]godot.Array{godot.array_new(), godot.array_new()}
+		defer for &x in sources { godot.array_destroy(&x) }
+		value := godot.variant(i64(7))
+		for &x in sources { for _ in 0 ..< 64 { godot.array_push_back(&x, value) } }
+		p := &a
+		assign := godot.builtin_method(.ARRAY, "assign", 2307260970)
+		for i in 0 ..< n {
+			from := &sources[i & 1]
+			if kind == .ARRAY_ASSIGN {
+				godot.array_assign(intrinsics.volatile_load(&p), from^)
+			} else {
+				args := [1]gde.ConstTypePtr{from}
+				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.array_size(p)
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {

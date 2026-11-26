@@ -5042,6 +5042,102 @@ func _check_replaced_array_sizes(b2: Bag, arrays: Array, pool: Array) -> int:
 	return failures
 
 
+# The engine's run of the joins Bag.replaced_array_joins takes on `a`, two numbers each: 0
+# append_array and 1 assign of an Array of `others`, 2 append_array and 3 assign of `a` itself.
+func _array_joins(a: Array, others: Array, ops: PackedInt64Array) -> void:
+	for k: int in range(0, ops.size() - 1, 2):
+		match ops[k]:
+			0:
+				a.append_array(others[ops[k + 1]])
+			1:
+				a.assign(others[ops[k + 1]])
+			2:
+				a.append_array(a)
+			3:
+				a.assign(a)
+
+
+# Whether the engine takes every element of `from` into `to` with no error: `to` untyped, typed as
+# `from`, or typed to a builtin that each element of an untyped `from` already is.
+func _joins_quiet(to: Array, from: Array) -> bool:
+	if not to.is_typed() or to.is_same_typed(from):
+		return true
+	if from.is_typed() or to.get_typed_builtin() == TYPE_OBJECT:
+		return false
+	return from.all(func(x: Variant) -> bool: return typeof(x) == to.get_typed_builtin())
+
+
+# Bag.replaced_array_joins against the engine on a copy of `a`, once sharing its storage with `a`
+# and once owning it: the Array left, its capacity and typing, and `others` left as they were.
+# Returns the number of mismatches.
+func _check_array_joins_case(b2: Bag, a: Array, others: Array, ops: PackedInt64Array) -> int:
+	for own: bool in [false, true]:
+		var want: Array = a.duplicate()
+		var got: Array = a.duplicate()
+		if own:
+			want.reverse()
+			want.reverse()
+			got.reverse()
+			got.reverse()
+		var want_others: Array = others.duplicate()
+		var got_others: Array = others.duplicate()
+		_array_joins(want, want_others, ops)
+		b2.replaced_array_joins(got, got_others, ops)
+		var same: bool = _same_elements(got, want) and b2.storage_capacity(got) == b2.storage_capacity(want)
+		same = same and got.is_same_typed(want) and got.is_read_only() == want.is_read_only()
+		for i: int in others.size():
+			same = same and _same_elements(got_others[i], others[i]) and _same_elements(want_others[i], others[i])
+		if not same:
+			print("FAIL: Bag.replaced_array_joins(%s, %s, %s) gave %s of capacity %d, not %s of capacity %d" % [a, others, ops, got, b2.storage_capacity(got), want, b2.storage_capacity(want)])
+			return 1
+	return 0
+
+
+# The Array append_array and assign that godot/array.odin answers, on the Arrays of
+# _check_replaced_array and Arrays typed to a class and to a script: each Array joined with every
+# other the engine takes quietly, with itself, empty with a shared or owned other, and seeded random
+# pairs. A read-only Array takes no append_array, where the engine prints its error, and is still
+# assigned, as the engine assigns it.
+func _check_replaced_array_joins(b2: Bag, arrays: Array, pool: Array) -> int:
+	var failures: int = 0
+	var script: Script = get_script()
+	var typed: Array = arrays.duplicate()
+	typed.append_array([Array([b2, null], TYPE_OBJECT, &"RefCounted", null),
+		Array([self], TYPE_OBJECT, script.get_instance_base_type(), script), [1, 2], [[1], {1: 2}]])
+	for a: Array in typed:
+		for j: int in typed.size():
+			if not _joins_quiet(a, typed[j]):
+				continue
+			var ops: PackedInt64Array = [0, j, 2, 0, 1, j, 0, j, 3, 0, 2, 0]
+			failures += _check_array_joins_case(b2, a, typed, ops)
+			failures += _check_array_joins_case(b2, a, typed, [1, j, 2, 0])
+	for j: int in typed.size():
+		var empty: Array = Array([], typed[j].get_typed_builtin(), typed[j].get_typed_class_name(), typed[j].get_typed_script())
+		failures += _check_array_joins_case(b2, empty, typed, [0, j, 0, j])
+		failures += _check_array_joins_case(b2, [], typed, [0, j, 2, 0, 1, j])
+	var read_only: Array = [1, "a", 2.0]
+	read_only.make_read_only()
+	b2.replaced_array_joins(read_only, [[3]], [0, 0, 2, 0])
+	if not _same_elements(read_only, [1, "a", 2.0]):
+		print("FAIL: Bag.replaced_array_joins appended onto a read-only Array, leaving %s" % [read_only])
+		failures += 1
+	failures += _check_array_joins_case(b2, read_only, [[3, "b"]], [1, 0])
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261128
+	for i: int in 300:
+		var a: Array = _random_array(rng, pool, 12, i % 2 == 1)
+		var others: Array = [_random_array(rng, pool, 12, i % 3 == 1), a.duplicate(), a]
+		var ops: PackedInt64Array = []
+		for k: int in rng.randi_range(1, 6):
+			var op: int = rng.randi_range(0, 3)
+			var j: int = rng.randi_range(0, 2)
+			if op < 2 and not _joins_quiet(a, others[j]):
+				continue
+			ops.append_array([op, j])
+		failures += _check_array_joins_case(b2, a, others, ops)
+	return failures
+
+
 # The Array.set that array_stored_set answers, on the Arrays and values of _check_replaced_array:
 # every type stored over every type, in untyped and typed Arrays, at indices either side of each
 # end, into a read-only Array, and on seeded random Arrays.
@@ -5113,6 +5209,7 @@ func _check_replaced_array(b2: Bag) -> int:
 	failures += _check_replaced_array_fill(b2, arrays, pool)
 	failures += _check_replaced_array_moves(b2, arrays, pool)
 	failures += _check_replaced_array_sizes(b2, arrays, pool)
+	failures += _check_replaced_array_joins(b2, arrays, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261113
 	for i: int in 300:

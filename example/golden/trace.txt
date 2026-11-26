@@ -78,6 +78,7 @@ class Bag
   replaced_aabbs(AABB(1, 2, 3, 4, 5, 6), AABB(1, 2, 3, 4, 5, 6), Plane(0, 1, 0, 2), Vector3(1, 2, 3), Vector3(1, 2, 3), 1.5, 3) = PackedInt64Array(0, 0, 0, 0, 0, 0, 1065353216, 1073741824, 1077936128, 1082130432, 1084227584, 1086324736, 1065353216, 1073741824, 1077936128, 1065353216, 1073741824, 1077936128, 1065353216, 1073741824, 1077936128, 1082130432, 1084227584, 1086324736, 1077936128, 1083179008, 1086324736, 4638144666238189568, 1, 1, 1, 1, 1, 1, 1, 1, 1065353216, 1073741824, 1077936128, 1082130432, 1084227584, 1086324736, 1065353216, 1073741824, 1077936128, 1082130432, 1084227584, 1086324736, 1065353216, 1073741824, 1077936128, 1082130432, 1084227584, 1086324736, 3204448256, 1056964608, 1069547520, 1088421888, 1090519040, 1091567616, 1084227584, 1088421888, 1091567616, 0, 0, 1065353216, 2, 4618441417868443648, 1065353216, 0, 0, 0, 4616189618054758400, 1065353216, 1088421888, 1091567616, 9, 1065353216, 1073741824, 1077936128, 9, 1065353216, 1073741824, 1077936128)
   replaced_array(Array(1, 2, 3), Array(1, 2, 3), 3, 3) = Array()
   replaced_array_fill(Array(3, 2, 1), 7, true) = null
+  replaced_array_joins(Array(1, 2, 3), Array(1, 2, 3), PackedInt64Array(1, -2, 3)) = null
   replaced_array_moves(Array(1, 2, 3, 1), PackedInt64Array(1, -2, 3), Array(1, 2, 3)) = Array()
   replaced_array_set(Array(1, 2, 3), 3, 7) = null
   replaced_array_sizes(Array(1, 2, 3), PackedInt64Array(1, -2, 3)) = Array()
@@ -184,7 +185,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 201
+  variant_calls() = 202
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1
