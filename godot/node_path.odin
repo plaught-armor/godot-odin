@@ -1,5 +1,8 @@
 package godot
 
+import "base:intrinsics"
+import gde "../gdextension"
+
 // NodePath reads answered from the engine's storage, with no method call, once
 // `check_node_path_layout` proved it at load: the generated `is_empty`, `is_absolute`,
 // `get_name_count`, `get_subname_count`, `hash`, `get_name`, `get_subname`,
@@ -43,6 +46,10 @@ NODE_PATH_ABSOLUTE_OFFSET :: 56
 NODE_PATH_HASH_VALID_OFFSET :: 57
 @(private)
 NODE_PATH_HASH_OFFSET :: 60
+
+// The size of NodePath::Data, which ends with `hash_cache`.
+@(private)
+NODE_PATH_DATA_SIZE :: 64
 
 #assert(size_of(NodePath) == size_of(rawptr))
 #assert(size_of(StringName) == size_of(rawptr))
@@ -103,6 +110,95 @@ node_path_stored_concat :: #force_inline proc "contextless" (p: ^NodePath, offse
 	return n
 }
 
+// The NodePath that NodePath(names, subnames, absolute) builds, its subnames `lead` and then
+// `subnames`: the empty path when it has no names, no subnames and is not absolute, and otherwise
+// new data of reference count 1 that references each name, with its caches empty. The engine frees
+// it as its own. Only when `node_path_layout_known`. The caller destroys the result.
+@(private)
+node_path_built :: proc "contextless" (names, lead, subnames: []StringName, absolute: bool) -> (out: NodePath) {
+	if len(names) == 0 && len(lead) == 0 && len(subnames) == 0 && !absolute { return }
+	data := gde.mem_alloc2(NODE_PATH_DATA_SIZE, gde.Bool(0))
+	intrinsics.mem_zero(data, NODE_PATH_DATA_SIZE)
+	(^u32)(data)^ = 1
+	node_path_put_list(data, NODE_PATH_NAMES_OFFSET, names, nil)
+	node_path_put_list(data, NODE_PATH_SUBNAMES_OFFSET, lead, subnames)
+	(^bool)(uintptr(data) + NODE_PATH_ABSOLUTE_OFFSET)^ = absolute
+	(^rawptr)(&out)^ = data
+	return
+}
+
+// Fills the Vector<StringName> whose element pointer lies at `offset` in the zeroed NodePath data
+// `data` with `head` and then `tail`, each referenced, in storage with the header the engine's
+// `resize` from empty would set; nothing for no names.
+@(private)
+node_path_put_list :: #force_inline proc "contextless" (data: rawptr, offset: uintptr, head, tail: []StringName) {
+	n := len(head) + len(tail)
+	if n == 0 { return }
+	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + n * size_of(StringName)), gde.Bool(0)))
+	base[0], base[1], base[2] = 1, i64(n), i64(n)
+	w := ([^]StringName)(uintptr(base) + PACKED_DATA_OFFSET)
+	for &name, k in head { w[k] = name_ref(&name) }
+	for &name, k in tail { w[len(head) + k] = name_ref(&name) }
+	(^rawptr)(uintptr(data) + offset)^ = w
+}
+
+// The engine's NodePath `slice`: the names and subnames of `self` taken as one list, from `begin`
+// up to `end`, each read as the engine's 32-bit int, counted from the end when negative and held
+// to the list; absolute when `self` is and the slice starts at 0. False when the layout is not
+// proven and when `begin` lies after `end`, where the engine prints an error. The caller destroys
+// the result.
+@(private)
+node_path_sliced :: proc "contextless" (self: ^NodePath, begin, end: i64) -> (out: NodePath, ok: bool) {
+	if !node_path_layout_known { return }
+	names := node_path_stored_list(self, NODE_PATH_NAMES_OFFSET)
+	subnames := node_path_stored_list(self, NODE_PATH_SUBNAMES_OFFSET)
+	n := i64(len(names))
+	total := n + i64(len(subnames))
+	first, last := clamp(i64(i32(begin)), -total, total), clamp(i64(i32(end)), -total, total)
+	if first < 0 { first += total }
+	if last < 0 { last += total }
+	if first > last { return }
+	absolute := node_path_stored_absolute(self) && first == 0
+	return node_path_built(names[min(first, n):min(last, n)], nil, subnames[max(first - n, 0):max(last - n, 0)], absolute), true
+}
+
+// The engine's NodePath `get_as_property_path`: `self` when it has no names, and otherwise a
+// relative path with no names whose subnames are its names joined with '/' and then its
+// subnames. False when the layout is not proven. The caller destroys the result.
+@(private)
+node_path_as_property_path :: proc "contextless" (self: ^NodePath) -> (out: NodePath, ok: bool) {
+	if !node_path_layout_known || !dict_layout_known { return }
+	names := node_path_stored_list(self, NODE_PATH_NAMES_OFFSET)
+	subnames := node_path_stored_list(self, NODE_PATH_SUBNAMES_OFFSET)
+	if len(names) == 0 {
+		// The engine's copy: one more reference to the same data.
+		if data := (^rawptr)(self)^; data != nil { intrinsics.atomic_add_explicit((^u32)(data), 1, .Acq_Rel) }
+		return self^, true
+	}
+	// One name is its own joined text, and the name for that text is that name.
+	if len(names) == 1 { return node_path_built(nil, names[:1], subnames, false), true }
+	size := len(names) - 1
+	for &name in names { size += len(string_read(name_text(&name))) }
+	joined: String
+	w := string_storage(&joined, size + 1)
+	at := 0
+	for &name, k in names {
+		if k > 0 {
+			w[at] = '/'
+			at += 1
+		}
+		chars := string_read(name_text(&name))
+		copy(w[at:at + len(chars)], chars)
+		at += len(chars)
+	}
+	w[size] = 0
+	lead := [1]StringName{string_name_new_from_string(joined)}
+	destroy[.STRING](&joined)
+	out = node_path_built(nil, lead[:], subnames, false)
+	destroy[.STRING_NAME](&lead[0])
+	return out, true
+}
+
 // Sets `node_path_layout_known` from NodePaths of known contents: an absolute one with three names
 // and two subnames, a relative one with one name and none, and "/" with neither; each read is
 // compared with the engine's answer, the names and caches by their interned data.
@@ -155,4 +251,12 @@ check_node_path_layout :: proc "contextless" () {
 	defer destroy[.NODE_PATH](&e)
 	node_path_layout_known = holds(&a, 3, 2, true) && holds(&b, 1, 0, false) && holds(&r, 0, 0, true) &&
 		(^rawptr)(&e)^ == nil && node_path_is_empty(&e)
+	if !node_path_layout_known { return }
+	// A path built here must read to the engine as the one it parsed, and the engine frees it.
+	built := node_path_built(node_path_stored_list(&a, NODE_PATH_NAMES_OFFSET), nil, node_path_stored_list(&a, NODE_PATH_SUBNAMES_OFFSET), true)
+	defer destroy[.NODE_PATH](&built)
+	text_a, text_built := string_new_from_node_path(a), string_new_from_node_path(built)
+	defer destroy[.STRING](&text_a)
+	defer destroy[.STRING](&text_built)
+	node_path_layout_known = holds(&built, 3, 2, true) && string_equal(&text_a, &text_built)
 }

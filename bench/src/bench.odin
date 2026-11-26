@@ -2240,6 +2240,12 @@ String_Op :: enum i64 {
 	HUMANIZE_BYTES, // string_humanize_size of the same
 	HUMANIZE_KIB_CALL, // the engine's String.humanize_size of 1536, in KiB with two decimals
 	HUMANIZE_KIB, // string_humanize_size of the same
+	PATH_SLICE_CALL, // the engine's NodePath.slice(1, 4) of "/root/Main/Sprite:position:x"
+	PATH_SLICE, // node_path_slice of the same
+	PROPERTY_PATH_CALL, // the engine's NodePath.get_as_property_path of "Sprite:position"
+	PROPERTY_PATH, // node_path_get_as_property_path of the same
+	PROPERTY_PATHS_CALL, // the engine's NodePath.get_as_property_path of "Main/Sprite:position"
+	PROPERTY_PATHS, // node_path_get_as_property_path of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -2859,6 +2865,32 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)
+		}
+	case .PATH_SLICE_CALL, .PATH_SLICE, .PROPERTY_PATH_CALL, .PROPERTY_PATH, .PROPERTY_PATHS_CALL, .PROPERTY_PATHS:
+		text := "/root/Main/Sprite:position:x"
+		#partial switch kind {
+		case .PROPERTY_PATH_CALL, .PROPERTY_PATH: text = "Sprite:position"
+		case .PROPERTY_PATHS_CALL, .PROPERTY_PATHS: text = "Main/Sprite:position"
+		}
+		subject := godot.path_of(text)
+		defer godot.destroy[.NODE_PATH](&subject)
+		path := &subject
+		slice_fn := godot.builtin_method(.NODE_PATH, "slice", 421628484)
+		property_fn := godot.builtin_method(.NODE_PATH, "get_as_property_path", 1598598043)
+		begin, end: i64 = 1, 4
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&path)
+			r: godot.NodePath
+			#partial switch kind {
+			case .PATH_SLICE: r = godot.node_path_slice(p, begin, end)
+			case .PROPERTY_PATH, .PROPERTY_PATHS: r = godot.node_path_get_as_property_path(p)
+			case .PATH_SLICE_CALL:
+				args := [2]gde.ConstTypePtr{&begin, &end}
+				slice_fn(p, &args[0], &r, 2)
+			case: property_fn(p, nil, &r, 0)
+			}
+			sum += godot.node_path_get_subname_count(&r)
+			godot.destroy[.NODE_PATH](&r)
 		}
 	case .MD5_TEXT_CALL, .MD5_TEXT, .SHA1_TEXT_CALL, .SHA1_TEXT, .SHA256_TEXT_CALL, .SHA256_TEXT:
 		name: cstring = "md5_text"

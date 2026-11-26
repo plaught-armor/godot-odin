@@ -139,6 +139,8 @@ IN_PLACE = {
     ("StringName", "uri_encode"): "\tif dict_layout_known { if out, ok := uri_encoded(name_text(self)); ok { return out } }\n",
     ("String", "chr"): "\tif c := u32(code); c != 0 && c <= 0x10ffff && c & 0xfffff800 != 0xd800 { return string_of_runes([]rune{rune(c)}) }\n",
     ("String", "humanize_size"): "\tif out, ok := humanized_size(size); ok { return out }\n",
+    ("NodePath", "slice"): "\tif out, ok := node_path_sliced(self, begin, end); ok { return out }\n",
+    ("NodePath", "get_as_property_path"): "\tif out, ok := node_path_as_property_path(self); ok { return out }\n",
     **{(t, "size"): "\tif packed_layout_known { return packed_stored_size(self) }\n" for t in PACKED_TYPES},
     **{(t, "is_empty"): "\tif packed_layout_known { return packed_stored_size(self) == 0 }\n" for t in PACKED_TYPES},
     # The value converted to the element type as the ptrcall converts it. PackedStringArray.set

@@ -391,6 +391,9 @@
 		<method name="replaced_paths">
 			<description></description>
 		</method>
+		<method name="replaced_path_slices">
+			<description>get_as_property_path of each text's NodePath, then for each three ints of [code]jobs[/code], a text's index, a begin and an end, slice of that text's NodePath. test.gd builds the same array from the engine's methods.</description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

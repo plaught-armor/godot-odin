@@ -1525,6 +1525,7 @@ node_path_get_concatenated_subnames :: proc "contextless" (self: ^NodePath) -> S
 	return __ret
 }
 node_path_slice :: proc "contextless" (self: ^NodePath, begin: i64, end: i64) -> NodePath {
+	if out, ok := node_path_sliced(self, begin, end); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.NODE_PATH, "slice", 421628484) }
 	__a_begin := begin
@@ -1535,6 +1536,7 @@ node_path_slice :: proc "contextless" (self: ^NodePath, begin: i64, end: i64) ->
 	return __ret
 }
 node_path_get_as_property_path :: proc "contextless" (self: ^NodePath) -> NodePath {
+	if out, ok := node_path_as_property_path(self); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_as_property_path", 1598598043) }
 	__ret: NodePath

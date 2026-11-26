@@ -1279,6 +1279,28 @@ reference.
 Timings are from `bench/build.sh` on "Body/Sprite:position", `hash` with its cache filled and
 `get_name(1)` with the copy destroyed.
 
+`slice` and `get_as_property_path` build their result's `NodePath::Data` in place
+(`node_path_built`): 64 bytes from `mem_alloc2`, as `memnew` takes them, with a reference count of
+1, fresh name and subname Vectors whose CowData each holds one more reference on its names, the
+`absolute` flag, and empty caches, which the engine fills on first use. `slice` clamps its bounds
+as 32-bit ints, as the engine does, and calls the engine when begin passes end, where it prints an
+error. `get_as_property_path` returns the path itself, by one more reference, when it has no
+names, and otherwise joins the names with "/" into one new StringName ahead of the subnames, as
+the engine does. `check_node_path_layout` also builds a copy of its test path and checks that it
+reads the same and prints the same text. `_check_replaced_path_slices` runs every bound from
+two past each end, and bounds past 32 bits, on 17 paths, absolute, relative, subname-only, empty
+and non-ASCII among them, and compares each result with the engine's by `==`, by every read and by
+its text and hash; the same for each path's property path.
+
+| Method | Engine call | Replacement |
+|---|---|---|
+| `NodePath.slice` | 59 ns | 31 ns |
+| `NodePath.get_as_property_path`, 1 name | 48 ns | 22 ns |
+| `NodePath.get_as_property_path`, 2 names | 109 ns | 61 ns |
+
+Timed on Godot 4.7-stable, `slice(1, 4)` of "/root/Main/Sprite:position:x" and the property path
+of "Sprite:position" and of "Main/Sprite:position".
+
 ## StringName copies
 
 `name_copy` in `godot/string_name.odin` copies a StringName as the engine's copy constructor does
