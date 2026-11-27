@@ -131,7 +131,8 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 
 // Callable and Signal reads answered from the value itself, with no call, once
 // `check_callable_layout` proved it at load: the generated Callable `is_null`, `is_custom`,
-// `is_standard` and `get_object_id` and Signal `is_null` and `get_object_id` try these first
+// `is_standard`, `get_object_id`, `get_method`, `hash`, `get_bound_arguments_count` and
+// `get_unbound_arguments_count` and Signal `is_null`, `get_object_id` and `get_name` try these first
 // (tools/odin_bindgen.py IN_PLACE). Each answers as Godot 4.7-stable does
 // (core/variant/callable.h, callable.cpp). A Callable is two words: its method name, nil for none,
 // then the instance id of its object or, with no method name, the pointer to its custom callable.
@@ -179,6 +180,48 @@ signal_stored_is_null :: #force_inline proc "contextless" (s: ^Signal) -> bool {
 	return w[0] == 0 && w[1] == 0
 }
 
+// The method name of `c`, one more reference on it, empty for a null Callable. False for a custom
+// one, which the engine asks for its method. Only when `callable_layout_known` and
+// `name_layout_known`.
+@(private)
+callable_stored_method :: #force_inline proc "contextless" (c: ^Callable) -> (name: StringName, ok: bool) {
+	if callable_stored_is_custom(c) { return {}, false }
+	return name_ref((^StringName)(c)), true
+}
+
+// Callable::hash of a Callable that is not custom: murmur3 of its object's instance id, low word
+// then high, from its method name's hash, then fmix32. False for a custom one, which hashes
+// itself. Only when `callable_hash_known`.
+@(private)
+callable_stored_hash :: #force_inline proc "contextless" (c: ^Callable) -> (hash: i64, ok: bool) {
+	if callable_stored_is_custom(c) { return 0, false }
+	id := u64((^[2]uintptr)(c)[1])
+	h := name_stored_hash((^StringName)(c))
+	h = murmur3_one_32(u32(id), h)
+	h = murmur3_one_32(u32(id >> 32), h)
+	return i64(fmix32(h)), true
+}
+
+// The bound or unbound argument count of `c`: 0 unless it is custom, which the engine asks. Only
+// when `callable_layout_known`.
+@(private)
+callable_stored_no_arguments :: #force_inline proc "contextless" (c: ^Callable) -> (count: i64, ok: bool) {
+	return 0, !callable_stored_is_custom(c)
+}
+
+// The name of `s`, one more reference on it, empty for none. Only when `callable_layout_known` and
+// `name_layout_known`.
+@(private)
+signal_stored_name :: #force_inline proc "contextless" (s: ^Signal) -> StringName {
+	return name_ref((^StringName)(s))
+}
+
+// True when `callable_stored_hash` gives the engine's Callable.hash: `dict_layout_known`, for the
+// method name's hash, and the same answer as the engine on a null Callable and on one naming a
+// member of an object. `check_callable_layout` decides it at load.
+@(private)
+callable_hash_known: bool
+
 // The instance id of `s`'s object, 0 for none. Only when `callable_layout_known`.
 @(private)
 signal_stored_object_id :: #force_inline proc "contextless" (s: ^Signal) -> i64 {
@@ -189,6 +232,7 @@ signal_stored_object_id :: #force_inline proc "contextless" (s: ^Signal) -> i64 
 // one of each naming a member of a new Object, and a custom Callable.
 check_callable_layout :: proc "contextless" () {
 	callable_layout_known = false
+	callable_hash_known = false
 	class := name_of("Object")
 	obj := gde.classdb_construct_object3(&class)
 	destroy[.STRING_NAME](&class)
@@ -222,6 +266,17 @@ check_callable_layout :: proc "contextless" () {
 		callable_stored_is_custom(&custom) && callable_is_custom(&custom) && !callable_is_null(&custom) && !callable_is_standard(&custom) &&
 		(^[2]uintptr)(&no_signal)^ == {0, 0} && signal_is_null(&no_signal) &&
 		(^[2]uintptr)(&signal)^ == {text, id} && !signal_is_null(&signal) && uintptr(signal_get_object_id(&signal)) == id
+	if !callable_layout_known || !dict_layout_known { return }
+	// The null Callable stands for the empty name's hash. `far` borrows `standard`'s name, with no
+	// reference of its own and never destroyed, and an id with both halves set proves their order;
+	// Callable::hash reads the two words and nothing behind the id.
+	far: Callable
+	(^[2]uintptr)(&far)^ = {text, id | 0x1234_5678_0000_0000}
+	want_none, want_standard, want_far := callable_hash(&none), callable_hash(&standard), callable_hash(&far)
+	got_none, _ := callable_stored_hash(&none)
+	got_standard, _ := callable_stored_hash(&standard)
+	got_far, _ := callable_stored_hash(&far)
+	callable_hash_known = got_none == want_none && got_standard == want_standard && got_far == want_far
 }
 
 @(private)

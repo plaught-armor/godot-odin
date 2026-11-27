@@ -927,6 +927,14 @@ Ident :: enum i64 {
 	ARRAY_PICK,         // the generated array_pick_random of the same, in house but for the draw
 	PACKED_DUP_CALL,    // the engine's PackedInt64Array.duplicate of 64 ints, then destroyed
 	PACKED_DUP,         // the generated packed_int64_array_duplicate of the same, in house
+	CALLABLE_HASH_CALL, // the engine's Callable.hash of a Callable naming a method of an object
+	CALLABLE_HASH,      // the generated callable_hash of the same, from its two words
+	CALLABLE_METHOD_CALL, // the engine's Callable.get_method of the same, then destroyed
+	CALLABLE_METHOD,    // the generated callable_get_method of the same
+	CALLABLE_BOUND_CALL, // the engine's Callable.get_bound_arguments_count of the same
+	CALLABLE_BOUND,     // the generated callable_get_bound_arguments_count of the same
+	SIGNAL_NAME_CALL,   // the engine's Signal.get_name of a Signal naming a signal of an object, then destroyed
+	SIGNAL_NAME,        // the generated signal_get_name of the same
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1604,6 +1612,53 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			args := [1]gde.ConstTypePtr{intrinsics.volatile_load(&q)}
 			fn(intrinsics.volatile_load(&p), &args[0], &v, 1)
 			sum += i64(v)
+		}
+	case .CALLABLE_HASH_CALL, .CALLABLE_HASH, .CALLABLE_METHOD_CALL, .CALLABLE_METHOD, .CALLABLE_BOUND_CALL,
+	     .CALLABLE_BOUND, .SIGNAL_NAME_CALL, .SIGNAL_NAME:
+		obj := godot.construct(godot.Object)
+		defer gde.object_destroy(gde.ObjectPtr(obj))
+		name := godot.name_of("free")
+		defer godot.destroy[.STRING_NAME](&name)
+		c := godot.callable_new_from_object_string_name(obj, name)
+		defer godot.destroy[.CALLABLE](&c)
+		s := godot.signal_new_from_object_string_name(obj, name)
+		defer godot.destroy[.SIGNAL](&s)
+		p, q := &c, &s
+		#partial switch kind {
+		case .CALLABLE_HASH:
+			for _ in 0 ..< n { sum += godot.callable_hash(intrinsics.volatile_load(&p)) & 1 }
+		case .CALLABLE_BOUND:
+			for _ in 0 ..< n { sum += godot.callable_get_bound_arguments_count(intrinsics.volatile_load(&p)) }
+		case .CALLABLE_METHOD:
+			for _ in 0 ..< n {
+				r := godot.callable_get_method(intrinsics.volatile_load(&p))
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.destroy[.STRING_NAME](&r)
+			}
+		case .SIGNAL_NAME:
+			for _ in 0 ..< n {
+				r := godot.signal_get_name(intrinsics.volatile_load(&q))
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.destroy[.STRING_NAME](&r)
+			}
+		case .CALLABLE_HASH_CALL, .CALLABLE_BOUND_CALL:
+			fn := godot.builtin_method(.CALLABLE, "hash" if kind == .CALLABLE_HASH_CALL else "get_bound_arguments_count",
+				3173160232)
+			for _ in 0 ..< n {
+				v: i64
+				fn(intrinsics.volatile_load(&p), nil, &v, 0)
+				sum += v & 1
+			}
+		case:
+			of: rawptr = p if kind == .CALLABLE_METHOD_CALL else q
+			fn := godot.builtin_method(.CALLABLE if kind == .CALLABLE_METHOD_CALL else .SIGNAL,
+				"get_method" if kind == .CALLABLE_METHOD_CALL else "get_name", 1825232092)
+			for _ in 0 ..< n {
+				r: godot.StringName
+				fn(intrinsics.volatile_load(&of), nil, &r, 0)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.destroy[.STRING_NAME](&r)
+			}
 		}
 	case .CALLABLE_NULL_CALL, .CALLABLE_NULL, .CALLABLE_ID_CALL, .CALLABLE_ID, .SIGNAL_NULL_CALL, .SIGNAL_NULL:
 		obj := godot.construct(godot.Object)
