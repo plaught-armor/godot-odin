@@ -1067,6 +1067,12 @@ or any type the engine owns, and out of range return nil after the engine prints
 StringName or String element is copied in place by one more reference on its data (see "StringName
 copies" and "String copies" below); the others through the engine's Variant copy.
 
+`pick_random` copies element `Math::rand() % size` as `get` does (`array_stored_pick_random`). The
+draw comes from the engine's global generator through the `randi` utility, which returns
+`Math::rand()`, so `seed` gives the same picks as the engine's. That generator's state lives in the
+engine, so the draw itself stays an engine call. An empty Array goes to the engine, which prints
+its error and returns nil.
+
 `set` stores in place (`array_stored_set`) when the engine would only store: the Array is not read-
 only, the index is in range, the Array is untyped or typed as the value's type, its storage is not
 shared with a duplicate, the element it replaces holds nothing counted or allocated, and the value
@@ -1170,6 +1176,12 @@ add the cost of one `variant_call` per element and still leave the call itself t
 Callables `callable` makes cannot be called directly in their place, because they return nothing
 and so cannot answer a predicate or a comparison.
 
+`shuffle` stays an engine call for a similar reason. It takes one draw from the global generator
+per element, and a draw from our code is a `randi` utility call. 63 of those calls take 180 ns on
+the 4.8 release template, more than the engine's whole `shuffle` of 64 ints, 178 ns, before any
+element is swapped. A generator of our own would be faster, but `seed` would no longer repeat the
+order.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
@@ -1212,11 +1224,15 @@ and through the engine on all those Arrays, on Arrays typed to RefCounted, to a 
 and to RID, on a String with character 0, StringNames and bools, on Arrays nested 1, 2, 99, 100,
 101 and 102 deep, on a read-only Array and on 300 seeded random Arrays, comparing every answer, the
 copies' capacity and typing, and the read-only state left.
+`_check_replaced_array_picks` seeds the global generator the same before 64 picks through
+`Bag.replaced_array_picks` and before 64 of the engine's, from each non-empty one of those Arrays
+with three seeds, and compares the picks in order.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | `Array.size` | 2.3 ns | 1.5 ns |
 | `Array.get` | 7.1 ns | 2.5 ns |
+| `Array.pick_random` of 64 ints | 7.2 ns | 5.8 ns |
 | `Array.find` on ints | 107 ns | 23 ns |
 | `Array.find` on Strings | 65 ns | 17 ns |
 | `Array.set` | 9.0 ns | 2.8 ns |

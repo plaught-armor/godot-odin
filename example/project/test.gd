@@ -5699,6 +5699,27 @@ func _check_replaced_array_set(b2: Bag, arrays: Array, pool: Array) -> int:
 # of 0, of each end, beyond a 32-bit int (the engine keeps the low bits of a start), and the int64
 # extremes. Values that differ from a pool value only in their last component, and RIDs of two ids.
 # Then seeded random arrays, typed and not.
+# Array.pick_random of godot/array.odin against the engine's: the same picks in the same order from
+# each non-empty Array of _check_replaced_array, with the global generator seeded the same before
+# each run. An empty Array is left out: the engine answers it, with its error.
+func _check_replaced_array_picks(b2: Bag, arrays: Array) -> int:
+	var failures: int = 0
+	for a: Array in arrays:
+		if a.is_empty():
+			continue
+		for s: int in [1, 20261126, -7]:
+			seed(s)
+			var ours: Array = b2.replaced_array_picks(a, 64)
+			seed(s)
+			var theirs: Array = []
+			for i: int in 64:
+				theirs.append(a.pick_random())
+			if not _same_elements(ours, theirs):
+				print("FAIL: Array.pick_random of %s with seed %d: %s, the engine's %s" % [a, s, ours, theirs])
+				failures += 1
+	return failures
+
+
 func _check_replaced_array(b2: Bag) -> int:
 	var failures: int = 0
 	var nz: float = -float(Time.get_ticks_msec() * 0)
@@ -5729,6 +5750,7 @@ func _check_replaced_array(b2: Bag) -> int:
 	failures += _check_replaced_array_joins(b2, arrays, pool)
 	failures += _check_replaced_array_orders(b2, arrays, pool)
 	failures += _check_replaced_array_traits(b2, arrays, pool)
+	failures += _check_replaced_array_picks(b2, arrays)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261113
 	for i: int in 300:

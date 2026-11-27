@@ -255,6 +255,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed", bag_replaced_packed, {"arrays", "values", "index", "from", "before"})
 	godot.method(b, "replaced_array", bag_replaced_array, {"arrays", "values", "index", "from"})
 	godot.method(b, "replaced_array_set", bag_replaced_array_set, {"a", "index", "value"})
+	godot.method(b, "replaced_array_picks", bag_replaced_array_picks, {"a", "n"})
 	godot.method(b, "replaced_dict", bag_replaced_dict, {"dicts", "keys", "key_sets", "default"})
 	godot.method(b, "replaced_dict_store", bag_replaced_dict_store, {"d", "keys", "value", "add"})
 	godot.method(b, "replaced_dict_traits", bag_replaced_dict_traits, {"d"})
@@ -3652,6 +3653,20 @@ bag_replaced_array :: proc(self: ^Bag, arrays: godot.Array, values: godot.Array,
 			godot.array_push_back(&out, godot.variant(godot.array_count(&a, v)))
 			godot.array_push_back(&out, godot.variant(godot.array_has(&a, v)))
 		}
+	}
+	return out
+}
+
+// `n` picks of godot/array.odin's Array.pick_random from `a`, in order, through the generated proc
+// that tries it first. test.gd seeds the global generator the same before it and before the
+// engine's picks.
+bag_replaced_array_picks :: proc(self: ^Bag, a: godot.Array, n: i64) -> godot.Array {
+	a := a
+	out := godot.array_new()
+	for _ in 0 ..< n {
+		v := godot.array_pick_random(&a)
+		godot.array_push_back(&out, v)
+		gde.variant_destroy(&v)
 	}
 	return out
 }
