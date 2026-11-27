@@ -1344,6 +1344,9 @@ SCAN_WORDS :: 27
 // object's first words, after a set class record. The engine keeps the pair at the head of Object.
 // Then `gdtype_slot`: `object_set_instance` must have changed exactly one word of `before` (the
 // object's words before the call) besides that pair, the type record, or `gdtype_slot` stays 0.
+// An editor build skips the type record by design. Any other layout it cannot prove is an engine
+// whose Object no longer matches the one measured, so it logs an error and every instance takes
+// the slower path: an instance binding, or the engine's `object_set_instance`.
 @(private)
 find_instance_slot :: proc(object: gde.ObjectPtr, instance: rawptr, before: ^[SCAN_WORDS]rawptr) {
 	slot_checked = true
@@ -1351,21 +1354,33 @@ find_instance_slot :: proc(object: gde.ObjectPtr, instance: rawptr, before: ^[SC
 	found := 0
 	for i in 1 ..< 16 {
 		if words[i] != instance { continue }
-		if found != 0 || words[i - 1] == nil { return }
+		if found != 0 || words[i - 1] == nil {
+			error("godot_odin: Object holds the instance in more than one word, or without a class record before it; using instance bindings", cause = "instance slot not proven")
+			return
+		}
 		found = i
 	}
-	instance_slot = uintptr(found * size_of(rawptr))
-	if found == 0 { return }
-	other := 0
-	for i in 0 ..< SCAN_WORDS {
-		if i == found || i == found - 1 || words[i] == before[i] { continue }
-		if other != 0 { return }
-		other = i
+	if found == 0 {
+		error("godot_odin: instance not found in the first 16 words of an Object; using instance bindings", cause = "instance slot not proven")
+		return
 	}
-	if other == 0 || words[other] == nil { return }
+	instance_slot = uintptr(found * size_of(rawptr))
 	editor := string_of("editor")
 	defer destroy[.STRING](&editor)
 	if os_has_feature(os_singleton(), editor) { return }
+	other := 0
+	for i in 0 ..< SCAN_WORDS {
+		if i == found || i == found - 1 || words[i] == before[i] { continue }
+		if other != 0 {
+			error("godot_odin: object_set_instance changed words %d and %d of an Object besides the instance; using the engine's call", other * size_of(rawptr), i * size_of(rawptr), cause = "type record slot not proven")
+			return
+		}
+		other = i
+	}
+	if other == 0 || words[other] == nil {
+		error("godot_odin: object_set_instance set no type record in the first %d bytes of an Object; using the engine's call", SCAN_WORDS * size_of(rawptr), cause = "type record slot not proven")
+		return
+	}
 	gdtype_slot = uintptr(other * size_of(rawptr))
 }
 

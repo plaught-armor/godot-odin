@@ -2747,8 +2747,8 @@ bag_name_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> b
 // Whether `variant` builds the Variant the engine's constructor does, for each of `texts` as a
 // String, a StringName and an Odin string: the same type and the same data, one reference more than
 // before for a String or StringName, which the engine's destroy takes away again, and a String made
-// from an Odin string holding its only reference. Each is also compared with the engine's Variant
-// of the same value.
+// from an Odin string holding its only reference, or no storage for "". Each is also compared
+// with the engine's Variant of the same value.
 bag_variants_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool {
 	texts := texts
 	data_of :: proc(v: ^godot.Variant) -> rawptr { return (^rawptr)(&v._opaque[1])^ }
@@ -2782,9 +2782,12 @@ bag_variants_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool
 		gde.variant_destroy(&e)
 
 		godot.from_type[.STRING](&e, &s)
-		v = godot.variant(godot.utf8(text, context.temp_allocator))
+		odin_text := godot.utf8(text, context.temp_allocator)
+		v = godot.variant(odin_text)
+		// Only ours is checked for storage: an engine String for "" may share one empty buffer,
+		// as a 4.7 release build's does.
 		ok = ok && gde.variant_get_type(&v) == .STRING && gde.variant_hash_compare(&v, &e) != 0 &&
-			(data_of(&v) == nil) == (data_of(&e) == nil) && (data_of(&v) == nil || string_count(data_of(&v)) == 1)
+			(data_of(&v) == nil) == (odin_text == "") && (data_of(&v) == nil || string_count(data_of(&v)) == 1)
 		gde.variant_destroy(&v)
 		gde.variant_destroy(&e)
 	}

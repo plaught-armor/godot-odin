@@ -79,16 +79,19 @@ A method that takes `^OtherClass` needs the Odin struct behind an engine object.
 each object's class record and extension instance pointer as a pair near the head of its
 `Object`. At the first instance, the core searches the object's first 16 words for the instance
 pointer it just handed the engine. If it finds it exactly once, right after a set class record,
-it reads that offset from then on. If not, it falls back to an instance binding, which the
-engine supports officially.
+it reads that offset from then on. If not, it logs an engine error, since the engine's `Object`
+no longer matches the layout measured, and falls back to an instance binding, which the engine
+supports officially.
 
 The fallback works but costs more: a binding allocates per object and takes a mutex on every
 reference change. `Bench.new()` from GDScript takes about 170 ns in the editor without a binding,
 and about 70 ns more with one.
 
 The same first instance also finds the object's type record. The core compares the object's first
-32 words from before and after `object_set_instance`. If exactly one word changed besides the
-pair, that word is the type record. Every later instance of the class then gets the three words
+27 words (216 bytes, the smallest `Object` measured) from before and after `object_set_instance`.
+If exactly one word changed besides the pair, that word is the type record: byte 144 in a 4.8
+release build, byte 184 in a 4.7 one. If no word or more than one changed, it logs an engine error
+and keeps making the engine's call. Every later instance of the class then gets the three words
 written directly, which skips `object_set_instance`'s class table lookup, its lock and its
 StringName copy. On a 4.7 release export template that takes `Bench.new()` from about 160 ns to
 150 ns. An editor build always makes the engine's call, because there `object_set_instance` also
