@@ -133,6 +133,7 @@ register_extras :: proc() {
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
+	godot.method(b, "misuse_bounds", bag_misuse_bounds, {"i"})
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
 	godot.method(b, "weighted", bag_weighted, {"d"})
@@ -3607,6 +3608,14 @@ bag_weighted :: proc(self: ^Bag, d: godot.Dictionary) -> i64 {
 // process there, as example/build.sh checks; it does not return.
 bag_misuse_task :: proc(self: ^Bag) {
 	godot.wait_task(godot.run_task(bump_from_task, &tally))
+}
+
+// Element `i` of a three-element array, past whose end a bounds check stops the debug build, as
+// example/build.sh checks with bounds_test.gd.
+bag_misuse_bounds :: proc(self: ^Bag, i: i64) -> i64 {
+	xs := [3]i64{1, 2, 3}
+	n := int(i)
+	return xs[n]
 }
 
 bump_from_task :: proc(t: ^gde.ObjectPtr) {

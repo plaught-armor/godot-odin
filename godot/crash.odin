@@ -10,10 +10,12 @@
 //
 // The editor shows none of a game's stderr, and a game that dies sends it nothing. So a game the
 // editor runs, under its debugger, also writes the report to a file in the project's `.godot`
-// folder, and the editor, which watches that file, shows it in its Output as an error.
+// folder, and the editor, which watches that file, shows it in its Output as an error. Any other
+// game, an exported one among them, keeps the report in `user://` for a look after the fact.
 package godot
 
 import "base:intrinsics"
+import "base:runtime"
 import "core:fmt"
 import "core:strings"
 import "core:sys/posix"
@@ -60,14 +62,16 @@ crash_stack: [posix.SIGSTKSZ]byte
 crash_own_stack: bool
 
 // The report file, its name while the game writes it, and its name once the editor has shown it,
-// each NUL-terminated: `res://.godot/odin_crash.<library file>.log`. A game writes the report there
-// when `crash_writing`; the editor checks for it every 60th main loop frame when `crash_watching`.
+// each NUL-terminated: `res://.godot/odin_crash.<library file>.log` for a game the editor runs under
+// its debugger, `user://odin_crash.<library file>.log` for any other. A game writes the report there
+// when `crash_writing`, and names the file on stderr when `crash_kept`, the `user://` one; the editor
+// checks for it every 60th main loop frame when `crash_watching`.
 @(private = "file")
 CRASH_PATH_MAX :: 4096
 @(private = "file")
 crash_file, crash_file_part, crash_file_shown: [CRASH_PATH_MAX]byte
 @(private = "file")
-crash_writing: bool
+crash_writing, crash_kept: bool
 // Read by the main loop callbacks (class.odin).
 crash_watching: bool
 @(private = "file")
@@ -113,29 +117,36 @@ crash_report_install :: proc() {
 	crash_installed = true
 }
 
-// Sets up the report file, after `crash_report_install` and the variant procs: a game the editor runs
-// under its debugger writes it, the editor watches for it.
+// Sets up the report file, after `crash_report_install` and the variant procs: the editor watches
+// for it, a game writes it, in `user://` unless the editor runs it under its debugger.
 crash_file_install :: proc() {
 	if !crash_installed { return }
 	engine := engine_singleton()
 	lib := string(cstring(&crash_lib[0]))
 	if engine_is_editor_hint(engine) {
-		crash_watching = crash_file_find(lib)
+		crash_watching = crash_file_find(lib, "res://.godot/")
 	} else if engine_debugger_is_active(engine_debugger_singleton()) {
-		crash_writing = crash_file_find(lib)
+		crash_writing = crash_file_find(lib, "res://.godot/")
+	} else {
+		crash_writing = crash_file_find(lib, "user://")
+		crash_kept = crash_writing
 	}
 }
 
-// Finds the report file's paths for the library at `lib`. Logs an engine error and returns false
-// when a path does not fit.
+// Finds the report file's paths for the library at `lib`, in the folder `dir`. Logs an engine error
+// and returns false when a path does not fit.
 @(private = "file")
-crash_file_find :: proc(lib: string) -> bool {
-	name := fmt.tprintf("res://.godot/odin_crash.%s.log", lib[strings.last_index_byte(lib, '/') + 1:])
+crash_file_find :: proc(lib: string, dir: string) -> bool {
+	// The paths are copied out, so they take the heap and go back here: a temporary allocator guard
+	// cannot roll back the arena's first block, and this may be its first use.
+	name := fmt.aprintf("%sodin_crash.%s.log", dir, lib[strings.last_index_byte(lib, '/') + 1:])
+	defer delete(name)
 	res := string_of(name)
 	defer destroy[.STRING](&res)
 	abs := project_settings_globalize_path(project_settings_singleton(), res)
 	defer destroy[.STRING](&abs)
-	path := utf8(abs, context.temp_allocator)
+	path := utf8(abs)
+	defer delete(path)
 	outs := [3]^[CRASH_PATH_MAX]byte{&crash_file, &crash_file_part, &crash_file_shown}
 	suffixes := [3]string{"", ".part", ".shown"}
 	for out, i in outs {
@@ -176,7 +187,7 @@ crash_watch :: proc() {
 // Puts back the handlers and the alternate stack the install replaced, before the library unloads.
 crash_report_uninstall :: proc "contextless" () {
 	crash_restore()
-	crash_writing, crash_watching = false, false
+	crash_writing, crash_kept, crash_watching = false, false, false
 	if crash_own_stack {
 		stack := posix.stack_t{ss_flags = {.DISABLE}}
 		posix.sigaltstack(&stack, nil)
@@ -251,6 +262,12 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	crash_write(file, ", this library's frames, innermost first, as offsets in ")
 	crash_write(file, string(cstring(&crash_lib[0])))
 	crash_write(file, ":\n")
+	// A failed bounds or slice check prints its index and range to stderr through a raw write, which
+	// no context reaches, then traps in `runtime.bounds_trap`. An optimized build inlines that trap,
+	// so its report names no cause.
+	if pc - uintptr(rawptr(runtime.bounds_trap)) < 16 {
+		crash_write(file, "odin: a failed bounds check, whose index and range went to stderr only, stopped it\n")
+	}
 	// addr2line writes to stdout: into the file, then copied from there to stderr, or else straight
 	// to stderr.
 	start := posix.lseek(file, 0, .CUR) if file >= 0 else 0
@@ -270,7 +287,19 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	if !ran { crash_write(file, "odin: addr2line did not run, so the frames have no file and line\n") }
 	if file >= 0 {
 		posix.close(file)
-		rename(cstring(&crash_file_part[0]), cstring(&crash_file[0]))
+		if rename(cstring(&crash_file_part[0]), cstring(&crash_file[0])) != 0 {
+			crash_write(-1, "odin: the report file did not take its name, so it stays at ")
+			crash_write(-1, string(cstring(&crash_file_part[0])))
+			crash_write(-1, "\n")
+		} else if crash_kept {
+			crash_write(-1, "odin: this report is also in ")
+			crash_write(-1, string(cstring(&crash_file[0])))
+			crash_write(-1, "\n")
+		}
+	} else if crash_writing {
+		crash_write(-1, "odin: the report file does not open, so this report is on stderr only: ")
+		crash_write(-1, string(cstring(&crash_file_part[0])))
+		crash_write(-1, "\n")
 	}
 }
 
