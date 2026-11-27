@@ -994,30 +994,37 @@ array_stored_extreme :: proc "contextless" (a: ^Array, $MAX: bool) -> (out: Vari
 }
 
 // The kind `array_stored_sort` sorts the elements `xs` as: INT when every one is an int, FLOAT when
-// every one is a float and none a NaN or -0, STRING when every one is a String with no character 0.
-// So two elements that neither sorts before are the same value, and every correct sort gives the
-// engine's order. False for any other mix, sorted then by the engine's steps.
+// every one is a float and none -0 unless one is a NaN, STRING when every one is a String with no
+// character 0. `nan` is true when a float is a NaN: those sort by `nan_less`, as packed float
+// arrays with a NaN do, since the engine's `<` cannot order a NaN and a release build's introsort
+// may then run past the array. Otherwise two elements that neither sorts before are the same value,
+// and every correct sort gives the engine's order. False for any other mix, sorted then by the
+// engine's steps.
 @(private)
-array_sort_kind :: proc "contextless" (xs: []Variant) -> (gde.VariantType, bool) {
-	tag := variant_tag(&xs[0])
+array_sort_kind :: proc "contextless" (xs: []Variant) -> (tag: gde.VariantType, nan: bool, ok: bool) {
+	tag = variant_tag(&xs[0])
 	#no_bounds_check #partial switch tag {
 	case .INT:
-		for &x in xs { if variant_tag(&x) != .INT { return tag, false } }
+		for &x in xs { if variant_tag(&x) != .INT { return tag, false, false } }
 	case .FLOAT:
+		minus_zero := false
 		for &x in xs {
+			if variant_tag(&x) != .FLOAT { return tag, false, false }
 			b := (^u64)(&x._opaque[VARIANT_DATA_WORD])^
-			if variant_tag(&x) != .FLOAT || transmute(f64)b != transmute(f64)b || b == 1 << 63 { return tag, false }
+			nan |= transmute(f64)b != transmute(f64)b
+			minus_zero |= b == 1 << 63
 		}
+		if minus_zero && !nan { return tag, false, false }
 	case .STRING:
-		if !string_layout_known { return tag, false }
+		if !string_layout_known { return tag, false, false }
 		for &x in xs {
-			if variant_tag(&x) != .STRING { return tag, false }
-			for c in string_read((^String)(&x._opaque[VARIANT_DATA_WORD])) { if c == 0 { return tag, false } }
+			if variant_tag(&x) != .STRING { return tag, false, false }
+			for c in string_read((^String)(&x._opaque[VARIANT_DATA_WORD])) { if c == 0 { return tag, false, false } }
 		}
 	case:
-		return tag, false
+		return tag, false, false
 	}
-	return tag, true
+	return tag, nan, true
 }
 
 // Array.sort in place for the elements `array_sort_kind` takes, and for any one or none, storage
@@ -1033,10 +1040,11 @@ array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
 	n := len(xs)
 	if n >= 1 << 32 { return false }
 	tag := gde.VariantType.NIL
+	nan := false
 	if n >= 2 {
-		kind, ok := array_sort_kind(xs)
+		kind, has_nan, ok := array_sort_kind(xs)
 		if !ok { return false }
-		tag = kind
+		tag, nan = kind, has_nan
 	}
 	ys, ok := array_stored_own(a)
 	if !ok { return false }
@@ -1046,7 +1054,8 @@ array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
 	sorted: bool
 	#partial switch tag {
 	case .INT:    sorted = sort_keys(([^]i64)(words)[:n])
-	case .FLOAT:  sorted = sort_keys(([^]f64)(words)[:n])
+	case .FLOAT:
+		if nan { sorted = sort_keys(([^]Nan_Sorted(f64))(words)[:n]) } else { sorted = sort_keys(([^]f64)(words)[:n]) }
 	case .STRING: sorted = sort_keys(([^]String)(words)[:n])
 	case:         sorted = false
 	}
