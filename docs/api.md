@@ -414,6 +414,11 @@ the caller's, and a debug build still stops when `f` calls into an Odin class.
 | `script_error(file, line, function, format, ..args, cause = "")` | A `SCRIPT ERROR` placed in a script, such as `"res://player.gd"`, rather than in Odin. For a language or tool that runs scripts of its own. |
 | `fail(message, what) -> !` | Stops the process with a message. For a binding the engine lacks. |
 
+The library's context sends Odin's own reporting to the engine too. `core:log` lines go through
+`engine_logger`: debug and info as `print`, warnings as `warn`, errors and fatal lines as `error`.
+A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
+it as `error` and stops the process. Bounds-check failures skip the context and reach stderr only.
+
 ## Generated bindings
 
 | Pattern | Example |
