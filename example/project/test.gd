@@ -381,9 +381,11 @@ func _check_extras() -> int:
 	if not b2.find_2d(root, "Sprite") or b2.find_2d(root, "Sprite/Ghost") or b2.find_2d(root, "Missing") or b2.find_2d(null, "Sprite"):
 		print("FAIL: Bag.find_2d found the wrong nodes")
 		failures += 1
-	if b2.ghost_seen(root) != 3 or b2.ghost_seen(Node.new()) != -2 or b2.ghost_seen(null) != -2:
+	var bare: Node = Node.new()
+	if b2.ghost_seen(root) != 3 or b2.ghost_seen(bare) != -2 or b2.ghost_seen(null) != -2:
 		print("FAIL: Bag.ghost_seen gave %d, not 3" % b2.ghost_seen(root))
 		failures += 1
+	bare.free()
 	if b2.texts(&"héllo😀", NodePath("a/b:c")) != "héllo😀|a/b:c" or b2.texts(&"", NodePath()) != "|":
 		print("FAIL: Bag.texts gave %s" % b2.texts(&"héllo😀", NodePath("a/b:c")))
 		failures += 1

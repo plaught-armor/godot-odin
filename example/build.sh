@@ -29,11 +29,17 @@ echo "bindgen golden: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
+# leaks NAME TEXT: fails when the engine's shutdown in TEXT reports objects, resources or RIDs
+# left alive, which an Odin binding that drops a reference leaves behind.
+leaks() {
+	if grep -E 'leaked at exit|still in use at exit|in use exist at exit|were leaked' <<<"$2"; then echo "$1: FAIL leaks"; exit 1; fi
+}
 if [ $# -gt 0 ]; then
 	"$1" --headless --path project --import >/dev/null 2>&1 || true
 	# godot.main_loop's shutdown proc prints its verdict as the engine quits.
 	out=$("$1" --headless --path project -s test.gd 2>&1 | tee /dev/stderr)
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
+	leaks "main loop" "$out"
 	# A worker task that calls into an Odin class stops the debug build with its own message, which
 	# the library's assertion proc logs as an engine error, so the editor's Output shows it.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
@@ -75,30 +81,39 @@ while c.recv(65536): pass
 	# The MultiMesh batch against the engine's per-instance setters needs a real renderer, so a window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
-			verdict=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 | grep '^multimesh render:\|^FAIL' || true)
+			run=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 || true)
+			leaks "$method multimesh render" "$run"
+			verdict=$(grep '^multimesh render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-multimesh render: FAIL no verdict}"
 			grep -qx 'multimesh render: PASS' <<<"$verdict" || exit 1
-			verdict=$("$1" --path project --rendering-method "$method" -s multimesh_interp_test.gd 2>&1 | grep '^multimesh interpolation:\|^FAIL' || true)
+			run=$("$1" --path project --rendering-method "$method" -s multimesh_interp_test.gd 2>&1 || true)
+			leaks "$method multimesh interpolation" "$run"
+			verdict=$(grep '^multimesh interpolation:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-multimesh interpolation: FAIL no verdict}"
 			grep -qx 'multimesh interpolation: PASS' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden
-	"$1" --headless --path project -s golden_classdb.gd -- "$scratch/classdb.txt" >/dev/null 2>&1 || { echo "classdb golden: FAIL run"; exit 1; }
+	run=$("$1" --headless --path project -s golden_classdb.gd -- "$scratch/classdb.txt" 2>&1) || { echo "classdb golden: FAIL run"; exit 1; }
+	leaks "classdb golden" "$run"
 	golden classdb "$scratch/classdb.txt"
 	# The calls log expected engine errors (bad offsets, a missing file): only the results count.
-	"$1" --headless --path project -s golden_trace.gd -- "$scratch/trace.txt" >/dev/null 2>&1 || { echo "trace golden: FAIL run"; exit 1; }
+	run=$("$1" --headless --path project -s golden_trace.gd -- "$scratch/trace.txt" 2>&1) || { echo "trace golden: FAIL run"; exit 1; }
+	leaks "trace golden" "$run"
 	golden trace "$scratch/trace.txt"
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
 	# It shows the crash report the game above left, as its one error, and renames the file.
 	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)
 	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; exit 1; fi
+	leaks editor "$editor"
 	shown='^ERROR: a game this editor ran stopped on a fatal signal'
 	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; exit 1; fi
 	if grep 'ERROR' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; exit 1; fi
 	echo "editor: PASS"
-	# Hot reload runs only in the editor, which logs its own shutdown noise: keep the verdict.
-	verdict=$("$1" --headless -e --path project -s reload_test.gd 2>&1 | grep '^reload:' || true)
+	# Hot reload runs only in the editor, which logs its own shutdown noise: keep the verdict. An
+	# editor that a script quits leaks the same objects in an empty project, so no leak check here.
+	run=$("$1" --headless -e --path project -s reload_test.gd 2>&1 || true)
+	verdict=$(grep '^reload:' <<<"$run" || true)
 	echo "${verdict:-reload: FAIL no verdict}"
 	[ "$verdict" = "reload: PASS" ]
 fi
