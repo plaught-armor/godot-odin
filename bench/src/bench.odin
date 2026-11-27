@@ -3158,6 +3158,8 @@ String_Op :: enum i64 {
 	MULTIBYTE, // string_to_multibyte_char_buffer of the same
 	MULTIBYTE_TEXT_CALL, // the engine's PackedByteArray.get_string_from_multibyte_char of those bytes from CP1252
 	MULTIBYTE_TEXT, // packed_byte_array_get_string_from_multibyte_char of the same
+	PATH_TEXT_CALL, // the engine's String(NodePath) of "/root/Main/Sprite:position:x"
+	PATH_TEXT, // string_new_from_node_path of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3866,6 +3868,23 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.node_path_get_subname_count(&r)
 			godot.destroy[.NODE_PATH](&r)
+		}
+	case .PATH_TEXT_CALL, .PATH_TEXT:
+		subject := godot.path_of("/root/Main/Sprite:position:x")
+		defer godot.destroy[.NODE_PATH](&subject)
+		path := &subject
+		ctor := gde.variant_get_ptr_constructor(.STRING, 3)
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&path)
+			r: godot.String
+			if kind == .PATH_TEXT {
+				r = godot.string_new_from_node_path(p^)
+			} else {
+				args := [1]gde.ConstTypePtr{p}
+				ctor(&r, &args[0])
+			}
+			sum += godot.string_stored_length(&r)
+			godot.destroy[.STRING](&r)
 		}
 	case .MD5_TEXT_CALL, .MD5_TEXT, .SHA1_TEXT_CALL, .SHA1_TEXT, .SHA256_TEXT_CALL, .SHA256_TEXT:
 		name: cstring = "md5_text"

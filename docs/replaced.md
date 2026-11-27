@@ -2008,8 +2008,17 @@ more, and that the empty String copies as empty; when it fails, the extension lo
 
 The generated `string_new`, `string_new_from_string`, `string_new_from_string_name` and
 `string_destroy` work in place too once the layout is proven: the empty String, a `string_ref`
-copy, a copy of the name's text, and `string_release`. `string_new_from_node_path` stays with the
-engine.
+copy, a copy of the name's text, and `string_release`. `string_new_from_node_path` writes the
+path's text once into storage of its final size (`node_path_text` in `godot/node_path.odin`): "/"
+for an absolute path, the names joined by "/", then ":" and the subnames joined by ":" when that
+join is not empty, as `NodePath::operator String` of Godot 4.7-stable builds it from
+`get_concatenated_names` and `get_concatenated_subnames`. The engine appends each piece and fills
+both concatenation caches as it goes; here the caches stay as they were, and the engine fills them
+on first use. It needs `node_path_layout_known` too, and `check_node_path_layout` compares its text
+with the engine's on the paths it reads, the empty path among them.
+`_check_replaced_path_texts` compares it with the engine's constructor called from GDScript on
+25 paths, among them empty subnames, subnames with no names, "/" alone and non-ASCII names, and on
+each one's property path and every slice of it, which `node_path_built` makes.
 
 `load_lifetimes` points the STRING entries of the `make_empty`, `copy_from` and `destroy` tables at
 the empty String, `string_ref` and `string_release` in the same way, so the Strings the bindings
@@ -2025,9 +2034,11 @@ and Dictionary reads above.
 |---|---|---|
 | String copy constructor | 8.1 ns | 2.4 ns |
 | `Array.get` of a String | 14.2 ns | 4.8 ns |
+| `String(NodePath)` | 118.5 ns | 21.9 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, and `get`
-of the one element of an Array holding it.
+of the one element of an Array holding it. `String(NodePath)` is timed on
+"/root/Main/Sprite:position:x", its String destroyed.
 
 ## String and StringName Variants
 
