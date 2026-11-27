@@ -132,7 +132,8 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 // Callable and Signal reads answered from the value itself, with no call, once
 // `check_callable_layout` proved it at load: the generated Callable `is_null`, `is_custom`,
 // `is_standard`, `get_object_id`, `get_method`, `hash`, `get_bound_arguments_count` and
-// `get_unbound_arguments_count` and Signal `is_null`, `get_object_id` and `get_name` try these first
+// `get_unbound_arguments_count`, the static `create`, and Signal `is_null`, `get_object_id` and
+// `get_name` try these first
 // (tools/odin_bindgen.py IN_PLACE). Each answers as Godot 4.7-stable does
 // (core/variant/callable.h, callable.cpp). A Callable is two words: its method name, nil for none,
 // then the instance id of its object or, with no method name, the pointer to its custom callable.
@@ -228,11 +229,37 @@ signal_stored_object_id :: #force_inline proc "contextless" (s: ^Signal) -> i64 
 	return i64((^[2]uintptr)(s)[1])
 }
 
+// Callable.create of null or an Object: a standard Callable of `method`, one more reference on it,
+// and the object's instance id, 0 for null, which a Variant holding an Object keeps in its word at
+// byte 8. False for an empty `method`, where the engine prints, and for any other type, which the
+// engine wraps in a custom callable. Only when `callable_create_known`.
+@(private)
+callable_stored_create :: #force_inline proc "contextless" (variant: Variant, method: StringName) -> (c: Callable, ok: bool) {
+	variant, method := variant, method
+	if (^rawptr)(&method)^ == nil { return {}, false }
+	id: uintptr
+	#partial switch variant_tag(&variant) {
+	case .NIL:
+	case .OBJECT: id = uintptr((^[3]u64)(&variant)[1])
+	case: return {}, false
+	}
+	n := name_ref(&method)
+	(^[2]uintptr)(&c)^ = {(^uintptr)(&n)^, id}
+	return c, true
+}
+
+// True when `callable_stored_create` gives the engine's Callable.create: `callable_layout_known`
+// and `name_layout_known`, and the same two words as the engine for null and for an Object.
+// `check_callable_layout` decides it at load.
+@(private)
+callable_create_known: bool
+
 // Sets `callable_layout_known` from Callables and Signals of known contents: a null one of each,
 // one of each naming a member of a new Object, and a custom Callable.
 check_callable_layout :: proc "contextless" () {
 	callable_layout_known = false
 	callable_hash_known = false
+	callable_create_known = false
 	class := name_of("Object")
 	obj := gde.classdb_construct_object3(&class)
 	destroy[.STRING_NAME](&class)
@@ -266,7 +293,27 @@ check_callable_layout :: proc "contextless" () {
 		callable_stored_is_custom(&custom) && callable_is_custom(&custom) && !callable_is_null(&custom) && !callable_is_standard(&custom) &&
 		(^[2]uintptr)(&no_signal)^ == {0, 0} && signal_is_null(&no_signal) &&
 		(^[2]uintptr)(&signal)^ == {text, id} && !signal_is_null(&signal) && uintptr(signal_get_object_id(&signal)) == id
-	if !callable_layout_known || !dict_layout_known { return }
+	if !callable_layout_known { return }
+	if name_layout_known {
+		nil_variant, obj_variant: Variant
+		o := obj
+		from_type[.OBJECT](&obj_variant, &o)
+		defer gde.variant_destroy(&obj_variant)
+		want_nil := callable_create(nil_variant, name)
+		defer destroy[.CALLABLE](&want_nil)
+		want_obj := callable_create(obj_variant, name)
+		defer destroy[.CALLABLE](&want_obj)
+		callable_create_known = variant_tag(&obj_variant) == .OBJECT && uintptr((^[3]u64)(&obj_variant)[1]) == id &&
+			(^[2]uintptr)(&want_nil)^ == {text, 0} && (^[2]uintptr)(&want_obj)^ == {text, id}
+		if callable_create_known {
+			got_nil, _ := callable_stored_create(nil_variant, name)
+			defer destroy[.CALLABLE](&got_nil)
+			got_obj, _ := callable_stored_create(obj_variant, name)
+			defer destroy[.CALLABLE](&got_obj)
+			callable_create_known = (^[2]uintptr)(&got_nil)^ == {text, 0} && (^[2]uintptr)(&got_obj)^ == {text, id}
+		}
+	}
+	if !dict_layout_known { return }
 	// The null Callable stands for the empty name's hash. `far` borrows `standard`'s name, with no
 	// reference of its own and never destroyed, and an id with both halves set proves their order;
 	// Callable::hash reads the two words and nothing behind the id.

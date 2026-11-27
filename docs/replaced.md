@@ -1665,6 +1665,10 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   the engine call: LLVM turns each rotate of the murmur rounds into a second multiply, so the
   eight multiplies in a row cost about what the call does. It stays in house all the same, as one
   less trip through the engine.
+- `Callable.create` of null or an Object is the standard Callable the engine's constructor makes:
+  one more reference on the method name, then the object's instance id, 0 for null, read from
+  the word at byte 8 of the Variant, where a Variant keeps an Object's id. `check_callable_layout`
+  proves that word and both Callables against the engine's on a new Object.
 
 The rest of Callable and Signal stays with the engine, each for a reason of its own:
 
@@ -1680,9 +1684,8 @@ The rest of Callable and Signal stays with the engine, each for a reason of its 
   is saved.
 - `Callable.get_bound_arguments` of a Callable that is not custom is an empty Array, and an Array
   is made by the engine's constructor, the one call either path needs.
-- `Callable.create` of anything but null or an Object makes a custom `VariantCallable`. Of null or
-  an Object it is the two words a standard Callable holds, which our code could build, but only
-  once a load check proves where a Variant keeps an object's id; that check does not exist yet.
+- `Callable.create` of anything but null or an Object makes a custom `VariantCallable`, and with
+  an empty method name the engine prints its error.
 
 `String.hash` is djb2 up to the first 0 character, as the engine's. `string_djb2` takes two
 characters a step, which is the same sum with half the multiplies in a row; hashing a String key
@@ -1724,7 +1727,8 @@ String arrays with empty Strings, multibyte characters and a lone surrogate), `_
 colours and addresses, then 12,000 texts made from them by one to three edits) and
 `_check_replaced_same_typed` (every pair of containers untyped and typed to builtin types, classes
 and scripts) and `_check_replaced_callables` (null, standard and custom Callables, and Signals, of
-live and freed objects, down to their hashes, bound counts and names), each against the engine's methods called from GDScript.
+live and freed objects, down to their hashes, bound counts and names, and `Callable.create` of
+null, live, freed and counted Objects and of values of other types), each against the engine's methods called from GDScript.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1755,6 +1759,7 @@ live and freed objects, down to their hashes, bound counts and names), each agai
 | `Callable.get_method` | 8.66 ns | 2.44 ns |
 | `Callable.get_bound_arguments_count` | 2.22 ns | 0.38 ns |
 | `Signal.get_name` | 7.55 ns | 2.44 ns |
+| `Callable.create` | 12.4 ns | 2.53 ns |
 
 Timings are from `bench/build.sh` on 4.7-stable: the decodes and encodes at offset 4 of 16 bytes not
 shared, `bswap32` of two values at offset 4 of the same, `decode_var` and `encode_var` of a Vector3 at
@@ -1762,7 +1767,8 @@ offset 0 of its own encoding, the reinterprets with the result freed each call, 
 and freeing dominate, `to_byte_array` of "alpha", "naïve" and "gamma ray", the String reads of "7fffABCD1234",
 `is_valid_html_color` of "#7fffABCD", `is_valid_ip_address` of "2001:db8:85a3::8a2e:370:7334",
 `is_typed` of an empty Array, `is_same_typed` of two empty Arrays and of two empty Dictionaries, the
-Callable and Signal reads of ones naming a member of an Object. The 4.7-stable build swaps the 4096
+Callable and Signal reads of ones naming a member of an Object, `Callable.create` of an Object with
+the Callable destroyed each call. The 4.7-stable build swaps the 4096
 bytes one value at a time; a 4.8 build from source swaps several to a pass and takes 49.2 ns against
 51.8 ns.
 

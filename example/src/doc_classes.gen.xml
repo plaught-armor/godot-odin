@@ -406,6 +406,9 @@
 		<method name="replaced_callables">
 			<description>What [code]c[/code] and [code]s[/code] say of themselves: Callable is_null, is_custom, is_standard, get_object_id, hash, get_bound_arguments_count, get_unbound_arguments_count and the hash of get_method, then Signal is_null, get_object_id and the hash of get_name. test.gd builds the same array from the engine's methods.</description>
 		</method>
+		<method name="replaced_callable_create">
+			<description>Callable.create of [code]variant[/code] and [code]method[/code]. test.gd compares it with the engine's.</description>
+		</method>
 		<method name="replaced_packed_set">
 			<description>A copy of each of [code]arrays[/code], one array of each packed type in the order of their Variant types, after the generated [code]set[/code] of the value at the same place in [code]values[/code], at [code]index[/code] and then at [code]other[/code]. The first set finds the copy sharing its storage with the original, the second finds it alone when the first was in range.</description>
 		</method>
