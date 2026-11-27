@@ -267,34 +267,28 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	if !crash_lines_have() {
 		crash_write(file, "odin: this library has no line table, so the frames have no file and line: build it with -debug\n")
 	}
-	// One line a frame, as `addr2line -a -f -p` prints it: `0x<offset>: <proc> at <file>:<line>`.
+	// One line a frame, as `addr2line -a -f -i -p` prints it: `0x<offset>: <proc> at <file>:<line>`.
+	// Code inlined into the proc names the innermost inlined proc there, then one
+	// ` (inlined by) <proc> at <file>:<line>` line for each call it was inlined at, outward.
 	for at in offsets[:count] {
 		hex: [19]byte
 		crash_hex(&hex, at)
 		crash_write(file, string(hex[:18]))
 		fn, dir, name, line := crash_lines_find(u64(at))
+		inlined: [16]Crash_Inline
+		n := crash_lines_inlined(u64(at), &inlined)
 		crash_write(file, ": ")
-		crash_write(file, fn if fn != "" else "??")
+		inner := inlined[0].name if n > 0 else fn
+		crash_write(file, inner if inner != "" else "??")
 		crash_write(file, " at ")
-		if name == "" {
-			crash_write(file, "??:0\n")
-			continue
+		crash_at(file, dir, name, line)
+		for i in 0 ..< n {
+			outer := inlined[i + 1].name if i + 1 < n else fn
+			crash_write(file, " (inlined by) ")
+			crash_write(file, outer if outer != "" else "??")
+			crash_write(file, " at ")
+			crash_at(file, inlined[i].dir, inlined[i].file, inlined[i].line)
 		}
-		if dir != "" && name[0] != '/' {
-			crash_write(file, dir)
-			crash_write(file, "/")
-		}
-		crash_write(file, name)
-		crash_write(file, ":")
-		digits: [20]byte
-		i := len(digits)
-		for v := line; ; v /= 10 {
-			i -= 1
-			digits[i] = '0' + byte(v % 10)
-			if v < 10 { break }
-		}
-		crash_write(file, string(digits[i:]))
-		crash_write(file, "\n")
 	}
 	if file >= 0 {
 		posix.close(file)
@@ -323,6 +317,35 @@ crash_signal_name :: proc "contextless" (sig: posix.Signal) -> string {
 	case .SIGFPE: return "SIGFPE"
 	}
 	return "?"
+}
+
+// Writes `<dir>/<name>:<line>` and a newline: `??:0` for no file, and `?` for line 0, which is
+// code of no line.
+@(private = "file")
+crash_at :: proc "contextless" (file: posix.FD, dir, name: string, line: int) {
+	if name == "" {
+		crash_write(file, "??:0\n")
+		return
+	}
+	if dir != "" && name[0] != '/' {
+		crash_write(file, dir)
+		crash_write(file, "/")
+	}
+	crash_write(file, name)
+	if line == 0 {
+		crash_write(file, ":?\n")
+		return
+	}
+	crash_write(file, ":")
+	digits: [20]byte
+	i := len(digits)
+	for v := line; ; v /= 10 {
+		i -= 1
+		digits[i] = '0' + byte(v % 10)
+		if v < 10 { break }
+	}
+	crash_write(file, string(digits[i:]))
+	crash_write(file, "\n")
 }
 
 // Writes `v` as "0x" and 16 hex digits, NUL-terminated.
