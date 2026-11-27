@@ -549,6 +549,22 @@ error :: proc(format: string, args: ..any, cause := "", loc := #caller_location)
 	}
 }
 
+// The library context's `assertion_failure_proc`: an Odin `panic`, failed `assert` or failed type
+// assertion logs through `error`, then stops the process. The default proc writes to stderr only, and
+// a game the editor runs shows its errors in the editor's Output, not that stream. Bounds-check
+// failures take a separate contextless path and still only write to stderr.
+assertion_failure :: proc(prefix, message: string, loc: runtime.Source_Code_Location) -> ! {
+	if gde.print_error == nil || gde.print_error_with_message == nil {
+		runtime.default_assertion_failure_proc(prefix, message, loc)
+	}
+	if message == "" {
+		error("%s", prefix, loc = loc)
+	} else {
+		error("%s: %s", prefix, message, loc = loc)
+	}
+	intrinsics.trap()
+}
+
 // Logs a formatted script error placed in a script rather than in Odin: `file` is its path, such
 // as "res://player.gd", and `line` and `function` the place in it. The log prints it as
 // "SCRIPT ERROR", and the editor lists it as a script's error. `cause` as for `warn`. For an Odin

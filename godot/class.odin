@@ -203,6 +203,7 @@ entry :: proc "contextless" (
 	editor: proc() = nil,
 ) -> gde.Bool {
 	context = runtime.default_context()
+	context.assertion_failure_proc = assertion_failure
 	ctx = context
 	temp_arena = &(^runtime.Default_Temp_Allocator)(ctx.temp_allocator.data).arena
 	on_main_thread = true

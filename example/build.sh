@@ -34,9 +34,10 @@ if [ $# -gt 0 ]; then
 	# godot.main_loop's shutdown proc prints its verdict as the engine quits.
 	out=$("$1" --headless --path project -s test.gd 2>&1 | tee /dev/stderr)
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
-	# A worker task that calls into an Odin class stops the debug build with its own message.
+	# A worker task that calls into an Odin class stops the debug build with its own message, which
+	# the library's assertion proc logs as an engine error, so the editor's Output shows it.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
-	if ! grep -q 'a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
+	if ! grep -q '^ERROR: runtime assertion: godot_odin: a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
 	echo "task guard: PASS"
 	# The MultiMesh batch against the engine's per-instance setters needs a real renderer, so a window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
