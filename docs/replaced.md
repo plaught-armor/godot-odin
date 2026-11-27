@@ -40,7 +40,7 @@ the engine changed the method's behaviour, and the replacement must follow it or
 | `String.substr` | `string_substr` | Godot 4.7-stable | 18.8 ns | 10.8 ns |
 | `String.left` | `string_left` | Godot 4.7-stable | 18.8 ns | 10.9 ns |
 | `String.right` | `string_right` | Godot 4.7-stable | 18.6 ns | 10.6 ns |
-| `String.to_upper` | `string_to_upper` | Godot 4.7-stable | 329 ns | 29 ns |
+| `String.to_upper` | `string_to_upper` | Godot 4.7-stable | 329 ns | 22 ns |
 | `String.to_lower` | `string_to_lower` | Godot 4.7-stable | 377 ns | 26 ns |
 | `String.get_slice` | `string_get_slice` | Godot 4.7-stable | 33 ns | 29 ns |
 | `String.trim_prefix` | `string_trim_prefix` | Godot 4.7-stable | 25 ns | 13 ns |
@@ -143,7 +143,10 @@ does not stand for a full stop and a zero character ending either String. They r
 terminator that follows a String's characters as the end, with no length check each round.
 
 `string_to_upper` and `string_to_lower` change each character as the engine's case tables do,
-ASCII by arithmetic, and time the sentence. The tables are those of the running engine: Godot 4.8
+ASCII by arithmetic, and time the sentence. Eight ASCII characters at a time are changed with no
+branch per character, which LLVM turns into vector code; from the first block holding a character
+past ASCII they go one at a time through the tables. The branch per character this replaces ran
+at 22 or 28 ns on the sentence depending on where the loop fell in the code. The tables are those of the running engine: Godot 4.8
 added the 20 pairs of Unicode 18 to each table of 4.7, so `godot/gen_caps.odin` holds the 4.7
 tables, `godot/gen_caps_48.odin` the 4.8 ones, and `check_caps_version` picks at load. Every
 replacement that ignores case folds through the same tables. `_check_replaced_cases` checks both
@@ -785,7 +788,10 @@ are converted as the ptrcall converts them, so a byte array searched for 300 loo
 `int32` one keeps the low 32 bits, and a `float32` one rounds the double to float. `get` out of
 range prints the engine's `Index p_index = ... is out of bounds (p_instance->size() = ...).` error
 and returns the type's default: zero, an empty String, or opaque black for a Color, as `Color()`
-is. A String result is a new reference the caller destroys.
+is. A String result is a new reference the caller destroys. A search of a PackedStringArray reads
+the needle's storage pointer and length once before the loop, not once per element:
+`PackedStringArray.has` of "12" in the Strings "0" to "15" went from 47 ns to 29 ns, against 125 ns
+for the engine call.
 
 The generated `size` and `is_empty` of the packed types read the element count from the storage
 header, as the String `length` does. `check_packed_layout`, run at load, proves that header on a
@@ -817,10 +823,9 @@ replacement of each was written and measured no faster than the engine call.
 
 The generated `duplicate` of all ten (`packed_stored_duplicate`) is `Vector::duplicate`, which
 returns `*this`: the copy shares the storage, with one more reference counted on its header as
-CowData's copy counts it, and an empty array gives an empty one. The copy is built as two words and
-transmuted, since a copy written through the type's opaque bytes is stored a byte at a time. Both
-the engine's call and ours spend most of their time on the atomic increment, so the replacement
-runs level with the call or slightly behind it; it stays in house so the binding owns the path.
+CowData's copy counts it, and an empty array gives an empty one. The copy is written as the type's
+two words. It ran level with the call or slightly behind while the opaque types were bytes, since
+the copy was then stored a byte at a time; with the types as words it runs at 2.4 ns against 6.4 ns.
 
 The generated `push_back`, `append`, `resize` and `append_array` of all ten
 (`packed_stored_push`, `packed_stored_resize`, `packed_stored_append`) write the storage in place
@@ -949,7 +954,7 @@ append to the copy that leaves the original unchanged.
 | `PackedInt64Array.sort` of 16384 | 516 µs | 112 µs |
 | `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
-| `PackedInt64Array.duplicate` of 64, destroyed | 6.4 to 7.0 ns | 7.0 to 7.2 ns |
+| `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
 `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count` down
@@ -1628,11 +1633,25 @@ characters a step, which is the same sum with half the multiplies in a row; hash
 of a Dictionary uses it too.
 
 An opaque value (String, Array, Dictionary, a packed array, Variant and the like) is an array of
-bytes to Odin. Once a wrapper is inlined, a copy of such an argument is stored a byte at a time,
-and a word-sized read of the copy then waits on those stores, about 1 ns. So an in-place read
-takes the value itself (`transmute`), and every generated wrapper copies an opaque argument as
-words (`transmute([N]uintptr)`): `Array.is_same_typed` forwarded to the engine went from 2.84 ns
-to 1.90 ns on 4.8, against 1.71 ns for the bare call.
+64-bit words to Odin, `struct #align(8) { _opaque: [N]u64 }` (`opaque_struct` in
+tools/odin_bindgen.py). It was an array of bytes once, and a copy of one through a local or a phi
+was then stored a byte at a time, so the next word-sized read of the copy waited on those stores,
+about 1 ns. As words, a copy is a few word stores that the next read takes straight from the store
+buffer: `Dictionary.get` went from 16.2 ns to 8.6 ns, `StringName.hash` from 1.13 ns to 0.37 ns,
+`Array.duplicate` from 13.1 ns to 7.4 ns and the packed `duplicate` from 7.1 ns to 2.4 ns on the
+4.8 release build. A read still has to match the stores it reads: a Variant built as three words
+and then read as one 16-byte load of the two value words waits the same way, so `stored_write`
+loads those words one at a time. It also stores the type as a whole word with its padding zeroed:
+a later read of the element copies that word whole, and an 8-byte load over the 4-byte type store
+waited too, so `Array.push_back` then `pop_back` went from 5.3 ns back to 4.1 ns. Every generated wrapper also copies an opaque argument as words
+(`transmute([N]uintptr)`), from when the types were bytes: `Array.is_same_typed` forwarded to the
+engine went from 2.84 ns to 1.90 ns on 4.8, against 1.71 ns for the bare call. With the layout
+change LLVM stopped inlining some small accessors, so the packed `get` and `string_read` are forced
+inline with their engine path out of line (`packed_slice_cold`, `string_read_cold`), which keeps
+the inlined part small enough for its callers to inline in turn. For the same reason `method_bind`,
+`builtin_method` and `utility_function` are never inlined: inlined into a generated wrapper, they
+made it too big to inline, and `PhysicsServer3D.body_get_state` of a transform went from 24.8 ns to
+31 ns a body until they were kept out of line.
 
 Checked against Godot 4.7-stable and 4.8 by `_check_replaced_scalars`, `_check_replaced_decodes`
 (every offset from one before the first byte to one past the last, and every 16-bit pattern),

@@ -262,7 +262,7 @@ float_same :: #force_inline proc "contextless" (a, b: $F) -> bool {
 // under Variant::hash_compare.
 @(private)
 array_value_same :: #force_inline proc "contextless" ($E: typeid, x, v: ^Variant) -> bool {
-	p, q := (^E)(&x._opaque[8]), (^E)(&v._opaque[8])
+	p, q := (^E)(&x._opaque[1]), (^E)(&v._opaque[1])
 	when E == String {
 		return elem_eq(p, q)
 	} else when E == f64 {
@@ -439,7 +439,7 @@ array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) ->
 	if kind == .ENGINE || (kind == .STRING && !string_layout_known) || (kind == .NAME && !name_layout_known) { return false }
 	xs, ok := array_stored_own(a)
 	if !ok { return false }
-	at := rawptr(&v._opaque[VARIANT_DATA_OFFSET])
+	at := rawptr(&v._opaque[VARIANT_DATA_WORD])
 	from := ([^]u64)(&v)
 	for &x in xs {
 		// The new reference is taken before the old value goes, which may be the same String.
@@ -502,7 +502,7 @@ stored_kind :: #force_inline proc "contextless" (v: ^Variant, typed: gde.Variant
 // nothing to release or is not yet constructed.
 @(private)
 stored_write :: #force_inline proc "contextless" (x, v: ^Variant, kind: Array_Elem) {
-	at := rawptr(&v._opaque[VARIANT_DATA_OFFSET])
+	at := rawptr(&v._opaque[VARIANT_DATA_WORD])
 	if kind == .NAME {
 		name_ref((^StringName)(at))
 	} else if kind == .STRING {
@@ -510,9 +510,13 @@ stored_write :: #force_inline proc "contextless" (x, v: ^Variant, kind: Array_El
 	}
 	// The type and the two words of the value go over one at a time. The caller has often just
 	// written `v` in those same pieces, and one 24-byte copy would wait for them to reach memory.
-	(^u32)(x)^ = (^u32)(v)^
+	// The loads are volatile so that LLVM does not merge the two value words into one 16-byte load,
+	// which waits the same way on two 8-byte stores. The type goes in as a whole word with its
+	// padding zeroed, since a later read of the element copies that word whole, and an 8-byte load
+	// over a 4-byte store waits too (pop_back of an element push_back just wrote, 4.4 to 5.3 ns).
 	from, to := ([^]u64)(v), ([^]u64)(x)
-	to[1], to[2] = from[1], from[2]
+	to[0] = u64((^u32)(v)^)
+	to[1], to[2] = intrinsics.volatile_load(&from[1]), intrinsics.volatile_load(&from[2])
 }
 
 // A copy of `x`, its value copied as is when it holds nothing counted or allocated, a StringName by
@@ -524,7 +528,7 @@ stored_copy :: #force_inline proc "contextless" (x: ^Variant) -> (out: Variant) 
 	// same switch as before: a separate branch for it splits the copy into byte stores, which the
 	// caller's wide read of `out` stalls on.
 	elem := array_elem(variant_tag(x))
-	at := rawptr(&x._opaque[VARIANT_DATA_OFFSET])
+	at := rawptr(&x._opaque[VARIANT_DATA_WORD])
 	if elem == .NAME && name_layout_known {
 		name_ref((^StringName)(at))
 		elem = .NIL
@@ -762,7 +766,7 @@ array_fresh :: #force_inline proc "contextless" (t: gde.VariantType) -> (out: Va
 	if t == .NIL || t == .OBJECT { return {}, true }
 	if array_elem(t) == .ENGINE { return {}, false }
 	(^u32)(&out)^ = u32(t)
-	if t == .QUATERNION || t == .COLOR { (^f32)(&out._opaque[VARIANT_DATA_OFFSET + 12])^ = 1 }
+	if t == .QUATERNION || t == .COLOR { (^f32)(uintptr(&out) + VARIANT_DATA_OFFSET + 12)^ = 1 }
 	return out, true
 }
 
@@ -956,7 +960,7 @@ array_stored_assign :: proc "contextless" (a: ^Array, other: Array) -> bool {
 @(private)
 array_less :: #force_inline proc "contextless" (x, y: ^Variant) -> (less: bool, ok: bool) {
 	tx, ty := variant_tag(x), variant_tag(y)
-	p, q := rawptr(&x._opaque[VARIANT_DATA_OFFSET]), rawptr(&y._opaque[VARIANT_DATA_OFFSET])
+	p, q := rawptr(&x._opaque[VARIANT_DATA_WORD]), rawptr(&y._opaque[VARIANT_DATA_WORD])
 	if tx == .INT && ty == .INT { return (^i64)(p)^ < (^i64)(q)^, true }
 	if (tx == .INT || tx == .FLOAT) && (ty == .INT || ty == .FLOAT) {
 		a := f64((^i64)(p)^) if tx == .INT else (^f64)(p)^
@@ -1001,14 +1005,14 @@ array_sort_kind :: proc "contextless" (xs: []Variant) -> (gde.VariantType, bool)
 		for &x in xs { if variant_tag(&x) != .INT { return tag, false } }
 	case .FLOAT:
 		for &x in xs {
-			b := (^u64)(&x._opaque[VARIANT_DATA_OFFSET])^
+			b := (^u64)(&x._opaque[VARIANT_DATA_WORD])^
 			if variant_tag(&x) != .FLOAT || transmute(f64)b != transmute(f64)b || b == 1 << 63 { return tag, false }
 		}
 	case .STRING:
 		if !string_layout_known { return tag, false }
 		for &x in xs {
 			if variant_tag(&x) != .STRING { return tag, false }
-			for c in string_read((^String)(&x._opaque[VARIANT_DATA_OFFSET])) { if c == 0 { return tag, false } }
+			for c in string_read((^String)(&x._opaque[VARIANT_DATA_WORD])) { if c == 0 { return tag, false } }
 		}
 	case:
 		return tag, false
@@ -1112,7 +1116,7 @@ HASH_TUNING :: "-fast-shld-rotate,-slow-3ops-lea" when ODIN_ARCH == .amd64 else 
 @(private)
 variant_int_hash :: #force_inline proc "contextless" (x: ^Variant) -> (u32, bool) {
 	if variant_tag(x) != .INT { return 0, false }
-	return hash_one_u64((^u64)(&x._opaque[VARIANT_DATA_OFFSET])^), true
+	return hash_one_u64((^u64)(&x._opaque[VARIANT_DATA_WORD])^), true
 }
 
 // Variant::recursive_hash of `x` at recursion count `depth`: nil, bools, ints, floats, Strings,
@@ -1121,7 +1125,7 @@ variant_int_hash :: #force_inline proc "contextless" (x: ^Variant) -> (u32, bool
 // before the layout checks that read them have passed.
 @(private)
 variant_stored_hash :: #force_inline proc "contextless" (x: ^Variant, depth: int) -> (e: u32, ok: bool) {
-	at := rawptr(&x._opaque[VARIANT_DATA_OFFSET])
+	at := rawptr(&x._opaque[VARIANT_DATA_WORD])
 	ok = true
 	#partial switch variant_tag(x) {
 	case .NIL:       e = 0

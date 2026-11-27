@@ -19,7 +19,9 @@ fail :: proc "contextless" (message: cstring, what: cstring) -> ! {
 }
 
 // The engine method `class.method` with the API hash `hash`; stops if the engine lacks it.
-method_bind :: proc "contextless" (class, method: cstring, hash: i64) -> gde.MethodBindPtr {
+// This and the other lookups run once per wrapper and stay out of line, so that a generated wrapper
+// stays small enough for its callers to inline it.
+method_bind :: #force_no_inline proc "contextless" (class, method: cstring, hash: i64) -> gde.MethodBindPtr {
 	class_sn := static_name(class)
 	method_sn := static_name(method)
 	mb := gde.classdb_get_method_bind(&class_sn, &method_sn, hash)
@@ -28,7 +30,7 @@ method_bind :: proc "contextless" (class, method: cstring, hash: i64) -> gde.Met
 }
 
 // The builtin method `method` of Variant type `type` with the API hash `hash`; stops if missing.
-builtin_method :: proc "contextless" (type: gde.VariantType, method: cstring, hash: i64) -> gde.PtrBuiltInMethod {
+builtin_method :: #force_no_inline proc "contextless" (type: gde.VariantType, method: cstring, hash: i64) -> gde.PtrBuiltInMethod {
 	method_sn := static_name(method)
 	fn := gde.variant_get_ptr_builtin_method(type, &method_sn, hash)
 	if fn == nil { fail("odin: no builtin method", method) }
@@ -36,7 +38,7 @@ builtin_method :: proc "contextless" (type: gde.VariantType, method: cstring, ha
 }
 
 // The global utility function `name` with the API hash `hash`; stops if the engine lacks it.
-utility_function :: proc "contextless" (name: cstring, hash: i64) -> gde.PtrUtilityFunction {
+utility_function :: #force_no_inline proc "contextless" (name: cstring, hash: i64) -> gde.PtrUtilityFunction {
 	name_sn := static_name(name)
 	fn := gde.variant_get_ptr_utility_function(&name_sn, hash)
 	if fn == nil { fail("odin: no utility function", name) }
