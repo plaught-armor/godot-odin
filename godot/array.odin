@@ -993,71 +993,93 @@ array_stored_extreme :: proc "contextless" (a: ^Array, $MAX: bool) -> (out: Vari
 	#no_bounds_check return stored_copy(&xs[at]), true
 }
 
-// The kind `array_stored_sort` sorts the elements `xs` as: INT when every one is an int, FLOAT when
-// every one is a float and none -0 unless one is a NaN, STRING when every one is a String with no
-// character 0. `nan` is true when a float is a NaN: those sort by `nan_less`, as packed float
-// arrays with a NaN do, since the engine's `<` cannot order a NaN and a release build's introsort
-// may then run past the array. Otherwise two elements that neither sorts before are the same value,
-// and every correct sort gives the engine's order. False for any other mix, sorted then by the
-// engine's steps.
+// How `array_stored_sort` sorts the elements `xs`: INT when every one is an int, FLOAT when every
+// one is a float and none -0, STRING when every one is a String with no character 0. Then two
+// elements that neither sorts before are the same value, and every correct sort gives the
+// engine's order. NAN when every one is a float and one is a NaN, by `nan_less` as packed float
+// arrays with a NaN sort, and MIXED_NAN when they are ints and floats and one is a NaN, by
+// `mixed_less`: the engine's `<` cannot order a NaN, and a release build's introsort may then run
+// past the array. False for any other mix, sorted then by the engine's steps.
 @(private)
-array_sort_kind :: proc "contextless" (xs: []Variant) -> (tag: gde.VariantType, nan: bool, ok: bool) {
-	tag = variant_tag(&xs[0])
-	#no_bounds_check #partial switch tag {
-	case .INT:
-		for &x in xs { if variant_tag(&x) != .INT { return tag, false, false } }
-	case .FLOAT:
-		minus_zero := false
+Array_Sort_Kind :: enum u8 {
+	INT,
+	FLOAT,
+	NAN,
+	MIXED_NAN,
+	STRING,
+}
+
+@(private)
+array_sort_kind :: proc "contextless" (xs: []Variant) -> (Array_Sort_Kind, bool) {
+	#no_bounds_check #partial switch variant_tag(&xs[0]) {
+	case .INT, .FLOAT:
+		ints, nan, minus_zero := 0, false, false
 		for &x in xs {
-			if variant_tag(&x) != .FLOAT { return tag, false, false }
+			tag := variant_tag(&x)
 			b := (^u64)(&x._opaque[VARIANT_DATA_WORD])^
+			if tag == .INT { ints += 1; continue }
+			if tag != .FLOAT { return .INT, false }
 			nan |= transmute(f64)b != transmute(f64)b
 			minus_zero |= b == 1 << 63
 		}
-		if minus_zero && !nan { return tag, false, false }
-	case .STRING:
-		if !string_layout_known { return tag, false, false }
-		for &x in xs {
-			if variant_tag(&x) != .STRING { return tag, false, false }
-			for c in string_read((^String)(&x._opaque[VARIANT_DATA_WORD])) { if c == 0 { return tag, false, false } }
+		switch {
+		case ints == len(xs): return .INT, true
+		case ints > 0:        return .MIXED_NAN, nan
+		case nan:             return .NAN, true
 		}
-	case:
-		return tag, false, false
+		return .FLOAT, !minus_zero
+	case .STRING:
+		if !string_layout_known { return .STRING, false }
+		for &x in xs {
+			if variant_tag(&x) != .STRING { return .STRING, false }
+			for c in string_read((^String)(&x._opaque[VARIANT_DATA_WORD])) { if c == 0 { return .STRING, false } }
+		}
+		return .STRING, true
 	}
-	return tag, nan, true
+	return .INT, false
 }
 
 // Array.sort in place for the elements `array_sort_kind` takes, and for any one or none, storage
-// that a duplicate shares forked first (`array_stored_own`). The values, 8 bytes each, are gathered
-// to the front of the storage, sorted there by `sort_keys`, and spread back to their Variants: each
-// write lands on words already read, so no other storage is needed but the radix scratch. False
-// with the order as it was for what the engine sorts: another mix of elements, a read-only Array,
-// where it prints its error, and a failed allocation. The generated `sort` tries this first
-// (tools/odin_bindgen.py IN_PLACE).
+// that a duplicate shares forked first (`array_stored_own`). The values, 8 bytes each, or 16 with
+// their tags for MIXED_NAN, are gathered to the front of the storage, sorted there by `sort_keys`,
+// and spread back to their Variants: each write lands on words already read, so no other storage
+// is needed but the radix scratch. False with the order as it was for what the engine sorts:
+// another mix of elements, a read-only Array, where it prints its error, and a failed allocation.
+// The generated `sort` tries this first (tools/odin_bindgen.py IN_PLACE).
 array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known { return false }
 	xs := array_stored(a)
 	n := len(xs)
 	if n >= 1 << 32 { return false }
-	tag := gde.VariantType.NIL
-	nan := false
+	kind := Array_Sort_Kind.INT
 	if n >= 2 {
-		kind, has_nan, ok := array_sort_kind(xs)
+		k, ok := array_sort_kind(xs)
 		if !ok { return false }
-		tag, nan = kind, has_nan
+		kind = k
 	}
 	ys, ok := array_stored_own(a)
 	if !ok { return false }
 	if n < 2 { return true }
 	words := ([^]u64)(raw_data(ys))
+	if kind == .MIXED_NAN {
+		#no_bounds_check for i in 0 ..< n { words[2 * i], words[2 * i + 1] = words[3 * i] & 0xffff_ffff, words[3 * i + 1] }
+		sorted := sort_keys(([^]Mixed_Number)(words)[:n])
+		#no_bounds_check for k in 0 ..< n {
+			i := n - 1 - k
+			tag, v := words[2 * i], words[2 * i + 1]
+			words[3 * i], words[3 * i + 1], words[3 * i + 2] = tag, v, 0
+		}
+		return sorted
+	}
 	#no_bounds_check for i in 0 ..< n { words[i] = words[3 * i + 1] }
 	sorted: bool
-	#partial switch tag {
-	case .INT:    sorted = sort_keys(([^]i64)(words)[:n])
-	case .FLOAT:
-		if nan { sorted = sort_keys(([^]Nan_Sorted(f64))(words)[:n]) } else { sorted = sort_keys(([^]f64)(words)[:n]) }
-	case .STRING: sorted = sort_keys(([^]String)(words)[:n])
-	case:         sorted = false
+	tag := gde.VariantType.FLOAT
+	switch kind {
+	case .INT:       sorted = sort_keys(([^]i64)(words)[:n]); tag = .INT
+	case .FLOAT:     sorted = sort_keys(([^]f64)(words)[:n])
+	case .NAN:       sorted = sort_keys(([^]Nan_Sorted(f64))(words)[:n])
+	case .STRING:    sorted = sort_keys(([^]String)(words)[:n]); tag = .STRING
+	case .MIXED_NAN: sorted = false
 	}
 	#no_bounds_check for k in 0 ..< n {
 		i := n - 1 - k

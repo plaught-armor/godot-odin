@@ -5794,19 +5794,40 @@ func _array_orders(a: Array, values: Array, before: bool) -> Array:
 	return out
 
 
-# Array.sort of `a` as the bindings sort it: the engine's sort, except an Array of floats alone
-# with a NaN among them, which takes the order `_nan_sorted_hex` gives, set element by element.
+# Array.sort of `a` as the bindings sort it: the engine's sort, except an Array of ints and floats
+# alone with a NaN among them, which takes the bindings' own order, set element by element. Values
+# order as doubles in the order of `_nan_sorted_hex`, then an int before a float of the same double,
+# then two ints by their own value.
 func _nan_aware_sort(a: Array) -> void:
-	var floats: bool = not a.is_empty() and not a.is_read_only()
+	var numbers: bool = not a.is_empty() and not a.is_read_only()
+	var nan: bool = false
 	for x: Variant in a:
-		floats = floats and x is float
-	var sorted: String = _nan_sorted_hex(PackedFloat64Array(a)) if floats else ""
-	if sorted.is_empty():
+		numbers = numbers and (x is int or x is float)
+		nan = nan or (x is float and is_nan(x))
+	if not numbers or not nan:
 		a.sort()
 		return
-	var xs: PackedFloat64Array = sorted.hex_decode().to_float64_array()
-	for i: int in xs.size():
-		a[i] = xs[i]
+	var keys: PackedStringArray = PackedStringArray()
+	for i: int in a.size():
+		var x: Variant = a[i]
+		var bytes: PackedByteArray = PackedFloat64Array([float(x)]).to_byte_array()
+		var lo: int = bytes.decode_u32(0)
+		var hi: int = bytes.decode_u32(4)
+		var key: String = "0%08x%08x" % [hi | 0x80000000, lo]
+		if is_nan(float(x)):
+			key = "1%08x%08x" % [hi, lo]
+		elif hi & 0x80000000 != 0:
+			key = "0%08x%08x" % [~hi & 0xffffffff, ~lo & 0xffffffff]
+		if x is int:
+			var v: int = x
+			key += "0%08x%08x" % [(v >> 32 & 0xffffffff) ^ 0x80000000, v & 0xffffffff]
+		else:
+			key += "1"
+		keys.append(key + "|" + str(i))
+	keys.sort()
+	var kept: Array = a.duplicate()
+	for i: int in keys.size():
+		a[i] = kept[keys[i].get_slice("|", 1).to_int()]
 
 
 # Bag.replaced_array_orders against the engine on a copy of `a`, once sharing its storage with `a`
@@ -5839,7 +5860,8 @@ func _check_array_orders_case(b2: Bag, a: Array, values: Array) -> int:
 
 # The Array min, max, sort and bsearch that godot/array.odin answers, on the Arrays and values of
 # _check_replaced_array: ints, floats and Strings at every size the sorts switch at, mixed ints and
-# floats, floats holding NaNs of both signs and -0, which the bindings sort in their own order, the
+# floats, floats holding NaNs of both signs and -0, alone and mixed with ints, which the bindings sort in
+# their own order, the
 # NaN, -0 and character 0 among others, typed Arrays given values
 # of another type, a read-only Array, which the engine refuses to sort, and seeded random Arrays.
 func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
@@ -5870,6 +5892,11 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 			for i: int in range(3, n, 11):
 				nans[i] = -0.0
 			failures += _check_array_orders_case(b2, nans, values)
+			var mixed_nans: Array = nans.duplicate()
+			for i: int in range(1, n, 5):
+				mixed_nans[i] = ints[i] if i % 3 != 0 else int(floats[i])
+			mixed_nans[0] = NAN
+			failures += _check_array_orders_case(b2, mixed_nans, values)
 		if n > 300:
 			continue
 		failures += _check_array_orders_case(b2, Array(ints, TYPE_INT, &"", null), values)

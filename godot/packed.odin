@@ -786,7 +786,7 @@ sort_vector_lead :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 // Sorts `xs`, fewer than 1 << 32 numbers with no float a NaN or -0, `Nan_Sorted` floats or
 // vectors, or Strings with no character 0, so two elements that neither sorts before are the same
 // value: by insertion when short, by counting for long ones of bytes, by `packed_quick_sort` for
-// Strings, vectors, `Nan_Sorted` and 8-byte numbers short of SORT_RADIX_MIN_8, and by radix
+// Strings, vectors, `Nan_Sorted`, `Mixed_Number` and 8-byte numbers short of SORT_RADIX_MIN_8, and by radix
 // otherwise. False with `xs` as it was when the radix scratch
 // storage cannot be had. `packed_stored_sort` and `array_stored_sort` sort with it.
 @(private)
@@ -800,7 +800,7 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 	depth :: #force_inline proc "contextless" (n: int) -> int {
 		return 2 * (64 - int(intrinsics.count_leading_zeros(u64(n))))
 	}
-	when E == String || intrinsics.type_is_array(E) || intrinsics.type_is_specialization_of(E, Nan_Sorted) {
+	when E == String || E == Mixed_Number || intrinsics.type_is_array(E) || intrinsics.type_is_specialization_of(E, Nan_Sorted) {
 		packed_quick_sort(xs, depth(n))
 		return true
 	} else when E == u8 {
@@ -835,9 +835,32 @@ sort_less :: #force_inline proc "contextless" (a, b: $E) -> bool {
 		return elem_less(&a, &b)
 	} else when intrinsics.type_is_specialization_of(E, Nan_Sorted) {
 		return nan_less(a.v, b.v)
+	} else when E == Mixed_Number {
+		return mixed_less(a, b)
 	} else {
 		return a < b
 	}
+}
+
+// An element of an Array of ints and floats that holds a NaN: its Variant tag and its 8 bytes,
+// which `sort_keys` sorts by `mixed_less`.
+@(private)
+Mixed_Number :: struct {
+	tag: u64,
+	v:   u64,
+}
+
+// The order `array_stored_sort` gives ints and floats mixed with a NaN: by value as doubles in the
+// `nan_less` order, then an int before a float of the same double, then two ints by their own
+// value, which can differ past 2^53. Only elements of the same type and bits tie.
+@(private)
+mixed_less :: #force_inline proc "contextless" (a, b: Mixed_Number) -> bool {
+	INT :: u64(gde.VariantType.INT)
+	x := f64(transmute(i64)a.v) if a.tag == INT else transmute(f64)a.v
+	y := f64(transmute(i64)b.v) if b.tag == INT else transmute(f64)b.v
+	if transmute(u64)x != transmute(u64)y { return nan_float_less(x, y) }
+	if a.tag != b.tag { return a.tag == INT }
+	return a.tag == INT && transmute(i64)a.v < transmute(i64)b.v
 }
 
 // A float, vector or Color of an array that holds a NaN, which `sort_keys` sorts by `nan_less`.
