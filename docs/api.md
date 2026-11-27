@@ -417,17 +417,21 @@ the caller's, and a debug build still stops when `f` calls into an Odin class.
 The library's context sends Odin's own reporting to the engine too. `core:log` lines go through
 `engine_logger`: debug and info as `print`, warnings as `warn`, errors and fatal lines as `error`.
 A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
-it as `error` and stops the process. Bounds-check failures skip the context and reach stderr only.
+it as `error` and stops the process. A failed bounds check skips the context: Odin's runtime prints
+its index and range to stderr only, then traps, which the fatal-signal report below catches.
 
 On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's
 frames with their Odin file and line to stderr, through `addr2line`, then hands the signal to the
 engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
-`panic` or a bounds check raises SIGILL, so those report too. Lines need a `-debug` build.
+`panic` or a bounds check raises SIGILL, so those report too, and in a `-debug` build the report of a
+bounds check says so. Lines need a `-debug` build.
 
 The editor shows none of a game's stderr. So a game the editor runs, under its debugger, also writes
 the report to `res://.godot/odin_crash.<library file>.log`, and the editor, which checks for that
 file every 60th main loop frame, shows it once in its Output as an error, then renames it to
-`.shown`.
+`.shown`. Any other game, an exported one among them, writes it to
+`user://odin_crash.<library file>.log`, names that file on stderr, and keeps it until the next
+crash writes over it.
 
 In gdb or lldb, `tools/godot_pretty.py` shows `String`, `StringName`, `NodePath`, `Variant`,
 `Array`, `Dictionary` and the packed arrays as their contents, such as `[1, "x", {"k": 3}]`, in
@@ -455,6 +459,14 @@ In VS Code, the CodeLLDB extension loads it from `initCommands`. Set
 
 With the Microsoft C/C++ extension (`"type": "cppdbg"`, gdb), add
 `"setupCommands": [{"text": "source ${workspaceFolder}/godot-odin/tools/godot_pretty.py"}]` instead.
+
+In CLion, a Native Application run configuration starts the engine: set its executable to your
+engine and its program arguments to `--path /path/to/your/project`, and leave the build target
+empty, since `odin build` makes the library. The Odin Support plugin binds breakpoints in `.odin`
+files. CLion's debugger reads `~/.gdbinit` or `~/.lldbinit`, whichever its toolchain uses, so
+`source /path/to/godot-odin/tools/godot_pretty.py` in the first, or
+`command script import /path/to/godot-odin/tools/godot_pretty.py` in the second, loads the printers.
+Rider runs native executables but does not debug them; debug from a terminal with `tools/debug.sh`.
 
 ## Generated bindings
 

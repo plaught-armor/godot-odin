@@ -37,7 +37,10 @@ leaks() {
 if [ $# -gt 0 ]; then
 	"$1" --headless --path project --import >/dev/null 2>&1 || true
 	# godot.main_loop's shutdown proc prints its verdict as the engine quits.
-	out=$("$1" --headless --path project -s test.gd 2>&1 | tee /dev/stderr)
+	# Printed through this shell's own stderr, which shares its offset with stdout when both go to
+	# one file: tee /dev/stderr would reopen the file at its start and write over the lines before.
+	out=$("$1" --headless --path project -s test.gd 2>&1)
+	printf '%s\n' "$out" >&2
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
 	leaks "main loop" "$out"
 	# A worker task that calls into an Odin class stops the debug build with its own message, which
@@ -50,6 +53,18 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
 	if ! grep -q 'handle_crash: Program crashed with signal 4' <<<"$guard"; then echo "crash report: FAIL no engine report"; exit 1; fi
 	echo "crash report: PASS"
+	# A failed bounds check prints its index to stderr only, and its report says what stopped it. A
+	# game no editor runs keeps the report in user:// and names the file.
+	bounds=$("$1" --headless --path project -s bounds_test.gd 2>&1 || true)
+	if ! grep -q 'extras.odin([0-9]*:[0-9]*) Index 7 is out of range 0..<3' <<<"$bounds" ||
+		! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
+		! grep -q '^0x[0-9a-f]*: example::bag_misuse_bounds at .*/extras.odin:[0-9]' <<<"$bounds"; then
+		echo "bounds report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
+	if [ -z "$kept" ] || ! grep -q '^odin: a failed bounds check' "$kept"; then echo "bounds report file: FAIL"; exit 1; fi
+	rm -f "$kept"
+	echo "bounds report: PASS"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
 	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
