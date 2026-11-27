@@ -1812,10 +1812,6 @@ packed_sorts :: proc(
 	for v in ([3]^A{r, &d, &c}) { free(v) }
 }
 
-// For the bytes each of `digits` spells in hexadecimal, what `packed_sorts` appends for their
-// to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array,
-// to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 45
-// texts each. test.gd builds the same from the engine's methods.
 // packed_string_array_sort of `texts` twice: a duplicate sorted while it shares the storage, then
 // `texts` itself once the storage is its own. Returns the duplicate's Strings, then those of
 // `texts`.
@@ -1830,6 +1826,10 @@ bag_replaced_string_sorts :: proc(self: ^Bag, texts: godot.PackedStringArray) ->
 	return d
 }
 
+// For the bytes each of `digits` spells in hexadecimal, what `packed_sorts` appends for their
+// to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array,
+// to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 45
+// texts each. test.gd builds the same from the engine's methods.
 bag_replaced_packed_sorts :: proc(self: ^Bag, digits: godot.PackedStringArray) -> godot.PackedStringArray {
 	digits := digits
 	out := godot.packed_string_array_new()
