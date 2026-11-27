@@ -235,6 +235,7 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	}
 	if level != .INITIALIZATION_SCENE { return }
 	context = ctx
+	crash_report_install()
 	load_variants()
 	check_quaternion_version()
 	check_caps_version()
@@ -355,6 +356,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	for name in owned { destroy[.STRING_NAME](name) }
 	for path in owned_paths { destroy[.NODE_PATH](path) }
 	clear(&owned_paths)
+	crash_report_uninstall()
 }
 
 // Registers class `name` extending the engine class `parent`. Each instance carries a `T`, zeroed
