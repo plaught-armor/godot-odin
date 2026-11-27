@@ -49,15 +49,68 @@ iconv_name :: proc "contextless" (encoding: String, buf: []u8) -> (name: cstring
 	return cstring(raw_data(buf)), true
 }
 
-// Converts all of `input` to `to` from `from` into `out`, as OS_Unix does: one iconv descriptor
-// opened for the call and closed after it, its output grown whenever iconv runs out of room, and
-// no closing call that would flush a shift state. False, with `out` freed, where the engine prints
+// What iconv_open returns when it cannot open a descriptor.
+@(private)
+ICONV_NONE :: posix.iconv_t(~uintptr(0))
+
+// One open iconv descriptor and the names it converts between, each with its terminator.
+@(private)
+Iconv_Slot :: struct {
+	to:   [48]u8,
+	from: [48]u8,
+	cd:   posix.iconv_t,
+}
+
+// The descriptors this thread has open, so a conversion skips iconv_open, which takes most of its
+// time. A descriptor serves one thread at a time, so each thread keeps its own; they stay open
+// until the thread ends or a fifth pair of names takes the slot, taken in turn.
+@(private, thread_local)
+iconv_slots: [4]Iconv_Slot
+
+// The slot the next pair of names not in `iconv_slots` takes.
+@(private, thread_local)
+iconv_next: int
+
+// Whether `name` with its terminator is the name stored in `stored`.
+@(private)
+iconv_same :: proc "contextless" (stored: []u8, name: []u8) -> bool {
+	return len(name) <= len(stored) && string(stored[:len(name)]) == string(name)
+}
+
+// An iconv descriptor to `to` from `from` in its initial state, with whether it is one of this
+// thread's open ones, which the caller then leaves open, or `ICONV_NONE` for names iconv does not
+// know. Names too long for a slot get a descriptor of their own, which the caller closes.
+@(private)
+iconv_descriptor :: proc "contextless" (to, from: cstring) -> (cd: posix.iconv_t, cached: bool) {
+	t := ([^]u8)(to)[:len(to) + 1]
+	f := ([^]u8)(from)[:len(from) + 1]
+	for &slot in iconv_slots {
+		if slot.cd != nil && iconv_same(slot.to[:], t) && iconv_same(slot.from[:], f) {
+			// Back to the initial state, as a descriptor iconv_open just made.
+			posix.iconv(slot.cd, nil, nil, nil, nil)
+			return slot.cd, true
+		}
+	}
+	cd = posix.iconv_open(to, from)
+	if cd == ICONV_NONE || len(t) > len(Iconv_Slot{}.to) || len(f) > len(Iconv_Slot{}.from) { return cd, false }
+	slot := &iconv_slots[iconv_next]
+	iconv_next = (iconv_next + 1) % len(iconv_slots)
+	if slot.cd != nil { posix.iconv_close(slot.cd) }
+	copy(slot.to[:], t)
+	copy(slot.from[:], f)
+	slot.cd = cd
+	return cd, true
+}
+
+// Converts all of `input` to `to` from `from` into `out`, as OS_Unix does: an iconv descriptor in
+// its initial state, its output grown whenever iconv runs out of room, and no closing call that
+// would flush a shift state. False, with `out` freed, where the engine prints
 // an error: an encoding iconv does not know, and input it cannot convert.
 @(private)
 iconv_run :: proc "contextless" (to, from: cstring, input: []u8, out: ^Iconv_Out) -> bool {
-	cd := posix.iconv_open(to, from)
-	if cd == posix.iconv_t(~uintptr(0)) { return false }
-	defer posix.iconv_close(cd)
+	cd, cached := iconv_descriptor(to, from)
+	if cd == ICONV_NONE { return false }
+	defer if !cached { posix.iconv_close(cd) }
 	out.n, out.cap = 0, len(out.stack)
 	in_ptr, in_left := raw_data(input), uint(len(input))
 	// Each round past the first doubles the room, so 48 rounds pass any size a buffer can have.

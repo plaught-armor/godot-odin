@@ -1462,7 +1462,8 @@ func _check_formatted(b2: Bag) -> int:
 
 # The multibyte conversions, from Bag.multibyte, against the engine's to_multibyte_char_buffer on a
 # String and its StringName and get_string_from_multibyte_char on the bytes the engine made, for
-# each encoding over the texts it can hold. UTF-16 and UTF-32 skip short texts: their byte order
+# each encoding over the texts it can hold, ISO-2022-JP among them for a shift state each call
+# starts over. UTF-16 and UTF-32 skip short texts: their byte order
 # mark outgrows the engine's first buffer before iconv takes a byte, and the engine then divides by
 # zero. Returns the number of mismatches.
 func _check_multibyte(b2: Bag) -> int:
@@ -1474,7 +1475,8 @@ func _check_multibyte(b2: Bag) -> int:
 	var all_texts: Array[String] = ascii + latin + cp1252 + japanese
 	var sets: Dictionary[String, Array] = {
 		"": ascii, "UTF-8": all_texts, "ISO-8859-1": ascii + latin, "CP1252": ascii + latin + cp1252,
-		"SHIFT_JIS": ascii + japanese, "EUC-JP": ascii + japanese, "UTF-16LE": all_texts,
+		"SHIFT_JIS": ascii + japanese, "EUC-JP": ascii + japanese, "ISO-2022-JP": ascii + japanese,
+		"UTF-16LE": all_texts,
 		"UTF-16": all_texts, "UTF-32": all_texts, "UTF-32BE": all_texts,
 	}
 	for enc: String in sets:
