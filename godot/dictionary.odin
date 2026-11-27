@@ -828,8 +828,11 @@ dict_value_same :: #force_inline proc "contextless" (x, v: ^Variant) -> (same, o
 }
 
 // Dictionary.recursive_equal in place, as Dictionary::recursive_equal compares: true for the same
-// storage, false for another size, else each entry's key found in `other` by its probe
-// (`dict_find`) and its value equal there (`dict_value_same`). False when the engine answers: a
+// storage, false for another size, else each entry's key found in `other` and its value equal
+// there (`dict_value_same`). The two insertion orders are walked side by side: when the element
+// after the last one found in `other` holds an equal key (`dict_key_same`), it is the one the probe
+// would find, keys being unique, so the key is neither hashed nor probed; otherwise the probe
+// (`dict_find`) finds it. False when the engine answers: a
 // recursion count past MAX_RECURSION, where it prints its error, a key the probe leaves to it, and
 // a value of a kind it compares itself, such as a nested container. The generated `recursive_equal`
 // tries this first (tools/odin_bindgen.py IN_PLACE).
@@ -841,14 +844,20 @@ dict_stored_equal :: proc "contextless" (d: ^Dictionary, other: Dictionary, recu
 	if m.size != dict_map(&o).size { return false, true }
 	if recursion_count > HASH_DEPTH { return false, false }
 	e := m.head
+	next := dict_map(&o).head
 	for _ in 0 ..< m.size {
-		x, _, _, found := dict_find(&o, &e.key)
-		if !found { return false, false }
-		if x == nil { return false, true }
+		x := next
+		if x == nil || !dict_key_same(&x.key, &e.key) {
+			found: bool
+			x, _, _, found = dict_find(&o, &e.key)
+			if !found { return false, false }
+			if x == nil { return false, true }
+		}
 		same, ok := dict_value_same(&e.value, &x.value)
 		if !ok { return false, false }
 		if !same { return false, true }
 		e = e.next
+		next = x.next
 	}
 	return true, true
 }

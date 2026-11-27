@@ -4888,7 +4888,8 @@ func _check_replaced_dict_copies(b2: Bag, dicts: Array, pool: Array) -> int:
 # Bag.replaced_dict_rest against the engine's recursive_equal, sort and assign: each of `cases`
 # compared with, and assigned, every other and itself, and sorted; then Dictionaries made to sort
 # (ints, floats with a NaN, -0 and infinities, Strings, sorted already, a mix) and to compare
-# (copies in another order, NaN and -0 values, a String against a StringName, a changed value), and
+# (copies in another order or with one key moved, NaN and -0 values, a String against a StringName,
+# String keys against StringName keys, a changed value), and
 # assigns between typed and untyped ones. Returns the number of mismatches.
 func _check_replaced_dict_rest(b2: Bag, cases: Array, pool: Array) -> int:
 	var failures: int = 0
@@ -4918,8 +4919,13 @@ func _check_replaced_dict_rest(b2: Bag, cases: Array, pool: Array) -> int:
 	var typed_ints: Dictionary[int, int] = {3: 1, 1: 2}
 	var typed_floats: Dictionary[float, int] = {3.5: 1, 1.0: 2}
 	var typed_values: Dictionary[Variant, String] = {"a": "b"}
+	var text_keys: Dictionary = {"a": 1, "b": 2, "c": 3}
+	var name_keys: Dictionary[StringName, int] = {&"a": 1, &"b": 2, &"c": 3}
+	var moved: Dictionary = {}
+	for i: int in 40:
+		moved[(i + 1) % 40 * 3] = (i + 1) % 40
 	var more: Array = [shuffled, floats, texts, in_order, reversed, mixed, signed, signed_other, named,
-		changed, typed_ints, typed_floats, typed_values, {}]
+		changed, typed_ints, typed_floats, typed_values, text_keys, name_keys, moved, {}]
 	var all: Array = cases.duplicate()
 	all.append_array(more)
 	for d: Dictionary in all:
