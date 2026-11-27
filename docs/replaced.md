@@ -1726,6 +1726,10 @@ The rest of Callable and Signal stays with the engine, each for a reason of its 
   `get_connections` and `has_connections`, call a method, make a custom callable, or read and
   write an object's table of connections. All three live inside the engine, and GDExtension
   reaches them only through these calls.
+- `Callable.call`, `call_deferred`, `rpc`, `rpc_id` and `bind`, and `Signal.emit`, take their
+  arguments as varargs and hand them to engine machinery: a method call, the message queue, the
+  multiplayer API, a custom bound Callable and the object's connections. None of that is
+  reachable from GDExtension except through these calls.
 - `Callable.is_valid` and `get_argument_count` of a standard Callable ask the object whether it
   has the method and how many arguments that method takes. In our code that is a lookup of the
   object and then an Object method call, two engine calls where the builtin is one.
