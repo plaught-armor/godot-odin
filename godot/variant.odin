@@ -62,6 +62,7 @@ load_variants :: proc "contextless" () {
 		copy_from[type] = gde.variant_get_ptr_constructor(type, 1)
 		internal[type] = gde.variant_get_ptr_internal_getter(type)
 	}
+	engine_name_from_text = gde.variant_get_ptr_constructor(.STRING_NAME, 2)
 	debug := os_is_debug_build(os_singleton())
 	libc_static = !debug
 	murmur_c1 = 0xcc9e2d51
@@ -103,6 +104,7 @@ load_lifetimes :: proc "contextless" () {
 		(^StringName)(base)^ = name_ref((^StringName)(args[0]))
 	}
 	destroy[.STRING_NAME] = name_destroyed
+	name_cache_start()
 }
 
 // The StringName destructor in house: a reference given up by `name_release`, or the last one

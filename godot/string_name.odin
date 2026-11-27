@@ -87,3 +87,127 @@ check_name_layout :: proc "contextless" () {
 	name_layout_known = held >= 1 && engine_copy == held + 1 && engine_gone == held && copied == held + 1 &&
 		same && count^ == held && in_variant && built && (^rawptr)(&empty_copy)^ == nil
 }
+
+// The StringNames `name_from_text` made last, each with the String it was made from: a slot per
+// hash of the text, the newest text of a hash taking its slot. Each holds a reference to both, so
+// a cached name stays in the engine's table until its slot is taken or `name_cache_close` runs.
+// One table for every thread, behind `name_cache_lock`, so no thread ends with references held.
+@(private)
+NAME_CACHE_SLOTS :: 256
+
+// The longest text, in characters, `name_from_text` caches; longer names go to the engine.
+@(private)
+NAME_CACHE_LONGEST :: 64
+
+@(private)
+Name_Entry :: struct {
+	text: String,
+	name: StringName,
+	hash: u32,
+}
+
+@(private)
+name_cache: [NAME_CACHE_SLOTS]Name_Entry
+
+// 1 while a thread reads or writes `name_cache`. A thread that finds it taken asks the engine and
+// leaves the cache as it is, so no thread waits on it.
+@(private)
+name_cache_lock: u32
+
+// Whether `name_cache` takes names: from `load_lifetimes` until `name_cache_close`. Read and
+// written under `name_cache_lock`.
+@(private)
+name_cache_open: bool
+
+// The engine's StringName constructor from a String, which `name_from_text` asks on a miss, set
+// by `load_variants` before the layout checks.
+@(private)
+engine_name_from_text: gde.PtrConstructor
+
+// Takes `name_cache_lock` when it is free, without waiting.
+@(private)
+name_cache_try_lock :: #force_inline proc "contextless" () -> bool {
+	_, ok := intrinsics.atomic_compare_exchange_strong_explicit(&name_cache_lock, 0, 1, .Acquire, .Relaxed)
+	return ok
+}
+
+// The StringName for the text of `from`: the engine's StringName(String) constructor, served from
+// `name_cache` when the same text made a name before. A miss asks the engine and stores the name
+// in the text's slot; the name the slot held is given up after the lock is let go, as giving up
+// its last reference takes the engine's table lock. For callers that checked `name_layout_known`
+// and `string_layout_known`.
+@(private)
+name_from_text :: proc "contextless" (from: ^String) -> (out: StringName) {
+	chars := string_read(from)
+	if len(chars) == 0 { return }
+	args := [1]gde.ConstTypePtr{from}
+	if len(chars) > NAME_CACHE_LONGEST {
+		engine_name_from_text(&out, &args[0])
+		return
+	}
+	h := u32(2166136261)
+	for c in chars { h = (h ~ u32(c)) * 16777619 }
+	slot := &name_cache[h & (NAME_CACHE_SLOTS - 1)]
+	if name_cache_try_lock() {
+		hit := name_cache_open && slot.hash == h && name_slot_holds(slot, chars)
+		if hit { out = name_ref(&slot.name) }
+		intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
+		if hit { return }
+	}
+	engine_name_from_text(&out, &args[0])
+	if !name_cache_try_lock() { return }
+	if !name_cache_open {
+		intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
+		return
+	}
+	old := slot^
+	slot^ = {string_ref(from), name_ref(&out), h}
+	intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
+	name_slot_release(&old)
+	return
+}
+
+// Whether `slot` holds the text `chars`.
+@(private)
+name_slot_holds :: #force_inline proc "contextless" (slot: ^Name_Entry, chars: []rune) -> bool {
+	held := string_read(&slot.text)
+	if len(held) != len(chars) { return false }
+	if raw_data(held) == raw_data(chars) { return true }
+	for c, i in chars {
+		if held[i] != c { return false }
+	}
+	return true
+}
+
+// Gives up the references `slot` holds.
+@(private)
+name_slot_release :: proc "contextless" (slot: ^Name_Entry) {
+	string_release(&slot.text)
+	if !name_release(&slot.name) { engine_name_destroy(&slot.name) }
+}
+
+// Opens `name_cache` at load, once `report_unproven` proved the layouts.
+@(private)
+name_cache_start :: proc "contextless" () {
+	name_cache_open = true
+}
+
+// Gives up every name `name_cache` holds and closes it, at the scene level's deinit, while the
+// engine's name table still stands. Waits for a thread inside it, bounded: a lock held past 2^24
+// tries means a thread died holding it, and the cache is left to the process's end with an
+// engine error.
+name_cache_close :: proc "contextless" () {
+	for _ in 0 ..< 1 << 24 {
+		if !name_cache_try_lock() {
+			intrinsics.cpu_relax()
+			continue
+		}
+		slots := name_cache
+		name_cache = {}
+		name_cache_open = false
+		intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
+		for &slot in slots { name_slot_release(&slot) }
+		return
+	}
+	gde.print_error("godot_odin: the StringName cache stayed locked at unload", "name_cache_close", #file, #line, 1)
+}

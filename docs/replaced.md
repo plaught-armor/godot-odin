@@ -1956,8 +1956,19 @@ The generated `string_name_new`, `string_name_new_from_string_name` and `string_
 in place too once the layout is proven: the empty name, a `name_ref` copy, and `name_release`,
 which gives a reference up with an atomic compare-and-swap while more than one remains. The last
 reference goes to the engine's destructor, which takes the name out of the name table under the
-table's lock, as does a count that 64 tries could not change. `string_name_new_from_string` stays
-with the engine, which looks the name up in that table.
+table's lock, as does a count that 64 tries could not change.
+
+`string_name_new_from_string` goes through `name_from_text`, a cache in front of the engine's
+constructor. The engine's name table and its lock are static members of the engine binary that the
+extension cannot reach, so the cache is the bindings' own: 256 slots in one table for every thread,
+each holding a reference to a name and to the String it was made from, keyed by an FNV-1a hash of
+the text. A hit is one more reference on the cached name. A miss asks the engine and puts the name
+in its slot, and the name the slot held is given up after the cache's lock is let go. The lock is a
+try-lock: a thread that finds it taken asks the engine and leaves the cache as it is, so no thread
+waits. Texts longer than 64 characters go straight to the engine. A cached name stays in the
+engine's table until its slot is taken; `name_cache_close`, at the scene level's deinit, gives up
+every name the cache holds. One table, not one per thread, so a thread that ends leaves no
+references behind.
 
 The `make_empty`, `copy_from` and `destroy` tables in `godot/variant.odin`, which the bindings call
 to make and drop the StringNames they hold, take the same procedures: `load_lifetimes` points the
@@ -1967,16 +1978,19 @@ entries before that, and the engine's destructor stays saved for the last refere
 Checked against Godot 4.7-stable by `Bag.name_copies_counted`, which reads the reference count
 around each copy of the empty name, ASCII and non-ASCII names, and a name the engine already
 holds: `name_copy`, the generated copy constructor and destructor, two `hold_name` writes, and the
-Array and Dictionary reads above. `Bag.lifetimes` checks the generated constructors' values and
-gives a name's last reference to the engine after its copies.
+Array and Dictionary reads above. `Bag.lifetimes` checks the generated constructors' values,
+and that two names made from the same String, a cache miss then a hit (or the engine, for a text
+past 64 characters), hold the engine's interned data.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | StringName copy constructor | 7.1 ns | 2.4 ns |
 | `Array.get` of a StringName | 12.7 ns | 5.3 ns |
+| StringName from String | 16.0 ns | 8.4 ns |
 
-Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, and `get`
-of the one element of an Array holding it.
+Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, `get`
+of the one element of an Array holding it, and a name made from a String of that text, which the
+engine already holds, on Godot 4.7-stable.
 
 ## String copies
 

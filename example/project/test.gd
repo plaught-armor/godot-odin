@@ -1471,14 +1471,14 @@ func _check_formatted(b2: Bag) -> int:
 # number of mismatches.
 func _check_lifetimes(b2: Bag) -> int:
 	var failures := 0
-	var texts: Array[String] = ["", "a", "lifetime", "日本語 é", "a longer String, past any small-size storage"]
+	var texts: Array[String] = ["", "a", "lifetime", "日本語 é", "a longer String, past any small-size storage", "n".repeat(100)]
 	for i: int in texts.size():
 		var s: String = texts[i]
 		var n := StringName(s)
 		var unique := "lifetimes unique %d %s" % [i, s]
 		# Called before `want` interns `unique`, so the call holds its only reference.
 		var got: Array = b2.lifetimes(s, n, unique)
-		var want: Array = ["", s, String(n), &"", n, unique]
+		var want: Array = ["", s, String(n), &"", n, unique, true]
 		if got != want or s != texts[i] or n != StringName(texts[i]):
 			print("FAIL: Bag.lifetimes(%s) gave %s, not %s" % [s, got, want])
 			failures += 1

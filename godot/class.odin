@@ -366,6 +366,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	for name in owned { destroy[.STRING_NAME](name) }
 	for path in owned_paths { destroy[.NODE_PATH](path) }
 	clear(&owned_paths)
+	name_cache_close()
 	crash_report_uninstall()
 }
 

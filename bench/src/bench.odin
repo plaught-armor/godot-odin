@@ -947,6 +947,8 @@ Ident :: enum i64 {
 	DECOMP_FASTLZ,        // the generated packed_byte_array_decompress of the same
 	DECOMP_GROW_CALL,     // the engine's PackedByteArray.decompress_dynamic of the deflated text, no limit
 	DECOMP_GROW,          // the generated packed_byte_array_decompress_dynamic of the same
+	NAME_FROM_TEXT_CALL,  // the engine's StringName(String) constructor of "player_jump", a name it holds, then destroyed
+	NAME_FROM_TEXT,       // the generated string_name_new_from_string of the same, from the name cache
 }
 
 // The decompress rows: text of words picked by a fixed LCG, compressed once by the engine, then
@@ -1747,6 +1749,24 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				sum += i64((^[2]uintptr)(&c)[1] & 1)
 				godot.destroy[.CALLABLE](&c)
 			}
+		}
+	case .NAME_FROM_TEXT_CALL, .NAME_FROM_TEXT:
+		held := godot.name_of("player_jump")
+		defer godot.destroy[.STRING_NAME](&held)
+		text := godot.string_of("player_jump")
+		defer godot.destroy[.STRING](&text)
+		r := &text
+		fn := gde.variant_get_ptr_constructor(.STRING_NAME, 2)
+		for _ in 0 ..< n {
+			v: godot.StringName
+			if kind == .NAME_FROM_TEXT_CALL {
+				args := [1]gde.ConstTypePtr{intrinsics.volatile_load(&r)}
+				fn(&v, &args[0])
+			} else {
+				v = godot.string_name_new_from_string(intrinsics.volatile_load(&r)^)
+			}
+			sum += i64(uintptr((^rawptr)(&v)^) & 1)
+			godot.destroy[.STRING_NAME](&v)
 		}
 	case .DECOMP_SMALL_CALL, .DECOMP_SMALL, .DECOMP_DEFLATE_CALL, .DECOMP_DEFLATE, .DECOMP_GZIP_CALL, .DECOMP_GZIP,
 	     .DECOMP_FASTLZ_CALL, .DECOMP_FASTLZ, .DECOMP_GROW_CALL, .DECOMP_GROW:

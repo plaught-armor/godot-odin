@@ -526,6 +526,7 @@ LIFETIME_IN_PLACE = {
     "string_new_from_string_name": "\tif string_layout_known && dict_layout_known { from := from; return string_ref(name_text(&from)) }\n",
     "string_destroy": "\tif string_layout_known { string_release(self); return }\n",
     "string_name_new": "\tif name_layout_known { return }\n",
+    "string_name_new_from_string": "\tif name_layout_known && string_layout_known { from := from; return name_from_text(&from) }\n",
     "string_name_new_from_string_name": "\tif name_layout_known { from := from; return name_ref(&from) }\n",
     "string_name_destroy": "\tif name_layout_known && name_release(self) { return }\n",
 }
