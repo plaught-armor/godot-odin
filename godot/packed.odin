@@ -1511,28 +1511,45 @@ CODEC_INLINE :: bit_set[gde.VariantType]{
 
 @(private) CODEC_FLAG_64 :: u32(1) << 16
 
-// The Variant at byte `offset` of `a` and the bytes its encoding takes, as `decode_var`,
-// `decode_var_size` and `has_encoded_var` of PackedByteArray decode it, for a type in `CODEC_WORDS`
+// Where the encoding of the Variant at byte `offset` of `a` starts, its type, whether it takes the
+// 64-bit flag, its word count and the bytes it takes with its header, for a type in `CODEC_WORDS`
 // whose encoding fits. A size of 0 when the engine is to be called: the layout is unknown, the type
-// is another, or the encoding is in error, where the engine prints it. The Variant holds nothing to
-// free, so a caller may drop it. The components come in memory order, which in a single-precision
-// build is the order the engine writes them: Transform2D and Projection by columns, Basis and
-// Transform3D's basis by rows.
-packed_decode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> (out: Variant, size: i64) {
+// is another, or the encoding is in error, where the engine prints it.
+@(private)
+packed_var_encoding :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> (p: uintptr, t: gde.VariantType, wide: bool, words: i64, size: i64) {
 	if !packed_layout_known { return }
 	xs := packed_stored(u8, a)
 	n := i64(len(xs))
 	// The engine passes the bytes left as an int.
 	if offset < 0 || n - offset < 4 || n > i64(max(i32)) { return }
-	p := uintptr(raw_data(xs)) + uintptr(offset)
+	p = uintptr(raw_data(xs)) + uintptr(offset)
 	header := intrinsics.unaligned_load((^u32)(p))
 	if header & 0xFF >= u32(gde.VariantType.VARIANT_MAX) { return }
-	t := gde.VariantType(header & 0xFF)
-	words := i64(CODEC_WORDS[t])
-	wide := header & CODEC_FLAG_64 != 0 && t in CODEC_WIDE
+	t = gde.VariantType(header & 0xFF)
+	words = i64(CODEC_WORDS[t])
+	wide = header & CODEC_FLAG_64 != 0 && t in CODEC_WIDE
 	bytes := words * (8 if wide else 4)
 	if words < 0 || bytes > n - offset - 4 { return }
-	p += 4
+	return p + 4, t, wide, words, 4 + bytes
+}
+
+// The bytes the encoding of the Variant at byte `offset` of `a` takes, as `decode_var_size` and
+// `has_encoded_var` of PackedByteArray read it, without building the Variant; 0 as in
+// `packed_var_encoding`.
+packed_decode_var_size :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> i64 {
+	_, _, _, _, size := packed_var_encoding(a, offset)
+	return size
+}
+
+// The Variant at byte `offset` of `a` and the bytes its encoding takes, as `decode_var` of
+// PackedByteArray decodes it; a size of 0 as in `packed_var_encoding`. A Transform2D, AABB, Basis,
+// Transform3D or Projection takes the engine's storage, so the caller owns the Variant. The
+// components come in memory order, which in a single-precision build is the order the engine
+// writes them: Transform2D and Projection by columns, Basis and Transform3D's basis by rows.
+packed_decode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> (out: Variant, size: i64) {
+	p, t, wide, words, n := packed_var_encoding(a, offset)
+	if n == 0 { return }
+	bytes := n - 4
 	#partial switch t {
 	case .NIL:
 	case .BOOL:
@@ -1561,7 +1578,7 @@ packed_decode_var :: proc "contextless" (a: ^PackedByteArray, offset: i64) -> (o
 			from_type[t](&out, &buf)
 		}
 	}
-	return out, 4 + bytes
+	return out, n
 }
 
 // Writes `value` at byte `offset` of `a` as `encode_var` of PackedByteArray does, for a type in

@@ -42,6 +42,7 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 		godot.error("Swarm: no multimesh to draw the bodies with")
 		return
 	}
+	defer godot.release(mm)
 	n := int(max(self.count, 0))
 	start := godot.node3d_get_global_transform(node).origin
 	godot.node3d_set_as_top_level(node, true)
@@ -58,7 +59,9 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	self.shape = godot.physics_server3d_sphere_shape_create(ps)
 	radius := godot.variant(f64(0.5))
 	godot.physics_server3d_shape_set_data(ps, self.shape, radius)
-	space := godot.world3d_get_space(godot.node3d_get_world_3d(node))
+	world := godot.node3d_get_world_3d(node)
+	space := godot.world3d_get_space(world)
+	godot.release(world)
 	for &b, i in self.bodies {
 		b = godot.physics_server3d_body_create(ps)
 		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)

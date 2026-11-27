@@ -255,11 +255,12 @@ IN_PLACE = {
                     ("PackedColorArray", "Color"), ("PackedVector4Array", "Vector4"))},
     # godot/access.odin: the engine is called for a character past 0x1FFFFF, which it reports.
     ("PackedStringArray", "to_byte_array"): "\tif packed_layout_known { if out, ok := strings_utf8_buffered(self); ok { return out } }\n",
-    # godot/packed.odin: the variant codec for the types held with nothing to count or free. The
-    # engine is called for the rest, for an error, where it prints one, and for shared storage.
+    # godot/packed.odin: the variant codec for the types in CODEC_WORDS. The size queries build no
+    # Variant. The engine is called for the rest, for an error, where it prints one, and for shared
+    # storage.
     ("PackedByteArray", "decode_var"): "\tif v, n := packed_decode_var(self, byte_offset); n > 0 { return v }\n",
-    ("PackedByteArray", "decode_var_size"): "\tif _, n := packed_decode_var(self, byte_offset); n > 0 { return n }\n",
-    ("PackedByteArray", "has_encoded_var"): "\tif _, n := packed_decode_var(self, byte_offset); n > 0 { return true }\n",
+    ("PackedByteArray", "decode_var_size"): "\tif n := packed_decode_var_size(self, byte_offset); n > 0 { return n }\n",
+    ("PackedByteArray", "has_encoded_var"): "\tif packed_decode_var_size(self, byte_offset) > 0 { return true }\n",
     ("PackedByteArray", "encode_var"): ("\t__v := variant_reload(value)\n"
                                            "\tif r, ok := packed_encode_var(self, byte_offset, (^Variant)(&__v)); ok { return r }\n"),
     # godot/array.odin: each returns false when the engine answers.
