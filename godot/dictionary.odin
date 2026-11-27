@@ -1,7 +1,6 @@
 package godot
 
 import "base:intrinsics"
-import "core:c/libc"
 import gde "../gdextension"
 
 // Dictionary reads answered from the engine's storage, with no call, once `check_dict_layout`
@@ -20,27 +19,6 @@ import gde "../gdextension"
 // it every read calls the engine.
 @(private)
 dict_layout_known: bool
-
-// True when `dict_layout_known` and the engine is a release build, where Memory::alloc_static is a
-// bare `malloc` and Memory::free_static a bare `free`: there `dict_alloc` and `dict_free` call libc
-// themselves. A debug or editor build pads each block with its size and counts it in the static
-// memory usage, which no API lets an extension add to, so there they call `mem_alloc2` and
-// `mem_free2`. `check_dict_layout` decides it at load.
-@(private)
-dict_libc_alloc: bool
-
-// `n` bytes the engine can free with Memory::free_static, as `memnew` and `memalloc` allocate them:
-// from libc when `dict_libc_alloc`, otherwise from `mem_alloc2`. Nil when the allocator fails.
-@(private)
-dict_alloc :: #force_inline proc "contextless" (n: uint) -> rawptr {
-	return libc.malloc(n) if dict_libc_alloc else gde.mem_alloc2(n, gde.Bool(0))
-}
-
-// Frees `p`, from `dict_alloc` or the engine's Memory::alloc_static, as Memory::free_static does.
-@(private)
-dict_free :: #force_inline proc "contextless" (p: rawptr) {
-	if dict_libc_alloc { libc.free(p) } else { gde.mem_free2(p, gde.Bool(0)) }
-}
 
 // True when `dict_layout_known` and a typed Dictionary's key and value scripts lie where
 // `same_container_type` reads them. `check_dict_layout` decides it at load; without it
@@ -429,11 +407,11 @@ DICT_MIN_CAPACITY_INDEX :: 2
 @(private)
 dict_tables :: proc "contextless" (ci: u32) -> (elements: [^]^Dict_Element, hashes: [^]u32, ok: bool) {
 	n := uint(DICT_PRIMES[ci])
-	hashes = ([^]u32)(dict_alloc(n * size_of(u32)))
+	hashes = ([^]u32)(static_alloc(n * size_of(u32)))
 	if hashes == nil { return nil, nil, false }
-	elements = ([^]^Dict_Element)(dict_alloc(n * size_of(rawptr)))
+	elements = ([^]^Dict_Element)(static_alloc(n * size_of(rawptr)))
 	if elements == nil {
-		dict_free(hashes)
+		static_free(hashes)
 		return nil, nil, false
 	}
 	intrinsics.mem_zero(hashes, int(n) * size_of(u32))
@@ -486,8 +464,8 @@ dict_rehash :: proc "contextless" (m: ^Dict_Map, at_least: u32) -> bool {
 	for i in 0 ..< old_capacity {
 		if old_hashes[i] != 0 { dict_file(m, old_hashes[i], old_elements[i]) }
 	}
-	dict_free(old_elements)
-	dict_free(old_hashes)
+	static_free(old_elements)
+	static_free(old_hashes)
 	return true
 }
 
@@ -510,7 +488,7 @@ dict_add :: proc "contextless" (d: ^Dictionary, h: u32, k, v: ^Variant) -> ^Dict
 	if f32(m.size + 1) > 0.75 * f32(DICT_PRIMES[m.capacity_idx]) {
 		if m.capacity_idx + 1 == len(DICT_PRIMES) || !dict_rehash(m, m.capacity_idx + 1) { return nil }
 	}
-	e := (^Dict_Element)(dict_alloc(size_of(Dict_Element)))
+	e := (^Dict_Element)(static_alloc(size_of(Dict_Element)))
 	if e == nil { return nil }
 	e.key = stored_copy(k)
 	e.value = stored_copy(v)
@@ -526,7 +504,7 @@ dict_add :: proc "contextless" (d: ^Dictionary, h: u32, k, v: ^Variant) -> ^Dict
 dict_element_free :: #force_inline proc "contextless" (e: ^Dict_Element) {
 	stored_release(&e.value)
 	stored_release(&e.key)
-	dict_free(e)
+	static_free(e)
 }
 
 // Takes element `e` of `m`, in slot `at`, out, as HashMap::erase does: from its slot on,
@@ -591,7 +569,7 @@ dict_stored_clear :: proc "contextless" (d: ^Dictionary) -> bool {
 }
 
 // A new empty Dictionary typed as `d`, allocated as memnew(DictionaryPrivate) allocates one
-// (`dict_alloc`): a reference count of 1, no read-only proxy, an empty HashMap of capacity index
+// (`static_alloc`): a reference count of 1, no read-only proxy, an empty HashMap of capacity index
 // DICT_MIN_CAPACITY_INDEX with no slot arrays, no typed fallback, and the key and value
 // ContainerTypeValidates of `d` copied, each class name with one more reference, as
 // Dictionary::recursive_duplicate types its copy. Not ok, with nothing made, when the engine must
@@ -602,7 +580,7 @@ dict_made :: proc "contextless" (d: ^Dictionary) -> (out: Dictionary, ok: bool) 
 	if !dict_private_known { return }
 	from := uintptr((^rawptr)(d)^)
 	if (^rawptr)(from + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(from + DICT_VALUE_TYPE_OFFSET + 16)^ != nil { return }
-	p := dict_alloc(DICT_PRIVATE_SIZE)
+	p := static_alloc(DICT_PRIVATE_SIZE)
 	if p == nil { return }
 	intrinsics.mem_zero(p, DICT_KEY_TYPE_OFFSET)
 	(^u32)(p)^ = 1
@@ -955,7 +933,6 @@ dict_stored_list :: proc "contextless" (d: ^Dictionary, $VALUES: bool) -> (Array
 // must be found where the engine's own lookup finds it, in the insertion order its key list gives.
 check_dict_layout :: proc "contextless" () {
 	dict_layout_known = false
-	dict_libc_alloc = false
 	dict_same_typed_known = false
 	dict_private_known = false
 	if !array_layout_known || !string_layout_known { return }
@@ -1041,7 +1018,6 @@ check_dict_layout :: proc "contextless" () {
 	}
 	dict_same_typed_known = dict_layout_known && scripts_known
 	debug := os_is_debug_build(os_singleton())
-	dict_libc_alloc = dict_layout_known && !debug
 	f := dictionary_new()
 	defer destroy[.DICTIONARY](&f)
 	dict_private_known = dict_layout_known && name_layout_known &&
