@@ -4381,6 +4381,7 @@ packed_vector2_array_to_byte_array :: proc "contextless" (self: ^PackedVector2Ar
 	return __ret
 }
 packed_vector2_array_sort :: proc "contextless" (self: ^PackedVector2Array) {
+	if packed_layout_known && packed_stored_sort(Vector2, self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4552,6 +4553,7 @@ packed_vector3_array_to_byte_array :: proc "contextless" (self: ^PackedVector3Ar
 	return __ret
 }
 packed_vector3_array_sort :: proc "contextless" (self: ^PackedVector3Array) {
+	if packed_layout_known && packed_stored_sort(Vector3, self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4723,6 +4725,7 @@ packed_color_array_to_byte_array :: proc "contextless" (self: ^PackedColorArray)
 	return __ret
 }
 packed_color_array_sort :: proc "contextless" (self: ^PackedColorArray) {
+	if packed_layout_known && packed_stored_sort(Color, self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)
@@ -4894,6 +4897,7 @@ packed_vector4_array_to_byte_array :: proc "contextless" (self: ^PackedVector4Ar
 	return __ret
 }
 packed_vector4_array_sort :: proc "contextless" (self: ^PackedVector4Array) {
+	if packed_layout_known && packed_stored_sort(Vector4, self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)

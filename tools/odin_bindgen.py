@@ -202,12 +202,14 @@ IN_PLACE = {
                     ("PackedVector4Array", "Vector4"))},
     # godot/packed.odin: `sort` calls the engine for shared storage, which it copies, for a size
     # where the engine sorts faster, and for a float that is a NaN or -0, whose place follows the
-    # engine's steps, and for a String holding a character 0. The vector and Color sorts always
-    # call it: none measured faster.
+    # engine's steps, and for a String holding a character 0. The vector and Color sorts call it
+    # below the sizes where theirs measured faster.
     **{(t, "sort"): f"\tif packed_layout_known && packed_stored_sort({e}, self) {{ return }}\n"
        for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
                     ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"),
-                    ("PackedStringArray", "String"))},
+                    ("PackedStringArray", "String"), ("PackedVector2Array", "Vector2"),
+                    ("PackedVector3Array", "Vector3"), ("PackedColorArray", "Color"),
+                    ("PackedVector4Array", "Vector4"))},
     **{(t, "clear"): f"\tif {packed_gate(t)} {{ packed_stored_clear({e}, self); return }}\n"
        for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),
                     ("PackedFloat32Array", "f32"), ("PackedFloat64Array", "f64"),

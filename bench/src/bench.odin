@@ -4367,6 +4367,14 @@ Packed_Sort_Op :: enum i64 {
 	CLEAR,        // packed_int32_array_clear, then the same resize
 	STRING_CALL,  // the engine's PackedStringArray.sort of the numbers below 101 in no order, as text
 	STRING,       // packed_string_array_sort of the same
+	VECTOR2_CALL, // the engine's PackedVector2Array.sort
+	VECTOR2,      // packed_vector2_array_sort
+	VECTOR3_CALL, // the engine's PackedVector3Array.sort
+	VECTOR3,      // packed_vector3_array_sort
+	COLOR_CALL,   // the engine's PackedColorArray.sort
+	COLOR,        // packed_color_array_sort
+	VECTOR4_CALL, // the engine's PackedVector4Array.sort
+	VECTOR4,      // packed_vector4_array_sort
 }
 
 // Nanoseconds per `kind` round on a packed array of `size` elements: a sort rewrites the array
@@ -4384,6 +4392,14 @@ packed_sort_ns :: proc(self: ^Bench, kind: Packed_Sort_Op, size: i64, n: i64) ->
 		return packed_sort_rounds(self, f64, godot.PackedFloat64Array, .PACKED_FLOAT64_ARRAY, kind == .FLOAT64_CALL, size, n)
 	case .BYTE_CALL, .BYTE:
 		return packed_sort_rounds(self, u8, godot.PackedByteArray, .PACKED_BYTE_ARRAY, kind == .BYTE_CALL, size, n)
+	case .VECTOR2_CALL, .VECTOR2:
+		return packed_sort_rounds(self, godot.Vector2, godot.PackedVector2Array, .PACKED_VECTOR2_ARRAY, kind == .VECTOR2_CALL, size, n)
+	case .VECTOR3_CALL, .VECTOR3:
+		return packed_sort_rounds(self, godot.Vector3, godot.PackedVector3Array, .PACKED_VECTOR3_ARRAY, kind == .VECTOR3_CALL, size, n)
+	case .COLOR_CALL, .COLOR:
+		return packed_sort_rounds(self, godot.Color, godot.PackedColorArray, .PACKED_COLOR_ARRAY, kind == .COLOR_CALL, size, n)
+	case .VECTOR4_CALL, .VECTOR4:
+		return packed_sort_rounds(self, godot.Vector4, godot.PackedVector4Array, .PACKED_VECTOR4_ARRAY, kind == .VECTOR4_CALL, size, n)
 	case .STRING_CALL, .STRING:
 		a: godot.PackedStringArray
 		defer godot.destroy[.PACKED_STRING_ARRAY](&a)
@@ -4442,6 +4458,8 @@ packed_sort_rounds :: proc(self: ^Bench, $E: typeid, $A: typeid, $T: gde.Variant
 		for &f in source { f = f32(transmute(u32)f >> 9) / 1024 - 4096 }
 	} else when E == f64 {
 		for &f in source { f = f64(transmute(u64)f >> 12) / 1048576 - 2147483648 }
+	} else when intrinsics.type_is_array(E) {
+		for &x in source { for &f in x { f = f32(transmute(u32)f >> 9) / 1024 - 4096 } }
 	}
 	a := godot.packed_of(source)
 	defer godot.destroy[T](&a)
@@ -4464,6 +4482,10 @@ godot_sort :: #force_inline proc "contextless" ($E: typeid, a: rawptr) {
 	else when E == f32 { godot.packed_float32_array_sort((^godot.PackedFloat32Array)(a)) }
 	else when E == i64 { godot.packed_int64_array_sort((^godot.PackedInt64Array)(a)) }
 	else when E == f64 { godot.packed_float64_array_sort((^godot.PackedFloat64Array)(a)) }
+	else when E == godot.Vector2 { godot.packed_vector2_array_sort((^godot.PackedVector2Array)(a)) }
+	else when E == godot.Vector3 { godot.packed_vector3_array_sort((^godot.PackedVector3Array)(a)) }
+	else when E == godot.Color { godot.packed_color_array_sort((^godot.PackedColorArray)(a)) }
+	else when E == godot.Vector4 { godot.packed_vector4_array_sort((^godot.PackedVector4Array)(a)) }
 	else { godot.packed_byte_array_sort((^godot.PackedByteArray)(a)) }
 }
 
