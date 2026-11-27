@@ -222,7 +222,7 @@ string_djb2 :: #force_inline proc "contextless" (s: ^String) -> u32 {
 // an empty slot, made 1. False for a key type whose hash the engine computes.
 @(private)
 dict_key_hash :: #force_inline proc "contextless" (k: ^Variant) -> (u32, bool) {
-	at := rawptr(&k._opaque[8])
+	at := rawptr(&k._opaque[1])
 	h: u32
 	#partial switch variant_tag(k) {
 	case .NIL:         h = 0
@@ -259,7 +259,7 @@ name_text :: #force_inline proc "contextless" (n: ^StringName) -> ^String {
 @(private)
 dict_key_same :: #force_inline proc "contextless" (x, k: ^Variant) -> bool {
 	xt, kt := variant_tag(x), variant_tag(k)
-	xa, ka := rawptr(&x._opaque[8]), rawptr(&k._opaque[8])
+	xa, ka := rawptr(&x._opaque[1]), rawptr(&k._opaque[1])
 	if xt != kt {
 		if xt == .STRING && kt == .STRING_NAME { return elem_eq((^String)(xa), name_text((^StringName)(ka))) }
 		if xt == .STRING_NAME && kt == .STRING { return elem_eq(name_text((^StringName)(xa)), (^String)(ka)) }
@@ -697,7 +697,7 @@ dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> 
 // Variant::OP_LESS of two keys of `dict_stored_sort`, both of the kind whose value is an `E`.
 @(private)
 dict_key_less :: #force_inline proc "contextless" ($E: typeid, a, b: ^Dict_Element) -> bool {
-	return sort_less((^E)(&a.key._opaque[8])^, (^E)(&b.key._opaque[8])^)
+	return sort_less((^E)(&a.key._opaque[1])^, (^E)(&b.key._opaque[1])^)
 }
 
 // The middle element of the list from `head`, as SortList::_get_mid finds it.
@@ -789,7 +789,7 @@ dict_stored_sort :: proc "contextless" (d: ^Dictionary) -> bool {
 	for _ in 0 ..< m.size {
 		if variant_tag(&e.key) != tag { return false }
 		if tag == .STRING {
-			for c in string_read((^String)(&e.key._opaque[8])) { if c == 0 { return false } }
+			for c in string_read((^String)(&e.key._opaque[1])) { if c == 0 { return false } }
 		}
 		e = e.next
 	}
@@ -814,7 +814,7 @@ dict_value_same :: #force_inline proc "contextless" (x, v: ^Variant) -> (same, o
 	case .NIL:    return true, true
 	case .BOOL:   return array_value_same(u8, x, v), true
 	case .WORD:   return array_value_same(i64, x, v), true
-	case .DOUBLE: return (^f64)(&x._opaque[8])^ == (^f64)(&v._opaque[8])^, true
+	case .DOUBLE: return (^f64)(&x._opaque[1])^ == (^f64)(&v._opaque[1])^, true
 	case .REAL_2: return array_value_same([2]f32, x, v), true
 	case .REAL_3: return array_value_same([3]f32, x, v), true
 	case .REAL_4: return array_value_same([4]f32, x, v), true

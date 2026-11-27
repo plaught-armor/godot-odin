@@ -28,16 +28,16 @@ packed_write :: proc {
 	packed_write_string, packed_write_vector2, packed_write_vector3, packed_write_vector4, packed_write_color,
 }
 
-packed_read_byte :: proc "contextless" (a: ^PackedByteArray) -> []u8 { if packed_layout_known { return packed_stored(u8, a) }; return packed_slice(u8, a, packed_byte_array_size(a), gde.packed_byte_array_operator_index_const) }
-packed_read_int32 :: proc "contextless" (a: ^PackedInt32Array) -> []i32 { if packed_layout_known { return packed_stored(i32, a) }; return packed_slice(i32, a, packed_int32_array_size(a), gde.packed_int32_array_operator_index_const) }
-packed_read_int64 :: proc "contextless" (a: ^PackedInt64Array) -> []i64 { if packed_layout_known { return packed_stored(i64, a) }; return packed_slice(i64, a, packed_int64_array_size(a), gde.packed_int64_array_operator_index_const) }
-packed_read_float32 :: proc "contextless" (a: ^PackedFloat32Array) -> []f32 { if packed_layout_known { return packed_stored(f32, a) }; return packed_slice(f32, a, packed_float32_array_size(a), gde.packed_float32_array_operator_index_const) }
-packed_read_float64 :: proc "contextless" (a: ^PackedFloat64Array) -> []f64 { if packed_layout_known { return packed_stored(f64, a) }; return packed_slice(f64, a, packed_float64_array_size(a), gde.packed_float64_array_operator_index_const) }
-packed_read_string :: proc "contextless" (a: ^PackedStringArray) -> []String { if packed_layout_known { return packed_stored(String, a) }; return packed_slice(String, a, packed_string_array_size(a), gde.packed_string_array_operator_index_const) }
-packed_read_vector2 :: proc "contextless" (a: ^PackedVector2Array) -> []Vector2 { if packed_layout_known { return packed_stored(Vector2, a) }; return packed_slice(Vector2, a, packed_vector2_array_size(a), gde.packed_vector2_array_operator_index_const) }
-packed_read_vector3 :: proc "contextless" (a: ^PackedVector3Array) -> []Vector3 { if packed_layout_known { return packed_stored(Vector3, a) }; return packed_slice(Vector3, a, packed_vector3_array_size(a), gde.packed_vector3_array_operator_index_const) }
-packed_read_vector4 :: proc "contextless" (a: ^PackedVector4Array) -> []Vector4 { if packed_layout_known { return packed_stored(Vector4, a) }; return packed_slice(Vector4, a, packed_vector4_array_size(a), gde.packed_vector4_array_operator_index_const) }
-packed_read_color :: proc "contextless" (a: ^PackedColorArray) -> []Color { if packed_layout_known { return packed_stored(Color, a) }; return packed_slice(Color, a, packed_color_array_size(a), gde.packed_color_array_operator_index_const) }
+packed_read_byte :: #force_inline proc "contextless" (a: ^PackedByteArray) -> []u8 { if packed_layout_known { return packed_stored(u8, a) }; return packed_slice_cold(u8, a, packed_byte_array_size, gde.packed_byte_array_operator_index_const) }
+packed_read_int32 :: #force_inline proc "contextless" (a: ^PackedInt32Array) -> []i32 { if packed_layout_known { return packed_stored(i32, a) }; return packed_slice_cold(i32, a, packed_int32_array_size, gde.packed_int32_array_operator_index_const) }
+packed_read_int64 :: #force_inline proc "contextless" (a: ^PackedInt64Array) -> []i64 { if packed_layout_known { return packed_stored(i64, a) }; return packed_slice_cold(i64, a, packed_int64_array_size, gde.packed_int64_array_operator_index_const) }
+packed_read_float32 :: #force_inline proc "contextless" (a: ^PackedFloat32Array) -> []f32 { if packed_layout_known { return packed_stored(f32, a) }; return packed_slice_cold(f32, a, packed_float32_array_size, gde.packed_float32_array_operator_index_const) }
+packed_read_float64 :: #force_inline proc "contextless" (a: ^PackedFloat64Array) -> []f64 { if packed_layout_known { return packed_stored(f64, a) }; return packed_slice_cold(f64, a, packed_float64_array_size, gde.packed_float64_array_operator_index_const) }
+packed_read_string :: #force_inline proc "contextless" (a: ^PackedStringArray) -> []String { if packed_layout_known { return packed_stored(String, a) }; return packed_slice_cold(String, a, packed_string_array_size, gde.packed_string_array_operator_index_const) }
+packed_read_vector2 :: #force_inline proc "contextless" (a: ^PackedVector2Array) -> []Vector2 { if packed_layout_known { return packed_stored(Vector2, a) }; return packed_slice_cold(Vector2, a, packed_vector2_array_size, gde.packed_vector2_array_operator_index_const) }
+packed_read_vector3 :: #force_inline proc "contextless" (a: ^PackedVector3Array) -> []Vector3 { if packed_layout_known { return packed_stored(Vector3, a) }; return packed_slice_cold(Vector3, a, packed_vector3_array_size, gde.packed_vector3_array_operator_index_const) }
+packed_read_vector4 :: #force_inline proc "contextless" (a: ^PackedVector4Array) -> []Vector4 { if packed_layout_known { return packed_stored(Vector4, a) }; return packed_slice_cold(Vector4, a, packed_vector4_array_size, gde.packed_vector4_array_operator_index_const) }
+packed_read_color :: #force_inline proc "contextless" (a: ^PackedColorArray) -> []Color { if packed_layout_known { return packed_stored(Color, a) }; return packed_slice_cold(Color, a, packed_color_array_size, gde.packed_color_array_operator_index_const) }
 
 packed_write_byte :: proc "contextless" (a: ^PackedByteArray) -> []u8 { return packed_slice(u8, a, packed_byte_array_size(a), gde.packed_byte_array_operator_index) }
 packed_write_int32 :: proc "contextless" (a: ^PackedInt32Array) -> []i32 { return packed_slice(i32, a, packed_int32_array_size(a), gde.packed_int32_array_operator_index) }
@@ -49,6 +49,13 @@ packed_write_vector2 :: proc "contextless" (a: ^PackedVector2Array) -> []Vector2
 packed_write_vector3 :: proc "contextless" (a: ^PackedVector3Array) -> []Vector3 { return packed_slice(Vector3, a, packed_vector3_array_size(a), gde.packed_vector3_array_operator_index) }
 packed_write_vector4 :: proc "contextless" (a: ^PackedVector4Array) -> []Vector4 { return packed_slice(Vector4, a, packed_vector4_array_size(a), gde.packed_vector4_array_operator_index) }
 packed_write_color :: proc "contextless" (a: ^PackedColorArray) -> []Color { return packed_slice(Color, a, packed_color_array_size(a), gde.packed_color_array_operator_index) }
+
+// `packed_slice` of the engine's size and first element, kept out of line so that the inlined
+// `packed_read` stays small enough for its callers to inline in turn.
+@(private)
+packed_slice_cold :: #force_no_inline proc "contextless" ($E: typeid, a: ^$A, size: proc "contextless" (^A) -> i64, at: proc "c" (rawptr, gde.Int) -> $R) -> []E {
+	return packed_slice(E, a, size(a), at)
+}
 
 // `n` elements of `E` from the first one `at` finds in `a`. An empty array gives nil without asking
 // `at`, which reports an error for index 0 of an empty array.
@@ -92,13 +99,19 @@ packed_fill :: #force_inline proc "contextless" (out: ^$A, xs: []$E, resize: pro
 
 // The characters of `s` as a slice over its storage, read in place. It stays valid until `s` is
 // written or destroyed. Do not write through it: the storage may be shared with copies of `s`.
-string_read :: proc "contextless" (s: ^String) -> []rune {
+string_read :: #force_inline proc "contextless" (s: ^String) -> []rune {
 	if string_layout_known {
 		// Read from the storage, as `check_string_layout` proved it: no engine call.
 		n := string_stored_length(s)
 		if n <= 0 { return nil }
 		return (^[^]rune)(s)^[:n]
 	}
+	return string_read_cold(s)
+}
+
+// `string_read` through the engine, out of line so that the inlined `string_read` stays small.
+@(private)
+string_read_cold :: #force_no_inline proc "contextless" (s: ^String) -> []rune {
 	n := string_length(s)
 	if n <= 0 { return nil }
 	return gde.string_operator_index_const(s, 0)[:n]
@@ -579,7 +592,7 @@ string_to_upper :: proc "contextless" (self: ^String) -> (out: String) {
 	chars := string_read(self)
 	if len(chars) == 0 { return }
 	w := string_storage(&out, len(chars) + 1)
-	#no_bounds_check for c, i in chars { w[i] = rune_upper(c) }
+	case_ascii_upper(chars, w)
 	w[len(chars)] = 0
 	return
 }
@@ -589,9 +602,44 @@ string_to_lower :: proc "contextless" (self: ^String) -> (out: String) {
 	chars := string_read(self)
 	if len(chars) == 0 { return }
 	w := string_storage(&out, len(chars) + 1)
-	#no_bounds_check for c, i in chars { w[i] = rune_lower(c) }
+	case_ascii_lower(chars, w)
 	w[len(chars)] = 0
 	return
+}
+
+// `chars` raised into `w` as `rune_upper` raises them. Each block of 8 ASCII characters is mapped
+// without branches, which LLVM turns into vector code; the rest go one at a time from the first
+// block holding a character past ASCII. The branch per character it replaces ran at 22 or 28 ns on a sentence depending
+// on where the loop happened to fall in the code.
+@(private)
+case_ascii_upper :: #force_inline proc "contextless" (chars: []rune, w: [^]rune) {
+	i := 0
+	#no_bounds_check for ; i + 8 <= len(chars); i += 8 {
+		all: u32
+		#unroll for k in 0 ..< 8 { all |= u32(chars[i + k]) }
+		if all >= 0x80 { break }
+		#unroll for k in 0 ..< 8 {
+			c := chars[i + k]
+			w[i + k] = c - 0x20 * rune(u32(c - 'a') < 26)
+		}
+	}
+	#no_bounds_check for ; i < len(chars); i += 1 { w[i] = rune_upper(chars[i]) }
+}
+
+// `case_ascii_upper` lowering, as `rune_lower` does.
+@(private)
+case_ascii_lower :: #force_inline proc "contextless" (chars: []rune, w: [^]rune) {
+	i := 0
+	#no_bounds_check for ; i + 8 <= len(chars); i += 8 {
+		all: u32
+		#unroll for k in 0 ..< 8 { all |= u32(chars[i + k]) }
+		if all >= 0x80 { break }
+		#unroll for k in 0 ..< 8 {
+			c := chars[i + k]
+			w[i + k] = c + 0x20 * rune(u32(c - 'A') < 26)
+		}
+	}
+	#no_bounds_check for ; i < len(chars); i += 1 { w[i] = rune_lower(chars[i]) }
 }
 
 // Part `slice` of `self` split on `delimiter`, counted from 0: the engine's `get_slice`. Empty when
@@ -4195,8 +4243,8 @@ check_string_layout :: proc "contextless" () {
 	copied = copied && holds(&c, len(long) + 1, 1)
 	v: Variant
 	from_type[.STRING](&v, &c)
-	in_variant := internal[.STRING](&v) == rawptr(&v._opaque[VARIANT_DATA_OFFSET]) &&
-		(^rawptr)(&v._opaque[VARIANT_DATA_OFFSET])^ == (^rawptr)(&c)^ && layout && holds(&c, len(long) + 1, 2)
+	in_variant := internal[.STRING](&v) == rawptr(&v._opaque[VARIANT_DATA_WORD]) &&
+		(^rawptr)(&v._opaque[VARIANT_DATA_WORD])^ == (^rawptr)(&c)^ && layout && holds(&c, len(long) + 1, 2)
 	gde.variant_destroy(&v)
 	// A Variant built by `counted_into` must read as the engine's, and its destroy free its reference.
 	r = string_ref(&c)

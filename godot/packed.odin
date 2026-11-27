@@ -1036,7 +1036,19 @@ packed_find :: proc "contextless" (xs: []$E, v: ^E, from: i64) -> i64 {
 			if hits != 0 { return start + i64(intrinsics.count_trailing_zeros(hits) / 3) }
 			start += 4
 		}
-	} else when E != String && E != Vector4 && E != Color {
+	} else when E == String {
+		// The needle's storage and length read once, not once per element as `elem_eq` reads them.
+		if string_layout_known {
+			pv := (^rawptr)(v)^
+			nv := string_stored_length(v)
+			#no_bounds_check for i in start ..< n {
+				px := (^rawptr)(&xs[i])^
+				if px == pv { return i }
+				if string_stored_length(&xs[i]) == nv && runes_equal(([^]rune)(px), ([^]rune)(pv), int(nv)) { return i }
+			}
+			return -1
+		}
+	} else when E != Vector4 && E != Color {
 		// Whole blocks of PACKED_BLOCK tested with no branch per element, so the compares vectorize;
 		// the block holding the first `v` is then searched one by one. Not for Vector4 and Color:
 		// one of those is a whole vector compare already, and searching a block twice costs more.

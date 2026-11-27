@@ -2642,14 +2642,14 @@ bag_name_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> b
 	count_of :: proc(data: rawptr) -> u32 { return 0 if data == nil else (^u32)(data)^ }
 	// The copy in `v` holds `data`, with `live` copies holding a reference each besides `held`.
 	variant_holds :: proc(v: ^godot.Variant, data: rawptr, held, live: u32) -> bool {
-		return gde.variant_get_type(v) == .STRING_NAME && (^rawptr)(&v._opaque[8])^ == data &&
+		return gde.variant_get_type(v) == .STRING_NAME && (^rawptr)(&v._opaque[1])^ == data &&
 			(data == nil || count_of(data) == held + live)
 	}
 	array_holds :: proc(a: ^godot.Array, data: rawptr, held: u32) -> bool {
 		if godot.array_size(a) != 1 { return false }
 		v := godot.array_get(a, 0)
 		defer gde.variant_destroy(&v)
-		return gde.variant_get_type(&v) == .STRING_NAME && (^rawptr)(&v._opaque[8])^ == data &&
+		return gde.variant_get_type(&v) == .STRING_NAME && (^rawptr)(&v._opaque[1])^ == data &&
 			(data == nil || count_of(data) == held + 2)
 	}
 	ok := true
@@ -2703,7 +2703,7 @@ bag_name_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> b
 // of the same value.
 bag_variants_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool {
 	texts := texts
-	data_of :: proc(v: ^godot.Variant) -> rawptr { return (^rawptr)(&v._opaque[8])^ }
+	data_of :: proc(v: ^godot.Variant) -> rawptr { return (^rawptr)(&v._opaque[1])^ }
 	string_count :: proc(data: rawptr) -> u64 { return 0 if data == nil else (^u64)(uintptr(data) - 32)^ }
 	name_count :: proc(data: rawptr) -> u64 { return 0 if data == nil else u64((^u32)(data)^) }
 	// `v` holds the engine's Variant `e`'s type and data and equals it.
@@ -2759,7 +2759,7 @@ bag_string_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) ->
 		return got == data && (data == nil || count_of(data) == held + live)
 	}
 	variant_holds :: proc(v: ^godot.Variant, data: rawptr, held, live: u64) -> bool {
-		return gde.variant_get_type(v) == .STRING && counted((^rawptr)(&v._opaque[8])^, data, held, live)
+		return gde.variant_get_type(v) == .STRING && counted((^rawptr)(&v._opaque[1])^, data, held, live)
 	}
 	array_holds :: proc(a: ^godot.Array, data: rawptr, held: u64) -> bool {
 		if godot.array_size(a) != 1 { return false }
@@ -4182,7 +4182,7 @@ put_basis_result :: proc(o: ^Basis_Results, v: $T) {
 		// An intersection result: its type tag, then the Vector3 it holds, if any.
 		v := v
 		put_basis_result(o, i64(godot.variant_tag(&v)))
-		if godot.variant_tag(&v) == .VECTOR3 { put_basis_result(o, (^godot.Vector3)(&v._opaque[8])^) }
+		if godot.variant_tag(&v) == .VECTOR3 { put_basis_result(o, (^godot.Vector3)(&v._opaque[1])^) }
 	} else when T == godot.Projection {
 		for e in ([4]godot.Vector4{v.x, v.y, v.z, v.w}) { put_basis_result(o, e) }
 	} else when T == godot.Vector2 || T == godot.Vector3 || T == godot.Vector4 || T == godot.Quaternion || T == godot.Vector2i {

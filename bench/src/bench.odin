@@ -974,19 +974,19 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .NAME_OF:
 		for _ in 0 ..< n {
 			sn := godot.name_of(text)
-			sum += i64(sn._opaque[0])
+			sum += i64(u8(sn._opaque[0]))
 			godot.destroy[.STRING_NAME](&sn)
 		}
 	case .PATH_OF:
 		for _ in 0 ..< n {
 			np := godot.path_of("Body/Sprite")
-			sum += i64(np._opaque[0])
+			sum += i64(u8(np._opaque[0]))
 			godot.destroy[.NODE_PATH](&np)
 		}
 	case .STRING_OF:
 		for _ in 0 ..< n {
 			s := godot.string_of(text)
-			sum += i64(s._opaque[0])
+			sum += i64(u8(s._opaque[0]))
 			godot.destroy[.STRING](&s)
 		}
 	case .UTF8:
@@ -997,23 +997,23 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .INTERN:
 		for _ in 0 ..< n {
 			sn := godot.intern("player_jump")
-			sum += i64(sn._opaque[0])
+			sum += i64(u8(sn._opaque[0]))
 		}
 	case .INTERN_PATH:
 		for _ in 0 ..< n {
 			np := godot.intern_path("Body/Sprite")
-			sum += i64(np._opaque[0])
+			sum += i64(u8(np._opaque[0]))
 		}
 	case .INTERN_TEXT:
 		for _ in 0 ..< n {
 			t := godot.intern_text("player_jump")
-			sum += i64(t._opaque[0])
+			sum += i64(u8(t._opaque[0]))
 		}
 	case .TEMP_TEXT:
 		for _ in 0 ..< n {
 			godot.enter()
 			t := godot.temp_text(text)
-			sum += i64(t._opaque[0])
+			sum += i64(u8(t._opaque[0]))
 		}
 	case .LENGTH:
 		t := godot.intern_text("player_jump")
@@ -1403,7 +1403,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = godot.array_get(intrinsics.volatile_load(&r), idx)
 			}
-			sum += i64(v._opaque[8] & 1)
+			sum += i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .NAME_COPY_CALL:
@@ -1444,7 +1444,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = godot.variant(intrinsics.volatile_load(&r)^)
 			}
-			sum += i64(v._opaque[8] & 1)
+			sum += i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .STRING_VARIANT_CALL, .STRING_VARIANT:
@@ -1458,7 +1458,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = godot.variant(intrinsics.volatile_load(&r)^)
 			}
-			sum += i64(v._opaque[8] & 1)
+			sum += i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .TEXT_VARIANT_CALL, .TEXT_VARIANT:
@@ -1472,7 +1472,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = godot.variant(intrinsics.volatile_load(&r)^)
 			}
-			sum += i64(v._opaque[8] & 1)
+			sum += i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .STRING_COPY:
@@ -2021,11 +2021,11 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			#partial switch kind {
 			case .ARRAY_MIN:
 				r := godot.array_min(intrinsics.volatile_load(&p))
-				sum += (^i64)(&r._opaque[8])^
+				sum += (^i64)(&r._opaque[1])^
 			case .ARRAY_MIN_CALL:
 				r: godot.Variant
 				least(intrinsics.volatile_load(&p), nil, &r, 0)
-				sum += (^i64)(&r._opaque[8])^
+				sum += (^i64)(&r._opaque[1])^
 			case .ARRAY_BSEARCH:
 				sum += godot.array_bsearch(intrinsics.volatile_load(&p), godot.variant(i64(i & 127)), true)
 			case:
@@ -4015,24 +4015,24 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&b, &c}
 			r: godot.Variant
 			intersect_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			sum += f32(r._opaque[8])
+			sum += f32(u8(r._opaque[1]))
 		}
 	case .INTERSECT_3:
 		for _ in 0 ..< n {
 			r := godot.plane_intersect_3(intrinsics.volatile_load(&ref), b, c)
-			sum += f32(r._opaque[8])
+			sum += f32(u8(r._opaque[1]))
 		}
 	case .INTERSECTS_RAY_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&point, &dir}
 			r: godot.Variant
 			ray_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			sum += f32(r._opaque[8])
+			sum += f32(u8(r._opaque[1]))
 		}
 	case .INTERSECTS_RAY:
 		for _ in 0 ..< n {
 			r := godot.plane_intersects_ray(intrinsics.volatile_load(&ref), point, dir)
-			sum += f32(r._opaque[8])
+			sum += f32(u8(r._opaque[1]))
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
@@ -4100,12 +4100,12 @@ aabb_ns :: proc(self: ^Bench, kind: AABB_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&from, &dir}
 			r: godot.Variant
 			ray_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			sum += f32(r._opaque[8])
+			sum += f32(u8(r._opaque[1]))
 		}
 	case .INTERSECTS_RAY:
 		for _ in 0 ..< n {
 			r := godot.aabb_intersects_ray(intrinsics.volatile_load(&ref), from, dir)
-			sum += f32(r._opaque[8])
+			sum += f32(u8(r._opaque[1]))
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n)

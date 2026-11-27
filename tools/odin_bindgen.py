@@ -591,6 +591,13 @@ class Interface:
         return "".join(out)
 
 
+def opaque_struct(name, size):
+    """An engine value we only hold, as words: a copy of one is then moved a word at a time, where
+    bytes would be stored one at a time and a word read of the copy would stall on forwarding."""
+    assert size % 8 == 0, (name, size)
+    return f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64 }}\n"
+
+
 def snake(name):
     """godot-cpp's rule: PhysicsServer3D -> physics_server3d, AABB -> aabb."""
     name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
@@ -700,7 +707,7 @@ class Api:
             out.append(f"#assert(size_of({name}) == {size})\n")
             out += [f"#assert(offset_of({name}, {m['member']}) == {m['offset']})\n" for m in members]
             return "".join(out)
-        return f"{name} :: struct #align(8) {{ _opaque: [{size}]u8 }}\n"
+        return opaque_struct(name, size)
 
     # Calls -----------------------------------------------------------------------------------
 
@@ -919,7 +926,7 @@ class Api:
             out.append(self.emit_builtin_type(name))
             for e in b.get("enums", []):
                 out.append(self.emit_enum(f"{name}_{e['name']}", e))
-        out.append("Variant :: struct #align(8) { _opaque: [%d]u8 }\n" % self.sizes["Variant"])
+        out.append(opaque_struct("Variant", self.sizes["Variant"]))
         for name, c in self.classes.items():
             out.append(f"{name} :: distinct rawptr\n")
             for e in c.get("enums", []):

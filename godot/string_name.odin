@@ -55,8 +55,8 @@ check_name_layout :: proc "contextless" () {
 	destroy[.STRING_NAME](&c)
 	v: Variant
 	from_type[.STRING_NAME](&v, &n)
-	in_variant := internal[.STRING_NAME](&v) == rawptr(&v._opaque[VARIANT_DATA_OFFSET]) &&
-		(^rawptr)(&v._opaque[VARIANT_DATA_OFFSET])^ == data && count^ == held + 1
+	in_variant := internal[.STRING_NAME](&v) == rawptr(&v._opaque[VARIANT_DATA_WORD]) &&
+		(^rawptr)(&v._opaque[VARIANT_DATA_WORD])^ == data && count^ == held + 1
 	gde.variant_destroy(&v)
 	// A Variant built by `counted_into` must read as the engine's, and its destroy free its reference.
 	b := name_ref(&n)

@@ -559,7 +559,7 @@ Variant_Operator :: enum i64 {
 	OP_IN = 24,
 	OP_MAX = 25,
 }
-String :: struct #align(8) { _opaque: [8]u8 }
+String :: struct #align(8) { _opaque: [1]u64 }
 Vector2 :: distinct [2]f32
 #assert(size_of(Vector2) == 8)
 Vector2_Axis :: enum i64 {
@@ -678,24 +678,24 @@ Projection_Planes :: enum i64 {
 }
 Color :: distinct [4]f32
 #assert(size_of(Color) == 16)
-StringName :: struct #align(8) { _opaque: [8]u8 }
-NodePath :: struct #align(8) { _opaque: [8]u8 }
-RID :: struct #align(8) { _opaque: [8]u8 }
-Callable :: struct #align(8) { _opaque: [16]u8 }
-Signal :: struct #align(8) { _opaque: [16]u8 }
-Dictionary :: struct #align(8) { _opaque: [8]u8 }
-Array :: struct #align(8) { _opaque: [8]u8 }
-PackedByteArray :: struct #align(8) { _opaque: [16]u8 }
-PackedInt32Array :: struct #align(8) { _opaque: [16]u8 }
-PackedInt64Array :: struct #align(8) { _opaque: [16]u8 }
-PackedFloat32Array :: struct #align(8) { _opaque: [16]u8 }
-PackedFloat64Array :: struct #align(8) { _opaque: [16]u8 }
-PackedStringArray :: struct #align(8) { _opaque: [16]u8 }
-PackedVector2Array :: struct #align(8) { _opaque: [16]u8 }
-PackedVector3Array :: struct #align(8) { _opaque: [16]u8 }
-PackedColorArray :: struct #align(8) { _opaque: [16]u8 }
-PackedVector4Array :: struct #align(8) { _opaque: [16]u8 }
-Variant :: struct #align(8) { _opaque: [24]u8 }
+StringName :: struct #align(8) { _opaque: [1]u64 }
+NodePath :: struct #align(8) { _opaque: [1]u64 }
+RID :: struct #align(8) { _opaque: [1]u64 }
+Callable :: struct #align(8) { _opaque: [2]u64 }
+Signal :: struct #align(8) { _opaque: [2]u64 }
+Dictionary :: struct #align(8) { _opaque: [1]u64 }
+Array :: struct #align(8) { _opaque: [1]u64 }
+PackedByteArray :: struct #align(8) { _opaque: [2]u64 }
+PackedInt32Array :: struct #align(8) { _opaque: [2]u64 }
+PackedInt64Array :: struct #align(8) { _opaque: [2]u64 }
+PackedFloat32Array :: struct #align(8) { _opaque: [2]u64 }
+PackedFloat64Array :: struct #align(8) { _opaque: [2]u64 }
+PackedStringArray :: struct #align(8) { _opaque: [2]u64 }
+PackedVector2Array :: struct #align(8) { _opaque: [2]u64 }
+PackedVector3Array :: struct #align(8) { _opaque: [2]u64 }
+PackedColorArray :: struct #align(8) { _opaque: [2]u64 }
+PackedVector4Array :: struct #align(8) { _opaque: [2]u64 }
+Variant :: struct #align(8) { _opaque: [3]u64 }
 AESContext :: distinct rawptr
 AESContext_Mode :: enum i64 {
 	MODE_ECB_ENCRYPT = 0,

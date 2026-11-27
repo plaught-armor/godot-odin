@@ -18,6 +18,9 @@ internal: [gde.VariantType]gde.VariantGetInternalPtrFunc
 // `check_string_layout` and `check_name_layout` prove it for each.
 @(private)
 VARIANT_DATA_OFFSET :: 8
+// The word of `Variant._opaque` that starts at VARIANT_DATA_OFFSET.
+@(private)
+VARIANT_DATA_WORD :: VARIANT_DATA_OFFSET / 8
 
 // True on a release engine, where Memory::alloc_static, realloc_static and free_static without
 // padding are bare `malloc`, `realloc` and `free`: there `static_alloc`, `static_realloc` and
@@ -289,7 +292,7 @@ from_variant :: proc "contextless" ($A: typeid, v: gde.ConstVariantPtr) -> A {
 // It saves a copy and two atomic reference counts per call, about 9 ns per Callable.call (bench/).
 borrowed :: #force_inline proc "contextless" (type: gde.VariantType, value: ^$A) -> (v: Variant) where size_of(A) <= 16 {
 	(^u32)(&v._opaque[0])^ = u32(type)
-	(^A)(&v._opaque[8])^ = value^
+	(^A)(&v._opaque[1])^ = value^
 	return
 }
 
@@ -323,7 +326,7 @@ counted_into :: #force_inline proc "contextless" (out: ^Variant, type: gde.Varia
 @(private) vector3_hit :: #force_inline proc "contextless" (found: bool, v: Vector3) -> (out: Variant) {
 	if found {
 		(^u32)(&out._opaque[0])^ = u32(gde.VariantType.VECTOR3)
-		(^Vector3)(&out._opaque[8])^ = v
+		(^Vector3)(&out._opaque[1])^ = v
 	}
 	return
 }
@@ -396,14 +399,14 @@ check_borrow_layout :: proc "contextless" () {
 		words: [4]u32 = {0x3fc0_0000, 0xc010_0000, 0x4048_0000, 0x3f80_0000}
 		w: Variant
 		from_type[type](&w, &words)
-		got := (^[4]u32)(&w._opaque[8])
+		got := (^[4]u32)(&w._opaque[1])
 		for i in 0 ..< int(CODEC_WORDS[type]) {
 			if variant_tag(&w) != type || got[i] != words[i] { fail("odin: unexpected Variant layout", "inline codec type") }
 		}
 	}
 	for type in ([4]gde.VariantType{.CALLABLE, .SIGNAL, .DICTIONARY, .ARRAY}) {
 		e: Variant
-		if rawptr(internal[type](&e)) != rawptr(&e._opaque[8]) {
+		if rawptr(internal[type](&e)) != rawptr(&e._opaque[1]) {
 			fail("odin: unexpected Variant layout", "CALLABLE, SIGNAL, DICTIONARY or ARRAY")
 		}
 	}
