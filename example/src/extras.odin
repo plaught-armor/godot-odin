@@ -230,6 +230,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_orders", bag_replaced_array_orders, {"a", "values", "before"})
 	godot.method(b, "replaced_array_traits", bag_replaced_array_traits, {"a"})
 	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
+	godot.method(b, "replaced_packed_duplicate", bag_replaced_packed_duplicate, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
@@ -4047,6 +4048,34 @@ bag_storage_capacity :: proc(self: ^Bag, v: godot.Variant) -> i64 {
 	case .PACKED_VECTOR4_ARRAY: return held_capacity(godot.PackedVector4Array, &v)
 	}
 	return -1
+}
+
+// The generated `duplicate` of the packed array `v` holds, which godot/packed.odin answers by
+// sharing its storage; nil for a Variant of another type. test.gd checks it against the engine's.
+bag_replaced_packed_duplicate :: proc(self: ^Bag, v: godot.Variant) -> godot.Variant {
+	v := v
+	#partial switch godot.variant_tag(&v) {
+	case .PACKED_BYTE_ARRAY: return held_duplicate(godot.PackedByteArray, &v, godot.packed_byte_array_duplicate, godot.packed_byte_array_destroy)
+	case .PACKED_INT32_ARRAY: return held_duplicate(godot.PackedInt32Array, &v, godot.packed_int32_array_duplicate, godot.packed_int32_array_destroy)
+	case .PACKED_INT64_ARRAY: return held_duplicate(godot.PackedInt64Array, &v, godot.packed_int64_array_duplicate, godot.packed_int64_array_destroy)
+	case .PACKED_FLOAT32_ARRAY: return held_duplicate(godot.PackedFloat32Array, &v, godot.packed_float32_array_duplicate, godot.packed_float32_array_destroy)
+	case .PACKED_FLOAT64_ARRAY: return held_duplicate(godot.PackedFloat64Array, &v, godot.packed_float64_array_duplicate, godot.packed_float64_array_destroy)
+	case .PACKED_STRING_ARRAY: return held_duplicate(godot.PackedStringArray, &v, godot.packed_string_array_duplicate, godot.packed_string_array_destroy)
+	case .PACKED_VECTOR2_ARRAY: return held_duplicate(godot.PackedVector2Array, &v, godot.packed_vector2_array_duplicate, godot.packed_vector2_array_destroy)
+	case .PACKED_VECTOR3_ARRAY: return held_duplicate(godot.PackedVector3Array, &v, godot.packed_vector3_array_duplicate, godot.packed_vector3_array_destroy)
+	case .PACKED_COLOR_ARRAY: return held_duplicate(godot.PackedColorArray, &v, godot.packed_color_array_duplicate, godot.packed_color_array_destroy)
+	case .PACKED_VECTOR4_ARRAY: return held_duplicate(godot.PackedVector4Array, &v, godot.packed_vector4_array_duplicate, godot.packed_vector4_array_destroy)
+	}
+	return {}
+}
+
+// `dup` of the packed array of type `A` that `v` holds, as a new Variant.
+held_duplicate :: proc($A: typeid, v: ^godot.Variant, dup: proc "contextless" (^A) -> A, free: proc "contextless" (^A)) -> godot.Variant {
+	x := godot.from_variant(A, v)
+	d := dup(&x)
+	out := godot.variant(d)
+	free(&d)
+	return out
 }
 
 // The capacity of the packed array of type `A` that `v` holds. `from_variant`

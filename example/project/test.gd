@@ -611,6 +611,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_packed_copies(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
+	failures += _check_replaced_packed_duplicate(b2)
 	failures += _check_replaced_same_typed(b2)
 	failures += _check_replaced_callables(b2)
 	failures += _check_replaced_paths(b2, PackedStringArray(["", "/", ".", "..", "a", "/root",
@@ -4421,6 +4422,43 @@ func _random_packed_set(rng: RandomNumberGenerator, pools: Array, most: int, sor
 # the ptrcall converts into a hit (300 to byte 44, 2^32 + 3 to int32 3, 1e300 to float32 INF, the
 # double 0.1 to float32 0.1). Indices and starts: either side of 0, of each end, and the int64
 # extremes; bsearch both before and after.
+# Bag.replaced_packed_duplicate against the engine's duplicate on empty, one-element and longer
+# arrays of every packed type: the same elements, the storage shared as the engine shares it, so
+# the same capacity, and an append to the copy that leaves the original as it was, which fails if
+# the shared storage was not counted.
+func _check_replaced_packed_duplicate(b2: Bag) -> int:
+	var failures: int = 0
+	var cases: Array = [
+		[PackedByteArray(), 7], [PackedByteArray([1]), 7], [PackedByteArray(range(40)), 7],
+		[PackedInt32Array(), 7], [PackedInt32Array([-1]), 7], [PackedInt32Array(range(40)), 7],
+		[PackedInt64Array(), 7], [PackedInt64Array([-1]), 7], [PackedInt64Array(range(40)), 7],
+		[PackedFloat32Array(), 0.5], [PackedFloat32Array([NAN]), 0.5], [PackedFloat32Array(range(40)), 0.5],
+		[PackedFloat64Array(), 0.5], [PackedFloat64Array([-0.0]), 0.5], [PackedFloat64Array(range(40)), 0.5],
+		[PackedStringArray(), "x"], [PackedStringArray(["a"]), "x"], [PackedStringArray(["a", "", "bc", "a"]), "x"],
+		[PackedVector2Array(), Vector2(1, 2)], [PackedVector2Array([Vector2(NAN, 0)]), Vector2(1, 2)],
+		[PackedVector3Array(), Vector3(1, 2, 3)], [PackedVector3Array([Vector3(0, 1, 2), Vector3()]), Vector3(1, 2, 3)],
+		[PackedColorArray(), Color(1, 0, 0)], [PackedColorArray([Color(0, 0, 0, NAN)]), Color(1, 0, 0)],
+		[PackedVector4Array(), Vector4(1, 2, 3, 4)], [PackedVector4Array([Vector4(), Vector4(1, 2, 3, 4)]), Vector4(1, 2, 3, 4)],
+	]
+	for c: Array in cases:
+		var a: Variant = c[0]
+		var size: int = a.size()
+		var theirs: Variant = a.duplicate()
+		var ours: Variant = b2.replaced_packed_duplicate(a)
+		if typeof(ours) != typeof(a) or not _same_elements(Array(ours), Array(theirs)):
+			print("FAIL: duplicate of %s: %s, the engine's %s" % [type_string(typeof(a)), ours, theirs])
+			failures += 1
+			continue
+		if b2.storage_capacity(ours) != b2.storage_capacity(theirs):
+			print("FAIL: duplicate of %s: capacity %d, the engine's %d" % [type_string(typeof(a)), b2.storage_capacity(ours), b2.storage_capacity(theirs)])
+			failures += 1
+		ours.append(c[1])
+		if ours.size() != size + 1 or a.size() != size or not _same_elements(Array(a), Array(theirs)):
+			print("FAIL: an append to the duplicate of %s changed the original: %s" % [type_string(typeof(a)), a])
+			failures += 1
+	return failures
+
+
 func _check_replaced_packed(b2: Bag) -> int:
 	var failures: int = 0
 	var nz: float = -float(Time.get_ticks_msec() * 0)

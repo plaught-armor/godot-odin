@@ -556,6 +556,20 @@ packed_removed :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index
 	return true
 }
 
+// Vector::duplicate, which returns `*this`: a packed array that shares the storage of `self`, one
+// more reference counted on it as CowData's copy counts it, and empty when `self` is. Only when
+// `packed_layout_known`.
+// The copy is built as two words and transmuted: written through the opaque bytes, it is stored a
+// byte at a time and the caller's word load of it stalls on store forwarding.
+packed_stored_duplicate :: #force_inline proc "contextless" ($A: typeid, self: ^A) -> A {
+	#assert(size_of(A) == 2 * size_of(rawptr))
+	words: [2]rawptr
+	p := ([^]rawptr)(self)[PACKED_DATA_WORD]
+	if p != nil { intrinsics.atomic_add(&([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)[0], 1) }
+	words[PACKED_DATA_WORD] = p
+	return transmute(A)words
+}
+
 // Vector::append_array: the `E` elements of the storage `other`, which may be that of `a`
 // itself, after the last element of `a`. Nothing to append is done whoever holds `a`. An `a` with
 // no storage takes a reference to `other` from 4.8 on, as CowData::append shares it, and new

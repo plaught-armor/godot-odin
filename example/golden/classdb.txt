@@ -132,6 +132,7 @@ class Bag : RefCounted
   method replaced_ops(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_packed(arrays: Array usage=6, values: Array usage=6, index: int usage=6, from: int usage=6, before: bool usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_packed_copies(digits: PackedStringArray usage=6, ranges: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_packed_duplicate(v: Nil usage=131078) -> Nil usage=131078 flags=1
   method replaced_packed_edits(digits: PackedStringArray usage=6, ranges: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_packed_fill(arrays: Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
   method replaced_packed_set(arrays: Array usage=6, values: Array usage=6, index: int usage=6, other: int usage=6) -> Array usage=6 flags=1

@@ -147,6 +147,8 @@ IN_PLACE = {
     ("NodePath", "get_as_property_path"): "\tif out, ok := node_path_as_property_path(self); ok { return out }\n",
     **{(t, "size"): "\tif packed_layout_known { return packed_stored_size(self) }\n" for t in PACKED_TYPES},
     **{(t, "is_empty"): "\tif packed_layout_known { return packed_stored_size(self) == 0 }\n" for t in PACKED_TYPES},
+    # Vector::duplicate returns a copy that shares the storage, as CowData's copy does.
+    **{(t, "duplicate"): f"\tif packed_layout_known {{ return packed_stored_duplicate({t}, self) }}\n" for t in PACKED_TYPES},
     # The value converted to the element type as the ptrcall converts it. A String element counts
     # references in house once check_string_layout proved its layout too.
     **{(t, "set"): f"\tif {packed_gate(t)} && packed_stored_set(self, index, {v}) {{ return }}\n"
