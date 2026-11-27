@@ -321,12 +321,12 @@ crash_signal_name :: proc "contextless" (sig: posix.Signal) -> string {
 	return "?"
 }
 
-// Writes `<dir>/<name>:<line>` and a newline: `??:0` for no file, and `?` for line 0, which is
+// Writes `<dir>/<name>:<line>` and a newline: `??` for no file, and `?` for line 0, which is
 // code of no line.
 @(private = "file")
 crash_at :: proc "contextless" (file: posix.FD, dir, name: string, line: int) {
 	if name == "" {
-		crash_write(file, "??:0\n")
+		crash_write(file, "??:?\n")
 		return
 	}
 	if dir != "" && name[0] != '/' {

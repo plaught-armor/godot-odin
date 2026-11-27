@@ -34,8 +34,9 @@ Line_File :: struct {
 @(private = "file")
 Func_Sym :: struct {
 	addr, size: u64,
-	// Offset of the NUL-terminated name in `crash_strtab`.
-	name: u32,
+	// Offsets of the NUL-terminated name in `crash_strtab`, and of the name of the STT_FILE
+	// symbol it is under, 0 for none.
+	name, file: u32,
 }
 
 // The tables, sorted by address. `crash_line_bytes` and `crash_strtab` hold the strings the files
@@ -109,12 +110,24 @@ crash_lines_load :: proc(path: cstring) {
 		defer delete(syms)
 		crash_strtab = crash_section(fd, shdrs, int(crash_u32(shdrs[symtab * 64:], 40)))
 		found := make([dynamic]Func_Sym, 0, len(syms) / 24)
-		for at := 0; at + 24 <= len(syms); at += 24 {
+		// A symbol's file is the last STT_FILE before it, as addr2line takes it: a global one past
+		// an STT_FILE that follows other symbols has none, since the globals come after every
+		// object's locals.
+		file: u32
+		seen, file_after := false, false
+		for at := 24; at + 24 <= len(syms); at += 24 {
 			s := syms[at:]
+			if s[4] & 0xF == 4 { // STT_FILE
+				file = crash_u32(s, 0)
+				file_after = seen
+				continue
+			}
+			seen = true
 			addr, size := crash_u64(s, 8), crash_u64(s, 16)
 			// STT_FUNC, with an address and a size.
 			if s[4] & 0xF != 2 || addr == 0 || size == 0 { continue }
-			append(&found, Func_Sym{addr, size, crash_u32(s, 0)})
+			global := s[4] >> 4 != 0
+			append(&found, Func_Sym{addr, size, crash_u32(s, 0), 0 if global && file_after else file})
 		}
 		crash_syms = found[:]
 		slice.sort_by(crash_syms, proc(a, b: Func_Sym) -> bool { return a.addr < b.addr })
@@ -214,7 +227,11 @@ crash_lines_find :: proc "contextless" (addr: u64) -> (fn, dir, file: string, li
 	}
 	if lo > 0 {
 		s := crash_syms[lo - 1]
-		if addr - s.addr < s.size { fn = crash_cstr(crash_strtab, int(s.name)) }
+		if addr - s.addr < s.size {
+			fn = crash_cstr(crash_strtab, int(s.name))
+			// With no line, the symbol's file, of no line.
+			if s.file != 0 { file = crash_cstr(crash_strtab, int(s.file)) }
+		}
 	}
 
 	lo, hi = 0, len(crash_rows)
