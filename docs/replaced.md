@@ -323,8 +323,24 @@ hexadecimal digits, a 24-character ASCII line, and a 24-character line with 3 ch
 not ASCII. `_check_replaced_buffers` checks them, as String and as StringName, on fixed Strings,
 on every character up to 0x300 alone and after a letter, on every 97th character above, and on
 4000 seeded random texts, and has the engine append a byte to each buffer so it grows storage the
-bindings made. `to_multibyte_char_buffer` stays with the engine: it depends on the system's
-encodings.
+bindings made.
+
+`multibyte_buffered` (godot/multibyte.odin, Linux only) makes `to_multibyte_char_buffer` in house,
+on String and StringName, and `bytes_multibyte_text` makes `PackedByteArray.get_string_from_multibyte_char`.
+Both call the C library's iconv as the engine's OS_Unix::string_to_multibyte and multibyte_to_string
+call it, with the encoding name as UTF-8 or the locale's `nl_langinfo(CODESET)` when it is empty, so
+every encoding the system has gives the engine's bytes. The buffer is the String's UTF-8 with its
+terminator converted, so it ends in the encoding's 0 for any String but the empty one. The text is
+the converted UTF-8 up to its first 0, read as `get_string_from_utf8` reads it. The engine still
+answers where it prints an error: an encoding iconv does not know, a character or byte it cannot
+convert, and a character past 0x1FFFFF. In CP1252, `"café crème, s'il vous plaît"` takes 234 ns
+against the engine's 261 ns to encode and 223 ns against 277 ns to decode on Godot 4.7-stable;
+opening the iconv descriptor, which both do on each call, takes most of that. `_check_multibyte`
+checks both against the engine in the locale's encoding, UTF-8, ISO-8859-1, CP1252, SHIFT_JIS,
+EUC-JP, UTF-16LE, UTF-16, UTF-32 and UTF-32BE, on ASCII, Latin, CP1252 and Japanese texts, and on
+ISO-8859-1 bytes with a 0 in them. It leaves out UTF-16 and UTF-32 texts shorter than 7 bytes: the
+engine divides by zero on them, as its first buffer has no room for the byte order mark and the
+first character.
 
 `string_format` makes `format` with an Array or Dictionary of values in house: the same replaces
 in the same order as the engine's String::format, with each value turned to text as `str` turns
@@ -865,8 +881,6 @@ written and measured no faster than the engine call.
 project settings give, and only the engine's own encoder writes the engine's bytes. Zstandard and
 Brotli decompression also stay with the engine. Any correct decoder returns the same bytes, but
 each of those decoders is many thousand lines of C to port.
-`get_string_from_multibyte_char` stays for the reason `to_multibyte_char_buffer`
-does: it depends on the system's encodings.
 
 The generated `duplicate` of all ten (`packed_stored_duplicate`) is `Vector::duplicate`, which
 returns `*this`: the copy shares the storage, with one more reference counted on its header as

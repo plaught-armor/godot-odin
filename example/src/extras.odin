@@ -177,6 +177,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_ops", bag_replaced_ops, {"s", "part", "from", "to"})
 	godot.method(b, "replaced_strs", bag_replaced_strs, {"s", "part", "with", "allow_empty", "maxsplit"})
 	godot.method(b, "formatted", bag_formatted, {"s", "values", "placeholder"})
+	godot.method(b, "multibyte", bag_multibyte, {"s", "n", "bytes", "encoding"})
 	godot.method(b, "replaced_matches", bag_replaced_matches, {"s", "n", "other"})
 	godot.method(b, "replaced_slices", bag_replaced_slices, {"s", "n", "from", "len"})
 	godot.method(b, "replaced_case", bag_replaced_case, {"s", "n"})
@@ -955,6 +956,28 @@ bag_replaced_strs :: proc(self: ^Bag, s: godot.String, part: godot.String, with:
 bag_formatted :: proc(self: ^Bag, s: godot.String, values: godot.Variant, placeholder: godot.String) -> godot.String {
 	s := s
 	return godot.string_format(&s, values, placeholder)
+}
+
+// to_multibyte_char_buffer of `s` and `n` in `encoding`, then `bytes` read in it by
+// get_string_from_multibyte_char. test.gd builds the same array from the engine's.
+bag_multibyte :: proc(self: ^Bag, s: godot.String, n: godot.StringName, bytes: godot.PackedByteArray, encoding: godot.String) -> godot.Array {
+	s, n, bytes := s, n, bytes
+	out := godot.array_new()
+	put :: proc(out: ^godot.Array, v: godot.Variant) {
+		v := v
+		godot.array_append(out, v)
+		gde.variant_destroy(&v)
+	}
+	r := godot.string_to_multibyte_char_buffer(&s, encoding)
+	put(&out, godot.variant(r))
+	godot.destroy[.PACKED_BYTE_ARRAY](&r)
+	r = godot.string_name_to_multibyte_char_buffer(&n, encoding)
+	put(&out, godot.variant(r))
+	godot.destroy[.PACKED_BYTE_ARRAY](&r)
+	text := godot.packed_byte_array_get_string_from_multibyte_char(&bytes, encoding)
+	put(&out, godot.variant(text))
+	godot.destroy[.STRING](&text)
+	return out
 }
 
 // get_slice_count, match, matchn, is_subsequence_of and is_subsequence_ofn of `s` with `other`,

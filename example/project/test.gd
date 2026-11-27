@@ -700,6 +700,7 @@ func _check_extras() -> int:
 			print("FAIL: Bag.has_text(%s, %s) gave %s" % [s, c[1], b2.has_text(s, c[1])])
 			failures += 1
 	failures += _check_formatted(b2)
+	failures += _check_multibyte(b2)
 	failures += _check_replaced_random(b2)
 	failures += _check_replaced_wildcards(b2)
 	failures += _check_replaced_vectors(b2)
@@ -1456,6 +1457,42 @@ func _check_formatted(b2: Bag) -> int:
 				if got != want:
 					print("FAIL: Bag.formatted(%s, %s, %s) gave %s, not %s" % [s, v, p, got, want])
 					failures += 1
+	return failures
+
+
+# The multibyte conversions, from Bag.multibyte, against the engine's to_multibyte_char_buffer on a
+# String and its StringName and get_string_from_multibyte_char on the bytes the engine made, for
+# each encoding over the texts it can hold. UTF-16 and UTF-32 skip short texts: their byte order
+# mark outgrows the engine's first buffer before iconv takes a byte, and the engine then divides by
+# zero. Returns the number of mismatches.
+func _check_multibyte(b2: Bag) -> int:
+	var failures := 0
+	var ascii: Array[String] = ["", "a", "hello world", "The quick brown fox, 0123456789"]
+	var latin: Array[String] = ["é", "café crème ÿ À"]
+	var cp1252: Array[String] = ["€ — “quoted” ‰"]
+	var japanese: Array[String] = ["日本語テキスト", "かな and ASCII 漢字"]
+	var all_texts: Array[String] = ascii + latin + cp1252 + japanese
+	var sets: Dictionary[String, Array] = {
+		"": ascii, "UTF-8": all_texts, "ISO-8859-1": ascii + latin, "CP1252": ascii + latin + cp1252,
+		"SHIFT_JIS": ascii + japanese, "EUC-JP": ascii + japanese, "UTF-16LE": all_texts,
+		"UTF-16": all_texts, "UTF-32": all_texts, "UTF-32BE": all_texts,
+	}
+	for enc: String in sets:
+		for s: String in sets[enc]:
+			if enc.begins_with("UTF-") and enc != "UTF-8" and s.to_utf8_buffer().size() < 7:
+				continue
+			var buf := s.to_multibyte_char_buffer(enc)
+			var want: Array = [buf, StringName(s).to_multibyte_char_buffer(enc), buf.get_string_from_multibyte_char(enc)]
+			var got: Array = b2.multibyte(s, StringName(s), buf, enc)
+			if got != want:
+				print("FAIL: Bag.multibyte(%s, %s) gave %s, not %s" % [s, enc, got, want])
+				failures += 1
+	var raw := PackedByteArray([0x41, 0xe9, 0xff, 0x80, 0x00, 0x42, 0xa0])
+	var raw_want := raw.get_string_from_multibyte_char("ISO-8859-1")
+	var raw_got: String = b2.multibyte("", &"", raw, "ISO-8859-1")[2]
+	if raw_got != raw_want:
+		print("FAIL: Bag.multibyte decoded %s as %s, not %s" % [raw, raw_got, raw_want])
+		failures += 1
 	return failures
 
 

@@ -3134,6 +3134,10 @@ String_Op :: enum i64 {
 	FORMAT, // string_format of the same
 	FORMAT_DICT_CALL, // the engine's String.format of "{name} is level {level}" with the same as a Dictionary
 	FORMAT_DICT, // string_format of the same
+	MULTIBYTE_CALL, // the engine's String.to_multibyte_char_buffer of "café crème, s'il vous plaît" in CP1252
+	MULTIBYTE, // string_to_multibyte_char_buffer of the same
+	MULTIBYTE_TEXT_CALL, // the engine's PackedByteArray.get_string_from_multibyte_char of those bytes from CP1252
+	MULTIBYTE_TEXT, // packed_byte_array_get_string_from_multibyte_char of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3790,6 +3794,32 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)
+		}
+	case .MULTIBYTE_CALL, .MULTIBYTE, .MULTIBYTE_TEXT_CALL, .MULTIBYTE_TEXT:
+		subject := godot.string_of("café crème, s'il vous plaît")
+		defer godot.destroy[.STRING](&subject)
+		encoding := godot.string_of("CP1252")
+		defer godot.destroy[.STRING](&encoding)
+		bytes := godot.string_to_multibyte_char_buffer(&subject, encoding)
+		defer godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
+		text, data := &subject, &bytes
+		buffer_fn := godot.builtin_method(.STRING, "to_multibyte_char_buffer", 3055765187)
+		text_fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_multibyte_char", 3134094431)
+		args := [1]gde.ConstTypePtr{&encoding}
+		for _ in 0 ..< n {
+			if kind == .MULTIBYTE || kind == .MULTIBYTE_CALL {
+				s := intrinsics.volatile_load(&text)
+				r: godot.PackedByteArray
+				if kind == .MULTIBYTE { r = godot.string_to_multibyte_char_buffer(s, encoding) } else { buffer_fn(s, &args[0], &r, 1) }
+				sum += i64(len(godot.packed_read(&r)))
+				godot.destroy[.PACKED_BYTE_ARRAY](&r)
+			} else {
+				b := intrinsics.volatile_load(&data)
+				r: godot.String
+				if kind == .MULTIBYTE_TEXT { r = godot.packed_byte_array_get_string_from_multibyte_char(b, encoding) } else { text_fn(b, &args[0], &r, 1) }
+				sum += godot.string_stored_length(&r)
+				godot.destroy[.STRING](&r)
+			}
 		}
 	case .PATH_SLICE_CALL, .PATH_SLICE, .PROPERTY_PATH_CALL, .PROPERTY_PATH, .PROPERTY_PATHS_CALL, .PROPERTY_PATHS:
 		text := "/root/Main/Sprite:position:x"
