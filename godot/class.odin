@@ -424,7 +424,8 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		}
 		context = ctx
 		enter()
-		before := ([^][SCAN_WORDS]rawptr)(object)[0]
+		before: [SCAN_WORDS]rawptr
+		if !slot_checked { before = ([^][SCAN_WORDS]rawptr)(object)[0] }
 		gde.object_set_instance(object, &c.name, h)
 		if !slot_checked { find_instance_slot(object, h, &before) }
 		if instance_slot == 0 {
@@ -1333,10 +1334,11 @@ arg :: #force_inline proc($A: typeid, $I: int, $SELF, $PTR: bool, c: ^Call) -> A
 }
 
 // Words of an Object that `find_instance_slot` compares before and after `object_set_instance`:
-// 256 bytes, the size of a 4.7 release Object (an editor build's is larger), so the scan never
-// reads past it. The type record sits at byte 184.
+// 216 bytes, the size of a 4.8 release Object, the smallest of the builds measured (a 4.7 release
+// one is 256 bytes, and an editor build's is larger), so the scan never reads past it. The type
+// record sits at byte 144 in 4.8 and at byte 184 in 4.7, both within.
 @(private)
-SCAN_WORDS :: 32
+SCAN_WORDS :: 27
 
 // Finds `instance_slot` from the first instance made: `instance` must sit in exactly one of the
 // object's first words, after a set class record. The engine keeps the pair at the head of Object.
