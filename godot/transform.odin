@@ -7,7 +7,7 @@ package godot
 // so results match bit for bit, except those built on a sine or cosine: trig.odin rounds those
 // two correctly, which the C library does not always do, so such a result may differ from the
 // engine's in its last bits. The checks the engine makes under MATH_CHECKS (on
-// in editor and debug builds) are made here too, with the same fallback results: a singular
+// in editor and debug builds) are made here too, on those builds alone (`math_checks`), with the same fallback results: a singular
 // Transform2D's affine inverse is the copy unchanged, a singular Transform3D's keeps its basis,
 // and Transform3D.looking_at at its own origin gives the identity.
 // tools/odin_bindgen.py leaves these names out of godot/gen_builtins.odin.
@@ -75,7 +75,7 @@ import "core:math"
 // affine_invert. A zero determinant fails the engine's check and leaves the copy as it was.
 @(private) t2_affine_inverse :: #force_inline proc "contextless" (t: Transform2D) -> Transform2D {
 	det := t2_determinant(t)
-	if det == 0 {
+	if math_checks && det == 0 {
 		math_error("Condition \"det == 0\" is true.")
 		return t
 	}
@@ -242,7 +242,7 @@ transform3d_translated_local :: proc "contextless" (self: ^Transform3D, offset: 
 }
 transform3d_looking_at :: proc "contextless" (self: ^Transform3D, target: Vector3, up: Vector3, use_model_front: bool) -> Transform3D {
 	o := self.origin
-	if m_is_equal_approx(o.x, target.x) && m_is_equal_approx(o.y, target.y) && m_is_equal_approx(o.z, target.z) {
+	if math_checks && m_is_equal_approx(o.x, target.x) && m_is_equal_approx(o.y, target.y) && m_is_equal_approx(o.z, target.z) {
 		math_error("The transform's origin and target can't be equal.")
 		return T3_IDENTITY
 	}

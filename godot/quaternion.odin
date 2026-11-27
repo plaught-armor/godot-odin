@@ -7,7 +7,7 @@ package godot
 // step of slerp, so results match bit for bit, except those built on a sine or cosine: trig.odin
 // rounds those two correctly, which the C library does not always do, so such a result may differ
 // from the engine's in its last bits. The checks the engine makes under
-// MATH_CHECKS (on in editor and debug builds) are made here too, with the same fallback results:
+// MATH_CHECKS (on in editor and debug builds) are made here too, on those builds alone (`math_checks`), with the same fallback results:
 // the identity quaternion for a quaternion that must be normalized and is not, and the zero
 // vector from get_euler. tools/odin_bindgen.py leaves these names out of godot/gen_builtins.odin.
 //
@@ -60,7 +60,7 @@ import gde "../gdextension"
 }
 
 @(private) q_inverse :: #force_inline proc "contextless" (q: Quaternion) -> Quaternion {
-	if !q_is_normalized(q) {
+	if math_checks && !q_is_normalized(q) {
 		math_error(Q_NOT_NORMALIZED)
 		return Q_IDENTITY
 	}
@@ -87,7 +87,7 @@ import gde "../gdextension"
 // Quaternion(axis, angle). A zero length cannot pass the normalized check, but the engine still
 // tests for it.
 @(private) q_from_axis_angle :: #force_inline proc "contextless" (axis: Vector3, angle: f32) -> Quaternion {
-	if !v_is_normalized(axis) {
+	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
 		return Q_IDENTITY
 	}
@@ -132,11 +132,11 @@ import gde "../gdextension"
 // each end and the two results are slerped; from 4.8 one cubic is taken in the space of the ends'
 // normalized slerp.
 @(private) q_spherical_cubic :: proc "contextless" (from, b, pre_a, post_b: Quaternion, w, b_t, pre_t, post_t: f32, $IN_TIME: bool) -> Quaternion {
-	if !q_is_normalized(from) {
+	if math_checks && !q_is_normalized(from) {
 		math_error("The start quaternion must be normalized.")
 		return Q_IDENTITY
 	}
-	if !q_is_normalized(b) {
+	if math_checks && !q_is_normalized(b) {
 		math_error("The end quaternion must be normalized.")
 		return Q_IDENTITY
 	}
@@ -184,7 +184,7 @@ import gde "../gdextension"
 // Quaternion(arc_from, arc_to), the shortest arc, normalized at the end with the engine's warning
 // for non-finite elements. Vectors already within ALMOST_ONE of each other give the identity.
 @(private) q_from_arc :: proc "contextless" (v0, v1: Vector3) -> Quaternion {
-	if v_all(v0, m_is_zero_approx) || v_all(v1, m_is_zero_approx) {
+	if math_checks && (v_all(v0, m_is_zero_approx) || v_all(v1, m_is_zero_approx)) {
 		math_error("The vectors must not be zero.")
 		return Q_IDENTITY
 	}
@@ -202,7 +202,7 @@ import gde "../gdextension"
 		rs := 1 / s
 		q = {c.x * rs, c.y * rs, c.z * rs, s * 0.5}
 	}
-	if !v_is_finite(q) {
+	if math_checks && !v_is_finite(q) {
 		gde.print_warning("Quaternion cannot be normalized, the elements should be finite.", "", #file, #line, 1)
 	}
 	return q_normalized(q)
@@ -245,7 +245,7 @@ quaternion_slerp :: proc "contextless" (self: ^Quaternion, to: Quaternion, weigh
 // Quaternion::slerpni: no sign flip, and the start unchanged once the two are within 0.9999.
 quaternion_slerpni :: proc "contextless" (self: ^Quaternion, to: Quaternion, weight: f64) -> Quaternion {
 	from, w := self^, f32(weight)
-	if !q_is_normalized(from) || !q_is_normalized(to) {
+	if math_checks && (!q_is_normalized(from) || !q_is_normalized(to)) {
 		math_error("The quaternions to slerpni must be normalized.")
 		return Q_IDENTITY
 	}
@@ -271,7 +271,7 @@ quaternion_spherical_cubic_interpolate_in_time :: proc "contextless" (self: ^Qua
 
 // Quaternion::get_euler: the Euler angles of its basis, after the engine's normalized check.
 quaternion_get_euler :: proc "contextless" (self: ^Quaternion, order: i64) -> Vector3 {
-	if !q_is_normalized(self^) {
+	if math_checks && !q_is_normalized(self^) {
 		math_error(Q_NOT_NORMALIZED)
 		return {}
 	}

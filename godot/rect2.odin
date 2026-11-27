@@ -5,7 +5,7 @@ package godot
 // rect2i.h and rect2i.cpp of Godot 4.7-stable: single-precision operations in the same order and
 // the same comparisons, so Rect2 results match bit for bit, NaN included, and Rect2i results wrap
 // on 32-bit overflow as the engine's int arithmetic does on x86-64. The errors the engine prints
-// under MATH_CHECKS (on in editor and debug builds) for a negative size are printed here too.
+// under MATH_CHECKS (on in editor and debug builds) for a negative size are printed here too, on those builds alone (`math_checks`).
 // Integer arguments arrive as 64-bit values and keep only their low 32 bits, as the engine's
 // int and uint32_t parameters do. tools/odin_bindgen.py leaves these names out of
 // godot/gen_builtins.odin.
@@ -14,20 +14,20 @@ package godot
 @(private) RECT2I_NEGATIVE :: "Rect2i size is negative, this is not supported. Use Rect2i.abs() to get a Rect2i with a positive size."
 
 @(private) rect2_check_size :: #force_inline proc "contextless" (s: Vector2) {
-	if s.x < 0 || s.y < 0 { math_error(RECT2_NEGATIVE) }
+	if math_checks && (s.x < 0 || s.y < 0) { math_error(RECT2_NEGATIVE) }
 }
 
 // The two-rect methods check both sizes and print once.
 @(private) rect2_check_sizes :: #force_inline proc "contextless" (s, t: Vector2) {
-	if s.x < 0 || s.y < 0 || t.x < 0 || t.y < 0 { math_error(RECT2_NEGATIVE) }
+	if math_checks && (s.x < 0 || s.y < 0 || t.x < 0 || t.y < 0) { math_error(RECT2_NEGATIVE) }
 }
 
 @(private) rect2i_check_size :: #force_inline proc "contextless" (s: Vector2i) {
-	if s.x < 0 || s.y < 0 { math_error(RECT2I_NEGATIVE) }
+	if math_checks && (s.x < 0 || s.y < 0) { math_error(RECT2I_NEGATIVE) }
 }
 
 @(private) rect2i_check_sizes :: #force_inline proc "contextless" (s, t: Vector2i) {
-	if s.x < 0 || s.y < 0 || t.x < 0 || t.y < 0 { math_error(RECT2I_NEGATIVE) }
+	if math_checks && (s.x < 0 || s.y < 0 || t.x < 0 || t.y < 0) { math_error(RECT2I_NEGATIVE) }
 }
 
 // A float to int32 conversion as x86-64's cvttss2si does it: toward zero, and INT32_MIN for NaN or

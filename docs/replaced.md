@@ -529,11 +529,14 @@ now builds its rotation with the same `b_axis_angle` helper.
 
 `get_euler` and `slerp` keep most of their cost in the libm calls (`atan2f`, `asinf`, `acosf`,
 `sin`). The editor and debug builds of the engine compile with `MATH_CHECKS`, and the replacements
-reproduce those checks: `inverse` of a singular basis prints an error and returns the basis
-unchanged, `Basis(axis, angle)` with an unnormalized axis gives the identity, `slerp` between
-bases that are not rotations prints an error and falls back the way the engine does, `looking_at`
-with a zero target or up gives the identity, and an invalid Euler order prints an error and
-returns the identity or a zero vector. The `Basis.x`, `y` and `z` fields in Odin are rows, as the
+reproduce those checks on them. A release build leaves the checks out and computes on through, so
+`load_variants` reads `OS.is_debug_build` into `math_checks`, and with it false every replacement
+here and in the sections below skips the same checks and prints nothing the engine would not. With
+the checks, `inverse` of a singular basis prints an error and returns the basis unchanged,
+`Basis(axis, angle)` with an unnormalized axis gives the identity, `slerp` between bases that are
+not rotations prints an error and falls back the way the engine does, and `looking_at` with a zero
+target or up gives the identity. The checks every build makes stay on: an invalid Euler order
+prints an error and returns the identity or a zero vector. The `Basis.x`, `y` and `z` fields in Odin are rows, as the
 engine stores them; GDScript's `.x`, `.y` and `.z` are columns.
 
 ## Transform2D and Transform3D
