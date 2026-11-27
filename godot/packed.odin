@@ -635,25 +635,38 @@ SORT_QUICK_MIN_8 :: 128
 @(private)
 SORT_RADIX_MIN_8 :: 12288
 
+// Elements from which `packed_stored_sort` sorts a Vector2 array, and a Vector3, Vector4 or Color
+// one. Below these the engine's introsort is faster.
+@(private)
+SORT_VECTOR_MIN_2 :: 256
+@(private)
+SORT_VECTOR_MIN_WIDE :: 8192
+
 // Vector::sort, which orders by the element type's `<` with an introsort: the elements of `a`, one
-// number or String each, sorted in place, storage that other arrays share forked first
-// (`packed_own`). False with nothing written when the allocator fails, when its size lies where the
-// engine sorts faster, when a float is a NaN or -0, and when a String holds a character 0 or the
+// number, String, vector or Color each, sorted in place, storage that other arrays share forked
+// first (`packed_own`). False with nothing written when the allocator fails, when its size lies
+// where the engine sorts faster, when a float or component is a NaN or -0, and when a String holds
+// a character 0 or the
 // String layout is not proven. Without those, two elements that neither sorts before are the same
 // value, so every correct sort gives the engine's order; with them the order follows the engine's
 // steps. Short arrays are sorted by insertion, long ones of bytes by counting, Strings and 8-byte
 // numbers short of SORT_RADIX_MIN_8 by `packed_quick_sort`, and the rest by radix: one stable pass
 // per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key
-// has the same byte. Strings are sorted at every size, as `array_stored_sort` sorts them. Not for a
-// vector or Color element: per component, the radix passes and insertion measured slower than the
-// engine at every size. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
-packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where intrinsics.type_is_numeric(E) || E == String {
+// has the same byte. Strings are sorted at every size, as `array_stored_sort` sorts them. Vectors
+// and Colors are sorted only from SORT_VECTOR_MIN_2 or SORT_VECTOR_MIN_WIDE elements: a Vector2,
+// Vector4 or Color as one integer key each (`sort_vector_keys`), a Vector3 by `packed_quick_sort`
+// on `elem_less`. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
+packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where intrinsics.type_is_numeric(E) || E == String || intrinsics.type_is_array(E) {
 	OWN_MIN :: SORT_INSERT_MAX when E == String else SORT_COUNT_MIN when E == u8 else SORT_QUICK_MIN_8 when size_of(E) == 8 else SORT_RADIX_MIN_4
 	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
 	if p == nil { return true }
 	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
 	n := h[2]
-	if (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
+	when intrinsics.type_is_array(E) {
+		if n < (SORT_VECTOR_MIN_2 when len(E) == 2 else SORT_VECTOR_MIN_WIDE) || n >= 1 << 32 { return false }
+	} else {
+		if (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
+	}
 	when E == String {
 		if !string_layout_known { return false }
 		#no_bounds_check for &s in ([^]String)(p)[:n] {
@@ -665,10 +678,51 @@ packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where i
 		odd := false
 		#no_bounds_check for x in ([^]E)(p)[:n] { odd |= x != x || transmute(U)x == U(1) << (8 * size_of(E) - 1) }
 		if odd { return false }
+	} else when intrinsics.type_is_array(E) {
+		odd := false
+		#no_bounds_check for x in ([^]E)(p)[:n] {
+			for f in x { odd |= f != f || transmute(u32)f == 1 << 31 }
+		}
+		if odd { return false }
 	}
 	slot, _, ok := packed_own(E, a, 0)
 	if !ok { return false }
-	return sort_keys(([^]E)(slot^)[:n])
+	when intrinsics.type_is_array(E) && (size_of(E) == 8 || size_of(E) == 16) {
+		return sort_vector_keys(E, slot^, int(n))
+	} else {
+		return sort_keys(([^]E)(slot^)[:n])
+	}
+}
+
+// Sorts the `n` vectors or Colors at `p`, of 2 or 4 components with no NaN or -0, as integers:
+// each component becomes a key that orders as the float does, the first in the top bits, so the
+// whole element orders as its `<` does and is one u64 or u128, rewritten in place and back after.
+@(private)
+sort_vector_keys :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
+	K :: u64 when size_of(E) == 8 else u128
+	key :: #force_inline proc "contextless" (f: f32) -> u32 {
+		u := transmute(u32)f
+		return ~u if u >> 31 != 0 else u | 1 << 31
+	}
+	unkey :: #force_inline proc "contextless" (k: u32) -> f32 {
+		return transmute(f32)(k & ~u32(1 << 31) if k >> 31 != 0 else ~k)
+	}
+	xs := ([^]E)(p)[:n]
+	ks := ([^]K)(p)[:n]
+	#no_bounds_check for i in 0 ..< n {
+		v := xs[i]
+		k: K
+		#unroll for c in 0 ..< len(E) { k = k << 32 | K(key(v[c])) }
+		ks[i] = k
+	}
+	ok := sort_keys(ks)
+	#no_bounds_check for i in 0 ..< n {
+		k := ks[i]
+		v: E
+		#unroll for c in 0 ..< len(E) { v[len(E) - 1 - c] = unkey(u32(k >> (32 * uint(c)))) }
+		xs[i] = v
+	}
+	return ok
 }
 
 // Sorts `xs`, fewer than 1 << 32 numbers with no float a NaN or -0, or Strings with no character
@@ -687,7 +741,7 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 	depth :: #force_inline proc "contextless" (n: int) -> int {
 		return 2 * (64 - int(intrinsics.count_leading_zeros(u64(n))))
 	}
-	when E == String {
+	when E == String || intrinsics.type_is_array(E) {
 		packed_quick_sort(xs, depth(n))
 		return true
 	} else when E == u8 {
@@ -700,13 +754,18 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 		}
 		return true
 	} else {
-		when size_of(E) == 8 {
-			if n < SORT_RADIX_MIN_8 {
-				packed_quick_sort(xs, depth(n))
-				return true
+		when size_of(E) == 16 {
+			packed_quick_sort(xs, depth(n))
+			return true
+		} else {
+			when size_of(E) == 8 {
+				if n < SORT_RADIX_MIN_8 {
+					packed_quick_sort(xs, depth(n))
+					return true
+				}
 			}
+			return packed_radix_sort(xs)
 		}
-		return packed_radix_sort(xs)
 	}
 }
 
@@ -717,6 +776,9 @@ sort_less :: #force_inline proc "contextless" (a, b: $E) -> bool {
 	when E == String {
 		a, b := a, b
 		return string_less(&a, &b)
+	} else when intrinsics.type_is_array(E) {
+		a, b := a, b
+		return elem_less(&a, &b)
 	} else {
 		return a < b
 	}
