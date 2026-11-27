@@ -3130,6 +3130,10 @@ String_Op :: enum i64 {
 	PROPERTY_PATH, // node_path_get_as_property_path of the same
 	PROPERTY_PATHS_CALL, // the engine's NodePath.get_as_property_path of "Main/Sprite:position"
 	PROPERTY_PATHS, // node_path_get_as_property_path of the same
+	FORMAT_CALL, // the engine's String.format of "{0} is level {1}" with ["Godette", 7]
+	FORMAT, // string_format of the same
+	FORMAT_DICT_CALL, // the engine's String.format of "{name} is level {level}" with the same as a Dictionary
+	FORMAT_DICT, // string_format of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3746,6 +3750,43 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			} else {
 				args := [1]gde.ConstTypePtr{&a}
 				fn(nil, &args[0], &r, 1)
+			}
+			sum += godot.string_stored_length(&r)
+			godot.destroy[.STRING](&r)
+		}
+	case .FORMAT_CALL, .FORMAT, .FORMAT_DICT_CALL, .FORMAT_DICT:
+		by_name := kind == .FORMAT_DICT_CALL || kind == .FORMAT_DICT
+		subject := godot.string_of("{name} is level {level}" if by_name else "{0} is level {1}")
+		defer godot.destroy[.STRING](&subject)
+		name, level, key_name, key_level := godot.variant("Godette"), godot.variant(i64(7)), godot.variant("name"), godot.variant("level")
+		defer for &v in ([]godot.Variant{name, key_name, key_level}) { gde.variant_destroy(&v) }
+		values: godot.Variant
+		if by_name {
+			d := godot.dictionary_new()
+			godot.dictionary_set(&d, key_name, name)
+			godot.dictionary_set(&d, key_level, level)
+			values = godot.variant(d)
+			godot.destroy[.DICTIONARY](&d)
+		} else {
+			a := godot.array_new()
+			godot.array_append(&a, name)
+			godot.array_append(&a, level)
+			values = godot.variant(a)
+			godot.destroy[.ARRAY](&a)
+		}
+		defer gde.variant_destroy(&values)
+		placeholder := godot.string_of("{_}")
+		defer godot.destroy[.STRING](&placeholder)
+		text := &subject
+		fn := godot.builtin_method(.STRING, "format", 3212199029)
+		for _ in 0 ..< n {
+			s := intrinsics.volatile_load(&text)
+			r: godot.String
+			if kind == .FORMAT || kind == .FORMAT_DICT {
+				r = godot.string_format(s, values, placeholder)
+			} else {
+				args := [2]gde.ConstTypePtr{&values, &placeholder}
+				fn(s, &args[0], &r, 2)
 			}
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)

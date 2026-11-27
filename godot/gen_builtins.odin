@@ -48,6 +48,7 @@ string_length :: proc "contextless" (self: ^String) -> i64 {
 	return __ret
 }
 string_format :: proc "contextless" (self: ^String, values: Variant, placeholder: String) -> String {
+	if out, ok := string_formatted(self, values, placeholder); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "format", 3212199029) }
 	__a_values := transmute([3]uintptr)values
