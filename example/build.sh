@@ -131,4 +131,18 @@ while c.recv(65536): pass
 	verdict=$(grep '^reload:' <<<"$run" || true)
 	echo "${verdict:-reload: FAIL no verdict}"
 	[ "$verdict" = "reload: PASS" ]
+	# An optimized -debug build inlines the bounds trap and the method into their callers: the report
+	# still names the stop, from the inlined procs .debug_info records, and prints each call the
+	# inlined code stands in for. The debug build goes back after.
+	odin build src -build-mode:shared -o:speed -debug -out:project/bin/libexample.linux.x86_64.so
+	bounds=$("$1" --headless --path project -s bounds_test.gd 2>&1 || true)
+	odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
+	if ! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
+		! grep -q '^0x[0-9a-f]*: runtime::bounds_trap at .*/error_checks.odin:[0-9]' <<<"$bounds" ||
+		! grep -q '^ (inlined by) example::bag_misuse_bounds at .*/extras.odin:[0-9]' <<<"$bounds"; then
+		echo "optimized bounds report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "optimized bounds report: PASS"
 fi
