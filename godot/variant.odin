@@ -74,12 +74,32 @@ load_variants :: proc "contextless" () {
 	check_dict_layout()
 	check_node_path_layout()
 	check_callable_layout()
+	report_unproven()
 	math_checks = debug
 }
 
+// Logs an engine error for each layout check at load that failed. The reads it guards then call
+// the engine and give the same answers, so without this a new engine build would turn them off
+// unseen.
+@(private)
+report_unproven :: proc "contextless" () {
+	Check :: struct { known: bool, what: cstring }
+	checks := [?]Check{
+		{string_layout_known, "String"}, {name_layout_known, "StringName"}, {packed_layout_known, "packed arrays"},
+		{array_layout_known, "Array"}, {array_same_typed_known, "typed Array script"},
+		{array_private_known, "ArrayPrivate"}, {dict_layout_known, "Dictionary"},
+		{dict_same_typed_known, "typed Dictionary script"}, {dict_private_known, "DictionaryPrivate"},
+		{node_path_layout_known, "NodePath"}, {callable_layout_known, "Callable and Signal"},
+		{callable_hash_known, "Callable.hash"}, {callable_create_known, "Callable.create"},
+	}
+	for c in checks {
+		if !c.known { gde.print_error("godot_odin: layout check failed at load; its reads call the engine instead", c.what, #file, #line, 1) }
+	}
+}
+
 // Whether every layout check at load passed: those of String, the packed arrays, Array, its
-// private part, Dictionary and NodePath, whose reads otherwise call the engine. The answers are the same either way, so this
-// is the only sign that a new engine build left the in-place reads off.
+// private part, Dictionary and NodePath, whose reads otherwise call the engine. The answers are the
+// same either way; `report_unproven` logs each check that failed.
 layouts_proven :: proc "contextless" () -> bool {
 	return string_layout_known && name_layout_known && packed_layout_known && array_layout_known && array_private_known &&
 		dict_layout_known && node_path_layout_known
