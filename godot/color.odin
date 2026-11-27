@@ -191,10 +191,10 @@ color_from_rgba8 :: proc "contextless" (r8: i64, g8: i64, b8: i64, a8: i64) -> C
 
 // Prints `prefix`, the characters and a full stop as one engine error, in the engine's UTF-8 (a
 // surrogate encodes as is; a character past 0x1FFFFF, which the engine reports separately,
-// prints as '?'). The text lives in an engine allocation for the one call.
+// prints as '?'). The text lives in a `static_alloc` block for the one call.
 @(private) color_text_error :: proc "contextless" (prefix: string, chars: []rune) {
 	size := len(prefix) + 4 * len(chars) + 2
-	buf := ([^]u8)(gde.mem_alloc2(uint(size), 0))
+	buf := ([^]u8)(static_alloc(uint(size)))
 	if buf == nil { return }
 	k := copy(buf[:size], prefix)
 	for c in chars {
@@ -215,7 +215,7 @@ color_from_rgba8 :: proc "contextless" (r8: i64, g8: i64, b8: i64, a8: i64) -> C
 	}
 	buf[k], buf[k + 1] = '.', 0
 	gde.print_error(cstring(buf), "", #file, #line, 1)
-	gde.mem_free2(buf, 0)
+	static_free(buf)
 }
 
 // Color::html: three, four, six or eight digits after an optional '#'. Any other count, or a
