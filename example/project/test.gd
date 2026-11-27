@@ -1437,9 +1437,9 @@ func _check_replaced_strs(b2: Bag, s: String, part: String, with: String, allow_
 	return 0
 
 
-# String.format with Array and Dictionary values, from Bag.formatted, against the engine's: indexed
-# and first-match placeholders, empty and non-ASCII text, and values of each type turned to text in
-# place or by the engine. Returns the number of mismatches.
+# String.format and StringName.format with Array and Dictionary values, from Bag.formatted and
+# Bag.formatted_name, against the engine's: indexed and first-match placeholders, empty and
+# non-ASCII text, and values of each type turned to text in place or by the engine. Returns the number of mismatches.
 func _check_formatted(b2: Bag) -> int:
 	var failures := 0
 	var texts: Array[String] = ["", "{0} {1} {0}", "{a}{b} {c} {1}", "% and % or %", "$0$1$10 日{é}", "{_}_{0}_", "{}{}{}", "no marks"]
@@ -1456,6 +1456,10 @@ func _check_formatted(b2: Bag) -> int:
 				var got: String = b2.formatted(s, v, p)
 				if got != want:
 					print("FAIL: Bag.formatted(%s, %s, %s) gave %s, not %s" % [s, v, p, got, want])
+					failures += 1
+				var got_name: String = b2.formatted_name(StringName(s), v, p)
+				if got_name != StringName(s).format(v, p):
+					print("FAIL: Bag.formatted_name(%s, %s, %s) gave %s, not %s" % [s, v, p, got_name, want])
 					failures += 1
 	return failures
 

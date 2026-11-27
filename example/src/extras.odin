@@ -177,6 +177,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_ops", bag_replaced_ops, {"s", "part", "from", "to"})
 	godot.method(b, "replaced_strs", bag_replaced_strs, {"s", "part", "with", "allow_empty", "maxsplit"})
 	godot.method(b, "formatted", bag_formatted, {"s", "values", "placeholder"})
+	godot.method(b, "formatted_name", bag_formatted_name, {"n", "values", "placeholder"})
 	godot.method(b, "multibyte", bag_multibyte, {"s", "n", "bytes", "encoding"})
 	godot.method(b, "replaced_matches", bag_replaced_matches, {"s", "n", "other"})
 	godot.method(b, "replaced_slices", bag_replaced_slices, {"s", "n", "from", "len"})
@@ -956,6 +957,12 @@ bag_replaced_strs :: proc(self: ^Bag, s: godot.String, part: godot.String, with:
 bag_formatted :: proc(self: ^Bag, s: godot.String, values: godot.Variant, placeholder: godot.String) -> godot.String {
 	s := s
 	return godot.string_format(&s, values, placeholder)
+}
+
+// StringName.format of `n`, as bag_formatted formats a String.
+bag_formatted_name :: proc(self: ^Bag, n: godot.StringName, values: godot.Variant, placeholder: godot.String) -> godot.String {
+	n := n
+	return godot.string_name_format(&n, values, placeholder)
 }
 
 // to_multibyte_char_buffer of `s` and `n` in `encoding`, then `bytes` read in it by
