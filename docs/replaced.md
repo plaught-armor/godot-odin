@@ -1298,7 +1298,7 @@ with three seeds, and compares the picks in order.
 | `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
 | `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
-| `Array.hash` of 64 ints | 147 ns | 127 ns |
+| `Array.hash` of 64 ints | 148 ns | 109 ns |
 | `Array.get_typed_class_name`, destroyed | 8.9 ns | 2.5 ns |
 | `Array.make_read_only` of a new Array, destroyed | 20.7 ns | 20.7 ns |
 | `Array.duplicate_deep` of 64 ints, destroyed | 422 ns | 130 ns |
@@ -1339,10 +1339,14 @@ ns.
 step needing the last one's result. Odin's default x86-64-v2 tuning would rotate by `shld`, a
 cycle slower on Zen 4 than the engine build's `rol`, and split `h * 5 + c` into a `lea` and an
 `add`, which lost the engine call saved and more; `HASH_TUNING` turns both tuning choices off for
-the hash procs, and the replacement then also skips the type jump for an int. The
+the hash procs, and the replacement then also skips the type jump for an int. The first rotate
+of each step comes right after a multiply by a constant, and LLVM folds its left shift into a
+second multiply, which costs more than the rotate. The loop reads that multiplier from
+`murmur_c1`, stored at load, and passes it to `murmur3_one_32_by`, so the rotate stays a `rol`; that
+took 127 ns to 109 ns. The
 `get_typed_class_name` row reads an Array typed to RefCounted. `make_read_only` includes making and
 destroying the Array, and its time is those and the allocation. On a 4.8 source build the rows
-take 151 ns against 126 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
+take 145 ns against 109 ns, 8.0 ns against 2.5 ns, 22.3 ns against 22.3 ns and 400 ns against 128
 ns.
 
 ## Dictionary
@@ -1517,7 +1521,7 @@ Arrays, comparing every answer and the read-only state left.
 | `Dictionary.recursive_equal` of 64 ints | 484 ns | 161 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
-| `Dictionary.hash` of 64 ints | 237 ns | 233 ns |
+| `Dictionary.hash` of 64 ints | 239 ns | 200 ns |
 | `Dictionary.get_typed_key_class_name`, destroyed | 8.0 ns | 2.5 ns |
 | `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
 
@@ -1527,10 +1531,10 @@ it, and `has` of "12" in one of the Strings "0" to "15". The add row sets 64 new
 empty Dictionary and clears it, and the erase row erases 40 and sets it back; both are mostly the
 allocation and freeing of each element.
 `hash` runs on 64 int keys `i * 37 % 101` mapped to i. Its two murmur3 steps per entry wait on
-each other as `Array.hash`'s do, under the same `HASH_TUNING`; without it the replacement took 270
-ns. The class row reads a Dictionary with keys typed to RefCounted, and
+each other as `Array.hash`'s do, under the same `HASH_TUNING` and with the same `murmur_c1`
+multiplier, which took it from 233 ns to 200 ns; without the tuning the replacement took 270 ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
-261 ns against 233 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1821 ns
+261 ns against 201 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1821 ns
 against 1828 ns and the erase row 37.2 ns against 37.4 ns. Adding and erasing reuse the hash and
 slot the lookup found; hashing the key again cost the erase row 5.6 ns there. On a 4.8 release build, where the
 elements come from libc, the add row takes 1948 ns against 1640 ns and the erase row 38.1 ns
@@ -1663,7 +1667,9 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   the engine's on a null Callable, a standard one, and one whose object id has its high word set.
   On a custom Callable all four go to the engine, which asks the custom callable. The hash ties
   the engine call: LLVM turns each rotate of the murmur rounds into a second multiply, so the
-  eight multiplies in a row cost about what the call does. It stays in house all the same, as one
+  eight multiplies in a row cost about what the call does. Reading the multiplier from
+  `murmur_c1`, as the Array and Dictionary loops do, keeps the rotate but adds a load to each
+  call, which measured slower here (2.63 ns to 2.89 ns). It stays in house all the same, as one
   less trip through the engine.
 - `Callable.create` of null or an Object is the standard Callable the engine's constructor makes:
   one more reference on the method name, then the object's instance id, 0 for null, read from
