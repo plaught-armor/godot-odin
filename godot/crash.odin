@@ -260,8 +260,10 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	crash_write(file, ":\n")
 	// A failed bounds or slice check prints its index and range to stderr through a raw write, which
 	// no context reaches, then traps in `runtime.bounds_trap`. An optimized build inlines that trap,
-	// so its report names no cause.
-	if pc - uintptr(rawptr(runtime.bounds_trap)) < 16 {
+	// which its DW_TAG_inlined_subroutine entries then name, in a `-debug` build only.
+	trap: [16]Crash_Inline
+	inlined := pc >= crash_base && crash_lines_inlined(u64(pc - crash_base), &trap) > 0
+	if pc - uintptr(rawptr(runtime.bounds_trap)) < 16 || (inlined && trap[0].name == "runtime::bounds_trap") {
 		crash_write(file, "odin: a failed bounds check, whose index and range went to stderr only, stopped it\n")
 	}
 	if !crash_lines_have() {
