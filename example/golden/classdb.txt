@@ -27,6 +27,7 @@ class Bag : RefCounted
   method colors() -> PackedStringArray usage=6 flags=1
   method count() -> int usage=6 flags=49
   method count_text(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> int usage=6 flags=1
+  method decompressed_in_house() -> int usage=6 flags=33
   method defer(n: int usage=6) -> Nil usage=6 flags=1
   method describe(node: Object class=Node usage=6, n: int usage=6) -> int usage=6 flags=1
   method dict_loose() -> Dictionary usage=6 flags=1
@@ -111,6 +112,7 @@ class Bag : RefCounted
   method replaced_colors(a: Color usage=6, b: Color usage=6, c: Color usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_container_flags(a: Array usage=6, d: Dictionary usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_decodes(bytes: PackedByteArray usage=6) -> PackedInt64Array usage=6 flags=1
+  method replaced_decompress(bytes: PackedByteArray usage=6, size: int usage=6, mode: int usage=6, grow: bool usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_dict(dicts: Array usage=6, keys: Array usage=6, key_sets: Array usage=6, default: Nil usage=131078) -> Array usage=6 flags=1
   method replaced_dict_copies(d: Dictionary usage=6, other: Dictionary usage=6, overwrite: bool usage=6) -> Array usage=6 flags=1
   method replaced_dict_ops(d: Dictionary usage=6, ops: PackedInt32Array usage=6, keys: Array usage=6, values: Array usage=6) -> Array usage=6 flags=1

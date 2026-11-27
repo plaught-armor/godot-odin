@@ -824,12 +824,37 @@ the allocation and the twelve atomic increments are most of both. `to_byte_array
 `to_int32_array` family of `PackedByteArray` always call the engine: a replacement of each was
 written and measured no faster than the engine call.
 
-`PackedByteArray.compress`, `decompress` and `decompress_dynamic` stay with the engine. They run
-the engine's FastLZ, zlib, Zstandard and Brotli (decompress only) builds at the levels and window
-sizes the project settings give, and the bytes `compress` writes are only the engine's when the
-encoder and its settings are the engine's own. The decoders could be ours, since any correct
-decoder gives the same bytes back, but the Zstandard and Brotli decoders are each many thousand
-lines of C to port. `get_string_from_multibyte_char` stays for the reason `to_multibyte_char_buffer`
+`PackedByteArray.decompress` and `decompress_dynamic` of FastLZ, Deflate and GZip data decode in
+`godot/compression.odin`, once `packed_layout_known`:
+
+- FastLZ is a port of the engine's level 1 and level 2 decoders with their bounds checks. The
+  engine decodes a buffer under 16 bytes into 16 bytes on its stack and copies the requested
+  count. A stream that decodes short leaves stack bytes in that copy, so those calls go to the
+  engine.
+- Deflate is an inflate of our own. Its decode tables have 9 and 6 root bits, as zlib's do, with
+  subtables for longer codes. It rejects every stream zlib rejects: over-subscribed codes,
+  incomplete codes other than one code of length 1, too many codes, a repeat before any length,
+  symbols 286 and 287, distance codes 30 and 31, a distance before the output, a bad stored
+  length, block type 3, and a truncated stream.
+- The zlib header is checked as zlib checks it: the check bits, method 8, a window of at most 32K
+  and no preset dictionary. The Adler-32 trailer is checked too.
+- The GZip header is checked as zlib checks it: the extra field, the name, the comment, the header
+  CRC and the reserved flags. The CRC-32 and size trailer are checked too. CRC-32 folds 64 bytes
+  per step with carry-less multiplies when the CPU has PCLMULQDQ, using the constants of Linux's
+  crc32-pclmul, and uses slice-by-8 tables otherwise.
+- `decompress_dynamic` grows its storage as the stream needs, up to `max_output_size`.
+- Any stream the decoders reject, and any size the engine refuses, goes to the engine call. That
+  call prints the engine's error and returns its own result.
+- Bytes after the end of a stream are the one place the results differ. The in-house
+  `decompress_dynamic` returns the stream's data. The engine's call never returns: its inner loop
+  in `Compression::decompress_dynamic` calls `inflate` again while input and output room remain,
+  and keeps getting `Z_STREAM_END`.
+
+`compress` stays with the engine. It runs the engine's encoders at the levels and window sizes the
+project settings give, and only the engine's own encoder writes the engine's bytes. Zstandard and
+Brotli decompression also stay with the engine. Any correct decoder returns the same bytes, but
+each of those decoders is many thousand lines of C to port.
+`get_string_from_multibyte_char` stays for the reason `to_multibyte_char_buffer`
 does: it depends on the system's encodings.
 
 The generated `duplicate` of all ten (`packed_stored_duplicate`) is `Vector::duplicate`, which
@@ -936,6 +961,16 @@ storage shared and not, against the engine's sort, and the array passed in left 
 through `Bag.replaced_packed_duplicate` on empty, one-element and longer arrays of every type:
 the same elements as the engine's `duplicate`, the same capacity as the storage it shares, and an
 append to the copy that leaves the original unchanged.
+`decompress` and `decompress_dynamic` are checked by `_check_replaced_decompress` through
+`Bag.replaced_decompress`. The payloads are random bytes of 1 to 5000, word text of 300 to 200000
+bytes, and a 70000-byte pattern of runs. Each payload is compressed in FastLZ, Deflate and GZip, then
+fed as is, cut short by one byte and by half, with three bytes after it, and with four single bit
+flips. GZip data is also fed with an extra field, a name and a comment, with and without a header
+CRC, and with a wrong one. Each input decodes into buffers exact, one byte larger, much larger, one
+byte short and under 16 bytes. `decompress_dynamic` decodes with no limit, the exact size, one byte
+short and 0. Every result must match the engine's. Valid streams must decode in house, which
+`Bag.decompressed_in_house` counts in a debug build. With bytes after the stream, the result must
+equal the payload, because the engine's call does not return.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -983,6 +1018,11 @@ append to the copy that leaves the original unchanged.
 | `PackedStringArray.sort` of 1024 | 32.7 µs | 17.1 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
+| `PackedByteArray.decompress` of 300 bytes deflated | 1204 ns | 1149 ns |
+| `PackedByteArray.decompress` of 200 KB deflated | 121.6 µs | 109.6 µs |
+| `PackedByteArray.decompress` of 200 KB gzipped | 133.9 µs | 81.2 µs |
+| `PackedByteArray.decompress` of 200 KB FastLZ | 124.6 µs | 120.5 to 125.6 µs |
+| `PackedByteArray.decompress_dynamic` of 200 KB deflated | 134.0 µs | 111.3 µs |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
 `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count` down
@@ -1002,7 +1042,11 @@ into an array of its own and sorts them, and the `clear` row includes the `resiz
 elements, which allocates; the engine and replacement rows differ only in the `sort` or `clear`
 call. These rows ran pinned to one core with `taskset -c 2`. The `duplicate` row takes a copy of 64
 elements and destroys it through the engine's destructor, and gives the range of three runs on the
-4.8 source and release builds, unpinned.
+4.8 source and release builds, unpinned. The decompress rows decode text built from eight words picked by a fixed LCG,
+compressed once by the engine, and destroy each result. With PCLMULQDQ, the CRC-32 of the GZip
+trailer costs less than the Adler-32 of the Deflate one. On a 4.8 release build the Deflate rows
+take 156 µs and 170 µs for the engine (decompress and decompress_dynamic) against 110 µs, GZip
+145 µs against 81 µs, and the 300-byte row 1186 ns against 1145 ns.
 
 ## Sine and cosine
 

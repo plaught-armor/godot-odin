@@ -409,6 +409,12 @@
 		<method name="replaced_callable_create">
 			<description>Callable.create of [code]variant[/code] and [code]method[/code]. test.gd compares it with the engine's.</description>
 		</method>
+		<method name="replaced_decompress">
+			<description></description>
+		</method>
+		<method name="decompressed_in_house">
+			<description>PackedByteArray.decompress of [code]bytes[/code] into at most [code]size[/code] bytes in compression mode [code]mode[/code], or decompress_dynamic with [code]size[/code] as its limit when [code]grow[/code]. test.gd compares it with the engine's. [code]godot.decompressed_in_house[/code], a static method: how many decompress calls decoded in house, in a debug build.</description>
+		</method>
 		<method name="replaced_packed_set">
 			<description>A copy of each of [code]arrays[/code], one array of each packed type in the order of their Variant types, after the generated [code]set[/code] of the value at the same place in [code]values[/code], at [code]index[/code] and then at [code]other[/code]. The first set finds the copy sharing its storage with the original, the second finds it alone when the first was in range.</description>
 		</method>

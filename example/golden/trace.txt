@@ -24,6 +24,7 @@ class Bag
   colors() = PackedStringArray("red", "green", "blue")
   count() = 0
   count_text("Ab, cd ef", "Ab, cd ef", 3, 3) = 0
+  decompressed_in_house() = 0
   describe(<Node>, 3) = 21
   dict_loose() = {1: "x", 2: null}
   dict_squares(3) = {0: 0.0, 1: 1.0, 2: 4.0}
@@ -98,6 +99,7 @@ class Bag
   replaced_colors(Color(0.25, 0.5, 0.75, 1), Color(0.25, 0.5, 0.75, 1), Color(0.25, 0.5, 0.75, 1), 1.5, 3) = PackedInt64Array(0, 0, 0, 1065353216, 1048576000, 1056964608, 1061158912, 1065353216, 1048576000, 1056964608, 1061158912, 1069547520, 1069547520, 1056964608, 1061158912, 1065353216, 1069547520, 1056964608, 1061158912, 1065353216, 4282417343, 4290740288, 1082179583, -211104085000193, -70370891644928, 4611826759136968703, 1048576000, 1056964608, 1061158912, 1065353216, 1061158912, 1056964608, 1048576000, 1065353216, 1048576000, 1056964608, 1061158912, 1065353216, 1068498944, 1067450368, 1066401792, 1065353216, 3187671040, 3196059648, 3200253952, 1065353216, 1048576000, 1056964608, 1061158912, 1065353216, 4602046514087329792, 1028678511, 1046162842, 1057342456, 1065353216, 1057587021, 1060913243, 1063353792, 1065353216, 1, 0, 0, 0, 1010876609, 0, 0, 0, 943718592, 1052770304, 1061158912, 1061158912, 1065353216, 1058013184, 1061158912, 1052770304, 1069547520, 876609536, 0, 0, 1065353216, 1010876609, 0, 1010876609, 3158360257)
   replaced_container_flags(Array(1, 2, 3), {"a": 1, "b": 2}) = PackedInt64Array(0, 0, 0, 0, 0, 0, 0, 0, 0)
   replaced_decodes(PackedByteArray(1, 2, 250)) = PackedInt64Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 513, 513, 0, 0, 0, 0, 4539637220482482176, 0, 0, 2, 2, 64002, -1534, 0, 0, 0, 0, -4546375027737493504, 0, 0, 250, -6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+  replaced_decompress(PackedByteArray(1, 2, 250), 3, 3, true) = PackedByteArray()
   replaced_dict(Array(1, 2, 3), Array(1, 2, 3), Array(1, 2, 3), 7) = Array()
   replaced_dict_copies({"a": 1, "b": 2}, {"a": 1, "b": 2}, true) = Array({"a": 1, "b": 2}, {"a": 1, "b": 2}, {"a": 1, "b": 2}, {"a": 1, "b": 2})
   replaced_dict_ops({}, PackedInt32Array(1, -2, 3), Array(1, 2, 3), Array(1, 2, 3)) = Array(1)
@@ -194,7 +196,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 211
+  variant_calls() = 213
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

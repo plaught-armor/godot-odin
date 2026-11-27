@@ -65,6 +65,7 @@ load_variants :: proc "contextless" () {
 	debug := os_is_debug_build(os_singleton())
 	libc_static = !debug
 	murmur_c1 = 0xcc9e2d51
+	load_compression()
 	check_borrow_layout()
 	check_string_layout()
 	check_name_layout()
