@@ -1263,11 +1263,13 @@ as numbers or text: two ints, an int and a float as doubles, and two Strings by 
 as `string_less` reads them. `min` and `max` run the engine's loop, keeping the first element each
 later one is not below (above for `max`), and answer a copy of it, NIL for an empty Array.
 `bsearch` runs `Span::bisect` with the same comparison. `sort` takes an Array whose elements are
-all ints, all floats with no NaN and no -0, or all Strings with no character 0: it gathers the 8
+all ints, all floats with no -0 unless one is a NaN, or all Strings with no character 0: it gathers the 8
 byte values to the front of the storage, forked if shared, sorts them there as the packed sorts do
 (`sort_keys`), and spreads them back to their Variants, so it needs no storage but the radix
-scratch. The engine is called for what only its own steps decide: a pair `<` cannot compare, for
-which `min` and `max` answer NIL; a sort with NaN, -0, character 0 or another mix of types, whose
+scratch. Floats holding a NaN sort in the packed float arrays' NaN order: the engine's introsort
+cannot order a NaN and on a release build may run past the array. The engine is called for what
+only its own steps decide: a pair `<` cannot compare, for which `min` and `max` answer NIL; a sort
+of floats with -0 and no NaN, with character 0 or another mix of types, whose
 order the engine's introsort fixes; a sort of a read-only Array, where it prints its error; a
 `bsearch` with a value of another type than the Array's, which it converts or refuses, or into an
 Array typed to a class, whose value it checks against the class; and a failed allocation.
@@ -1335,7 +1337,8 @@ typing, and that the others are left as they were.
 `_check_replaced_array_orders` runs `min`, `max`, `bsearch` either way of every value before and
 after `sort` through `Bag.replaced_array_orders` and through the engine on all those Arrays, on
 seeded ints, floats and Strings of 0 to 13000 elements, typed and not, either side of the
-insertion sort and radix bounds, mixed ints and floats, each with NaN, -0, a String with character
+insertion sort and radix bounds, floats of every size with NaNs of both signs and -0 put in,
+checked against that NaN order built in GDScript, mixed ints and floats, each with NaN, -0, a String with character
 0, a StringName, null or a Vector2 put in, on a read-only Array, on Arrays typed to a class with
 values of other classes, and on 300 seeded random Arrays, in storage shared and not, comparing
 every answer, each Array left, its capacity and its typing, and that the source is left as it was.

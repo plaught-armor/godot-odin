@@ -5788,10 +5788,25 @@ func _array_orders(a: Array, values: Array, before: bool) -> Array:
 	var out: Array = [a.min(), a.max()]
 	for v: Variant in values:
 		out.append(a.bsearch(v, before))
-	a.sort()
+	_nan_aware_sort(a)
 	for v: Variant in values:
 		out.append(a.bsearch(v, before))
 	return out
+
+
+# Array.sort of `a` as the bindings sort it: the engine's sort, except an Array of floats alone
+# with a NaN among them, which takes the order `_nan_sorted_hex` gives, set element by element.
+func _nan_aware_sort(a: Array) -> void:
+	var floats: bool = not a.is_empty() and not a.is_read_only()
+	for x: Variant in a:
+		floats = floats and x is float
+	var sorted: String = _nan_sorted_hex(PackedFloat64Array(a)) if floats else ""
+	if sorted.is_empty():
+		a.sort()
+		return
+	var xs: PackedFloat64Array = sorted.hex_decode().to_float64_array()
+	for i: int in xs.size():
+		a[i] = xs[i]
 
 
 # Bag.replaced_array_orders against the engine on a copy of `a`, once sharing its storage with `a`
@@ -5824,7 +5839,8 @@ func _check_array_orders_case(b2: Bag, a: Array, values: Array) -> int:
 
 # The Array min, max, sort and bsearch that godot/array.odin answers, on the Arrays and values of
 # _check_replaced_array: ints, floats and Strings at every size the sorts switch at, mixed ints and
-# floats, the NaN, -0 and character 0 the engine sorts by its own steps, typed Arrays given values
+# floats, floats holding NaNs of both signs and -0, which the bindings sort in their own order, the
+# NaN, -0 and character 0 among others, typed Arrays given values
 # of another type, a read-only Array, which the engine refuses to sort, and seeded random Arrays.
 func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 	var failures: int = 0
@@ -5847,6 +5863,13 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 		failures += _check_array_orders_case(b2, ints, values)
 		failures += _check_array_orders_case(b2, floats, values)
 		failures += _check_array_orders_case(b2, texts, values)
+		if n > 0:
+			var nans: Array = floats.duplicate()
+			for i: int in range(0, n, 7):
+				nans[i] = NAN if i % 2 == 0 else -NAN
+			for i: int in range(3, n, 11):
+				nans[i] = -0.0
+			failures += _check_array_orders_case(b2, nans, values)
 		if n > 300:
 			continue
 		failures += _check_array_orders_case(b2, Array(ints, TYPE_INT, &"", null), values)
