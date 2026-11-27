@@ -78,9 +78,9 @@ load_variants :: proc "contextless" () {
 	math_checks = debug
 }
 
-// Logs an engine error for each layout check at load that failed. The reads it guards then call
-// the engine and give the same answers, so without this a new engine build would turn them off
-// unseen.
+// Stops the process at load when any layout check failed, after logging an engine error naming
+// each one. A failed check means the engine build no longer matches the layout the in-place reads
+// were written against, so the extension does not run on it.
 @(private)
 report_unproven :: proc "contextless" () {
 	Check :: struct { known: bool, what: cstring }
@@ -92,14 +92,18 @@ report_unproven :: proc "contextless" () {
 		{node_path_layout_known, "NodePath"}, {callable_layout_known, "Callable and Signal"},
 		{callable_hash_known, "Callable.hash"}, {callable_create_known, "Callable.create"},
 	}
+	failed := false
 	for c in checks {
-		if !c.known { gde.print_error("godot_odin: layout check failed at load; its reads call the engine instead", c.what, #file, #line, 1) }
+		if c.known { continue }
+		gde.print_error("godot_odin: layout check failed at load", c.what, #file, #line, 1)
+		failed = true
 	}
+	if failed { fail("godot_odin: this engine build's layout differs from the one the bindings read in place", "load") }
 }
 
 // Whether every layout check at load passed: those of String, the packed arrays, Array, its
-// private part, Dictionary and NodePath, whose reads otherwise call the engine. The answers are the
-// same either way; `report_unproven` logs each check that failed.
+// private part, Dictionary and NodePath. Always true once loaded: `report_unproven` stops the
+// process at load when one fails.
 layouts_proven :: proc "contextless" () -> bool {
 	return string_layout_known && name_layout_known && packed_layout_known && array_layout_known && array_private_known &&
 		dict_layout_known && node_path_layout_known
