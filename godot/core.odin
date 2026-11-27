@@ -549,6 +549,17 @@ error :: proc(format: string, args: ..any, cause := "", loc := #caller_location)
 	}
 }
 
+// The library context's `logger`: `core:log` lines go to the engine's log and the editor's Output.
+// Debug and info lines print as `print` does, warnings as `warn`, errors and fatal lines as `error`,
+// with the Odin file and line. The default context's logger drops every line.
+engine_logger :: proc(data: rawptr, level: runtime.Logger_Level, text: string, options: runtime.Logger_Options, loc := #caller_location) {
+	switch level {
+	case .Debug, .Info: print("%s", text)
+	case .Warning: warn("%s", text, loc = loc)
+	case .Error, .Fatal: error("%s", text, loc = loc)
+	}
+}
+
 // The library context's `assertion_failure_proc`: an Odin `panic`, failed `assert` or failed type
 // assertion logs through `error`, then stops the process. The default proc writes to stderr only, and
 // a game the editor runs shows its errors in the editor's Output, not that stream. Bounds-check
