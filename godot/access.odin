@@ -3359,7 +3359,7 @@ string_storage :: #force_inline proc "contextless" (s: ^String, n: int) -> [^]ru
 		return gde.string_operator_index(s, 0)
 	}
 	capacity := max(2, n)
-	base := ([^]i64)(gde.mem_alloc2(uint(STRING_DATA_OFFSET + capacity * size_of(rune)), gde.Bool(0)))
+	base := ([^]i64)(static_alloc(uint(STRING_DATA_OFFSET + capacity * size_of(rune))))
 	base[0], base[1], base[2] = 1, i64(capacity), i64(n)
 	data := rawptr(&base[STRING_DATA_OFFSET / size_of(i64)])
 	(^rawptr)(s)^ = data
@@ -4162,7 +4162,7 @@ string_release :: #force_inline proc "contextless" (s: ^String) {
 	p := (^rawptr)(s)^
 	if p == nil { return }
 	h := (^u64)(uintptr(p) - STRING_DATA_OFFSET)
-	if intrinsics.atomic_sub_explicit(h, 1, .Acq_Rel) == 1 { gde.mem_free2(h, gde.Bool(0)) }
+	if intrinsics.atomic_sub_explicit(h, 1, .Acq_Rel) == 1 { static_free(h) }
 }
 
 // Sets `string_layout_known` from Strings of known length: one shared by two references, and one

@@ -822,7 +822,10 @@ through the allocator CowData uses (`static_alloc`, `static_realloc`, `static_fr
 `malloc`, `realloc` and `free` on a release engine, where `Memory::alloc_static`, `realloc_static`
 and `free_static` are those bare calls, and `mem_alloc2`, `mem_realloc2` and `mem_free2` on a
 debug or editor engine, which pads each block and counts it in a usage no API lets an extension
-add to. The storage takes the capacities CowData picks (`cow_reserve`, `cow_shrink`): growth
+add to. String storage that `string_storage` makes and NodePath data that `node_path_built`
+makes come from the same allocator. On a 4.8 release build that takes 24-character
+`get_string_from_ascii` from 18.6 ns to 16.5 ns and `NodePath.slice` of 3 of 5 names from 31 ns
+to 26 ns. The storage takes the capacities CowData picks (`cow_reserve`, `cow_shrink`): growth
 past the capacity to `max(c + (c + 1) / 2, 2)` or the new size, whichever is more, storage made from nothing at the size or 2, whichever is more,
 storage that empties freed, and storage left with fewer elements than a quarter of its capacity
 reallocated to the growth of its size. `resize` gives new elements the value the engine constructs,
@@ -1384,7 +1387,7 @@ without the jump over the types, the common case. `get_typed_key_class_name` and
 `get_typed_value_class_name` answer a reference to the class name the Dictionary keeps for its
 keys or values, and `get_typed_key_script` and `get_typed_value_script` the Object Variant with no
 object that the engine makes when they have no script. `make_read_only` stores a zeroed Variant
-from `mem_alloc2` where the engine's `memnew` puts it, and does nothing to a Dictionary already
+from `static_alloc` where the engine's `memnew` puts it, and does nothing to a Dictionary already
 read-only. The engine is called for what only it can do: `hash` of a key or value of another type,
 which runs that type's own hash, or of nesting past `MAX_RECURSION` (100), where it prints its
 error; the script getters of keys or values typed to a script, whose reference it counts; and
@@ -1679,7 +1682,7 @@ Timings are from `bench/build.sh` on "Body/Sprite:position", `hash` with its cac
 `get_name(1)` with the copy destroyed.
 
 `slice` and `get_as_property_path` build their result's `NodePath::Data` in place
-(`node_path_built`): 64 bytes from `mem_alloc2`, as `memnew` takes them, with a reference count of
+(`node_path_built`): 64 bytes from `static_alloc`, as `memnew` takes them, with a reference count of
 1, fresh name and subname Vectors whose CowData each holds one more reference on its names, the
 `absolute` flag, and empty caches, which the engine fills on first use. `slice` clamps its bounds
 as 32-bit ints, as the engine does, and calls the engine when begin passes end, where it prints an

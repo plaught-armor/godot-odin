@@ -117,7 +117,7 @@ node_path_stored_concat :: #force_inline proc "contextless" (p: ^NodePath, offse
 @(private)
 node_path_built :: proc "contextless" (names, lead, subnames: []StringName, absolute: bool) -> (out: NodePath) {
 	if len(names) == 0 && len(lead) == 0 && len(subnames) == 0 && !absolute { return }
-	data := gde.mem_alloc2(NODE_PATH_DATA_SIZE, gde.Bool(0))
+	data := static_alloc(NODE_PATH_DATA_SIZE)
 	intrinsics.mem_zero(data, NODE_PATH_DATA_SIZE)
 	(^u32)(data)^ = 1
 	node_path_put_list(data, NODE_PATH_NAMES_OFFSET, names, nil)
@@ -135,7 +135,7 @@ node_path_put_list :: #force_inline proc "contextless" (data: rawptr, offset: ui
 	n := len(head) + len(tail)
 	if n == 0 { return }
 	capacity := max(2, n)
-	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + capacity * size_of(StringName)), gde.Bool(0)))
+	base := ([^]i64)(static_alloc(uint(PACKED_DATA_OFFSET + capacity * size_of(StringName))))
 	base[0], base[1], base[2] = 1, i64(capacity), i64(n)
 	w := ([^]StringName)(uintptr(base) + PACKED_DATA_OFFSET)
 	for &name, k in head { w[k] = name_ref(&name) }
