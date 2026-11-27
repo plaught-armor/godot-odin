@@ -3,8 +3,8 @@
 //
 // The engine's crash handler names this library's frames, such as `example::bump_from_task+0x6b`,
 // but runs addr2line only on its own executable, so it gives no file or line for them. The handler
-// here runs first: it unwinds, prints this library's frames through addr2line, then puts back the
-// handlers it replaced and returns. The fault happens again and reaches the engine's handler, which
+// here runs first: it unwinds, prints this library's frames with the file and line its own reader of
+// the library's symbol and DWARF line tables finds (crash_lines.odin), then puts back the handlers it replaced and returns. The fault happens again and reaches the engine's handler, which
 // prints its report as before. A failed `assert`, a `panic` and a failed bounds check all end in a
 // trap, so they report here too.
 //
@@ -56,8 +56,10 @@ crash_lib: [4096]byte
 @(private = "file")
 crash_base: uintptr
 // An alternate stack for the thread that installs the handler, so a stack overflow there reports.
+// SIGSTKSZ is too small: the kernel's signal frame, with the AVX-512 state, takes about 3 KiB of
+// it, and the handler and dladdr overran the rest into the globals below it.
 @(private = "file")
-crash_stack: [posix.SIGSTKSZ]byte
+crash_stack: [64 * 1024]byte
 @(private = "file")
 crash_own_stack: bool
 
@@ -96,6 +98,7 @@ crash_report_install :: proc() {
 	copy(crash_lib[:], path)
 	crash_lib[len(path)] = 0
 	crash_base = uintptr(info.fbase)
+	crash_lines_load(cstring(&crash_lib[0]))
 	old: posix.stack_t
 	if posix.sigaltstack(nil, &old) == .OK && .DISABLE in old.ss_flags {
 		stack := posix.stack_t{ss_sp = &crash_stack[0], ss_size = len(crash_stack)}
@@ -187,6 +190,7 @@ crash_watch :: proc() {
 // Puts back the handlers and the alternate stack the install replaced, before the library unloads.
 crash_report_uninstall :: proc "contextless" () {
 	crash_restore()
+	crash_lines_free()
 	crash_writing, crash_kept, crash_watching = false, false, false
 	if crash_own_stack {
 		stack := posix.stack_t{ss_flags = {.DISABLE}}
@@ -224,13 +228,7 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	when ODIN_ARCH == .amd64 {
 		if uctx != nil { pc = (^uintptr)(uintptr(uctx) + 40 + 16 * 8)^ }
 	}
-	texts: [CRASH_FRAMES][19]byte
-	args: [CRASH_FRAMES + 8]cstring
-	argc := 0
-	for a in ([]cstring{"addr2line", "-a", "-f", "-i", "-p", "-e", cstring(&crash_lib[0])}) {
-		args[argc] = a
-		argc += 1
-	}
+	offsets: [CRASH_FRAMES]uintptr
 	// Frames above the fault are this handler's and the signal trampoline's.
 	first := 0
 	for f, i in frames[:max(n, 0)] {
@@ -245,9 +243,7 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 		if dladdr(f, &info) == 0 || uintptr(info.fbase) != crash_base { continue }
 		at := uintptr(f)
 		if at != pc { at -= 1 }
-		crash_hex(&texts[count], at - crash_base)
-		args[argc] = cstring(&texts[count][0])
-		argc += 1
+		offsets[count] = at - crash_base
 		count += 1
 	}
 	if count == 0 { return }
@@ -268,23 +264,38 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	if pc - uintptr(rawptr(runtime.bounds_trap)) < 16 {
 		crash_write(file, "odin: a failed bounds check, whose index and range went to stderr only, stopped it\n")
 	}
-	// addr2line writes to stdout: into the file, then copied from there to stderr, or else straight
-	// to stderr.
-	start := posix.lseek(file, 0, .CUR) if file >= 0 else 0
-	saved := posix.dup(1)
-	posix.dup2(file if file >= 0 else 2, 1)
-	pid: posix.pid_t
-	ran := posix.posix_spawnp(&pid, "addr2line", nil, nil, &args[0], posix.environ) == .NONE
-	if ran {
-		status: i32
-		posix.waitpid(pid, &status, {})
+	if !crash_lines_have() {
+		crash_write(file, "odin: this library has no line table, so the frames have no file and line: build it with -debug\n")
 	}
-	if saved >= 0 {
-		posix.dup2(saved, 1)
-		posix.close(saved)
+	// One line a frame, as `addr2line -a -f -p` prints it: `0x<offset>: <proc> at <file>:<line>`.
+	for at in offsets[:count] {
+		hex: [19]byte
+		crash_hex(&hex, at)
+		crash_write(file, string(hex[:18]))
+		fn, dir, name, line := crash_lines_find(u64(at))
+		crash_write(file, ": ")
+		crash_write(file, fn if fn != "" else "??")
+		crash_write(file, " at ")
+		if name == "" {
+			crash_write(file, "??:0\n")
+			continue
+		}
+		if dir != "" && name[0] != '/' {
+			crash_write(file, dir)
+			crash_write(file, "/")
+		}
+		crash_write(file, name)
+		crash_write(file, ":")
+		digits: [20]byte
+		i := len(digits)
+		for v := line; ; v /= 10 {
+			i -= 1
+			digits[i] = '0' + byte(v % 10)
+			if v < 10 { break }
+		}
+		crash_write(file, string(digits[i:]))
+		crash_write(file, "\n")
 	}
-	if file >= 0 { crash_copy(file, start) }
-	if !ran { crash_write(file, "odin: addr2line did not run, so the frames have no file and line\n") }
 	if file >= 0 {
 		posix.close(file)
 		if rename(cstring(&crash_file_part[0]), cstring(&crash_file[0])) != 0 {
@@ -300,18 +311,6 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 		crash_write(-1, "odin: the report file does not open, so this report is on stderr only: ")
 		crash_write(-1, string(cstring(&crash_file_part[0])))
 		crash_write(-1, "\n")
-	}
-}
-
-// Copies what `file` holds from `from` on to stderr, at most 1 MiB.
-@(private = "file")
-crash_copy :: proc "contextless" (file: posix.FD, from: posix.off_t) {
-	posix.lseek(file, from, .SET)
-	buf: [4096]byte
-	for _ in 0 ..< 256 {
-		n := posix.read(file, &buf[0], len(buf))
-		if n <= 0 { break }
-		posix.write(2, &buf[0], uint(n))
 	}
 }
 

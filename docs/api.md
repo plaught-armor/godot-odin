@@ -421,10 +421,13 @@ it as `error` and stops the process. A failed bounds check skips the context: Od
 its index and range to stderr only, then traps, which the fatal-signal report below catches.
 
 On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's
-frames with their Odin file and line to stderr, through `addr2line`, then hands the signal to the
+frames with their Odin file and line to stderr, then hands the signal to the
 engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
 `panic` or a bounds check raises SIGILL, so those report too, and in a `-debug` build the report of a
-bounds check says so. Lines need a `-debug` build.
+bounds check says so. Lines need a `-debug` build. No outside tool runs: at install,
+`godot/crash_lines.odin` reads the library's ELF symbol table and DWARF 2 to 4 line table into
+memory, and the handler looks the frames up there. A proc inlined into another reports under the
+outer proc's name, with the inlined code's own line.
 
 The editor shows none of a game's stderr. So a game the editor runs, under its debugger, also writes
 the report to `res://.godot/odin_crash.<library file>.log`, and the editor, which checks for that
