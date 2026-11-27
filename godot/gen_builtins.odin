@@ -4182,6 +4182,7 @@ packed_string_array_reverse :: proc "contextless" (self: ^PackedStringArray) {
 	__fn(self, nil, nil, 0)
 }
 packed_string_array_slice :: proc "contextless" (self: ^PackedStringArray, begin: i64, end: i64) -> PackedStringArray {
+	if out, ok := packed_sliced(PackedStringArray, String, self, begin, end); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "slice", 2094601407) }
 	__a_begin := begin
@@ -4352,6 +4353,7 @@ packed_vector2_array_reverse :: proc "contextless" (self: ^PackedVector2Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_vector2_array_slice :: proc "contextless" (self: ^PackedVector2Array, begin: i64, end: i64) -> PackedVector2Array {
+	if out, ok := packed_sliced(PackedVector2Array, Vector2, self, begin, end); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "slice", 3864005350) }
 	__a_begin := begin
@@ -4522,6 +4524,7 @@ packed_vector3_array_reverse :: proc "contextless" (self: ^PackedVector3Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_vector3_array_slice :: proc "contextless" (self: ^PackedVector3Array, begin: i64, end: i64) -> PackedVector3Array {
+	if out, ok := packed_sliced(PackedVector3Array, Vector3, self, begin, end); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "slice", 2086131305) }
 	__a_begin := begin
@@ -4692,6 +4695,7 @@ packed_color_array_reverse :: proc "contextless" (self: ^PackedColorArray) {
 	__fn(self, nil, nil, 0)
 }
 packed_color_array_slice :: proc "contextless" (self: ^PackedColorArray, begin: i64, end: i64) -> PackedColorArray {
+	if out, ok := packed_sliced(PackedColorArray, Color, self, begin, end); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "slice", 2451797139) }
 	__a_begin := begin
@@ -4862,6 +4866,7 @@ packed_vector4_array_reverse :: proc "contextless" (self: ^PackedVector4Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_vector4_array_slice :: proc "contextless" (self: ^PackedVector4Array, begin: i64, end: i64) -> PackedVector4Array {
+	if out, ok := packed_sliced(PackedVector4Array, Vector4, self, begin, end); ok { return out }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "slice", 2942803855) }
 	__a_begin := begin

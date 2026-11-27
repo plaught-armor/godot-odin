@@ -4201,6 +4201,8 @@ Packed_Op :: enum i64 {
 	RESIZE,           // packed_int64_array_resize of the same
 	APPEND_ARRAY_CALL, // the engine's PackedInt64Array.append_array of 8 elements within the capacity
 	APPEND_ARRAY,     // packed_int64_array_append_array of the same
+	STRING_SLICE_CALL, // the engine's PackedStringArray.slice of Strings 2 to 14 of 16
+	STRING_SLICE,     // packed_string_array_slice of the same
 }
 
 // The packed array sorts and clears `packed_sort_ns` times, paired the same way as Vector_Op.
@@ -4369,6 +4371,23 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			}
 			sum += godot.packed_stored_size(&r)
 			godot.destroy[.PACKED_INT64_ARRAY](&r)
+		}
+	case .STRING_SLICE_CALL, .STRING_SLICE:
+		slice_fn := godot.builtin_method(.PACKED_STRING_ARRAY, "slice", 2094601407)
+		sref := &sa
+		last := i64(14)
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&sref)
+			begin, end := i64(2), intrinsics.volatile_load(&last)
+			r: godot.PackedStringArray
+			if kind == .STRING_SLICE {
+				r = godot.packed_string_array_slice(p, begin, end)
+			} else {
+				args := [2]gde.ConstTypePtr{&begin, &end}
+				slice_fn(p, &args[0], &r, 2)
+			}
+			sum += godot.packed_stored_size(&r)
+			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .PUSH_CALL, .PUSH, .RESIZE_CALL, .RESIZE, .APPEND_ARRAY_CALL, .APPEND_ARRAY:
 		// The written array holds 32 to 64 elements in storage for 64, so no round allocates. One
