@@ -655,9 +655,12 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 		packed_insertion_sort(xs)
 		return true
 	}
-	depth := 2 * (64 - int(intrinsics.count_leading_zeros(u64(n))))
+	// The introsort depth bound for a quick sort of `n` elements.
+	depth :: #force_inline proc "contextless" (n: int) -> int {
+		return 2 * (64 - int(intrinsics.count_leading_zeros(u64(n))))
+	}
 	when E == String {
-		packed_quick_sort(xs, depth)
+		packed_quick_sort(xs, depth(n))
 		return true
 	} else when E == u8 {
 		counts: [256]int
@@ -671,7 +674,7 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 	} else {
 		when size_of(E) == 8 {
 			if n < SORT_RADIX_MIN_8 {
-				packed_quick_sort(xs, depth)
+				packed_quick_sort(xs, depth(n))
 				return true
 			}
 		}
@@ -792,11 +795,11 @@ packed_radix_sort :: proc "contextless" (xs: []$E) -> bool {
 	// The number as an unsigned value in the same order: a float's sign bit set and, when it was
 	// set already, every bit flipped; an integer's sign bit flipped.
 	key :: #force_inline proc "contextless" (x: E) -> U {
-		b := transmute(U)x
 		when intrinsics.type_is_float(E) {
-			return b ~ (U(transmute(S)b >> (8 * K - 1)) | SIGN)
+			b := transmute(U)x
+			return b ~ (U(S(b) >> (8 * K - 1)) | SIGN)
 		} else {
-			return b ~ SIGN
+			return U(x) ~ SIGN
 		}
 	}
 	counts: [K][256]u32
