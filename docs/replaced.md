@@ -824,6 +824,14 @@ the allocation and the twelve atomic increments are most of both. `to_byte_array
 `to_int32_array` family of `PackedByteArray` always call the engine: a replacement of each was
 written and measured no faster than the engine call.
 
+`PackedByteArray.compress`, `decompress` and `decompress_dynamic` stay with the engine. They run
+the engine's FastLZ, zlib, Zstandard and Brotli (decompress only) builds at the levels and window
+sizes the project settings give, and the bytes `compress` writes are only the engine's when the
+encoder and its settings are the engine's own. The decoders could be ours, since any correct
+decoder gives the same bytes back, but the Zstandard and Brotli decoders are each many thousand
+lines of C to port. `get_string_from_multibyte_char` stays for the reason `to_multibyte_char_buffer`
+does: it depends on the system's encodings.
+
 The generated `duplicate` of all ten (`packed_stored_duplicate`) is `Vector::duplicate`, which
 returns `*this`: the copy shares the storage, with one more reference counted on its header as
 CowData's copy counts it, and an empty array gives an empty one. The copy is written as the type's
@@ -1657,6 +1665,24 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   the engine call: LLVM turns each rotate of the murmur rounds into a second multiply, so the
   eight multiplies in a row cost about what the call does. It stays in house all the same, as one
   less trip through the engine.
+
+The rest of Callable and Signal stays with the engine, each for a reason of its own:
+
+- `Callable.callv`, `bindv` and `unbind`, and `Signal.connect`, `disconnect`, `is_connected`,
+  `get_connections` and `has_connections`, call a method, make a custom callable, or read and
+  write an object's table of connections. All three live inside the engine, and GDExtension
+  reaches them only through these calls.
+- `Callable.is_valid` and `get_argument_count` of a standard Callable ask the object whether it
+  has the method and how many arguments that method takes. In our code that is a lookup of the
+  object and then an Object method call, two engine calls where the builtin is one.
+- `Callable.get_object` and `Signal.get_object` look the instance id up in the engine's ObjectDB.
+  Our own lookup would be `object_get_instance_from_id`, an engine call in its place, so nothing
+  is saved.
+- `Callable.get_bound_arguments` of a Callable that is not custom is an empty Array, and an Array
+  is made by the engine's constructor, the one call either path needs.
+- `Callable.create` of anything but null or an Object makes a custom `VariantCallable`. Of null or
+  an Object it is the two words a standard Callable holds, which our code could build, but only
+  once a load check proves where a Variant keeps an object's id; that check does not exist yet.
 
 `String.hash` is djb2 up to the first 0 character, as the engine's. `string_djb2` takes two
 characters a step, which is the same sum with half the multiplies in a row; hashing a String key
