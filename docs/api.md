@@ -435,6 +435,27 @@ place of their `_opaque` words. `tools/debug.sh gdb|lldb /path/to/godot args...`
 with it loaded; otherwise `source` it in gdb or `command script import` it in lldb. It reads the
 engine's storage as 4.7 lays it out, and shows `<?>` for a value it cannot read.
 
+In VS Code, the CodeLLDB extension loads it from `initCommands`. Set
+`"debug.allowBreakpointsEverywhere": true` so breakpoints can go in `.odin` files. Then add this to
+`.vscode/launch.json`, with your engine and your copy of the bindings:
+
+```json
+{
+	"version": "0.2.0",
+	"configurations": [{
+		"name": "Godot (Odin)",
+		"type": "lldb",
+		"request": "launch",
+		"program": "/path/to/godot",
+		"args": ["--path", "${workspaceFolder}"],
+		"initCommands": ["command script import ${workspaceFolder}/godot-odin/tools/godot_pretty.py"]
+	}]
+}
+```
+
+With the Microsoft C/C++ extension (`"type": "cppdbg"`, gdb), add
+`"setupCommands": [{"text": "source ${workspaceFolder}/godot-odin/tools/godot_pretty.py"}]` instead.
+
 ## Generated bindings
 
 | Pattern | Example |
