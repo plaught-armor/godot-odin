@@ -1155,6 +1155,15 @@ where it prints its error; `get_typed_script` of an Array typed to a script, who
 counts; `make_read_only` when the allocation fails; and `duplicate_deep` of an element the engine
 copies itself, as for `duplicate`.
 
+`filter`, `map`, `reduce`, `any`, `all`, `sort_custom` and `bsearch_custom` stay engine calls.
+Each one calls its Callable once per element (`sort_custom` about n log n times), and GDExtension
+has no entry point that calls a Callable directly. In our code, each of those calls would go
+through `variant_call` of `call`, which wraps the Callable in a Variant and looks the method up by
+name. The engine runs the same loop on `Callable::callp` behind one ptrcall. An in-house loop would
+add the cost of one `variant_call` per element and still leave the call itself to the engine. The
+Callables `callable` makes cannot be called directly in their place, because they return nothing
+and so cannot answer a predicate or a comparison.
+
 Checked against Godot 4.7-stable by `_check_replaced_array`, which compares every read from
 GDScript and from `Bag.replaced_array`, the errors included, on empty, mixed and typed Arrays of
 every type, with NaN, -0, Strings and StringNames of the same texts, values that differ only in
