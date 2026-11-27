@@ -2124,7 +2124,7 @@ func _check_replaced_packed_copies(b2: Bag) -> int:
 		if round % 300 == 7 or round % 300 == 8:
 			size = 98304 if round % 300 == 7 else 98288
 		elif round % 300 == 9 or round % 300 == 10:
-			size = 196608 if round % 300 == 9 else 196592
+			size = 131072 if round % 300 == 9 else 131056
 		var bytes := PackedByteArray()
 		bytes.resize(rng.randi_range(0, 100) if size < 0 else size)
 		for at: int in bytes.size():
@@ -2157,12 +2157,21 @@ func _check_replaced_packed_copies(b2: Bag) -> int:
 
 
 # What Bag.replaced_packed_sorts gives for the packed array `r`, built from the engine's methods
-# called from GDScript.
+# called from GDScript, except a float array that holds a NaN, whose order `_nan_sorted_hex` gives:
+# the engine cannot order a NaN, and a release build's sort writes past the array on one.
 func _packed_sorts(r: Variant) -> PackedStringArray:
-	var d: Variant = r.duplicate()
-	d.sort()
-	r.sort()
-	var out: PackedStringArray = [_packed_hex(r), _packed_hex(d)]
+	var nan_sorted: String = _nan_sorted_hex(r)
+	var out: PackedStringArray = PackedStringArray()
+	if nan_sorted.is_empty():
+		var d: Variant = r.duplicate()
+		d.sort()
+		r.sort()
+		out.append(_packed_hex(r))
+		out.append(_packed_hex(d))
+	else:
+		out.append(nan_sorted)
+		out.append(nan_sorted)
+		r = _from_bytes[typeof(r)].call(PackedByteArray(nan_sorted.hex_decode()))
 	var c: Variant = r.duplicate()
 	c.clear()
 	out.append(_packed_hex(r))
@@ -2175,14 +2184,72 @@ func _packed_sorts(r: Variant) -> PackedStringArray:
 	return out
 
 
+# Byte layout of the float packed arrays: [bytes per component, components per element].
+const _FLOAT_LAYOUTS: Dictionary[int, Array] = {
+	TYPE_PACKED_FLOAT32_ARRAY: [4, 1], TYPE_PACKED_FLOAT64_ARRAY: [8, 1], TYPE_PACKED_VECTOR2_ARRAY: [4, 2],
+	TYPE_PACKED_VECTOR3_ARRAY: [4, 3], TYPE_PACKED_VECTOR4_ARRAY: [4, 4], TYPE_PACKED_COLOR_ARRAY: [4, 4],
+}
+
+# Rebuilds a float packed array of each type from its bytes.
+var _from_bytes: Dictionary[int, Callable] = {
+	TYPE_PACKED_FLOAT32_ARRAY: func(b: PackedByteArray) -> Variant: return b.to_float32_array(),
+	TYPE_PACKED_FLOAT64_ARRAY: func(b: PackedByteArray) -> Variant: return b.to_float64_array(),
+	TYPE_PACKED_VECTOR2_ARRAY: func(b: PackedByteArray) -> Variant: return b.to_vector2_array(),
+	TYPE_PACKED_VECTOR3_ARRAY: func(b: PackedByteArray) -> Variant: return b.to_vector3_array(),
+	TYPE_PACKED_VECTOR4_ARRAY: func(b: PackedByteArray) -> Variant: return b.to_vector4_array(),
+	TYPE_PACKED_COLOR_ARRAY: func(b: PackedByteArray) -> Variant: return b.to_color_array(),
+}
+
+
+# The hex of the float packed array `r` sorted in the bindings' order for an array that holds a
+# NaN, or "" when `r` is not a float array or holds no NaN, so the engine's sort decides. The
+# first component whose bits differ decides; a NaN sorts after every number, NaNs by their bits
+# as unsigned, and numbers by value with -0 before 0. Each element becomes a text of fixed-width
+# keys, one per component, so sorting the texts sorts the elements.
+func _nan_sorted_hex(r: Variant) -> String:
+	if not _FLOAT_LAYOUTS.has(typeof(r)):
+		return ""
+	var width: int = _FLOAT_LAYOUTS[typeof(r)][0]
+	var count: int = _FLOAT_LAYOUTS[typeof(r)][1]
+	var bytes: PackedByteArray = r.to_byte_array()
+	var keys: PackedStringArray = PackedStringArray()
+	var nan: bool = false
+	for at: int in range(0, bytes.size(), width * count):
+		var key: String = ""
+		for c: int in count:
+			var lo: int = bytes.decode_u32(at + c * width)
+			var hi: int = lo
+			if width == 8:
+				hi = bytes.decode_u32(at + c * width + 4)
+			else:
+				lo = 0
+			var is_nan: bool = (hi & 0x7ff00000 == 0x7ff00000 and (hi & 0xfffff | lo) != 0) if width == 8 \
+					else (hi & 0x7f800000 == 0x7f800000 and hi & 0x7fffff != 0)
+			nan = nan or is_nan
+			if is_nan:
+				key += "1%08x%08x" % [hi, lo]
+			elif hi & 0x80000000 != 0:
+				key += "0%08x%08x" % [~hi & 0xffffffff, ~lo & 0xffffffff]
+			else:
+				key += "0%08x%08x" % [hi | 0x80000000, lo]
+		keys.append(key + "|" + bytes.slice(at, at + width * count).hex_encode())
+	if not nan:
+		return ""
+	keys.sort()
+	var out: String = ""
+	for key: String in keys:
+		out += key.get_slice("|", 1)
+	return out
+
+
 # sort and clear of the nine packed arrays of plain values, from Bag.replaced_packed_sorts, against
 # the engine's methods called from GDScript: 900 seeded random byte arrays, each read as every type
 # with any bytes past a whole element dropped, of sizes on both sides of the lengths where the
 # bindings switch between insertion, the engine's sort, quicksort, and counting or radix; six rounds
-# have 12286 or 12288 8-byte elements, either side of where quicksort gives way to radix, and six
-# have 12287 or 12288 Vector4s and Colors, either side of where the wide vectors' first-component
-# keys go to radix. 255 and 256 Vector2s and 383 and 384 Vector3s, Vector4s and Colors sit either
-# side of where they leave the engine. A third take any byte, which gives NaNs, a third take bytes
+# have 8191 or 8192 8-byte elements, either side of where quicksort gives way to radix, and six
+# have 12287 or 12288 Vector4s and Colors. 767 and 768 Vector3s, Vector4s and Colors sit either side
+# of where their first-component keys go to radix, and 255 and 256 Vector2s and 383 and 384
+# Vector3s, Vector4s and Colors either side of where they leave the engine. A third take any byte, which gives NaNs, sorted in the bindings' own order, a third take bytes
 # from a few that give equal elements and floats of both signs with no NaN or -0, and a third add
 # 0x80, which gives -0; the long rounds of the second hundreds all take the few, so their radix
 # runs rather than the engine. Both
@@ -2193,20 +2260,20 @@ func _check_replaced_packed_sorts(b2: Bag) -> int:
 	rng.seed = 20261126
 	var digits: PackedStringArray = PackedStringArray()
 	var want: PackedStringArray = PackedStringArray()
-	var sizes: Array[int] = [0, 16, 64, 128, 1008, 1024, 24560, 24576, 1024, 4096, 8192, 16384, 2040, 2048, 4596, 4608, 6128, 6144, -1, -1, -1]
+	var sizes: Array[int] = [0, 16, 64, 128, 1008, 1024, 24560, 24576, 1024, 4096, 8192, 16384, 2040, 2048, 4596, 4608, 6128, 6144, 9204, 9216, 12272, 12288, -1, -1, -1]
 	var few: PackedByteArray = [0x00, 0x3f, 0xc0, 0x40, 0x41]
 	var signed: PackedByteArray = [0x00, 0x00, 0x80, 0x3f, 0xc0]
 	for round: int in 900:
 		var size: int = sizes[round % sizes.size()]
 		if round % 300 == 7 or round % 300 == 8:
-			size = 98304 if round % 300 == 7 else 98288
+			size = 65536 if round % 300 == 7 else 65528
 		elif round % 300 == 9 or round % 300 == 10:
 			size = 196608 if round % 300 == 9 else 196592
 		var bytes: PackedByteArray = PackedByteArray()
 		bytes.resize(rng.randi_range(0, 40) * 16 if size < 0 else size)
 		@warning_ignore("integer_division")
 		var kind: int = round / sizes.size() % 3
-		if size > 90000 and round / 300 == 1:
+		if size > 60000 and round / 300 == 1:
 			kind = 1
 		for at: int in bytes.size():
 			if kind == 0:
@@ -2351,7 +2418,7 @@ func _check_replaced_packed_edits(b2: Bag) -> int:
 		if round % 300 == 7 or round % 300 == 8:
 			size = 98304 if round % 300 == 7 else 98288
 		elif round % 300 == 9 or round % 300 == 10:
-			size = 196608 if round % 300 == 9 else 196592
+			size = 131072 if round % 300 == 9 else 131056
 		var bytes := PackedByteArray()
 		bytes.resize(rng.randi_range(0, 100) if size < 0 else size)
 		for at: int in bytes.size():
@@ -5766,7 +5833,7 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261129
 	var nul: String = "a" + String.chr(0) + "b"
-	for n: int in [0, 1, 2, 3, 16, 17, 127, 128, 129, 300, 12287, 12288, 13000]:
+	for n: int in [0, 1, 2, 3, 16, 17, 127, 128, 129, 300, 8191, 8192, 13000]:
 		var ints: Array = []
 		var floats: Array = []
 		var texts: Array = []

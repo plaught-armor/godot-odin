@@ -631,9 +631,12 @@ SORT_RADIX_MIN_4 :: 256
 @(private)
 SORT_QUICK_MIN_8 :: 128
 
-// Elements from which `packed_stored_sort` sorts 8-byte elements by radix instead of quicksort.
+// Elements from which `packed_stored_sort` sorts 8-byte elements by radix instead of quicksort,
+// and from which `sort_vector_lead` sorts its keys by radix.
 @(private)
-SORT_RADIX_MIN_8 :: 12288
+SORT_RADIX_MIN_8 :: 8192
+@(private)
+SORT_RADIX_MIN_LEAD :: 768
 
 // Elements from which `packed_stored_sort` sorts a Vector2 array, and a Vector3, Vector4 or Color
 // one. Below these the engine's introsort is faster.
@@ -645,11 +648,12 @@ SORT_VECTOR_MIN_WIDE :: 384
 // Vector::sort, which orders by the element type's `<` with an introsort: the elements of `a`, one
 // number, String, vector or Color each, sorted in place, storage that other arrays share forked
 // first (`packed_own`). False with nothing written when the allocator fails, when its size lies
-// where the engine sorts faster, when a float or component is a NaN or -0, and when a String holds
-// a character 0 or the
-// String layout is not proven. Without those, two elements that neither sorts before are the same
-// value, so every correct sort gives the engine's order; with them the order follows the engine's
-// steps. Short arrays are sorted by insertion, long ones of bytes by counting, Strings and 8-byte
+// where the engine sorts faster, when a float or component is -0 and none is a NaN, and when a
+// String holds a character 0 or the String layout is not proven. Without those, two elements that
+// neither sorts before are the same value, so every correct sort gives the engine's order; with -0
+// the order follows the engine's steps. An array that holds a NaN is sorted here at every size, by
+// `nan_less`: the engine's `<` cannot order a NaN, and on a release build its introsort, which
+// checks its bounds only in debug builds, then writes past the array. Short arrays are sorted by insertion, long ones of bytes by counting, Strings and 8-byte
 // numbers short of SORT_RADIX_MIN_8 by `packed_quick_sort`, and the rest by radix: one stable pass
 // per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key
 // has the same byte. Strings are sorted at every size, as `array_stored_sort` sorts them. Vectors
@@ -663,28 +667,38 @@ packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where i
 	if p == nil { return true }
 	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
 	n := h[2]
+	if n >= 1 << 32 { return false }
+	when intrinsics.type_is_float(E) || intrinsics.type_is_array(E) {
+		nan, minus_zero := false, false
+		#no_bounds_check for x in ([^]E)(p)[:n] {
+			when intrinsics.type_is_array(E) {
+				for f in x {
+					nan |= f != f
+					minus_zero |= transmute(u32)f == 1 << 31
+				}
+			} else {
+				U :: u64 when size_of(E) == 8 else u32
+				nan |= x != x
+				minus_zero |= transmute(U)x == U(1) << (8 * size_of(E) - 1)
+			}
+		}
+		if nan {
+			slot, _, ok := packed_own(E, a, 0)
+			if !ok { return false }
+			return sort_keys(([^]Nan_Sorted(E))(slot^)[:n])
+		}
+		if minus_zero { return false }
+	}
 	when intrinsics.type_is_array(E) {
-		if n < (SORT_VECTOR_MIN_2 when len(E) == 2 else SORT_VECTOR_MIN_WIDE) || n >= 1 << 32 { return false }
+		if n < (SORT_VECTOR_MIN_2 when len(E) == 2 else SORT_VECTOR_MIN_WIDE) { return false }
 	} else {
-		if (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
+		if n > SORT_INSERT_MAX && n < OWN_MIN { return false }
 	}
 	when E == String {
 		if !string_layout_known { return false }
 		#no_bounds_check for &s in ([^]String)(p)[:n] {
 			for c in string_read(&s) { if c == 0 { return false } }
 		}
-	}
-	when intrinsics.type_is_float(E) {
-		U :: u64 when size_of(E) == 8 else u32
-		odd := false
-		#no_bounds_check for x in ([^]E)(p)[:n] { odd |= x != x || transmute(U)x == U(1) << (8 * size_of(E) - 1) }
-		if odd { return false }
-	} else when intrinsics.type_is_array(E) {
-		odd := false
-		#no_bounds_check for x in ([^]E)(p)[:n] {
-			for f in x { odd |= f != f || transmute(u32)f == 1 << 31 }
-		}
-		if odd { return false }
 	}
 	slot, _, ok := packed_own(E, a, 0)
 	if !ok { return false }
@@ -751,7 +765,7 @@ sort_vector_lead :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 		ks[i] = u64(sort_float_key(v[0])) << 32 | u64(i)
 	}
 	// The elements are in index order, so a stable radix of the key bytes alone gives that order.
-	if !(sort_keys(ks) if n < SORT_RADIX_MIN_8 else packed_radix_sort(ks, 4)) {
+	if !(sort_keys(ks) if n < SORT_RADIX_MIN_LEAD else packed_radix_sort(ks, 4)) {
 		static_free(block)
 		return false
 	}
@@ -769,10 +783,11 @@ sort_vector_lead :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 	return true
 }
 
-// Sorts `xs`, fewer than 1 << 32 numbers with no float a NaN or -0, or Strings with no character
-// 0, so two elements that neither sorts before are the same value: by insertion when short, by
-// counting for long ones of bytes, by `packed_quick_sort` for Strings and for 8-byte numbers short
-// of SORT_RADIX_MIN_8, and by radix otherwise. False with `xs` as it was when the radix scratch
+// Sorts `xs`, fewer than 1 << 32 numbers with no float a NaN or -0, `Nan_Sorted` floats or
+// vectors, or Strings with no character 0, so two elements that neither sorts before are the same
+// value: by insertion when short, by counting for long ones of bytes, by `packed_quick_sort` for
+// Strings, vectors, `Nan_Sorted` and 8-byte numbers short of SORT_RADIX_MIN_8, and by radix
+// otherwise. False with `xs` as it was when the radix scratch
 // storage cannot be had. `packed_stored_sort` and `array_stored_sort` sort with it.
 @(private)
 sort_keys :: proc "contextless" (xs: []$E) -> bool {
@@ -785,7 +800,7 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 	depth :: #force_inline proc "contextless" (n: int) -> int {
 		return 2 * (64 - int(intrinsics.count_leading_zeros(u64(n))))
 	}
-	when E == String || intrinsics.type_is_array(E) {
+	when E == String || intrinsics.type_is_array(E) || intrinsics.type_is_specialization_of(E, Nan_Sorted) {
 		packed_quick_sort(xs, depth(n))
 		return true
 	} else when E == u8 {
@@ -818,9 +833,45 @@ sort_less :: #force_inline proc "contextless" (a, b: $E) -> bool {
 	} else when intrinsics.type_is_array(E) {
 		a, b := a, b
 		return elem_less(&a, &b)
+	} else when intrinsics.type_is_specialization_of(E, Nan_Sorted) {
+		return nan_less(a.v, b.v)
 	} else {
 		return a < b
 	}
+}
+
+// A float, vector or Color of an array that holds a NaN, which `sort_keys` sorts by `nan_less`.
+@(private)
+Nan_Sorted :: struct($E: typeid) {
+	v: E,
+}
+
+// The order `packed_stored_sort` gives an array that holds a NaN: component by component, the
+// first whose bits differ decides. A NaN sorts after every number, NaNs by their bits as unsigned
+// integers, and numbers by value with -0 before 0, so only elements of the same bits tie.
+@(private)
+nan_less :: #force_inline proc "contextless" (a, b: $E) -> bool {
+	when intrinsics.type_is_array(E) {
+		#unroll for i in 0 ..< len(E) {
+			if transmute(u32)a[i] != transmute(u32)b[i] { return nan_float_less(a[i], b[i]) }
+		}
+		return false
+	} else {
+		return nan_float_less(a, b)
+	}
+}
+
+// `nan_less` of two floats: a NaN after every number and NaNs by their bits; numbers by the key of
+// `packed_radix_sort`, the sign bit set when positive and every bit flipped when negative.
+@(private)
+nan_float_less :: #force_inline proc "contextless" (a, b: $F) -> bool {
+	U :: u64 when size_of(F) == 8 else u32
+	SIGN :: U(1) << (8 * size_of(F) - 1)
+	x, y := transmute(U)a, transmute(U)b
+	if a != a || b != b { return b != b && (a == a || x < y) }
+	kx := ~x if x & SIGN != 0 else x | SIGN
+	ky := ~y if y & SIGN != 0 else y | SIGN
+	return kx < ky
 }
 
 // Sorts `xs` by inserting each element in turn, for `sort_keys`.
@@ -914,7 +965,8 @@ packed_heap_sort :: proc "contextless" (xs: []$E) {
 }
 
 // The radix passes of `sort_keys` on `xs`, no float a NaN or -0, from byte FROM up: the bytes
-// below it are left in the order `xs` has them. False with nothing written when the scratch
+// below it are left in the order `xs` has them. A pass takes 8 bits of a 4-byte key and 11 of an
+// 8-byte one, so 4, 6, or with FROM 4, 3 passes. False with nothing written when the scratch
 // storage cannot be had.
 @(private)
 packed_radix_sort :: proc "contextless" (xs: []$E, $FROM: int) -> bool {
@@ -934,21 +986,28 @@ packed_radix_sort :: proc "contextless" (xs: []$E, $FROM: int) -> bool {
 			return U(x) ~ SIGN
 		}
 	}
-	counts: [K][256]u32
+	D :: 11 when K == 8 else 8
+	LO :: 8 * FROM
+	P :: (8 * K - LO + D - 1) / D
+	M :: U(1) << D - 1
+	digit :: #force_inline proc "contextless" (k: U, q: int) -> uint {
+		return uint(k >> uint(LO + D * q) & M)
+	}
+	counts: [P][1 << D]u32
 	#no_bounds_check for x in xs {
 		k := key(x)
-		#unroll for q in FROM ..< K { counts[q][u8(k >> uint(8 * q))] += 1 }
+		#unroll for q in 0 ..< P { counts[q][digit(k, q)] += 1 }
 	}
 	scratch := ([^]E)(static_alloc(uint(len(xs) * K)))
 	if scratch == nil { return false }
 	src, dst := xs, scratch[:len(xs)]
-	#no_bounds_check for q in FROM ..< K {
+	#no_bounds_check for q in 0 ..< P {
 		hist := &counts[q]
-		if hist[u8(key(src[0]) >> uint(8 * q))] == u32(len(xs)) { continue }
+		if hist[digit(key(src[0]), q)] == u32(len(xs)) { continue }
 		sum: u32
 		for &c in hist { c, sum = sum, sum + c }
 		for x in src {
-			d := u8(key(x) >> uint(8 * q))
+			d := digit(key(x), q)
 			dst[hist[d]] = x
 			hist[d] += 1
 		}
