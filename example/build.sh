@@ -44,6 +44,14 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
 	if ! grep -q 'handle_crash: Program crashed with signal 4' <<<"$guard"; then echo "crash report: FAIL no engine report"; exit 1; fi
 	echo "crash report: PASS"
+	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
+	# shows here first: gdb prints the values pretty_test.gd hands the Bag methods.
+	if command -v gdb >/dev/null; then
+		PRETTY_OUT="$scratch/pretty.txt" gdb -q -batch -nx -x pretty_gdb.py --args "$1" --headless --path project -s pretty_test.gd >/dev/null 2>&1 || { echo "pretty golden: FAIL run"; exit 1; }
+		golden pretty "$scratch/pretty.txt"
+	else
+		echo "pretty golden: SKIP no gdb"
+	fi
 	# The MultiMesh batch against the engine's per-instance setters needs a real renderer, so a window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
