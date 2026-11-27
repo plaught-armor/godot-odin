@@ -385,6 +385,9 @@
 		<method name="replaced_packed_sorts">
 			<description>For the bytes each of [code]digits[/code] spells in hexadecimal, what [code]packed_sorts[/code] appends for their to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array, to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 45 texts each. test.gd builds the same from the engine's methods.</description>
 		</method>
+		<method name="replaced_string_sorts">
+			<description>packed_string_array_sort of [code]texts[/code] twice: a duplicate sorted while it shares the storage, then [code]texts[/code] itself once the storage is its own. Returns the duplicate's Strings, then those of [code]texts[/code].</description>
+		</method>
 		<method name="replaced_int_texts">
 			<description>The generated [code]string_num_int64[/code] and [code]string_num_uint64[/code] of each number, two Strings a number.</description>
 		</method>
