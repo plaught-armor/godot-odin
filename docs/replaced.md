@@ -1952,9 +1952,18 @@ reads return. `check_name_layout`, run at load, proves that an engine copy and a
 each add one reference at byte 0 and each destroy takes it away, that a STRING_NAME Variant holds
 its StringName at byte 8, and that the empty StringName has no data; when it fails, the extension logs an engine error and stops at load.
 
+The generated `string_name_new`, `string_name_new_from_string_name` and `string_name_destroy` work
+in place too once the layout is proven: the empty name, a `name_ref` copy, and `name_release`,
+which gives a reference up with an atomic compare-and-swap while more than one remains. The last
+reference goes to the engine's destructor, which takes the name out of the name table under the
+table's lock, as does a count that 64 tries could not change. `string_name_new_from_string` stays
+with the engine, which looks the name up in that table.
+
 Checked against Godot 4.7-stable by `Bag.name_copies_counted`, which reads the reference count
 around each copy of the empty name, ASCII and non-ASCII names, and a name the engine already
-holds: `name_copy`, two `hold_name` writes, and the Array and Dictionary reads above.
+holds: `name_copy`, the generated copy constructor and destructor, two `hold_name` writes, and the
+Array and Dictionary reads above. `Bag.lifetimes` checks the generated constructors' values and
+gives a name's last reference to the engine after its copies.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1978,8 +1987,14 @@ nothing. `check_string_layout`, run at load, also proves that an in-place copy a
 and its destroy takes it away, that a STRING Variant holds its String at byte 8 with one reference
 more, and that the empty String copies as empty; when it fails, the extension logs an engine error and stops at load.
 
+The generated `string_new`, `string_new_from_string`, `string_new_from_string_name` and
+`string_destroy` work in place too once the layout is proven: the empty String, a `string_ref`
+copy, a copy of the name's text, and `string_release`. `string_new_from_node_path` stays with the
+engine.
+
 Checked against Godot 4.7-stable by `Bag.string_copies_counted`, which reads the reference count
-around each copy of the empty String, short, long and non-ASCII Strings: `string_copy`, a
+around each copy of the empty String, short, long and non-ASCII Strings: `string_copy`, the
+generated copy constructor and destructor, a
 `string_replace` that replaces nothing, `packed_of_string`, `packed_string_array_get`, and the Array
 and Dictionary reads above.
 

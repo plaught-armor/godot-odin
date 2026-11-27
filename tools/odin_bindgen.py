@@ -517,6 +517,19 @@ REPLACED_CONSTRUCTORS = {
     "basis_new_from_vector3_vector3_vector3",
 }
 
+# Lines put at the top of a generated constructor or destructor, which return before the engine is
+# called when the layout check they name has proven the layout: godot/access.odin copies and frees
+# Strings, godot/string_name.odin copies StringNames and gives up all but their last reference.
+LIFETIME_IN_PLACE = {
+    "string_new": "\tif string_layout_known { return }\n",
+    "string_new_from_string": "\tif string_layout_known { from := from; return string_ref(&from) }\n",
+    "string_new_from_string_name": "\tif string_layout_known && dict_layout_known { from := from; return string_ref(name_text(&from)) }\n",
+    "string_destroy": "\tif string_layout_known { string_release(self); return }\n",
+    "string_name_new": "\tif name_layout_known { return }\n",
+    "string_name_new_from_string_name": "\tif name_layout_known { from := from; return name_ref(&from) }\n",
+    "string_name_destroy": "\tif name_layout_known && name_release(self) { return }\n",
+}
+
 # Builtins whose methods and constructors all live in place under the generated name and
 # signature: godot/vector.odin computes the float vectors in single precision as the engine does,
 # godot/vectori.odin the int vectors, godot/transform.odin Transform2D and Transform3D, and
@@ -925,12 +938,14 @@ class Api:
                 body += f"\t__args := [{n}]gde.ConstTypePtr{{{', '.join(ptrs)}}}\n"
             out.append(
                 f'{name} :: proc "contextless" ({", ".join(params)}) -> (__r: {bname}) {{\n'
+                f"{LIFETIME_IN_PLACE.get(name, '')}"
                 f"\t@(static) __fn: gde.PtrConstructor\n"
                 f"\tif __fn == nil {{ __fn = gde.variant_get_ptr_constructor(.{vt}, {ctor['index']}) }}\n"
                 f"{body}\t__fn(&__r, {'&__args[0]' if n else 'nil'})\n\treturn\n}}\n")
         if b.get("has_destructor"):
             out.append(
                 f'{snake(bname)}_destroy :: proc "contextless" (self: ^{bname}) {{\n'
+                f"{LIFETIME_IN_PLACE.get(snake(bname) + '_destroy', '')}"
                 f"\t@(static) __fn: gde.PtrDestructor\n"
                 f"\tif __fn == nil {{ __fn = gde.variant_get_ptr_destructor(.{vt}) }}\n"
                 f"\t__fn(self)\n}}\n")

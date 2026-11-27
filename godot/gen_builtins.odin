@@ -5,12 +5,14 @@ package godot
 import gde "../gdextension"
 
 string_new :: proc "contextless" () -> (__r: String) {
+	if string_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 0) }
 	__fn(&__r, nil)
 	return
 }
 string_new_from_string :: proc "contextless" (from: String) -> (__r: String) {
+	if string_layout_known { from := from; return string_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 1) }
 	__a_from := transmute([1]uintptr)from
@@ -19,6 +21,7 @@ string_new_from_string :: proc "contextless" (from: String) -> (__r: String) {
 	return
 }
 string_new_from_string_name :: proc "contextless" (from: StringName) -> (__r: String) {
+	if string_layout_known && dict_layout_known { from := from; return string_ref(name_text(&from)) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -35,6 +38,7 @@ string_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: String
 	return
 }
 string_destroy :: proc "contextless" (self: ^String) {
+	if string_layout_known { string_release(self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.STRING) }
 	__fn(self)
@@ -389,12 +393,14 @@ string_humanize_size :: proc "contextless" (size: i64) -> String {
 	return __ret
 }
 string_name_new :: proc "contextless" () -> (__r: StringName) {
+	if name_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING_NAME, 0) }
 	__fn(&__r, nil)
 	return
 }
 string_name_new_from_string_name :: proc "contextless" (from: StringName) -> (__r: StringName) {
+	if name_layout_known { from := from; return name_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING_NAME, 1) }
 	__a_from := transmute([1]uintptr)from
@@ -411,6 +417,7 @@ string_name_new_from_string :: proc "contextless" (from: String) -> (__r: String
 	return
 }
 string_name_destroy :: proc "contextless" (self: ^StringName) {
+	if name_layout_known && name_release(self) { return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.STRING_NAME) }
 	__fn(self)
