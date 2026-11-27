@@ -935,6 +935,8 @@ Ident :: enum i64 {
 	CALLABLE_BOUND,     // the generated callable_get_bound_arguments_count of the same
 	SIGNAL_NAME_CALL,   // the engine's Signal.get_name of a Signal naming a signal of an object, then destroyed
 	SIGNAL_NAME,        // the generated signal_get_name of the same
+	CALLABLE_CREATE_CALL, // the engine's Callable.create of an Object Variant and a method name, then destroyed
+	CALLABLE_CREATE,      // the generated callable_create of the same
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1658,6 +1660,32 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&of), nil, &r, 0)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				godot.destroy[.STRING_NAME](&r)
+			}
+		}
+	case .CALLABLE_CREATE_CALL, .CALLABLE_CREATE:
+		obj := godot.construct(godot.Object)
+		defer gde.object_destroy(gde.ObjectPtr(obj))
+		name := godot.name_of("free")
+		defer godot.destroy[.STRING_NAME](&name)
+		v: godot.Variant
+		o := rawptr(obj)
+		godot.from_type[.OBJECT](&v, &o)
+		defer gde.variant_destroy(&v)
+		p := &v
+		if kind == .CALLABLE_CREATE {
+			for _ in 0 ..< n {
+				c := godot.callable_create(intrinsics.volatile_load(&p)^, name)
+				sum += i64((^[2]uintptr)(&c)[1] & 1)
+				godot.destroy[.CALLABLE](&c)
+			}
+		} else {
+			fn := godot.builtin_method(.CALLABLE, "create", 1709381114)
+			for _ in 0 ..< n {
+				args := [2]gde.ConstTypePtr{intrinsics.volatile_load(&p), &name}
+				c: godot.Callable
+				fn(nil, &args[0], &c, 2)
+				sum += i64((^[2]uintptr)(&c)[1] & 1)
+				godot.destroy[.CALLABLE](&c)
 			}
 		}
 	case .CALLABLE_NULL_CALL, .CALLABLE_NULL, .CALLABLE_ID_CALL, .CALLABLE_ID, .SIGNAL_NULL_CALL, .SIGNAL_NULL:

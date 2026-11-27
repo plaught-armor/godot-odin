@@ -1580,6 +1580,7 @@ callable_destroy :: proc "contextless" (self: ^Callable) {
 	__fn(self)
 }
 callable_create :: proc "contextless" (variant: Variant, method: StringName) -> Callable {
+	if callable_create_known { if c, ok := callable_stored_create(variant, method); ok { return c } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.CALLABLE, "create", 1709381114) }
 	__a_variant := transmute([3]uintptr)variant

@@ -467,6 +467,8 @@ func _initialize() -> void:
 	_report("Odin callable_get_bound_arguments_count", func() -> float: return b.ident_ns(209, N))
 	_report("Engine Signal.get_name call", func() -> float: return b.ident_ns(210, N))
 	_report("Odin signal_get_name", func() -> float: return b.ident_ns(211, N))
+	_report("Engine Callable.create call, made and destroyed", func() -> float: return b.ident_ns(212, N))
+	_report("Odin callable_create, made and destroyed", func() -> float: return b.ident_ns(213, N))
 	_report("Engine String.num_int64 call, made and destroyed", func() -> float: return b.ident_ns(43, N))
 	_report("Odin string_of_int, made and destroyed", func() -> float: return b.ident_ns(44, N))
 	_report("Engine String.num call, made and destroyed", func() -> float: return b.ident_ns(45, N))

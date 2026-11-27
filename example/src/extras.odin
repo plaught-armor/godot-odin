@@ -222,6 +222,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_float_texts", bag_replaced_float_texts, {"numbers", "decimals"})
 	godot.method(b, "replaced_same_typed", bag_replaced_same_typed, {"a", "b", "d", "e"})
 	godot.method(b, "replaced_callables", bag_replaced_callables, {"c", "s"})
+	godot.method(b, "replaced_callable_create", bag_replaced_callable_create, {"variant", "method"})
 	godot.method(b, "replaced_packed_set", bag_replaced_packed_set, {"arrays", "values", "index", "other"})
 	godot.method(b, "replaced_packed_fill", bag_replaced_packed_fill, {"arrays", "values"})
 	godot.method(b, "replaced_array_fill", bag_replaced_array_fill, {"a", "value", "reverse"})
@@ -2549,6 +2550,11 @@ bag_replaced_callables :: proc(self: ^Bag, c: godot.Callable, s: godot.Signal) -
 	godot.string_name_destroy(&name)
 	for v in r { godot.packed_int64_array_append(&out, v) }
 	return out
+}
+
+// Callable.create of `variant` and `method`. test.gd compares it with the engine's.
+bag_replaced_callable_create :: proc(self: ^Bag, variant: godot.Variant, method: godot.StringName) -> godot.Callable {
+	return godot.callable_create(variant, method)
 }
 
 // get_as_property_path of each text's NodePath, then for each three ints of `jobs`, a text's index,

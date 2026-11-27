@@ -309,6 +309,7 @@ IN_PLACE = {
     ("Callable", "is_custom"): "\tif callable_layout_known { return callable_stored_is_custom(self) }\n",
     ("Callable", "is_standard"): "\tif callable_layout_known { return callable_stored_is_standard(self) }\n",
     ("Callable", "get_object_id"): "\tif callable_layout_known { if id, ok := callable_stored_object_id(self); ok { return id } }\n",
+    ("Callable", "create"): "\tif callable_create_known { if c, ok := callable_stored_create(variant, method); ok { return c } }\n",
     ("Callable", "get_method"): "\tif callable_layout_known && name_layout_known { if name, ok := callable_stored_method(self); ok { return name } }\n",
     ("Callable", "hash"): "\tif callable_hash_known { if h, ok := callable_stored_hash(self); ok { return h } }\n",
     ("Callable", "get_bound_arguments_count"): "\tif callable_layout_known { if n, ok := callable_stored_no_arguments(self); ok { return n } }\n",

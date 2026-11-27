@@ -102,6 +102,7 @@ class Bag : RefCounted
   method replaced_buffers(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_byte_arrays(i32s: PackedInt32Array usage=6, i64s: PackedInt64Array usage=6, f32s: PackedFloat32Array usage=6, f64s: PackedFloat64Array usage=6, v2s: PackedVector2Array usage=6, v3s: PackedVector3Array usage=6, colors: PackedColorArray usage=6, v4s: PackedVector4Array usage=6, strs: PackedStringArray usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_byte_texts(digits: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_callable_create(variant: Nil usage=131078, method: StringName usage=6) -> Callable usage=6 flags=1
   method replaced_callables(c: Callable usage=6, s: Signal usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_case(s: String usage=6, n: StringName usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_char_sets(s: String usage=6, n: StringName usage=6, keys: String usage=6, with: int usage=6) -> PackedStringArray usage=6 flags=1

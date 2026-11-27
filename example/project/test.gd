@@ -2734,6 +2734,19 @@ func _check_replaced_callables(b2: Bag) -> int:
 			return 1
 		for k: int in 3:
 			kinds[k] += want[k]
+	var made: Array = [null, node, counted, freed, 5, "text", Vector2(1, 2), [1], Callable(node, "queue_free")]
+	var methods: Array[StringName] = [&"queue_free", &"get_reference_count", &"no_such_method", &"size"]
+	for i: int in made.size() * methods.size():
+		var v: Variant = made[i % made.size()]
+		var m: StringName = methods[i / made.size()]
+		var want_c: Callable = Callable.create(v, m)
+		var got_c: Callable = b2.replaced_callable_create(v, m)
+		if (got_c != want_c or got_c.is_standard() != want_c.is_standard()
+				or got_c.get_object_id() != want_c.get_object_id() or got_c.get_method() != want_c.get_method()
+				or got_c.hash() != want_c.hash()):
+			print("FAIL: Bag.replaced_callable_create of %s and %s gave %s, not %s" % [v, m, got_c, want_c])
+			node.free()
+			return 1
 	node.free()
 	if kinds[0] == 0 or kinds[1] < 3 * signals.size() or kinds[2] < 3 * signals.size():
 		print("FAIL: Bag.replaced_callables saw kinds %s, not enough of each" % kinds)
