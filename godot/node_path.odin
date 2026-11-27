@@ -1,7 +1,6 @@
 package godot
 
 import "base:intrinsics"
-import gde "../gdextension"
 
 // NodePath reads answered from the engine's storage, with no method call, once
 // `check_node_path_layout` proved it at load: the generated `is_empty`, `is_absolute`,

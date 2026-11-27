@@ -542,7 +542,7 @@ physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	// Ours, then their twins. Each twin sits where its body does; all are freed before the space
 	// steps, so the overlaps never reach a contact.
 	bodies: [2 * N]godot.RID
-	for &b, i in bodies {
+	for &b in bodies {
 		b = godot.physics_server3d_body_create(ps)
 		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)
 		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
@@ -597,7 +597,7 @@ physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	radius := godot.variant(f64(0.5))
 	godot.physics_server2d_shape_set_data(ps, shape, radius)
 	bodies: [2 * N]godot.RID
-	for &b, i in bodies {
+	for &b in bodies {
 		b = godot.physics_server2d_body_create(ps)
 		godot.physics_server2d_body_set_mode(ps, b, .BODY_MODE_RIGID)
 		godot.physics_server2d_body_add_shape(ps, b, shape, godot.transform2d_new(), false)
@@ -2387,24 +2387,24 @@ bag_replaced_moves :: proc(self: ^Bag, ops: godot.PackedInt64Array, bytes: godot
 	steps := godot.packed_read(&ops)
 	out := godot.packed_byte_array_new()
 	// Copies, which share the storage and own a reference: the arguments are borrowed.
-	bytes := godot.packed_byte_array_new_from_packed_byte_array(bytes)
-	i32s := godot.packed_int32_array_new_from_packed_int32_array(i32s)
-	i64s := godot.packed_int64_array_new_from_packed_int64_array(i64s)
-	f32s := godot.packed_float32_array_new_from_packed_float32_array(f32s)
-	f64s := godot.packed_float64_array_new_from_packed_float64_array(f64s)
-	v2s := godot.packed_vector2_array_new_from_packed_vector2_array(v2s)
-	v3s := godot.packed_vector3_array_new_from_packed_vector3_array(v3s)
-	colors := godot.packed_color_array_new_from_packed_color_array(colors)
-	v4s := godot.packed_vector4_array_new_from_packed_vector4_array(v4s)
-	moves(&out, steps, &bytes, godot.packed_byte_array_insert, godot.packed_byte_array_remove_at, godot.packed_byte_array_erase, godot.packed_byte_array_destroy, proc(v: i64) -> i64 { return v })
-	moves(&out, steps, &i32s, godot.packed_int32_array_insert, godot.packed_int32_array_remove_at, godot.packed_int32_array_erase, godot.packed_int32_array_destroy, proc(v: i64) -> i64 { return v })
-	moves(&out, steps, &i64s, godot.packed_int64_array_insert, godot.packed_int64_array_remove_at, godot.packed_int64_array_erase, godot.packed_int64_array_destroy, proc(v: i64) -> i64 { return v })
-	moves(&out, steps, &f32s, godot.packed_float32_array_insert, godot.packed_float32_array_remove_at, godot.packed_float32_array_erase, godot.packed_float32_array_destroy, move_value)
-	moves(&out, steps, &f64s, godot.packed_float64_array_insert, godot.packed_float64_array_remove_at, godot.packed_float64_array_erase, godot.packed_float64_array_destroy, move_value)
-	moves(&out, steps, &v2s, godot.packed_vector2_array_insert, godot.packed_vector2_array_remove_at, godot.packed_vector2_array_erase, godot.packed_vector2_array_destroy, proc(v: i64) -> godot.Vector2 { return {f32(move_value(v)), 1} })
-	moves(&out, steps, &v3s, godot.packed_vector3_array_insert, godot.packed_vector3_array_remove_at, godot.packed_vector3_array_erase, godot.packed_vector3_array_destroy, proc(v: i64) -> godot.Vector3 { return {1, f32(move_value(v)), 2} })
-	moves(&out, steps, &colors, godot.packed_color_array_insert, godot.packed_color_array_remove_at, godot.packed_color_array_erase, godot.packed_color_array_destroy, proc(v: i64) -> godot.Color { return {0, 0, 0, f32(move_value(v))} })
-	moves(&out, steps, &v4s, godot.packed_vector4_array_insert, godot.packed_vector4_array_remove_at, godot.packed_vector4_array_erase, godot.packed_vector4_array_destroy, proc(v: i64) -> godot.Vector4 { return {f32(move_value(v)), 0, f32(move_value(v)), 0} })
+	our_bytes := godot.packed_byte_array_new_from_packed_byte_array(bytes)
+	our_i32s := godot.packed_int32_array_new_from_packed_int32_array(i32s)
+	our_i64s := godot.packed_int64_array_new_from_packed_int64_array(i64s)
+	our_f32s := godot.packed_float32_array_new_from_packed_float32_array(f32s)
+	our_f64s := godot.packed_float64_array_new_from_packed_float64_array(f64s)
+	our_v2s := godot.packed_vector2_array_new_from_packed_vector2_array(v2s)
+	our_v3s := godot.packed_vector3_array_new_from_packed_vector3_array(v3s)
+	our_colors := godot.packed_color_array_new_from_packed_color_array(colors)
+	our_v4s := godot.packed_vector4_array_new_from_packed_vector4_array(v4s)
+	moves(&out, steps, &our_bytes, godot.packed_byte_array_insert, godot.packed_byte_array_remove_at, godot.packed_byte_array_erase, godot.packed_byte_array_destroy, proc(v: i64) -> i64 { return v })
+	moves(&out, steps, &our_i32s, godot.packed_int32_array_insert, godot.packed_int32_array_remove_at, godot.packed_int32_array_erase, godot.packed_int32_array_destroy, proc(v: i64) -> i64 { return v })
+	moves(&out, steps, &our_i64s, godot.packed_int64_array_insert, godot.packed_int64_array_remove_at, godot.packed_int64_array_erase, godot.packed_int64_array_destroy, proc(v: i64) -> i64 { return v })
+	moves(&out, steps, &our_f32s, godot.packed_float32_array_insert, godot.packed_float32_array_remove_at, godot.packed_float32_array_erase, godot.packed_float32_array_destroy, move_value)
+	moves(&out, steps, &our_f64s, godot.packed_float64_array_insert, godot.packed_float64_array_remove_at, godot.packed_float64_array_erase, godot.packed_float64_array_destroy, move_value)
+	moves(&out, steps, &our_v2s, godot.packed_vector2_array_insert, godot.packed_vector2_array_remove_at, godot.packed_vector2_array_erase, godot.packed_vector2_array_destroy, proc(v: i64) -> godot.Vector2 { return {f32(move_value(v)), 1} })
+	moves(&out, steps, &our_v3s, godot.packed_vector3_array_insert, godot.packed_vector3_array_remove_at, godot.packed_vector3_array_erase, godot.packed_vector3_array_destroy, proc(v: i64) -> godot.Vector3 { return {1, f32(move_value(v)), 2} })
+	moves(&out, steps, &our_colors, godot.packed_color_array_insert, godot.packed_color_array_remove_at, godot.packed_color_array_erase, godot.packed_color_array_destroy, proc(v: i64) -> godot.Color { return {0, 0, 0, f32(move_value(v))} })
+	moves(&out, steps, &our_v4s, godot.packed_vector4_array_insert, godot.packed_vector4_array_remove_at, godot.packed_vector4_array_erase, godot.packed_vector4_array_destroy, proc(v: i64) -> godot.Vector4 { return {f32(move_value(v)), 0, f32(move_value(v)), 0} })
 	return out
 }
 
