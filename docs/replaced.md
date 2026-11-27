@@ -333,11 +333,12 @@ every encoding the system has gives the engine's bytes. The buffer is the String
 terminator converted, so it ends in the encoding's 0 for any String but the empty one. The text is
 the converted UTF-8 up to its first 0, read as `get_string_from_utf8` reads it. The engine still
 answers where it prints an error: an encoding iconv does not know, a character or byte it cannot
-convert, and a character past 0x1FFFFF. In CP1252, `"café crème, s'il vous plaît"` takes 234 ns
-against the engine's 261 ns to encode and 223 ns against 277 ns to decode on Godot 4.7-stable;
-opening the iconv descriptor, which both do on each call, takes most of that. `_check_multibyte`
-checks both against the engine in the locale's encoding, UTF-8, ISO-8859-1, CP1252, SHIFT_JIS,
-EUC-JP, UTF-16LE, UTF-16, UTF-32 and UTF-32BE, on ASCII, Latin, CP1252 and Japanese texts, and on
+convert, and a character past 0x1FFFFF. Where the engine opens an iconv descriptor on each call,
+each thread keeps its last four open (`iconv_descriptor`) and puts one back in its initial state
+before each use, which is the state a new one starts in. They stay open until the thread ends.
+In CP1252, `"café crème, s'il vous plaît"` takes 124 ns against the engine's 263 ns to encode and
+101 ns against 283 ns to decode on Godot 4.7-stable. `_check_multibyte` checks both against the
+engine in the locale's encoding, UTF-8, ISO-8859-1, CP1252, SHIFT_JIS, EUC-JP, ISO-2022-JP, UTF-16LE, UTF-16, UTF-32 and UTF-32BE, on ASCII, Latin, CP1252 and Japanese texts, and on
 ISO-8859-1 bytes with a 0 in them. It leaves out UTF-16 and UTF-32 texts shorter than 7 bytes: the
 engine divides by zero on them, as its first buffer has no room for the byte order mark and the
 first character.
