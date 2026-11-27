@@ -471,13 +471,13 @@ dict_file :: proc "contextless" (m: ^Dict_Map, h: u32, e: ^Dict_Element) {
 	}
 }
 
-// Moves the elements of `m` to new slot arrays of capacity index `ci`, at least
+// Moves the elements of `m` to new slot arrays of capacity index `at_least`, raised to
 // DICT_MIN_CAPACITY_INDEX, as HashMap::_resize_and_rehash does: each old slot in order is filed
 // again (`dict_file`), then the old arrays are freed. False with nothing changed when the allocator
 // fails.
 @(private)
-dict_rehash :: proc "contextless" (m: ^Dict_Map, ci: u32) -> bool {
-	ci := max(ci, DICT_MIN_CAPACITY_INDEX)
+dict_rehash :: proc "contextless" (m: ^Dict_Map, at_least: u32) -> bool {
+	ci := max(at_least, DICT_MIN_CAPACITY_INDEX)
 	elements, hashes, ok := dict_tables(ci)
 	if !ok { return false }
 	old_elements, old_hashes := m.elements, m.hashes

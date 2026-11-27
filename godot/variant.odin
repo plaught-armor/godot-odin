@@ -37,6 +37,7 @@ load_variants :: proc "contextless" () {
 	check_dict_layout()
 	check_node_path_layout()
 	check_callable_layout()
+	math_checks = os_is_debug_build(os_singleton())
 }
 
 // Whether every layout check at load passed: those of String, the packed arrays, Array, its

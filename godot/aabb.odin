@@ -4,7 +4,7 @@ package godot
 // generated before. Each follows the engine's own code in core/math/aabb.cpp and aabb.h of Godot
 // 4.7-stable: single-precision operations in the same order and the same single-precision
 // comparisons, so results match bit for bit, NaN included. The errors the engine prints under
-// MATH_CHECKS (on in editor and debug builds) for a negative size are printed here too. The
+// MATH_CHECKS (on in editor and debug builds) for a negative size are printed here too, on those builds alone (`math_checks`). The
 // segment and ray tests return a Variant holding the Vector3 found, or a nil Variant when there is
 // none, as the engine's binds do. tools/odin_bindgen.py leaves these names out of
 // godot/gen_builtins.odin.
@@ -15,12 +15,12 @@ package godot
 @(private) AABB_BAD_ENDPOINT :: "Method/function failed. Returning: Vector3()"
 
 @(private) aabb_check_size :: #force_inline proc "contextless" (s: Vector3) {
-	if s.x < 0 || s.y < 0 || s.z < 0 { math_error(AABB_NEGATIVE) }
+	if math_checks && (s.x < 0 || s.y < 0 || s.z < 0) { math_error(AABB_NEGATIVE) }
 }
 
 // The two-box methods check both sizes and print once.
 @(private) aabb_check_sizes :: #force_inline proc "contextless" (s, t: Vector3) {
-	if s.x < 0 || s.y < 0 || s.z < 0 || t.x < 0 || t.y < 0 || t.z < 0 { math_error(AABB_NEGATIVE) }
+	if math_checks && (s.x < 0 || s.y < 0 || s.z < 0 || t.x < 0 || t.y < 0 || t.z < 0) { math_error(AABB_NEGATIVE) }
 }
 
 // Corner `i` in the engine's order: bit 2 adds size.x, bit 1 size.y, bit 0 size.z.

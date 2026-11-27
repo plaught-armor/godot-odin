@@ -84,6 +84,11 @@ import gde "../gdextension"
 	return (c1 - start) * 3 * omt2 + (c2 - c1) * 6 * omt * t + (end - c2) * 3 * t2
 }
 
+// Whether the engine makes the checks it compiles under MATH_CHECKS, which editor and debug builds
+// alone define. A release engine skips them and computes on, so each such check here tests this
+// first. load_variants sets it from OS.is_debug_build.
+@(private) math_checks := true
+
 // Logs the engine's error for a math precondition its debug builds check.
 @(private) math_error :: proc "contextless" (message: cstring) {
 	gde.print_error(message, "", #file, #line, 1)
@@ -129,7 +134,7 @@ import gde "../gdextension"
 	l := v_dot(v, v)
 	if transmute(u32)l - 1 < 0x7f800000 - 1 { return v / m_sqrt(l) }
 	if !v_is_finite(v) {
-		gde.print_warning(MESSAGE, "", #file, #line, 1)
+		if math_checks { gde.print_warning(MESSAGE, "", #file, #line, 1) }
 		return {}
 	}
 	if l == 0 { return {} }
@@ -206,12 +211,12 @@ import gde "../gdextension"
 @(private) v_project :: #force_inline proc "contextless" (v, to: $V/[$N]f32) -> V { return to * (v_dot(v, to) / v_dot(to, to)) }
 
 @(private) v_slide :: #force_inline proc "contextless" (v, n: $V/[$N]f32, $MESSAGE: cstring) -> V {
-	if !v_is_normalized(n) { math_error(MESSAGE); return {} }
+	if math_checks && !v_is_normalized(n) { math_error(MESSAGE); return {} }
 	return v - n * v_dot(v, n)
 }
 
 @(private) v_reflect :: #force_inline proc "contextless" (v, n: $V/[$N]f32, $MESSAGE: cstring) -> V {
-	if !v_is_normalized(n) { math_error(MESSAGE); return {} }
+	if math_checks && !v_is_normalized(n) { math_error(MESSAGE); return {} }
 	return 2 * n * v_dot(v, n) - v
 }
 
@@ -433,7 +438,7 @@ vector3_octahedron_decode :: proc "contextless" (uv: Vector2) -> Vector3 {
 // An axis that is not normalized leaves the identity basis, whose rows still dot with `v`: an
 // infinite or NaN component makes NaNs of the others, as 0 * inf does.
 @(private) v3_rotated :: #force_inline proc "contextless" (v, axis: Vector3, angle: f32) -> Vector3 {
-	if !v_is_normalized(axis) {
+	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
 		return {v_dot(B_IDENTITY.x, v), v_dot(B_IDENTITY.y, v), v_dot(B_IDENTITY.z, v)}
 	}

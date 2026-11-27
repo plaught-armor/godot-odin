@@ -7,7 +7,7 @@ package godot
 // match bit for bit, except those built on a sine or cosine: trig.odin rounds those two
 // correctly, which the C library does not always do, so such a result may differ from the
 // engine's in its last bits. The checks the engine makes under MATH_CHECKS (on in editor and
-// debug builds) are made here too, with the same fallback results: a singular basis inverts to
+// debug builds) are made here too, on those builds alone (`math_checks`), with the same fallback results: a singular basis inverts to
 // itself, a basis that is not a rotation gives the identity quaternion, and an axis that is not
 // normalized gives the identity rotation.
 // tools/odin_bindgen.py leaves these names out of godot/gen_builtins.odin.
@@ -60,7 +60,7 @@ import gde "../gdextension"
 // Basis(axis, angle), the engine's set_axis_angle. An axis that is not normalized leaves the
 // identity, as the engine's constructor does once its check fails.
 @(private) b_axis_angle :: #force_inline proc "contextless" (axis: Vector3, angle: f32) -> Basis {
-	if !v_is_normalized(axis) {
+	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
 		return B_IDENTITY
 	}
@@ -119,7 +119,7 @@ import gde "../gdextension"
 // (conformal, with a determinant within UNIT_EPSILON of 1) and gives the identity quaternion.
 @(private) b_get_quaternion :: #force_inline proc "contextless" (b: Basis) -> Quaternion {
 	det := b_determinant(b)
-	if !(b_is_conformal(b) && (det == 1 || m_abs(det - 1) < UNIT_EPSILON)) {
+	if math_checks && !(b_is_conformal(b) && (det == 1 || m_abs(det - 1) < UNIT_EPSILON)) {
 		math_error("Basis must be normalized in order to be casted to a Quaternion. Use get_rotation_quaternion() or call orthonormalized() if the Basis contains linearly independent vectors.")
 		return {0, 0, 0, 1}
 	}
@@ -156,7 +156,7 @@ import gde "../gdextension"
 // double before storing to float; the second stays in float. The cosine is never negative once
 // the sign is flipped and below 1 in the slerp branch, so Math::acos's clamping never applies.
 @(private) q_slerp :: proc "contextless" (from, to: Quaternion, weight: f32) -> Quaternion {
-	if !q_is_normalized(from) || !q_is_normalized(to) {
+	if math_checks && (!q_is_normalized(from) || !q_is_normalized(to)) {
 		math_error("The quaternions to slerp must be normalized.")
 		return {0, 0, 0, 1}
 	}
@@ -197,7 +197,7 @@ basis_new_from_vector3_vector3_vector3 :: proc "contextless" (x_axis: Vector3, y
 	}
 	co0, co1, co2 := cofac(m, 1, 1, 2, 2), cofac(m, 1, 2, 2, 0), cofac(m, 1, 0, 2, 1)
 	det := m[0][0] * co0 + m[0][1] * co1 + m[0][2] * co2
-	if det == 0 {
+	if math_checks && det == 0 {
 		math_error("Condition \"det == 0\" is true.")
 		return b
 	}
@@ -284,11 +284,11 @@ basis_looking_at :: proc "contextless" (target: Vector3, up: Vector3, use_model_
 	// Three components each under CMP_EPSILON give a squared length under 3e-10, so a longer vector
 	// skips the per-component test. A NaN length fails the compare and takes the full test.
 	NOT_ZERO :: f32(4e-10)
-	if !(v_dot(target, target) >= NOT_ZERO) && v_all(target, m_is_zero_approx) {
+	if math_checks && !(v_dot(target, target) >= NOT_ZERO) && v_all(target, m_is_zero_approx) {
 		math_error("The target vector can't be zero.")
 		return B_IDENTITY
 	}
-	if v_all(up, m_is_zero_approx) {
+	if math_checks && v_all(up, m_is_zero_approx) {
 		math_error("The up vector can't be zero.")
 		return B_IDENTITY
 	}
@@ -297,9 +297,8 @@ basis_looking_at :: proc "contextless" (target: Vector3, up: Vector3, use_model_
 	v_x := v3_cross(up, v_z)
 	if !(v_dot(v_x, v_x) >= NOT_ZERO) && v_all(v_x, m_is_zero_approx) {
 		gde.print_warning("Target and up vectors are colinear. This is not advised as it may cause unwanted rotation around local Z axis.", "", #file, #line, 1)
-		// Vector3::get_any_perpendicular, whose own zero check `up` has passed above.
-		least_x := m_abs(up.x) <= m_abs(up.y) && m_abs(up.x) <= m_abs(up.z)
-		v_x = v_normalized(v3_cross(up, Vector3{1, 0, 0} if least_x else Vector3{0, 1, 0}), V3_NOT_FINITE)
+		// Vector3::get_any_perpendicular, whose zero check a zero `up` reaches on a release engine.
+		v_x = v3_any_perpendicular(up)
 	}
 	v_x = v_normalized(v_x, V3_NOT_FINITE)
 	return b_from_columns(v_x, v3_cross(v_z, v_x), v_z)

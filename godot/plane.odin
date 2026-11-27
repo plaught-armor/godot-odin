@@ -4,7 +4,7 @@ package godot
 // generated before. Each follows the engine's own code in core/math/plane.cpp and plane.h of Godot
 // 4.7-stable: single-precision operations in the same order and the same single-precision
 // comparisons, so results match bit for bit. The warnings the engine prints under MATH_CHECKS (on
-// in editor and debug builds) are printed here too. The three intersection methods return a
+// in editor and debug builds) are printed here too, on those builds alone (`math_checks`). The three intersection methods return a
 // Variant holding the Vector3 found, or a nil Variant when there is none, as the engine's binds
 // do. tools/odin_bindgen.py leaves these names out of godot/gen_builtins.odin.
 
@@ -46,7 +46,7 @@ plane_new_from_float_float_float_float :: proc "contextless" (a: f64, b: f64, c:
 // rather than multiplying by its reciprocal, and gives the zero plane for a zero normal.
 plane_normalized :: proc "contextless" (self: ^Plane) -> Plane {
 	p := self^
-	if !plane_is_finite_of(p) { gde.print_warning(PLANE_NOT_FINITE, "", #file, #line, 1) }
+	if math_checks && !plane_is_finite_of(p) { gde.print_warning(PLANE_NOT_FINITE, "", #file, #line, 1) }
 	l := m_sqrt(v_dot(p.normal, p.normal))
 	if l == 0 { return {} }
 	return {p.normal / l, p.d / l}
