@@ -3,6 +3,7 @@
 package godot
 
 import "base:intrinsics"
+import "core:c/libc"
 import gde "../gdextension"
 
 // Variant <-> typed value conversions, fetched once by `load_variants` for every Variant type.
@@ -18,6 +19,35 @@ internal: [gde.VariantType]gde.VariantGetInternalPtrFunc
 @(private)
 VARIANT_DATA_OFFSET :: 8
 
+// True on a release engine, where Memory::alloc_static, realloc_static and free_static without
+// padding are bare `malloc`, `realloc` and `free`: there `static_alloc`, `static_realloc` and
+// `static_free` call libc themselves. A debug or editor build pads each block with its size and
+// counts it in the static memory usage, which no API lets an extension add to, so there they call
+// `mem_alloc2`, `mem_realloc2` and `mem_free2`. Either way the engine frees the blocks as its own.
+// `load_variants` sets it from OS.is_debug_build.
+@(private)
+libc_static: bool
+
+// `n` bytes as Memory::alloc_static allocates them without padding, the way `memnew`, `memalloc`
+// and CowData do. Nil when the allocator fails.
+@(private)
+static_alloc :: #force_inline proc "contextless" (n: uint) -> rawptr {
+	return libc.malloc(n) if libc_static else gde.mem_alloc2(n, gde.Bool(0))
+}
+
+// Block `p`, from `static_alloc` or the engine, resized to `n` bytes above 0 as
+// Memory::realloc_static resizes it without padding. Nil, with `p` kept, when the allocator fails.
+@(private)
+static_realloc :: #force_inline proc "contextless" (p: rawptr, n: uint) -> rawptr {
+	return libc.realloc(p, n) if libc_static else gde.mem_realloc2(p, n, gde.Bool(0))
+}
+
+// Frees `p`, from `static_alloc` or the engine, as Memory::free_static does without padding.
+@(private)
+static_free :: #force_inline proc "contextless" (p: rawptr) {
+	if libc_static { libc.free(p) } else { gde.mem_free2(p, gde.Bool(0)) }
+}
+
 // Fills the conversion tables. Called once at load, before any class registers.
 load_variants :: proc "contextless" () {
 	for type in gde.VariantType {
@@ -29,6 +59,8 @@ load_variants :: proc "contextless" () {
 		copy_from[type] = gde.variant_get_ptr_constructor(type, 1)
 		internal[type] = gde.variant_get_ptr_internal_getter(type)
 	}
+	debug := os_is_debug_build(os_singleton())
+	libc_static = !debug
 	check_borrow_layout()
 	check_string_layout()
 	check_name_layout()
@@ -37,7 +69,7 @@ load_variants :: proc "contextless" () {
 	check_dict_layout()
 	check_node_path_layout()
 	check_callable_layout()
-	math_checks = os_is_debug_build(os_singleton())
+	math_checks = debug
 }
 
 // Whether every layout check at load passed: those of String, the packed arrays, Array, its

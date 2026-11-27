@@ -78,7 +78,7 @@ packed_byte_storage :: #force_inline proc "contextless" (a: ^PackedByteArray, n:
 @(private)
 packed_storage :: #force_inline proc "contextless" ($E: typeid, a: rawptr, n: int) -> [^]E {
 	capacity := max(2, n)
-	base := ([^]i64)(gde.mem_alloc2(uint(PACKED_DATA_OFFSET + capacity * size_of(E)), gde.Bool(0)))
+	base := ([^]i64)(static_alloc(uint(PACKED_DATA_OFFSET + capacity * size_of(E))))
 	base[0], base[1], base[2] = 1, i64(capacity), i64(n)
 	data := rawptr(uintptr(base) + PACKED_DATA_OFFSET)
 	([^]rawptr)(a)[PACKED_DATA_WORD] = data
@@ -387,7 +387,7 @@ cow_fork :: proc "contextless" ($E: typeid, slot: ^rawptr, h: [^]i64, capacity: 
 	when E == String { #no_bounds_check for i in 0 ..< size { string_ref(&old[i]) } }
 	if intrinsics.atomic_sub(&h[0], 1) != 1 { return n }
 	when E == String { #no_bounds_check for i in 0 ..< size { string_release(&old[i]) } }
-	gde.mem_free2(h, gde.Bool(0))
+	static_free(h)
 	return n
 }
 
@@ -409,11 +409,11 @@ cow_realloc :: proc "contextless" (slot: ^rawptr, capacity: i64, elem: int) -> [
 	old := slot^
 	h: [^]i64
 	if old == nil {
-		h = ([^]i64)(gde.mem_alloc2(bytes, gde.Bool(0)))
+		h = ([^]i64)(static_alloc(bytes))
 		if h == nil { return nil }
 		h[0], h[2] = 1, 0
 	} else {
-		h = ([^]i64)(gde.mem_realloc2(rawptr(uintptr(old) - PACKED_DATA_OFFSET), bytes, gde.Bool(0)))
+		h = ([^]i64)(static_realloc(rawptr(uintptr(old) - PACKED_DATA_OFFSET), bytes))
 		if h == nil { return nil }
 	}
 	h[1] = capacity
@@ -441,7 +441,7 @@ cow_reserve :: #force_inline proc "contextless" (slot: ^rawptr, h: [^]i64, count
 cow_shrink :: #force_inline proc "contextless" (slot: ^rawptr, h: [^]i64, n: i64, elem: int) {
 	if n == 0 {
 		slot^ = nil
-		gde.mem_free2(h, gde.Bool(0))
+		static_free(h)
 	} else if n < h[1] >> 2 {
 		cow_realloc(slot, cow_grow(n), elem)
 	}
@@ -595,7 +595,7 @@ packed_stored_clear :: #force_inline proc "contextless" ($E: typeid, a: rawptr) 
 	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
 	if intrinsics.atomic_sub(&h[0], 1) != 1 { return }
 	when E == String { #no_bounds_check for &x in ([^]E)(p)[:h[2]] { string_release(&x) } }
-	gde.mem_free2(h, gde.Bool(0))
+	static_free(h)
 }
 
 // Elements up to which `packed_stored_sort` inserts each in turn.
@@ -804,7 +804,7 @@ packed_radix_sort :: proc "contextless" (xs: []$E) -> bool {
 		k := key(x)
 		#unroll for q in 0 ..< K { counts[q][u8(k >> uint(8 * q))] += 1 }
 	}
-	scratch := ([^]E)(gde.mem_alloc2(uint(len(xs) * K), gde.Bool(0)))
+	scratch := ([^]E)(static_alloc(uint(len(xs) * K)))
 	if scratch == nil { return false }
 	src, dst := xs, scratch[:len(xs)]
 	#no_bounds_check for q in 0 ..< K {
@@ -822,7 +822,7 @@ packed_radix_sort :: proc "contextless" (xs: []$E) -> bool {
 	if raw_data(src) != raw_data(xs) {
 		intrinsics.mem_copy_non_overlapping(raw_data(xs), raw_data(src), len(xs) * K)
 	}
-	gde.mem_free2(scratch, gde.Bool(0))
+	static_free(scratch)
 	return true
 }
 

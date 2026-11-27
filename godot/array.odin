@@ -596,7 +596,7 @@ array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64, t: gd
 	if counted {
 		#no_bounds_check for i in 0 ..< size { stored_release(&old[i]) }
 	}
-	gde.mem_free2(h, gde.Bool(0))
+	static_free(h)
 	return n
 }
 
@@ -729,7 +729,7 @@ array_unref :: proc "contextless" (slot: ^rawptr, t: gde.VariantType) {
 	if array_counted(t) {
 		#no_bounds_check for &x in ([^]Variant)(p)[:h[2]] { stored_release(&x) }
 	}
-	gde.mem_free2(h, gde.Bool(0))
+	static_free(h)
 }
 
 // Array.clear in place, which is Vector::clear: `a` is left empty as `array_unref` leaves it.
@@ -804,7 +804,7 @@ array_made :: proc "contextless" (a: ^Array) -> (out: Array, ok: bool) {
 	if !array_private_known { return }
 	from := uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET
 	if (^rawptr)(from + 16)^ != nil { return }
-	p := gde.mem_alloc2(ARRAY_PRIVATE_SIZE, gde.Bool(0))
+	p := static_alloc(ARRAY_PRIVATE_SIZE)
 	if p == nil { return }
 	intrinsics.mem_zero(p, ARRAY_TYPED_OFFSET)
 	(^u32)(p)^ = 1
@@ -1211,7 +1211,7 @@ array_stored_make_read_only :: proc "contextless" (a: ^Array) -> bool {
 @(private)
 read_only_mark :: proc "contextless" (slot: ^rawptr) -> bool {
 	if slot^ != nil { return true }
-	v := (^Variant)(gde.mem_alloc2(size_of(Variant), 0))
+	v := (^Variant)(static_alloc(size_of(Variant)))
 	if v == nil { return false }
 	v^ = {}
 	slot^ = v

@@ -818,9 +818,12 @@ a replacement of each was written and measured no faster than the engine call.
 The generated `push_back`, `append`, `resize` and `append_array` of all ten
 (`packed_stored_push`, `packed_stored_resize`, `packed_stored_append`) write the storage in place
 when its reference count is 1 or there is none, and allocate, grow, shrink and free it themselves
-through `mem_alloc2`, `mem_realloc2` and `mem_free2`, the allocator CowData uses, at the capacities
-CowData picks (`cow_reserve`, `cow_shrink`): growth past the capacity to `max(c + (c + 1) / 2, 2)`
-or the new size, whichever is more, storage made from nothing at the size or 2, whichever is more,
+through the allocator CowData uses (`static_alloc`, `static_realloc`, `static_free`): libc's
+`malloc`, `realloc` and `free` on a release engine, where `Memory::alloc_static`, `realloc_static`
+and `free_static` are those bare calls, and `mem_alloc2`, `mem_realloc2` and `mem_free2` on a
+debug or editor engine, which pads each block and counts it in a usage no API lets an extension
+add to. The storage takes the capacities CowData picks (`cow_reserve`, `cow_shrink`): growth
+past the capacity to `max(c + (c + 1) / 2, 2)` or the new size, whichever is more, storage made from nothing at the size or 2, whichever is more,
 storage that empties freed, and storage left with fewer elements than a quarter of its capacity
 reallocated to the growth of its size. `resize` gives new elements the value the engine constructs,
 zero or opaque black for a Color, and `append_array` of an array onto itself copies the elements as
@@ -1146,7 +1149,7 @@ NIL as 0, a bool as 0 or 1, an int or RID by `hash_one_uint64`, a float by `murm
 Object by its pointer, a String by djb2 up to its first character 0, a StringName by the hash it
 keeps, and a nested Array by the same steps. `get_typed_class_name` answers a reference to the
 class name the Array keeps, and `get_typed_script` the Object Variant with no object that the
-engine makes of an Array with no script. `make_read_only` stores a zeroed Variant from `mem_alloc2`
+engine makes of an Array with no script. `make_read_only` stores a zeroed Variant from `static_alloc`
 where the engine's `memnew` puts it, and does nothing to an Array already read-only.
 `duplicate_deep` is `duplicate` with `deep`, whatever its mode, which only changes how the engine
 copies Objects and Resources. The engine is called for what only it can do: `hash` of another
@@ -1244,7 +1247,11 @@ on the 64 ints; `fill` of an int after a String was stored as the last element t
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's
 capacities; the allocator alone, `mem_realloc2` through the same ten capacities and then
 `mem_free2`, takes 145 ns of the 377, and glibc's `realloc` is a third of the samples under
-`perf`. On a 4.8 source build the engine calls take 487 ns and the replacement 367 ns.
+`perf`. On a 4.8 source build the engine calls take 487 ns and the replacement 367 ns. On a 4.8
+release build, where the storage comes straight from libc's `realloc`, they take 486 ns against
+348 ns, down from 381 ns through `mem_realloc2`. There the shared `push_back` row takes 143 ns
+against 120 ns, 6 ns more than through `mem_alloc2`. The difference is all in `array_fork`'s
+element copy loop, which did not change, so it is the code's layout and not the allocator.
 The shared `push_back` row includes the `duplicate`, whose result shares the 64 ints' storage, the
 push that copies it into storage for 94, the capacity the 64 pushes grew it to, and the
 duplicate's destruction; on a 4.8 source build it takes 135 ns against 110 ns. The `Array[int]`
