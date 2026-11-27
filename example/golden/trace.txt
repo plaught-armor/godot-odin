@@ -143,6 +143,7 @@ class Bag
   replaced_slices("Ab, cd ef", &"jump", 3, 3) = PackedStringArray(" cd", "Ab,", " ef", "p", "jum", "ump")
   replaced_split_floats("Ab, cd ef", &"jump", "Ab, cd ef", true, 3) = PackedFloat64Array(0, 0, 0, 2, 1)
   replaced_splits("Ab, cd ef", &"jump", "Ab, cd ef", true, 3, PackedStringArray("Ab", "c d", "12")) = PackedStringArray("", "", "AbAb, cd efc dAb, cd ef12", "jump", "Abjumpc djump12")
+  replaced_string_sorts(PackedStringArray("Ab", "c d", "12")) = PackedStringArray("12", "Ab", "c d", "12", "Ab", "c d")
   replaced_strips("Ab, cd ef", &"jump", "Ab, cd ef") = PackedStringArray("", "", "jump", "jump")
   replaced_strs("Ab, cd ef", "Ab, cd ef", "Ab, cd ef", true, 3) = PackedStringArray("Ab, cd ef", "Ab, cd ef", "", "")
   replaced_texts("Ab, cd ef", &"jump", "Ab, cd ef", 3, 3) = PackedStringArray("Ab, cd efAb, cd ef", "Ab, cd ef", "Ab, cd ef", "", "Ab, cd efjump", "jump", "jump", "", "Ab", "b,", ", ", " c", "cd", "d ", " e", "ef", "ju", "um", "mp")
@@ -192,7 +193,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 209
+  variant_calls() = 210
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

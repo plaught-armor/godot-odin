@@ -4219,6 +4219,8 @@ Packed_Sort_Op :: enum i64 {
 	BYTE,         // packed_byte_array_sort
 	CLEAR_CALL,   // the engine's PackedInt32Array.clear, then a resize back
 	CLEAR,        // packed_int32_array_clear, then the same resize
+	STRING_CALL,  // the engine's PackedStringArray.sort of the numbers below 101 in no order, as text
+	STRING,       // packed_string_array_sort of the same
 }
 
 // Nanoseconds per `kind` round on a packed array of `size` elements: a sort rewrites the array
@@ -4236,6 +4238,30 @@ packed_sort_ns :: proc(self: ^Bench, kind: Packed_Sort_Op, size: i64, n: i64) ->
 		return packed_sort_rounds(self, f64, godot.PackedFloat64Array, .PACKED_FLOAT64_ARRAY, kind == .FLOAT64_CALL, size, n)
 	case .BYTE_CALL, .BYTE:
 		return packed_sort_rounds(self, u8, godot.PackedByteArray, .PACKED_BYTE_ARRAY, kind == .BYTE_CALL, size, n)
+	case .STRING_CALL, .STRING:
+		a: godot.PackedStringArray
+		defer godot.destroy[.PACKED_STRING_ARRAY](&a)
+		for i in 0 ..< size {
+			t := godot.utility_str(godot.variant(i * 37 % 101))
+			godot.packed_string_array_push_back(&a, t)
+			godot.string_destroy(&t)
+		}
+		sort_fn := godot.builtin_method(.PACKED_STRING_ARRAY, "sort", 3218959716)
+		// Owned storage, which neither sort moves; each round puts the same Strings back in the
+		// first order, so no reference count changes.
+		ys := godot.packed_write(&a)
+		source := make([]godot.String, len(ys))
+		defer delete(source)
+		copy(source, ys)
+		start := time.tick_now()
+		for _ in 0 ..< n {
+			copy(ys, source)
+			if kind == .STRING_CALL { sort_fn(&a, nil, nil, 0) } else { godot.packed_string_array_sort(&a) }
+		}
+		ns := f64(time.tick_since(start)) / f64(n)
+		copy(ys, source)
+		self.total += i64(len(ys))
+		return ns
 	case .CLEAR_CALL, .CLEAR:
 		a: godot.PackedInt32Array
 		defer godot.destroy[.PACKED_INT32_ARRAY](&a)

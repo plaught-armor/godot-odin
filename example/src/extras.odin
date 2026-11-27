@@ -215,6 +215,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_copies", bag_replaced_packed_copies, {"digits", "ranges"})
 	godot.method(b, "replaced_packed_edits", bag_replaced_packed_edits, {"digits", "ranges"})
 	godot.method(b, "replaced_packed_sorts", bag_replaced_packed_sorts, {"digits"})
+	godot.method(b, "replaced_string_sorts", bag_replaced_string_sorts, {"texts"})
 	godot.method(b, "replaced_int_texts", bag_replaced_int_texts, {"numbers", "base", "capitalize_hex"})
 	godot.method(b, "replaced_chrs", bag_replaced_chrs, {"codes"})
 	godot.method(b, "replaced_scientifics", bag_replaced_scientifics, {"numbers"})
@@ -1815,6 +1816,20 @@ packed_sorts :: proc(
 // to_int32_array, to_int64_array, to_float32_array, to_float64_array, to_vector2_array,
 // to_vector3_array, to_vector4_array and to_color_array and then for the bytes themselves: 45
 // texts each. test.gd builds the same from the engine's methods.
+// packed_string_array_sort of `texts` twice: a duplicate sorted while it shares the storage, then
+// `texts` itself once the storage is its own. Returns the duplicate's Strings, then those of
+// `texts`.
+bag_replaced_string_sorts :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godot.PackedStringArray {
+	texts := texts
+	r := godot.packed_string_array_duplicate(&texts)
+	d := godot.packed_string_array_duplicate(&r)
+	godot.packed_string_array_sort(&d)
+	godot.packed_string_array_sort(&r)
+	godot.packed_string_array_append_array(&d, r)
+	godot.destroy[.PACKED_STRING_ARRAY](&r)
+	return d
+}
+
 bag_replaced_packed_sorts :: proc(self: ^Bag, digits: godot.PackedStringArray) -> godot.PackedStringArray {
 	digits := digits
 	out := godot.packed_string_array_new()

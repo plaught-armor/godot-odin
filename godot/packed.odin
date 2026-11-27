@@ -636,22 +636,30 @@ SORT_QUICK_MIN_8 :: 128
 SORT_RADIX_MIN_8 :: 12288
 
 // Vector::sort, which orders by the element type's `<` with an introsort: the elements of `a`, one
-// number each, sorted in place, storage that other arrays share forked first (`packed_own`).
-// False with nothing written when the allocator fails, when its size lies where the engine sorts
-// faster, and when a float is a NaN or -0. Without those, two elements that neither sorts before are the same bits, so every correct
-// sort gives the engine's order; with them the order follows the engine's steps. Short arrays are
-// sorted by insertion, long ones of bytes by counting, 8-byte numbers short of SORT_RADIX_MIN_8 by
-// `packed_quick_sort`, and the rest by radix: one stable pass per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key has
-// the same byte. Not for a vector, Color or String element: per component, the radix passes and
-// insertion measured slower than the engine at every size. Only when `packed_layout_known`
-// (tools/odin_bindgen.py IN_PLACE).
-packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where intrinsics.type_is_numeric(E) {
-	OWN_MIN :: SORT_COUNT_MIN when E == u8 else SORT_QUICK_MIN_8 when size_of(E) == 8 else SORT_RADIX_MIN_4
+// number or String each, sorted in place, storage that other arrays share forked first
+// (`packed_own`). False with nothing written when the allocator fails, when its size lies where the
+// engine sorts faster, when a float is a NaN or -0, and when a String holds a character 0 or the
+// String layout is not proven. Without those, two elements that neither sorts before are the same
+// value, so every correct sort gives the engine's order; with them the order follows the engine's
+// steps. Short arrays are sorted by insertion, long ones of bytes by counting, Strings and 8-byte
+// numbers short of SORT_RADIX_MIN_8 by `packed_quick_sort`, and the rest by radix: one stable pass
+// per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key
+// has the same byte. Strings are sorted at every size, as `array_stored_sort` sorts them. Not for a
+// vector or Color element: per component, the radix passes and insertion measured slower than the
+// engine at every size. Only when `packed_layout_known` (tools/odin_bindgen.py IN_PLACE).
+packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where intrinsics.type_is_numeric(E) || E == String {
+	OWN_MIN :: SORT_INSERT_MAX when E == String else SORT_COUNT_MIN when E == u8 else SORT_QUICK_MIN_8 when size_of(E) == 8 else SORT_RADIX_MIN_4
 	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
 	if p == nil { return true }
 	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
 	n := h[2]
 	if (n > SORT_INSERT_MAX && n < OWN_MIN) || n >= 1 << 32 { return false }
+	when E == String {
+		if !string_layout_known { return false }
+		#no_bounds_check for &s in ([^]String)(p)[:n] {
+			for c in string_read(&s) { if c == 0 { return false } }
+		}
+	}
 	when intrinsics.type_is_float(E) {
 		U :: u64 when size_of(E) == 8 else u32
 		odd := false

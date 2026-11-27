@@ -4201,6 +4201,7 @@ packed_string_array_to_byte_array :: proc "contextless" (self: ^PackedStringArra
 	return __ret
 }
 packed_string_array_sort :: proc "contextless" (self: ^PackedStringArray) {
+	if packed_layout_known && packed_stored_sort(String, self) { return }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "sort", 3218959716) }
 	__fn(self, nil, nil, 0)

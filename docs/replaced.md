@@ -870,8 +870,16 @@ the engine's order. Up to 16 elements are sorted by insertion. Bytes from 64 are
 on keys that order as the numbers do, skipping a pass where every key holds the same byte. 8-byte
 numbers from 128 to 12287 are sorted by a quicksort whose partition has no branch on the compare,
 with a heapsort past twice log2 of the size in depth. Every other size calls the engine, whose
-introsort measured as fast there or faster. The vector and Color arrays always call the engine for
-`sort`: radix passes over each component, and insertion even of 8 elements, measured slower.
+introsort measured as fast there or faster. `PackedStringArray.sort` sorts at every size, as
+`Array.sort` sorts Strings: by insertion up to 16 and by the same quicksort above, on the Strings'
+pointers, with `string_less` as the compare inlined. It calls the engine when the String layout is
+not proven and when a String holds a character 0, as `Array.sort` does. Two Strings that neither
+sorts before are then equal, so the engine's order and this one differ only in which of two equal
+Strings' storage lands first, which nothing can observe. 16, 64 and 1024 Strings of the numbers
+below 101 sort in 106 ns, 599 ns and 17.1 µs against 286 ns, 1609 ns and 32.7 µs for the engine
+call, whose compare goes through `String::operator<` out of line. The vector and Color arrays
+always call the engine for `sort`: radix passes over each component, and insertion even of 8
+elements, measured slower.
 
 `find` and `rfind` test whole blocks of eight elements with no branch per element, so the
 compares vectorize, and search the block holding a match one by one. Vector4 and Color elements
@@ -911,7 +919,12 @@ quarter of the capacity, with values that make -0 and NaN floats. `sort` and `cl
 checked by `_check_replaced_packed_sorts`: 900 seeded byte arrays, each read as every type, sized
 either side of each switch between the engine and the sorts above and taking bytes that give NaN,
 -0, many equal elements or neither; each is sorted with storage shared and not, cleared, cleared
-twice, and grown again from empty. `duplicate` is checked by `_check_replaced_packed_duplicate`
+twice, and grown again from empty. `PackedStringArray.sort` is checked by
+`_check_replaced_string_sorts`: 400 seeded arrays of 0 to 300 Strings, sized either side of where
+insertion gives way to quicksort, from a few characters that give equal Strings, prefixes of each
+other and characters past 0xFFFF, with a character 0 in one round in eight; each is sorted with
+storage shared and not, against the engine's sort, and the array passed in left unchanged.
+`duplicate` is checked by `_check_replaced_packed_duplicate`
 through `Bag.replaced_packed_duplicate` on empty, one-element and longer arrays of every type:
 the same elements as the engine's `duplicate`, the same capacity as the storage it shares, and an
 append to the copy that leaves the original unchanged.
@@ -957,6 +970,9 @@ append to the copy that leaves the original unchanged.
 | `PackedFloat64Array.sort` of 4096 | 39.9 µs | 29.0 µs |
 | `PackedInt64Array.sort` of 16384 | 516 µs | 112 µs |
 | `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
+| `PackedStringArray.sort` of 16 | 286 ns | 106 ns |
+| `PackedStringArray.sort` of 64 | 1609 ns | 599 ns |
+| `PackedStringArray.sort` of 1024 | 32.7 µs | 17.1 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
 
