@@ -343,14 +343,14 @@ ISO-8859-1 bytes with a 0 in them. It leaves out UTF-16 and UTF-32 texts shorter
 engine divides by zero on them, as its first buffer has no room for the byte order mark and the
 first character.
 
-`string_format` makes `format` with an Array or Dictionary of values in house: the same replaces
+`string_format` and `string_name_format` make `format` with an Array or Dictionary of values in house: the same replaces
 in the same order as the engine's String::format, with each value turned to text as `str` turns
 it, Strings, StringNames, ints and bools in place and any other type by the engine. A placeholder
 with a '_' has it put as each index or key; one without has its first match replaced by each Array
 value in turn. The engine still answers for an Object, for any other type of values, and for an
 Array holding an Array, the key/value pair it warns is deprecated, since it prints there. With two
 values, `"{0} is level {1}"` takes 120 ns against the engine's 256 ns on Godot 4.7-stable, and
-`"{name} is level {level}"` 96 ns against 232 ns. `_check_formatted` checks it against the
+`"{name} is level {level}"` 96 ns against 232 ns. `_check_formatted` checks both against the
 engine's `format` on texts with indexed, first-match, empty and non-ASCII placeholders, and on
 Arrays and Dictionaries holding values of each type.
 

@@ -673,6 +673,7 @@ string_name_similarity :: proc "contextless" (self: ^StringName, text: String) -
 	return __ret
 }
 string_name_format :: proc "contextless" (self: ^StringName, values: Variant, placeholder: String) -> String {
+	if dict_layout_known { if out, ok := string_formatted(name_text(self), values, placeholder); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "format", 3212199029) }
 	__a_values := transmute([3]uintptr)values

@@ -42,6 +42,7 @@ class Bag : RefCounted
   method float_texts(numbers: PackedFloat64Array usage=6, decimals: int usage=6) -> PackedStringArray usage=6 flags=1
   method follow(walker: Object class=Walker usage=6) -> bool usage=6 flags=1
   method formatted(s: String usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
+  method formatted_name(n: StringName usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
   method get_box() -> Object class=RefCounted usage=6 flags=5
   method get_brightness() -> float usage=6 flags=1
   method get_counts() -> Dictionary hint=38 "String;int" usage=6 flags=5
