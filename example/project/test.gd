@@ -2124,7 +2124,7 @@ func _check_replaced_packed_copies(b2: Bag) -> int:
 		if round % 300 == 7 or round % 300 == 8:
 			size = 98304 if round % 300 == 7 else 98288
 		elif round % 300 == 9 or round % 300 == 10:
-			size = 131072 if round % 300 == 9 else 131056
+			size = 196608 if round % 300 == 9 else 196592
 		var bytes := PackedByteArray()
 		bytes.resize(rng.randi_range(0, 100) if size < 0 else size)
 		for at: int in bytes.size():
@@ -2179,11 +2179,13 @@ func _packed_sorts(r: Variant) -> PackedStringArray:
 # the engine's methods called from GDScript: 900 seeded random byte arrays, each read as every type
 # with any bytes past a whole element dropped, of sizes on both sides of the lengths where the
 # bindings switch between insertion, the engine's sort, quicksort, and counting or radix; six rounds
-# have 12286 or 12288 8-byte elements, either side of where quicksort gives way to radix, and 8190
-# or 8192 Vector3s, and six have 8191 or 8192 Vector4s and Colors, either side of where the wide
-# vectors leave the engine. 255 and 256 Vector2s sit either side of theirs. A third take any byte, which
-# gives NaNs, a third take bytes from a few that give equal elements and floats of both signs with
-# no NaN or -0, and a third add 0x80, which gives -0. Both
+# have 12286 or 12288 8-byte elements, either side of where quicksort gives way to radix, and six
+# have 12287 or 12288 Vector4s and Colors, either side of where the wide vectors' first-component
+# keys go to radix. 255 and 256 Vector2s and 383 and 384 Vector3s, Vector4s and Colors sit either
+# side of where they leave the engine. A third take any byte, which gives NaNs, a third take bytes
+# from a few that give equal elements and floats of both signs with no NaN or -0, and a third add
+# 0x80, which gives -0; the long rounds of the second hundreds all take the few, so their radix
+# runs rather than the engine. Both
 # paths are sorted: storage shared with a duplicate, which the engine copies, and storage of its
 # own. The seed is fixed so a failure repeats. Returns 1 on a mismatch.
 func _check_replaced_packed_sorts(b2: Bag) -> int:
@@ -2191,7 +2193,7 @@ func _check_replaced_packed_sorts(b2: Bag) -> int:
 	rng.seed = 20261126
 	var digits: PackedStringArray = PackedStringArray()
 	var want: PackedStringArray = PackedStringArray()
-	var sizes: Array[int] = [0, 16, 64, 128, 1008, 1024, 24560, 24576, 1024, 4096, 8192, 16384, 2040, 2048, -1, -1, -1]
+	var sizes: Array[int] = [0, 16, 64, 128, 1008, 1024, 24560, 24576, 1024, 4096, 8192, 16384, 2040, 2048, 4596, 4608, 6128, 6144, -1, -1, -1]
 	var few: PackedByteArray = [0x00, 0x3f, 0xc0, 0x40, 0x41]
 	var signed: PackedByteArray = [0x00, 0x00, 0x80, 0x3f, 0xc0]
 	for round: int in 900:
@@ -2199,11 +2201,13 @@ func _check_replaced_packed_sorts(b2: Bag) -> int:
 		if round % 300 == 7 or round % 300 == 8:
 			size = 98304 if round % 300 == 7 else 98288
 		elif round % 300 == 9 or round % 300 == 10:
-			size = 131072 if round % 300 == 9 else 131056
+			size = 196608 if round % 300 == 9 else 196592
 		var bytes: PackedByteArray = PackedByteArray()
 		bytes.resize(rng.randi_range(0, 40) * 16 if size < 0 else size)
 		@warning_ignore("integer_division")
 		var kind: int = round / sizes.size() % 3
+		if size > 90000 and round / 300 == 1:
+			kind = 1
 		for at: int in bytes.size():
 			if kind == 0:
 				bytes[at] = rng.randi_range(0, 255)
@@ -2347,7 +2351,7 @@ func _check_replaced_packed_edits(b2: Bag) -> int:
 		if round % 300 == 7 or round % 300 == 8:
 			size = 98304 if round % 300 == 7 else 98288
 		elif round % 300 == 9 or round % 300 == 10:
-			size = 131072 if round % 300 == 9 else 131056
+			size = 196608 if round % 300 == 9 else 196592
 		var bytes := PackedByteArray()
 		bytes.resize(rng.randi_range(0, 100) if size < 0 else size)
 		for at: int in bytes.size():
