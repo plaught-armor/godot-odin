@@ -1168,13 +1168,14 @@ fmix32 :: #force_inline proc "contextless" (x: u32) -> u32 {
 array_hash_at :: proc "contextless" (a: ^Array, depth: int) -> (u32, bool) {
 	if depth > HASH_DEPTH { return 0, false }
 	h := murmur3_one_32(u32(gde.VariantType.ARRAY), 0x7F07C65)
+	c1 := murmur_c1
 	for &x in array_stored(a) {
 		e, ok := variant_int_hash(&x)
 		if !ok {
 			e, ok = variant_stored_hash(&x, depth + 1)
 			if !ok { return 0, false }
 		}
-		h = murmur3_one_32(e, h)
+		h = murmur3_one_32_by(e, h, c1)
 	}
 	return fmix32(h), true
 }
