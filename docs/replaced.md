@@ -911,19 +911,20 @@ sorts before are then equal, so the engine's order and this one differ only in w
 Strings' storage lands first, which nothing can observe. 16, 64 and 1024 Strings of the numbers
 below 101 sort in 106 ns, 599 ns and 17.1 µs against 286 ns, 1609 ns and 32.7 µs for the engine
 call, whose compare goes through `String::operator<` out of line. The vector and Color arrays sort
-in house from 256 Vector2s and from 8192 Vector3s, Vector4s or Colors, under the same NaN and -0
-check. Each float of a Vector2, Vector4 or Color becomes a key that orders as the float does: its
-bits with the sign bit set when positive, all bits flipped when negative. The keys sit first
-component highest in one u64 or u128 per element, written over the element in place. These are
-sorted as integers, a u64 as the 8-byte numbers above and a u128 by the quicksort, and turned back
-into the same bits. A Vector3 is sorted by the quicksort with the element compare. Below those
-sizes the engine's introsort is faster: insertion and quicksort on the elements, and radix passes
-over each component, measured slower. Its time grows faster than n log n from about 4096
-elements, which is where ours wins. The threshold for the 16-byte elements sits at 8192 because
-the size where the engine slows down moved between runs: a 5120-element Vector4 sort once took
-66 µs in the engine against 75 µs here. On a 4.8 release build the five vector rows in the table below take 2091 ns,
-10.9 µs, 378 µs, 377 µs and 374 µs in the engine, against 1909 ns, 9.0 µs, 157 µs, 174 µs and
-172 µs here.
+in house from 256 Vector2s and from 384 Vector3s, Vector4s or Colors, under the same NaN and -0
+check. Each float becomes a key that orders as the float does: its bits with the sign bit set when
+positive, all bits flipped when negative. A Vector2's two keys sit first component highest in one
+u64, written over the element in place, sorted as the 8-byte numbers above and turned back into
+the same bits. A Vector3, Vector4 or Color gets one u64 in a scratch block: its first component's
+key above its index. Those are sorted the same way, except that from 12288 the radix skips the four
+index bytes, which are in order already and stay so under the stable passes. The elements, copied
+to the scratch block first, are written back in that order, and each run that shares a first
+component is sorted again by the quicksort with the element compare. Below those sizes the
+engine's introsort is faster, and a 4.8 release build's ties ours at 384 Colors. Sorting the whole
+element by the quicksort, as u128 keys or with the element compare, lost to the engine below 8192
+elements. On a 4.8 release build the eight vector rows in the table below take 1612 ns, 8.5 µs,
+9.7 µs, 8.2 µs, 8.4 µs, 329 µs, 323 µs and 322 µs in the engine, against 1548 ns, 7.4 µs, 8.0 µs,
+8.1 µs, 8.2 µs, 77 µs, 89 µs and 91 µs here.
 
 `find` and `rfind` test whole blocks of eight elements with no branch per element, so the
 compares vectorize, and search the block holding a match one by one. Vector4 and Color elements
@@ -1027,11 +1028,14 @@ equal the payload, because the engine's call does not return.
 | `PackedStringArray.sort` of 16 | 286 ns | 106 ns |
 | `PackedStringArray.sort` of 64 | 1609 ns | 599 ns |
 | `PackedStringArray.sort` of 1024 | 32.7 µs | 17.1 µs |
-| `PackedVector2Array.sort` of 256 | 2388 ns | 2094 ns |
-| `PackedVector2Array.sort` of 1024 | 12.8 µs | 10.2 µs |
-| `PackedVector3Array.sort` of 8192 | 400 µs | 169 µs |
-| `PackedColorArray.sort` of 8192 | 421 µs | 199 µs |
-| `PackedVector4Array.sort` of 8192 | 433 µs | 196 µs |
+| `PackedVector2Array.sort` of 256 | 1695 ns | 1549 ns |
+| `PackedVector2Array.sort` of 1024 | 8.8 µs | 7.4 µs |
+| `PackedVector3Array.sort` of 1024 | 9.9 µs | 8.0 µs |
+| `PackedColorArray.sort` of 1024 | 10.0 µs | 8.1 µs |
+| `PackedVector4Array.sort` of 1024 | 9.7 µs | 8.2 µs |
+| `PackedVector3Array.sort` of 8192 | 322 µs | 77 µs |
+| `PackedColorArray.sort` of 8192 | 352 µs | 89 µs |
+| `PackedVector4Array.sort` of 8192 | 360 µs | 91 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
 | `PackedByteArray.decompress` of 300 bytes deflated | 1204 ns | 1149 ns |
