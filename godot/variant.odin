@@ -75,7 +75,41 @@ load_variants :: proc "contextless" () {
 	check_node_path_layout()
 	check_callable_layout()
 	report_unproven()
+	load_lifetimes()
 	math_checks = debug
+}
+
+// The engine's StringName destructor, which `name_destroyed` hands the last reference of a
+// StringName to.
+@(private)
+engine_name_destroy: gde.PtrDestructor
+
+// Points the String and StringName entries of `make_empty`, `copy_from` and `destroy` at the
+// in-house lifetimes, so every caller of the tables skips the engine call. Runs after
+// `report_unproven`, which stops the process unless both layouts are proven, as the layout checks
+// themselves call the engine's entries to compare against.
+@(private)
+load_lifetimes :: proc "contextless" () {
+	engine_name_destroy = destroy[.STRING_NAME]
+	make_empty[.STRING] = proc "c" (base: gde.UninitializedTypePtr, _: [^]gde.ConstTypePtr) { (^String)(base)^ = {} }
+	copy_from[.STRING] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		(^String)(base)^ = string_ref((^String)(args[0]))
+	}
+	destroy[.STRING] = proc "c" (p: gde.TypePtr) { string_release((^String)(p)) }
+	make_empty[.STRING_NAME] = proc "c" (base: gde.UninitializedTypePtr, _: [^]gde.ConstTypePtr) {
+		(^StringName)(base)^ = {}
+	}
+	copy_from[.STRING_NAME] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		(^StringName)(base)^ = name_ref((^StringName)(args[0]))
+	}
+	destroy[.STRING_NAME] = name_destroyed
+}
+
+// The StringName destructor in house: a reference given up by `name_release`, or the last one
+// handed to the engine's destructor, which takes the name out of its table under the table's lock.
+@(private)
+name_destroyed :: proc "c" (p: gde.TypePtr) {
+	if !name_release((^StringName)(p)) { engine_name_destroy(p) }
 }
 
 // Stops the process at load when any layout check failed, after logging an engine error naming
