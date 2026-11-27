@@ -896,12 +896,12 @@ called for an index out of range, where it prints; shared storage is copied firs
 `clear` of all ten (`packed_stored_clear`) does what CowData's `_unref` does: it empties the array,
 takes one off the reference count, and frees the storage when that was the last reference, each
 String in it released first. `sort` of the five number types (`packed_stored_sort`) sorts in place
-when the storage is not shared, or once copied as `set` copies it, and no float is a NaN or -0. Then
-two elements neither of which sorts before the other have the same bits, so any correct sort gives
-the engine's order. Up to 16 elements are sorted by insertion. Bytes from 64 are sorted by counting.
-4-byte numbers from 256, and 8-byte ones from 12288, are sorted by radix: one stable pass per byte,
-on keys that order as the numbers do, skipping a pass where every key holds the same byte. 8-byte
-numbers from 128 to 12287 are sorted by a quicksort whose partition has no branch on the compare,
+when the storage is not shared, or once copied as `set` copies it, and no float is -0 unless one is
+a NaN. With neither, two elements neither of which sorts before the other have the same bits, so
+any correct sort gives the engine's order. Up to 16 elements are sorted by insertion. Bytes from 64 are sorted by counting.
+4-byte numbers from 256, and 8-byte ones from 8192, are sorted by radix: one stable pass per byte
+of a 4-byte key and per 11 bits of an 8-byte one, six passes, on keys that order as the numbers do,
+skipping a pass where every key holds the same digit. 8-byte numbers from 128 to 8191 are sorted by a quicksort whose partition has no branch on the compare,
 with a heapsort past twice log2 of the size in depth. Every other size calls the engine, whose
 introsort measured as fast there or faster. `PackedStringArray.sort` sorts at every size, as
 `Array.sort` sorts Strings: by insertion up to 16 and by the same quicksort above, on the Strings'
@@ -911,20 +911,30 @@ sorts before are then equal, so the engine's order and this one differ only in w
 Strings' storage lands first, which nothing can observe. 16, 64 and 1024 Strings of the numbers
 below 101 sort in 106 ns, 599 ns and 17.1 µs against 286 ns, 1609 ns and 32.7 µs for the engine
 call, whose compare goes through `String::operator<` out of line. The vector and Color arrays sort
-in house from 256 Vector2s and from 384 Vector3s, Vector4s or Colors, under the same NaN and -0
-check. Each float becomes a key that orders as the float does: its bits with the sign bit set when
+in house from 256 Vector2s and from 384 Vector3s, Vector4s or Colors, under the same check. Each float becomes a key that orders as the float does: its bits with the sign bit set when
 positive, all bits flipped when negative. A Vector2's two keys sit first component highest in one
 u64, written over the element in place, sorted as the 8-byte numbers above and turned back into
 the same bits. A Vector3, Vector4 or Color gets one u64 in a scratch block: its first component's
-key above its index. Those are sorted the same way, except that from 12288 the radix neither counts
-nor sorts the four index bytes, which are in order already and stay so under the stable passes. The elements, copied
+key above its index. Those are sorted the same way, except that the radix takes over from 768 and neither
+counts nor sorts the four index bytes, which are in order already and stay so under the stable
+passes, so three 11-bit passes cover the key. The elements, copied
 to the scratch block first, are written back in that order, and each run that shares a first
 component is sorted again by the quicksort with the element compare. Below those sizes the
 engine's introsort is faster, and a 4.8 release build's ties ours at 384 Colors. Sorting the whole
 element by the quicksort, as u128 keys or with the element compare, lost to the engine below 8192
-elements. On a 4.8 release build the eight vector rows in the table below take 1612 ns, 8.5 µs,
-9.7 µs, 8.2 µs, 8.4 µs, 329 µs, 323 µs and 322 µs in the engine, against 1548 ns, 7.4 µs, 8.0 µs,
-8.1 µs, 8.2 µs, 77 µs, 89 µs and 91 µs here.
+elements. On a 4.8 release build the eight vector rows in the table below take 1790 ns, 9.5 µs,
+10.5 µs, 9.1 µs, 9.2 µs, 363 µs, 356 µs and 356 µs in the engine, against 1700 ns, 8.2 µs, 7.0 µs,
+7.6 µs, 7.5 µs, 52 µs, 56 µs and 56 µs here.
+
+A float, Vector or Color array that holds a NaN is sorted in house at every size, by the quicksort
+with its own total order, and never reaches the engine. The engine's `<` is false both ways
+between a NaN and a number, and for vectors it is not even consistent, so its introsort has no
+order to find; a 4.8 release build, whose `SortArray` checks its bounds only in debug builds, then
+writes past the array, and glibc aborts on the corrupted heap (768 Vector2s, 12 of them holding a
+NaN, are enough). Here the first component whose bits differ decides. A NaN sorts after every
+number and NaNs order by their bits as unsigned; numbers order by the keys above, so -0 sorts
+before 0. Only bit-identical elements tie, so the result is the same whatever the sort. The test
+checks that order against one built in GDScript from fixed-width keys per component.
 
 `find` and `rfind` test whole blocks of eight elements with no branch per element, so the
 compares vectorize, and search the block holding a match one by one. Vector4 and Color elements
@@ -1023,19 +1033,19 @@ equal the payload, because the engine's call does not return.
 | `PackedFloat64Array.sort` of 256 | 1306 ns | 1306 ns |
 | `PackedInt64Array.sort` of 4096 | 33.3 µs | 25.0 µs |
 | `PackedFloat64Array.sort` of 4096 | 39.9 µs | 29.0 µs |
-| `PackedInt64Array.sort` of 16384 | 516 µs | 112 µs |
+| `PackedInt64Array.sort` of 16384 | 578 µs | 101 µs |
 | `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
 | `PackedStringArray.sort` of 16 | 286 ns | 106 ns |
 | `PackedStringArray.sort` of 64 | 1609 ns | 599 ns |
 | `PackedStringArray.sort` of 1024 | 32.7 µs | 17.1 µs |
 | `PackedVector2Array.sort` of 256 | 1695 ns | 1549 ns |
 | `PackedVector2Array.sort` of 1024 | 8.8 µs | 7.4 µs |
-| `PackedVector3Array.sort` of 1024 | 9.9 µs | 8.0 µs |
-| `PackedColorArray.sort` of 1024 | 10.0 µs | 8.1 µs |
-| `PackedVector4Array.sort` of 1024 | 9.7 µs | 8.2 µs |
-| `PackedVector3Array.sort` of 8192 | 322 µs | 77 µs |
-| `PackedColorArray.sort` of 8192 | 352 µs | 89 µs |
-| `PackedVector4Array.sort` of 8192 | 360 µs | 91 µs |
+| `PackedVector3Array.sort` of 1024 | 11.1 µs | 7.1 µs |
+| `PackedColorArray.sort` of 1024 | 11.2 µs | 7.4 µs |
+| `PackedVector4Array.sort` of 1024 | 11.0 µs | 7.3 µs |
+| `PackedVector3Array.sort` of 8192 | 357 µs | 52 µs |
+| `PackedColorArray.sort` of 8192 | 383 µs | 56 µs |
+| `PackedVector4Array.sort` of 8192 | 392 µs | 56 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
 | `PackedByteArray.decompress` of 300 bytes deflated | 1204 ns | 1149 ns |
