@@ -179,6 +179,7 @@ register_extras :: proc() {
 	godot.method(b, "formatted", bag_formatted, {"s", "values", "placeholder"})
 	godot.method(b, "formatted_name", bag_formatted_name, {"n", "values", "placeholder"})
 	godot.method(b, "multibyte", bag_multibyte, {"s", "n", "bytes", "encoding"})
+	godot.method(b, "lifetimes", bag_lifetimes, {"s", "n", "unique"})
 	godot.method(b, "replaced_matches", bag_replaced_matches, {"s", "n", "other"})
 	godot.method(b, "replaced_slices", bag_replaced_slices, {"s", "n", "from", "len"})
 	godot.method(b, "replaced_case", bag_replaced_case, {"s", "n"})
@@ -963,6 +964,48 @@ bag_formatted :: proc(self: ^Bag, s: godot.String, values: godot.Variant, placeh
 bag_formatted_name :: proc(self: ^Bag, n: godot.StringName, values: godot.Variant, placeholder: godot.String) -> godot.String {
 	n := n
 	return godot.string_name_format(&n, values, placeholder)
+}
+
+// The generated String and StringName constructors and destructors: the empty String, copies of
+// `s`, the text of `n`, the empty StringName and a copy of `n`, in that order, each made by its
+// constructor. A thousand copies of `s` and `n` are made and destroyed meanwhile, and a StringName
+// made from `unique` loses its copy in place and its last reference to the engine, its text last, so
+// a count these get wrong frees storage still in use. test.gd checks the texts against GDScript's.
+bag_lifetimes :: proc(self: ^Bag, s: godot.String, n: godot.StringName, unique: godot.String) -> godot.Array {
+	out := godot.array_new()
+	put :: proc(out: ^godot.Array, v: godot.Variant) {
+		v := v
+		godot.array_append(out, v)
+		gde.variant_destroy(&v)
+	}
+	texts: [3]godot.String = {godot.string_new(), godot.string_new_from_string(s), godot.string_new_from_string_name(n)}
+	for &t in texts {
+		put(&out, godot.variant(t))
+		godot.string_destroy(&t)
+	}
+	names: [2]godot.StringName = {godot.string_name_new(), godot.string_name_new_from_string_name(n)}
+	for &m in names {
+		put(&out, godot.variant(m))
+		godot.string_name_destroy(&m)
+	}
+	string_copies: [1000]godot.String
+	name_copies: [1000]godot.StringName
+	for i in 0 ..< len(string_copies) {
+		string_copies[i] = godot.string_new_from_string(s)
+		name_copies[i] = godot.string_name_new_from_string_name(n)
+	}
+	for i in 0 ..< len(string_copies) {
+		godot.string_destroy(&string_copies[i])
+		godot.string_name_destroy(&name_copies[i])
+	}
+	fresh := godot.string_name_new_from_string(unique)
+	copy := godot.string_name_new_from_string_name(fresh)
+	text := godot.string_new_from_string_name(fresh)
+	godot.string_name_destroy(&copy)
+	godot.string_name_destroy(&fresh)
+	put(&out, godot.variant(text))
+	godot.string_destroy(&text)
+	return out
 }
 
 // to_multibyte_char_buffer of `s` and `n` in `encoding`, then `bytes` read in it by
@@ -2717,11 +2760,11 @@ path_copies_counted :: proc(p: ^godot.NodePath, names, subnames: i64) -> bool {
 }
 
 // Whether every StringName copy the bindings make holds one reference of its own on the interned
-// data, as the engine's copy constructor does, for each of `texts` as a StringName: `name_copy`, a
-// `hold_name` write, and the copies Array get, front and back and Dictionary get, find_key, keys and
-// values return. The 32-bit count at the start of the data rises by one per live copy and falls back
-// when it is destroyed; each copy must also hold the same data. The empty StringName has no data,
-// so its copies must have none either.
+// data, as the engine's copy constructor does, for each of `texts` as a StringName: `name_copy`,
+// the generated copy constructor and destructor, a `hold_name` write, and the copies Array get,
+// front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the
+// start of the data rises by one per live copy and falls back when it is destroyed; each copy must
+// also hold the same data. The empty StringName has no data, so its copies must have none either.
 bag_name_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool {
 	texts := texts
 	data_of :: proc(n: ^godot.StringName) -> rawptr { return (^rawptr)(n)^ }
@@ -2741,7 +2784,8 @@ bag_name_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> b
 	ok := true
 	for &text in godot.packed_read_string(&texts) {
 		n := godot.string_name_new_from_string(text)
-		defer godot.destroy[.STRING_NAME](&n)
+		// The generated destructor, which gives a last reference to the engine.
+		defer godot.string_name_destroy(&n)
 		data := data_of(&n)
 		nv := godot.variant(n)
 		a := godot.array_new()
@@ -2753,6 +2797,11 @@ bag_name_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> b
 		c := godot.name_copy(&n)
 		ok = ok && data_of(&c) == data && (data == nil || count_of(data) == held + 1)
 		godot.destroy[.STRING_NAME](&c)
+		// The generated copy constructor, and the generated destructor while other references remain.
+		g := godot.string_name_new_from_string_name(n)
+		ok = ok && data_of(&g) == data && (data == nil || count_of(data) == held + 1)
+		godot.string_name_destroy(&g)
+		ok = ok && (data == nil || count_of(data) == held)
 		slot: godot.StringName
 		godot.hold_name(&slot, n)
 		ok = ok && data_of(&slot) == data && (data == nil || count_of(data) == held + 1)
@@ -2833,12 +2882,12 @@ bag_variants_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool
 }
 
 // Whether every String copy the bindings make holds one reference of its own on the copy-on-write
-// storage, as the engine's copy constructor does, for each of `texts`: `string_copy`, a
-// `string_replace` that replaces nothing, `packed_string_array_get`, `packed_of_string`, and the
-// copies Array get, front and back and Dictionary get, find_key, keys and values return. The 64-bit
-// count at the start of the storage rises by one per live copy and falls back when it is destroyed;
-// each copy must also hold the same storage. The empty String has no storage, so its copies must
-// have none either.
+// storage, as the engine's copy constructor does, for each of `texts`: `string_copy`, the generated
+// copy constructor and destructor, a `string_replace` that replaces nothing,
+// `packed_string_array_get`, `packed_of_string`, and the copies Array get, front and back and
+// Dictionary get, find_key, keys and values return. The 64-bit count at the start of the storage
+// rises by one per live copy and falls back when it is destroyed; each copy must also hold the same
+// storage. The empty String has no storage, so its copies must have none either.
 bag_string_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool {
 	texts := texts
 	data_of :: proc(s: ^godot.String) -> rawptr { return (^rawptr)(s)^ }
@@ -2872,6 +2921,11 @@ bag_string_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) ->
 		c := godot.string_copy(&s)
 		ok = ok && counted(data_of(&c), data, held, 1)
 		godot.destroy[.STRING](&c)
+		// The generated copy constructor and destructor.
+		gc := godot.string_new_from_string(s)
+		ok = ok && counted(data_of(&gc), data, held, 1)
+		godot.string_destroy(&gc)
+		ok = ok && counted(data, data, held, 0)
 		none := godot.string_of("\u0001 not in any text")
 		r := godot.string_replace(&s, none, none)
 		ok = ok && counted(data_of(&r), data, held, 1)

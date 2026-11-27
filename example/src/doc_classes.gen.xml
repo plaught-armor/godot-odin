@@ -277,6 +277,9 @@
 		<method name="multibyte">
 			<description>to_multibyte_char_buffer of [code]s[/code] and [code]n[/code] in [code]encoding[/code], then [code]bytes[/code] read in it by get_string_from_multibyte_char. test.gd builds the same array from the engine's.</description>
 		</method>
+		<method name="lifetimes">
+			<description>The generated String and StringName constructors and destructors: the empty String, copies of [code]s[/code], the text of [code]n[/code], the empty StringName and a copy of [code]n[/code], in that order, each made by its constructor. A thousand copies of [code]s[/code] and [code]n[/code] are made and destroyed meanwhile, and a StringName made from [code]unique[/code] loses its copy in place and its last reference to the engine, its text last, so a count these get wrong frees storage still in use. test.gd checks the texts against GDScript's.</description>
+		</method>
 		<method name="replaced_matches">
 			<description>get_slice_count, match, matchn, is_subsequence_of and is_subsequence_ofn of [code]s[/code] with [code]other[/code], then the same through the StringName methods on [code]n[/code]. test.gd builds the same array from the engine's.</description>
 		</method>
@@ -470,10 +473,10 @@
 			<description>Frees the shared batch.</description>
 		</method>
 		<method name="name_copies_counted">
-			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
+			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>
 		<method name="string_copies_counted">
-			<description>Whether every String copy the bindings make holds one reference of its own on the copy-on-write storage, as the engine's copy constructor does, for each of [code]texts[/code]: [code]string_copy[/code], a [code]string_replace[/code] that replaces nothing, [code]packed_string_array_get[/code], [code]packed_of_string[/code], and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 64-bit count at the start of the storage rises by one per live copy and falls back when it is destroyed; each copy must also hold the same storage. The empty String has no storage, so its copies must have none either.</description>
+			<description>Whether every String copy the bindings make holds one reference of its own on the copy-on-write storage, as the engine's copy constructor does, for each of [code]texts[/code]: [code]string_copy[/code], the generated copy constructor and destructor, a [code]string_replace[/code] that replaces nothing, [code]packed_string_array_get[/code], [code]packed_of_string[/code], and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 64-bit count at the start of the storage rises by one per live copy and falls back when it is destroyed; each copy must also hold the same storage. The empty String has no storage, so its copies must have none either.</description>
 		</method>
 		<method name="variants_counted">
 			<description>Whether [code]variant[/code] builds the Variant the engine's constructor does, for each of [code]texts[/code] as a String, a StringName and an Odin string: the same type and the same data, one reference more than before for a String or StringName, which the engine's destroy takes away again, and a String made from an Odin string holding its only reference, or no storage for "". Each is also compared with the engine's Variant of the same value.</description>

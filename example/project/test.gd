@@ -701,6 +701,7 @@ func _check_extras() -> int:
 			failures += 1
 	failures += _check_formatted(b2)
 	failures += _check_multibyte(b2)
+	failures += _check_lifetimes(b2)
 	failures += _check_replaced_random(b2)
 	failures += _check_replaced_wildcards(b2)
 	failures += _check_replaced_vectors(b2)
@@ -1461,6 +1462,26 @@ func _check_formatted(b2: Bag) -> int:
 				if got_name != StringName(s).format(v, p):
 					print("FAIL: Bag.formatted_name(%s, %s, %s) gave %s, not %s" % [s, v, p, got_name, want])
 					failures += 1
+	return failures
+
+
+# The generated String and StringName constructors and destructors, from Bag.lifetimes, against
+# GDScript's values, on the empty text, ASCII, non-ASCII and long texts. Each text is read again
+# after the call, so a reference count the call left wrong shows as freed storage. Returns the
+# number of mismatches.
+func _check_lifetimes(b2: Bag) -> int:
+	var failures := 0
+	var texts: Array[String] = ["", "a", "lifetime", "日本語 é", "a longer String, past any small-size storage"]
+	for i: int in texts.size():
+		var s: String = texts[i]
+		var n := StringName(s)
+		var unique := "lifetimes unique %d %s" % [i, s]
+		# Called before `want` interns `unique`, so the call holds its only reference.
+		var got: Array = b2.lifetimes(s, n, unique)
+		var want: Array = ["", s, String(n), &"", n, unique]
+		if got != want or s != texts[i] or n != StringName(texts[i]):
+			print("FAIL: Bag.lifetimes(%s) gave %s, not %s" % [s, got, want])
+			failures += 1
 	return failures
 
 

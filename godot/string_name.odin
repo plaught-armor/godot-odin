@@ -32,6 +32,24 @@ name_ref :: #force_inline proc "contextless" (n: ^StringName) -> StringName {
 	return n^
 }
 
+// One reference of StringName `n` given up without the engine, true when that was done: the empty
+// StringName holds none, and any other gives one up while more than its own remain. The last
+// reference stays for the engine's destructor, which takes it out of the name table under the
+// table's lock. Bounded at 64 tries against other threads changing the count; the engine then
+// gives it up. For callers that checked `name_layout_known`; `n` is left as it was.
+@(private)
+name_release :: #force_inline proc "contextless" (n: ^StringName) -> bool {
+	p := (^rawptr)(n)^
+	if p == nil { return true }
+	count := (^u32)(p)
+	for _ in 0 ..< 64 {
+		c := intrinsics.atomic_load_explicit(count, .Acquire)
+		if c <= 1 { return false }
+		if _, ok := intrinsics.atomic_compare_exchange_weak_explicit(count, c, c - 1, .Acq_Rel, .Acquire); ok { return true }
+	}
+	return false
+}
+
 // Sets `name_layout_known` from a StringName of known reference count: one engine copy and one
 // `name_ref` must each add one reference at byte 0 of its data, and each destroy take one away.
 // A STRING_NAME Variant made from it must hold the same data at `VARIANT_DATA_OFFSET`, one built by
