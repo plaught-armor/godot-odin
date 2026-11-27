@@ -419,6 +419,11 @@ The library's context sends Odin's own reporting to the engine too. `core:log` l
 A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
 it as `error` and stops the process. Bounds-check failures skip the context and reach stderr only.
 
+On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's
+frames with their Odin file and line to stderr, through `addr2line`, then hands the signal to the
+engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
+`panic` or a bounds check raises SIGILL, so those report too. Lines need a `-debug` build.
+
 ## Generated bindings
 
 | Pattern | Example |

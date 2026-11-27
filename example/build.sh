@@ -39,6 +39,11 @@ if [ $# -gt 0 ]; then
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
 	if ! grep -q '^ERROR: runtime assertion: godot_odin: a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
 	echo "task guard: PASS"
+	# The trap that stops it reaches the fatal-signal report, which prints the task's Odin frame with
+	# its file and line, then hands the signal to the engine's handler.
+	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
+	if ! grep -q 'handle_crash: Program crashed with signal 4' <<<"$guard"; then echo "crash report: FAIL no engine report"; exit 1; fi
+	echo "crash report: PASS"
 	# The MultiMesh batch against the engine's per-instance setters needs a real renderer, so a window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
