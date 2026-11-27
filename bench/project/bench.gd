@@ -487,6 +487,8 @@ func _initialize() -> void:
 	_report("Odin packed_byte_array_decompress, 200 KB FastLZ", func() -> float: return b.ident_ns(221, N / 1000))
 	_report("Engine PackedByteArray.decompress_dynamic of 200 KB deflated", func() -> float: return b.ident_ns(222, N / 1000))
 	_report("Odin packed_byte_array_decompress_dynamic, 200 KB deflated", func() -> float: return b.ident_ns(223, N / 1000))
+	_report("Engine StringName(String) constructor", func() -> float: return b.ident_ns(224, N))
+	_report("Odin string_name_new_from_string, cached", func() -> float: return b.ident_ns(225, N))
 	_report("Engine String.num_int64 call, made and destroyed", func() -> float: return b.ident_ns(43, N))
 	_report("Odin string_of_int, made and destroyed", func() -> float: return b.ident_ns(44, N))
 	_report("Engine String.num call, made and destroyed", func() -> float: return b.ident_ns(45, N))

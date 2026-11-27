@@ -968,9 +968,11 @@ bag_formatted_name :: proc(self: ^Bag, n: godot.StringName, values: godot.Varian
 
 // The generated String and StringName constructors and destructors: the empty String, copies of
 // `s`, the text of `n`, the empty StringName and a copy of `n`, in that order, each made by its
-// constructor. A thousand copies of `s` and `n` are made and destroyed meanwhile, and a StringName
-// made from `unique` loses its copy in place and its last reference to the engine, its text last, so
-// a count these get wrong frees storage still in use. test.gd checks the texts against GDScript's.
+// constructor, then the text of `unique` and whether two StringNames made from `s` hold `n`'s data.
+// A thousand copies of `s` and `n` are made and destroyed meanwhile, and a StringName made from
+// `unique` loses its copy and its own reference in place, the name cache keeping the last, its text
+// last, so a count these get wrong frees storage still in use. test.gd checks the texts against
+// GDScript's.
 bag_lifetimes :: proc(self: ^Bag, s: godot.String, n: godot.StringName, unique: godot.String) -> godot.Array {
 	out := godot.array_new()
 	put :: proc(out: ^godot.Array, v: godot.Variant) {
@@ -1005,6 +1007,15 @@ bag_lifetimes :: proc(self: ^Bag, s: godot.String, n: godot.StringName, unique: 
 	godot.string_name_destroy(&fresh)
 	put(&out, godot.variant(text))
 	godot.string_destroy(&text)
+	// Twice from the same text, a miss then a hit of the name cache for text it takes, and both
+	// times the engine's own interned name: the data `n` holds.
+	data :: proc(n: ^godot.StringName) -> rawptr { return (^rawptr)(n)^ }
+	n := n
+	first := godot.string_name_new_from_string(s)
+	again := godot.string_name_new_from_string(s)
+	put(&out, godot.variant(data(&first) == data(&n) && data(&again) == data(&n)))
+	godot.string_name_destroy(&first)
+	godot.string_name_destroy(&again)
 	return out
 }
 

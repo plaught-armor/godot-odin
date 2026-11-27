@@ -409,6 +409,7 @@ string_name_new_from_string_name :: proc "contextless" (from: StringName) -> (__
 	return
 }
 string_name_new_from_string :: proc "contextless" (from: String) -> (__r: StringName) {
+	if name_layout_known && string_layout_known { from := from; return name_from_text(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING_NAME, 2) }
 	__a_from := transmute([1]uintptr)from
