@@ -905,8 +905,8 @@ skipping a pass where every key holds the same digit. 8-byte numbers from 128 to
 with a heapsort past twice log2 of the size in depth. Every other size calls the engine, whose
 introsort measured as fast there or faster. `PackedStringArray.sort` sorts at every size, as
 `Array.sort` sorts Strings: by insertion up to 16 and by the same quicksort above, on the Strings'
-pointers, with `string_less` as the compare inlined. It calls the engine when the String layout is
-not proven and when a String holds a character 0, as `Array.sort` does. Two Strings that neither
+pointers, with `string_less` as the compare inlined. It calls the engine when a String holds a
+character 0, as `Array.sort` does. Two Strings that neither
 sorts before are then equal, so the engine's order and this one differ only in which of two equal
 Strings' storage lands first, which nothing can observe. 16, 64 and 1024 Strings of the numbers
 below 101 sort in 106 ns, 599 ns and 17.1 µs against 286 ns, 1609 ns and 32.7 µs for the engine
@@ -1169,8 +1169,7 @@ The Array reads `get`, `front`, `back`, `find`, `rfind`, `count` and `has` are d
 the element count from the storage. They read the `Vector<Variant>` of the engine's `ArrayPrivate`
 in place, following `core/variant/array.cpp` of Godot 4.7-stable. `check_array_layout`, run at
 load, proves where the storage and the type of a typed Array lie, on a shared Array, a pushed one,
-an emptied one, and Arrays typed to int and StringName; when it fails, every read falls back to the
-engine call.
+an emptied one, and Arrays typed to int and StringName; when it fails, the extension logs an engine error and stops at load.
 
 `find`, `rfind`, `count` and `has` compare as the engine's `StringLikeVariantComparator` does: a
 value equals an element of the same type only, with ints, bools and RIDs by value, floats and the
@@ -1440,8 +1439,8 @@ following `core/variant/dictionary.cpp` and `core/templates/hash_map.h` of Godot
 Dictionary lie,
 and where a StringName keeps its hash, on a Dictionary of ints, Strings, StringNames (the empty one
 too), floats, bools and nil, an emptied one and one typed from int to float, then finds every key of the first
-through the in-place lookup at the entry the engine lists it at. When any of it fails, every read
-falls back to the engine call; `layouts_proven()` tells whether it did.
+through the in-place lookup at the entry the engine lists it at. When any of it fails, the
+extension logs an engine error and stops at load.
 
 The lookup is the engine's: the key's hash (`Variant::recursive_hash`, with 0 made 1) picks a
 first slot, `hash % capacity` taken by the engine's division-free `fastmod`, and the probe walks
@@ -1640,8 +1639,7 @@ hash after it, and is nil for the empty name. The engine binds every one of thes
 converting the StringName to that String and calling the String method, so each passes the String
 it keeps to the String proc of the same name above; the empty name reads as the empty String.
 `hash` returns the stored hash, and for the empty name the hash of the empty String, as
-`StringName::hash` does. `check_dict_layout` proves both offsets at load; when it fails, every read
-falls back to the engine call.
+`StringName::hash` does. `check_dict_layout` proves both offsets at load; when it fails, the extension logs an engine error and stops at load.
 
 Checked against Godot 4.7-stable by `_check_replaced_ops` and `_check_replaced_strs`, which repeat
 each case through `Bag.replaced_name_ops` and `Bag.replaced_name_strs` on the StringName of the
@@ -1664,7 +1662,8 @@ read the text in place and parse it with `runes_to_int`, `runes_to_float`, `rune
 and bits. Where the engine prints, `to_int` on a value past the 64-bit range and `to_float` on an
 exponent past 511, the read calls the engine instead, so the print is kept; the value is the same
 either way. The String reads are gated on `string_layout_known` and the StringName reads on
-`dict_layout_known`; when the layout check fails, every read falls back to the engine call.
+`dict_layout_known`; when the layout check fails, the extension logs an engine error and stops at
+load.
 
 Checked against Godot 4.7-stable by `_check_replaced_numbers`, which runs every case of the
 `to_int` and `to_float` checks plus signs, exponents, periods and spacing edge cases through
@@ -1874,8 +1873,7 @@ reference on its interned data (see "StringName copies" below); the path holds i
 so the count cannot reach 0 meanwhile. The engine is called instead where it prints an error, for an
 index out of range or a name asked of the empty path, and where it fills a cache, for a hash or
 concatenation not computed yet. `check_node_path_layout` proves every offset at load, and runs only
-once `check_name_layout` has proven the copy; when either fails, every read falls back to the
-engine call.
+once `check_name_layout` has proven the copy; when either fails, the extension logs an engine error and stops at load.
 
 Checked against Godot 4.7-stable by `_check_replaced_paths`, which runs each read through
 `Bag.replaced_paths` on absolute, relative, subname-only, empty and non-ASCII paths, the caches read
@@ -1926,8 +1924,7 @@ StringName elements `array_get`, `array_front`, `array_back`, `dictionary_get`,
 `dictionary_find_key`, `dictionary_keys` and `dictionary_values` return, and the names the NodePath
 reads return. `check_name_layout`, run at load, proves that an engine copy and an in-place copy
 each add one reference at byte 0 and each destroy takes it away, that a STRING_NAME Variant holds
-its StringName at byte 8, and that the empty StringName has no data; when it fails, every copy
-calls the engine.
+its StringName at byte 8, and that the empty StringName has no data; when it fails, the extension logs an engine error and stops at load.
 
 Checked against Godot 4.7-stable by `Bag.name_copies_counted`, which reads the reference count
 around each copy of the empty name, ASCII and non-ASCII names, and a name the engine already
@@ -1953,7 +1950,7 @@ the String elements `array_get`, `array_front`, `array_back`, `dictionary_get`,
 each element `packed_of_string` stores, and a `string_replace` or `string_replacen` that replaces
 nothing. `check_string_layout`, run at load, also proves that an in-place copy adds one reference
 and its destroy takes it away, that a STRING Variant holds its String at byte 8 with one reference
-more, and that the empty String copies as empty; when it fails, every copy calls the engine.
+more, and that the empty String copies as empty; when it fails, the extension logs an engine error and stops at load.
 
 Checked against Godot 4.7-stable by `Bag.string_copies_counted`, which reads the reference count
 around each copy of the empty String, short, long and non-ASCII Strings: `string_copy`, a
