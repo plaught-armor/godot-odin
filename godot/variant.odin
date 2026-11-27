@@ -85,7 +85,7 @@ load_variants :: proc "contextless" () {
 @(private)
 engine_name_destroy: gde.PtrDestructor
 
-// Points the String and StringName entries of `make_empty`, `copy_from` and `destroy` at the
+// Points the String, StringName and NodePath entries of `make_empty`, `copy_from` and `destroy` at the
 // in-house lifetimes, so every caller of the tables skips the engine call. Runs after
 // `report_unproven`, which stops the process unless both layouts are proven, as the layout checks
 // themselves call the engine's entries to compare against.
@@ -104,6 +104,11 @@ load_lifetimes :: proc "contextless" () {
 		(^StringName)(base)^ = name_ref((^StringName)(args[0]))
 	}
 	destroy[.STRING_NAME] = name_destroyed
+	make_empty[.NODE_PATH] = proc "c" (base: gde.UninitializedTypePtr, _: [^]gde.ConstTypePtr) { (^NodePath)(base)^ = {} }
+	copy_from[.NODE_PATH] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		(^NodePath)(base)^ = node_path_ref((^NodePath)(args[0]))
+	}
+	destroy[.NODE_PATH] = proc "c" (p: gde.TypePtr) { node_path_release((^NodePath)(p)) }
 	name_cache_start()
 }
 

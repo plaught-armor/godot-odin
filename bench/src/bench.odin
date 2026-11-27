@@ -3160,6 +3160,8 @@ String_Op :: enum i64 {
 	MULTIBYTE_TEXT, // packed_byte_array_get_string_from_multibyte_char of the same
 	PATH_TEXT_CALL, // the engine's String(NodePath) of "/root/Main/Sprite:position:x"
 	PATH_TEXT, // string_new_from_node_path of the same
+	PATH_COPY_CALL, // the engine's NodePath copy constructor and destructor of the same
+	PATH_COPY, // node_path_new_from_node_path and node_path_destroy of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3885,6 +3887,26 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)
+		}
+	case .PATH_COPY_CALL, .PATH_COPY:
+		subject := godot.path_of("/root/Main/Sprite:position:x")
+		defer godot.destroy[.NODE_PATH](&subject)
+		path := &subject
+		ctor := gde.variant_get_ptr_constructor(.NODE_PATH, 1)
+		dtor := gde.variant_get_ptr_destructor(.NODE_PATH)
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&path)
+			r: godot.NodePath
+			if kind == .PATH_COPY {
+				r = godot.node_path_new_from_node_path(p^)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.node_path_destroy(&r)
+			} else {
+				args := [1]gde.ConstTypePtr{p}
+				ctor(&r, &args[0])
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				dtor(&r)
+			}
 		}
 	case .MD5_TEXT_CALL, .MD5_TEXT, .SHA1_TEXT_CALL, .SHA1_TEXT, .SHA256_TEXT_CALL, .SHA256_TEXT:
 		name: cstring = "md5_text"

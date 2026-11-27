@@ -469,6 +469,9 @@
 		<method name="replaced_path_texts">
 			<description>The String of each text's NodePath, of its property path, and of each slice of it from every begin to every end of its names and subnames taken together, the begin not after the end, all through the generated String(NodePath) constructor. test.gd builds the same from the engine's.</description>
 		</method>
+		<method name="path_copies_counted">
+			<description>Whether every NodePath copy the bindings make holds one reference of its own on the NodePath::Data, as the engine's copy constructor does, for each of [code]texts[/code] as a NodePath: the generated copy constructor and destructor, a Variant, an Array holding it and the copy Array get returns. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty path has no data, so its copies must have none either, and neither has the generated default constructor's. When the last reference goes, each name and both caches, filled by [code]hash[/code], must lose the reference it held.</description>
+		</method>
 		<method name="multimesh_fill">
 			<description>Writes every instance of [code]multimesh[/code] through a new Multimesh_Batch and sends it: instance i's transform from the columns axes[4i], axes[4i+1], axes[4i+2] and origin axes[4i+3] (their x and y alone for a 2D batch), its color tints[2i] and custom data tints[2i+1] when used, written by the slice puts. [code]interpolated[/code] as [code]multimesh_batch_make[/code] takes it; an interpolated fill is sent with [code]teleport[/code]. [code]visible[/code] as [code]multimesh_batch_send[/code] takes it.</description>
 		</method>

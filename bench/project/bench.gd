@@ -310,6 +310,8 @@ func _initialize() -> void:
 	_report("Odin packed_byte_array_get_string_from_multibyte_char, CP1252", func() -> float: return b.string_ns(211, N))
 	_report("Engine String(NodePath) call, 3 names and 2 subnames", func() -> float: return b.string_ns(212, N))
 	_report("Odin string_new_from_node_path, 3 names and 2 subnames", func() -> float: return b.string_ns(213, N))
+	_report("Engine NodePath copy and destroy calls", func() -> float: return b.string_ns(214, N))
+	_report("Odin node_path_new_from_node_path and node_path_destroy", func() -> float: return b.string_ns(215, N))
 	_report("Engine String.split call, cached String on a sentence", func() -> float: return b.ident_ns(52, N))
 	_report("Engine StringName.length call", func() -> float: return b.ident_ns(53, N))
 	_report("Odin string_name_length", func() -> float: return b.ident_ns(54, N))

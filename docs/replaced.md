@@ -1938,6 +1938,38 @@ its text and hash; the same for each path's property path.
 Timed on Godot 4.7-stable, `slice(1, 4)` of "/root/Main/Sprite:position:x" and the property path
 of "Sprite:position" and of "Main/Sprite:position".
 
+## NodePath copies
+
+The generated `node_path_new`, `node_path_new_from_node_path` and `node_path_destroy` work in place
+once `check_node_path_layout` has proven the layout (`godot/node_path.odin`), as NodePath's
+constructors and destructor do in `core/string/node_path.cpp` of Godot 4.7-stable. The empty path
+has no data. `node_path_ref` copies a path by one more reference on its `NodePath::Data`, whose
+32-bit `SafeRefCount` sits at byte 0; as with StringName, the copy constructor's conditional
+increment is a plain atomic add on a live path. `node_path_release` gives one reference up with an
+atomic decrement and, when that was the last, frees the data as `memdelete` does: each name and
+subname Vector gives up its CowData storage, which is freed with one reference given up on each of
+its names when no other Vector shares it, both concatenation caches give up their names, and the
+block goes back to `static_free`. The names themselves go through the StringName destructor, so a
+last name reference still reaches the engine's name table.
+
+`load_lifetimes` points the NODE_PATH entries of the `make_empty`, `copy_from` and `destroy` tables
+at the same procedures. `check_node_path_layout` also proves that an engine copy and a
+`node_path_ref` copy each add one reference and that `node_path_release` takes it away, and that
+the last release of a path the engine parsed, and of one `node_path_built` made, gives up one
+reference on its first name, its first subname and both filled caches.
+
+Checked against Godot 4.7-stable by `Bag.path_copies_counted`, which reads the reference count
+around the generated copy constructor and destructor, a Variant, an Array holding the path and the
+copy `Array.get` returns, on the empty path, "/" alone, relative and absolute paths and names
+repeated in one path, and then checks that destroying the last reference gives up one reference
+for every place the data held each name.
+
+| Method | Engine call | Replacement |
+|---|---|---|
+| NodePath copy constructor and destructor | 6.2 ns | 2.6 ns |
+
+Timed on Godot 4.7-stable, a copy of "/root/Main/Sprite:position:x" made and destroyed.
+
 ## StringName copies
 
 `name_copy` in `godot/string_name.odin` copies a StringName as the engine's copy constructor does
