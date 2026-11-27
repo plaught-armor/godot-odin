@@ -424,6 +424,12 @@ frames with their Odin file and line to stderr, through `addr2line`, then hands 
 engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
 `panic` or a bounds check raises SIGILL, so those report too. Lines need a `-debug` build.
 
+In gdb or lldb, `tools/godot_pretty.py` shows `String`, `StringName`, `NodePath`, `Variant`,
+`Array`, `Dictionary` and the packed arrays as their contents, such as `[1, "x", {"k": 3}]`, in
+place of their `_opaque` words. `tools/debug.sh gdb|lldb /path/to/godot args...` starts the engine
+with it loaded; otherwise `source` it in gdb or `command script import` it in lldb. It reads the
+engine's storage as 4.7 lays it out, and shows `<?>` for a value it cannot read.
+
 ## Generated bindings
 
 | Pattern | Example |
