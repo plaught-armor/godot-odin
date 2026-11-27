@@ -271,6 +271,9 @@
 		<method name="formatted">
 			<description>[code]s[/code] formatted with [code]values[/code] and [code]placeholder[/code] by [code]string_format[/code]. test.gd checks it against the engine's [code]format[/code].</description>
 		</method>
+		<method name="multibyte">
+			<description>to_multibyte_char_buffer of [code]s[/code] and [code]n[/code] in [code]encoding[/code], then [code]bytes[/code] read in it by get_string_from_multibyte_char. test.gd builds the same array from the engine's.</description>
+		</method>
 		<method name="replaced_matches">
 			<description>get_slice_count, match, matchn, is_subsequence_of and is_subsequence_ofn of [code]s[/code] with [code]other[/code], then the same through the StringName methods on [code]n[/code]. test.gd builds the same array from the engine's.</description>
 		</method>

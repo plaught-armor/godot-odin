@@ -327,6 +327,7 @@ string_to_wchar_buffer :: proc "contextless" (self: ^String) -> PackedByteArray 
 	return __ret
 }
 string_to_multibyte_char_buffer :: proc "contextless" (self: ^String, encoding: String) -> PackedByteArray {
+	when ODIN_OS == .Linux { if out, ok := multibyte_buffered(self, encoding); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING, "to_multibyte_char_buffer", 3055765187) }
 	__a_encoding := transmute([1]uintptr)encoding
@@ -1406,6 +1407,7 @@ string_name_to_wchar_buffer :: proc "contextless" (self: ^StringName) -> PackedB
 	return __ret
 }
 string_name_to_multibyte_char_buffer :: proc "contextless" (self: ^StringName, encoding: String) -> PackedByteArray {
+	when ODIN_OS == .Linux { if dict_layout_known { if out, ok := multibyte_buffered(name_text(self), encoding); ok { return out } } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_multibyte_char_buffer", 3055765187) }
 	__a_encoding := transmute([1]uintptr)encoding
@@ -2980,6 +2982,7 @@ packed_byte_array_get_string_from_wchar :: proc "contextless" (self: ^PackedByte
 	return __ret
 }
 packed_byte_array_get_string_from_multibyte_char :: proc "contextless" (self: ^PackedByteArray, encoding: String) -> String {
+	when ODIN_OS == .Linux { if out, ok := bytes_multibyte_text(self, encoding); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_multibyte_char", 3134094431) }
 	__a_encoding := transmute([1]uintptr)encoding

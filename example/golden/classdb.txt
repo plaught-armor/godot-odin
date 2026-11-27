@@ -69,6 +69,7 @@ class Bag : RefCounted
   method loop_startups() -> int usage=6 flags=33
   method member(v: Nil usage=131078, key: String usage=6) -> Nil usage=131078 flags=1
   method misuse_task() -> Nil usage=6 flags=1
+  method multibyte(s: String usage=6, n: StringName usage=6, bytes: PackedByteArray usage=6, encoding: String usage=6) -> Array usage=6 flags=1
   method multimesh_done() -> Nil usage=6 flags=1
   method multimesh_fill(multimesh: RID usage=6, is_2d: bool usage=6, colors: bool usage=6, custom: bool usage=6, allocate: bool usage=6, interpolated: bool usage=6, axes: PackedVector3Array usage=6, tints: PackedColorArray usage=6, visible: int usage=6) -> Nil usage=6 flags=1
   method multimesh_move(origins: PackedVector3Array usage=6, visible: int usage=6, teleport: int usage=6) -> Nil usage=6 flags=1

@@ -130,6 +130,10 @@ IN_PLACE = {
     ("StringName", "to_wchar_buffer"): "\twhen ODIN_OS != .Windows { if dict_layout_known { if out, ok := utf32_buffered(name_text(self)); ok { return out } } }\n",
     ("PackedByteArray", "get_string_from_ascii"): "\tif out, ok := bytes_ascii_text(self); ok { return out }\n",
     ("PackedByteArray", "get_string_from_utf8"): "\tif out, ok := bytes_utf8_text(self); ok { return out }\n",
+    # godot/multibyte.odin: through the C library's iconv, as the engine on Linux converts.
+    ("String", "to_multibyte_char_buffer"): "\twhen ODIN_OS == .Linux { if out, ok := multibyte_buffered(self, encoding); ok { return out } }\n",
+    ("StringName", "to_multibyte_char_buffer"): "\twhen ODIN_OS == .Linux { if dict_layout_known { if out, ok := multibyte_buffered(name_text(self), encoding); ok { return out } } }\n",
+    ("PackedByteArray", "get_string_from_multibyte_char"): "\twhen ODIN_OS == .Linux { if out, ok := bytes_multibyte_text(self, encoding); ok { return out } }\n",
     ("PackedByteArray", "get_string_from_utf16"): "\tif out, ok := bytes_utf16_text(self); ok { return out }\n",
     ("PackedByteArray", "get_string_from_utf32"): "\tif out, ok := bytes_utf32_text(self); ok { return out }\n",
     ("PackedByteArray", "hex_encode"): "\tif out, ok := bytes_hex_text(self); ok { return out }\n",

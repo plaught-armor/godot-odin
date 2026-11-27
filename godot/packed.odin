@@ -147,7 +147,14 @@ bytes_ascii_text :: #force_inline proc "contextless" (self: ^PackedByteArray) ->
 // not UTF-8, a byte of 0, and a byte order mark at the front, which the engine drops.
 @(private)
 bytes_utf8_text :: #force_inline proc "contextless" (self: ^PackedByteArray) -> (out: String, ok: bool) {
-	bytes := packed_read_byte(self)
+	return utf8_text(packed_read_byte(self))
+}
+
+// `bytes` read as UTF-8, as `bytes_utf8_text` reads a PackedByteArray and the engine's
+// String::utf8 reads text: false for bytes that are not UTF-8, a byte of 0, and a byte order mark
+// at the front.
+@(private)
+utf8_text :: #force_inline proc "contextless" (bytes: []u8) -> (out: String, ok: bool) {
 	if len(bytes) == 0 { return {}, true }
 	if len(bytes) >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf { return {}, false }
 	// A character is never more than one for each byte.
