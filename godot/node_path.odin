@@ -199,6 +199,56 @@ node_path_as_property_path :: proc "contextless" (self: ^NodePath) -> (out: Node
 	return out, true
 }
 
+// The text NodePath's `operator String` gives `p`: "/" when it is absolute, its names joined by
+// "/", then ":" and its subnames joined by ":" when that join is not empty, as Godot 4.7-stable
+// writes it from `get_concatenated_names` and `get_concatenated_subnames`. Empty for the empty
+// path. Written once into storage of the final size, where the engine appends each piece and
+// fills both concatenation caches; the caches stay as they are. Only when
+// `node_path_layout_known`, `string_layout_known` and `dict_layout_known`. The caller destroys the
+// result.
+node_path_text :: proc "contextless" (p: ^NodePath) -> (out: String) {
+	names := node_path_stored_list(p, NODE_PATH_NAMES_OFFSET)
+	subnames := node_path_stored_list(p, NODE_PATH_SUBNAMES_OFFSET)
+	lead := int(node_path_stored_absolute(p))
+	sub := names_joined_length(subnames)
+	n := lead + names_joined_length(names) + (1 + sub if sub > 0 else 0)
+	if n == 0 { return }
+	w := string_storage(&out, n + 1)
+	if lead == 1 { w[0] = '/' }
+	at := names_joined(w, lead, names, '/')
+	if sub > 0 {
+		w[at] = ':'
+		at = names_joined(w, at + 1, subnames, ':')
+	}
+	w[at] = 0
+	return
+}
+
+// The length of `names` joined by one character. Only when `dict_layout_known`.
+@(private)
+names_joined_length :: #force_inline proc "contextless" (names: []StringName) -> int {
+	n := max(0, len(names) - 1)
+	for &name in names { n += len(string_read(name_text(&name))) }
+	return n
+}
+
+// Writes `names` joined by `sep` into `w` from `at`, and returns where the join ends. Only when
+// `dict_layout_known`.
+@(private)
+names_joined :: #force_inline proc "contextless" (w: [^]rune, at: int, names: []StringName, sep: rune) -> int {
+	at := at
+	for &name, k in names {
+		if k > 0 {
+			w[at] = sep
+			at += 1
+		}
+		t := string_read(name_text(&name))
+		copy(w[at:at + len(t)], t)
+		at += len(t)
+	}
+	return at
+}
+
 // Sets `node_path_layout_known` from NodePaths of known contents: an absolute one with three names
 // and two subnames, a relative one with one name and none, and "/" with neither; each read is
 // compared with the engine's answer, the names and caches by their interned data.
@@ -249,14 +299,25 @@ check_node_path_layout :: proc "contextless" () {
 	defer destroy[.NODE_PATH](&r)
 	e := node_path_new()
 	defer destroy[.NODE_PATH](&e)
-	node_path_layout_known = holds(&a, 3, 2, true) && holds(&b, 1, 0, false) && holds(&r, 0, 0, true) &&
-		(^rawptr)(&e)^ == nil && node_path_is_empty(&e)
-	if !node_path_layout_known { return }
-	// A path built here must read to the engine as the one it parsed, and the engine frees it.
+	if !holds(&a, 3, 2, true) || !holds(&b, 1, 0, false) || !holds(&r, 0, 0, true) ||
+		(^rawptr)(&e)^ != nil || !node_path_is_empty(&e) { return }
+	// A path built here must read to the engine as the one it parsed, and the engine frees it. The
+	// flag stays down until the end, so each read and String here is the engine's.
 	built := node_path_built(node_path_stored_list(&a, NODE_PATH_NAMES_OFFSET), nil, node_path_stored_list(&a, NODE_PATH_SUBNAMES_OFFSET), true)
 	defer destroy[.NODE_PATH](&built)
 	text_a, text_built := string_new_from_node_path(a), string_new_from_node_path(built)
 	defer destroy[.STRING](&text_a)
 	defer destroy[.STRING](&text_built)
-	node_path_layout_known = holds(&built, 3, 2, true) && string_equal(&text_a, &text_built)
+	if !holds(&built, 3, 2, true) || !string_equal(&text_a, &text_built) { return }
+	// Each path's text as `node_path_text` writes it is the engine's, where it can run.
+	if string_layout_known && dict_layout_known {
+		for p in ([4]^NodePath{&a, &b, &r, &e}) {
+			engine, mine := string_new_from_node_path(p^), node_path_text(p)
+			same := string_equal(&engine, &mine)
+			destroy[.STRING](&engine)
+			destroy[.STRING](&mine)
+			if !same { return }
+		}
+	}
+	node_path_layout_known = true
 }

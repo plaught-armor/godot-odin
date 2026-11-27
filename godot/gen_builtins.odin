@@ -30,6 +30,7 @@ string_new_from_string_name :: proc "contextless" (from: StringName) -> (__r: St
 	return
 }
 string_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: String) {
+	if string_layout_known && dict_layout_known && node_path_layout_known { from := from; return node_path_text(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 3) }
 	__a_from := transmute([1]uintptr)from

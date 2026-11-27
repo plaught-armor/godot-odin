@@ -242,6 +242,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_duplicate", bag_replaced_packed_duplicate, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
+	godot.method(b, "replaced_path_texts", bag_replaced_path_texts, {"texts"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -2721,6 +2722,36 @@ bag_multimesh_move :: proc(self: ^Bag, origins: godot.PackedVector3Array, visibl
 
 // Frees the shared batch.
 bag_multimesh_done :: proc(self: ^Bag) { godot.multimesh_batch_destroy(&multimesh_test_batch) }
+
+// The String of each text's NodePath, of its property path, and of each slice of it from every
+// begin to every end of its names and subnames taken together, the begin not after the end, all
+// through the generated String(NodePath) constructor. test.gd builds the same from the engine's.
+bag_replaced_path_texts :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godot.PackedStringArray {
+	texts := texts
+	out := godot.packed_string_array_new()
+	put :: proc(out: ^godot.PackedStringArray, p: ^godot.NodePath) {
+		s := godot.string_new_from_node_path(p^)
+		godot.packed_string_array_append(out, s)
+		godot.destroy[.STRING](&s)
+		godot.destroy[.NODE_PATH](p)
+	}
+	for t in godot.packed_read_string(&texts) {
+		p := godot.node_path_new_from_string(t)
+		defer godot.destroy[.NODE_PATH](&p)
+		c := godot.node_path_new_from_node_path(p)
+		put(&out, &c)
+		q := godot.node_path_get_as_property_path(&p)
+		put(&out, &q)
+		total := godot.node_path_get_name_count(&p) + godot.node_path_get_subname_count(&p)
+		for begin in 0 ..= total {
+			for end in begin ..= total {
+				sl := godot.node_path_slice(&p, begin, end)
+				put(&out, &sl)
+			}
+		}
+	}
+	return out
+}
 
 bag_replaced_path_slices :: proc(self: ^Bag, texts: godot.PackedStringArray, jobs: godot.PackedInt64Array) -> godot.Array {
 	texts, jobs := texts, jobs

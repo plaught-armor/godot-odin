@@ -609,6 +609,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_digests(b2)
 	failures += _check_replaced_sizes(b2)
 	failures += _check_replaced_path_slices(b2)
+	failures += _check_replaced_path_texts(b2)
 	failures += _check_multimesh_batch(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)
@@ -3178,6 +3179,34 @@ func _check_replaced_path_slices(b2: Bag) -> int:
 			"slice(%d, %d) of %s" % [jobs[(i - texts.size()) * 3 + 1], jobs[(i - texts.size()) * 3 + 2], texts[jobs[(i - texts.size()) * 3]]]
 		if typeof(got[i]) != TYPE_NODE_PATH or got[i] != want[i] or _path_reads(got[i]) != _path_reads(want[i]):
 			print("FAIL: Bag.replaced_path_slices, %s, gave %s, not %s" % [what, _path_reads(got[i]) if typeof(got[i]) == TYPE_NODE_PATH else got[i], _path_reads(want[i])])
+			return 1
+	return 0
+
+
+# String(NodePath) from Bag.replaced_path_texts against the engine's constructor called from
+# GDScript, on parsed paths, their property paths and every slice of them, which the in-house
+# NodePath builds: absolute and relative, with and without subnames, empty, "/" alone, subnames
+# with no names, empty subnames, and non-ASCII. Returns 1 on a mismatch.
+func _check_replaced_path_texts(b2: Bag) -> int:
+	var texts: PackedStringArray = ["", "/", ".", "..", "a", "/root", "a/b", "/root/a/b", ":x", "/:x",
+		"a:x", "/root/Main/Sprite:position:x", "../Player/Gun:rotation", "a/b/c:d:e:f", "日本/語:位置",
+		"./a", "/a/b/c/d/e/f/g", "a:", "a::b", "::", "/:", "a//b", "a/b/", "%Unique/b:c", "\u0001/\uffff"]
+	var want := PackedStringArray()
+	for t: String in texts:
+		var p := NodePath(t)
+		want.append(String(p))
+		want.append(String(p.get_as_property_path()))
+		var total: int = p.get_name_count() + p.get_subname_count()
+		for begin: int in total + 1:
+			for end: int in range(begin, total + 1):
+				want.append(String(p.slice(begin, end)))
+	var got: PackedStringArray = b2.replaced_path_texts(texts)
+	if got.size() != want.size():
+		print("FAIL: Bag.replaced_path_texts gave %d Strings, not %d" % [got.size(), want.size()])
+		return 1
+	for i: int in want.size():
+		if got[i] != want[i]:
+			print("FAIL: Bag.replaced_path_texts [%d] gave %s, not %s" % [i, got[i].c_escape(), want[i].c_escape()])
 			return 1
 	return 0
 

@@ -466,6 +466,9 @@
 		<method name="replaced_path_slices">
 			<description></description>
 		</method>
+		<method name="replaced_path_texts">
+			<description>The String of each text's NodePath, of its property path, and of each slice of it from every begin to every end of its names and subnames taken together, the begin not after the end, all through the generated String(NodePath) constructor. test.gd builds the same from the engine's.</description>
+		</method>
 		<method name="multimesh_fill">
 			<description>Writes every instance of [code]multimesh[/code] through a new Multimesh_Batch and sends it: instance i's transform from the columns axes[4i], axes[4i+1], axes[4i+2] and origin axes[4i+3] (their x and y alone for a 2D batch), its color tints[2i] and custom data tints[2i+1] when used, written by the slice puts. [code]interpolated[/code] as [code]multimesh_batch_make[/code] takes it; an interpolated fill is sent with [code]teleport[/code]. [code]visible[/code] as [code]multimesh_batch_send[/code] takes it.</description>
 		</method>
