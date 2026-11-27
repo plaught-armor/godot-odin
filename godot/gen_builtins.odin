@@ -2915,6 +2915,7 @@ packed_byte_array_sort :: proc "contextless" (self: ^PackedByteArray) {
 	__fn(self, nil, nil, 0)
 }
 packed_byte_array_duplicate :: proc "contextless" (self: ^PackedByteArray) -> PackedByteArray {
+	if packed_layout_known { return packed_stored_duplicate(PackedByteArray, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "duplicate", 247621236) }
 	__ret: PackedByteArray
@@ -3518,6 +3519,7 @@ packed_int32_array_sort :: proc "contextless" (self: ^PackedInt32Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_int32_array_duplicate :: proc "contextless" (self: ^PackedInt32Array) -> PackedInt32Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedInt32Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "duplicate", 3158844420) }
 	__ret: PackedInt32Array
@@ -3689,6 +3691,7 @@ packed_int64_array_sort :: proc "contextless" (self: ^PackedInt64Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_int64_array_duplicate :: proc "contextless" (self: ^PackedInt64Array) -> PackedInt64Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedInt64Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "duplicate", 1961294120) }
 	__ret: PackedInt64Array
@@ -3860,6 +3863,7 @@ packed_float32_array_sort :: proc "contextless" (self: ^PackedFloat32Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_float32_array_duplicate :: proc "contextless" (self: ^PackedFloat32Array) -> PackedFloat32Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedFloat32Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "duplicate", 3575107827) }
 	__ret: PackedFloat32Array
@@ -4031,6 +4035,7 @@ packed_float64_array_sort :: proc "contextless" (self: ^PackedFloat64Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_float64_array_duplicate :: proc "contextless" (self: ^PackedFloat64Array) -> PackedFloat64Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedFloat64Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "duplicate", 1627308337) }
 	__ret: PackedFloat64Array
@@ -4200,6 +4205,7 @@ packed_string_array_sort :: proc "contextless" (self: ^PackedStringArray) {
 	__fn(self, nil, nil, 0)
 }
 packed_string_array_duplicate :: proc "contextless" (self: ^PackedStringArray) -> PackedStringArray {
+	if packed_layout_known { return packed_stored_duplicate(PackedStringArray, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "duplicate", 747180633) }
 	__ret: PackedStringArray
@@ -4369,6 +4375,7 @@ packed_vector2_array_sort :: proc "contextless" (self: ^PackedVector2Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_vector2_array_duplicate :: proc "contextless" (self: ^PackedVector2Array) -> PackedVector2Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedVector2Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "duplicate", 1660374357) }
 	__ret: PackedVector2Array
@@ -4538,6 +4545,7 @@ packed_vector3_array_sort :: proc "contextless" (self: ^PackedVector3Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_vector3_array_duplicate :: proc "contextless" (self: ^PackedVector3Array) -> PackedVector3Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedVector3Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "duplicate", 4171207452) }
 	__ret: PackedVector3Array
@@ -4707,6 +4715,7 @@ packed_color_array_sort :: proc "contextless" (self: ^PackedColorArray) {
 	__fn(self, nil, nil, 0)
 }
 packed_color_array_duplicate :: proc "contextless" (self: ^PackedColorArray) -> PackedColorArray {
+	if packed_layout_known { return packed_stored_duplicate(PackedColorArray, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "duplicate", 3072026941) }
 	__ret: PackedColorArray
@@ -4876,6 +4885,7 @@ packed_vector4_array_sort :: proc "contextless" (self: ^PackedVector4Array) {
 	__fn(self, nil, nil, 0)
 }
 packed_vector4_array_duplicate :: proc "contextless" (self: ^PackedVector4Array) -> PackedVector4Array {
+	if packed_layout_known { return packed_stored_duplicate(PackedVector4Array, self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "duplicate", 146203628) }
 	__ret: PackedVector4Array

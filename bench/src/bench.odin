@@ -925,6 +925,8 @@ Ident :: enum i64 {
 	DICT_FREEZE,        // the generated dictionary_make_read_only of the same, in house
 	ARRAY_PICK_CALL,    // the engine's Array.pick_random of an Array of 64 ints
 	ARRAY_PICK,         // the generated array_pick_random of the same, in house but for the draw
+	PACKED_DUP_CALL,    // the engine's PackedInt64Array.duplicate of 64 ints, then destroyed
+	PACKED_DUP,         // the generated packed_int64_array_duplicate of the same, in house
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -2186,6 +2188,27 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				pick(intrinsics.volatile_load(&p), nil, &v, 0)
 			}
 			sum += godot.from_variant(i64, &v)
+		}
+	case .PACKED_DUP_CALL, .PACKED_DUP:
+		a := godot.packed_int64_array_new()
+		defer godot.packed_int64_array_destroy(&a)
+		for i in 0 ..< 64 { godot.packed_int64_array_push_back(&a, i64(i)) }
+		p := &a
+		dup := godot.builtin_method(.PACKED_INT64_ARRAY, "duplicate", 1961294120)
+		// Two loops, not one with a branch: the copies the branch merges are stored a byte at a time.
+		if kind == .PACKED_DUP {
+			for _ in 0 ..< n {
+				d := godot.packed_int64_array_duplicate(intrinsics.volatile_load(&p))
+				sum += i64(uintptr((^rawptr)(&d)^) & 1)
+				godot.packed_int64_array_destroy(&d)
+			}
+		} else {
+			for _ in 0 ..< n {
+				d: godot.PackedInt64Array
+				dup(intrinsics.volatile_load(&p), nil, &d, 0)
+				sum += i64(uintptr((^rawptr)(&d)^) & 1)
+				godot.packed_int64_array_destroy(&d)
+			}
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {

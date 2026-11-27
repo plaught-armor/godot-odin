@@ -812,8 +812,15 @@ The generated `slice` of the nine types other than `PackedStringArray` (`packed_
 when negative, and the elements between them are copied into storage that `packed_storage` allocates
 with its header already written. An empty range gives an empty array with no allocation. The engine
 is called when `begin` lies after `end`, where it prints. `PackedStringArray.slice` always calls the
-engine, and so do `duplicate`, `to_byte_array` and the `to_int32_array` family of `PackedByteArray`:
-a replacement of each was written and measured no faster than the engine call.
+engine, and so do `to_byte_array` and the `to_int32_array` family of `PackedByteArray`: a
+replacement of each was written and measured no faster than the engine call.
+
+The generated `duplicate` of all ten (`packed_stored_duplicate`) is `Vector::duplicate`, which
+returns `*this`: the copy shares the storage, with one more reference counted on its header as
+CowData's copy counts it, and an empty array gives an empty one. The copy is built as two words and
+transmuted, since a copy written through the type's opaque bytes is stored a byte at a time. Both
+the engine's call and ours spend most of their time on the atomic increment, so the replacement
+runs level with the call or slightly behind it; it stays in house so the binding owns the path.
 
 The generated `push_back`, `append`, `resize` and `append_array` of all ten
 (`packed_stored_push`, `packed_stored_resize`, `packed_stored_append`) write the storage in place
@@ -896,7 +903,10 @@ quarter of the capacity, with values that make -0 and NaN floats. `sort` and `cl
 checked by `_check_replaced_packed_sorts`: 900 seeded byte arrays, each read as every type, sized
 either side of each switch between the engine and the sorts above and taking bytes that give NaN,
 -0, many equal elements or neither; each is sorted with storage shared and not, cleared, cleared
-twice, and grown again from empty.
+twice, and grown again from empty. `duplicate` is checked by `_check_replaced_packed_duplicate`
+through `Bag.replaced_packed_duplicate` on empty, one-element and longer arrays of every type:
+the same elements as the engine's `duplicate`, the same capacity as the storage it shares, and an
+append to the copy that leaves the original unchanged.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -939,6 +949,7 @@ twice, and grown again from empty.
 | `PackedInt64Array.sort` of 16384 | 516 µs | 112 µs |
 | `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
+| `PackedInt64Array.duplicate` of 64, destroyed | 6.4 to 7.0 ns | 7.0 to 7.2 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
 `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count` down
@@ -956,7 +967,9 @@ shared row pushes onto a copy as the `PackedInt32Array` row does, taking a refer
 64 Strings that the copy's destroy gives back. Each `sort` row copies the same seeded random numbers
 into an array of its own and sorts them, and the `clear` row includes the `resize` back to 16
 elements, which allocates; the engine and replacement rows differ only in the `sort` or `clear`
-call. These rows ran pinned to one core with `taskset -c 2`.
+call. These rows ran pinned to one core with `taskset -c 2`. The `duplicate` row takes a copy of 64
+elements and destroys it through the engine's destructor, and gives the range of three runs on the
+4.8 source and release builds, unpinned.
 
 ## Sine and cosine
 
@@ -1167,7 +1180,8 @@ where it prints its error; `get_typed_script` of an Array typed to a script, who
 counts; `make_read_only` when the allocation fails; and `duplicate_deep` of an element the engine
 copies itself, as for `duplicate`.
 
-`filter`, `map`, `reduce`, `any`, `all`, `sort_custom` and `bsearch_custom` stay engine calls.
+`filter`, `map`, `reduce`, `any`, `all`, `find_custom`, `rfind_custom`, `sort_custom` and
+`bsearch_custom` stay engine calls.
 Each one calls its Callable once per element (`sort_custom` about n log n times), and GDExtension
 has no entry point that calls a Callable directly. In our code, each of those calls would go
 through `variant_call` of `call`, which wraps the Callable in a Variant and looks the method up by
