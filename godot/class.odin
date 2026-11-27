@@ -404,7 +404,7 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	}
 	// Makes the instance behind `object`: the header and a `T` as `fields` sets it.
 	attach :: proc "contextless" (c: ^Class(T), object: gde.ObjectPtr) -> gde.ClassInstancePtr {
-		h := (^Header)(gde.mem_alloc2(uint(HEADER + size_of(T)), 0))
+		h := (^Header)(static_alloc(uint(HEADER + size_of(T))))
 		h^ = {object = Object(object), class = c}
 		self := rawptr(uintptr(h) + HEADER)
 		l := &c.layout
@@ -442,7 +442,7 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 			enter()
 			fields_release(l, rawptr(uintptr(instance) + HEADER))
 		}
-		gde.mem_free2(instance, 0)
+		static_free(instance)
 	}
 	notify :: proc "c" (instance: gde.ClassInstancePtr, what: i32, reversed: gde.Bool) {
 		context = ctx
@@ -606,7 +606,7 @@ property_infos :: proc(props: []Property) -> ^gde.PropertyInfo {
 		name, class: StringName,
 		hint:        String,
 	}
-	block := ([^]u8)(gde.mem_alloc2(uint(n * (size_of(gde.PropertyInfo) + size_of(Text))), 0))
+	block := ([^]u8)(static_alloc(uint(n * (size_of(gde.PropertyInfo) + size_of(Text)))))
 	infos := ([^]gde.PropertyInfo)(block)
 	texts := ([^]Text)(&block[n * size_of(gde.PropertyInfo)])
 	for p, i in props {
@@ -633,7 +633,7 @@ free_property_infos :: proc "contextless" (list: ^gde.PropertyInfo, count: int) 
 		destroy[.STRING_NAME](infos[i].class_name)
 		destroy[.STRING](infos[i].hint_string)
 	}
-	gde.mem_free2(list, 0)
+	static_free(list)
 }
 
 // Replaces the hint text of `info`, a property `Options.validate` is editing, with `text`.
