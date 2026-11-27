@@ -425,7 +425,7 @@ frames with their Odin file and line to stderr, then hands the signal to the
 engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
 `panic` or a bounds check raises SIGILL, so those report too, and in a `-debug` build the report of a
 bounds check says so. Lines need a `-debug` build. No outside tool runs: at install,
-`godot/crash_lines.odin` reads the library's ELF symbol table and DWARF 2 to 4 line table into
+`godot/crash_lines.odin` reads the library's ELF symbol table and DWARF 2 to 5 line table into
 memory, and the handler looks the frames up there. A proc inlined into another reports under the
 outer proc's name, with the inlined code's own line.
 

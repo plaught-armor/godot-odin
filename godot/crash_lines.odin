@@ -41,7 +41,7 @@ crash_line_files: []Line_File
 @(private = "file")
 crash_syms: []Func_Sym
 @(private = "file")
-crash_line_bytes, crash_strtab, crash_debug_str: []byte
+crash_line_bytes, crash_strtab, crash_debug_str, crash_line_str: []byte
 
 // Loads the tables of the ELF file at `path`. A library built without `-debug` has no line table,
 // which is no error: its frames get no file and line. Logs an engine error and loads what it can
@@ -75,7 +75,7 @@ crash_lines_load :: proc(path: cstring) {
 	}
 	shstr := crash_section(fd, shdrs, shstrndx)
 	defer delete(shstr)
-	symtab, line, info, abbrev, str: int = -1, -1, -1, -1, -1
+	symtab, line, info, abbrev, str, line_str: int = -1, -1, -1, -1, -1, -1
 	for i in 0 ..< shnum {
 		h := shdrs[i * 64:]
 		name := crash_cstr(shstr, int(crash_u32(h, 0)))
@@ -85,6 +85,7 @@ crash_lines_load :: proc(path: cstring) {
 		case name == ".debug_info": info = i
 		case name == ".debug_abbrev": abbrev = i
 		case name == ".debug_str": str = i
+		case name == ".debug_line_str": line_str = i
 		}
 	}
 	if symtab >= 0 {
@@ -106,19 +107,20 @@ crash_lines_load :: proc(path: cstring) {
 		// A unit's directory 0 is its compilation unit's DW_AT_comp_dir, in .debug_info.
 		comp_dirs: [dynamic]Comp_Dir
 		defer delete(comp_dirs)
+		if str >= 0 { crash_debug_str = crash_section(fd, shdrs, str) }
+		if line_str >= 0 { crash_line_str = crash_section(fd, shdrs, line_str) }
 		if info >= 0 && abbrev >= 0 {
 			infos := crash_section(fd, shdrs, info)
 			defer delete(infos)
 			abbrevs := crash_section(fd, shdrs, abbrev)
 			defer delete(abbrevs)
-			if str >= 0 { crash_debug_str = crash_section(fd, shdrs, str) }
 			if !crash_comp_dirs(infos, abbrevs, crash_debug_str, &comp_dirs) {
-				error("the fatal-signal report gives only file names for some lines: %s's .debug_info is not DWARF 2 to 4 as this reads it", path)
+				error("the fatal-signal report gives only file names for some lines: %s's .debug_info is not DWARF 2 to 5 as this reads it", path)
 			}
 		}
 		crash_line_bytes = crash_section(fd, shdrs, line)
 		if !crash_line_decode(crash_line_bytes, comp_dirs[:]) {
-			error("the fatal-signal report gives no lines: %s's .debug_line is not DWARF 2 to 4 as this reads it", path)
+			error("the fatal-signal report gives no lines: %s's .debug_line is not DWARF 2 to 5 as this reads it", path)
 		}
 	}
 }
@@ -132,8 +134,9 @@ crash_lines_free :: proc "contextless" () {
 	delete(crash_line_bytes)
 	delete(crash_strtab)
 	delete(crash_debug_str)
+	delete(crash_line_str)
 	crash_rows, crash_line_files, crash_syms = nil, nil, nil
-	crash_line_bytes, crash_strtab, crash_debug_str = nil, nil, nil
+	crash_line_bytes, crash_strtab, crash_debug_str, crash_line_str = nil, nil, nil, nil
 }
 
 // Whether the line table loaded any rows.
@@ -173,6 +176,8 @@ crash_lines_find :: proc "contextless" (addr: u64) -> (fn, dir, file: string, li
 crash_line_decode :: proc(b: []byte, comp_dirs: []Comp_Dir) -> bool {
 	rows := make([dynamic]Line_Row)
 	files := make([dynamic]Line_File)
+	// File 0 stands for a file the table does not name.
+	append(&files, Line_File{})
 	defer {
 		crash_rows, crash_line_files = rows[:], files[:]
 		// End markers before the rows that start at the same address, which then win the search;
@@ -195,7 +200,12 @@ crash_line_decode :: proc(b: []byte, comp_dirs: []Comp_Dir) -> bool {
 		end := r.at + int(unit_len)
 		at = end
 		version := crash_read_u16(&r)
-		if version < 2 || version > 4 { return false }
+		if version < 2 || version > 5 { return false }
+		addr_size := 8
+		if version >= 5 {
+			addr_size = int(crash_read_u8(&r))
+			crash_read_u8(&r) // segment_selector_size
+		}
 		header_len := int(crash_read_u64(&r) if off_size == 8 else u64(crash_read_u32(&r)))
 		program := r.at + header_len
 		min_inst := u64(crash_read_u8(&r))
@@ -209,36 +219,53 @@ crash_line_decode :: proc(b: []byte, comp_dirs: []Comp_Dir) -> bool {
 		r.at += opcode_base - 1
 		dirs := make([dynamic]string)
 		defer delete(dirs)
-		comp_dir := ""
-		for c in comp_dirs {
-			if c.stmt_list == unit {
-				comp_dir = c.dir
-				break
-			}
-		}
-		append(&dirs, comp_dir)
-		for r.at < program {
-			d := crash_read_cstr(&r)
-			if d == "" { break }
-			append(&dirs, d)
-		}
-		// File 1 is the unit's first; DWARF 2 to 4 number from 1, so slot 0 stands empty.
+		// The unit's files go at `base` on in `files`, the one numbered `first` at `base`.
 		base := u32(len(files))
-		append(&files, Line_File{})
-		for r.at < program {
-			name := crash_read_cstr(&r)
-			if name == "" { break }
-			d := int(crash_read_uleb(&r))
-			crash_read_uleb(&r) // mtime
-			crash_read_uleb(&r) // length
-			append(&files, Line_File{dirs[d] if d < len(dirs) else "", name})
+		first: u32
+		if version >= 5 {
+			// Directory 0 and file 0 are the unit's own, and each table says how its entries read.
+			entries := make([dynamic]Line_Entry)
+			defer delete(entries)
+			if !crash_line_entries(&r, off_size, addr_size, &entries) { return false }
+			for e in entries { append(&dirs, e.path) }
+			clear(&entries)
+			if !crash_line_entries(&r, off_size, addr_size, &entries) { return false }
+			for e in entries {
+				append(&files, Line_File{dirs[e.dir] if e.dir < len(dirs) else "", e.path})
+			}
+		} else {
+			// Directory 0 is the compilation unit's DW_AT_comp_dir, and the files number from 1.
+			comp_dir := ""
+			for c in comp_dirs {
+				if c.stmt_list == unit {
+					comp_dir = c.dir
+					break
+				}
+			}
+			append(&dirs, comp_dir)
+			for r.at < program {
+				d := crash_read_cstr(&r)
+				if d == "" { break }
+				append(&dirs, d)
+			}
+			first = 1
+			for r.at < program {
+				name := crash_read_cstr(&r)
+				if name == "" { break }
+				d := int(crash_read_uleb(&r))
+				crash_read_uleb(&r) // mtime
+				crash_read_uleb(&r) // length
+				append(&files, Line_File{dirs[d] if d < len(dirs) else "", name})
+			}
 		}
 		nfiles := u32(len(files)) - base
 		r.at = program
 		addr: u64
 		file, line: u32 = 1, 1
-		emit :: proc(rows: ^[dynamic]Line_Row, addr: u64, base, nfiles, file, line: u32) {
-			append(rows, Line_Row{addr, base + (file if file < nfiles else 0), line})
+		emit :: proc(rows: ^[dynamic]Line_Row, addr: u64, base, first, nfiles, file, line: u32) {
+			at: u32 // file 0, unnamed, for a number the unit has no file for
+			if file >= first && file - first < nfiles { at = base + file - first }
+			append(rows, Line_Row{addr, at, line})
 		}
 		for r.at < end {
 			op := int(crash_read_u8(&r))
@@ -247,20 +274,20 @@ crash_line_decode :: proc(b: []byte, comp_dirs: []Comp_Dir) -> bool {
 				adj := op - opcode_base
 				addr += u64(adj / line_range) * min_inst
 				line = u32(int(line) + line_base + adj % line_range)
-				emit(&rows, addr, base, nfiles, file, line)
+				emit(&rows, addr, base, first, nfiles, file, line)
 			case op == 0:
 				n := int(crash_read_uleb(&r))
 				next := r.at + n
 				if n == 0 || next > end { return false }
 				switch crash_read_u8(&r) {
 				case 1: // DW_LNE_end_sequence
-					append(&rows, Line_Row{addr, base, 0})
+					append(&rows, Line_Row{addr, 0, 0})
 					addr, file, line = 0, 1, 1
 				case 2: // DW_LNE_set_address
 					addr = crash_read_u64(&r) if n == 9 else u64(crash_read_u32(&r))
 				}
 				r.at = next
-			case op == 1: emit(&rows, addr, base, nfiles, file, line) // DW_LNS_copy
+			case op == 1: emit(&rows, addr, base, first, nfiles, file, line) // DW_LNS_copy
 			case op == 2: addr += crash_read_uleb(&r) * min_inst // DW_LNS_advance_pc
 			case op == 3: line = u32(i64(line) + crash_read_sleb(&r)) // DW_LNS_advance_line
 			case op == 4: file = u32(crash_read_uleb(&r)) // DW_LNS_set_file
@@ -300,6 +327,8 @@ crash_comp_dirs :: proc(b, abbrevs, strs: []byte, out: ^[dynamic]Comp_Dir) -> bo
 		end := r.at + int(unit_len)
 		at = end
 		version := crash_read_u16(&r)
+		// A DWARF 5 line table names its directory 0 itself.
+		if version == 5 { continue }
 		if version < 2 || version > 4 { return false }
 		abbrev_at := int(crash_read_u64(&r) if off_size == 8 else u64(crash_read_u32(&r)))
 		addr_size := int(crash_read_u8(&r))
@@ -326,7 +355,7 @@ crash_comp_dirs :: proc(b, abbrevs, strs: []byte, out: ^[dynamic]Comp_Dir) -> bo
 		for a.at < len(abbrevs) {
 			name, form := crash_read_uleb(&a), crash_read_uleb(&a)
 			if name == 0 && form == 0 { break }
-			v, s, ok := crash_read_form(&r, form, off_size, addr_size, strs)
+			v, s, ok := crash_read_form(&r, form, off_size, addr_size, strs, nil)
 			if !ok { return false }
 			switch name {
 			case 0x10: stmt_list, have_stmt = v, true // DW_AT_stmt_list
@@ -338,10 +367,11 @@ crash_comp_dirs :: proc(b, abbrevs, strs: []byte, out: ^[dynamic]Comp_Dir) -> bo
 	return true
 }
 
-// Reads one attribute value of `form`: a number, or a string for DW_FORM_string and DW_FORM_strp.
-// False for a form DWARF 2 to 4 does not have.
+// Reads one attribute value of `form`: a number, or a string for DW_FORM_string, DW_FORM_strp and
+// DW_FORM_line_strp. False for a form DWARF 2 to 4 does not have, other than the two of DWARF 5 a
+// line table uses: line_strp and data16. The strx forms need .debug_str_offsets, which this skips.
 @(private = "file")
-crash_read_form :: proc(r: ^Reader, form: u64, off_size, addr_size: int, strs: []byte) -> (v: u64, s: string, ok: bool) {
+crash_read_form :: proc(r: ^Reader, form: u64, off_size, addr_size: int, strs, line_strs: []byte) -> (v: u64, s: string, ok: bool) {
 	fixed :: proc(r: ^Reader, n: int) -> u64 {
 		switch n {
 		case 1: return u64(crash_read_u8(r))
@@ -370,10 +400,46 @@ crash_read_form :: proc(r: ^Reader, form: u64, off_size, addr_size: int, strs: [
 	case 0x03: fixed(r, int(crash_read_u16(r))) // block2
 	case 0x04: fixed(r, int(crash_read_u32(r))) // block4
 	case 0x09, 0x18: fixed(r, int(crash_read_uleb(r))) // block, exprloc
-	case 0x16: return crash_read_form(r, crash_read_uleb(r), off_size, addr_size, strs) // indirect
+	case 0x1F: // line_strp, DWARF 5
+		v = fixed(r, off_size)
+		s = crash_cstr(line_strs, int(v))
+	case 0x1E: fixed(r, 16) // data16, DWARF 5
+	case 0x16: return crash_read_form(r, crash_read_uleb(r), off_size, addr_size, strs, line_strs) // indirect
 	case: return 0, "", false
 	}
 	return v, s, true
+}
+
+@(private = "file")
+Line_Entry :: struct {
+	path: string,
+	// A file's directory number.
+	dir:  int,
+}
+
+// Reads a DWARF 5 directory or file table: its entry format, (content type, form) pairs, then the
+// entries. False at a form it does not read.
+@(private = "file")
+crash_line_entries :: proc(r: ^Reader, off_size, addr_size: int, out: ^[dynamic]Line_Entry) -> bool {
+	format: [16][2]u64
+	nformat := int(crash_read_u8(r))
+	if nformat > len(format) { return false }
+	for i in 0 ..< nformat { format[i] = {crash_read_uleb(r), crash_read_uleb(r)} }
+	count := crash_read_uleb(r)
+	for _ in 0 ..< count {
+		if r.at >= len(r.b) { return false }
+		e: Line_Entry
+		for f in format[:nformat] {
+			v, s, ok := crash_read_form(r, f[1], off_size, addr_size, crash_debug_str, crash_line_str)
+			if !ok { return false }
+			switch f[0] {
+			case 1: e.path = s // DW_LNCT_path
+			case 2: e.dir = int(v) // DW_LNCT_directory_index
+			}
+		}
+		append(out, e)
+	}
+	return true
 }
 
 @(private = "file")
