@@ -610,6 +610,9 @@ func _check_extras() -> int:
 	failures += _check_replaced_sizes(b2)
 	failures += _check_replaced_path_slices(b2)
 	failures += _check_replaced_path_texts(b2)
+	if not b2.path_copies_counted(PackedStringArray(["", "/", "a", "/root/a/b:x:y", "a/a:a", "../b/b"])):
+		print("FAIL: Bag.path_copies_counted")
+		failures += 1
 	failures += _check_multimesh_batch(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)

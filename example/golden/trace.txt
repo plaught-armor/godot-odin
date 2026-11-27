@@ -73,6 +73,7 @@ class Bag
   part_floats("Ab, cd ef", "Ab, cd ef") = PackedFloat64Array(0, 0)
   part_ints("Ab, cd ef", "Ab, cd ef") = PackedInt64Array(0, 0)
   part_is("Ab, cd ef", "Ab, cd ef", "Ab, cd ef") = PackedInt64Array(0, 0)
+  path_copies_counted(PackedStringArray("Ab", "c d", "12")) = true
   pathed("Ab, cd ef") = NodePath("Ab, cd ef")
   proc_total() = 6
   put({"a": 1, "b": 2, 7: 7}, 7, 7) = true
@@ -201,7 +202,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 218
+  variant_calls() = 219
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

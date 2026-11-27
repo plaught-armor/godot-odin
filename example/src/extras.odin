@@ -243,6 +243,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
 	godot.method(b, "replaced_path_texts", bag_replaced_path_texts, {"texts"})
+	godot.method(b, "path_copies_counted", bag_path_copies_counted, {"texts"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -2722,6 +2723,62 @@ bag_multimesh_move :: proc(self: ^Bag, origins: godot.PackedVector3Array, visibl
 
 // Frees the shared batch.
 bag_multimesh_done :: proc(self: ^Bag) { godot.multimesh_batch_destroy(&multimesh_test_batch) }
+
+// Whether every NodePath copy the bindings make holds one reference of its own on the
+// NodePath::Data, as the engine's copy constructor does, for each of `texts` as a NodePath: the
+// generated copy constructor and destructor, a Variant, an Array holding it and the copy Array get
+// returns. The 32-bit count at the start of the data rises by one per live copy and falls back when
+// it is destroyed; each copy must also hold the same data. The empty path has no data, so its copies
+// must have none either, and neither has the generated default constructor's. When the last
+// reference goes, each name and both caches, filled by `hash`, must lose the reference it held.
+bag_path_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool {
+	texts := texts
+	data_of :: proc(p: ^godot.NodePath) -> rawptr { return (^rawptr)(p)^ }
+	count_of :: proc(data: rawptr) -> u32 { return 0 if data == nil else (^u32)(data)^ }
+	e := godot.node_path_new()
+	if data_of(&e) != nil { return false }
+	godot.destroy[.NODE_PATH](&e)
+	for &t in godot.packed_read_string(&texts) {
+		p := godot.node_path_new_from_string(t)
+		data := data_of(&p)
+		held := count_of(data)
+		c := godot.node_path_new_from_node_path(p)
+		v := godot.variant(p)
+		a := godot.array_new()
+		godot.array_push_back(&a, v)
+		g := godot.array_get(&a, 0)
+		got := (^rawptr)(&g._opaque[1])^
+		ok := data_of(&c) == data && gde.variant_get_type(&g) == .NODE_PATH && got == data &&
+			(data == nil || count_of(data) == held + 4)
+		gde.variant_destroy(&g)
+		godot.destroy[.ARRAY](&a)
+		gde.variant_destroy(&v)
+		godot.destroy[.NODE_PATH](&c)
+		ok = ok && count_of(data) == held
+		// The names the data holds, each copied once, and their counts with the path still alive.
+		_ = godot.node_path_hash(&p)
+		names: [dynamic]godot.StringName
+		defer { for &n in names { godot.destroy[.STRING_NAME](&n) }; delete(names) }
+		for k in 0 ..< godot.node_path_get_name_count(&p) { append(&names, godot.node_path_get_name(&p, k)) }
+		for k in 0 ..< godot.node_path_get_subname_count(&p) { append(&names, godot.node_path_get_subname(&p, k)) }
+		if data != nil {
+			append(&names, godot.node_path_get_concatenated_names(&p))
+			append(&names, godot.node_path_get_concatenated_subnames(&p))
+		}
+		before := make([]u32, len(names))
+		defer delete(before)
+		for &n, k in names { before[k] = count_of((^rawptr)(&n)^) }
+		godot.destroy[.NODE_PATH](&p)
+		// A repeated name counts once per place the data held it.
+		for &n, k in names {
+			lost: u32 = 0
+			for &m in names { if (^rawptr)(&m)^ == (^rawptr)(&n)^ { lost += 1 } }
+			if (^rawptr)(&n)^ != nil && count_of((^rawptr)(&n)^) != before[k] - lost { ok = false }
+		}
+		if !ok { return false }
+	}
+	return true
+}
 
 // The String of each text's NodePath, of its property path, and of each slice of it from every
 // begin to every end of its names and subnames taken together, the begin not after the end, all

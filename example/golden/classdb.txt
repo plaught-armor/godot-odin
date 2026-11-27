@@ -85,6 +85,7 @@ class Bag : RefCounted
   method part_floats(s: String usage=6, part: String usage=6) -> PackedFloat64Array usage=6 flags=1
   method part_ints(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
   method part_is(s: String usage=6, part: String usage=6, word: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method path_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method pathed(s: String usage=6) -> NodePath usage=6 flags=1
   method physics_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method proc_total() -> int usage=6 flags=33

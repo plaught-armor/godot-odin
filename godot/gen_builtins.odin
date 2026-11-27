@@ -1443,12 +1443,14 @@ string_name_hash :: proc "contextless" (self: ^StringName) -> i64 {
 	return __ret
 }
 node_path_new :: proc "contextless" () -> (__r: NodePath) {
+	if node_path_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.NODE_PATH, 0) }
 	__fn(&__r, nil)
 	return
 }
 node_path_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: NodePath) {
+	if node_path_layout_known { from := from; return node_path_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.NODE_PATH, 1) }
 	__a_from := transmute([1]uintptr)from
@@ -1465,6 +1467,7 @@ node_path_new_from_string :: proc "contextless" (from: String) -> (__r: NodePath
 	return
 }
 node_path_destroy :: proc "contextless" (self: ^NodePath) {
+	if node_path_layout_known { node_path_release(self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.NODE_PATH) }
 	__fn(self)

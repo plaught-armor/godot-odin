@@ -142,6 +142,47 @@ node_path_put_list :: #force_inline proc "contextless" (data: rawptr, offset: ui
 	(^rawptr)(uintptr(data) + offset)^ = w
 }
 
+// NodePath's copy constructor in house: one more reference on the NodePath::Data of `p`, none for
+// the empty path. `p` is a live NodePath holding its own reference, so the count is at least 1 and
+// cannot reach 0 meanwhile, which is why the constructor's conditional increment is a plain one
+// here. Only when `node_path_layout_known` (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+@(private)
+node_path_ref :: #force_inline proc "contextless" (p: ^NodePath) -> NodePath {
+	data := (^rawptr)(p)^
+	if data != nil { intrinsics.atomic_add_explicit((^u32)(data), 1, .Acq_Rel) }
+	return p^
+}
+
+// NodePath's destructor in house: `p` gives up its reference, and when that was the last its data
+// is freed as memdelete(Data) frees it: both Vectors give up their storage, which is freed with a
+// reference given up on each name when no other Vector shares it, both caches give up theirs, then
+// the block is freed. The empty path holds none. Only when `node_path_layout_known`
+// (tools/odin_bindgen.py LIFETIME_IN_PLACE); `p` is left as it was, for the caller to drop.
+@(private)
+node_path_release :: proc "contextless" (p: ^NodePath) {
+	data := (^rawptr)(p)^
+	if data == nil { return }
+	if intrinsics.atomic_sub_explicit((^u32)(data), 1, .Acq_Rel) != 1 { return }
+	node_path_free_list(data, NODE_PATH_NAMES_OFFSET)
+	node_path_free_list(data, NODE_PATH_SUBNAMES_OFFSET)
+	destroy[.STRING_NAME]((^StringName)(uintptr(data) + NODE_PATH_CONCAT_NAMES_OFFSET))
+	destroy[.STRING_NAME]((^StringName)(uintptr(data) + NODE_PATH_CONCAT_SUBNAMES_OFFSET))
+	static_free(data)
+}
+
+// The Vector<StringName> whose element pointer lies at `offset` in NodePath data `data` gives up its
+// storage as CowData::_unref does: freed when that was the last reference, each name in it given up
+// first. Nothing for no names.
+@(private)
+node_path_free_list :: #force_inline proc "contextless" (data: rawptr, offset: uintptr) {
+	w := (^rawptr)(uintptr(data) + offset)^
+	if w == nil { return }
+	h := ([^]i64)(uintptr(w) - PACKED_DATA_OFFSET)
+	if intrinsics.atomic_sub_explicit(&h[0], 1, .Acq_Rel) != 1 { return }
+	#no_bounds_check for &n in ([^]StringName)(w)[:h[2]] { destroy[.STRING_NAME](&n) }
+	static_free(h)
+}
+
 // The engine's NodePath `slice`: the names and subnames of `self` taken as one list, from `begin`
 // up to `end`, each read as the engine's 32-bit int, counted from the end when negative and held
 // to the list; absolute when `self` is and the slice starts at 0. False when the layout is not
@@ -319,5 +360,48 @@ check_node_path_layout :: proc "contextless" () {
 			if !same { return }
 		}
 	}
+	// A copy by `node_path_ref` adds one reference at byte 0 of the data, as the engine's copy does,
+	// and `node_path_release` takes it away again, as the engine's destructor does.
+	count := (^u32)((^rawptr)(&a)^)
+	held := count^
+	c := node_path_new_from_node_path(a)
+	with_engine := count^
+	destroy[.NODE_PATH](&c)
+	m := node_path_ref(&a)
+	with_mine := count^
+	node_path_release(&m)
+	if with_engine != held + 1 || with_mine != held + 1 || count^ != held { return }
+	// The last reference `node_path_release` gives up frees the data: a path the engine parsed and
+	// one built here each give up a reference on every name they held and on both caches.
+	if !node_path_frees(path_of("/root/check_node_path/frees:a:b")) ||
+		!node_path_frees(node_path_built(node_path_stored_list(&a, NODE_PATH_NAMES_OFFSET), nil, node_path_stored_list(&a, NODE_PATH_SUBNAMES_OFFSET), true)) {
+		return
+	}
 	node_path_layout_known = true
+}
+
+// For `check_node_path_layout`: whether `node_path_release` on the last reference of `p`, which has
+// names and subnames, gives up one reference on its first name, its first subname and both caches,
+// which `node_path_hash` fills first. The engine reads `p` and destroys it when that cannot run.
+@(private)
+node_path_frees :: proc "contextless" (p: NodePath) -> bool {
+	p := p
+	data := (^rawptr)(&p)^
+	if data == nil || (^u32)(data)^ != 1 { destroy[.NODE_PATH](&p); return false }
+	_ = node_path_hash(&p)
+	held := [4]StringName{
+		node_path_get_name(&p, 0), node_path_get_subname(&p, 0),
+		node_path_get_concatenated_names(&p), node_path_get_concatenated_subnames(&p),
+	}
+	defer for &n in held { destroy[.STRING_NAME](&n) }
+	before: [4]u32
+	for &n, k in held {
+		if (^rawptr)(&n)^ == nil { destroy[.NODE_PATH](&p); return false }
+		before[k] = (^u32)((^rawptr)(&n)^)^
+	}
+	node_path_release(&p)
+	for &n, k in held {
+		if (^u32)((^rawptr)(&n)^)^ != before[k] - 1 { return false }
+	}
+	return true
 }
