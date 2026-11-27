@@ -424,6 +424,11 @@ frames with their Odin file and line to stderr, through `addr2line`, then hands 
 engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
 `panic` or a bounds check raises SIGILL, so those report too. Lines need a `-debug` build.
 
+The editor shows none of a game's stderr. So a game the editor runs, under its debugger, also writes
+the report to `res://.godot/odin_crash.<library file>.log`, and the editor, which checks for that
+file every 60th main loop frame, shows it once in its Output as an error, then renames it to
+`.shown`.
+
 In gdb or lldb, `tools/godot_pretty.py` shows `String`, `StringName`, `NodePath`, `Variant`,
 `Array`, `Dictionary` and the packed arrays as their contents, such as `[1, "x", {"k": 3}]`, in
 place of their `_opaque` words. `tools/debug.sh gdb|lldb /path/to/godot args...` starts the engine

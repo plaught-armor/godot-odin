@@ -237,6 +237,8 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	context = ctx
 	crash_report_install()
 	load_variants()
+	crash_file_install()
+	if crash_watching { main_loop_register() }
 	check_quaternion_version()
 	check_caps_version()
 	check_replaced_version()
@@ -288,10 +290,17 @@ report_classes_used :: proc "c" (out: gde.TypePtr) {
 // the procs of the first.
 main_loop :: proc(startup: proc() = nil, shutdown: proc() = nil, frame: proc() = nil) {
 	on_startup, on_shutdown, on_frame = startup, shutdown, frame
+	main_loop_register()
+}
+
+// Hands the engine the main loop callbacks `main_loop` set, and the frame callback when the editor
+// watches for a game's crash report (crash.odin).
+@(private)
+main_loop_register :: proc "contextless" () {
 	calls: gde.MainLoopCallbacks
-	if startup != nil { calls.startup_func = startup_call }
-	if shutdown != nil { calls.shutdown_func = shutdown_call }
-	if frame != nil { calls.frame_func = frame_call }
+	if on_startup != nil { calls.startup_func = startup_call }
+	if on_shutdown != nil { calls.shutdown_func = shutdown_call }
+	if on_frame != nil || crash_watching { calls.frame_func = frame_call }
 	gde.register_main_loop_callbacks(library, &calls)
 }
 
@@ -313,7 +322,8 @@ shutdown_call :: proc "c" () {
 frame_call :: proc "c" () {
 	context = ctx
 	enter()
-	on_frame()
+	if crash_watching { crash_watch() }
+	if on_frame != nil { on_frame() }
 }
 
 // The newest engine minor version whose behaviour changes the replaced builtin methods follow
