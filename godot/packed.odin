@@ -804,7 +804,7 @@ sort_keys :: proc "contextless" (xs: []$E) -> bool {
 				return true
 			}
 		}
-		return packed_radix_sort(xs)
+		return packed_radix_sort(xs, 0)
 	}
 }
 
@@ -913,11 +913,11 @@ packed_heap_sort :: proc "contextless" (xs: []$E) {
 	}
 }
 
-// The radix passes of `sort_keys` on `xs`, no float a NaN or -0, from byte `from` up: the bytes
+// The radix passes of `sort_keys` on `xs`, no float a NaN or -0, from byte FROM up: the bytes
 // below it are left in the order `xs` has them. False with nothing written when the scratch
 // storage cannot be had.
 @(private)
-packed_radix_sort :: proc "contextless" (xs: []$E, from := 0) -> bool {
+packed_radix_sort :: proc "contextless" (xs: []$E, $FROM: int) -> bool {
 	K :: size_of(E)
 	U :: u64 when K == 8 else u32
 	S :: i64 when K == 8 else i32
@@ -937,12 +937,12 @@ packed_radix_sort :: proc "contextless" (xs: []$E, from := 0) -> bool {
 	counts: [K][256]u32
 	#no_bounds_check for x in xs {
 		k := key(x)
-		#unroll for q in 0 ..< K { counts[q][u8(k >> uint(8 * q))] += 1 }
+		#unroll for q in FROM ..< K { counts[q][u8(k >> uint(8 * q))] += 1 }
 	}
 	scratch := ([^]E)(static_alloc(uint(len(xs) * K)))
 	if scratch == nil { return false }
 	src, dst := xs, scratch[:len(xs)]
-	#no_bounds_check for q in from ..< K {
+	#no_bounds_check for q in FROM ..< K {
 		hist := &counts[q]
 		if hist[u8(key(src[0]) >> uint(8 * q))] == u32(len(xs)) { continue }
 		sum: u32

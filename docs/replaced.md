@@ -916,8 +916,8 @@ check. Each float becomes a key that orders as the float does: its bits with the
 positive, all bits flipped when negative. A Vector2's two keys sit first component highest in one
 u64, written over the element in place, sorted as the 8-byte numbers above and turned back into
 the same bits. A Vector3, Vector4 or Color gets one u64 in a scratch block: its first component's
-key above its index. Those are sorted the same way, except that from 12288 the radix skips the four
-index bytes, which are in order already and stay so under the stable passes. The elements, copied
+key above its index. Those are sorted the same way, except that from 12288 the radix neither counts
+nor sorts the four index bytes, which are in order already and stay so under the stable passes. The elements, copied
 to the scratch block first, are written back in that order, and each run that shares a first
 component is sorted again by the quicksort with the element compare. Below those sizes the
 engine's introsort is faster, and a 4.8 release build's ties ours at 384 Colors. Sorting the whole
