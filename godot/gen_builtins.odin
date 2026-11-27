@@ -2476,6 +2476,7 @@ array_back :: proc "contextless" (self: ^Array) -> Variant {
 	return __ret
 }
 array_pick_random :: proc "contextless" (self: ^Array) -> Variant {
+	if v, ok := array_stored_pick_random(self); ok { return v }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "pick_random", 1460142086) }
 	__ret: Variant

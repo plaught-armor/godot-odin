@@ -455,6 +455,8 @@ func _initialize() -> void:
 	_report("Odin dictionary_get_typed_key_class_name, destroyed", func() -> float: return b.ident_ns(197, N))
 	_report("Engine Dictionary.make_read_only call, new Dictionary, destroyed", func() -> float: return b.ident_ns(198, N))
 	_report("Odin dictionary_make_read_only, new Dictionary, destroyed", func() -> float: return b.ident_ns(199, N))
+	_report("Engine Array.pick_random call, 64 ints", func() -> float: return b.ident_ns(200, N))
+	_report("Odin array_pick_random, 64 ints", func() -> float: return b.ident_ns(201, N))
 	_report("Engine String.num_int64 call, made and destroyed", func() -> float: return b.ident_ns(43, N))
 	_report("Odin string_of_int, made and destroyed", func() -> float: return b.ident_ns(44, N))
 	_report("Engine String.num call, made and destroyed", func() -> float: return b.ident_ns(45, N))

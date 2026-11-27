@@ -505,6 +505,9 @@
 		<method name="replaced_array_set">
 			<description>array_set of [code]value[/code] at [code]index[/code] of [code]a[/code], which test.gd then compares with an Array the engine's set wrote to.</description>
 		</method>
+		<method name="replaced_array_picks">
+			<description>[code]n[/code] picks of godot/array.odin's Array.pick_random from [code]a[/code], in order, through the generated proc that tries it first. test.gd seeds the global generator the same before it and before the engine's picks.</description>
+		</method>
 		<method name="replaced_dict">
 			<description>The Dictionary reads of godot/dictionary.odin on each Dictionary of [code]dicts[/code], in the order test.gd's [code]_dict_read_results[/code] makes them: size, is_empty, has_all of each Array of [code]key_sets[/code], keys and values, then has, get with [code]default[/code], the found flag and value of dict_get, and find_key of each of [code]keys[/code].</description>
 		</method>

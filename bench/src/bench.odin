@@ -923,6 +923,8 @@ Ident :: enum i64 {
 	DICT_CLASS,         // the generated dictionary_get_typed_key_class_name of the same, in house
 	DICT_FREEZE_CALL,   // the engine's Dictionary.make_read_only of a new Dictionary, then destroyed
 	DICT_FREEZE,        // the generated dictionary_make_read_only of the same, in house
+	ARRAY_PICK_CALL,    // the engine's Array.pick_random of an Array of 64 ints
+	ARRAY_PICK,         // the generated array_pick_random of the same, in house but for the draw
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -2169,6 +2171,21 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 			sum += i64(godot.dictionary_is_read_only(&d))
 			godot.destroy[.DICTIONARY](&d)
+		}
+	case .ARRAY_PICK_CALL, .ARRAY_PICK:
+		a := godot.array_new()
+		defer godot.array_destroy(&a)
+		for i in 0 ..< 64 { godot.array_push_back(&a, godot.variant(i64(i))) }
+		p := &a
+		pick := godot.builtin_method(.ARRAY, "pick_random", 1460142086)
+		for _ in 0 ..< n {
+			v: godot.Variant
+			if kind == .ARRAY_PICK {
+				v = godot.array_pick_random(intrinsics.volatile_load(&p))
+			} else {
+				pick(intrinsics.volatile_load(&p), nil, &v, 0)
+			}
+			sum += godot.from_variant(i64, &v)
 		}
 	case .GROW_RAW:
 		for _ in 0 ..< n {

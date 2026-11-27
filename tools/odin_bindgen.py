@@ -253,6 +253,7 @@ IN_PLACE = {
     ("Array", "get"): "\tif v, ok := array_stored_get(self, index); ok { return v }\n",
     ("Array", "front"): "\tif v, ok := array_stored_front(self); ok { return v }\n",
     ("Array", "back"): "\tif v, ok := array_stored_back(self); ok { return v }\n",
+    ("Array", "pick_random"): "\tif v, ok := array_stored_pick_random(self); ok { return v }\n",
     ("Array", "find"): "\tif r, ok := array_stored_find(self, what, from); ok { return r }\n",
     ("Array", "rfind"): "\tif r, ok := array_stored_rfind(self, what, from); ok { return r }\n",
     ("Array", "count"): "\tif r, ok := array_stored_count(self, value); ok { return r }\n",

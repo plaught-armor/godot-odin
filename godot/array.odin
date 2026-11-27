@@ -552,6 +552,18 @@ array_stored_back :: #force_inline proc "contextless" (a: ^Array) -> (Variant, b
 	return array_stored_get(a, array_stored_size(a) - 1)
 }
 
+// Array.pick_random in place: a copy of element `Math::rand() % size`, as the engine picks. The draw
+// comes from the engine's global generator through the `randi` utility, which returns
+// `Math::rand()`, so `seed` repeats the engine's picks; that generator's state is the engine's, so
+// the one draw stays an engine call. False when the engine answers, as it does for an empty array,
+// with its error.
+array_stored_pick_random :: #force_inline proc "contextless" (a: ^Array) -> (Variant, bool) {
+	if !array_layout_known { return {}, false }
+	n := array_stored_size(a)
+	if n == 0 { return {}, false }
+	return array_stored_get(a, utility_randi() % n)
+}
+
 // The slot of `a` that holds its storage, and the storage's header, nil when `a` has none, for a
 // write that changes the size by `delta`, as `packed_own` gives a packed array's: storage shared
 // with a duplicate is first forked (`array_fork`) to the capacity CowData gives it. Then `a` alone
