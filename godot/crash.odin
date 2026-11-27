@@ -7,9 +7,15 @@
 // handlers it replaced and returns. The fault happens again and reaches the engine's handler, which
 // prints its report as before. A failed `assert`, a `panic` and a failed bounds check all end in a
 // trap, so they report here too.
+//
+// The editor shows none of a game's stderr, and a game that dies sends it nothing. So a game the
+// editor runs, under its debugger, also writes the report to a file in the project's `.godot`
+// folder, and the editor, which watches that file, shows it in its Output as an error.
 package godot
 
 import "base:intrinsics"
+import "core:fmt"
+import "core:strings"
 import "core:sys/posix"
 
 @(private = "file")
@@ -26,6 +32,7 @@ foreign import libc "system:c"
 foreign libc {
 	dladdr :: proc "c" (addr: rawptr, info: ^Dl_info) -> i32 ---
 	backtrace :: proc "c" (buffer: [^]rawptr, size: i32) -> i32 ---
+	rename :: proc "c" (from: cstring, to: cstring) -> i32 ---
 }
 
 @(private = "file")
@@ -51,6 +58,23 @@ crash_base: uintptr
 crash_stack: [posix.SIGSTKSZ]byte
 @(private = "file")
 crash_own_stack: bool
+
+// The report file, its name while the game writes it, and its name once the editor has shown it,
+// each NUL-terminated: `res://.godot/odin_crash.<library file>.log`. A game writes the report there
+// when `crash_writing`; the editor checks for it every 60th main loop frame when `crash_watching`.
+@(private = "file")
+CRASH_PATH_MAX :: 4096
+@(private = "file")
+crash_file, crash_file_part, crash_file_shown: [CRASH_PATH_MAX]byte
+@(private = "file")
+crash_writing: bool
+// Read by the main loop callbacks (class.odin).
+crash_watching: bool
+@(private = "file")
+crash_watch_frames: int
+// The most of a report the editor shows.
+@(private = "file")
+crash_text: [64 * 1024]byte
 
 // Installs the handler, at scene level. Logs an engine error and installs nothing when it cannot
 // find this library's path or a signal will not take the handler.
@@ -89,9 +113,70 @@ crash_report_install :: proc() {
 	crash_installed = true
 }
 
+// Sets up the report file, after `crash_report_install` and the variant procs: a game the editor runs
+// under its debugger writes it, the editor watches for it.
+crash_file_install :: proc() {
+	if !crash_installed { return }
+	engine := engine_singleton()
+	lib := string(cstring(&crash_lib[0]))
+	if engine_is_editor_hint(engine) {
+		crash_watching = crash_file_find(lib)
+	} else if engine_debugger_is_active(engine_debugger_singleton()) {
+		crash_writing = crash_file_find(lib)
+	}
+}
+
+// Finds the report file's paths for the library at `lib`. Logs an engine error and returns false
+// when a path does not fit.
+@(private = "file")
+crash_file_find :: proc(lib: string) -> bool {
+	name := fmt.tprintf("res://.godot/odin_crash.%s.log", lib[strings.last_index_byte(lib, '/') + 1:])
+	res := string_of(name)
+	defer destroy[.STRING](&res)
+	abs := project_settings_globalize_path(project_settings_singleton(), res)
+	defer destroy[.STRING](&abs)
+	path := utf8(abs, context.temp_allocator)
+	outs := [3]^[CRASH_PATH_MAX]byte{&crash_file, &crash_file_part, &crash_file_shown}
+	suffixes := [3]string{"", ".part", ".shown"}
+	for out, i in outs {
+		suffix := suffixes[i]
+		if len(path) + len(suffix) >= CRASH_PATH_MAX {
+			error("the fatal-signal report file is off: its path is longer than %d bytes", CRASH_PATH_MAX - 1)
+			return false
+		}
+		copy(out[:], path)
+		copy(out[len(path):], suffix)
+		out[len(path) + len(suffix)] = 0
+	}
+	return true
+}
+
+// Shows the report a game left in the report file, once, as an engine error, then renames the file
+// so it shows no more. The editor calls it each main loop frame; it checks every 60th.
+crash_watch :: proc() {
+	crash_watch_frames += 1
+	if crash_watch_frames % 60 != 0 { return }
+	fd := posix.open(cstring(&crash_file[0]), {.CLOEXEC})
+	if fd < 0 { return }
+	n := 0
+	for _ in 0 ..< len(crash_text) {
+		got := posix.read(fd, &crash_text[n], uint(len(crash_text) - n))
+		if got <= 0 { break }
+		n += int(got)
+		if n == len(crash_text) { break }
+	}
+	posix.close(fd)
+	if rename(cstring(&crash_file[0]), cstring(&crash_file_shown[0])) != 0 {
+		error("the fatal-signal report file is off: it does not rename to %s", cstring(&crash_file_shown[0]))
+		crash_watching = false
+	}
+	error("a game this editor ran stopped on a fatal signal; its report, from %s:%s", cstring(&crash_file_shown[0]), string(crash_text[:n]))
+}
+
 // Puts back the handlers and the alternate stack the install replaced, before the library unloads.
 crash_report_uninstall :: proc "contextless" () {
 	crash_restore()
+	crash_writing, crash_watching = false, false
 	if crash_own_stack {
 		stack := posix.stack_t{ss_flags = {.DISABLE}}
 		posix.sigaltstack(&stack, nil)
@@ -155,24 +240,49 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 		count += 1
 	}
 	if count == 0 { return }
-	crash_write("\nodin: fatal signal ")
-	crash_write(crash_signal_name(sig))
-	crash_write(", this library's frames, innermost first, as offsets in ")
-	crash_write(string(cstring(&crash_lib[0])))
-	crash_write(":\n")
-	// addr2line writes to stdout; the report goes where the engine's goes, stderr.
+	// The report goes where the engine's goes, stderr, and into the report file when there is one.
+	// The file has its final name only once whole, so the editor never shows half a report.
+	file := posix.FD(-1)
+	if crash_writing {
+		file = posix.open(cstring(&crash_file_part[0]), {.RDWR, .CREAT, .TRUNC, .CLOEXEC}, {.IRUSR, .IWUSR, .IRGRP, .IROTH})
+	}
+	crash_write(file, "\nodin: fatal signal ")
+	crash_write(file, crash_signal_name(sig))
+	crash_write(file, ", this library's frames, innermost first, as offsets in ")
+	crash_write(file, string(cstring(&crash_lib[0])))
+	crash_write(file, ":\n")
+	// addr2line writes to stdout: into the file, then copied from there to stderr, or else straight
+	// to stderr.
+	start := posix.lseek(file, 0, .CUR) if file >= 0 else 0
 	saved := posix.dup(1)
-	posix.dup2(2, 1)
+	posix.dup2(file if file >= 0 else 2, 1)
 	pid: posix.pid_t
-	if posix.posix_spawnp(&pid, "addr2line", nil, nil, &args[0], posix.environ) == .NONE {
+	ran := posix.posix_spawnp(&pid, "addr2line", nil, nil, &args[0], posix.environ) == .NONE
+	if ran {
 		status: i32
 		posix.waitpid(pid, &status, {})
-	} else {
-		crash_write("odin: addr2line did not run, so the frames have no file and line\n")
 	}
 	if saved >= 0 {
 		posix.dup2(saved, 1)
 		posix.close(saved)
+	}
+	if file >= 0 { crash_copy(file, start) }
+	if !ran { crash_write(file, "odin: addr2line did not run, so the frames have no file and line\n") }
+	if file >= 0 {
+		posix.close(file)
+		rename(cstring(&crash_file_part[0]), cstring(&crash_file[0]))
+	}
+}
+
+// Copies what `file` holds from `from` on to stderr, at most 1 MiB.
+@(private = "file")
+crash_copy :: proc "contextless" (file: posix.FD, from: posix.off_t) {
+	posix.lseek(file, from, .SET)
+	buf: [4096]byte
+	for _ in 0 ..< 256 {
+		n := posix.read(file, &buf[0], len(buf))
+		if n <= 0 { break }
+		posix.write(2, &buf[0], uint(n))
 	}
 }
 
@@ -196,7 +306,9 @@ crash_hex :: proc "contextless" (out: ^[19]byte, v: uintptr) {
 	out[18] = 0
 }
 
+// Writes `s` to stderr, and to `file` when it is open.
 @(private = "file")
-crash_write :: proc "contextless" (s: string) {
+crash_write :: proc "contextless" (file: posix.FD, s: string) {
 	posix.write(2, raw_data(s), len(s))
+	if file >= 0 { posix.write(file, raw_data(s), len(s)) }
 }

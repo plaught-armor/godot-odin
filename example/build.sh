@@ -44,6 +44,26 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
 	if ! grep -q 'handle_crash: Program crashed with signal 4' <<<"$guard"; then echo "crash report: FAIL no engine report"; exit 1; fi
 	echo "crash report: PASS"
+	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
+	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
+	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
+	rm -f "$report" "$report.shown"
+	coproc listener { python3 -c '
+import socket
+s = socket.socket()
+s.settimeout(120)
+s.bind(("127.0.0.1", 0))
+s.listen(1)
+print(s.getsockname()[1], flush=True)
+c, _ = s.accept()
+while c.recv(65536): pass
+'; }
+	listener_pid=$listener_PID
+	read -r port <&"${listener[0]}"
+	guard=$("$1" --headless --path project --remote-debug "tcp://127.0.0.1:$port" -s task_guard_test.gd 2>&1 || true)
+	wait "$listener_pid" || true
+	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' "$report"; then echo "crash report file: FAIL"; exit 1; fi
+	echo "crash report file: PASS"
 	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
 	# shows here first: gdb prints the values pretty_test.gd hands the Bag methods.
 	if command -v gdb >/dev/null; then
@@ -70,9 +90,12 @@ if [ $# -gt 0 ]; then
 	"$1" --headless --path project -s golden_trace.gd -- "$scratch/trace.txt" >/dev/null 2>&1 || { echo "trace golden: FAIL run"; exit 1; }
 	golden trace "$scratch/trace.txt"
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
+	# It shows the crash report the game above left, as its one error, and renames the file.
 	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)
 	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; exit 1; fi
-	if grep -q 'ERROR' <<<"$editor"; then grep 'ERROR' <<<"$editor"; echo "editor: FAIL errors"; exit 1; fi
+	shown='^ERROR: a game this editor ran stopped on a fatal signal'
+	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; exit 1; fi
+	if grep 'ERROR' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; exit 1; fi
 	echo "editor: PASS"
 	# Hot reload runs only in the editor, which logs its own shutdown noise: keep the verdict.
 	verdict=$("$1" --headless -e --path project -s reload_test.gd 2>&1 | grep '^reload:' || true)
