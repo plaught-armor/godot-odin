@@ -156,6 +156,7 @@ class Bag : RefCounted
   method replaced_slices(s: String usage=6, n: StringName usage=6, from: int usage=6, len: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_split_floats(s: String usage=6, n: StringName usage=6, delimiter: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedFloat64Array usage=6 flags=1
   method replaced_splits(s: String usage=6, n: StringName usage=6, delimiter: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6, parts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
+  method replaced_string_sorts(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_strips(s: String usage=6, n: StringName usage=6, chars: String usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_strs(s: String usage=6, part: String usage=6, with: String usage=6, allow_empty: bool usage=6, maxsplit: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_texts(s: String usage=6, n: StringName usage=6, prefix: String usage=6, delimiter: int usage=6, slice: int usage=6) -> PackedStringArray usage=6 flags=1

@@ -611,6 +611,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_packed_copies(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
+	failures += _check_replaced_string_sorts(b2)
 	failures += _check_replaced_packed_duplicate(b2)
 	failures += _check_replaced_same_typed(b2)
 	failures += _check_replaced_callables(b2)
@@ -2113,6 +2114,38 @@ func _check_replaced_packed_sorts(b2: Bag) -> int:
 		if got[at] != want[at]:
 			print("FAIL: Bag.replaced_packed_sorts on %s, array %d, text %d, gave %s, not %s" % [digits[at / 45], at % 45 / 5,
 					at % 5, got[at], want[at]])
+			return 1
+	return 0
+
+
+# PackedStringArray.sort from Bag.replaced_string_sorts against the engine's sort called from
+# GDScript: 400 seeded arrays of sizes either side of where insertion gives way to quicksort, of
+# Strings up to 6 characters long from a few that give equal Strings, prefixes of each other,
+# characters past 0xFFFF and, in one round in eight, a character 0, which the engine sorts. Both
+# the duplicate that shares the storage and the array that owns it are sorted, and the array
+# passed in must stay as it was. Returns 1 on a mismatch.
+func _check_replaced_string_sorts(b2: Bag) -> int:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261127
+	var sizes: Array[int] = [0, 1, 2, 15, 16, 17, 40, 300]
+	var codes: PackedInt32Array = [0x61, 0x62, 0x41, 0x7a, 0xe9, 0x4e2d, 0x1f600, 0x30]
+	for round: int in 400:
+		var texts: PackedStringArray = PackedStringArray()
+		for i: int in sizes[round % sizes.size()]:
+			var t: String = ""
+			for k: int in rng.randi_range(0, 6):
+				t += char(codes[rng.randi_range(0, codes.size() - 1)])
+			if round % 8 == 3 and rng.randi_range(0, 9) == 0:
+				t += String.chr(0) + "a"
+			texts.append(t)
+		var before: PackedStringArray = texts.duplicate()
+		var want: PackedStringArray = texts.duplicate()
+		want.sort()
+		var twice: PackedStringArray = want.duplicate()
+		twice.append_array(want)
+		var got: PackedStringArray = b2.replaced_string_sorts(texts)
+		if got != twice or texts != before:
+			print("FAIL: Bag.replaced_string_sorts round %d of %s gave %s, not %s" % [round, before, got, twice])
 			return 1
 	return 0
 
