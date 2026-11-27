@@ -2724,7 +2724,9 @@ func _check_replaced_callables(b2: Bag) -> int:
 		var c: Callable = callables[i % callables.size()]
 		var s: Signal = signals[i % signals.size()]
 		var want: PackedInt64Array = [int(c.is_null()), int(c.is_custom()), int(c.is_standard()),
-			c.get_object_id(), int(s.is_null()), s.get_object_id()]
+			c.get_object_id(), c.hash(), c.get_bound_arguments_count(),
+			c.get_unbound_arguments_count(), c.get_method().hash(), int(s.is_null()),
+			s.get_object_id(), s.get_name().hash()]
 		var got: PackedInt64Array = b2.replaced_callables(c, s)
 		if got != want:
 			print("FAIL: Bag.replaced_callables of pair %d gave %s, not %s" % [i, got, want])

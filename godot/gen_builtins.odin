@@ -1645,6 +1645,7 @@ callable_get_object_id :: proc "contextless" (self: ^Callable) -> i64 {
 	return __ret
 }
 callable_get_method :: proc "contextless" (self: ^Callable) -> StringName {
+	if callable_layout_known && name_layout_known { if name, ok := callable_stored_method(self); ok { return name } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_method", 1825232092) }
 	__ret: StringName
@@ -1659,6 +1660,7 @@ callable_get_argument_count :: proc "contextless" (self: ^Callable) -> i64 {
 	return __ret
 }
 callable_get_bound_arguments_count :: proc "contextless" (self: ^Callable) -> i64 {
+	if callable_layout_known { if n, ok := callable_stored_no_arguments(self); ok { return n } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_bound_arguments_count", 3173160232) }
 	__ret: i64
@@ -1673,6 +1675,7 @@ callable_get_bound_arguments :: proc "contextless" (self: ^Callable) -> Array {
 	return __ret
 }
 callable_get_unbound_arguments_count :: proc "contextless" (self: ^Callable) -> i64 {
+	if callable_layout_known { if n, ok := callable_stored_no_arguments(self); ok { return n } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_unbound_arguments_count", 3173160232) }
 	__ret: i64
@@ -1680,6 +1683,7 @@ callable_get_unbound_arguments_count :: proc "contextless" (self: ^Callable) -> 
 	return __ret
 }
 callable_hash :: proc "contextless" (self: ^Callable) -> i64 {
+	if callable_hash_known { if h, ok := callable_stored_hash(self); ok { return h } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.CALLABLE, "hash", 3173160232) }
 	__ret: i64
@@ -1824,6 +1828,7 @@ signal_get_object_id :: proc "contextless" (self: ^Signal) -> i64 {
 	return __ret
 }
 signal_get_name :: proc "contextless" (self: ^Signal) -> StringName {
+	if callable_layout_known && name_layout_known { return signal_stored_name(self) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.SIGNAL, "get_name", 1825232092) }
 	__ret: StringName

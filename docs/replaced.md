@@ -1647,6 +1647,16 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   with no name, a custom callable (`godot/callable.odin`). `check_callable_layout` proves both
   layouts on null values, on ones naming a member of an object, and on a custom Callable.
   `get_object_id` of a custom Callable goes to the engine, which asks the custom callable.
+- `Callable.get_method` and `Signal.get_name` hand back one more reference on the stored name.
+  `Callable.get_bound_arguments_count` and `get_unbound_arguments_count` are 0 on any Callable
+  that is not custom, since only a custom Callable binds or unbinds. `Callable.hash` is the
+  engine's `hash_fmix32(hash_murmur3_one_64(object id, method hash))`, the method's hash being the
+  one its StringName stores (5381 for none). `check_callable_layout` also proves the hash against
+  the engine's on a null Callable, a standard one, and one whose object id has its high word set.
+  On a custom Callable all four go to the engine, which asks the custom callable. The hash ties
+  the engine call: LLVM turns each rotate of the murmur rounds into a second multiply, so the
+  eight multiplies in a row cost about what the call does. It stays in house all the same, as one
+  less trip through the engine.
 
 `String.hash` is djb2 up to the first 0 character, as the engine's. `string_djb2` takes two
 characters a step, which is the same sum with half the multiplies in a row; hashing a String key
@@ -1688,7 +1698,7 @@ String arrays with empty Strings, multibyte characters and a lone surrogate), `_
 colours and addresses, then 12,000 texts made from them by one to three edits) and
 `_check_replaced_same_typed` (every pair of containers untyped and typed to builtin types, classes
 and scripts) and `_check_replaced_callables` (null, standard and custom Callables, and Signals, of
-live and freed objects), each against the engine's methods called from GDScript.
+live and freed objects, down to their hashes, bound counts and names), each against the engine's methods called from GDScript.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1715,6 +1725,10 @@ live and freed objects), each against the engine's methods called from GDScript.
 | `Callable.is_null` | 2.25 ns | 1.11 ns |
 | `Callable.get_object_id` | 2.38 ns | 0.92 ns |
 | `Signal.is_null` | 2.57 ns | 0.92 ns |
+| `Callable.hash` | 2.60 ns | 2.58 ns |
+| `Callable.get_method` | 8.66 ns | 2.44 ns |
+| `Callable.get_bound_arguments_count` | 2.22 ns | 0.38 ns |
+| `Signal.get_name` | 7.55 ns | 2.44 ns |
 
 Timings are from `bench/build.sh` on 4.7-stable: the decodes and encodes at offset 4 of 16 bytes not
 shared, `bswap32` of two values at offset 4 of the same, `decode_var` and `encode_var` of a Vector3 at

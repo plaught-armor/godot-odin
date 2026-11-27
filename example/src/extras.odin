@@ -2523,19 +2523,30 @@ bag_replaced_same_typed :: proc(self: ^Bag, a, b: godot.Array, d, e: godot.Dicti
 	return out
 }
 
-// What `c` and `s` say of themselves: Callable is_null, is_custom, is_standard and get_object_id,
-// then Signal is_null and get_object_id. test.gd builds the same array from the engine's methods.
+// What `c` and `s` say of themselves: Callable is_null, is_custom, is_standard, get_object_id, hash,
+// get_bound_arguments_count, get_unbound_arguments_count and the hash of get_method, then Signal
+// is_null, get_object_id and the hash of get_name. test.gd builds the same array from the engine's
+// methods.
 bag_replaced_callables :: proc(self: ^Bag, c: godot.Callable, s: godot.Signal) -> godot.PackedInt64Array {
 	c, s := c, s
 	out := godot.packed_int64_array_new()
-	r := [6]i64{
+	method := godot.callable_get_method(&c)
+	name := godot.signal_get_name(&s)
+	r := [11]i64{
 		i64(godot.callable_is_null(&c)),
 		i64(godot.callable_is_custom(&c)),
 		i64(godot.callable_is_standard(&c)),
 		godot.callable_get_object_id(&c),
+		godot.callable_hash(&c),
+		godot.callable_get_bound_arguments_count(&c),
+		godot.callable_get_unbound_arguments_count(&c),
+		godot.string_name_hash(&method),
 		i64(godot.signal_is_null(&s)),
 		godot.signal_get_object_id(&s),
+		godot.string_name_hash(&name),
 	}
+	godot.string_name_destroy(&method)
+	godot.string_name_destroy(&name)
 	for v in r { godot.packed_int64_array_append(&out, v) }
 	return out
 }
