@@ -1959,6 +1959,11 @@ reference goes to the engine's destructor, which takes the name out of the name 
 table's lock, as does a count that 64 tries could not change. `string_name_new_from_string` stays
 with the engine, which looks the name up in that table.
 
+The `make_empty`, `copy_from` and `destroy` tables in `godot/variant.odin`, which the bindings call
+to make and drop the StringNames they hold, take the same procedures: `load_lifetimes` points the
+STRING_NAME entries at them after `report_unproven` at load. The layout checks run on the engine's
+entries before that, and the engine's destructor stays saved for the last reference.
+
 Checked against Godot 4.7-stable by `Bag.name_copies_counted`, which reads the reference count
 around each copy of the empty name, ASCII and non-ASCII names, and a name the engine already
 holds: `name_copy`, the generated copy constructor and destructor, two `hold_name` writes, and the
@@ -1991,6 +1996,10 @@ The generated `string_new`, `string_new_from_string`, `string_new_from_string_na
 `string_destroy` work in place too once the layout is proven: the empty String, a `string_ref`
 copy, a copy of the name's text, and `string_release`. `string_new_from_node_path` stays with the
 engine.
+
+`load_lifetimes` points the STRING entries of the `make_empty`, `copy_from` and `destroy` tables at
+the empty String, `string_ref` and `string_release` in the same way, so the Strings the bindings
+make and drop through the tables need no engine call.
 
 Checked against Godot 4.7-stable by `Bag.string_copies_counted`, which reads the reference count
 around each copy of the empty String, short, long and non-ASCII Strings: `string_copy`, the
