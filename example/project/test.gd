@@ -591,6 +591,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_decodes(b2)
 	failures += _check_replaced_encodes(b2)
 	failures += _check_replaced_var_decodes(b2)
+	failures += _check_replaced_decompress(b2)
 	failures += _check_replaced_var_encodes(b2)
 	failures += _check_replaced_recasts(b2)
 	failures += _check_replaced_byte_arrays(b2)
@@ -1541,6 +1542,108 @@ const VAR_WORDS: Dictionary[int, int] = {
 	TYPE_VECTOR4: 4, TYPE_VECTOR4I: 4, TYPE_PLANE: 4, TYPE_QUATERNION: 4, TYPE_AABB: 6,
 	TYPE_BASIS: 9, TYPE_TRANSFORM3D: 12, TYPE_PROJECTION: 16, TYPE_COLOR: 4, TYPE_RID: 2,
 }
+
+
+# The CRC-32 of `bytes`, as zlib's crc32 gives it, for building GZip headers with a header CRC.
+func _crc32(bytes: PackedByteArray) -> int:
+	var c: int = 0xffffffff
+	for x: int in bytes:
+		c ^= x
+		for k: int in 8:
+			c = (c >> 1) ^ (0xedb88320 if (c & 1) != 0 else 0)
+	return c ^ 0xffffffff
+
+
+# GZip stream `gz` with an extra field, a name, a comment and, when `crc`, a header CRC (wrong
+# when `bad`) put into its header.
+func _gzip_with_header(gz: PackedByteArray, crc: bool, bad: bool) -> PackedByteArray:
+	var out: PackedByteArray = gz.slice(0, 10)
+	out[3] = 4 | 8 | 16 | (2 if crc else 0)
+	out.append_array(PackedByteArray([3, 0, 7, 8, 9]))
+	out.append_array("name.txt".to_utf8_buffer())
+	out.append(0)
+	out.append_array("a comment".to_utf8_buffer())
+	out.append(0)
+	if crc:
+		var c: int = _crc32(out) ^ (1 if bad else 0)
+		out.append_array(PackedByteArray([c & 0xff, (c >> 8) & 0xff]))
+	out.append_array(gz.slice(10))
+	return out
+
+
+# PackedByteArray.decompress and decompress_dynamic, from Bag.replaced_decompress, against the
+# engine's: FastLZ, Deflate and GZip data of several sizes and kinds, buffers too small, exact
+# and too large, and the same data truncated, with bytes changed and with bytes after it. FastLZ
+# buffers under 16 bytes only where the engine writes every byte it returns.
+func _check_replaced_decompress(b2: Bag) -> int:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261127
+	var payloads: Array[PackedByteArray] = []
+	for n: int in [1, 5, 15, 16, 17, 100, 5000]:
+		var random: PackedByteArray = []
+		for i: int in n:
+			random.append(rng.randi() & 0xff)
+		payloads.append(random)
+	var words: PackedStringArray = ["alpha", "beta", "gamma", "delta", "epsilon", "\n", " "]
+	for n: int in [300, 20000, 200000]:
+		var text: String = ""
+		while text.length() < n:
+			text += words[rng.randi() % words.size()]
+		payloads.append(text.to_utf8_buffer())
+	var runs: PackedByteArray = []
+	for i: int in 70000:
+		runs.append((i / 97) & 0xff if i % 3 != 0 else 0)
+	payloads.append(runs)
+	var checked: int = 0
+	for payload: PackedByteArray in payloads:
+		var n: int = payload.size()
+		for mode: int in [FileAccess.COMPRESSION_FASTLZ, FileAccess.COMPRESSION_DEFLATE, FileAccess.COMPRESSION_GZIP]:
+			var packed: PackedByteArray = payload.compress(mode)
+			var inputs: Array[PackedByteArray] = [packed, packed.slice(0, packed.size() - 1), packed.slice(0, packed.size() / 2), packed + PackedByteArray([1, 2, 3])]
+			for k: int in 4:
+				var changed: PackedByteArray = packed.duplicate()
+				changed[rng.randi() % changed.size()] ^= 1 << (rng.randi() % 8)
+				inputs.append(changed)
+			if mode == FileAccess.COMPRESSION_GZIP:
+				inputs.append_array([_gzip_with_header(packed, false, false), _gzip_with_header(packed, true, false), _gzip_with_header(packed, true, true)])
+			for i: int in inputs.size():
+				var bytes: PackedByteArray = inputs[i]
+				var sizes: Array[int] = [n, n + 1, n * 2 + 20, 16, maxi(n - 1, 16), 1, maxi(n - 1, 1)]
+				for size: int in sizes:
+					if (mode == FileAccess.COMPRESSION_FASTLZ and size < 16
+							and not (i == 0 and n <= 16 and size <= n)):
+						continue
+					var want: PackedByteArray = bytes.decompress(size, mode)
+					var before: int = Bag.decompressed_in_house()
+					var got: PackedByteArray = b2.replaced_decompress(bytes, size, mode, false)
+					checked += int(not want.is_empty())
+					if i == 0 and size >= n and Bag.decompressed_in_house() != before + 1:
+						print("FAIL: Bag.replaced_decompress of %d bytes in mode %d into %d fell back to the engine" % [n, mode, size])
+						return 1
+					if got != want:
+						print("FAIL: Bag.replaced_decompress of input %d of %d bytes in mode %d into %d gave %d bytes, not %d" % [i, n, mode, size, got.size(), want.size()])
+						return 1
+				if mode == FileAccess.COMPRESSION_FASTLZ:
+					continue
+				for limit: int in [-1, n, n - 1, 0]:
+					# The engine's decompress_dynamic never returns for bytes after the stream;
+					# the in-house one gives the stream's data.
+					if i == 3 and limit != -1 and limit != n:
+						continue
+					var want: PackedByteArray = payload if i == 3 else bytes.decompress_dynamic(limit, mode)
+					var before: int = Bag.decompressed_in_house()
+					var got: PackedByteArray = b2.replaced_decompress(bytes, limit, mode, true)
+					checked += int(not want.is_empty())
+					if (i == 0 or i == 3) and (limit == -1 or limit == n) and Bag.decompressed_in_house() != before + 1:
+						print("FAIL: Bag.replaced_decompress dynamic of %d bytes in mode %d up to %d fell back to the engine" % [n, mode, limit])
+						return 1
+					if got != want:
+						print("FAIL: Bag.replaced_decompress dynamic of input %d of %d bytes in mode %d up to %d gave %d bytes, not %d" % [i, n, mode, limit, got.size(), want.size()])
+						return 1
+	if checked < 300:
+		print("FAIL: Bag.replaced_decompress decoded only %d inputs" % checked)
+		return 1
+	return 0
 
 
 # The variant decodes, from Bag.replaced_var_decodes, against the engine's decode_var,

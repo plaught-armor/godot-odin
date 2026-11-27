@@ -131,6 +131,8 @@ IN_PLACE = {
     ("PackedByteArray", "get_string_from_utf16"): "\tif out, ok := bytes_utf16_text(self); ok { return out }\n",
     ("PackedByteArray", "get_string_from_utf32"): "\tif out, ok := bytes_utf32_text(self); ok { return out }\n",
     ("PackedByteArray", "hex_encode"): "\tif out, ok := bytes_hex_text(self); ok { return out }\n",
+    ("PackedByteArray", "decompress"): "\tif packed_layout_known { if out, ok := packed_decompressed(self, buffer_size, compression_mode); ok { return out } }\n",
+    ("PackedByteArray", "decompress_dynamic"): "\tif packed_layout_known { if out, ok := packed_decompressed_dynamic(self, max_output_size, compression_mode); ok { return out } }\n",
     ("PackedByteArray", "get_string_from_wchar"): "\twhen ODIN_OS != .Windows { if out, ok := bytes_utf32_text(self); ok { return out } }\n",
     **{(t, "slice"): f"\tif out, ok := packed_sliced({t}, {e}, self, begin, end); ok {{ return out }}\n"
        for t, e in (("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"),

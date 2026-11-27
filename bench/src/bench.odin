@@ -937,6 +937,66 @@ Ident :: enum i64 {
 	SIGNAL_NAME,        // the generated signal_get_name of the same
 	CALLABLE_CREATE_CALL, // the engine's Callable.create of an Object Variant and a method name, then destroyed
 	CALLABLE_CREATE,      // the generated callable_create of the same
+	DECOMP_SMALL_CALL,    // the engine's PackedByteArray.decompress of 300 bytes of deflated text, then destroyed
+	DECOMP_SMALL,         // the generated packed_byte_array_decompress of the same, in house
+	DECOMP_DEFLATE_CALL,  // the engine's PackedByteArray.decompress of 200000 bytes of deflated text
+	DECOMP_DEFLATE,       // the generated packed_byte_array_decompress of the same
+	DECOMP_GZIP_CALL,     // the engine's PackedByteArray.decompress of the same text gzipped
+	DECOMP_GZIP,          // the generated packed_byte_array_decompress of the same
+	DECOMP_FASTLZ_CALL,   // the engine's PackedByteArray.decompress of the same text in FastLZ
+	DECOMP_FASTLZ,        // the generated packed_byte_array_decompress of the same
+	DECOMP_GROW_CALL,     // the engine's PackedByteArray.decompress_dynamic of the deflated text, no limit
+	DECOMP_GROW,          // the generated packed_byte_array_decompress_dynamic of the same
+}
+
+// The decompress rows: text of words picked by a fixed LCG, compressed once by the engine, then
+// decoded n times by the engine call or the generated wrapper.
+decompress_rows :: proc(kind: Ident, n: i64) -> (sum: i64) {
+	words := [8]string{"the ", "player ", "jumps ", "over ", "a ", "crate, ", "then ", "runs.\n"}
+	size := i64(300) if kind == .DECOMP_SMALL_CALL || kind == .DECOMP_SMALL else 200000
+	mode := i64(1)
+	#partial switch kind {
+	case .DECOMP_GZIP_CALL, .DECOMP_GZIP: mode = 3
+	case .DECOMP_FASTLZ_CALL, .DECOMP_FASTLZ: mode = 0
+	}
+	text := godot.packed_byte_array_new()
+	defer godot.destroy[.PACKED_BYTE_ARRAY](&text)
+	godot.packed_byte_array_resize(&text, size)
+	seed := u32(12345)
+	at := i64(0)
+	for at < size {
+		seed = seed * 1103515245 + 12345
+		word := words[(seed >> 16) & 7]
+		for k in 0 ..< len(word) {
+			if at == size { break }
+			godot.packed_byte_array_set(&text, at, i64(word[k]))
+			at += 1
+		}
+	}
+	packed := godot.packed_byte_array_compress(&text, mode)
+	defer godot.destroy[.PACKED_BYTE_ARRAY](&packed)
+	p := &packed
+	grow := kind == .DECOMP_GROW_CALL || kind == .DECOMP_GROW
+	limit := i64(-1) if grow else size
+	#partial switch kind {
+	case .DECOMP_SMALL, .DECOMP_DEFLATE, .DECOMP_GZIP, .DECOMP_FASTLZ, .DECOMP_GROW:
+		for _ in 0 ..< n {
+			a := intrinsics.volatile_load(&p)
+			r := godot.packed_byte_array_decompress_dynamic(a, limit, mode) if grow else godot.packed_byte_array_decompress(a, limit, mode)
+			sum += godot.packed_byte_array_size(&r)
+			godot.destroy[.PACKED_BYTE_ARRAY](&r)
+		}
+	case:
+		fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "decompress_dynamic" if grow else "decompress", 2278869132)
+		args := [2]gde.ConstTypePtr{&limit, &mode}
+		for _ in 0 ..< n {
+			r: godot.PackedByteArray
+			fn(intrinsics.volatile_load(&p), &args[0], &r, 2)
+			sum += godot.packed_byte_array_size(&r)
+			godot.destroy[.PACKED_BYTE_ARRAY](&r)
+		}
+	}
+	return sum
 }
 
 // Action names for the `string_which` rows, the bench's identifier last, others of its length and
@@ -1688,6 +1748,9 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				godot.destroy[.CALLABLE](&c)
 			}
 		}
+	case .DECOMP_SMALL_CALL, .DECOMP_SMALL, .DECOMP_DEFLATE_CALL, .DECOMP_DEFLATE, .DECOMP_GZIP_CALL, .DECOMP_GZIP,
+	     .DECOMP_FASTLZ_CALL, .DECOMP_FASTLZ, .DECOMP_GROW_CALL, .DECOMP_GROW:
+		sum += decompress_rows(kind, n)
 	case .CALLABLE_NULL_CALL, .CALLABLE_NULL, .CALLABLE_ID_CALL, .CALLABLE_ID, .SIGNAL_NULL_CALL, .SIGNAL_NULL:
 		obj := godot.construct(godot.Object)
 		defer gde.object_destroy(gde.ObjectPtr(obj))

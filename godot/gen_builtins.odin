@@ -3005,6 +3005,7 @@ packed_byte_array_compress :: proc "contextless" (self: ^PackedByteArray, compre
 	return __ret
 }
 packed_byte_array_decompress :: proc "contextless" (self: ^PackedByteArray, buffer_size: i64, compression_mode: i64) -> PackedByteArray {
+	if packed_layout_known { if out, ok := packed_decompressed(self, buffer_size, compression_mode); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decompress", 2278869132) }
 	__a_buffer_size := buffer_size
@@ -3015,6 +3016,7 @@ packed_byte_array_decompress :: proc "contextless" (self: ^PackedByteArray, buff
 	return __ret
 }
 packed_byte_array_decompress_dynamic :: proc "contextless" (self: ^PackedByteArray, max_output_size: i64, compression_mode: i64) -> PackedByteArray {
+	if packed_layout_known { if out, ok := packed_decompressed_dynamic(self, max_output_size, compression_mode); ok { return out } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decompress_dynamic", 2278869132) }
 	__a_max_output_size := max_output_size
