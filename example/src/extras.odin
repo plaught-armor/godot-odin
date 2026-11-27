@@ -176,6 +176,7 @@ register_extras :: proc() {
 	godot.method(b, "which_name", bag_which_name, {"name"})
 	godot.method(b, "replaced_ops", bag_replaced_ops, {"s", "part", "from", "to"})
 	godot.method(b, "replaced_strs", bag_replaced_strs, {"s", "part", "with", "allow_empty", "maxsplit"})
+	godot.method(b, "formatted", bag_formatted, {"s", "values", "placeholder"})
 	godot.method(b, "replaced_matches", bag_replaced_matches, {"s", "n", "other"})
 	godot.method(b, "replaced_slices", bag_replaced_slices, {"s", "n", "from", "len"})
 	godot.method(b, "replaced_case", bag_replaced_case, {"s", "n"})
@@ -947,6 +948,13 @@ bag_replaced_strs :: proc(self: ^Bag, s: godot.String, part: godot.String, with:
 	godot.packed_string_array_append_array(&out, parts)
 	godot.destroy[.PACKED_STRING_ARRAY](&parts)
 	return out
+}
+
+// `s` formatted with `values` and `placeholder` by `string_format`. test.gd checks it against the
+// engine's `format`.
+bag_formatted :: proc(self: ^Bag, s: godot.String, values: godot.Variant, placeholder: godot.String) -> godot.String {
+	s := s
+	return godot.string_format(&s, values, placeholder)
 }
 
 // get_slice_count, match, matchn, is_subsequence_of and is_subsequence_ofn of `s` with `other`,

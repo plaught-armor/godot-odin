@@ -66,6 +66,8 @@ def packed_gate(t):
 # call. The engine call stays as the fallback.
 IN_PLACE = {
     ("String", "length"): "\tif string_layout_known { return string_stored_length(self) }\n",
+    # godot/access.odin: format with an Array or Dictionary, the engine called where it prints.
+    ("String", "format"): "\tif out, ok := string_formatted(self, values, placeholder); ok { return out }\n",
     ("String", "is_empty"): "\tif string_layout_known { return string_stored_length(self) == 0 }\n",
     # godot/access.odin: the number reads, the engine called where it prints an error or warning.
     **{(t, m): f"\tif {gate} {{ {body} }}\n"

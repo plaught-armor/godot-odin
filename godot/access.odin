@@ -537,6 +537,112 @@ string_replacen :: proc "contextless" (self: ^String, what: String, forwhat: Str
 	return replace_in(self, rune_needle_of(string_chars(what), true), string_chars(forwhat), true)
 }
 
+// `self` with each value of `values`, an Array or Dictionary, put where its placeholder stands: the
+// engine's `format` (String::format in core/string/ustring.cpp), made with the same replaces in the
+// same order. Each value is turned to text as `str` turns it: Strings, StringNames, ints and bools
+// in place, any other type by the engine. For a Dictionary, every `placeholder` with its '_' put
+// as a key's text is replaced by that key's value. For an Array, every `placeholder` with its '_'
+// put as an index is replaced by the value at that index; a `placeholder` with no '_' has its
+// first match replaced by each value in turn. `ok` is false, with nothing made, where the engine
+// prints: for an Object or any other type of `values`, and for an Array holding an Array, the
+// key/value pair the engine warns is deprecated. The caller destroys `out`.
+@(private)
+string_formatted :: proc "contextless" (self: ^String, values: Variant, placeholder: String) -> (out: String, ok: bool) {
+	if !(string_layout_known && name_layout_known && array_layout_known && dict_layout_known) { return }
+	values, placeholder := values, placeholder
+	#partial switch variant_tag(&values) {
+	case .ARRAY:
+		arr := (^Array)(&values._opaque[1])
+		for &e in array_stored(arr) {
+			if variant_tag(&e) == .ARRAY { return }
+		}
+		indexed := false
+		for c in string_chars(placeholder) {
+			if c == '_' { indexed = true; break }
+		}
+		out = string_copy(self)
+		// The storage is read again for each value, and the loop stops if the Array shrank: turning
+		// a value to text may run a script that changes it.
+		for i in 0 ..< array_stored_size(arr) {
+			stored := array_stored(arr)
+			if i >= i64(len(stored)) { break }
+			val := format_text(&stored[i])
+			if indexed {
+				index := string_of_int(i)
+				format_replace(&out, &placeholder, &index, &val)
+				string_release(&index)
+			} else {
+				next := replace_first_in(&out, rune_needle_of(string_chars(placeholder), false), string_chars(val))
+				string_release(&out)
+				out = next
+			}
+			string_release(&val)
+		}
+	case .DICTIONARY:
+		m := dict_map((^Dictionary)(&values._opaque[1]))
+		out = string_copy(self)
+		e := m.head
+		for _ in 0 ..< m.size {
+			if e == nil { break }
+			key, val := format_text(&e.key), format_text(&e.value)
+			format_replace(&out, &placeholder, &key, &val)
+			string_release(&key)
+			string_release(&val)
+			e = e.next
+		}
+	case:
+		return
+	}
+	return out, true
+}
+
+// Replaces in `out` every `placeholder` with its '_' put as `key`, by `val`, as the engine's
+// `format` does for each key or index.
+@(private)
+format_replace :: proc "contextless" (out, placeholder, key, val: ^String) {
+	ph := replace_in(placeholder, needle_of("_", false), string_read(key), false)
+	next := replace_in(out, rune_needle_of(string_read(&ph), false), string_read(val), false)
+	string_release(&ph)
+	string_release(out)
+	out^ = next
+}
+
+// `v` as text, as `str(v)` gives it: Strings, StringNames, ints and bools read in place, any other
+// type stringified by the engine. Only when the String and StringName layouts are proven. The
+// caller destroys it.
+@(private)
+format_text :: proc "contextless" (v: ^Variant) -> String {
+	#partial switch variant_tag(v) {
+	case .STRING:
+		return string_ref((^String)(&v._opaque[1]))
+	case .STRING_NAME:
+		return string_ref(name_text((^StringName)(&v._opaque[1])))
+	case .INT:
+		return string_of_int(variant_value(i64, v))
+	case .BOOL:
+		return string_of("true" if variant_value(u8, v) != 0 else "false")
+	}
+	return variant_stringify(v)
+}
+
+// A copy of `s` with the first `n` replaced by `with`: the engine's `replace_first`. No match, or an
+// empty `n`, gives a copy sharing `s`'s storage. The caller destroys the result.
+@(private)
+replace_first_in :: proc "contextless" (s: ^String, n: Rune_Needle, with: []rune) -> (out: String) {
+	chars := string_read(s)
+	at := -1
+	if n.count > 0 && n.count <= len(chars) { at = int(find_forward(chars, 0, len(chars) - n.count, n, false)) }
+	if at < 0 { return string_copy(s) }
+	total := len(chars) + len(with) - n.count
+	if total == 0 { return }
+	w := string_storage(&out, total + 1)[:total + 1]
+	j := copy(w, chars[:at])
+	j += copy(w[j:], with)
+	j += copy(w[j:], chars[at + n.count:])
+	w[total] = 0
+	return
+}
+
 // The parts of `self` between each `delimiter`: the engine's `split`, made as `string_split_text`
 // makes it. The caller destroys the result.
 string_split :: proc "contextless" (self: ^String, delimiter: String, allow_empty: bool, maxsplit: i64) -> (out: PackedStringArray) {

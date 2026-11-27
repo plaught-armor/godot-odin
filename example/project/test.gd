@@ -699,6 +699,7 @@ func _check_extras() -> int:
 		if b2.has_text(s, c[1]) != s.contains(c[1]):
 			print("FAIL: Bag.has_text(%s, %s) gave %s" % [s, c[1], b2.has_text(s, c[1])])
 			failures += 1
+	failures += _check_formatted(b2)
 	failures += _check_replaced_random(b2)
 	failures += _check_replaced_wildcards(b2)
 	failures += _check_replaced_vectors(b2)
@@ -1433,6 +1434,29 @@ func _check_replaced_strs(b2: Bag, s: String, part: String, with: String, allow_
 		print("FAIL: Bag.replaced_name_strs(%s, %s, %s, %s, %d) gave %s, not %s" % [n, part, with, allow_empty, maxsplit, got, want])
 		return 1
 	return 0
+
+
+# String.format with Array and Dictionary values, from Bag.formatted, against the engine's: indexed
+# and first-match placeholders, empty and non-ASCII text, and values of each type turned to text in
+# place or by the engine. Returns the number of mismatches.
+func _check_formatted(b2: Bag) -> int:
+	var failures := 0
+	var texts: Array[String] = ["", "{0} {1} {0}", "{a}{b} {c} {1}", "% and % or %", "$0$1$10 日{é}", "{_}_{0}_", "{}{}{}", "no marks"]
+	var values: Array = [
+		[], ["x"], ["x", 2, true, false, -7], [&"name", 1.5, null, Vector2(1, 2), "日é"],
+		{}, {"a": 1, "b": true, &"c": 2.5, 0: "zero", 1: [1, 2]}, {"é": "日", "{": "}", "": "empty"},
+		{Vector2i(1, 2): {"k": "v"}, false: "no", -(1 << 40): 7},
+	]
+	var placeholders: Array[String] = ["{_}", "_", "", "%", "$_", "{_}_", "__", "日_é"]
+	for s: String in texts:
+		for v: Variant in values:
+			for p: String in placeholders:
+				var want := s.format(v, p)
+				var got: String = b2.formatted(s, v, p)
+				if got != want:
+					print("FAIL: Bag.formatted(%s, %s, %s) gave %s, not %s" % [s, v, p, got, want])
+					failures += 1
+	return failures
 
 
 # The String and StringName scalar reads, from Bag.replaced_scalars, against the engine's methods
