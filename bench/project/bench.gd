@@ -563,6 +563,8 @@ func _initialize() -> void:
 	_report("Odin packed_string_array_find", func() -> float: return b.packed_ns(7, N))
 	_report("Engine PackedInt64Array.slice call", func() -> float: return b.packed_ns(8, N))
 	_report("Odin packed_int64_array_slice", func() -> float: return b.packed_ns(9, N))
+	_report("Engine PackedStringArray.slice call, 12 of 16", func() -> float: return b.packed_ns(16, N))
+	_report("Odin packed_string_array_slice, 12 of 16", func() -> float: return b.packed_ns(17, N))
 	_report("Engine PackedInt64Array.push_back call", func() -> float: return b.packed_ns(10, N))
 	_report("Odin packed_int64_array_push_back", func() -> float: return b.packed_ns(11, N))
 	_report("Engine PackedInt64Array.resize call", func() -> float: return b.packed_ns(12, N))

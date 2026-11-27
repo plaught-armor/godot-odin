@@ -813,13 +813,16 @@ the storage in place under the same condition, a reference count of 1, and copy 
 as `set` does. `reverse` moves a String as its one pointer, as the engine's swap does; `fill` stores
 each String as `set` does.
 
-The generated `slice` of the nine types other than `PackedStringArray` (`packed_sliced`) follows
-`Vector::slice`: `begin` and `end` are held to the size either side of 0 and counted from the end
-when negative, and the elements between them are copied into storage that `packed_storage` allocates
-with its header already written. An empty range gives an empty array with no allocation. The engine
-is called when `begin` lies after `end`, where it prints. `PackedStringArray.slice` always calls the
-engine, and so do `to_byte_array` and the `to_int32_array` family of `PackedByteArray`: a
-replacement of each was written and measured no faster than the engine call.
+The generated `slice` of all ten types (`packed_sliced`) follows `Vector::slice`: `begin` and `end`
+are held to the size either side of 0 and counted from the end when negative, and the elements
+between them are copied into storage that `packed_storage` allocates with its header already
+written. Plain values are copied as bytes; each String takes one more reference on its storage, as
+String's copy constructor does, and only once `string_layout_known`. An empty range gives an empty
+array with no allocation. The engine is called when `begin` lies after `end`, where it prints.
+`PackedStringArray.slice` of 12 of 16 Strings takes 37.2 ns against 41.2 ns for the engine call:
+the allocation and the twelve atomic increments are most of both. `to_byte_array` and the
+`to_int32_array` family of `PackedByteArray` always call the engine: a replacement of each was
+written and measured no faster than the engine call.
 
 The generated `duplicate` of all ten (`packed_stored_duplicate`) is `Vector::duplicate`, which
 returns `*this`: the copy shares the storage, with one more reference counted on its header as
@@ -935,6 +938,7 @@ append to the copy that leaves the original unchanged.
 | `PackedByteArray.fill` of 256 | 102 ns | 1.7 ns |
 | `PackedStringArray.bsearch` | 11.7 ns | 8.7 ns |
 | `PackedInt64Array.slice` of 32 | 20.6 ns | 16.6 ns |
+| `PackedStringArray.slice` of 12 of 16 | 41.2 ns | 37.2 ns |
 | `PackedInt64Array.push_back` | 4.2 ns | 1.8 ns |
 | `PackedInt64Array.resize` | 4.5 ns | 3.3 ns |
 | `PackedInt64Array.append_array` of 8 | 10.7 ns | 3.5 ns |

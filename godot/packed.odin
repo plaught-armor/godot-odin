@@ -99,12 +99,14 @@ packed_recast :: #force_inline proc "contextless" ($E, $F: typeid, a: rawptr, ou
 	return true
 }
 
-// Vector::slice for elements that are plain values: the elements of `self` from `begin` up to
-// `end`, each counted from the end when negative and held to the size. False when the layout is
-// not proven and when `begin` lies after `end`, where the engine prints an error.
+// Vector::slice: the elements of `self` from `begin` up to `end`, each counted from the end when
+// negative and held to the size. Plain values are copied as bytes; a String is copied as String's
+// copy constructor copies it, one more reference on its storage. False when the layout is not
+// proven and when `begin` lies after `end`, where the engine prints an error.
 @(private)
 packed_sliced :: #force_inline proc "contextless" ($A: typeid, $E: typeid, self: ^A, begin, end: i64) -> (out: A, ok: bool) {
 	if !packed_layout_known { return {}, false }
+	when E == String { if !string_layout_known { return {}, false } }
 	xs := packed_stored(E, self)
 	size := i64(len(xs))
 	first, last := clamp(begin, -size, size), clamp(end, -size, size)
@@ -113,7 +115,11 @@ packed_sliced :: #force_inline proc "contextless" ($A: typeid, $E: typeid, self:
 	if first > last { return {}, false }
 	if first == last { return {}, true }
 	w := packed_storage(E, &out, int(last - first))
-	intrinsics.mem_copy_non_overlapping(w, &xs[first], int(last - first) * size_of(E))
+	when E == String {
+		#no_bounds_check for i in 0 ..< int(last - first) { w[i] = string_ref(&xs[int(first) + i]) }
+	} else {
+		intrinsics.mem_copy_non_overlapping(w, &xs[first], int(last - first) * size_of(E))
+	}
 	return out, true
 }
 
