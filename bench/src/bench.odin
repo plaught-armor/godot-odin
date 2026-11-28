@@ -40,6 +40,12 @@ Bench :: struct {
 	area_shape:  godot.RID `godot:"-"`,
 	area_events: []godot.Area_Event `godot:"-"`,
 	area_log:    godot.Area_Log `godot:"-"`,
+	// The navigation map of the path bench, a square grid of `nav_side` squares a side, made by
+	// `nav_map_make`, with its one region and mesh.
+	nav_map:    godot.RID `godot:"-"`,
+	nav_region: godot.RID `godot:"-"`,
+	nav_mesh:   godot.NavigationMesh `godot:"-"`,
+	nav_side:   int `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -130,6 +136,10 @@ register :: proc() {
 	godot.method(c, "ray_bodies_free", ray_bodies_free)
 	godot.method(c, "ray_cast_ns", ray_cast_ns, {"space", "batch", "n"})
 	godot.method(c, "shape_query_ns", shape_query_ns, {"space", "batch", "n"})
+	godot.method(c, "nav_map_make", nav_map_make, {"side"})
+	godot.method(c, "nav_map_ready", nav_map_ready)
+	godot.method(c, "nav_map_free", nav_map_free)
+	godot.method(c, "nav_paths_ns", nav_paths_ns, {"count", "batch", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
 	godot.method(c, "instance_grab", instance_grab, {"parent"})
 	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
@@ -6001,4 +6011,99 @@ replaced_label :: proc(self: ^Bench, index: i64, engine: bool) -> godot.String {
 replaced_ns :: proc(self: ^Bench, index: i64, engine: bool, n: i64) -> f64 {
 	if index < 0 || index >= len(replaced_benches) { return 0 }
 	return replaced_benches[index].run(engine, n)
+}
+
+// Makes an active navigation map of one region, a square grid of `side` by `side` squares 1 unit
+// a side on the xz plane, and returns it. It syncs on a later frame. Free with `nav_map_free`.
+nav_map_make :: proc(self: ^Bench, side: i64) -> godot.RID {
+	n := int(side)
+	ns := godot.navigation_server3d_singleton()
+	at := make([]godot.Vector3, (n + 1) * (n + 1))
+	defer delete(at)
+	for z in 0 ..= n { for x in 0 ..= n { at[z * (n + 1) + x] = {f32(x), 0, f32(z)} } }
+	self.nav_mesh = godot.construct(godot.NavigationMesh)
+	vs := godot.packed_of_vector3(at)
+	godot.navigation_mesh_set_vertices(self.nav_mesh, vs)
+	godot.destroy[.PACKED_VECTOR3_ARRAY](&vs)
+	v :: proc(x, z, n: int) -> i32 { return i32(z * (n + 1) + x) }
+	for z in 0 ..< n {
+		for x in 0 ..< n {
+			// The winding NavigationMesh wants: from the far z edge to the near one.
+			square := [4]i32{v(x, z + 1, n), v(x + 1, z + 1, n), v(x + 1, z, n), v(x, z, n)}
+			p := godot.packed_of_int32(square[:])
+			godot.navigation_mesh_add_polygon(self.nav_mesh, p)
+			godot.destroy[.PACKED_INT32_ARRAY](&p)
+		}
+	}
+	polygons := godot.navigation_mesh_get_polygon_count(self.nav_mesh)
+	assert(polygons == i64(n * n), "nav_map_make: the mesh lost polygons")
+	self.nav_map = godot.navigation_server3d_map_create(ns)
+	godot.navigation_server3d_map_set_active(ns, self.nav_map, true)
+	self.nav_region = godot.navigation_server3d_region_create(ns)
+	godot.navigation_server3d_region_set_navigation_mesh(ns, self.nav_region, self.nav_mesh)
+	godot.navigation_server3d_region_set_map(ns, self.nav_region, self.nav_map)
+	self.nav_side = n
+	return self.nav_map
+}
+
+// True once the map has synced with its region in it: the server syncs a region on a later frame
+// than the map, so a map that has synced once may still be empty.
+nav_map_ready :: proc(self: ^Bench) -> bool {
+	ns := godot.navigation_server3d_singleton()
+	if godot.navigation_server3d_map_get_iteration_id(ns, self.nav_map) == 0 { return false }
+	half := f32(self.nav_side) / 2
+	return godot.navigation_server3d_map_get_closest_point_owner(ns, self.nav_map, {half, 0, half}) == self.nav_region
+}
+
+nav_map_free :: proc(self: ^Bench) {
+	ns := godot.navigation_server3d_singleton()
+	godot.navigation_server3d_free_rid(ns, self.nav_region)
+	godot.navigation_server3d_free_rid(ns, self.nav_map)
+	godot.release(self.nav_mesh)
+}
+
+// Where path `i` of the path bench starts and ends on a grid `side` squares a side: from a square
+// on the near edge to one on the far edge, across the grid.
+nav_path_ends :: proc(i, side: int) -> (from, to: godot.Vector3) {
+	x := f32(i % side) + 0.5
+	return {x, 0, 0.5}, {f32(side) - x, 0, f32(side) - 0.5}
+}
+
+// Nanoseconds per path to find `count` paths across the map of `nav_map_make`, `n` rounds, summing
+// their point counts: with `batch`, through `navigation_query_paths_3d`, one query object and one
+// result object, with no metadata; else as the bindings give it, `map_get_path` per path.
+nav_paths_ns :: proc(self: ^Bench, count: i64, batch: bool, n: i64) -> f64 {
+	ns := godot.navigation_server3d_singleton()
+	from := make([]godot.Vector3, count)
+	to := make([]godot.Vector3, count)
+	out := make([]godot.Nav_Path, count)
+	// A path keeps a point per square edge it crosses: at most two per square of its row and column.
+	points := make([]godot.Vector3, i64(4 * self.nav_side + 8) * count)
+	defer delete(from)
+	defer delete(to)
+	defer delete(out)
+	defer delete(points)
+	for i in 0 ..< int(count) { from[i], to[i] = nav_path_ends(i, self.nav_side) }
+	query := godot.construct(godot.NavigationPathQueryParameters3D)
+	defer godot.release(query)
+	result := godot.construct(godot.NavigationPathQueryResult3D)
+	defer godot.release(result)
+	godot.navigation_path_query_parameters3d_set_map(query, self.nav_map)
+	godot.navigation_path_query_parameters3d_set_metadata_flags(query, 0)
+	sum: int
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		if batch {
+			sum += godot.navigation_query_paths_3d(query, result, from, to, points, out)
+		} else {
+			for f, i in from {
+				path := godot.navigation_server3d_map_get_path(ns, self.nav_map, f, to[i], true, 1)
+				sum += len(godot.packed_read_vector3(&path))
+				godot.destroy[.PACKED_VECTOR3_ARRAY](&path)
+			}
+		}
+	}
+	ns_per := f64(time.tick_since(start)) / f64(n * count)
+	self.total += i64(sum)
+	return ns_per
 }

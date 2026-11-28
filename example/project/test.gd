@@ -18,7 +18,8 @@ const MAX_FRAMES: int = 60
 var _deferred: Bag
 var _deferred_from: int = 0
 # Physics ticks since the start, for the area checks, which need the space to step: the areas are
-# made on the first tick, their entries read on AREA_MOVE_TICK, their exits on AREA_DONE_TICK.
+# made on the first tick, their entries read on AREA_MOVE_TICK, their exits on AREA_DONE_TICK. The
+# navigation maps of the path checks, made on the first tick too, sync by AREA_DONE_TICK.
 var _ticks: int = 0
 const AREA_MOVE_TICK: int = 4
 const AREA_DONE_TICK: int = 7
@@ -6869,6 +6870,7 @@ func _physics_process(_delta: float) -> bool:
 	_ticks += 1
 	if _ticks == 1:
 		Bag.areas_place(root.world_3d.space, root.world_2d.space)
+		Bag.paths_place()
 	elif _ticks == AREA_MOVE_TICK:
 		var bad: int = Bag.areas_move()
 		if bad != 0:
@@ -6878,6 +6880,10 @@ func _physics_process(_delta: float) -> bool:
 		var bad: int = Bag.areas_done()
 		if bad != 0:
 			print("FAIL: the areas logged %d exits wrong" % bad)
+			_failures += 1
+		bad = Bag.paths_done()
+		if bad != 0:
+			print("FAIL: the batch path queries got %d paths wrong" % bad)
 			_failures += 1
 	return false
 

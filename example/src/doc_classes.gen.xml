@@ -145,6 +145,12 @@
 		<method name="areas_done">
 			<description>Counts the exits that differ from the layout's, then frees the areas, the bodies and the shapes.</description>
 		</method>
+		<method name="paths_place">
+			<description>Makes the two maps, active, each with its region of the L. Free with [code]paths_done[/code].</description>
+		</method>
+		<method name="paths_done">
+			<description>Counts the paths that differ, then frees the maps, regions and meshes.</description>
+		</method>
 		<method name="instance_mismatches">
 			<description>How many instances the bulk instance procs left where the server does not find them, asked of the server's own [code]instances_cull_aabb[/code] in [code]scenario[/code]: each of INSTANCES instances of [code]mesh[/code] (a unit box's RID), given its own id, is moved to its own spot, and a small box around each spot must cull to that instance alone; once all are hidden, no spot may cull to any. 0 when all match.</description>
 		</method>
