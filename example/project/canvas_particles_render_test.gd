@@ -4,11 +4,12 @@ extends SceneTree
 # renderer. example/build.sh runs it once per rendering method when a display is there. Each
 # system draws white squares that never move off where they are emitted, over a clear background,
 # tinted through its canvas item's modulate (godot.canvas_items_set_modulates):
-# - While they emit, the first and last systems must draw over themselves, tinted red and green;
-#   the middle one, never started, nothing.
-# - Once Bag.canvas_particles_stop has stopped the first and last and moved the first away, the
-#   first one's particles, which live 100 seconds, must stay where they were emitted and not
-#   follow it; the last one's, which live 0.2, must be gone after STOP_WAIT_MS.
+# - While they emit, the first and third systems must draw over themselves, tinted red and green,
+#   and the fourth white; the second, never started, nothing.
+# - Once Bag.canvas_particles_stop has stopped all but the second, moved the first away and
+#   restarted the fourth, the first one's particles, which live 100 seconds, must stay where they
+#   were emitted and not follow it; the third one's, which live 0.2, must be gone after
+#   STOP_WAIT_MS; and the fourth one's, which would live 100, must be cleared.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
 # How long the systems run before the stop, and how long after it the checks come, in milliseconds.
@@ -64,7 +65,8 @@ func _process(_delta: float) -> bool:
 			return true
 		running_bad += _check("first system emitting, tinted red", img.get_pixel(120, 240), Color(1, 0, 0))
 		running_bad += _check("middle system never started", img.get_pixel(320, 240), Color(0, 0, 0))
-		running_bad += _check("last system emitting, tinted green", img.get_pixel(520, 240), Color(0, 1, 0))
+		running_bad += _check("third system emitting, tinted green", img.get_pixel(520, 240), Color(0, 1, 0))
+		running_bad += _check("fourth system emitting", img.get_pixel(320, 100), Color(1, 1, 1))
 		b.canvas_particles_stop()
 		stopped_ms = now
 		return false
@@ -74,7 +76,8 @@ func _process(_delta: float) -> bool:
 	var bad: int = running_bad
 	bad += _check("first system's particles where they were emitted", img.get_pixel(120, 240), Color(1, 0, 0))
 	bad += _check("first system's particles not following it", img.get_pixel(120, 100), Color(0, 0, 0))
-	bad += _check("last system stopped, its particles gone", img.get_pixel(520, 240), Color(0, 0, 0))
+	bad += _check("third system stopped, its particles gone", img.get_pixel(520, 240), Color(0, 0, 0))
+	bad += _check("fourth system restarted while stopped, its particles cleared", img.get_pixel(320, 100), Color(0, 0, 0))
 	b.canvas_particles_done()
 	print("canvas particles render: ", "PASS" if bad == 0 else "FAIL")
 	return true

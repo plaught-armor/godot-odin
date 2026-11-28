@@ -701,6 +701,7 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_set_amounts(particles, amounts)` | How many particles each system keeps out. A changed amount clears the particles it has out. |
 | `particles_set_lifetimes(particles, lifetimes)` | How long each particle lives, in seconds. |
 | `particles_set_emitting(particles, emitting)` | Whether each system emits; particles already out live out their lifetimes. |
+| `particles_restart(particles)` | Clears each system's particles and starts its emission cycle again, so an emitting one emits afresh and a one-shot one bursts again; a stopped one stays empty. GPUParticles3D's and GPUParticles2D's `restart` also start the node emitting. |
 
 The lengths must match in every proc. Every amount must be at least 1, as GPUParticles3D demands, and
 the procs fail loudly on less: the server makes a system with none, and on 4.8 Forward+ one that
@@ -727,13 +728,14 @@ run each.
 | `canvas_particles_free(particles, items)` | Frees each item, then each system. |
 | `canvas_particles_set_transforms(particles, items, ts)` | Where each emitter stands on its canvas; particles already out stay where they were emitted. |
 
-`particles_set_amounts`, `particles_set_lifetimes` and `particles_set_emitting` serve 2D systems
-too. The items are plain canvas items, so `canvas_items_set_modulates` and `canvas_items_set_visible`
+`particles_set_amounts`, `particles_set_lifetimes`, `particles_set_emitting` and `particles_restart`
+serve 2D systems too. The items are plain canvas items, so `canvas_items_set_modulates` and `canvas_items_set_visible`
 (above) tint and hide each system's particles. `example/project/canvas_particles_render_test.gd`
-reads back three 2D systems' white squares, tinted through their items: the two started must draw
-over themselves, red and green, and the one never started nothing; once the two are
-stopped and the first moved away, the first's particles must stay where they were emitted and
-the other's, which live 0.2 seconds, must be gone. A GPUParticles2D node beside them proves the
+reads back four 2D systems' white squares, tinted through their items: the three started must draw
+over themselves, two tinted red and green, and the one never started nothing; once the three are
+stopped, the first moved away and the fourth restarted, the first's particles must stay where they
+were emitted, the green one's, which live 0.2 seconds, must be gone, and the fourth's, which live
+100, must be cleared. A GPUParticles2D node beside them proves the
 readback works.
 
 ## Skeleton bones

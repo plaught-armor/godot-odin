@@ -88,6 +88,15 @@ particles_set_emitting :: proc "contextless" (particles: []RID, emitting: []bool
 	for p, i in particles { rendering_server_particles_set_emitting(rs, p, emitting[i]) }
 }
 
+// Restarts each system: clears the particles it has out and starts its emission cycle again from
+// the beginning, as GPUParticles3D's and GPUParticles2D's `restart` do. An emitting system emits
+// afresh, a one-shot one bursts again; a stopped one stays empty, where the nodes' `restart` also
+// starts it emitting.
+particles_restart :: proc "contextless" (particles: []RID) {
+	rs := rendering_server_singleton()
+	for p in particles { rendering_server_particles_restart(rs, p) }
+}
+
 // Bare 2D particle systems: one particles RID and one canvas item RID per emitter, with no
 // GPUParticles2D node. The item draws the system where the item stands. The server does not hand
 // an item's transform to the system it draws, as it does an instance's, so where a 2D system emits
