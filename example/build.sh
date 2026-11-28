@@ -172,6 +172,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^particle cycles render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-particle cycles render: FAIL no verdict}"
 			grep -qx 'particle cycles render: PASS\|particle cycles render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s particle_steps_render_test.gd 2>&1 || true)
+			leaks "$method particle steps render" "$run"
+			verdict=$(grep '^particle steps render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-particle steps render: FAIL no verdict}"
+			grep -qx 'particle steps render: PASS\|particle steps render: SKIP no readback' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particle_attractors_render_test.gd 2>&1 || true)
 			leaks "$method particle attractors render" "$run"
 			verdict=$(grep '^particle attractors render:\|^FAIL' <<<"$run" || true)

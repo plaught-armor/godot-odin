@@ -643,6 +643,12 @@
 		<method name="particle_cycles_done">
 			<description></description>
 		</method>
+		<method name="particle_steps_place">
+			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], drawing [code]mesh[/code] half a unit above (x, z) = (-10, -6), (-10, -2), (-10, 2) and (-10, 6), all emitting: - the first three running [code]process_material[/code]: the first at 2 fixed steps a second, not interpolated, the second at 2 interpolated, both with 1 particle living 100 seconds; the third at 1 step a second, not interpolated, with fractional deltas, its 4 particles living 6 seconds; - the fourth running [code]shrinking_material[/code], its 1 particle living 100 seconds, interpolated to the end of its life at once. Free with [code]particle_steps_done[/code].</description>
+		</method>
+		<method name="particle_steps_done">
+			<description></description>
+		</method>
 		<method name="particle_attractors_place">
 			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6), all emitting. Makes two sphere and two box attractors through [code]particle_colliders_make[/code], all of radius or half extents 3 and strength 0, placed with [code]instances_set_transforms[/code]: the first sphere 2 units +x of the first emitter, the second sphere on the second emitter with a directionality of 1, the first box 2 units +x of the third emitter with an attenuation of 30, the second box 2 units +x of the fourth. Start them pulling with [code]particle_attractors_pull[/code]; free with [code]particle_attractors_done[/code].</description>
 		</method>

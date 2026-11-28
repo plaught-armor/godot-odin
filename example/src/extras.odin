@@ -301,6 +301,8 @@ register_extras :: proc() {
 	godot.method(b, "particle_fields_done", bag_particle_fields_done)
 	godot.method(b, "particle_cycles_place", bag_particle_cycles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_cycles_done", bag_particle_cycles_done)
+	godot.method(b, "particle_steps_place", bag_particle_steps_place, {"scenario", "process_material", "shrinking_material", "mesh"})
+	godot.method(b, "particle_steps_done", bag_particle_steps_done)
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
@@ -6678,6 +6680,52 @@ bag_particle_cycles_place :: proc(self: ^Bag, scenario, process_material, mesh: 
 
 bag_particle_cycles_done :: proc(self: ^Bag) {
 	godot.particles_free(cycle_test_systems[:], cycle_test_instances[:])
+}
+
+// The bare emitters `particle_steps_place` made for particle_steps_render_test.gd, which reads
+// back what they drew.
+step_test_systems, step_test_instances: [3]godot.RID
+step_test_ending, step_test_ending_instances: [1]godot.RID
+
+// Makes four emitters in `scenario` through `particles_make`, drawing `mesh` half a unit above
+// (x, z) = (-10, -6), (-10, -2), (-10, 2) and (-10, 6), all emitting:
+// - the first three running `process_material`: the first at 2 fixed steps a second, not
+//   interpolated, the second at 2 interpolated, both with 1 particle living 100 seconds; the
+//   third at 1 step a second, not interpolated, with fractional deltas, its 4 particles living 6
+//   seconds;
+// - the fourth running `shrinking_material`, its 1 particle living 100 seconds, interpolated to
+//   the end of its life at once.
+// Free with `particle_steps_done`.
+bag_particle_steps_place :: proc(self: ^Bag, scenario, process_material, shrinking_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 1, step_test_systems[:], step_test_instances[:])
+	godot.particles_make(scenario, shrinking_material, mesh, 1, step_test_ending[:], step_test_ending_instances[:])
+	places := [4]godot.Vector3{{-10, 0.5, -6}, {-10, 0.5, -2}, {-10, 0.5, 2}, {-10, 0.5, 6}}
+	ts: [4]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(step_test_instances[:], ts[:3])
+	godot.instances_set_transforms(step_test_ending_instances[:], ts[3:])
+	amounts := [3]i32{1, 1, 4}
+	godot.particles_set_amounts(step_test_systems[:], amounts[:])
+	lifetimes := [3]f32{100, 100, 6}
+	godot.particles_set_lifetimes(step_test_systems[:], lifetimes[:])
+	ending_lifetimes := [1]f32{100}
+	godot.particles_set_lifetimes(step_test_ending[:], ending_lifetimes[:])
+	fps := [3]i32{2, 2, 1}
+	godot.particles_set_fixed_fps(step_test_systems[:], fps[:])
+	interpolate := [3]bool{false, true, false}
+	godot.particles_set_interpolations(step_test_systems[:], interpolate[:])
+	fractional := [1]bool{true}
+	godot.particles_set_fractional_deltas(step_test_systems[2:3], fractional[:])
+	to_end := [1]f32{1}
+	godot.particles_set_interp_to_ends(step_test_ending[:], to_end[:])
+	emitting := [3]bool{true, true, true}
+	godot.particles_set_emitting(step_test_systems[:], emitting[:])
+	godot.particles_set_emitting(step_test_ending[:], emitting[:1])
+}
+
+bag_particle_steps_done :: proc(self: ^Bag) {
+	godot.particles_free(step_test_ending[:], step_test_ending_instances[:])
+	godot.particles_free(step_test_systems[:], step_test_instances[:])
 }
 
 // The bare emitters and attractors `particle_attractors_place` made for
