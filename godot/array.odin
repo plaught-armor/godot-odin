@@ -103,6 +103,100 @@ same_container_type :: #force_inline proc "contextless" (x, y: uintptr) -> bool 
 	return (^i32)(x)^ == (^i32)(y)^ && (^rawptr)(x + 8)^ == (^rawptr)(y + 8)^ && (^rawptr)(x + 16)^ == (^rawptr)(y + 16)^
 }
 
+// How Array::assign and Dictionary::assign take Objects from a container side typed by the
+// ContainerType at `src` into one typed by the ContainerType at `dst`, when either is typed OBJECT:
+// SHARE where the engine takes them as they are (the same type, or an OBJECT `dst` with no class
+// name or script, or the class name of `src` and no script), CHECK where it validates each first
+// (`object_fits`: from an untyped `src`, or an OBJECT `src` with no class name). ENGINE for every
+// other pair, which the engine compares through ClassDB or a script, or rejects: a `dst` with a
+// script, two class names that differ, and a `dst` class the engine does not define itself
+// (`native_class_tag`), whose objects only it can check.
+Object_Take :: enum u8 {
+	ENGINE,
+	SHARE,
+	CHECK,
+}
+
+// The way `Object_Take` describes, and for CHECK the class tag each Object must have (nil for
+// none, when `dst` names no class). For callers that checked the ContainerType layout
+// (`array_same_typed_known`, `dict_same_typed_known`).
+@(private)
+object_take :: proc "contextless" (dst, src: uintptr) -> (take: Object_Take, tag: rawptr) {
+	if same_container_type(dst, src) { return .SHARE, nil }
+	if (^i32)(dst)^ != i32(gde.VariantType.OBJECT) || (^rawptr)(dst + 16)^ != nil { return }
+	from := gde.VariantType((^i32)(src)^)
+	if from != .NIL && from != .OBJECT { return }
+	class, from_class := (^rawptr)(dst + 8)^, (^rawptr)(src + 8)^
+	if class == nil { return .SHARE if from == .OBJECT else .CHECK, nil }
+	if from == .OBJECT && from_class == class { return .SHARE, nil }
+	if from == .OBJECT && from_class != nil { return }
+	tag = native_class_tag(class)
+	if tag == nil { return }
+	return .CHECK, tag
+}
+
+// Whether `v` passes the check Array::assign and Dictionary::assign make of each element taken
+// into an OBJECT type (ContainerTypeValidate::validate_object): NIL, or an Object that is null, or
+// live and, with `tag`, of that class or one inheriting it, as Object::is_class finds for an
+// engine class. False for anything else, which the engine rejects with its error.
+//
+// `seen` is the C++ vtable of the last Object that passed against `tag` in this walk, nil at its
+// start. Object::is_class_ptr is a virtual of the engine's C++ class, so an Object with the same
+// vtable passes too, with no object_cast_to. An extension or script instance has its engine
+// class's vtable. An ObjectID with bit 63 set is a RefCounted's (ObjectID::is_ref_counted), which
+// the Variant keeps alive, so its Object* in the Variant is used with no lookup by ID.
+@(private)
+object_fits :: #force_inline proc "contextless" (v: ^Variant, tag: rawptr, seen: ^rawptr) -> bool {
+	t := variant_tag(v)
+	if t == .NIL { return true }
+	if t != .OBJECT { return false }
+	id := v._opaque[VARIANT_DATA_WORD]
+	if id == 0 { return true }
+	p := rawptr(uintptr(v._opaque[VARIANT_DATA_WORD + 1]))
+	if id & (1 << 63) == 0 { p = gde.object_get_instance_from_id(gde.ObjectInstanceID(id)) }
+	if p == nil { return false }
+	if tag == nil { return true }
+	vtable := (^rawptr)(p)^
+	if vtable == seen^ { return true }
+	if gde.object_cast_to(gde.ConstObjectPtr(p), tag) == nil { return false }
+	seen^ = vtable
+	return true
+}
+
+NATIVE_TAGS :: 64
+
+@(private)
+native_names: [NATIVE_TAGS]rawptr
+@(private)
+native_tags: [NATIVE_TAGS]rawptr
+@(private)
+native_count: int
+
+// The class tag of the class named by the StringName handle `class` when the engine defines that
+// class itself (ClassDB API_CORE or API_EDITOR), whose tag `object_cast_to` matches exactly; nil
+// for a class an extension registers, which shares the tag of its engine parent. Kept for up to
+// NATIVE_TAGS names, each published after its tag so a thread reads both or neither: the engine
+// never frees the names of its own classes, so a kept handle names the same class for good.
+@(private)
+native_class_tag :: proc "contextless" (class: rawptr) -> rawptr {
+	n := min(intrinsics.atomic_load_explicit(&native_count, .Acquire), NATIVE_TAGS)
+	for i in 0 ..< n {
+		if intrinsics.atomic_load_explicit(&native_names[i], .Acquire) == class { return native_tags[i] }
+	}
+	c := class
+	sn := (^StringName)(&c)
+	api := class_db_class_get_api_type(class_db_singleton(), sn^)
+	if api != .API_CORE && api != .API_EDITOR { return nil }
+	tag := gde.classdb_get_class_tag(sn)
+	if tag == nil || intrinsics.atomic_load_explicit(&native_count, .Relaxed) >= NATIVE_TAGS { return tag }
+	i := intrinsics.atomic_add_explicit(&native_count, 1, .Acq_Rel)
+	if i < NATIVE_TAGS {
+		native_tags[i] = tag
+		intrinsics.atomic_store_explicit(&native_names[i], class, .Release)
+	}
+	return tag
+}
+
 // Whether the ContainerType `at` bytes into the storage of the container `c` names class `class`
 // and script `script`, nil for none.
 @(private)
@@ -872,40 +966,55 @@ array_blank :: proc "contextless" (t: gde.VariantType, named: rawptr) -> (out: A
 }
 
 // The typed Array constructor in place (Array::Array(const Array &, uint32_t, const StringName &,
-// const Variant &) in core/variant/array.cpp of Godot 4.7-stable) for a builtin type `type_` with
-// no class name or script: a new Array as `array_untyped` makes one, typed `type_` as
-// Array::set_typed types it, its `where` the engine's "TypedArray" even for NIL, then Array::assign
-// of `base`. When `type_` is NIL or `base` is typed to it, the new Array shares the storage of
-// `base` with one more reference. Otherwise it gets storage of its own, sized as Array::resize
-// sizes it for that many (`cow_reserve`): from an untyped `base`, a copy of each element that holds
-// `type_` (`stored_copy`) and the conversion of each that does not; from a `base` typed otherwise,
-// the conversion of each. A conversion is built as Variant::construct builds it, for the pairs
-// `array_converts` lists (`array_convert`). Not ok, with nothing made, when the engine must
-// construct: for an OBJECT or out-of-range type, a class name or a script, which it checks, a
-// `base` typed or holding an element it converts otherwise or rejects, before
-// `array_private_known` and when the allocator fails. The generated typed constructor tries this
-// first (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+// const Variant &) in core/variant/array.cpp of Godot 4.7-stable) for a type `type_` with no
+// script: a new Array as `array_untyped` makes one, typed `type_` as Array::set_typed types it, a
+// class name with one more reference for OBJECT, its `where` the engine's "TypedArray" even for
+// NIL, then Array::assign of `base`. When `type_` is NIL or `base` is typed to it, and for OBJECT
+// where `object_take` lets it share once each element passes `object_fits` where it says CHECK,
+// the new Array shares the storage of `base` with one more reference. Otherwise it gets storage of
+// its own, sized as Array::resize sizes it for that many (`cow_reserve`): from an untyped `base`,
+// a copy of each element that holds `type_` (`stored_copy`) and the conversion of each that does
+// not; from a `base` typed otherwise, the conversion of each. A conversion is built as
+// Variant::construct builds it, for the pairs `array_converts` lists (`array_convert`). Not ok,
+// with nothing made, when the engine must construct: for an out-of-range type, a class name on a
+// type other than OBJECT or a script, which it checks, a `base` typed or holding an element it
+// converts otherwise, checks or rejects, before `array_private_known` and when the allocator
+// fails. The generated typed constructor tries this first (tools/odin_bindgen.py
+// LIFETIME_IN_PLACE).
 @(private)
 array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^StringName, script: ^Variant) -> (out: Array, ok: bool) {
-	if !array_private_known || type_ < 0 || type_ >= i64(gde.VariantType.OBJECT) { return }
-	if (^rawptr)(class_name)^ != nil || variant_tag(script) != .NIL { return }
+	if !array_private_known || type_ < 0 || type_ > i64(gde.VariantType.OBJECT) || variant_tag(script) != .NIL { return }
 	t := gde.VariantType(type_)
+	class := (^rawptr)(class_name)^
+	if class != nil && t != .OBJECT { return }
 	from := array_stored_type(base)
 	src := (^rawptr)(uintptr((^rawptr)(base)^) + ARRAY_DATA_OFFSET)^
-	if array_takes_as_is(t, from) {
+	if t == .OBJECT {
+		if !array_same_typed_known { return }
+		typed := [3]rawptr{rawptr(uintptr(gde.VariantType.OBJECT)), class, nil}
+		take, tag := object_take(uintptr(&typed), uintptr((^rawptr)(base)^) + ARRAY_TYPED_OFFSET)
+		if take == .ENGINE { return }
+		if take == .CHECK {
+			seen: rawptr
+			for &y in array_stored(base) { if !object_fits(&y, tag, &seen) { return } }
+		}
 		out = array_blank(t, array_typed_where) or_return
-		if src != nil { intrinsics.atomic_add(&([^]i64)(uintptr(src) - PACKED_DATA_OFFSET)[0], 1) }
-		(^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)^ = src
+		(^StringName)(uintptr((^rawptr)(&out)^) + ARRAY_TYPED_OFFSET + 8)^ = name_ref(class_name)
+	} else if array_takes_as_is(t, from) {
+		out = array_blank(t, array_typed_where) or_return
+	} else {
+		ys := array_stored(base)
+		mixed := array_converts_all(ys, t, from) or_return
+		out = array_blank(t, array_typed_where) or_return
+		p := (^rawptr)(&out)^
+		if !array_fill_converted((^rawptr)(uintptr(p) + ARRAY_DATA_OFFSET), ys, t, mixed) {
+			static_free(p)
+			return {}, false
+		}
 		return out, true
 	}
-	ys := array_stored(base)
-	mixed := array_converts_all(ys, t, from) or_return
-	out = array_blank(t, array_typed_where) or_return
-	p := (^rawptr)(&out)^
-	if !array_fill_converted((^rawptr)(uintptr(p) + ARRAY_DATA_OFFSET), ys, t, mixed) {
-		static_free(p)
-		return {}, false
-	}
+	if src != nil { intrinsics.atomic_add(&([^]i64)(uintptr(src) - PACKED_DATA_OFFSET)[0], 1) }
+	(^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)^ = src
 	return out, true
 }
 
@@ -1248,21 +1357,30 @@ array_stored_append_array :: proc "contextless" (a: ^Array, other: Array) -> boo
 	return true
 }
 
-// Array.assign in place. For a pair of types `array_takes_as_is` passes, `a` gives up its storage
-// as `array_unref` gives it up and shares that of `other`, with one more reference, as the
-// engine's Vector assignment does, nothing changed when they already share it. For a pair whose
+// Array.assign in place. For a pair of types `array_takes_as_is` passes, and for an OBJECT type
+// `object_take` lets it share, once each element passes `object_fits` where it says CHECK, `a`
+// gives up its storage as `array_unref` gives it up and shares that of `other`, with one more
+// reference, as the engine's Vector assignment does, nothing changed when they already share it.
+// For a pair whose
 // elements it converts in house (`array_converts_all`), `a` gets new storage of the elements of
 // `other` as its type holds them (`array_fill_converted`), then gives up its old storage, as
 // Array::assign builds a Vector and assigns it. As in the engine, a read-only `a` is assigned too.
-// False with nothing written for any other pair, which the engine converts or checks, and when the
-// allocator fails.
+// False with nothing written for any other pair or element, which the engine converts, checks or
+// rejects, and when the allocator fails.
 array_stored_assign :: proc "contextless" (a: ^Array, other: Array) -> bool {
 	if !array_layout_known { return false }
 	o := transmute(rawptr)other
 	t, from := array_stored_type(a), array_stored_type((^Array)(&o))
 	slot := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)
-	if !array_takes_as_is(t, from) {
-		if t == .OBJECT { return false }
+	if (t == .OBJECT || from == .OBJECT) && t != .NIL {
+		if !array_same_typed_known { return false }
+		take, tag := object_take(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET, uintptr(o) + ARRAY_TYPED_OFFSET)
+		if take == .ENGINE { return false }
+		if take == .CHECK {
+			seen: rawptr
+			for &y in array_stored((^Array)(&o)) { if !object_fits(&y, tag, &seen) { return false } }
+		}
+	} else if !array_takes_as_is(t, from) {
 		ys := array_stored((^Array)(&o))
 		mixed := array_converts_all(ys, t, from) or_return
 		fresh: rawptr

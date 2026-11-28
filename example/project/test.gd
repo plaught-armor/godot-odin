@@ -4918,6 +4918,12 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 	var strings: Array[String] = ["a", "", "bc"]
 	var names: Array[StringName] = [&"x", &"y"]
 	var nodes: Array[Node] = []
+	var res: Resource = Resource.new()
+	var img: Image = Image.new()
+	var gone: Object = Object.new()
+	gone.free()
+	var resources: Array = Array([res, img, null], TYPE_OBJECT, &"Resource", null)
+	var anys: Array = Array([res, img, holder], TYPE_OBJECT, &"", null)
 	var many: Array = range(40)
 	var floats: Array[float] = [0.0, -0.0, 0.5, -1.99, NAN, INF, -INF, 9.3e18, -9.3e18, -9.223372036854775808e18]
 	var bools: Array[bool] = [true, false]
@@ -4944,31 +4950,17 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 		[[PackedInt64Array([1, 2])], TYPE_PACKED_INT64_ARRAY], [[holder, null], TYPE_NIL], [nodes, TYPE_NIL],
 		[[holder], TYPE_OBJECT, &"RefCounted"], [nodes, TYPE_OBJECT, &"Node"], [[], TYPE_OBJECT, &"Node"],
 		[[self], TYPE_OBJECT, script.get_instance_base_type(), script],
+		[[holder, null, res, img], TYPE_OBJECT, &"RefCounted"], [[res, img, null], TYPE_OBJECT, &"Resource"],
+		[[res, holder], TYPE_OBJECT, &"Resource"], [[res, 1], TYPE_OBJECT, &"Resource"], [[gone], TYPE_OBJECT, &"RefCounted"],
+		[[gone], TYPE_OBJECT, &""], [[holder, null], TYPE_OBJECT, &""], [[1], TYPE_OBJECT, &""], [[b2], TYPE_OBJECT, &"Bag"],
+		[[b2, holder], TYPE_OBJECT, &"RefCounted"], [[b2, res], TYPE_OBJECT, &"Object"], [[], TYPE_OBJECT, &"Bag"],
+		[resources, TYPE_OBJECT, &"Resource"], [resources, TYPE_OBJECT, &"RefCounted"], [resources, TYPE_OBJECT, &"Image"],
+		[resources, TYPE_OBJECT, &""], [resources, TYPE_NIL], [resources, TYPE_INT], [anys, TYPE_OBJECT, &"Resource"],
+		[anys, TYPE_OBJECT, &"RefCounted"], [anys, TYPE_OBJECT, &""], [[res, null], TYPE_OBJECT, &"Node"],
 	]
 	var held: int = holder.get_reference_count()
 	for c: Array in cases:
-		var base: Array = c[0]
-		var class_name_: StringName = c[2] if c.size() > 2 else &""
-		var script_: Variant = c[3] if c.size() > 3 else null
-		var before: Array = base.duplicate()
-		var theirs: Array = Array(base, c[1], class_name_, script_)
-		var ours: Variant = b2.replaced_array_typed(base, c[1], class_name_, script_)
-		var alike: bool = typeof(ours) == TYPE_ARRAY and var_to_str(ours) == var_to_str(theirs) and ours.is_same_typed(theirs) and \
-			ours.get_typed_builtin() == c[1] and ours.get_typed_class_name() == class_name_ and \
-			ours.get_typed_script() == script_ and not ours.is_read_only() and \
-			b2.storage_capacity(ours) == b2.storage_capacity(theirs)
-		for i: int in theirs.size() if alike else 0:
-			alike = typeof(ours[i]) == typeof(theirs[i]) and var_to_str(ours[i]) == var_to_str(theirs[i])
-			if not alike:
-				break
-		if alike and ours.size() > 0:
-			ours.pop_back()
-			theirs.pop_back()
-			alike = var_to_str(ours) == var_to_str(theirs) and var_to_str(base) == var_to_str(before)
-		if not alike:
-			print("FAIL: Bag.replaced_array_typed(%s, %s): %s, not %s" % [base, c[1], ours, theirs])
-			failures += 1
-		failures += _check_array_assign_typed(b2, base, c[1], class_name_, script_)
+		failures += _check_replaced_array_typed_case(b2, c)
 	if holder.get_reference_count() != held:
 		print("FAIL: Bag.replaced_array_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])
 		failures += 1
@@ -4990,6 +4982,12 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 	var many: Dictionary = {}
 	for k: int in 40:
 		many[k] = k * 3
+	var res: Resource = Resource.new()
+	var img: Image = Image.new()
+	var gone: Object = Object.new()
+	gone.free()
+	var resource_map: Dictionary = Dictionary({res: img, img: null}, TYPE_OBJECT, &"Resource", null, TYPE_OBJECT, &"Resource", null)
+	var any_map: Dictionary = Dictionary({res: img, img: 2}, TYPE_OBJECT, &"", null, TYPE_NIL, &"", null)
 	var floats: Dictionary[float, float] = {0.0: 0.5, -0.5: -1.99, 1.5: NAN, 2.0: INF, -2.0: 9.3e18, 3.0: -9.3e18}
 	var cases: Array = [
 		[{}, TYPE_NIL, TYPE_NIL], [{}, TYPE_INT, TYPE_NIL], [{}, TYPE_NIL, TYPE_STRING], [{}, TYPE_INT, TYPE_STRING],
@@ -5012,6 +5010,18 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 		[{Vector2(1.2, 0): 1, Vector2(1.7, 0): 2}, TYPE_VECTOR2I, TYPE_INT], [{1: 1, 2: 2}, TYPE_NIL, TYPE_COLOR],
 		[{"a": 1}, TYPE_INT, TYPE_INT], [{1: null}, TYPE_INT, TYPE_INT], [{null: 1}, TYPE_INT, TYPE_INT],
 		[{1: "a"}, TYPE_INT, TYPE_STRING_NAME], [{1: holder}, TYPE_INT, TYPE_INT], [int_strings, TYPE_FLOAT, TYPE_STRING],
+		[{holder: res, img: null}, TYPE_OBJECT, TYPE_OBJECT, &"RefCounted", null, &"Resource"],
+		[{holder: res, 1: img}, TYPE_OBJECT, TYPE_OBJECT, &"RefCounted", null, &"Resource"],
+		[{res: holder}, TYPE_OBJECT, TYPE_OBJECT, &"Resource", null, &"Resource"],
+		[{1: gone}, TYPE_INT, TYPE_OBJECT, &"", null, &""], [{1: b2}, TYPE_INT, TYPE_OBJECT, &"", null, &"Bag"],
+		[{1: b2, 2: null}, TYPE_FLOAT, TYPE_OBJECT, &"", null, &"RefCounted"], [{b2: 1.5}, TYPE_OBJECT, TYPE_INT, &"Object"],
+		[resource_map, TYPE_OBJECT, TYPE_OBJECT, &"Resource", null, &"Resource"],
+		[resource_map, TYPE_OBJECT, TYPE_OBJECT, &"RefCounted", null, &"Resource"],
+		[resource_map, TYPE_OBJECT, TYPE_OBJECT, &"Resource", null, &"Image"],
+		[resource_map, TYPE_OBJECT, TYPE_NIL, &"Resource"], [resource_map, TYPE_NIL, TYPE_NIL],
+		[resource_map, TYPE_NIL, TYPE_OBJECT, &"", null, &""], [resource_map, TYPE_INT, TYPE_OBJECT, &"", null, &"Resource"],
+		[any_map, TYPE_OBJECT, TYPE_OBJECT, &"Resource", null, &"Resource"],
+		[any_map, TYPE_OBJECT, TYPE_FLOAT, &"RefCounted", null, &""],
 	]
 	var held: int = holder.get_reference_count()
 	for c: Array in cases:
@@ -5043,6 +5053,36 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 	return failures
 
 
+# One case of _check_replaced_array_typed: `c` is [base, builtin, class name, script], the last
+# two optional. Its own function so the GDScript temporaries holding Objects die on return,
+# before the caller counts references. Returns the number of mismatches.
+func _check_replaced_array_typed_case(b2: Bag, c: Array) -> int:
+	var failures: int = 0
+	var base: Array = c[0]
+	var class_name_: StringName = c[2] if c.size() > 2 else &""
+	var script_: Variant = c[3] if c.size() > 3 else null
+	var before: Array = base.duplicate()
+	var theirs: Array = Array(base, c[1], class_name_, script_)
+	var ours: Variant = b2.replaced_array_typed(base, c[1], class_name_, script_)
+	var alike: bool = typeof(ours) == TYPE_ARRAY and var_to_str(ours) == var_to_str(theirs) and ours.is_same_typed(theirs) and \
+		ours.get_typed_builtin() == c[1] and ours.get_typed_class_name() == class_name_ and \
+		ours.get_typed_script() == script_ and not ours.is_read_only() and \
+		b2.storage_capacity(ours) == b2.storage_capacity(theirs)
+	for i: int in theirs.size() if alike else 0:
+		alike = typeof(ours[i]) == typeof(theirs[i]) and var_to_str(ours[i]) == var_to_str(theirs[i])
+		if not alike:
+			break
+	if alike and ours.size() > 0:
+		ours.pop_back()
+		theirs.pop_back()
+		alike = var_to_str(ours) == var_to_str(theirs) and var_to_str(base) == var_to_str(before)
+	if not alike:
+		print("FAIL: Bag.replaced_array_typed(%s, %s): %s, not %s" % [base, c[1], ours, theirs])
+		failures += 1
+	failures += _check_array_assign_typed(b2, base, c[1], class_name_, script_)
+	return failures
+
+
 # `base` assigned (Bag.replaced_array_joins) to an Array typed `t`, `class_name_` and `script_`
 # against the engine's assign: into an empty one, one whose storage another Array shares, which
 # must keep its elements, and a read-only one, which the engine assigns too. Each must hold the same
@@ -5054,7 +5094,7 @@ func _check_array_assign_typed(b2: Bag, base: Array, t: int, class_name_: String
 		var theirs: Array = Array([], t, class_name_, script_)
 		var ours: Array = Array([], t, class_name_, script_)
 		var kept: Array = []
-		if how == 1 and t != TYPE_OBJECT:
+		if how == 1:
 			theirs = Array(base, t, class_name_, script_)
 			theirs.append_array(theirs)
 			ours = theirs.duplicate()
