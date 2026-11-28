@@ -876,13 +876,15 @@ array_blank :: proc "contextless" (t: gde.VariantType, named: rawptr) -> (out: A
 // no class name or script: a new Array as `array_untyped` makes one, typed `type_` as
 // Array::set_typed types it, its `where` the engine's "TypedArray" even for NIL, then Array::assign
 // of `base`. When `type_` is NIL or `base` is typed to it, the new Array shares the storage of
-// `base` with one more reference; from an untyped `base` whose elements all hold `type_`, it gets
-// storage of its own, sized as Array::resize sizes it for that many (`cow_reserve`), holding a copy
-// of each (`stored_copy`). Not ok, with nothing made, when the engine must construct: for an OBJECT
-// or out-of-range type, a class name or a script, which it checks, a `base` typed otherwise or
-// holding an element of another type, which it converts or rejects, before `array_private_known`
-// and when the allocator fails. The generated typed constructor tries this first
-// (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+// `base` with one more reference. Otherwise it gets storage of its own, sized as Array::resize
+// sizes it for that many (`cow_reserve`): from an untyped `base`, a copy of each element that holds
+// `type_` (`stored_copy`) and the conversion of each that does not; from a `base` typed otherwise,
+// the conversion of each. A conversion is built as Variant::construct builds it, for the pairs
+// `array_converts` lists (`array_convert`). Not ok, with nothing made, when the engine must
+// construct: for an OBJECT or out-of-range type, a class name or a script, which it checks, a
+// `base` typed or holding an element it converts otherwise or rejects, before
+// `array_private_known` and when the allocator fails. The generated typed constructor tries this
+// first (tools/odin_bindgen.py LIFETIME_IN_PLACE).
 @(private)
 array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^StringName, script: ^Variant) -> (out: Array, ok: bool) {
 	if !array_private_known || type_ < 0 || type_ >= i64(gde.VariantType.OBJECT) { return }
@@ -896,9 +898,15 @@ array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^String
 		(^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)^ = src
 		return out, true
 	}
-	if from != .NIL { return }
+	if from != .NIL && !array_converts(from, t) { return }
 	ys := array_stored(base)
-	for &y in ys { if variant_tag(&y) != t { return } }
+	mixed := false
+	for &y in ys {
+		u := variant_tag(&y)
+		if u == t { continue }
+		if !array_converts(u, t) { return }
+		mixed = true
+	}
 	out = array_blank(t, array_typed_where) or_return
 	if len(ys) == 0 { return out, true }
 	p := (^rawptr)(&out)^
@@ -909,13 +917,97 @@ array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^String
 		return {}, false
 	}
 	xs := ([^]Variant)(slot^)
+	// A counted type has no in-house conversion, so every element of `ys` holds `t`.
 	if array_counted(t) {
 		#no_bounds_check for &y, i in ys { xs[i] = stored_copy(&y) }
+	} else if mixed {
+		#no_bounds_check for &y, i in ys {
+			if variant_tag(&y) == t { xs[i] = y } else { array_convert(&xs[i], t, &y) }
+		}
 	} else {
 		intrinsics.mem_copy_non_overlapping(xs, raw_data(ys), len(ys) * size_of(Variant))
 	}
 	h[2] = i64(len(ys))
 	return out, true
+}
+
+// Whether `array_convert` builds a `to` from a `from` in house: the pairs Variant::can_convert_strict
+// (core/variant/variant.cpp of Godot 4.7-stable) allows among bool, int and float, and between the
+// integer and float forms of Vector2, Vector3, Vector4 and Rect2. The engine builds the other pairs
+// it allows, such as a String from a StringName or a Transform3D from a Basis.
+@(private)
+array_converts :: #force_inline proc "contextless" (from, to: gde.VariantType) -> bool {
+	#partial switch to {
+	case .BOOL:     return from == .INT || from == .FLOAT
+	case .INT:      return from == .BOOL || from == .FLOAT
+	case .FLOAT:    return from == .BOOL || from == .INT
+	case .VECTOR2:  return from == .VECTOR2I
+	case .VECTOR2I: return from == .VECTOR2
+	case .VECTOR3:  return from == .VECTOR3I
+	case .VECTOR3I: return from == .VECTOR3
+	case .VECTOR4:  return from == .VECTOR4I
+	case .VECTOR4I: return from == .VECTOR4
+	case .RECT2:    return from == .RECT2I
+	case .RECT2I:   return from == .RECT2
+	}
+	return false
+}
+
+// Writes to `out` the `to` that Variant::construct(to, out, &y, 1, error) constructs from `y`, a
+// pair `array_converts` allows, in the layout `check_borrow_layout` proves. A bool is whether the
+// number is not zero, so NaN is true; a number from a bool is 1 or 0; an int from a float drops the
+// fraction, and a NaN or one out of range gives the minimum int, as the engine's x86-64 conversion
+// gives it (`truncated_i64`); a float from an int rounds to the nearest. The integer form of a
+// vector or Rect2 converts each float component to a 32-bit int the same way (`truncated_i32`),
+// and the float form rounds each component to the nearest 32-bit float.
+@(private)
+array_convert :: proc "contextless" (out: ^Variant, to: gde.VariantType, y: ^Variant) {
+	d := rawptr(uintptr(y) + VARIANT_DATA_OFFSET)
+	from := variant_tag(y)
+	#partial switch to {
+	case .BOOL:
+		b := (^i64)(d)^ != 0 if from == .INT else (^f64)(d)^ != 0
+		scalar_into(out, .BOOL, u64(b))
+		return
+	case .INT:
+		n := i64((^bool)(d)^) if from == .BOOL else truncated_i64((^f64)(d)^)
+		scalar_into(out, .INT, n)
+		return
+	case .FLOAT:
+		f := f64(i64((^bool)(d)^)) if from == .BOOL else f64((^i64)(d)^)
+		scalar_into(out, .FLOAT, f)
+		return
+	}
+	n := 2
+	#partial switch to {
+	case .VECTOR3, .VECTOR3I: n = 3
+	case .VECTOR4, .VECTOR4I, .RECT2, .RECT2I: n = 4
+	}
+	w := (^[3]u64)(out)
+	w^ = {u64(u32(to)), 0, 0}
+	#partial switch to {
+	case .VECTOR2, .VECTOR3, .VECTOR4, .RECT2:
+		for i in 0 ..< n { ([^]f32)(&w[1])[i] = f32(([^]i32)(d)[i]) }
+	case:
+		for i in 0 ..< n { ([^]i32)(&w[1])[i] = truncated_i32(([^]f32)(d)[i]) }
+	}
+}
+
+// `x` without its fraction as x86-64's cvttsd2si gives it, which the engine's int64_t(double)
+// compiles to: the minimum int for NaN and for a value outside the int range. A plain i64(x) is
+// undefined there, and the optimizer may give any value.
+@(private)
+truncated_i64 :: #force_inline proc "contextless" (x: f64) -> i64 {
+	if x >= -9223372036854775808.0 && x < 9223372036854775808.0 { return i64(x) }
+	return min(i64)
+}
+
+// `x` without its fraction as x86-64's cvttss2si gives it for a 32-bit int, which the engine's
+// int32_t(float) compiles to: the minimum for NaN and for a value outside the range.
+@(private)
+truncated_i32 :: #force_inline proc "contextless" (x: f32) -> i32 {
+	if x >= -2147483648.0 && x < 2147483648.0 { return i32(x) }
+	return min(i32)
 }
 
 // The Array constructor from a packed array of `E` at `from` (VariantConstructorToArray::ptr_construct
