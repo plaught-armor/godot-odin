@@ -655,6 +655,15 @@
 		<method name="particle_draw_done">
 			<description></description>
 		</method>
+		<method name="particle_subemit_place">
+			<description>Makes six emitters in [code]scenario[/code] through [code]particles_make[/code], all of whose particles live 100 seconds: two emitting, running [code]parent_material[/code] and drawing [code]red_box[/code], 4 particles each, half a unit above (x, z) = (-8, -6) and (-8, -2); a sub-emitter beside each, not emitting, running [code]child_material[/code] and drawing [code]green_box[/code], 32 particles each, the second's linked to the second emitter; and two more not emitting, running [code]still_material[/code] and drawing [code]red_box[/code], half a unit above (-20, 2) and (-20, 6), off the left edge of particle_subemit_render_test.gd's view, their visibility boxes stretched 24 units along +x, over where [code]particle_subemit_fire[/code] puts their particles. Free with [code]particle_subemit_done[/code].</description>
+		</method>
+		<method name="particle_subemit_fire">
+			<description>Links the first emitter to its sub-emitter and detaches the second's; has the third emit one particle at (2, 0.5, 2), with its position only, and the fourth one at (-4, 0.5, 6) going +x at 4 units a second, with its position and velocity.</description>
+		</method>
+		<method name="particle_subemit_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

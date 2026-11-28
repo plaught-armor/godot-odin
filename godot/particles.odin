@@ -203,6 +203,63 @@ particle_trail_bind_poses :: proc "contextless" (section_length: f32, poses: []T
 	}
 }
 
+// The box, in each system's own space, outside which the renderer takes the system to have nothing
+// to draw: GPUParticles3D's `visibility_aabb`. The server's default, for a bare system as for the
+// node, is 8 units wide, centered on the emitter, so particles that travel or are emitted further
+// off than that vanish whenever the box is out of view, unless it grows.
+particles_set_visibility_aabbs :: proc "contextless" (particles: []RID, aabbs: []AABB) {
+	assert_contextless(len(particles) == len(aabbs), "particles_set_visibility_aabbs: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_custom_aabb(rs, p, aabbs[i]) }
+}
+
+// The system each system's particles spawn particles in, GPUParticles3D's `sub_emitter`, when and
+// how many as the spawning system's process material's sub-emitter mode says: constantly, or at
+// each particle's start, end or collision. A zero RID detaches. A system must not be its own
+// sub-emitter. A sub-emitter stops its own emission, clearing the particles it has out, the first
+// time it is handed particles, as the node's does. The Compatibility renderer has no sub-emitters.
+particles_set_subemitters :: proc "contextless" (particles, subemitters: []RID) {
+	assert_contextless(len(particles) == len(subemitters), "particles_set_subemitters: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles {
+		assert_contextless(p != subemitters[i], "particles_set_subemitters: a system its own sub-emitter")
+		rendering_server_particles_set_subemitter(rs, p, subemitters[i])
+	}
+}
+
+// What a particle `particles_emit` emits takes from the values it is handed, GPUParticles3D's
+// `EmitFlags`; the process material starts the rest as it would any particle.
+Particle_Emit_Flag :: enum u32 { POSITION, ROTATION_SCALE, VELOCITY, COLOR, CUSTOM }
+Particle_Emit_Flags :: bit_set[Particle_Emit_Flag; u32]
+
+// Emits one particle from each system, GPUParticles3D's `emit_particle`, taking from the value at
+// `i` of each slice what `flags` names: position and rotation and scale from `transforms`, in the
+// space the system's particles live in (the world, unless it runs in local coordinates), velocity
+// from `velocities`, color from `colors` (a ParticleProcessMaterial keeps it only with
+// `particle_flag_preserve_color` on) and custom data from `customs`. A slice whose values `flags`
+// does not name must be empty; each other must be as long as `particles`. Emitting stops a system's
+// own emission, clearing the particles it has out, as the node's does; a system takes no more in a
+// frame than its amount. The Compatibility renderer emits nothing.
+particles_emit :: proc "contextless" (particles: []RID, flags: Particle_Emit_Flags, transforms: []Transform3D, velocities: []Vector3, colors, customs: []Color) {
+	n := len(particles)
+	assert_contextless(len(transforms) == (n if flags & {.POSITION, .ROTATION_SCALE} != {} else 0), "particles_emit: transforms do not match the flags")
+	assert_contextless(len(velocities) == (n if .VELOCITY in flags else 0), "particles_emit: velocities do not match the flags")
+	assert_contextless(len(colors) == (n if .COLOR in flags else 0), "particles_emit: colors do not match the flags")
+	assert_contextless(len(customs) == (n if .CUSTOM in flags else 0), "particles_emit: customs do not match the flags")
+	rs := rendering_server_singleton()
+	bits := i64(transmute(u32)flags)
+	for p, i in particles {
+		t: Transform3D
+		v: Vector3
+		c, u: Color
+		if len(transforms) > 0 { t = transforms[i] }
+		if len(velocities) > 0 { v = velocities[i] }
+		if len(colors) > 0 { c = colors[i] }
+		if len(customs) > 0 { u = customs[i] }
+		rendering_server_particles_emit(rs, p, t, v, c, u, bits)
+	}
+}
+
 // Bare particle colliders and attractors: one collision RID and one instance RID per
 // GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesAttractorBox3D or
 // GPUParticlesAttractorSphere3D a scene would hold, with no node; the server calls both kinds

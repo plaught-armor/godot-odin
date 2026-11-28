@@ -305,6 +305,9 @@ register_extras :: proc() {
 	godot.method(b, "particle_draw_place", bag_particle_draw_place, {"scenario", "still_material", "moving_material", "box", "tube"})
 	godot.method(b, "particle_draw_change", bag_particle_draw_change, {"big_box"})
 	godot.method(b, "particle_draw_done", bag_particle_draw_done)
+	godot.method(b, "particle_subemit_place", bag_particle_subemit_place, {"scenario", "parent_material", "child_material", "still_material", "red_box", "green_box"})
+	godot.method(b, "particle_subemit_fire", bag_particle_subemit_fire)
+	godot.method(b, "particle_subemit_done", bag_particle_subemit_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -6702,6 +6705,61 @@ bag_particle_draw_change :: proc(self: ^Bag, big_box: godot.RID) {
 
 bag_particle_draw_done :: proc(self: ^Bag) {
 	godot.particles_free(draw_test_systems[:], draw_test_instances[:])
+}
+
+// The bare emitters `particle_subemit_place` made for particle_subemit_render_test.gd, which reads
+// back what they drew: two that spawn particles in sub-emitters, the two sub-emitters, and two
+// that only emit what `particle_subemit_fire` hands them.
+subemit_test_parents, subemit_test_parent_instances: [2]godot.RID
+subemit_test_children, subemit_test_child_instances: [2]godot.RID
+subemit_test_emitted, subemit_test_emitted_instances: [2]godot.RID
+
+// Makes six emitters in `scenario` through `particles_make`, all of whose particles live 100
+// seconds: two emitting, running `parent_material` and drawing `red_box`, 4 particles each, half a
+// unit above (x, z) = (-8, -6) and (-8, -2); a sub-emitter beside each, not emitting, running
+// `child_material` and drawing `green_box`, 32 particles each, the second's linked to the second
+// emitter; and two more not emitting, running `still_material` and drawing `red_box`, half a unit
+// above (-20, 2) and (-20, 6), off the left edge of particle_subemit_render_test.gd's view, their
+// visibility boxes stretched 24 units along +x, over where `particle_subemit_fire` puts their
+// particles. Free with `particle_subemit_done`.
+bag_particle_subemit_place :: proc(self: ^Bag, scenario, parent_material, child_material, still_material, red_box, green_box: godot.RID) {
+	godot.particles_make(scenario, parent_material, red_box, 4, subemit_test_parents[:], subemit_test_parent_instances[:])
+	godot.particles_make(scenario, child_material, green_box, 32, subemit_test_children[:], subemit_test_child_instances[:])
+	godot.particles_make(scenario, still_material, red_box, 4, subemit_test_emitted[:], subemit_test_emitted_instances[:])
+	ts: [2]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-8, 0.5, -6 + 4 * f32(i)}} }
+	godot.instances_set_transforms(subemit_test_parent_instances[:], ts[:])
+	godot.instances_set_transforms(subemit_test_child_instances[:], ts[:])
+	for &t, i in ts { t.origin = {-20, 0.5, 2 + 4 * f32(i)} }
+	godot.instances_set_transforms(subemit_test_emitted_instances[:], ts[:])
+	lifetimes := [2]f32{100, 100}
+	godot.particles_set_lifetimes(subemit_test_parents[:], lifetimes[:])
+	godot.particles_set_lifetimes(subemit_test_children[:], lifetimes[:])
+	godot.particles_set_lifetimes(subemit_test_emitted[:], lifetimes[:])
+	aabbs := [2]godot.AABB{{position = {-2, -2, -2}, size = {26, 4, 4}}, {position = {-2, -2, -2}, size = {26, 4, 4}}}
+	godot.particles_set_visibility_aabbs(subemit_test_emitted[:], aabbs[:])
+	godot.particles_set_subemitters(subemit_test_parents[1:2], subemit_test_children[1:2])
+	emitting := [2]bool{true, true}
+	godot.particles_set_emitting(subemit_test_parents[:], emitting[:])
+}
+
+// Links the first emitter to its sub-emitter and detaches the second's; has the third emit one
+// particle at (2, 0.5, 2), with its position only, and the fourth one at (-4, 0.5, 6) going +x at
+// 4 units a second, with its position and velocity.
+bag_particle_subemit_fire :: proc(self: ^Bag) {
+	subs := [2]godot.RID{subemit_test_children[0], {}}
+	godot.particles_set_subemitters(subemit_test_parents[:], subs[:])
+	at := [1]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {2, 0.5, 2}}}
+	godot.particles_emit(subemit_test_emitted[0:1], {.POSITION}, at[:], nil, nil, nil)
+	at[0].origin = {-4, 0.5, 6}
+	velocity := [1]godot.Vector3{{4, 0, 0}}
+	godot.particles_emit(subemit_test_emitted[1:2], {.POSITION, .VELOCITY}, at[:], velocity[:], nil, nil)
+}
+
+bag_particle_subemit_done :: proc(self: ^Bag) {
+	godot.particles_free(subemit_test_parents[:], subemit_test_parent_instances[:])
+	godot.particles_free(subemit_test_children[:], subemit_test_child_instances[:])
+	godot.particles_free(subemit_test_emitted[:], subemit_test_emitted_instances[:])
 }
 
 // The bare 2D particle systems `canvas_particles_place` made for canvas_particles_render_test.gd,

@@ -124,6 +124,9 @@ class Bag : RefCounted
   method particle_emission_done() -> Nil usage=6 flags=1
   method particle_emission_move() -> Nil usage=6 flags=1
   method particle_emission_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
+  method particle_subemit_done() -> Nil usage=6 flags=1
+  method particle_subemit_fire() -> Nil usage=6 flags=1
+  method particle_subemit_place(scenario: RID usage=6, parent_material: RID usage=6, child_material: RID usage=6, still_material: RID usage=6, red_box: RID usage=6, green_box: RID usage=6) -> Nil usage=6 flags=1
   method particle_timing_done() -> Nil usage=6 flags=1
   method particle_timing_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
   method particle_timing_shift() -> Nil usage=6 flags=1
