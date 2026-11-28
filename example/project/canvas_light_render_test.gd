@@ -8,6 +8,8 @@ extends SceneTree
 # centers, and light 3, put out, and light 4, turned off, must leave it black. A node-drawn control
 # light that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 const FRAMES: int = 4
 var b: Bag
 var frames: int = 0
@@ -67,7 +69,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: canvas light 0 reached ", past, " 40 pixels out")
 		bad += 1
 	b.canvas_light_done()
-	print("canvas light render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("canvas light", bad)
 	return true
 
 

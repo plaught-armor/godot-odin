@@ -11,6 +11,8 @@ extends SceneTree
 #   fourth one's, which live 100 too, must be gone, cleared by the new amount the stop gave it.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 # How long the systems run before the stop, and how long after it the checks come, in milliseconds.
 const RUN_MS: int = 300
 const STOP_WAIT_MS: int = 600
@@ -85,7 +87,7 @@ func _process(_delta: float) -> bool:
 	bad += _check("third system stopped, its particles gone", _at(img, 6, 0), Color(0, 0, 0))
 	bad += _check("fourth system stopped, its particles cleared", _at(img, -6, 6), Color(0, 0, 0))
 	b.particles_done()
-	print("particles render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("particles", bad)
 	return true
 
 

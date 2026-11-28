@@ -7,6 +7,8 @@ extends SceneTree
 # clear color, and the far spot every item first went to empty. A node-drawn control square that does
 # not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 const ITEMS: int = 29
 const FRAMES: int = 4
 var b: Bag
@@ -56,7 +58,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: canvas items left drawing at their first spot")
 		bad += 1
 	b.canvas_done()
-	print("canvas render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("canvas", bad)
 	return true
 
 

@@ -7,6 +7,8 @@ extends SceneTree
 # moved away, must leave it black. A node-drawn control light that does not read back makes it
 # print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 const FRAMES: int = 4
 # Where world x and z land in the 640 by 480 view: an orthographic camera 20 units tall, looking
 # down with -z up the screen.
@@ -73,7 +75,7 @@ func _process(_delta: float) -> bool:
 			print("FAIL: light ", i, " lit ", got, " for ", wants[i])
 			bad += 1
 	b.light_done()
-	print("light render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("light", bad)
 	return true
 
 

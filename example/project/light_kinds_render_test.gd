@@ -13,6 +13,8 @@ extends SceneTree
 #   one must light it red, the green one, turned off, not at all.
 # A node-drawn control light in the spot view that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 const FRAMES: int = 4
 # Where world x and z land in a 640 by 480 3D view: an orthographic camera 20 units tall, looking
 # down with -z up the screen.
@@ -102,7 +104,7 @@ func _process(_delta: float) -> bool:
 	bad += _check("directional lights", _at(suns, 0, 0), Color(0, 0, 1))
 	bad += _check("directional canvas lights", canvas.get_pixel(320, 240), Color(1, 0, 0))
 	b.light_kinds_done()
-	print("light kinds render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("light kinds", bad)
 	return true
 
 

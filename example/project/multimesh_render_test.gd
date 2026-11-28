@@ -7,6 +7,8 @@ extends SceneTree
 # _set_custom_data, then moves both, and compares the buffers the server hands back.
 
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 func _initialize() -> void:
 	var b: Bag = Bag.new()
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -76,7 +78,7 @@ func _initialize() -> void:
 		b.multimesh_done()
 		RenderingServer.free_rid(ours)
 		RenderingServer.free_rid(theirs)
-	print("multimesh render: ", "PASS" if failures == 0 else "FAIL")
+	Verdict.report("multimesh", failures)
 	quit()
 
 

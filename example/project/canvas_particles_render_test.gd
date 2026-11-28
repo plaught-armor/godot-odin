@@ -12,6 +12,8 @@ extends SceneTree
 #   STOP_WAIT_MS; and the fourth one's, which would live 100, must be cleared.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 # How long the systems run before the stop, and how long after it the checks come, in milliseconds.
 const RUN_MS: int = 300
 const STOP_WAIT_MS: int = 600
@@ -79,7 +81,7 @@ func _process(_delta: float) -> bool:
 	bad += _check("third system stopped, its particles gone", img.get_pixel(520, 240), Color(0, 0, 0))
 	bad += _check("fourth system restarted while stopped, its particles cleared", img.get_pixel(320, 100), Color(0, 0, 0))
 	b.canvas_particles_done()
-	print("canvas particles render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("canvas particles", bad)
 	return true
 
 
