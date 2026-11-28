@@ -3188,6 +3188,10 @@ String_Op :: enum i64 {
 	ARRAY_FLOATS, // array_new_from_array_int_string_name_variant and array_destroy of the same
 	DICT_FLOATS_CALL, // the engine's typed Dictionary constructor to FLOAT keys and values of a Dictionary of 16 ints, and its destructor
 	DICT_FLOATS, // dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant and dictionary_destroy of the same
+	ARRAY_CONVERT_CALL, // the engine's Array.assign of an untyped Array of 16 ints into an Array typed to FLOAT
+	ARRAY_CONVERT, // array_assign of the same
+	DICT_CONVERT_CALL, // the engine's Dictionary.assign of an untyped Dictionary of 16 ints into one typed to FLOAT keys and values
+	DICT_CONVERT, // dictionary_assign of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -4043,6 +4047,45 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				dtor(&r)
 			}
+		}
+	case .ARRAY_CONVERT_CALL, .ARRAY_CONVERT:
+		subject := godot.array_new()
+		defer godot.array_destroy(&subject)
+		for i in 0 ..< 16 { godot.array_push_back(&subject, godot.variant(i64(i))) }
+		no_class: godot.StringName
+		no_script: godot.Variant
+		r := godot.array_new_from_array_int_string_name_variant(subject, i64(gde.VariantType.FLOAT), no_class, no_script)
+		defer godot.array_destroy(&r)
+		p := &r
+		assign := godot.builtin_method(.ARRAY, "assign", 2307260970)
+		for _ in 0 ..< n {
+			if kind == .ARRAY_CONVERT {
+				godot.array_assign(intrinsics.volatile_load(&p), subject)
+			} else {
+				args := [1]gde.ConstTypePtr{&subject}
+				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.array_size(p)
+		}
+	case .DICT_CONVERT_CALL, .DICT_CONVERT:
+		subject := godot.dictionary_new()
+		defer godot.dictionary_destroy(&subject)
+		for i in 0 ..< 16 { godot.dictionary_set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
+		no_class: godot.StringName
+		no_script: godot.Variant
+		float_ := i64(gde.VariantType.FLOAT)
+		r := godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(subject, float_, no_class, no_script, float_, no_class, no_script)
+		defer godot.dictionary_destroy(&r)
+		p := &r
+		assign := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
+		for _ in 0 ..< n {
+			if kind == .DICT_CONVERT {
+				godot.dictionary_assign(intrinsics.volatile_load(&p), subject)
+			} else {
+				args := [1]gde.ConstTypePtr{&subject}
+				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.dictionary_size(p)
 		}
 	case .DICT_EMPTY_CALL, .DICT_EMPTY:
 		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 0)

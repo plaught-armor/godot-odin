@@ -4968,6 +4968,7 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 		if not alike:
 			print("FAIL: Bag.replaced_array_typed(%s, %s): %s, not %s" % [base, c[1], ours, theirs])
 			failures += 1
+		failures += _check_array_assign_typed(b2, base, c[1], class_name_, script_)
 	if holder.get_reference_count() != held:
 		print("FAIL: Bag.replaced_array_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])
 		failures += 1
@@ -5035,10 +5036,71 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 		if not alike:
 			print("FAIL: Bag.replaced_dict_typed(%s, %s, %s): %s, not %s" % [base, c[1], c[2], ours, theirs])
 			failures += 1
+		failures += _check_dict_assign_typed(b2, base, [c[1], key_class, key_script, c[2], value_class])
 	if holder.get_reference_count() != held:
 		print("FAIL: Bag.replaced_dict_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])
 		failures += 1
 	return failures
+
+
+# `base` assigned (Bag.replaced_array_joins) to an Array typed `t`, `class_name_` and `script_`
+# against the engine's assign: into an empty one, one whose storage another Array shares, which
+# must keep its elements, and a read-only one, which the engine assigns too. Each must hold the same
+# elements, each of the same type and text, in storage of the same capacity, and `base` must be as
+# it was. Returns the number of mismatches.
+func _check_array_assign_typed(b2: Bag, base: Array, t: int, class_name_: StringName, script_: Variant) -> int:
+	var before: String = var_to_str(base)
+	for how: int in 3:
+		var theirs: Array = Array([], t, class_name_, script_)
+		var ours: Array = Array([], t, class_name_, script_)
+		var kept: Array = []
+		if how == 1 and t != TYPE_OBJECT:
+			theirs = Array(base, t, class_name_, script_)
+			theirs.append_array(theirs)
+			ours = theirs.duplicate()
+			kept = ours.duplicate()
+		elif how == 2:
+			theirs.make_read_only()
+			ours.make_read_only()
+		var kept_text: String = var_to_str(kept)
+		theirs.assign(base)
+		b2.replaced_array_joins(ours, [base], [1, 0])
+		var alike: bool = var_to_str(ours) == var_to_str(theirs) and ours.is_same_typed(theirs) and \
+			b2.storage_capacity(ours) == b2.storage_capacity(theirs) and var_to_str(kept) == kept_text and \
+			var_to_str(base) == before
+		for i: int in theirs.size() if alike else 0:
+			alike = alike and typeof(ours[i]) == typeof(theirs[i]) and var_to_str(ours[i]) == var_to_str(theirs[i])
+		if not alike:
+			print("FAIL: Bag.replaced_array_joins assign(%s) to %s (%d): %s, not %s" % [base, t, how, ours, theirs])
+			return 1
+	return 0
+
+
+# `base` assigned (Bag.replaced_dict_rest) to a Dictionary typed as `types` (key builtin, class
+# name and script, value builtin and class name) against the engine's assign: into an empty one,
+# one with 40 keys before, whose capacity the assign keeps on 4.7 and drops on 4.8, and a
+# read-only one, which the engine assigns too. Each must be alike (`_dicts_alike`), typed alike,
+# and `base` must be as it was. Returns the number of mismatches.
+func _check_dict_assign_typed(b2: Bag, base: Dictionary, types: Array) -> int:
+	var before: String = var_to_str(base)
+	var big: Dictionary = {}
+	for k: int in 40:
+		big[k] = k
+	for how: int in 3:
+		var theirs: Dictionary = Dictionary({}, types[0], types[1], types[2], types[3], types[4], null)
+		var ours: Dictionary = Dictionary({}, types[0], types[1], types[2], types[3], types[4], null)
+		if how == 1 and types[0] in [TYPE_NIL, TYPE_INT, TYPE_FLOAT] and types[3] in [TYPE_NIL, TYPE_INT, TYPE_FLOAT]:
+			theirs.assign(big)
+			ours.assign(big)
+		elif how == 2:
+			theirs.make_read_only()
+			ours.make_read_only()
+		theirs.assign(base)
+		b2.replaced_dict_rest(ours, {}, base)
+		if not (_dicts_alike(b2, ours, theirs) and ours.is_same_typed(theirs) and var_to_str(base) == before):
+			print("FAIL: Bag.replaced_dict_rest assign(%s) to %s (%d): %s, not %s" % [base, types, how, ours, theirs])
+			return 1
+	return 0
 
 
 # Whether Dictionaries `ours` and `theirs` hold the same keys in the same order, each key and value

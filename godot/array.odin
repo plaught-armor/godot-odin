@@ -898,24 +898,43 @@ array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^String
 		(^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)^ = src
 		return out, true
 	}
-	if from != .NIL && !array_converts(from, t) { return }
 	ys := array_stored(base)
-	mixed := false
+	mixed := array_converts_all(ys, t, from) or_return
+	out = array_blank(t, array_typed_where) or_return
+	p := (^rawptr)(&out)^
+	if !array_fill_converted((^rawptr)(uintptr(p) + ARRAY_DATA_OFFSET), ys, t, mixed) {
+		static_free(p)
+		return {}, false
+	}
+	return out, true
+}
+
+// Whether Array::assign converts in house the elements `ys` of an Array typed `from` into one
+// typed `t`, a pair `array_takes_as_is` does not pass: when `from` is untyped or a type
+// `array_converts` lists for `t`, and each element holds `t` or such a type. `mixed` is whether any
+// element needs converting. False when the engine must convert or reject one.
+@(private)
+array_converts_all :: proc "contextless" (ys: []Variant, t, from: gde.VariantType) -> (mixed: bool, ok: bool) {
+	if from != .NIL && !array_converts(from, t) { return }
 	for &y in ys {
 		u := variant_tag(&y)
 		if u == t { continue }
 		if !array_converts(u, t) { return }
 		mixed = true
 	}
-	out = array_blank(t, array_typed_where) or_return
-	if len(ys) == 0 { return out, true }
-	p := (^rawptr)(&out)^
-	slot := (^rawptr)(uintptr(p) + ARRAY_DATA_OFFSET)
+	return mixed, true
+}
+
+// Writes to `slot`, which holds no storage, new storage for the elements `ys` as an Array typed
+// `t` holds them, sized as Array::resize sizes it for that many (`cow_reserve`): a copy of each
+// that holds `t` (`stored_copy`) and the conversion of each that does not (`array_convert`), for
+// elements `array_converts_all` passed with `mixed`. No storage for no elements. False with `slot`
+// left empty when the allocator fails.
+@(private)
+array_fill_converted :: proc "contextless" (slot: ^rawptr, ys: []Variant, t: gde.VariantType, mixed: bool) -> bool {
+	if len(ys) == 0 { return true }
 	h := cow_reserve(slot, nil, i64(len(ys)), size_of(Variant))
-	if h == nil {
-		static_free(p)
-		return {}, false
-	}
+	if h == nil { return false }
 	xs := ([^]Variant)(slot^)
 	// A counted type has no in-house conversion, so every element of `ys` holds `t`.
 	if array_counted(t) {
@@ -928,7 +947,7 @@ array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^String
 		intrinsics.mem_copy_non_overlapping(xs, raw_data(ys), len(ys) * size_of(Variant))
 	}
 	h[2] = i64(len(ys))
-	return out, true
+	return true
 }
 
 // Whether `array_convert` builds a `to` from a `from` in house: the pairs Variant::can_convert_strict
@@ -1229,17 +1248,30 @@ array_stored_append_array :: proc "contextless" (a: ^Array, other: Array) -> boo
 	return true
 }
 
-// Array.assign in place, for a pair of types `array_takes_as_is` passes: `a` gives up its storage
+// Array.assign in place. For a pair of types `array_takes_as_is` passes, `a` gives up its storage
 // as `array_unref` gives it up and shares that of `other`, with one more reference, as the
-// engine's Vector assignment does, nothing changed when they already share it. As in the engine, a
-// read-only `a` is assigned too. False with nothing written for any other pair, which the engine
-// converts or checks.
+// engine's Vector assignment does, nothing changed when they already share it. For a pair whose
+// elements it converts in house (`array_converts_all`), `a` gets new storage of the elements of
+// `other` as its type holds them (`array_fill_converted`), then gives up its old storage, as
+// Array::assign builds a Vector and assigns it. As in the engine, a read-only `a` is assigned too.
+// False with nothing written for any other pair, which the engine converts or checks, and when the
+// allocator fails.
 array_stored_assign :: proc "contextless" (a: ^Array, other: Array) -> bool {
 	if !array_layout_known { return false }
 	o := transmute(rawptr)other
-	if !array_takes_as_is(array_stored_type(a), array_stored_type((^Array)(&o))) { return false }
-	d := (^rawptr)(uintptr(o) + ARRAY_DATA_OFFSET)^
+	t, from := array_stored_type(a), array_stored_type((^Array)(&o))
 	slot := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)
+	if !array_takes_as_is(t, from) {
+		if t == .OBJECT { return false }
+		ys := array_stored((^Array)(&o))
+		mixed := array_converts_all(ys, t, from) or_return
+		fresh: rawptr
+		if !array_fill_converted(&fresh, ys, t, mixed) { return false }
+		array_unref(slot, t)
+		slot^ = fresh
+		return true
+	}
+	d := (^rawptr)(uintptr(o) + ARRAY_DATA_OFFSET)^
 	if slot^ == d { return true }
 	if d != nil { intrinsics.atomic_add(&([^]i64)(uintptr(d) - PACKED_DATA_OFFSET)[0], 1) }
 	array_unref(slot, array_stored_type(a))
