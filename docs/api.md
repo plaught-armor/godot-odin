@@ -713,6 +713,27 @@ started nothing; once the three are stopped, the one whose particles live 0.2 se
 it stops, must be cleared. A GPUParticles3D node beside them
 proves the readback works.
 
+Bare 2D systems, the GPUParticles2D kind, draw on a canvas item each. The server does not hand an
+item's transform to its system, so `canvas_particles_set_transforms` sets both, as the node does:
+the item's transform, and the same transform as the system's emission transform. Moving each 2D
+emitter every frame costs, on 4.7-stable, about 44 ns an emitter against 275 for GPUParticles2D
+nodes moved from GDScript at 1000 emitters, and 65 against 340 at 10000 (on the 4.8 debug build, 32
+against 233 and 58 against 312), timed as above by `bench/project/canvas_particle_bench.gd`, one
+run each.
+
+| Proc | Use |
+|---|---|
+| `canvas_particles_make(canvas, process_material, mesh, texture, amount, particles, items)` | Fills `items` with new canvas items under `canvas` and `particles` with a 2D system drawn on each, running `process_material`, keeping `amount` particles and drawing `mesh`, in pixels, with `texture` (a zero RID for none). Each gets GPUParticles2D's default visibility rect, 100 pixels about its emitter. |
+| `canvas_particles_free(particles, items)` | Frees each item, then each system. |
+| `canvas_particles_set_transforms(particles, items, ts)` | Where each emitter stands on its canvas; particles already out stay where they were emitted. |
+
+`particles_set_amounts`, `particles_set_lifetimes` and `particles_set_emitting` serve 2D systems
+too. `example/project/canvas_particles_render_test.gd` reads back three 2D systems' red squares:
+the two started must draw over themselves and the one never started nothing; once the two are
+stopped and the first moved away, the first's particles must stay where they were emitted and
+the other's, which live 0.2 seconds, must be gone. A GPUParticles2D node beside them proves the
+readback works.
+
 ## Skeleton bones
 
 `godot/skeletons.odin` reads and writes bones over slices, one element per bone: a Skeleton3D's

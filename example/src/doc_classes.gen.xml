@@ -601,6 +601,15 @@
 		<method name="particles_done">
 			<description></description>
 		</method>
+		<method name="canvas_particles_place">
+			<description>Makes three 2D particle systems on [code]canvas[/code] through [code]canvas_particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code] with no texture, 4 particles at once, and moves them to pixels (120, 240), (320, 240) and (520, 240) with [code]canvas_particles_set_transforms[/code]. Gives them lifetimes of 100, 100 and 0.2 seconds and starts the first and last. Stop them with [code]canvas_particles_stop[/code]; free with [code]canvas_particles_done[/code].</description>
+		</method>
+		<method name="canvas_particles_stop">
+			<description>Stops the first and last systems emitting and moves the first to pixel (120, 100), through sub-slices; the particles the first has out stay where they were emitted.</description>
+		</method>
+		<method name="canvas_particles_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>
