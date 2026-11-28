@@ -85,6 +85,9 @@ class Bag : RefCounted
   method lib_path() -> String usage=6 flags=33
   method lifetimes(s: String usage=6, n: StringName usage=6, unique: String usage=6) -> Array usage=6 flags=1
   method light_done() -> Nil usage=6 flags=1
+  method light_gi_dim() -> Nil usage=6 flags=1
+  method light_gi_done() -> Nil usage=6 flags=1
+  method light_gi_place(disabled_scenario: RID usage=6, static_scenario: RID usage=6, cascade_scenario: RID usage=6) -> Nil usage=6 flags=1
   method light_kinds_done() -> Nil usage=6 flags=1
   method light_kinds_place(spot_scenario: RID usage=6, sun_scenario: RID usage=6, canvas: RID usage=6) -> Nil usage=6 flags=1
   method light_looks_done() -> Nil usage=6 flags=1
