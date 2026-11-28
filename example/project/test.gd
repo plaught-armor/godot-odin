@@ -4976,10 +4976,11 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 
 # Typed Dictionaries from Bag.replaced_dict_typed against the engine's Dictionary(base, key_type,
 # key_class_name, key_script, value_type, value_class_name, value_script), for each base and each
-# pair of types it takes: builtin types the in-house constructor copies whole, ones the engine
-# converts, and OBJECT types with a class name and a script. Each must be equal, with the same keys
-# in the same order, typed alike and writable, and erasing a key from both must leave them equal
-# and the base as it was. Returns the number of mismatches.
+# pair of types it takes: builtin types the in-house constructor copies whole, ones it converts
+# (bools, ints and floats, NaN and out-of-range floats, keys that convert to the same key, vectors
+# and Rect2s), ones the engine converts or rejects, and OBJECT types with a class name and a script.
+# Each must be alike (`_dicts_alike`), typed alike and writable, erasing a key from both must leave
+# them alike, and the base must be as it was. Returns the number of mismatches.
 func _check_replaced_dict_typed(b2: Bag) -> int:
 	var failures: int = 0
 	var script: Script = get_script()
@@ -4988,6 +4989,7 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 	var many: Dictionary = {}
 	for k: int in 40:
 		many[k] = k * 3
+	var floats: Dictionary[float, float] = {0.0: 0.5, -0.5: -1.99, 1.5: NAN, 2.0: INF, -2.0: 9.3e18, 3.0: -9.3e18}
 	var cases: Array = [
 		[{}, TYPE_NIL, TYPE_NIL], [{}, TYPE_INT, TYPE_NIL], [{}, TYPE_NIL, TYPE_STRING], [{}, TYPE_INT, TYPE_STRING],
 		[{1: 2, 3: 4}, TYPE_NIL, TYPE_NIL], [{1: 2, 3: 4}, TYPE_INT, TYPE_INT], [{1: 2, 3: 4}, TYPE_INT, TYPE_NIL],
@@ -4999,6 +5001,16 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 		[{holder: 1}, TYPE_OBJECT, TYPE_INT, &"RefCounted"],
 		[{1: holder}, TYPE_INT, TYPE_OBJECT, &"", null, &"RefCounted"],
 		[{self: 1}, TYPE_OBJECT, TYPE_INT, script.get_instance_base_type(), script],
+		[{1: 2.5, 2.0: true, false: -1.99}, TYPE_INT, TYPE_INT], [{1: "a", 1.0: "b", true: "c", 2: "d"}, TYPE_INT, TYPE_NIL],
+		[{1: "a", 1.0: "b", true: "c"}, TYPE_FLOAT, TYPE_STRING], [{NAN: 1, INF: 2, -INF: 3, 9.3e18: 4}, TYPE_INT, TYPE_FLOAT],
+		[floats, TYPE_INT, TYPE_FLOAT], [floats, TYPE_BOOL, TYPE_BOOL], [floats, TYPE_FLOAT, TYPE_INT],
+		[{0: 0.0, 1: NAN, 2: -0.0}, TYPE_NIL, TYPE_BOOL], [many, TYPE_FLOAT, TYPE_FLOAT], [many, TYPE_FLOAT, TYPE_NIL],
+		[{"a": Vector2(1.7, -2.2), "b": Vector2i(3, 4)}, TYPE_STRING, TYPE_VECTOR2I],
+		[{"a": Rect2i(1, 2, 3, 4), "b": Rect2(NAN, 1e10, -0.5, 2)}, TYPE_NIL, TYPE_RECT2I],
+		[{1: Vector3i(1, 2, 3)}, TYPE_FLOAT, TYPE_VECTOR3], [{1: Vector4(0.5, 1.5, -1.5, 3e9)}, TYPE_BOOL, TYPE_VECTOR4I],
+		[{Vector2(1.2, 0): 1, Vector2(1.7, 0): 2}, TYPE_VECTOR2I, TYPE_INT], [{1: 1, 2: 2}, TYPE_NIL, TYPE_COLOR],
+		[{"a": 1}, TYPE_INT, TYPE_INT], [{1: null}, TYPE_INT, TYPE_INT], [{null: 1}, TYPE_INT, TYPE_INT],
+		[{1: "a"}, TYPE_INT, TYPE_STRING_NAME], [{1: holder}, TYPE_INT, TYPE_INT], [int_strings, TYPE_FLOAT, TYPE_STRING],
 	]
 	var held: int = holder.get_reference_count()
 	for c: Array in cases:
@@ -5006,10 +5018,10 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 		var key_class: StringName = c[3] if c.size() > 3 else &""
 		var key_script: Variant = c[4] if c.size() > 4 else null
 		var value_class: StringName = c[5] if c.size() > 5 else &""
-		var before: Dictionary = base.duplicate()
+		var before: String = var_to_str(base)
 		var theirs: Dictionary = Dictionary(base, c[1], key_class, key_script, c[2], value_class, null)
 		var ours: Variant = b2.replaced_dict_typed(base, c[1], key_class, key_script, c[2], value_class, null)
-		var alike: bool = typeof(ours) == TYPE_DICTIONARY and ours == theirs and ours.keys() == theirs.keys() and \
+		var alike: bool = typeof(ours) == TYPE_DICTIONARY and _dicts_alike(b2, ours, theirs) and \
 			ours.is_same_typed(theirs) and ours.get_typed_key_builtin() == c[1] and \
 			ours.get_typed_value_builtin() == c[2] and ours.get_typed_key_class_name() == key_class and \
 			ours.get_typed_value_class_name() == value_class and ours.get_typed_key_script() == key_script and \
@@ -5018,14 +5030,32 @@ func _check_replaced_dict_typed(b2: Bag) -> int:
 			var first: Variant = ours.keys()[0]
 			ours.erase(first)
 			theirs.erase(first)
-			alike = ours == theirs and ours.keys() == theirs.keys() and base == before and base.size() == before.size()
+			alike = _dicts_alike(b2, ours, theirs)
+		alike = alike and var_to_str(base) == before
 		if not alike:
-			print("FAIL: Bag.replaced_dict_typed(%s, %s, %s): %s" % [base, c[1], c[2], ours])
+			print("FAIL: Bag.replaced_dict_typed(%s, %s, %s): %s, not %s" % [base, c[1], c[2], ours, theirs])
 			failures += 1
 	if holder.get_reference_count() != held:
 		print("FAIL: Bag.replaced_dict_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])
 		failures += 1
 	return failures
+
+
+# Whether Dictionaries `ours` and `theirs` hold the same keys in the same order, each key and value
+# of the same type and text (var_to_str, so a NaN matches itself), in HashMaps of the same capacity.
+func _dicts_alike(b2: Bag, ours: Dictionary, theirs: Dictionary) -> bool:
+	if var_to_str(ours) != var_to_str(theirs) or ours.size() != theirs.size() or \
+			b2.storage_capacity(ours) != b2.storage_capacity(theirs):
+		return false
+	var ks: Array = ours.keys()
+	var ts: Array = theirs.keys()
+	for i: int in ks.size():
+		var ov: Variant = ours[ks[i]]
+		var tv: Variant = theirs[ts[i]]
+		if typeof(ks[i]) != typeof(ts[i]) or var_to_str(ks[i]) != var_to_str(ts[i]) or typeof(ov) != typeof(tv) or \
+				var_to_str(ov) != var_to_str(tv):
+			return false
+	return true
 
 
 # Empty Dictionaries from Bag.replaced_dict_new, by the generated default constructor and by the
