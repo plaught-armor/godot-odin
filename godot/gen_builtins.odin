@@ -2239,6 +2239,7 @@ dictionary_recursive_equal :: proc "contextless" (self: ^Dictionary, dictionary:
 	return __ret != 0
 }
 array_new :: proc "contextless" () -> (__r: Array) {
+	if array_private_known { if a, ok := array_untyped(); ok { return a } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 0) }
 	__fn(&__r, nil)

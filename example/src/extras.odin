@@ -249,6 +249,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_packed_from_array", bag_replaced_packed_from_array, {"type", "a"})
 	godot.method(b, "replaced_array_from_packed", bag_replaced_array_from_packed, {"p"})
 	godot.method(b, "array_copies_counted", bag_array_copies_counted, {"a"})
+	godot.method(b, "replaced_array_new", bag_replaced_array_new, {"via_table"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -4436,6 +4437,20 @@ bag_replaced_array_from_packed :: proc(self: ^Bag, p: godot.Variant) -> godot.Va
 	case .PACKED_VECTOR4_ARRAY: return held_array_from(godot.PackedVector4Array, &p, godot.array_new_from_packed_vector4_array)
 	}
 	return {}
+}
+
+// A new empty Array from the generated default constructor, or from the `make_empty` table when
+// `via_table`, as a Variant.
+bag_replaced_array_new :: proc(self: ^Bag, via_table: bool) -> godot.Variant {
+	a: godot.Array
+	if via_table {
+		godot.make_empty[.ARRAY](&a, nil)
+	} else {
+		a = godot.array_new()
+	}
+	out := godot.variant(a)
+	godot.array_destroy(&a)
+	return out
 }
 
 // `bag_replaced_array_from_packed` for the packed array of type `A` that `v` holds, which

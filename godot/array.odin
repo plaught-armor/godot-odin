@@ -932,18 +932,29 @@ array_stored_destroy :: proc "contextless" (a: ^Array) -> bool {
 	return true
 }
 
-// The engine's Array copy constructor and destructor, which `array_lifetimes` keeps for the Arrays
-// `array_ref` and `array_stored_destroy` leave to it.
+// The engine's Array default and copy constructors and destructor, which `array_lifetimes` keeps
+// for when `array_untyped` cannot allocate and for the Arrays `array_ref` and
+// `array_stored_destroy` leave to it.
+@(private)
+engine_array_empty: gde.PtrConstructor
 @(private)
 engine_array_copy: gde.PtrConstructor
 @(private)
 engine_array_destroy: gde.PtrDestructor
 
-// Points the `copy_from` and `destroy` entries of Array at `array_ref` and `array_stored_destroy`,
-// for `load_lifetimes`, each falling back to the engine's entry where those leave the Array to it.
+// Points the `make_empty`, `copy_from` and `destroy` entries of Array at `array_untyped`,
+// `array_ref` and `array_stored_destroy`, for `load_lifetimes`, each falling back to the engine's
+// entry where those leave the Array to it.
 @(private)
 array_lifetimes :: proc "contextless" () {
-	engine_array_copy, engine_array_destroy = copy_from[.ARRAY], destroy[.ARRAY]
+	engine_array_empty, engine_array_copy, engine_array_destroy = make_empty[.ARRAY], copy_from[.ARRAY], destroy[.ARRAY]
+	make_empty[.ARRAY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		if a, ok := array_untyped(); ok {
+			(^Array)(base)^ = a
+		} else {
+			engine_array_empty(base, args)
+		}
+	}
 	copy_from[.ARRAY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
 		if a, ok := array_ref((^Array)(args[0])); ok {
 			(^Array)(base)^ = a
