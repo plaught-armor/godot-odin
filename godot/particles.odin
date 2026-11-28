@@ -161,6 +161,45 @@ particles_set_amount_ratios :: proc "contextless" (particles: []RID, ratios: []f
 	for p, i in particles { rendering_server_particles_set_amount_ratio(rs, p, f64(ratios[i])) }
 }
 
+// How many steps a second each system runs its particles at, whatever the frame rate, as the
+// nodes' `fixed_fps` say; 0 runs one step a frame. A bare system starts at 30. A changed rate
+// clears the particles out and starts the system afresh, as a new amount does.
+particles_set_fixed_fps :: proc "contextless" (particles: []RID, fps: []i32) {
+	assert_contextless(len(particles) == len(fps), "particles_set_fixed_fps: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_fixed_fps(rs, p, i64(fps[i])) }
+}
+
+// Whether each system, between its fixed-fps steps, draws each particle moved on by its velocity
+// times the time since the last step, as the nodes' `interpolate` say; otherwise its particles
+// stand still from one step to the next. A bare system starts with it on.
+particles_set_interpolations :: proc "contextless" (particles: []RID, interpolate: []bool) {
+	assert_contextless(len(particles) == len(interpolate), "particles_set_interpolations: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_interpolate(rs, p, interpolate[i]) }
+}
+
+// Whether each system runs a particle emitted within a step only for the part of the step after
+// its emission time, as the nodes' `fract_delta` say, keeping particles emitted apart in time
+// apart in space; otherwise each runs the whole step. A bare system starts with it off, where the
+// nodes start with it on.
+particles_set_fractional_deltas :: proc "contextless" (particles: []RID, fractional: []bool) {
+	assert_contextless(len(particles) == len(fractional), "particles_set_fractional_deltas: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_fractional_delta(rs, p, fractional[i]) }
+}
+
+// How far, from 0 to 1, each system's particles are pulled toward the end of their lives every
+// step, as the nodes' `interp_to_end` say: 1 sets them there at once. A ParticleProcessMaterial
+// mixes each particle's age toward its lifetime by the factor, and shows it as its curves and
+// ramps have it at that age; a particles shader reads it as INTERPOLATE_TO_END. The nodes clamp
+// it to 0 to 1; the server takes it as given.
+particles_set_interp_to_ends :: proc "contextless" (particles: []RID, factors: []f32) {
+	assert_contextless(len(particles) == len(factors), "particles_set_interp_to_ends: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_interp_to_end(rs, p, f64(factors[i])) }
+}
+
 // How fast each system's emitter moves, which a process material's inherit velocity ratio adds to
 // each particle's velocity as it is emitted: 1 sends particles off with the emitter's whole speed.
 // GPUParticles3D and GPUParticles2D work this out from how far the node moved each frame; a bare

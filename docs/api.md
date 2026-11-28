@@ -713,6 +713,10 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_set_explosiveness_ratios(particles, ratios)` | How much of each cycle's particles come out together, from 0, spread over the lifetime, to 1, all at its start. |
 | `particles_set_randomness_ratios(particles, ratios)` | How far, from 0 to 1, each particle's emission is pushed later within its share of the cycle, by a fraction taken anew each cycle. |
 | `particles_set_amount_ratios(particles, ratios)` | The share of each system's amount that emits, from 0 to 1, without clearing the particles out as a new amount does. A ParticleProcessMaterial drops each particle with the chance of `1 - ratio`; a particles shader reads it as AMOUNT_RATIO. |
+| `particles_set_fixed_fps(particles, fps)` | How many steps a second each system runs at, whatever the frame rate; 0 runs one a frame. A bare system starts at 30. A change clears the particles out and starts afresh. |
+| `particles_set_interpolations(particles, interpolate)` | Whether each system draws its particles moved on by their velocities between fixed-fps steps; otherwise they stand still from step to step. A bare system starts with it on. |
+| `particles_set_fractional_deltas(particles, fractional)` | Whether a particle emitted within a step runs only the part of the step after its emission time, keeping particles emitted apart in time apart in space. A bare system starts with it off, where the nodes start with it on. |
+| `particles_set_interp_to_ends(particles, factors)` | How far, from 0 to 1, each system's particles are pulled toward the end of their lives every step; 1 sets them there at once. A ParticleProcessMaterial shows them as its curves and ramps have them at that age; a particles shader reads it as INTERPOLATE_TO_END. |
 | `particles_set_emitter_velocities(particles, velocities)` | How fast each system's emitter moves, which a process material's inherit velocity ratio adds to each particle's velocity as it is emitted. The nodes work it out from how far they moved each frame; a bare system keeps the last one given. A 2D system takes x and y. |
 | `particles_set_local_coordinates(particles, local)` | Whether each system runs in local coordinates, the nodes' `local_coords`: its particles already out then move with its instance or item, where in world coordinates, the default, they stay where they were emitted. |
 | `particles_set_draw_pass_counts(particles, counts, poses)` | How many meshes each system draws per particle, at least 1, the nodes' `draw_passes`: pass 0 is the mesh `particles_make` gave, and each further pass draws its own mesh over the same particles. Then resets the trail bind poses to `poses`, as `particles_set_draw_pass_meshes` does. |
@@ -746,6 +750,12 @@ and the one with an amount ratio of 0 must draw nothing. About 2.3 seconds in, w
 first three would otherwise have a fresh box a third of a unit out, none may; the explosive one's
 two boxes must lie together, the preprocessed one's must still lead by 3 units, and the amount
 ratio 0 one must still draw nothing.
+`example/project/particle_steps_render_test.gd` reads back four emitters sending boxes right at 1
+unit a second. Read every frame for a second, the box of one at 2 fixed steps a second, not
+interpolated, must stand at 3 places at most, and that of one at 2 steps interpolated at 6 or more.
+At 2.5 seconds, one at 1 step a second with fractional deltas must have its second box half a unit
+clear of its first, and one interpolated to the end of its life under a scale curve ending at 0
+must draw nothing.
 
 `example/project/particle_emission_render_test.gd` reads back four emitters each emitting one
 still box under a process material that hands each particle its emitter's whole velocity: once the
