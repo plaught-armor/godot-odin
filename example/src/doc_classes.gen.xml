@@ -602,7 +602,7 @@
 			<description></description>
 		</method>
 		<method name="canvas_particles_place">
-			<description>Makes three 2D particle systems on [code]canvas[/code] through [code]canvas_particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code] with no texture, 4 particles at once, and moves them to pixels (120, 240), (320, 240) and (520, 240) with [code]canvas_particles_set_transforms[/code]. Gives them lifetimes of 100, 100 and 0.2 seconds and starts the first and last. Stop them with [code]canvas_particles_stop[/code]; free with [code]canvas_particles_done[/code].</description>
+			<description>Makes three 2D particle systems on [code]canvas[/code] through [code]canvas_particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code] with no texture, 4 particles at once, and moves them to pixels (120, 240), (320, 240) and (520, 240) with [code]canvas_particles_set_transforms[/code]. Gives them lifetimes of 100, 100 and 0.2 seconds, tints the first red and the last green through their items' modulates, and starts the first and last. Stop them with [code]canvas_particles_stop[/code]; free with [code]canvas_particles_done[/code].</description>
 		</method>
 		<method name="canvas_particles_stop">
 			<description>Stops the first and last systems emitting and moves the first to pixel (120, 100), through sub-slices; the particles the first has out stay where they were emitted.</description>
