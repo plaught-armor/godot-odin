@@ -54,6 +54,12 @@ Bench :: struct {
 	agent_velocities: []godot.Vector3 `godot:"-"`,
 	agent_sink:       godot.Agent_Velocities_3D `godot:"-"`,
 	agent_owned:      bool `godot:"-"`,
+	// The bare omni lights of the light bench, made by `light_make`, with their instances, where
+	// they stand and what energy each has this frame.
+	light_rids:      [dynamic]godot.RID `godot:"-"`,
+	light_instances: [dynamic]godot.RID `godot:"-"`,
+	light_places:    [dynamic]godot.Transform3D `godot:"-"`,
+	light_energies:  [dynamic]f32 `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -166,6 +172,9 @@ register :: proc() {
 	godot.method(c, "canvas_make", canvas_make, {"canvas", "texture", "count"})
 	godot.method(c, "canvas_move", canvas_move, {"t"})
 	godot.method(c, "canvas_free", canvas_free)
+	godot.method(c, "light_make", light_make, {"scenario", "count"})
+	godot.method(c, "light_move", light_move, {"t"})
+	godot.method(c, "light_free", light_free)
 	godot.method(c, "area_make", area_make, {"space", "count", "areas", "logged"})
 	godot.method(c, "area_rid", area_rid, {"i"})
 	godot.method(c, "area_body", area_body, {"i"})
@@ -616,6 +625,46 @@ instance_free :: proc(self: ^Bench) {
 	clear(&self.nodes)
 	clear(&self.rids)
 	clear(&self.places)
+}
+
+// The energy light `i` of the light bench flickers to at time `t`, the same for nodes and bare
+// lights, so light_bench.gd prices the two paths on one flicker.
+light_energy :: #force_inline proc "contextless" (i: int, t: f32) -> f32 {
+	return 1 + 0.5 * f32(i % 5) * t
+}
+
+// Makes `count` bare omni lights of range 3 in `scenario`, with no node each, through `lights_make`,
+// each where instance `i` of the instance bench stands at time 0.
+light_make :: proc(self: ^Bench, scenario: godot.RID, count: i64) {
+	n := int(count)
+	resize(&self.light_rids, n)
+	resize(&self.light_instances, n)
+	resize(&self.light_places, n)
+	resize(&self.light_energies, n)
+	godot.lights_make(.LIGHT_OMNI, scenario, self.light_rids[:], self.light_instances[:])
+	for &e in self.light_energies { e = 3 }
+	godot.lights_set_params(self.light_rids[:], .LIGHT_PARAM_RANGE, self.light_energies[:])
+	for &t, i in self.light_places { t = instance_at(i, 0) }
+	for &e, i in self.light_energies { e = light_energy(i, 0) }
+	godot.instances_set_transforms(self.light_instances[:], self.light_places[:])
+	godot.lights_set_params(self.light_rids[:], .LIGHT_PARAM_ENERGY, self.light_energies[:])
+}
+
+// Moves every made light to its place at `t` and gives it its energy at `t`, from one slice of
+// places and one of energies written first.
+light_move :: proc(self: ^Bench, t: f64) {
+	for &p, i in self.light_places { p = instance_at(i, f32(t)) }
+	for &e, i in self.light_energies { e = light_energy(i, f32(t)) }
+	godot.instances_set_transforms(self.light_instances[:], self.light_places[:])
+	godot.lights_set_params(self.light_rids[:], .LIGHT_PARAM_ENERGY, self.light_energies[:])
+}
+
+light_free :: proc(self: ^Bench) {
+	godot.lights_free(self.light_rids[:], self.light_instances[:])
+	clear(&self.light_rids)
+	clear(&self.light_instances)
+	clear(&self.light_places)
+	clear(&self.light_energies)
 }
 
 // Where 2D object `i` of a grid of 100 a row stands at time `t`, the same for sprites and canvas

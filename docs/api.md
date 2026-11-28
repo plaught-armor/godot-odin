@@ -540,6 +540,32 @@ here. `Bag.instance_mismatches`, which test.gd runs, places each instance and fi
 `instances_cull_aabb`, shown and hidden. Headless, a mesh has an empty AABB and culls to nothing, so
 the test gives each instance a custom one.
 
+## Server lights
+
+`godot/lights.odin` makes and drives bare RenderingServer lights over slices: one light RID and one
+instance RID per light, with no OmniLight3D, SpotLight3D or DirectionalLight3D node. The light holds
+its look (color, energy, range, angles, shadow settings); its instance holds where it stands, moved
+with `instances_set_transforms` (above). Moving each light and setting its energy every frame costs,
+on 4.7-stable, about 125 cycles a light against 1515 for OmniLight3D nodes driven from GDScript at
+1000 lights, and 320 against 1780 at 10000 (on the 4.8 debug build, 170 against 1455 and 305 against
+1700). The numbers are `perf stat -e cycles:u` over a run of each mode less a run of the same lights
+standing still, from `bench/project/light_bench.gd`, by hand, as it needs a window.
+
+| Proc | Use |
+|---|---|
+| `lights_make(type, scenario, lights, instances)` | Fills `lights` with new directional, omni or spot lights, with the server's defaults (white, energy 1, range 1), and `instances` with an instance of each in `scenario`, at the identity transform. Any other type fails loudly. |
+| `lights_free(lights, instances)` | Frees each instance, then each light. |
+| `lights_set_colors(lights, colors)` | Each light's color. |
+| `lights_set_params(lights, param, values)` | Each light's `param` (energy, range, spot angle, attenuation and the rest). |
+
+The lengths must match in every proc. The server has no call that takes many lights at once, so each
+proc is one call per light; what it saves is the node's setters and transform notifications. The
+server has no light getters, so `example/project/light_render_test.gd`, which build.sh runs per
+rendering method in a window, reads back what the lights lit: five omni lights over a white plane,
+colored red, green and blue, one set to energy 0 and one moved away, each checked at its pixel. A
+node light beside them proves the readback works; where it reads nothing, as on Compatibility, the
+test reports SKIP.
+
 ## Skeleton bones
 
 `godot/skeletons.odin` reads and writes bones over slices, one element per bone: a Skeleton3D's

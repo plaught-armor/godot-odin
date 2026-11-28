@@ -73,6 +73,8 @@ class Bag : RefCounted
   method layouts_proven() -> bool usage=6 flags=1
   method lib_path() -> String usage=6 flags=33
   method lifetimes(s: String usage=6, n: StringName usage=6, unique: String usage=6) -> Array usage=6 flags=1
+  method light_done() -> Nil usage=6 flags=1
+  method light_place(scenario: RID usage=6) -> Nil usage=6 flags=1
   method load_kinds(path: String usage=6) -> int usage=6 flags=1
   method load_speed(path: String usage=6) -> float usage=6 flags=1
   method lone_byte_matches() -> bool usage=6 flags=1

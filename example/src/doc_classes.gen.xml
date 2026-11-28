@@ -556,6 +556,12 @@
 		<method name="canvas_done">
 			<description></description>
 		</method>
+		<method name="light_place">
+			<description>Makes LIGHTS omni lights in [code]scenario[/code] through [code]lights_make[/code], moves them all to one far spot and then each to its own, half a unit above x = -8, -4, 0, 4 and 8 on the plane z = 0, with [code]instances_set_transforms[/code], colors them red, green, blue, white and white with [code]lights_set_colors[/code], gives them range 1.5 and energy 2 with [code]lights_set_params[/code], then through sub-slices puts out light 3 (energy 0) and moves light 4 back to the far spot. Free with [code]light_done[/code].</description>
+		</method>
+		<method name="light_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>
