@@ -628,6 +628,29 @@ colored red, green and blue, one set to energy 0 and one moved away, each checke
 node light beside them proves the readback works; where it reads nothing, as on Compatibility, the
 test reports SKIP.
 
+The same file makes and drives bare canvas lights, the 2D kind, with no PointLight2D or
+DirectionalLight2D node. A canvas light needs no instance: it stands where its own transform puts
+it, on the canvas it is attached to. Moving each point light and setting its energy every frame
+costs, on 4.7-stable, about 80 cycles a light against 1200 for PointLight2D nodes driven from
+GDScript at 1000 lights, and 120 against 1950 at 10000 (on the 4.8 debug build, 80 against 1150 and
+25 against 1300). The numbers come from the `2d` modes of the same bench, two runs each, every light
+lighting a small white texture over a white rectangle.
+
+| Proc | Use |
+|---|---|
+| `canvas_lights_make(mode, canvas, texture, lights)` | Fills `lights` with new point or directional canvas lights attached to `canvas`, at the identity transform, with the server's defaults (white, energy 1, texture scale 1). A point light lights only where `texture` covers; pass a zero RID for a directional light. |
+| `canvas_lights_free(lights)` | Frees each light. |
+| `canvas_lights_set_transforms(lights, ts)` | Where each light stands on its canvas. |
+| `canvas_lights_set_colors(lights, colors)` | Each light's color. |
+| `canvas_lights_set_energies(lights, energies)` | Each light's energy. |
+| `canvas_lights_set_texture_scales(lights, scales)` | How far each point light's texture reaches, as a multiple of its pixel size. |
+| `canvas_lights_set_enabled(lights, enabled)` | Whether each light shines. |
+
+`example/project/canvas_light_render_test.gd` reads back what these lit, as the 3D test does: five
+point lights over a white rectangle that a CanvasModulate turns black, colored red, green and blue,
+one set to energy 0 and one turned off, each checked at its center, with one pixel past the first
+light's reach that must stay black. A PointLight2D node beside them proves the readback works.
+
 ## Skeleton bones
 
 `godot/skeletons.odin` reads and writes bones over slices, one element per bone: a Skeleton3D's

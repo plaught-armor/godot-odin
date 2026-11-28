@@ -278,6 +278,8 @@ register_extras :: proc() {
 	godot.method(b, "canvas_done", bag_canvas_done)
 	godot.method(b, "light_place", bag_light_place, {"scenario"})
 	godot.method(b, "light_done", bag_light_done)
+	godot.method(b, "canvas_light_place", bag_canvas_light_place, {"canvas", "texture"})
+	godot.method(b, "canvas_light_done", bag_canvas_light_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -3166,6 +3168,36 @@ bag_light_place :: proc(self: ^Bag, scenario: godot.RID) {
 }
 
 bag_light_done :: proc(self: ^Bag) { godot.lights_free(light_test_lights[:], light_test_instances[:]) }
+
+// The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
+// they lit.
+canvas_light_test_lights: [LIGHTS]godot.RID
+
+// Makes LIGHTS point lights on `canvas` through `canvas_lights_make`, each lighting the square
+// `texture` covers, moves them to pixels x = 80, 200, 320, 440 and 560 of row 240 with
+// `canvas_lights_set_transforms`, colors them red, green, blue, white and white with
+// `canvas_lights_set_colors`, doubles their reach with `canvas_lights_set_texture_scales`, gives
+// them energy 1.5 with `canvas_lights_set_energies`, then through sub-slices puts out light 3
+// (energy 0) and turns light 4 off. Free with `canvas_light_done`.
+bag_canvas_light_place :: proc(self: ^Bag, canvas, texture: godot.RID) {
+	lights := canvas_light_test_lights[:]
+	godot.canvas_lights_make(.CANVAS_LIGHT_MODE_POINT, canvas, texture, lights)
+	ts: [LIGHTS]godot.Transform2D
+	for &t, i in ts { t = {x = {1, 0}, y = {0, 1}, origin = {80 + 120 * f32(i), 240}} }
+	godot.canvas_lights_set_transforms(lights, ts[:])
+	colors := [LIGHTS]godot.Color{{1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}}
+	godot.canvas_lights_set_colors(lights, colors[:])
+	scales := [LIGHTS]f32{2, 2, 2, 2, 2}
+	godot.canvas_lights_set_texture_scales(lights, scales[:])
+	energies := [LIGHTS]f32{1.5, 1.5, 1.5, 1.5, 1.5}
+	godot.canvas_lights_set_energies(lights, energies[:])
+	out := [1]f32{0}
+	godot.canvas_lights_set_energies(lights[3:4], out[:])
+	off := [1]bool{false}
+	godot.canvas_lights_set_enabled(lights[4:], off[:])
+}
+
+bag_canvas_light_done :: proc(self: ^Bag) { godot.canvas_lights_free(canvas_light_test_lights[:]) }
 
 // The NodePath of each text through the generated NodePath(String) constructor, twice each: the
 // second parse finds its names in the StringName cache the first filled. test.gd compares them with
