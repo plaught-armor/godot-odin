@@ -338,6 +338,17 @@ func _check_extras() -> int:
 	if instance_bad != 0:
 		print("FAIL: the bulk instance procs left %d instances where the server does not find them" % instance_bad)
 		failures += 1
+	var skeleton: Skeleton3D = Skeleton3D.new()
+	for bone: int in 4:
+		skeleton.add_bone("bone_%d" % bone)
+	skeleton.set_bone_parent(1, 0)
+	skeleton.set_bone_parent(2, 1)
+	get_root().add_child(skeleton)
+	var skeleton_bad: int = b2.skeleton_mismatches(skeleton)
+	skeleton.free()
+	if skeleton_bad != 0:
+		print("FAIL: the bulk bone procs got %d values wrong" % skeleton_bad)
+		failures += 1
 	if b2.parallel_sum(100000) != 4999950000 or b2.parallel_sum(0) != 0:
 		print("FAIL: Bag.parallel_sum gave %d, not 4999950000" % b2.parallel_sum(100000))
 		failures += 1

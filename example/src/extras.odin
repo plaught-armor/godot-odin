@@ -140,6 +140,8 @@ register_extras :: proc() {
 	godot.method(b, "agents_place", bag_agents_place)
 	godot.method(b, "agents_done", bag_agents_done)
 	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
+	godot.method(b, "skeleton_mismatches", bag_skeleton_mismatches, {"skeleton"})
+	godot.method(b, "server_skeleton_mismatches", bag_server_skeleton_mismatches)
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
@@ -5778,4 +5780,76 @@ bag_agents_done :: proc() -> i64 {
 	godot.navigation_server3d_free_rid(ns3, f.map_3d)
 	godot.navigation_server2d_free_rid(ns2, f.map_2d)
 	return bad
+}
+
+// How many values the bulk bone procs got wrong on `skeleton`, which test.gd hands over in the tree
+// with four bones: a chain 0, 1, 2 and a lone root 3, at rest at the identity. Each bulk write is
+// checked against the node's own per-bone getters, each bulk read against what was written, the
+// global poses against the chain worked out by hand, and a range write against the bones outside
+// it. 0 when all match.
+bag_skeleton_mismatches :: proc(self: ^Bag, skeleton: godot.Skeleton3D) -> (bad: i64) {
+	BONES :: 4
+	if godot.skeleton3d_get_bone_count(skeleton) != BONES { return 1 }
+	rz :: proc(a: f32) -> godot.Quaternion { return godot.quaternion_from_euler({0, 0, a}) }
+	positions := [BONES]godot.Vector3{{1, 0, 0}, {0, 2, 0}, {0, 0, 3}, {5, 0, 0}}
+	rotations := [BONES]godot.Quaternion{rz(0), rz(0.5), rz(-0.25), rz(1)}
+	scales := [BONES]godot.Vector3{{1, 1, 1}, {1, 1, 1}, {2, 2, 2}, {1, 1, 1}}
+	godot.skeleton_set_bone_positions(skeleton, 0, positions[:])
+	godot.skeleton_set_bone_rotations(skeleton, 0, rotations[:])
+	godot.skeleton_set_bone_scales(skeleton, 0, scales[:])
+	for i in 0 ..< BONES {
+		b := i64(i)
+		if godot.skeleton3d_get_bone_pose_position(skeleton, b) != positions[i] { bad += 1 }
+		if godot.skeleton3d_get_bone_pose_rotation(skeleton, b) != rotations[i] { bad += 1 }
+		if godot.skeleton3d_get_bone_pose_scale(skeleton, b) != scales[i] { bad += 1 }
+	}
+	got_p, got_s: [BONES]godot.Vector3
+	got_q: [BONES]godot.Quaternion
+	godot.skeleton_get_bone_positions(skeleton, 0, got_p[:])
+	godot.skeleton_get_bone_rotations(skeleton, 0, got_q[:])
+	godot.skeleton_get_bone_scales(skeleton, 0, got_s[:])
+	if got_p != positions || got_q != rotations || got_s != scales { bad += 1 }
+	// Bone 1 hangs off bone 0, which neither turns nor scales; bone 2's offset runs along z, which a
+	// turn about z leaves alone.
+	origins := [BONES]godot.Vector3{{1, 0, 0}, {1, 2, 0}, {1, 2, 3}, {5, 0, 0}}
+	globals: [BONES]godot.Transform3D
+	godot.skeleton_get_bone_global_poses(skeleton, 0, globals[:])
+	for &g, i in globals {
+		if g != godot.skeleton3d_get_bone_global_pose(skeleton, i64(i)) { bad += 1 }
+		if !godot.vector3_is_equal_approx(&g.origin, origins[i]) { bad += 1 }
+	}
+	moved := [2]godot.Vector3{{7, 7, 7}, {8, 8, 8}}
+	godot.skeleton_set_bone_positions(skeleton, 2, moved[:])
+	godot.skeleton_get_bone_positions(skeleton, 0, got_p[:])
+	if got_p != {positions[0], positions[1], moved[0], moved[1]} { bad += 1 }
+	return
+}
+
+// How many bone transforms a bare server skeleton of five bones gave back other than the bulk write
+// set, read in bulk and bone by bone, and how many bones a range write touched outside its range.
+// Needs a real renderer: the headless one keeps no skeleton data. 0 when all match.
+bag_server_skeleton_mismatches :: proc(self: ^Bag) -> (bad: i64) {
+	BONES :: 5
+	rs := godot.rendering_server_singleton()
+	bare := godot.rendering_server_skeleton_create(rs)
+	defer godot.rendering_server_free_rid(rs, bare)
+	godot.rendering_server_skeleton_allocate_data(rs, bare, BONES, false)
+	if godot.rendering_server_skeleton_get_bone_count(rs, bare) != BONES { return 1 }
+	ts: [BONES]godot.Transform3D
+	for &t, i in ts {
+		f := f32(i)
+		t = {basis = {{1, f, 0}, {0, 2, f}, {f, 0, 3}}, origin = {f, -f, 10 + f}}
+	}
+	godot.server_skeleton_set_bones(bare, 0, ts[:])
+	back: [BONES]godot.Transform3D
+	godot.server_skeleton_get_bones(bare, 0, back[:])
+	if back != ts { bad += 1 }
+	for &t, i in back {
+		if t != godot.rendering_server_skeleton_bone_get_transform(rs, bare, i64(i)) { bad += 1 }
+	}
+	moved := [2]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {7, 7, 7}}, {basis = {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}}}}
+	godot.server_skeleton_set_bones(bare, 1, moved[:])
+	godot.server_skeleton_get_bones(bare, 0, back[:])
+	if back != {ts[0], moved[0], moved[1], ts[3], ts[4]} { bad += 1 }
+	return
 }

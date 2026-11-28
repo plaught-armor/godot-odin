@@ -155,6 +155,7 @@ register :: proc() {
 	godot.method(c, "agent_free", agent_free)
 	godot.method(c, "nav_map_free", nav_map_free)
 	godot.method(c, "nav_paths_ns", nav_paths_ns, {"count", "batch", "n"})
+	godot.method(c, "skeleton_ns", skeleton_ns, {"skeleton", "write", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
 	godot.method(c, "instance_grab", instance_grab, {"parent"})
 	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
@@ -6190,4 +6191,39 @@ agent_free :: proc(self: ^Bench) {
 	clear(&self.agent_rids)
 	clear(&self.agent_at)
 	clear(&self.agent_wants)
+}
+
+// Nanoseconds per bone for `n` rounds over every bone of `skeleton`, through skeletons.odin: with
+// `write`, setting each bone's position, rotation and scale; without, reading each global pose. The
+// poses written are the ones skeleton_bench.gd writes from GDScript.
+skeleton_ns :: proc(self: ^Bench, skeleton: godot.Skeleton3D, write: bool, n: i64) -> f64 {
+	bones := int(godot.skeleton3d_get_bone_count(skeleton))
+	positions := make([]godot.Vector3, bones)
+	rotations := make([]godot.Quaternion, bones)
+	scales := make([]godot.Vector3, bones)
+	globals := make([]godot.Transform3D, bones)
+	defer delete(positions)
+	defer delete(rotations)
+	defer delete(scales)
+	defer delete(globals)
+	for i in 0 ..< bones {
+		positions[i] = {0, 0.1, 0}
+		rotations[i] = godot.quaternion_from_euler({0, 0, 0.01 * f32(i)})
+		scales[i] = {1, 1, 1}
+	}
+	sum: f32
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		if write {
+			godot.skeleton_set_bone_positions(skeleton, 0, positions)
+			godot.skeleton_set_bone_rotations(skeleton, 0, rotations)
+			godot.skeleton_set_bone_scales(skeleton, 0, scales)
+		} else {
+			godot.skeleton_get_bone_global_poses(skeleton, 0, globals)
+			sum += globals[bones - 1].origin.y
+		}
+	}
+	ns_per := f64(time.tick_since(start)) / f64(n * i64(bones))
+	self.total += i64(sum)
+	return ns_per
 }
