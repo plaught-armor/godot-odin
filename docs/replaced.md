@@ -1708,10 +1708,19 @@ names or scripts (`dict_typed`). It builds what Dictionary(const Dictionary &, u
 StringName &, const Variant &, uint32_t, const StringName &, const Variant &) builds: a new
 DictionaryPrivate typed as `Dictionary::set_typed` types it, its `where`s the engine's
 "TypedDictionary.Key" and "TypedDictionary.Value" (read in `check_dict_layout`, and set even for
-NIL), then `Dictionary::assign` of the base where it copies the HashMap whole
-(`dict_stored_assign`): when each of the key and value types is NIL or the base's. The engine is
-called for an OBJECT type, a class name or a script, which it checks, for keys or values it
-converts or rejects, and for a copy `dict_stored_assign` leaves to it.
+NIL), then `Dictionary::assign` of the base. Where each of the key and value types is NIL or the
+base's, assign copies the HashMap whole (`dict_stored_assign`). Elsewhere it converts each key
+and value, and that runs in house where every one is already of the type or is one of the pairs
+the typed Array constructor converts (`dict_converts`): bool, int and float to each other, and
+the integer and float forms of Vector2, Vector3, Vector4 and Rect2. `dict_converted` then does
+what assign does: a HashMap sized for the base, the smallest capacity whose prime holds its size,
+filled in order with each converted key and value. Keys that convert to the same key, such as 1,
+1.0 and true to int, keep the first one's place and the last one's value, as HashMap::insert
+overwrites. Godot 4.8 moves that HashMap into the Dictionary, keeping a capacity that can be below
+the minimum, while 4.7 copies it into the Dictionary's own map, which starts at the minimum
+(`dict_48`). The engine is called for an OBJECT type, a class name or a script, which it checks,
+for keys or values it converts in other ways or rejects, for a key type the in-house probe does
+not hash, and for a copy `dict_stored_assign` leaves to it.
 
 Checked against Godot 4.7-stable by `_check_replaced_dict`, which compares every read from GDScript
 and from `Bag.replaced_dict` on empty, emptied, typed and mixed Dictionaries, one of 300 ints
@@ -1761,10 +1770,14 @@ read-only Dictionaries and checks that a held RefCounted's count comes back to w
 untyped and writable, sets 40 keys in both and compares again.
 `Bag.replaced_dict_typed` runs the generated typed constructor, and test.gd compares it with the
 engine's typed `Dictionary` constructor on empty, untyped, typed, object-holding and script-typed
-bases, typed to NIL, to the base's own types, to types the engine converts to, and to OBJECT with
-a class name and with a script. It checks that the two are equal, with the same keys in the same
-order, typed alike and writable, that erasing a key from both leaves them equal and the base as it
-was, and that a held RefCounted's count comes back to what it was.
+bases, typed to NIL, to the base's own types, to OBJECT with a class name and with a script, and
+to types it converts to: bools, ints and floats among each other with NaN, the infinities and
+floats out of the int range, keys that convert to the same key, typed bases of floats, and
+vectors and Rect2s. It also checks bases the engine converts or rejects: Strings, null keys and
+values, Objects, ints to Color and ints to StringName. It checks that the two hold the same keys
+in the same order, each key and value of the same type and text, in HashMaps of the same
+capacity (`Bag.storage_capacity`), typed alike and writable, that erasing a key from both leaves
+them alike and the base as it was, and that a held RefCounted's count comes back to what it was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1790,7 +1803,8 @@ was, and that a held RefCounted's count comes back to what it was.
 | Dictionary copy constructor and destructor | 7.8 ns | 2.6 ns |
 | Dictionary default constructor and destructor | 12.8 ns | 11.3 ns |
 | Dictionary default constructor, 16 int sets and destructor | 311 ns | 329 ns |
-| Typed Dictionary constructor of 16 ints to int keys and values, and destructor | 865 ns | 880 ns |
+| Typed Dictionary constructor of 16 ints to int keys and values, and destructor | 898 ns | 317 ns |
+| Typed Dictionary constructor of 16 ints to float keys and values, and destructor | 1056 ns | 355 ns |
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
@@ -1820,10 +1834,10 @@ Dictionary and destroys it, and the next sets the ints 0 to 15 into it through t
 On a 4.8 source build they take 7.1 ns against 2.6 ns, 13.0 ns against 11.1 ns and 320 ns against
 333 ns. The 16 sets row is slower because a debug engine frees each element through the
 `mem_free2` call, about 1 ns a block more than the engine's inlined free; a release build frees
-them through libc. The typed row types a Dictionary of 16 ints to int keys and values, which
-copies the HashMap, and destroys the copy; on 4.8 it takes 472 ns against 496 ns. The constructor
-alone is level with the engine's: destroyed by the engine's destructor, the in-house copy takes
-477 ns against 475 ns on 4.8, so the gap is the same per-element free.
+them through libc. The typed rows type an untyped Dictionary of 16 ints to int keys and values,
+which takes each as it is, and to float, which converts each, and destroy the result; the engine
+builds its keys and values in two Vectors first and inserts them from there. On 4.8 they take
+512 ns against 323 ns and 739 ns against 362 ns.
 
 ## StringName
 

@@ -20,6 +20,12 @@ import gde "../gdextension"
 @(private)
 dict_layout_known: bool
 
+// True on Godot 4.8 and later, whose Dictionary::assign moves the HashMap it converted into the
+// Dictionary, keeping that map's capacity; 4.7 copies it into the Dictionary's own map, which
+// starts at DICT_MIN_CAPACITY_INDEX. `check_dict_layout` sets it at load (`dict_converted`).
+@(private)
+dict_48: bool
+
 // True when `dict_layout_known` and a typed Dictionary's key and value scripts lie where
 // `same_container_type` reads them. `check_dict_layout` decides it at load; without it
 // `is_same_typed`, `is_same_typed_key` and `is_same_typed_value` call the engine.
@@ -162,6 +168,15 @@ dict_same_typed :: #force_inline proc "contextless" (d: ^Dictionary, other: Dict
 // and `is_empty` use it then.
 dict_stored_size :: #force_inline proc "contextless" (d: ^Dictionary) -> i64 {
 	return i64(dict_map(d).size)
+}
+
+// The capacity of the HashMap of `d`, in slots, read from its storage: the prime of its capacity
+// index, which it keeps before its slot arrays are made. -1 before `dict_layout_known` and for an
+// index past the primes.
+dictionary_stored_capacity :: proc "contextless" (d: ^Dictionary) -> i64 {
+	if !dict_layout_known { return -1 }
+	ci := dict_map(d).capacity_idx
+	return -1 if ci >= len(DICT_PRIMES) else i64(DICT_PRIMES[ci])
 }
 
 // hash_one_uint64 of core/templates/hashfuncs.h.
@@ -665,11 +680,12 @@ dict_takes_as_is :: #force_inline proc "contextless" (t, from: gde.VariantType) 
 // core/variant/dictionary.cpp of Godot 4.7-stable) for builtin key and value types with no class
 // names or scripts: a new Dictionary as `dict_untyped` makes one, typed as Dictionary::set_typed
 // types it, its `where`s the engine's "TypedDictionary.Key" and "TypedDictionary.Value" even for
-// NIL, then Dictionary::assign of `base` where it copies the HashMap whole (`dict_stored_assign`):
-// when each of the key and value types is NIL or that of `base`. Not ok, with nothing made, when
-// the engine must construct: for an OBJECT or out-of-range type, a class name or a script, which it
-// checks, keys or values of `base` it converts or rejects, a copy `dict_stored_assign` leaves to
-// it, before `dict_private_known` and when the allocator fails. The generated typed constructor
+// NIL, then Dictionary::assign of `base`: where it copies the HashMap whole (`dict_stored_assign`),
+// when each of the key and value types is NIL or that of `base`, and else where it converts every
+// key and value in house (`dict_converts`, `dict_converted`). Not ok, with nothing made, when the
+// engine must construct: for an OBJECT or out-of-range type, a class name or a script, which it
+// checks, keys or values of `base` it converts or rejects itself, a copy `dict_stored_assign` or a
+// fill `dict_converted` leaves to it, before `dict_private_known` and when the allocator fails. The generated typed constructor
 // tries this first (tools/odin_bindgen.py LIFETIME_IN_PLACE).
 @(private)
 dict_typed :: proc "contextless" (base: ^Dictionary, key_type: i64, key_class: ^StringName, key_script: ^Variant, value_type: i64, value_class: ^StringName, value_script: ^Variant) -> (out: Dictionary, ok: bool) {
@@ -678,13 +694,86 @@ dict_typed :: proc "contextless" (base: ^Dictionary, key_type: i64, key_class: ^
 	if (^rawptr)(key_class)^ != nil || (^rawptr)(value_class)^ != nil { return }
 	if variant_tag(key_script) != .NIL || variant_tag(value_script) != .NIL { return }
 	kt, vt := gde.VariantType(key_type), gde.VariantType(value_type)
-	if !dict_takes_as_is(kt, dict_key_type(base)) || !dict_takes_as_is(vt, dict_value_type(base)) { return }
+	from_k, from_v := dict_key_type(base), dict_value_type(base)
+	if dict_takes_as_is(kt, from_k) && dict_takes_as_is(vt, from_v) {
+		out = dict_blank(kt, vt, dict_typed_where) or_return
+		if !dict_stored_assign(&out, base^) {
+			destroy[.DICTIONARY](&out)
+			return {}, false
+		}
+		return out, true
+	}
+	if !dict_layout_known { return }
+	src := dict_map(base)
+	if src.capacity_idx >= len(DICT_PRIMES) { return }
+	if !dict_converts(src, kt, from_k, false) || !dict_converts(src, vt, from_v, true) { return }
 	out = dict_blank(kt, vt, dict_typed_where) or_return
-	if !dict_stored_assign(&out, base^) {
+	if !dict_converted(&out, src) {
 		destroy[.DICTIONARY](&out)
 		return {}, false
 	}
 	return out, true
+}
+
+// Whether Dictionary::assign takes or converts in house every key, or with `VALUES` every value, of
+// `m`, whose keys or values are typed `from`, for a Dictionary typed `t` with no class name or script:
+// when it takes them whole (`dict_takes_as_is`), or when each is a `t` or one `array_converts` lists,
+// all of them one when `from` is typed. False when the engine must convert or reject one.
+@(private)
+dict_converts :: proc "contextless" (m: ^Dict_Map, t, from: gde.VariantType, $VALUES: bool) -> bool {
+	if dict_takes_as_is(t, from) { return true }
+	if from != .NIL && !array_converts(from, t) { return false }
+	e := m.head
+	for _ in 0 ..< m.size {
+		u := variant_tag(&e.value when VALUES else &e.key)
+		if u != t && !array_converts(u, t) { return false }
+		e = e.next
+	}
+	return true
+}
+
+// Stored `x` as a Dictionary typed `t` holds it: `x` itself when `t` is NIL or `x` is a `t`, else
+// the `t` `array_convert` writes to `tmp`, which holds no reference and needs no release.
+@(private)
+dict_as :: #force_inline proc "contextless" (x, tmp: ^Variant, t: gde.VariantType) -> ^Variant {
+	if t == .NIL || variant_tag(x) == t { return x }
+	array_convert(tmp, t, x)
+	return tmp
+}
+
+// Fills `d`, new from `dict_blank`, from `src` as Dictionary::assign fills a Dictionary whose key
+// or value types differ from those of its source, once `dict_converts` allowed both: a HashMap made
+// with the capacity of `src`'s size, the smallest whose prime is at least it, even one below
+// DICT_MIN_CAPACITY_INDEX, which 4.8 keeps and 4.7 raises to it as it copies the map (`dict_48`;
+// the copy refiles each key in order, a layout no read of the map tells apart), then each key and value of `src` in order, converted to `d`'s types
+// (`dict_as`) and inserted, a key equal to one already in overwriting that one's value where it
+// stands, as HashMap::insert does when several keys convert to the same. False when the engine must
+// fill it: for a key type the probe does not hash, at the largest capacity, and when the allocator
+// fails; `d` then holds part of `src` and the caller destroys it.
+@(private)
+dict_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map) -> bool {
+	m := dict_map(d)
+	ci: u32 = 0
+	for ci + 1 < len(DICT_PRIMES) && DICT_PRIMES[ci] < src.size { ci += 1 }
+	if DICT_PRIMES[ci] < src.size { return false }
+	m.capacity_idx = ci if dict_48 else max(ci, DICT_MIN_CAPACITY_INDEX)
+	kt, vt := dict_key_type(d), dict_value_type(d)
+	e := src.head
+	for _ in 0 ..< src.size {
+		kb, vb: Variant
+		k, v := dict_as(&e.key, &kb, kt), dict_as(&e.value, &vb, vt)
+		held, _, h, ok := dict_find(d, k)
+		if !ok { return false }
+		if held != nil {
+			old := held.value
+			held.value = stored_copy(v)
+			stored_release(&old)
+		} else if dict_add(d, h, k, v) == nil {
+			return false
+		}
+		e = e.next
+	}
+	return true
 }
 
 // The Dictionary copy constructor in place, as Dictionary::_ref copies one (core/variant/dictionary.cpp
@@ -1119,6 +1208,9 @@ check_dict_layout :: proc "contextless" () {
 	dict_layout_known = false
 	dict_same_typed_known = false
 	dict_private_known = false
+	v: gde.GodotVersion2
+	gde.get_godot_version2(&v)
+	dict_48 = v.major > 4 || (v.major == 4 && v.minor >= 8)
 	if !array_layout_known || !string_layout_known { return }
 	name := name_of("check_dict_layout")
 	defer destroy[.STRING_NAME](&name)

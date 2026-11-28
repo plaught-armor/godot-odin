@@ -4309,7 +4309,8 @@ bag_replaced_dict_traits :: proc(self: ^Bag, d: godot.Dictionary) -> godot.Array
 }
 
 // The capacity of the storage of the Array or packed array `v` holds, in elements, as CowData
-// keeps it in the storage's header: 0 for none, -1 for a Variant of another type. test.gd compares
+// keeps it in the storage's header, or of the HashMap of the Dictionary it holds, in slots: 0 for
+// none, -1 for a Variant of another type. test.gd compares
 // it after the same edits from the engine and from the bindings, which must grow and shrink the
 // storage as CowData does.
 bag_storage_capacity :: proc(self: ^Bag, v: godot.Variant) -> i64 {
@@ -4318,6 +4319,9 @@ bag_storage_capacity :: proc(self: ^Bag, v: godot.Variant) -> i64 {
 	case .ARRAY:
 		a := godot.from_variant(godot.Array, &v)
 		return godot.array_stored_capacity(&a)
+	case .DICTIONARY:
+		d := godot.from_variant(godot.Dictionary, &v)
+		return godot.dictionary_stored_capacity(&d)
 	case .PACKED_BYTE_ARRAY: return held_capacity(godot.PackedByteArray, &v)
 	case .PACKED_INT32_ARRAY: return held_capacity(godot.PackedInt32Array, &v)
 	case .PACKED_INT64_ARRAY: return held_capacity(godot.PackedInt64Array, &v)
