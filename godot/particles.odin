@@ -135,6 +135,74 @@ particles_set_local_coordinates :: proc "contextless" (particles: []RID, local: 
 	for p, i in particles { rendering_server_particles_set_use_local_coordinates(rs, p, local[i]) }
 }
 
+// How many meshes each system draws per particle, at least 1, as GPUParticles3D's `draw_passes`
+// demands: pass 0 is the mesh `particles_make` gave, and each further pass draws its own mesh,
+// set with `particles_set_draw_pass_meshes`, over the same particles. Lowering a count drops the
+// passes past it. `poses` are the trail bind poses of the trail mesh the systems draw, as for
+// `particles_set_draw_pass_meshes`.
+particles_set_draw_pass_counts :: proc "contextless" (particles: []RID, counts: []i32, poses: []Transform3D) {
+	assert_contextless(len(particles) == len(counts), "particles_set_draw_pass_counts: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles {
+		assert_contextless(counts[i] >= 1, "particles_set_draw_pass_counts: a count below 1")
+		rendering_server_particles_set_draw_passes(rs, p, i64(counts[i]))
+	}
+	particles_set_trail_bind_poses(particles, poses)
+}
+
+// The mesh each system draws in draw pass `pass`, which must be below its draw pass count (the
+// server logs an error and leaves a system whose count it is not). A zero RID draws nothing in
+// that pass. `poses` are the trail bind poses of the trail mesh the systems draw, as
+// `particles_set_trail_bind_poses` takes them, or none where they draw no trail mesh.
+//
+// The server's draw pass setters do not tell the systems' instances, which go on drawing the
+// meshes they had; GPUParticles3D gets away with it because every mesh change resets the trail
+// bind poses, which does tell them. This does the same, so it resets the poses too.
+particles_set_draw_pass_meshes :: proc "contextless" (particles: []RID, pass: i32, meshes: []RID, poses: []Transform3D) {
+	assert_contextless(len(particles) == len(meshes), "particles_set_draw_pass_meshes: lengths differ")
+	assert_contextless(pass >= 0, "particles_set_draw_pass_meshes: a negative pass")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_draw_pass_mesh(rs, p, i64(pass), meshes[i]) }
+	particles_set_trail_bind_poses(particles, poses)
+}
+
+// Whether each system draws trails, and how many seconds of each particle's path a trail covers,
+// from 0.01 to 10 (the server takes more as 10). A trail bends a trail mesh, a TubeTrailMesh or a
+// RibbonTrailMesh whose material has `use_particle_trails` on, along the path, through the bind
+// poses `particles_set_trail_bind_poses` gives. Either change clears the particles the system has
+// out, as GPUParticles3D's `trail_enabled` and `trail_lifetime` do. The Compatibility renderer
+// draws no trails.
+particles_set_trails :: proc "contextless" (particles: []RID, enabled: []bool, lifetimes: []f32) {
+	assert_contextless(len(particles) == len(enabled) && len(enabled) == len(lifetimes), "particles_set_trails: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles {
+		assert_contextless(lifetimes[i] >= 0.01, "particles_set_trails: a lifetime below 0.01")
+		rendering_server_particles_set_trails(rs, p, enabled[i], f64(lifetimes[i]))
+	}
+}
+
+// Gives every system in `particles` the trail bind poses `poses`, one per section boundary of the
+// trail mesh it draws, as `particle_trail_bind_poses` makes them. GPUParticles3D reads them off
+// its trail mesh, which an extension cannot.
+particles_set_trail_bind_poses :: proc "contextless" (particles: []RID, poses: []Transform3D) {
+	rs := rendering_server_singleton()
+	a := array_typed_of(poses)
+	defer array_destroy(&a)
+	for p in particles { rendering_server_particles_set_trail_bind_poses(rs, p, a) }
+}
+
+// Fills `poses` with the bind poses of a TubeTrailMesh or RibbonTrailMesh of `len(poses) - 1`
+// sections each `section_length` long, as the mesh would give them: pose `i` moves section
+// boundary `i`, counted from the mesh's top, to the origin.
+particle_trail_bind_poses :: proc "contextless" (section_length: f32, poses: []Transform3D) {
+	assert_contextless(len(poses) >= 2, "particle_trail_bind_poses: fewer than 2 poses")
+	depth := section_length * f32(len(poses) - 1)
+	for &t, i in poses {
+		// The mesh's own sum: depth / 2 - section_length * i, negated, a bind being an inverse.
+		t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {0, -(depth / 2 - section_length * f32(i)), 0}}
+	}
+}
+
 // Bare particle colliders and attractors: one collision RID and one instance RID per
 // GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesAttractorBox3D or
 // GPUParticlesAttractorSphere3D a scene would hold, with no node; the server calls both kinds

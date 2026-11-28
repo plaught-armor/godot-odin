@@ -172,6 +172,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^particle emission render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-particle emission render: FAIL no verdict}"
 			grep -qx 'particle emission render: PASS\|particle emission render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s particle_draw_render_test.gd 2>&1 || true)
+			leaks "$method particle draw render" "$run"
+			verdict=$(grep '^particle draw render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-particle draw render: FAIL no verdict}"
+			grep -qx 'particle draw render: PASS\|particle draw render: SKIP no readback' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden
