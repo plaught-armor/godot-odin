@@ -54,11 +54,13 @@ Bench :: struct {
 	agent_velocities: []godot.Vector3 `godot:"-"`,
 	agent_sink:       godot.Agent_Velocities_3D `godot:"-"`,
 	agent_owned:      bool `godot:"-"`,
-	// The bare omni lights of the light bench, made by `light_make`, with their instances, where
-	// they stand and what energy each has this frame.
+	// The bare omni lights of the light bench, made by `light_make`, with their instances, or its
+	// bare canvas lights, made by `canvas_light_make`, where they stand and what energy each has
+	// this frame.
 	light_rids:      [dynamic]godot.RID `godot:"-"`,
 	light_instances: [dynamic]godot.RID `godot:"-"`,
 	light_places:    [dynamic]godot.Transform3D `godot:"-"`,
+	light_places_2d: [dynamic]godot.Transform2D `godot:"-"`,
 	light_energies:  [dynamic]f32 `godot:"-"`,
 	// The bare joints of the joint bench, hinges made by `joint_make` or springs by `spring_make`
 	// between two static bodies, the value each has this frame, and the bodies and their shape.
@@ -181,6 +183,9 @@ register :: proc() {
 	godot.method(c, "light_make", light_make, {"scenario", "count"})
 	godot.method(c, "light_move", light_move, {"t"})
 	godot.method(c, "light_free", light_free)
+	godot.method(c, "canvas_light_make", canvas_light_make, {"canvas", "texture", "count"})
+	godot.method(c, "canvas_light_move", canvas_light_move, {"t"})
+	godot.method(c, "canvas_light_free", canvas_light_free)
 	godot.method(c, "joint_make", joint_make, {"space", "count"})
 	godot.method(c, "joint_tune", joint_tune, {"t"})
 	godot.method(c, "joint_free", joint_free)
@@ -676,6 +681,34 @@ light_free :: proc(self: ^Bench) {
 	clear(&self.light_rids)
 	clear(&self.light_instances)
 	clear(&self.light_places)
+	clear(&self.light_energies)
+}
+
+// Makes `count` bare canvas point lights on `canvas`, with no node each, through
+// `canvas_lights_make`, each lighting where `texture` covers, where 2D object `i` of the canvas
+// bench stands at time 0.
+canvas_light_make :: proc(self: ^Bench, canvas, texture: godot.RID, count: i64) {
+	n := int(count)
+	resize(&self.light_rids, n)
+	resize(&self.light_places_2d, n)
+	resize(&self.light_energies, n)
+	godot.canvas_lights_make(.CANVAS_LIGHT_MODE_POINT, canvas, texture, self.light_rids[:])
+	canvas_light_move(self, 0)
+}
+
+// Moves every made canvas light to its place at `t` and gives it its energy at `t`, from one slice
+// of places and one of energies written first.
+canvas_light_move :: proc(self: ^Bench, t: f64) {
+	for &p, i in self.light_places_2d { p = canvas_at(i, f32(t)) }
+	for &e, i in self.light_energies { e = light_energy(i, f32(t)) }
+	godot.canvas_lights_set_transforms(self.light_rids[:], self.light_places_2d[:])
+	godot.canvas_lights_set_energies(self.light_rids[:], self.light_energies[:])
+}
+
+canvas_light_free :: proc(self: ^Bench) {
+	godot.canvas_lights_free(self.light_rids[:])
+	clear(&self.light_rids)
+	clear(&self.light_places_2d)
 	clear(&self.light_energies)
 }
 

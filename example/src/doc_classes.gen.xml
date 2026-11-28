@@ -574,6 +574,12 @@
 		<method name="light_done">
 			<description></description>
 		</method>
+		<method name="canvas_light_place">
+			<description>Makes LIGHTS point lights on [code]canvas[/code] through [code]canvas_lights_make[/code], each lighting the square [code]texture[/code] covers, moves them to pixels x = 80, 200, 320, 440 and 560 of row 240 with [code]canvas_lights_set_transforms[/code], colors them red, green, blue, white and white with [code]canvas_lights_set_colors[/code], doubles their reach with [code]canvas_lights_set_texture_scales[/code], gives them energy 1.5 with [code]canvas_lights_set_energies[/code], then through sub-slices puts out light 3 (energy 0) and turns light 4 off. Free with [code]canvas_light_done[/code].</description>
+		</method>
+		<method name="canvas_light_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>
