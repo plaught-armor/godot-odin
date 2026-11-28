@@ -87,6 +87,8 @@ class Bag : RefCounted
   method light_done() -> Nil usage=6 flags=1
   method light_kinds_done() -> Nil usage=6 flags=1
   method light_kinds_place(spot_scenario: RID usage=6, sun_scenario: RID usage=6, canvas: RID usage=6) -> Nil usage=6 flags=1
+  method light_looks_done() -> Nil usage=6 flags=1
+  method light_looks_place(scenario: RID usage=6, sun_scenario: RID usage=6) -> Nil usage=6 flags=1
   method light_place(scenario: RID usage=6) -> Nil usage=6 flags=1
   method load_kinds(path: String usage=6) -> int usage=6 flags=1
   method load_speed(path: String usage=6) -> float usage=6 flags=1

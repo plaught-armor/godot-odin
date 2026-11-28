@@ -284,6 +284,8 @@ register_extras :: proc() {
 	godot.method(b, "canvas_occluder_done", bag_canvas_occluder_done)
 	godot.method(b, "light_kinds_place", bag_light_kinds_place, {"spot_scenario", "sun_scenario", "canvas"})
 	godot.method(b, "light_kinds_done", bag_light_kinds_done)
+	godot.method(b, "light_looks_place", bag_light_looks_place, {"scenario", "sun_scenario"})
+	godot.method(b, "light_looks_done", bag_light_looks_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3262,6 +3264,53 @@ bag_light_kinds_done :: proc(self: ^Bag) {
 	godot.lights_free(kinds_spots[:], kinds_spot_instances[:])
 	godot.lights_free(kinds_suns[:], kinds_sun_instances[:])
 	godot.canvas_lights_free(kinds_canvas_suns[:])
+}
+
+// The omni and directional lights `light_looks_place` made for light_looks_render_test.gd,
+// which reads back what they lit.
+looks_omnis, looks_omni_instances: [4]godot.RID
+looks_suns, looks_sun_instances: [1]godot.RID
+
+// Makes four omni lights in `scenario` through `lights_make`, all range 1.5 and energy 2 through
+// `lights_set_params`, half a unit above the plane:
+// - a white one and a green one together at (x, z) = (-6, -4), the green one negative;
+// - a red one at (0, -4) on no render layer;
+// - a red one at (6, -4) fading from 2 units off the camera over 1 more.
+// Makes a blue directional light shining down in `sun_scenario` that lights the sky only. Free with `light_looks_done`.
+bag_light_looks_place :: proc(self: ^Bag, scenario, sun_scenario: godot.RID) {
+	omnis := looks_omnis[:]
+	godot.lights_make(.LIGHT_OMNI, scenario, omnis, looks_omni_instances[:])
+	omni_ts := [4]godot.Transform3D{{basis = KINDS_DOWN, origin = {-6, 0.5, -4}}, {basis = KINDS_DOWN, origin = {-6, 0.5, -4}}, {basis = KINDS_DOWN, origin = {0, 0.5, -4}}, {basis = KINDS_DOWN, origin = {6, 0.5, -4}}}
+	godot.instances_set_transforms(looks_omni_instances[:], omni_ts[:])
+	colors := [4]godot.Color{{1, 1, 1, 1}, {0, 1, 0, 1}, {1, 0, 0, 1}, {1, 0, 0, 1}}
+	godot.lights_set_colors(omnis, colors[:])
+	ranges := [4]f32{1.5, 1.5, 1.5, 1.5}
+	energies := [4]f32{2, 2, 2, 2}
+	godot.lights_set_params(omnis, .LIGHT_PARAM_RANGE, ranges[:])
+	godot.lights_set_params(omnis, .LIGHT_PARAM_ENERGY, energies[:])
+	negative := [1]bool{true}
+	godot.lights_set_negatives(omnis[1:2], negative[:])
+	masks := [1]u32{0}
+	godot.lights_set_cull_masks(omnis[2:3], masks[:])
+	fading := [1]bool{true}
+	begins := [1]f32{2}
+	shadows := [1]f32{2}
+	lengths := [1]f32{1}
+	godot.lights_set_distance_fades(omnis[3:4], fading[:], begins[:], shadows[:], lengths[:])
+
+	suns := looks_suns[:]
+	godot.lights_make(.LIGHT_DIRECTIONAL, sun_scenario, suns, looks_sun_instances[:])
+	sun_ts := [1]godot.Transform3D{{basis = KINDS_DOWN}}
+	godot.instances_set_transforms(looks_sun_instances[:], sun_ts[:])
+	sun_colors := [1]godot.Color{{0, 0, 1, 1}}
+	godot.lights_set_colors(suns, sun_colors[:])
+	sky := [1]godot.RenderingServer_LightDirectionalSkyMode{.LIGHT_DIRECTIONAL_SKY_MODE_SKY_ONLY}
+	godot.lights_set_directional_sky_modes(suns, sky[:])
+}
+
+bag_light_looks_done :: proc(self: ^Bag) {
+	godot.lights_free(looks_suns[:], looks_sun_instances[:])
+	godot.lights_free(looks_omnis[:], looks_omni_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

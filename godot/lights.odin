@@ -59,6 +59,40 @@ lights_set_params :: proc "contextless" (lights: []RID, param: RenderingServer_L
 	for l, i in lights { rendering_server_light_set_param(rs, l, param, f64(values[i])) }
 }
 
+// Whether each light takes its light away instead of adding it, as Light3D's `light_negative`
+// says: a negative light of the same color and energy as a light beside it cancels it.
+lights_set_negatives :: proc "contextless" (lights: []RID, negative: []bool) {
+	assert_contextless(len(lights) == len(negative), "lights_set_negatives: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_negative(rs, l, negative[i]) }
+}
+
+// The render layers each light lights, one bit per layer, as Light3D's `light_cull_mask` says:
+// it lights an instance whose layers share a bit with the mask. Each starts on every layer.
+lights_set_cull_masks :: proc "contextless" (lights: []RID, masks: []u32) {
+	assert_contextless(len(lights) == len(masks), "lights_set_cull_masks: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_cull_mask(rs, l, i64(masks[i])) }
+}
+
+// Whether each omni or spot light fades with its distance from the camera, as Light3D's
+// `distance_fade_*` say: from `begins[i]` units out it fades over `lengths[i]` more, and past them
+// it is not drawn at all; its shadow fades from `shadows[i]` units out over the same length. A
+// directional light does not fade. The lengths of the slices must match.
+lights_set_distance_fades :: proc "contextless" (lights: []RID, enabled: []bool, begins, shadows, lengths: []f32) {
+	assert_contextless(len(lights) == len(enabled) && len(enabled) == len(begins) && len(begins) == len(shadows) && len(shadows) == len(lengths), "lights_set_distance_fades: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_distance_fade(rs, l, enabled[i], f64(begins[i]), f64(shadows[i]), f64(lengths[i])) }
+}
+
+// What each directional light lights, as DirectionalLight3D's `sky_mode` says: the scene and the
+// sky, the default; the scene only; or the sky only, drawn into sky shaders and lighting nothing.
+lights_set_directional_sky_modes :: proc "contextless" (lights: []RID, modes: []RenderingServer_LightDirectionalSkyMode) {
+	assert_contextless(len(lights) == len(modes), "lights_set_directional_sky_modes: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_directional_set_sky_mode(rs, l, modes[i]) }
+}
+
 // Bare canvas lights, the 2D kind: one light RID per light, with no PointLight2D or
 // DirectionalLight2D node. A canvas light needs no instance; it stands where its own transform puts
 // it, on the canvas it is attached to, and lights the canvas items whose light mask its item cull
