@@ -322,7 +322,7 @@ Each folder has a `build.sh` that takes the path to a Godot binary:
 | Command | What it does |
 |---|---|
 | `example/build.sh /path/to/godot` | Regenerates the example's help XML, builds `example/`, runs `test.gd` (which checks every feature of the core), compares the outputs with the golden files (see below), then checks in the editor that the plugin loads with no errors and that hot reload keeps state. Prints `example: PASS`, `editor: PASS`, `reload: PASS` and one `golden: PASS` line per golden file. |
-| `bench/build.sh /path/to/godot` | Times the call paths the core owns against the engine's own: ptrcall, Variant calls, virtual overrides, object creation. |
+| `bench/build.sh /path/to/godot` | Times the call paths the core owns against the engine's own: ptrcall, Variant calls, virtual overrides, object creation. Words after the engine path run only the rows whose label contains one of them. |
 | `demos/build.sh /path/to/godot` | Builds the demos, checks the Odin and GDScript versions give identical output, and times both. |
 | `godot --path demos/project` | Runs the demo menu. |
 
