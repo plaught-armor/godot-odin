@@ -39,8 +39,11 @@ if [ $# -gt 0 ]; then
 	# godot.main_loop's shutdown proc prints its verdict as the engine quits.
 	# Printed through this shell's own stderr, which shares its offset with stdout when both go to
 	# one file: tee /dev/stderr would reopen the file at its start and write over the lines before.
-	out=$("$1" --headless --path project -s test.gd 2>&1)
+	# A run that dies still prints what it wrote, and says how it ended, before the script stops.
+	status=0
+	out=$("$1" --headless --path project -s test.gd 2>&1) || status=$?
 	printf '%s\n' "$out" >&2
+	if [ "$status" -ne 0 ]; then echo "test.gd: FAIL exit $status"; exit 1; fi
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
 	leaks "main loop" "$out"
 	# A worker task that calls into an Odin class stops the debug build with its own message, which
