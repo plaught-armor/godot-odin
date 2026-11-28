@@ -299,6 +299,8 @@ register_extras :: proc() {
 	godot.method(b, "particle_fields_place", bag_particle_fields_place, {"scenario", "process_material", "mesh", "first", "second", "vector"})
 	godot.method(b, "particle_fields_swap", bag_particle_fields_swap, {"first", "second", "vector"})
 	godot.method(b, "particle_fields_done", bag_particle_fields_done)
+	godot.method(b, "particle_cycles_place", bag_particle_cycles_place, {"scenario", "process_material", "mesh"})
+	godot.method(b, "particle_cycles_done", bag_particle_cycles_done)
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
@@ -6635,6 +6637,47 @@ bag_particle_fields_done :: proc(self: ^Bag) {
 	godot.particle_colliders_free(field_test_vectors[:], field_test_vector_instances[:])
 	godot.particle_colliders_free(field_test_sdfs[:], field_test_sdf_instances[:])
 	godot.particles_free(field_test_systems[:], field_test_instances[:])
+}
+
+// The bare emitters `particle_cycles_place` made for particle_cycles_render_test.gd, which reads
+// back what they drew.
+cycle_test_systems, cycle_test_instances: [5]godot.RID
+
+// Makes five emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, half a unit above (x, z) = (-10, -6), (-10, 0), (-6, -6), (-6, 0) and (-6, 6),
+// all emitting, each with one emission setting:
+// - the first one-shot, with 1 particle living 1 second;
+// - the second with an amount ratio of 0, its 1 particle living 100 seconds;
+// - the third run 3 seconds ahead, its 1 particle living 100 seconds;
+// - the fourth with an explosiveness of 1, its 2 particles living 4 seconds;
+// - the fifth with a randomness of 1, its 3 particles living 3 seconds.
+// Free with `particle_cycles_done`.
+bag_particle_cycles_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 1, cycle_test_systems[:], cycle_test_instances[:])
+	places := [5]godot.Vector3{{-10, 0.5, -6}, {-10, 0.5, 0}, {-6, 0.5, -6}, {-6, 0.5, 0}, {-6, 0.5, 6}}
+	ts: [5]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(cycle_test_instances[:], ts[:])
+	amounts := [5]i32{1, 1, 1, 2, 3}
+	godot.particles_set_amounts(cycle_test_systems[:], amounts[:])
+	lifetimes := [5]f32{1, 100, 100, 4, 3}
+	godot.particles_set_lifetimes(cycle_test_systems[:], lifetimes[:])
+	one_shot := [1]bool{true}
+	godot.particles_set_one_shots(cycle_test_systems[0:1], one_shot[:])
+	amount_ratios := [1]f32{0}
+	godot.particles_set_amount_ratios(cycle_test_systems[1:2], amount_ratios[:])
+	pre_process_times := [1]f32{3}
+	godot.particles_set_pre_process_times(cycle_test_systems[2:3], pre_process_times[:])
+	explosiveness := [1]f32{1}
+	godot.particles_set_explosiveness_ratios(cycle_test_systems[3:4], explosiveness[:])
+	randomness := [1]f32{1}
+	godot.particles_set_randomness_ratios(cycle_test_systems[4:5], randomness[:])
+	emitting := [5]bool{true, true, true, true, true}
+	godot.particles_set_emitting(cycle_test_systems[:], emitting[:])
+}
+
+bag_particle_cycles_done :: proc(self: ^Bag) {
+	godot.particles_free(cycle_test_systems[:], cycle_test_instances[:])
 }
 
 // The bare emitters and attractors `particle_attractors_place` made for

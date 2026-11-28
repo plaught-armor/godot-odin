@@ -708,6 +708,11 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_restart(particles)` | Clears each system's particles and starts its emission cycle again, so an emitting one emits afresh and a one-shot one bursts again; a stopped one stays empty. GPUParticles3D's and GPUParticles2D's `restart` also start the node emitting. |
 | `particles_set_speed_scales(particles, scales)` | How fast each system's particles live: 2 is twice the speed, 0 freezes them. |
 | `particles_request_process_times(particles, times)` | Runs each system `times[i]` seconds ahead on its next frame, at speed 1 whatever its speed scale, then goes on as before. GPUParticles3D's `request_particles_process` also turns emitting on; this leaves that to `particles_set_emitting`, so a stopped system moves only the particles already out. |
+| `particles_set_one_shots(particles, one_shot)` | Whether each system emits for one cycle only, a lifetime long, as the nodes' `one_shot` say; the particles out live out their lifetimes. `particles_restart`, or emitting turned back on, runs another cycle. |
+| `particles_set_pre_process_times(particles, times)` | How many seconds each system runs ahead when it starts afresh: when made, restarted, or given a new amount, fixed fps or trail setting, at its fixed fps or 30 steps a second and at speed 1. A system not emitting then runs nothing out. |
+| `particles_set_explosiveness_ratios(particles, ratios)` | How much of each cycle's particles come out together, from 0, spread over the lifetime, to 1, all at its start. |
+| `particles_set_randomness_ratios(particles, ratios)` | How far, from 0 to 1, each particle's emission is pushed later within its share of the cycle, by a fraction taken anew each cycle. |
+| `particles_set_amount_ratios(particles, ratios)` | The share of each system's amount that emits, from 0 to 1, without clearing the particles out as a new amount does. A ParticleProcessMaterial drops each particle with the chance of `1 - ratio`; a particles shader reads it as AMOUNT_RATIO. |
 | `particles_set_emitter_velocities(particles, velocities)` | How fast each system's emitter moves, which a process material's inherit velocity ratio adds to each particle's velocity as it is emitted. The nodes work it out from how far they moved each frame; a bare system keeps the last one given. A 2D system takes x and y. |
 | `particles_set_local_coordinates(particles, local)` | Whether each system runs in local coordinates, the nodes' `local_coords`: its particles already out then move with its instance or item, where in world coordinates, the default, they stay where they were emitted. |
 | `particles_set_draw_pass_counts(particles, counts, poses)` | How many meshes each system draws per particle, at least 1, the nodes' `draw_passes`: pass 0 is the mesh `particles_make` gave, and each further pass draws its own mesh over the same particles. Then resets the trail bind poses to `poses`, as `particles_set_draw_pass_meshes` does. |
@@ -734,6 +739,13 @@ proves the readback works.
 right at 2 units a second: once the first is frozen at speed 0, the second sped to 3 and the third
 run 3 seconds ahead, the first's box must not move, the second's must go about 3 times as far as
 the fourth's, at speed 1, and the third's must lead the fourth's by about 6 units.
+`example/project/particle_cycles_render_test.gd` reads back five emitters sending boxes right at 1
+unit a second, each with one emission setting. Early on, the one-shot, explosive and random ones
+must have a box half a unit out, the one preprocessed 3 seconds must have its box 3 units further,
+and the one with an amount ratio of 0 must draw nothing. About 2.3 seconds in, where each of the
+first three would otherwise have a fresh box a third of a unit out, none may; the explosive one's
+two boxes must lie together, the preprocessed one's must still lead by 3 units, and the amount
+ratio 0 one must still draw nothing.
 
 `example/project/particle_emission_render_test.gd` reads back four emitters each emitting one
 still box under a process material that hands each particle its emitter's whole velocity: once the
