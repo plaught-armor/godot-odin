@@ -580,6 +580,12 @@
 		<method name="canvas_light_done">
 			<description></description>
 		</method>
+		<method name="canvas_occluder_place">
+			<description>Makes OCCLUDERS red point lights on [code]canvas[/code], at pixels x = 120, 320 and 520 of row 240, each lighting the square [code]texture[/code] covers at four times its size, and turns on shadows for lights 0 and 1 with [code]canvas_lights_set_shadows_enabled[/code]. Then makes one occluder 20 pixels right of each light through [code]canvas_occluders_make[/code], all casting a 3-point dot polygon 50 pixels above it, which [code]canvas_occluders_set_polygons[/code] swaps for a closed 10 by 60 bar, and turns occluder 1 off with [code]canvas_occluders_set_enabled[/code]. Only light 0 is left shadowed. Free with [code]canvas_occluder_done[/code].</description>
+		</method>
+		<method name="canvas_occluder_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

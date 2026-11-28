@@ -651,6 +651,29 @@ point lights over a white rectangle that a CanvasModulate turns black, colored r
 one set to energy 0 and one turned off, each checked at its center, with one pixel past the first
 light's reach that must stay black. A PointLight2D node beside them proves the readback works.
 
+Bare canvas light occluders cast shadows from those lights with no LightOccluder2D node: each
+occluder casts an occluder polygon, which many can share, where it stands on its canvas, for each
+light with shadows on. Moving each occluder every frame costs, on 4.7-stable, about 10 ns an
+occluder against 205 for LightOccluder2D nodes moved from GDScript at 1000 occluders, and 9.5
+against 240 at 10000 (on the 4.8 debug build, 10 against 175 and 8.5 against 235). The shadow
+redraw costs far more than the moves and varies between runs, so `bench/project/occluder_bench.gd`
+times the moves alone, two runs each, under four shadowed lights.
+
+| Proc | Use |
+|---|---|
+| `canvas_lights_set_shadows_enabled(lights, enabled)` | Whether each light casts shadows from the occluders on its canvas. |
+| `canvas_occluder_polygon_make(shape, closed, cull)` | Makes one occluder polygon of `shape`'s points, closed back to the first when `closed`, `cull` picking which sides cast shadows. Free it with `rendering_server_free_rid` once no occluder uses it. |
+| `canvas_occluders_make(canvas, polygon, occluders)` | Fills `occluders` with new occluders attached to `canvas`, each casting `polygon` at the identity transform. |
+| `canvas_occluders_free(occluders)` | Frees each occluder, leaving its polygon. |
+| `canvas_occluders_set_transforms(occluders, ts)` | Where each occluder stands on its canvas. |
+| `canvas_occluders_set_polygons(occluders, polygons)` | The polygon each occluder casts. |
+| `canvas_occluders_set_enabled(occluders, enabled)` | Whether each occluder casts. |
+
+`example/project/canvas_occluder_render_test.gd` reads back the shadows: three red point lights
+with an occluder bar beside each, which must shadow the rectangle behind it only where the bar is
+on and its light has shadows on, while the side away from each bar stays lit. A PointLight2D node
+beside them proves the readback works.
+
 ## Skeleton bones
 
 `godot/skeletons.odin` reads and writes bones over slices, one element per bone: a Skeleton3D's

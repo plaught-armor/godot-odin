@@ -62,6 +62,11 @@ Bench :: struct {
 	light_places:    [dynamic]godot.Transform3D `godot:"-"`,
 	light_places_2d: [dynamic]godot.Transform2D `godot:"-"`,
 	light_energies:  [dynamic]f32 `godot:"-"`,
+	// The bare canvas light occluders of the occluder bench, made by `occluder_make`, all casting
+	// one square polygon, and where each stands this frame.
+	occluder_rids:    [dynamic]godot.RID `godot:"-"`,
+	occluder_places:  [dynamic]godot.Transform2D `godot:"-"`,
+	occluder_polygon: godot.RID `godot:"-"`,
 	// The bare joints of the joint bench, hinges made by `joint_make` or springs by `spring_make`
 	// between two static bodies, the value each has this frame, and the bodies and their shape.
 	joint_rids:   [dynamic]godot.RID `godot:"-"`,
@@ -186,6 +191,9 @@ register :: proc() {
 	godot.method(c, "canvas_light_make", canvas_light_make, {"canvas", "texture", "count"})
 	godot.method(c, "canvas_light_move", canvas_light_move, {"t"})
 	godot.method(c, "canvas_light_free", canvas_light_free)
+	godot.method(c, "occluder_make", occluder_make, {"canvas", "count"})
+	godot.method(c, "occluder_move", occluder_move, {"t"})
+	godot.method(c, "occluder_free", occluder_free)
 	godot.method(c, "joint_make", joint_make, {"space", "count"})
 	godot.method(c, "joint_tune", joint_tune, {"t"})
 	godot.method(c, "joint_free", joint_free)
@@ -710,6 +718,33 @@ canvas_light_free :: proc(self: ^Bench) {
 	clear(&self.light_rids)
 	clear(&self.light_places_2d)
 	clear(&self.light_energies)
+}
+
+// Makes `count` bare canvas light occluders on `canvas`, with no node each, through
+// `canvas_occluders_make`, all casting one closed 4 by 4 square, where 2D object `i` of the canvas
+// bench stands at time 0.
+occluder_make :: proc(self: ^Bench, canvas: godot.RID, count: i64) {
+	n := int(count)
+	resize(&self.occluder_rids, n)
+	resize(&self.occluder_places, n)
+	square := [4]godot.Vector2{{-2, -2}, {2, -2}, {2, 2}, {-2, 2}}
+	self.occluder_polygon = godot.canvas_occluder_polygon_make(square[:], true, .CANVAS_OCCLUDER_POLYGON_CULL_DISABLED)
+	godot.canvas_occluders_make(canvas, self.occluder_polygon, self.occluder_rids[:])
+	occluder_move(self, 0)
+}
+
+// Moves every made occluder to its place at `t`, from one slice of places written first.
+occluder_move :: proc(self: ^Bench, t: f64) {
+	for &p, i in self.occluder_places { p = canvas_at(i, f32(t)) }
+	godot.canvas_occluders_set_transforms(self.occluder_rids[:], self.occluder_places[:])
+}
+
+occluder_free :: proc(self: ^Bench) {
+	godot.canvas_occluders_free(self.occluder_rids[:])
+	godot.rendering_server_free_rid(godot.rendering_server_singleton(), self.occluder_polygon)
+	self.occluder_polygon = {}
+	clear(&self.occluder_rids)
+	clear(&self.occluder_places)
 }
 
 // The upper limit hinge `i` of the joint bench swings to at time `t`, in radians, the same for
