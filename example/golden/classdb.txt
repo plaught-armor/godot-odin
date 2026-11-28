@@ -82,6 +82,7 @@ class Bag : RefCounted
   method odin_callable(c: Callable usage=6) -> bool usage=6 flags=33
   method parallel_sum(n: int usage=6) -> int usage=6 flags=1
   method parallel_visits(count: int usage=6, chunk: int usage=6) -> bool usage=6 flags=1
+  method parsed_paths(texts: PackedStringArray usage=6) -> Array usage=6 flags=1
   method part_floats(s: String usage=6, part: String usage=6) -> PackedFloat64Array usage=6 flags=1
   method part_ints(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
   method part_is(s: String usage=6, part: String usage=6, word: String usage=6) -> PackedInt64Array usage=6 flags=1

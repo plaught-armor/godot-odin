@@ -127,19 +127,78 @@ node_path_built :: proc "contextless" (names, lead, subnames: []StringName, abso
 }
 
 // Fills the Vector<StringName> whose element pointer lies at `offset` in the zeroed NodePath data
-// `data` with `head` and then `tail`, each referenced, in storage with the header the engine's
-// `resize` from empty would set; nothing for no names.
+// `data` with `head` and then `tail`, each referenced; nothing for no names.
 @(private)
 node_path_put_list :: #force_inline proc "contextless" (data: rawptr, offset: uintptr, head, tail: []StringName) {
-	n := len(head) + len(tail)
-	if n == 0 { return }
+	w := node_path_list_storage(data, offset, len(head) + len(tail))
+	for &name, k in head { w[k] = name_ref(&name) }
+	for &name, k in tail { w[len(head) + k] = name_ref(&name) }
+}
+
+// Storage for `n` StringNames for the Vector<StringName> whose element pointer lies at `offset` in
+// the zeroed NodePath data `data`, with the header the engine's `resize` from empty would set and
+// its elements for the caller to fill; nil, and no storage, for none.
+@(private)
+node_path_list_storage :: #force_inline proc "contextless" (data: rawptr, offset: uintptr, n: int) -> [^]StringName {
+	if n == 0 { return nil }
 	capacity := max(2, n)
 	base := ([^]i64)(static_alloc(uint(PACKED_DATA_OFFSET + capacity * size_of(StringName))))
 	base[0], base[1], base[2] = 1, i64(capacity), i64(n)
 	w := ([^]StringName)(uintptr(base) + PACKED_DATA_OFFSET)
-	for &name, k in head { w[k] = name_ref(&name) }
-	for &name, k in tail { w[len(head) + k] = name_ref(&name) }
 	(^rawptr)(uintptr(data) + offset)^ = w
+	return w
+}
+
+// The NodePath that NodePath(String) of Godot 4.7-stable parses from the text of `from`: the empty
+// path for no text; otherwise absolute when it starts with "/", its names the pieces between "/"
+// up to the first ":", and its subnames the pieces between ":" after it, empty name pieces skipped
+// and one empty subname piece at the end allowed. The empty path again when that leaves no names,
+// no subnames and a relative path, and otherwise new data of reference count 1 holding a name for
+// each piece, with its caches empty, as `node_path_built` makes it. False, with nothing made, where
+// the engine prints an error, an empty subname piece before the end, and where a NUL character
+// splits a piece as the engine's terminator check does: the engine parses those. Only when
+// `node_path_layout_known` and `string_layout_known`. The caller destroys the result.
+@(private)
+node_path_parsed :: proc "contextless" (from: ^String) -> (out: NodePath, ok: bool) {
+	chars := string_read(from)
+	colon := len(chars)
+	for c, i in chars {
+		if c == 0 { return }
+		if c == ':' && colon == len(chars) { colon = i }
+	}
+	if len(chars) == 0 { return {}, true }
+	subs := chars[min(colon + 1, len(chars)):]
+	for c, i in subs {
+		if c == ':' && (i == 0 || subs[i - 1] == ':') { return }
+	}
+	absolute := chars[0] == '/'
+	names := chars[1 if absolute else 0:colon]
+	name_count, sub_count := node_path_pieces(names, '/', nil), node_path_pieces(subs, ':', nil)
+	if name_count == 0 && sub_count == 0 && !absolute { return {}, true }
+	data := static_alloc(NODE_PATH_DATA_SIZE)
+	intrinsics.mem_zero(data, NODE_PATH_DATA_SIZE)
+	(^u32)(data)^ = 1
+	node_path_pieces(names, '/', node_path_list_storage(data, NODE_PATH_NAMES_OFFSET, name_count))
+	node_path_pieces(subs, ':', node_path_list_storage(data, NODE_PATH_SUBNAMES_OFFSET, sub_count))
+	(^bool)(uintptr(data) + NODE_PATH_ABSOLUTE_OFFSET)^ = absolute
+	(^rawptr)(&out)^ = data
+	return out, true
+}
+
+// The count of the pieces of `chars` between `sep` characters that are not empty, each written to
+// `w` as a new StringName when `w` is not nil.
+@(private)
+node_path_pieces :: proc "contextless" (chars: []rune, sep: rune, w: [^]StringName) -> int {
+	n, start := 0, 0
+	for i in 0 ..= len(chars) {
+		if i < len(chars) && chars[i] != sep { continue }
+		if i > start {
+			if w != nil { w[n] = name_from_chars(chars[start:i], nil) }
+			n += 1
+		}
+		start = i + 1
+	}
+	return n
 }
 
 // NodePath's copy constructor in house: one more reference on the NodePath::Data of `p`, none for
@@ -360,6 +419,20 @@ check_node_path_layout :: proc "contextless" () {
 			if !same { return }
 		}
 	}
+	// Each text parses here to the path the engine parses from it, name for name, with fresh data.
+	if string_layout_known {
+		texts := [?]string{"/root/check_node_path/layout:position:x", "check_node_path", "/", "a//b/", "a:", ":x", "/:x:", ":", "a:b/c"}
+		for t in texts {
+			engine := path_of(t)
+			text := string_of(t)
+			mine, parsed := node_path_parsed(&text)
+			same := parsed && node_path_same_parse(&engine, &mine)
+			destroy[.NODE_PATH](&mine)
+			destroy[.STRING](&text)
+			destroy[.NODE_PATH](&engine)
+			if !same { return }
+		}
+	}
 	// A copy by `node_path_ref` adds one reference at byte 0 of the data, as the engine's copy does,
 	// and `node_path_release` takes it away again, as the engine's destructor does.
 	count := (^u32)((^rawptr)(&a)^)
@@ -378,6 +451,27 @@ check_node_path_layout :: proc "contextless" () {
 		return
 	}
 	node_path_layout_known = true
+}
+
+// For `check_node_path_layout`: whether `mine`, which `node_path_parsed` made, holds the names, the
+// subnames and the `absolute` flag of `engine`, which the engine parsed from the same text, each
+// name the same interned data, and is empty when that is, else new data of reference count 1 with
+// empty caches.
+@(private)
+node_path_same_parse :: proc "contextless" (engine, mine: ^NodePath) -> bool {
+	e, m := (^rawptr)(engine)^, (^rawptr)(mine)^
+	if e == nil || m == nil { return e == m }
+	if (^u32)(m)^ != 1 || (^u8)(uintptr(m) + NODE_PATH_HASH_VALID_OFFSET)^ != 0 { return false }
+	if (^rawptr)(uintptr(m) + NODE_PATH_CONCAT_NAMES_OFFSET)^ != nil || (^rawptr)(uintptr(m) + NODE_PATH_CONCAT_SUBNAMES_OFFSET)^ != nil { return false }
+	if node_path_stored_absolute(engine) != node_path_stored_absolute(mine) { return false }
+	for offset in ([2]uintptr{NODE_PATH_NAMES_OFFSET, NODE_PATH_SUBNAMES_OFFSET}) {
+		want, got := node_path_stored_list(engine, offset), node_path_stored_list(mine, offset)
+		if len(want) != len(got) { return false }
+		for &n, k in want {
+			if (^rawptr)(&n)^ != (^rawptr)(&got[k])^ { return false }
+		}
+	}
+	return true
 }
 
 // For `check_node_path_layout`: whether `node_path_release` on the last reference of `p`, which has

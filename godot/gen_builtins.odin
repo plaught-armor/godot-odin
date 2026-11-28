@@ -1459,6 +1459,7 @@ node_path_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: Nod
 	return
 }
 node_path_new_from_string :: proc "contextless" (from: String) -> (__r: NodePath) {
+	if node_path_layout_known && string_layout_known { from := from; if p, ok := node_path_parsed(&from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.NODE_PATH, 2) }
 	__a_from := transmute([1]uintptr)from

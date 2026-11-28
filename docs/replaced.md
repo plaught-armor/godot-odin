@@ -1938,7 +1938,7 @@ its text and hash; the same for each path's property path.
 Timed on Godot 4.7-stable, `slice(1, 4)` of "/root/Main/Sprite:position:x" and the property path
 of "Sprite:position" and of "Main/Sprite:position".
 
-## NodePath copies
+## NodePath constructors
 
 The generated `node_path_new`, `node_path_new_from_node_path` and `node_path_destroy` work in place
 once `check_node_path_layout` has proven the layout (`godot/node_path.odin`), as NodePath's
@@ -1969,6 +1969,29 @@ for every place the data held each name.
 | NodePath copy constructor and destructor | 6.2 ns | 2.6 ns |
 
 Timed on Godot 4.7-stable, a copy of "/root/Main/Sprite:position:x" made and destroyed.
+
+`node_path_new_from_string` parses the text in place (`node_path_parsed`), as NodePath(String) of
+Godot 4.7-stable does: the empty path for no text, absolute when the text starts with "/", the names
+the pieces between "/" up to the first ":", empty pieces skipped, and the subnames the pieces
+between ":" after it, one empty piece at the end allowed. It is the empty path again when that
+leaves no names, no subnames and a relative path. Otherwise it counts the pieces, then writes new
+`NodePath::Data` as `node_path_built` does, of reference count 1 with empty caches and each name
+made straight into its Vector's storage. Each name comes from `name_from_chars`, the StringName
+cache in front of the engine's constructor, which takes the piece's characters in place and makes a
+String of them only when it asks the engine. The engine parses the text instead where it prints an
+error, for an empty subname before the end, and where a NUL character in the text would split a
+piece at the engine's terminator check. `check_node_path_layout` parses nine texts both ways and
+checks that each gives the engine's names, subnames and `absolute` flag, name for name the same
+interned data. `_check_parsed_paths` compares the generated constructor with the engine's called
+from GDScript on 29 texts, twice each so the second parse finds its names in the cache: repeated
+and empty pieces, subnames with no names, names past the cache's 64 characters, non-ASCII, and NUL
+characters. Every other test that makes a NodePath from a String now goes through it too.
+
+| Method | Engine call | Replacement |
+|---|---|---|
+| `NodePath(String)`, 3 names and 2 subnames | 216.6 ns | 93.7 ns |
+
+Timed on Godot 4.7-stable, "/root/Main/Sprite:position:x" parsed and destroyed.
 
 ## StringName copies
 
