@@ -18,6 +18,11 @@ Bench :: struct {
 	total: i64,
 	// A float property GDScript reads and writes in a loop.
 	rate:  f64,
+	// The objects `instance_move` moves: MeshInstance3D children grabbed by `instance_grab`, or
+	// bare RenderingServer instances made by `instance_make`.
+	nodes: [dynamic]godot.Node3D `godot:"-"`,
+	rids:  [dynamic]godot.RID `godot:"-"`,
+	places: [dynamic]godot.Transform3D `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -105,6 +110,10 @@ register :: proc() {
 	godot.method(c, "parallel_for_ns", parallel_for_ns, {"parallel", "n"})
 	godot.method(c, "body_read_ns", body_read_ns, {"space", "count", "fast", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
+	godot.method(c, "instance_grab", instance_grab, {"parent"})
+	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
+	godot.method(c, "instance_move", instance_move, {"t"})
+	godot.method(c, "instance_free", instance_free)
 	godot.method(c, "callable_call_ns", callable_call_ns, {"f", "n"})
 	godot.method(c, "ident_ns", ident_ns, {"kind", "n"})
 	godot.method(c, "vector_ns", vector_ns, {"kind", "n"})
@@ -509,6 +518,46 @@ parallel_for_ns :: proc(self: ^Bench, parallel: bool, n: i64) -> f64 {
 	ns := f64(time.tick_since(start)) / f64(n * PARTICLES)
 	self.total += i64(p.pos[PARTICLES - 1].x)
 	return ns
+}
+
+// Where object `i` of a grid of 100 a row stands at time `t`, the same for nodes and instances, so
+// instance_bench.gd prices the two paths on one motion.
+instance_at :: #force_inline proc "contextless" (i: int, t: f32) -> godot.Transform3D {
+	x := f32(i % 100) * 2
+	z := f32(i / 100) * 2
+	return {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {x, 0.5 + 0.25 * f32(i % 7) * t, z}}
+}
+
+// Takes every child of `parent` as a node `instance_move` moves through set_global_transform.
+instance_grab :: proc(self: ^Bench, parent: godot.Node) {
+	n := godot.node_get_child_count(parent, false)
+	for i in 0 ..< n { append(&self.nodes, godot.Node3D(godot.node_get_child(parent, i, false))) }
+}
+
+// Makes `count` bare RenderingServer instances of `mesh` in `scenario`, with no node each, through
+// `instances_make`.
+instance_make :: proc(self: ^Bench, mesh, scenario: godot.RID, count: i64) {
+	resize(&self.rids, int(count))
+	resize(&self.places, int(count))
+	godot.instances_make(mesh, scenario, self.rids[:])
+	for &t, i in self.places { t = instance_at(i, 0) }
+	godot.instances_set_transforms(self.rids[:], self.places[:])
+}
+
+// Moves every grabbed node, then every made instance, to its place at `t`: the instances through
+// `instances_set_transforms`, from one slice of places written first.
+instance_move :: proc(self: ^Bench, t: f64) {
+	for nd, i in self.nodes { godot.node3d_set_global_transform(nd, instance_at(i, f32(t))) }
+	for &p, i in self.places { p = instance_at(i, f32(t)) }
+	godot.instances_set_transforms(self.rids[:], self.places[:])
+}
+
+// Lets go of the grabbed nodes, which their parent still owns, and frees the made instances.
+instance_free :: proc(self: ^Bench) {
+	godot.instances_free(self.rids[:])
+	clear(&self.nodes)
+	clear(&self.rids)
+	clear(&self.places)
 }
 
 // `count` rigid spheres of radius 0.5 in `space`, two units apart on a grid, so no two touch and the

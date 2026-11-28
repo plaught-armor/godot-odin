@@ -369,6 +369,32 @@ and `multimesh_instance_set_transform`, and 32 ns against 69 ns with Jolt (`Benc
 and 10000 bodies, in `bench/project/multimesh_bench.gd`). test.gd checks each instance a sync sends
 against the server's `body_get_state`.
 
+## Server instances
+
+`godot/instances.odin` drives bare RenderingServer instances over slices: one RID per drawn object,
+with no node. A MeshInstance3D moved every frame pays for the node's transform propagation and
+notification before its instance is told where it is; an instance moved here is told directly. At
+10000 objects each moved every frame, on 4.7-stable, that costs about 71 cycles an object against 316
+for MeshInstance3D nodes moved from Odin and 1048 for the same nodes moved from GDScript (on the 4.8
+debug build, 106, 155 and 780). The numbers are `perf stat -e cycles:u` over a run of each mode less a
+run of the same objects standing still, from `bench/project/instance_bench.gd`, by hand, as it needs
+a window: frame time there is pinned by the engine's sleep and says nothing.
+
+| Proc | Use |
+|---|---|
+| `instances_make(base, scenario, out)` | Fills `out` with new instances of `base` (a mesh's RID, or another instanceable resource's) in `scenario` (a World3D's `scenario`), each at the identity transform. |
+| `instances_set_transforms(rids, ts)` | Each instance's transform, from `ts`. The lengths must match. |
+| `instances_set_visible(rids, visible)` | Shows or hides each instance. |
+| `instances_free(rids)` | Frees each instance. |
+
+The server has no call that takes many instances at once, so each proc is one call per instance;
+what it saves is the node. For many copies of one mesh, a MultiMesh batch (above) costs less again,
+one send for all of them; instances serve where objects differ in mesh, material, layer mask or
+visibility. The server keeps no previous transform per instance, so there is no physics interpolation
+here. `Bag.instance_mismatches`, which test.gd runs, places each instance and finds it again with
+`instances_cull_aabb`, shown and hidden. Headless, a mesh has an empty AABB and culls to nothing, so
+the test gives each instance a custom one.
+
 ## Worker threads
 
 | Proc | Use |

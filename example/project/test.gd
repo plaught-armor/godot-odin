@@ -318,6 +318,11 @@ func _check_extras() -> int:
 	if physics_bad != 0:
 		print("FAIL: the bulk physics procs got %d values wrong" % physics_bad)
 		failures += 1
+	var instance_box: BoxMesh = BoxMesh.new()
+	var instance_bad: int = b2.instance_mismatches(instance_box.get_rid(), get_root().world_3d.scenario)
+	if instance_bad != 0:
+		print("FAIL: the bulk instance procs left %d instances where the server does not find them" % instance_bad)
+		failures += 1
 	if b2.parallel_sum(100000) != 4999950000 or b2.parallel_sum(0) != 0:
 		print("FAIL: Bag.parallel_sum gave %d, not 4999950000" % b2.parallel_sum(100000))
 		failures += 1
