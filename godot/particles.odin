@@ -116,6 +116,51 @@ particles_request_process_times :: proc "contextless" (particles: []RID, times: 
 	for p, i in particles { rendering_server_particles_request_process_time(rs, p, f64(times[i]), 0) }
 }
 
+// Whether each system emits for one emission cycle only, a lifetime long, as GPUParticles3D's and
+// GPUParticles2D's `one_shot` say: at the cycle's end it stops emitting, and the particles already
+// out live out their lifetimes. `particles_restart` runs the cycle again; turning emitting back on
+// with `particles_set_emitting` emits again for one cycle.
+particles_set_one_shots :: proc "contextless" (particles: []RID, one_shot: []bool) {
+	assert_contextless(len(particles) == len(one_shot), "particles_set_one_shots: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_one_shot(rs, p, one_shot[i]) }
+}
+
+// How many seconds each system runs ahead when it starts afresh: when made, restarted, or given a
+// new amount, fixed fps or trail setting. It runs them at its fixed fps or 30 steps a second, at
+// speed 1 whatever its speed scale, as GPUParticles3D's `preprocess` does; a system not emitting
+// then runs nothing out.
+particles_set_pre_process_times :: proc "contextless" (particles: []RID, times: []f32) {
+	assert_contextless(len(particles) == len(times), "particles_set_pre_process_times: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_pre_process_time(rs, p, f64(times[i])) }
+}
+
+// How much of each system's emission cycle its particles come out together, from 0, spread evenly
+// over the lifetime, to 1, all at its start.
+particles_set_explosiveness_ratios :: proc "contextless" (particles: []RID, ratios: []f32) {
+	assert_contextless(len(particles) == len(ratios), "particles_set_explosiveness_ratios: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_explosiveness_ratio(rs, p, f64(ratios[i])) }
+}
+
+// How far, from 0 to 1, each particle's emission time is pushed later within its share of the
+// cycle, by a random fraction taken anew each cycle.
+particles_set_randomness_ratios :: proc "contextless" (particles: []RID, ratios: []f32) {
+	assert_contextless(len(particles) == len(ratios), "particles_set_randomness_ratios: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_randomness_ratio(rs, p, f64(ratios[i])) }
+}
+
+// The share of each system's amount that emits, from 0 to 1, without clearing the particles out as
+// a new amount does. A ParticleProcessMaterial drops each particle at random with the chance of
+// `1 - ratio`; a particles shader reads the ratio as AMOUNT_RATIO and does as it likes.
+particles_set_amount_ratios :: proc "contextless" (particles: []RID, ratios: []f32) {
+	assert_contextless(len(particles) == len(ratios), "particles_set_amount_ratios: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_amount_ratio(rs, p, f64(ratios[i])) }
+}
+
 // How fast each system's emitter moves, which a process material's inherit velocity ratio adds to
 // each particle's velocity as it is emitted: 1 sends particles off with the emitter's whole speed.
 // GPUParticles3D and GPUParticles2D work this out from how far the node moved each frame; a bare
