@@ -2076,12 +2076,15 @@ packed_edits :: proc(
 	text := godot.packed_byte_array_hex_encode(&codes)
 	godot.packed_string_array_append(out, text)
 	godot.destroy[.STRING](&text)
-	// Grown past its capacity from what is left, then emptied from the middle: each capacity.
+	// Grown past its capacity from what is left, then emptied one element at a time: each capacity.
+	// From the middle while small and from 8 before the end once larger, as test.gd does: the
+	// capacities depend on the size only, and the middle of a large array is O(n^2).
 	for _ in 0 ..< 40 { push_back(r, v) }
 	godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	filled := godot.packed_stored_size(r)
 	for _ in 0 ..< filled {
-		remove_at(r, godot.packed_stored_size(r) >> 1)
+		left := godot.packed_stored_size(r)
+		remove_at(r, max(left >> 1, left - 8))
 		godot.packed_int64_array_append(&caps, godot.packed_stored_capacity(r))
 	}
 	when V == godot.String {

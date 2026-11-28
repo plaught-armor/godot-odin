@@ -2491,8 +2491,10 @@ func _packed_edits(b2: Bag, r: Variant, begin: int, end: int) -> PackedStringArr
 	for k: int in 40:
 		r.push_back(v)
 	caps.append(b2.storage_capacity(r))
+	# Emptied one element at a time from the middle while small, and from 8 before the end once
+	# larger: the capacities depend on the size only, and the middle of a large array is O(n^2).
 	for k: int in r.size():
-		r.remove_at(r.size() >> 1)
+		r.remove_at(maxi(r.size() >> 1, r.size() - 8))
 		caps.append(b2.storage_capacity(r))
 	if r is PackedStringArray:
 		caps.append(1)
