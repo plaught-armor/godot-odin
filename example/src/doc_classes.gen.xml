@@ -136,6 +136,15 @@
 		<method name="shape_mismatches">
 			<description>Places a sphere (a circle in 2D) of the static bodies' size on each body and beside it, through [code]physics_intersect_shapes_3d[/code] and [code]_2d[/code], and sweeps it down onto each and down beside it, through [code]physics_cast_motions_3d[/code] and [code]_2d[/code]. Counts each answer that differs from the engine's own, read through Array's and Variant's getters, or from where the bodies are.</description>
 		</method>
+		<method name="areas_place">
+			<description>Makes the areas through [code]physics_areas_make_3d[/code] and [code]_2d[/code], and the kinematic bodies they hold, in [code]space_3d[/code] and [code]space_2d[/code]. Free with [code]areas_done[/code].</description>
+		</method>
+		<method name="areas_move">
+			<description>Counts the entries that differ from the layout's, empties the logs, and moves every area away from its body and its partner through [code]physics_areas_set_transforms_3d[/code] and [code]_2d[/code].</description>
+		</method>
+		<method name="areas_done">
+			<description>Counts the exits that differ from the layout's, then frees the areas, the bodies and the shapes.</description>
+		</method>
 		<method name="instance_mismatches">
 			<description>How many instances the bulk instance procs left where the server does not find them, asked of the server's own [code]instances_cull_aabb[/code] in [code]scenario[/code]: each of INSTANCES instances of [code]mesh[/code] (a unit box's RID), given its own id, is moved to its own spot, and a small box around each spot must cull to that instance alone; once all are hidden, no spot may cull to any. 0 when all match.</description>
 		</method>

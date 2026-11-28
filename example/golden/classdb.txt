@@ -21,6 +21,9 @@ class Bag : RefCounted
     get get_brightness set set_brightness
   method _score(x: int usage=6) -> int usage=6 flags=9
   method adder(n: int usage=6) -> Callable usage=6 flags=1
+  method areas_done() -> int usage=6 flags=33
+  method areas_move() -> int usage=6 flags=33
+  method areas_place(space_3d: RID usage=6, space_2d: RID usage=6) -> Nil usage=6 flags=33
   method array_copies_counted(a: Array usage=6) -> bool usage=6 flags=1
   method bump_all(xs: Array usage=6) -> bool usage=6 flags=1
   method bumper() -> Callable usage=6 flags=1

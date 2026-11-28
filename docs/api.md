@@ -414,6 +414,32 @@ not the shape the procs read stops the process with "odin: unexpected space quer
 `Bag.shape_mismatches`, which test.gd runs, places and sweeps a sphere on and beside each of 19
 static bodies, in 3D and 2D, and checks each answer against the engine's own.
 
+## Areas
+
+`godot/areas.odin` makes bare PhysicsServer areas, one RID per trigger, pickup or sensor, with no
+Area3D (or Area2D) node. An Area node hears from the server through a monitor callback, a Callable
+the server calls with five Variants per overlap change, and then emits a signal. These areas hear
+through a custom Callable of this library instead, which writes each change as an `Area_Event` into
+an `Area_Log` the caller owns: no signal, no node, no allocation per event.
+
+| Proc | Use |
+|---|---|
+| `physics_areas_make_3d(space, shape, at, log, out)`, `_2d` | Fills `out` with new areas in `space`, each with `shape` at its origin and area `i` at `at[i]`, monitoring bodies and areas on its mask, monitorable by other areas, and writing to `log`. |
+| `physics_areas_free_3d(rids)`, `_2d` | Frees each area and its callbacks. An area freed while others overlap it writes no event for them. |
+| `physics_areas_set_transforms_3d(rids, ts)`, `_2d` | Moves each area. The overlaps it makes or ends are written at the next step. |
+| `area_log_events(log)`, `area_log_clear(log)` | The events written since the last clear, as a slice; then empty the log. |
+
+An `Area_Event` names the other body or area (`other`, `other_id`, `other_shape`), the index of the
+area in the slice it was made into (`area`) and its shape (`area_shape`), whether the overlap
+began (`entered`), and whether the other is an area (`by_area`). `Area_Log.events` is the caller's
+storage; a change past its end is not kept, and `dropped` counts it. The log must outlive every area
+that writes to it. The server writes while it steps a space, on the physics thread when physics runs
+on a thread of its own, so read the log in `_physics_process` and clear it there. Other area
+settings (layer, mask, gravity and damping overrides) are the server's own `area_set_*` calls.
+test.gd makes areas with bodies in them and two areas that overlap each other, lets physics step,
+and checks every entry, then moves the areas apart and checks every exit (`Bag.areas_place`,
+`areas_move`, `areas_done`).
+
 ## Server instances
 
 `godot/instances.odin` drives bare RenderingServer instances over slices: one RID per drawn object,

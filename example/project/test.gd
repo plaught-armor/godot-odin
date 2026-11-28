@@ -17,6 +17,11 @@ const MAX_FRAMES: int = 60
 # A Bag whose `defer` calls run at the end of the first frame, and `proc_total` before them.
 var _deferred: Bag
 var _deferred_from: int = 0
+# Physics ticks since the start, for the area checks, which need the space to step: the areas are
+# made on the first tick, their entries read on AREA_MOVE_TICK, their exits on AREA_DONE_TICK.
+var _ticks: int = 0
+const AREA_MOVE_TICK: int = 4
+const AREA_DONE_TICK: int = 7
 
 
 func _initialize() -> void:
@@ -6860,6 +6865,23 @@ func twice(x: float) -> float:
 	return x * 2.0
 
 
+func _physics_process(_delta: float) -> bool:
+	_ticks += 1
+	if _ticks == 1:
+		Bag.areas_place(root.world_3d.space, root.world_2d.space)
+	elif _ticks == AREA_MOVE_TICK:
+		var bad: int = Bag.areas_move()
+		if bad != 0:
+			print("FAIL: the areas logged %d entries wrong" % bad)
+			_failures += 1
+	elif _ticks == AREA_DONE_TICK:
+		var bad: int = Bag.areas_done()
+		if bad != 0:
+			print("FAIL: the areas logged %d exits wrong" % bad)
+			_failures += 1
+	return false
+
+
 # Frames run after `_initialize`, with the root in the tree: the first adds a Ticker and checks
 # its `_ready` and `_input`, the fourth that its `_process` ran on the frames between.
 func _process(_delta: float) -> bool:
@@ -6872,8 +6894,12 @@ func _process(_delta: float) -> bool:
 		_add_ticker()
 		_failures += _check_wired()
 		_failures += _check_swarm()
-	if _frames < 4:
+	# The area checks wait on physics ticks, which come with time, not frames.
+	if _frames < 4 or (_ticks < AREA_DONE_TICK and _frames < MAX_FRAMES):
 		return false
+	if _ticks < AREA_DONE_TICK:
+		print("FAIL: %d physics ticks in %d frames, short of the area checks" % [_ticks, _frames])
+		_failures += 1
 	if Bag.proc_total() - _deferred_from != 7 or _deferred.get(&"slot_2") != 7:
 		print("FAIL: Bag.defer's calls gave %d and %s, not 7 and 7" % [Bag.proc_total() - _deferred_from, _deferred.get(&"slot_2")])
 		_failures += 1
