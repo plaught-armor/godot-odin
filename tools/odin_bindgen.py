@@ -520,7 +520,7 @@ REPLACED_CONSTRUCTORS = {
 
 # Lines put at the top of a generated constructor or destructor, which return before the engine is
 # called when the layout check they name has proven the layout: godot/access.odin copies and frees
-# Strings, godot/node_path.odin copies and frees NodePaths and writes their text,
+# Strings, godot/node_path.odin parses, copies and frees NodePaths and writes their text,
 # godot/string_name.odin copies StringNames and gives up all but their last reference.
 LIFETIME_IN_PLACE = {
     "string_new": "\tif string_layout_known { return }\n",
@@ -534,6 +534,7 @@ LIFETIME_IN_PLACE = {
     "string_name_destroy": "\tif name_layout_known && name_release(self) { return }\n",
     "node_path_new": "\tif node_path_layout_known { return }\n",
     "node_path_new_from_node_path": "\tif node_path_layout_known { from := from; return node_path_ref(&from) }\n",
+    "node_path_new_from_string": "\tif node_path_layout_known && string_layout_known { from := from; if p, ok := node_path_parsed(&from); ok { return p } }\n",
     "node_path_destroy": "\tif node_path_layout_known { node_path_release(self); return }\n",
 }
 

@@ -3162,6 +3162,8 @@ String_Op :: enum i64 {
 	PATH_TEXT, // string_new_from_node_path of the same
 	PATH_COPY_CALL, // the engine's NodePath copy constructor and destructor of the same
 	PATH_COPY, // node_path_new_from_node_path and node_path_destroy of the same
+	PATH_PARSE_CALL, // the engine's NodePath(String) of the same text
+	PATH_PARSE, // node_path_new_from_string of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3887,6 +3889,23 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.string_stored_length(&r)
 			godot.destroy[.STRING](&r)
+		}
+	case .PATH_PARSE_CALL, .PATH_PARSE:
+		subject := godot.string_of("/root/Main/Sprite:position:x")
+		defer godot.destroy[.STRING](&subject)
+		text := &subject
+		ctor := gde.variant_get_ptr_constructor(.NODE_PATH, 2)
+		for _ in 0 ..< n {
+			t := intrinsics.volatile_load(&text)
+			r: godot.NodePath
+			if kind == .PATH_PARSE {
+				r = godot.node_path_new_from_string(t^)
+			} else {
+				args := [1]gde.ConstTypePtr{t}
+				ctor(&r, &args[0])
+			}
+			sum += godot.node_path_get_subname_count(&r)
+			godot.destroy[.NODE_PATH](&r)
 		}
 	case .PATH_COPY_CALL, .PATH_COPY:
 		subject := godot.path_of("/root/Main/Sprite:position:x")

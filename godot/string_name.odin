@@ -132,36 +132,50 @@ name_cache_try_lock :: #force_inline proc "contextless" () -> bool {
 }
 
 // The StringName for the text of `from`: the engine's StringName(String) constructor, served from
-// `name_cache` when the same text made a name before. A miss asks the engine and stores the name
-// in the text's slot; the name the slot held is given up after the lock is let go, as giving up
-// its last reference takes the engine's table lock. For callers that checked `name_layout_known`
-// and `string_layout_known`.
+// `name_cache` when the same text made a name before (`name_from_chars`). For callers that checked
+// `name_layout_known` and `string_layout_known`.
 @(private)
-name_from_text :: proc "contextless" (from: ^String) -> (out: StringName) {
-	chars := string_read(from)
+name_from_text :: #force_inline proc "contextless" (from: ^String) -> StringName {
+	return name_from_chars(string_read(from), from)
+}
+
+// The StringName for the characters `chars`, read from a String: the engine's StringName(String)
+// constructor, served from `name_cache` when the same text made a name before. `from` is a String
+// holding just that text, or nil, when a String of it is made for the engine only when the engine
+// is asked. A miss asks the engine and stores the name in the text's slot; the name the slot held
+// is given up after the lock is let go, as giving up its last reference takes the engine's table
+// lock. For callers that checked `name_layout_known` and `string_layout_known`.
+@(private)
+name_from_chars :: proc "contextless" (chars: []rune, from: ^String) -> (out: StringName) {
 	if len(chars) == 0 { return }
-	args := [1]gde.ConstTypePtr{from}
-	if len(chars) > NAME_CACHE_LONGEST {
-		engine_name_from_text(&out, &args[0])
-		return
-	}
 	h := u32(2166136261)
-	for c in chars { h = (h ~ u32(c)) * 16777619 }
-	slot := &name_cache[h & (NAME_CACHE_SLOTS - 1)]
-	if name_cache_try_lock() {
-		hit := name_cache_open && slot.hash == h && name_slot_holds(slot, chars)
-		if hit { out = name_ref(&slot.name) }
-		intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
-		if hit { return }
+	slot: ^Name_Entry
+	if len(chars) <= NAME_CACHE_LONGEST {
+		for c in chars { h = (h ~ u32(c)) * 16777619 }
+		slot = &name_cache[h & (NAME_CACHE_SLOTS - 1)]
+		if name_cache_try_lock() {
+			hit := name_cache_open && slot.hash == h && name_slot_holds(slot, chars)
+			if hit { out = name_ref(&slot.name) }
+			intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
+			if hit { return }
+		}
 	}
+	made: String
+	defer string_release(&made)
+	text := from
+	if text == nil {
+		made = string_of_runes(chars)
+		text = &made
+	}
+	args := [1]gde.ConstTypePtr{text}
 	engine_name_from_text(&out, &args[0])
-	if !name_cache_try_lock() { return }
+	if slot == nil || !name_cache_try_lock() { return }
 	if !name_cache_open {
 		intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
 		return
 	}
 	old := slot^
-	slot^ = {string_ref(from), name_ref(&out), h}
+	slot^ = {string_ref(text), name_ref(&out), h}
 	intrinsics.atomic_store_explicit(&name_cache_lock, 0, .Release)
 	name_slot_release(&old)
 	return

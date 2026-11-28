@@ -244,6 +244,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_path_slices", bag_replaced_path_slices, {"texts", "jobs"})
 	godot.method(b, "replaced_path_texts", bag_replaced_path_texts, {"texts"})
 	godot.method(b, "path_copies_counted", bag_path_copies_counted, {"texts"})
+	godot.method(b, "parsed_paths", bag_parsed_paths, {"texts"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -2723,6 +2724,24 @@ bag_multimesh_move :: proc(self: ^Bag, origins: godot.PackedVector3Array, visibl
 
 // Frees the shared batch.
 bag_multimesh_done :: proc(self: ^Bag) { godot.multimesh_batch_destroy(&multimesh_test_batch) }
+
+// The NodePath of each text through the generated NodePath(String) constructor, twice each: the
+// second parse finds its names in the StringName cache the first filled. test.gd compares them with
+// the engine's.
+bag_parsed_paths :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godot.Array {
+	texts := texts
+	out := godot.array_new()
+	for &t in godot.packed_read_string(&texts) {
+		for _ in 0 ..< 2 {
+			p := godot.node_path_new_from_string(t)
+			v := godot.variant(p)
+			godot.array_push_back(&out, v)
+			gde.variant_destroy(&v)
+			godot.destroy[.NODE_PATH](&p)
+		}
+	}
+	return out
+}
 
 // Whether every NodePath copy the bindings make holds one reference of its own on the
 // NodePath::Data, as the engine's copy constructor does, for each of `texts` as a NodePath: the

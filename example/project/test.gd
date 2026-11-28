@@ -610,6 +610,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_sizes(b2)
 	failures += _check_replaced_path_slices(b2)
 	failures += _check_replaced_path_texts(b2)
+	failures += _check_parsed_paths(b2)
 	if not b2.path_copies_counted(PackedStringArray(["", "/", "a", "/root/a/b:x:y", "a/a:a", "../b/b"])):
 		print("FAIL: Bag.path_copies_counted")
 		failures += 1
@@ -3182,6 +3183,36 @@ func _check_replaced_path_slices(b2: Bag) -> int:
 			"slice(%d, %d) of %s" % [jobs[(i - texts.size()) * 3 + 1], jobs[(i - texts.size()) * 3 + 2], texts[jobs[(i - texts.size()) * 3]]]
 		if typeof(got[i]) != TYPE_NODE_PATH or got[i] != want[i] or _path_reads(got[i]) != _path_reads(want[i]):
 			print("FAIL: Bag.replaced_path_slices, %s, gave %s, not %s" % [what, _path_reads(got[i]) if typeof(got[i]) == TYPE_NODE_PATH else got[i], _path_reads(want[i])])
+			return 1
+	return 0
+
+
+# NodePath(String) from Bag.parsed_paths, which parses in house, against the engine's constructor
+# called from GDScript: names, subnames and the absolute flag, the text and the hash, on absolute,
+# relative and subname-only paths, repeated and empty pieces, names past the StringName cache's
+# 64 characters, non-ASCII, and a NUL character, which the engine parses. Returns 1 on a mismatch.
+func _check_parsed_paths(b2: Bag) -> int:
+	var long_name: String = "n".repeat(70)
+	var texts: PackedStringArray = ["", "/", "//", ".", "..", "a", "/a", "a/", "/a/", "a//b", "///a///b///",
+		"a/b/c", "/root/Main/Sprite:position:x", ":", "::x", ":x", "/:x", "a:", "a:x:", "a:x:y", "a:b/c:d",
+		"a/a/a:a:a", "../Player/Gun:rotation", "%Unique/b:c", "日本/語:位置", long_name + "/" + long_name + ":" + long_name,
+		"a" + String.chr(0) + "b", "a:" + String.chr(0), "\uffff/\u0001:\u00e9"]
+	var got: Array = b2.parsed_paths(texts)
+	if got.size() != texts.size() * 2:
+		print("FAIL: Bag.parsed_paths gave %d paths, not %d" % [got.size(), texts.size() * 2])
+		return 1
+	for i: int in got.size():
+		var want := NodePath(texts[i / 2])
+		var p: NodePath = got[i]
+		var same: bool = p == want and String(p) == String(want) and p.hash() == want.hash() \
+			and p.is_absolute() == want.is_absolute() and p.get_name_count() == want.get_name_count() \
+			and p.get_subname_count() == want.get_subname_count()
+		for k: int in mini(p.get_name_count(), want.get_name_count()):
+			same = same and p.get_name(k) == want.get_name(k)
+		for k: int in mini(p.get_subname_count(), want.get_subname_count()):
+			same = same and p.get_subname(k) == want.get_subname(k)
+		if not same:
+			print("FAIL: Bag.parsed_paths [%d] of %s gave %s, not %s" % [i, texts[i / 2].c_escape(), String(p).c_escape(), String(want).c_escape()])
 			return 1
 	return 0
 
