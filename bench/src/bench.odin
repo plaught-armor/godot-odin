@@ -23,6 +23,9 @@ Bench :: struct {
 	nodes: [dynamic]godot.Node3D `godot:"-"`,
 	rids:  [dynamic]godot.RID `godot:"-"`,
 	places: [dynamic]godot.Transform3D `godot:"-"`,
+	// The spheres the ray benches cast at, made by `ray_bodies_make`.
+	ray_bodies: []godot.RID `godot:"-"`,
+	ray_shape:  godot.RID `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -109,6 +112,9 @@ register :: proc() {
 	godot.method(c, "group_item_ns", group_item_ns, {"n"})
 	godot.method(c, "parallel_for_ns", parallel_for_ns, {"parallel", "n"})
 	godot.method(c, "body_read_ns", body_read_ns, {"space", "count", "fast", "n"})
+	godot.method(c, "ray_bodies_make", ray_bodies_make, {"space", "count"})
+	godot.method(c, "ray_bodies_free", ray_bodies_free)
+	godot.method(c, "ray_cast_ns", ray_cast_ns, {"space", "batch", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
 	godot.method(c, "instance_grab", instance_grab, {"parent"})
 	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
@@ -650,6 +656,65 @@ body_read_ns :: proc(self: ^Bench, space: godot.RID, count: i64, fast: bool, n: 
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n * count)
+	self.total += i64(sum)
+	return ns
+}
+
+// `count` spheres in `space` for the ray benches, from `make_spheres`. Free with `ray_bodies_free`.
+ray_bodies_make :: proc(self: ^Bench, space: godot.RID, count: i64) {
+	self.ray_bodies, self.ray_shape = make_spheres(space, count)
+}
+
+ray_bodies_free :: proc(self: ^Bench) {
+	free_spheres(self.ray_bodies, self.ray_shape)
+	self.ray_bodies = nil
+}
+
+// Where the ray at `i` starts and ends: straight down the z axis through the sphere at `i` of
+// `make_spheres`, so every ray hits.
+ray_ends :: proc(i: int) -> (from, to: godot.Vector3) {
+	at := godot.Vector3{f32(i % 100) * 2, f32(i / 100 % 100) * 2, f32(i / 10000) * 2}
+	return at + {0, 0, 5}, at - {0, 0, 5}
+}
+
+// Nanoseconds per ray to cast one ray at each sphere of `ray_bodies_make` in `space`, `n` rounds,
+// reading where each hit: with `batch`, through `physics_intersect_rays_3d` and one query object;
+// else as the bindings give it, a new query per ray, aimed with set_from and set_to, and
+// the hit's `position` read with dictionary_get.
+ray_cast_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 {
+	ps := godot.physics_server3d_singleton()
+	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	count := len(self.ray_bodies)
+	from := make([]godot.Vector3, count)
+	to := make([]godot.Vector3, count)
+	hits := make([]godot.Ray_Hit_3D, count)
+	defer delete(from)
+	defer delete(to)
+	defer delete(hits)
+	for i in 0 ..< count { from[i], to[i] = ray_ends(i) }
+	query := godot.construct(godot.PhysicsRayQueryParameters3D)
+	defer godot.release(query)
+	key := godot.variant(godot.static_name("position"))
+	sum: f32
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		if batch {
+			godot.physics_intersect_rays_3d(state, query, from, to, hits)
+			for h in hits { sum += h.position.z }
+		} else {
+			for f, i in from {
+				q := godot.construct(godot.PhysicsRayQueryParameters3D)
+				godot.physics_ray_query_parameters3d_set_from(q, f)
+				godot.physics_ray_query_parameters3d_set_to(q, to[i])
+				d := godot.physics_direct_space_state3d_intersect_ray(state, q)
+				v := godot.dictionary_get(&d, key, {})
+				sum += godot.from_variant(godot.Vector3, &v).z
+				godot.dictionary_destroy(&d)
+				godot.release(q)
+			}
+		}
+	}
+	ns := f64(time.tick_since(start)) / f64(n * i64(count))
 	self.total += i64(sum)
 	return ns
 }

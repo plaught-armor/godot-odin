@@ -83,6 +83,7 @@ class Bag
   proc_total() = 6
   put({"a": 1, "b": 2, 7: 7}, 7, 7) = true
   range_of(3) = Array(0, 1, 2)
+  ray_mismatches(RID(), RID()) = 2
   real_texts(PackedFloat64Array(1.5, -2, 3.25), true) = PackedStringArray("1.5", "-2.0", "3.25")
   redden(<Image>) = null
   replace_text("Ab, cd ef", "Ab, cd ef", "Ab, cd ef", true) = "Ab, cd ef"
@@ -213,7 +214,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 230
+  variant_calls() = 231
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

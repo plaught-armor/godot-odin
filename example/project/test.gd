@@ -318,6 +318,10 @@ func _check_extras() -> int:
 	if physics_bad != 0:
 		print("FAIL: the bulk physics procs got %d values wrong" % physics_bad)
 		failures += 1
+	var ray_bad: int = b2.ray_mismatches(get_root().world_3d.space, get_root().world_2d.space)
+	if ray_bad != 0:
+		print("FAIL: the batch ray casts got %d answers wrong" % ray_bad)
+		failures += 1
 	var instance_box: BoxMesh = BoxMesh.new()
 	var instance_bad: int = b2.instance_mismatches(instance_box.get_rid(), get_root().world_3d.scenario)
 	if instance_bad != 0:

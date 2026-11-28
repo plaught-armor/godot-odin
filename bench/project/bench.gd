@@ -766,6 +766,11 @@ func _initialize() -> void:
 	var space: RID = get_root().world_3d.space
 	_report("Odin body_get_state transform, 10000 bodies, per body", func() -> float: return b.body_read_ns(space, 10000, false, N / 50000))
 	_report("Odin physics_get_transforms_3d, 10000 bodies, per body", func() -> float: return b.body_read_ns(space, 10000, true, N / 50000))
+	b.ray_bodies_make(space, 1000)
+	_report("GDScript intersect_ray, query per ray, 1000 spheres, per ray", func() -> float: return _gd_rays(space, N / 5000))
+	_report("Odin intersect_ray, query per ray, 1000 spheres, per ray", func() -> float: return b.ray_cast_ns(space, false, N / 5000))
+	_report("Odin physics_intersect_rays_3d, 1000 spheres, per ray", func() -> float: return b.ray_cast_ns(space, true, N / 5000))
+	b.ray_bodies_free()
 	var bump: Callable = func(x: int) -> int: return x + 1
 	_report("Odin -> Callable.call (GDScript lambda)", func() -> float: return b.callable_call_ns(bump, N))
 	_report("GDScript -> Callable.call (same lambda)", func() -> float: return _callable_calls(bump))
@@ -890,6 +895,23 @@ func _plain_callable_calls(f: Callable) -> float:
 
 
 # Queues one empty task on the pool and waits for it, N / 1000 times.
+# Nanoseconds per ray to cast one ray down onto each of the 1000 spheres of ray_bodies_make, `n`
+# rounds, as GDScript usually does: a new query per ray, the hit's position read from its Dictionary.
+func _gd_rays(space: RID, n: int) -> float:
+	var state: PhysicsDirectSpaceState3D = PhysicsServer3D.space_get_direct_state(space)
+	var sum := 0.0
+	var start := Time.get_ticks_usec()
+	for _r in n:
+		for i in 1000:
+			var at := Vector3((i % 100) * 2, (i / 100 % 100) * 2, 0)
+			var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0, 5), at - Vector3(0, 0, 5))
+			var hit: Dictionary = state.intersect_ray(q)
+			sum += (hit.position as Vector3).z
+	var ns := float(Time.get_ticks_usec() - start) * 1000.0 / float(n * 1000)
+	if sum == 1.0e30:
+		print(sum)
+	return ns
+
 func _gd_tasks() -> float:
 	var f: Callable = func() -> void: pass
 	var t: int = Time.get_ticks_usec()

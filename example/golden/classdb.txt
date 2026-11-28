@@ -96,6 +96,7 @@ class Bag : RefCounted
   method proc_total() -> int usage=6 flags=33
   method put(d: Dictionary usage=6, key: Nil usage=131078, value: Nil usage=131078) -> bool usage=6 flags=1
   method range_of(n: int usage=6) -> Array usage=6 flags=1
+  method ray_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method real_texts(numbers: PackedFloat64Array usage=6, trailing: bool usage=6) -> PackedStringArray usage=6 flags=1
   method redden(img: Object class=Image usage=6) -> Nil usage=6 flags=1
   method replace_text(s: String usage=6, part: String usage=6, with: String usage=6, nocase: bool usage=6) -> String usage=6 flags=1
