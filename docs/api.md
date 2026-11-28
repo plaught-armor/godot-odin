@@ -422,7 +422,10 @@ the test gives each instance a custom one.
 `godot/canvas_items.odin` is the 2D counterpart of the server instances above: bare RenderingServer
 canvas items driven over slices, one RID per drawn 2D object, with no node. A Node2D moved every
 frame pays for the node's transform propagation and notification before its item is told where it
-is; an item moved here is told directly.
+is; an item moved here is told directly. At 10000 objects each moved every frame, on 4.7-stable,
+that costs about 40 cycles an object against 170 for Sprite2D nodes moved from Odin and 950 for the
+same nodes moved from GDScript (on the 4.8 debug build, 40, 230 and 930). The numbers come from
+`bench/project/canvas_bench.gd`, by hand, the same way as the instance numbers above.
 
 | Proc | Use |
 |---|---|

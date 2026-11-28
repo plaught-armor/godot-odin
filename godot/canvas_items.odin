@@ -1,7 +1,9 @@
 // Bulk work on bare RenderingServer canvas items: one RID per drawn 2D object, with no node, made,
 // moved, tinted, shown, hidden and freed over slices. A Node2D moved every frame pays for the node's
 // transform propagation and notification before its item is told where it is; an item moved here
-// is told directly. The 3D counterpart is instances.odin.
+// is told directly. On Godot 4.7-stable, at 10000 objects each moved every frame, that costs about 40
+// cycles an object against 170 for Sprite2D nodes moved from Odin and 950 for the same nodes moved
+// from GDScript (`bench/project/canvas_bench.gd`). The 3D counterpart is instances.odin.
 //
 // The RenderingServer has no call that takes many items at once, so each proc is one server call
 // per item; what it saves is the node. An item draws what it is given once, with the server's
