@@ -893,6 +893,69 @@ array_from_packed :: proc "contextless" ($E: typeid, from: rawptr) -> (out: Arra
 	return out, true
 }
 
+// A copy of Array `a`, which you destroy, made as Array's copy constructor does (Array::_ref in
+// core/variant/array.cpp of Godot 4.7-stable): one more reference on its ArrayPrivate, whose 32-bit
+// count sits at its start. `a` is a live Array holding its own reference, so the count is at least
+// 1 and cannot reach 0 meanwhile, which is why the engine's conditional increment is a plain one
+// here, as `packed_ref` makes it. Not ok, with nothing made, for an Array with no ArrayPrivate,
+// where the engine prints its error. Only when `array_private_known` (tools/odin_bindgen.py
+// LIFETIME_IN_PLACE, `array_lifetimes`).
+@(private)
+array_ref :: #force_inline proc "contextless" (a: ^Array) -> (out: Array, ok: bool) {
+	p := (^rawptr)(a)^
+	if p == nil { return }
+	intrinsics.atomic_add_explicit((^u32)(p), 1, .Acq_Rel)
+	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// Array's destructor in place (Array::_unref in core/variant/array.cpp of Godot 4.7-stable): `a`
+// gives up its reference to its ArrayPrivate and is left with none. When that was the last, the
+// class name of a typed Array is given up as the StringName destructor gives it up, the elements
+// go as `array_unref` releases them, and the ArrayPrivate is freed as memdelete frees it. True when
+// done; false with nothing changed for an Array with a read-only proxy or a script on its type,
+// which the engine's destructors release. Only when `array_private_known` (tools/odin_bindgen.py
+// LIFETIME_IN_PLACE, `array_lifetimes`).
+@(private)
+array_stored_destroy :: proc "contextless" (a: ^Array) -> bool {
+	p := (^rawptr)(a)^
+	if p == nil { return true }
+	at := uintptr(p)
+	if (^rawptr)(at + ARRAY_READ_ONLY_OFFSET)^ != nil || (^rawptr)(at + ARRAY_TYPED_OFFSET + 16)^ != nil { return false }
+	t := array_stored_type(a)
+	(^rawptr)(a)^ = nil
+	if intrinsics.atomic_sub_explicit((^u32)(p), 1, .Acq_Rel) != 1 { return true }
+	// ~ArrayPrivate's order: the ContainerTypeValidate, declared last, goes first.
+	destroy[.STRING_NAME]((^StringName)(at + ARRAY_TYPED_OFFSET + 8))
+	array_unref((^rawptr)(at + ARRAY_DATA_OFFSET), t)
+	static_free(p)
+	return true
+}
+
+// The engine's Array copy constructor and destructor, which `array_lifetimes` keeps for the Arrays
+// `array_ref` and `array_stored_destroy` leave to it.
+@(private)
+engine_array_copy: gde.PtrConstructor
+@(private)
+engine_array_destroy: gde.PtrDestructor
+
+// Points the `copy_from` and `destroy` entries of Array at `array_ref` and `array_stored_destroy`,
+// for `load_lifetimes`, each falling back to the engine's entry where those leave the Array to it.
+@(private)
+array_lifetimes :: proc "contextless" () {
+	engine_array_copy, engine_array_destroy = copy_from[.ARRAY], destroy[.ARRAY]
+	copy_from[.ARRAY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		if a, ok := array_ref((^Array)(args[0])); ok {
+			(^Array)(base)^ = a
+		} else {
+			engine_array_copy(base, args)
+		}
+	}
+	destroy[.ARRAY] = proc "c" (p: gde.TypePtr) {
+		if !array_stored_destroy((^Array)(p)) { engine_array_destroy(p) }
+	}
+}
+
 // Array.duplicate in place: a new Array typed as `a`, made as `array_made` makes it. Not `deep`,
 // it shares the storage of `a`, with one more reference, as a copy of the Vector shares it; `deep`,
 // it holds a copy of each element as `array_stored_slice` copies the whole Array. Not ok, with

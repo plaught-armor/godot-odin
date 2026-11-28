@@ -18,6 +18,7 @@ class Bag
   instance slot_2 = 0
   instance slot_3 = 0
   adder(3) = Callable(2) -> null
+  array_copies_counted(Array(1, 2, 3)) = true
   bump_all(Array(2, 3, 4)) = true
   bumper() = Callable() -> null
   classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "MultiMeshInstance3D", "EditorPlugin", "Image", "FileAccess")
@@ -206,7 +207,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 223
+  variant_calls() = 224
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1

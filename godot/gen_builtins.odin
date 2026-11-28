@@ -2245,6 +2245,7 @@ array_new :: proc "contextless" () -> (__r: Array) {
 	return
 }
 array_new_from_array :: proc "contextless" (from: Array) -> (__r: Array) {
+	if array_private_known { from := from; if a, ok := array_ref(&from); ok { return a } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 1) }
 	__a_from := transmute([1]uintptr)from
@@ -2354,6 +2355,7 @@ array_new_from_packed_vector4_array :: proc "contextless" (from: PackedVector4Ar
 	return
 }
 array_destroy :: proc "contextless" (self: ^Array) {
+	if array_private_known && array_stored_destroy(self) { return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.ARRAY) }
 	__fn(self)

@@ -1139,6 +1139,17 @@ array, and each element becomes the Variant the engine constructs: an integer as
 as a FLOAT, a String with one more reference, and a vector or Color inline. These need the
 ArrayPrivate layout proven, and the String layout for a String array.
 
+The Array copy constructor and destructor work in place too, as `Array::_ref` and `Array::_unref`
+do in `core/variant/array.cpp` of Godot 4.7-stable. `array_ref` copies an Array by one more
+reference on its ArrayPrivate, with a plain atomic add as for a packed array. `array_stored_destroy`
+gives up one reference and, when that was the last, frees the ArrayPrivate in the order
+`~ArrayPrivate` does: the ContainerTypeValidate's class name released first, then the elements'
+storage through `array_unref`, then the ArrayPrivate by `static_free`. An Array with a read-only
+proxy or a script in its ContainerTypeValidate goes to the engine's destructor, which deletes the
+proxy and releases the script reference. `load_lifetimes` points the Array entries of the
+`copy_from` and `destroy` tables at the same procedures (`array_lifetimes`), keeping the engine's
+for that fallback.
+
 `load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
 at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
 `packed_lifetimes_hold`, that a `packed_ref` copy of a shared array adds one reference and that
@@ -1155,18 +1166,26 @@ infinities and out-of-range numbers that go to the engine, and test.gd compares 
 builds an Array from each of the ten types, empty, with edge values (NaN, infinities, -0, extreme
 ints, repeated Strings) and with 40 elements, and test.gd compares the bytes and the capacity with
 the engine's `Array(packed)`, checks the result is untyped and writable, and appends to both,
-which must leave them alike and the packed array as it was.
+which must leave them alike and the packed array as it was. `Bag.array_copies_counted` reads an
+Array's reference count around the generated copy constructor and destructor and the `copy_from`
+and `destroy` tables, and checks that the last destroy of each of four deep duplicates, some made
+read-only, gives up its reference on the class name. test.gd runs it on empty, mixed, typed,
+object-holding, script-typed and read-only Arrays and checks that a held RefCounted's count comes
+back to what it was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | PackedInt64Array copy constructor and destructor | 7.9 ns | 2.4 ns |
 | PackedInt64Array(Array) and destructor | 77.4 ns | 13.9 ns |
-| Array(PackedInt64Array) and destructor | 94.7 ns | 27.7 ns |
+| Array(PackedInt64Array) and destructor | 98.7 ns | 29.8 ns |
+| Array copy constructor and destructor | 8.4 ns | 2.6 ns |
 
-Timed on Godot 4.7-stable: a copy of 16 numbers made and destroyed, and an array of 16 numbers built
-from an Array of 16 ints and destroyed, and an Array built from a PackedInt64Array of 16 numbers and
-destroyed. On 4.8 the engine calls take 6.5 ns, 81.8 ns and 99.5 ns, against 2.3 ns, 14.0 ns and
-26.8 ns.
+Timed on Godot 4.7-stable: a copy of 16 numbers made and destroyed, an array of 16 numbers built
+from an Array of 16 ints and destroyed, an Array built from a PackedInt64Array of 16 numbers and
+destroyed, and a copy of an Array of 16 ints made and destroyed. On 4.8 the engine calls take
+6.5 ns, 81.8 ns, 98.9 ns and 8.6 ns, against 2.3 ns, 14.0 ns, 29.6 ns and 2.7 ns. Most of what is
+left of the Array(PackedInt64Array) row is the engine's allocator and the atomic decrement on the
+fresh storage's count, which the engine's destructor pays too.
 
 ## Sine and cosine
 

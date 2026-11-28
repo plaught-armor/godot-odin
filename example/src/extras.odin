@@ -248,6 +248,7 @@ register_extras :: proc() {
 	godot.method(b, "packed_copies_counted", bag_packed_copies_counted, {"v"})
 	godot.method(b, "replaced_packed_from_array", bag_replaced_packed_from_array, {"type", "a"})
 	godot.method(b, "replaced_array_from_packed", bag_replaced_array_from_packed, {"p"})
+	godot.method(b, "array_copies_counted", bag_array_copies_counted, {"a"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -4379,6 +4380,43 @@ held_from_array :: proc($A: typeid, a: godot.Array, from: proc "contextless" (go
 	out := godot.variant(x)
 	free(&x)
 	return out
+}
+
+// Whether the copies of Array `a` that the generated copy constructor and the `copy_from` table
+// make share its ArrayPrivate with one more reference each, and give it back when destroyed, by the
+// generated destructor and the `destroy` table. Then whether a deep duplicate the Bag alone holds,
+// one plain and one made read-only, each destroyed by both destructors in turn, gives back the
+// reference it held on the class name of a typed `a`; test.gd checks the one each held on the
+// elements.
+bag_array_copies_counted :: proc(self: ^Bag, a: godot.Array) -> bool {
+	a := a
+	private :: proc(a: ^godot.Array) -> uintptr { return uintptr((^rawptr)(a)^) }
+	count :: proc(a: ^godot.Array) -> u32 { return (^u32)(private(a))^ }
+	// The class name's reference count, 0 for an Array typed to no class.
+	name_count :: proc(a: ^godot.Array) -> u32 {
+		// The class name sits 8 bytes into the ContainerTypeValidate, at byte 32 of the ArrayPrivate.
+		n := (^rawptr)(private(a) + 40)^
+		return 0 if n == nil else (^u32)(n)^
+	}
+	n := count(&a)
+	b := godot.array_new_from_array(a)
+	c: godot.Array
+	args := [1]gde.ConstTypePtr{&a}
+	godot.copy_from[.ARRAY](&c, &args[0])
+	ok := private(&b) == private(&a) && private(&c) == private(&a) && count(&a) == n + 2
+	godot.array_destroy(&b)
+	ok = ok && private(&b) == 0 && count(&a) == n + 1
+	godot.destroy[.ARRAY](&c)
+	ok = ok && count(&a) == n
+	names := name_count(&a)
+	for k in 0 ..< 4 {
+		d := godot.array_duplicate(&a, true)
+		if k >= 2 { godot.array_make_read_only(&d) }
+		ok = ok && count(&d) == 1 && (names == 0 || name_count(&a) == names + 1)
+		if k % 2 == 0 { godot.array_destroy(&d) } else { godot.destroy[.ARRAY](&d) }
+		ok = ok && name_count(&a) == names
+	}
+	return ok
 }
 
 // The generated Array constructor from the packed array `p` holds, which godot/array.odin
