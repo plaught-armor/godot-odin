@@ -137,6 +137,8 @@ register_extras :: proc() {
 	godot.method(b, "areas_done", bag_areas_done)
 	godot.method(b, "joints_place", bag_joints_place, {"space"})
 	godot.method(b, "joints_done", bag_joints_done)
+	godot.method(b, "joints_place_2d", bag_joints_place_2d, {"space"})
+	godot.method(b, "joints_done_2d", bag_joints_done_2d)
 	godot.method(b, "paths_place", bag_paths_place)
 	godot.method(b, "paths_done", bag_paths_done)
 	godot.method(b, "agents_place", bag_agents_place)
@@ -6110,7 +6112,7 @@ bag_joints_done :: proc() -> (bad: i64) {
 	godot.physics_get_transforms_3d(states[:], ts[:])
 	for i in 0 ..< JOINTS {
 		d := ts[i].origin - f.starts[i]
-		if godot.vector3_length(&d) > 0.1 { bad += 1 }
+		if !(godot.vector3_length(&d) <= 0.1) { bad += 1 }
 	}
 	if f.starts[JOINTS].y - ts[JOINTS].origin.y < 0.5 { bad += 1 }
 	godot.joints_free_3d(f.joints[:])
@@ -6120,3 +6122,165 @@ bag_joints_done :: proc() -> (bad: i64) {
 	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), f.shape)
 	return
 }
+
+// The 2D joints `joints_place_2d` makes for test.gd, as `joints_place` does in 3D: each of the three
+// joint types holds JOINT_PAIRS rigid bodies, each hung 50 pixels below a static anchor of its own,
+// beside twins made through the server and freed before the space steps, and one more body hangs
+// from nothing.
+JOINT_TYPES_2D :: 3
+JOINTS_2D :: JOINT_TYPES_2D * JOINT_PAIRS
+
+Joint_Fixture_2D :: struct {
+	anchors, hung: [JOINTS_2D]godot.RID,
+	joints, twins: [JOINTS_2D]godot.RID,
+	free_body:     [1]godot.RID,
+	starts:        [JOINTS_2D + 1]godot.Vector2,
+	shape:         godot.RID,
+}
+
+joint_test_2d: Joint_Fixture_2D
+
+// Where anchor `i` stands, far from the other 2D fixtures' bodies and a hundred pixels from the next.
+@(private = "file")
+joint_anchor_at_2d :: proc(i: int) -> godot.Vector2 { return {30000 + 100 * f32(i), 30000} }
+
+// Makes the anchors, the hung bodies and the free one in `space`, every hung body falling at 300
+// pixels a second, then the pins, grooves and springs through the bulk makers and setters, and
+// their twins through the server. Each pin holds its body at the point halfway to its anchor; each
+// groove runs level across its body's center, 20 pixels to either side; each spring runs from the
+// anchor's center to the body's, and the bulk setter stiffens it so the body hangs a few pixels
+// lower. Returns how many joint types, parameters, flags and collision settings the bulk procs got
+// different from the twins, or read back different from the server. Free with `joints_done_2d`.
+bag_joints_place_2d :: proc(space: godot.RID) -> (bad: i64) {
+	f := &joint_test_2d
+	ps := godot.physics_server2d_singleton()
+	f.shape = circle_shape_2d()
+	at_a, at_b: [JOINTS_2D]godot.Transform2D
+	for i in 0 ..< JOINTS_2D {
+		p := joint_anchor_at_2d(i)
+		at_a[i] = {x = {1, 0}, y = {0, 1}, origin = p}
+		at_b[i] = {x = {1, 0}, y = {0, 1}, origin = p + {0, 50}}
+		f.starts[i] = at_b[i].origin
+	}
+	free_at := [1]godot.Transform2D{{x = {1, 0}, y = {0, 1}, origin = joint_anchor_at_2d(JOINTS_2D) + {0, 50}}}
+	f.starts[JOINTS_2D] = free_at[0].origin
+	godot.physics_bodies_make_2d(space, f.shape, .BODY_MODE_STATIC, at_a[:], f.anchors[:])
+	godot.physics_bodies_make_2d(space, f.shape, .BODY_MODE_RIGID, at_b[:], f.hung[:])
+	godot.physics_bodies_make_2d(space, f.shape, .BODY_MODE_RIGID, free_at[:], f.free_body[:])
+	states: [JOINTS_2D + 1]godot.PhysicsDirectBodyState2D
+	godot.physics_body_states_2d(f.hung[:], states[:JOINTS_2D])
+	godot.physics_body_states_2d(f.free_body[:], states[JOINTS_2D:])
+	falls: [JOINTS_2D + 1]godot.Vector2
+	for &v in falls { v = {0, 300} }
+	godot.physics_set_linear_velocities_2d(states[:], falls[:])
+
+	// Pair `k` of each type: anchor `r + k` and the body below it.
+	pin_at, groove_from, groove_to, center_a, center_b: [JOINT_PAIRS]godot.Vector2
+	types := [JOINT_TYPES_2D]godot.PhysicsServer2D_JointType{.JOINT_TYPE_PIN, .JOINT_TYPE_GROOVE, .JOINT_TYPE_DAMPED_SPRING}
+	for type, t in types {
+		r := t * JOINT_PAIRS
+		a, b, out := f.anchors[r:][:JOINT_PAIRS], f.hung[r:][:JOINT_PAIRS], f.joints[r:][:JOINT_PAIRS]
+		for k in 0 ..< JOINT_PAIRS {
+			center_a[k], center_b[k] = at_a[r + k].origin, at_b[r + k].origin
+			pin_at[k] = center_a[k] + {0, 25}
+			groove_from[k], groove_to[k] = center_b[k] - {20, 0}, center_b[k] + {20, 0}
+		}
+		switch type {
+		case .JOINT_TYPE_PIN:           godot.joints_make_pins_2d(a, b, pin_at[:], out)
+		case .JOINT_TYPE_GROOVE:        godot.joints_make_grooves_2d(a, b, groove_from[:], groove_to[:], center_b[:], out)
+		case .JOINT_TYPE_DAMPED_SPRING: godot.joints_make_springs_2d(a, b, center_a[:], center_b[:], out)
+		case .JOINT_TYPE_MAX:
+		}
+		for k in 0 ..< JOINT_PAIRS {
+			j := godot.physics_server2d_joint_create(ps)
+			f.twins[r + k] = j
+			switch type {
+			case .JOINT_TYPE_PIN:           godot.physics_server2d_joint_make_pin(ps, j, pin_at[k], a[k], b[k])
+			case .JOINT_TYPE_GROOVE:        godot.physics_server2d_joint_make_groove(ps, j, groove_from[k], groove_to[k], center_b[k], a[k], b[k])
+			case .JOINT_TYPE_DAMPED_SPRING: godot.physics_server2d_joint_make_damped_spring(ps, j, center_a[k], center_b[k], a[k], b[k])
+			case .JOINT_TYPE_MAX:
+			}
+		}
+	}
+	for i in 0 ..< JOINTS_2D {
+		if godot.physics_server2d_joint_get_type(ps, f.joints[i]) != types[i / JOINT_PAIRS] { bad += 1 }
+	}
+
+	// Each parameter takes value `i` of its values on joint `i`, through the bulk setter on ours and
+	// the server's on the twin; the bulk getter must then read what the server does.
+	biases := [JOINTS_2D]f32{0.1, 0.2, 0.3, 0.4, 0.5, 0.6}
+	got: [JOINTS_2D]f32
+	godot.joints_set_params_2d(f.joints[:], .JOINT_PARAM_BIAS, biases[:])
+	godot.joints_get_params_2d(f.joints[:], .JOINT_PARAM_BIAS, got[:])
+	for i in 0 ..< JOINTS_2D {
+		godot.physics_server2d_joint_set_param(ps, f.twins[i], .JOINT_PARAM_BIAS, f64(biases[i]))
+		want := godot.physics_server2d_joint_get_param(ps, f.twins[i], .JOINT_PARAM_BIAS)
+		if godot.physics_server2d_joint_get_param(ps, f.joints[i], .JOINT_PARAM_BIAS) != want || f64(got[i]) != want { bad += 1 }
+	}
+	pins, springs := f.joints[0:2], f.joints[4:6]
+	// Each pin's angle stays within its limits, set wide: at the default of 0 to 0, Godot Physics
+	// turned these half-pixel hung bodies' transforms to NaN within a few ticks.
+	on := [JOINT_PAIRS]bool{true, true}
+	pin_params := [3]godot.PhysicsServer2D_PinJointParam{.PIN_JOINT_SOFTNESS, .PIN_JOINT_LIMIT_LOWER, .PIN_JOINT_LIMIT_UPPER}
+	pin_values := [3][JOINT_PAIRS]f32{{0.25, 0.5}, {-3, -2}, {2, 3}}
+	for p, n in pin_params {
+		godot.pin_joints_set_params_2d(pins, p, pin_values[n][:])
+		godot.pin_joints_get_params_2d(pins, p, got[:JOINT_PAIRS])
+		for k in 0 ..< JOINT_PAIRS {
+			godot.physics_server2d_pin_joint_set_param(ps, f.twins[k], p, f64(pin_values[n][k]))
+			want := godot.physics_server2d_pin_joint_get_param(ps, f.twins[k], p)
+			if godot.physics_server2d_pin_joint_get_param(ps, pins[k], p) != want || f64(got[k]) != want { bad += 1 }
+		}
+	}
+	godot.pin_joints_set_flags_2d(pins, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED, on[:])
+	for k in 0 ..< JOINT_PAIRS {
+		tw := f.twins[k]
+		godot.physics_server2d_pin_joint_set_flag(ps, tw, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED, true)
+		if godot.physics_server2d_pin_joint_get_flag(ps, pins[k], .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED) != godot.physics_server2d_pin_joint_get_flag(ps, tw, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED) { bad += 1 }
+	}
+	stiff := [JOINT_PAIRS]f32{2000, 3000}
+	godot.spring_joints_set_params_2d(springs, .DAMPED_SPRING_STIFFNESS, stiff[:])
+	for p in ([2]godot.PhysicsServer2D_DampedSpringParam{.DAMPED_SPRING_STIFFNESS, .DAMPED_SPRING_REST_LENGTH}) {
+		godot.spring_joints_get_params_2d(springs, p, got[:JOINT_PAIRS])
+		for k in 0 ..< JOINT_PAIRS {
+			tw := f.twins[4 + k]
+			if p == .DAMPED_SPRING_STIFFNESS { godot.physics_server2d_damped_spring_joint_set_param(ps, tw, p, f64(stiff[k])) }
+			want := godot.physics_server2d_damped_spring_joint_get_param(ps, tw, p)
+			if godot.physics_server2d_damped_spring_joint_get_param(ps, springs[k], p) != want || f64(got[k]) != want { bad += 1 }
+		}
+	}
+
+	godot.joints_disable_collisions_2d(f.joints[:], false)
+	for i in 0 ..< JOINTS_2D {
+		godot.physics_server2d_joint_disable_collisions_between_bodies(ps, f.twins[i], false)
+		if godot.physics_server2d_joint_is_disabled_collisions_between_bodies(ps, f.joints[i]) != godot.physics_server2d_joint_is_disabled_collisions_between_bodies(ps, f.twins[i]) { bad += 1 }
+	}
+	// Only the bulk-made joints hold the bodies while the space steps.
+	godot.joints_free_2d(f.twins[:])
+	return
+}
+
+// Counts the hung bodies that moved more than JOINT_SLACK_2D pixels from where they started, and the
+// free body if it fell less than JOINT_FALL_2D, then frees the joints, the bodies and the shape.
+bag_joints_done_2d :: proc() -> (bad: i64) {
+	f := &joint_test_2d
+	states: [JOINTS_2D + 1]godot.PhysicsDirectBodyState2D
+	godot.physics_body_states_2d(f.hung[:], states[:JOINTS_2D])
+	godot.physics_body_states_2d(f.free_body[:], states[JOINTS_2D:])
+	ts: [JOINTS_2D + 1]godot.Transform2D
+	godot.physics_get_transforms_2d(states[:], ts[:])
+	for i in 0 ..< JOINTS_2D {
+		d := ts[i].origin - f.starts[i]
+		if !(godot.vector2_length(&d) <= JOINT_SLACK_2D) { bad += 1 }
+	}
+	if ts[JOINTS_2D].origin.y - f.starts[JOINTS_2D].y < JOINT_FALL_2D { bad += 1 }
+	godot.joints_free_2d(f.joints[:])
+	godot.physics_bodies_free_2d(f.hung[:])
+	godot.physics_bodies_free_2d(f.anchors[:])
+	godot.physics_bodies_free_2d(f.free_body[:])
+	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), f.shape)
+	return
+}
+
+JOINT_SLACK_2D :: 5
+JOINT_FALL_2D :: 20
