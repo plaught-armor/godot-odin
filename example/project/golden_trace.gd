@@ -50,6 +50,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.light_kinds_done": "pairs with light_kinds_place; light_kinds_render_test.gd checks it",
 	"Bag.light_looks_place": "needs a renderer to see the lights; light_looks_render_test.gd checks it",
 	"Bag.light_looks_done": "pairs with light_looks_place; light_looks_render_test.gd checks it",
+	"Bag.light_shadows_place": "needs a renderer to see the shadows; light_shadows_render_test.gd checks it",
+	"Bag.light_shadows_done": "pairs with light_shadows_place; light_shadows_render_test.gd checks it",
 	"Bag.particles_place": "needs a renderer to see the particles; particles_render_test.gd checks it",
 	"Bag.particles_stop": "pairs with particles_place; particles_render_test.gd checks it",
 	"Bag.particles_done": "pairs with particles_place; particles_render_test.gd checks it",

@@ -147,6 +147,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^light looks render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-light looks render: FAIL no verdict}"
 			grep -qx 'light looks render: PASS\|light looks render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s light_shadows_render_test.gd 2>&1 || true)
+			leaks "$method light shadows render" "$run"
+			verdict=$(grep '^light shadows render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-light shadows render: FAIL no verdict}"
+			grep -qx 'light shadows render: PASS\|light shadows render: SKIP no readback' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)

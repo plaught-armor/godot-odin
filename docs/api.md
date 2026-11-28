@@ -623,6 +623,13 @@ standing still, from `bench/project/light_bench.gd`, by hand, as it needs a wind
 | `lights_set_cull_masks(lights, masks)` | The render layers each light lights, one bit a layer: it lights an instance whose layers share a bit with the mask. Each starts on every layer. |
 | `lights_set_distance_fades(lights, enabled, begins, shadows, lengths)` | Whether each omni or spot light fades with its distance from the camera: from `begins[i]` units out over `lengths[i]` more, and past them it is not drawn; its shadow fades from `shadows[i]` out over the same length. A directional light does not fade. |
 | `lights_set_directional_sky_modes(lights, modes)` | What each directional light lights: the scene and the sky, the default; the scene only; or the sky only, drawn into sky shaders and lighting nothing. |
+| `lights_set_shadows(lights, enabled)` | Whether each light casts shadows. Each starts without. A bare omni light starts in dual paraboloid shadow mode, which the Compatibility renderer does not draw and logs an error for every frame; set it to cube, as an OmniLight3D node starts. |
+| `lights_set_shadow_caster_masks(lights, masks)` | The render layers whose instances cast each light's shadows, one bit a layer. Each starts on every layer. |
+| `lights_set_reverse_cull_faces(lights, reverse)` | Whether each light's shadows are cast by the faces turned away from it instead of by the faces that face it, the default. The Mobile renderer ignores it. |
+| `lights_set_projectors(lights, textures)` | The texture each omni or spot light projects, tinting what it lights; a zero RID projects none. On Forward+ and Mobile a spot light's projector draws only while the light casts shadows; the Compatibility renderer ignores projectors. |
+| `lights_set_omni_shadow_modes(lights, modes)` | How each omni light draws its shadows: into two paraboloids, split along the plane through the light across its Z axis, or into a cube. A bare omni light starts dual paraboloid. |
+| `lights_set_directional_shadow_modes(lights, modes)` | How each directional light splits its shadow: one orthogonal map over the whole shadow distance, or 2 or 4 splits sharper near the camera. A bare directional light starts orthogonal, where a DirectionalLight3D node starts with 4 splits. |
+| `lights_set_directional_blend_splits(lights, blend)` | Whether each directional light blends its shadow splits into each other instead of switching sharply. |
 
 The lengths must match in every proc. The server has no call that takes many lights at once, so each
 proc is one call per light; what it saves is the node's setters and transform notifications. The
@@ -693,6 +700,16 @@ above: a white one with a negative green one of the same energy beside it must l
 red one on no render layer, and a red one fading from 2 units off the camera over 1 more, about 12
 units off it, must leave it black. In a view of its own, a blue directional light shining down that
 lights the sky only must leave the plane black.
+
+`example/project/light_shadows_render_test.gd` reads back a white plane under omni lights in cube
+shadow mode, over occluders drawn into shadows only: one casting shadows over a box must leave it
+black; one casting only from layer 2, over a box on layer 1, must light it; one casting from faces
+turned away from it, over a one-sided plane facing it, must light it, except on Mobile; one
+projecting a green texture must light it green, except on Compatibility. In views of their own, an
+omni light casting in cube mode past a pole must cast one unbroken shadow where dual paraboloid
+mode splits it, and a directional light in 2 splits and one in 4 must shade the plane behind a
+pole 0.5 units across that the orthogonal mode is too coarse to see. Blending the splits shows
+nowhere a readback can tell, so `lights_set_directional_blend_splits` goes unchecked.
 
 ## Server particles
 
