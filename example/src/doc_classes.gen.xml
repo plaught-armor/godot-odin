@@ -637,6 +637,15 @@
 		<method name="particle_timing_done">
 			<description></description>
 		</method>
+		<method name="particle_emission_place">
+			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, -6), (-6, -2), (-6, 2) and (-6, 6), all emitting. The first runs in world coordinates, the second in local ones; the third's emitter moves at 2 units a second along +x and the fourth's stands still. Move the first two with [code]particle_emission_move[/code]; free with [code]particle_emission_done[/code].</description>
+		</method>
+		<method name="particle_emission_move">
+			<description>Moves the first two emitters 6 units along +x.</description>
+		</method>
+		<method name="particle_emission_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

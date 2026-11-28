@@ -63,6 +63,9 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.particle_timing_place": "needs a renderer to see the particles; particle_timing_render_test.gd checks it",
 	"Bag.particle_timing_shift": "pairs with particle_timing_place; particle_timing_render_test.gd checks it",
 	"Bag.particle_timing_done": "pairs with particle_timing_place; particle_timing_render_test.gd checks it",
+	"Bag.particle_emission_place": "needs a renderer to see the particles; particle_emission_render_test.gd checks it",
+	"Bag.particle_emission_move": "pairs with particle_emission_place; particle_emission_render_test.gd checks it",
+	"Bag.particle_emission_done": "pairs with particle_emission_place; particle_emission_render_test.gd checks it",
 	"ExamplePlugin.*": "an editor class",
 }
 
