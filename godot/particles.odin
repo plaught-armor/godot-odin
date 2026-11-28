@@ -91,7 +91,9 @@ particles_set_emitting :: proc "contextless" (particles: []RID, emitting: []bool
 // Bare 2D particle systems: one particles RID and one canvas item RID per emitter, with no
 // GPUParticles2D node. The item draws the system where the item stands. The server does not hand
 // an item's transform to the system it draws, as it does an instance's, so where a 2D system emits
-// from is set apart, and `canvas_particles_set_transforms` sets both.
+// from is set apart, and `canvas_particles_set_transforms` sets both. The items are plain canvas
+// items: `canvas_items_set_modulates` and `canvas_items_set_visible` (canvas_items.odin) tint and
+// hide the particles each draws.
 
 // Fills `particles` with new 2D particle systems, each running `process_material`, keeping
 // `amount` particles (at least 1, as for `particles_make`) and drawing `mesh` once per particle

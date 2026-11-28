@@ -2,9 +2,10 @@ extends SceneTree
 
 # Bag.canvas_particles_place's bare 2D GPU particle systems against what they drew, on a real
 # renderer. example/build.sh runs it once per rendering method when a display is there. Each
-# system draws red squares that never move off where they are emitted, over a clear background:
-# - While they emit, the first and last systems must draw red over themselves; the middle one,
-#   never started, nothing.
+# system draws white squares that never move off where they are emitted, over a clear background,
+# tinted through its canvas item's modulate (godot.canvas_items_set_modulates):
+# - While they emit, the first and last systems must draw over themselves, tinted red and green;
+#   the middle one, never started, nothing.
 # - Once Bag.canvas_particles_stop has stopped the first and last and moved the first away, the
 #   first one's particles, which live 100 seconds, must stay where they were emitted and not
 #   follow it; the last one's, which live 0.2, must be gone after STOP_WAIT_MS.
@@ -27,10 +28,9 @@ func _initialize() -> void:
 	view.world_2d = World2D.new()
 	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	# Red particles that stay where they are emitted: no gravity, no speed, from a point.
+	# White particles that stay where they are emitted: no gravity, no speed, from a point.
 	var process: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	process.gravity = Vector3.ZERO
-	process.color = Color(1, 0, 0)
 	var mesh: QuadMesh = QuadMesh.new()
 	mesh.size = Vector2(20, 20)
 	# A node-drawn system, the control: where it does not read back, nothing can be checked.
@@ -58,13 +58,13 @@ func _process(_delta: float) -> bool:
 		if now - started_ms < RUN_MS:
 			return false
 		var img: Image = view.get_texture().get_image()
-		if not _lit(img.get_pixel(320, 400), Color(1, 0, 0)):
+		if not _lit(img.get_pixel(320, 400), Color(1, 1, 1)):
 			b.canvas_particles_done()
 			print("canvas particles render: SKIP no readback")
 			return true
-		running_bad += _check("first system emitting", img.get_pixel(120, 240), Color(1, 0, 0))
+		running_bad += _check("first system emitting, tinted red", img.get_pixel(120, 240), Color(1, 0, 0))
 		running_bad += _check("middle system never started", img.get_pixel(320, 240), Color(0, 0, 0))
-		running_bad += _check("last system emitting", img.get_pixel(520, 240), Color(1, 0, 0))
+		running_bad += _check("last system emitting, tinted green", img.get_pixel(520, 240), Color(0, 1, 0))
 		b.canvas_particles_stop()
 		stopped_ms = now
 		return false

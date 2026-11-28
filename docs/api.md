@@ -728,8 +728,10 @@ run each.
 | `canvas_particles_set_transforms(particles, items, ts)` | Where each emitter stands on its canvas; particles already out stay where they were emitted. |
 
 `particles_set_amounts`, `particles_set_lifetimes` and `particles_set_emitting` serve 2D systems
-too. `example/project/canvas_particles_render_test.gd` reads back three 2D systems' red squares:
-the two started must draw over themselves and the one never started nothing; once the two are
+too. The items are plain canvas items, so `canvas_items_set_modulates` and `canvas_items_set_visible`
+(above) tint and hide each system's particles. `example/project/canvas_particles_render_test.gd`
+reads back three 2D systems' white squares, tinted through their items: the two started must draw
+over themselves, red and green, and the one never started nothing; once the two are
 stopped and the first moved away, the first's particles must stay where they were emitted and
 the other's, which live 0.2 seconds, must be gone. A GPUParticles2D node beside them proves the
 readback works.

@@ -6472,7 +6472,8 @@ canvas_particle_test_systems, canvas_particle_test_items: [3]godot.RID
 // Makes three 2D particle systems on `canvas` through `canvas_particles_make`, each running
 // `process_material` and drawing `mesh` with no texture, 4 particles at once, and moves them to
 // pixels (120, 240), (320, 240) and (520, 240) with `canvas_particles_set_transforms`. Gives them
-// lifetimes of 100, 100 and 0.2 seconds and starts the first and last. Stop them with
+// lifetimes of 100, 100 and 0.2 seconds, tints the first red and the last green through their
+// items' modulates, and starts the first and last. Stop them with
 // `canvas_particles_stop`; free with `canvas_particles_done`.
 bag_canvas_particles_place :: proc(self: ^Bag, canvas, process_material, mesh: godot.RID) {
 	systems, items := canvas_particle_test_systems[:], canvas_particle_test_items[:]
@@ -6480,6 +6481,8 @@ bag_canvas_particles_place :: proc(self: ^Bag, canvas, process_material, mesh: g
 	ts: [3]godot.Transform2D
 	for &t, i in ts { t = {x = {1, 0}, y = {0, 1}, origin = {120 + 200 * f32(i), 240}} }
 	godot.canvas_particles_set_transforms(systems, items, ts[:])
+	tints := [3]godot.Color{{1, 0, 0, 1}, {1, 1, 1, 1}, {0, 1, 0, 1}}
+	godot.canvas_items_set_modulates(items, tints[:])
 	lifetimes := [3]f32{100, 100, 0.2}
 	godot.particles_set_lifetimes(systems, lifetimes[:])
 	emitting := [3]bool{true, false, true}
