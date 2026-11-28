@@ -116,6 +116,25 @@ particles_request_process_times :: proc "contextless" (particles: []RID, times: 
 	for p, i in particles { rendering_server_particles_request_process_time(rs, p, f64(times[i]), 0) }
 }
 
+// How fast each system's emitter moves, which a process material's inherit velocity ratio adds to
+// each particle's velocity as it is emitted: 1 sends particles off with the emitter's whole speed.
+// GPUParticles3D and GPUParticles2D work this out from how far the node moved each frame; a bare
+// system takes it from here, and keeps the last one given. A 2D system takes x and y, z left 0.
+particles_set_emitter_velocities :: proc "contextless" (particles: []RID, velocities: []Vector3) {
+	assert_contextless(len(particles) == len(velocities), "particles_set_emitter_velocities: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_emitter_velocity(rs, p, velocities[i]) }
+}
+
+// Whether each system runs in local coordinates, as GPUParticles3D's and GPUParticles2D's
+// `local_coords` say: its particles already out then move with its instance or item, where in world
+// coordinates, the default, they stay where they were emitted.
+particles_set_local_coordinates :: proc "contextless" (particles: []RID, local: []bool) {
+	assert_contextless(len(particles) == len(local), "particles_set_local_coordinates: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_use_local_coordinates(rs, p, local[i]) }
+}
+
 // Bare particle colliders and attractors: one collision RID and one instance RID per
 // GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesAttractorBox3D or
 // GPUParticlesAttractorSphere3D a scene would hold, with no node; the server calls both kinds

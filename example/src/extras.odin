@@ -299,6 +299,9 @@ register_extras :: proc() {
 	godot.method(b, "particle_timing_place", bag_particle_timing_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_timing_shift", bag_particle_timing_shift)
 	godot.method(b, "particle_timing_done", bag_particle_timing_done)
+	godot.method(b, "particle_emission_place", bag_particle_emission_place, {"scenario", "process_material", "mesh"})
+	godot.method(b, "particle_emission_move", bag_particle_emission_move)
+	godot.method(b, "particle_emission_done", bag_particle_emission_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -6616,6 +6619,41 @@ bag_particle_timing_shift :: proc(self: ^Bag) {
 
 bag_particle_timing_done :: proc(self: ^Bag) {
 	godot.particles_free(timing_test_systems[:], timing_test_instances[:])
+}
+
+// The bare emitters `particle_emission_place` made for particle_emission_render_test.gd, which
+// reads back where their particles went.
+emission_test_systems, emission_test_instances: [4]godot.RID
+
+// Makes four emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, -6),
+// (-6, -2), (-6, 2) and (-6, 6), all emitting. The first runs in world coordinates, the second in
+// local ones; the third's emitter moves at 2 units a second along +x and the fourth's stands
+// still. Move the first two with `particle_emission_move`; free with `particle_emission_done`.
+bag_particle_emission_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 4, emission_test_systems[:], emission_test_instances[:])
+	ts: [4]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-6, 0.5, -6 + 4 * f32(i)}} }
+	godot.instances_set_transforms(emission_test_instances[:], ts[:])
+	lifetimes := [4]f32{100, 100, 100, 100}
+	godot.particles_set_lifetimes(emission_test_systems[:], lifetimes[:])
+	local := [2]bool{false, true}
+	godot.particles_set_local_coordinates(emission_test_systems[0:2], local[:])
+	velocities := [2]godot.Vector3{{2, 0, 0}, {0, 0, 0}}
+	godot.particles_set_emitter_velocities(emission_test_systems[2:4], velocities[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(emission_test_systems[:], emitting[:])
+}
+
+// Moves the first two emitters 6 units along +x.
+bag_particle_emission_move :: proc(self: ^Bag) {
+	ts: [2]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {0, 0.5, -6 + 4 * f32(i)}} }
+	godot.instances_set_transforms(emission_test_instances[0:2], ts[:])
+}
+
+bag_particle_emission_done :: proc(self: ^Bag) {
+	godot.particles_free(emission_test_systems[:], emission_test_instances[:])
 }
 
 // The bare 2D particle systems `canvas_particles_place` made for canvas_particles_render_test.gd,
