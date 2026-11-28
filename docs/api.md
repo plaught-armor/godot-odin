@@ -706,10 +706,11 @@ The lengths must match in every proc. Every amount must be at least 1, as GPUPar
 the procs fail loudly on less: the server makes a system with none, and on 4.8 Forward+ one that
 emits so dies of a divide by zero in the next frame's particle update.
 
-`example/project/particles_render_test.gd` reads back what three still systems drew, red unshaded
-boxes over black seen from above: the two started must draw over themselves and the one never
-started nothing; once both are stopped, the one whose particles live 0.2 seconds must be gone 0.6
-seconds later while the one whose particles live 100 remains. A GPUParticles3D node beside them
+`example/project/particles_render_test.gd` reads back what four still systems drew, red unshaded
+boxes over black seen from above: the three started must draw over themselves and the one never
+started nothing; once the three are stopped, the one whose particles live 0.2 seconds must be gone
+0.6 seconds later while one whose particles live 100 remains, and the other, given a new amount as
+it stops, must be cleared. A GPUParticles3D node beside them
 proves the readback works.
 
 ## Skeleton bones

@@ -4,10 +4,11 @@ extends SceneTree
 # example/build.sh runs it once per rendering method when a display is there. Each system sits
 # still over a black background, drawing red unshaded boxes that never move off it, seen from
 # above:
-# - While they emit, the first and last systems must draw red over themselves; the middle one,
-#   never started, nothing.
-# - Once Bag.particles_stop has stopped the first and last, the last one's particles, which live
-#   0.2 seconds, must be gone after STOP_WAIT_MS; the first one's, which live 100, must remain.
+# - While they emit, the first, third and fourth systems must draw red over themselves; the
+#   second, never started, nothing.
+# - Once Bag.particles_stop has stopped those three, the third one's particles, which live 0.2
+#   seconds, must be gone after STOP_WAIT_MS; the first one's, which live 100, must remain; the
+#   fourth one's, which live 100 too, must be gone, cleared by the new amount the stop gave it.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
 # How long the systems run before the stop, and how long after it the checks come, in milliseconds.
@@ -70,8 +71,9 @@ func _process(_delta: float) -> bool:
 			print("particles render: SKIP no readback")
 			return true
 		running_bad += _check("first system emitting", _at(img, -6, 0), Color(1, 0, 0))
-		running_bad += _check("middle system never started", _at(img, 0, 0), Color(0, 0, 0))
-		running_bad += _check("last system emitting", _at(img, 6, 0), Color(1, 0, 0))
+		running_bad += _check("second system never started", _at(img, 0, 0), Color(0, 0, 0))
+		running_bad += _check("third system emitting", _at(img, 6, 0), Color(1, 0, 0))
+		running_bad += _check("fourth system emitting", _at(img, -6, 6), Color(1, 0, 0))
 		b.particles_stop()
 		stopped_ms = now
 		return false
@@ -80,7 +82,8 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	var bad: int = running_bad
 	bad += _check("first system stopped, its particles living on", _at(img, -6, 0), Color(1, 0, 0))
-	bad += _check("last system stopped, its particles gone", _at(img, 6, 0), Color(0, 0, 0))
+	bad += _check("third system stopped, its particles gone", _at(img, 6, 0), Color(0, 0, 0))
+	bad += _check("fourth system stopped, its particles cleared", _at(img, -6, 6), Color(0, 0, 0))
 	b.particles_done()
 	print("particles render: ", "PASS" if bad == 0 else "FAIL")
 	return true
