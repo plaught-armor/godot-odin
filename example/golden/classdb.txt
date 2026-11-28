@@ -208,6 +208,7 @@ class Bag : RefCounted
   method set_note(value: int usage=6) -> Nil usage=6 flags=1
   method set_show_note(value: bool usage=6) -> Nil usage=6 flags=1
   method set_tint(index: int usage=6, value: float usage=6) -> Nil usage=6 flags=1
+  method shape_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method shout(s: String usage=6) -> String usage=6 flags=1
   method slot_adder(slot: int usage=6) -> Callable usage=6 flags=1
   method split_lengths(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1

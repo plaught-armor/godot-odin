@@ -77,7 +77,7 @@ load_variants :: proc "contextless" () {
 	check_callable_layout()
 	report_unproven()
 	load_lifetimes()
-	load_ray_keys()
+	load_query_keys()
 	math_checks = debug
 }
 

@@ -34,19 +34,20 @@ Ray_Hit_2D :: struct {
 	hit:         bool,
 }
 
-// The keys of an `intersect_ray` answer, as Variants holding StringNames the engine keeps for the
-// life of the process. `load_ray_keys` makes them at load, so casts on any thread only read them.
+// The keys of an `intersect_ray` or `intersect_shape` answer, as Variants holding StringNames the
+// engine keeps for the life of the process. `load_query_keys` makes them at load, so queries on any
+// thread only read them.
 @(private)
-Ray_Keys :: struct {
+Query_Keys :: struct {
 	position, normal, rid, collider_id, shape, face_index: Variant,
 }
 
 @(private)
-ray_keys: Ray_Keys
+query_keys: Query_Keys
 
 @(private)
-load_ray_keys :: proc "contextless" () {
-	ray_keys = {
+load_query_keys :: proc "contextless" () {
+	query_keys = {
 		position    = variant(static_name("position")),
 		normal      = variant(static_name("normal")),
 		rid         = variant(static_name("rid")),
@@ -56,12 +57,12 @@ load_ray_keys :: proc "contextless" () {
 	}
 }
 
-// The value of `key` in an `intersect_ray` answer, which must hold it as a `type`. Stops the process
-// when it does not: the engine's answer is not the one this file reads.
+// The value of `key` in an `intersect_ray` or `intersect_shape` answer, which must hold it as a
+// `type`. Stops the process when it does not: the engine's answer is not the one read here.
 @(private)
-ray_field :: #force_inline proc "contextless" (d: ^Dictionary, key: Variant, type: gde.VariantType, $A: typeid) -> A {
+query_field :: #force_inline proc "contextless" (d: ^Dictionary, key: Variant, type: gde.VariantType, $A: typeid) -> A {
 	v := dictionary_get(d, key, {})
-	if variant_tag(&v) != type { fail("odin: unexpected intersect_ray answer", "a key is missing or of another type") }
+	if variant_tag(&v) != type { fail("odin: unexpected space query answer", "a key is missing or of another type") }
 	return variant_value(A, &v)
 }
 
@@ -73,7 +74,7 @@ ray_field :: #force_inline proc "contextless" (d: ^Dictionary, key: Variant, typ
 physics_intersect_rays_3d :: proc "contextless" (space: PhysicsDirectSpaceState3D, query: PhysicsRayQueryParameters3D, from, to: []Vector3, out: []Ray_Hit_3D) -> (hits: int) {
 	assert_contextless(len(from) == len(to) && len(from) == len(out), "physics_intersect_rays_3d: lengths differ")
 	assert_contextless(space != nil && query != nil, "physics_intersect_rays_3d: no space or no query")
-	k := &ray_keys
+	k := &query_keys
 	for f, i in from {
 		physics_ray_query_parameters3d_set_from(query, f)
 		physics_ray_query_parameters3d_set_to(query, to[i])
@@ -82,12 +83,12 @@ physics_intersect_rays_3d :: proc "contextless" (space: PhysicsDirectSpaceState3
 			out[i] = {face_index = -1}
 		} else {
 			out[i] = {
-				position    = ray_field(&d, k.position, .VECTOR3, Vector3),
-				normal      = ray_field(&d, k.normal, .VECTOR3, Vector3),
-				collider    = ray_field(&d, k.rid, .RID, RID),
-				collider_id = u64(ray_field(&d, k.collider_id, .INT, i64)),
-				shape       = i32(ray_field(&d, k.shape, .INT, i64)),
-				face_index  = i32(ray_field(&d, k.face_index, .INT, i64)),
+				position    = query_field(&d, k.position, .VECTOR3, Vector3),
+				normal      = query_field(&d, k.normal, .VECTOR3, Vector3),
+				collider    = query_field(&d, k.rid, .RID, RID),
+				collider_id = u64(query_field(&d, k.collider_id, .INT, i64)),
+				shape       = i32(query_field(&d, k.shape, .INT, i64)),
+				face_index  = i32(query_field(&d, k.face_index, .INT, i64)),
 				hit         = true,
 			}
 			hits += 1
@@ -100,7 +101,7 @@ physics_intersect_rays_3d :: proc "contextless" (space: PhysicsDirectSpaceState3
 physics_intersect_rays_2d :: proc "contextless" (space: PhysicsDirectSpaceState2D, query: PhysicsRayQueryParameters2D, from, to: []Vector2, out: []Ray_Hit_2D) -> (hits: int) {
 	assert_contextless(len(from) == len(to) && len(from) == len(out), "physics_intersect_rays_2d: lengths differ")
 	assert_contextless(space != nil && query != nil, "physics_intersect_rays_2d: no space or no query")
-	k := &ray_keys
+	k := &query_keys
 	for f, i in from {
 		physics_ray_query_parameters2d_set_from(query, f)
 		physics_ray_query_parameters2d_set_to(query, to[i])
@@ -109,11 +110,11 @@ physics_intersect_rays_2d :: proc "contextless" (space: PhysicsDirectSpaceState2
 			out[i] = {}
 		} else {
 			out[i] = {
-				position    = ray_field(&d, k.position, .VECTOR2, Vector2),
-				normal      = ray_field(&d, k.normal, .VECTOR2, Vector2),
-				collider    = ray_field(&d, k.rid, .RID, RID),
-				collider_id = u64(ray_field(&d, k.collider_id, .INT, i64)),
-				shape       = i32(ray_field(&d, k.shape, .INT, i64)),
+				position    = query_field(&d, k.position, .VECTOR2, Vector2),
+				normal      = query_field(&d, k.normal, .VECTOR2, Vector2),
+				collider    = query_field(&d, k.rid, .RID, RID),
+				collider_id = u64(query_field(&d, k.collider_id, .INT, i64)),
+				shape       = i32(query_field(&d, k.shape, .INT, i64)),
 				hit         = true,
 			}
 			hits += 1

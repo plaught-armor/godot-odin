@@ -120,6 +120,7 @@ register :: proc() {
 	godot.method(c, "ray_bodies_make", ray_bodies_make, {"space", "count"})
 	godot.method(c, "ray_bodies_free", ray_bodies_free)
 	godot.method(c, "ray_cast_ns", ray_cast_ns, {"space", "batch", "n"})
+	godot.method(c, "shape_query_ns", shape_query_ns, {"space", "batch", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
 	godot.method(c, "instance_grab", instance_grab, {"parent"})
 	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
@@ -764,6 +765,54 @@ ray_cast_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 
 				sum += godot.from_variant(godot.Vector3, &v).z
 				godot.dictionary_destroy(&d)
 				godot.release(q)
+			}
+		}
+	}
+	ns := f64(time.tick_since(start)) / f64(n * i64(count))
+	self.total += i64(sum)
+	return ns
+}
+
+// Nanoseconds per query to place a sphere the size of each sphere of `ray_bodies_make` on it in
+// `space`, `n` rounds, reading the id of the one body each overlaps: with `batch`, through
+// `physics_intersect_shapes_3d` and one query object; else one intersect_shape call per query through
+// the same query object, the answer's first Dictionary taken with array_get and its `collider_id`
+// read with dictionary_get.
+shape_query_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 {
+	ps := godot.physics_server3d_singleton()
+	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	count := len(self.ray_bodies)
+	at := make([]godot.Transform3D, count)
+	hits := make([]godot.Shape_Hit, count)
+	counts := make([]i32, count)
+	defer delete(at)
+	defer delete(hits)
+	defer delete(counts)
+	for i in 0 ..< count {
+		from, to := ray_ends(i)
+		at[i] = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = (from + to) / 2}
+	}
+	query := godot.construct(godot.PhysicsShapeQueryParameters3D)
+	defer godot.release(query)
+	godot.physics_shape_query_parameters3d_set_shape_rid(query, self.ray_shape)
+	key := godot.variant(godot.static_name("collider_id"))
+	sum: u64
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		if batch {
+			godot.physics_intersect_shapes_3d(state, query, at, hits, counts)
+			for h in hits { sum += h.collider_id }
+		} else {
+			for t in at {
+				godot.physics_shape_query_parameters3d_set_transform(query, t)
+				a := godot.physics_direct_space_state3d_intersect_shape(state, query, 1)
+				d := godot.array_get(&a, 0)
+				dict := godot.from_variant(godot.Dictionary, &d)
+				v := godot.dictionary_get(&dict, key, {})
+				sum += u64(godot.from_variant(i64, &v))
+				godot.dictionary_destroy(&dict)
+				gde.variant_destroy(&d)
+				godot.array_destroy(&a)
 			}
 		}
 	}
