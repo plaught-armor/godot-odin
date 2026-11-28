@@ -680,6 +680,38 @@ green one pointing up must leave the plane black; a blue directional light shini
 the plane blue and a red one shining up not at all; and a red directional canvas light must light
 the rectangle red while a green one, turned off, adds nothing.
 
+## Server particles
+
+`godot/particles.odin` makes and drives bare RenderingServer GPU particle systems over slices: one
+particles RID and one instance RID per emitter, with no GPUParticles3D node. The server hands each
+instance's transform to its system as where it emits from, so `instances_set_transforms` (above)
+moves emitters; in world coordinates, the default, particles already out stay where they were
+emitted. Moving each emitter every frame costs, on 4.7-stable, about 25 ns an emitter against 220
+for GPUParticles3D nodes moved from GDScript at 1000 emitters (on the 4.8 debug build, 33 against
+195). At 10000 the two land within run-to-run noise of each other (35 against 55 on 4.7, 70
+against 50 on 4.8), the particle update of that many systems swamping the moves.
+`bench/project/particle_bench.gd` times each frame from the script's `_process` to
+`RenderingServer.frame_pre_draw`, which takes in the transform flush where a moved node reaches the
+server, less a run of the same emitters standing still, two runs each.
+
+| Proc | Use |
+|---|---|
+| `particles_make(scenario, process_material, mesh, amount, particles, instances)` | Fills `particles` with new 3D systems, each running `process_material` (a ParticleProcessMaterial's or particles shader's RID), keeping `amount` particles and drawing `mesh` once per particle, and `instances` with an instance of each in `scenario`, at the identity transform. Each starts not emitting, with a lifetime of 1 second. |
+| `particles_free(particles, instances)` | Frees each instance, then each system. |
+| `particles_set_amounts(particles, amounts)` | How many particles each system keeps out. A changed amount clears the particles it has out. |
+| `particles_set_lifetimes(particles, lifetimes)` | How long each particle lives, in seconds. |
+| `particles_set_emitting(particles, emitting)` | Whether each system emits; particles already out live out their lifetimes. |
+
+The lengths must match in every proc. Every amount must be at least 1, as GPUParticles3D demands, and
+the procs fail loudly on less: the server makes a system with none, and on 4.8 Forward+ one that
+emits so dies of a divide by zero in the next frame's particle update.
+
+`example/project/particles_render_test.gd` reads back what three still systems drew, red unshaded
+boxes over black seen from above: the two started must draw over themselves and the one never
+started nothing; once both are stopped, the one whose particles live 0.2 seconds must be gone 0.6
+seconds later while the one whose particles live 100 remains. A GPUParticles3D node beside them
+proves the readback works.
+
 ## Skeleton bones
 
 `godot/skeletons.odin` reads and writes bones over slices, one element per bone: a Skeleton3D's
