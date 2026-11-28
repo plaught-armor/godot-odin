@@ -68,6 +68,8 @@ class Bag : RefCounted
   method instance_mismatches(mesh: RID usage=6, scenario: RID usage=6) -> int usage=6 flags=1
   method int_texts(numbers: PackedInt64Array usage=6, base: int usage=6, capitalize_hex: bool usage=6) -> PackedStringArray usage=6 flags=1
   method is_jump(name: StringName usage=6) -> bool usage=6 flags=1
+  method joints_done() -> int usage=6 flags=33
+  method joints_place(space: RID usage=6) -> int usage=6 flags=33
   method key_count(d: Dictionary hint=38 "StringName;int" usage=6) -> int usage=6 flags=1
   method kinds(label: String usage=6) -> String usage=6 flags=17
   method layouts_proven() -> bool usage=6 flags=1

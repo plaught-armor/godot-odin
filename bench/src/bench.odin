@@ -60,6 +60,12 @@ Bench :: struct {
 	light_instances: [dynamic]godot.RID `godot:"-"`,
 	light_places:    [dynamic]godot.Transform3D `godot:"-"`,
 	light_energies:  [dynamic]f32 `godot:"-"`,
+	// The bare hinge joints of the joint bench, made by `joint_make` between two static bodies, the
+	// upper limit each has this frame, and the bodies and their shape.
+	joint_rids:   [dynamic]godot.RID `godot:"-"`,
+	joint_limits: [dynamic]f32 `godot:"-"`,
+	joint_bodies: [2]godot.RID `godot:"-"`,
+	joint_shape:  godot.RID `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -175,6 +181,9 @@ register :: proc() {
 	godot.method(c, "light_make", light_make, {"scenario", "count"})
 	godot.method(c, "light_move", light_move, {"t"})
 	godot.method(c, "light_free", light_free)
+	godot.method(c, "joint_make", joint_make, {"space", "count"})
+	godot.method(c, "joint_tune", joint_tune, {"t"})
+	godot.method(c, "joint_free", joint_free)
 	godot.method(c, "area_make", area_make, {"space", "count", "areas", "logged"})
 	godot.method(c, "area_rid", area_rid, {"i"})
 	godot.method(c, "area_body", area_body, {"i"})
@@ -665,6 +674,47 @@ light_free :: proc(self: ^Bench) {
 	clear(&self.light_instances)
 	clear(&self.light_places)
 	clear(&self.light_energies)
+}
+
+// The upper limit hinge `i` of the joint bench swings to at time `t`, in radians, the same for
+// nodes and bare joints, so joint_bench.gd prices the two paths on one sweep.
+joint_limit :: #force_inline proc "contextless" (i: int, t: f64) -> f32 { return f32(0.5 + 0.1 * f64(i % 7) * t) }
+
+// Makes two static bodies in `space` and `count` bare hinge joints between them, with no node each,
+// through `joints_make_3d`. Static bodies keep the solver out of the bench. Free with `joint_free`.
+joint_make :: proc(self: ^Bench, space: godot.RID, count: i64) {
+	ps := godot.physics_server3d_singleton()
+	self.joint_shape = godot.physics_server3d_sphere_shape_create(ps)
+	godot.physics_server3d_shape_set_data(ps, self.joint_shape, godot.variant(f64(0.5)))
+	at := [2]godot.Transform3D{{godot.basis_new(), {0, 0, 0}}, {godot.basis_new(), {0, -1.5, 0}}}
+	godot.physics_bodies_make_3d(space, self.joint_shape, .BODY_MODE_STATIC, at[:], self.joint_bodies[:])
+	n := int(count)
+	resize(&self.joint_rids, n)
+	resize(&self.joint_limits, n)
+	as := make([]godot.RID, n, context.temp_allocator)
+	bs := make([]godot.RID, n, context.temp_allocator)
+	fa := make([]godot.Transform3D, n, context.temp_allocator)
+	fb := make([]godot.Transform3D, n, context.temp_allocator)
+	for i in 0 ..< n {
+		as[i], bs[i] = self.joint_bodies[0], self.joint_bodies[1]
+		fa[i], fb[i] = {godot.basis_new(), {0, -0.75, 0}}, {godot.basis_new(), {0, 0.75, 0}}
+	}
+	godot.joints_make_3d(.JOINT_TYPE_HINGE, as, bs, fa, fb, self.joint_rids[:])
+	joint_tune(self, 0)
+}
+
+// Gives every made joint its upper limit at `t`, from one slice of values.
+joint_tune :: proc(self: ^Bench, t: f64) {
+	for &l, i in self.joint_limits { l = joint_limit(i, t) }
+	godot.hinge_joints_set_params_3d(self.joint_rids[:], .HINGE_JOINT_LIMIT_UPPER, self.joint_limits[:])
+}
+
+joint_free :: proc(self: ^Bench) {
+	godot.joints_free_3d(self.joint_rids[:])
+	godot.physics_bodies_free_3d(self.joint_bodies[:])
+	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), self.joint_shape)
+	clear(&self.joint_rids)
+	clear(&self.joint_limits)
 }
 
 // Where 2D object `i` of a grid of 100 a row stands at time `t`, the same for sprites and canvas

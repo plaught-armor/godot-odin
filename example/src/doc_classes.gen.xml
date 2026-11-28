@@ -145,6 +145,12 @@
 		<method name="areas_done">
 			<description>Counts the exits that differ from the layout's, then frees the areas, the bodies and the shapes.</description>
 		</method>
+		<method name="joints_place">
+			<description>Makes the anchors, the hung bodies and the free one in [code]space[/code], every hung body falling at 5 units a second, then the joints through [code]joints_make_3d[/code] and the bulk setters, and their twins through the server. Returns how many joint types, parameters, flags and collision settings the bulk procs got different from the twins, or read back different from the server. Free with [code]joints_done[/code].</description>
+		</method>
+		<method name="joints_done">
+			<description>Counts the hung bodies that moved more than a tenth of a unit from where they started, and the free body if it fell less than half a unit, then frees the joints, the bodies and the shape.</description>
+		</method>
 		<method name="paths_place">
 			<description>Makes the two maps, active, each with its region of the L. Free with [code]paths_done[/code].</description>
 		</method>

@@ -135,6 +135,8 @@ register_extras :: proc() {
 	godot.method(b, "areas_place", bag_areas_place, {"space_3d", "space_2d"})
 	godot.method(b, "areas_move", bag_areas_move)
 	godot.method(b, "areas_done", bag_areas_done)
+	godot.method(b, "joints_place", bag_joints_place, {"space"})
+	godot.method(b, "joints_done", bag_joints_done)
 	godot.method(b, "paths_place", bag_paths_place)
 	godot.method(b, "paths_done", bag_paths_done)
 	godot.method(b, "agents_place", bag_agents_place)
@@ -5950,5 +5952,171 @@ server_skeleton_mismatches_2d :: proc(rs: godot.RenderingServer) -> (bad: i64) {
 	godot.server_skeleton_set_bones_2d(bare, 1, moved[:])
 	godot.server_skeleton_get_bones_2d(bare, 0, back[:])
 	if back != {ts[0], moved[0], moved[1], ts[3], ts[4]} { bad += 1 }
+	return
+}
+
+// The joints `joints_place` makes for test.gd, which lets physics step between it and
+// `joints_done`. Each of the five joint types holds JOINT_PAIRS rigid bodies, each hung below a
+// static anchor of its own. A twin joint between the same two bodies, made and tuned through the
+// server's own single calls, is freed before the space steps. One more rigid body hangs from nothing.
+JOINT_TYPES :: 5
+JOINT_PAIRS :: 2
+JOINTS :: JOINT_TYPES * JOINT_PAIRS
+
+Joint_Fixture :: struct {
+	anchors, hung: [JOINTS]godot.RID,
+	joints, twins: [JOINTS]godot.RID,
+	free_body:     [1]godot.RID,
+	starts:        [JOINTS + 1]godot.Vector3,
+	shape:         godot.RID,
+}
+
+joint_test: Joint_Fixture
+
+// Where anchor `i` stands, far from the area fixture's bodies and ten units from the next.
+@(private = "file")
+joint_anchor_at :: proc(i: int) -> godot.Vector3 { return {3000 + 10 * f32(i), 3000, 0} }
+
+// Makes the anchors, the hung bodies and the free one in `space`, every hung body falling at 5
+// units a second, then the joints through `joints_make_3d` and the bulk setters, and their twins
+// through the server. Returns how many joint types, parameters, flags and collision settings the
+// bulk procs got different from the twins, or read back different from the server. Free with
+// `joints_done`.
+bag_joints_place :: proc(space: godot.RID) -> (bad: i64) {
+	f := &joint_test
+	ps := godot.physics_server3d_singleton()
+	f.shape = sphere_shape_3d()
+	at_a, at_b: [JOINTS]godot.Transform3D
+	for i in 0 ..< JOINTS {
+		p := joint_anchor_at(i)
+		at_a[i] = {godot.basis_new(), p}
+		at_b[i] = {godot.basis_new(), p - {0, 1.5, 0}}
+		f.starts[i] = at_b[i].origin
+	}
+	free_at := [1]godot.Transform3D{{godot.basis_new(), joint_anchor_at(JOINTS) - {0, 1.5, 0}}}
+	f.starts[JOINTS] = free_at[0].origin
+	godot.physics_bodies_make_3d(space, f.shape, .BODY_MODE_STATIC, at_a[:], f.anchors[:])
+	godot.physics_bodies_make_3d(space, f.shape, .BODY_MODE_RIGID, at_b[:], f.hung[:])
+	godot.physics_bodies_make_3d(space, f.shape, .BODY_MODE_RIGID, free_at[:], f.free_body[:])
+	states: [JOINTS + 1]godot.PhysicsDirectBodyState3D
+	godot.physics_body_states_3d(f.hung[:], states[:JOINTS])
+	godot.physics_body_states_3d(f.free_body[:], states[JOINTS:])
+	falls: [JOINTS + 1]godot.Vector3
+	for &v in falls { v = {0, -5, 0} }
+	godot.physics_set_linear_velocities_3d(states[:], falls[:])
+
+	// Both bodies' frames meet halfway between them, with no turn.
+	fa, fb: [JOINT_PAIRS]godot.Transform3D
+	for k in 0 ..< JOINT_PAIRS { fa[k], fb[k] = {godot.basis_new(), {0, -0.75, 0}}, {godot.basis_new(), {0, 0.75, 0}} }
+	types := [JOINT_TYPES]godot.PhysicsServer3D_JointType{.JOINT_TYPE_PIN, .JOINT_TYPE_HINGE, .JOINT_TYPE_SLIDER, .JOINT_TYPE_CONE_TWIST, .JOINT_TYPE_6DOF}
+	for type, t in types {
+		r := t * JOINT_PAIRS
+		a, b := f.anchors[r:][:JOINT_PAIRS], f.hung[r:][:JOINT_PAIRS]
+		godot.joints_make_3d(type, a, b, fa[:], fb[:], f.joints[r:][:JOINT_PAIRS])
+		for k in 0 ..< JOINT_PAIRS {
+			j := godot.physics_server3d_joint_create(ps)
+			f.twins[r + k] = j
+			switch type {
+			case .JOINT_TYPE_PIN:        godot.physics_server3d_joint_make_pin(ps, j, a[k], fa[k].origin, b[k], fb[k].origin)
+			case .JOINT_TYPE_HINGE:      godot.physics_server3d_joint_make_hinge(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_SLIDER:     godot.physics_server3d_joint_make_slider(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_CONE_TWIST: godot.physics_server3d_joint_make_cone_twist(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_6DOF:       godot.physics_server3d_joint_make_generic_6dof(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_MAX:
+			}
+		}
+	}
+	for i in 0 ..< JOINTS {
+		if godot.physics_server3d_joint_get_type(ps, f.joints[i]) != types[i / JOINT_PAIRS] { bad += 1 }
+	}
+
+	// Each parameter takes value `i` of `vs` on the pair's joint `i`, through the bulk setter on
+	// ours and the server's on the twin; the bulk getter must then read what the server does.
+	vs := [JOINT_PAIRS]f32{0.25, 0.5}
+	got: [JOINT_PAIRS]f32
+	pin, hinge, slider, cone, dof := f.joints[0:2], f.joints[2:4], f.joints[4:6], f.joints[6:8], f.joints[8:10]
+	godot.pin_joints_set_params_3d(pin, .PIN_JOINT_BIAS, vs[:])
+	godot.pin_joints_get_params_3d(pin, .PIN_JOINT_BIAS, got[:])
+	for k in 0 ..< JOINT_PAIRS {
+		godot.physics_server3d_pin_joint_set_param(ps, f.twins[k], .PIN_JOINT_BIAS, f64(vs[k]))
+		want := godot.physics_server3d_pin_joint_get_param(ps, f.twins[k], .PIN_JOINT_BIAS)
+		if godot.physics_server3d_pin_joint_get_param(ps, pin[k], .PIN_JOINT_BIAS) != want || f64(got[k]) != want { bad += 1 }
+	}
+	on := [JOINT_PAIRS]bool{true, true}
+	godot.hinge_joints_set_params_3d(hinge, .HINGE_JOINT_LIMIT_UPPER, vs[:])
+	godot.hinge_joints_set_flags_3d(hinge, .HINGE_JOINT_FLAG_USE_LIMIT, on[:])
+	godot.hinge_joints_get_params_3d(hinge, .HINGE_JOINT_LIMIT_UPPER, got[:])
+	for k in 0 ..< JOINT_PAIRS {
+		tw := f.twins[2 + k]
+		godot.physics_server3d_hinge_joint_set_param(ps, tw, .HINGE_JOINT_LIMIT_UPPER, f64(vs[k]))
+		godot.physics_server3d_hinge_joint_set_flag(ps, tw, .HINGE_JOINT_FLAG_USE_LIMIT, true)
+		want := godot.physics_server3d_hinge_joint_get_param(ps, tw, .HINGE_JOINT_LIMIT_UPPER)
+		if godot.physics_server3d_hinge_joint_get_param(ps, hinge[k], .HINGE_JOINT_LIMIT_UPPER) != want || f64(got[k]) != want { bad += 1 }
+		if godot.physics_server3d_hinge_joint_get_flag(ps, hinge[k], .HINGE_JOINT_FLAG_USE_LIMIT) != godot.physics_server3d_hinge_joint_get_flag(ps, tw, .HINGE_JOINT_FLAG_USE_LIMIT) { bad += 1 }
+	}
+	// Godot Physics on 4.7 reads no slider parameter: its getter wants a cone twist joint, errors
+	// and returns 0. 4.8 fixed it, so the slider is read back there only.
+	v: gde.GodotVersion2
+	gde.get_godot_version2(&v)
+	slider_reads := v.major > 4 || (v.major == 4 && v.minor >= 8)
+	godot.slider_joints_set_params_3d(slider, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, vs[:])
+	if slider_reads { godot.slider_joints_get_params_3d(slider, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, got[:]) }
+	for k in 0 ..< JOINT_PAIRS {
+		if !slider_reads { godot.physics_server3d_slider_joint_set_param(ps, f.twins[4 + k], .SLIDER_JOINT_LINEAR_LIMIT_UPPER, f64(vs[k])); continue }
+		tw := f.twins[4 + k]
+		godot.physics_server3d_slider_joint_set_param(ps, tw, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, f64(vs[k]))
+		want := godot.physics_server3d_slider_joint_get_param(ps, tw, .SLIDER_JOINT_LINEAR_LIMIT_UPPER)
+		if godot.physics_server3d_slider_joint_get_param(ps, slider[k], .SLIDER_JOINT_LINEAR_LIMIT_UPPER) != want || f64(got[k]) != want { bad += 1 }
+	}
+	godot.cone_twist_joints_set_params_3d(cone, .CONE_TWIST_JOINT_SWING_SPAN, vs[:])
+	godot.cone_twist_joints_get_params_3d(cone, .CONE_TWIST_JOINT_SWING_SPAN, got[:])
+	for k in 0 ..< JOINT_PAIRS {
+		tw := f.twins[6 + k]
+		godot.physics_server3d_cone_twist_joint_set_param(ps, tw, .CONE_TWIST_JOINT_SWING_SPAN, f64(vs[k]))
+		want := godot.physics_server3d_cone_twist_joint_get_param(ps, tw, .CONE_TWIST_JOINT_SWING_SPAN)
+		if godot.physics_server3d_cone_twist_joint_get_param(ps, cone[k], .CONE_TWIST_JOINT_SWING_SPAN) != want || f64(got[k]) != want { bad += 1 }
+	}
+	godot.generic_6dof_joints_set_params_3d(dof, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, vs[:])
+	godot.generic_6dof_joints_set_flags_3d(dof, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT, on[:])
+	godot.generic_6dof_joints_get_params_3d(dof, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, got[:])
+	for k in 0 ..< JOINT_PAIRS {
+		tw := f.twins[8 + k]
+		godot.physics_server3d_generic_6dof_joint_set_param(ps, tw, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, f64(vs[k]))
+		godot.physics_server3d_generic_6dof_joint_set_flag(ps, tw, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT, true)
+		want := godot.physics_server3d_generic_6dof_joint_get_param(ps, tw, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT)
+		if godot.physics_server3d_generic_6dof_joint_get_param(ps, dof[k], .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT) != want || f64(got[k]) != want { bad += 1 }
+		if godot.physics_server3d_generic_6dof_joint_get_flag(ps, dof[k], .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT) != godot.physics_server3d_generic_6dof_joint_get_flag(ps, tw, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT) { bad += 1 }
+	}
+
+	// No anchor touches its hung body, but the setting must still hold.
+	godot.joints_disable_collisions_3d(f.joints[:], true)
+	for i in 0 ..< JOINTS {
+		godot.physics_server3d_joint_disable_collisions_between_bodies(ps, f.twins[i], true)
+		if !godot.physics_server3d_joint_is_disabled_collisions_between_bodies(ps, f.joints[i]) { bad += 1 }
+	}
+	// Only the bulk-made joints hold the bodies while the space steps.
+	godot.joints_free_3d(f.twins[:])
+	return
+}
+
+// Counts the hung bodies that moved more than a tenth of a unit from where they started, and the
+// free body if it fell less than half a unit, then frees the joints, the bodies and the shape.
+bag_joints_done :: proc() -> (bad: i64) {
+	f := &joint_test
+	states: [JOINTS + 1]godot.PhysicsDirectBodyState3D
+	godot.physics_body_states_3d(f.hung[:], states[:JOINTS])
+	godot.physics_body_states_3d(f.free_body[:], states[JOINTS:])
+	ts: [JOINTS + 1]godot.Transform3D
+	godot.physics_get_transforms_3d(states[:], ts[:])
+	for i in 0 ..< JOINTS {
+		d := ts[i].origin - f.starts[i]
+		if godot.vector3_length(&d) > 0.1 { bad += 1 }
+	}
+	if f.starts[JOINTS].y - ts[JOINTS].origin.y < 0.5 { bad += 1 }
+	godot.joints_free_3d(f.joints[:])
+	godot.physics_bodies_free_3d(f.hung[:])
+	godot.physics_bodies_free_3d(f.anchors[:])
+	godot.physics_bodies_free_3d(f.free_body[:])
+	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), f.shape)
 	return
 }

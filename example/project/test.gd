@@ -6884,6 +6884,10 @@ func _physics_process(_delta: float) -> bool:
 		Bag.areas_place(root.world_3d.space, root.world_2d.space)
 		Bag.paths_place()
 		Bag.agents_place()
+		var joint_bad: int = Bag.joints_place(root.world_3d.space)
+		if joint_bad != 0:
+			print("FAIL: the bulk joint procs set or read %d values wrong" % joint_bad)
+			_failures += 1
 	elif _ticks == AREA_MOVE_TICK:
 		var bad: int = Bag.areas_move()
 		if bad != 0:
@@ -6901,6 +6905,10 @@ func _physics_process(_delta: float) -> bool:
 		bad = Bag.agents_done()
 		if bad != 0:
 			print("FAIL: the avoidance agents wrote %d velocities wrong" % bad)
+			_failures += 1
+		bad = Bag.joints_done()
+		if bad != 0:
+			print("FAIL: %d bodies moved wrong under the bulk joints" % bad)
 			_failures += 1
 	return false
 
