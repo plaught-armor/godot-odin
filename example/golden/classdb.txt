@@ -110,6 +110,7 @@ class Bag : RefCounted
   method replaced_array_set(a: Array usage=6, index: int usage=6, value: Nil usage=131078) -> Nil usage=6 flags=1
   method replaced_array_sizes(a: Array usage=6, ops: PackedInt64Array usage=6) -> Array usage=6 flags=1
   method replaced_array_traits(a: Array usage=6) -> Array usage=6 flags=1
+  method replaced_array_typed(base: Array usage=6, type: int usage=6, class_name: StringName usage=6, script: Nil usage=131078) -> Nil usage=131078 flags=1
   method replaced_bases(a: Basis usage=6, b: Basis usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_bswaps(bytes: PackedByteArray usage=6, offset: int usage=6, count: int usage=6, other: int usage=6, other_count: int usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_buffers(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
@@ -132,6 +133,7 @@ class Bag : RefCounted
   method replaced_dict_rest(d: Dictionary usage=6, s: Dictionary usage=6, other: Dictionary usage=6) -> bool usage=6 flags=1
   method replaced_dict_store(d: Dictionary usage=6, keys: Array usage=6, value: Nil usage=131078, add: bool usage=6) -> Array usage=6 flags=1
   method replaced_dict_traits(d: Dictionary usage=6) -> Array usage=6 flags=1
+  method replaced_dict_typed(base: Dictionary usage=6, key_type: int usage=6, key_class_name: StringName usage=6, key_script: Nil usage=131078, value_type: int usage=6, value_class_name: StringName usage=6, value_script: Nil usage=131078) -> Nil usage=131078 flags=1
   method replaced_digests(texts: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_edits(s: String usage=6, n: StringName usage=6, count: int usage=6, position: int usage=6, what: String usage=6, chars: int usage=6, key: int usage=6, with: int usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_encodes(bytes: PackedByteArray usage=6, ints: PackedInt64Array usage=6, floats: PackedFloat64Array usage=6, at: int usage=6, other: int usage=6) -> PackedByteArray usage=6 flags=1
