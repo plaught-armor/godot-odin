@@ -23,6 +23,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.areas_place": "needs the scene's physics spaces and steps; test.gd checks it",
 	"Bag.areas_move": "pairs with areas_place; test.gd checks it",
 	"Bag.areas_done": "pairs with areas_place; test.gd checks it",
+	"Bag.paths_place": "needs the maps to sync over physics ticks; test.gd checks it",
+	"Bag.paths_done": "pairs with paths_place; test.gd checks it",
 	"Bag.worker_temp_freed": "worker threads; test.gd checks it",
 	"Bag.multimesh_fill": "needs a multimesh; test.gd checks it",
 	"Bag.multimesh_move": "asserts without a filled batch; test.gd checks it",

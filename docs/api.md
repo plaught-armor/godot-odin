@@ -449,6 +449,37 @@ test.gd makes areas with bodies in them and two areas that overlap each other, l
 and checks every entry, then moves the areas apart and checks every exit (`Bag.areas_place`,
 `areas_move`, `areas_done`).
 
+## Navigation paths
+
+`godot/navigation.odin` finds many paths through one query object. The engine's `map_get_path`
+makes a new NavigationPathQueryParameters3D (or 2D) and a new NavigationPathQueryResult3D per path,
+and a GDScript loop that calls `query_path` itself usually does too. Here one query object, whose
+map, layers, algorithm, postprocessing and metadata flags the caller sets once, is aimed at each
+path in turn with two ptrcalls, run into one result object, and each path's points are copied from
+the result's packed array in place into one flat slice the caller owns.
+
+The search itself dominates. On a grid of 1-unit squares on 4.7-stable, a path across 4 squares a
+side costs about 1410 ns through the batch, against 1730 for `map_get_path` per path from Odin, 1810
+for GDScript reusing one query object and 2050 for GDScript's `map_get_path`; across 16 squares a
+side the search is about 17 µs, and the batch saves the same 300 to 600 ns. A 4.8 debug build gives
+the same within a few percent. Measured with `bench/project/nav_bench.gd`, best of five rounds.
+
+| Proc | Use |
+|---|---|
+| `navigation_query_paths_3d(query, result, from, to, points, out)`, `_2d` | Finds the path from `from[i]` to `to[i]` for each `i` through `query` and `result`, writes its points to `points` after the last path's, and where they sit to `out[i]`. Returns how many points were written. |
+
+A `Nav_Path` holds `first` and `count`, where the path's points sit in `points`, `total`, how many
+points the path has (above `count` when `points` ran out of room), and `length`, as the engine
+measures the whole path. A path not found has no points and length 0. The lengths of `from`, `to`
+and `out` must match. `query` keeps the ends of the last path; its other settings stay as the caller
+set them, and with `metadata_flags` 0 the engine skips the path's types, RIDs and owner ids. The
+query runs on the calling thread and is done when the call returns. The server syncs a map on a
+later frame than its regions are set, and a region later than its map, so a map whose
+`map_get_iteration_id` is above 0 may still be empty: wait until a point on the region finds it as
+`map_get_closest_point_owner`, or for the server's `map_changed` signal. test.gd makes an L of three
+squares in 3D and 2D and checks each path against the engine's own `map_get_path`, point for point,
+with a points slice too short for the last paths (`Bag.paths_place`, `paths_done`).
+
 ## Server instances
 
 `godot/instances.odin` drives bare RenderingServer instances over slices: one RID per drawn object,

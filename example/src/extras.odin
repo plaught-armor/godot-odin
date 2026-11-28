@@ -135,6 +135,8 @@ register_extras :: proc() {
 	godot.method(b, "areas_place", bag_areas_place, {"space_3d", "space_2d"})
 	godot.method(b, "areas_move", bag_areas_move)
 	godot.method(b, "areas_done", bag_areas_done)
+	godot.method(b, "paths_place", bag_paths_place)
+	godot.method(b, "paths_done", bag_paths_done)
 	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
@@ -5527,5 +5529,171 @@ bag_areas_done :: proc() -> i64 {
 	godot.physics_bodies_free_2d(f.bodies_2d[:])
 	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), f.shape_3d)
 	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), f.shape_2d)
+	return bad
+}
+
+// The navigation maps `paths_place` makes for test.gd, which lets them sync before `paths_done`
+// queries them. Each holds one region: three 10-unit squares in an L, A at the origin, B beside it
+// along x, C beside B along z (y in 2D), so a path from A to C turns at the corner A, B and C share.
+Path_Fixture :: struct {
+	map_3d, map_2d:       godot.RID,
+	region_3d, region_2d: godot.RID,
+	mesh:                 godot.NavigationMesh,
+	polygon:              godot.NavigationPolygon,
+}
+
+path_test: Path_Fixture
+
+// The L's corners, in the plane of the 2D map and as x and z on the 3D one, and its squares, each
+// in the winding NavigationMesh and NavigationPolygon want.
+@(private = "file")
+PATH_CORNERS := [8]godot.Vector2{{0, 0}, {10, 0}, {20, 0}, {0, 10}, {10, 10}, {20, 10}, {10, 20}, {20, 20}}
+@(private = "file")
+PATH_SQUARES_3D := [3][4]i32{{3, 4, 1, 0}, {4, 5, 2, 1}, {6, 7, 5, 4}}
+@(private = "file")
+PATH_SQUARES_2D := [3][4]i32{{0, 3, 4, 1}, {1, 4, 5, 2}, {4, 6, 7, 5}}
+
+// The ends of the paths `paths_done` asks for: A to C, C to A, A to B, and B to B.
+@(private = "file")
+PATH_FROM := [4]godot.Vector2{{5, 5}, {12, 18}, {5, 5}, {15, 5}}
+@(private = "file")
+PATH_TO := [4]godot.Vector2{{12, 18}, {5, 5}, {15, 5}, {16, 6}}
+
+@(private = "file")
+path_gap :: proc(a, b: $V) -> f32 {
+	d := a - b
+	sum: f32
+	for x in d { sum += x * x }
+	return math.sqrt(sum)
+}
+
+@(private = "file")
+path_same :: proc(a, b: []$V) -> bool {
+	if len(a) != len(b) { return false }
+	for x, i in a { if x != b[i] { return false } }
+	return true
+}
+
+@(private = "file")
+path_at :: proc(p: godot.Vector2) -> godot.Vector3 { return {p.x, 0, p.y} }
+
+// Makes the two maps, active, each with its region of the L. Free with `paths_done`.
+bag_paths_place :: proc() {
+	f := &path_test
+	ns3 := godot.navigation_server3d_singleton()
+	ns2 := godot.navigation_server2d_singleton()
+	at3: [len(PATH_CORNERS)]godot.Vector3
+	for c, i in PATH_CORNERS { at3[i] = path_at(c) }
+	f.mesh = godot.construct(godot.NavigationMesh)
+	f.polygon = godot.construct(godot.NavigationPolygon)
+	vs3, vs2 := godot.packed_of_vector3(at3[:]), godot.packed_of_vector2(PATH_CORNERS[:])
+	godot.navigation_mesh_set_vertices(f.mesh, vs3)
+	godot.navigation_polygon_set_vertices(f.polygon, vs2)
+	godot.destroy[.PACKED_VECTOR3_ARRAY](&vs3)
+	godot.destroy[.PACKED_VECTOR2_ARRAY](&vs2)
+	for i in 0 ..< len(PATH_SQUARES_3D) {
+		p3, p2 := godot.packed_of_int32(PATH_SQUARES_3D[i][:]), godot.packed_of_int32(PATH_SQUARES_2D[i][:])
+		godot.navigation_mesh_add_polygon(f.mesh, p3)
+		godot.navigation_polygon_add_polygon(f.polygon, p2)
+		godot.destroy[.PACKED_INT32_ARRAY](&p3)
+		godot.destroy[.PACKED_INT32_ARRAY](&p2)
+	}
+	f.map_3d, f.map_2d = godot.navigation_server3d_map_create(ns3), godot.navigation_server2d_map_create(ns2)
+	godot.navigation_server3d_map_set_active(ns3, f.map_3d, true)
+	godot.navigation_server2d_map_set_active(ns2, f.map_2d, true)
+	f.region_3d, f.region_2d = godot.navigation_server3d_region_create(ns3), godot.navigation_server2d_region_create(ns2)
+	godot.navigation_server3d_region_set_navigation_mesh(ns3, f.region_3d, f.mesh)
+	godot.navigation_server2d_region_set_navigation_polygon(ns2, f.region_2d, f.polygon)
+	godot.navigation_server3d_region_set_map(ns3, f.region_3d, f.map_3d)
+	godot.navigation_server2d_region_set_map(ns2, f.region_2d, f.map_2d)
+}
+
+// How many of the 3D paths differ from the engine's own `map_get_path`, or from the L's shape:
+// A to C and back turn at the corner; A to B runs straight but keeps the point where it crosses
+// from A into B, as the engine's funnel does; B to B is one segment. A short points slice first
+// checks that a path past its end keeps only the points that fit.
+@(private = "file")
+path_mismatches_3d :: proc(m: godot.RID) -> (bad: i64) {
+	N :: len(PATH_FROM)
+	ns := godot.navigation_server3d_singleton()
+	if godot.navigation_server3d_map_get_iteration_id(ns, m) == 0 { return 1 }
+	query := godot.construct(godot.NavigationPathQueryParameters3D)
+	defer godot.release(query)
+	result := godot.construct(godot.NavigationPathQueryResult3D)
+	defer godot.release(result)
+	godot.navigation_path_query_parameters3d_set_map(query, m)
+	godot.navigation_path_query_parameters3d_set_metadata_flags(query, 0)
+	from, to: [N]godot.Vector3
+	for i in 0 ..< N { from[i], to[i] = path_at(PATH_FROM[i]), path_at(PATH_TO[i]) }
+	short: [7]godot.Vector3
+	cut: [N]godot.Nav_Path
+	if godot.navigation_query_paths_3d(query, result, from[:], to[:], short[:], cut[:]) != 7 { bad += 1 }
+	if cut[2] != {6, 1, 3, cut[2].length} || cut[3] != {7, 0, 2, cut[3].length} { bad += 1 }
+	points: [4 * N]godot.Vector3
+	out: [N]godot.Nav_Path
+	written := godot.navigation_query_paths_3d(query, result, from[:], to[:], points[:], out[:])
+	if written != 11 { bad += 1 }
+	want_count := [N]i32{3, 3, 3, 2}
+	for o, i in out {
+		theirs := godot.navigation_server3d_map_get_path(ns, m, from[i], to[i], true, 1)
+		defer godot.destroy[.PACKED_VECTOR3_ARRAY](&theirs)
+		ps := godot.packed_read_vector3(&theirs)
+		ours := points[o.first:][:o.count]
+		length: f32
+		for k in 1 ..< len(ps) { length += path_gap(ps[k], ps[k - 1]) }
+		if o.count != want_count[i] || o.total != o.count || !path_same(ours, ps) { bad += 1 }
+		if abs(o.length - length) > 1e-3 || cut[i].length != o.length { bad += 1 }
+		if i < 2 && path_gap(ours[1], {10, 0, 10}) > 1e-3 { bad += 1 }
+	}
+	return
+}
+
+@(private = "file")
+path_mismatches_2d :: proc(m: godot.RID) -> (bad: i64) {
+	N :: len(PATH_FROM)
+	ns := godot.navigation_server2d_singleton()
+	if godot.navigation_server2d_map_get_iteration_id(ns, m) == 0 { return 1 }
+	query := godot.construct(godot.NavigationPathQueryParameters2D)
+	defer godot.release(query)
+	result := godot.construct(godot.NavigationPathQueryResult2D)
+	defer godot.release(result)
+	godot.navigation_path_query_parameters2d_set_map(query, m)
+	godot.navigation_path_query_parameters2d_set_metadata_flags(query, 0)
+	from, to := PATH_FROM, PATH_TO
+	short: [7]godot.Vector2
+	cut: [N]godot.Nav_Path
+	if godot.navigation_query_paths_2d(query, result, from[:], to[:], short[:], cut[:]) != 7 { bad += 1 }
+	if cut[2] != {6, 1, 3, cut[2].length} || cut[3] != {7, 0, 2, cut[3].length} { bad += 1 }
+	points: [4 * N]godot.Vector2
+	out: [N]godot.Nav_Path
+	written := godot.navigation_query_paths_2d(query, result, from[:], to[:], points[:], out[:])
+	if written != 11 { bad += 1 }
+	want_count := [N]i32{3, 3, 3, 2}
+	for o, i in out {
+		theirs := godot.navigation_server2d_map_get_path(ns, m, from[i], to[i], true, 1)
+		defer godot.destroy[.PACKED_VECTOR2_ARRAY](&theirs)
+		ps := godot.packed_read_vector2(&theirs)
+		ours := points[o.first:][:o.count]
+		length: f32
+		for k in 1 ..< len(ps) { length += path_gap(ps[k], ps[k - 1]) }
+		if o.count != want_count[i] || o.total != o.count || !path_same(ours, ps) { bad += 1 }
+		if abs(o.length - length) > 1e-3 || cut[i].length != o.length { bad += 1 }
+		if i < 2 && path_gap(ours[1], {10, 10}) > 1e-3 { bad += 1 }
+	}
+	return
+}
+
+// Counts the paths that differ, then frees the maps, regions and meshes.
+bag_paths_done :: proc() -> i64 {
+	f := &path_test
+	bad := path_mismatches_3d(f.map_3d) + path_mismatches_2d(f.map_2d)
+	ns3 := godot.navigation_server3d_singleton()
+	ns2 := godot.navigation_server2d_singleton()
+	godot.navigation_server3d_free_rid(ns3, f.region_3d)
+	godot.navigation_server2d_free_rid(ns2, f.region_2d)
+	godot.navigation_server3d_free_rid(ns3, f.map_3d)
+	godot.navigation_server2d_free_rid(ns2, f.map_2d)
+	godot.release(f.mesh)
+	godot.release(f.polygon)
 	return bad
 }
