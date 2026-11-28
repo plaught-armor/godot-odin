@@ -162,6 +162,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^particle height fields render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-particle height fields render: FAIL no verdict}"
 			grep -qx 'particle height fields render: PASS\|particle height fields render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s particle_fields_render_test.gd 2>&1 || true)
+			leaks "$method particle fields render" "$run"
+			verdict=$(grep '^particle fields render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-particle fields render: FAIL no verdict}"
+			grep -qx 'particle fields render: PASS\|particle fields render: SKIP no readback\|particle fields render: SKIP no SDF colliders or vector fields on the Compatibility renderer' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particle_attractors_render_test.gd 2>&1 || true)
 			leaks "$method particle attractors render" "$run"
 			verdict=$(grep '^particle attractors render:\|^FAIL' <<<"$run" || true)

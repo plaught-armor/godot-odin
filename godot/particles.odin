@@ -262,25 +262,31 @@ particles_emit :: proc "contextless" (particles: []RID, flags: Particle_Emit_Fla
 
 // Bare particle colliders and attractors: one collision RID and one instance RID per
 // GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesCollisionHeightField3D,
-// GPUParticlesAttractorBox3D or GPUParticlesAttractorSphere3D a scene would hold, with no node; the
-// server calls all these kinds particle collisions. A collider acts on the 3D particles that touch
-// it, where its instance stands, as the particles' process material says: they bounce off it, stop
-// on it, or vanish on contact. A height field is a box collider whose inside is the scene's
-// geometry within it, as seen from above: everything under the highest surface over each point. An attractor pulls the particles inside it toward its center, or pushes them along its
-// -Z as its directionality goes to 1, harder the nearer its center they are. As for emitters,
-// `instances_set_transforms` moves both kinds, and `instances_set_visible` turns them off and on.
+// GPUParticlesCollisionSDF3D, GPUParticlesAttractorBox3D, GPUParticlesAttractorSphere3D or
+// GPUParticlesAttractorVectorField3D a scene would hold, with no node; the server calls all these
+// kinds particle collisions. A collider acts on the 3D particles that touch it, where its instance
+// stands, as the particles' process material says: they bounce off it, stop on it, or vanish on
+// contact. A height field is a box collider whose inside is the scene's geometry within it, as
+// seen from above: everything under the highest surface over each point. An SDF collider is a box
+// whose inside is where its field texture holds a distance of 0 or less. An attractor pulls the
+// particles inside it toward its center, or pushes them along its -Z as its directionality goes to
+// 1, harder the nearer its center they are; a vector field pushes them each the way its field
+// texture says where they are. As for emitters, `instances_set_transforms` moves every kind, and
+// `instances_set_visible` turns them off and on.
 
-// Fills `colliders` with new colliders or attractors of `type`, a sphere or a box of either kind or
-// a height field, and `instances` with an instance of each in `scenario` (a World3D's `scenario`),
-// at the identity transform, collider `i` in instance `i`. The lengths must match. Each starts with
-// the server's defaults: a radius of 1 for a sphere, half extents of 1 for a box or height field,
-// for an attractor a strength of 1, an attenuation of 1 and a directionality of 0, and for a height
-// field a resolution of 1024 and a mask of the first 20 layers. Free with `particle_colliders_free`.
+// Fills `colliders` with new colliders or attractors of `type`, a sphere or a box of either kind,
+// a height field, an SDF collider or a vector field, and `instances` with an instance of each in
+// `scenario` (a World3D's `scenario`), at the identity transform, collider `i` in instance `i`. The
+// lengths must match. Each starts with the server's defaults: a radius of 1 for a sphere, half
+// extents of 1 for the rest, for an attractor a strength of 1, an attenuation of 1 and a
+// directionality of 0, for a height field a resolution of 1024 and a mask of the first 20 layers,
+// and for an SDF collider or a vector field no field texture: give it one with
+// `particle_colliders_set_field_textures` before it can act. Free with `particle_colliders_free`.
 particle_colliders_make :: proc "contextless" (type: RenderingServer_ParticlesCollisionType, scenario: RID, colliders, instances: []RID) {
 	assert_contextless(len(colliders) == len(instances), "particle_colliders_make: lengths differ")
 	#partial switch type {
-	case .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, .PARTICLES_COLLISION_TYPE_BOX_COLLIDE, .PARTICLES_COLLISION_TYPE_SPHERE_ATTRACT, .PARTICLES_COLLISION_TYPE_BOX_ATTRACT, .PARTICLES_COLLISION_TYPE_HEIGHTFIELD_COLLIDE:
-	case: fail("odin: particle_colliders_make", "the type is not a sphere or box collider or attractor, or a height field")
+	case .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, .PARTICLES_COLLISION_TYPE_BOX_COLLIDE, .PARTICLES_COLLISION_TYPE_SPHERE_ATTRACT, .PARTICLES_COLLISION_TYPE_BOX_ATTRACT, .PARTICLES_COLLISION_TYPE_HEIGHTFIELD_COLLIDE, .PARTICLES_COLLISION_TYPE_SDF_COLLIDE, .PARTICLES_COLLISION_TYPE_VECTOR_FIELD_ATTRACT:
+	case: fail("odin: particle_colliders_make", "the type is not a known collider or attractor")
 	}
 	rs := rendering_server_singleton()
 	for &c, i in colliders {
@@ -308,9 +314,9 @@ particle_colliders_set_sphere_radii :: proc "contextless" (colliders: []RID, rad
 	for c, i in colliders { rendering_server_particles_collision_set_sphere_radius(rs, c, f64(radii[i])) }
 }
 
-// Each box collider's or height field's half extents, in units: half a
-// GPUParticlesCollisionBox3D's or GPUParticlesCollisionHeightField3D's size. A height field takes
-// in the geometry anew.
+// Each box's, height field's, SDF collider's or vector field's half extents, in units: half the
+// node's size. A height field takes in the geometry anew. An SDF collider's or a vector field's
+// texture stretches over the box.
 particle_colliders_set_box_extents :: proc "contextless" (colliders: []RID, extents: []Vector3) {
 	assert_contextless(len(colliders) == len(extents), "particle_colliders_set_box_extents: lengths differ")
 	rs := rendering_server_singleton()
@@ -351,6 +357,25 @@ particle_height_fields_set_masks :: proc "contextless" (height_fields: []RID, ma
 		rendering_server_particles_collision_set_height_field_mask(rs, h, i64(masks[i]))
 		rendering_server_particles_collision_height_field_update(rs, h)
 	}
+}
+
+// The 3D texture (a Texture3D's RID, such as an ImageTexture3D's) each SDF collider or vector field
+// reads, which the server does not hold a reference to: keep each alive while it is set. The
+// Forward+ and Mobile renderers take in a particle system's field textures once, the first time
+// it runs among the colliders, and keep them until one of them is freed: a texture set later
+// reaches a system already running among them only once a texture it reads is freed, so free the
+// old texture after setting the new one, as freeing a GPUParticlesCollisionSDF3D's old texture
+// does. An SDF
+// collider's red channel holds the signed distance to its surface at each point, in units, 0 or
+// less inside, as GPUParticlesCollisionSDF3D bakes into a half-float texture. A value `c` in a
+// vector field's red, green or blue channel pushes `2c - 1` times its strength along its instance's
+// x, y or z axis: red at 0.5 does not push along x, at 1 pushes at full strength along +x, at 0
+// along -x.
+// The Compatibility renderer has neither kind.
+particle_colliders_set_field_textures :: proc "contextless" (colliders: []RID, textures: []RID) {
+	assert_contextless(len(colliders) == len(textures), "particle_colliders_set_field_textures: lengths differ")
+	rs := rendering_server_singleton()
+	for c, i in colliders { rendering_server_particles_collision_set_field_texture(rs, c, textures[i]) }
 }
 
 // How hard each attractor pulls, in units a second squared at its center; a negative strength
