@@ -11,6 +11,12 @@
 // about 25 ns an emitter here against 220 for GPUParticles3D nodes moved from GDScript at 1000
 // emitters; at 10000 the two land within run-to-run noise of each other, the particle update of
 // that many systems swamping the moves (`bench/project/particle_bench.gd`).
+//
+// Bare 2D systems, the GPUParticles2D kind, draw on a canvas item each, made and moved with
+// `canvas_particles_make` and `canvas_particles_set_transforms`, which also hand each system its
+// emission transform, as the node does. Moving each 2D emitter every frame costs about 44 ns here
+// against 275 for GPUParticles2D nodes moved from GDScript at 1000 emitters, and 65 against 340 at
+// 10000 (`bench/project/canvas_particle_bench.gd`).
 package godot
 
 // Fills `particles` with new 3D particle systems, each running `process_material` (a
@@ -28,13 +34,21 @@ particles_make :: proc "contextless" (scenario, process_material, mesh: RID, amo
 	assert_contextless(amount >= 1, "particles_make: an amount below 1")
 	rs := rendering_server_singleton()
 	for &p, i in particles {
-		p = rendering_server_particles_create(rs)
-		rendering_server_particles_set_amount(rs, p, i64(amount))
-		rendering_server_particles_set_process_material(rs, p, process_material)
-		rendering_server_particles_set_draw_passes(rs, p, 1)
-		rendering_server_particles_set_draw_pass_mesh(rs, p, 0, mesh)
+		p = particles_system_make(rs, .PARTICLES_MODE_3D, process_material, mesh, amount)
 		instances[i] = rendering_server_instance_create2(rs, p, scenario)
 	}
+}
+
+// One particle system in `mode`, set up as `particles_make` and `canvas_particles_make` describe.
+@(private = "file")
+particles_system_make :: proc "contextless" (rs: RenderingServer, mode: RenderingServer_ParticlesMode, process_material, mesh: RID, amount: i32) -> RID {
+	p := rendering_server_particles_create(rs)
+	rendering_server_particles_set_mode(rs, p, mode)
+	rendering_server_particles_set_amount(rs, p, i64(amount))
+	rendering_server_particles_set_process_material(rs, p, process_material)
+	rendering_server_particles_set_draw_passes(rs, p, 1)
+	rendering_server_particles_set_draw_pass_mesh(rs, p, 0, mesh)
+	return p
 }
 
 // Frees each instance, then each particle system. The lengths must match.
@@ -46,7 +60,8 @@ particles_free :: proc "contextless" (particles, instances: []RID) {
 }
 
 // Each procedure below takes a slice of particle systems and a slice of values of the same length,
-// the value at `i` for the system at `i`. Sub-slices of both serve for a range of systems.
+// the value at `i` for the system at `i`. Sub-slices of both serve for a range of systems. They
+// serve 2D systems as well as 3D.
 
 // How many particles each system keeps alive at once, at least 1 (see `particles_make`). A changed
 // amount clears the particles the system has out.
@@ -71,4 +86,52 @@ particles_set_emitting :: proc "contextless" (particles: []RID, emitting: []bool
 	assert_contextless(len(particles) == len(emitting), "particles_set_emitting: lengths differ")
 	rs := rendering_server_singleton()
 	for p, i in particles { rendering_server_particles_set_emitting(rs, p, emitting[i]) }
+}
+
+// Bare 2D particle systems: one particles RID and one canvas item RID per emitter, with no
+// GPUParticles2D node. The item draws the system where the item stands. The server does not hand
+// an item's transform to the system it draws, as it does an instance's, so where a 2D system emits
+// from is set apart, and `canvas_particles_set_transforms` sets both.
+
+// Fills `particles` with new 2D particle systems, each running `process_material`, keeping
+// `amount` particles (at least 1, as for `particles_make`) and drawing `mesh` once per particle
+// with `texture` (a zero RID for none), and `items` with a canvas item under `canvas` (a World2D's
+// `canvas`) drawing each, at the identity transform, system `i` on item `i`. The lengths must
+// match. `mesh` is in pixels: GPUParticles2D draws a square of its texture's size, centered. Each
+// is seen within 100 pixels of its item, GPUParticles2D's default visibility rect, in place of the
+// server's 4 units, and starts with the server's other defaults, as for `particles_make`. Free with
+// `canvas_particles_free`.
+canvas_particles_make :: proc "contextless" (canvas, process_material, mesh, texture: RID, amount: i32, particles, items: []RID) {
+	assert_contextless(len(particles) == len(items), "canvas_particles_make: lengths differ")
+	assert_contextless(amount >= 1, "canvas_particles_make: an amount below 1")
+	canvas_items_make(canvas, items)
+	rs := rendering_server_singleton()
+	for &p, i in particles {
+		p = particles_system_make(rs, .PARTICLES_MODE_2D, process_material, mesh, amount)
+		rendering_server_particles_set_custom_aabb(rs, p, {position = {-100, -100, 0}, size = {200, 200, 0}})
+		rendering_server_canvas_item_add_particles(rs, items[i], p, texture)
+	}
+}
+
+// Frees each item, then each particle system. The lengths must match.
+canvas_particles_free :: proc "contextless" (particles, items: []RID) {
+	assert_contextless(len(particles) == len(items), "canvas_particles_free: lengths differ")
+	canvas_items_free(items)
+	rs := rendering_server_singleton()
+	for r in particles { rendering_server_free_rid(rs, r) }
+}
+
+// Moves each emitter: item `i` to `ts[i]` on its canvas, and system `i` to emit from there. In
+// world coordinates, the default, particles already out stay where they were emitted, as the
+// system draws them back through where it emits from. All three lengths must match.
+canvas_particles_set_transforms :: proc "contextless" (particles, items: []RID, ts: []Transform2D) {
+	assert_contextless(len(particles) == len(items) && len(items) == len(ts), "canvas_particles_set_transforms: lengths differ")
+	canvas_items_set_transforms(items, ts)
+	rs := rendering_server_singleton()
+	for p, i in particles {
+		t := ts[i]
+		// The 2D transform's columns as the 3D basis's first two columns, its origin at z = 0.
+		e := Transform3D{basis = {{t.x.x, t.y.x, 0}, {t.x.y, t.y.y, 0}, {0, 0, 1}}, origin = {t.origin.x, t.origin.y, 0}}
+		rendering_server_particles_set_emission_transform(rs, p, e)
+	}
 }

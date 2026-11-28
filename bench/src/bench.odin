@@ -72,6 +72,11 @@ Bench :: struct {
 	particle_rids:      [dynamic]godot.RID `godot:"-"`,
 	particle_instances: [dynamic]godot.RID `godot:"-"`,
 	particle_places:    [dynamic]godot.Transform3D `godot:"-"`,
+	// The bare 2D particle systems of the canvas particle bench, made by `canvas_particle_make`,
+	// with their canvas items and where `canvas_particle_move` last put them.
+	canvas_particle_rids:   [dynamic]godot.RID `godot:"-"`,
+	canvas_particle_items:  [dynamic]godot.RID `godot:"-"`,
+	canvas_particle_places: [dynamic]godot.Transform2D `godot:"-"`,
 	// The bare joints of the joint bench, hinges made by `joint_make` or springs by `spring_make`
 	// between two static bodies, the value each has this frame, and the bodies and their shape.
 	joint_rids:   [dynamic]godot.RID `godot:"-"`,
@@ -200,6 +205,9 @@ register :: proc() {
 	godot.method(c, "particle_make", particle_make, {"scenario", "process_material", "mesh", "count"})
 	godot.method(c, "particle_move", particle_move, {"t"})
 	godot.method(c, "particle_free", particle_free)
+	godot.method(c, "canvas_particle_make", canvas_particle_make, {"canvas", "process_material", "mesh", "count"})
+	godot.method(c, "canvas_particle_move", canvas_particle_move, {"t"})
+	godot.method(c, "canvas_particle_free", canvas_particle_free)
 	godot.method(c, "occluder_move", occluder_move, {"t"})
 	godot.method(c, "occluder_free", occluder_free)
 	godot.method(c, "joint_make", joint_make, {"space", "count"})
@@ -783,6 +791,35 @@ particle_free :: proc(self: ^Bench) {
 	clear(&self.particle_rids)
 	clear(&self.particle_instances)
 	clear(&self.particle_places)
+}
+
+// Makes `count` bare 2D particle systems on `canvas`, with no node each, through
+// `canvas_particles_make`, each running `process_material`, drawing `mesh` with no texture and
+// keeping 8 particles of a second out, as a GPUParticles2D does by default, where 2D object `i`
+// stands at time 0, all emitting. Free with `canvas_particle_free`.
+canvas_particle_make :: proc(self: ^Bench, canvas, process_material, mesh: godot.RID, count: i64) {
+	n := int(count)
+	resize(&self.canvas_particle_rids, n)
+	resize(&self.canvas_particle_items, n)
+	resize(&self.canvas_particle_places, n)
+	godot.canvas_particles_make(canvas, process_material, mesh, {}, 8, self.canvas_particle_rids[:], self.canvas_particle_items[:])
+	canvas_particle_move(self, 0)
+	emitting := make([]bool, n, context.temp_allocator)
+	for &e in emitting { e = true }
+	godot.particles_set_emitting(self.canvas_particle_rids[:], emitting)
+}
+
+// Moves every made 2D emitter to its place at `t`, from one slice of places written first.
+canvas_particle_move :: proc(self: ^Bench, t: f64) {
+	for &p, i in self.canvas_particle_places { p = canvas_at(i, f32(t)) }
+	godot.canvas_particles_set_transforms(self.canvas_particle_rids[:], self.canvas_particle_items[:], self.canvas_particle_places[:])
+}
+
+canvas_particle_free :: proc(self: ^Bench) {
+	godot.canvas_particles_free(self.canvas_particle_rids[:], self.canvas_particle_items[:])
+	clear(&self.canvas_particle_rids)
+	clear(&self.canvas_particle_items)
+	clear(&self.canvas_particle_places)
 }
 
 // The upper limit hinge `i` of the joint bench swings to at time `t`, in radians, the same for

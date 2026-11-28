@@ -34,6 +34,9 @@ class Bag : RefCounted
   method canvas_light_place(canvas: RID usage=6, texture: RID usage=6) -> Nil usage=6 flags=1
   method canvas_occluder_done() -> Nil usage=6 flags=1
   method canvas_occluder_place(canvas: RID usage=6, texture: RID usage=6) -> Nil usage=6 flags=1
+  method canvas_particles_done() -> Nil usage=6 flags=1
+  method canvas_particles_place(canvas: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
+  method canvas_particles_stop() -> Nil usage=6 flags=1
   method canvas_place(canvas: RID usage=6) -> Nil usage=6 flags=1
   method classes_used() -> PackedStringArray usage=6 flags=33
   method colors() -> PackedStringArray usage=6 flags=1
