@@ -112,6 +112,9 @@ class Bag : RefCounted
   method part_floats(s: String usage=6, part: String usage=6) -> PackedFloat64Array usage=6 flags=1
   method part_ints(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
   method part_is(s: String usage=6, part: String usage=6, word: String usage=6) -> PackedInt64Array usage=6 flags=1
+  method particle_colliders_done() -> Nil usage=6 flags=1
+  method particle_colliders_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
+  method particle_colliders_shift() -> Nil usage=6 flags=1
   method particles_done() -> Nil usage=6 flags=1
   method particles_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
   method particles_stop() -> Nil usage=6 flags=1

@@ -610,6 +610,15 @@
 		<method name="canvas_particles_done">
 			<description></description>
 		</method>
+		<method name="particle_colliders_place">
+			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], 8 particles a second each, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6), all emitting. Makes two box colliders and one sphere collider through [code]particle_colliders_make[/code] and places them with [code]instances_set_transforms[/code]: the first box over the first emitter, with the half extents of 1.5 [code]particle_colliders_set_box_extents[/code] gives it; the sphere 1.2 units off the second emitter, with a radius of 0.05; the second box 1.2 units off the fourth, with half extents of 0.05. Move and grow them with [code]particle_colliders_shift[/code]; free with [code]particle_colliders_done[/code].</description>
+		</method>
+		<method name="particle_colliders_shift">
+			<description>Moves the first box from over the first emitter to over the third, grows the sphere to a radius of 1.5 and the second box to half extents of 1.5, so each reaches its emitter, through sub-slices.</description>
+		</method>
+		<method name="particle_colliders_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

@@ -54,6 +54,9 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.canvas_particles_place": "needs a renderer to see the particles; canvas_particles_render_test.gd checks it",
 	"Bag.canvas_particles_stop": "pairs with canvas_particles_place; canvas_particles_render_test.gd checks it",
 	"Bag.canvas_particles_done": "pairs with canvas_particles_place; canvas_particles_render_test.gd checks it",
+	"Bag.particle_colliders_place": "needs a renderer to see the particles; particle_colliders_render_test.gd checks it",
+	"Bag.particle_colliders_shift": "pairs with particle_colliders_place; particle_colliders_render_test.gd checks it",
+	"Bag.particle_colliders_done": "pairs with particle_colliders_place; particle_colliders_render_test.gd checks it",
 	"ExamplePlugin.*": "an editor class",
 }
 

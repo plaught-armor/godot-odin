@@ -152,6 +152,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^canvas particles render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-canvas particles render: FAIL no verdict}"
 			grep -qx 'canvas particles render: PASS\|canvas particles render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s particle_colliders_render_test.gd 2>&1 || true)
+			leaks "$method particle colliders render" "$run"
+			verdict=$(grep '^particle colliders render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-particle colliders render: FAIL no verdict}"
+			grep -qx 'particle colliders render: PASS\|particle colliders render: SKIP no readback' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden
