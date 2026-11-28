@@ -715,6 +715,9 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_set_trails(particles, enabled, lifetimes)` | Whether each system draws trails, and how many seconds of each particle's path a trail covers, from 0.01 to 10, the nodes' `trail_enabled` and `trail_lifetime`. Either change clears the particles the system has out. A trail bends a TubeTrailMesh or RibbonTrailMesh whose material has `use_particle_trails` on along the path, through the bind poses. The Compatibility renderer draws no trails. |
 | `particles_set_trail_bind_poses(particles, poses)` | Gives every system the trail bind poses `poses`, one per section boundary of its trail mesh. GPUParticles3D reads them off the mesh, which an extension cannot. |
 | `particle_trail_bind_poses(section_length, poses)` | Fills `poses` with the bind poses of a TubeTrailMesh or RibbonTrailMesh of `len(poses) - 1` sections each `section_length` long, as the mesh would give them. |
+| `particles_set_visibility_aabbs(particles, aabbs)` | Sets each system's visibility box, in its own space, GPUParticles3D's `visibility_aabb`. The server's default is 8 units wide around the emitter; particles that go further vanish when that box is out of view. |
+| `particles_set_subemitters(particles, subemitters)` | Sets the system each system's particles spawn particles in, as its process material's sub-emitter mode says, GPUParticles3D's `sub_emitter`. A zero RID detaches; a system must not be its own. A sub-emitter stops its own emission and clears the first time it is handed particles. None on the Compatibility renderer. |
+| `particles_emit(particles, flags, transforms, velocities, colors, customs)` | Emits one particle from each system, GPUParticles3D's `emit_particle`, taking what the `Particle_Emit_Flags` name from the value at each index: transform (in world space unless the system runs in local coordinates), velocity, color, custom data. A slice `flags` does not name must be empty, each other as long as `particles`. Stops and clears a system's own emission. Nothing on the Compatibility renderer. |
 
 The lengths must match in every proc. Every amount must be at least 1, as GPUParticles3D demands, and
 the procs fail loudly on less: the server makes a system with none, and on 4.8 Forward+ one that
@@ -746,6 +749,14 @@ past the edge of its first mesh, and the third's tube mesh, its particle moving 
 must stretch over 2.5 to 4.5 units of the path its 1-second trail covers. Its process material
 aligns each particle's Y with its path, so that bind poses in the wrong place stretch the tube past
 5 units, as seen from above. The Compatibility renderer, which has no trails, skips the trail check.
+
+`example/project/particle_subemit_render_test.gd` reads back two emitters that spawn particles into
+sub-emitters, which send green boxes right: once the first is linked to its sub-emitter and the
+second detached from its own, green must lie right of the first and not the second. Two more
+emitters, placed off the view, are handed one particle each: one at a given position, which must
+stand there, one with a position and a velocity, which must have gone that far a second on. Both
+lie inside the visibility boxes the test gives those emitters, without which they go undrawn. The
+Compatibility renderer, which has neither sub-emitters nor emitting, skips the test.
 
 Bare particle colliders and attractors stand in for GPUParticlesCollisionSphere3D,
 GPUParticlesCollisionBox3D, GPUParticlesAttractorSphere3D and GPUParticlesAttractorBox3D nodes: one
