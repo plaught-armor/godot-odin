@@ -246,6 +246,7 @@ register_extras :: proc() {
 	godot.method(b, "path_copies_counted", bag_path_copies_counted, {"texts"})
 	godot.method(b, "parsed_paths", bag_parsed_paths, {"texts"})
 	godot.method(b, "packed_copies_counted", bag_packed_copies_counted, {"v"})
+	godot.method(b, "replaced_packed_from_array", bag_replaced_packed_from_array, {"type", "a"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -4347,6 +4348,33 @@ bag_packed_copies_counted :: proc(self: ^Bag, v: godot.Variant) -> bool {
 	case .PACKED_VECTOR4_ARRAY: return held_copies_counted(godot.PackedVector4Array, &v, godot.packed_vector4_array_new, godot.packed_vector4_array_new_from_packed_vector4_array, godot.packed_vector4_array_destroy)
 	}
 	return false
+}
+
+// The generated constructor of the packed array of Variant type `type` from the Array `a`, which
+// godot/packed.odin answers when it converts each element itself; nil for another type. test.gd
+// checks it against the engine's.
+bag_replaced_packed_from_array :: proc(self: ^Bag, type: i64, a: godot.Array) -> godot.Variant {
+	#partial switch gde.VariantType(type) {
+	case .PACKED_BYTE_ARRAY: return held_from_array(godot.PackedByteArray, a, godot.packed_byte_array_new_from_array, godot.packed_byte_array_destroy)
+	case .PACKED_INT32_ARRAY: return held_from_array(godot.PackedInt32Array, a, godot.packed_int32_array_new_from_array, godot.packed_int32_array_destroy)
+	case .PACKED_INT64_ARRAY: return held_from_array(godot.PackedInt64Array, a, godot.packed_int64_array_new_from_array, godot.packed_int64_array_destroy)
+	case .PACKED_FLOAT32_ARRAY: return held_from_array(godot.PackedFloat32Array, a, godot.packed_float32_array_new_from_array, godot.packed_float32_array_destroy)
+	case .PACKED_FLOAT64_ARRAY: return held_from_array(godot.PackedFloat64Array, a, godot.packed_float64_array_new_from_array, godot.packed_float64_array_destroy)
+	case .PACKED_STRING_ARRAY: return held_from_array(godot.PackedStringArray, a, godot.packed_string_array_new_from_array, godot.packed_string_array_destroy)
+	case .PACKED_VECTOR2_ARRAY: return held_from_array(godot.PackedVector2Array, a, godot.packed_vector2_array_new_from_array, godot.packed_vector2_array_destroy)
+	case .PACKED_VECTOR3_ARRAY: return held_from_array(godot.PackedVector3Array, a, godot.packed_vector3_array_new_from_array, godot.packed_vector3_array_destroy)
+	case .PACKED_COLOR_ARRAY: return held_from_array(godot.PackedColorArray, a, godot.packed_color_array_new_from_array, godot.packed_color_array_destroy)
+	case .PACKED_VECTOR4_ARRAY: return held_from_array(godot.PackedVector4Array, a, godot.packed_vector4_array_new_from_array, godot.packed_vector4_array_destroy)
+	}
+	return {}
+}
+
+// `bag_replaced_packed_from_array` for the packed array of type `A`.
+held_from_array :: proc($A: typeid, a: godot.Array, from: proc "contextless" (godot.Array) -> A, free: proc "contextless" (^A)) -> godot.Variant {
+	x := from(a)
+	out := godot.variant(x)
+	free(&x)
+	return out
 }
 
 // `bag_packed_copies_counted` for the packed array of type `A` that `v` holds, which `from_variant`

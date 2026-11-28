@@ -625,6 +625,7 @@ func _check_extras() -> int:
 		if not b2.packed_copies_counted(packed):
 			print("FAIL: Bag.packed_copies_counted %s" % [packed])
 			failures += 1
+	failures += _check_replaced_packed_from_array(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)
@@ -4817,6 +4818,40 @@ func _random_packed_set(rng: RandomNumberGenerator, pools: Array, most: int, sor
 # arrays of every packed type: the same elements, the storage shared as the engine shares it, so
 # the same capacity, and an append to the copy that leaves the original as it was, which fails if
 # the shared storage was not counted.
+# Each packed array type built from each of a set of Arrays by Bag.replaced_packed_from_array,
+# against the engine's constructor: the same bytes from var_to_bytes and the same capacity. The
+# Arrays mix every element type each packed type converts, and those its conversion turns to zero
+# or to a default, with the Strings, NaNs and out-of-range numbers that leave the whole Array to the
+# engine. Returns the number of mismatches.
+func _check_replaced_packed_from_array(b2: Bag) -> int:
+	var failures: int = 0
+	var types: Array[int] = [TYPE_PACKED_BYTE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY,
+		TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY, TYPE_PACKED_STRING_ARRAY,
+		TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_COLOR_ARRAY, TYPE_PACKED_VECTOR4_ARRAY]
+	var typed_ints: Array[int] = [1, -2, 300]
+	var arrays: Array = [
+		[], [0], range(40), typed_ints,
+		[null, true, false, 7, -1, 255, 256, -129, 2147483648, -9223372036854775807 - 1, 0x7fffffffffffffff],
+		[0.0, -0.0, 0.5, -0.5, -0.99, 255.9, 256.0, -1.0, 2147483647.5, -2147483648.5, 1e18, -1e18, 1e30],
+		[NAN], [INF], [-INF], [9223372036854775808.0], [1, NAN], [2147483648.0], [-2147483649.0],
+		["a"], ["", "abc", "\u00f1\u00fc", "check_packed_layout"], [1, "2"], ["1.5", 3],
+		[Vector2(1.5, -2), Vector2i(3, -4), Vector3(1, 2, 3), Vector3i(-1, -2, -3), Vector4(1, 2, 3, 4), Vector4i(5, 6, 7, 8)],
+		[Vector2(NAN, INF), Vector4(-0.0, 1e30, -1e30, 1e-30), Vector4i(2147483647, -2147483648, 0, 1)],
+		[Color(0.1, 0.2, 0.3, 0.4), Color.RED, 0xff8000ff, -1, 0, null, Vector3.ONE, true, 1.5],
+		[Color(NAN, 0, 0)], ["red"], [Color.RED, "#00ff00"],
+		[{}, {1: 2}, [1], StringName("x"), NodePath("a/b"), RefCounted.new(), Callable(), Transform2D(), PackedByteArray([1])],
+		[Basis(), Quaternion(), Plane(1, 2, 3, 4), Rect2(1, 2, 3, 4), AABB(), Projection(), RID()],
+	]
+	for type: int in types:
+		for a: Array in arrays:
+			var theirs: Variant = type_convert(a, type)
+			var ours: Variant = b2.replaced_packed_from_array(type, a)
+			if typeof(ours) != type or var_to_bytes(ours) != var_to_bytes(theirs) or b2.storage_capacity(ours) != b2.storage_capacity(theirs):
+				print("FAIL: %s(%s): %s, the engine's %s" % [type_string(type), a, ours, theirs])
+				failures += 1
+	return failures
+
+
 func _check_replaced_packed_duplicate(b2: Bag) -> int:
 	var failures: int = 0
 	var cases: Array = [
