@@ -372,6 +372,41 @@ and `multimesh_instance_set_transform`, and 32 ns against 69 ns with Jolt (`Benc
 and 10000 bodies, in `bench/project/multimesh_bench.gd`). test.gd checks each instance a sync sends
 against the server's `body_get_state`.
 
+## Physics joints
+
+`godot/joints.odin` makes, tunes and frees bare PhysicsServer3D joints over slices: one joint RID
+per pair of bodies, with no PinJoint3D, HingeJoint3D, SliderJoint3D, ConeTwistJoint3D or
+Generic6DOFJoint3D node. Giving each hinge a new upper limit every frame costs, on 4.7-stable,
+about 50 cycles a joint against 320 for HingeJoint3D nodes tuned from GDScript, at 1000 joints and
+at 10000 alike (on the 4.8 debug build, 46 against 300 at 1000 and 340 at 10000). The numbers are
+`perf stat -e cycles:u` over a run of each mode less a run of the same joints left alone, from
+`bench/project/joint_bench.gd`, with every joint between the same two static bodies so the solver
+does no work.
+
+| Proc | Use |
+|---|---|
+| `joints_make_3d(type, bodies_a, bodies_b, frames_a, frames_b, out)` | Fills `out` with new joints of `type` (pin, hinge, slider, cone twist or 6DOF), joint `i` between `bodies_a[i]` and `bodies_b[i]`, anchored at `frames_a[i]` and `frames_b[i]` in each body's own space. A pin joint takes only the frames' origins. Any other type fails loudly. |
+| `joints_free_3d(joints)` | Frees each joint. |
+| `joints_disable_collisions_3d(joints, disable)` | Whether each joint's two bodies may collide with each other. |
+| `pin_joints_set_params_3d` / `pin_joints_get_params_3d(joints, param, values)` | A pin joint parameter of each joint. |
+| `hinge_joints_set_params_3d` / `hinge_joints_get_params_3d(joints, param, values)` | A hinge joint parameter of each joint. |
+| `hinge_joints_set_flags_3d(joints, flag, enabled)` | A hinge joint flag of each joint. |
+| `slider_joints_set_params_3d` / `slider_joints_get_params_3d(joints, param, values)` | A slider joint parameter of each joint. |
+| `cone_twist_joints_set_params_3d` / `cone_twist_joints_get_params_3d(joints, param, values)` | A cone twist joint parameter of each joint. |
+| `generic_6dof_joints_set_params_3d` / `generic_6dof_joints_get_params_3d(joints, axis, param, values)` | A 6DOF joint parameter of each joint, on `axis` of the joint's frame. |
+| `generic_6dof_joints_set_flags_3d(joints, axis, flag, enabled)` | A 6DOF joint flag of each joint, on `axis`. |
+
+The lengths must match in every proc, and angles are in radians. The server has no call that takes
+many joints at once, so each proc is one call per joint; what it saves is the node's setter and,
+from GDScript, the Variant call. Godot Physics on 4.7 cannot read a slider joint's parameters: its
+getter checks for a cone twist joint, logs an error and returns 0. 4.8 fixed it. `Bag.joints_place`
+and `Bag.joints_done`, which test.gd runs over physics ticks, make two joints of each type, each
+between a static anchor and a rigid body hung below it, and set a parameter and a flag through the
+bulk setters. A twin of each joint, set through the server's own single calls, must then read the
+same through the bulk getters and the server's; the twins are freed before the space steps (the
+slider is read back on 4.8 only). Every hung body starts falling at 5 units a second and must stay
+within a tenth of a unit of where it started, while a body with no joint must fall.
+
 ## Ray casts
 
 `godot/rays.odin` casts many rays through one query object. The caller sets the
