@@ -5,6 +5,10 @@
 // which writes each overlap change as a plain struct into a log the caller owns, with no signal, no
 // node and no allocation; the caller reads the log once a tick and empties it.
 //
+// Each change costs the main thread about 450 cycles at 1000 areas on 4.7-stable with Godot Physics,
+// the server's own pairing included, against 860 for a GDScript monitor callback on a bare area and
+// 3650 for Area3D nodes with signals into GDScript (`bench/project/area_bench.gd`).
+//
 // The server calls the callbacks while it steps a space, so on the physics thread when physics runs
 // on a thread of its own; read the log in `_physics_process` then.
 package godot

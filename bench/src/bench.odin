@@ -31,6 +31,15 @@ Bench :: struct {
 	// The spheres the ray benches cast at, made by `ray_bodies_make`.
 	ray_bodies: []godot.RID `godot:"-"`,
 	ray_shape:  godot.RID `godot:"-"`,
+	// The kinematic spheres of the area bench and, when it makes them, the areas they move in and
+	// out of, made by `area_make`; the log the areas write to, and its storage.
+	area_rids:   []godot.RID `godot:"-"`,
+	area_bodies: []godot.RID `godot:"-"`,
+	area_states: []godot.PhysicsDirectBodyState3D `godot:"-"`,
+	area_places: []godot.Transform3D `godot:"-"`,
+	area_shape:  godot.RID `godot:"-"`,
+	area_events: []godot.Area_Event `godot:"-"`,
+	area_log:    godot.Area_Log `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -130,6 +139,12 @@ register :: proc() {
 	godot.method(c, "canvas_make", canvas_make, {"canvas", "texture", "count"})
 	godot.method(c, "canvas_move", canvas_move, {"t"})
 	godot.method(c, "canvas_free", canvas_free)
+	godot.method(c, "area_make", area_make, {"space", "count", "areas", "logged"})
+	godot.method(c, "area_rid", area_rid, {"i"})
+	godot.method(c, "area_body", area_body, {"i"})
+	godot.method(c, "area_toggle", area_toggle, {"tick"})
+	godot.method(c, "area_drain", area_drain)
+	godot.method(c, "area_free", area_free)
 	godot.method(c, "callable_call_ns", callable_call_ns, {"f", "n"})
 	godot.method(c, "ident_ns", ident_ns, {"kind", "n"})
 	godot.method(c, "vector_ns", vector_ns, {"kind", "n"})
@@ -618,6 +633,79 @@ canvas_free :: proc(self: ^Bench) {
 	clear(&self.sprites)
 	clear(&self.items)
 	clear(&self.spots)
+}
+
+// Where area `i` of the area bench stands, four units from the next, so no two touch. Its body is
+// there on odd ticks of `area_toggle` and two units off, touching nothing, before and on even ones.
+area_spot :: #force_inline proc "contextless" (i: int) -> godot.Vector3 {
+	return {f32(i % 100) * 4, f32(i / 100 % 100) * 4, -200}
+}
+
+// Makes `count` kinematic spheres of radius 0.5 in `space`, each two units off its spot, and with
+// `areas` a sphere area of the same size at each spot: through `physics_areas_make_3d`, writing to
+// the bench's log, when `logged`, else with no monitor callback, for GDScript to set its own. Free
+// with `area_free`.
+area_make :: proc(self: ^Bench, space: godot.RID, count: i64, areas, logged: bool) {
+	ps := godot.physics_server3d_singleton()
+	n := int(count)
+	self.area_shape = godot.physics_server3d_sphere_shape_create(ps)
+	radius := godot.variant(f64(0.5))
+	godot.physics_server3d_shape_set_data(ps, self.area_shape, radius)
+	self.area_bodies = make([]godot.RID, n)
+	self.area_states = make([]godot.PhysicsDirectBodyState3D, n)
+	self.area_places = make([]godot.Transform3D, n)
+	for &t, i in self.area_places { t = {godot.basis_new(), area_spot(i) + {2, 0, 0}} }
+	godot.physics_bodies_make_3d(space, self.area_shape, .BODY_MODE_KINEMATIC, self.area_places, self.area_bodies)
+	godot.physics_body_states_3d(self.area_bodies, self.area_states)
+	if !areas { return }
+	self.area_rids = make([]godot.RID, n)
+	at := make([]godot.Transform3D, n, context.temp_allocator)
+	for &t, i in at { t = {godot.basis_new(), area_spot(i)} }
+	if logged {
+		self.area_events = make([]godot.Area_Event, 2 * n)
+		self.area_log = {events = self.area_events}
+		godot.physics_areas_make_3d(space, self.area_shape, at, &self.area_log, self.area_rids)
+		return
+	}
+	for &a, i in self.area_rids {
+		a = godot.physics_server3d_area_create(ps)
+		godot.physics_server3d_area_add_shape(ps, a, self.area_shape, godot.transform3d_new(), false)
+		godot.physics_server3d_area_set_transform(ps, a, at[i])
+		godot.physics_server3d_area_set_space(ps, a, space)
+	}
+}
+
+area_rid :: proc(self: ^Bench, i: i64) -> godot.RID { return self.area_rids[i] }
+area_body :: proc(self: ^Bench, i: i64) -> godot.RID { return self.area_bodies[i] }
+
+// Moves every body into its area on odd ticks, out of it on even ones, through its direct state.
+area_toggle :: proc(self: ^Bench, tick: i64) {
+	off := godot.Vector3{0, 0, 0} if tick % 2 == 1 else {2, 0, 0}
+	for &t, i in self.area_places { t.origin = area_spot(i) + off }
+	godot.physics_set_transforms_3d(self.area_states, self.area_places)
+}
+
+// How many changes the log holds, which it then forgets, after adding up their object ids as a
+// reader would touch them.
+area_drain :: proc(self: ^Bench) -> i64 {
+	for e in godot.area_log_events(&self.area_log) { self.total += i64(e.other_id) + i64(e.area) }
+	n := i64(self.area_log.count)
+	godot.area_log_clear(&self.area_log)
+	return n
+}
+
+area_free :: proc(self: ^Bench) {
+	ps := godot.physics_server3d_singleton()
+	godot.physics_areas_free_3d(self.area_rids)
+	godot.physics_bodies_free_3d(self.area_bodies)
+	godot.physics_server3d_free_rid(ps, self.area_shape)
+	delete(self.area_rids)
+	delete(self.area_bodies)
+	delete(self.area_states)
+	delete(self.area_places)
+	delete(self.area_events)
+	self.area_rids, self.area_bodies, self.area_states, self.area_places, self.area_events = nil, nil, nil, nil, nil
+	self.area_log = {}
 }
 
 // `count` rigid spheres of radius 0.5 in `space`, two units apart on a grid, so no two touch and the
