@@ -626,6 +626,7 @@ func _check_extras() -> int:
 			print("FAIL: Bag.packed_copies_counted %s" % [packed])
 			failures += 1
 	failures += _check_replaced_packed_from_array(b2)
+	failures += _check_replaced_array_from_packed(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)
@@ -4851,6 +4852,40 @@ func _check_replaced_packed_from_array(b2: Bag) -> int:
 			if typeof(ours) != type or var_to_bytes(ours) != var_to_bytes(theirs) or b2.storage_capacity(ours) != b2.storage_capacity(theirs):
 				print("FAIL: %s(%s): %s, the engine's %s" % [type_string(type), a, ours, theirs])
 				failures += 1
+	return failures
+
+
+# Arrays built from packed arrays of every type by Bag.replaced_array_from_packed, against the
+# engine's constructor: the same bytes from var_to_bytes and the same capacity, untyped and
+# writable, and still alike after an append to both, which leaves the packed array as it was.
+# Returns the number of mismatches.
+func _check_replaced_array_from_packed(b2: Bag) -> int:
+	var failures: int = 0
+	var packed: Array = [
+		PackedByteArray(), PackedByteArray([0, 255]), PackedByteArray(range(40)),
+		PackedInt32Array(), PackedInt32Array([-2147483648, 2147483647]), PackedInt32Array(range(40)),
+		PackedInt64Array(), PackedInt64Array([-9223372036854775807 - 1, 0x7fffffffffffffff]), PackedInt64Array(range(40)),
+		PackedFloat32Array(), PackedFloat32Array([NAN, INF, -INF, -0.0, 0.1, 1e-45]), PackedFloat32Array(range(40)),
+		PackedFloat64Array(), PackedFloat64Array([NAN, INF, -0.0, 0.1, 5e-324]), PackedFloat64Array(range(40)),
+		PackedStringArray(), PackedStringArray(["", "a", "\u00f1\u00fc", "a"]), PackedStringArray(range(40).map(str)),
+		PackedVector2Array(), PackedVector2Array([Vector2(NAN, -0.0), Vector2(1.5, -2)]),
+		PackedVector3Array(), PackedVector3Array([Vector3(1, 2, 3), Vector3(INF, 0, -0.0)]),
+		PackedColorArray(), PackedColorArray([Color.RED, Color(0.1, 0.2, 0.3, NAN)]),
+		PackedVector4Array(), PackedVector4Array([Vector4(1, 2, 3, 4), Vector4(-0.0, NAN, INF, -INF)]),
+	]
+	for p: Variant in packed:
+		var before: PackedByteArray = var_to_bytes(p)
+		var theirs: Array = Array(p)
+		var ours: Variant = b2.replaced_array_from_packed(p)
+		var alike: bool = typeof(ours) == TYPE_ARRAY and var_to_bytes(ours) == var_to_bytes(theirs) and \
+			b2.storage_capacity(ours) == b2.storage_capacity(theirs) and not ours.is_typed() and not ours.is_read_only()
+		if alike:
+			ours.append("x")
+			theirs.append("x")
+			alike = var_to_bytes(ours) == var_to_bytes(theirs) and var_to_bytes(p) == before
+		if not alike:
+			print("FAIL: Array(%s): %s, the engine's %s" % [p, ours, theirs])
+			failures += 1
 	return failures
 
 
