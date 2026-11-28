@@ -156,6 +156,7 @@ register :: proc() {
 	godot.method(c, "nav_map_free", nav_map_free)
 	godot.method(c, "nav_paths_ns", nav_paths_ns, {"count", "batch", "n"})
 	godot.method(c, "skeleton_ns", skeleton_ns, {"skeleton", "write", "n"})
+	godot.method(c, "skeleton_2d_ns", skeleton_2d_ns, {"skeleton", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
 	godot.method(c, "instance_grab", instance_grab, {"parent"})
 	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
@@ -6226,4 +6227,31 @@ skeleton_ns :: proc(self: ^Bench, skeleton: godot.Skeleton3D, write: bool, n: i6
 	ns_per := f64(time.tick_since(start)) / f64(n * i64(bones))
 	self.total += i64(sum)
 	return ns_per
+}
+
+// Nanoseconds per bone to write every Bone2D of `skeleton` a position, a rotation and a scale through
+// bones_set_positions_2d, _rotations_2d and _scales_2d, the bones resolved once before the clock.
+skeleton_2d_ns :: proc(self: ^Bench, skeleton: godot.Skeleton2D, n: i64) -> f64 {
+	count := int(godot.skeleton2d_get_bone_count(skeleton))
+	bones := make([]godot.Bone2D, count)
+	positions := make([]godot.Vector2, count)
+	rotations := make([]f32, count)
+	scales := make([]godot.Vector2, count)
+	defer delete(bones)
+	defer delete(positions)
+	defer delete(rotations)
+	defer delete(scales)
+	godot.skeleton_get_bone_nodes_2d(skeleton, 0, bones)
+	for i in 0 ..< count {
+		positions[i] = {0, 10}
+		rotations[i] = 0.01 * f32(i)
+		scales[i] = {1, 1}
+	}
+	start := time.tick_now()
+	for _ in 0 ..< n {
+		godot.bones_set_positions_2d(bones, positions)
+		godot.bones_set_rotations_2d(bones, rotations)
+		godot.bones_set_scales_2d(bones, scales)
+	}
+	return f64(time.tick_since(start)) / f64(n * i64(count))
 }
