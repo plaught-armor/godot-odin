@@ -132,6 +132,9 @@ register_extras :: proc() {
 	godot.method(b, "physics_mismatches", bag_physics_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "ray_mismatches", bag_ray_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "shape_mismatches", bag_shape_mismatches, {"space_3d", "space_2d"})
+	godot.method(b, "areas_place", bag_areas_place, {"space_3d", "space_2d"})
+	godot.method(b, "areas_move", bag_areas_move)
+	godot.method(b, "areas_done", bag_areas_done)
 	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
@@ -5415,4 +5418,114 @@ bag_replaced_projections :: proc(self: ^Bag, a: godot.Projection, t: godot.Trans
 	put_basis_result(&o, godot.projection_get_pixels_per_meter(&a, m))
 	put_basis_result(&o, godot.projection_get_lod_multiplier(&a))
 	return godot.packed_of_int64(o.v[:o.n])
+}
+
+// The areas and bodies `areas_place` makes for test.gd, which lets physics step between it,
+// `areas_move` and `areas_done`. Area `i` stands at `area_at(i)`; body `k` in area `2k`, with object
+// id `k + 1`; areas 1 and 3 overlap each other and no body. Each area has object id `100 + i`.
+AREAS :: 9
+AREA_BODIES :: 5
+AREA_EVENTS :: AREA_BODIES + 2
+
+Area_Fixture :: struct {
+	areas_3d, areas_2d:   [AREAS]godot.RID,
+	bodies_3d, bodies_2d: [AREA_BODIES]godot.RID,
+	shape_3d, shape_2d:   godot.RID,
+	events_3d, events_2d: [2 * AREA_EVENTS]godot.Area_Event,
+	log_3d, log_2d:       godot.Area_Log,
+}
+
+area_test: Area_Fixture
+
+@(private = "file")
+area_at :: proc(i: int, lift: f32) -> godot.Vector3 {
+	x := -3000 + 10 * f32(i)
+	if i == 3 { x = -3000 + 10 + 0.8 }
+	return {x, -3000 + lift, 0}
+}
+
+// Makes the areas through `physics_areas_make_3d` and `_2d`, and the kinematic bodies they hold,
+// in `space_3d` and `space_2d`. Free with `areas_done`.
+bag_areas_place :: proc(space_3d, space_2d: godot.RID) {
+	f := &area_test
+	ps3 := godot.physics_server3d_singleton()
+	ps2 := godot.physics_server2d_singleton()
+	f.shape_3d, f.shape_2d = sphere_shape_3d(), circle_shape_2d()
+	f.log_3d, f.log_2d = {events = f.events_3d[:]}, {events = f.events_2d[:]}
+	at3: [AREAS]godot.Transform3D
+	at2: [AREAS]godot.Transform2D
+	for i in 0 ..< AREAS {
+		p := area_at(i, 0)
+		at3[i] = {godot.basis_new(), p}
+		at2[i] = {{1, 0}, {0, 1}, p.xy}
+	}
+	godot.physics_areas_make_3d(space_3d, f.shape_3d, at3[:], &f.log_3d, f.areas_3d[:])
+	godot.physics_areas_make_2d(space_2d, f.shape_2d, at2[:], &f.log_2d, f.areas_2d[:])
+	for i in 0 ..< AREAS {
+		godot.physics_server3d_area_attach_object_instance_id(ps3, f.areas_3d[i], i64(100 + i))
+		godot.physics_server2d_area_attach_object_instance_id(ps2, f.areas_2d[i], i64(100 + i))
+	}
+	bt3: [AREA_BODIES]godot.Transform3D
+	bt2: [AREA_BODIES]godot.Transform2D
+	for k in 0 ..< AREA_BODIES { bt3[k], bt2[k] = at3[2 * k], at2[2 * k] }
+	godot.physics_bodies_make_3d(space_3d, f.shape_3d, .BODY_MODE_KINEMATIC, bt3[:], f.bodies_3d[:])
+	godot.physics_bodies_make_2d(space_2d, f.shape_2d, .BODY_MODE_KINEMATIC, bt2[:], f.bodies_2d[:])
+	for k in 0 ..< AREA_BODIES {
+		godot.physics_server3d_body_attach_object_instance_id(ps3, f.bodies_3d[k], i64(k + 1))
+		godot.physics_server2d_body_attach_object_instance_id(ps2, f.bodies_2d[k], i64(k + 1))
+	}
+}
+
+// How many of the overlap changes `log` holds differ from the ones the fixture's layout makes, each
+// `entered` or not: each body in its area, and areas 1 and 3 in each other.
+@(private = "file")
+area_log_mismatches :: proc(log: ^godot.Area_Log, areas: []godot.RID, bodies: []godot.RID, entered: bool) -> (bad: i64) {
+	want: [AREA_EVENTS]godot.Area_Event
+	for k in 0 ..< AREA_BODIES {
+		want[k] = {other = bodies[k], other_id = u64(k + 1), area = i32(2 * k), entered = entered}
+	}
+	want[AREA_BODIES] = {other = areas[3], other_id = 103, area = 1, entered = entered, by_area = true}
+	want[AREA_BODIES + 1] = {other = areas[1], other_id = 101, area = 3, entered = entered, by_area = true}
+	got := godot.area_log_events(log)
+	if len(got) != AREA_EVENTS || log.dropped != 0 { bad += 1 }
+	for w in want {
+		seen := 0
+		for g in got { if g == w { seen += 1 } }
+		if seen != 1 { bad += 1 }
+	}
+	return
+}
+
+// Counts the entries that differ from the layout's, empties the logs, and moves every area away
+// from its body and its partner through `physics_areas_set_transforms_3d` and `_2d`.
+bag_areas_move :: proc() -> i64 {
+	f := &area_test
+	bad := area_log_mismatches(&f.log_3d, f.areas_3d[:], f.bodies_3d[:], true)
+	bad += area_log_mismatches(&f.log_2d, f.areas_2d[:], f.bodies_2d[:], true)
+	godot.area_log_clear(&f.log_3d)
+	godot.area_log_clear(&f.log_2d)
+	at3: [AREAS]godot.Transform3D
+	at2: [AREAS]godot.Transform2D
+	for i in 0 ..< AREAS {
+		p := area_at(i, 500 + 10 * f32(i))
+		at3[i] = {godot.basis_new(), p}
+		at2[i] = {{1, 0}, {0, 1}, p.xy}
+	}
+	godot.physics_areas_set_transforms_3d(f.areas_3d[:], at3[:])
+	godot.physics_areas_set_transforms_2d(f.areas_2d[:], at2[:])
+	return bad
+}
+
+// Counts the exits that differ from the layout's, then frees the areas, the bodies and the shapes.
+bag_areas_done :: proc() -> i64 {
+	f := &area_test
+	bad := area_log_mismatches(&f.log_3d, f.areas_3d[:], f.bodies_3d[:], false)
+	bad += area_log_mismatches(&f.log_2d, f.areas_2d[:], f.bodies_2d[:], false)
+	godot.physics_areas_free_3d(f.areas_3d[:])
+	godot.physics_areas_free_2d(f.areas_2d[:])
+	godot.physics_bodies_free_3d(f.bodies_3d[:])
+	godot.physics_bodies_free_2d(f.bodies_2d[:])
+	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), f.shape_3d)
+	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), f.shape_2d)
+	return bad
 }
