@@ -737,6 +737,8 @@ func _initialize() -> void:
 	_report("Odin dictionary_sort, 64 ints, one out of place", func() -> float: return b.dict_ns(29, N / 100))
 	_report("Engine Dictionary.recursive_equal call, 64 ints", func() -> float: return b.dict_ns(30, N / 10))
 	_report("Odin dictionary_recursive_equal, 64 ints", func() -> float: return b.dict_ns(31, N / 10))
+	_report("Engine Dictionary.has call on RefCounted keys typed RefCounted", func() -> float: return b.dict_ns(32, N))
+	_report("Odin dictionary_has on RefCounted keys typed RefCounted", func() -> float: return b.dict_ns(33, N))
 	_report("GDScript -> Odin, typed, String param", func() -> float: return _string_param(b, false))
 	_report("GDScript -> Odin, typed, string param", func() -> float: return _string_param(b, true))
 	var table: Dictionary = {}
