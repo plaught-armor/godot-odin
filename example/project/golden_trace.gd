@@ -36,6 +36,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.multimesh_done": "pairs with multimesh_fill; test.gd checks it",
 	"Bag.canvas_place": "needs a canvas and a renderer; canvas_render_test.gd checks it",
 	"Bag.canvas_done": "pairs with canvas_place; canvas_render_test.gd checks it",
+	"Bag.light_place": "needs a renderer to see the lights; light_render_test.gd checks it",
+	"Bag.light_done": "pairs with light_place; light_render_test.gd checks it",
 	"ExamplePlugin.*": "an editor class",
 }
 

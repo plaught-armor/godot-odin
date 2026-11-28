@@ -97,7 +97,8 @@ while c.recv(65536): pass
 		echo "pretty golden: SKIP no gdb"
 	fi
 	# The MultiMesh batch against the engine's per-instance setters, the canvas items against where
-	# they drew, and a bare server skeleton's bones, need a real renderer, so a window.
+	# they drew, a bare server skeleton's bones, and bare lights against what they lit, need a real
+	# renderer, so a window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
 			run=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 || true)
@@ -120,6 +121,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^skeleton render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-skeleton render: FAIL no verdict}"
 			grep -qx 'skeleton render: PASS' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s light_render_test.gd 2>&1 || true)
+			leaks "$method light render" "$run"
+			verdict=$(grep '^light render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-light render: FAIL no verdict}"
+			grep -qx 'light render: PASS\|light render: SKIP no readback' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden

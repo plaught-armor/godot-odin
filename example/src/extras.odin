@@ -272,6 +272,8 @@ register_extras :: proc() {
 	godot.method(b, "multimesh_done", bag_multimesh_done)
 	godot.method(b, "canvas_place", bag_canvas_place, {"canvas"})
 	godot.method(b, "canvas_done", bag_canvas_done)
+	godot.method(b, "light_place", bag_light_place, {"scenario"})
+	godot.method(b, "light_done", bag_light_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -3129,6 +3131,37 @@ bag_canvas_place :: proc(self: ^Bag, canvas: godot.RID) {
 }
 
 bag_canvas_done :: proc(self: ^Bag) { godot.canvas_items_free(canvas_test_items[:]) }
+
+// The omni lights `light_place` made for light_render_test.gd, which reads back what they lit.
+LIGHTS :: 5
+light_test_lights, light_test_instances: [LIGHTS]godot.RID
+
+// Makes LIGHTS omni lights in `scenario` through `lights_make`, moves them all to one far spot and
+// then each to its own, half a unit above x = -8, -4, 0, 4 and 8 on the plane z = 0, with
+// `instances_set_transforms`, colors them red, green, blue, white and white with
+// `lights_set_colors`, gives them range 1.5 and energy 2 with `lights_set_params`, then through
+// sub-slices puts out light 3 (energy 0) and moves light 4 back to the far spot. Free with
+// `light_done`.
+bag_light_place :: proc(self: ^Bag, scenario: godot.RID) {
+	lights, instances := light_test_lights[:], light_test_instances[:]
+	godot.lights_make(.LIGHT_OMNI, scenario, lights, instances)
+	far := godot.Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {100, 0.5, 0}}
+	ts := [LIGHTS]godot.Transform3D{far, far, far, far, far}
+	godot.instances_set_transforms(instances, ts[:])
+	for &t, i in ts { t.origin = {-8 + 4 * f32(i), 0.5, 0} }
+	godot.instances_set_transforms(instances, ts[:])
+	colors := [LIGHTS]godot.Color{{1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}}
+	godot.lights_set_colors(lights, colors[:])
+	ranges := [LIGHTS]f32{1.5, 1.5, 1.5, 1.5, 1.5}
+	energies := [LIGHTS]f32{2, 2, 2, 2, 2}
+	godot.lights_set_params(lights, .LIGHT_PARAM_RANGE, ranges[:])
+	godot.lights_set_params(lights, .LIGHT_PARAM_ENERGY, energies[:])
+	out := [1]f32{0}
+	godot.lights_set_params(lights[3:4], .LIGHT_PARAM_ENERGY, out[:])
+	godot.instances_set_transforms(instances[4:], {far})
+}
+
+bag_light_done :: proc(self: ^Bag) { godot.lights_free(light_test_lights[:], light_test_instances[:]) }
 
 // The NodePath of each text through the generated NodePath(String) constructor, twice each: the
 // second parse finds its names in the StringName cache the first filled. test.gd compares them with
