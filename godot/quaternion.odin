@@ -208,7 +208,7 @@ import gde "../gdextension"
 	return q_normalized(q)
 }
 
-quaternion_new :: proc "contextless" () -> (__r: Quaternion) { return Q_IDENTITY }
+quaternion_new_default :: proc "contextless" () -> (__r: Quaternion) { return Q_IDENTITY }
 quaternion_new_from_quaternion :: proc "contextless" (from: Quaternion) -> (__r: Quaternion) { return from }
 quaternion_new_from_basis :: proc "contextless" (from: Basis) -> (__r: Quaternion) { return b_get_quaternion(from) }
 quaternion_new_from_vector3_float :: proc "contextless" (axis: Vector3, angle: f64) -> (__r: Quaternion) {

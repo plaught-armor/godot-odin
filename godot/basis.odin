@@ -179,7 +179,7 @@ import gde "../gdextension"
 	return from * scale0 + to1 * scale1
 }
 
-basis_new :: proc "contextless" () -> (__r: Basis) { return B_IDENTITY }
+basis_new_default :: proc "contextless" () -> (__r: Basis) { return B_IDENTITY }
 basis_new_from_basis :: proc "contextless" (from: Basis) -> (__r: Basis) { return from }
 basis_new_from_quaternion :: proc "contextless" (from: Quaternion) -> (__r: Basis) { return b_from_quaternion(from) }
 basis_new_from_vector3_float :: proc "contextless" (axis: Vector3, angle: f64) -> (__r: Basis) {

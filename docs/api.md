@@ -1001,6 +1001,7 @@ Rider runs native executables but does not debug them; debug from a terminal wit
 | Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child, false, .INTERNAL_MODE_DISABLED)` |
 | Singletons are `<class>_singleton()` | `godot.engine_singleton()` |
 | Builtin methods are `<type>_<method>(&self, ...)` | `godot.callable_call(&f, arg)` |
+| Builtin constructors are `<type>_new(...)`, an overload group that picks the constructor by the argument types. Each member keeps its own name too: `<type>_new_default()` takes no arguments, `<type>_new_from_<types>(...)` the rest | `godot.transform3d_new(x, y, z, origin)` calls `godot.transform3d_new_from_vector3_vector3_vector3_vector3` |
 | Typed Arrays and Dictionaries are `TypedArray(T)` and `TypedDictionary(K, V)`; one whose element is not bound is a plain `Array` or `Dictionary` | `godot.node_get_children(node, false) -> TypedArray(Node)` |
 | Vararg methods end in `rest: ..Variant`, which the caller keeps | `godot.object_call(obj, name, a, b)` |
 | Utility functions are `utility_<name>` | `godot.utility_print(v)`, the `@GlobalScope` functions |

@@ -85,7 +85,7 @@ when ODIN_ARCH == .amd64 {
 
 // Vector2i
 
-vector2i_new :: proc "contextless" () -> (__r: Vector2i) { return }
+vector2i_new_default :: proc "contextless" () -> (__r: Vector2i) { return }
 vector2i_new_from_vector2i :: proc "contextless" (from: Vector2i) -> (__r: Vector2i) { return from }
 vector2i_new_from_vector2 :: proc "contextless" (from: Vector2) -> (__r: Vector2i) { return {i_of_double(f64(from.x)), i_of_double(f64(from.y))} }
 vector2i_new_from_int_int :: proc "contextless" (x: i64, y: i64) -> (__r: Vector2i) { return {i32(x), i32(y)} }
@@ -110,7 +110,7 @@ vector2i_maxi :: proc "contextless" (self: ^Vector2i, with: i64) -> Vector2i { r
 
 // Vector3i
 
-vector3i_new :: proc "contextless" () -> (__r: Vector3i) { return }
+vector3i_new_default :: proc "contextless" () -> (__r: Vector3i) { return }
 vector3i_new_from_vector3i :: proc "contextless" (from: Vector3i) -> (__r: Vector3i) { return from }
 vector3i_new_from_vector3 :: proc "contextless" (from: Vector3) -> (__r: Vector3i) { return {i_of_double(f64(from.x)), i_of_double(f64(from.y)), i_of_double(f64(from.z))} }
 vector3i_new_from_int_int_int :: proc "contextless" (x: i64, y: i64, z: i64) -> (__r: Vector3i) { return {i32(x), i32(y), i32(z)} }
@@ -142,7 +142,7 @@ vector3i_maxi :: proc "contextless" (self: ^Vector3i, with: i64) -> Vector3i { r
 
 // Vector4i
 
-vector4i_new :: proc "contextless" () -> (__r: Vector4i) { return }
+vector4i_new_default :: proc "contextless" () -> (__r: Vector4i) { return }
 vector4i_new_from_vector4i :: proc "contextless" (from: Vector4i) -> (__r: Vector4i) { return from }
 vector4i_new_from_vector4 :: proc "contextless" (from: Vector4) -> (__r: Vector4i) { return {i_of_double(f64(from.x)), i_of_double(f64(from.y)), i_of_double(f64(from.z)), i_of_double(f64(from.w))} }
 vector4i_new_from_int_int_int_int :: proc "contextless" (x: i64, y: i64, z: i64, w: i64) -> (__r: Vector4i) { return {i32(x), i32(y), i32(z), i32(w)} }

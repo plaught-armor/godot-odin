@@ -46,7 +46,7 @@ import gde "../gdextension"
 @(private) INV_2_4 :: f32(0h3ed55555)
 @(private) INV_1_055 :: f64(0h3fee54edcd0aeb60)
 
-color_new :: proc "contextless" () -> (__r: Color) { return {0, 0, 0, 1} }
+color_new_default :: proc "contextless" () -> (__r: Color) { return {0, 0, 0, 1} }
 color_new_from_color :: proc "contextless" (from: Color) -> (__r: Color) { return from }
 color_new_from_color_float :: proc "contextless" (from: Color, alpha: f64) -> (__r: Color) {
 	return {from.r, from.g, from.b, f32(alpha)}

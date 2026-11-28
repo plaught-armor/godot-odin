@@ -61,7 +61,7 @@ package godot
 	return !(a.position.x >= b_end.x || a_end.x <= b.position.x || a.position.y >= b_end.y || a_end.y <= b.position.y)
 }
 
-rect2_new :: proc "contextless" () -> (__r: Rect2) { return }
+rect2_new_default :: proc "contextless" () -> (__r: Rect2) { return }
 rect2_new_from_rect2 :: proc "contextless" (from: Rect2) -> (__r: Rect2) { return from }
 rect2_new_from_rect2i :: proc "contextless" (from: Rect2i) -> (__r: Rect2) {
 	return {{f32(from.position.x), f32(from.position.y)}, {f32(from.size.x), f32(from.size.y)}}
@@ -149,7 +149,7 @@ rect2_abs :: proc "contextless" (self: ^Rect2) -> Rect2 {
 	return {self.position + v_minf(self.size, 0), v_map(self.size, m_abs)}
 }
 
-rect2i_new :: proc "contextless" () -> (__r: Rect2i) { return }
+rect2i_new_default :: proc "contextless" () -> (__r: Rect2i) { return }
 rect2i_new_from_rect2i :: proc "contextless" (from: Rect2i) -> (__r: Rect2i) { return from }
 rect2i_new_from_rect2 :: proc "contextless" (from: Rect2) -> (__r: Rect2i) {
 	p, s := from.position, from.size

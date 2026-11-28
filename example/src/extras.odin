@@ -3103,7 +3103,7 @@ bag_multimesh_fill :: proc(self: ^Bag, multimesh: godot.RID, is_2d, colors, cust
 		godot.multimesh_put_transforms_2d(b2, 0, ts)
 	} else {
 		ts := make([]godot.Transform3D, n, context.temp_allocator)
-		for &t, i in ts { t = godot.transform3d_new_from_vector3_vector3_vector3_vector3(vs[4 * i], vs[4 * i + 1], vs[4 * i + 2], vs[4 * i + 3]) }
+		for &t, i in ts { t = godot.transform3d_new(vs[4 * i], vs[4 * i + 1], vs[4 * i + 2], vs[4 * i + 3]) }
 		godot.multimesh_put_transforms(b2, 0, ts)
 	}
 	split := make([]godot.Color, 2 * n, context.temp_allocator)
@@ -5336,7 +5336,7 @@ bag_replaced_bases :: proc(self: ^Bag, a, b: godot.Basis, v, w: godot.Vector3, x
 	put_basis_result(&o, godot.basis_new_from_basis(a))
 	put_basis_result(&o, godot.basis_new_from_quaternion(godot.Quaternion{v.x, v.y, v.z, f32(x)}))
 	put_basis_result(&o, godot.basis_new_from_vector3_float(v, x))
-	put_basis_result(&o, godot.basis_new_from_vector3_vector3_vector3(w, v, w))
+	put_basis_result(&o, godot.basis_new(w, v, w))
 	put_basis_result(&o, godot.basis_inverse(&a))
 	put_basis_result(&o, godot.basis_transposed(&a))
 	put_basis_result(&o, godot.basis_orthonormalized(&a))
@@ -5594,7 +5594,7 @@ bag_replaced_projections :: proc(self: ^Bag, a: godot.Projection, t: godot.Trans
 	put_basis_result(&o, godot.projection_new())
 	put_basis_result(&o, godot.projection_new_from_projection(a))
 	put_basis_result(&o, godot.projection_new_from_transform3d(t))
-	put_basis_result(&o, godot.projection_new_from_vector4_vector4_vector4_vector4(a.w, a.z, a.y, a.x))
+	put_basis_result(&o, godot.projection_new(a.w, a.z, a.y, a.x))
 	put_basis_result(&o, godot.projection_create_depth_correction(flip))
 	put_basis_result(&o, godot.projection_create_light_atlas_rect(r))
 	put_basis_result(&o, godot.projection_create_perspective(x, y, z, u, flip))
