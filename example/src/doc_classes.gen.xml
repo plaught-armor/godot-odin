@@ -592,6 +592,15 @@
 		<method name="light_kinds_done">
 			<description></description>
 		</method>
+		<method name="particles_place">
+			<description>Makes three particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above x = -6, 0 and 6 on the plane z = 0 with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], lifetimes of 100, 100 and 0.2 seconds with [code]particles_set_lifetimes[/code], and starts the first and last with [code]particles_set_emitting[/code], leaving the middle one off. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
+		</method>
+		<method name="particles_stop">
+			<description>Stops the first and last systems emitting, through sub-slices; the particles they have out live out their lifetimes.</description>
+		</method>
+		<method name="particles_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>
