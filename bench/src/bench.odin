@@ -23,6 +23,11 @@ Bench :: struct {
 	nodes: [dynamic]godot.Node3D `godot:"-"`,
 	rids:  [dynamic]godot.RID `godot:"-"`,
 	places: [dynamic]godot.Transform3D `godot:"-"`,
+	// The 2D objects `canvas_move` moves: Sprite2D children grabbed by `canvas_grab`, or bare
+	// canvas items made by `canvas_make`.
+	sprites: [dynamic]godot.Node2D `godot:"-"`,
+	items:   [dynamic]godot.RID `godot:"-"`,
+	spots:   [dynamic]godot.Transform2D `godot:"-"`,
 	// The spheres the ray benches cast at, made by `ray_bodies_make`.
 	ray_bodies: []godot.RID `godot:"-"`,
 	ray_shape:  godot.RID `godot:"-"`,
@@ -120,6 +125,10 @@ register :: proc() {
 	godot.method(c, "instance_make", instance_make, {"mesh", "scenario", "count"})
 	godot.method(c, "instance_move", instance_move, {"t"})
 	godot.method(c, "instance_free", instance_free)
+	godot.method(c, "canvas_grab", canvas_grab, {"parent"})
+	godot.method(c, "canvas_make", canvas_make, {"canvas", "texture", "count"})
+	godot.method(c, "canvas_move", canvas_move, {"t"})
+	godot.method(c, "canvas_free", canvas_free)
 	godot.method(c, "callable_call_ns", callable_call_ns, {"f", "n"})
 	godot.method(c, "ident_ns", ident_ns, {"kind", "n"})
 	godot.method(c, "vector_ns", vector_ns, {"kind", "n"})
@@ -564,6 +573,50 @@ instance_free :: proc(self: ^Bench) {
 	clear(&self.nodes)
 	clear(&self.rids)
 	clear(&self.places)
+}
+
+// Where 2D object `i` of a grid of 100 a row stands at time `t`, the same for sprites and canvas
+// items, so canvas_bench.gd prices the two paths on one motion.
+canvas_at :: #force_inline proc "contextless" (i: int, t: f32) -> godot.Transform2D {
+	x := 8 + f32(i % 100) * 6
+	y := 8 + f32(i / 100) * 6 + 0.25 * f32(i % 7) * t
+	return {x = {1, 0}, y = {0, 1}, origin = {x, y}}
+}
+
+// Takes every child of `parent` as a node `canvas_move` moves through set_global_transform.
+canvas_grab :: proc(self: ^Bench, parent: godot.Node) {
+	n := godot.node_get_child_count(parent, false)
+	for i in 0 ..< n { append(&self.sprites, godot.Node2D(godot.node_get_child(parent, i, false))) }
+}
+
+// Makes `count` bare canvas items under `canvas`, with no node each, through `canvas_items_make`,
+// each drawing `texture` 4 pixels square about its origin, as a Sprite2D of it would.
+canvas_make :: proc(self: ^Bench, canvas, texture: godot.RID, count: i64) {
+	resize(&self.items, int(count))
+	resize(&self.spots, int(count))
+	godot.canvas_items_make(canvas, self.items[:])
+	rs := godot.rendering_server_singleton()
+	for r in self.items {
+		godot.rendering_server_canvas_item_add_texture_rect(rs, r, {{-2, -2}, {4, 4}}, texture, false, {1, 1, 1, 1}, false)
+	}
+	for &t, i in self.spots { t = canvas_at(i, 0) }
+	godot.canvas_items_set_transforms(self.items[:], self.spots[:])
+}
+
+// Moves every grabbed sprite, then every made item, to its place at `t`: the items through
+// `canvas_items_set_transforms`, from one slice of places written first.
+canvas_move :: proc(self: ^Bench, t: f64) {
+	for nd, i in self.sprites { godot.node2d_set_global_transform(nd, canvas_at(i, f32(t))) }
+	for &p, i in self.spots { p = canvas_at(i, f32(t)) }
+	godot.canvas_items_set_transforms(self.items[:], self.spots[:])
+}
+
+// Lets go of the grabbed sprites, which their parent still owns, and frees the made items.
+canvas_free :: proc(self: ^Bench) {
+	godot.canvas_items_free(self.items[:])
+	clear(&self.sprites)
+	clear(&self.items)
+	clear(&self.spots)
 }
 
 // `count` rigid spheres of radius 0.5 in `space`, two units apart on a grid, so no two touch and the
