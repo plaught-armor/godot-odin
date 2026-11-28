@@ -708,6 +708,10 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_restart(particles)` | Clears each system's particles and starts its emission cycle again, so an emitting one emits afresh and a one-shot one bursts again; a stopped one stays empty. GPUParticles3D's and GPUParticles2D's `restart` also start the node emitting. |
 | `particles_set_speed_scales(particles, scales)` | How fast each system's particles live: 2 is twice the speed, 0 freezes them. |
 | `particles_request_process_times(particles, times)` | Runs each system `times[i]` seconds ahead on its next frame, at speed 1 whatever its speed scale, then goes on as before. GPUParticles3D's `request_particles_process` also turns emitting on; this leaves that to `particles_set_emitting`, so a stopped system moves only the particles already out. |
+| `particles_request_process(particles)` | Has each system run a step on the next frame. The server runs a system only when a camera sees its instance, or when asked; one out of sight holds still until asked again, one frame at a time, as GPUParticles3D asks every frame it is visible in the tree. An inactive system is left alone. |
+| `particles_get_emitting(particles, out)` | Fills `out` with whether each system is set emitting. |
+| `particles_are_inactive(particles, out)` | Fills `out` with whether each system is inactive: not emitting, and run for over 1.2 lifetimes, at its speed scale, since it stopped or never started. The server neither runs nor draws an inactive system; setting it emitting starts it afresh. |
+| `particles_get_current_aabbs(particles, out)` | Fills `out` with the box around each system's live particles, relative to its emission transform, grown by half the longest side of its largest draw pass mesh, as GPUParticles3D's `capture_aabb` reads it. Each read stalls for the GPU's particle buffer: for tools and tests. Compatibility fails on a system the server has never run. |
 | `particles_set_one_shots(particles, one_shot)` | Whether each system emits for one cycle only, a lifetime long, as the nodes' `one_shot` say; the particles out live out their lifetimes. `particles_restart`, or emitting turned back on, runs another cycle. |
 | `particles_set_pre_process_times(particles, times)` | How many seconds each system runs ahead when it starts afresh: when made, restarted, or given a new amount, fixed fps or trail setting, at its fixed fps or 30 steps a second and at speed 1. A system not emitting then runs nothing out. |
 | `particles_set_explosiveness_ratios(particles, ratios)` | How much of each cycle's particles come out together, from 0, spread over the lifetime, to 1, all at its start. |
@@ -721,6 +725,7 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_set_transform_aligns(particles, aligns)` | How each system turns its particles' bases as it draws them, keeping their scale: not at all, the default; z toward the camera; y along the velocity; both; or one axis kept, turning about it to face the camera. |
 | `particles_set_transform_align_axes(particles, axes)` | Which axis, x or y (the default), a local-billboard system keeps. Forward+ and Mobile also turn it along the velocity under y-to-velocity alignment; Compatibility does not. |
 | `particles_set_transform_align_channel_filters(particles, filters)` | Which CUSTOM channel, in radians, a z-billboard system turns each particle by about the view axis: x, the default, where a ParticleProcessMaterial keeps its angle, y, z, w, or none. |
+| `particles_set_collision_base_sizes(particles, sizes)` | How large each system's particles are to its colliders, in units, as GPUParticles3D's `collision_base_size` says: a particle touches a sphere when its middle comes within that distance of the surface. Starts at 0.01; a process material's collision scale scales it by particle scale. |
 | `particles_set_emitter_velocities(particles, velocities)` | How fast each system's emitter moves, which a process material's inherit velocity ratio adds to each particle's velocity as it is emitted. The nodes work it out from how far they moved each frame; a bare system keeps the last one given. A 2D system takes x and y. |
 | `particles_set_local_coordinates(particles, local)` | Whether each system runs in local coordinates, the nodes' `local_coords`: its particles already out then move with its instance or item, where in world coordinates, the default, they stay where they were emitted. |
 | `particles_set_draw_pass_counts(particles, counts, poses)` | How many meshes each system draws per particle, at least 1, the nodes' `draw_passes`: pass 0 is the mesh `particles_make` gave, and each further pass draws its own mesh over the same particles. Then resets the trail bind poses to `poses`, as `particles_set_draw_pass_meshes` does. |
@@ -769,6 +774,14 @@ camera under a blended material that writes no depth, red for the first half of 
 green for the second, the second emitted a second after the first: the cube drawn last must show
 the colour each draw order puts on top, at 1.5 seconds and again at 2.5, after the first has been
 emitted anew.
+
+`example/project/particle_queries_render_test.gd` reads back seven emitters 1.5 seconds in. The
+server must say the one set emitting is emitting and not inactive, and the one never set emitting
+the reverse. One out of the camera's sight, sending its particle right at 1 unit a second and
+asked to run every frame, must have a current box reaching over 1 unit right. Of two whose
+particles vanish on contact beside a sphere 1.5 units off, the one 2 units large to colliders must
+draw nothing and the one at the starting size red; of two inside a sphere, the one whose sphere
+acts on no render layer must draw red and the other nothing.
 
 `example/project/particle_emission_render_test.gd` reads back four emitters each emitting one
 still box under a process material that hands each particle its emitter's whole velocity: once the
@@ -820,6 +833,7 @@ turns them off and on, as for emitters.
 | `particle_height_fields_update(height_fields)` | Has each height field take in the geometry anew, as after the geometry moved. |
 | `particle_height_fields_set_resolutions(height_fields, resolutions)` | Each height field's texture size, `PARTICLES_COLLISION_HEIGHTFIELD_RESOLUTION_256` to `_8192` (others fail loudly), then takes the geometry in anew at that size. |
 | `particle_height_fields_set_masks(height_fields, masks)` | The render layers each height field takes in, one bit a layer from layer 1, then takes the geometry in anew, which the node leaves to its next update. |
+| `particle_colliders_set_cull_masks(colliders, masks)` | The render layers whose systems each collider, attractor or field acts on, one bit a layer: a system feels it when its instance's layers share a bit with the mask. Each starts on every layer. |
 | `particle_colliders_set_field_textures(colliders, textures)` | Each SDF collider's or vector field's 3D texture. The caller keeps the textures alive. Forward+ and Mobile take a system's field textures in once and again only when one of them is freed, so free a collider's old texture after setting its new one. |
 | `particle_attractors_set_strengths(attractors, strengths)` | Each attractor's pull at its center, in units a second squared; negative pushes. |
 | `particle_attractors_set_attenuations(attractors, attenuations)` | How fast each attractor's pull falls off toward its edge: the power `1 - d` is raised to. |

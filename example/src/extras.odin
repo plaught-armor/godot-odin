@@ -305,6 +305,10 @@ register_extras :: proc() {
 	godot.method(b, "particle_steps_done", bag_particle_steps_done)
 	godot.method(b, "particle_orders_place", bag_particle_orders_place, {"scenario", "turned_material", "rising_material", "bar", "cube"})
 	godot.method(b, "particle_orders_done", bag_particle_orders_done)
+	godot.method(b, "particle_queries_place", bag_particle_queries_place, {"scenario", "still_material", "moving_material", "mesh"})
+	godot.method(b, "particle_queries_process", bag_particle_queries_process)
+	godot.method(b, "particle_queries_read", bag_particle_queries_read)
+	godot.method(b, "particle_queries_done", bag_particle_queries_done)
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
@@ -6771,6 +6775,75 @@ bag_particle_orders_place :: proc(self: ^Bag, scenario, turned_material, rising_
 bag_particle_orders_done :: proc(self: ^Bag) {
 	godot.particles_free(order_test_ordered[:], order_test_ordered_instances[:])
 	godot.particles_free(order_test_aligned[:], order_test_aligned_instances[:])
+}
+
+// The bare emitters and sphere colliders `particle_queries_place` made for
+// particle_queries_render_test.gd, which reads back what the emitters drew and what the server
+// says of them.
+query_test_asked, query_test_asked_instances: [2]godot.RID
+query_test_far, query_test_far_instances: [1]godot.RID
+query_test_touching, query_test_touching_instances: [4]godot.RID
+query_test_spheres, query_test_sphere_instances: [4]godot.RID
+
+// Makes seven emitters in `scenario` through `particles_make`, 1 particle each living 100
+// seconds:
+// - two running `still_material` and drawing `mesh`, half a unit above (x, z) = (-8, -6) and
+//   (-2, -6), the first emitting and the second never;
+// - one running `moving_material` and drawing `mesh`, emitting, half a unit above (100, 0), where
+//   no camera sees it: `particle_queries_process` has it run;
+// - four running `still_material` and drawing `mesh`, emitting, half a unit above (-8, 2), (-2, 2),
+//   (-8, 6) and (-2, 6). Through `particle_colliders_make`, a sphere collider of radius 1 stands
+//   1.5 units right of each of the first two, and one centred on each of the last two. The first
+//   is 2 units large to colliders, and the third's sphere acts on no render layer.
+// Free with `particle_queries_done`.
+bag_particle_queries_place :: proc(self: ^Bag, scenario, still_material, moving_material, mesh: godot.RID) {
+	godot.particles_make(scenario, still_material, mesh, 1, query_test_asked[:], query_test_asked_instances[:])
+	godot.particles_make(scenario, moving_material, mesh, 1, query_test_far[:], query_test_far_instances[:])
+	godot.particles_make(scenario, still_material, mesh, 1, query_test_touching[:], query_test_touching_instances[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, scenario, query_test_spheres[:], query_test_sphere_instances[:])
+	places := [11]godot.Vector3{{-8, 0.5, -6}, {-2, 0.5, -6}, {100, 0.5, 0}, {-8, 0.5, 2}, {-2, 0.5, 2}, {-8, 0.5, 6}, {-2, 0.5, 6}, {-6.5, 0.5, 2}, {-0.5, 0.5, 2}, {-8, 0.5, 6}, {-2, 0.5, 6}}
+	ts: [11]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(query_test_asked_instances[:], ts[0:2])
+	godot.instances_set_transforms(query_test_far_instances[:], ts[2:3])
+	godot.instances_set_transforms(query_test_touching_instances[:], ts[3:7])
+	godot.instances_set_transforms(query_test_sphere_instances[:], ts[7:])
+	lifetimes := [4]f32{100, 100, 100, 100}
+	godot.particles_set_lifetimes(query_test_asked[:], lifetimes[:2])
+	godot.particles_set_lifetimes(query_test_far[:], lifetimes[:1])
+	godot.particles_set_lifetimes(query_test_touching[:], lifetimes[:])
+	radii := [4]f32{1, 1, 1, 1}
+	godot.particle_colliders_set_sphere_radii(query_test_spheres[:], radii[:])
+	sizes := [1]f32{2}
+	godot.particles_set_collision_base_sizes(query_test_touching[0:1], sizes[:])
+	masks := [1]u32{0}
+	godot.particle_colliders_set_cull_masks(query_test_spheres[2:3], masks[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(query_test_asked[0:1], emitting[:1])
+	godot.particles_set_emitting(query_test_far[:], emitting[:1])
+	godot.particles_set_emitting(query_test_touching[:], emitting[:])
+}
+
+// Has the emitter out of sight run a step on the next frame. Call it every frame.
+bag_particle_queries_process :: proc(self: ^Bag) { godot.particles_request_process(query_test_far[:]) }
+
+// What the server says of the emitters: whether each of the first two is set emitting, whether
+// each is inactive, then the out-of-sight emitter's current box, its least x and its size along x.
+bag_particle_queries_read :: proc(self: ^Bag) -> godot.PackedFloat32Array {
+	emitting, inactive: [2]bool
+	godot.particles_get_emitting(query_test_asked[:], emitting[:])
+	godot.particles_are_inactive(query_test_asked[:], inactive[:])
+	boxes: [1]godot.AABB
+	godot.particles_get_current_aabbs(query_test_far[:], boxes[:])
+	out := [6]f32{f32(int(emitting[0])), f32(int(emitting[1])), f32(int(inactive[0])), f32(int(inactive[1])), f32(boxes[0].position.x), f32(boxes[0].size.x)}
+	return godot.packed_of(out[:])
+}
+
+bag_particle_queries_done :: proc(self: ^Bag) {
+	godot.particle_colliders_free(query_test_spheres[:], query_test_sphere_instances[:])
+	godot.particles_free(query_test_touching[:], query_test_touching_instances[:])
+	godot.particles_free(query_test_far[:], query_test_far_instances[:])
+	godot.particles_free(query_test_asked[:], query_test_asked_instances[:])
 }
 
 // The bare emitters and attractors `particle_attractors_place` made for
