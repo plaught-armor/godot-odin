@@ -742,22 +742,34 @@ dict_as :: #force_inline proc "contextless" (x, tmp: ^Variant, t: gde.VariantTyp
 	return tmp
 }
 
-// Fills `d`, new from `dict_blank`, from `src` as Dictionary::assign fills a Dictionary whose key
-// or value types differ from those of its source, once `dict_converts` allowed both: a HashMap made
-// with the capacity of `src`'s size, the smallest whose prime is at least it, even one below
-// DICT_MIN_CAPACITY_INDEX, which 4.8 keeps and 4.7 raises to it as it copies the map (`dict_48`;
-// the copy refiles each key in order, a layout no read of the map tells apart), then each key and value of `src` in order, converted to `d`'s types
-// (`dict_as`) and inserted, a key equal to one already in overwriting that one's value where it
-// stands, as HashMap::insert does when several keys convert to the same. False when the engine must
-// fill it: for a key type the probe does not hash, at the largest capacity, and when the allocator
-// fails; `d` then holds part of `src` and the caller destroys it.
+// Fills `d`, new from `dict_blank`, from `src` as the typed Dictionary constructor's
+// Dictionary::assign fills it, once `dict_converts` allowed both types: a HashMap made with the
+// capacity of `src`'s size (`dict_sized`), even one below DICT_MIN_CAPACITY_INDEX, which 4.8 keeps
+// and 4.7 raises to it as it copies the map (`dict_48`; the copy refiles each key in order, a
+// layout no read of the map tells apart), then each key and value converted and inserted
+// (`dict_insert_converted`). False when the engine must fill it; `d` then holds part of `src` and
+// the caller destroys it.
 @(private)
 dict_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map) -> bool {
-	m := dict_map(d)
-	ci: u32 = 0
-	for ci + 1 < len(DICT_PRIMES) && DICT_PRIMES[ci] < src.size { ci += 1 }
-	if DICT_PRIMES[ci] < src.size { return false }
-	m.capacity_idx = ci if dict_48 else max(ci, DICT_MIN_CAPACITY_INDEX)
+	ci := dict_sized(src.size) or_return
+	dict_map(d).capacity_idx = ci if dict_48 else max(ci, DICT_MIN_CAPACITY_INDEX)
+	return dict_insert_converted(d, src)
+}
+
+// The capacity index HashMap(size) reserves: the smallest whose prime is at least `size`, even one
+// below DICT_MIN_CAPACITY_INDEX. Not ok past the largest.
+@(private)
+dict_sized :: proc "contextless" (size: u32) -> (ci: u32, ok: bool) {
+	for ci + 1 < len(DICT_PRIMES) && DICT_PRIMES[ci] < size { ci += 1 }
+	return ci, DICT_PRIMES[ci] >= size
+}
+
+// Each key and value of `src` in order, converted to `d`'s types (`dict_as`) and inserted into
+// `d`, a key equal to one already in overwriting that one's value where it stands, as
+// HashMap::insert does. False when the engine must insert one: for a key type the probe does not
+// hash, at the largest capacity, and when the allocator fails; `d` then holds part of `src`.
+@(private)
+dict_insert_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map) -> bool {
 	kt, vt := dict_key_type(d), dict_value_type(d)
 	e := src.head
 	for _ in 0 ..< src.size {
@@ -944,14 +956,7 @@ dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> 
 	src := dict_map((^Dictionary)(&o))
 	m := dict_map(d)
 	if src.capacity_idx >= len(DICT_PRIMES) || m.capacity_idx >= len(DICT_PRIMES) { return false }
-	if !dict_stored_clear(d) { return false }
-	if src.capacity_idx > m.capacity_idx {
-		if m.elements == nil {
-			m.capacity_idx = src.capacity_idx
-		} else if !dict_rehash(m, src.capacity_idx) {
-			return false
-		}
-	}
+	if !dict_stored_clear(d) || !dict_raise(m, src.capacity_idx) { return false }
 	e := src.head
 	for _ in 0 ..< src.size {
 		h, ok := dict_key_hash(&e.key)
@@ -962,48 +967,47 @@ dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> 
 }
 
 // Dictionary::assign where it converts the keys or values of `other` to the types of `d`, once
-// `dict_converts` allowed both: the HashMap it builds (`dict_converted`, in a new Dictionary typed
-// as `d`), then, on 4.8, moved into `d` (`dict_take_map`), and on 4.7 copied into it as HashMap's
-// copy assignment copies one (`dict_stored_assign`). False with `d` unchanged when the engine must
-// convert or reject a key or value, or must build the map; false partway through the copy, which
-// the engine then redoes, as `dict_stored_assign` describes.
+// `dict_converts` allowed both, without the HashMap the engine builds first: `d` emptied
+// (`dict_stored_clear`), then on 4.8, which moves that map in, its slot arrays freed and its
+// capacity set to the map's, the smallest whose prime holds the size of `other` (`dict_sized`),
+// and on 4.7, which copies the map in, its capacity raised to that one or DICT_MIN_CAPACITY_INDEX
+// (`dict_raise`), and then each converted key and value inserted (`dict_insert_converted`), which
+// leaves the same entries in the same order. False with `d` unchanged when the engine must convert
+// or reject a key or value, and false partway through, which the engine then redoes from its own
+// emptying of `d`, as `dict_stored_assign` describes.
 @(private)
 dict_assign_converted :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> bool {
 	if !dict_layout_known { return false }
 	o := transmute(rawptr)other
 	od := (^Dictionary)(&o)
-	src := dict_map(od)
-	if src.capacity_idx >= len(DICT_PRIMES) { return false }
-	kt, vt := dict_key_type(d), dict_value_type(d)
-	if !dict_converts(src, kt, dict_key_type(od), false) || !dict_converts(src, vt, dict_value_type(od), true) { return false }
-	at := uintptr((^rawptr)(d)^)
-	named := [2]rawptr{
-		(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^,
-		(^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^,
+	src, m := dict_map(od), dict_map(d)
+	if src.capacity_idx >= len(DICT_PRIMES) || m.capacity_idx >= len(DICT_PRIMES) { return false }
+	if !dict_converts(src, dict_key_type(d), dict_key_type(od), false) || !dict_converts(src, dict_value_type(d), dict_value_type(od), true) { return false }
+	ci := dict_sized(src.size) or_return
+	if !dict_stored_clear(d) { return false }
+	if !dict_48 {
+		if !dict_raise(m, max(ci, DICT_MIN_CAPACITY_INDEX)) { return false }
+	} else {
+		if m.elements != nil {
+			static_free(m.elements)
+			static_free(m.hashes)
+		}
+		m.elements, m.hashes, m.capacity_idx = nil, nil, ci
 	}
-	tmp, made := dict_blank(kt, vt, named)
-	if !made { return false }
-	ok := dict_converted(&tmp, src)
-	if ok { ok = dict_take_map(d, &tmp) if dict_48 else dict_stored_assign(d, tmp) }
-	destroy[.DICTIONARY](&tmp)
-	return ok
+	return dict_insert_converted(d, src)
 }
 
-// HashMap's move assignment of the map of `from` into that of `d`: `d` emptied
-// (`dict_stored_clear`) and its slot arrays freed, then the map of `from` taken whole, capacity and
-// all, and `from` left empty at DICT_MIN_CAPACITY_INDEX with no slot arrays. False with nothing
-// changed when `dict_stored_clear` leaves the emptying to the engine.
+// `m`, empty, at capacity index `ci` when that is larger than its own, as HashMap::reserve raises
+// it: set alone when it has no slot arrays yet, else rehashed (`dict_rehash`). False when
+// `dict_rehash` fails.
 @(private)
-dict_take_map :: proc "contextless" (d, from: ^Dictionary) -> bool {
-	if !dict_stored_clear(d) { return false }
-	m, f := dict_map(d), dict_map(from)
-	if m.elements != nil {
-		static_free(m.elements)
-		static_free(m.hashes)
+dict_raise :: proc "contextless" (m: ^Dict_Map, ci: u32) -> bool {
+	if ci <= m.capacity_idx { return true }
+	if m.elements == nil {
+		m.capacity_idx = ci
+		return true
 	}
-	m^ = f^
-	f^ = {capacity_idx = DICT_MIN_CAPACITY_INDEX}
-	return true
+	return dict_rehash(m, ci)
 }
 
 // Variant::OP_LESS of two keys of `dict_stored_sort`, both of the kind whose value is an `E`.
