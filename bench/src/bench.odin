@@ -46,6 +46,14 @@ Bench :: struct {
 	nav_region: godot.RID `godot:"-"`,
 	nav_mesh:   godot.NavigationMesh `godot:"-"`,
 	nav_side:   int `godot:"-"`,
+	// The avoidance agents of the agent bench, made by `agent_make` or handed over by `agent_adopt`,
+	// where they stand and what they want, and where their callbacks write when the library made them.
+	agent_rids:       [dynamic]godot.RID `godot:"-"`,
+	agent_at:         [dynamic]godot.Vector3 `godot:"-"`,
+	agent_wants:      [dynamic]godot.Vector3 `godot:"-"`,
+	agent_velocities: []godot.Vector3 `godot:"-"`,
+	agent_sink:       godot.Agent_Velocities_3D `godot:"-"`,
+	agent_owned:      bool `godot:"-"`,
 }
 
 // A class with many fields, for timing how a property name finds its field: GDScript reads the
@@ -138,6 +146,13 @@ register :: proc() {
 	godot.method(c, "shape_query_ns", shape_query_ns, {"space", "batch", "n"})
 	godot.method(c, "nav_map_make", nav_map_make, {"side"})
 	godot.method(c, "nav_map_ready", nav_map_ready)
+	godot.method(c, "agent_spot", agent_spot, {"i"})
+	godot.method(c, "agent_make", agent_make, {"map", "count", "logged"})
+	godot.method(c, "agent_adopt", agent_adopt, {"agent"})
+	godot.method(c, "agent_rid", agent_rid, {"i"})
+	godot.method(c, "agent_push", agent_push, {"tick"})
+	godot.method(c, "agent_drain", agent_drain)
+	godot.method(c, "agent_free", agent_free)
 	godot.method(c, "nav_map_free", nav_map_free)
 	godot.method(c, "nav_paths_ns", nav_paths_ns, {"count", "batch", "n"})
 	godot.method(c, "swarm_ns", swarm_ns, {"space", "multimesh", "count", "fast", "n"})
@@ -6106,4 +6121,73 @@ nav_paths_ns :: proc(self: ^Bench, count: i64, batch: bool, n: i64) -> f64 {
 	ns_per := f64(time.tick_since(start)) / f64(n * count)
 	self.total += i64(sum)
 	return ns_per
+}
+
+// Where agent `i` of the agent bench stands: rows of 100 on the xz plane, 1.2 units apart, so each
+// agent of radius 0.5 has neighbors close enough to avoid.
+agent_spot :: proc(self: ^Bench, i: i64) -> godot.Vector3 {
+	return {f32(i % 100) * 1.2, 0, f32(i / 100) * 1.2}
+}
+
+// Makes `count` avoidance agents on `map_`, at `agent_spot`. With `logged`, through
+// `navigation_agents_make_3d`, writing their safe velocities to the bench; else bare, with avoidance
+// on and no callback, for the caller to give one or none. Free with `agent_free`.
+agent_make :: proc(self: ^Bench, map_: godot.RID, count: i64, logged: bool) {
+	n := int(count)
+	resize(&self.agent_rids, n)
+	resize(&self.agent_at, n)
+	resize(&self.agent_wants, n)
+	for &p, i in self.agent_at { p = agent_spot(self, i64(i)) }
+	self.agent_owned = true
+	if logged {
+		self.agent_velocities = make([]godot.Vector3, n)
+		self.agent_sink = {velocities = self.agent_velocities}
+		godot.navigation_agents_make_3d(map_, self.agent_at[:], 0.5, 2, &self.agent_sink, self.agent_rids[:])
+		return
+	}
+	ns := godot.navigation_server3d_singleton()
+	for &a, i in self.agent_rids {
+		a = godot.navigation_server3d_agent_create(ns)
+		godot.navigation_server3d_agent_set_radius(ns, a, 0.5)
+		godot.navigation_server3d_agent_set_max_speed(ns, a, 2)
+		godot.navigation_server3d_agent_set_position(ns, a, self.agent_at[i])
+		godot.navigation_server3d_agent_set_avoidance_enabled(ns, a, true)
+		godot.navigation_server3d_agent_set_map(ns, a, map_)
+	}
+}
+
+// Takes a NavigationAgent3D's agent as the bench's next one, at the next `agent_spot`, which its
+// node must stand at. The node frees it.
+agent_adopt :: proc(self: ^Bench, agent: godot.RID) {
+	append(&self.agent_at, agent_spot(self, i64(len(self.agent_rids))))
+	append(&self.agent_rids, agent)
+	append(&self.agent_wants, godot.Vector3{})
+}
+
+agent_rid :: proc(self: ^Bench, i: i64) -> godot.RID {
+	return self.agent_rids[i]
+}
+
+// Gives every agent the velocity it wants this tick, along x, each row of 100 turning about every
+// 20 ticks and its neighbors the other way, so the crowd keeps pressing on itself.
+agent_push :: proc(self: ^Bench, tick: i64) {
+	for &w, i in self.agent_wants { w = {1 if (i64(i) + tick / 20) % 2 == 0 else -1, 0, 0} }
+	godot.navigation_agents_set_3d(self.agent_rids[:], self.agent_at[:], self.agent_wants[:])
+}
+
+// The callbacks written since the last drain, the velocities they wrote summed into the total.
+agent_drain :: proc(self: ^Bench) -> i64 {
+	for v in self.agent_velocities { self.total += i64(v.x * 1000) }
+	n := i64(self.agent_sink.written)
+	self.agent_sink.written = 0
+	return n
+}
+
+agent_free :: proc(self: ^Bench) {
+	if self.agent_owned { godot.navigation_agents_free_3d(self.agent_rids[:]) }
+	delete(self.agent_velocities)
+	self.agent_velocities = nil
+	clear(&self.agent_rids)
+	clear(&self.agent_at)
+	clear(&self.agent_wants)
 }
