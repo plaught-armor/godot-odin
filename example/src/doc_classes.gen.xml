@@ -619,6 +619,15 @@
 		<method name="particle_colliders_done">
 			<description></description>
 		</method>
+		<method name="particle_height_fields_place">
+			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], 8 particles a second each, half a unit above (x, z) = (-8, -4), (0, -4), (8, -4) and (-8, 4), all emitting, and a height field centered under each through [code]particle_colliders_make[/code], its half extents 1.5 across and 2 up and down. Their masks take in render layer 2 only, but the second's, which takes in layer 3. Change them with [code]particle_height_fields_shift[/code]; free with [code]particle_height_fields_done[/code].</description>
+		</method>
+		<method name="particle_height_fields_shift">
+			<description>Drops the first height field to a resolution of 256, has the second's mask take in render layers 2 and 3, and has the third take in the geometry anew, through sub-slices; leaves the fourth alone.</description>
+		</method>
+		<method name="particle_height_fields_done">
+			<description></description>
+		</method>
 		<method name="particle_attractors_place">
 			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6), all emitting. Makes two sphere and two box attractors through [code]particle_colliders_make[/code], all of radius or half extents 3 and strength 0, placed with [code]instances_set_transforms[/code]: the first sphere 2 units +x of the first emitter, the second sphere on the second emitter with a directionality of 1, the first box 2 units +x of the third emitter with an attenuation of 30, the second box 2 units +x of the fourth. Start them pulling with [code]particle_attractors_pull[/code]; free with [code]particle_attractors_done[/code].</description>
 		</method>

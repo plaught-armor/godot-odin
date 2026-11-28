@@ -261,24 +261,26 @@ particles_emit :: proc "contextless" (particles: []RID, flags: Particle_Emit_Fla
 }
 
 // Bare particle colliders and attractors: one collision RID and one instance RID per
-// GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesAttractorBox3D or
-// GPUParticlesAttractorSphere3D a scene would hold, with no node; the server calls both kinds
-// particle collisions. A collider acts on the 3D particles that touch it, where its instance
-// stands, as the particles' process material says: they bounce off it, stop on it, or vanish on
-// contact. An attractor pulls the particles inside it toward its center, or pushes them along its
+// GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesCollisionHeightField3D,
+// GPUParticlesAttractorBox3D or GPUParticlesAttractorSphere3D a scene would hold, with no node; the
+// server calls all these kinds particle collisions. A collider acts on the 3D particles that touch
+// it, where its instance stands, as the particles' process material says: they bounce off it, stop
+// on it, or vanish on contact. A height field is a box collider whose inside is the scene's
+// geometry within it, as seen from above: everything under the highest surface over each point. An attractor pulls the particles inside it toward its center, or pushes them along its
 // -Z as its directionality goes to 1, harder the nearer its center they are. As for emitters,
 // `instances_set_transforms` moves both kinds, and `instances_set_visible` turns them off and on.
 
-// Fills `colliders` with new colliders or attractors of `type`, a sphere or a box of either kind,
-// and `instances` with an instance of each in `scenario` (a World3D's `scenario`), at the identity
-// transform, collider `i` in instance `i`. The lengths must match. Each starts with the server's
-// defaults: a radius of 1 for a sphere, half extents of 1 for a box, and for an attractor a
-// strength of 1, an attenuation of 1 and a directionality of 0. Free with `particle_colliders_free`.
+// Fills `colliders` with new colliders or attractors of `type`, a sphere or a box of either kind or
+// a height field, and `instances` with an instance of each in `scenario` (a World3D's `scenario`),
+// at the identity transform, collider `i` in instance `i`. The lengths must match. Each starts with
+// the server's defaults: a radius of 1 for a sphere, half extents of 1 for a box or height field,
+// for an attractor a strength of 1, an attenuation of 1 and a directionality of 0, and for a height
+// field a resolution of 1024 and a mask of the first 20 layers. Free with `particle_colliders_free`.
 particle_colliders_make :: proc "contextless" (type: RenderingServer_ParticlesCollisionType, scenario: RID, colliders, instances: []RID) {
 	assert_contextless(len(colliders) == len(instances), "particle_colliders_make: lengths differ")
 	#partial switch type {
-	case .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, .PARTICLES_COLLISION_TYPE_BOX_COLLIDE, .PARTICLES_COLLISION_TYPE_SPHERE_ATTRACT, .PARTICLES_COLLISION_TYPE_BOX_ATTRACT:
-	case: fail("odin: particle_colliders_make", "the type is not a sphere or box collider or attractor")
+	case .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, .PARTICLES_COLLISION_TYPE_BOX_COLLIDE, .PARTICLES_COLLISION_TYPE_SPHERE_ATTRACT, .PARTICLES_COLLISION_TYPE_BOX_ATTRACT, .PARTICLES_COLLISION_TYPE_HEIGHTFIELD_COLLIDE:
+	case: fail("odin: particle_colliders_make", "the type is not a sphere or box collider or attractor, or a height field")
 	}
 	rs := rendering_server_singleton()
 	for &c, i in colliders {
@@ -306,11 +308,49 @@ particle_colliders_set_sphere_radii :: proc "contextless" (colliders: []RID, rad
 	for c, i in colliders { rendering_server_particles_collision_set_sphere_radius(rs, c, f64(radii[i])) }
 }
 
-// Each box collider's half extents, in units: half a GPUParticlesCollisionBox3D's size.
+// Each box collider's or height field's half extents, in units: half a
+// GPUParticlesCollisionBox3D's or GPUParticlesCollisionHeightField3D's size. A height field takes
+// in the geometry anew.
 particle_colliders_set_box_extents :: proc "contextless" (colliders: []RID, extents: []Vector3) {
 	assert_contextless(len(colliders) == len(extents), "particle_colliders_set_box_extents: lengths differ")
 	rs := rendering_server_singleton()
 	for c, i in colliders { rendering_server_particles_collision_set_box_extents(rs, c, extents[i]) }
+}
+
+// Has each height field take in the geometry within it anew, as GPUParticlesCollisionHeightField3D
+// does each frame in its "always" update mode. A height field takes it in when made, moved or
+// resized, and through the procedures below, but not when the geometry itself moves or changes:
+// then it needs this. A particle system collides with no more than one height field, the first
+// the server finds over it.
+particle_height_fields_update :: proc "contextless" (height_fields: []RID) {
+	rs := rendering_server_singleton()
+	for h in height_fields { rendering_server_particles_collision_height_field_update(rs, h) }
+}
+
+// The resolution of the map of heights each height field takes the geometry into, along its
+// longer side, GPUParticlesCollisionHeightField3D's `resolution`. Each takes the geometry in anew,
+// as the node does: a new resolution drops the old map.
+particle_height_fields_set_resolutions :: proc "contextless" (height_fields: []RID, resolutions: []RenderingServer_ParticlesCollisionHeightfieldResolution) {
+	assert_contextless(len(height_fields) == len(resolutions), "particle_height_fields_set_resolutions: lengths differ")
+	rs := rendering_server_singleton()
+	for h, i in height_fields {
+		r := resolutions[i]
+		assert_contextless(r >= .PARTICLES_COLLISION_HEIGHTFIELD_RESOLUTION_256 && r < .PARTICLES_COLLISION_HEIGHTFIELD_RESOLUTION_MAX, "particle_height_fields_set_resolutions: not a resolution")
+		rendering_server_particles_collision_set_height_field_resolution(rs, h, r)
+		rendering_server_particles_collision_height_field_update(rs, h)
+	}
+}
+
+// The render layers whose geometry each height field takes in, one bit per layer,
+// GPUParticlesCollisionHeightField3D's `heightfield_mask`. Each takes the geometry in anew, which
+// the node leaves to its next update.
+particle_height_fields_set_masks :: proc "contextless" (height_fields: []RID, masks: []u32) {
+	assert_contextless(len(height_fields) == len(masks), "particle_height_fields_set_masks: lengths differ")
+	rs := rendering_server_singleton()
+	for h, i in height_fields {
+		rendering_server_particles_collision_set_height_field_mask(rs, h, i64(masks[i]))
+		rendering_server_particles_collision_height_field_update(rs, h)
+	}
 }
 
 // How hard each attractor pulls, in units a second squared at its center; a negative strength

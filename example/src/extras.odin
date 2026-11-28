@@ -293,6 +293,9 @@ register_extras :: proc() {
 	godot.method(b, "particle_colliders_place", bag_particle_colliders_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_colliders_shift", bag_particle_colliders_shift)
 	godot.method(b, "particle_colliders_done", bag_particle_colliders_done)
+	godot.method(b, "particle_height_fields_place", bag_particle_height_fields_place, {"scenario", "process_material", "mesh"})
+	godot.method(b, "particle_height_fields_shift", bag_particle_height_fields_shift)
+	godot.method(b, "particle_height_fields_done", bag_particle_height_fields_done)
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
@@ -6535,6 +6538,50 @@ bag_particle_colliders_done :: proc(self: ^Bag) {
 	godot.particle_colliders_free(collider_test_boxes[:], collider_test_box_instances[:])
 	godot.particle_colliders_free(collider_test_spheres[:], collider_test_sphere_instances[:])
 	godot.particles_free(collider_test_systems[:], collider_test_instances[:])
+}
+
+// The bare emitters and height fields `particle_height_fields_place` made for
+// particle_height_fields_render_test.gd, which reads back what the emitters drew.
+height_field_test_systems, height_field_test_instances: [4]godot.RID
+height_field_test_fields, height_field_test_field_instances: [4]godot.RID
+
+// Makes four emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, 8 particles a second each, half a unit above (x, z) = (-8, -4), (0, -4), (8, -4)
+// and (-8, 4), all emitting, and a height field centered under each through
+// `particle_colliders_make`, its half extents 1.5 across and 2 up and down. Their masks take in
+// render layer 2 only, but the second's, which takes in layer 3. Change them with `particle_height_fields_shift`; free with
+// `particle_height_fields_done`.
+bag_particle_height_fields_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 8, height_field_test_systems[:], height_field_test_instances[:])
+	places := [4]godot.Vector3{{-8, 0.5, -4}, {0, 0.5, -4}, {8, 0.5, -4}, {-8, 0.5, 4}}
+	ts: [4]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(height_field_test_instances[:], ts[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(height_field_test_systems[:], emitting[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_HEIGHTFIELD_COLLIDE, scenario, height_field_test_fields[:], height_field_test_field_instances[:])
+	for &t in ts { t.origin.y = 0 }
+	godot.instances_set_transforms(height_field_test_field_instances[:], ts[:])
+	extents := [4]godot.Vector3{{1.5, 2, 1.5}, {1.5, 2, 1.5}, {1.5, 2, 1.5}, {1.5, 2, 1.5}}
+	godot.particle_colliders_set_box_extents(height_field_test_fields[:], extents[:])
+	masks := [4]u32{0b10, 0b100, 0b10, 0b10}
+	godot.particle_height_fields_set_masks(height_field_test_fields[:], masks[:])
+}
+
+// Drops the first height field to a resolution of 256, has the second's mask take in render
+// layers 2 and 3, and has the third take in the geometry anew, through sub-slices; leaves the
+// fourth alone.
+bag_particle_height_fields_shift :: proc(self: ^Bag) {
+	resolutions := [1]godot.RenderingServer_ParticlesCollisionHeightfieldResolution{.PARTICLES_COLLISION_HEIGHTFIELD_RESOLUTION_256}
+	godot.particle_height_fields_set_resolutions(height_field_test_fields[0:1], resolutions[:])
+	masks := [1]u32{0b110}
+	godot.particle_height_fields_set_masks(height_field_test_fields[1:2], masks[:])
+	godot.particle_height_fields_update(height_field_test_fields[2:3])
+}
+
+bag_particle_height_fields_done :: proc(self: ^Bag) {
+	godot.particle_colliders_free(height_field_test_fields[:], height_field_test_field_instances[:])
+	godot.particles_free(height_field_test_systems[:], height_field_test_instances[:])
 }
 
 // The bare emitters and attractors `particle_attractors_place` made for
