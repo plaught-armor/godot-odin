@@ -2,6 +2,8 @@ extends SceneTree
 
 # Prints nanoseconds per call for each binding path, best of ROUNDS runs of N calls.
 #   godot --headless --path bench/project -s bench.gd
+#   godot --headless --path bench/project -s bench.gd -- PackedInt64Array "Odin packed_"
+# The second form runs only the rows whose label contains one of the words after `--`.
 
 const N: int = 1_000_000
 const ROUNDS: int = 5
@@ -767,7 +769,14 @@ func _initialize() -> void:
 	quit(0)
 
 
+# The words after `--` on the command line, of which a row's label must contain one for the row to
+# run; every row runs when there are none.
+var _only: PackedStringArray = OS.get_cmdline_user_args()
+
+
 func _report(label: String, run: Callable) -> void:
+	if not _only.is_empty() and not Array(_only).any(func(w: String) -> bool: return label.contains(w)):
+		return
 	var best: float = INF
 	for i in ROUNDS:
 		best = minf(best, run.call())
