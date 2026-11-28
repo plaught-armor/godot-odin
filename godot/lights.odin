@@ -93,6 +93,73 @@ lights_set_directional_sky_modes :: proc "contextless" (lights: []RID, modes: []
 	for l, i in lights { rendering_server_light_directional_set_sky_mode(rs, l, modes[i]) }
 }
 
+// Whether each light casts shadows, as Light3D's `shadow_enabled` says. Each starts without. A bare
+// omni light starts in dual paraboloid shadow mode, which the Compatibility renderer does not draw
+// and logs an error for every frame; give it `lights_set_omni_shadow_modes` cube, as an
+// OmniLight3D node starts.
+lights_set_shadows :: proc "contextless" (lights: []RID, enabled: []bool) {
+	assert_contextless(len(lights) == len(enabled), "lights_set_shadows: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_shadow(rs, l, enabled[i]) }
+}
+
+// The render layers whose instances cast each light's shadows, one bit per layer, as Light3D's
+// `shadow_caster_mask` says: an instance casts when its layers share a bit with the mask. Each
+// starts on every layer.
+lights_set_shadow_caster_masks :: proc "contextless" (lights: []RID, masks: []u32) {
+	assert_contextless(len(lights) == len(masks), "lights_set_shadow_caster_masks: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_shadow_caster_mask(rs, l, i64(masks[i])) }
+}
+
+// Whether each light's shadows are cast by the faces turned away from it, as Light3D's
+// `shadow_reverse_cull_face` says, instead of by the faces that face it, the default: a one-sided
+// surface facing the light casts a shadow only when this is off. The Mobile renderer ignores it
+// and keeps the default.
+lights_set_reverse_cull_faces :: proc "contextless" (lights: []RID, reverse: []bool) {
+	assert_contextless(len(lights) == len(reverse), "lights_set_reverse_cull_faces: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_reverse_cull_face_mode(rs, l, reverse[i]) }
+}
+
+// The texture each omni or spot light projects, as Light3D's `light_projector` says, tinting what
+// it lights; a zero RID projects none. On Forward+ and Mobile a spot light's projector draws only
+// while the light casts shadows (without, the light draws black); the Compatibility renderer
+// ignores projectors and draws the plain light.
+lights_set_projectors :: proc "contextless" (lights: []RID, textures: []RID) {
+	assert_contextless(len(lights) == len(textures), "lights_set_projectors: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_projector(rs, l, textures[i]) }
+}
+
+// How each omni light draws its shadows, as OmniLight3D's `omni_shadow_mode` says: into two
+// paraboloids, faster but split along the plane through the light across its Z axis, or into a
+// cube. A bare omni light starts dual paraboloid, which the Compatibility renderer does not draw.
+lights_set_omni_shadow_modes :: proc "contextless" (lights: []RID, modes: []RenderingServer_LightOmniShadowMode) {
+	assert_contextless(len(lights) == len(modes), "lights_set_omni_shadow_modes: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_omni_set_shadow_mode(rs, l, modes[i]) }
+}
+
+// How each directional light splits its shadow, as DirectionalLight3D's
+// `directional_shadow_mode` says: one orthogonal map over the whole shadow distance, or 2 or 4
+// splits sharper near the camera. A bare directional light starts orthogonal, where a
+// DirectionalLight3D node starts with 4 splits.
+lights_set_directional_shadow_modes :: proc "contextless" (lights: []RID, modes: []RenderingServer_LightDirectionalShadowMode) {
+	assert_contextless(len(lights) == len(modes), "lights_set_directional_shadow_modes: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_directional_set_shadow_mode(rs, l, modes[i]) }
+}
+
+// Whether each directional light blends its shadow splits into each other, as DirectionalLight3D's
+// `directional_shadow_blend_splits` says, instead of switching sharply. An orthogonal light has
+// no splits to blend.
+lights_set_directional_blend_splits :: proc "contextless" (lights: []RID, blend: []bool) {
+	assert_contextless(len(lights) == len(blend), "lights_set_directional_blend_splits: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_directional_set_blend_splits(rs, l, blend[i]) }
+}
+
 // Bare canvas lights, the 2D kind: one light RID per light, with no PointLight2D or
 // DirectionalLight2D node. A canvas light needs no instance; it stands where its own transform puts
 // it, on the canvas it is attached to, and lights the canvas items whose light mask its item cull

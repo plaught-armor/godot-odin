@@ -598,6 +598,12 @@
 		<method name="light_looks_done">
 			<description></description>
 		</method>
+		<method name="light_shadows_place">
+			<description>Makes four white omni lights in [code]scenario[/code] through [code]lights_make[/code], 1.5 units above the plane at (x, z) = (-6, -4), (0, -4), (6, -4) and (6, 4), range 3 and energy 4, and a fifth in [code]omni_scenario[/code] 1 unit above the origin, its Z axis along the world's, range 12 and energy 8. All cast shadows in cube mode, through [code]lights_set_shadows[/code] and [code]lights_set_omni_shadow_modes[/code]: - the second casts only from layer 2, through [code]lights_set_shadow_caster_masks[/code]; - the third casts from faces turned away from it, through [code]lights_set_reverse_cull_faces[/code]; - the fourth projects [code]projector[/code], through [code]lights_set_projectors[/code]. Makes a white directional light, energy 4, slanting down toward -z and casting shadows out to 1000 units, its first split ending 20 units out, in each of [code]split2_scenario[/code] and [code]split4_scenario[/code], in 2 and 4 splits through [code]lights_set_directional_shadow_modes[/code], the second blending them through [code]lights_set_directional_blend_splits[/code]. Free with [code]light_shadows_done[/code].</description>
+		</method>
+		<method name="light_shadows_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

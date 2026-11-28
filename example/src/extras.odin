@@ -286,6 +286,8 @@ register_extras :: proc() {
 	godot.method(b, "light_kinds_done", bag_light_kinds_done)
 	godot.method(b, "light_looks_place", bag_light_looks_place, {"scenario", "sun_scenario"})
 	godot.method(b, "light_looks_done", bag_light_looks_done)
+	godot.method(b, "light_shadows_place", bag_light_shadows_place, {"scenario", "omni_scenario", "split2_scenario", "split4_scenario", "projector"})
+	godot.method(b, "light_shadows_done", bag_light_shadows_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3311,6 +3313,67 @@ bag_light_looks_place :: proc(self: ^Bag, scenario, sun_scenario: godot.RID) {
 bag_light_looks_done :: proc(self: ^Bag) {
 	godot.lights_free(looks_suns[:], looks_sun_instances[:])
 	godot.lights_free(looks_omnis[:], looks_omni_instances[:])
+}
+
+// The omni and directional lights `light_shadows_place` made for light_shadows_render_test.gd,
+// which reads back the shadows they cast.
+shadows_omnis, shadows_omni_instances: [5]godot.RID
+shadows_suns, shadows_sun_instances: [2]godot.RID
+// A directional light's basis turned 60 degrees down from the horizon, shining toward -z.
+SHADOWS_SLANT :: godot.Basis{{1, 0, 0}, {0, 0.5, 0.8660254}, {0, -0.8660254, 0.5}}
+
+// Makes four white omni lights in `scenario` through `lights_make`, 1.5 units above the plane at
+// (x, z) = (-6, -4), (0, -4), (6, -4) and (6, 4), range 3 and energy 4, and a fifth in
+// `omni_scenario` 1 unit above the origin, its Z axis along the world's, range 12 and energy 8.
+// All cast shadows in cube mode, through `lights_set_shadows` and `lights_set_omni_shadow_modes`:
+// - the second casts only from layer 2, through `lights_set_shadow_caster_masks`;
+// - the third casts from faces turned away from it, through `lights_set_reverse_cull_faces`;
+// - the fourth projects `projector`, through `lights_set_projectors`.
+// Makes a white directional light, energy 4, slanting down toward -z and casting shadows out to
+// 1000 units, its first split ending 20 units out, in each of `split2_scenario` and
+// `split4_scenario`, in 2 and 4 splits through `lights_set_directional_shadow_modes`, the second
+// blending them through `lights_set_directional_blend_splits`. Free with `light_shadows_done`.
+bag_light_shadows_place :: proc(self: ^Bag, scenario, omni_scenario, split2_scenario, split4_scenario, projector: godot.RID) {
+	omnis := shadows_omnis[:]
+	godot.lights_make(.LIGHT_OMNI, scenario, omnis[:4], shadows_omni_instances[:4])
+	godot.lights_make(.LIGHT_OMNI, omni_scenario, omnis[4:], shadows_omni_instances[4:])
+	ident := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	omni_ts := [5]godot.Transform3D{{ident, {-6, 1.5, -4}}, {ident, {0, 1.5, -4}}, {ident, {6, 1.5, -4}}, {ident, {6, 1.5, 4}}, {ident, {0, 1, 0}}}
+	godot.instances_set_transforms(shadows_omni_instances[:], omni_ts[:])
+	ranges := [5]f32{3, 3, 3, 3, 12}
+	energies := [5]f32{4, 4, 4, 4, 8}
+	godot.lights_set_params(omnis, .LIGHT_PARAM_RANGE, ranges[:])
+	godot.lights_set_params(omnis, .LIGHT_PARAM_ENERGY, energies[:])
+	on := [5]bool{true, true, true, true, true}
+	godot.lights_set_shadows(omnis, on[:])
+	cube := [5]godot.RenderingServer_LightOmniShadowMode{.LIGHT_OMNI_SHADOW_CUBE, .LIGHT_OMNI_SHADOW_CUBE, .LIGHT_OMNI_SHADOW_CUBE, .LIGHT_OMNI_SHADOW_CUBE, .LIGHT_OMNI_SHADOW_CUBE}
+	godot.lights_set_omni_shadow_modes(omnis, cube[:])
+	masks := [1]u32{2}
+	godot.lights_set_shadow_caster_masks(omnis[1:2], masks[:])
+	godot.lights_set_reverse_cull_faces(omnis[2:3], on[:1])
+	projectors := [1]godot.RID{projector}
+	godot.lights_set_projectors(omnis[3:4], projectors[:])
+
+	suns := shadows_suns[:]
+	godot.lights_make(.LIGHT_DIRECTIONAL, split2_scenario, suns[:1], shadows_sun_instances[:1])
+	godot.lights_make(.LIGHT_DIRECTIONAL, split4_scenario, suns[1:], shadows_sun_instances[1:])
+	sun_ts := [2]godot.Transform3D{{basis = SHADOWS_SLANT}, {basis = SHADOWS_SLANT}}
+	godot.instances_set_transforms(shadows_sun_instances[:], sun_ts[:])
+	sun_energies := [2]f32{4, 4}
+	distances := [2]f32{1000, 1000}
+	first_splits := [2]f32{0.02, 0.02}
+	godot.lights_set_params(suns, .LIGHT_PARAM_ENERGY, sun_energies[:])
+	godot.lights_set_params(suns, .LIGHT_PARAM_SHADOW_MAX_DISTANCE, distances[:])
+	godot.lights_set_params(suns, .LIGHT_PARAM_SHADOW_SPLIT_1_OFFSET, first_splits[:])
+	godot.lights_set_shadows(suns, on[:2])
+	modes := [2]godot.RenderingServer_LightDirectionalShadowMode{.LIGHT_DIRECTIONAL_SHADOW_PARALLEL_2_SPLITS, .LIGHT_DIRECTIONAL_SHADOW_PARALLEL_4_SPLITS}
+	godot.lights_set_directional_shadow_modes(suns, modes[:])
+	godot.lights_set_directional_blend_splits(suns[1:], on[:1])
+}
+
+bag_light_shadows_done :: proc(self: ^Bag) {
+	godot.lights_free(shadows_suns[:], shadows_sun_instances[:])
+	godot.lights_free(shadows_omnis[:], shadows_omni_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
