@@ -98,6 +98,24 @@ particles_restart :: proc "contextless" (particles: []RID) {
 	for p in particles { rendering_server_particles_restart(rs, p) }
 }
 
+// How fast each system's particles live: 2 runs them at twice the speed, 0 freezes them where they
+// are.
+particles_set_speed_scales :: proc "contextless" (particles: []RID, scales: []f32) {
+	assert_contextless(len(particles) == len(scales), "particles_set_speed_scales: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_speed_scale(rs, p, f64(scales[i])) }
+}
+
+// Runs each system `times[i]` seconds ahead on its next frame, at its fixed fps or 30 steps a
+// second, at speed 1 whatever its speed scale, then goes on as before; a system not emitting moves
+// only the particles already out. GPUParticles3D's `request_particles_process` does this and also
+// turns emitting on, which this leaves to `particles_set_emitting`.
+particles_request_process_times :: proc "contextless" (particles: []RID, times: []f32) {
+	assert_contextless(len(particles) == len(times), "particles_request_process_times: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_request_process_time(rs, p, f64(times[i]), 0) }
+}
+
 // Bare particle colliders and attractors: one collision RID and one instance RID per
 // GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesAttractorBox3D or
 // GPUParticlesAttractorSphere3D a scene would hold, with no node; the server calls both kinds

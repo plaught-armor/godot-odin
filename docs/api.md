@@ -702,6 +702,8 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_set_lifetimes(particles, lifetimes)` | How long each particle lives, in seconds. |
 | `particles_set_emitting(particles, emitting)` | Whether each system emits; particles already out live out their lifetimes. |
 | `particles_restart(particles)` | Clears each system's particles and starts its emission cycle again, so an emitting one emits afresh and a one-shot one bursts again; a stopped one stays empty. GPUParticles3D's and GPUParticles2D's `restart` also start the node emitting. |
+| `particles_set_speed_scales(particles, scales)` | How fast each system's particles live: 2 is twice the speed, 0 freezes them. |
+| `particles_request_process_times(particles, times)` | Runs each system `times[i]` seconds ahead on its next frame, at speed 1 whatever its speed scale, then goes on as before. GPUParticles3D's `request_particles_process` also turns emitting on; this leaves that to `particles_set_emitting`, so a stopped system moves only the particles already out. |
 
 The lengths must match in every proc. Every amount must be at least 1, as GPUParticles3D demands, and
 the procs fail loudly on less: the server makes a system with none, and on 4.8 Forward+ one that
@@ -713,6 +715,11 @@ started nothing; once the three are stopped, the one whose particles live 0.2 se
 0.6 seconds later while one whose particles live 100 remains, and the other, given a new amount as
 it stops, must be cleared. A GPUParticles3D node beside them
 proves the readback works.
+
+`example/project/particle_timing_render_test.gd` reads back four emitters each sending one box
+right at 2 units a second: once the first is frozen at speed 0, the second sped to 3 and the third
+run 3 seconds ahead, the first's box must not move, the second's must go about 3 times as far as
+the fourth's, at speed 1, and the third's must lead the fourth's by about 6 units.
 
 Bare particle colliders and attractors stand in for GPUParticlesCollisionSphere3D,
 GPUParticlesCollisionBox3D, GPUParticlesAttractorSphere3D and GPUParticlesAttractorBox3D nodes: one

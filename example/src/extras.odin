@@ -296,6 +296,9 @@ register_extras :: proc() {
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
+	godot.method(b, "particle_timing_place", bag_particle_timing_place, {"scenario", "process_material", "mesh"})
+	godot.method(b, "particle_timing_shift", bag_particle_timing_shift)
+	godot.method(b, "particle_timing_done", bag_particle_timing_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -6581,6 +6584,38 @@ bag_particle_attractors_done :: proc(self: ^Bag) {
 	godot.particle_colliders_free(attractor_test_spheres[:], attractor_test_sphere_instances[:])
 	godot.particle_colliders_free(attractor_test_boxes[:], attractor_test_box_instances[:])
 	godot.particles_free(attractor_test_systems[:], attractor_test_instances[:])
+}
+
+// The bare emitters `particle_timing_place` made for particle_timing_render_test.gd, which reads
+// back where their particles went.
+timing_test_systems, timing_test_instances: [4]godot.RID
+
+// Makes four emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, each with 4 particles that live 100 seconds, half a unit above (x, z) = (-10,
+// -6), (-10, -2), (-10, 2) and (-10, 6), all emitting at speed 1. Change their timing with
+// `particle_timing_shift`; free with `particle_timing_done`.
+bag_particle_timing_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 4, timing_test_systems[:], timing_test_instances[:])
+	ts: [4]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-10, 0.5, -6 + 4 * f32(i)}} }
+	godot.instances_set_transforms(timing_test_instances[:], ts[:])
+	lifetimes := [4]f32{100, 100, 100, 100}
+	godot.particles_set_lifetimes(timing_test_systems[:], lifetimes[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(timing_test_systems[:], emitting[:])
+}
+
+// Freezes the first emitter's particles with a speed scale of 0, runs the second's at 3, and runs
+// the third's 3 seconds ahead.
+bag_particle_timing_shift :: proc(self: ^Bag) {
+	scales := [2]f32{0, 3}
+	godot.particles_set_speed_scales(timing_test_systems[0:2], scales[:])
+	ahead := [1]f32{3}
+	godot.particles_request_process_times(timing_test_systems[2:3], ahead[:])
+}
+
+bag_particle_timing_done :: proc(self: ^Bag) {
+	godot.particles_free(timing_test_systems[:], timing_test_instances[:])
 }
 
 // The bare 2D particle systems `canvas_particles_place` made for canvas_particles_render_test.gd,
