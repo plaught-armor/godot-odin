@@ -345,9 +345,12 @@ Godot Physics on 4.7 and 4.8 (`bench/project/bench.gd`); with Jolt on 4.8 it is 
 
 | Proc | Use |
 |---|---|
+| `physics_bodies_make_3d(space, shape, mode, at, out)`, `_2d` | Fills `out` with new bodies of `mode` in `space`, each with `shape` at its origin and body `i` at `at[i]`. A rigid body's basis comes back orthonormalized. |
+| `physics_bodies_free_3d(rids)`, `_2d` | Frees each body; its direct state goes with it. |
 | `physics_body_states_3d(bodies, states)`, `_2d` | Fills `states` with the direct state of each body. Each body must be in a space. |
 | `physics_get_transforms_3d(states, out)`, `physics_set_transforms_3d(states, ts)`, `_2d` | Each body's transform, read into `out` or written from `ts`. |
 | `physics_get_linear_velocities_3d(states, out)`, `physics_set_linear_velocities_3d(states, vs)`, `_2d` | The same for linear velocities. |
+| `physics_get_angular_velocities_3d(states, out)`, `physics_set_angular_velocities_3d(states, ws)`, `_2d` | The same for angular velocities: a Vector3 in 3D, an `f32` in radians per second in 2D. |
 | `physics_apply_central_impulses_3d(states, impulses)`, `_2d` | Applies one impulse to each body's center. |
 
 The value at `i` belongs to the body at `i`, and the lengths must match; sub-slices of both serve for
@@ -357,7 +360,7 @@ state access: in `_physics_process` or a state sync callback. A pass over server
 nodes, pairs with a MultiMesh batch: read every transform, then put it with
 `multimesh_put_transforms`. `Bag.physics_mismatches`, which test.gd runs, checks every proc against
 the server's own `body_set_state`, `body_get_state` and `body_apply_central_impulse` on a twin of
-each body.
+each body, and that each made body sits where it was asked.
 
 `Swarm` in example/src/swarm.odin puts the two together: a MultiMeshInstance3D that owns `count`
 rigid spheres as server RIDs, with no node each, and in `_physics_process` reads their transforms

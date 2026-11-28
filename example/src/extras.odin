@@ -613,14 +613,12 @@ physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	godot.physics_server3d_shape_set_data(ps, shape, radius)
 	// Ours, then their twins. Each twin sits where its body does; all are freed before the space
 	// steps, so the overlaps never reach a contact.
+	// Each made where `physics_bodies_make_3d` is to put it, which the server must then say.
 	bodies: [2 * N]godot.RID
-	for &b in bodies {
-		b = godot.physics_server3d_body_create(ps)
-		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)
-		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
-		godot.physics_server3d_body_set_space(ps, b, space)
-	}
-	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
+	places: [2 * N]godot.Transform3D
+	for &p, i in places { p = {godot.basis_from_euler({0, f32(i) * 0.1, 0}, 2), {f32(i), 3, -f32(i)}} }
+	godot.physics_bodies_make_3d(space, shape, .BODY_MODE_RIGID, places[:], bodies[:])
+	defer godot.physics_bodies_free_3d(bodies[:])
 	states: [N]godot.PhysicsDirectBodyState3D
 	godot.physics_body_states_3d(bodies[:N], states[:])
 	get :: proc(ps: godot.PhysicsServer3D, b: godot.RID, state: godot.PhysicsServer3D_BodyState, $T: typeid) -> T {
@@ -632,6 +630,11 @@ physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 		v := godot.variant(x)
 		defer gde.variant_destroy(&v)
 		godot.physics_server3d_body_set_state(ps, b, state, v)
+	}
+	// The server orthonormalizes a rigid body's basis, so the transform comes back near, not equal.
+	for b, i in bodies {
+		t := get(ps, b, .BODY_STATE_TRANSFORM, godot.Transform3D)
+		if !godot.transform3d_is_equal_approx(&t, places[i]) { bad += 1 }
 	}
 	ts, got: [N]godot.Transform3D
 	vs, impulses, got_v: [N]godot.Vector3
@@ -657,6 +660,15 @@ physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 		theirs := get(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, godot.Vector3)
 		// The impulse must have changed the velocity, or the check would pass with impulses ignored.
 		if got_v[i] != theirs || theirs == vs[i] { bad += 1 }
+	}
+	spins: [N]godot.Vector3
+	for &w, i in spins { w = {f32(i) * 0.5, -1, 0.25} }
+	godot.physics_set_angular_velocities_3d(states[:], spins[:])
+	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_ANGULAR_VELOCITY, spins[i]) }
+	godot.physics_get_angular_velocities_3d(states[:], got_v[:])
+	for i in 0 ..< N {
+		theirs := get(ps, bodies[N + i], .BODY_STATE_ANGULAR_VELOCITY, godot.Vector3)
+		if got_v[i] != theirs || get(ps, bodies[i], .BODY_STATE_ANGULAR_VELOCITY, godot.Vector3) != theirs { bad += 1 }
 	}
 	return
 }
@@ -793,36 +805,24 @@ query_at_3d :: proc(i: int) -> godot.Vector3 { return {3000 + 4 * f32(i), 700, -
 @(private = "file")
 query_at_2d :: proc(i: int) -> godot.Vector2 { return {3000 + 4 * f32(i), 700} }
 
-// Fills `bodies` with static bodies of `shape` in `space`, body `i` at `query_at_3d(i)` with object
-// id `i + 1`. Free each with the server's `free_rid`.
+// Fills `bodies`, at most RAY_BODIES of them, with static bodies of `shape` in `space`, body `i` at
+// `query_at_3d(i)` with object id `i + 1`. Free with `physics_bodies_free_3d` (or `_2d`).
 @(private = "file")
 query_bodies_3d :: proc(space, shape: godot.RID, bodies: []godot.RID) {
 	ps := godot.physics_server3d_singleton()
-	for &b, i in bodies {
-		b = godot.physics_server3d_body_create(ps)
-		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_STATIC)
-		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
-		godot.physics_server3d_body_attach_object_instance_id(ps, b, i64(i + 1))
-		godot.physics_server3d_body_set_space(ps, b, space)
-		t := godot.variant(godot.Transform3D{godot.basis_new(), query_at_3d(i)})
-		godot.physics_server3d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, t)
-		gde.variant_destroy(&t)
-	}
+	at: [RAY_BODIES]godot.Transform3D
+	for &t, i in at[:len(bodies)] { t = {godot.basis_new(), query_at_3d(i)} }
+	godot.physics_bodies_make_3d(space, shape, .BODY_MODE_STATIC, at[:len(bodies)], bodies)
+	for b, i in bodies { godot.physics_server3d_body_attach_object_instance_id(ps, b, i64(i + 1)) }
 }
 
 @(private = "file")
 query_bodies_2d :: proc(space, shape: godot.RID, bodies: []godot.RID) {
 	ps := godot.physics_server2d_singleton()
-	for &b, i in bodies {
-		b = godot.physics_server2d_body_create(ps)
-		godot.physics_server2d_body_set_mode(ps, b, .BODY_MODE_STATIC)
-		godot.physics_server2d_body_add_shape(ps, b, shape, godot.transform2d_new(), false)
-		godot.physics_server2d_body_attach_object_instance_id(ps, b, i64(i + 1))
-		godot.physics_server2d_body_set_space(ps, b, space)
-		t := godot.variant(godot.Transform2D{{1, 0}, {0, 1}, query_at_2d(i)})
-		godot.physics_server2d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, t)
-		gde.variant_destroy(&t)
-	}
+	at: [RAY_BODIES]godot.Transform2D
+	for &t, i in at[:len(bodies)] { t = {{1, 0}, {0, 1}, query_at_2d(i)} }
+	godot.physics_bodies_make_2d(space, shape, .BODY_MODE_STATIC, at[:len(bodies)], bodies)
+	for b, i in bodies { godot.physics_server2d_body_attach_object_instance_id(ps, b, i64(i + 1)) }
 }
 
 // Places a sphere (a circle in 2D) of the static bodies' size on each body and beside it, through
@@ -956,13 +956,13 @@ physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	radius := godot.variant(f64(0.5))
 	godot.physics_server2d_shape_set_data(ps, shape, radius)
 	bodies: [2 * N]godot.RID
-	for &b in bodies {
-		b = godot.physics_server2d_body_create(ps)
-		godot.physics_server2d_body_set_mode(ps, b, .BODY_MODE_RIGID)
-		godot.physics_server2d_body_add_shape(ps, b, shape, godot.transform2d_new(), false)
-		godot.physics_server2d_body_set_space(ps, b, space)
+	places: [2 * N]godot.Transform2D
+	for &p, i in places {
+		c, s := math.cos(f32(i) * 0.1), math.sin(f32(i) * 0.1)
+		p = {{c, s}, {-s, c}, {f32(i), 3}}
 	}
-	defer for b in bodies { godot.physics_server2d_free_rid(ps, b) }
+	godot.physics_bodies_make_2d(space, shape, .BODY_MODE_RIGID, places[:], bodies[:])
+	defer godot.physics_bodies_free_2d(bodies[:])
 	states: [N]godot.PhysicsDirectBodyState2D
 	godot.physics_body_states_2d(bodies[:N], states[:])
 	get :: proc(ps: godot.PhysicsServer2D, b: godot.RID, state: godot.PhysicsServer2D_BodyState, $T: typeid) -> T {
@@ -974,6 +974,11 @@ physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 		v := godot.variant(x)
 		defer gde.variant_destroy(&v)
 		godot.physics_server2d_body_set_state(ps, b, state, v)
+	}
+	// The server orthonormalizes a rigid body's basis, so the transform comes back near, not equal.
+	for b, i in bodies {
+		t := get(ps, b, .BODY_STATE_TRANSFORM, godot.Transform2D)
+		if !godot.transform2d_is_equal_approx(&t, places[i]) { bad += 1 }
 	}
 	ts, got: [N]godot.Transform2D
 	vs, impulses, got_v: [N]godot.Vector2
@@ -999,6 +1004,15 @@ physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	for i in 0 ..< N {
 		theirs := get(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, godot.Vector2)
 		if got_v[i] != theirs || theirs == vs[i] { bad += 1 }
+	}
+	spins, got_w: [N]f32
+	for &w, i in spins { w = f32(i) * 0.5 - 3 }
+	godot.physics_set_angular_velocities_2d(states[:], spins[:])
+	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_ANGULAR_VELOCITY, f64(spins[i])) }
+	godot.physics_get_angular_velocities_2d(states[:], got_w[:])
+	for i in 0 ..< N {
+		theirs := f32(get(ps, bodies[N + i], .BODY_STATE_ANGULAR_VELOCITY, f64))
+		if got_w[i] != theirs || f32(get(ps, bodies[i], .BODY_STATE_ANGULAR_VELOCITY, f64)) != theirs { bad += 1 }
 	}
 	return
 }

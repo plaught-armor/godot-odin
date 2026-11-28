@@ -62,23 +62,15 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	world := godot.node3d_get_world_3d(node)
 	space := godot.world3d_get_space(world)
 	godot.release(world)
-	for &b, i in self.bodies {
-		b = godot.physics_server3d_body_create(ps)
-		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)
-		godot.physics_server3d_body_add_shape(ps, b, self.shape, godot.transform3d_new(), false)
-		at := godot.transform3d_new()
-		at.origin = start + {f32(i % 10) * 2, f32(i / 100) * 2, f32(i / 10 % 10) * 2}
-		at_v := godot.variant(at)
-		godot.physics_server3d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, at_v)
-		gde.variant_destroy(&at_v)
-		godot.physics_server3d_body_set_space(ps, b, space)
-	}
+	// The transforms slice holds the starting places until the first physics frame reads over them.
+	for &t, i in self.transforms { t = {godot.basis_new(), start + {f32(i % 10) * 2, f32(i / 100) * 2, f32(i / 10 % 10) * 2}} }
+	godot.physics_bodies_make_3d(space, self.shape, .BODY_MODE_RIGID, self.transforms, self.bodies)
 	godot.physics_body_states_3d(self.bodies, self.states)
 }
 
 swarm_exit_tree :: proc(self: ^Swarm) {
 	ps := godot.physics_server3d_singleton()
-	for b in self.bodies { godot.physics_server3d_free_rid(ps, b) }
+	godot.physics_bodies_free_3d(self.bodies)
 	if self.shape != {} { godot.physics_server3d_free_rid(ps, self.shape) }
 	delete(self.bodies)
 	delete(self.states)
