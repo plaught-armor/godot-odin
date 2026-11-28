@@ -290,6 +290,9 @@ register_extras :: proc() {
 	godot.method(b, "canvas_particles_place", bag_canvas_particles_place, {"canvas", "process_material", "mesh"})
 	godot.method(b, "canvas_particles_stop", bag_canvas_particles_stop)
 	godot.method(b, "canvas_particles_done", bag_canvas_particles_done)
+	godot.method(b, "particle_colliders_place", bag_particle_colliders_place, {"scenario", "process_material", "mesh"})
+	godot.method(b, "particle_colliders_shift", bag_particle_colliders_shift)
+	godot.method(b, "particle_colliders_done", bag_particle_colliders_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -6464,6 +6467,60 @@ bag_particles_stop :: proc(self: ^Bag) {
 }
 
 bag_particles_done :: proc(self: ^Bag) { godot.particles_free(particle_test_systems[:], particle_test_instances[:]) }
+
+// The bare emitters and colliders `particle_colliders_place` made for
+// particle_colliders_render_test.gd, which reads back what the emitters drew.
+collider_test_systems, collider_test_instances: [4]godot.RID
+collider_test_boxes, collider_test_box_instances: [2]godot.RID
+collider_test_spheres, collider_test_sphere_instances: [1]godot.RID
+
+// Makes four emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, 8 particles a second each, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0)
+// and (-6, 6), all emitting. Makes two box colliders and one sphere collider through
+// `particle_colliders_make` and places them with `instances_set_transforms`: the first box over
+// the first emitter, with the half extents of 1.5 `particle_colliders_set_box_extents` gives it;
+// the sphere 1.2 units off the second emitter, with a radius of 0.05; the second box 1.2 units off
+// the fourth, with half extents of 0.05. Move and grow them with `particle_colliders_shift`; free
+// with `particle_colliders_done`.
+bag_particle_colliders_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 8, collider_test_systems[:], collider_test_instances[:])
+	places := [4]godot.Vector3{{-6, 0.5, 0}, {0, 0.5, 0}, {6, 0.5, 0}, {-6, 0.5, 6}}
+	ts: [4]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(collider_test_instances[:], ts[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(collider_test_systems[:], emitting[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_BOX_COLLIDE, scenario, collider_test_boxes[:], collider_test_box_instances[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, scenario, collider_test_spheres[:], collider_test_sphere_instances[:])
+	box_ts := [2]godot.Transform3D{ts[0], ts[3]}
+	box_ts[1].origin.x += 1.2
+	godot.instances_set_transforms(collider_test_box_instances[:], box_ts[:])
+	extents := [2]godot.Vector3{{1.5, 1.5, 1.5}, {0.05, 0.05, 0.05}}
+	godot.particle_colliders_set_box_extents(collider_test_boxes[:], extents[:])
+	sphere_ts := [1]godot.Transform3D{ts[1]}
+	sphere_ts[0].origin.x += 1.2
+	godot.instances_set_transforms(collider_test_sphere_instances[:], sphere_ts[:])
+	radii := [1]f32{0.05}
+	godot.particle_colliders_set_sphere_radii(collider_test_spheres[:], radii[:])
+}
+
+// Moves the first box from over the first emitter to over the third, grows the sphere to a radius
+// of 1.5 and the second box to half extents of 1.5, so each reaches its emitter, through
+// sub-slices.
+bag_particle_colliders_shift :: proc(self: ^Bag) {
+	over := [1]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {6, 0.5, 0}}}
+	godot.instances_set_transforms(collider_test_box_instances[0:1], over[:])
+	big := [1]godot.Vector3{{1.5, 1.5, 1.5}}
+	godot.particle_colliders_set_box_extents(collider_test_boxes[1:], big[:])
+	radii := [1]f32{1.5}
+	godot.particle_colliders_set_sphere_radii(collider_test_spheres[:], radii[:])
+}
+
+bag_particle_colliders_done :: proc(self: ^Bag) {
+	godot.particle_colliders_free(collider_test_boxes[:], collider_test_box_instances[:])
+	godot.particle_colliders_free(collider_test_spheres[:], collider_test_sphere_instances[:])
+	godot.particles_free(collider_test_systems[:], collider_test_instances[:])
+}
 
 // The bare 2D particle systems `canvas_particles_place` made for canvas_particles_render_test.gd,
 // which reads back what they drew.

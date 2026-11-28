@@ -3,7 +3,8 @@
 // An emitter emits from where its instance stands: the server hands the instance's transform to its
 // particle system as the emission transform, so `instances_set_transforms` (instances.odin) moves
 // emitters, as it moves meshes and lights. In world coordinates, the default, particles already out
-// stay where they were emitted.
+// stay where they were emitted. Bare particle colliders, spheres and boxes, stand in instances too,
+// and act on the particles that touch them.
 //
 // The RenderingServer has no call that takes many particle systems at once, so each proc is one
 // server call per emitter; what it saves is the node, whose every move goes through its transform
@@ -95,6 +96,54 @@ particles_set_emitting :: proc "contextless" (particles: []RID, emitting: []bool
 particles_restart :: proc "contextless" (particles: []RID) {
 	rs := rendering_server_singleton()
 	for p in particles { rendering_server_particles_restart(rs, p) }
+}
+
+// Bare particle colliders: one collision RID and one instance RID per GPUParticlesCollisionBox3D or
+// GPUParticlesCollisionSphere3D a scene would hold, with no node. A collider acts on the 3D
+// particles that touch it, where its instance stands, as the particles' process material says:
+// they bounce off it, stop on it, or vanish on contact. As for emitters, `instances_set_transforms`
+// moves colliders, and `instances_set_visible` turns them off and on.
+
+// Fills `colliders` with new colliders of `type`, a sphere or a box, and `instances` with an
+// instance of each in `scenario` (a World3D's `scenario`), at the identity transform, collider `i`
+// in instance `i`. The lengths must match. Each starts with the server's defaults: a radius of 1
+// for a sphere, half extents of 1 for a box. Free with `particle_colliders_free`.
+particle_colliders_make :: proc "contextless" (type: RenderingServer_ParticlesCollisionType, scenario: RID, colliders, instances: []RID) {
+	assert_contextless(len(colliders) == len(instances), "particle_colliders_make: lengths differ")
+	if type != .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE && type != .PARTICLES_COLLISION_TYPE_BOX_COLLIDE {
+		fail("odin: particle_colliders_make", "the type is not a sphere or box collider")
+	}
+	rs := rendering_server_singleton()
+	for &c, i in colliders {
+		c = rendering_server_particles_collision_create(rs)
+		rendering_server_particles_collision_set_collision_type(rs, c, type)
+		instances[i] = rendering_server_instance_create2(rs, c, scenario)
+	}
+}
+
+// Frees each instance, then each collider. The lengths must match.
+particle_colliders_free :: proc "contextless" (colliders, instances: []RID) {
+	assert_contextless(len(colliders) == len(instances), "particle_colliders_free: lengths differ")
+	rs := rendering_server_singleton()
+	for r in instances { rendering_server_free_rid(rs, r) }
+	for r in colliders { rendering_server_free_rid(rs, r) }
+}
+
+// As for emitters, each procedure below takes a slice of colliders and a slice of values of the
+// same length.
+
+// Each sphere collider's radius, in units.
+particle_colliders_set_sphere_radii :: proc "contextless" (colliders: []RID, radii: []f32) {
+	assert_contextless(len(colliders) == len(radii), "particle_colliders_set_sphere_radii: lengths differ")
+	rs := rendering_server_singleton()
+	for c, i in colliders { rendering_server_particles_collision_set_sphere_radius(rs, c, f64(radii[i])) }
+}
+
+// Each box collider's half extents, in units: half a GPUParticlesCollisionBox3D's size.
+particle_colliders_set_box_extents :: proc "contextless" (colliders: []RID, extents: []Vector3) {
+	assert_contextless(len(colliders) == len(extents), "particle_colliders_set_box_extents: lengths differ")
+	rs := rendering_server_singleton()
+	for c, i in colliders { rendering_server_particles_collision_set_box_extents(rs, c, extents[i]) }
 }
 
 // Bare 2D particle systems: one particles RID and one canvas item RID per emitter, with no

@@ -714,6 +714,24 @@ started nothing; once the three are stopped, the one whose particles live 0.2 se
 it stops, must be cleared. A GPUParticles3D node beside them
 proves the readback works.
 
+Bare particle colliders stand in for GPUParticlesCollisionSphere3D and GPUParticlesCollisionBox3D
+nodes: one collision RID and one instance RID per collider. A collider acts on the 3D particles
+that touch it, as their process material's collision mode says (bounce, stop, or vanish on
+contact); `instances_set_transforms` moves colliders and `instances_set_visible` turns them off and
+on, as for emitters.
+
+| Proc | Use |
+|---|---|
+| `particle_colliders_make(type, scenario, colliders, instances)` | Fills `colliders` with new sphere or box colliders (`PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE` or `_BOX_COLLIDE`; other types fail loudly) and `instances` with an instance of each in `scenario`, at the identity transform. Each starts with a radius of 1 or half extents of 1. |
+| `particle_colliders_free(colliders, instances)` | Frees each instance, then each collider. |
+| `particle_colliders_set_sphere_radii(colliders, radii)` | Each sphere's radius, in units. |
+| `particle_colliders_set_box_extents(colliders, extents)` | Each box's half extents, in units: half a GPUParticlesCollisionBox3D's size. |
+
+`example/project/particle_colliders_render_test.gd` reads back four emitters whose particles vanish
+on contact: one under a box must draw nothing and three beside a small sphere, a small box or
+nothing must draw red; once the box moves to the emitter that had none and the sphere and the
+other box grow to reach theirs, only the emitter the box left must draw red.
+
 Bare 2D systems, the GPUParticles2D kind, draw on a canvas item each. The server does not hand an
 item's transform to its system, so `canvas_particles_set_transforms` sets both, as the node does:
 the item's transform, and the same transform as the system's emission transform. Moving each 2D
