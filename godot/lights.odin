@@ -78,9 +78,16 @@ canvas_lights_make :: proc "contextless" (mode: RenderingServer_CanvasLightMode,
 	}
 }
 
+// Detaches each light from its canvas, then frees it. Freeing an attached light takes it off its
+// canvas's point lights only, so a directional one would stay on the canvas's directional lights,
+// freed, and the next frame would read it (4.7 and 4.8 log "Condition \"!clight\" is true"); a
+// DirectionalLight2D node detaches before it frees, as this does.
 canvas_lights_free :: proc "contextless" (lights: []RID) {
 	rs := rendering_server_singleton()
-	for l in lights { rendering_server_free_rid(rs, l) }
+	for l in lights {
+		rendering_server_canvas_light_attach_to_canvas(rs, l, {})
+		rendering_server_free_rid(rs, l)
+	}
 }
 
 // As for 3D, each procedure below takes a slice of lights and a slice of values of the same length.

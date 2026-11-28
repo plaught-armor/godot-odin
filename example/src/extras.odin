@@ -282,6 +282,8 @@ register_extras :: proc() {
 	godot.method(b, "canvas_light_done", bag_canvas_light_done)
 	godot.method(b, "canvas_occluder_place", bag_canvas_occluder_place, {"canvas", "texture"})
 	godot.method(b, "canvas_occluder_done", bag_canvas_occluder_done)
+	godot.method(b, "light_kinds_place", bag_light_kinds_place, {"spot_scenario", "sun_scenario", "canvas"})
+	godot.method(b, "light_kinds_done", bag_light_kinds_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -3170,6 +3172,57 @@ bag_light_place :: proc(self: ^Bag, scenario: godot.RID) {
 }
 
 bag_light_done :: proc(self: ^Bag) { godot.lights_free(light_test_lights[:], light_test_instances[:]) }
+
+// The spot, directional and directional canvas lights `light_kinds_place` made for
+// light_kinds_render_test.gd, which reads back what they lit, two of each kind.
+kinds_spots, kinds_spot_instances: [2]godot.RID
+kinds_suns, kinds_sun_instances: [2]godot.RID
+kinds_canvas_suns: [2]godot.RID
+
+// Light pointing down, its -Z along world -Y, and light pointing up.
+KINDS_DOWN :: godot.Basis{{1, 0, 0}, {0, 0, 1}, {0, -1, 0}}
+KINDS_UP :: godot.Basis{{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}
+
+// Makes two spot lights in `spot_scenario` through `lights_make`, 3 units above x = -6 and x = 4
+// on the plane z = 0, the red one pointing down and the green one up, with range 6, a 20 degree
+// cone and energy 4 through `lights_set_params`. Makes two directional lights in `sun_scenario`,
+// the blue one shining down and the red one up. Makes two directional canvas lights on `canvas`
+// through `canvas_lights_make`, red and green, and turns the green one off. Free with
+// `light_kinds_done`.
+bag_light_kinds_place :: proc(self: ^Bag, spot_scenario, sun_scenario, canvas: godot.RID) {
+	spots, spot_instances := kinds_spots[:], kinds_spot_instances[:]
+	godot.lights_make(.LIGHT_SPOT, spot_scenario, spots, spot_instances)
+	spot_ts := [2]godot.Transform3D{{basis = KINDS_DOWN, origin = {-6, 3, 0}}, {basis = KINDS_UP, origin = {4, 3, 0}}}
+	godot.instances_set_transforms(spot_instances, spot_ts[:])
+	spot_colors := [2]godot.Color{{1, 0, 0, 1}, {0, 1, 0, 1}}
+	godot.lights_set_colors(spots, spot_colors[:])
+	ranges := [2]f32{6, 6}
+	angles := [2]f32{20, 20}
+	energies := [2]f32{4, 4}
+	godot.lights_set_params(spots, .LIGHT_PARAM_RANGE, ranges[:])
+	godot.lights_set_params(spots, .LIGHT_PARAM_SPOT_ANGLE, angles[:])
+	godot.lights_set_params(spots, .LIGHT_PARAM_ENERGY, energies[:])
+
+	suns, sun_instances := kinds_suns[:], kinds_sun_instances[:]
+	godot.lights_make(.LIGHT_DIRECTIONAL, sun_scenario, suns, sun_instances)
+	sun_ts := [2]godot.Transform3D{{basis = KINDS_DOWN}, {basis = KINDS_UP}}
+	godot.instances_set_transforms(sun_instances, sun_ts[:])
+	sun_colors := [2]godot.Color{{0, 0, 1, 1}, {1, 0, 0, 1}}
+	godot.lights_set_colors(suns, sun_colors[:])
+
+	canvas_suns := kinds_canvas_suns[:]
+	godot.canvas_lights_make(.CANVAS_LIGHT_MODE_DIRECTIONAL, canvas, {}, canvas_suns)
+	canvas_colors := [2]godot.Color{{1, 0, 0, 1}, {0, 1, 0, 1}}
+	godot.canvas_lights_set_colors(canvas_suns, canvas_colors[:])
+	off := [1]bool{false}
+	godot.canvas_lights_set_enabled(canvas_suns[1:], off[:])
+}
+
+bag_light_kinds_done :: proc(self: ^Bag) {
+	godot.lights_free(kinds_spots[:], kinds_spot_instances[:])
+	godot.lights_free(kinds_suns[:], kinds_sun_instances[:])
+	godot.canvas_lights_free(kinds_canvas_suns[:])
+}
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
 // they lit.

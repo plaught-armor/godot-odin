@@ -586,6 +586,12 @@
 		<method name="canvas_occluder_done">
 			<description></description>
 		</method>
+		<method name="light_kinds_place">
+			<description>Makes two spot lights in [code]spot_scenario[/code] through [code]lights_make[/code], 3 units above x = -6 and x = 4 on the plane z = 0, the red one pointing down and the green one up, with range 6, a 20 degree cone and energy 4 through [code]lights_set_params[/code]. Makes two directional lights in [code]sun_scenario[/code], the blue one shining down and the red one up. Makes two directional canvas lights on [code]canvas[/code] through [code]canvas_lights_make[/code], red and green, and turns the green one off. Free with [code]light_kinds_done[/code].</description>
+		</method>
+		<method name="light_kinds_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

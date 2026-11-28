@@ -639,7 +639,7 @@ lighting a small white texture over a white rectangle.
 | Proc | Use |
 |---|---|
 | `canvas_lights_make(mode, canvas, texture, lights)` | Fills `lights` with new point or directional canvas lights attached to `canvas`, at the identity transform, with the server's defaults (white, energy 1, texture scale 1). A point light lights only where `texture` covers; pass a zero RID for a directional light. |
-| `canvas_lights_free(lights)` | Frees each light. |
+| `canvas_lights_free(lights)` | Detaches each light from its canvas, then frees it: freeing an attached directional canvas light leaves it on the canvas's list of directional lights, which the next frame reads. |
 | `canvas_lights_set_transforms(lights, ts)` | Where each light stands on its canvas. |
 | `canvas_lights_set_colors(lights, colors)` | Each light's color. |
 | `canvas_lights_set_energies(lights, energies)` | Each light's energy. |
@@ -673,6 +673,12 @@ times the moves alone, two runs each, under four shadowed lights.
 with an occluder bar beside each, which must shadow the rectangle behind it only where the bar is
 on and its light has shadows on, while the side away from each bar stays lit. A PointLight2D node
 beside them proves the readback works.
+
+`example/project/light_kinds_render_test.gd` reads back the other kinds, each in a view of its
+own: a red spot light pointing down must light the plane below it and not 2.5 units aside, and a
+green one pointing up must leave the plane black; a blue directional light shining down must light
+the plane blue and a red one shining up not at all; and a red directional canvas light must light
+the rectangle red while a green one, turned off, adds nothing.
 
 ## Skeleton bones
 

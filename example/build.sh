@@ -97,8 +97,9 @@ while c.recv(65536): pass
 		echo "pretty golden: SKIP no gdb"
 	fi
 	# The MultiMesh batch against the engine's per-instance setters, the canvas items against where
-	# they drew, a bare server skeleton's bones, bare 3D and canvas lights against what they lit,
-	# and bare canvas occluders against the shadows they cast, need a real renderer, so a window.
+	# they drew, a bare server skeleton's bones, bare 3D and canvas lights of each kind against what
+	# they lit, and bare canvas occluders against the shadows they cast, need a real renderer, so a
+	# window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
 			run=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 || true)
@@ -136,6 +137,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^canvas occluder render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-canvas occluder render: FAIL no verdict}"
 			grep -qx 'canvas occluder render: PASS\|canvas occluder render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s light_kinds_render_test.gd 2>&1 || true)
+			leaks "$method light kinds render" "$run"
+			verdict=$(grep '^light kinds render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-light kinds render: FAIL no verdict}"
+			grep -qx 'light kinds render: PASS\|light kinds render: SKIP no readback' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden
