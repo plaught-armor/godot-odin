@@ -7,7 +7,7 @@ package godot
 
 #assert(size_of(RID) == size_of(u64))
 
-rid_new :: proc "contextless" () -> (__r: RID) { return }
+rid_new_default :: proc "contextless" () -> (__r: RID) { return }
 rid_new_from_rid :: proc "contextless" (from: RID) -> (__r: RID) { return from }
 rid_is_valid :: proc "contextless" (self: ^RID) -> bool { return (^u64)(self)^ != 0 }
 rid_get_id :: proc "contextless" (self: ^RID) -> i64 { return (^i64)(self)^ }

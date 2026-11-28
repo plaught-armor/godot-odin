@@ -91,7 +91,7 @@ import "core:simd"
 	return proj_of(c)
 }
 
-projection_new :: proc "contextless" () -> (__r: Projection) { return proj_of(PROJ_IDENTITY) }
+projection_new_default :: proc "contextless" () -> (__r: Projection) { return proj_of(PROJ_IDENTITY) }
 projection_new_from_projection :: proc "contextless" (from: Projection) -> (__r: Projection) { return from }
 
 // Projection(const Transform3D &): the basis's columns over the origin, with a 0 0 0 1 bottom row.

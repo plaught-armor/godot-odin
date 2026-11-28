@@ -237,7 +237,7 @@ import gde "../gdextension"
 
 // Vector2 ----------------------------------------------------------------------------------------
 
-vector2_new :: proc "contextless" () -> (__r: Vector2) { return }
+vector2_new_default :: proc "contextless" () -> (__r: Vector2) { return }
 vector2_new_from_vector2 :: proc "contextless" (from: Vector2) -> (__r: Vector2) { return from }
 vector2_new_from_vector2i :: proc "contextless" (from: Vector2i) -> (__r: Vector2) { return {f32(from.x), f32(from.y)} }
 vector2_new_from_float_float :: proc "contextless" (x: f64, y: f64) -> (__r: Vector2) { return {f32(x), f32(y)} }
@@ -325,7 +325,7 @@ vector2_from_angle :: proc "contextless" (angle: f64) -> Vector2 { s, c := m_sin
 
 // Vector3 ----------------------------------------------------------------------------------------
 
-vector3_new :: proc "contextless" () -> (__r: Vector3) { return }
+vector3_new_default :: proc "contextless" () -> (__r: Vector3) { return }
 vector3_new_from_vector3 :: proc "contextless" (from: Vector3) -> (__r: Vector3) { return from }
 vector3_new_from_vector3i :: proc "contextless" (from: Vector3i) -> (__r: Vector3) { return {f32(from.x), f32(from.y), f32(from.z)} }
 vector3_new_from_float_float_float :: proc "contextless" (x: f64, y: f64, z: f64) -> (__r: Vector3) { return {f32(x), f32(y), f32(z)} }
@@ -449,7 +449,7 @@ vector3_octahedron_decode :: proc "contextless" (uv: Vector2) -> Vector3 {
 
 // Vector4 ----------------------------------------------------------------------------------------
 
-vector4_new :: proc "contextless" () -> (__r: Vector4) { return }
+vector4_new_default :: proc "contextless" () -> (__r: Vector4) { return }
 vector4_new_from_vector4 :: proc "contextless" (from: Vector4) -> (__r: Vector4) { return from }
 vector4_new_from_vector4i :: proc "contextless" (from: Vector4i) -> (__r: Vector4) { return {f32(from.x), f32(from.y), f32(from.z), f32(from.w)} }
 vector4_new_from_float_float_float_float :: proc "contextless" (x: f64, y: f64, z: f64, w: f64) -> (__r: Vector4) { return {f32(x), f32(y), f32(z), f32(w)} }

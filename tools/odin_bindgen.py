@@ -511,7 +511,7 @@ REPLACED = {
 # Builtin constructors defined in place under the generated name: godot/basis.odin builds a Basis
 # from axes, an axis and angle or a quaternion, without a call into the engine.
 REPLACED_CONSTRUCTORS = {
-    "basis_new",
+    "basis_new_default",
     "basis_new_from_basis",
     "basis_new_from_quaternion",
     "basis_new_from_vector3_float",
@@ -524,25 +524,25 @@ REPLACED_CONSTRUCTORS = {
 # godot/string_name.odin copies StringNames and gives up all but their last reference, and
 # godot/array.odin copies and frees Arrays.
 LIFETIME_IN_PLACE = {
-    "string_new": "\tif string_layout_known { return }\n",
+    "string_new_default": "\tif string_layout_known { return }\n",
     "string_new_from_string": "\tif string_layout_known { from := from; return string_ref(&from) }\n",
     "string_new_from_string_name": "\tif string_layout_known && dict_layout_known { from := from; return string_ref(name_text(&from)) }\n",
     "string_new_from_node_path": "\tif string_layout_known && dict_layout_known && node_path_layout_known { from := from; return node_path_text(&from) }\n",
     "string_destroy": "\tif string_layout_known { string_release(self); return }\n",
-    "string_name_new": "\tif name_layout_known { return }\n",
+    "string_name_new_default": "\tif name_layout_known { return }\n",
     "string_name_new_from_string": "\tif name_layout_known && string_layout_known { from := from; return name_from_text(&from) }\n",
     "string_name_new_from_string_name": "\tif name_layout_known { from := from; return name_ref(&from) }\n",
     "string_name_destroy": "\tif name_layout_known && name_release(self) { return }\n",
-    "node_path_new": "\tif node_path_layout_known { return }\n",
+    "node_path_new_default": "\tif node_path_layout_known { return }\n",
     "node_path_new_from_node_path": "\tif node_path_layout_known { from := from; return node_path_ref(&from) }\n",
     "node_path_new_from_string": "\tif node_path_layout_known && string_layout_known { from := from; if p, ok := node_path_parsed(&from); ok { return p } }\n",
     "node_path_destroy": "\tif node_path_layout_known { node_path_release(self); return }\n",
-    "array_new": "\tif array_private_known { if a, ok := array_untyped(); ok { return a } }\n",
+    "array_new_default": "\tif array_private_known { if a, ok := array_untyped(); ok { return a } }\n",
     "array_new_from_array": "\tif array_private_known { from := from; if a, ok := array_ref(&from); ok { return a } }\n",
     "array_destroy": "\tif array_private_known && array_stored_destroy(self) { return }\n",
     "array_new_from_array_int_string_name_variant": "\tif array_private_known { base, class_name, script := base, class_name, script; if a, ok := array_typed(&base, type_, &class_name, &script); ok { return a } }\n",
     "dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant": "\tif dict_private_known { base, key_class_name, key_script, value_class_name, value_script := base, key_class_name, key_script, value_class_name, value_script; if d, ok := dict_typed(&base, key_type, &key_class_name, &key_script, value_type, &value_class_name, &value_script); ok { return d } }\n",
-    "dictionary_new": "\tif dict_private_known { if d, ok := dict_untyped(); ok { return d } }\n",
+    "dictionary_new_default": "\tif dict_private_known { if d, ok := dict_untyped(); ok { return d } }\n",
     "dictionary_new_from_dictionary": "\tif dict_private_known { from := from; if d, ok := dict_ref(&from); ok { return d } }\n",
     "dictionary_destroy": "\tif dict_private_known && dict_stored_destroy(self) { return }\n",
 }
@@ -554,7 +554,7 @@ PACKED_ELEMENTS = {"byte": "u8", "int32": "i32", "int64": "i64", "float32": "f32
     "string": "String", "vector2": "Vector2", "vector3": "Vector3", "color": "Color", "vector4": "Vector4"}
 for _n, _e in PACKED_ELEMENTS.items():
     _known = "packed_layout_known && string_layout_known" if _e == "String" else "packed_layout_known"
-    LIFETIME_IN_PLACE[f"packed_{_n}_array_new"] = "\tif packed_layout_known { return }\n"
+    LIFETIME_IN_PLACE[f"packed_{_n}_array_new_default"] = "\tif packed_layout_known { return }\n"
     LIFETIME_IN_PLACE[f"packed_{_n}_array_new_from_packed_{_n}_array"] = "\tif packed_layout_known { from := from; return packed_ref(&from) }\n"
     LIFETIME_IN_PLACE[f"packed_{_n}_array_destroy"] = f"\tif {_known} {{ packed_stored_clear({_e}, self); return }}\n"
     LIFETIME_IN_PLACE[f"packed_{_n}_array_new_from_array"] = f"\tif {_known} && array_layout_known {{ from := from; if p, ok := packed_from_array(type_of(__r), {_e}, &from); ok {{ return p }} }}\n"
@@ -953,13 +953,15 @@ class Api:
         """Constructors by index and the destructor of a builtin with one."""
         vt = VARIANT_TYPE[bname]
         out = []
-        for ctor in [] if bname in REPLACED_TYPES else b.get("constructors", []):
+        names = []
+        for ctor in b.get("constructors", []):
             args = ctor.get("arguments", [])
             if not all(self.odin_type(a["type"]) for a in args):
                 continue
-            suffix = "_from_" + "_".join(snake(a["type"]) for a in args) if args else ""
+            suffix = "_from_" + "_".join(snake(a["type"]) for a in args) if args else "_default"
             name = f"{snake(bname)}_new{suffix}"
-            if name in REPLACED_CONSTRUCTORS:
+            names.append(name)
+            if bname in REPLACED_TYPES or name in REPLACED_CONSTRUCTORS:
                 continue
             params, locals_, ptrs = self.args_and_ptrs(args)
             n = len(ptrs)
@@ -972,6 +974,9 @@ class Api:
                 f"\t@(static) __fn: gde.PtrConstructor\n"
                 f"\tif __fn == nil {{ __fn = gde.variant_get_ptr_constructor(.{vt}, {ctor['index']}) }}\n"
                 f"{body}\t__fn(&__r, {'&__args[0]' if n else 'nil'})\n\treturn\n}}\n")
+        if names:
+            # One short name for every constructor; Odin picks the member by the argument types.
+            out.append(f"{snake(bname)}_new :: proc{{{', '.join(names)}}}\n")
         if b.get("has_destructor"):
             out.append(
                 f'{snake(bname)}_destroy :: proc "contextless" (self: ^{bname}) {{\n'

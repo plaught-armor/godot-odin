@@ -23,7 +23,7 @@ import gde "../gdextension"
 	return v_dot(p.normal, point) - p.d
 }
 
-plane_new :: proc "contextless" () -> (__r: Plane) { return }
+plane_new_default :: proc "contextless" () -> (__r: Plane) { return }
 plane_new_from_plane :: proc "contextless" (from: Plane) -> (__r: Plane) { return from }
 plane_new_from_vector3 :: proc "contextless" (normal: Vector3) -> (__r: Plane) { return {normal, 0} }
 plane_new_from_vector3_float :: proc "contextless" (normal: Vector3, d: f64) -> (__r: Plane) { return {normal, f32(d)} }

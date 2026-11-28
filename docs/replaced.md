@@ -2234,7 +2234,7 @@ of "Sprite:position" and of "Main/Sprite:position".
 
 ## NodePath constructors
 
-The generated `node_path_new`, `node_path_new_from_node_path` and `node_path_destroy` work in place
+The generated `node_path_new_default`, `node_path_new_from_node_path` and `node_path_destroy` work in place
 once `check_node_path_layout` has proven the layout (`godot/node_path.odin`), as NodePath's
 constructors and destructor do in `core/string/node_path.cpp` of Godot 4.7-stable. The empty path
 has no data. `node_path_ref` copies a path by one more reference on its `NodePath::Data`, whose
@@ -2301,7 +2301,7 @@ reads return. `check_name_layout`, run at load, proves that an engine copy and a
 each add one reference at byte 0 and each destroy takes it away, that a STRING_NAME Variant holds
 its StringName at byte 8, and that the empty StringName has no data; when it fails, the extension logs an engine error and stops at load.
 
-The generated `string_name_new`, `string_name_new_from_string_name` and `string_name_destroy` work
+The generated `string_name_new_default`, `string_name_new_from_string_name` and `string_name_destroy` work
 in place too once the layout is proven: the empty name, a `name_ref` copy, and `name_release`,
 which gives a reference up with an atomic compare-and-swap while more than one remains. The last
 reference goes to the engine's destructor, which takes the name out of the name table under the
@@ -2355,7 +2355,7 @@ nothing. `check_string_layout`, run at load, also proves that an in-place copy a
 and its destroy takes it away, that a STRING Variant holds its String at byte 8 with one reference
 more, and that the empty String copies as empty; when it fails, the extension logs an engine error and stops at load.
 
-The generated `string_new`, `string_new_from_string`, `string_new_from_string_name` and
+The generated `string_new_default`, `string_new_from_string`, `string_new_from_string_name` and
 `string_destroy` work in place too once the layout is proven: the empty String, a `string_ref`
 copy, a copy of the name's text, and `string_release`. `string_new_from_node_path` writes the
 path's text once into storage of its final size (`node_path_text` in `godot/node_path.odin`): "/"

@@ -50,7 +50,7 @@ package godot
 	return
 }
 
-aabb_new :: proc "contextless" () -> (__r: AABB) { return }
+aabb_new_default :: proc "contextless" () -> (__r: AABB) { return }
 aabb_new_from_aabb :: proc "contextless" (from: AABB) -> (__r: AABB) { return from }
 aabb_new_from_vector3_vector3 :: proc "contextless" (position: Vector3, size: Vector3) -> (__r: AABB) { return {position, size} }
 
