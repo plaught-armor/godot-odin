@@ -131,6 +131,7 @@ register_extras :: proc() {
 	godot.method(b, "parallel_visits", bag_parallel_visits, {"count", "chunk"})
 	godot.method(b, "physics_mismatches", bag_physics_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "ray_mismatches", bag_ray_mismatches, {"space_3d", "space_2d"})
+	godot.method(b, "shape_mismatches", bag_shape_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
@@ -682,23 +683,11 @@ ray_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	// A space that is not one, as the trace gives, has no state to cast through.
 	state := godot.physics_server3d_space_get_direct_state(ps, space)
 	if state == nil { return 1 }
-	shape := godot.physics_server3d_sphere_shape_create(ps)
+	shape := sphere_shape_3d()
 	defer godot.physics_server3d_free_rid(ps, shape)
-	radius := godot.variant(f64(0.5))
-	godot.physics_server3d_shape_set_data(ps, shape, radius)
-	// Far from the bodies of the other checks, 4 apart so a ray beside one misses its neighbor.
-	at :: proc(i: int) -> godot.Vector3 { return {3000 + 4 * f32(i), 700, -9} }
+	at := query_at_3d
 	bodies: [N]godot.RID
-	for &b, i in bodies {
-		b = godot.physics_server3d_body_create(ps)
-		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_STATIC)
-		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
-		godot.physics_server3d_body_attach_object_instance_id(ps, b, i64(i + 1))
-		godot.physics_server3d_body_set_space(ps, b, space)
-		t := godot.variant(godot.Transform3D{godot.basis_new(), at(i)})
-		godot.physics_server3d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, t)
-		gde.variant_destroy(&t)
-	}
+	query_bodies_3d(space, shape, bodies[:])
 	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
 	from, to: [2 * N]godot.Vector3
 	for i in 0 ..< N {
@@ -739,22 +728,11 @@ ray_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	// A space that is not one, as the trace gives, has no state to cast through.
 	state := godot.physics_server2d_space_get_direct_state(ps, space)
 	if state == nil { return 1 }
-	shape := godot.physics_server2d_circle_shape_create(ps)
+	shape := circle_shape_2d()
 	defer godot.physics_server2d_free_rid(ps, shape)
-	radius := godot.variant(f64(0.5))
-	godot.physics_server2d_shape_set_data(ps, shape, radius)
-	at :: proc(i: int) -> godot.Vector2 { return {3000 + 4 * f32(i), 700} }
+	at := query_at_2d
 	bodies: [N]godot.RID
-	for &b, i in bodies {
-		b = godot.physics_server2d_body_create(ps)
-		godot.physics_server2d_body_set_mode(ps, b, .BODY_MODE_STATIC)
-		godot.physics_server2d_body_add_shape(ps, b, shape, godot.transform2d_new(), false)
-		godot.physics_server2d_body_attach_object_instance_id(ps, b, i64(i + 1))
-		godot.physics_server2d_body_set_space(ps, b, space)
-		t := godot.variant(godot.Transform2D{{1, 0}, {0, 1}, at(i)})
-		godot.physics_server2d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, t)
-		gde.variant_destroy(&t)
-	}
+	query_bodies_2d(space, shape, bodies[:])
 	defer for b in bodies { godot.physics_server2d_free_rid(ps, b) }
 	from, to: [2 * N]godot.Vector2
 	for i in 0 ..< N {
@@ -784,6 +762,188 @@ ray_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 			hit         = h.hit,
 		}
 		if h != theirs { bad += 1 }
+	}
+	return
+}
+
+// A sphere shape of radius 0.5, and its 2D twin, a circle; free with the server's `free_rid`.
+@(private = "file")
+sphere_shape_3d :: proc() -> godot.RID {
+	ps := godot.physics_server3d_singleton()
+	shape := godot.physics_server3d_sphere_shape_create(ps)
+	radius := godot.variant(f64(0.5))
+	godot.physics_server3d_shape_set_data(ps, shape, radius)
+	return shape
+}
+
+@(private = "file")
+circle_shape_2d :: proc() -> godot.RID {
+	ps := godot.physics_server2d_singleton()
+	shape := godot.physics_server2d_circle_shape_create(ps)
+	radius := godot.variant(f64(0.5))
+	godot.physics_server2d_shape_set_data(ps, shape, radius)
+	return shape
+}
+
+// Where static body `i` of the ray and shape query checks stands: far from the bodies of the other
+// checks, 4 apart so a query beside one misses its neighbor.
+@(private = "file")
+query_at_3d :: proc(i: int) -> godot.Vector3 { return {3000 + 4 * f32(i), 700, -9} }
+
+@(private = "file")
+query_at_2d :: proc(i: int) -> godot.Vector2 { return {3000 + 4 * f32(i), 700} }
+
+// Fills `bodies` with static bodies of `shape` in `space`, body `i` at `query_at_3d(i)` with object
+// id `i + 1`. Free each with the server's `free_rid`.
+@(private = "file")
+query_bodies_3d :: proc(space, shape: godot.RID, bodies: []godot.RID) {
+	ps := godot.physics_server3d_singleton()
+	for &b, i in bodies {
+		b = godot.physics_server3d_body_create(ps)
+		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_STATIC)
+		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
+		godot.physics_server3d_body_attach_object_instance_id(ps, b, i64(i + 1))
+		godot.physics_server3d_body_set_space(ps, b, space)
+		t := godot.variant(godot.Transform3D{godot.basis_new(), query_at_3d(i)})
+		godot.physics_server3d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, t)
+		gde.variant_destroy(&t)
+	}
+}
+
+@(private = "file")
+query_bodies_2d :: proc(space, shape: godot.RID, bodies: []godot.RID) {
+	ps := godot.physics_server2d_singleton()
+	for &b, i in bodies {
+		b = godot.physics_server2d_body_create(ps)
+		godot.physics_server2d_body_set_mode(ps, b, .BODY_MODE_STATIC)
+		godot.physics_server2d_body_add_shape(ps, b, shape, godot.transform2d_new(), false)
+		godot.physics_server2d_body_attach_object_instance_id(ps, b, i64(i + 1))
+		godot.physics_server2d_body_set_space(ps, b, space)
+		t := godot.variant(godot.Transform2D{{1, 0}, {0, 1}, query_at_2d(i)})
+		godot.physics_server2d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, t)
+		gde.variant_destroy(&t)
+	}
+}
+
+// Places a sphere (a circle in 2D) of the static bodies' size on each body and beside it, through
+// `physics_intersect_shapes_3d` and `_2d`, and sweeps it down onto each and down beside it, through
+// `physics_cast_motions_3d` and `_2d`. Counts each answer that differs from the engine's own, read
+// through Array's and Variant's getters, or from where the bodies are.
+bag_shape_mismatches :: proc(self: ^Bag, space_3d, space_2d: godot.RID) -> i64 {
+	return shape_mismatches_3d(space_3d) + shape_mismatches_2d(space_2d)
+}
+
+shape_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
+	N :: RAY_BODIES
+	ps := godot.physics_server3d_singleton()
+	// A space that is not one, as the trace gives, has no state to query through.
+	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	if state == nil { return 1 }
+	shape := sphere_shape_3d()
+	defer godot.physics_server3d_free_rid(ps, shape)
+	bodies: [N]godot.RID
+	query_bodies_3d(space, shape, bodies[:])
+	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
+	query := godot.construct(godot.PhysicsShapeQueryParameters3D)
+	defer godot.release(query)
+	godot.physics_shape_query_parameters3d_set_shape_rid(query, shape)
+	// Query 2i on body i, 2i + 1 beside it.
+	at, from: [2 * N]godot.Transform3D
+	motion: [2 * N]godot.Vector3
+	for i in 0 ..< 2 * N {
+		p := query_at_3d(i / 2) + {2 * f32(i % 2), 0, 0}
+		at[i] = {godot.basis_new(), p}
+		from[i] = {godot.basis_new(), p + {0, 5, 0}}
+		motion[i] = {0, -10, 0}
+	}
+	// Room for two overlaps a query, where one is the most there can be.
+	out: [2 * 2 * N]godot.Shape_Hit
+	counts: [2 * N]i32
+	if godot.physics_intersect_shapes_3d(state, query, at[:], out[:], counts[:]) != N { bad += 1 }
+	for q in 0 ..< 2 * N {
+		i := q / 2
+		h := out[2 * q]
+		if counts[q] != i32(1 - q % 2) || (counts[q] == 1 && (h.collider != bodies[i] || h.collider_id != u64(i + 1) || h.shape != 0)) { bad += 1 }
+		godot.physics_shape_query_parameters3d_set_transform(query, at[q])
+		a := godot.physics_direct_space_state3d_intersect_shape(state, query, 2)
+		defer godot.array_destroy(&a)
+		if godot.array_size(&a) != i64(counts[q]) { bad += 1; continue }
+		if counts[q] == 0 { continue }
+		v := godot.array_get(&a, 0)
+		defer gde.variant_destroy(&v)
+		theirs := godot.Shape_Hit{
+			collider    = engine_field(&v, "rid", godot.RID),
+			collider_id = engine_field(&v, "collider_id", u64),
+			shape       = engine_field(&v, "shape", i32),
+		}
+		if h != theirs { bad += 1 }
+	}
+	casts: [2 * N]godot.Shape_Cast
+	godot.physics_cast_motions_3d(state, query, from[:], motion[:], casts[:])
+	for c, q in casts {
+		// On a body, contact is 4 of the 10 down; beside one, nothing is met.
+		if (q % 2 == 0) == (c.safe == 1) || c.safe > c.unsafe { bad += 1 }
+		godot.physics_shape_query_parameters3d_set_transform(query, from[q])
+		godot.physics_shape_query_parameters3d_set_motion(query, motion[q])
+		p := godot.physics_direct_space_state3d_cast_motion(state, query)
+		defer godot.packed_float32_array_destroy(&p)
+		if godot.packed_float32_array_size(&p) != 2 || c != {f32(godot.packed_float32_array_get(&p, 0)), f32(godot.packed_float32_array_get(&p, 1))} { bad += 1 }
+	}
+	return
+}
+
+shape_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
+	N :: RAY_BODIES
+	ps := godot.physics_server2d_singleton()
+	// A space that is not one, as the trace gives, has no state to query through.
+	state := godot.physics_server2d_space_get_direct_state(ps, space)
+	if state == nil { return 1 }
+	shape := circle_shape_2d()
+	defer godot.physics_server2d_free_rid(ps, shape)
+	bodies: [N]godot.RID
+	query_bodies_2d(space, shape, bodies[:])
+	defer for b in bodies { godot.physics_server2d_free_rid(ps, b) }
+	query := godot.construct(godot.PhysicsShapeQueryParameters2D)
+	defer godot.release(query)
+	godot.physics_shape_query_parameters2d_set_shape_rid(query, shape)
+	at, from: [2 * N]godot.Transform2D
+	motion: [2 * N]godot.Vector2
+	for i in 0 ..< 2 * N {
+		p := query_at_2d(i / 2) + {2 * f32(i % 2), 0}
+		at[i] = {{1, 0}, {0, 1}, p}
+		from[i] = {{1, 0}, {0, 1}, p + {0, -5}}
+		motion[i] = {0, 10}
+	}
+	out: [2 * 2 * N]godot.Shape_Hit
+	counts: [2 * N]i32
+	if godot.physics_intersect_shapes_2d(state, query, at[:], out[:], counts[:]) != N { bad += 1 }
+	for q in 0 ..< 2 * N {
+		i := q / 2
+		h := out[2 * q]
+		if counts[q] != i32(1 - q % 2) || (counts[q] == 1 && (h.collider != bodies[i] || h.collider_id != u64(i + 1) || h.shape != 0)) { bad += 1 }
+		godot.physics_shape_query_parameters2d_set_transform(query, at[q])
+		a := godot.physics_direct_space_state2d_intersect_shape(state, query, 2)
+		defer godot.array_destroy(&a)
+		if godot.array_size(&a) != i64(counts[q]) { bad += 1; continue }
+		if counts[q] == 0 { continue }
+		v := godot.array_get(&a, 0)
+		defer gde.variant_destroy(&v)
+		theirs := godot.Shape_Hit{
+			collider    = engine_field(&v, "rid", godot.RID),
+			collider_id = engine_field(&v, "collider_id", u64),
+			shape       = engine_field(&v, "shape", i32),
+		}
+		if h != theirs { bad += 1 }
+	}
+	casts: [2 * N]godot.Shape_Cast
+	godot.physics_cast_motions_2d(state, query, from[:], motion[:], casts[:])
+	for c, q in casts {
+		if (q % 2 == 0) == (c.safe == 1) || c.safe > c.unsafe { bad += 1 }
+		godot.physics_shape_query_parameters2d_set_transform(query, from[q])
+		godot.physics_shape_query_parameters2d_set_motion(query, motion[q])
+		p := godot.physics_direct_space_state2d_cast_motion(state, query)
+		defer godot.packed_float32_array_destroy(&p)
+		if godot.packed_float32_array_size(&p) != 2 || c != {f32(godot.packed_float32_array_get(&p, 0)), f32(godot.packed_float32_array_get(&p, 1))} { bad += 1 }
 	}
 	return
 }

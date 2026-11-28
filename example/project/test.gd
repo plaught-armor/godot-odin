@@ -322,6 +322,10 @@ func _check_extras() -> int:
 	if ray_bad != 0:
 		print("FAIL: the batch ray casts got %d answers wrong" % ray_bad)
 		failures += 1
+	var shape_bad: int = b2.shape_mismatches(get_root().world_3d.space, get_root().world_2d.space)
+	if shape_bad != 0:
+		print("FAIL: the batch shape queries got %d answers wrong" % shape_bad)
+		failures += 1
 	var instance_box: BoxMesh = BoxMesh.new()
 	var instance_bad: int = b2.instance_mismatches(instance_box.get_rid(), get_root().world_3d.scenario)
 	if instance_bad != 0:

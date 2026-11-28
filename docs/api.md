@@ -391,6 +391,26 @@ gives is the shape: rays and hits as Odin slices. `Bag.ray_mismatches`, which te
 each answer against the engine's own reading of its Dictionary, with rays that hit and rays that
 miss.
 
+## Shape queries
+
+`godot/shapes.odin` runs many shape queries through one PhysicsShapeQueryParameters3D (or 2D), as
+`physics_intersect_rays_3d` does for rays. The caller sets the query's shape, margin, mask,
+exclusions and flags once; each query moves it with one ptrcall (two for a sweep), and each answer
+is read from the engine's Array, Dictionaries or PackedFloat32Array in place into plain structs.
+
+| Proc | Use |
+|---|---|
+| `physics_intersect_shapes_3d(space, query, at, out, counts) -> int`, `_2d` | Places the query's shape at `at[i]` for each `i` and writes the bodies and areas it overlaps, up to `len(out) / len(at)` of them, as `Shape_Hit`s (`collider`, its RID; `collider_id`; `shape`) from `out[i * len(out) / len(at)]` on, with their count in `counts[i]`. `len(out)` must be a nonzero multiple of `len(at)`. Returns the count of all of them. |
+| `physics_cast_motions_3d(space, query, at, motion, out)`, `_2d` | Sweeps the query's shape from `at[i]` along `motion[i]` and writes how far it gets to `out[i]`, a `Shape_Cast`: `safe`, the most of the motion it can travel touching nothing, and `unsafe`, the least at which it touches. Both are 1 when it meets nothing. |
+
+The query itself dominates. Placing a sphere on each of 1000 spheres costs about 455 ns a query on
+4.7-stable, with the batch or with the same calls written out from Odin, and about 680 ns from
+GDScript with one query object (`bench/project/bench.gd`). The batch saves the GDScript cost and the
+answer-reading code; against a hand-written Odin loop it saves nothing measurable. An answer that is
+not the shape the procs read stops the process with "odin: unexpected space query answer".
+`Bag.shape_mismatches`, which test.gd runs, places and sweeps a sphere on and beside each of 19
+static bodies, in 3D and 2D, and checks each answer against the engine's own.
+
 ## Server instances
 
 `godot/instances.odin` drives bare RenderingServer instances over slices: one RID per drawn object,

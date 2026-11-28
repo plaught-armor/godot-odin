@@ -770,6 +770,9 @@ func _initialize() -> void:
 	_report("GDScript intersect_ray, query per ray, 1000 spheres, per ray", func() -> float: return _gd_rays(space, N / 5000))
 	_report("Odin intersect_ray, query per ray, 1000 spheres, per ray", func() -> float: return b.ray_cast_ns(space, false, N / 5000))
 	_report("Odin physics_intersect_rays_3d, 1000 spheres, per ray", func() -> float: return b.ray_cast_ns(space, true, N / 5000))
+	_report("GDScript intersect_shape, one query object, 1000 spheres, per query", func() -> float: return _gd_shapes(space, N / 5000))
+	_report("Odin intersect_shape, one query object, 1000 spheres, per query", func() -> float: return b.shape_query_ns(space, false, N / 5000))
+	_report("Odin physics_intersect_shapes_3d, 1000 spheres, per query", func() -> float: return b.shape_query_ns(space, true, N / 5000))
 	b.ray_bodies_free()
 	var bump: Callable = func(x: int) -> int: return x + 1
 	_report("Odin -> Callable.call (GDScript lambda)", func() -> float: return b.callable_call_ns(bump, N))
@@ -909,6 +912,27 @@ func _gd_rays(space: RID, n: int) -> float:
 			sum += (hit.position as Vector3).z
 	var ns := float(Time.get_ticks_usec() - start) * 1000.0 / float(n * 1000)
 	if sum == 1.0e30:
+		print(sum)
+	return ns
+
+# Nanoseconds per query to place a sphere on each of the 1000 spheres of ray_bodies_make, `n`
+# rounds, as GDScript usually does: one query object moved per query, the id of the body it overlaps
+# read from the answer's first Dictionary.
+func _gd_shapes(space: RID, n: int) -> float:
+	var state: PhysicsDirectSpaceState3D = PhysicsServer3D.space_get_direct_state(space)
+	var q := PhysicsShapeQueryParameters3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 0.5
+	q.shape = shape
+	var sum := 0
+	var start := Time.get_ticks_usec()
+	for _r in n:
+		for i in 1000:
+			q.transform = Transform3D(Basis.IDENTITY, Vector3((i % 100) * 2, (i / 100 % 100) * 2, 0))
+			var hits: Array[Dictionary] = state.intersect_shape(q, 1)
+			sum += hits[0].collider_id as int
+	var ns := float(Time.get_ticks_usec() - start) * 1000.0 / float(n * 1000)
+	if sum == -1:
 		print(sum)
 	return ns
 

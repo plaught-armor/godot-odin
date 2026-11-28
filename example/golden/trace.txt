@@ -192,6 +192,7 @@ class Bag
   set_note(3) = null
   set_show_note(true) = null
   set_tint(3, 1.5) = null
+  shape_mismatches(RID(), RID()) = 2
   shout("Ab, cd ef") = "Ab, cd ef!¡?Ab, cd ef"
   slot_adder(3) = Callable(2) -> null
   split_lengths("Ab, cd ef", "Ab, cd ef") = PackedInt64Array(0, 0)
@@ -214,7 +215,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 231
+  variant_calls() = 232
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1
