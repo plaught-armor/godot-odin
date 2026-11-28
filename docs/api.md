@@ -540,6 +540,37 @@ here. `Bag.instance_mismatches`, which test.gd runs, places each instance and fi
 `instances_cull_aabb`, shown and hidden. Headless, a mesh has an empty AABB and culls to nothing, so
 the test gives each instance a custom one.
 
+## Skeleton bones
+
+`godot/skeletons.odin` reads and writes a range of bones over slices, one element per bone: a
+Skeleton3D's poses, or a bare RenderingServer skeleton's bone transforms. Neither the node nor the
+server has a call that takes many bones at once, so each proc is one ptrcall per bone; what it saves
+is GDScript's per-call dispatch and argument packing. On 4.7-stable, writing a bone's position,
+rotation and scale costs about 11.5 ns here against 60 for GDScript's three `set_bone_pose_*` calls,
+and reading its global pose 5 ns against 26 for `get_bone_global_pose`, at 60 bones and at 1000
+alike; a 4.8 debug build gives 11.5 against 55, and 7 against 27. The reads are timed on a skeleton
+whose poses are clean, so the global update itself, which the first read after a write runs, is not
+in them. Measured with `bench/project/skeleton_bench.gd`, best of five rounds.
+
+| Proc | Use |
+|---|---|
+| `skeleton_set_bone_positions(skeleton, first, positions)`, `_rotations`, `_scales` | Sets that part of the pose of bones `first` to `first + len - 1`, the value at `i` for bone `first + i`. |
+| `skeleton_get_bone_positions(skeleton, first, out)`, `_rotations`, `_scales` | Reads that part of the pose of the same range into `out`. |
+| `skeleton_get_bone_global_poses(skeleton, first, out)` | Reads each bone's pose relative to the skeleton, its parents' applied. |
+| `server_skeleton_set_bones(skeleton, first, ts)`, `server_skeleton_get_bones` | Sets or reads the skinning transforms of a bare server skeleton's bones. |
+
+The range must lie within the skeleton's bones; the procs assert it. A pose is set as the engine
+keeps it, a position, a rotation and a scale, each with its own setter, so a caller that animates
+only rotations sends only rotations. Each setter marks the bone's subtree dirty, once; the skeleton
+recomputes global poses when next asked. A bare server skeleton (`skeleton_create`, then
+`skeleton_allocate_data`, attached with `instance_attach_skeleton`) takes each bone's final skinning
+transform, its global pose times its inverse bind, with no Skeleton3D to compute it. test.gd hands
+`Bag.skeleton_mismatches` a chain of three bones and a lone one, and checks each bulk write against
+the node's per-bone getters, the reads against the writes, the global poses against the chain worked
+out by hand, and a range write against the bones outside it. The headless renderer keeps no skeleton
+data, so `skeleton_render_test.gd` runs `Bag.server_skeleton_mismatches` on each renderer with a
+window.
+
 ## Canvas items
 
 `godot/canvas_items.odin` is the 2D counterpart of the server instances above: bare RenderingServer

@@ -207,6 +207,7 @@ class Bag : RefCounted
   method say(n: int usage=6) -> Nil usage=6 flags=1
   method score(x: int usage=6) -> int usage=6 flags=1
   method second(xs: Array usage=6) -> Nil usage=131078 flags=1
+  method server_skeleton_mismatches() -> int usage=6 flags=1
   method set_box(value: Object class=RefCounted usage=6) -> Nil usage=6 flags=1
   method set_brightness(value: float usage=6) -> Nil usage=6 flags=1
   method set_counts(value: Dictionary hint=38 "String;int" usage=6) -> Nil usage=6 flags=1
@@ -217,6 +218,7 @@ class Bag : RefCounted
   method set_tint(index: int usage=6, value: float usage=6) -> Nil usage=6 flags=1
   method shape_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method shout(s: String usage=6) -> String usage=6 flags=1
+  method skeleton_mismatches(skeleton: Object class=Skeleton3D usage=6) -> int usage=6 flags=1
   method slot_adder(slot: int usage=6) -> Callable usage=6 flags=1
   method split_lengths(s: String usage=6, part: String usage=6) -> PackedInt64Array usage=6 flags=1
   method split_strip(s: String usage=6, part: String usage=6, left: bool usage=6, right: bool usage=6) -> PackedStringArray usage=6 flags=1
