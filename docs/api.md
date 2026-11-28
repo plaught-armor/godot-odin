@@ -710,6 +710,11 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_request_process_times(particles, times)` | Runs each system `times[i]` seconds ahead on its next frame, at speed 1 whatever its speed scale, then goes on as before. GPUParticles3D's `request_particles_process` also turns emitting on; this leaves that to `particles_set_emitting`, so a stopped system moves only the particles already out. |
 | `particles_set_emitter_velocities(particles, velocities)` | How fast each system's emitter moves, which a process material's inherit velocity ratio adds to each particle's velocity as it is emitted. The nodes work it out from how far they moved each frame; a bare system keeps the last one given. A 2D system takes x and y. |
 | `particles_set_local_coordinates(particles, local)` | Whether each system runs in local coordinates, the nodes' `local_coords`: its particles already out then move with its instance or item, where in world coordinates, the default, they stay where they were emitted. |
+| `particles_set_draw_pass_counts(particles, counts, poses)` | How many meshes each system draws per particle, at least 1, the nodes' `draw_passes`: pass 0 is the mesh `particles_make` gave, and each further pass draws its own mesh over the same particles. Then resets the trail bind poses to `poses`, as `particles_set_draw_pass_meshes` does. |
+| `particles_set_draw_pass_meshes(particles, pass, meshes, poses)` | The mesh each system draws in draw pass `pass`, which must be below its count; a zero RID draws nothing there. `poses` are the trail bind poses of the trail mesh the systems draw, or none. The server's draw pass setters do not tell the systems' instances, which would go on drawing the old meshes; resetting the bind poses does, which is how GPUParticles3D gets away with it, so this resets them too. |
+| `particles_set_trails(particles, enabled, lifetimes)` | Whether each system draws trails, and how many seconds of each particle's path a trail covers, from 0.01 to 10, the nodes' `trail_enabled` and `trail_lifetime`. Either change clears the particles the system has out. A trail bends a TubeTrailMesh or RibbonTrailMesh whose material has `use_particle_trails` on along the path, through the bind poses. The Compatibility renderer draws no trails. |
+| `particles_set_trail_bind_poses(particles, poses)` | Gives every system the trail bind poses `poses`, one per section boundary of its trail mesh. GPUParticles3D reads them off the mesh, which an extension cannot. |
+| `particle_trail_bind_poses(section_length, poses)` | Fills `poses` with the bind poses of a TubeTrailMesh or RibbonTrailMesh of `len(poses) - 1` sections each `section_length` long, as the mesh would give them. |
 
 The lengths must match in every proc. Every amount must be at least 1, as GPUParticles3D demands, and
 the procs fail loudly on less: the server makes a system with none, and on 4.8 Forward+ one that
@@ -733,6 +738,14 @@ first two are moved 6 units, the first's box, in world coordinates, must stay wh
 and the second's, in local coordinates, must go with its emitter; the third's, its emitter given a
 velocity of 2 units a second, must leave the emitter going right, and the fourth's, its emitter
 still, must stay on it.
+
+`example/project/particle_draw_render_test.gd` reads back three emitters, each emitting one
+particle: once the first's mesh is swapped for a green box, the second given a second draw pass
+drawing that box, and the third's trails turned on, the first must draw green, the second green
+past the edge of its first mesh, and the third's tube mesh, its particle moving at 4 units a second,
+must stretch over 2.5 to 4.5 units of the path its 1-second trail covers. Its process material
+aligns each particle's Y with its path, so that bind poses in the wrong place stretch the tube past
+5 units, as seen from above. The Compatibility renderer, which has no trails, skips the trail check.
 
 Bare particle colliders and attractors stand in for GPUParticlesCollisionSphere3D,
 GPUParticlesCollisionBox3D, GPUParticlesAttractorSphere3D and GPUParticlesAttractorBox3D nodes: one
