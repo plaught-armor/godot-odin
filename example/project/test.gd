@@ -6917,6 +6917,7 @@ func _process(_delta: float) -> bool:
 		_add_ticker()
 		_failures += _check_wired()
 		_failures += _check_swarm()
+		_failures += _check_bones_2d()
 	# The area checks wait on physics ticks, which come with time, not frames.
 	if _frames < 4 or (_ticks < AREA_DONE_TICK and _frames < MAX_FRAMES):
 		return false
@@ -7055,6 +7056,29 @@ func _check_readonly() -> int:
 	var want: int = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY
 	if _ticker.ticks != ticks or _ticker.has_method(&"set_ticks") or not _ticker.has_method(&"get_ticks") or usage != want:
 		print("FAIL: readonly ticks went %d to %d, setter %s, usage %d" % [ticks, _ticker.ticks, _ticker.has_method(&"set_ticks"), usage])
+		return 1
+	return 0
+
+
+# Bag.skeleton_mismatches_2d on a Skeleton2D of four Bone2D bones, a chain of three and a lone one,
+# each at rest at the identity. A Skeleton2D finds its bones only inside the tree, which the root is
+# not in until the first frame.
+func _check_bones_2d() -> int:
+	var skeleton: Skeleton2D = Skeleton2D.new()
+	var parent: Node = skeleton
+	for _bone: int in 3:
+		var chained: Bone2D = Bone2D.new()
+		chained.rest = Transform2D.IDENTITY
+		parent.add_child(chained)
+		parent = chained
+	var lone: Bone2D = Bone2D.new()
+	lone.rest = Transform2D.IDENTITY
+	skeleton.add_child(lone)
+	root.add_child(skeleton)
+	var bad: int = Bag.new().skeleton_mismatches_2d(skeleton)
+	skeleton.free()
+	if bad != 0:
+		print("FAIL: the bulk Bone2D procs got %d values wrong" % bad)
 		return 1
 	return 0
 

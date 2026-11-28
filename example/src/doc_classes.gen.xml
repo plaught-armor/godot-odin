@@ -163,8 +163,11 @@
 		<method name="skeleton_mismatches">
 			<description>How many values the bulk bone procs got wrong on [code]skeleton[/code], which test.gd hands over in the tree with four bones: a chain 0, 1, 2 and a lone root 3, at rest at the identity. Each bulk write is checked against the node's own per-bone getters, each bulk read against what was written, the global poses against the chain worked out by hand, and a range write against the bones outside it. 0 when all match.</description>
 		</method>
+		<method name="skeleton_mismatches_2d">
+			<description>How many values the bulk Bone2D procs got wrong on [code]skeleton[/code], which test.gd hands over in the tree with four Bone2D bones: a chain 0, 1, 2 and a lone 3. The nodes found must be the skeleton's own; each bulk write is checked against the nodes' own getters, each bulk read against what was written, and a range write against the bones outside it. 0 when all match.</description>
+		</method>
 		<method name="server_skeleton_mismatches">
-			<description>How many bone transforms a bare server skeleton of five bones gave back other than the bulk write set, read in bulk and bone by bone, and how many bones a range write touched outside its range. Needs a real renderer: the headless one keeps no skeleton data. 0 when all match.</description>
+			<description>How many bone transforms a bare server skeleton of five bones, 3D and then 2D, gave back other than the bulk write set, read in bulk and bone by bone, and how many bones a range write touched outside its range. Needs a real renderer: the headless one keeps no skeleton data. 0 when all match.</description>
 		</method>
 		<method name="worker_temp_freed">
 			<description>Whether worker threads give back the temp memory a task used: one group takes 8 MiB of temp per call, twice the default block, then a second group finds every worker's temp arena empty and no bigger than one default block.</description>

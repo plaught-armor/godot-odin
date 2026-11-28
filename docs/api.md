@@ -542,15 +542,20 @@ the test gives each instance a custom one.
 
 ## Skeleton bones
 
-`godot/skeletons.odin` reads and writes a range of bones over slices, one element per bone: a
-Skeleton3D's poses, or a bare RenderingServer skeleton's bone transforms. Neither the node nor the
-server has a call that takes many bones at once, so each proc is one ptrcall per bone; what it saves
-is GDScript's per-call dispatch and argument packing. On 4.7-stable, writing a bone's position,
-rotation and scale costs about 11.5 ns here against 60 for GDScript's three `set_bone_pose_*` calls,
-and reading its global pose 5 ns against 26 for `get_bone_global_pose`, at 60 bones and at 1000
-alike; a 4.8 debug build gives 11.5 against 55, and 7 against 27. The reads are timed on a skeleton
-whose poses are clean, so the global update itself, which the first read after a write runs, is not
-in them. Measured with `bench/project/skeleton_bench.gd`, best of five rounds.
+`godot/skeletons.odin` reads and writes bones over slices, one element per bone: a Skeleton3D's
+poses, a Skeleton2D's Bone2D nodes, or a bare 3D or 2D RenderingServer skeleton's bone transforms.
+Neither the nodes nor the server have a call that takes many bones at once, so each proc is one
+ptrcall per bone; what it saves is GDScript's per-call dispatch and argument packing. On 4.7-stable,
+writing a Skeleton3D bone's position, rotation and scale costs about 11.5 ns here against 60 for
+GDScript's three `set_bone_pose_*` calls, and reading its global pose 5 ns against 26 for
+`get_bone_global_pose`, at 60 bones and at 1000 alike; a 4.8 debug build gives 11.5 against 55, and
+7 against 27. The reads are timed on a skeleton whose poses are clean, so the global update itself,
+which the first read after a write runs, is not in them. A Bone2D's position, rotation and scale
+cost 90 ns here against 175 for GDScript setting the three properties at 60 bones, and 135 against
+220 at 1000; 4.8 gives 135 against 195, and 185 against 255. Most of a Bone2D write is the engine's
+own: each setter notifies the bone's subtree of the new transform, so the saving per bone is about
+the same 60 to 85 ns, and it shrinks as a share as the tree grows. Measured with
+`bench/project/skeleton_bench.gd` on a tree of fanout 3, best of five rounds.
 
 | Proc | Use |
 |---|---|
@@ -558,6 +563,10 @@ in them. Measured with `bench/project/skeleton_bench.gd`, best of five rounds.
 | `skeleton_get_bone_positions(skeleton, first, out)`, `_rotations`, `_scales` | Reads that part of the pose of the same range into `out`. |
 | `skeleton_get_bone_global_poses(skeleton, first, out)` | Reads each bone's pose relative to the skeleton, its parents' applied. |
 | `server_skeleton_set_bones(skeleton, first, ts)`, `server_skeleton_get_bones` | Sets or reads the skinning transforms of a bare server skeleton's bones. |
+| `skeleton_get_bone_nodes_2d(skeleton, first, out)` | Fills `out` with a Skeleton2D's Bone2D nodes from bone `first`, in the skeleton's order. |
+| `bones_set_positions_2d(bones, positions)`, `_rotations_2d`, `_scales_2d` | Sets that part of each Bone2D's pose, the value at `i` for `bones[i]`; rotations in radians. |
+| `bones_get_positions_2d(bones, out)`, `_rotations_2d`, `_scales_2d` | Reads that part of each Bone2D's pose into `out`. |
+| `server_skeleton_set_bones_2d(skeleton, first, ts)`, `server_skeleton_get_bones_2d` | Sets or reads the skinning transforms of a bare 2D server skeleton's bones. |
 
 The range must lie within the skeleton's bones; the procs assert it. A pose is set as the engine
 keeps it, a position, a rotation and a scale, each with its own setter, so a caller that animates
@@ -567,9 +576,19 @@ recomputes global poses when next asked. A bare server skeleton (`skeleton_creat
 transform, its global pose times its inverse bind, with no Skeleton3D to compute it. test.gd hands
 `Bag.skeleton_mismatches` a chain of three bones and a lone one, and checks each bulk write against
 the node's per-bone getters, the reads against the writes, the global poses against the chain worked
-out by hand, and a range write against the bones outside it. The headless renderer keeps no skeleton
-data, so `skeleton_render_test.gd` runs `Bag.server_skeleton_mismatches` on each renderer with a
-window.
+out by hand, and a range write against the bones outside it.
+
+A Skeleton2D's bones are Bone2D nodes, each posed by its own Node2D position, rotation and scale, so
+the 2D procs take a slice of the nodes, resolved once with `skeleton_get_bone_nodes_2d` while the
+skeleton's bones stay as they are, and a slice of values of the same length; the procs assert the
+lengths match. A Skeleton2D finds its bones only inside the tree, and its `get_bone_count` is 0
+outside it. A bare 2D server skeleton is allocated with `is_2d_skeleton` and attached to canvas items
+with `canvas_item_attach_skeleton`. test.gd hands `Bag.skeleton_mismatches_2d` a Skeleton2D of a
+chain of three Bone2D and a lone one on its first frame, once the skeleton is in the tree, and checks
+the resolved nodes against `get_bone`, the bulk writes against the node getters, the bulk reads
+against the writes, and a write to a slice of the bones against those outside it. The headless
+renderer keeps no skeleton data, so `skeleton_render_test.gd` runs `Bag.server_skeleton_mismatches`,
+which checks a bare 3D skeleton and then a 2D one, on each renderer with a window.
 
 ## Canvas items
 
