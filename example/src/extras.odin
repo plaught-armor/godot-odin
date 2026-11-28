@@ -250,6 +250,8 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_from_packed", bag_replaced_array_from_packed, {"p"})
 	godot.method(b, "array_copies_counted", bag_array_copies_counted, {"a"})
 	godot.method(b, "replaced_array_new", bag_replaced_array_new, {"via_table"})
+	godot.method(b, "dict_copies_counted", bag_dict_copies_counted, {"d"})
+	godot.method(b, "replaced_dict_new", bag_replaced_dict_new, {"via_table"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -4418,6 +4420,62 @@ bag_array_copies_counted :: proc(self: ^Bag, a: godot.Array) -> bool {
 		ok = ok && name_count(&a) == names
 	}
 	return ok
+}
+
+// Whether the copies of Dictionary `d` that the generated copy constructor and the `copy_from`
+// table make share its DictionaryPrivate with one more reference each, and give it back when
+// destroyed, by the generated destructor and the `destroy` table. Then whether a deep duplicate the
+// Bag alone holds, two plain and two made read-only, each destroyed by one destructor or the other,
+// gives back the reference it held on the class names of a typed `d`; test.gd checks the ones each
+// held on the entries.
+bag_dict_copies_counted :: proc(self: ^Bag, d: godot.Dictionary) -> bool {
+	d := d
+	private :: proc(d: ^godot.Dictionary) -> uintptr { return uintptr((^rawptr)(d)^) }
+	count :: proc(d: ^godot.Dictionary) -> u32 { return (^u32)(private(d))^ }
+	// The reference count of the class name `at` bytes into the DictionaryPrivate, 0 for no class.
+	name_count :: proc(d: ^godot.Dictionary, at: uintptr) -> u32 {
+		n := (^rawptr)(private(d) + at)^
+		return 0 if n == nil else (^u32)(n)^
+	}
+	// The key type's class name sits 8 bytes into its ContainerTypeValidate, at byte 56 of the
+	// DictionaryPrivate, and the value type's 8 bytes into the next, at byte 88.
+	KEY_NAME :: 64
+	VALUE_NAME :: 96
+	n := count(&d)
+	b := godot.dictionary_new_from_dictionary(d)
+	c: godot.Dictionary
+	args := [1]gde.ConstTypePtr{&d}
+	godot.copy_from[.DICTIONARY](&c, &args[0])
+	ok := private(&b) == private(&d) && private(&c) == private(&d) && count(&d) == n + 2
+	godot.dictionary_destroy(&b)
+	ok = ok && private(&b) == 0 && count(&d) == n + 1
+	godot.destroy[.DICTIONARY](&c)
+	ok = ok && count(&d) == n
+	keys, values := name_count(&d, KEY_NAME), name_count(&d, VALUE_NAME)
+	// Key and value typed to one class share one StringName, which a duplicate holds twice.
+	shared := u32(2) if (^rawptr)(private(&d) + KEY_NAME)^ == (^rawptr)(private(&d) + VALUE_NAME)^ else 1
+	for k in 0 ..< 4 {
+		e := godot.dictionary_duplicate(&d, true)
+		if k >= 2 { godot.dictionary_make_read_only(&e) }
+		ok = ok && count(&e) == 1 && (keys == 0 || name_count(&d, KEY_NAME) == keys + shared) && (values == 0 || name_count(&d, VALUE_NAME) == values + shared)
+		if k % 2 == 0 { godot.dictionary_destroy(&e) } else { godot.destroy[.DICTIONARY](&e) }
+		ok = ok && name_count(&d, KEY_NAME) == keys && name_count(&d, VALUE_NAME) == values
+	}
+	return ok
+}
+
+// A new empty Dictionary from the generated default constructor, or from the `make_empty` table
+// when `via_table`, as a Variant.
+bag_replaced_dict_new :: proc(self: ^Bag, via_table: bool) -> godot.Variant {
+	d: godot.Dictionary
+	if via_table {
+		godot.make_empty[.DICTIONARY](&d, nil)
+	} else {
+		d = godot.dictionary_new()
+	}
+	out := godot.variant(d)
+	godot.dictionary_destroy(&d)
+	return out
 }
 
 // The generated Array constructor from the packed array `p` holds, which godot/array.odin

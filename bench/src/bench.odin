@@ -3174,6 +3174,12 @@ String_Op :: enum i64 {
 	ARRAY_COPY, // array_new_from_array and array_destroy of the same
 	ARRAY_NEW_CALL, // the engine's Array default constructor and destructor
 	ARRAY_NEW, // array_new and array_destroy
+	DICT_COPY_CALL, // the engine's Dictionary copy constructor and destructor of a Dictionary of 16 ints
+	DICT_COPY, // dictionary_new_from_dictionary and dictionary_destroy of the same
+	DICT_NEW_CALL, // the engine's Dictionary default constructor, a set of 16 ints, and its destructor
+	DICT_NEW, // dictionary_new, dictionary_set of the same and dictionary_destroy
+	DICT_EMPTY_CALL, // the engine's Dictionary default constructor and destructor
+	DICT_EMPTY, // dictionary_new and dictionary_destroy
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3958,6 +3964,52 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				dtor(&r)
 			}
+		}
+	case .DICT_COPY_CALL, .DICT_COPY:
+		subject := godot.dictionary_new()
+		defer godot.dictionary_destroy(&subject)
+		for i in 0 ..< 16 { godot.dictionary_set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
+		dict := &subject
+		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 1)
+		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&dict)
+			r: godot.Dictionary
+			if kind == .DICT_COPY {
+				r = godot.dictionary_new_from_dictionary(p^)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.dictionary_destroy(&r)
+			} else {
+				args := [1]gde.ConstTypePtr{p}
+				ctor(&r, &args[0])
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				dtor(&r)
+			}
+		}
+	case .DICT_EMPTY_CALL, .DICT_EMPTY:
+		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 0)
+		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
+		for _ in 0 ..< n {
+			r: godot.Dictionary
+			if kind == .DICT_EMPTY {
+				r = godot.dictionary_new()
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.dictionary_destroy(&r)
+			} else {
+				ctor(&r, nil)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				dtor(&r)
+			}
+		}
+	case .DICT_NEW_CALL, .DICT_NEW:
+		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 0)
+		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
+		for _ in 0 ..< n {
+			r: godot.Dictionary
+			if kind == .DICT_NEW { r = godot.dictionary_new() } else { ctor(&r, nil) }
+			for i in 0 ..< 16 { godot.dictionary_set(&r, godot.variant(i64(i)), godot.variant(i64(i))) }
+			sum += i64(godot.dictionary_size(&r))
+			if kind == .DICT_NEW { godot.dictionary_destroy(&r) } else { dtor(&r) }
 		}
 	case .ARRAY_NEW_CALL, .ARRAY_NEW:
 		ctor := gde.variant_get_ptr_constructor(.ARRAY, 0)

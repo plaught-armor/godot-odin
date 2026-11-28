@@ -608,6 +608,115 @@ dict_made :: proc "contextless" (d: ^Dictionary) -> (out: Dictionary, ok: bool) 
 	return out, true
 }
 
+// The `where` of an untyped Dictionary's key and value ContainerTypeValidates, the engine's static
+// "container" string, read by `check_dict_layout` from a Dictionary the engine made, for
+// `dict_untyped`.
+@(private)
+dict_untyped_where: [2]rawptr
+
+// A new empty untyped Dictionary, its DictionaryPrivate allocated as Dictionary() allocates one
+// (core/variant/dictionary.cpp of Godot 4.7-stable): a reference count of 1, no read-only proxy, an
+// empty HashMap of capacity index DICT_MIN_CAPACITY_INDEX with no slot arrays, key and value
+// ContainerTypeValidates of type NIL with no class name or script, their `where` the engine's
+// "container", and no typed fallback. Not ok, with nothing made, before `dict_private_known` and
+// when the allocator fails.
+@(private)
+dict_untyped :: proc "contextless" () -> (out: Dictionary, ok: bool) {
+	if !dict_private_known { return }
+	p := static_alloc(DICT_PRIVATE_SIZE)
+	if p == nil { return }
+	intrinsics.mem_zero(p, DICT_PRIVATE_SIZE)
+	at := uintptr(p)
+	(^u32)(p)^ = 1
+	(^Dict_Map)(at + DICT_MAP_OFFSET).capacity_idx = DICT_MIN_CAPACITY_INDEX
+	(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = dict_untyped_where[0]
+	(^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = dict_untyped_where[1]
+	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// The Dictionary copy constructor in place, as Dictionary::_ref copies one (core/variant/dictionary.cpp
+// of Godot 4.7-stable): `d`'s DictionaryPrivate with one more reference. The engine's conditional
+// increment fails only on a count already at 0, which a live Dictionary never has, so this is a
+// plain atomic add. Not ok, with nothing changed, for a Dictionary with no DictionaryPrivate, which
+// the engine's copy reads through.
+@(private)
+dict_ref :: #force_inline proc "contextless" (d: ^Dictionary) -> (out: Dictionary, ok: bool) {
+	p := (^rawptr)(d)^
+	if p == nil { return }
+	intrinsics.atomic_add_explicit((^u32)(p), 1, .Acq_Rel)
+	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// The Dictionary destructor in place, as Dictionary::_unref gives up a reference (core/variant/
+// dictionary.cpp of Godot 4.7-stable): `d` left empty, and on the last reference its
+// DictionaryPrivate freed as ~DictionaryPrivate frees it, members last to first: the value type's
+// class name, then the key type's, then the HashMap's elements last to first (`dict_element_free`,
+// as HashMap::_clear_data frees them) and its slot arrays, then the DictionaryPrivate itself. False,
+// with nothing changed, for a Dictionary the engine must free: one with a read-only proxy or a typed
+// fallback, which it deletes, or a key or value type with a script, whose reference it releases.
+@(private)
+dict_stored_destroy :: proc "contextless" (d: ^Dictionary) -> bool {
+	p := (^rawptr)(d)^
+	if p == nil { return true }
+	at := uintptr(p)
+	if (^rawptr)(at + DICT_READ_ONLY_OFFSET)^ != nil || (^rawptr)(at + DICT_FALLBACK_OFFSET)^ != nil { return false }
+	if (^rawptr)(at + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + 16)^ != nil { return false }
+	(^rawptr)(d)^ = nil
+	if intrinsics.atomic_sub_explicit((^u32)(p), 1, .Acq_Rel) != 1 { return true }
+	destroy[.STRING_NAME]((^StringName)(at + DICT_VALUE_TYPE_OFFSET + 8))
+	destroy[.STRING_NAME]((^StringName)(at + DICT_KEY_TYPE_OFFSET + 8))
+	m := (^Dict_Map)(at + DICT_MAP_OFFSET)
+	e := m.tail
+	for _ in 0 ..< m.size {
+		prev := e.prev
+		dict_element_free(e)
+		e = prev
+	}
+	if m.elements != nil {
+		static_free(m.elements)
+		static_free(m.hashes)
+	}
+	static_free(p)
+	return true
+}
+
+// The engine's Dictionary default and copy constructors and destructor, which `dict_lifetimes`
+// keeps for when `dict_untyped` cannot allocate and for the Dictionaries `dict_ref` and
+// `dict_stored_destroy` leave to it.
+@(private)
+engine_dict_empty: gde.PtrConstructor
+@(private)
+engine_dict_copy: gde.PtrConstructor
+@(private)
+engine_dict_destroy: gde.PtrDestructor
+
+// Points the `make_empty`, `copy_from` and `destroy` entries of Dictionary at `dict_untyped`,
+// `dict_ref` and `dict_stored_destroy`, for `load_lifetimes`, each falling back to the engine's
+// entry where those leave the Dictionary to it.
+@(private)
+dict_lifetimes :: proc "contextless" () {
+	engine_dict_empty, engine_dict_copy, engine_dict_destroy = make_empty[.DICTIONARY], copy_from[.DICTIONARY], destroy[.DICTIONARY]
+	make_empty[.DICTIONARY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		if d, ok := dict_untyped(); ok {
+			(^Dictionary)(base)^ = d
+		} else {
+			engine_dict_empty(base, args)
+		}
+	}
+	copy_from[.DICTIONARY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		if d, ok := dict_ref((^Dictionary)(args[0])); ok {
+			(^Dictionary)(base)^ = d
+		} else {
+			engine_dict_copy(base, args)
+		}
+	}
+	destroy[.DICTIONARY] = proc "c" (p: gde.TypePtr) {
+		if !dict_stored_destroy((^Dictionary)(p)) { engine_dict_destroy(p) }
+	}
+}
+
 // Dictionary.duplicate in place, Dictionary::recursive_duplicate at recursion count 0: a new
 // Dictionary typed as `d`, made by `dict_made`, its capacity reserved for the size of `d` as
 // HashMap::reserve reserves it, then each entry of `d` in insertion order added (`dict_add`) with
@@ -1047,6 +1156,10 @@ check_dict_layout :: proc "contextless" () {
 		dict_private_shaped(&f, "container", "container", debug) &&
 		dict_private_shaped(&t, "TypedDictionary.Key", "TypedDictionary.Value", debug) &&
 		dict_private_shaped(&to, "TypedDictionary.Key", "TypedDictionary.Value", debug)
+	if dict_private_known {
+		at := uintptr((^rawptr)(&f)^)
+		dict_untyped_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
+	}
 }
 
 // Whether the DictionaryPrivate of `d`, held by `d` alone, not read-only and never accessed out of

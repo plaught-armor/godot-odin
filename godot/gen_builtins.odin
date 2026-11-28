@@ -1906,12 +1906,14 @@ signal_emit :: proc "contextless" (self: ^Signal, rest: ..Variant) {
 	gde.variant_destroy(&__ret)
 }
 dictionary_new :: proc "contextless" () -> (__r: Dictionary) {
+	if dict_private_known { if d, ok := dict_untyped(); ok { return d } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.DICTIONARY, 0) }
 	__fn(&__r, nil)
 	return
 }
 dictionary_new_from_dictionary :: proc "contextless" (from: Dictionary) -> (__r: Dictionary) {
+	if dict_private_known { from := from; if d, ok := dict_ref(&from); ok { return d } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.DICTIONARY, 1) }
 	__a_from := transmute([1]uintptr)from
@@ -1934,6 +1936,7 @@ dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant :
 	return
 }
 dictionary_destroy :: proc "contextless" (self: ^Dictionary) {
+	if dict_private_known && dict_stored_destroy(self) { return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.DICTIONARY) }
 	__fn(self)
