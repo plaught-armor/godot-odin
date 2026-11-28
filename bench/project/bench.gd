@@ -705,6 +705,8 @@ func _initialize() -> void:
 	_report("Odin array_fill, a String last", func() -> float: return b.array_ns(17, N / 10))
 	_report("Engine Array.reverse call", func() -> float: return b.array_ns(18, N / 10))
 	_report("Odin array_reverse", func() -> float: return b.array_ns(19, N / 10))
+	_report("Engine Array.set call, a RefCounted into Array[RefCounted]", func() -> float: return b.array_ns(20, N))
+	_report("Odin array_set, a RefCounted into Array[RefCounted]", func() -> float: return b.array_ns(21, N))
 	_report("Engine Dictionary.size call", func() -> float: return b.dict_ns(0, N))
 	_report("Odin dictionary_size", func() -> float: return b.dict_ns(1, N))
 	_report("Engine Dictionary.has call on ints", func() -> float: return b.dict_ns(2, N))

@@ -6643,10 +6643,22 @@ func _check_replaced_array_picks(b2: Bag, arrays: Array) -> int:
 	return failures
 
 
+# The Array reads and writes of godot/array.odin against the engine's on `pool`, values of every
+# type: RefCounted and RegEx, which count references, a plain Object and the Bag extension class,
+# which do not. A freed Object is only set and filled, into an untyped Array and those typed to
+# OBJECT: the engine's own `find` on an RID-typed Array converts it through Variant::operator RID,
+# and a 4.7 release engine's deep `duplicate` casts it, and both crash. Arrays typed to OBJECT with no class name, to RefCounted, to
+# RegEx, to Object and to Bag take them, each stored in house or left to the engine as it checks
+# them, and every RefCounted's count must come back to what it was.
 func _check_replaced_array(b2: Bag) -> int:
 	var failures: int = 0
 	var nz: float = -float(Time.get_ticks_msec() * 0)
 	var lowest: int = -9223372036854775807 - 1
+	var rc: RefCounted = RefCounted.new()
+	var rx: RegEx = RegEx.new()
+	var plain: Object = Object.new()
+	var gone: Object = Object.new()
+	gone.free()
 	var pool: Array = [null, true, false, 0, 1, 3, -1, lowest, 0.0, nz, 1.0, 3.0, NAN, INF, "", "a", "ab", "A",
 		&"", &"a", &"ab", Vector2(0, 1), Vector2(nz, 1), Vector2(NAN, 0), Vector2i(0, 1), Rect2(0, 0, 1, 1),
 		Rect2(nz, 0, 1, NAN), Rect2i(0, 0, 1, 1), Vector3(0, 1, 2), Vector3(0, NAN, 2), Vector3i(0, 1, 2),
@@ -6654,13 +6666,18 @@ func _check_replaced_array(b2: Bag) -> int:
 		Quaternion(0, 0, 0, 1), Color(1, 0, 0, 1), Color(nz, 0, 0, NAN), Color(0, 0, 0, NAN), RID(),
 		Transform2D(), AABB(), Basis(), Transform3D(), ^"a", [1], {1: 2}, PackedInt32Array([1]), b2,
 		Callable(b2, &"count"), Rect2i(0, 0, 1, 2), Vector3(0, 1, 3), Vector3i(0, 1, 3), Vector4(0, 0, 0, 1),
-		Vector4i(1, 2, 3, 5), Quaternion(0, 0, 0, 2), Color(1, 0, 0, 0.5), rid_from_int64(5), rid_from_int64(7)]
+		Vector4i(1, 2, 3, 5), Quaternion(0, 0, 0, 2), Color(1, 0, 0, 0.5), rid_from_int64(5), rid_from_int64(7),
+		rc, rx, plain]
+	var counts: PackedInt64Array = [rc.get_reference_count(), rx.get_reference_count()]
 	var mixed: Array = pool.duplicate()
 	mixed.append_array([3, nz, NAN, "ab", &"ab", Vector2(NAN, 0), Color(0, 0, 0, NAN), [1], b2])
 	var arrays: Array = [[], mixed, ["a", &"a", "ab", &"ab", ""], [&"ab", "ab", &"a"],
 		Array([1, 3, 1, -1], TYPE_INT, &"", null), Array([1.0, NAN, nz, 3.0], TYPE_FLOAT, &"", null),
 		Array(["a", "ab", "a"], TYPE_STRING, &"", null), Array([&"a", &"ab"], TYPE_STRING_NAME, &"", null),
-		Array([Vector2(0, 1), Vector2(NAN, 0)], TYPE_VECTOR2, &"", null), Array([], TYPE_INT, &"", null)]
+		Array([Vector2(0, 1), Vector2(NAN, 0)], TYPE_VECTOR2, &"", null), Array([], TYPE_INT, &"", null),
+		Array([b2, plain, rc, null], TYPE_OBJECT, &"", null), Array([rc, rx, null], TYPE_OBJECT, &"RefCounted", null),
+		Array([rx], TYPE_OBJECT, &"RegEx", null), Array([plain, b2], TYPE_OBJECT, &"Object", null),
+		Array([b2], TYPE_OBJECT, &"Bag", null)]
 	var indices: Array[int] = [-1, 0, 1, 4, 5, 9, 100, lowest, 9223372036854775807]
 	var froms: Array[int] = [-100, -61, -60, -5, -1, 0, 1, 3, 5, 59, 60, 100, lowest, 9223372036854775807,
 		4294967298, -4294967295]
@@ -6684,6 +6701,32 @@ func _check_replaced_array(b2: Bag) -> int:
 		for k: int in 8:
 			values.append(pool[rng.randi() % pool.size()])
 		failures += _check_array_case(b2, some, values, rng.randi_range(-2, 41), rng.randi_range(-42, 42))
+	var objects: Array = [[1, rc]]
+	for a: Array in arrays:
+		if a.get_typed_builtin() == TYPE_OBJECT:
+			objects.append(a)
+	for a: Array in objects:
+		var want: Array = a.duplicate()
+		var got: Array = a.duplicate()
+		want.set(0, gone)
+		b2.replaced_array_set(got, 0, gone)
+		var want_fill: Array = a.duplicate()
+		var got_fill: Array = a.duplicate()
+		want_fill.fill(gone)
+		b2.replaced_array_fill(got_fill, gone, false)
+		if not _same_elements(got, want) or not _same_elements(got_fill, want_fill):
+			print("FAIL: a freed Object set and filled into %s gave %s and %s, not %s and %s" % [a, got, got_fill,
+				want, want_fill])
+			failures += 1
+	pool.clear()
+	mixed.clear()
+	arrays.clear()
+	objects.clear()
+	if rc.get_reference_count() != counts[0] - 1 or rx.get_reference_count() != counts[1] - 1:
+		print("FAIL: Array writes left RefCounted counts %d and %d, not %d and %d" % [rc.get_reference_count(),
+			rx.get_reference_count(), counts[0] - 1, counts[1] - 1])
+		failures += 1
+	plain.free()
 	return failures
 
 

@@ -1358,28 +1358,42 @@ engine, so the draw itself stays an engine call. An empty Array goes to the engi
 its error and returns nil.
 
 `set` stores in place (`array_stored_set`) when the engine would only store: the Array is not read-
-only, the index is in range, the Array is untyped or typed as the value's type, its storage is not
-shared with a duplicate, the element it replaces holds nothing counted or allocated, and the value
-is of a type the reads copy in place, a String or StringName taking one more reference. Storage
-shared with a duplicate is copied first (`array_fork`): each element copied as the reads copy it,
-one reference taken off the old storage, and the old elements released and the storage freed when
-that was the last. An Array typed to a scalar holds nothing to count, so its storage is copied as
-its bytes and the old elements are not released. Every other case goes to the engine call, which prints its error, converts the
-value or releases the old element. The value is copied as its type and two words, not as one 24-byte
-block, which would wait on a value the caller has just written.
+only, the index is in range, and the value fits the Array as it is (`array_value_fits`). Any value
+fits an untyped Array, and a value of its type fits a typed one. Into an Array typed to OBJECT, nil
+fits, and so does a live Object that `object_fits` finds to be of the Array's class or one
+inheriting it (`container_object_fits`), when that class is one the engine defines itself and the
+type names no script. A value of a type the reads copy in place, over an element that holds nothing
+counted or allocated, is written as it is, a String or StringName taking one more reference. Any
+other value is copied as the reads copy it (`stored_copy`), through the engine's Variant copy for a
+type the engine owns, and the old element is then released through the engine's Variant destructor
+(`stored_release`), as the engine's assignment releases it. An Object that is not a RefCounted
+holds no reference (`ObjData::ref` takes one only for an ObjectID with bit 63 set), so it is copied
+and released as its words, freed or not. Storage shared with a duplicate is copied first
+(`array_fork`): each element copied as the reads copy it, one reference taken off the old storage,
+and the old elements released and the storage freed when that was the last. An Array typed to a
+scalar holds nothing to count, so its storage is copied as its bytes and the old elements are not
+released. Every other case goes to the engine call, which prints its error or converts the value:
+a value of another type than a typed Array's, and into an Array typed to OBJECT, a freed Object,
+one of another class, a class an extension registers or a type with a script. The value is
+copied as its type and two words, not as one 24-byte block, which would wait on a value the caller
+or the engine's Variant copy has just written (`stored_write`, `stored_move`).
+
+The class check keeps, for each class name it has looked up, the C++ vtable of the last Object that
+passed against that class, shared by every thread (`native_class_tag`). An Object with the same
+vtable passes with no `object_cast_to`, since `Object::is_class_ptr` is a virtual of the engine's
+C++ class and a vtable that passed once passes for good.
 
 `fill` and `reverse` write in place (`array_stored_fill`, `array_stored_reverse`) when the Array is
 not read-only, copying storage shared with a duplicate first as `set` does. `reverse` swaps the
-elements as their 24 bytes, as the engine's swap moves a Variant. `fill` stores a value of a type
-the reads copy in place into an Array that is untyped or typed as that type, one more reference per
-element for a String or StringName; an element that holds something counted or allocated is first
-released through the engine's Variant destructor, as the engine's assignment releases it. A value of
-any other type, or of another type than a typed Array's, goes to the engine call with nothing
-written.
+elements as their 24 bytes, as the engine's swap moves a Variant. `fill` stores a value that fits
+the Array as `set` finds it, one more reference per element for a String or StringName and one
+engine Variant copy per element for a type the engine owns; an element that holds something
+counted or allocated is first released through the engine's Variant destructor, as the engine's
+assignment releases it. A value that does not fit goes to the engine call with nothing written.
 
 `insert`, `push_back`, `push_front` and `append` store in place (`array_stored_insert`) when the
 Array is not read-only, the index is in range, counted from the end when negative as the engine
-counts it, and the value is one `set` would store; the elements from the index move up as their 24
+counts it, and the value fits the Array as `set` finds it, copied as `set` copies it; the elements from the index move up as their 24
 bytes, as CowData relocates them, and full or absent storage grows or is made as the packed arrays'
 does (`cow_reserve`). `insert` then returns 0. `remove_at`, `pop_at`, `pop_back` and `pop_front`
 move in place (`array_stored_remove_at`, `array_stored_pop_at`) when the Array is not read-only and
@@ -1486,7 +1500,15 @@ bits and the `int64` extremes; and on 300 seeded random sets of four Arrays, hal
 `_check_replaced_array_set` stores every value of those types over every element of the same
 Arrays through `Bag.replaced_array_set` and through the engine's `set`, in storage shared with a
 duplicate and not, at indices either side of each end and the `int64` extremes, into a read-only
-Array, and on 300 more seeded random sets. `_check_replaced_array_fill` fills the same Arrays
+Array, and on 300 more seeded random sets. The values include a RefCounted, a RegEx and a plain
+Object, and the Arrays include ones typed to Object with no class, to RefCounted, to RegEx, to
+Object and to the extension class Bag, each holding Objects that fit and ones that do not. A freed
+Object is set and filled into each Object-typed Array and an untyped one, compared with the engine's
+answer and its error; it is kept out of the other checks, since the engine's own `find` in an
+Array typed to RID crashes on 4.8 converting a freed Object (`Variant::operator RID` checks for a
+freed Object only while the debugger runs), and 4.7's deep `duplicate` of an Array holding one
+crashes too. Once all those Arrays are gone, each RefCounted must be back at its reference count.
+`_check_replaced_array_fill` fills the same Arrays
 with every one of those values and reverses them through `Bag.replaced_array_fill` and through the
 engine, in storage shared and not, a read-only Array and a duplicate included, and on 300 more
 seeded random sets. `_check_replaced_array_moves` runs every one of those edits with every value
@@ -1536,6 +1558,7 @@ with three seeds, and compares the picks in order.
 | `Array.find` on ints | 107 ns | 23 ns |
 | `Array.find` on Strings | 65 ns | 17 ns |
 | `Array.set` | 9.0 ns | 2.8 ns |
+| `Array.set` of a RefCounted into an `Array[RefCounted]` | 14.2 ns | 15.8 ns |
 | `Array.fill` of 64 ints | 148 ns | 52 ns |
 | `Array.reverse` of 64 ints | 49 ns | 19 ns |
 | `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
@@ -1560,9 +1583,21 @@ with three seeds, and compares the picks in order.
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
-to 40. On a 4.8 source build the `set` call takes 6.4 ns. Storing a String or StringName over that
-int and then the int back takes 13.9 ns against 13.8 ns for the two engine calls: only the first
-store is in place, and the engine releases the String for the second. `fill` and `reverse` run
+to 40. On a 4.8 source build the `set` call takes 6.3 ns. Storing a String or StringName over that
+int and then the int back takes 9.9 ns against 13.9 ns for the two engine calls, and on a 4.8
+source build 9.4 ns against 14.9 ns: the first store is in place, and the second releases the
+String through the engine's Variant destructor and stores the int in place. The RefCounted row sets
+element 40 of an `Array[RefCounted]` of 64 to each of two held RefCounted in turn; on a 4.8 source
+build it takes 14.0 ns against 15.0 ns. The replacement is the slower one: one engine Variant copy
+and one engine Variant destructor call, which take the new reference and give up the old, are most
+of its time, and the engine makes the same two steps inside its one call. `RefCounted::reference`
+and `unreference` run the script instance's, the extension's and the instance bindings' callbacks,
+so they stay the engine's. A 16-byte load of the copy's two value words stalled on the engine's
+8-byte stores of them and took half of `array_set`'s own time, and an `object_cast_to` per set
+another; with both gone the replacement went from 17.9 ns to 15.8 ns. The copy and its
+release sit out of line (`array_stored_replace`): inlined into `array_set`, they made LLVM keep the
+value in memory, copied as one 16-byte load that waited on the caller's stores, and the int `set`
+went from 2.9 ns to 6.7 ns. `fill` and `reverse` run
 on the 64 ints; `fill` of an int after a String was stored as the last element takes 57 ns against
 151 ns.
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's

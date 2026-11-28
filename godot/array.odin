@@ -130,7 +130,7 @@ object_take :: proc "contextless" (dst, src: uintptr) -> (take: Object_Take, tag
 	if class == nil { return .SHARE if from == .OBJECT else .CHECK, nil }
 	if from == .OBJECT && from_class == class { return .SHARE, nil }
 	if from == .OBJECT && from_class != nil { return }
-	tag = native_class_tag(class)
+	tag, _ = native_class_tag(class)
 	if tag == nil { return }
 	return .CHECK, tag
 }
@@ -170,6 +170,8 @@ native_names: [NATIVE_TAGS]rawptr
 @(private)
 native_tags: [NATIVE_TAGS]rawptr
 @(private)
+native_seen: [NATIVE_TAGS]rawptr
+@(private)
 native_count: int
 
 // The class tag of the class named by the StringName handle `class` when the engine defines that
@@ -177,24 +179,34 @@ native_count: int
 // for a class an extension registers, which shares the tag of its engine parent. Kept for up to
 // NATIVE_TAGS names, each published after its tag so a thread reads both or neither: the engine
 // never frees the names of its own classes, so a kept handle names the same class for good.
+// `seen` points at the kept name's last C++ vtable to pass `object_fits` against the tag, shared
+// by every thread and read and written relaxed, nil when the name is not kept (yet). A vtable
+// passes against a tag for good, so any vtable stored there passes.
 @(private)
-native_class_tag :: proc "contextless" (class: rawptr) -> rawptr {
+native_class_tag :: proc "contextless" (class: rawptr) -> (tag: rawptr, seen: ^rawptr) {
 	n := min(intrinsics.atomic_load_explicit(&native_count, .Acquire), NATIVE_TAGS)
 	for i in 0 ..< n {
-		if intrinsics.atomic_load_explicit(&native_names[i], .Acquire) == class { return native_tags[i] }
+		if intrinsics.atomic_load_explicit(&native_names[i], .Acquire) == class { return native_tags[i], &native_seen[i] }
 	}
+	return native_class_keep(class)
+}
+
+// `native_class_tag` for a name not kept yet: asks the engine, and keeps the name when there is
+// room.
+@(private)
+native_class_keep :: proc "contextless" (class: rawptr) -> (tag: rawptr, seen: ^rawptr) {
 	c := class
 	sn := (^StringName)(&c)
 	api := class_db_class_get_api_type(class_db_singleton(), sn^)
-	if api != .API_CORE && api != .API_EDITOR { return nil }
-	tag := gde.classdb_get_class_tag(sn)
-	if tag == nil || intrinsics.atomic_load_explicit(&native_count, .Relaxed) >= NATIVE_TAGS { return tag }
+	if api != .API_CORE && api != .API_EDITOR { return nil, nil }
+	tag = gde.classdb_get_class_tag(sn)
+	if tag == nil || intrinsics.atomic_load_explicit(&native_count, .Relaxed) >= NATIVE_TAGS { return tag, nil }
 	i := intrinsics.atomic_add_explicit(&native_count, 1, .Acq_Rel)
 	if i < NATIVE_TAGS {
 		native_tags[i] = tag
 		intrinsics.atomic_store_explicit(&native_names[i], class, .Release)
 	}
-	return tag
+	return tag, nil
 }
 
 // Whether the ContainerType `at` bytes into the storage of the container `c` names class `class`
@@ -494,20 +506,70 @@ array_stored_get :: #force_inline proc "contextless" (a: ^Array, index: i64) -> 
 	return stored_copy(&xs[index]), true
 }
 
-// Array.set where it only stores: element `index` of `a` becomes a copy of `v`. True when stored.
-// False with nothing written when the engine must do more than store: a read-only Array or an
-// index out of range, where it prints its error; a typed Array given a value of another type,
-// which it converts or refuses; an element that holds something counted or allocated, which it
-// releases; a value of a type it copies itself; and a failed allocation. Storage shared with a
-// duplicate is forked first (`array_slot`). The generated `set` tries this first
-// (tools/odin_bindgen.py IN_PLACE).
+// Array.set in place: element `index` of `a` becomes a copy of `v`, made by `stored_copy`, the old
+// element released by `stored_release` after the copy is taken, as the engine's assignment
+// releases it. True when stored. False with nothing written when the engine must do more: a
+// read-only Array or an index out of range, where it prints its error; a value
+// `array_value_fits` leaves to it; and a failed allocation. Storage shared with a duplicate is
+// forked first (`array_slot`). The generated `set` tries this first (tools/odin_bindgen.py
+// IN_PLACE).
 array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known || array_stored_read_only(a) { return false }
 	if u64(index) >= u64(array_stored_size(a)) { return false }
 	v := v
 	slot, _, ok := array_slot(a, 0)
 	if !ok { return false }
-	return stored_put(&([^]Variant)(slot^)[index], &v, array_stored_type(a))
+	x := &([^]Variant)(slot^)[index]
+	// The common store inline, with the type check `stored_kind` makes; the copy for the rest out of
+	// line, which inlined slowed the common store from 2.9 ns to 6.7 ns.
+	if stored_put(x, &v, array_stored_type(a)) { return true }
+	return array_stored_replace(a, x, v)
+}
+
+// `array_stored_set` of a value `stored_put` leaves: when it fits `a` (`array_value_fits`), the
+// element `x` of `a` becomes a copy of `v` (`stored_copy`), the old element released after.
+@(private)
+array_stored_replace :: proc "contextless" (a: ^Array, x: ^Variant, v: Variant) -> bool {
+	v := v
+	if !array_value_fits(a, &v) { return false }
+	c := stored_copy(&v)
+	stored_release(x)
+	stored_move(x, &c)
+	return true
+}
+
+// Whether `a` keeps `v` as given, as ContainerTypeValidate::validate passes it: any value when
+// untyped, a value of its type, and for an OBJECT type what `container_object_fits` passes. False
+// for a value the engine converts, checks or refuses.
+@(private)
+array_value_fits :: #force_inline proc "contextless" (a: ^Array, v: ^Variant) -> bool {
+	typed := array_stored_type(a)
+	if typed == .NIL { return true }
+	if typed == .OBJECT { return array_same_typed_known && container_object_fits(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET, v) }
+	return variant_tag(v) == typed
+}
+
+// Whether ContainerTypeValidate::validate passes `v` as given into the ContainerType at `t`, typed
+// OBJECT: NIL, and an Object `object_fits` passes against the type's class, which the engine must
+// define itself (`native_class_tag`). False when the engine must validate: a script on the type, a
+// class an extension registers, a freed Object or one of another class, where it prints its
+// error, and anything else, which it converts or rejects. For callers that checked the
+// ContainerType layout (`array_same_typed_known`, `dict_same_typed_known`).
+@(private)
+container_object_fits :: proc "contextless" (t: uintptr, v: ^Variant) -> bool {
+	if (^rawptr)(t + 16)^ != nil { return false }
+	tag, kept: rawptr
+	slot := &kept
+	if class := (^rawptr)(t + 8)^; class != nil {
+		tag, slot = native_class_tag(class)
+		if tag == nil { return false }
+		if slot == nil { slot = &kept }
+	}
+	last := intrinsics.atomic_load_explicit(slot, .Relaxed)
+	seen := last
+	if !object_fits(v, tag, &seen) { return false }
+	if seen != last { intrinsics.atomic_store_explicit(slot, seen, .Relaxed) }
+	return true
 }
 
 // The elements of `a`, which is not read-only, to write in place, storage shared with a duplicate
@@ -523,20 +585,26 @@ array_stored_own :: #force_inline proc "contextless" (a: ^Array) -> ([]Variant, 
 
 // Array.fill in place: every element of `a` becomes a copy of `v`, an element that holds something
 // counted or allocated released first through the engine's Variant destructor, as the engine's
-// assignment releases it. False with nothing written when the engine must do more: for an Array
-// `array_stored_own` leaves to it, for a typed Array given a value of another type, which it
-// converts or refuses, and for a value of a type it copies itself. The generated `fill` tries this
-// first (tools/odin_bindgen.py IN_PLACE).
+// assignment releases it. A value of a type the engine copies itself is copied by `stored_copy`
+// for each element. False with nothing written when the engine must do more: for an Array
+// `array_stored_own` leaves to it and for a value `array_value_fits` leaves to it. The generated
+// `fill` tries this first (tools/odin_bindgen.py IN_PLACE).
 array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> bool {
 	if !array_layout_known { return false }
 	v := v
 	tag := variant_tag(&v)
-	typed := array_stored_type(a)
-	if typed != .NIL && typed != tag { return false }
+	if !array_value_fits(a, &v) { return false }
 	kind := array_elem(tag)
-	if kind == .ENGINE || (kind == .STRING && !string_layout_known) || (kind == .NAME && !name_layout_known) { return false }
 	xs, ok := array_stored_own(a)
 	if !ok { return false }
+	if kind == .ENGINE || (kind == .STRING && !string_layout_known) || (kind == .NAME && !name_layout_known) {
+		for &x in xs {
+			c := stored_copy(&v)
+			stored_release(&x)
+			stored_move(&x, &c)
+		}
+		return true
+	}
 	at := rawptr(&v._opaque[VARIANT_DATA_WORD])
 	from := ([^]u64)(&v)
 	for &x in xs {
@@ -617,6 +685,19 @@ stored_write :: #force_inline proc "contextless" (x, v: ^Variant, kind: Array_El
 	to[1], to[2] = intrinsics.volatile_load(&from[1]), intrinsics.volatile_load(&from[2])
 }
 
+// Moves the Variant `c` over `x`, which holds nothing to release, word by word: `c` is often one
+// the engine's Variant copy just wrote in 8-byte pieces, which a 16-byte load of its two value
+// words waits on (Array.set of a RefCounted, about half of array_set's own time), as an 8-byte
+// load of the type waits on the 4-byte store of it. The type goes in as a whole word with its
+// padding zeroed, as `stored_write` puts it. The loads are volatile so that LLVM does not merge
+// them.
+@(private)
+stored_move :: #force_inline proc "contextless" (x, c: ^Variant) {
+	from, to := ([^]u64)(c), ([^]u64)(x)
+	to[0] = u64(intrinsics.volatile_load((^u32)(c)))
+	to[1], to[2] = intrinsics.volatile_load(&from[1]), intrinsics.volatile_load(&from[2])
+}
+
 // A copy of `x`, its value copied as is when it holds nothing counted or allocated, a StringName by
 // `name_ref`, a String by `string_ref`, and through the engine's Variant copy otherwise. You
 // destroy it.
@@ -634,6 +715,9 @@ stored_copy :: #force_inline proc "contextless" (x: ^Variant) -> (out: Variant) 
 		string_ref((^String)(at))
 		elem = .NIL
 	}
+	// An Object that is not a RefCounted holds no reference (ObjData::ref takes one only for an
+	// ObjectID with bit 63 set), so its Variant is copied as is, freed or not.
+	if variant_tag(x) == .OBJECT && x._opaque[VARIANT_DATA_WORD] & (1 << 63) == 0 { elem = .NIL }
 	switch elem {
 	case .ENGINE, .STRING, .NAME: gde.variant_new_copy(&out, x)
 	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4: out = x^
@@ -715,9 +799,11 @@ array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64, t: gd
 }
 
 // Releases what Variant `x` holds through the engine's Variant destructor when it holds something
-// counted or allocated, as the destructor of an Array's element does.
+// counted or allocated, as the destructor of an Array's element does. An Object that is not a
+// RefCounted holds nothing to release (ObjData::unref).
 @(private)
 stored_release :: #force_inline proc "contextless" (x: ^Variant) {
+	if variant_tag(x) == .OBJECT && x._opaque[VARIANT_DATA_WORD] & (1 << 63) == 0 { return }
 	switch array_elem(variant_tag(x)) {
 	case .ENGINE, .STRING, .NAME: gde.variant_destroy(x)
 	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
@@ -740,11 +826,17 @@ array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, 
 	if u64(at) > u64(n) { return false }
 	v := v
 	kind, stores := stored_kind(&v, array_stored_type(a))
-	if !stores { return false }
+	if !stores {
+		if !array_value_fits(a, &v) { return false }
+		v = stored_copy(&v)
+		kind = .NIL
+	}
 	slot, h, ok := array_slot(a, 1)
-	if !ok { return false }
-	h = cow_reserve(slot, h, 1, size_of(Variant))
-	if h == nil { return false }
+	if ok { h = cow_reserve(slot, h, 1, size_of(Variant)) }
+	if h == nil {
+		if !stores { stored_release(&v) }
+		return false
+	}
 	xs := ([^]Variant)(slot^)
 	#no_bounds_check {
 		if at < n { intrinsics.mem_copy(&xs[at + 1], &xs[at], int(n - at) * size_of(Variant)) }

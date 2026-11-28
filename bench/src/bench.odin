@@ -5131,6 +5131,8 @@ Array_Op :: enum i64 {
 	FILL_LATE,        // array_fill of the same, which releases the String through the engine
 	REVERSE_CALL,     // the engine's Array.reverse of 64 ints
 	REVERSE,          // array_reverse of the same
+	SET_OBJECT_CALL,  // the engine's Array.set, a RefCounted over another in an Array[RefCounted] of 64
+	SET_OBJECT,       // array_set of the same
 }
 
 // Nanoseconds per `kind` round on the ints 0 to 63 in one Array and the Strings "0" to "15" in
@@ -5259,10 +5261,53 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 	case .REVERSE:
 		for _ in 0 ..< n { godot.array_reverse(intrinsics.volatile_load(&ref)) }
 		sum += godot.array_size(&a)
+	case .SET_OBJECT_CALL, .SET_OBJECT:
+		sum += array_set_object_rounds(kind, n)
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += sum
 	return ns
+}
+
+// Runs `n` rounds of SET_OBJECT_CALL or SET_OBJECT: 64 RefCounted in an Array[RefCounted], and
+// index 40 set to each of two held RefCounted in turn, so every round takes one reference and
+// releases another. Returns the Array's size, for the caller's sum.
+array_set_object_rounds :: proc(kind: Array_Op, n: i64) -> i64 {
+	class := godot.name_of("RefCounted")
+	defer godot.destroy[.STRING_NAME](&class)
+	no_script: godot.Variant
+	base := godot.array_new()
+	a := godot.array_new_from_array_int_string_name_variant(base, i64(gde.VariantType.OBJECT), class, no_script)
+	godot.array_destroy(&base)
+	defer godot.array_destroy(&a)
+	for _ in 0 ..< 64 {
+		o := godot.construct(godot.RefCounted)
+		v := godot.variant(o)
+		godot.array_push_back(&a, v)
+		gde.variant_destroy(&v)
+		godot.release(o)
+	}
+	held: [2]godot.Variant
+	for &h in held {
+		o := godot.construct(godot.RefCounted)
+		h = godot.variant(o)
+		godot.release(o)
+	}
+	defer for &h in held { gde.variant_destroy(&h) }
+	ref := &a
+	at := i64(40)
+	set_fn := godot.builtin_method(.ARRAY, "set", 3798478031)
+	for r in 0 ..< n {
+		i := intrinsics.volatile_load(&at)
+		v := &held[r & 1]
+		if kind == .SET_OBJECT {
+			godot.array_set(intrinsics.volatile_load(&ref), i, v^)
+		} else {
+			args := [2]gde.ConstTypePtr{&i, v}
+			set_fn(intrinsics.volatile_load(&ref), &args[0], nil, 2)
+		}
+	}
+	return godot.array_size(&a)
 }
 
 // The Dictionary reads `dict_ns` times, paired the same way as Vector_Op.
