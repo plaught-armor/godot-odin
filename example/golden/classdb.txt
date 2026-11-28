@@ -118,6 +118,9 @@ class Bag : RefCounted
   method particle_colliders_done() -> Nil usage=6 flags=1
   method particle_colliders_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
   method particle_colliders_shift() -> Nil usage=6 flags=1
+  method particle_timing_done() -> Nil usage=6 flags=1
+  method particle_timing_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
+  method particle_timing_shift() -> Nil usage=6 flags=1
   method particles_done() -> Nil usage=6 flags=1
   method particles_place(scenario: RID usage=6, process_material: RID usage=6, mesh: RID usage=6) -> Nil usage=6 flags=1
   method particles_stop() -> Nil usage=6 flags=1
