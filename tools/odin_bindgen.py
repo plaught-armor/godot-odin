@@ -521,7 +521,8 @@ REPLACED_CONSTRUCTORS = {
 # Lines put at the top of a generated constructor or destructor, which return before the engine is
 # called when the layout check they name has proven the layout: godot/access.odin copies and frees
 # Strings, godot/node_path.odin parses, copies and frees NodePaths and writes their text,
-# godot/string_name.odin copies StringNames and gives up all but their last reference.
+# godot/string_name.odin copies StringNames and gives up all but their last reference, and
+# godot/array.odin copies and frees Arrays.
 LIFETIME_IN_PLACE = {
     "string_new": "\tif string_layout_known { return }\n",
     "string_new_from_string": "\tif string_layout_known { from := from; return string_ref(&from) }\n",
@@ -536,6 +537,8 @@ LIFETIME_IN_PLACE = {
     "node_path_new_from_node_path": "\tif node_path_layout_known { from := from; return node_path_ref(&from) }\n",
     "node_path_new_from_string": "\tif node_path_layout_known && string_layout_known { from := from; if p, ok := node_path_parsed(&from); ok { return p } }\n",
     "node_path_destroy": "\tif node_path_layout_known { node_path_release(self); return }\n",
+    "array_new_from_array": "\tif array_private_known { from := from; if a, ok := array_ref(&from); ok { return a } }\n",
+    "array_destroy": "\tif array_private_known && array_stored_destroy(self) { return }\n",
 }
 
 # The packed arrays' default and copy constructors and destructors in place (godot/packed.odin

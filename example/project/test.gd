@@ -627,6 +627,7 @@ func _check_extras() -> int:
 			failures += 1
 	failures += _check_replaced_packed_from_array(b2)
 	failures += _check_replaced_array_from_packed(b2)
+	failures += _check_array_copies_counted(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)
@@ -4852,6 +4853,27 @@ func _check_replaced_packed_from_array(b2: Bag) -> int:
 			if typeof(ours) != type or var_to_bytes(ours) != var_to_bytes(theirs) or b2.storage_capacity(ours) != b2.storage_capacity(theirs):
 				print("FAIL: %s(%s): %s, the engine's %s" % [type_string(type), a, ours, theirs])
 				failures += 1
+	return failures
+
+
+# Bag.array_copies_counted on Arrays empty, untyped, typed to a scalar, to a class and to a class
+# with a script, and read-only: each copy counted and given back, and each last reference the Bag
+# drops giving back what it held, so the RefCounted elements end on the count they started with.
+# Returns the number of mismatches.
+func _check_array_copies_counted(b2: Bag) -> int:
+	var failures: int = 0
+	var r: RefCounted = RefCounted.new()
+	var typed_ints: Array[int] = [1, 2, 3]
+	var typed_refs: Array[RefCounted] = [r, r]
+	var script: Script = get_script()
+	var scripted: Array = Array([self], TYPE_OBJECT, script.get_instance_base_type(), script)
+	var read_only: Array = [r, "a", [r]]
+	read_only.make_read_only()
+	for a: Array in [[], [1, "a", 2.5], [r, {r: r}, [r]], typed_ints, typed_refs, scripted, read_only]:
+		var refs: int = r.get_reference_count()
+		if not b2.array_copies_counted(a) or r.get_reference_count() != refs:
+			print("FAIL: Bag.array_copies_counted %s" % [a])
+			failures += 1
 	return failures
 
 
