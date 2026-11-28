@@ -3192,6 +3192,10 @@ String_Op :: enum i64 {
 	ARRAY_CONVERT, // array_assign of the same
 	DICT_CONVERT_CALL, // the engine's Dictionary.assign of an untyped Dictionary of 16 ints into one typed to FLOAT keys and values
 	DICT_CONVERT, // dictionary_assign of the same
+	ARRAY_OBJECTS_CALL, // the engine's Array.assign of an untyped Array of 16 RefCounted into an Array typed to RefCounted
+	ARRAY_OBJECTS, // array_assign of the same
+	DICT_OBJECTS_CALL, // the engine's Dictionary.assign of an untyped Dictionary of 16 RefCounted to RefCounted into one typed to RefCounted keys and values
+	DICT_OBJECTS, // dictionary_assign of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -4080,6 +4084,62 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		assign := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
 		for _ in 0 ..< n {
 			if kind == .DICT_CONVERT {
+				godot.dictionary_assign(intrinsics.volatile_load(&p), subject)
+			} else {
+				args := [1]gde.ConstTypePtr{&subject}
+				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.dictionary_size(p)
+		}
+	case .ARRAY_OBJECTS_CALL, .ARRAY_OBJECTS:
+		subject := godot.array_new()
+		defer godot.array_destroy(&subject)
+		for _ in 0 ..< 16 {
+			o := godot.construct(godot.RefCounted)
+			v := godot.variant(o)
+			godot.array_push_back(&subject, v)
+			gde.variant_destroy(&v)
+			godot.release(o)
+		}
+		class := godot.name_of("RefCounted")
+		defer godot.destroy[.STRING_NAME](&class)
+		no_script: godot.Variant
+		r := godot.array_new()
+		defer godot.array_destroy(&r)
+		gde.array_set_typed(&r, .OBJECT, &class, &no_script)
+		p := &r
+		assign := godot.builtin_method(.ARRAY, "assign", 2307260970)
+		for _ in 0 ..< n {
+			if kind == .ARRAY_OBJECTS {
+				godot.array_assign(intrinsics.volatile_load(&p), subject)
+			} else {
+				args := [1]gde.ConstTypePtr{&subject}
+				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
+			}
+			sum += godot.array_size(p)
+		}
+	case .DICT_OBJECTS_CALL, .DICT_OBJECTS:
+		subject := godot.dictionary_new()
+		defer godot.dictionary_destroy(&subject)
+		for _ in 0 ..< 16 {
+			o := godot.construct(godot.RefCounted)
+			v := godot.variant(o)
+			godot.dictionary_set(&subject, v, v)
+			gde.variant_destroy(&v)
+			godot.release(o)
+		}
+		class := godot.name_of("RefCounted")
+		defer godot.destroy[.STRING_NAME](&class)
+		no_script: godot.Variant
+		object_ := i64(gde.VariantType.OBJECT)
+		empty := godot.dictionary_new()
+		defer godot.dictionary_destroy(&empty)
+		r := godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(empty, object_, class, no_script, object_, class, no_script)
+		defer godot.dictionary_destroy(&r)
+		p := &r
+		assign := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
+		for _ in 0 ..< n {
+			if kind == .DICT_OBJECTS {
 				godot.dictionary_assign(intrinsics.volatile_load(&p), subject)
 			} else {
 				args := [1]gde.ConstTypePtr{&subject}

@@ -1152,7 +1152,7 @@ proxy and releases the script reference. `load_lifetimes` points the Array entri
 `make_empty`, `copy_from` and `destroy` tables at the same procedures (`array_lifetimes`), keeping
 the engine's for those fallbacks.
 
-The typed Array constructor runs in house for a builtin type with no class name or script
+The typed Array constructor runs in house for a builtin type, or OBJECT, with no script
 (`array_typed`). It builds what Array(const Array &, uint32_t, const StringName &, const Variant &)
 in core/variant/array.cpp of 4.7-stable builds: a new ArrayPrivate typed as `Array::set_typed`
 types it, its `where` the engine's "TypedArray" (read in `check_array_layout`, and set even for
@@ -1165,8 +1165,23 @@ conversion is built as `Variant::construct` builds it (`array_convert`), for the
 forms of Vector2, Vector3, Vector4 and Rect2 (`array_converts`). A bool is whether the number is
 not zero, so NaN is true. An int from a float drops the fraction, and a NaN or a float out of
 range gives the minimum int, as the engine's x86-64 conversion gives it; a plain Odin cast is
-undefined there. The engine is called for an OBJECT type, a class name or a script, which it
-checks, and for a base it converts otherwise, such as a String to a StringName, or rejects.
+undefined there. Typed to OBJECT, the new Array takes the class name with one more reference and
+shares the base's storage where `object_take` finds `Array::assign` would: from a base typed the
+same, and into OBJECT with no class name from a base typed to OBJECT. From an untyped base, or one
+typed to OBJECT with no class name, into OBJECT with no class name or an engine class, it shares
+once each element passes `object_fits`, as `ContainerTypeValidate::validate_object` checks it: NIL
+or a null Object, or a live one of the class or one inheriting it. The class is checked by
+`object_cast_to` with the class's tag, which `native_class_tag` caches per class name for engine
+classes only (`ClassDB::get_api_type` of core or editor); an extension class's tag is its engine
+parent's, so it would pass Objects of the parent. Within one walk, an Object whose C++ vtable is
+that of the last one that passed passes too, with no call: `Object::is_class_ptr` is a virtual of
+the engine class, and extension and script instances have their engine class's vtable. An Object
+whose ObjectID has bit 63 set is a RefCounted, which the Variant keeps alive, so its pointer is
+taken from the Variant with no lookup by ID; any other Object is looked up by ID, and a freed one
+fails. The engine is called for a script, for a class name on another type, for an OBJECT pair
+`object_take` leaves to it (another class name on the base, an extension class, a script on the
+base), for an element that fails, where it prints its error, and for a base it converts otherwise,
+such as a String to a StringName, or rejects.
 
 `load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
 at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
@@ -1196,7 +1211,12 @@ engine's `Array()`, checks it is untyped and writable, and appends to both.
 engine's `Array(base, type, class_name, script)` on empty, untyped, typed, nested,
 object-holding and script-typed bases, typed to NIL, to the base's own type, to each type it
 converts to in house, with NaN, infinities, -0 and floats out of the int range, to types the engine
-converts to or rejects, and to OBJECT with a class name and with a script. It checks that the two
+converts to or rejects, and to OBJECT with a class name and with a script. The OBJECT cases take
+untyped bases of RefCounted, Resources, Images, null, a freed Object, a non-Object and the Bag
+extension class, and bases typed to Resource and to OBJECT with no class name, into RefCounted,
+Resource, Image, Node, Object, Bag and no class name. Each case runs in its own function, so the
+GDScript temporaries that hold Objects are gone when a held RefCounted's count is read. It checks
+that the two
 have the same `var_to_str` text, which unlike == holds for NaN, element for element of the same
 type, that they are typed alike, of the same capacity and writable, that popping from both leaves
 them the same and the base as it was, and that a held RefCounted's count comes back to what it
@@ -1402,8 +1422,10 @@ does nothing when the two already share it. As in the engine, `assign` does not 
 Into an Array typed to a builtin other than Object, `assign` converts the other's elements in
 house as the typed constructor converts them (`array_converts_all`, `array_fill_converted`): each
 element is checked first, then copied into new storage of the other's size, those of the type as
-they are and the rest converted, and the Array's old storage given up. Any other pair of types,
-and an element the engine converts or rejects, goes to the engine.
+they are and the rest converted, and the Array's old storage given up. Into or from an Array
+typed to OBJECT, `assign` shares the other's storage where `object_take` lets it, as the typed
+constructor does, once each element passes `object_fits` where it must be checked. Any other pair
+of types, and an element the engine converts or rejects, goes to the engine.
 
 `min`, `max`, `sort` and `bsearch` compare in house (`array_less`) what the engine's `<` compares
 as numbers or text: two ints, an int and a float as doubles, and two Strings by their characters
@@ -1526,6 +1548,7 @@ with three seeds, and compares the picks in order.
 | `Array.append_array` of an `Array[int]` of 64 onto one of 1, then `clear` | 217 ns | 42 ns |
 | `Array.assign` of an Array of 64 | 4.8 ns | 3.2 ns |
 | `Array.assign` of 16 ints into an `Array[float]` | 150.7 ns | 51.5 ns |
+| `Array.assign` of 16 RefCounted into an `Array[RefCounted]` | 48.0 ns | 17.2 ns |
 | `Array.min` of 64 ints | 229 ns | 37 ns |
 | `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
@@ -1562,6 +1585,9 @@ in house; the 64 ints are copied as their bytes and not released by `clear`. `as
 between two untyped Arrays of 64, sharing each one's storage in turn. On a 4.8 source build they
 take 181 ns against 45 ns and 4.9 ns against 3.2 ns. The float row assigns an untyped Array of the
 ints 0 to 15 to an `Array[float]`, which converts each; on 4.8 it takes 178.5 ns against 51.8 ns.
+The RefCounted row assigns an untyped Array of 16 RefCounted to an `Array[RefCounted]`, which
+checks each and shares the storage; on 4.8 it takes 64.2 ns against 17.1 ns. Looking each Object
+up by ID and casting each, with no RefCounted or vtable shortcut, took 76 ns on 4.7.
 `min` runs on the ints `i * 37 % 101` for i from 0 to 63, and `bsearch` looks for each of 0 to 127
 in the even ints 0 to 126. Each
 `sort` first takes an unsorted source of the same 64 values by `assign`, so it sorts a fresh copy
@@ -1675,16 +1701,21 @@ float compares by `==`, so NaN equals nothing and -0 equals 0, and the vector ki
 under which NaN equals NaN. It walks both insertion orders side by side. When the element after
 the last one found in the other Dictionary has an equal key, the probe would find that element,
 because keys are unique, so the key is neither hashed nor probed. Otherwise the same probe `has`
-uses finds it. Where the key or value types differ and each is NIL, the source's or a builtin
-other than Object, `assign` converts in house (`dict_assign_converted`). The engine builds a new HashMap of
+uses finds it. Where the key or value types differ and each is NIL, the source's, a builtin
+other than Object, or OBJECT where `object_take` lets the side be taken whole or checked, `assign`
+converts in house (`dict_assign_converted`). The engine builds a new HashMap of
 the smallest capacity whose prime holds the source's size and puts it in the Dictionary; the
 replacement skips that map. It checks every key and value first (`dict_converts`), clears the
 Dictionary, and sets its capacity as the engine's map would leave it. On 4.8, which moves the map
 in, the slot arrays are freed and the capacity is the new map's. On 4.7, which copies it, the
 capacity is raised to it or to the minimum. Then each key and value is converted as the typed
 constructor converts it and inserted (`dict_insert_converted`). Keys that convert to the same key
-keep the first one's place and take the last one's value. The engine is called for `assign` when the types
-differ in other ways, which converts or checks a class, for a key or value it converts or
+keep the first one's place and take the last one's value. When no key converts (keys typed
+OBJECT, or typed as the source's), each key is unlike every other, so each is added with no
+probe, filed by `dict_unique_hash`: the probe's hash, and for an Object the hash_one_uint64 of its
+pointer that `Variant::recursive_hash` gives. The probe itself still leaves Object keys to the
+engine, which compares validated Objects and checks a typed Dictionary's class. The engine is
+called for `assign` when the types differ in other ways, which converts or checks a script, for a key or value it converts or
 rejects, and on a read-only Dictionary, which the engine's `assign` changes anyway; for
 `sort` of keys of other or mixed types and of a read-only Dictionary, where it prints its error;
 and for `recursive_equal` past `MAX_RECURSION` (100), where it prints its error, for a key of a
@@ -1720,8 +1751,8 @@ deletes them and releases the script reference. `load_lifetimes` points the Dict
 the `make_empty`, `copy_from` and `destroy` tables at the same procedures (`dict_lifetimes`),
 keeping the engine's for those fallbacks.
 
-The typed Dictionary constructor runs in house for builtin key and value types with no class
-names or scripts (`dict_typed`). It builds what Dictionary(const Dictionary &, uint32_t, const
+The typed Dictionary constructor runs in house for builtin or OBJECT key and value types with no
+scripts (`dict_typed`). It builds what Dictionary(const Dictionary &, uint32_t, const
 StringName &, const Variant &, uint32_t, const StringName &, const Variant &) builds: a new
 DictionaryPrivate typed as `Dictionary::set_typed` types it, its `where`s the engine's
 "TypedDictionary.Key" and "TypedDictionary.Value" (read in `check_dict_layout`, and set even for
@@ -1729,15 +1760,15 @@ NIL), then `Dictionary::assign` of the base. Where each of the key and value typ
 base's, assign copies the HashMap whole (`dict_stored_assign`). Elsewhere it converts each key
 and value, and that runs in house where every one is already of the type or is one of the pairs
 the typed Array constructor converts (`dict_converts`): bool, int and float to each other, and
-the integer and float forms of Vector2, Vector3, Vector4 and Rect2. `dict_converted` then does
-what assign does: a HashMap sized for the base, the smallest capacity whose prime holds its size,
-filled in order with each converted key and value. Keys that convert to the same key, such as 1,
-1.0 and true to int, keep the first one's place and the last one's value, as HashMap::insert
-overwrites. Godot 4.8 moves that HashMap into the Dictionary, keeping a capacity that can be below
-the minimum, while 4.7 copies it into the Dictionary's own map, which starts at the minimum
-(`dict_48`). The engine is called for an OBJECT type, a class name or a script, which it checks,
-for keys or values it converts in other ways or rejects, for a key type the in-house probe does
-not hash, and for a copy `dict_stored_assign` leaves to it.
+the integer and float forms of Vector2, Vector3, Vector4 and Rect2. Keys or values typed to OBJECT
+are taken whole or checked as the typed Array constructor takes and checks them (`object_take`,
+`object_fits`), each side on its own. The new Dictionary takes each class name with one more
+reference, and the base is assigned to it as `assign` does (`dict_stored_assign`), converting in
+place of the engine's HashMap. Keys that convert to the same key, such as 1, 1.0 and true to int,
+keep the first one's place and the last one's value, as HashMap::insert overwrites. The engine is
+called for a script, for a class name on another type, for keys or values it converts in other
+ways, checks or rejects, for a key type neither the in-house probe nor `dict_unique_hash` hashes,
+and for a copy `dict_stored_assign` leaves to it.
 
 Checked against Godot 4.7-stable by `_check_replaced_dict`, which compares every read from GDScript
 and from `Bag.replaced_dict` on empty, emptied, typed and mixed Dictionaries, one of 300 ints
@@ -1793,8 +1824,11 @@ engine's typed `Dictionary` constructor on empty, untyped, typed, object-holding
 bases, typed to NIL, to the base's own types, to OBJECT with a class name and with a script, and
 to types it converts to: bools, ints and floats among each other with NaN, the infinities and
 floats out of the int range, keys that convert to the same key, typed bases of floats, and
-vectors and Rect2s. It also checks bases the engine converts or rejects: Strings, null keys and
-values, Objects, ints to Color and ints to StringName. It checks that the two hold the same keys
+vectors and Rect2s. The OBJECT cases take RefCounted, Resources, Images, null, a freed Object and
+the Bag extension class as keys or values, from untyped bases and bases typed to Resource and to
+OBJECT with no class name, into RefCounted, Resource, Image, Object, Bag and no class name, a
+side at a time and both. It also checks bases the engine converts or rejects: Strings, null keys
+and values, Objects, ints to Color and ints to StringName. It checks that the two hold the same keys
 in the same order, each key and value of the same type and text, in HashMaps of the same
 capacity (`Bag.storage_capacity`), typed alike and writable, that erasing a key from both leaves
 them alike and the base as it was, and that a held RefCounted's count comes back to what it was.
@@ -1814,6 +1848,7 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.merge` of 16 Strings present | 413 ns | 133 ns |
 | `Dictionary.assign` of 64 ints | 1669 ns | 1380 ns |
 | `Dictionary.assign` of 16 ints into a `Dictionary[float, float]` | 841 ns | 336 ns |
+| `Dictionary.assign` of 16 RefCounted into a `Dictionary[RefCounted, RefCounted]` | 1827 ns | 528 ns |
 | `Dictionary.sort` of 64 ints, one out of place | 398 ns | 150 ns |
 | `Dictionary.recursive_equal` of 64 ints | 484 ns | 161 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
@@ -1862,6 +1897,10 @@ builds its keys and values in two Vectors first and inserts them from there. On 
 The typed assign row assigns that untyped Dictionary of 16 ints to a `Dictionary[float, float]`,
 converting each key and value. On 4.8 it takes 696 ns against 353 ns. Building the map first and
 copying it in, as the 4.7 engine does, took 592 ns on 4.7.
+The RefCounted row assigns an untyped Dictionary of 16 RefCounted, each its own key and value, to
+a `Dictionary[RefCounted, RefCounted]`, checking each and adding each key with no probe. On 4.8 it
+takes 1231 ns against 538 ns. Probing each Object key, which the in-house probe leaves to the
+engine, sent the whole assign back to it after the checks, at 2138 ns on 4.7.
 
 ## StringName
 
