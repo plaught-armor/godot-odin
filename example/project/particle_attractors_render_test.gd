@@ -13,6 +13,8 @@ extends SceneTree
 #   attenuation of 30 all but zeroes its pull 2 units out, must have stayed.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 # How long the emitters run before the pull, and how long after it the checks come, in
 # milliseconds.
 const RUN_MS: int = 300
@@ -93,7 +95,7 @@ func _process(_delta: float) -> bool:
 	bad += _check("fourth emitter, pulled off it", _at(img, -6, 6), Color(0, 0, 0))
 	bad += _check("fourth emitter's particles at its box's center", _at(img, -4, 6), Color(1, 0, 0))
 	b.particle_attractors_done()
-	print("particle attractors render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("particle attractors", bad)
 	return true
 
 # 0 if `got` is lit as `want`, else 1, printing what `what` drew.

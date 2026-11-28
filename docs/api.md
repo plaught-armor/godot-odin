@@ -626,7 +626,11 @@ server has no light getters, so `example/project/light_render_test.gd`, which bu
 rendering method in a window, reads back what the lights lit: five omni lights over a white plane,
 colored red, green and blue, one set to energy 0 and one moved away, each checked at its pixel. A
 node light beside them proves the readback works; where it reads nothing, as on Compatibility, the
-test reports SKIP.
+test reports SKIP. This test and every other readback render test below print their verdict through
+`example/project/render_verdict.gd`, which also fails the test when the window drew fewer than half
+the frames the scene tree processed. A minimized window, or one whose display has gone to sleep,
+keeps processing frames without drawing them, and its readback is a stale frame that could fail or
+pass the checks on its own.
 
 The same file makes and drives bare canvas lights, the 2D kind, with no PointLight2D or
 DirectionalLight2D node. A canvas light needs no instance: it stands where its own transform puts

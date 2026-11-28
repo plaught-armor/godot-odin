@@ -9,6 +9,8 @@ extends SceneTree
 # it red. 40 pixels left of each light, away from the bars, all three must light it red. A
 # node-drawn control light that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 const FRAMES: int = 4
 var b: Bag
 var frames: int = 0
@@ -67,7 +69,7 @@ func _process(_delta: float) -> bool:
 			print("FAIL: away from occluder ", i, " lit ", got, " for red")
 			bad += 1
 	b.canvas_occluder_done()
-	print("canvas occluder render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("canvas occluder", bad)
 	return true
 
 

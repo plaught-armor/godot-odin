@@ -10,6 +10,8 @@ extends SceneTree
 # - the third's must be about 6 units, 3 seconds at 2 units a second, ahead of the fourth's.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 # How long the emitters run before the shift, and how long after it the checks come, in
 # milliseconds.
 const RUN_MS: int = 300
@@ -105,7 +107,7 @@ func _process(_delta: float) -> bool:
 		7.0,
 	)
 	b.particle_timing_done()
-	print("particle timing render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("particle timing", bad)
 	return true
 
 

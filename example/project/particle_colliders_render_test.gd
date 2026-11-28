@@ -10,6 +10,8 @@ extends SceneTree
 #   sphere and the second box to reach theirs, only the first emitter must draw red.
 # A node-drawn control system that does not read back makes it print SKIP instead.
 
+const Verdict: GDScript = preload("res://render_verdict.gd")
+
 # How long the colliders stand before the shift, and how long after it the checks come, in
 # milliseconds.
 const RUN_MS: int = 300
@@ -85,7 +87,7 @@ func _process(_delta: float) -> bool:
 	bad += _check("third emitter under the moved box", _at(img, 6, 0), Color(0, 0, 0))
 	bad += _check("fourth emitter in the grown second box", _at(img, -6, 6), Color(0, 0, 0))
 	b.particle_colliders_done()
-	print("particle colliders render: ", "PASS" if bad == 0 else "FAIL")
+	Verdict.report("particle colliders", bad)
 	return true
 
 # 0 if `got` is lit as `want`, else 1, printing what `what` drew.
