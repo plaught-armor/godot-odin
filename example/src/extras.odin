@@ -288,6 +288,9 @@ register_extras :: proc() {
 	godot.method(b, "light_looks_done", bag_light_looks_done)
 	godot.method(b, "light_shadows_place", bag_light_shadows_place, {"scenario", "omni_scenario", "split2_scenario", "split4_scenario", "projector"})
 	godot.method(b, "light_shadows_done", bag_light_shadows_done)
+	godot.method(b, "light_gi_place", bag_light_gi_place, {"disabled_scenario", "static_scenario", "cascade_scenario"})
+	godot.method(b, "light_gi_dim", bag_light_gi_dim)
+	godot.method(b, "light_gi_done", bag_light_gi_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3374,6 +3377,45 @@ bag_light_shadows_place :: proc(self: ^Bag, scenario, omni_scenario, split2_scen
 bag_light_shadows_done :: proc(self: ^Bag) {
 	godot.lights_free(shadows_suns[:], shadows_sun_instances[:])
 	godot.lights_free(shadows_omnis[:], shadows_omni_instances[:])
+}
+
+// The spot lights `light_gi_place` made for light_gi_render_test.gd, which reads back what they
+// bounce through SDFGI.
+gi_spots, gi_spot_instances: [3]godot.RID
+
+// Makes a white spot light in each of `disabled_scenario`, `static_scenario` and
+// `cascade_scenario` through `lights_make`, 2.5 units above the origin pointing down, range 4,
+// angle 30 and energy 8. The first takes no global illumination and the second only static
+// global illumination, through `lights_set_bake_modes`; the third bounces into SDFGI's cascade 0
+// only, through `lights_set_max_sdfgi_cascades`. `light_gi_dim` turns the second off. Free with
+// `light_gi_done`.
+bag_light_gi_place :: proc(self: ^Bag, disabled_scenario, static_scenario, cascade_scenario: godot.RID) {
+	spots := gi_spots[:]
+	godot.lights_make(.LIGHT_SPOT, disabled_scenario, spots[0:1], gi_spot_instances[0:1])
+	godot.lights_make(.LIGHT_SPOT, static_scenario, spots[1:2], gi_spot_instances[1:2])
+	godot.lights_make(.LIGHT_SPOT, cascade_scenario, spots[2:3], gi_spot_instances[2:3])
+	ts := [3]godot.Transform3D{{KINDS_DOWN, {0, 2.5, 0}}, {KINDS_DOWN, {0, 2.5, 0}}, {KINDS_DOWN, {0, 2.5, 0}}}
+	godot.instances_set_transforms(gi_spot_instances[:], ts[:])
+	ranges := [3]f32{4, 4, 4}
+	angles := [3]f32{30, 30, 30}
+	energies := [3]f32{8, 8, 8}
+	godot.lights_set_params(spots, .LIGHT_PARAM_RANGE, ranges[:])
+	godot.lights_set_params(spots, .LIGHT_PARAM_SPOT_ANGLE, angles[:])
+	godot.lights_set_params(spots, .LIGHT_PARAM_ENERGY, energies[:])
+	modes := [2]godot.RenderingServer_LightBakeMode{.LIGHT_BAKE_DISABLED, .LIGHT_BAKE_STATIC}
+	godot.lights_set_bake_modes(spots[:2], modes[:])
+	cascades := [1]u32{0}
+	godot.lights_set_max_sdfgi_cascades(spots[2:], cascades[:])
+}
+
+// Turns the static spot light `light_gi_place` made down to energy 0 through `lights_set_params`.
+bag_light_gi_dim :: proc(self: ^Bag) {
+	off := [1]f32{0}
+	godot.lights_set_params(gi_spots[1:2], .LIGHT_PARAM_ENERGY, off[:])
+}
+
+bag_light_gi_done :: proc(self: ^Bag) {
+	godot.lights_free(gi_spots[:], gi_spot_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

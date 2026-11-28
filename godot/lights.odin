@@ -160,6 +160,26 @@ lights_set_directional_blend_splits :: proc "contextless" (lights: []RID, blend:
 	for l, i in lights { rendering_server_light_directional_set_blend_splits(rs, l, blend[i]) }
 }
 
+// Which global illumination takes in each light, as Light3D's `light_bake_mode` says: none when
+// disabled; when static, baked lightmaps and VoxelGI bakes, and SDFGI as it voxelizes its
+// cascades, keeping that bounce after the light changes or turns off until they voxelize again;
+// when dynamic, the default, SDFGI frame by frame. Direct lighting is the same in all three. Only
+// the Forward+ renderer draws SDFGI.
+lights_set_bake_modes :: proc "contextless" (lights: []RID, modes: []RenderingServer_LightBakeMode) {
+	assert_contextless(len(lights) == len(modes), "lights_set_bake_modes: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_bake_mode(rs, l, modes[i]) }
+}
+
+// The last SDFGI cascade each light bounces into, counted from 0, the finest, as the engine's
+// `max_sdfgi_cascade` says; Light3D does not expose it. Each starts at 2. A light kept to cascade
+// 0 bounces nothing a readback sees, even 3 units off the camera, where 1 bounces as 2 does.
+lights_set_max_sdfgi_cascades :: proc "contextless" (lights: []RID, cascades: []u32) {
+	assert_contextless(len(lights) == len(cascades), "lights_set_max_sdfgi_cascades: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_set_max_sdfgi_cascade(rs, l, i64(cascades[i])) }
+}
+
 // Bare canvas lights, the 2D kind: one light RID per light, with no PointLight2D or
 // DirectionalLight2D node. A canvas light needs no instance; it stands where its own transform puts
 // it, on the canvas it is attached to, and lights the canvas items whose light mask its item cull

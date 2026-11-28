@@ -604,6 +604,15 @@
 		<method name="light_shadows_done">
 			<description></description>
 		</method>
+		<method name="light_gi_place">
+			<description>Makes a white spot light in each of [code]disabled_scenario[/code], [code]static_scenario[/code] and [code]cascade_scenario[/code] through [code]lights_make[/code], 2.5 units above the origin pointing down, range 4, angle 30 and energy 8. The first takes no global illumination and the second only static global illumination, through [code]lights_set_bake_modes[/code]; the third bounces into SDFGI's cascade 0 only, through [code]lights_set_max_sdfgi_cascades[/code]. [code]light_gi_dim[/code] turns the second off. Free with [code]light_gi_done[/code].</description>
+		</method>
+		<method name="light_gi_dim">
+			<description>Turns the static spot light [code]light_gi_place[/code] made down to energy 0 through [code]lights_set_params[/code].</description>
+		</method>
+		<method name="light_gi_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

@@ -630,6 +630,8 @@ standing still, from `bench/project/light_bench.gd`, by hand, as it needs a wind
 | `lights_set_omni_shadow_modes(lights, modes)` | How each omni light draws its shadows: into two paraboloids, split along the plane through the light across its Z axis, or into a cube. A bare omni light starts dual paraboloid. |
 | `lights_set_directional_shadow_modes(lights, modes)` | How each directional light splits its shadow: one orthogonal map over the whole shadow distance, or 2 or 4 splits sharper near the camera. A bare directional light starts orthogonal, where a DirectionalLight3D node starts with 4 splits. |
 | `lights_set_directional_blend_splits(lights, blend)` | Whether each directional light blends its shadow splits into each other instead of switching sharply. |
+| `lights_set_bake_modes(lights, modes)` | Which global illumination takes in each light: none, static (bakes, and SDFGI as it voxelizes its cascades), or dynamic (SDFGI frame by frame). |
+| `lights_set_max_sdfgi_cascades(lights, cascades)` | The last SDFGI cascade each light bounces into, counted from 0; each starts at 2. |
 
 The lengths must match in every proc. The server has no call that takes many lights at once, so each
 proc is one call per light; what it saves is the node's setters and transform notifications. The
@@ -710,6 +712,12 @@ omni light casting in cube mode past a pole must cast one unbroken shadow where 
 mode splits it, and a directional light in 2 splits and one in 4 must shade the plane behind a
 pole 0.5 units across that the orthogonal mode is too coarse to see. Blending the splits shows
 nowhere a readback can tell, so `lights_set_directional_blend_splits` goes unchecked.
+
+`example/project/light_gi_render_test.gd` reads back, on Forward+ only, a white ceiling that only
+light bounced through SDFGI off a box below reaches: a spot light taking no global illumination
+must leave it black, and so must one bouncing into cascade 0 only. One taking only static global
+illumination, turned off once the bounce settles, must keep it lit, while a dynamic control light
+turned off with it fades to black.
 
 ## Server particles
 
