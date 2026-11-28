@@ -422,6 +422,15 @@ the server calls with five Variants per overlap change, and then emits a signal.
 through a custom Callable of this library instead, which writes each change as an `Area_Event` into
 an `Area_Log` the caller owns: no signal, no node, no allocation per event.
 
+Each change costs the main thread, beyond what moving the body costs and with the server's own
+pairing included, about 450 cycles at 1000 areas and 810 at 10000 on 4.7-stable with Godot Physics,
+against 860 and 1170 for a bare server area whose monitor callback is a GDScript method, and 3650
+and 9900 for Area3D nodes whose `body_entered` and `body_exited` reach a GDScript method. A 4.8
+debug build gives about 1060 and 3410, 2220 and 3980, and 4490 and 13490. Measured with
+`bench/project/area_bench.gd`, by hand: a run that moves a kinematic sphere in or out of each area
+every tick, less a run that leaves them still, from the main thread's `cycles:u` in `perf record`.
+Whole-process counts mislead here, as the worker threads spin while the main thread works.
+
 | Proc | Use |
 |---|---|
 | `physics_areas_make_3d(space, shape, at, log, out)`, `_2d` | Fills `out` with new areas in `space`, each with `shape` at its origin and area `i` at `at[i]`, monitoring bodies and areas on its mask, monitorable by other areas, and writing to `log`. |
