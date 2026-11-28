@@ -24,6 +24,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.multimesh_fill": "needs a multimesh; test.gd checks it",
 	"Bag.multimesh_move": "asserts without a filled batch; test.gd checks it",
 	"Bag.multimesh_done": "pairs with multimesh_fill; test.gd checks it",
+	"Bag.canvas_place": "needs a canvas and a renderer; canvas_render_test.gd checks it",
+	"Bag.canvas_done": "pairs with canvas_place; canvas_render_test.gd checks it",
 	"ExamplePlugin.*": "an editor class",
 }
 

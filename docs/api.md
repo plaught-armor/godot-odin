@@ -417,6 +417,29 @@ here. `Bag.instance_mismatches`, which test.gd runs, places each instance and fi
 `instances_cull_aabb`, shown and hidden. Headless, a mesh has an empty AABB and culls to nothing, so
 the test gives each instance a custom one.
 
+## Canvas items
+
+`godot/canvas_items.odin` is the 2D counterpart of the server instances above: bare RenderingServer
+canvas items driven over slices, one RID per drawn 2D object, with no node. A Node2D moved every
+frame pays for the node's transform propagation and notification before its item is told where it
+is; an item moved here is told directly.
+
+| Proc | Use |
+|---|---|
+| `canvas_items_make(parent, out)` | Fills `out` with new items under `parent`: a canvas (a World2D's `canvas`, or a Viewport's through `viewport_attach_canvas`) or another canvas item. Each starts at the identity transform, drawing nothing. |
+| `canvas_items_set_transforms(rids, ts)` | Each item's Transform2D, from `ts`. The lengths must match. |
+| `canvas_items_set_modulates(rids, colors)` | Each item's modulate, the color its drawing and its children's are multiplied by. The lengths must match. |
+| `canvas_items_set_visible(rids, visible)` | Shows or hides each item. |
+| `canvas_items_free(rids)` | Frees each item. |
+
+An item draws what it is given once, through the server's `canvas_item_add_*` calls (a texture rect
+for a sprite), and keeps drawing it wherever it is moved. Each proc is one server call per item; for
+many copies of one texture, a 2D MultiMesh batch costs less again. `example/project/canvas_render_test.gd`,
+which example/build.sh runs per rendering method when a display is there, makes 29 items through
+`Bag.canvas_place`, moves, tints, hides and shows them, and reads each spot back from a SubViewport.
+A node-drawn control square that does not read back makes it print SKIP: on this host's Mesa with
+Wayland, the Compatibility renderer hands back an empty image for every viewport.
+
 ## Worker threads
 
 | Proc | Use |

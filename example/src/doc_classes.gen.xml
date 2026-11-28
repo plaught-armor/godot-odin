@@ -517,6 +517,12 @@
 		<method name="multimesh_done">
 			<description>Frees the shared batch.</description>
 		</method>
+		<method name="canvas_place">
+			<description>Makes CANVAS_ITEMS canvas items under [code]canvas[/code], each drawing a white square, through [code]canvas_items_make[/code], then moves them twice with [code]canvas_items_set_transforms[/code] (first all to one far spot), tints them with [code]canvas_items_set_modulates[/code], hides items 17 on and shows 23 on again with [code]canvas_items_set_visible[/code]. Free with [code]canvas_done[/code].</description>
+		</method>
+		<method name="canvas_done">
+			<description></description>
+		</method>
 		<method name="name_copies_counted">
 			<description>Whether every StringName copy the bindings make holds one reference of its own on the interned data, as the engine's copy constructor does, for each of [code]texts[/code] as a StringName: [code]name_copy[/code], the generated copy constructor and destructor, a [code]hold_name[/code] write, and the copies Array get, front and back and Dictionary get, find_key, keys and values return. The 32-bit count at the start of the data rises by one per live copy and falls back when it is destroyed; each copy must also hold the same data. The empty StringName has no data, so its copies must have none either.</description>
 		</method>

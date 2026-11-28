@@ -93,7 +93,8 @@ while c.recv(65536): pass
 	else
 		echo "pretty golden: SKIP no gdb"
 	fi
-	# The MultiMesh batch against the engine's per-instance setters needs a real renderer, so a window.
+	# The MultiMesh batch against the engine's per-instance setters, and the canvas items against
+	# where they drew, need a real renderer, so a window.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
 			run=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 || true)
@@ -106,6 +107,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^multimesh interpolation:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-multimesh interpolation: FAIL no verdict}"
 			grep -qx 'multimesh interpolation: PASS' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s canvas_render_test.gd 2>&1 || true)
+			leaks "$method canvas render" "$run"
+			verdict=$(grep '^canvas render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-canvas render: FAIL no verdict}"
+			grep -qx 'canvas render: PASS\|canvas render: SKIP no readback' <<<"$verdict" || exit 1
 		done
 	fi
 	mkdir -p golden

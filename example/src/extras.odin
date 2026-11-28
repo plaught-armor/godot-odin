@@ -259,6 +259,8 @@ register_extras :: proc() {
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
+	godot.method(b, "canvas_place", bag_canvas_place, {"canvas"})
+	godot.method(b, "canvas_done", bag_canvas_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -2910,6 +2912,39 @@ bag_multimesh_move :: proc(self: ^Bag, origins: godot.PackedVector3Array, visibl
 
 // Frees the shared batch.
 bag_multimesh_done :: proc(self: ^Bag) { godot.multimesh_batch_destroy(&multimesh_test_batch) }
+
+// The canvas items `canvas_place` made for canvas_render_test.gd, which reads back where they drew.
+CANVAS_ITEMS :: 29
+canvas_test_items: [CANVAS_ITEMS]godot.RID
+
+// Where item `i` of `canvas_place` draws its 4-pixel square, and the color it draws it in.
+canvas_test_at :: proc(i: int) -> godot.Vector2 { return {20 + 10 * f32(i % 10), 20 + 10 * f32(i / 10)} }
+canvas_test_tint :: proc(i: int) -> godot.Color { return {f32(i + 1) / 32, 0.5, 1 - f32(i) / 32, 1} }
+
+// Makes CANVAS_ITEMS canvas items under `canvas`, each drawing a white square, through
+// `canvas_items_make`, then moves them twice with `canvas_items_set_transforms` (first all to one
+// far spot), tints them with `canvas_items_set_modulates`, hides items 17 on and shows 23 on again
+// with `canvas_items_set_visible`. Free with `canvas_done`.
+bag_canvas_place :: proc(self: ^Bag, canvas: godot.RID) {
+	rs := godot.rendering_server_singleton()
+	items := canvas_test_items[:]
+	godot.canvas_items_make(canvas, items)
+	for r in items { godot.rendering_server_canvas_item_add_rect(rs, r, {{-2, -2}, {4, 4}}, {1, 1, 1, 1}, false) }
+	ts: [CANVAS_ITEMS]godot.Transform2D
+	tints: [CANVAS_ITEMS]godot.Color
+	for &t in ts { t = {{1, 0}, {0, 1}, {500, 400}} }
+	godot.canvas_items_set_transforms(items, ts[:])
+	for i in 0 ..< CANVAS_ITEMS {
+		ts[i].origin = canvas_test_at(i)
+		tints[i] = canvas_test_tint(i)
+	}
+	godot.canvas_items_set_transforms(items, ts[:])
+	godot.canvas_items_set_modulates(items, tints[:])
+	godot.canvas_items_set_visible(items[17:], false)
+	godot.canvas_items_set_visible(items[23:], true)
+}
+
+bag_canvas_done :: proc(self: ^Bag) { godot.canvas_items_free(canvas_test_items[:]) }
 
 // The NodePath of each text through the generated NodePath(String) constructor, twice each: the
 // second parse finds its names in the StringName cache the first filled. test.gd compares them with
