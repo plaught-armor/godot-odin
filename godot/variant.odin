@@ -85,8 +85,9 @@ load_variants :: proc "contextless" () {
 @(private)
 engine_name_destroy: gde.PtrDestructor
 
-// Points the String, StringName, NodePath and packed array entries of `make_empty`, `copy_from`
-// and `destroy`, and the Array entries of the last two, at the in-house lifetimes, so every caller of the tables skips the engine call. Runs after
+// Points the String, StringName, NodePath, packed array, Array and Dictionary entries of
+// `make_empty`, `copy_from` and `destroy` at the in-house lifetimes, so every caller of the tables
+// skips the engine call. Runs after
 // `report_unproven`, which stops the process unless both layouts are proven, as the layout checks
 // themselves call the engine's entries to compare against.
 @(private)
@@ -120,6 +121,7 @@ load_lifetimes :: proc "contextless" () {
 	packed_lifetimes(.PACKED_COLOR_ARRAY, Color)
 	packed_lifetimes(.PACKED_VECTOR4_ARRAY, Vector4)
 	array_lifetimes()
+	dict_lifetimes()
 	name_cache_start()
 }
 

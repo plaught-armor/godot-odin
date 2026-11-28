@@ -31,6 +31,7 @@ class Bag : RefCounted
   method decompressed_in_house() -> int usage=6 flags=33
   method defer(n: int usage=6) -> Nil usage=6 flags=1
   method describe(node: Object class=Node usage=6, n: int usage=6) -> int usage=6 flags=1
+  method dict_copies_counted(d: Dictionary usage=6) -> bool usage=6 flags=1
   method dict_loose() -> Dictionary usage=6 flags=1
   method dict_squares(n: int usage=6) -> Dictionary usage=6 flags=1
   method dict_words() -> Dictionary usage=6 flags=1
@@ -126,6 +127,7 @@ class Bag : RefCounted
   method replaced_decompress(bytes: PackedByteArray usage=6, size: int usage=6, mode: int usage=6, grow: bool usage=6) -> PackedByteArray usage=6 flags=1
   method replaced_dict(dicts: Array usage=6, keys: Array usage=6, key_sets: Array usage=6, default: Nil usage=131078) -> Array usage=6 flags=1
   method replaced_dict_copies(d: Dictionary usage=6, other: Dictionary usage=6, overwrite: bool usage=6) -> Array usage=6 flags=1
+  method replaced_dict_new(via_table: bool usage=6) -> Nil usage=131078 flags=1
   method replaced_dict_ops(d: Dictionary usage=6, ops: PackedInt32Array usage=6, keys: Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
   method replaced_dict_rest(d: Dictionary usage=6, s: Dictionary usage=6, other: Dictionary usage=6) -> bool usage=6 flags=1
   method replaced_dict_store(d: Dictionary usage=6, keys: Array usage=6, value: Nil usage=131078, add: bool usage=6) -> Array usage=6 flags=1

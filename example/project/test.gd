@@ -629,6 +629,8 @@ func _check_extras() -> int:
 	failures += _check_replaced_array_from_packed(b2)
 	failures += _check_array_copies_counted(b2)
 	failures += _check_replaced_array_new(b2)
+	failures += _check_dict_copies_counted(b2)
+	failures += _check_replaced_dict_new(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)
@@ -4874,6 +4876,48 @@ func _check_array_copies_counted(b2: Bag) -> int:
 		var refs: int = r.get_reference_count()
 		if not b2.array_copies_counted(a) or r.get_reference_count() != refs:
 			print("FAIL: Bag.array_copies_counted %s" % [a])
+			failures += 1
+	return failures
+
+
+# Bag.dict_copies_counted on untyped, typed, class-typed, script-typed and read-only Dictionaries,
+# with a RefCounted held as key and value, whose reference count must come back to what it was.
+# Returns the number of failures.
+func _check_dict_copies_counted(b2: Bag) -> int:
+	var failures: int = 0
+	var r: RefCounted = RefCounted.new()
+	var typed: Dictionary[String, int] = {"a": 1, "b": 2}
+	var classed: Dictionary[RefCounted, RefCounted] = {r: r}
+	var script: Script = get_script()
+	var scripted: Dictionary = Dictionary({self: 1}, TYPE_OBJECT, script.get_instance_base_type(), script, TYPE_INT, &"", null)
+	var read_only: Dictionary = {r: [r], "a": {r: r}}
+	read_only.make_read_only()
+	for d: Dictionary in [{}, {1: "a", "b": 2.5, r: r}, typed, classed, scripted, read_only]:
+		var refs: int = r.get_reference_count()
+		if not b2.dict_copies_counted(d) or r.get_reference_count() != refs:
+			print("FAIL: Bag.dict_copies_counted %s" % [d])
+			failures += 1
+	return failures
+
+
+# Empty Dictionaries from Bag.replaced_dict_new, by the generated default constructor and by the
+# make_empty table, against the engine's Dictionary(): the same bytes, untyped and writable, and
+# still alike after a key is set in both. Returns the number of mismatches.
+func _check_replaced_dict_new(b2: Bag) -> int:
+	var failures: int = 0
+	for via_table: bool in [false, true]:
+		var theirs: Dictionary = Dictionary()
+		var ours: Variant = b2.replaced_dict_new(via_table)
+		var alike: bool = typeof(ours) == TYPE_DICTIONARY and var_to_bytes(ours) == var_to_bytes(theirs) and \
+			not ours.is_typed() and not ours.is_read_only() and ours.get_typed_key_builtin() == TYPE_NIL and \
+			ours.get_typed_value_builtin() == TYPE_NIL
+		if alike:
+			for k: int in 40:
+				ours[k] = str(k)
+				theirs[k] = str(k)
+			alike = var_to_bytes(ours) == var_to_bytes(theirs) and ours.size() == 40
+		if not alike:
+			print("FAIL: Bag.replaced_dict_new(%s): %s" % [via_table, ours])
 			failures += 1
 	return failures
 

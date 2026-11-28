@@ -1660,6 +1660,20 @@ error; the script getters of keys or values typed to a script, whose reference i
 `make_read_only` when the allocation fails. Each waits for the layout checks that prove where it
 reads: `dict_layout_known`, and `name_layout_known` for the class names.
 
+The Dictionary default and copy constructors and the destructor run in house once
+`check_dict_layout` proves the DictionaryPrivate layout (`dict_private_known`). `dict_untyped`
+builds what `Dictionary()` in core/variant/dictionary.cpp of 4.7-stable builds: a zeroed
+DictionaryPrivate from `static_alloc` with a count of one, the HashMap's starting capacity index
+and the `where` pointers of both ContainerTypeValidates, read from an engine Dictionary when the
+layout is checked. `dict_ref` adds a reference as `Dictionary::_ref` does. `dict_stored_destroy`
+takes one away as `_unref` does and, on the last, destroys the members in the order
+`~DictionaryPrivate` does: the value class name, the key class name, then the elements from the
+tail, then the elements and hashes arrays and the DictionaryPrivate. A Dictionary with a read-only
+proxy, a typed fallback or a script for its keys or values goes to the engine's destructor, which
+deletes them and releases the script reference. `load_lifetimes` points the Dictionary entries of
+the `make_empty`, `copy_from` and `destroy` tables at the same procedures (`dict_lifetimes`),
+keeping the engine's for those fallbacks.
+
 Checked against Godot 4.7-stable by `_check_replaced_dict`, which compares every read from GDScript
 and from `Bag.replaced_dict` on empty, emptied, typed and mixed Dictionaries, one of 300 ints
 thinned by erasing, keys of every type with NaN, -0, the empty String and StringName, a String
@@ -1698,6 +1712,14 @@ RefCounted, to a script for keys and for values, and to Node and RID, on one hol
 character 0, bools, a RID, NaN and -0, on Dictionaries and mixed Dictionaries and Arrays nested 1,
 2, 99, 100, 101 and 102 deep, on a read-only one and on 300 seeded random ones holding random
 Arrays, comparing every answer and the read-only state left.
+`Bag.dict_copies_counted` reads a Dictionary's reference count around the generated copy
+constructor and destructor and the `copy_from` and `destroy` tables, and checks that the last
+destroy of each of four deep duplicates, some made read-only, gives up its references on the key
+and value class names. test.gd runs it on empty, mixed, typed, RefCounted-typed, script-typed and
+read-only Dictionaries and checks that a held RefCounted's count comes back to what it was.
+`Bag.replaced_dict_new` makes an empty Dictionary by the generated default constructor and by the
+`make_empty` table, and test.gd compares the bytes with the engine's `Dictionary()`, checks it is
+untyped and writable, sets 40 keys in both and compares again.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1720,6 +1742,9 @@ Arrays, comparing every answer and the read-only state left.
 | `Dictionary.hash` of 64 ints | 239 ns | 200 ns |
 | `Dictionary.get_typed_key_class_name`, destroyed | 8.0 ns | 2.5 ns |
 | `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
+| Dictionary copy constructor and destructor | 7.8 ns | 2.6 ns |
+| Dictionary default constructor and destructor | 12.8 ns | 11.3 ns |
+| Dictionary default constructor, 16 int sets and destructor | 311 ns | 329 ns |
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
@@ -1744,6 +1769,12 @@ that Dictionary with its duplicate, whose keys are in the same order, so no key 
 each one took 459 ns. On a 4.8 source build they take
 1536 ns against 1416 ns, 516 ns against 148 ns and 446 ns against 161 ns, and on a 4.8 release
 build 1592 ns against 1217 ns, 455 ns against 147 ns and 450 ns against 161 ns.
+The copy row copies a Dictionary of 16 ints and destroys the copy, the default row makes an empty
+Dictionary and destroys it, and the next sets the ints 0 to 15 into it through the engine first.
+On a 4.8 source build they take 7.1 ns against 2.6 ns, 13.0 ns against 11.1 ns and 320 ns against
+333 ns. The 16 sets row is slower because a debug engine frees each element through the
+`mem_free2` call, about 1 ns a block more than the engine's inlined free; a release build frees
+them through libc.
 
 ## StringName
 
