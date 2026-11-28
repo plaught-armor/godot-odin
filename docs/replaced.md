@@ -1399,8 +1399,11 @@ Array with no storage shares the other's instead, with one more reference, as `C
 does; 4.7 allocates it. A read-only Array goes to the engine, which prints its error. `assign`
 gives up the Array's storage as `clear` does and shares the other's, with one more reference, and
 does nothing when the two already share it. As in the engine, `assign` does not check read-only.
-Any other pair of types, which the engine converts or checks element by element, goes to the
-engine.
+Into an Array typed to a builtin other than Object, `assign` converts the other's elements in
+house as the typed constructor converts them (`array_converts_all`, `array_fill_converted`): each
+element is checked first, then copied into new storage of the other's size, those of the type as
+they are and the rest converted, and the Array's old storage given up. Any other pair of types,
+and an element the engine converts or rejects, goes to the engine.
 
 `min`, `max`, `sort` and `bsearch` compare in house (`array_less`) what the engine's `<` compares
 as numbers or text: two ints, an int and a float as doubles, and two Strings by their characters
@@ -1481,7 +1484,10 @@ ones typed to a class and a script that the engine takes without an error, of ea
 itself, onto empty Arrays of each type and onto a read-only Array, in storage shared and not, and
 300 seeded runs of random joins with an Array, its duplicate and itself, through
 `Bag.replaced_array_joins` and through the engine, comparing each Array left, its capacity and its
-typing, and that the others are left as they were.
+typing, and that the others are left as they were. `_check_replaced_array_typed` also assigns each
+of its bases to an empty Array of each of its types, to one sharing its storage with another, which
+must keep its elements, and to a read-only one, comparing each element's type and text, the
+capacity and the base left.
 `_check_replaced_array_orders` runs `min`, `max`, `bsearch` either way of every value before and
 after `sort` through `Bag.replaced_array_orders` and through the engine on all those Arrays, on
 seeded ints, floats and Strings of 0 to 13000 elements, typed and not, either side of the
@@ -1519,6 +1525,7 @@ with three seeds, and compares the picks in order.
 | `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
 | `Array.append_array` of an `Array[int]` of 64 onto one of 1, then `clear` | 217 ns | 42 ns |
 | `Array.assign` of an Array of 64 | 4.8 ns | 3.2 ns |
+| `Array.assign` of 16 ints into an `Array[float]` | 150.7 ns | 51.5 ns |
 | `Array.min` of 64 ints | 229 ns | 37 ns |
 | `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
@@ -1553,7 +1560,8 @@ takes 166 ns, and the `resize` and `clear` calls 68 ns against 59 ns.
 The `append_array` row pushes one int, appends the 64 and clears, each through the engine call or
 in house; the 64 ints are copied as their bytes and not released by `clear`. `assign` alternates
 between two untyped Arrays of 64, sharing each one's storage in turn. On a 4.8 source build they
-take 181 ns against 45 ns and 4.9 ns against 3.2 ns.
+take 181 ns against 45 ns and 4.9 ns against 3.2 ns. The float row assigns an untyped Array of the
+ints 0 to 15 to an `Array[float]`, which converts each; on 4.8 it takes 178.5 ns against 51.8 ns.
 `min` runs on the ints `i * 37 % 101` for i from 0 to 63, and `bsearch` looks for each of 0 to 127
 in the even ints 0 to 126. Each
 `sort` first takes an unsorted source of the same 64 values by `assign`, so it sorts a fresh copy
@@ -1667,8 +1675,16 @@ float compares by `==`, so NaN equals nothing and -0 equals 0, and the vector ki
 under which NaN equals NaN. It walks both insertion orders side by side. When the element after
 the last one found in the other Dictionary has an equal key, the probe would find that element,
 because keys are unique, so the key is neither hashed nor probed. Otherwise the same probe `has`
-uses finds it. The engine is called for `assign` when the types differ, which converts
-or checks a class, and on a read-only Dictionary, which the engine's `assign` changes anyway; for
+uses finds it. Where the key or value types differ and each is NIL, the source's or a builtin
+other than Object, `assign` converts in house (`dict_assign_converted`): the keys and values are
+checked and converted as the typed constructor converts them (`dict_converts`, `dict_converted`)
+into a new HashMap of the smallest capacity whose prime holds the source's size, keys that convert
+to the same key keeping the first one's place and the last one's value. On 4.8 that map is moved
+into the Dictionary as `HashMap`'s move assignment moves it: the old entries are freed with their
+slot arrays and the capacity is the new map's. On 4.7, which copies it, the Dictionary is cleared
+and the map copied in by the direct path. The engine is called for `assign` when the types
+differ in other ways, which converts or checks a class, for a key or value it converts or
+rejects, and on a read-only Dictionary, which the engine's `assign` changes anyway; for
 `sort` of keys of other or mixed types and of a read-only Dictionary, where it prints its error;
 and for `recursive_equal` past `MAX_RECURSION` (100), where it prints its error, for a key of a
 type the probe does not cover, and for values of kinds it compares itself, such as nested Arrays,
@@ -1754,6 +1770,9 @@ of one value changed, and typed ones, each with itself and its duplicate, and on
 seeded random Dictionaries against a copy in another order. It compares the answer, the keys
 sorted and assigned, and, through the erasing of `_check_replaced_dict_ops`, that the sorted and
 assigned Dictionaries are filed where the engine's probe finds their keys.
+`_check_replaced_dict_typed` also assigns each of its bases to an empty Dictionary of each of its
+pairs of types, to one that held 40 ints before, whose capacity 4.7 keeps and 4.8 drops, and to a
+read-only one, comparing them as `_dicts_alike` does and the base left.
 `_check_replaced_dict_traits` runs `hash`, the four typed getters and `make_read_only` through
 `Bag.replaced_dict_traits` and through the engine on all those Dictionaries, on ones typed to
 RefCounted, to a script for keys and for values, and to Node and RID, on one holding a String with
@@ -1793,6 +1812,7 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.duplicate` of 64 ints | 1958 ns | 1351 ns |
 | `Dictionary.merge` of 16 Strings present | 413 ns | 133 ns |
 | `Dictionary.assign` of 64 ints | 1669 ns | 1380 ns |
+| `Dictionary.assign` of 16 ints into a `Dictionary[float, float]` | 843 ns | 592 ns |
 | `Dictionary.sort` of 64 ints, one out of place | 398 ns | 150 ns |
 | `Dictionary.recursive_equal` of 64 ints | 484 ns | 161 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
@@ -1838,6 +1858,9 @@ them through libc. The typed rows type an untyped Dictionary of 16 ints to int k
 which takes each as it is, and to float, which converts each, and destroy the result; the engine
 builds its keys and values in two Vectors first and inserts them from there. On 4.8 they take
 512 ns against 323 ns and 739 ns against 362 ns.
+The typed assign row assigns that untyped Dictionary of 16 ints to a `Dictionary[float, float]`,
+converting each key and value. On 4.7 it builds the converted map and then copies it in, as the
+engine does; on 4.8, which moves the map instead, it takes 725 ns against 377 ns.
 
 ## StringName
 

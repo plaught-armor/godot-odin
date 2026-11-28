@@ -722,7 +722,8 @@ dict_typed :: proc "contextless" (base: ^Dictionary, key_type: i64, key_class: ^
 @(private)
 dict_converts :: proc "contextless" (m: ^Dict_Map, t, from: gde.VariantType, $VALUES: bool) -> bool {
 	if dict_takes_as_is(t, from) { return true }
-	if from != .NIL && !array_converts(from, t) { return false }
+	// The engine checks each Object against the class and script of an OBJECT type.
+	if t == .OBJECT || (from != .NIL && !array_converts(from, t)) { return false }
 	e := m.head
 	for _ in 0 ..< m.size {
 		u := variant_tag(&e.value when VALUES else &e.key)
@@ -928,14 +929,16 @@ dict_stored_merged :: proc "contextless" (d: ^Dictionary, other: Dictionary, ove
 // values each typed as those of `other` or untyped. Then HashMap's copy assignment: `d` emptied as
 // `dict_stored_clear` empties it, its capacity raised to that of `other` as HashMap::reserve raises
 // it, and each entry of `other` added in insertion order (`dict_add`). Assigning a Dictionary to
-// itself changes nothing. False when the engine must assign: keys or values it converts or checks
-// against a class, a read-only Dictionary, and a key or an add `dict_add` leaves to it. The engine
-// then empties `d` and copies again, so an assign stopped partway leaves nothing behind. The
-// generated `assign` tries this first (tools/odin_bindgen.py IN_PLACE).
+// itself changes nothing. Keys or values typed otherwise are converted (`dict_assign_converted`).
+// False when the engine must assign: keys or values it converts in other ways or checks against a
+// class, a read-only Dictionary, and a key or an add `dict_add` leaves to it. The engine then
+// empties `d` and copies again, so an assign stopped partway leaves nothing behind. The generated
+// `assign` tries this first (tools/odin_bindgen.py IN_PLACE).
 dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> bool {
 	if !dict_same_typed_known || dict_read_only(d) { return false }
-	if dict_key_type(d) != .NIL && !dict_same_typed(d, other, DICT_KEY_TYPE_OFFSET) { return false }
-	if dict_value_type(d) != .NIL && !dict_same_typed(d, other, DICT_VALUE_TYPE_OFFSET) { return false }
+	key_whole := dict_key_type(d) == .NIL || dict_same_typed(d, other, DICT_KEY_TYPE_OFFSET)
+	value_whole := dict_value_type(d) == .NIL || dict_same_typed(d, other, DICT_VALUE_TYPE_OFFSET)
+	if !key_whole || !value_whole { return dict_assign_converted(d, other) }
 	o := transmute(rawptr)other
 	if o == (^rawptr)(d)^ { return true }
 	src := dict_map((^Dictionary)(&o))
@@ -955,6 +958,51 @@ dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> 
 		if !ok || dict_add(d, h, &e.key, &e.value) == nil { return false }
 		e = e.next
 	}
+	return true
+}
+
+// Dictionary::assign where it converts the keys or values of `other` to the types of `d`, once
+// `dict_converts` allowed both: the HashMap it builds (`dict_converted`, in a new Dictionary typed
+// as `d`), then, on 4.8, moved into `d` (`dict_take_map`), and on 4.7 copied into it as HashMap's
+// copy assignment copies one (`dict_stored_assign`). False with `d` unchanged when the engine must
+// convert or reject a key or value, or must build the map; false partway through the copy, which
+// the engine then redoes, as `dict_stored_assign` describes.
+@(private)
+dict_assign_converted :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> bool {
+	if !dict_layout_known { return false }
+	o := transmute(rawptr)other
+	od := (^Dictionary)(&o)
+	src := dict_map(od)
+	if src.capacity_idx >= len(DICT_PRIMES) { return false }
+	kt, vt := dict_key_type(d), dict_value_type(d)
+	if !dict_converts(src, kt, dict_key_type(od), false) || !dict_converts(src, vt, dict_value_type(od), true) { return false }
+	at := uintptr((^rawptr)(d)^)
+	named := [2]rawptr{
+		(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^,
+		(^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^,
+	}
+	tmp, made := dict_blank(kt, vt, named)
+	if !made { return false }
+	ok := dict_converted(&tmp, src)
+	if ok { ok = dict_take_map(d, &tmp) if dict_48 else dict_stored_assign(d, tmp) }
+	destroy[.DICTIONARY](&tmp)
+	return ok
+}
+
+// HashMap's move assignment of the map of `from` into that of `d`: `d` emptied
+// (`dict_stored_clear`) and its slot arrays freed, then the map of `from` taken whole, capacity and
+// all, and `from` left empty at DICT_MIN_CAPACITY_INDEX with no slot arrays. False with nothing
+// changed when `dict_stored_clear` leaves the emptying to the engine.
+@(private)
+dict_take_map :: proc "contextless" (d, from: ^Dictionary) -> bool {
+	if !dict_stored_clear(d) { return false }
+	m, f := dict_map(d), dict_map(from)
+	if m.elements != nil {
+		static_free(m.elements)
+		static_free(m.hashes)
+	}
+	m^ = f^
+	f^ = {capacity_idx = DICT_MIN_CAPACITY_INDEX}
 	return true
 }
 
