@@ -655,6 +655,18 @@
 		<method name="particle_orders_done">
 			<description></description>
 		</method>
+		<method name="particle_queries_place">
+			<description>Makes seven emitters in [code]scenario[/code] through [code]particles_make[/code], 1 particle each living 100 seconds: - two running [code]still_material[/code] and drawing [code]mesh[/code], half a unit above (x, z) = (-8, -6) and (-2, -6), the first emitting and the second never; - one running [code]moving_material[/code] and drawing [code]mesh[/code], emitting, half a unit above (100, 0), where no camera sees it: [code]particle_queries_process[/code] has it run; - four running [code]still_material[/code] and drawing [code]mesh[/code], emitting, half a unit above (-8, 2), (-2, 2), (-8, 6) and (-2, 6). Through [code]particle_colliders_make[/code], a sphere collider of radius 1 stands 1.5 units right of each of the first two, and one centred on each of the last two. The first is 2 units large to colliders, and the third's sphere acts on no render layer. Free with [code]particle_queries_done[/code].</description>
+		</method>
+		<method name="particle_queries_process">
+			<description>Has the emitter out of sight run a step on the next frame. Call it every frame.</description>
+		</method>
+		<method name="particle_queries_read">
+			<description>What the server says of the emitters: whether each of the first two is set emitting, whether each is inactive, then the out-of-sight emitter's current box, its least x and its size along x.</description>
+		</method>
+		<method name="particle_queries_done">
+			<description></description>
+		</method>
 		<method name="particle_attractors_place">
 			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6), all emitting. Makes two sphere and two box attractors through [code]particle_colliders_make[/code], all of radius or half extents 3 and strength 0, placed with [code]instances_set_transforms[/code]: the first sphere 2 units +x of the first emitter, the second sphere on the second emitter with a directionality of 1, the first box 2 units +x of the third emitter with an attenuation of 30, the second box 2 units +x of the fourth. Start them pulling with [code]particle_attractors_pull[/code]; free with [code]particle_attractors_done[/code].</description>
 		</method>

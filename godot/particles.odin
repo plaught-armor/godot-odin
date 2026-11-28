@@ -116,6 +116,43 @@ particles_request_process_times :: proc "contextless" (particles: []RID, times: 
 	for p, i in particles { rendering_server_particles_request_process_time(rs, p, f64(times[i]), 0) }
 }
 
+// Has each system run a step on the next frame. The server runs a system only when a camera sees
+// its instance, or when asked here; one out of sight, or in a scenario no camera looks into, holds
+// still until asked again, one frame at a time, as GPUParticles3D asks every frame it is visible in
+// the tree. A system the server has found inactive is left alone.
+particles_request_process :: proc "contextless" (particles: []RID) {
+	rs := rendering_server_singleton()
+	for p in particles { rendering_server_particles_request_process(rs, p) }
+}
+
+// Fills `out` with whether each system is set emitting. The lengths must match.
+particles_get_emitting :: proc "contextless" (particles: []RID, out: []bool) {
+	assert_contextless(len(particles) == len(out), "particles_get_emitting: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { out[i] = rendering_server_particles_get_emitting(rs, p) }
+}
+
+// Fills `out` with whether each system is inactive: not emitting, and run for over 1.2 lifetimes,
+// at its speed scale, since it stopped, or never started. The server neither runs nor draws an
+// inactive system; setting it emitting starts it afresh. The lengths must match.
+particles_are_inactive :: proc "contextless" (particles: []RID, out: []bool) {
+	assert_contextless(len(particles) == len(out), "particles_are_inactive: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { out[i] = rendering_server_particles_is_inactive(rs, p) }
+}
+
+// Fills `out` with the box around each system's live particles where they stand now, relative to
+// its emission transform, grown on every side by half the longest side of its largest draw pass
+// mesh, as GPUParticles3D's `capture_aabb` reads it. Each read waits for the GPU to hand over the
+// system's particle buffer, which stalls the frame: this is for tools and tests, not for every
+// frame. A system the server has never run has nothing to read: Compatibility fails on it. The
+// lengths must match.
+particles_get_current_aabbs :: proc "contextless" (particles: []RID, out: []AABB) {
+	assert_contextless(len(particles) == len(out), "particles_get_current_aabbs: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { out[i] = rendering_server_particles_get_current_aabb(rs, p) }
+}
+
 // Whether each system emits for one emission cycle only, a lifetime long, as GPUParticles3D's and
 // GPUParticles2D's `one_shot` say: at the cycle's end it stops emitting, and the particles already
 // out live out their lifetimes. `particles_restart` runs the cycle again; turning emitting back on
@@ -238,6 +275,16 @@ particles_set_transform_align_channel_filters :: proc "contextless" (particles: 
 	assert_contextless(len(particles) == len(filters), "particles_set_transform_align_channel_filters: lengths differ")
 	rs := rendering_server_singleton()
 	for p, i in particles { rendering_server_particles_set_transform_align_channel_filter(rs, p, filters[i]) }
+}
+
+// How large each system's particles are to its colliders, in units, as GPUParticles3D's
+// `collision_base_size` says: a particle touches a sphere collider when its middle comes within
+// that distance of the surface. A bare system starts at 0.01, as the node does. A process
+// material's collision scale scales it by each particle's scale.
+particles_set_collision_base_sizes :: proc "contextless" (particles: []RID, sizes: []f32) {
+	assert_contextless(len(particles) == len(sizes), "particles_set_collision_base_sizes: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_collision_base_size(rs, p, f64(sizes[i])) }
 }
 
 // How fast each system's emitter moves, which a process material's inherit velocity ratio adds to
@@ -481,6 +528,15 @@ particle_height_fields_set_masks :: proc "contextless" (height_fields: []RID, ma
 		rendering_server_particles_collision_set_height_field_mask(rs, h, i64(masks[i]))
 		rendering_server_particles_collision_height_field_update(rs, h)
 	}
+}
+
+// The render layers whose particle systems each collider, attractor or field acts on, one bit per
+// layer, as the nodes' `cull_mask` says: a system feels it when its instance's layers share a bit
+// with the mask. Each starts acting on every layer.
+particle_colliders_set_cull_masks :: proc "contextless" (colliders: []RID, masks: []u32) {
+	assert_contextless(len(colliders) == len(masks), "particle_colliders_set_cull_masks: lengths differ")
+	rs := rendering_server_singleton()
+	for c, i in colliders { rendering_server_particles_collision_set_cull_mask(rs, c, i64(masks[i])) }
 }
 
 // The 3D texture (a Texture3D's RID, such as an ImageTexture3D's) each SDF collider or vector field
