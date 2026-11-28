@@ -639,6 +639,82 @@ packed_ref :: #force_inline proc "contextless" (a: ^$A) -> (out: A) where size_o
 	return
 }
 
+// The packed array constructor from an Array (VariantConstructorFromArray::ptr_construct in
+// core/variant/variant_construct.h of Godot 4.7-stable): storage for as many `E` elements as `from`
+// holds, each converted as Variant's conversion operator converts it (`packed_converted`), and no
+// storage for an empty Array. False with nothing made where an element converts by an engine call
+// of its own, left to the engine's constructor. Only when `packed_layout_known` and
+// `array_layout_known`, and `string_layout_known` for a String (tools/odin_bindgen.py
+// LIFETIME_IN_PLACE).
+@(private)
+packed_from_array :: proc "contextless" ($A, $E: typeid, from: ^Array) -> (out: A, ok: bool) {
+	xs := array_stored(from)
+	if len(xs) == 0 { return {}, true }
+	w := packed_storage(E, &out, len(xs))
+	for &v, k in xs {
+		if w[k], ok = packed_converted(E, &v); ok { continue }
+		// Only the first `k` elements were written, for the clear to release.
+		(^i64)(uintptr(w) - PACKED_SIZE_OFFSET)^ = i64(k)
+		packed_stored_clear(E, &out)
+		return {}, false
+	}
+	return out, true
+}
+
+// The `E` that Variant `v` converts to, as Variant's `operator E` does in core/variant/variant.h
+// and variant.cpp of Godot 4.7-stable. A number from nil, a bool, an int or a float, cast as C++
+// casts it, and 0 from any other type. A vector from a float or int vector, the components it has
+// cast to float, the ones it lacks 0, and the zero vector from any other type. A Color from a
+// Color, from an int as `Color::hex` of its low 32 bits, and opaque black from any other type. A
+// String from a String, one more reference on its storage. False where the engine converts by a
+// call of its own: a String to a number or a Color, and anything else to a String. False too for a
+// float outside an integer element's range, or NaN, where the C++ cast is undefined.
+@(private)
+packed_converted :: #force_inline proc "contextless" ($E: typeid, v: ^Variant) -> (out: E, ok: bool) {
+	tag := variant_tag(v)
+	when E == String {
+		if tag != .STRING { return {}, false }
+		return string_ref((^String)(uintptr(v) + VARIANT_DATA_OFFSET)), true
+	} else when intrinsics.type_is_integer(E) || intrinsics.type_is_float(E) {
+		#partial switch tag {
+		case .BOOL: return E(variant_value(u8, v) != 0 ? 1 : 0), true
+		case .INT: return E(variant_value(i64, v)), true
+		case .FLOAT:
+			x := variant_value(f64, v)
+			when E == u8 { if !(x > -1 && x < 256) { return 0, false } }
+			when E == i32 { if !(x > -2147483649.0 && x < 2147483648.0) { return 0, false } }
+			when E == i64 { if !(x >= -9223372036854775808.0 && x < 9223372036854775808.0) { return 0, false } }
+			return E(x), true
+		case .STRING: return 0, false
+		}
+		return 0, true
+	} else when E == Color {
+		#partial switch tag {
+		case .COLOR: return variant_value(Color, v), true
+		case .INT: return color_hex(variant_value(i64, v)), true
+		case .STRING: return {}, false
+		}
+		return {0, 0, 0, 1}, true
+	} else {
+		#partial switch tag {
+		case .VECTOR2: return packed_vector(E, variant_value(Vector2, v)), true
+		case .VECTOR2I: return packed_vector(E, variant_value(Vector2i, v)), true
+		case .VECTOR3: return packed_vector(E, variant_value(Vector3, v)), true
+		case .VECTOR3I: return packed_vector(E, variant_value(Vector3i, v)), true
+		case .VECTOR4: return packed_vector(E, variant_value(Vector4, v)), true
+		case .VECTOR4I: return packed_vector(E, variant_value(Vector4i, v)), true
+		}
+		return {}, true
+	}
+}
+
+// Float vector `E` of the components of vector `x` it has room for, each cast to float, the rest 0.
+@(private)
+packed_vector :: #force_inline proc "contextless" ($E: typeid, x: $X) -> (out: E) {
+	#unroll for k in 0 ..< min(len(E), len(X)) { out[k] = f32(x[k]) }
+	return
+}
+
 // Elements up to which `packed_stored_sort` inserts each in turn.
 @(private)
 SORT_INSERT_MAX :: 16

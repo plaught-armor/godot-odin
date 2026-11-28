@@ -2808,6 +2808,7 @@ packed_byte_array_new_from_packed_byte_array :: proc "contextless" (from: Packed
 	return
 }
 packed_byte_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedByteArray) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), u8, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_BYTE_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -3410,6 +3411,7 @@ packed_int32_array_new_from_packed_int32_array :: proc "contextless" (from: Pack
 	return
 }
 packed_int32_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedInt32Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), i32, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT32_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -3585,6 +3587,7 @@ packed_int64_array_new_from_packed_int64_array :: proc "contextless" (from: Pack
 	return
 }
 packed_int64_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedInt64Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), i64, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -3760,6 +3763,7 @@ packed_float32_array_new_from_packed_float32_array :: proc "contextless" (from: 
 	return
 }
 packed_float32_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedFloat32Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), f32, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT32_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -3935,6 +3939,7 @@ packed_float64_array_new_from_packed_float64_array :: proc "contextless" (from: 
 	return
 }
 packed_float64_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedFloat64Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), f64, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT64_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -4110,6 +4115,7 @@ packed_string_array_new_from_packed_string_array :: proc "contextless" (from: Pa
 	return
 }
 packed_string_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedStringArray) {
+	if packed_layout_known && string_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), String, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_STRING_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -4285,6 +4291,7 @@ packed_vector2_array_new_from_packed_vector2_array :: proc "contextless" (from: 
 	return
 }
 packed_vector2_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedVector2Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Vector2, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR2_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -4460,6 +4467,7 @@ packed_vector3_array_new_from_packed_vector3_array :: proc "contextless" (from: 
 	return
 }
 packed_vector3_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedVector3Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Vector3, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR3_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -4635,6 +4643,7 @@ packed_color_array_new_from_packed_color_array :: proc "contextless" (from: Pack
 	return
 }
 packed_color_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedColorArray) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Color, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_COLOR_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from
@@ -4810,6 +4819,7 @@ packed_vector4_array_new_from_packed_vector4_array :: proc "contextless" (from: 
 	return
 }
 packed_vector4_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedVector4Array) {
+	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Vector4, &from); ok { return p } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR4_ARRAY, 2) }
 	__a_from := transmute([1]uintptr)from

@@ -316,6 +316,8 @@ func _initialize() -> void:
 	_report("Odin node_path_new_from_string, 3 names and 2 subnames", func() -> float: return b.string_ns(217, N))
 	_report("Engine PackedInt64Array copy and destroy calls, 16 numbers", func() -> float: return b.string_ns(218, N))
 	_report("Odin packed_int64_array_new_from_packed_int64_array and packed_int64_array_destroy", func() -> float: return b.string_ns(219, N))
+	_report("Engine PackedInt64Array(Array) and destroy calls, 16 ints", func() -> float: return b.string_ns(220, N))
+	_report("Odin packed_int64_array_new_from_array and packed_int64_array_destroy", func() -> float: return b.string_ns(221, N))
 	_report("Engine String.split call, cached String on a sentence", func() -> float: return b.ident_ns(52, N))
 	_report("Engine StringName.length call", func() -> float: return b.ident_ns(53, N))
 	_report("Odin string_name_length", func() -> float: return b.ident_ns(54, N))

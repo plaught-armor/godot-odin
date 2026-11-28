@@ -3166,6 +3166,8 @@ String_Op :: enum i64 {
 	PATH_PARSE, // node_path_new_from_string of the same
 	PACKED_COPY_CALL, // the engine's PackedInt64Array copy constructor and destructor of 16 numbers
 	PACKED_COPY, // packed_int64_array_new_from_packed_int64_array and packed_int64_array_destroy of the same
+	PACKED_FROM_ARRAY_CALL, // the engine's PackedInt64Array constructor from an Array of 16 ints, and its destructor
+	PACKED_FROM_ARRAY, // packed_int64_array_new_from_array and packed_int64_array_destroy of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3908,6 +3910,27 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 			sum += godot.node_path_get_subname_count(&r)
 			godot.destroy[.NODE_PATH](&r)
+		}
+	case .PACKED_FROM_ARRAY_CALL, .PACKED_FROM_ARRAY:
+		subject := godot.array_new()
+		defer godot.destroy[.ARRAY](&subject)
+		for k in 0 ..< i64(16) { godot.array_push_back(&subject, godot.variant(k)) }
+		array := &subject
+		ctor := gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 2)
+		dtor := gde.variant_get_ptr_destructor(.PACKED_INT64_ARRAY)
+		for _ in 0 ..< n {
+			a := intrinsics.volatile_load(&array)
+			r: godot.PackedInt64Array
+			if kind == .PACKED_FROM_ARRAY {
+				r = godot.packed_int64_array_new_from_array(a^)
+				sum += i64(uintptr(([^]rawptr)(&r)[1]) & 1)
+				godot.packed_int64_array_destroy(&r)
+			} else {
+				args := [1]gde.ConstTypePtr{a}
+				ctor(&r, &args[0])
+				sum += i64(uintptr(([^]rawptr)(&r)[1]) & 1)
+				dtor(&r)
+			}
 		}
 	case .PACKED_COPY_CALL, .PACKED_COPY:
 		subject := godot.packed_int64_array_new()

@@ -1115,8 +1115,19 @@ with String, the copy constructor's conditional increment is a plain atomic add 
 The destructor is `packed_stored_clear`, Vector's `clear`: one reference given up with an atomic
 decrement and, when that was the last, the storage freed by `static_free`, each String in a
 PackedStringArray released first. The PackedStringArray destructor needs the String layout proven
-too. The constructors from an Array stay with the engine, which converts each Variant element as
-the packed type's Variant conversion does.
+too.
+
+The constructors from an Array build the packed array in place too, once the Array layout is
+proven as well, as `VariantConstructorFromArray::ptr_construct` in `core/variant/variant_construct.h`
+does: storage for every element, each converted as Variant's `operator` for the element type does
+in `core/variant/variant.h` and `variant.cpp`. `packed_converted` holds those conversions. A number
+comes from nil, a bool, an int or a float, cast as C++ casts it, and is 0 from any other type. A
+vector comes from any float or int vector, its missing components 0, and is the zero vector from
+anything else. A Color comes from a Color or from an int through `Color::hex`, and is opaque black
+from anything else. A String array takes each String with one more reference. An Array with an
+element the engine converts by a call of its own goes to the engine whole: a String into a number
+or Color array, anything but a String into a String array, and a NaN or out-of-range float into an
+integer array, where the C++ cast is undefined. The elements written so far are released first.
 
 `load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
 at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
@@ -1127,14 +1138,19 @@ reference it held on its String.
 Checked against Godot 4.7-stable by `Bag.packed_copies_counted`, which reads the reference count
 around the generated copy constructor and destructor and the `copy_from` and `destroy` tables for
 each of the ten types, empty and not, and for String arrays checks that storage of their own gives
-up one reference on each String when the generated destructor frees it.
+up one reference on each String when the generated destructor frees it. `Bag.replaced_packed_from_array`
+builds each of the ten types from Arrays that mix every element type, with the Strings, NaNs,
+infinities and out-of-range numbers that go to the engine, and test.gd compares the bytes
+`var_to_bytes` makes of each, and the capacity, with the engine's.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | PackedInt64Array copy constructor and destructor | 7.9 ns | 2.4 ns |
+| PackedInt64Array(Array) and destructor | 77.4 ns | 13.9 ns |
 
-Timed on Godot 4.7-stable, a copy of 16 numbers made and destroyed; on 4.8 the engine call takes
-6.5 ns against 2.4 ns.
+Timed on Godot 4.7-stable: a copy of 16 numbers made and destroyed, and an array of 16 numbers built
+from an Array of 16 ints and destroyed. On 4.8 the engine calls take 6.5 ns and 81.8 ns, against
+2.3 ns and 14.0 ns.
 
 ## Sine and cosine
 

@@ -146,6 +146,7 @@ class Bag : RefCounted
   method replaced_packed_duplicate(v: Nil usage=131078) -> Nil usage=131078 flags=1
   method replaced_packed_edits(digits: PackedStringArray usage=6, ranges: PackedInt64Array usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_packed_fill(arrays: Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
+  method replaced_packed_from_array(type: int usage=6, a: Array usage=6) -> Nil usage=131078 flags=1
   method replaced_packed_set(arrays: Array usage=6, values: Array usage=6, index: int usage=6, other: int usage=6) -> Array usage=6 flags=1
   method replaced_packed_sorts(digits: PackedStringArray usage=6) -> PackedStringArray usage=6 flags=1
   method replaced_pads(s: String usage=6, n: StringName usage=6, min_length: int usage=6, character: String usage=6, digits: int usage=6) -> PackedStringArray usage=6 flags=1
