@@ -339,22 +339,11 @@ object_dead :: #force_inline proc "contextless" (id: u64) -> bool {
 }
 
 // Whether ContainerTypeValidate::validate passes `v` as given into the key (`at`
-// DICT_KEY_TYPE_OFFSET) or value (DICT_VALUE_TYPE_OFFSET) type of `d`, typed OBJECT: NIL, and an
-// Object `object_fits` passes against the type's class, which the engine must define itself
-// (`native_class_tag`). False when the engine must validate: a script on the type, a class an
-// extension registers, a freed Object or one of another class, where it prints its error, and
-// anything else, which it converts or rejects. Only when `dict_same_typed_known`.
+// DICT_KEY_TYPE_OFFSET) or value (DICT_VALUE_TYPE_OFFSET) type of `d`, typed OBJECT, as
+// `container_object_fits` passes it. Only when `dict_same_typed_known`.
 @(private)
-dict_object_fits :: proc "contextless" (d: ^Dictionary, v: ^Variant, at: uintptr) -> bool {
-	t := uintptr((^rawptr)(d)^) + at
-	if (^rawptr)(t + 16)^ != nil { return false }
-	tag: rawptr
-	if class := (^rawptr)(t + 8)^; class != nil {
-		tag = native_class_tag(class)
-		if tag == nil { return false }
-	}
-	seen: rawptr
-	return object_fits(v, tag, &seen)
+dict_object_fits :: #force_inline proc "contextless" (d: ^Dictionary, v: ^Variant, at: uintptr) -> bool {
+	return container_object_fits(uintptr((^rawptr)(d)^) + at, v)
 }
 
 // The element of `d` whose key equals `k`, nil when none does, found by the engine's probe: from
