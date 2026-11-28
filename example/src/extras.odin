@@ -293,6 +293,9 @@ register_extras :: proc() {
 	godot.method(b, "particle_colliders_place", bag_particle_colliders_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_colliders_shift", bag_particle_colliders_shift)
 	godot.method(b, "particle_colliders_done", bag_particle_colliders_done)
+	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
+	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
+	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -6520,6 +6523,64 @@ bag_particle_colliders_done :: proc(self: ^Bag) {
 	godot.particle_colliders_free(collider_test_boxes[:], collider_test_box_instances[:])
 	godot.particle_colliders_free(collider_test_spheres[:], collider_test_sphere_instances[:])
 	godot.particles_free(collider_test_systems[:], collider_test_instances[:])
+}
+
+// The bare emitters and attractors `particle_attractors_place` made for
+// particle_attractors_render_test.gd, which reads back what the emitters drew.
+attractor_test_systems, attractor_test_instances: [4]godot.RID
+attractor_test_spheres, attractor_test_sphere_instances: [2]godot.RID
+attractor_test_boxes, attractor_test_box_instances: [2]godot.RID
+
+// Makes four emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, 0),
+// (0, 0), (6, 0) and (-6, 6), all emitting. Makes two sphere and two box attractors through
+// `particle_colliders_make`, all of radius or half extents 3 and strength 0, placed with
+// `instances_set_transforms`: the first sphere 2 units +x of the first emitter, the second sphere
+// on the second emitter with a directionality of 1, the first box 2 units +x of the third emitter
+// with an attenuation of 30, the second box 2 units +x of the fourth. Start them pulling with
+// `particle_attractors_pull`; free with `particle_attractors_done`.
+bag_particle_attractors_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 4, attractor_test_systems[:], attractor_test_instances[:])
+	places := [4]godot.Vector3{{-6, 0.5, 0}, {0, 0.5, 0}, {6, 0.5, 0}, {-6, 0.5, 6}}
+	ts: [4]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(attractor_test_instances[:], ts[:])
+	lifetimes := [4]f32{100, 100, 100, 100}
+	godot.particles_set_lifetimes(attractor_test_systems[:], lifetimes[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(attractor_test_systems[:], emitting[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_SPHERE_ATTRACT, scenario, attractor_test_spheres[:], attractor_test_sphere_instances[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_BOX_ATTRACT, scenario, attractor_test_boxes[:], attractor_test_box_instances[:])
+	sphere_ts := [2]godot.Transform3D{ts[0], ts[1]}
+	sphere_ts[0].origin.x += 2
+	godot.instances_set_transforms(attractor_test_sphere_instances[:], sphere_ts[:])
+	box_ts := [2]godot.Transform3D{ts[2], ts[3]}
+	for &t in box_ts { t.origin.x += 2 }
+	godot.instances_set_transforms(attractor_test_box_instances[:], box_ts[:])
+	radii := [2]f32{3, 3}
+	godot.particle_colliders_set_sphere_radii(attractor_test_spheres[:], radii[:])
+	extents := [2]godot.Vector3{{3, 3, 3}, {3, 3, 3}}
+	godot.particle_colliders_set_box_extents(attractor_test_boxes[:], extents[:])
+	zero := [2]f32{0, 0}
+	godot.particle_attractors_set_strengths(attractor_test_spheres[:], zero[:])
+	godot.particle_attractors_set_strengths(attractor_test_boxes[:], zero[:])
+	one := [1]f32{1}
+	godot.particle_attractors_set_directionalities(attractor_test_spheres[1:], one[:])
+	thirty := [1]f32{30}
+	godot.particle_attractors_set_attenuations(attractor_test_boxes[0:1], thirty[:])
+}
+
+// Gives every attractor a strength of 100.
+bag_particle_attractors_pull :: proc(self: ^Bag) {
+	hundred := [2]f32{100, 100}
+	godot.particle_attractors_set_strengths(attractor_test_spheres[:], hundred[:])
+	godot.particle_attractors_set_strengths(attractor_test_boxes[:], hundred[:])
+}
+
+bag_particle_attractors_done :: proc(self: ^Bag) {
+	godot.particle_colliders_free(attractor_test_spheres[:], attractor_test_sphere_instances[:])
+	godot.particle_colliders_free(attractor_test_boxes[:], attractor_test_box_instances[:])
+	godot.particles_free(attractor_test_systems[:], attractor_test_instances[:])
 }
 
 // The bare 2D particle systems `canvas_particles_place` made for canvas_particles_render_test.gd,

@@ -714,23 +714,34 @@ started nothing; once the three are stopped, the one whose particles live 0.2 se
 it stops, must be cleared. A GPUParticles3D node beside them
 proves the readback works.
 
-Bare particle colliders stand in for GPUParticlesCollisionSphere3D and GPUParticlesCollisionBox3D
-nodes: one collision RID and one instance RID per collider. A collider acts on the 3D particles
-that touch it, as their process material's collision mode says (bounce, stop, or vanish on
-contact); `instances_set_transforms` moves colliders and `instances_set_visible` turns them off and
-on, as for emitters.
+Bare particle colliders and attractors stand in for GPUParticlesCollisionSphere3D,
+GPUParticlesCollisionBox3D, GPUParticlesAttractorSphere3D and GPUParticlesAttractorBox3D nodes: one
+collision RID and one instance RID each. A collider acts on the 3D particles that touch it, as
+their process material's collision mode says (bounce, stop, or vanish on contact). An attractor
+pulls the particles inside it toward its center, or along its instance's -Z as its directionality
+goes to 1, with a pull of its strength times `(1 - d)` raised to its attenuation, where `d` is how
+far out toward its edge a particle is. `instances_set_transforms` moves both kinds and
+`instances_set_visible` turns them off and on, as for emitters.
 
 | Proc | Use |
 |---|---|
-| `particle_colliders_make(type, scenario, colliders, instances)` | Fills `colliders` with new sphere or box colliders (`PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE` or `_BOX_COLLIDE`; other types fail loudly) and `instances` with an instance of each in `scenario`, at the identity transform. Each starts with a radius of 1 or half extents of 1. |
+| `particle_colliders_make(type, scenario, colliders, instances)` | Fills `colliders` with new sphere or box colliders or attractors (`PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE`, `_BOX_COLLIDE`, `_SPHERE_ATTRACT` or `_BOX_ATTRACT`; other types fail loudly) and `instances` with an instance of each in `scenario`, at the identity transform. Each starts with a radius of 1 or half extents of 1, and an attractor with a strength of 1, an attenuation of 1 and a directionality of 0. |
 | `particle_colliders_free(colliders, instances)` | Frees each instance, then each collider. |
 | `particle_colliders_set_sphere_radii(colliders, radii)` | Each sphere's radius, in units. |
 | `particle_colliders_set_box_extents(colliders, extents)` | Each box's half extents, in units: half a GPUParticlesCollisionBox3D's size. |
+| `particle_attractors_set_strengths(attractors, strengths)` | Each attractor's pull at its center, in units a second squared; negative pushes. |
+| `particle_attractors_set_attenuations(attractors, attenuations)` | How fast each attractor's pull falls off toward its edge: the power `1 - d` is raised to. |
+| `particle_attractors_set_directionalities(attractors, directionalities)` | From 0, pulling toward the center, to 1, pushing along the instance's -Z. |
 
 `example/project/particle_colliders_render_test.gd` reads back four emitters whose particles vanish
 on contact: one under a box must draw nothing and three beside a small sphere, a small box or
 nothing must draw red; once the box moves to the emitter that had none and the sphere and the
 other box grow to reach theirs, only the emitter the box left must draw red.
+`example/project/particle_attractors_render_test.gd` reads back four emitters whose particles are
+damped, under attractors at strength 0 that each emitter must still draw red over; once they pull
+at 100, the particles under a sphere and a box 2 units off must have moved to their centers, the
+one under a sphere of directionality 1 must have been pushed off it, and the one under a box of
+attenuation 30, which all but zeroes the pull 2 units out, must have stayed.
 
 Bare 2D systems, the GPUParticles2D kind, draw on a canvas item each. The server does not hand an
 item's transform to its system, so `canvas_particles_set_transforms` sets both, as the node does:

@@ -3,8 +3,8 @@
 // An emitter emits from where its instance stands: the server hands the instance's transform to its
 // particle system as the emission transform, so `instances_set_transforms` (instances.odin) moves
 // emitters, as it moves meshes and lights. In world coordinates, the default, particles already out
-// stay where they were emitted. Bare particle colliders, spheres and boxes, stand in instances too,
-// and act on the particles that touch them.
+// stay where they were emitted. Bare particle colliders and attractors, spheres and boxes, stand in
+// instances too, and act on the particles that touch them.
 //
 // The RenderingServer has no call that takes many particle systems at once, so each proc is one
 // server call per emitter; what it saves is the node, whose every move goes through its transform
@@ -98,20 +98,25 @@ particles_restart :: proc "contextless" (particles: []RID) {
 	for p in particles { rendering_server_particles_restart(rs, p) }
 }
 
-// Bare particle colliders: one collision RID and one instance RID per GPUParticlesCollisionBox3D or
-// GPUParticlesCollisionSphere3D a scene would hold, with no node. A collider acts on the 3D
-// particles that touch it, where its instance stands, as the particles' process material says:
-// they bounce off it, stop on it, or vanish on contact. As for emitters, `instances_set_transforms`
-// moves colliders, and `instances_set_visible` turns them off and on.
+// Bare particle colliders and attractors: one collision RID and one instance RID per
+// GPUParticlesCollisionBox3D, GPUParticlesCollisionSphere3D, GPUParticlesAttractorBox3D or
+// GPUParticlesAttractorSphere3D a scene would hold, with no node; the server calls both kinds
+// particle collisions. A collider acts on the 3D particles that touch it, where its instance
+// stands, as the particles' process material says: they bounce off it, stop on it, or vanish on
+// contact. An attractor pulls the particles inside it toward its center, or pushes them along its
+// -Z as its directionality goes to 1, harder the nearer its center they are. As for emitters,
+// `instances_set_transforms` moves both kinds, and `instances_set_visible` turns them off and on.
 
-// Fills `colliders` with new colliders of `type`, a sphere or a box, and `instances` with an
-// instance of each in `scenario` (a World3D's `scenario`), at the identity transform, collider `i`
-// in instance `i`. The lengths must match. Each starts with the server's defaults: a radius of 1
-// for a sphere, half extents of 1 for a box. Free with `particle_colliders_free`.
+// Fills `colliders` with new colliders or attractors of `type`, a sphere or a box of either kind,
+// and `instances` with an instance of each in `scenario` (a World3D's `scenario`), at the identity
+// transform, collider `i` in instance `i`. The lengths must match. Each starts with the server's
+// defaults: a radius of 1 for a sphere, half extents of 1 for a box, and for an attractor a
+// strength of 1, an attenuation of 1 and a directionality of 0. Free with `particle_colliders_free`.
 particle_colliders_make :: proc "contextless" (type: RenderingServer_ParticlesCollisionType, scenario: RID, colliders, instances: []RID) {
 	assert_contextless(len(colliders) == len(instances), "particle_colliders_make: lengths differ")
-	if type != .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE && type != .PARTICLES_COLLISION_TYPE_BOX_COLLIDE {
-		fail("odin: particle_colliders_make", "the type is not a sphere or box collider")
+	#partial switch type {
+	case .PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, .PARTICLES_COLLISION_TYPE_BOX_COLLIDE, .PARTICLES_COLLISION_TYPE_SPHERE_ATTRACT, .PARTICLES_COLLISION_TYPE_BOX_ATTRACT:
+	case: fail("odin: particle_colliders_make", "the type is not a sphere or box collider or attractor")
 	}
 	rs := rendering_server_singleton()
 	for &c, i in colliders {
@@ -144,6 +149,30 @@ particle_colliders_set_box_extents :: proc "contextless" (colliders: []RID, exte
 	assert_contextless(len(colliders) == len(extents), "particle_colliders_set_box_extents: lengths differ")
 	rs := rendering_server_singleton()
 	for c, i in colliders { rendering_server_particles_collision_set_box_extents(rs, c, extents[i]) }
+}
+
+// How hard each attractor pulls, in units a second squared at its center; a negative strength
+// pushes.
+particle_attractors_set_strengths :: proc "contextless" (attractors: []RID, strengths: []f32) {
+	assert_contextless(len(attractors) == len(strengths), "particle_attractors_set_strengths: lengths differ")
+	rs := rendering_server_singleton()
+	for a, i in attractors { rendering_server_particles_collision_set_attractor_strength(rs, a, f64(strengths[i])) }
+}
+
+// How each attractor's pull falls off toward its edge: the pull at a fraction `d` of the way out
+// is `(1 - d)` raised to the attenuation, so 1 falls off evenly and more falls off faster.
+particle_attractors_set_attenuations :: proc "contextless" (attractors: []RID, attenuations: []f32) {
+	assert_contextless(len(attractors) == len(attenuations), "particle_attractors_set_attenuations: lengths differ")
+	rs := rendering_server_singleton()
+	for a, i in attractors { rendering_server_particles_collision_set_attractor_attenuation(rs, a, f64(attenuations[i])) }
+}
+
+// How much each attractor pushes along its instance's -Z rather than toward its center, from 0 to
+// 1.
+particle_attractors_set_directionalities :: proc "contextless" (attractors: []RID, directionalities: []f32) {
+	assert_contextless(len(attractors) == len(directionalities), "particle_attractors_set_directionalities: lengths differ")
+	rs := rendering_server_singleton()
+	for a, i in attractors { rendering_server_particles_collision_set_attractor_directionality(rs, a, f64(directionalities[i])) }
 }
 
 // Bare 2D particle systems: one particles RID and one canvas item RID per emitter, with no
