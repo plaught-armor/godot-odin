@@ -60,8 +60,8 @@ Bench :: struct {
 	light_instances: [dynamic]godot.RID `godot:"-"`,
 	light_places:    [dynamic]godot.Transform3D `godot:"-"`,
 	light_energies:  [dynamic]f32 `godot:"-"`,
-	// The bare hinge joints of the joint bench, made by `joint_make` between two static bodies, the
-	// upper limit each has this frame, and the bodies and their shape.
+	// The bare joints of the joint bench, hinges made by `joint_make` or springs by `spring_make`
+	// between two static bodies, the value each has this frame, and the bodies and their shape.
 	joint_rids:   [dynamic]godot.RID `godot:"-"`,
 	joint_limits: [dynamic]f32 `godot:"-"`,
 	joint_bodies: [2]godot.RID `godot:"-"`,
@@ -184,6 +184,9 @@ register :: proc() {
 	godot.method(c, "joint_make", joint_make, {"space", "count"})
 	godot.method(c, "joint_tune", joint_tune, {"t"})
 	godot.method(c, "joint_free", joint_free)
+	godot.method(c, "spring_make", spring_make, {"space", "count"})
+	godot.method(c, "spring_tune", spring_tune, {"t"})
+	godot.method(c, "spring_free", spring_free)
 	godot.method(c, "area_make", area_make, {"space", "count", "areas", "logged"})
 	godot.method(c, "area_rid", area_rid, {"i"})
 	godot.method(c, "area_body", area_body, {"i"})
@@ -713,6 +716,43 @@ joint_free :: proc(self: ^Bench) {
 	godot.joints_free_3d(self.joint_rids[:])
 	godot.physics_bodies_free_3d(self.joint_bodies[:])
 	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), self.joint_shape)
+	clear(&self.joint_rids)
+	clear(&self.joint_limits)
+}
+
+// Makes two static bodies in the 2D `space` and `count` bare damped springs between them, with no
+// node each, through `joints_make_springs_2d`. Free with `spring_free`.
+spring_make :: proc(self: ^Bench, space: godot.RID, count: i64) {
+	ps := godot.physics_server2d_singleton()
+	self.joint_shape = godot.physics_server2d_circle_shape_create(ps)
+	godot.physics_server2d_shape_set_data(ps, self.joint_shape, godot.variant(f64(8)))
+	at := [2]godot.Transform2D{{x = {1, 0}, y = {0, 1}}, {x = {1, 0}, y = {0, 1}, origin = {0, 50}}}
+	godot.physics_bodies_make_2d(space, self.joint_shape, .BODY_MODE_STATIC, at[:], self.joint_bodies[:])
+	n := int(count)
+	resize(&self.joint_rids, n)
+	resize(&self.joint_limits, n)
+	as := make([]godot.RID, n, context.temp_allocator)
+	bs := make([]godot.RID, n, context.temp_allocator)
+	pa := make([]godot.Vector2, n, context.temp_allocator)
+	pb := make([]godot.Vector2, n, context.temp_allocator)
+	for i in 0 ..< n {
+		as[i], bs[i] = self.joint_bodies[0], self.joint_bodies[1]
+		pa[i], pb[i] = at[0].origin, at[1].origin
+	}
+	godot.joints_make_springs_2d(as, bs, pa, pb, self.joint_rids[:])
+	spring_tune(self, 0)
+}
+
+// Gives every made spring its stiffness at `t`, the hinge bench's limit sweep, from one slice.
+spring_tune :: proc(self: ^Bench, t: f64) {
+	for &l, i in self.joint_limits { l = joint_limit(i, t) }
+	godot.spring_joints_set_params_2d(self.joint_rids[:], .DAMPED_SPRING_STIFFNESS, self.joint_limits[:])
+}
+
+spring_free :: proc(self: ^Bench) {
+	godot.joints_free_2d(self.joint_rids[:])
+	godot.physics_bodies_free_2d(self.joint_bodies[:])
+	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), self.joint_shape)
 	clear(&self.joint_rids)
 	clear(&self.joint_limits)
 }

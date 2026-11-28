@@ -407,6 +407,33 @@ same through the bulk getters and the server's; the twins are freed before the s
 slider is read back on 4.8 only). Every hung body starts falling at 5 units a second and must stay
 within a tenth of a unit of where it started, while a body with no joint must fall.
 
+The same file makes, tunes and frees bare PhysicsServer2D joints: pins, grooves and damped springs,
+with no PinJoint2D, GrooveJoint2D or DampedSpringJoint2D node. Giving each spring a new stiffness
+every frame costs, on 4.7-stable, about 50 cycles a joint against 960 for DampedSpringJoint2D nodes
+tuned from GDScript at 1000 joints, and 1150 at 10000 (on the 4.8 debug build, 45 against 960 and
+55 against 1025). The numbers come from the `2d` modes of the same bench, each spring between the
+same two static bodies.
+
+| Proc | Use |
+|---|---|
+| `joints_make_pins_2d(bodies_a, bodies_b, anchors, out)` | Fills `out` with pins, joint `i` holding `bodies_a[i]` to `bodies_b[i]` at `anchors[i]`. A zero `bodies_b[i]` pins the body to the point itself. |
+| `joints_make_grooves_2d(bodies_a, bodies_b, groove_starts, groove_ends, anchors_b, out)` | Fills `out` with grooves, each holding `anchors_b[i]` of `bodies_b[i]` on the groove from `groove_starts[i]` to `groove_ends[i]` of `bodies_a[i]`. |
+| `joints_make_springs_2d(bodies_a, bodies_b, anchors_a, anchors_b, out)` | Fills `out` with damped springs from `anchors_a[i]` of `bodies_a[i]` to `anchors_b[i]` of `bodies_b[i]`, each at rest at the distance between them. |
+| `joints_free_2d(joints)` | Frees each joint. |
+| `joints_disable_collisions_2d(joints, disable)` | Whether each joint's two bodies may collide with each other. |
+| `joints_set_params_2d` / `joints_get_params_2d(joints, param, values)` | A bias or force parameter of each joint, of any type. |
+| `pin_joints_set_params_2d` / `pin_joints_get_params_2d(joints, param, values)` | A pin joint parameter of each joint. |
+| `pin_joints_set_flags_2d(joints, flag, enabled)` | A pin joint flag of each joint. |
+| `spring_joints_set_params_2d` / `spring_joints_get_params_2d(joints, param, values)` | A damped spring parameter of each joint. |
+
+Unlike the 3D makers, the 2D ones take every point in global coordinates, as the bodies stand when
+the joint is made; the server keeps each in its body's own space from then on. A pin's angular
+limit, enabled at its default bounds of 0 to 0, turned the test's hung bodies (circles half a pixel
+across) to NaN within a few ticks on Godot Physics, so the test sets the bounds wide first. `Bag.joints_place_2d` and
+`Bag.joints_done_2d` test the 2D procs as their 3D pair does, with two joints of each type: every
+hung body starts falling at 300 pixels a second and must stay within 5 pixels of where it started,
+while a body with no joint must fall at least 20.
+
 ## Ray casts
 
 `godot/rays.odin` casts many rays through one query object. The caller sets the

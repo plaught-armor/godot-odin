@@ -29,6 +29,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.agents_done": "pairs with agents_place; test.gd checks it",
 	"Bag.joints_place": "needs the space to step its bodies over physics ticks; test.gd checks it",
 	"Bag.joints_done": "pairs with joints_place; test.gd checks it",
+	"Bag.joints_place_2d": "needs the 2D space to step its bodies over physics ticks; test.gd checks it",
+	"Bag.joints_done_2d": "pairs with joints_place_2d; test.gd checks it",
 	"Bag.skeleton_mismatches": "needs a Skeleton3D with bones in the tree; test.gd checks it",
 	"Bag.skeleton_mismatches_2d": "needs a Skeleton2D with bones in the tree; test.gd checks it",
 	"Bag.server_skeleton_mismatches": "needs a real renderer, which keeps skeleton data; skeleton_render_test.gd checks it",
