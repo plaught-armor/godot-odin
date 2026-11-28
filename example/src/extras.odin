@@ -130,6 +130,7 @@ register_extras :: proc() {
 	godot.method(b, "parallel_sum", bag_parallel_sum, {"n"})
 	godot.method(b, "parallel_visits", bag_parallel_visits, {"count", "chunk"})
 	godot.method(b, "physics_mismatches", bag_physics_mismatches, {"space_3d", "space_2d"})
+	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
@@ -547,6 +548,48 @@ visit_range :: proc(job: ^Visit_Job, begin, end: int) {
 }
 
 PHYSICS_BODIES :: 37
+
+INSTANCES :: 23
+
+// How many instances the bulk instance procs left where the server does not find them, asked of
+// the server's own `instances_cull_aabb` in `scenario`: each of INSTANCES instances of `mesh` (a
+// unit box's RID), given its own id, is moved to its own spot, and a small box around each spot
+// must cull to that instance alone; once all are hidden, no spot may cull to any. 0 when all match.
+bag_instance_mismatches :: proc(self: ^Bag, mesh, scenario: godot.RID) -> (bad: i64) {
+	rs := godot.rendering_server_singleton()
+	rids: [INSTANCES]godot.RID
+	godot.instances_make(mesh, scenario, rids[:])
+	defer godot.instances_free(rids[:])
+	ts: [INSTANCES]godot.Transform3D
+	for &r, i in rids {
+		if r == {} { bad += 1 }
+		godot.rendering_server_instance_attach_object_instance_id(rs, r, i64(i + 1))
+		// A headless run's mesh storage gives every mesh an empty AABB, which no cull finds.
+		godot.rendering_server_instance_set_custom_aabb(rs, r, {position = {-0.5, -0.5, -0.5}, size = {1, 1, 1}})
+		// Far from the origin, where every instance was made, and 10 apart, so no two boxes meet.
+		ts[i] = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {1000 + 10 * f32(i), -500, 7}}
+	}
+	godot.instances_set_transforms(rids[:], ts[:])
+	// Which ids a 2-unit box around each spot culls to: only that instance's while `shown`, none
+	// after the hide.
+	check :: proc(rs: godot.RenderingServer, scenario: godot.RID, ts: []godot.Transform3D, shown: bool) -> (bad: i64) {
+		for t, i in ts {
+			box := godot.AABB{position = t.origin - {1, 1, 1}, size = {2, 2, 2}}
+			ids := godot.rendering_server_instances_cull_aabb(rs, box, scenario)
+			defer godot.packed_int64_array_destroy(&ids)
+			got := godot.packed_read(&ids)
+			if shown && (len(got) != 1 || got[0] != i64(i + 1)) { bad += 1 }
+			if !shown && len(got) != 0 { bad += 1 }
+		}
+		return
+	}
+	bad += check(rs, scenario, ts[:], true)
+	godot.instances_set_visible(rids[:], false)
+	bad += check(rs, scenario, ts[:], false)
+	godot.instances_set_visible(rids[:], true)
+	bad += check(rs, scenario, ts[:], true)
+	return
+}
 
 // How many values the bulk physics procs got wrong, checked against the server's own
 // `body_set_state`, `body_get_state` and `body_apply_central_impulse` on a twin of each body, in
