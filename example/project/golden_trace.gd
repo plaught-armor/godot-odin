@@ -44,6 +44,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.light_done": "pairs with light_place; light_render_test.gd checks it",
 	"Bag.canvas_light_place": "needs a renderer to see the lights; canvas_light_render_test.gd checks it",
 	"Bag.canvas_light_done": "pairs with canvas_light_place; canvas_light_render_test.gd checks it",
+	"Bag.canvas_occluder_place": "needs a renderer to see the shadows; canvas_occluder_render_test.gd checks it",
+	"Bag.canvas_occluder_done": "pairs with canvas_occluder_place; canvas_occluder_render_test.gd checks it",
 	"ExamplePlugin.*": "an editor class",
 }
 

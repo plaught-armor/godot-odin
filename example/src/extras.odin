@@ -280,6 +280,8 @@ register_extras :: proc() {
 	godot.method(b, "light_done", bag_light_done)
 	godot.method(b, "canvas_light_place", bag_canvas_light_place, {"canvas", "texture"})
 	godot.method(b, "canvas_light_done", bag_canvas_light_done)
+	godot.method(b, "canvas_occluder_place", bag_canvas_occluder_place, {"canvas", "texture"})
+	godot.method(b, "canvas_occluder_done", bag_canvas_occluder_done)
 	godot.method(b, "name_copies_counted", bag_name_copies_counted, {"texts"})
 	godot.method(b, "string_copies_counted", bag_string_copies_counted, {"texts"})
 	godot.method(b, "variants_counted", bag_variants_counted, {"texts"})
@@ -3198,6 +3200,55 @@ bag_canvas_light_place :: proc(self: ^Bag, canvas, texture: godot.RID) {
 }
 
 bag_canvas_light_done :: proc(self: ^Bag) { godot.canvas_lights_free(canvas_light_test_lights[:]) }
+
+OCCLUDERS :: 3
+
+// The lights, occluders and occluder polygons `canvas_occluder_place` made for
+// canvas_occluder_render_test.gd, which reads back the shadows they cast.
+canvas_occluder_test_lights: [OCCLUDERS]godot.RID
+canvas_occluder_test_occluders: [OCCLUDERS]godot.RID
+canvas_occluder_test_polygons: [2]godot.RID
+
+// Makes OCCLUDERS red point lights on `canvas`, at pixels x = 120, 320 and 520 of row 240, each
+// lighting the square `texture` covers at four times its size, and turns on shadows for lights 0
+// and 1 with `canvas_lights_set_shadows_enabled`. Then makes one occluder 20 pixels right of each
+// light through `canvas_occluders_make`, all casting a 3-point dot polygon 50 pixels above it, which
+// `canvas_occluders_set_polygons` swaps for a closed 10 by 60 bar, and turns occluder 1 off with
+// `canvas_occluders_set_enabled`. Only light 0 is left shadowed. Free with `canvas_occluder_done`.
+bag_canvas_occluder_place :: proc(self: ^Bag, canvas, texture: godot.RID) {
+	lights := canvas_occluder_test_lights[:]
+	godot.canvas_lights_make(.CANVAS_LIGHT_MODE_POINT, canvas, texture, lights)
+	ts: [OCCLUDERS]godot.Transform2D
+	for &t, i in ts { t = {x = {1, 0}, y = {0, 1}, origin = {120 + 200 * f32(i), 240}} }
+	godot.canvas_lights_set_transforms(lights, ts[:])
+	colors := [OCCLUDERS]godot.Color{{1, 0, 0, 1}, {1, 0, 0, 1}, {1, 0, 0, 1}}
+	godot.canvas_lights_set_colors(lights, colors[:])
+	scales := [OCCLUDERS]f32{4, 4, 4}
+	godot.canvas_lights_set_texture_scales(lights, scales[:])
+	shadows := [2]bool{true, true}
+	godot.canvas_lights_set_shadows_enabled(lights[:2], shadows[:])
+
+	dot := [3]godot.Vector2{{0, -50}, {1, -50}, {0, -49}}
+	bar := [4]godot.Vector2{{-5, -30}, {5, -30}, {5, 30}, {-5, 30}}
+	polygons := canvas_occluder_test_polygons[:]
+	polygons[0] = godot.canvas_occluder_polygon_make(dot[:], true, .CANVAS_OCCLUDER_POLYGON_CULL_DISABLED)
+	polygons[1] = godot.canvas_occluder_polygon_make(bar[:], true, .CANVAS_OCCLUDER_POLYGON_CULL_DISABLED)
+	occluders := canvas_occluder_test_occluders[:]
+	godot.canvas_occluders_make(canvas, polygons[0], occluders)
+	for &t in ts { t.origin.x += 20 }
+	godot.canvas_occluders_set_transforms(occluders, ts[:])
+	bars := [OCCLUDERS]godot.RID{polygons[1], polygons[1], polygons[1]}
+	godot.canvas_occluders_set_polygons(occluders, bars[:])
+	off := [1]bool{false}
+	godot.canvas_occluders_set_enabled(occluders[1:2], off[:])
+}
+
+bag_canvas_occluder_done :: proc(self: ^Bag) {
+	godot.canvas_occluders_free(canvas_occluder_test_occluders[:])
+	godot.canvas_lights_free(canvas_occluder_test_lights[:])
+	rs := godot.rendering_server_singleton()
+	for p in canvas_occluder_test_polygons { godot.rendering_server_free_rid(rs, p) }
+}
 
 // The NodePath of each text through the generated NodePath(String) constructor, twice each: the
 // second parse finds its names in the StringName cache the first filled. test.gd compares them with
