@@ -1676,13 +1676,14 @@ under which NaN equals NaN. It walks both insertion orders side by side. When th
 the last one found in the other Dictionary has an equal key, the probe would find that element,
 because keys are unique, so the key is neither hashed nor probed. Otherwise the same probe `has`
 uses finds it. Where the key or value types differ and each is NIL, the source's or a builtin
-other than Object, `assign` converts in house (`dict_assign_converted`): the keys and values are
-checked and converted as the typed constructor converts them (`dict_converts`, `dict_converted`)
-into a new HashMap of the smallest capacity whose prime holds the source's size, keys that convert
-to the same key keeping the first one's place and the last one's value. On 4.8 that map is moved
-into the Dictionary as `HashMap`'s move assignment moves it: the old entries are freed with their
-slot arrays and the capacity is the new map's. On 4.7, which copies it, the Dictionary is cleared
-and the map copied in by the direct path. The engine is called for `assign` when the types
+other than Object, `assign` converts in house (`dict_assign_converted`). The engine builds a new HashMap of
+the smallest capacity whose prime holds the source's size and puts it in the Dictionary; the
+replacement skips that map. It checks every key and value first (`dict_converts`), clears the
+Dictionary, and sets its capacity as the engine's map would leave it. On 4.8, which moves the map
+in, the slot arrays are freed and the capacity is the new map's. On 4.7, which copies it, the
+capacity is raised to it or to the minimum. Then each key and value is converted as the typed
+constructor converts it and inserted (`dict_insert_converted`). Keys that convert to the same key
+keep the first one's place and take the last one's value. The engine is called for `assign` when the types
 differ in other ways, which converts or checks a class, for a key or value it converts or
 rejects, and on a read-only Dictionary, which the engine's `assign` changes anyway; for
 `sort` of keys of other or mixed types and of a read-only Dictionary, where it prints its error;
@@ -1812,7 +1813,7 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.duplicate` of 64 ints | 1958 ns | 1351 ns |
 | `Dictionary.merge` of 16 Strings present | 413 ns | 133 ns |
 | `Dictionary.assign` of 64 ints | 1669 ns | 1380 ns |
-| `Dictionary.assign` of 16 ints into a `Dictionary[float, float]` | 843 ns | 592 ns |
+| `Dictionary.assign` of 16 ints into a `Dictionary[float, float]` | 841 ns | 336 ns |
 | `Dictionary.sort` of 64 ints, one out of place | 398 ns | 150 ns |
 | `Dictionary.recursive_equal` of 64 ints | 484 ns | 161 ns |
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
@@ -1859,8 +1860,8 @@ which takes each as it is, and to float, which converts each, and destroy the re
 builds its keys and values in two Vectors first and inserts them from there. On 4.8 they take
 512 ns against 323 ns and 739 ns against 362 ns.
 The typed assign row assigns that untyped Dictionary of 16 ints to a `Dictionary[float, float]`,
-converting each key and value. On 4.7 it builds the converted map and then copies it in, as the
-engine does; on 4.8, which moves the map instead, it takes 725 ns against 377 ns.
+converting each key and value. On 4.8 it takes 696 ns against 353 ns. Building the map first and
+copying it in, as the 4.7 engine does, took 592 ns on 4.7.
 
 ## StringName
 
