@@ -6426,35 +6426,38 @@ JOINT_FALL_2D :: 20
 
 // The bare particle systems `particles_place` made for particles_render_test.gd, which reads back
 // what they drew.
-PARTICLE_EMITTERS :: 3
+PARTICLE_EMITTERS :: 4
 particle_test_systems, particle_test_instances: [PARTICLE_EMITTERS]godot.RID
 
-// Makes three particle systems in `scenario` through `particles_make`, each running
-// `process_material` and drawing `mesh`, with 1 particle, and moves their instances half a unit above x = -6, 0
-// and 6 on the plane z = 0 with `instances_set_transforms`. Raises each to 4 particles with
-// `particles_set_amounts`, lifetimes of 100, 100 and 0.2 seconds with `particles_set_lifetimes`,
-// and starts the first and last with `particles_set_emitting`, leaving the middle one off. Stop
-// them with `particles_stop`; free with `particles_done`.
+// Makes four particle systems in `scenario` through `particles_make`, each running
+// `process_material` and drawing `mesh`, with 1 particle, and moves their instances half a unit
+// above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with `instances_set_transforms`. Raises each
+// to 4 particles with `particles_set_amounts`, gives them lifetimes of 100, 100, 0.2 and 100
+// seconds with `particles_set_lifetimes`, and starts all but the second with
+// `particles_set_emitting`. Stop them with `particles_stop`; free with `particles_done`.
 bag_particles_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
 	systems, instances := particle_test_systems[:], particle_test_instances[:]
 	godot.particles_make(scenario, process_material, mesh, 1, systems, instances)
 	ts: [PARTICLE_EMITTERS]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-6 + 6 * f32(i), 0.5, 0}} }
+	places := [PARTICLE_EMITTERS]godot.Vector3{{-6, 0.5, 0}, {0, 0.5, 0}, {6, 0.5, 0}, {-6, 0.5, 6}}
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
 	godot.instances_set_transforms(instances, ts[:])
-	amounts := [PARTICLE_EMITTERS]i32{4, 4, 4}
+	amounts := [PARTICLE_EMITTERS]i32{4, 4, 4, 4}
 	godot.particles_set_amounts(systems, amounts[:])
-	lifetimes := [PARTICLE_EMITTERS]f32{100, 100, 0.2}
+	lifetimes := [PARTICLE_EMITTERS]f32{100, 100, 0.2, 100}
 	godot.particles_set_lifetimes(systems, lifetimes[:])
-	emitting := [PARTICLE_EMITTERS]bool{true, false, true}
+	emitting := [PARTICLE_EMITTERS]bool{true, false, true, true}
 	godot.particles_set_emitting(systems, emitting[:])
 }
 
-// Stops the first and last systems emitting, through sub-slices; the particles they have out live
-// out their lifetimes.
+// Stops the first, third and fourth systems emitting, through sub-slices; the particles they have
+// out live out their lifetimes, except the fourth's, which its new amount of 5 then clears.
 bag_particles_stop :: proc(self: ^Bag) {
-	off := [1]bool{false}
-	godot.particles_set_emitting(particle_test_systems[0:1], off[:])
+	off := [2]bool{false, false}
+	godot.particles_set_emitting(particle_test_systems[0:1], off[:1])
 	godot.particles_set_emitting(particle_test_systems[2:], off[:])
+	five := [1]i32{5}
+	godot.particles_set_amounts(particle_test_systems[3:], five[:])
 }
 
 bag_particles_done :: proc(self: ^Bag) { godot.particles_free(particle_test_systems[:], particle_test_instances[:]) }
