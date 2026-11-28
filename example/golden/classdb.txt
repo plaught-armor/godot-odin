@@ -103,6 +103,7 @@ class Bag : RefCounted
   method replaced_array_from_packed(p: Nil usage=131078) -> Nil usage=131078 flags=1
   method replaced_array_joins(a: Array usage=6, others: Array usage=6, ops: PackedInt64Array usage=6) -> Nil usage=6 flags=1
   method replaced_array_moves(a: Array usage=6, ops: PackedInt64Array usage=6, values: Array usage=6) -> Array usage=6 flags=1
+  method replaced_array_new(via_table: bool usage=6) -> Nil usage=131078 flags=1
   method replaced_array_orders(a: Array usage=6, values: Array usage=6, before: bool usage=6) -> Array usage=6 flags=1
   method replaced_array_picks(a: Array usage=6, n: int usage=6) -> Array usage=6 flags=1
   method replaced_array_set(a: Array usage=6, index: int usage=6, value: Nil usage=131078) -> Nil usage=6 flags=1

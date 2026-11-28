@@ -628,6 +628,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_packed_from_array(b2)
 	failures += _check_replaced_array_from_packed(b2)
 	failures += _check_array_copies_counted(b2)
+	failures += _check_replaced_array_new(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)
@@ -4873,6 +4874,27 @@ func _check_array_copies_counted(b2: Bag) -> int:
 		var refs: int = r.get_reference_count()
 		if not b2.array_copies_counted(a) or r.get_reference_count() != refs:
 			print("FAIL: Bag.array_copies_counted %s" % [a])
+			failures += 1
+	return failures
+
+
+# Empty Arrays from Bag.replaced_array_new, by the generated default constructor and by the
+# make_empty table, against the engine's Array(): the same bytes and capacity, untyped and
+# writable, and still alike after an append to both. Returns the number of mismatches.
+func _check_replaced_array_new(b2: Bag) -> int:
+	var failures: int = 0
+	for via_table: bool in [false, true]:
+		var theirs: Array = Array()
+		var ours: Variant = b2.replaced_array_new(via_table)
+		var alike: bool = typeof(ours) == TYPE_ARRAY and var_to_bytes(ours) == var_to_bytes(theirs) and \
+			b2.storage_capacity(ours) == b2.storage_capacity(theirs) and not ours.is_typed() and \
+			not ours.is_read_only() and ours.get_typed_builtin() == TYPE_NIL
+		if alike:
+			ours.append("x")
+			theirs.append("x")
+			alike = var_to_bytes(ours) == var_to_bytes(theirs) and ours.size() == 1
+		if not alike:
+			print("FAIL: Bag.replaced_array_new(%s): %s" % [via_table, ours])
 			failures += 1
 	return failures
 

@@ -3172,6 +3172,8 @@ String_Op :: enum i64 {
 	ARRAY_FROM_PACKED, // array_new_from_packed_int64_array and array_destroy of the same
 	ARRAY_COPY_CALL, // the engine's Array copy constructor and destructor of an Array of 16 ints
 	ARRAY_COPY, // array_new_from_array and array_destroy of the same
+	ARRAY_NEW_CALL, // the engine's Array default constructor and destructor
+	ARRAY_NEW, // array_new and array_destroy
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3953,6 +3955,21 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			} else {
 				args := [1]gde.ConstTypePtr{a}
 				ctor(&r, &args[0])
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				dtor(&r)
+			}
+		}
+	case .ARRAY_NEW_CALL, .ARRAY_NEW:
+		ctor := gde.variant_get_ptr_constructor(.ARRAY, 0)
+		dtor := gde.variant_get_ptr_destructor(.ARRAY)
+		for _ in 0 ..< n {
+			r: godot.Array
+			if kind == .ARRAY_NEW {
+				r = godot.array_new()
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.array_destroy(&r)
+			} else {
+				ctor(&r, nil)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				dtor(&r)
 			}

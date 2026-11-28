@@ -90,6 +90,7 @@ class Bag
   replaced_array_from_packed(7) = null
   replaced_array_joins(Array(1, 2, 3), Array(1, 2, 3), PackedInt64Array(1, -2, 3)) = null
   replaced_array_moves(Array(1, 2, 3, 1), PackedInt64Array(1, -2, 3), Array(1, 2, 3)) = Array()
+  replaced_array_new(true) = Array()
   replaced_array_orders(Array(1, 2, 3), Array(1, 2, 3), true) = Array(1, 3, 0, 1, 2, 0, 1, 2)
   replaced_array_set(Array(1, 2, 3), 3, 7) = null
   replaced_array_sizes(Array(1, 2, 3), PackedInt64Array(1, -2, 3)) = Array()
@@ -207,7 +208,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 224
+  variant_calls() = 225
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1
