@@ -245,6 +245,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_path_texts", bag_replaced_path_texts, {"texts"})
 	godot.method(b, "path_copies_counted", bag_path_copies_counted, {"texts"})
 	godot.method(b, "parsed_paths", bag_parsed_paths, {"texts"})
+	godot.method(b, "packed_copies_counted", bag_packed_copies_counted, {"v"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -4318,6 +4319,74 @@ bag_storage_capacity :: proc(self: ^Bag, v: godot.Variant) -> i64 {
 	case .PACKED_VECTOR4_ARRAY: return held_capacity(godot.PackedVector4Array, &v)
 	}
 	return -1
+}
+
+// Whether every copy the bindings make of the packed array `v` holds holds one reference of its
+// own on the storage, as Vector's copy constructor does: the generated default constructor makes no
+// storage, and the generated copy constructor and the `copy_from` table each add one reference to
+// the 64-bit count at the start of the storage, hold the same storage with an empty write proxy, and
+// give the reference back when destroyed, by the generated destructor and the `destroy` table. An
+// empty array's copies hold no storage. For a String array, storage of its own that the generated
+// destructor frees gives up the reference it held on each String. False for a Variant of another
+// type.
+bag_packed_copies_counted :: proc(self: ^Bag, v: godot.Variant) -> bool {
+	v := v
+	#partial switch godot.variant_tag(&v) {
+	case .PACKED_BYTE_ARRAY: return held_copies_counted(godot.PackedByteArray, &v, godot.packed_byte_array_new, godot.packed_byte_array_new_from_packed_byte_array, godot.packed_byte_array_destroy)
+	case .PACKED_INT32_ARRAY: return held_copies_counted(godot.PackedInt32Array, &v, godot.packed_int32_array_new, godot.packed_int32_array_new_from_packed_int32_array, godot.packed_int32_array_destroy)
+	case .PACKED_INT64_ARRAY: return held_copies_counted(godot.PackedInt64Array, &v, godot.packed_int64_array_new, godot.packed_int64_array_new_from_packed_int64_array, godot.packed_int64_array_destroy)
+	case .PACKED_FLOAT32_ARRAY: return held_copies_counted(godot.PackedFloat32Array, &v, godot.packed_float32_array_new, godot.packed_float32_array_new_from_packed_float32_array, godot.packed_float32_array_destroy)
+	case .PACKED_FLOAT64_ARRAY: return held_copies_counted(godot.PackedFloat64Array, &v, godot.packed_float64_array_new, godot.packed_float64_array_new_from_packed_float64_array, godot.packed_float64_array_destroy)
+	case .PACKED_STRING_ARRAY:
+		x := godot.from_variant(godot.PackedStringArray, &v)
+		return held_copies_counted(godot.PackedStringArray, &v, godot.packed_string_array_new, godot.packed_string_array_new_from_packed_string_array, godot.packed_string_array_destroy) &&
+			strings_released(&x)
+	case .PACKED_VECTOR2_ARRAY: return held_copies_counted(godot.PackedVector2Array, &v, godot.packed_vector2_array_new, godot.packed_vector2_array_new_from_packed_vector2_array, godot.packed_vector2_array_destroy)
+	case .PACKED_VECTOR3_ARRAY: return held_copies_counted(godot.PackedVector3Array, &v, godot.packed_vector3_array_new, godot.packed_vector3_array_new_from_packed_vector3_array, godot.packed_vector3_array_destroy)
+	case .PACKED_COLOR_ARRAY: return held_copies_counted(godot.PackedColorArray, &v, godot.packed_color_array_new, godot.packed_color_array_new_from_packed_color_array, godot.packed_color_array_destroy)
+	case .PACKED_VECTOR4_ARRAY: return held_copies_counted(godot.PackedVector4Array, &v, godot.packed_vector4_array_new, godot.packed_vector4_array_new_from_packed_vector4_array, godot.packed_vector4_array_destroy)
+	}
+	return false
+}
+
+// `bag_packed_copies_counted` for the packed array of type `A` that `v` holds, which `from_variant`
+// aliases with no new reference.
+held_copies_counted :: proc($A: typeid, v: ^godot.Variant, make: proc "contextless" () -> A, copy: proc "contextless" (A) -> A, free: proc "contextless" (^A)) -> bool {
+	words :: proc(a: ^A) -> ^[2]rawptr { return (^[2]rawptr)(a) }
+	count_of :: proc(data: rawptr) -> i64 { return 0 if data == nil else (^i64)(uintptr(data) - 32)^ }
+	type := godot.variant_type(A)
+	e := make()
+	ok := words(&e)^ == {}
+	free(&e)
+	x := godot.from_variant(A, v)
+	data := words(&x)[1]
+	held := count_of(data)
+	c := copy(x)
+	t: A
+	args := [1]gde.ConstTypePtr{&x}
+	godot.copy_from[type](&t, &args[0])
+	ok = ok && words(&c)^ == {nil, data} && words(&t)^ == {nil, data} && (data == nil || count_of(data) == held + 2)
+	free(&c)
+	ok = ok && words(&c)[1] == nil && (data == nil || count_of(data) == held + 1)
+	godot.destroy[type](&t)
+	return ok && (data == nil || count_of(data) == held)
+}
+
+// Whether a String array of storage its own, holding each of the Strings in `x`, gives up one
+// reference on each when the generated destructor frees it.
+strings_released :: proc(x: ^godot.PackedStringArray) -> bool {
+	count_of :: proc(s: ^godot.String) -> i64 { p := (^rawptr)(s)^; return 0 if p == nil else (^i64)(uintptr(p) - 32)^ }
+	texts := godot.packed_read_string(x)
+	held := make([]i64, len(texts))
+	defer delete(held)
+	for &t, k in texts { held[k] = count_of(&t) }
+	own := godot.packed_string_array_new()
+	for &t in texts { godot.packed_string_array_push_back(&own, t) }
+	ok := true
+	for &t, k in texts { ok = ok && (count_of(&t) == held[k] + 1 || held[k] == 0) }
+	godot.packed_string_array_destroy(&own)
+	for &t, k in texts { ok = ok && count_of(&t) == held[k] }
+	return ok
 }
 
 // The generated `duplicate` of the packed array `v` holds, which godot/packed.odin answers by

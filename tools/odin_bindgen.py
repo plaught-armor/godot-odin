@@ -538,6 +538,16 @@ LIFETIME_IN_PLACE = {
     "node_path_destroy": "\tif node_path_layout_known { node_path_release(self); return }\n",
 }
 
+# The packed arrays' default and copy constructors and destructors in place (godot/packed.odin
+# `packed_ref`, `packed_stored_clear`), keyed by the snake name and element type of each.
+PACKED_ELEMENTS = {"byte": "u8", "int32": "i32", "int64": "i64", "float32": "f32", "float64": "f64",
+    "string": "String", "vector2": "Vector2", "vector3": "Vector3", "color": "Color", "vector4": "Vector4"}
+for _n, _e in PACKED_ELEMENTS.items():
+    _known = "packed_layout_known && string_layout_known" if _e == "String" else "packed_layout_known"
+    LIFETIME_IN_PLACE[f"packed_{_n}_array_new"] = "\tif packed_layout_known { return }\n"
+    LIFETIME_IN_PLACE[f"packed_{_n}_array_new_from_packed_{_n}_array"] = "\tif packed_layout_known { from := from; return packed_ref(&from) }\n"
+    LIFETIME_IN_PLACE[f"packed_{_n}_array_destroy"] = f"\tif {_known} {{ packed_stored_clear({_e}, self); return }}\n"
+
 # Builtins whose methods and constructors all live in place under the generated name and
 # signature: godot/vector.odin computes the float vectors in single precision as the engine does,
 # godot/vectori.odin the int vectors, godot/transform.odin Transform2D and Transform3D, and

@@ -617,6 +617,14 @@ func _check_extras() -> int:
 	failures += _check_multimesh_batch(b2)
 	failures += _check_replaced_byte_texts(b2)
 	failures += _check_replaced_packed_copies(b2)
+	for packed: Variant in [PackedByteArray(), PackedByteArray([1, 2, 3]), PackedInt32Array([7]),
+			PackedInt64Array([1, -2]), PackedFloat32Array([0.5]), PackedFloat64Array([1.5, 2.5]),
+			PackedStringArray(), PackedStringArray(["", "a", "check_packed_layout", "\u00f1\u00fc"]),
+			PackedVector2Array([Vector2(1, 2)]), PackedVector3Array([Vector3.ONE]),
+			PackedColorArray([Color.RED]), PackedVector4Array([Vector4(1, 2, 3, 4)])]:
+		if not b2.packed_copies_counted(packed):
+			print("FAIL: Bag.packed_copies_counted %s" % [packed])
+			failures += 1
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)

@@ -2792,12 +2792,14 @@ array_is_read_only :: proc "contextless" (self: ^Array) -> bool {
 	return __ret != 0
 }
 packed_byte_array_new :: proc "contextless" () -> (__r: PackedByteArray) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_BYTE_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_byte_array_new_from_packed_byte_array :: proc "contextless" (from: PackedByteArray) -> (__r: PackedByteArray) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_BYTE_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -2814,6 +2816,7 @@ packed_byte_array_new_from_array :: proc "contextless" (from: Array) -> (__r: Pa
 	return
 }
 packed_byte_array_destroy :: proc "contextless" (self: ^PackedByteArray) {
+	if packed_layout_known { packed_stored_clear(u8, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_BYTE_ARRAY) }
 	__fn(self)
@@ -3391,12 +3394,14 @@ packed_byte_array_encode_var :: proc "contextless" (self: ^PackedByteArray, byte
 	return __ret
 }
 packed_int32_array_new :: proc "contextless" () -> (__r: PackedInt32Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT32_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_int32_array_new_from_packed_int32_array :: proc "contextless" (from: PackedInt32Array) -> (__r: PackedInt32Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT32_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -3413,6 +3418,7 @@ packed_int32_array_new_from_array :: proc "contextless" (from: Array) -> (__r: P
 	return
 }
 packed_int32_array_destroy :: proc "contextless" (self: ^PackedInt32Array) {
+	if packed_layout_known { packed_stored_clear(i32, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_INT32_ARRAY) }
 	__fn(self)
@@ -3563,12 +3569,14 @@ packed_int32_array_erase :: proc "contextless" (self: ^PackedInt32Array, value: 
 	return __ret != 0
 }
 packed_int64_array_new :: proc "contextless" () -> (__r: PackedInt64Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_int64_array_new_from_packed_int64_array :: proc "contextless" (from: PackedInt64Array) -> (__r: PackedInt64Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -3585,6 +3593,7 @@ packed_int64_array_new_from_array :: proc "contextless" (from: Array) -> (__r: P
 	return
 }
 packed_int64_array_destroy :: proc "contextless" (self: ^PackedInt64Array) {
+	if packed_layout_known { packed_stored_clear(i64, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_INT64_ARRAY) }
 	__fn(self)
@@ -3735,12 +3744,14 @@ packed_int64_array_erase :: proc "contextless" (self: ^PackedInt64Array, value: 
 	return __ret != 0
 }
 packed_float32_array_new :: proc "contextless" () -> (__r: PackedFloat32Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT32_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_float32_array_new_from_packed_float32_array :: proc "contextless" (from: PackedFloat32Array) -> (__r: PackedFloat32Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT32_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -3757,6 +3768,7 @@ packed_float32_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 	return
 }
 packed_float32_array_destroy :: proc "contextless" (self: ^PackedFloat32Array) {
+	if packed_layout_known { packed_stored_clear(f32, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_FLOAT32_ARRAY) }
 	__fn(self)
@@ -3907,12 +3919,14 @@ packed_float32_array_erase :: proc "contextless" (self: ^PackedFloat32Array, val
 	return __ret != 0
 }
 packed_float64_array_new :: proc "contextless" () -> (__r: PackedFloat64Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT64_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_float64_array_new_from_packed_float64_array :: proc "contextless" (from: PackedFloat64Array) -> (__r: PackedFloat64Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT64_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -3929,6 +3943,7 @@ packed_float64_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 	return
 }
 packed_float64_array_destroy :: proc "contextless" (self: ^PackedFloat64Array) {
+	if packed_layout_known { packed_stored_clear(f64, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_FLOAT64_ARRAY) }
 	__fn(self)
@@ -4079,12 +4094,14 @@ packed_float64_array_erase :: proc "contextless" (self: ^PackedFloat64Array, val
 	return __ret != 0
 }
 packed_string_array_new :: proc "contextless" () -> (__r: PackedStringArray) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_STRING_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_string_array_new_from_packed_string_array :: proc "contextless" (from: PackedStringArray) -> (__r: PackedStringArray) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_STRING_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -4101,6 +4118,7 @@ packed_string_array_new_from_array :: proc "contextless" (from: Array) -> (__r: 
 	return
 }
 packed_string_array_destroy :: proc "contextless" (self: ^PackedStringArray) {
+	if packed_layout_known && string_layout_known { packed_stored_clear(String, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_STRING_ARRAY) }
 	__fn(self)
@@ -4251,12 +4269,14 @@ packed_string_array_erase :: proc "contextless" (self: ^PackedStringArray, value
 	return __ret != 0
 }
 packed_vector2_array_new :: proc "contextless" () -> (__r: PackedVector2Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR2_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_vector2_array_new_from_packed_vector2_array :: proc "contextless" (from: PackedVector2Array) -> (__r: PackedVector2Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR2_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -4273,6 +4293,7 @@ packed_vector2_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 	return
 }
 packed_vector2_array_destroy :: proc "contextless" (self: ^PackedVector2Array) {
+	if packed_layout_known { packed_stored_clear(Vector2, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_VECTOR2_ARRAY) }
 	__fn(self)
@@ -4423,12 +4444,14 @@ packed_vector2_array_erase :: proc "contextless" (self: ^PackedVector2Array, val
 	return __ret != 0
 }
 packed_vector3_array_new :: proc "contextless" () -> (__r: PackedVector3Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR3_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_vector3_array_new_from_packed_vector3_array :: proc "contextless" (from: PackedVector3Array) -> (__r: PackedVector3Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR3_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -4445,6 +4468,7 @@ packed_vector3_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 	return
 }
 packed_vector3_array_destroy :: proc "contextless" (self: ^PackedVector3Array) {
+	if packed_layout_known { packed_stored_clear(Vector3, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_VECTOR3_ARRAY) }
 	__fn(self)
@@ -4595,12 +4619,14 @@ packed_vector3_array_erase :: proc "contextless" (self: ^PackedVector3Array, val
 	return __ret != 0
 }
 packed_color_array_new :: proc "contextless" () -> (__r: PackedColorArray) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_COLOR_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_color_array_new_from_packed_color_array :: proc "contextless" (from: PackedColorArray) -> (__r: PackedColorArray) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_COLOR_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -4617,6 +4643,7 @@ packed_color_array_new_from_array :: proc "contextless" (from: Array) -> (__r: P
 	return
 }
 packed_color_array_destroy :: proc "contextless" (self: ^PackedColorArray) {
+	if packed_layout_known { packed_stored_clear(Color, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_COLOR_ARRAY) }
 	__fn(self)
@@ -4767,12 +4794,14 @@ packed_color_array_erase :: proc "contextless" (self: ^PackedColorArray, value: 
 	return __ret != 0
 }
 packed_vector4_array_new :: proc "contextless" () -> (__r: PackedVector4Array) {
+	if packed_layout_known { return }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR4_ARRAY, 0) }
 	__fn(&__r, nil)
 	return
 }
 packed_vector4_array_new_from_packed_vector4_array :: proc "contextless" (from: PackedVector4Array) -> (__r: PackedVector4Array) {
+	if packed_layout_known { from := from; return packed_ref(&from) }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR4_ARRAY, 1) }
 	__a_from := transmute([2]uintptr)from
@@ -4789,6 +4818,7 @@ packed_vector4_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 	return
 }
 packed_vector4_array_destroy :: proc "contextless" (self: ^PackedVector4Array) {
+	if packed_layout_known { packed_stored_clear(Vector4, self); return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_VECTOR4_ARRAY) }
 	__fn(self)
