@@ -80,6 +80,7 @@ class Bag : RefCounted
   method named(s: String usage=6) -> StringName usage=6 flags=1
   method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method odin_callable(c: Callable usage=6) -> bool usage=6 flags=33
+  method packed_copies_counted(v: Nil usage=131078) -> bool usage=6 flags=1
   method parallel_sum(n: int usage=6) -> int usage=6 flags=1
   method parallel_visits(count: int usage=6, chunk: int usage=6) -> bool usage=6 flags=1
   method parsed_paths(texts: PackedStringArray usage=6) -> Array usage=6 flags=1

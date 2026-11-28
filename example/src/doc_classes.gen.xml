@@ -475,6 +475,9 @@
 		<method name="parsed_paths">
 			<description>The NodePath of each text through the generated NodePath(String) constructor, twice each: the second parse finds its names in the StringName cache the first filled. test.gd compares them with the engine's.</description>
 		</method>
+		<method name="packed_copies_counted">
+			<description>Whether every copy the bindings make of the packed array [code]v[/code] holds holds one reference of its own on the storage, as Vector's copy constructor does: the generated default constructor makes no storage, and the generated copy constructor and the [code]copy_from[/code] table each add one reference to the 64-bit count at the start of the storage, hold the same storage with an empty write proxy, and give the reference back when destroyed, by the generated destructor and the [code]destroy[/code] table. An empty array's copies hold no storage. For a String array, storage of its own that the generated destructor frees gives up the reference it held on each String. False for a Variant of another type.</description>
+		</method>
 		<method name="multimesh_fill">
 			<description>Writes every instance of [code]multimesh[/code] through a new Multimesh_Batch and sends it: instance i's transform from the columns axes[4i], axes[4i+1], axes[4i+2] and origin axes[4i+3] (their x and y alone for a 2D batch), its color tints[2i] and custom data tints[2i+1] when used, written by the slice puts. [code]interpolated[/code] as [code]multimesh_batch_make[/code] takes it; an interpolated fill is sent with [code]teleport[/code]. [code]visible[/code] as [code]multimesh_batch_send[/code] takes it.</description>
 		</method>

@@ -1104,6 +1104,38 @@ trailer costs less than the Adler-32 of the Deflate one. On a 4.8 release build 
 take 156 µs and 170 µs for the engine (decompress and decompress_dynamic) against 110 µs, GZip
 145 µs against 81 µs, and the 300-byte row 1186 ns against 1145 ns.
 
+## Packed array constructors
+
+The generated default and copy constructors and destructors of the ten packed array types work in
+place once `check_packed_layout` has proven the layout, as Vector's do in
+`core/templates/cowdata.h` of Godot 4.7-stable. The default constructor makes the empty array, with
+no storage. `packed_ref` copies an array by one more reference on its copy-on-write storage, whose
+64-bit count sits 32 bytes before the elements, and leaves the copy's write proxy word empty; as
+with String, the copy constructor's conditional increment is a plain atomic add on a live array.
+The destructor is `packed_stored_clear`, Vector's `clear`: one reference given up with an atomic
+decrement and, when that was the last, the storage freed by `static_free`, each String in a
+PackedStringArray released first. The PackedStringArray destructor needs the String layout proven
+too. The constructors from an Array stay with the engine, which converts each Variant element as
+the packed type's Variant conversion does.
+
+`load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
+at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
+`packed_lifetimes_hold`, that a `packed_ref` copy of a shared array adds one reference and that
+clearing it takes the reference away, and that the last clear of a String array gives up the
+reference it held on its String.
+
+Checked against Godot 4.7-stable by `Bag.packed_copies_counted`, which reads the reference count
+around the generated copy constructor and destructor and the `copy_from` and `destroy` tables for
+each of the ten types, empty and not, and for String arrays checks that storage of their own gives
+up one reference on each String when the generated destructor frees it.
+
+| Method | Engine call | Replacement |
+|---|---|---|
+| PackedInt64Array copy constructor and destructor | 7.9 ns | 2.4 ns |
+
+Timed on Godot 4.7-stable, a copy of 16 numbers made and destroyed; on 4.8 the engine call takes
+6.5 ns against 2.4 ns.
+
 ## Sine and cosine
 
 `godot/trig.odin` computes the sine and cosine of an `f32` correctly rounded: each result is the

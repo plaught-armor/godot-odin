@@ -625,6 +625,20 @@ packed_stored_clear :: #force_inline proc "contextless" ($E: typeid, a: rawptr) 
 	static_free(h)
 }
 
+// A copy of packed array `a`, which you destroy, made as Vector's copy constructor does
+// (CowData::_ref in core/templates/cowdata.h of Godot 4.7-stable): one more reference on its
+// copy-on-write storage, none for an empty array, and an empty write proxy. `a` is a live array
+// holding its own reference, so the count is at least 1 and cannot reach 0 meanwhile, which is why
+// the constructor's conditional increment is a plain one here. Only when `packed_layout_known`
+// (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+@(private)
+packed_ref :: #force_inline proc "contextless" (a: ^$A) -> (out: A) where size_of(A) == 2 * size_of(rawptr) {
+	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
+	if p != nil { intrinsics.atomic_add_explicit((^i64)(uintptr(p) - PACKED_DATA_OFFSET), 1, .Acq_Rel) }
+	([^]rawptr)(&out)[PACKED_DATA_WORD] = p
+	return
+}
+
 // Elements up to which `packed_stored_sort` inserts each in turn.
 @(private)
 SORT_INSERT_MAX :: 16
@@ -1050,6 +1064,29 @@ packed_radix_sort :: proc "contextless" (xs: []$E, $FROM: int) -> bool {
 	return true
 }
 
+// Whether `packed_ref` and `packed_stored_clear` count references as the engine does, for
+// `check_packed_layout`: on byte array `a`, which two arrays share, a `packed_ref` copy adds one
+// reference and holds the same storage, and clearing it takes the reference away and leaves it
+// empty; the last clear of a String array gives up the reference its String held.
+@(private)
+packed_lifetimes_hold :: proc "contextless" (a: ^PackedByteArray) -> bool {
+	p := ([^]rawptr)(a)[PACKED_DATA_WORD]
+	h := ([^]i64)(uintptr(p) - PACKED_DATA_OFFSET)
+	r := packed_ref(a)
+	shared := ([^]rawptr)(&r)[PACKED_DATA_WORD] == p && ([^]rawptr)(&r)[0] == nil && h[0] == 3
+	packed_stored_clear(u8, &r)
+	cleared := ([^]rawptr)(&r)[PACKED_DATA_WORD] == nil && h[0] == 2
+	s := string_of("check_packed_layout")
+	defer destroy[.STRING](&s)
+	held := ([^]i64)(uintptr((^rawptr)(&s)^) - STRING_DATA_OFFSET)
+	before := held[0]
+	x := packed_string_array_new()
+	packed_string_array_push_back(&x, s)
+	pushed := held[0] == before + 1
+	packed_stored_clear(String, &x)
+	return shared && cleared && pushed && held[0] == before
+}
+
 // Sets `packed_layout_known` from packed arrays of known size: one shared by two references, one
 // grown by a push so its capacity differs from its size, and one emptied by a resize.
 check_packed_layout :: proc "contextless" () {
@@ -1081,6 +1118,7 @@ check_packed_layout :: proc "contextless" () {
 		holds(&c, gde.packed_vector3_array_operator_index_const(&c, 0), 39, 1) && capacity > 39 &&
 		([^]i64)(uintptr(([^]rawptr)(&c)[PACKED_DATA_WORD]) - PACKED_DATA_OFFSET)[1] == capacity &&
 		([^]rawptr)(&e)[PACKED_DATA_WORD] == nil
+	packed_layout_known = packed_layout_known && packed_lifetimes_hold(&a)
 	destroy[.PACKED_INT64_ARRAY](&e)
 	destroy[.PACKED_VECTOR3_ARRAY](&c)
 	destroy[.PACKED_BYTE_ARRAY](&b)

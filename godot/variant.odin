@@ -85,8 +85,8 @@ load_variants :: proc "contextless" () {
 @(private)
 engine_name_destroy: gde.PtrDestructor
 
-// Points the String, StringName and NodePath entries of `make_empty`, `copy_from` and `destroy` at the
-// in-house lifetimes, so every caller of the tables skips the engine call. Runs after
+// Points the String, StringName, NodePath and packed array entries of `make_empty`, `copy_from`
+// and `destroy` at the in-house lifetimes, so every caller of the tables skips the engine call. Runs after
 // `report_unproven`, which stops the process unless both layouts are proven, as the layout checks
 // themselves call the engine's entries to compare against.
 @(private)
@@ -109,7 +109,28 @@ load_lifetimes :: proc "contextless" () {
 		(^NodePath)(base)^ = node_path_ref((^NodePath)(args[0]))
 	}
 	destroy[.NODE_PATH] = proc "c" (p: gde.TypePtr) { node_path_release((^NodePath)(p)) }
+	packed_lifetimes(.PACKED_BYTE_ARRAY, u8)
+	packed_lifetimes(.PACKED_INT32_ARRAY, i32)
+	packed_lifetimes(.PACKED_INT64_ARRAY, i64)
+	packed_lifetimes(.PACKED_FLOAT32_ARRAY, f32)
+	packed_lifetimes(.PACKED_FLOAT64_ARRAY, f64)
+	packed_lifetimes(.PACKED_STRING_ARRAY, String)
+	packed_lifetimes(.PACKED_VECTOR2_ARRAY, Vector2)
+	packed_lifetimes(.PACKED_VECTOR3_ARRAY, Vector3)
+	packed_lifetimes(.PACKED_COLOR_ARRAY, Color)
+	packed_lifetimes(.PACKED_VECTOR4_ARRAY, Vector4)
 	name_cache_start()
+}
+
+// Points the `make_empty`, `copy_from` and `destroy` entries of packed array type `t`, of `E`
+// elements, at `packed_ref` and `packed_stored_clear`, for `load_lifetimes`.
+@(private)
+packed_lifetimes :: proc "contextless" ($t: gde.VariantType, $E: typeid) {
+	make_empty[t] = proc "c" (base: gde.UninitializedTypePtr, _: [^]gde.ConstTypePtr) { (^[2]rawptr)(base)^ = {} }
+	copy_from[t] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
+		(^[2]rawptr)(base)^ = packed_ref((^[2]rawptr)(args[0]))
+	}
+	destroy[t] = proc "c" (p: gde.TypePtr) { packed_stored_clear(E, p) }
 }
 
 // The StringName destructor in house: a reference given up by `name_release`, or the last one
