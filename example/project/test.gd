@@ -631,6 +631,8 @@ func _check_extras() -> int:
 	failures += _check_replaced_array_new(b2)
 	failures += _check_dict_copies_counted(b2)
 	failures += _check_replaced_dict_new(b2)
+	failures += _check_replaced_array_typed(b2)
+	failures += _check_replaced_dict_typed(b2)
 	failures += _check_replaced_packed_edits(b2)
 	failures += _check_replaced_packed_sorts(b2)
 	failures += _check_replaced_string_sorts(b2)
@@ -4897,6 +4899,113 @@ func _check_dict_copies_counted(b2: Bag) -> int:
 		if not b2.dict_copies_counted(d) or r.get_reference_count() != refs:
 			print("FAIL: Bag.dict_copies_counted %s" % [d])
 			failures += 1
+	return failures
+
+
+# Typed Arrays from Bag.replaced_array_typed against the engine's Array(base, type, class_name,
+# script), for each base and each type it takes: builtin types the in-house constructor shares
+# or copies, ones the engine converts, OBJECT types with a class name and a script. Each must be
+# equal, typed alike, have the same capacity and be writable, and popping from both must leave
+# them equal and the base as it was, which fails if shared storage was not counted. Returns the
+# number of mismatches.
+func _check_replaced_array_typed(b2: Bag) -> int:
+	var failures: int = 0
+	var script: Script = get_script()
+	var holder: RefCounted = RefCounted.new()
+	var ints: Array[int] = [1, -2, 300]
+	var strings: Array[String] = ["a", "", "bc"]
+	var names: Array[StringName] = [&"x", &"y"]
+	var nodes: Array[Node] = []
+	var many: Array = range(40)
+	var cases: Array = [
+		[[], TYPE_NIL], [[], TYPE_INT], [[], TYPE_STRING], [[], TYPE_ARRAY], [[], TYPE_PACKED_INT64_ARRAY],
+		[[0], TYPE_NIL], [[0], TYPE_INT], [[0], TYPE_FLOAT], [many, TYPE_NIL], [many, TYPE_INT],
+		[ints, TYPE_NIL], [ints, TYPE_INT], [ints, TYPE_FLOAT],
+		[strings, TYPE_NIL], [strings, TYPE_STRING], [strings, TYPE_STRING_NAME],
+		[names, TYPE_NIL], [names, TYPE_STRING_NAME], [names, TYPE_STRING],
+		[["a", "b"], TYPE_STRING], [["a", "b"], TYPE_STRING_NAME], [[&"p"], TYPE_STRING_NAME],
+		[[1, 2.5], TYPE_NIL], [[1, 2.5], TYPE_FLOAT], [[[1], [2, 3]], TYPE_ARRAY], [[{1: 2}], TYPE_DICTIONARY],
+		[[Vector2(1, 2), Vector2(-0.0, NAN)], TYPE_VECTOR2], [[Color.RED], TYPE_COLOR],
+		[[PackedInt64Array([1, 2])], TYPE_PACKED_INT64_ARRAY], [[holder, null], TYPE_NIL], [nodes, TYPE_NIL],
+		[[holder], TYPE_OBJECT, &"RefCounted"], [nodes, TYPE_OBJECT, &"Node"], [[], TYPE_OBJECT, &"Node"],
+		[[self], TYPE_OBJECT, script.get_instance_base_type(), script],
+	]
+	var held: int = holder.get_reference_count()
+	for c: Array in cases:
+		var base: Array = c[0]
+		var class_name_: StringName = c[2] if c.size() > 2 else &""
+		var script_: Variant = c[3] if c.size() > 3 else null
+		var before: Array = base.duplicate()
+		var theirs: Array = Array(base, c[1], class_name_, script_)
+		var ours: Variant = b2.replaced_array_typed(base, c[1], class_name_, script_)
+		var alike: bool = typeof(ours) == TYPE_ARRAY and ours == theirs and ours.is_same_typed(theirs) and \
+			ours.get_typed_builtin() == c[1] and ours.get_typed_class_name() == class_name_ and \
+			ours.get_typed_script() == script_ and not ours.is_read_only() and \
+			b2.storage_capacity(ours) == b2.storage_capacity(theirs)
+		if alike and ours.size() > 0:
+			ours.pop_back()
+			theirs.pop_back()
+			alike = ours == theirs and base == before and base.size() == before.size()
+		if not alike:
+			print("FAIL: Bag.replaced_array_typed(%s, %s): %s" % [base, c[1], ours])
+			failures += 1
+	if holder.get_reference_count() != held:
+		print("FAIL: Bag.replaced_array_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])
+		failures += 1
+	return failures
+
+
+# Typed Dictionaries from Bag.replaced_dict_typed against the engine's Dictionary(base, key_type,
+# key_class_name, key_script, value_type, value_class_name, value_script), for each base and each
+# pair of types it takes: builtin types the in-house constructor copies whole, ones the engine
+# converts, and OBJECT types with a class name and a script. Each must be equal, with the same keys
+# in the same order, typed alike and writable, and erasing a key from both must leave them equal
+# and the base as it was. Returns the number of mismatches.
+func _check_replaced_dict_typed(b2: Bag) -> int:
+	var failures: int = 0
+	var script: Script = get_script()
+	var holder: RefCounted = RefCounted.new()
+	var int_strings: Dictionary[int, String] = {1: "a", -2: "", 300: "bc"}
+	var many: Dictionary = {}
+	for k: int in 40:
+		many[k] = k * 3
+	var cases: Array = [
+		[{}, TYPE_NIL, TYPE_NIL], [{}, TYPE_INT, TYPE_NIL], [{}, TYPE_NIL, TYPE_STRING], [{}, TYPE_INT, TYPE_STRING],
+		[{1: 2, 3: 4}, TYPE_NIL, TYPE_NIL], [{1: 2, 3: 4}, TYPE_INT, TYPE_INT], [{1: 2, 3: 4}, TYPE_INT, TYPE_NIL],
+		[{1: 2, 3: 4}, TYPE_NIL, TYPE_INT], [{1: 2, 3: 4}, TYPE_FLOAT, TYPE_FLOAT], [many, TYPE_INT, TYPE_INT],
+		[many, TYPE_NIL, TYPE_NIL], [int_strings, TYPE_NIL, TYPE_NIL], [int_strings, TYPE_INT, TYPE_STRING],
+		[int_strings, TYPE_INT, TYPE_NIL], [int_strings, TYPE_INT, TYPE_STRING_NAME],
+		[{"a": 1, &"b": 2}, TYPE_NIL, TYPE_INT], [{"a": [1], "b": [2]}, TYPE_STRING, TYPE_ARRAY],
+		[{Vector2(1, 2): Color.RED}, TYPE_VECTOR2, TYPE_COLOR], [{holder: null}, TYPE_NIL, TYPE_NIL],
+		[{holder: 1}, TYPE_OBJECT, TYPE_INT, &"RefCounted"],
+		[{1: holder}, TYPE_INT, TYPE_OBJECT, &"", null, &"RefCounted"],
+		[{self: 1}, TYPE_OBJECT, TYPE_INT, script.get_instance_base_type(), script],
+	]
+	var held: int = holder.get_reference_count()
+	for c: Array in cases:
+		var base: Dictionary = c[0]
+		var key_class: StringName = c[3] if c.size() > 3 else &""
+		var key_script: Variant = c[4] if c.size() > 4 else null
+		var value_class: StringName = c[5] if c.size() > 5 else &""
+		var before: Dictionary = base.duplicate()
+		var theirs: Dictionary = Dictionary(base, c[1], key_class, key_script, c[2], value_class, null)
+		var ours: Variant = b2.replaced_dict_typed(base, c[1], key_class, key_script, c[2], value_class, null)
+		var alike: bool = typeof(ours) == TYPE_DICTIONARY and ours == theirs and ours.keys() == theirs.keys() and \
+			ours.is_same_typed(theirs) and ours.get_typed_key_builtin() == c[1] and \
+			ours.get_typed_value_builtin() == c[2] and ours.get_typed_key_class_name() == key_class and \
+			ours.get_typed_value_class_name() == value_class and ours.get_typed_key_script() == key_script and \
+			not ours.is_read_only()
+		if alike and ours.size() > 0:
+			var first: Variant = ours.keys()[0]
+			ours.erase(first)
+			theirs.erase(first)
+			alike = ours == theirs and ours.keys() == theirs.keys() and base == before and base.size() == before.size()
+		if not alike:
+			print("FAIL: Bag.replaced_dict_typed(%s, %s, %s): %s" % [base, c[1], c[2], ours])
+			failures += 1
+	if holder.get_reference_count() != held:
+		print("FAIL: Bag.replaced_dict_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])
+		failures += 1
 	return failures
 
 

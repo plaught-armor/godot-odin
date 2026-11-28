@@ -540,6 +540,8 @@ LIFETIME_IN_PLACE = {
     "array_new": "\tif array_private_known { if a, ok := array_untyped(); ok { return a } }\n",
     "array_new_from_array": "\tif array_private_known { from := from; if a, ok := array_ref(&from); ok { return a } }\n",
     "array_destroy": "\tif array_private_known && array_stored_destroy(self) { return }\n",
+    "array_new_from_array_int_string_name_variant": "\tif array_private_known { base, class_name, script := base, class_name, script; if a, ok := array_typed(&base, type_, &class_name, &script); ok { return a } }\n",
+    "dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant": "\tif dict_private_known { base, key_class_name, key_script, value_class_name, value_script := base, key_class_name, key_script, value_class_name, value_script; if d, ok := dict_typed(&base, key_type, &key_class_name, &key_script, value_type, &value_class_name, &value_script); ok { return d } }\n",
     "dictionary_new": "\tif dict_private_known { if d, ok := dict_untyped(); ok { return d } }\n",
     "dictionary_new_from_dictionary": "\tif dict_private_known { from := from; if d, ok := dict_ref(&from); ok { return d } }\n",
     "dictionary_destroy": "\tif dict_private_known && dict_stored_destroy(self) { return }\n",

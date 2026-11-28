@@ -1922,6 +1922,7 @@ dictionary_new_from_dictionary :: proc "contextless" (from: Dictionary) -> (__r:
 	return
 }
 dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant :: proc "contextless" (base: Dictionary, key_type: i64, key_class_name: StringName, key_script: Variant, value_type: i64, value_class_name: StringName, value_script: Variant) -> (__r: Dictionary) {
+	if dict_private_known { base, key_class_name, key_script, value_class_name, value_script := base, key_class_name, key_script, value_class_name, value_script; if d, ok := dict_typed(&base, key_type, &key_class_name, &key_script, value_type, &value_class_name, &value_script); ok { return d } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.DICTIONARY, 2) }
 	__a_base := transmute([1]uintptr)base
@@ -2258,6 +2259,7 @@ array_new_from_array :: proc "contextless" (from: Array) -> (__r: Array) {
 	return
 }
 array_new_from_array_int_string_name_variant :: proc "contextless" (base: Array, type_: i64, class_name: StringName, script: Variant) -> (__r: Array) {
+	if array_private_known { base, class_name, script := base, class_name, script; if a, ok := array_typed(&base, type_, &class_name, &script); ok { return a } }
 	@(static) __fn: gde.PtrConstructor
 	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 2) }
 	__a_base := transmute([1]uintptr)base

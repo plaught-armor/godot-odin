@@ -252,6 +252,8 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_new", bag_replaced_array_new, {"via_table"})
 	godot.method(b, "dict_copies_counted", bag_dict_copies_counted, {"d"})
 	godot.method(b, "replaced_dict_new", bag_replaced_dict_new, {"via_table"})
+	godot.method(b, "replaced_array_typed", bag_replaced_array_typed, {"base", "type", "class_name", "script"})
+	godot.method(b, "replaced_dict_typed", bag_replaced_dict_typed, {"base", "key_type", "key_class_name", "key_script", "value_type", "value_class_name", "value_script"})
 	godot.method(b, "multimesh_fill", bag_multimesh_fill, {"multimesh", "is_2d", "colors", "custom", "allocate", "interpolated", "axes", "tints", "visible"})
 	godot.method(b, "multimesh_move", bag_multimesh_move, {"origins", "visible", "teleport"})
 	godot.method(b, "multimesh_done", bag_multimesh_done)
@@ -4499,6 +4501,25 @@ bag_replaced_array_from_packed :: proc(self: ^Bag, p: godot.Variant) -> godot.Va
 
 // A new empty Array from the generated default constructor, or from the `make_empty` table when
 // `via_table`, as a Variant.
+// The generated typed Array constructor of `base`, which godot/array.odin answers in place for a
+// builtin type with no class name or script. test.gd checks it against the engine's.
+bag_replaced_array_typed :: proc(self: ^Bag, base: godot.Array, type: i64, class_name: godot.StringName, script: godot.Variant) -> godot.Variant {
+	a := godot.array_new_from_array_int_string_name_variant(base, type, class_name, script)
+	out := godot.variant(a)
+	godot.array_destroy(&a)
+	return out
+}
+
+// The generated typed Dictionary constructor of `base`, which godot/dictionary.odin answers in
+// place for builtin key and value types with no class names or scripts. test.gd checks it against
+// the engine's.
+bag_replaced_dict_typed :: proc(self: ^Bag, base: godot.Dictionary, key_type: i64, key_class_name: godot.StringName, key_script: godot.Variant, value_type: i64, value_class_name: godot.StringName, value_script: godot.Variant) -> godot.Variant {
+	d := godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(base, key_type, key_class_name, key_script, value_type, value_class_name, value_script)
+	out := godot.variant(d)
+	godot.dictionary_destroy(&d)
+	return out
+}
+
 bag_replaced_array_new :: proc(self: ^Bag, via_table: bool) -> godot.Variant {
 	a: godot.Array
 	if via_table {

@@ -184,7 +184,10 @@ check_array_layout :: proc "contextless" () {
 	debug := os_is_debug_build(os_singleton())
 	array_private_known = array_layout_known && name_layout_known && private_shaped(&e, "container", debug) &&
 		private_shaped(&ti, "TypedArray", debug) && private_shaped(&to, "TypedArray", debug)
-	if array_private_known { array_untyped_where = (^rawptr)(uintptr((^rawptr)(&e)^) + ARRAY_WHERE_OFFSET)^ }
+	if array_private_known {
+		array_untyped_where = (^rawptr)(uintptr((^rawptr)(&e)^) + ARRAY_WHERE_OFFSET)^
+		array_typed_where = (^rawptr)(uintptr((^rawptr)(&ti)^) + ARRAY_WHERE_OFFSET)^
+	}
 	for x in ([?]^Array{&ro, &ts, &to, &tn, &ti, &e, &c, &b, &a}) { destroy[.ARRAY](x) }
 	gde.variant_destroy(&script_owner)
 	destroy[.STRING_NAME](&node)
@@ -842,14 +845,76 @@ array_untyped_where: rawptr
 // class name or script, its `where` the engine's "container". Not ok, with nothing made, before
 // `array_private_known` and when the allocator fails.
 @(private)
-array_untyped :: proc "contextless" () -> (out: Array, ok: bool) {
+array_untyped :: #force_inline proc "contextless" () -> (out: Array, ok: bool) {
+	return array_blank(.NIL, array_untyped_where)
+}
+
+// The `where` of a typed Array's ContainerTypeValidate, the engine's static "TypedArray" string,
+// read by `check_array_layout` from an Array the engine typed, for `array_typed`.
+@(private)
+array_typed_where: rawptr
+
+// A new empty Array of type `t` with no class name or script, its ArrayPrivate allocated as Array()
+// allocates one and its ContainerTypeValidate's `where` set to `named`, as `array_untyped` and
+// `array_typed` describe. Not ok, with nothing made, before `array_private_known` and when the
+// allocator fails.
+@(private)
+array_blank :: proc "contextless" (t: gde.VariantType, named: rawptr) -> (out: Array, ok: bool) {
 	if !array_private_known { return }
 	p := static_alloc(ARRAY_PRIVATE_SIZE)
 	if p == nil { return }
 	intrinsics.mem_zero(p, ARRAY_PRIVATE_SIZE)
 	(^u32)(p)^ = 1
-	(^rawptr)(uintptr(p) + ARRAY_WHERE_OFFSET)^ = array_untyped_where
+	(^i32)(uintptr(p) + ARRAY_TYPED_OFFSET)^ = i32(t)
+	(^rawptr)(uintptr(p) + ARRAY_WHERE_OFFSET)^ = named
 	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// The typed Array constructor in place (Array::Array(const Array &, uint32_t, const StringName &,
+// const Variant &) in core/variant/array.cpp of Godot 4.7-stable) for a builtin type `type_` with
+// no class name or script: a new Array as `array_untyped` makes one, typed `type_` as
+// Array::set_typed types it, its `where` the engine's "TypedArray" even for NIL, then Array::assign
+// of `base`. When `type_` is NIL or `base` is typed to it, the new Array shares the storage of
+// `base` with one more reference; from an untyped `base` whose elements all hold `type_`, it gets
+// storage of its own, sized as Array::resize sizes it for that many (`cow_reserve`), holding a copy
+// of each (`stored_copy`). Not ok, with nothing made, when the engine must construct: for an OBJECT
+// or out-of-range type, a class name or a script, which it checks, a `base` typed otherwise or
+// holding an element of another type, which it converts or rejects, before `array_private_known`
+// and when the allocator fails. The generated typed constructor tries this first
+// (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+@(private)
+array_typed :: proc "contextless" (base: ^Array, type_: i64, class_name: ^StringName, script: ^Variant) -> (out: Array, ok: bool) {
+	if !array_private_known || type_ < 0 || type_ >= i64(gde.VariantType.OBJECT) { return }
+	if (^rawptr)(class_name)^ != nil || variant_tag(script) != .NIL { return }
+	t := gde.VariantType(type_)
+	from := array_stored_type(base)
+	src := (^rawptr)(uintptr((^rawptr)(base)^) + ARRAY_DATA_OFFSET)^
+	if array_takes_as_is(t, from) {
+		out = array_blank(t, array_typed_where) or_return
+		if src != nil { intrinsics.atomic_add(&([^]i64)(uintptr(src) - PACKED_DATA_OFFSET)[0], 1) }
+		(^rawptr)(uintptr((^rawptr)(&out)^) + ARRAY_DATA_OFFSET)^ = src
+		return out, true
+	}
+	if from != .NIL { return }
+	ys := array_stored(base)
+	for &y in ys { if variant_tag(&y) != t { return } }
+	out = array_blank(t, array_typed_where) or_return
+	if len(ys) == 0 { return out, true }
+	p := (^rawptr)(&out)^
+	slot := (^rawptr)(uintptr(p) + ARRAY_DATA_OFFSET)
+	h := cow_reserve(slot, nil, i64(len(ys)), size_of(Variant))
+	if h == nil {
+		static_free(p)
+		return {}, false
+	}
+	xs := ([^]Variant)(slot^)
+	if array_counted(t) {
+		#no_bounds_check for &y, i in ys { xs[i] = stored_copy(&y) }
+	} else {
+		intrinsics.mem_copy_non_overlapping(xs, raw_data(ys), len(ys) * size_of(Variant))
+	}
+	h[2] = i64(len(ys))
 	return out, true
 }
 

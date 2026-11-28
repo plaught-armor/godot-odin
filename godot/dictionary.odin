@@ -621,7 +621,22 @@ dict_untyped_where: [2]rawptr
 // "container", and no typed fallback. Not ok, with nothing made, before `dict_private_known` and
 // when the allocator fails.
 @(private)
-dict_untyped :: proc "contextless" () -> (out: Dictionary, ok: bool) {
+dict_untyped :: #force_inline proc "contextless" () -> (out: Dictionary, ok: bool) {
+	return dict_blank(.NIL, .NIL, dict_untyped_where)
+}
+
+// The `where` of a typed Dictionary's key and value ContainerTypeValidates, the engine's static
+// "TypedDictionary.Key" and "TypedDictionary.Value" strings, read by `check_dict_layout` from a
+// Dictionary the engine typed, for `dict_typed`.
+@(private)
+dict_typed_where: [2]rawptr
+
+// A new empty Dictionary with keys of type `key` and values of type `value`, no class names or
+// scripts, its DictionaryPrivate allocated as Dictionary() allocates one and the `where` of its key
+// and value ContainerTypeValidates set to `named`, as `dict_untyped` and `dict_typed` describe. Not
+// ok, with nothing made, before `dict_private_known` and when the allocator fails.
+@(private)
+dict_blank :: proc "contextless" (key, value: gde.VariantType, named: [2]rawptr) -> (out: Dictionary, ok: bool) {
 	if !dict_private_known { return }
 	p := static_alloc(DICT_PRIVATE_SIZE)
 	if p == nil { return }
@@ -629,9 +644,46 @@ dict_untyped :: proc "contextless" () -> (out: Dictionary, ok: bool) {
 	at := uintptr(p)
 	(^u32)(p)^ = 1
 	(^Dict_Map)(at + DICT_MAP_OFFSET).capacity_idx = DICT_MIN_CAPACITY_INDEX
-	(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = dict_untyped_where[0]
-	(^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = dict_untyped_where[1]
+	(^i32)(at + DICT_KEY_TYPE_OFFSET)^ = i32(key)
+	(^i32)(at + DICT_VALUE_TYPE_OFFSET)^ = i32(value)
+	(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = named[0]
+	(^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = named[1]
 	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// Whether a ContainerTypeValidate typed `t` with no class name or script takes the keys or values
+// of one typed `from` as Dictionary::assign takes them whole: `t` untyped, or both the same builtin
+// type.
+@(private)
+dict_takes_as_is :: #force_inline proc "contextless" (t, from: gde.VariantType) -> bool {
+	return t == .NIL || (t == from && t != .OBJECT)
+}
+
+// The typed Dictionary constructor in place (Dictionary::Dictionary(const Dictionary &, uint32_t,
+// const StringName &, const Variant &, uint32_t, const StringName &, const Variant &) in
+// core/variant/dictionary.cpp of Godot 4.7-stable) for builtin key and value types with no class
+// names or scripts: a new Dictionary as `dict_untyped` makes one, typed as Dictionary::set_typed
+// types it, its `where`s the engine's "TypedDictionary.Key" and "TypedDictionary.Value" even for
+// NIL, then Dictionary::assign of `base` where it copies the HashMap whole (`dict_stored_assign`):
+// when each of the key and value types is NIL or that of `base`. Not ok, with nothing made, when
+// the engine must construct: for an OBJECT or out-of-range type, a class name or a script, which it
+// checks, keys or values of `base` it converts or rejects, a copy `dict_stored_assign` leaves to
+// it, before `dict_private_known` and when the allocator fails. The generated typed constructor
+// tries this first (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+@(private)
+dict_typed :: proc "contextless" (base: ^Dictionary, key_type: i64, key_class: ^StringName, key_script: ^Variant, value_type: i64, value_class: ^StringName, value_script: ^Variant) -> (out: Dictionary, ok: bool) {
+	top := i64(gde.VariantType.OBJECT)
+	if !dict_private_known || !dict_same_typed_known || key_type < 0 || key_type >= top || value_type < 0 || value_type >= top { return }
+	if (^rawptr)(key_class)^ != nil || (^rawptr)(value_class)^ != nil { return }
+	if variant_tag(key_script) != .NIL || variant_tag(value_script) != .NIL { return }
+	kt, vt := gde.VariantType(key_type), gde.VariantType(value_type)
+	if !dict_takes_as_is(kt, dict_key_type(base)) || !dict_takes_as_is(vt, dict_value_type(base)) { return }
+	out = dict_blank(kt, vt, dict_typed_where) or_return
+	if !dict_stored_assign(&out, base^) {
+		destroy[.DICTIONARY](&out)
+		return {}, false
+	}
 	return out, true
 }
 
@@ -1159,6 +1211,8 @@ check_dict_layout :: proc "contextless" () {
 	if dict_private_known {
 		at := uintptr((^rawptr)(&f)^)
 		dict_untyped_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
+		at = uintptr((^rawptr)(&t)^)
+		dict_typed_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
 	}
 }
 

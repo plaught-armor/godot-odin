@@ -3180,6 +3180,10 @@ String_Op :: enum i64 {
 	DICT_NEW, // dictionary_new, dictionary_set of the same and dictionary_destroy
 	DICT_EMPTY_CALL, // the engine's Dictionary default constructor and destructor
 	DICT_EMPTY, // dictionary_new and dictionary_destroy
+	ARRAY_TYPED_CALL, // the engine's typed Array constructor to INT of an untyped Array of 16 ints, and its destructor
+	ARRAY_TYPED, // array_new_from_array_int_string_name_variant and array_destroy of the same
+	DICT_TYPED_CALL, // the engine's typed Dictionary constructor to INT keys and values of a Dictionary of 16 ints, and its destructor
+	DICT_TYPED, // dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant and dictionary_destroy of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3981,6 +3985,54 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				godot.dictionary_destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{p}
+				ctor(&r, &args[0])
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				dtor(&r)
+			}
+		}
+	case .ARRAY_TYPED_CALL, .ARRAY_TYPED:
+		subject := godot.array_new()
+		defer godot.array_destroy(&subject)
+		for i in 0 ..< 16 { godot.array_push_back(&subject, godot.variant(i64(i))) }
+		arr := &subject
+		no_class: godot.StringName
+		no_script: godot.Variant
+		type_ := i64(gde.VariantType.INT)
+		ctor := gde.variant_get_ptr_constructor(.ARRAY, 2)
+		dtor := gde.variant_get_ptr_destructor(.ARRAY)
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&arr)
+			r: godot.Array
+			if kind == .ARRAY_TYPED {
+				r = godot.array_new_from_array_int_string_name_variant(p^, type_, no_class, no_script)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.array_destroy(&r)
+			} else {
+				args := [4]gde.ConstTypePtr{p, &type_, &no_class, &no_script}
+				ctor(&r, &args[0])
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				dtor(&r)
+			}
+		}
+	case .DICT_TYPED_CALL, .DICT_TYPED:
+		subject := godot.dictionary_new()
+		defer godot.dictionary_destroy(&subject)
+		for i in 0 ..< 16 { godot.dictionary_set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
+		dict := &subject
+		no_class: godot.StringName
+		no_script: godot.Variant
+		type_ := i64(gde.VariantType.INT)
+		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 2)
+		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
+		for _ in 0 ..< n {
+			p := intrinsics.volatile_load(&dict)
+			r: godot.Dictionary
+			if kind == .DICT_TYPED {
+				r = godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(p^, type_, no_class, no_script, type_, no_class, no_script)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.dictionary_destroy(&r)
+			} else {
+				args := [7]gde.ConstTypePtr{p, &type_, &no_class, &no_script, &type_, &no_class, &no_script}
 				ctor(&r, &args[0])
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				dtor(&r)

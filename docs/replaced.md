@@ -1152,6 +1152,16 @@ proxy and releases the script reference. `load_lifetimes` points the Array entri
 `make_empty`, `copy_from` and `destroy` tables at the same procedures (`array_lifetimes`), keeping
 the engine's for those fallbacks.
 
+The typed Array constructor runs in house for a builtin type with no class name or script
+(`array_typed`). It builds what Array(const Array &, uint32_t, const StringName &, const Variant &)
+in core/variant/array.cpp of 4.7-stable builds: a new ArrayPrivate typed as `Array::set_typed`
+types it, its `where` the engine's "TypedArray" (read in `check_array_layout`, and set even for
+NIL), then `Array::assign` of the base. For NIL, or a base typed the same, the new Array shares the
+base's storage with one more reference. For an untyped base whose elements all hold the type, it
+gets storage of its own sized as `Array::resize` sizes it, holding a copy of each. The engine is
+called for an OBJECT type, a class name or a script, which it checks, and for a base it converts
+or rejects.
+
 `load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
 at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
 `packed_lifetimes_hold`, that a `packed_ref` copy of a shared array adds one reference and that
@@ -1176,6 +1186,12 @@ object-holding, script-typed and read-only Arrays and checks that a held RefCoun
 back to what it was. `Bag.replaced_array_new` makes an empty Array by the generated default
 constructor and by the `make_empty` table, and test.gd compares the bytes and capacity with the
 engine's `Array()`, checks it is untyped and writable, and appends to both.
+`Bag.replaced_array_typed` runs the generated typed constructor, and test.gd compares it with the
+engine's `Array(base, type, class_name, script)` on empty, untyped, typed, nested,
+object-holding and script-typed bases, typed to NIL, to the base's own type, to types the engine
+converts to, and to OBJECT with a class name and with a script. It checks that the two are equal,
+typed alike, of the same capacity and writable, that popping from both leaves them equal and the
+base as it was, and that a held RefCounted's count comes back to what it was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1184,12 +1200,14 @@ engine's `Array()`, checks it is untyped and writable, and appends to both.
 | Array(PackedInt64Array) and destructor | 98.7 ns | 29.8 ns |
 | Array copy constructor and destructor | 8.4 ns | 2.6 ns |
 | Array default constructor and destructor | 12.6 ns | 10.0 ns |
+| Typed Array constructor of 16 ints to int, and destructor | 67.2 ns | 25.0 ns |
 
 Timed on Godot 4.7-stable: a copy of 16 numbers made and destroyed, an array of 16 numbers built
 from an Array of 16 ints and destroyed, an Array built from a PackedInt64Array of 16 numbers and
 destroyed, a copy of an Array of 16 ints made and destroyed, and an empty Array made and
-destroyed. On 4.8 the engine calls take 6.5 ns, 81.8 ns, 98.9 ns, 8.6 ns and 14.7 ns, against
-2.3 ns, 14.0 ns, 29.6 ns, 2.7 ns and 10.5 ns. The empty Array's row is mostly the allocation and
+destroyed. The typed row types an untyped Array of 16 ints to int, which copies the elements, and
+destroys the copy. On 4.8 the engine calls take 6.5 ns, 81.8 ns, 98.9 ns, 8.6 ns, 14.7 ns and
+68.1 ns, against 2.3 ns, 14.0 ns, 29.6 ns, 2.7 ns, 10.5 ns and 25.6 ns. The empty Array's row is mostly the allocation and
 free of its ArrayPrivate, which both pay. Most of what is
 left of the Array(PackedInt64Array) row is the engine's allocator and the atomic decrement on the
 fresh storage's count, which the engine's destructor pays too.
@@ -1674,6 +1692,16 @@ deletes them and releases the script reference. `load_lifetimes` points the Dict
 the `make_empty`, `copy_from` and `destroy` tables at the same procedures (`dict_lifetimes`),
 keeping the engine's for those fallbacks.
 
+The typed Dictionary constructor runs in house for builtin key and value types with no class
+names or scripts (`dict_typed`). It builds what Dictionary(const Dictionary &, uint32_t, const
+StringName &, const Variant &, uint32_t, const StringName &, const Variant &) builds: a new
+DictionaryPrivate typed as `Dictionary::set_typed` types it, its `where`s the engine's
+"TypedDictionary.Key" and "TypedDictionary.Value" (read in `check_dict_layout`, and set even for
+NIL), then `Dictionary::assign` of the base where it copies the HashMap whole
+(`dict_stored_assign`): when each of the key and value types is NIL or the base's. The engine is
+called for an OBJECT type, a class name or a script, which it checks, for keys or values it
+converts or rejects, and for a copy `dict_stored_assign` leaves to it.
+
 Checked against Godot 4.7-stable by `_check_replaced_dict`, which compares every read from GDScript
 and from `Bag.replaced_dict` on empty, emptied, typed and mixed Dictionaries, one of 300 ints
 thinned by erasing, keys of every type with NaN, -0, the empty String and StringName, a String
@@ -1720,6 +1748,12 @@ read-only Dictionaries and checks that a held RefCounted's count comes back to w
 `Bag.replaced_dict_new` makes an empty Dictionary by the generated default constructor and by the
 `make_empty` table, and test.gd compares the bytes with the engine's `Dictionary()`, checks it is
 untyped and writable, sets 40 keys in both and compares again.
+`Bag.replaced_dict_typed` runs the generated typed constructor, and test.gd compares it with the
+engine's typed `Dictionary` constructor on empty, untyped, typed, object-holding and script-typed
+bases, typed to NIL, to the base's own types, to types the engine converts to, and to OBJECT with
+a class name and with a script. It checks that the two are equal, with the same keys in the same
+order, typed alike and writable, that erasing a key from both leaves them equal and the base as it
+was, and that a held RefCounted's count comes back to what it was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1745,6 +1779,7 @@ untyped and writable, sets 40 keys in both and compares again.
 | Dictionary copy constructor and destructor | 7.8 ns | 2.6 ns |
 | Dictionary default constructor and destructor | 12.8 ns | 11.3 ns |
 | Dictionary default constructor, 16 int sets and destructor | 311 ns | 329 ns |
+| Typed Dictionary constructor of 16 ints to int keys and values, and destructor | 865 ns | 880 ns |
 
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
@@ -1774,7 +1809,10 @@ Dictionary and destroys it, and the next sets the ints 0 to 15 into it through t
 On a 4.8 source build they take 7.1 ns against 2.6 ns, 13.0 ns against 11.1 ns and 320 ns against
 333 ns. The 16 sets row is slower because a debug engine frees each element through the
 `mem_free2` call, about 1 ns a block more than the engine's inlined free; a release build frees
-them through libc.
+them through libc. The typed row types a Dictionary of 16 ints to int keys and values, which
+copies the HashMap, and destroys the copy; on 4.8 it takes 472 ns against 496 ns. The constructor
+alone is level with the engine's: destroyed by the engine's destructor, the in-house copy takes
+477 ns against 475 ns on 4.8, so the gap is the same per-element free.
 
 ## StringName
 
