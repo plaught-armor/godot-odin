@@ -717,6 +717,10 @@ server, less a run of the same emitters standing still, two runs each.
 | `particles_set_interpolations(particles, interpolate)` | Whether each system draws its particles moved on by their velocities between fixed-fps steps; otherwise they stand still from step to step. A bare system starts with it on. |
 | `particles_set_fractional_deltas(particles, fractional)` | Whether a particle emitted within a step runs only the part of the step after its emission time, keeping particles emitted apart in time apart in space. A bare system starts with it off, where the nodes start with it on. |
 | `particles_set_interp_to_ends(particles, factors)` | How far, from 0 to 1, each system's particles are pulled toward the end of their lives every step; 1 sets them there at once. A ParticleProcessMaterial shows them as its curves and ramps have them at that age; a particles shader reads it as INTERPOLATE_TO_END. |
+| `particles_set_draw_orders(particles, orders)` | The order each system draws its particles in, which shows where they overlap under a material that writes no depth: by index, the default; by lifetime, oldest first, so the newest shows on top; by reverse lifetime, newest first; or by view depth, farthest first. |
+| `particles_set_transform_aligns(particles, aligns)` | How each system turns its particles' bases as it draws them, keeping their scale: not at all, the default; z toward the camera; y along the velocity; both; or one axis kept, turning about it to face the camera. |
+| `particles_set_transform_align_axes(particles, axes)` | Which axis, x or y (the default), a local-billboard system keeps. Forward+ and Mobile also turn it along the velocity under y-to-velocity alignment; Compatibility does not. |
+| `particles_set_transform_align_channel_filters(particles, filters)` | Which CUSTOM channel, in radians, a z-billboard system turns each particle by about the view axis: x, the default, where a ParticleProcessMaterial keeps its angle, y, z, w, or none. |
 | `particles_set_emitter_velocities(particles, velocities)` | How fast each system's emitter moves, which a process material's inherit velocity ratio adds to each particle's velocity as it is emitted. The nodes work it out from how far they moved each frame; a bare system keeps the last one given. A 2D system takes x and y. |
 | `particles_set_local_coordinates(particles, local)` | Whether each system runs in local coordinates, the nodes' `local_coords`: its particles already out then move with its instance or item, where in world coordinates, the default, they stay where they were emitted. |
 | `particles_set_draw_pass_counts(particles, counts, poses)` | How many meshes each system draws per particle, at least 1, the nodes' `draw_passes`: pass 0 is the mesh `particles_make` gave, and each further pass draws its own mesh over the same particles. Then resets the trail bind poses to `poses`, as `particles_set_draw_pass_meshes` does. |
@@ -756,6 +760,15 @@ interpolated, must stand at 3 places at most, and that of one at 2 steps interpo
 At 2.5 seconds, one at 1 step a second with fractional deltas must have its second box half a unit
 clear of its first, and one interpolated to the end of its life under a scale curve ending at 0
 must draw nothing.
+
+`example/project/particle_orders_render_test.gd` reads back seven emitters seen from above. Three
+draw a bar 2 units long along its y, turned 90 degrees by the process material's angle: aligned y
+to velocity, it must lie along x; as a local billboard keeping x, and as a z billboard turned by no
+CUSTOM channel, it must stand up the screen. Four draw two overlapping cubes rising toward the
+camera under a blended material that writes no depth, red for the first half of their lives and
+green for the second, the second emitted a second after the first: the cube drawn last must show
+the colour each draw order puts on top, at 1.5 seconds and again at 2.5, after the first has been
+emitted anew.
 
 `example/project/particle_emission_render_test.gd` reads back four emitters each emitting one
 still box under a process material that hands each particle its emitter's whole velocity: once the

@@ -200,6 +200,46 @@ particles_set_interp_to_ends :: proc "contextless" (particles: []RID, factors: [
 	for p, i in particles { rendering_server_particles_set_interp_to_end(rs, p, f64(factors[i])) }
 }
 
+// The order each system draws its particles in, as the nodes' `draw_order` says, which shows where
+// they overlap under a material that does not write depth: by index, the default; by lifetime,
+// oldest first, so the newest shows on top; by reverse lifetime, newest first; or by view depth,
+// farthest from the camera first.
+particles_set_draw_orders :: proc "contextless" (particles: []RID, orders: []RenderingServer_ParticlesDrawOrder) {
+	assert_contextless(len(particles) == len(orders), "particles_set_draw_orders: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_draw_order(rs, p, orders[i]) }
+}
+
+// How each system turns each particle's basis as it draws it, keeping its scale, as
+// GPUParticles3D's `transform_align` says: not at all, the default; z toward the camera with y up
+// the screen; y along its velocity; both at once; or one axis kept, turning about it to face the
+// camera, the axis `particles_set_transform_align_axes` gives.
+particles_set_transform_aligns :: proc "contextless" (particles: []RID, aligns: []RenderingServer_ParticlesTransformAlign) {
+	assert_contextless(len(particles) == len(aligns), "particles_set_transform_aligns: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_transform_align(rs, p, aligns[i]) }
+}
+
+// Which axis of each particle a system aligned with PARTICLES_TRANSFORM_ALIGN_LOCAL_BILLBOARD
+// keeps, as GPUParticles3D's `transform_align_axis` says: x, or y, the default. Forward+ and
+// Mobile also apply it under PARTICLES_TRANSFORM_ALIGN_Y_TO_VELOCITY, turning that axis along
+// the velocity in place of y; Compatibility does not, and the node hides it there.
+particles_set_transform_align_axes :: proc "contextless" (particles: []RID, axes: []RenderingServer_ParticlesTransformAlignAxis) {
+	assert_contextless(len(particles) == len(axes), "particles_set_transform_align_axes: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_transform_align_axis(rs, p, axes[i]) }
+}
+
+// Which channel of each particle's CUSTOM a system aligned with
+// PARTICLES_TRANSFORM_ALIGN_Z_BILLBOARD turns it by, in radians about the view axis, as
+// GPUParticles3D's `transform_align_channel_filter` says: x, the default, where a
+// ParticleProcessMaterial keeps its angle, y, z, w, or none.
+particles_set_transform_align_channel_filters :: proc "contextless" (particles: []RID, filters: []RenderingServer_ParticlesTransformAlignCustomSrc) {
+	assert_contextless(len(particles) == len(filters), "particles_set_transform_align_channel_filters: lengths differ")
+	rs := rendering_server_singleton()
+	for p, i in particles { rendering_server_particles_set_transform_align_channel_filter(rs, p, filters[i]) }
+}
+
 // How fast each system's emitter moves, which a process material's inherit velocity ratio adds to
 // each particle's velocity as it is emitted: 1 sends particles off with the emitter's whole speed.
 // GPUParticles3D and GPUParticles2D work this out from how far the node moved each frame; a bare
