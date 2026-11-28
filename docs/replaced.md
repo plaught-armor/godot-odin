@@ -1157,10 +1157,16 @@ The typed Array constructor runs in house for a builtin type with no class name 
 in core/variant/array.cpp of 4.7-stable builds: a new ArrayPrivate typed as `Array::set_typed`
 types it, its `where` the engine's "TypedArray" (read in `check_array_layout`, and set even for
 NIL), then `Array::assign` of the base. For NIL, or a base typed the same, the new Array shares the
-base's storage with one more reference. For an untyped base whose elements all hold the type, it
-gets storage of its own sized as `Array::resize` sizes it, holding a copy of each. The engine is
-called for an OBJECT type, a class name or a script, which it checks, and for a base it converts
-or rejects.
+base's storage with one more reference. Otherwise it gets storage of its own sized as
+`Array::resize` sizes it: from an untyped base, a copy of each element that holds the type and the
+conversion of each that does not; from a base typed otherwise, the conversion of each. A
+conversion is built as `Variant::construct` builds it (`array_convert`), for the pairs
+`Variant::can_convert_strict` allows among bool, int and float and between the integer and float
+forms of Vector2, Vector3, Vector4 and Rect2 (`array_converts`). A bool is whether the number is
+not zero, so NaN is true. An int from a float drops the fraction, and a NaN or a float out of
+range gives the minimum int, as the engine's x86-64 conversion gives it; a plain Odin cast is
+undefined there. The engine is called for an OBJECT type, a class name or a script, which it
+checks, and for a base it converts otherwise, such as a String to a StringName, or rejects.
 
 `load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
 at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
@@ -1188,10 +1194,13 @@ constructor and by the `make_empty` table, and test.gd compares the bytes and ca
 engine's `Array()`, checks it is untyped and writable, and appends to both.
 `Bag.replaced_array_typed` runs the generated typed constructor, and test.gd compares it with the
 engine's `Array(base, type, class_name, script)` on empty, untyped, typed, nested,
-object-holding and script-typed bases, typed to NIL, to the base's own type, to types the engine
-converts to, and to OBJECT with a class name and with a script. It checks that the two are equal,
-typed alike, of the same capacity and writable, that popping from both leaves them equal and the
-base as it was, and that a held RefCounted's count comes back to what it was.
+object-holding and script-typed bases, typed to NIL, to the base's own type, to each type it
+converts to in house, with NaN, infinities, -0 and floats out of the int range, to types the engine
+converts to or rejects, and to OBJECT with a class name and with a script. It checks that the two
+have the same `var_to_str` text, which unlike == holds for NaN, element for element of the same
+type, that they are typed alike, of the same capacity and writable, that popping from both leaves
+them the same and the base as it was, and that a held RefCounted's count comes back to what it
+was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -1201,13 +1210,15 @@ base as it was, and that a held RefCounted's count comes back to what it was.
 | Array copy constructor and destructor | 8.4 ns | 2.6 ns |
 | Array default constructor and destructor | 12.6 ns | 10.0 ns |
 | Typed Array constructor of 16 ints to int, and destructor | 67.2 ns | 25.0 ns |
+| Typed Array constructor of 16 ints to float, and destructor | 166.6 ns | 56.9 ns |
 
 Timed on Godot 4.7-stable: a copy of 16 numbers made and destroyed, an array of 16 numbers built
 from an Array of 16 ints and destroyed, an Array built from a PackedInt64Array of 16 numbers and
 destroyed, a copy of an Array of 16 ints made and destroyed, and an empty Array made and
-destroyed. The typed row types an untyped Array of 16 ints to int, which copies the elements, and
-destroys the copy. On 4.8 the engine calls take 6.5 ns, 81.8 ns, 98.9 ns, 8.6 ns, 14.7 ns and
-68.1 ns, against 2.3 ns, 14.0 ns, 29.6 ns, 2.7 ns, 10.5 ns and 25.6 ns. The empty Array's row is mostly the allocation and
+destroyed. The typed rows type an untyped Array of 16 ints to int, which copies the elements, and
+to float, which converts each, and destroy the result. On 4.8 the engine calls take 6.5 ns,
+81.8 ns, 98.9 ns, 8.6 ns, 14.7 ns, 68.1 ns and 193.1 ns, against 2.3 ns, 14.0 ns, 29.6 ns, 2.7 ns,
+10.5 ns, 25.6 ns and 56.3 ns. The empty Array's row is mostly the allocation and
 free of its ArrayPrivate, which both pay. Most of what is
 left of the Array(PackedInt64Array) row is the engine's allocator and the atomic decrement on the
 fresh storage's count, which the engine's destructor pays too.

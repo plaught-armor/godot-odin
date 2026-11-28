@@ -4903,10 +4903,12 @@ func _check_dict_copies_counted(b2: Bag) -> int:
 
 
 # Typed Arrays from Bag.replaced_array_typed against the engine's Array(base, type, class_name,
-# script), for each base and each type it takes: builtin types the in-house constructor shares
-# or copies, ones the engine converts, OBJECT types with a class name and a script. Each must be
-# equal, typed alike, have the same capacity and be writable, and popping from both must leave
-# them equal and the base as it was, which fails if shared storage was not counted. Returns the
+# script), for each base and each type it takes: builtin types the in-house constructor shares,
+# copies or converts, including NaN, infinities and floats out of the int range, ones the engine
+# converts or rejects, OBJECT types with a class name and a script. Each must have the same text
+# as `var_to_str` writes it, which unlike == holds for NaN, element for element of the same type,
+# be typed alike, have the same capacity and be writable, and popping from both must leave them
+# the same and the base as it was, which fails if shared storage was not counted. Returns the
 # number of mismatches.
 func _check_replaced_array_typed(b2: Bag) -> int:
 	var failures: int = 0
@@ -4917,7 +4919,20 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 	var names: Array[StringName] = [&"x", &"y"]
 	var nodes: Array[Node] = []
 	var many: Array = range(40)
+	var floats: Array[float] = [0.0, -0.0, 0.5, -1.99, NAN, INF, -INF, 9.3e18, -9.3e18, -9.223372036854775808e18]
+	var bools: Array[bool] = [true, false]
+	var vecs: Array[Vector2] = [Vector2(1.9, -1.9), Vector2(NAN, 3e9), Vector2(-3e9, -2147483648.0)]
+	var numbers: Array = [1, 2.5, true, false, -0.0, NAN, 123456789012345678, -INF, 1e300]
 	var cases: Array = [
+		[numbers, TYPE_BOOL], [numbers, TYPE_INT], [numbers, TYPE_FLOAT], [floats, TYPE_INT],
+		[floats, TYPE_BOOL], [bools, TYPE_INT], [bools, TYPE_FLOAT], [ints, TYPE_BOOL], [many, TYPE_FLOAT],
+		[[true, 1, 0.0], TYPE_BOOL], [vecs, TYPE_VECTOR2I], [[Vector2i(-2147483648, 2147483647)], TYPE_VECTOR2],
+		[[Vector2(1, 2), Vector2i(3, 4)], TYPE_VECTOR2], [[Vector2(1.5, 2), Vector2i(3, 4)], TYPE_VECTOR2I],
+		[[Vector3(1.5, -2.5, NAN), Vector3i(1, 2, 3)], TYPE_VECTOR3I], [[Vector3i(16777217, -1, 0)], TYPE_VECTOR3],
+		[[Vector4(0.9, -0.9, 5e9, -5e9)], TYPE_VECTOR4I], [[Vector4i(1, 2, 3, 2147483647)], TYPE_VECTOR4],
+		[[Rect2(0.5, -0.5, 1e10, 3)], TYPE_RECT2I], [[Rect2i(1, 2, 3, 4), Rect2(1, 2, 3, 4)], TYPE_RECT2],
+		[[1, "a"], TYPE_INT], [[1, Vector2()], TYPE_FLOAT], [[Vector2(), 1], TYPE_VECTOR2I], [[null, 1], TYPE_INT],
+		[["a", &"b"], TYPE_NODE_PATH], [[Transform3D()], TYPE_TRANSFORM2D], [[holder], TYPE_INT],
 		[[], TYPE_NIL], [[], TYPE_INT], [[], TYPE_STRING], [[], TYPE_ARRAY], [[], TYPE_PACKED_INT64_ARRAY],
 		[[0], TYPE_NIL], [[0], TYPE_INT], [[0], TYPE_FLOAT], [many, TYPE_NIL], [many, TYPE_INT],
 		[ints, TYPE_NIL], [ints, TYPE_INT], [ints, TYPE_FLOAT],
@@ -4938,16 +4953,20 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 		var before: Array = base.duplicate()
 		var theirs: Array = Array(base, c[1], class_name_, script_)
 		var ours: Variant = b2.replaced_array_typed(base, c[1], class_name_, script_)
-		var alike: bool = typeof(ours) == TYPE_ARRAY and ours == theirs and ours.is_same_typed(theirs) and \
+		var alike: bool = typeof(ours) == TYPE_ARRAY and var_to_str(ours) == var_to_str(theirs) and ours.is_same_typed(theirs) and \
 			ours.get_typed_builtin() == c[1] and ours.get_typed_class_name() == class_name_ and \
 			ours.get_typed_script() == script_ and not ours.is_read_only() and \
 			b2.storage_capacity(ours) == b2.storage_capacity(theirs)
+		for i: int in theirs.size() if alike else 0:
+			alike = typeof(ours[i]) == typeof(theirs[i]) and var_to_str(ours[i]) == var_to_str(theirs[i])
+			if not alike:
+				break
 		if alike and ours.size() > 0:
 			ours.pop_back()
 			theirs.pop_back()
-			alike = ours == theirs and base == before and base.size() == before.size()
+			alike = var_to_str(ours) == var_to_str(theirs) and var_to_str(base) == var_to_str(before)
 		if not alike:
-			print("FAIL: Bag.replaced_array_typed(%s, %s): %s" % [base, c[1], ours])
+			print("FAIL: Bag.replaced_array_typed(%s, %s): %s, not %s" % [base, c[1], ours, theirs])
 			failures += 1
 	if holder.get_reference_count() != held:
 		print("FAIL: Bag.replaced_array_typed left RefCounted at %d, not %d" % [holder.get_reference_count(), held])

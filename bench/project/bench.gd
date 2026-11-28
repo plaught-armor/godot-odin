@@ -336,6 +336,8 @@ func _initialize() -> void:
 	_report("Odin array_new_from_array_int_string_name_variant and array_destroy, 16 ints to int", func() -> float: return b.string_ns(235, N))
 	_report("Engine typed Dictionary constructor and destroy calls, 16 ints to int", func() -> float: return b.string_ns(236, N))
 	_report("Odin dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant and dictionary_destroy, 16 ints to int", func() -> float: return b.string_ns(237, N))
+	_report("Engine typed Array constructor and destroy calls, 16 ints to float", func() -> float: return b.string_ns(238, N))
+	_report("Odin array_new_from_array_int_string_name_variant and array_destroy, 16 ints to float", func() -> float: return b.string_ns(239, N))
 	_report("Engine String.split call, cached String on a sentence", func() -> float: return b.ident_ns(52, N))
 	_report("Engine StringName.length call", func() -> float: return b.ident_ns(53, N))
 	_report("Odin string_name_length", func() -> float: return b.ident_ns(54, N))

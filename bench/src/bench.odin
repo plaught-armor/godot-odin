@@ -3184,6 +3184,8 @@ String_Op :: enum i64 {
 	ARRAY_TYPED, // array_new_from_array_int_string_name_variant and array_destroy of the same
 	DICT_TYPED_CALL, // the engine's typed Dictionary constructor to INT keys and values of a Dictionary of 16 ints, and its destructor
 	DICT_TYPED, // dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant and dictionary_destroy of the same
+	ARRAY_FLOATS_CALL, // the engine's typed Array constructor to FLOAT of an untyped Array of 16 ints, and its destructor
+	ARRAY_FLOATS, // array_new_from_array_int_string_name_variant and array_destroy of the same
 }
 
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
@@ -3990,20 +3992,21 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				dtor(&r)
 			}
 		}
-	case .ARRAY_TYPED_CALL, .ARRAY_TYPED:
+	case .ARRAY_TYPED_CALL, .ARRAY_TYPED, .ARRAY_FLOATS_CALL, .ARRAY_FLOATS:
 		subject := godot.array_new()
 		defer godot.array_destroy(&subject)
 		for i in 0 ..< 16 { godot.array_push_back(&subject, godot.variant(i64(i))) }
 		arr := &subject
 		no_class: godot.StringName
 		no_script: godot.Variant
-		type_ := i64(gde.VariantType.INT)
+		floats := kind == .ARRAY_FLOATS_CALL || kind == .ARRAY_FLOATS
+		type_ := i64(gde.VariantType.FLOAT if floats else gde.VariantType.INT)
 		ctor := gde.variant_get_ptr_constructor(.ARRAY, 2)
 		dtor := gde.variant_get_ptr_destructor(.ARRAY)
 		for _ in 0 ..< n {
 			p := intrinsics.volatile_load(&arr)
 			r: godot.Array
-			if kind == .ARRAY_TYPED {
+			if kind == .ARRAY_TYPED || kind == .ARRAY_FLOATS {
 				r = godot.array_new_from_array_int_string_name_variant(p^, type_, no_class, no_script)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				godot.array_destroy(&r)
