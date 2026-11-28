@@ -649,6 +649,12 @@
 		<method name="particle_steps_done">
 			<description></description>
 		</method>
+		<method name="particle_orders_place">
+			<description>Makes seven emitters in [code]scenario[/code] through [code]particles_make[/code], all emitting: - three running [code]turned_material[/code] and drawing [code]bar[/code], 1 particle each living 100 seconds, half a unit above (x, z) = (-8, -6), (-2, -6) and (4, -6), aligned y to velocity, as a local billboard keeping x, and as a z billboard turned by no CUSTOM channel; - four running [code]rising_material[/code] and drawing [code]cube[/code], 2 particles each living 2 seconds, half a unit above (-9, 2), (-4, 2), (1, 2) and (6, 2), drawn by index, by lifetime, by reverse lifetime and by view depth. Free with [code]particle_orders_done[/code].</description>
+		</method>
+		<method name="particle_orders_done">
+			<description></description>
+		</method>
 		<method name="particle_attractors_place">
 			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6), all emitting. Makes two sphere and two box attractors through [code]particle_colliders_make[/code], all of radius or half extents 3 and strength 0, placed with [code]instances_set_transforms[/code]: the first sphere 2 units +x of the first emitter, the second sphere on the second emitter with a directionality of 1, the first box 2 units +x of the third emitter with an attenuation of 30, the second box 2 units +x of the fourth. Start them pulling with [code]particle_attractors_pull[/code]; free with [code]particle_attractors_done[/code].</description>
 		</method>

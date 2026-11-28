@@ -303,6 +303,8 @@ register_extras :: proc() {
 	godot.method(b, "particle_cycles_done", bag_particle_cycles_done)
 	godot.method(b, "particle_steps_place", bag_particle_steps_place, {"scenario", "process_material", "shrinking_material", "mesh"})
 	godot.method(b, "particle_steps_done", bag_particle_steps_done)
+	godot.method(b, "particle_orders_place", bag_particle_orders_place, {"scenario", "turned_material", "rising_material", "bar", "cube"})
+	godot.method(b, "particle_orders_done", bag_particle_orders_done)
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
@@ -6726,6 +6728,49 @@ bag_particle_steps_place :: proc(self: ^Bag, scenario, process_material, shrinki
 bag_particle_steps_done :: proc(self: ^Bag) {
 	godot.particles_free(step_test_ending[:], step_test_ending_instances[:])
 	godot.particles_free(step_test_systems[:], step_test_instances[:])
+}
+
+// The bare emitters `particle_orders_place` made for particle_orders_render_test.gd, which reads
+// back what they drew.
+order_test_aligned, order_test_aligned_instances: [3]godot.RID
+order_test_ordered, order_test_ordered_instances: [4]godot.RID
+
+// Makes seven emitters in `scenario` through `particles_make`, all emitting:
+// - three running `turned_material` and drawing `bar`, 1 particle each living 100 seconds, half a
+//   unit above (x, z) = (-8, -6), (-2, -6) and (4, -6), aligned y to velocity, as a local
+//   billboard keeping x, and as a z billboard turned by no CUSTOM channel;
+// - four running `rising_material` and drawing `cube`, 2 particles each living 2 seconds, half a
+//   unit above (-9, 2), (-4, 2), (1, 2) and (6, 2), drawn by index, by lifetime, by reverse
+//   lifetime and by view depth.
+// Free with `particle_orders_done`.
+bag_particle_orders_place :: proc(self: ^Bag, scenario, turned_material, rising_material, bar, cube: godot.RID) {
+	godot.particles_make(scenario, turned_material, bar, 1, order_test_aligned[:], order_test_aligned_instances[:])
+	godot.particles_make(scenario, rising_material, cube, 2, order_test_ordered[:], order_test_ordered_instances[:])
+	places := [7]godot.Vector3{{-8, 0.5, -6}, {-2, 0.5, -6}, {4, 0.5, -6}, {-9, 0.5, 2}, {-4, 0.5, 2}, {1, 0.5, 2}, {6, 0.5, 2}}
+	ts: [7]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(order_test_aligned_instances[:], ts[:3])
+	godot.instances_set_transforms(order_test_ordered_instances[:], ts[3:])
+	aligned_lifetimes := [3]f32{100, 100, 100}
+	godot.particles_set_lifetimes(order_test_aligned[:], aligned_lifetimes[:])
+	ordered_lifetimes := [4]f32{2, 2, 2, 2}
+	godot.particles_set_lifetimes(order_test_ordered[:], ordered_lifetimes[:])
+	aligns := [3]godot.RenderingServer_ParticlesTransformAlign{.PARTICLES_TRANSFORM_ALIGN_Y_TO_VELOCITY, .PARTICLES_TRANSFORM_ALIGN_LOCAL_BILLBOARD, .PARTICLES_TRANSFORM_ALIGN_Z_BILLBOARD}
+	godot.particles_set_transform_aligns(order_test_aligned[:], aligns[:])
+	axes := [1]godot.RenderingServer_ParticlesTransformAlignAxis{.PARTICLES_ALIGN_AXIS_X}
+	godot.particles_set_transform_align_axes(order_test_aligned[1:2], axes[:])
+	filters := [1]godot.RenderingServer_ParticlesTransformAlignCustomSrc{.PARTICLES_ALIGN_CHANNEL_FILTER_DISABLED}
+	godot.particles_set_transform_align_channel_filters(order_test_aligned[2:3], filters[:])
+	orders := [4]godot.RenderingServer_ParticlesDrawOrder{.PARTICLES_DRAW_ORDER_INDEX, .PARTICLES_DRAW_ORDER_LIFETIME, .PARTICLES_DRAW_ORDER_REVERSE_LIFETIME, .PARTICLES_DRAW_ORDER_VIEW_DEPTH}
+	godot.particles_set_draw_orders(order_test_ordered[:], orders[:])
+	emitting := [4]bool{true, true, true, true}
+	godot.particles_set_emitting(order_test_aligned[:], emitting[:3])
+	godot.particles_set_emitting(order_test_ordered[:], emitting[:])
+}
+
+bag_particle_orders_done :: proc(self: ^Bag) {
+	godot.particles_free(order_test_ordered[:], order_test_ordered_instances[:])
+	godot.particles_free(order_test_aligned[:], order_test_aligned_instances[:])
 }
 
 // The bare emitters and attractors `particle_attractors_place` made for
