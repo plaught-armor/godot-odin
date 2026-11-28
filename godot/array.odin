@@ -184,6 +184,7 @@ check_array_layout :: proc "contextless" () {
 	debug := os_is_debug_build(os_singleton())
 	array_private_known = array_layout_known && name_layout_known && private_shaped(&e, "container", debug) &&
 		private_shaped(&ti, "TypedArray", debug) && private_shaped(&to, "TypedArray", debug)
+	if array_private_known { array_untyped_where = (^rawptr)(uintptr((^rawptr)(&e)^) + ARRAY_WHERE_OFFSET)^ }
 	for x in ([?]^Array{&ro, &ts, &to, &tn, &ti, &e, &c, &b, &a}) { destroy[.ARRAY](x) }
 	gde.variant_destroy(&script_owner)
 	destroy[.STRING_NAME](&node)
@@ -828,6 +829,67 @@ array_made :: proc "contextless" (a: ^Array) -> (out: Array, ok: bool) {
 	intrinsics.mem_copy_non_overlapping(rawptr(to), rawptr(from), ARRAY_PRIVATE_SIZE - ARRAY_TYPED_OFFSET)
 	name_ref((^StringName)(to + 8))
 	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// The `where` of an untyped Array's ContainerTypeValidate, the engine's static "container" string,
+// read by `check_array_layout` from an Array the engine made, for `array_untyped`.
+@(private)
+array_untyped_where: rawptr
+
+// A new empty untyped Array, its ArrayPrivate allocated as Array() allocates one: a reference
+// count of 1, no read-only proxy, no elements, and a ContainerTypeValidate of type NIL with no
+// class name or script, its `where` the engine's "container". Not ok, with nothing made, before
+// `array_private_known` and when the allocator fails.
+@(private)
+array_untyped :: proc "contextless" () -> (out: Array, ok: bool) {
+	if !array_private_known { return }
+	p := static_alloc(ARRAY_PRIVATE_SIZE)
+	if p == nil { return }
+	intrinsics.mem_zero(p, ARRAY_PRIVATE_SIZE)
+	(^u32)(p)^ = 1
+	(^rawptr)(uintptr(p) + ARRAY_WHERE_OFFSET)^ = array_untyped_where
+	(^rawptr)(&out)^ = p
+	return out, true
+}
+
+// The Array constructor from a packed array of `E` at `from` (VariantConstructorToArray::ptr_construct
+// in core/variant/variant_construct.h of Godot 4.7-stable): a new untyped Array (`array_untyped`)
+// holding each element as the Variant it constructs, an integer as an INT, a float as a FLOAT, a
+// String with one more reference and a vector or Color inline, in the layout `check_borrow_layout`
+// proves. The storage is sized as Array::resize sizes it for that many (`cow_reserve`), and an
+// empty packed array gives an Array with none. Not ok, with nothing made, before
+// `array_private_known` and when the allocator fails. Only when `packed_layout_known`, and
+// `string_layout_known` for a String (tools/odin_bindgen.py LIFETIME_IN_PLACE).
+@(private)
+array_from_packed :: proc "contextless" ($E: typeid, from: rawptr) -> (out: Array, ok: bool) {
+	xs := packed_stored(E, from)
+	out = array_untyped() or_return
+	if len(xs) == 0 { return out, true }
+	p := (^rawptr)(&out)^
+	slot := (^rawptr)(uintptr(p) + ARRAY_DATA_OFFSET)
+	h := cow_reserve(slot, nil, i64(len(xs)), size_of(Variant))
+	if h == nil {
+		static_free(p)
+		return {}, false
+	}
+	vs := ([^]Variant)(slot^)
+	#no_bounds_check for &x, i in xs {
+		when E == String {
+			c := string_ref(&x)
+			counted_into(&vs[i], .STRING, &c)
+		} else when intrinsics.type_is_integer(E) {
+			scalar_into(&vs[i], .INT, i64(x))
+		} else when intrinsics.type_is_float(E) {
+			scalar_into(&vs[i], .FLOAT, f64(x))
+		} else {
+			// Whole words first, as `scalar_into` writes them, then the value over the data.
+			w := (^[3]u64)(&vs[i])
+			w^ = {u64(u32(variant_type(E))), 0, 0}
+			(^E)(&w[1])^ = x
+		}
+	}
+	h[2] = i64(len(xs))
 	return out, true
 }
 

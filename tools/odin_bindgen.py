@@ -539,8 +539,8 @@ LIFETIME_IN_PLACE = {
 }
 
 # The packed arrays' default and copy constructors and destructors in place (godot/packed.odin
-# `packed_ref`, `packed_stored_clear`, `packed_from_array`), keyed by the snake name and element
-# type of each.
+# `packed_ref`, `packed_stored_clear`, `packed_from_array`) and the Array constructors from them
+# (godot/array.odin `array_from_packed`), keyed by the snake name and element type of each.
 PACKED_ELEMENTS = {"byte": "u8", "int32": "i32", "int64": "i64", "float32": "f32", "float64": "f64",
     "string": "String", "vector2": "Vector2", "vector3": "Vector3", "color": "Color", "vector4": "Vector4"}
 for _n, _e in PACKED_ELEMENTS.items():
@@ -549,6 +549,7 @@ for _n, _e in PACKED_ELEMENTS.items():
     LIFETIME_IN_PLACE[f"packed_{_n}_array_new_from_packed_{_n}_array"] = "\tif packed_layout_known { from := from; return packed_ref(&from) }\n"
     LIFETIME_IN_PLACE[f"packed_{_n}_array_destroy"] = f"\tif {_known} {{ packed_stored_clear({_e}, self); return }}\n"
     LIFETIME_IN_PLACE[f"packed_{_n}_array_new_from_array"] = f"\tif {_known} && array_layout_known {{ from := from; if p, ok := packed_from_array(type_of(__r), {_e}, &from); ok {{ return p }} }}\n"
+    LIFETIME_IN_PLACE[f"array_new_from_packed_{_n}_array"] = f"\tif {_known} {{ from := from; if a, ok := array_from_packed({_e}, &from); ok {{ return a }} }}\n"
 
 # Builtins whose methods and constructors all live in place under the generated name and
 # signature: godot/vector.odin computes the float vectors in single precision as the engine does,

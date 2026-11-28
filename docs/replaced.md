@@ -1129,6 +1129,16 @@ element the engine converts by a call of its own goes to the engine whole: a Str
 or Color array, anything but a String into a String array, and a NaN or out-of-range float into an
 integer array, where the C++ cast is undefined. The elements written so far are released first.
 
+The Array constructors from each packed type work in place the other way, as
+`VariantConstructorToArray::ptr_construct` in the same file does (`array_from_packed`). The new
+Array is untyped: `array_untyped` allocates its ArrayPrivate as `Array()` does, a reference count
+of 1, no read-only proxy and a ContainerTypeValidate of type NIL whose `where` is the engine's own
+"container" string, which `check_array_layout` reads from an empty Array the engine made. Its
+storage is sized as `Array::resize` sizes it for that many elements, none for an empty packed
+array, and each element becomes the Variant the engine constructs: an integer as an INT, a float
+as a FLOAT, a String with one more reference, and a vector or Color inline. These need the
+ArrayPrivate layout proven, and the String layout for a String array.
+
 `load_lifetimes` points the packed entries of the `make_empty`, `copy_from` and `destroy` tables
 at the same procedures (`packed_lifetimes`). `check_packed_layout` also proves, in
 `packed_lifetimes_hold`, that a `packed_ref` copy of a shared array adds one reference and that
@@ -1141,16 +1151,22 @@ each of the ten types, empty and not, and for String arrays checks that storage 
 up one reference on each String when the generated destructor frees it. `Bag.replaced_packed_from_array`
 builds each of the ten types from Arrays that mix every element type, with the Strings, NaNs,
 infinities and out-of-range numbers that go to the engine, and test.gd compares the bytes
-`var_to_bytes` makes of each, and the capacity, with the engine's.
+`var_to_bytes` makes of each, and the capacity, with the engine's. `Bag.replaced_array_from_packed`
+builds an Array from each of the ten types, empty, with edge values (NaN, infinities, -0, extreme
+ints, repeated Strings) and with 40 elements, and test.gd compares the bytes and the capacity with
+the engine's `Array(packed)`, checks the result is untyped and writable, and appends to both,
+which must leave them alike and the packed array as it was.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | PackedInt64Array copy constructor and destructor | 7.9 ns | 2.4 ns |
 | PackedInt64Array(Array) and destructor | 77.4 ns | 13.9 ns |
+| Array(PackedInt64Array) and destructor | 94.7 ns | 27.7 ns |
 
 Timed on Godot 4.7-stable: a copy of 16 numbers made and destroyed, and an array of 16 numbers built
-from an Array of 16 ints and destroyed. On 4.8 the engine calls take 6.5 ns and 81.8 ns, against
-2.3 ns and 14.0 ns.
+from an Array of 16 ints and destroyed, and an Array built from a PackedInt64Array of 16 numbers and
+destroyed. On 4.8 the engine calls take 6.5 ns, 81.8 ns and 99.5 ns, against 2.3 ns, 14.0 ns and
+26.8 ns.
 
 ## Sine and cosine
 
