@@ -6467,36 +6467,39 @@ bag_particles_done :: proc(self: ^Bag) { godot.particles_free(particle_test_syst
 
 // The bare 2D particle systems `canvas_particles_place` made for canvas_particles_render_test.gd,
 // which reads back what they drew.
-canvas_particle_test_systems, canvas_particle_test_items: [3]godot.RID
+canvas_particle_test_systems, canvas_particle_test_items: [4]godot.RID
 
-// Makes three 2D particle systems on `canvas` through `canvas_particles_make`, each running
+// Makes four 2D particle systems on `canvas` through `canvas_particles_make`, each running
 // `process_material` and drawing `mesh` with no texture, 4 particles at once, and moves them to
-// pixels (120, 240), (320, 240) and (520, 240) with `canvas_particles_set_transforms`. Gives them
-// lifetimes of 100, 100 and 0.2 seconds, tints the first red and the last green through their
-// items' modulates, and starts the first and last. Stop them with
+// pixels (120, 240), (320, 240), (520, 240) and (320, 100) with `canvas_particles_set_transforms`.
+// Gives them lifetimes of 100, 100, 0.2 and 100 seconds, tints the first red and the third green
+// through their items' modulates, and starts all but the second. Stop them with
 // `canvas_particles_stop`; free with `canvas_particles_done`.
 bag_canvas_particles_place :: proc(self: ^Bag, canvas, process_material, mesh: godot.RID) {
 	systems, items := canvas_particle_test_systems[:], canvas_particle_test_items[:]
 	godot.canvas_particles_make(canvas, process_material, mesh, {}, 4, systems, items)
-	ts: [3]godot.Transform2D
-	for &t, i in ts { t = {x = {1, 0}, y = {0, 1}, origin = {120 + 200 * f32(i), 240}} }
+	ts: [4]godot.Transform2D
+	for &t, i in ts[:3] { t = {x = {1, 0}, y = {0, 1}, origin = {120 + 200 * f32(i), 240}} }
+	ts[3] = {x = {1, 0}, y = {0, 1}, origin = {320, 100}}
 	godot.canvas_particles_set_transforms(systems, items, ts[:])
-	tints := [3]godot.Color{{1, 0, 0, 1}, {1, 1, 1, 1}, {0, 1, 0, 1}}
+	tints := [4]godot.Color{{1, 0, 0, 1}, {1, 1, 1, 1}, {0, 1, 0, 1}, {1, 1, 1, 1}}
 	godot.canvas_items_set_modulates(items, tints[:])
-	lifetimes := [3]f32{100, 100, 0.2}
+	lifetimes := [4]f32{100, 100, 0.2, 100}
 	godot.particles_set_lifetimes(systems, lifetimes[:])
-	emitting := [3]bool{true, false, true}
+	emitting := [4]bool{true, false, true, true}
 	godot.particles_set_emitting(systems, emitting[:])
 }
 
-// Stops the first and last systems emitting and moves the first to pixel (120, 100), through
-// sub-slices; the particles the first has out stay where they were emitted.
+// Stops the first, third and fourth systems emitting, moves the first to pixel (120, 100) and
+// restarts the fourth, through sub-slices: the particles the first has out stay where they were
+// emitted, and the fourth's, which would live 100 seconds, are cleared.
 bag_canvas_particles_stop :: proc(self: ^Bag) {
-	off := [1]bool{false}
-	godot.particles_set_emitting(canvas_particle_test_systems[0:1], off[:])
+	off := [2]bool{false, false}
+	godot.particles_set_emitting(canvas_particle_test_systems[0:1], off[:1])
 	godot.particles_set_emitting(canvas_particle_test_systems[2:], off[:])
 	up := [1]godot.Transform2D{{x = {1, 0}, y = {0, 1}, origin = {120, 100}}}
 	godot.canvas_particles_set_transforms(canvas_particle_test_systems[0:1], canvas_particle_test_items[0:1], up[:])
+	godot.particles_restart(canvas_particle_test_systems[3:])
 }
 
 bag_canvas_particles_done :: proc(self: ^Bag) {
