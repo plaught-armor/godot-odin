@@ -369,6 +369,28 @@ and `multimesh_instance_set_transform`, and 32 ns against 69 ns with Jolt (`Benc
 and 10000 bodies, in `bench/project/multimesh_bench.gd`). test.gd checks each instance a sync sends
 against the server's `body_get_state`.
 
+## Ray casts
+
+`godot/rays.odin` casts many rays through one query object. The caller sets the
+PhysicsRayQueryParameters3D (or 2D) once, with its mask, exclusions and flags. Each ray then aims it
+with two ptrcalls and reads the engine's answer Dictionary in place into a plain struct. The
+Dictionary itself the engine still makes, as no other exposed call casts a ray.
+
+| Proc | Use |
+|---|---|
+| `physics_intersect_rays_3d(space, query, from, to, out) -> int`, `_2d` | Casts a ray from `from[i]` to `to[i]` for each `i` and writes the answer to `out[i]`, a `Ray_Hit_3D` (or `_2D`): `hit`, `position`, `normal`, `collider` (its RID), `collider_id`, `shape`, and in 3D `face_index`. Returns how many rays hit. `space` is a World3D's `direct_space_state`, or `physics_server3d_space_get_direct_state` of a space. |
+
+The lengths must match. `query` keeps the ends of the last ray. A miss leaves its struct zero, with
+`face_index` -1. With physics on a thread of its own, cast only in `_physics_process`.
+
+The cast itself costs most of the time: about 850 ns per ray at 1000 spheres with Godot Physics on
+4.7-stable, most of it the broadphase and the engine building the answer. Against that, the batch
+takes 892 ns per ray, a new query per ray from Odin takes 907 ns, and the usual GDScript loop,
+`create` and `intersect_ray` per ray, takes 1140 ns (`bench/project/bench.gd`). What this proc mainly
+gives is the shape: rays and hits as Odin slices. `Bag.ray_mismatches`, which test.gd runs, checks
+each answer against the engine's own reading of its Dictionary, with rays that hit and rays that
+miss.
+
 ## Server instances
 
 `godot/instances.odin` drives bare RenderingServer instances over slices: one RID per drawn object,
