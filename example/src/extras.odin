@@ -296,6 +296,9 @@ register_extras :: proc() {
 	godot.method(b, "particle_height_fields_place", bag_particle_height_fields_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_height_fields_shift", bag_particle_height_fields_shift)
 	godot.method(b, "particle_height_fields_done", bag_particle_height_fields_done)
+	godot.method(b, "particle_fields_place", bag_particle_fields_place, {"scenario", "process_material", "mesh", "first", "second", "vector"})
+	godot.method(b, "particle_fields_swap", bag_particle_fields_swap, {"first", "second", "vector"})
+	godot.method(b, "particle_fields_done", bag_particle_fields_done)
 	godot.method(b, "particle_attractors_place", bag_particle_attractors_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_attractors_pull", bag_particle_attractors_pull)
 	godot.method(b, "particle_attractors_done", bag_particle_attractors_done)
@@ -6582,6 +6585,56 @@ bag_particle_height_fields_shift :: proc(self: ^Bag) {
 bag_particle_height_fields_done :: proc(self: ^Bag) {
 	godot.particle_colliders_free(height_field_test_fields[:], height_field_test_field_instances[:])
 	godot.particles_free(height_field_test_systems[:], height_field_test_instances[:])
+}
+
+// The bare emitters, SDF colliders and vector field `particle_fields_place` made for
+// particle_fields_render_test.gd, which reads back what the emitters drew.
+field_test_systems, field_test_instances: [3]godot.RID
+field_test_sdfs, field_test_sdf_instances: [2]godot.RID
+field_test_vectors, field_test_vector_instances: [1]godot.RID
+
+// Makes three emitters in `scenario` through `particles_make`, running `process_material` and
+// drawing `mesh`, 8 particles a second each, half a unit above (x, z) = (-8, -4), (0, -4) and
+// (-8, 4), all emitting. Through `particle_colliders_make`, centers an SDF collider with half
+// extents of 1.5 on each of the first two, reading the field textures `first` and `second`, and a
+// vector field with half extents of 3 and a strength of 4 on the third, reading `vector`. Change
+// the textures with `particle_fields_swap`; free with `particle_fields_done`.
+bag_particle_fields_place :: proc(self: ^Bag, scenario, process_material, mesh, first, second, vector: godot.RID) {
+	godot.particles_make(scenario, process_material, mesh, 8, field_test_systems[:], field_test_instances[:])
+	places := [3]godot.Vector3{{-8, 0.5, -4}, {0, 0.5, -4}, {-8, 0.5, 4}}
+	ts: [3]godot.Transform3D
+	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	godot.instances_set_transforms(field_test_instances[:], ts[:])
+	emitting := [3]bool{true, true, true}
+	godot.particles_set_emitting(field_test_systems[:], emitting[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_SDF_COLLIDE, scenario, field_test_sdfs[:], field_test_sdf_instances[:])
+	godot.instances_set_transforms(field_test_sdf_instances[:], ts[:2])
+	sdf_extents := [2]godot.Vector3{{1.5, 1.5, 1.5}, {1.5, 1.5, 1.5}}
+	godot.particle_colliders_set_box_extents(field_test_sdfs[:], sdf_extents[:])
+	sdf_textures := [2]godot.RID{first, second}
+	godot.particle_colliders_set_field_textures(field_test_sdfs[:], sdf_textures[:])
+	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_VECTOR_FIELD_ATTRACT, scenario, field_test_vectors[:], field_test_vector_instances[:])
+	godot.instances_set_transforms(field_test_vector_instances[:], ts[2:])
+	vector_extents := [1]godot.Vector3{{3, 3, 3}}
+	godot.particle_colliders_set_box_extents(field_test_vectors[:], vector_extents[:])
+	strengths := [1]f32{4}
+	godot.particle_attractors_set_strengths(field_test_vectors[:], strengths[:])
+	vector_textures := [1]godot.RID{vector}
+	godot.particle_colliders_set_field_textures(field_test_vectors[:], vector_textures[:])
+}
+
+// Gives the SDF colliders the field textures `first` and `second`, and the vector field `vector`.
+bag_particle_fields_swap :: proc(self: ^Bag, first, second, vector: godot.RID) {
+	sdf_textures := [2]godot.RID{first, second}
+	godot.particle_colliders_set_field_textures(field_test_sdfs[:], sdf_textures[:])
+	vector_textures := [1]godot.RID{vector}
+	godot.particle_colliders_set_field_textures(field_test_vectors[:], vector_textures[:])
+}
+
+bag_particle_fields_done :: proc(self: ^Bag) {
+	godot.particle_colliders_free(field_test_vectors[:], field_test_vector_instances[:])
+	godot.particle_colliders_free(field_test_sdfs[:], field_test_sdf_instances[:])
+	godot.particles_free(field_test_systems[:], field_test_instances[:])
 }
 
 // The bare emitters and attractors `particle_attractors_place` made for

@@ -759,27 +759,33 @@ lie inside the visibility boxes the test gives those emitters, without which the
 Compatibility renderer, which has neither sub-emitters nor emitting, skips the test.
 
 Bare particle colliders and attractors stand in for GPUParticlesCollisionSphere3D,
-GPUParticlesCollisionBox3D, GPUParticlesCollisionHeightField3D, GPUParticlesAttractorSphere3D and
-GPUParticlesAttractorBox3D nodes: one collision RID and one instance RID each. A collider acts on the 3D particles that touch it, as
+GPUParticlesCollisionBox3D, GPUParticlesCollisionHeightField3D, GPUParticlesCollisionSDF3D,
+GPUParticlesAttractorSphere3D, GPUParticlesAttractorBox3D and GPUParticlesAttractorVectorField3D
+nodes: one collision RID and one instance RID each. A collider acts on the 3D particles that touch it, as
 their process material's collision mode says (bounce, stop, or vanish on contact). An attractor
 pulls the particles inside it toward its center, or along its instance's -Z as its directionality
 goes to 1, with a pull of its strength times `(1 - d)` raised to its attenuation, where `d` is how
 far out toward its edge a particle is. A height field takes in, from above, the geometry inside
 its box on the render layers its mask names, and a particle in the box collides where it lies
-under that height; each system collides with one height field at most. The server takes the
+under that height; each system collides with one height field at most. An SDF collider reads a
+3D texture over its box whose red channel is the signed distance to the surface, in units, 0 or
+below inside, and a vector field attractor reads a 3D texture over its box whose color `c` pushes
+along the instance's axes by `2c - 1` times its strength; both start with no texture, and the
+Compatibility renderer has neither. The server takes the
 geometry in when the height field's instance moves or its box changes, and when told to, but not
 when the geometry moves. `instances_set_transforms` moves every kind and `instances_set_visible`
 turns them off and on, as for emitters.
 
 | Proc | Use |
 |---|---|
-| `particle_colliders_make(type, scenario, colliders, instances)` | Fills `colliders` with new sphere or box colliders or attractors (`PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE`, `_BOX_COLLIDE`, `_SPHERE_ATTRACT`, `_BOX_ATTRACT` or `_HEIGHTFIELD_COLLIDE`; other types fail loudly) and `instances` with an instance of each in `scenario`, at the identity transform. Each starts with a radius of 1 or half extents of 1, an attractor with a strength of 1, an attenuation of 1 and a directionality of 0, and a height field with a resolution of 1024 and a mask of the first 20 render layers. |
+| `particle_colliders_make(type, scenario, colliders, instances)` | Fills `colliders` with new sphere or box colliders or attractors (`PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE`, `_BOX_COLLIDE`, `_SPHERE_ATTRACT`, `_BOX_ATTRACT`, `_HEIGHTFIELD_COLLIDE`, `_SDF_COLLIDE` or `_VECTOR_FIELD_ATTRACT`; other types fail loudly) and `instances` with an instance of each in `scenario`, at the identity transform. Each starts with a radius of 1 or half extents of 1, an attractor with a strength of 1, an attenuation of 1 and a directionality of 0, and a height field with a resolution of 1024 and a mask of the first 20 render layers. |
 | `particle_colliders_free(colliders, instances)` | Frees each instance, then each collider. |
 | `particle_colliders_set_sphere_radii(colliders, radii)` | Each sphere's radius, in units. |
-| `particle_colliders_set_box_extents(colliders, extents)` | Each box's or height field's half extents, in units: half the node's size. A height field takes the geometry in anew. |
+| `particle_colliders_set_box_extents(colliders, extents)` | Each box's, height field's, SDF's or vector field's half extents, in units: half the node's size. A height field takes the geometry in anew. |
 | `particle_height_fields_update(height_fields)` | Has each height field take in the geometry anew, as after the geometry moved. |
 | `particle_height_fields_set_resolutions(height_fields, resolutions)` | Each height field's texture size, `PARTICLES_COLLISION_HEIGHTFIELD_RESOLUTION_256` to `_8192` (others fail loudly), then takes the geometry in anew at that size. |
 | `particle_height_fields_set_masks(height_fields, masks)` | The render layers each height field takes in, one bit a layer from layer 1, then takes the geometry in anew, which the node leaves to its next update. |
+| `particle_colliders_set_field_textures(colliders, textures)` | Each SDF collider's or vector field's 3D texture. The caller keeps the textures alive. Forward+ and Mobile take a system's field textures in once and again only when one of them is freed, so free a collider's old texture after setting its new one. |
 | `particle_attractors_set_strengths(attractors, strengths)` | Each attractor's pull at its center, in units a second squared; negative pushes. |
 | `particle_attractors_set_attenuations(attractors, attenuations)` | How fast each attractor's pull falls off toward its edge: the power `1 - d` is raised to. |
 | `particle_attractors_set_directionalities(attractors, directionalities)` | From 0, pulling toward the center, to 1, pushing along the instance's -Z. |
@@ -799,6 +805,14 @@ one whose height field takes in its wall must draw nothing, and the one whose ma
 out, and the two whose walls stand away, must draw red. Once both walls move in and the first
 height field's resolution drops, the second's mask takes in its wall and the third is told to take
 the geometry in, only the fourth, not told, must still draw red.
+`example/project/particle_fields_render_test.gd` reads back three emitters whose particles vanish
+on contact: one in an SDF collider whose texture lies all outside must draw red and one in an SDF
+whose texture lies all inside must not, and the third, in a vector field pushing nowhere, must
+draw nothing 1 unit beside itself. Once the first SDF's texture is swapped for one all inside and
+its old one freed, the second's for one all outside with its old one kept, and the vector field's
+for one pushing along -x, the first must draw nothing, the second, still reading its old texture,
+nothing, and the third's particles must lie 1 unit left of it. The Compatibility renderer skips
+the test.
 
 Bare 2D systems, the GPUParticles2D kind, draw on a canvas item each. The server does not hand an
 item's transform to its system, so `canvas_particles_set_transforms` sets both, as the node does:

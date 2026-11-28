@@ -628,6 +628,15 @@
 		<method name="particle_height_fields_done">
 			<description></description>
 		</method>
+		<method name="particle_fields_place">
+			<description>Makes three emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], 8 particles a second each, half a unit above (x, z) = (-8, -4), (0, -4) and (-8, 4), all emitting. Through [code]particle_colliders_make[/code], centers an SDF collider with half extents of 1.5 on each of the first two, reading the field textures [code]first[/code] and [code]second[/code], and a vector field with half extents of 3 and a strength of 4 on the third, reading [code]vector[/code]. Change the textures with [code]particle_fields_swap[/code]; free with [code]particle_fields_done[/code].</description>
+		</method>
+		<method name="particle_fields_swap">
+			<description>Gives the SDF colliders the field textures [code]first[/code] and [code]second[/code], and the vector field [code]vector[/code].</description>
+		</method>
+		<method name="particle_fields_done">
+			<description></description>
+		</method>
 		<method name="particle_attractors_place">
 			<description>Makes four emitters in [code]scenario[/code] through [code]particles_make[/code], running [code]process_material[/code] and drawing [code]mesh[/code], each with 4 particles that live 100 seconds, half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6), all emitting. Makes two sphere and two box attractors through [code]particle_colliders_make[/code], all of radius or half extents 3 and strength 0, placed with [code]instances_set_transforms[/code]: the first sphere 2 units +x of the first emitter, the second sphere on the second emitter with a directionality of 1, the first box 2 units +x of the third emitter with an attenuation of 30, the second box 2 units +x of the fourth. Start them pulling with [code]particle_attractors_pull[/code]; free with [code]particle_attractors_done[/code].</description>
 		</method>
