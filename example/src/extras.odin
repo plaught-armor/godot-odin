@@ -137,6 +137,8 @@ register_extras :: proc() {
 	godot.method(b, "areas_done", bag_areas_done)
 	godot.method(b, "paths_place", bag_paths_place)
 	godot.method(b, "paths_done", bag_paths_done)
+	godot.method(b, "agents_place", bag_agents_place)
+	godot.method(b, "agents_done", bag_agents_done)
 	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "task_text", bag_task_text, {"x"})
@@ -5695,5 +5697,85 @@ bag_paths_done :: proc() -> i64 {
 	godot.navigation_server2d_free_rid(ns2, f.map_2d)
 	godot.release(f.mesh)
 	godot.release(f.polygon)
+	return bad
+}
+
+// The avoidance agents `agents_place` makes for test.gd, on maps of their own, which the server
+// steps each tick until `agents_done` reads what the agents' callbacks wrote. A and B face each other
+// a unit either side of the origin, each wanting to close at 1 unit a second, so each must turn or
+// slow; C stands far off, wanting to move along z (y in 2D), which nothing stops.
+Agent_Fixture :: struct {
+	map_3d, map_2d: godot.RID,
+	agents_3d:      [AGENTS]godot.RID,
+	agents_2d:      [AGENTS]godot.RID,
+	velocities_3d:  [AGENTS]godot.Vector3,
+	velocities_2d:  [AGENTS]godot.Vector2,
+	sink_3d:        godot.Agent_Velocities_3D,
+	sink_2d:        godot.Agent_Velocities_2D,
+}
+
+@(private = "file")
+AGENTS :: 3
+@(private = "file")
+AGENT_MAX_SPEED :: 2
+// What no callback writes: the velocities before the first step.
+@(private = "file")
+AGENT_UNSET :: 99
+
+agent_test: Agent_Fixture
+
+@(private = "file")
+AGENT_AT := [AGENTS]godot.Vector2{{-1, 0}, {1, 0}, {100, 0}}
+@(private = "file")
+AGENT_WANTS := [AGENTS]godot.Vector2{{1, 0}, {-1, 0}, {0, 1}}
+
+// Makes the two maps, active, each with its three agents, given the velocities they want. Free with
+// `agents_done`.
+bag_agents_place :: proc() {
+	f := &agent_test
+	ns3 := godot.navigation_server3d_singleton()
+	ns2 := godot.navigation_server2d_singleton()
+	f.map_3d, f.map_2d = godot.navigation_server3d_map_create(ns3), godot.navigation_server2d_map_create(ns2)
+	godot.navigation_server3d_map_set_active(ns3, f.map_3d, true)
+	godot.navigation_server2d_map_set_active(ns2, f.map_2d, true)
+	at3, wants3: [AGENTS]godot.Vector3
+	for i in 0 ..< AGENTS {
+		at3[i], wants3[i] = path_at(AGENT_AT[i]), path_at(AGENT_WANTS[i])
+		f.velocities_3d[i], f.velocities_2d[i] = AGENT_UNSET, AGENT_UNSET
+	}
+	f.sink_3d = {velocities = f.velocities_3d[:]}
+	f.sink_2d = {velocities = f.velocities_2d[:]}
+	godot.navigation_agents_make_3d(f.map_3d, at3[:], 0.5, AGENT_MAX_SPEED, &f.sink_3d, f.agents_3d[:])
+	godot.navigation_agents_make_2d(f.map_2d, AGENT_AT[:], 0.5, AGENT_MAX_SPEED, &f.sink_2d, f.agents_2d[:])
+	godot.navigation_agents_set_3d(f.agents_3d[:], at3[:], wants3[:])
+	godot.navigation_agents_set_2d(f.agents_2d[:], AGENT_AT[:], AGENT_WANTS[:])
+}
+
+// How many of an agent fixture's checks fail: each step wrote all three agents; C, with nothing in
+// its way, got the velocity it wants exactly; A and B got another, within the max speed. In 3D the
+// agents avoid on the xz plane, so no velocity leaves it.
+@(private = "file")
+agent_mismatches :: proc(got: []$V, written: int, flat: proc(v: V) -> godot.Vector2) -> (bad: i64) {
+	if written == 0 || written % AGENTS != 0 { bad += 1 }
+	for v, i in got {
+		p := flat(v)
+		if p == AGENT_WANTS[i] && i < 2 { bad += 1 }
+		if p != AGENT_WANTS[i] && i == 2 { bad += 1 }
+		if path_gap(p, godot.Vector2{}) > AGENT_MAX_SPEED + 1e-4 { bad += 1 }
+	}
+	return
+}
+
+bag_agents_done :: proc() -> i64 {
+	f := &agent_test
+	xz :: proc(v: godot.Vector3) -> godot.Vector2 { return {v.x, v.z} if v.y == 0 else AGENT_UNSET }
+	same :: proc(v: godot.Vector2) -> godot.Vector2 { return v }
+	bad := agent_mismatches(f.velocities_3d[:], f.sink_3d.written, xz) + agent_mismatches(f.velocities_2d[:], f.sink_2d.written, same)
+	godot.navigation_agents_free_3d(f.agents_3d[:])
+	godot.navigation_agents_free_2d(f.agents_2d[:])
+	ns3 := godot.navigation_server3d_singleton()
+	ns2 := godot.navigation_server2d_singleton()
+	godot.navigation_server3d_free_rid(ns3, f.map_3d)
+	godot.navigation_server2d_free_rid(ns2, f.map_2d)
 	return bad
 }

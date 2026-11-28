@@ -480,6 +480,40 @@ later frame than its regions are set, and a region later than its map, so a map 
 squares in 3D and 2D and checks each path against the engine's own `map_get_path`, point for point,
 with a points slice too short for the last paths (`Bag.paths_place`, `paths_done`).
 
+## Avoidance agents
+
+`godot/agents.odin` makes bare NavigationServer avoidance agents, one RID per unit of a crowd, with
+no NavigationAgent3D (or 2D) node. A NavigationAgent node hears its safe velocity from the server
+through an avoidance callback, a Callable the server calls with one Variant per agent each physics
+step, and then emits `velocity_computed`. These agents hear through a custom Callable of this
+library instead, which writes each safe velocity into an `Agent_Velocities_3D` (or `_2D`) the caller
+owns, at the agent's index: no signal, no node, no allocation per agent.
+
+Each agent's velocity costs the main thread, beyond what bare agents with avoidance on and no
+callback cost, about 75 cycles a tick at 1000 agents and 87 at 10000 on 4.7-stable, against 372 and
+406 for a bare agent whose avoidance callback is a GDScript method, and 884 and 1216 for
+NavigationAgent3D nodes whose `velocity_computed` reaches a GDScript method. A 4.8 debug build gives
+about 80 and 93, 363 and 416, and 909 and 1329. Measured with `bench/project/agent_bench.gd`, by
+hand: 600 ticks of agents in rows 1.2 units apart that press on each other, less the same run with
+no callbacks, from the main thread's `cycles:u` in `perf record`, least of three runs.
+
+| Proc | Use |
+|---|---|
+| `navigation_agents_make_3d(map, at, radius, max_speed, sink, out)`, `_2d` | Fills `out` with new agents on `map`, avoidance on, agent `i` at `at[i]`, writing its safe velocity to `sink.velocities[i]`. |
+| `navigation_agents_free_3d(rids)`, `_2d` | Frees each agent and its callback, before the server's next step. |
+| `navigation_agents_set_3d(rids, at, velocities)`, `_2d` | Moves each agent and gives it the velocity it wants. The next step writes the safe velocities. |
+
+`Agent_Velocities_3D.velocities` is the caller's storage, as long as the agents; `written` counts the
+callbacks since the caller last set it to 0, one per agent per step, which tells a step that ran
+from one that did not. It must outlive every agent that writes to it. The server calls the callbacks
+on the main thread in its physics step, after `_physics_process`, so the velocities a tick reads are
+the step before it's. 3D agents avoid on the xz plane, as the server's default is;
+`agent_set_use_3d_avoidance` turns on full 3D. Other agent settings (neighbors, time horizons,
+layers, mask, priority) are the server's own `agent_set_*` calls. test.gd sets two agents to close
+on each other and one alone, lets the server step, and checks that every step wrote all three, that
+the lone one got the velocity it wants and the pair another within its max speed
+(`Bag.agents_place`, `agents_done`).
+
 ## Server instances
 
 `godot/instances.odin` drives bare RenderingServer instances over slices: one RID per drawn object,
