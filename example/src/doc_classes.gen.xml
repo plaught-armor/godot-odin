@@ -592,6 +592,12 @@
 		<method name="light_kinds_done">
 			<description></description>
 		</method>
+		<method name="light_looks_place">
+			<description>Makes four omni lights in [code]scenario[/code] through [code]lights_make[/code], all range 1.5 and energy 2 through [code]lights_set_params[/code], half a unit above the plane: - a white one and a green one together at (x, z) = (-6, -4), the green one negative; - a red one at (0, -4) on no render layer; - a red one at (6, -4) fading from 2 units off the camera over 1 more. Makes a blue directional light shining down in [code]sun_scenario[/code] that lights the sky only. Free with [code]light_looks_done[/code].</description>
+		</method>
+		<method name="light_looks_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

@@ -619,6 +619,10 @@ standing still, from `bench/project/light_bench.gd`, by hand, as it needs a wind
 | `lights_free(lights, instances)` | Frees each instance, then each light. |
 | `lights_set_colors(lights, colors)` | Each light's color. |
 | `lights_set_params(lights, param, values)` | Each light's `param` (energy, range, spot angle, attenuation and the rest). |
+| `lights_set_negatives(lights, negative)` | Whether each light takes its light away instead of adding it: a negative light of the same color and energy as a light beside it cancels it. |
+| `lights_set_cull_masks(lights, masks)` | The render layers each light lights, one bit a layer: it lights an instance whose layers share a bit with the mask. Each starts on every layer. |
+| `lights_set_distance_fades(lights, enabled, begins, shadows, lengths)` | Whether each omni or spot light fades with its distance from the camera: from `begins[i]` units out over `lengths[i]` more, and past them it is not drawn; its shadow fades from `shadows[i]` out over the same length. A directional light does not fade. |
+| `lights_set_directional_sky_modes(lights, modes)` | What each directional light lights: the scene and the sky, the default; the scene only; or the sky only, drawn into sky shaders and lighting nothing. |
 
 The lengths must match in every proc. The server has no call that takes many lights at once, so each
 proc is one call per light; what it saves is the node's setters and transform notifications. The
@@ -683,6 +687,12 @@ own: a red spot light pointing down must light the plane below it and not 2.5 un
 green one pointing up must leave the plane black; a blue directional light shining down must light
 the plane blue and a red one shining up not at all; and a red directional canvas light must light
 the rectangle red while a green one, turned off, adds nothing.
+
+`example/project/light_looks_render_test.gd` reads back a white plane under omni lights seen from
+above: a white one with a negative green one of the same energy beside it must light it magenta; a
+red one on no render layer, and a red one fading from 2 units off the camera over 1 more, about 12
+units off it, must leave it black. In a view of its own, a blue directional light shining down that
+lights the sky only must leave the plane black.
 
 ## Server particles
 
