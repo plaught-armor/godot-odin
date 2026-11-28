@@ -628,24 +628,16 @@ make_spheres :: proc(space: godot.RID, count: i64) -> (bodies: []godot.RID, shap
 	radius := godot.variant(f64(0.5))
 	godot.physics_server3d_shape_set_data(ps, shape, radius)
 	bodies = make([]godot.RID, count)
-	for &b, i in bodies {
-		b = godot.physics_server3d_body_create(ps)
-		godot.physics_server3d_body_set_mode(ps, b, .BODY_MODE_RIGID)
-		godot.physics_server3d_body_add_shape(ps, b, shape, godot.transform3d_new(), false)
-		at := godot.transform3d_new()
-		at.origin = {f32(i % 100) * 2, f32(i / 100 % 100) * 2, f32(i / 10000) * 2}
-		at_v := godot.variant(at)
-		godot.physics_server3d_body_set_state(ps, b, .BODY_STATE_TRANSFORM, at_v)
-		gde.variant_destroy(&at_v)
-		godot.physics_server3d_body_set_space(ps, b, space)
-	}
+	at := make([]godot.Transform3D, count)
+	defer delete(at)
+	for &t, i in at { t = {godot.basis_new(), {f32(i % 100) * 2, f32(i / 100 % 100) * 2, f32(i / 10000) * 2}} }
+	godot.physics_bodies_make_3d(space, shape, .BODY_MODE_RIGID, at, bodies)
 	return
 }
 
 free_spheres :: proc(bodies: []godot.RID, shape: godot.RID) {
-	ps := godot.physics_server3d_singleton()
-	for b in bodies { godot.physics_server3d_free_rid(ps, b) }
-	godot.physics_server3d_free_rid(ps, shape)
+	godot.physics_bodies_free_3d(bodies)
+	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), shape)
 	delete(bodies)
 }
 
