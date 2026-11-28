@@ -259,7 +259,8 @@ string_djb2 :: #force_inline proc "contextless" (s: ^String) -> u32 {
 }
 
 // The hash the engine's HashMap files key `k` under: Variant::recursive_hash, with 0, which marks
-// an empty slot, made 1. False for a key type whose hash the engine computes.
+// an empty slot, made 1. An Object hashes by the Object* its Variant holds, as hash_one_uint64,
+// even once freed. False for a key type whose hash the engine computes.
 @(private)
 dict_key_hash :: #force_inline proc "contextless" (k: ^Variant) -> (u32, bool) {
 	at := rawptr(&k._opaque[1])
@@ -272,6 +273,7 @@ dict_key_hash :: #force_inline proc "contextless" (k: ^Variant) -> (u32, bool) {
 	case .STRING:      h = string_djb2((^String)(at))
 	case .STRING_NAME:
 		h = name_stored_hash((^StringName)(at))
+	case .OBJECT:      h = hash_one_u64(u64(k._opaque[VARIANT_DATA_WORD + 1]))
 	case:
 		return 0, false
 	}
@@ -295,7 +297,8 @@ name_text :: #force_inline proc "contextless" (n: ^StringName) -> ^String {
 }
 
 // Whether stored key `x` equals key `k` under StringLikeVariantComparator: hash_compare when both
-// have the same type, a String and a StringName by text, and never otherwise.
+// have the same type, a String and a StringName by text, and never otherwise. Two Objects compare
+// as hash_compare's OP_EQUAL compares them (`object_same`).
 @(private)
 dict_key_same :: #force_inline proc "contextless" (x, k: ^Variant) -> bool {
 	xt, kt := variant_tag(x), variant_tag(k)
@@ -305,6 +308,7 @@ dict_key_same :: #force_inline proc "contextless" (x, k: ^Variant) -> bool {
 		if xt == .STRING_NAME && kt == .STRING { return elem_eq(name_text((^StringName)(xa)), (^String)(ka)) }
 		return false
 	}
+	if kt == .OBJECT { return object_same(x, k) }
 	#partial switch array_elem(kt) {
 	case .NIL:    return true
 	case .BOOL:   return array_value_same(u8, x, k)
@@ -316,16 +320,58 @@ dict_key_same :: #force_inline proc "contextless" (x, k: ^Variant) -> bool {
 	return false
 }
 
+// Whether Objects `x` and `k` are equal as OperatorEvaluatorEqualObject finds them: the same live
+// Object, or neither one live (ObjectDB::get_instance of each ObjectID, null for a null or freed
+// Object). An ObjectID is never reused, so equal IDs are equal; a RefCounted's, with bit 63 set,
+// is live while a Variant holds it, so only two other IDs need the lookup.
+@(private)
+object_same :: proc "contextless" (x, k: ^Variant) -> bool {
+	a, b := x._opaque[VARIANT_DATA_WORD], k._opaque[VARIANT_DATA_WORD]
+	if a == b { return true }
+	return object_dead(a) && object_dead(b)
+}
+
+// Whether no live Object has ObjectID `id`: 0, or not a RefCounted's and gone from ObjectDB.
+@(private)
+object_dead :: #force_inline proc "contextless" (id: u64) -> bool {
+	if id == 0 { return true }
+	return id & (1 << 63) == 0 && gde.object_get_instance_from_id(gde.ObjectInstanceID(id)) == nil
+}
+
+// Whether ContainerTypeValidate::validate passes `v` as given into the key (`at`
+// DICT_KEY_TYPE_OFFSET) or value (DICT_VALUE_TYPE_OFFSET) type of `d`, typed OBJECT: NIL, and an
+// Object `object_fits` passes against the type's class, which the engine must define itself
+// (`native_class_tag`). False when the engine must validate: a script on the type, a class an
+// extension registers, a freed Object or one of another class, where it prints its error, and
+// anything else, which it converts or rejects. Only when `dict_same_typed_known`.
+@(private)
+dict_object_fits :: proc "contextless" (d: ^Dictionary, v: ^Variant, at: uintptr) -> bool {
+	t := uintptr((^rawptr)(d)^) + at
+	if (^rawptr)(t + 16)^ != nil { return false }
+	tag: rawptr
+	if class := (^rawptr)(t + 8)^; class != nil {
+		tag = native_class_tag(class)
+		if tag == nil { return false }
+	}
+	seen: rawptr
+	return object_fits(v, tag, &seen)
+}
+
 // The element of `d` whose key equals `k`, nil when none does, found by the engine's probe: from
 // slot `hash % capacity` on, until an empty slot or one whose element sits nearer its own first
 // slot than the probe has come. Also the slot it was found in and the key's hash `h`, which adding
 // and erasing reuse. False when the engine answers: before `check_dict_layout` proved the layout,
-// for a key of a type the probe does not hash, and for one a typed Dictionary would convert.
+// for a key of a type the probe does not hash, for one a typed Dictionary would convert, and for
+// one an OBJECT key type leaves to it (`dict_object_fits`).
 @(private)
 dict_find :: #force_inline proc "contextless" (d: ^Dictionary, k: ^Variant) -> (e: ^Dict_Element, at, h: u32, ok: bool) {
 	if !dict_layout_known { return nil, 0, 0, false }
 	typed := dict_key_type(d)
-	if typed != .NIL && typed != variant_tag(k) { return nil, 0, 0, false }
+	if typed == .OBJECT {
+		if !dict_same_typed_known || !dict_object_fits(d, k, DICT_KEY_TYPE_OFFSET) { return nil, 0, 0, false }
+	} else if typed != .NIL && typed != variant_tag(k) {
+		return nil, 0, 0, false
+	}
 	h, ok = dict_key_hash(k)
 	if !ok { return nil, 0, 0, false }
 	m := dict_map(d)
@@ -386,16 +432,14 @@ dict_stored_get :: #force_inline proc "contextless" (d: ^Dictionary, key, defaul
 	return stored_copy((^Variant)(&default)), true
 }
 
-// Whether a Dictionary whose values are typed `typed` (NIL when untyped) keeps `v` as given, as
-// ContainerTypeValidate passes it: any value when untyped, a value of that type, and nil for an
-// Object type. False for a value the engine converts or refuses, and for an Object, which it checks
-// against the class and script of the type.
+// Whether `d`, whose values are typed `typed` (NIL when untyped), keeps `v` as given, as
+// ContainerTypeValidate passes it: any value when untyped, a value of that type, and for an Object
+// type what `dict_object_fits` passes. False for a value the engine converts, checks or refuses.
 @(private)
-dict_value_fits :: #force_inline proc "contextless" (v: ^Variant, typed: gde.VariantType) -> bool {
-	tag := variant_tag(v)
+dict_value_fits :: #force_inline proc "contextless" (d: ^Dictionary, v: ^Variant, typed: gde.VariantType) -> bool {
 	if typed == .NIL { return true }
-	if typed == .OBJECT { return tag == .NIL }
-	return tag == typed
+	if typed == .OBJECT { return dict_same_typed_known && dict_object_fits(d, v, DICT_VALUE_TYPE_OFFSET) }
+	return variant_tag(v) == typed
 }
 
 // Dictionary.set in place: the value `key` maps to becomes a copy of `value`, made by
@@ -409,7 +453,7 @@ dict_stored_set :: proc "contextless" (d: ^Dictionary, key, value: Variant) -> b
 	key := variant_reload(key)
 	value := variant_reload(value)
 	typed := dict_value_type(d)
-	if !dict_value_fits((^Variant)(&value), typed) { return false }
+	if !dict_value_fits(d, (^Variant)(&value), typed) { return false }
 	e, _, h, ok := dict_find(d, (^Variant)(&key))
 	if !ok { return false }
 	if e == nil { return dict_add(d, h, (^Variant)(&key), (^Variant)(&value)) != nil }
@@ -431,7 +475,7 @@ dict_stored_get_or_add :: proc "contextless" (d: ^Dictionary, key, default: Vari
 	if !ok { return {}, false }
 	if e == nil {
 		default := variant_reload(default)
-		if dict_read_only(d) || !dict_value_fits((^Variant)(&default), dict_value_type(d)) { return {}, false }
+		if dict_read_only(d) || !dict_value_fits(d, (^Variant)(&default), dict_value_type(d)) { return {}, false }
 		e = dict_add(d, h, (^Variant)(&key), (^Variant)(&default))
 		if e == nil { return {}, false }
 	}
@@ -765,8 +809,8 @@ dict_sized :: proc "contextless" (size: u32) -> (ci: u32, ok: bool) {
 // `d`, empty, a key equal to one already in overwriting that one's value where it stands, as
 // HashMap::insert does. When no key converts (`d`'s key type untyped, OBJECT, or `from`, the key
 // type of `src`'s Dictionary), each key is unlike every other one of `src`, so each is added with
-// no probe, filed by `dict_unique_hash`. False when the engine must insert one: for a
-// key type neither hashes, at the largest capacity, and when the allocator fails; `d` then holds
+// no probe. False when the engine must insert one: for a key type `dict_key_hash` leaves to it,
+// at the largest capacity, and when the allocator fails; `d` then holds
 // part of `src`.
 @(private)
 dict_insert_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map, from: gde.VariantType) -> bool {
@@ -777,7 +821,7 @@ dict_insert_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map, fro
 		kb, vb: Variant
 		k, v := dict_as(&e.key, &kb, kt), dict_as(&e.value, &vb, vt)
 		if unique {
-			h, ok := dict_unique_hash(k)
+			h, ok := dict_key_hash(k)
 			if !ok || dict_add(d, h, k, v) == nil { return false }
 			e = e.next
 			continue
@@ -794,16 +838,6 @@ dict_insert_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map, fro
 		e = e.next
 	}
 	return true
-}
-
-// `dict_key_hash` of key `k`, and for an Object the hash Variant::recursive_hash gives it:
-// hash_one_uint64 of its Object*, 0 made 1. Only for adding a key known to be unlike every key in
-// the Dictionary: the probe cannot compare Objects (`dict_key_same`), and a typed Dictionary must
-// check an Object's class before taking it.
-@(private)
-dict_unique_hash :: #force_inline proc "contextless" (k: ^Variant) -> (u32, bool) {
-	if variant_tag(k) != .OBJECT { return dict_key_hash(k) }
-	return max(hash_one_u64(u64(k._opaque[VARIANT_DATA_WORD + 1])), 1), true
 }
 
 // The Dictionary copy constructor in place, as Dictionary::_ref copies one (core/variant/dictionary.cpp
@@ -931,7 +965,7 @@ dict_stored_merge :: proc "contextless" (d: ^Dictionary, other: Dictionary, over
 	m := dict_map((^Dictionary)(&o))
 	src := m.head
 	for _ in 0 ..< m.size {
-		if !dict_value_fits(&src.value, typed) { return false }
+		if !dict_value_fits(d, &src.value, typed) { return false }
 		e, _, h, ok := dict_find(d, &src.key)
 		if !ok { return false }
 		if e == nil {

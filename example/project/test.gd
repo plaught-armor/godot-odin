@@ -5407,18 +5407,30 @@ func _check_dict_case(b2: Bag, dicts: Array, keys: Array, key_sets: Array, defau
 # find_key searches for every key, among values of every type. Keys of every type the in-place lookup
 # hashes (nil, bools, ints, floats with NaN and -0, Strings and StringNames of the same texts, which
 # find each other, RIDs, and pairs of ints, floats, Strings and StringNames with equal hashes) and of
-# types the engine hashes (vectors, arrays, objects, callables).
+# types the engine hashes (vectors, arrays, callables). Objects hash by pointer in house: a
+# RefCounted, a RegEx, an AStar2D (no Resources, which a deep duplicate copies), the Bag, and freed Objects, the second freed one and a live one
+# likely made at the first one's address, so the same hash leaves the comparison to tell a freed
+# Object (equal to every other freed one) from a live one.
 # Dictionaries: empty, emptied by erasing, one of every key, one of 300 ints grown through several
 # capacities and then thinned by erasing, which shifts later keys back in their probe runs, and
 # typed ones, whose keys the engine converts (an int into a float key, a StringName into a String
-# key) or rejects with its error. Then seeded random Dictionaries.
+# key) or rejects with its error, among them Object types of an engine class, of no class and of the
+# Bag extension class, whose keys and values the engine checks. Then seeded random Dictionaries.
 func _check_replaced_dict(b2: Bag) -> int:
 	var failures: int = 0
 	var nz: float = -float(Time.get_ticks_msec() * 0)
 	var lowest: int = -9223372036854775807 - 1
+	var rc: RefCounted = RefCounted.new()
+	var rx: RegEx = RegEx.new()
+	var star: AStar2D = AStar2D.new()
+	var gone: Object = Object.new()
+	gone.free()
+	var gone_again: Object = Object.new()
+	gone_again.free()
+	var reborn: Object = Object.new()
 	var pool: Array = [null, true, false, 0, 1, -1, 3, 100, lowest, 0.0, nz, 1.0, 1.5, NAN, INF, "", "a", "ab",
 		"100", "\u0001x", &"", &"a", &"ab", &"100", RID(), rid_from_int64(5), rid_from_int64(7), Vector2(0, 1),
-		Vector2i(0, 1), Color(1, 0, 0, 1), [1], {1: 2}, b2, Callable(b2, &"count")]
+		Vector2i(0, 1), Color(1, 0, 0, 1), [1], {1: 2}, b2, Callable(b2, &"count"), rc, rx, star, gone, reborn]
 	var everything: Dictionary = {}
 	for i: int in pool.size():
 		everything[pool[i]] = i
@@ -5450,11 +5462,16 @@ func _check_replaced_dict(b2: Bag) -> int:
 	var signed_zero: Dictionary = {"z": nz, "n": NAN, "s": &"a"}
 	var typed_values: Dictionary[int, float] = {1: nz, 2: NAN, 3: 1.0}
 	var typed_names: Dictionary[String, StringName] = {"x": &"a", "y": &"ab"}
+	var typed_refs: Dictionary[RefCounted, int] = {rc: 1, rx: 2, star: 3}
+	var typed_regexes: Dictionary[RegEx, Object] = {rx: rc, RegEx.new(): null}
+	var typed_objects: Dictionary[Object, RefCounted] = {b2: rx, rc: star, reborn: null}
+	var typed_bags: Dictionary[Bag, Bag] = {b2: b2}
+	var freed_keys: Dictionary = {gone: 1, rc: 2, reborn: 3}
 	var dicts: Array = [{}, emptied, everything, ints, typed_int, typed_float, typed_string, typed_name,
 		{"a": 1, &"ab": 2}, {&"a": 1, "ab": 2}, collisions, colliding_names, by_value, signed_zero,
-		typed_values, typed_names]
+		typed_values, typed_names, typed_refs, typed_regexes, typed_objects, typed_bags, freed_keys]
 	var keys: Array = pool.duplicate()
-	keys.append_array([1001, 6919, 7919 * 299 - 1000, 7919 * 3 - 1000, &"aB", &"b!"])
+	keys.append_array([1001, 6919, 7919 * 299 - 1000, 7919 * 3 - 1000, &"aB", &"b!", gone_again])
 	keys.append_array(colliding)
 	var key_sets: Array = [[], [1], [1, 3], [1, "a"], ["a", &"ab"], [0, Vector2(0, 1)], [Vector2(0, 1), 9],
 		[9, Vector2(0, 1)], pool]
@@ -5480,6 +5497,7 @@ func _check_replaced_dict(b2: Bag) -> int:
 			some_keys.append(pool[rng.randi() % pool.size()] if rng.randi() % 2 == 0 else rng.randi_range(-60, 60))
 		failures += _check_dict_case(b2, some, some_keys, [some_keys.slice(0, 3), some_keys.slice(3, 5)], pool[rng.randi() % pool.size()])
 	failures += _check_replaced_dict_traits(b2, dicts, pool)
+	reborn.free()
 	return failures
 
 

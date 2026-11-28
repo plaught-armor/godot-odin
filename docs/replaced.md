@@ -1625,9 +1625,17 @@ The lookup is the engine's: the key's hash (`Variant::recursive_hash`, with 0 ma
 first slot, `hash % capacity` taken by the engine's division-free `fastmod`, and the probe walks
 on until an empty slot, or one whose entry lies nearer its own first slot than the probe has come.
 Only keys of the types whose hash it computes in place are looked up so: nil, bool, int, float
-(with -0 hashed as 0 and every NaN as one), String (djb2 to its first NUL), StringName and RID.
-Keys of any other type go to the engine, as does a key whose type differs from a typed
-Dictionary's, which the engine converts or rejects with its error. Keys compare as the engine's
+(with -0 hashed as 0 and every NaN as one), String (djb2 to its first NUL), StringName, RID and
+Object, which hashes by the hash_one_uint64 of the Object pointer its Variant holds, even once the
+Object is freed. Keys of any other type go to the engine, as does a key whose type differs from a
+typed Dictionary's, which the engine converts or rejects with its error. Two Object keys compare
+as the engine's `OP_EQUAL` compares them (`object_same`): equal for the same ObjectID, or when
+neither is a live Object, being null or freed, so a freed key never equals a live one at the same
+address. In a Dictionary whose keys are typed to OBJECT the key is first checked as
+`ContainerTypeValidate` checks it (`dict_object_fits`): null passes, and a live Object of an
+engine class passes when it is of the typed class (`object_fits`). A freed Object, one of another
+class, and keys typed to a script or an extension class go to the engine, which checks them and
+prints its error. Keys compare as the engine's
 `StringLikeVariantComparator` compares them: of the same type by `hash_compare`, so NaN equals NaN
 and -0 equals 0, and a String and a StringName of the same text equal. `get` copies the value or
 `default`, as `Array.get` copies an element.
@@ -1663,8 +1671,8 @@ tables, as the engine does.
 
 The engine is called for what only it can do, or must report: a read-only Dictionary, where it
 prints its error and `get_or_add` returns from its scratch Variant; a key or value whose type
-differs from a typed Dictionary's, which it converts or rejects, and an Object checked against a
-class or script; a Dictionary at its largest capacity, where it prints its error; an allocation
+differs from a typed Dictionary's, which it converts or rejects, and an Object key or value it
+checks, typed to a script or an extension class, freed or of another class; a Dictionary at its largest capacity, where it prints its error; an allocation
 that fails; and a key of a type the in-house hash does not cover.
 
 `duplicate` and `duplicate_deep` build the copy in house as `Dictionary::recursive_duplicate`
@@ -1712,9 +1720,7 @@ capacity is raised to it or to the minimum. Then each key and value is converted
 constructor converts it and inserted (`dict_insert_converted`). Keys that convert to the same key
 keep the first one's place and take the last one's value. When no key converts (keys typed
 OBJECT, or typed as the source's), each key is unlike every other, so each is added with no
-probe, filed by `dict_unique_hash`: the probe's hash, and for an Object the hash_one_uint64 of its
-pointer that `Variant::recursive_hash` gives. The probe itself still leaves Object keys to the
-engine, which compares validated Objects and checks a typed Dictionary's class. The engine is
+probe, filed by the probe's hash. The engine is
 called for `assign` when the types differ in other ways, which converts or checks a script, for a key or value it converts or
 rejects, and on a read-only Dictionary, which the engine's `assign` changes anyway; for
 `sort` of keys of other or mixed types and of a read-only Dictionary, where it prints its error;
@@ -1767,13 +1773,16 @@ reference, and the base is assigned to it as `assign` does (`dict_stored_assign`
 place of the engine's HashMap. Keys that convert to the same key, such as 1, 1.0 and true to int,
 keep the first one's place and the last one's value, as HashMap::insert overwrites. The engine is
 called for a script, for a class name on another type, for keys or values it converts in other
-ways, checks or rejects, for a key type neither the in-house probe nor `dict_unique_hash` hashes,
+ways, checks or rejects, for a key type the in-house probe does not hash,
 and for a copy `dict_stored_assign` leaves to it.
 
 Checked against Godot 4.7-stable by `_check_replaced_dict`, which compares every read from GDScript
 and from `Bag.replaced_dict` on empty, emptied, typed and mixed Dictionaries, one of 300 ints
 thinned by erasing, keys of every type with NaN, -0, the empty String and StringName, a String
-holding a control character, and pairs of ints, floats, Strings and StringNames whose hashes are
+holding a control character, Object keys (RefCounted, RegEx, AStar2D, the Bag extension class,
+two freed Objects and a live Object made after them, which can take a freed one's address) in
+untyped Dictionaries and in ones typed to RefCounted, RegEx, Object and Bag keys with RefCounted,
+Object and Bag values, and pairs of ints, floats, Strings and StringNames whose hashes are
 equal, Dictionaries holding values of every type twice over, -0, NaN and a StringName among their
 values, and ones with typed values; and on 300 seeded random sets of three Dictionaries.
 `_check_replaced_dict_store` compares what `set` and `get_or_add` from `Bag.replaced_dict_store`
@@ -1839,6 +1848,7 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.has` on ints | 13.7 ns | 7.0 ns |
 | `Dictionary.get` on ints | 17.8 ns | 8.2 ns |
 | `Dictionary.has` on Strings | 15.7 ns | 7.3 ns |
+| `Dictionary.has` on RefCounted keys typed to RefCounted | 30.9 ns | 8.3 ns |
 | `Dictionary.find_key` on ints | 63 ns | 30 ns |
 | `Dictionary.set` on ints | 16.1 ns | 8.2 ns |
 | `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
@@ -1865,7 +1875,9 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 Timings are from `bench/build.sh`: `has`, `get`, `set` and `get_or_add` of 40 in a Dictionary
 mapping the ints 0 to 63 to three times themselves, `find_key` of 120 in it, `keys` and `values` of
 it, and `has` of "12" in one of the Strings "0" to "15". The add row sets 64 new ints into an
-empty Dictionary and clears it, and the erase row erases 40 and sets it back; both are mostly the
+empty Dictionary and clears it. The RefCounted row asks `has` of the 13th of 16 RefCounted keys
+in a `Dictionary[RefCounted, int]`, checking the key's class and probing; on 4.8 it takes 18.9 ns
+against 8.3 ns. The erase row erases 40 and sets it back; the add and erase rows are mostly the
 allocation and freeing of each element.
 `hash` runs on 64 int keys `i * 37 % 101` mapped to i. Its two murmur3 steps per entry wait on
 each other as `Array.hash`'s do, under the same `HASH_TUNING` and with the same `murmur_c1`
@@ -1899,8 +1911,8 @@ converting each key and value. On 4.8 it takes 696 ns against 353 ns. Building t
 copying it in, as the 4.7 engine does, took 592 ns on 4.7.
 The RefCounted row assigns an untyped Dictionary of 16 RefCounted, each its own key and value, to
 a `Dictionary[RefCounted, RefCounted]`, checking each and adding each key with no probe. On 4.8 it
-takes 1231 ns against 538 ns. Probing each Object key, which the in-house probe leaves to the
-engine, sent the whole assign back to it after the checks, at 2138 ns on 4.7.
+takes 1231 ns against 538 ns. Before the in-house probe took Object keys, probing each one sent
+the whole assign back to the engine after the checks, at 2138 ns on 4.7.
 
 ## StringName
 

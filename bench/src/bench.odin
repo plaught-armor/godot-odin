@@ -5299,6 +5299,8 @@ Dict_Op :: enum i64 {
 	SORT,            // dictionary_sort of the same, the key moved by the same in-house calls
 	EQUAL_CALL,      // the engine's Dictionary.recursive_equal, of 64 ints and a duplicate of them
 	EQUAL,           // dictionary_recursive_equal of the same
+	OBJECT_HAS_CALL, // the engine's Dictionary.has, of the 13th of 16 RefCounted keys typed to RefCounted
+	OBJECT_HAS,      // dictionary_has of the same
 }
 
 // Nanoseconds per `kind` round on a Dictionary of the ints 0 to 63, each mapped to three times
@@ -5341,6 +5343,28 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 	twin := godot.dictionary_duplicate(&d, false)
 	defer godot.destroy[.DICTIONARY](&twin)
 	if kind == .MERGE_CALL || kind == .MERGE { godot.dictionary_merge(&d, sd, true) }
+	okeys := godot.dictionary_new()
+	defer godot.dictionary_destroy(&okeys)
+	okey: godot.Variant
+	defer gde.variant_destroy(&okey)
+	okp := &okey
+	if kind == .OBJECT_HAS_CALL || kind == .OBJECT_HAS {
+		class := godot.name_of("RefCounted")
+		defer godot.destroy[.STRING_NAME](&class)
+		no_class: godot.StringName
+		no_script: godot.Variant
+		base := okeys
+		okeys = godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(base, i64(gde.VariantType.OBJECT), class, no_script, i64(gde.VariantType.NIL), no_class, no_script)
+		godot.dictionary_destroy(&base)
+		for i in 0 ..< i64(16) {
+			o := godot.construct(godot.RefCounted)
+			v := godot.variant(o)
+			godot.dictionary_set(&okeys, v, godot.variant(i))
+			if i == 12 { gde.variant_new_copy(&okey, &v) }
+			gde.variant_destroy(&v)
+			godot.release(o)
+		}
+	}
 	value := i64(120)
 	sum: i64
 	start := time.tick_now()
@@ -5385,6 +5409,15 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		}
 	case .STRING_HAS:
 		for _ in 0 ..< n { sum += i64(godot.dictionary_has(&sd, intrinsics.volatile_load(&skey)^)) }
+	case .OBJECT_HAS_CALL:
+		for _ in 0 ..< n {
+			args := [1]gde.ConstTypePtr{intrinsics.volatile_load(&okp)}
+			r: bool
+			has_fn(&okeys, &args[0], &r, 1)
+			sum += i64(r)
+		}
+	case .OBJECT_HAS:
+		for _ in 0 ..< n { sum += i64(godot.dictionary_has(&okeys, intrinsics.volatile_load(&okp)^)) }
 	case .KEYS_CALL, .VALUES_CALL:
 		fn := keys_fn if kind == .KEYS_CALL else values_fn
 		for _ in 0 ..< n {
