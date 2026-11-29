@@ -95,6 +95,8 @@ class Bag : RefCounted
   method light_place(scenario: RID usage=6) -> Nil usage=6 flags=1
   method light_shadows_done() -> Nil usage=6 flags=1
   method light_shadows_place(scenario: RID usage=6, omni_scenario: RID usage=6, split2_scenario: RID usage=6, split4_scenario: RID usage=6, projector: RID usage=6) -> Nil usage=6 flags=1
+  method lightmap_done() -> Nil usage=6 flags=1
+  method lightmap_place(scenario: RID usage=6, exposure_scenario: RID usage=6, texture: RID usage=6, full: RID usage=6, half: RID usage=6, layer: RID usage=6, exposed: RID usage=6) -> Nil usage=6 flags=1
   method load_kinds(path: String usage=6) -> int usage=6 flags=1
   method load_speed(path: String usage=6) -> float usage=6 flags=1
   method lone_byte_matches() -> bool usage=6 flags=1

@@ -157,6 +157,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^light gi render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-light gi render: FAIL no verdict}"
 			grep -qx 'light gi render: PASS\|light gi render: SKIP no readback\|light gi render: SKIP no sdfgi' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s lightmap_render_test.gd 2>&1 || true)
+			leaks "$method lightmap render" "$run"
+			verdict=$(grep '^lightmap render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-lightmap render: FAIL no verdict}"
+			grep -qx 'lightmap render: PASS\|lightmap render: SKIP no readback' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)
