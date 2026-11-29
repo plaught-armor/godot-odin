@@ -436,10 +436,14 @@ Variant_Words :: struct {
 // in the layout `check_borrow_layout` proves; read it through `(^Variant)(&copy)`. A plain copy of
 // a Variant parameter reads 16 bytes at once and writes them back a byte at a time, and a CPU
 // cannot forward either from the narrower writes of a caller that has just built the Variant: it
-// stalls for about 5 ns per copy.
+// stalls for about 5 ns per copy. The compiler fence between the two word reads emits nothing; it
+// stops LLVM from merging them back into one 16-byte read, which it did once inlining changed
+// around the Dictionary probe (a1e5d2a) and which doubled Dictionary.has on ints.
 variant_reload :: #force_inline proc "contextless" (v: Variant) -> Variant_Words {
-	words := transmute([3]u64)v
-	return {tag = (transmute([6]u32)v)[0], words = {words[1], words[2]}}
+	lo := (transmute([3]u64)v)[1]
+	intrinsics.atomic_signal_fence(.Seq_Cst)
+	hi := (transmute([3]u64)v)[2]
+	return {tag = (transmute([6]u32)v)[0], words = {lo, hi}}
 }
 
 // The type of the Variant at `v`, read from its tag as `gde.variant_get_type` answers it, with no
