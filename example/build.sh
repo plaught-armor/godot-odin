@@ -197,6 +197,14 @@ while c.recv(65536): pass
 			echo "$method ${verdict:-occluder render: FAIL no verdict}"
 			# Occlusion culling runs on the CPU, the same under every renderer, so none may SKIP.
 			grep -qx 'occluder render: PASS' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s voxel_gi_render_test.gd 2>&1 || true)
+			leaks "$method voxel gi render" "$run"
+			verdict=$(grep '^voxel gi render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-voxel gi render: FAIL no verdict}"
+			# Only Forward+ draws voxel GI.
+			ok='voxel gi render: PASS'
+			[ "$method" = forward_plus ] || ok='voxel gi render: SKIP no voxel gi'
+			grep -qx "$ok" <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)
