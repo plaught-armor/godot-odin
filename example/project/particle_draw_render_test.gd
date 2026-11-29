@@ -34,6 +34,9 @@ var moving: ParticleProcessMaterial
 var started_ms: int = 0
 var changed_ms: int = -1
 var running_bad: int = 0
+# The Compatibility renderer has no trails, and warns when a material, bind poses or a system asks
+# for them, so there the third emitter draws its tube untrailed and goes unchecked.
+var trails: bool = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 
 
 func _initialize() -> void:
@@ -71,7 +74,7 @@ func _initialize() -> void:
 	big_box.size = Vector3(2, 2, 2)
 	big_box.material = _unshaded(Color(0, 1, 0), false)
 	tube = TubeTrailMesh.new()
-	tube.material = _unshaded(Color(1, 0, 0), true)
+	tube.material = _unshaded(Color(1, 0, 0), trails)
 	# A node-drawn system, the control: where it does not read back, nothing can be checked.
 	var control: GPUParticles3D = GPUParticles3D.new()
 	control.process_material = still
@@ -87,6 +90,7 @@ func _initialize() -> void:
 		moving.get_rid(),
 		box.get_rid(),
 		tube.get_rid(),
+		trails,
 	)
 	started_ms = Time.get_ticks_msec()
 
@@ -107,7 +111,7 @@ func _process(_delta: float) -> bool:
 			_at(img, -5.25, -2),
 			Color(0, 0, 0),
 		)
-		b.particle_draw_change(big_box.get_rid())
+		b.particle_draw_change(big_box.get_rid(), trails)
 		changed_ms = now
 		return false
 	if now - changed_ms < CHANGE_WAIT_MS:
@@ -116,7 +120,7 @@ func _process(_delta: float) -> bool:
 	var bad: int = running_bad
 	bad += _check("first emitter, its mesh swapped", _at(img, -6, -6), Color(0, 1, 0))
 	bad += _check("second emitter, its second pass", _at(img, -5.25, -2), Color(0, 1, 0))
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+	if not trails:
 		print("particle draw render: no trails on the Compatibility renderer, not checked")
 	else:
 		bad += _check_span("third emitter's tube, trailing", _red_span(img, 2), 2.5, 4.5)
