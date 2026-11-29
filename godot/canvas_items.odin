@@ -50,3 +50,26 @@ canvas_items_set_visible :: proc "contextless" (rids: []RID, visible: bool) {
 	rs := rendering_server_singleton()
 	for r in rids { rendering_server_canvas_item_set_visible(rs, r, visible) }
 }
+
+// Gives each item a visibility notifier, as VisibleOnScreenNotifier2D's: `areas[i]`, in the item's
+// own space, is what must land in a viewport for the item to count as seen. On the first frame it
+// does, the server calls `enters[i]`, with no arguments; on the first frame it does not after that,
+// `exits[i]`. A hidden item is not seen. An item that has a notifier already takes the new area and
+// callbacks. The server keeps a copy of each Callable, so the caller may destroy its own once this
+// returns; a null Callable calls nothing. The server culls notifiers on the CPU, the same under
+// every renderer, and calls them on the main thread unless it renders on a thread of its own, when
+// it defers them.
+canvas_items_set_visibility_notifiers :: proc "contextless" (rids: []RID, areas: []Rect2, enters, exits: []Callable) {
+	assert_contextless(len(rids) == len(areas), "canvas_items_set_visibility_notifiers: lengths differ")
+	assert_contextless(len(rids) == len(enters), "canvas_items_set_visibility_notifiers: lengths differ")
+	assert_contextless(len(rids) == len(exits), "canvas_items_set_visibility_notifiers: lengths differ")
+	rs := rendering_server_singleton()
+	for r, i in rids { rendering_server_canvas_item_set_visibility_notifier(rs, r, true, areas[i], enters[i], exits[i]) }
+}
+
+// Takes away each item's visibility notifier, with its callbacks: one seen when it goes calls no
+// exit callback. An item with none is left as it is.
+canvas_items_clear_visibility_notifiers :: proc "contextless" (rids: []RID) {
+	rs := rendering_server_singleton()
+	for r in rids { rendering_server_canvas_item_set_visibility_notifier(rs, r, false, {}, {}, {}) }
+}

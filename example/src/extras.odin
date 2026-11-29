@@ -316,6 +316,9 @@ register_extras :: proc() {
 	godot.method(b, "visibility_notifier_hide", bag_visibility_notifier_hide)
 	godot.method(b, "visibility_notifier_counts", bag_visibility_notifier_counts)
 	godot.method(b, "visibility_notifier_done", bag_visibility_notifier_done)
+	godot.method(b, "canvas_notifier_place", bag_canvas_notifier_place, {"canvas"})
+	godot.method(b, "canvas_notifier_hide", bag_canvas_notifier_hide)
+	godot.method(b, "canvas_notifier_done", bag_canvas_notifier_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3770,7 +3773,8 @@ bag_lightmap_probe_done :: proc(self: ^Bag) {
 }
 
 // The visibility notifiers `visibility_notifier_place` made for visibility_notifier_render_test.gd, and
-// how often each called back: its enters in slot `i`, its exits in slot `NOTIFIERS + i`.
+// how often each called back: its enters in slot `i`, its exits in slot `NOTIFIERS + i`. The
+// canvas items `canvas_notifier_place` gives notifiers count in the same slots.
 NOTIFIERS :: 4
 notifier_test_notifiers, notifier_test_instances: [NOTIFIERS]godot.RID
 notifier_test_calls: [2 * NOTIFIERS]i64
@@ -3818,6 +3822,48 @@ bag_visibility_notifier_counts :: proc(self: ^Bag) -> godot.PackedInt64Array {
 bag_visibility_notifier_done :: proc(self: ^Bag) {
 	godot.visibility_notifiers_free(notifier_test_notifiers[:], notifier_test_instances[:])
 }
+
+// The canvas items `canvas_notifier_place` made for canvas_notifier_render_test.gd.
+canvas_notifier_test_items: [NOTIFIERS]godot.RID
+
+// Where `canvas_notifier_place` puts each item: 0, 2 and 3 in canvas_notifier_render_test.gd's
+// 640 by 480 view, 1 out of it.
+canvas_notifier_at :: proc(x, y: f32) -> godot.Transform2D { return {{1, 0}, {0, 1}, {x, y}} }
+
+// Makes four canvas items on `canvas` through `canvas_items_make`, drawing nothing, at (100, 100),
+// (1000, 100), (300, 200) and (500, 300) through `canvas_items_set_transforms`, and gives each a
+// 20 by 20 notifier area around its origin through `canvas_items_set_visibility_notifiers`, each
+// counting its enters and exits in `notifier_test_calls`. Free with `canvas_notifier_done`.
+bag_canvas_notifier_place :: proc(self: ^Bag, canvas: godot.RID) {
+	notifier_test_calls = {}
+	items := canvas_notifier_test_items[:]
+	godot.canvas_items_make(canvas, items)
+	ts := [NOTIFIERS]godot.Transform2D{canvas_notifier_at(100, 100), canvas_notifier_at(1000, 100), canvas_notifier_at(300, 200), canvas_notifier_at(500, 300)}
+	godot.canvas_items_set_transforms(items, ts[:])
+	areas: [NOTIFIERS]godot.Rect2
+	enters, exits: [NOTIFIERS]godot.Callable
+	for i in 0 ..< NOTIFIERS {
+		areas[i] = {{-10, -10}, {20, 20}}
+		enters[i] = godot.callable(self, bag_notifier_called, godot.variant(i64(i)))
+		exits[i] = godot.callable(self, bag_notifier_called, godot.variant(i64(NOTIFIERS + i)))
+	}
+	godot.canvas_items_set_visibility_notifiers(items, areas[:], enters[:], exits[:])
+	for i in 0 ..< NOTIFIERS {
+		godot.destroy[.CALLABLE](&exits[i])
+		godot.destroy[.CALLABLE](&enters[i])
+	}
+}
+
+// Takes item 2's notifier away through `canvas_items_clear_visibility_notifiers`, then moves items
+// 2 and 3 out of the view through `canvas_items_set_transforms`: only item 3 may call its exit.
+bag_canvas_notifier_hide :: proc(self: ^Bag) {
+	items := canvas_notifier_test_items[:]
+	godot.canvas_items_clear_visibility_notifiers(items[2:3])
+	ts := [2]godot.Transform2D{canvas_notifier_at(1000, 200), canvas_notifier_at(1000, 300)}
+	godot.canvas_items_set_transforms(items[2:4], ts[:])
+}
+
+bag_canvas_notifier_done :: proc(self: ^Bag) { godot.canvas_items_free(canvas_notifier_test_items[:]) }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
 // they lit.

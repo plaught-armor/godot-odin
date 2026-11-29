@@ -1214,6 +1214,8 @@ same nodes moved from GDScript (on the 4.8 debug build, 40, 230 and 930). The nu
 | `canvas_items_set_transforms(rids, ts)` | Each item's Transform2D, from `ts`. The lengths must match. |
 | `canvas_items_set_modulates(rids, colors)` | Each item's modulate, the color its drawing and its children's are multiplied by. The lengths must match. |
 | `canvas_items_set_visible(rids, visible)` | Shows or hides each item. |
+| `canvas_items_set_visibility_notifiers(rids, areas, enters, exits)` | Gives each item a visibility notifier: `enters[i]` is called, with no arguments, on the first frame `areas[i]`, in the item's own space, lands in a viewport, and `exits[i]` on the first frame it does not after that. The lengths must match; the server copies each Callable. |
+| `canvas_items_clear_visibility_notifiers(rids)` | Takes away each item's notifier; one seen when it goes calls no exit callback. |
 | `canvas_items_free(rids)` | Frees each item. |
 
 An item draws what it is given once, through the server's `canvas_item_add_*` calls (a texture rect
@@ -1223,6 +1225,10 @@ which example/build.sh runs per rendering method when a display is there, makes 
 `Bag.canvas_place`, moves, tints, hides and shows them, and reads each spot back from a SubViewport.
 A node-drawn control square that does not read back makes it print SKIP: on this host's Mesa with
 Wayland, the Compatibility renderer hands back an empty image for every viewport.
+`example/project/canvas_notifier_render_test.gd` gives four items notifiers, three in a viewport and
+one out of it: the three must each call their enter callback once and none its exit callback. Then
+one item's notifier is cleared and it and another move out of view: only the other may call its exit
+callback, once. Every renderer must pass.
 
 ## Worker threads
 
