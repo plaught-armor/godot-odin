@@ -673,6 +673,15 @@
 		<method name="visibility_notifier_done">
 			<description></description>
 		</method>
+		<method name="canvas_notifier_place">
+			<description>Makes four canvas items on [code]canvas[/code] through [code]canvas_items_make[/code], drawing nothing, at (100, 100), (1000, 100), (300, 200) and (500, 300) through [code]canvas_items_set_transforms[/code], and gives each a 20 by 20 notifier area around its origin through [code]canvas_items_set_visibility_notifiers[/code], each counting its enters and exits in [code]notifier_test_calls[/code]. Free with [code]canvas_notifier_done[/code].</description>
+		</method>
+		<method name="canvas_notifier_hide">
+			<description>Takes item 2's notifier away through [code]canvas_items_clear_visibility_notifiers[/code], then moves items 2 and 3 out of the view through [code]canvas_items_set_transforms[/code]: only item 3 may call its exit.</description>
+		</method>
+		<method name="canvas_notifier_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>
