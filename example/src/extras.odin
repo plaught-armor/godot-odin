@@ -308,6 +308,8 @@ register_extras :: proc() {
 	godot.method(b, "occluder_done", bag_occluder_done)
 	godot.method(b, "voxel_gi_place", bag_voxel_gi_place, {"scenario", "second_scenario", "source"})
 	godot.method(b, "voxel_gi_done", bag_voxel_gi_done)
+	godot.method(b, "lightmap_probe_place", bag_lightmap_probe_place, {"scenario"})
+	godot.method(b, "lightmap_probe_done", bag_lightmap_probe_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3694,6 +3696,44 @@ bag_voxel_gi_place :: proc(self: ^Bag, scenario, second_scenario, source: godot.
 
 bag_voxel_gi_done :: proc(self: ^Bag) {
 	godot.voxel_gis_free(voxel_gi_test_gis[:], voxel_gi_test_instances[:])
+}
+
+// The lightmaps `lightmap_probe_place` made for lightmap_probe_render_test.gd, which reads back
+// what their probes lit.
+LIGHTMAP_PROBES :: 5
+lightmap_probe_test_maps, lightmap_probe_test_instances: [LIGHTMAP_PROBES]godot.RID
+
+// Makes five lightmaps in `scenario` through `lightmaps_make`, each with probes but no textures,
+// over the four 2 by 2 by 2 boxes lightmap_probe_render_test.gd stands at x = -6, -2, 2 and 6.
+// Through `lightmaps_set_probe_capture_data` they all hold one tetrahedron of probes reaching far
+// past the boxes, red in lightmaps 0, 1 and 3 and blue in 2 and 4. Through
+// `lightmaps_set_probe_bounds`, lightmap 0's probes cover the box at -6, lightmaps 1 and 2's the box
+// at 2, and lightmaps 3 and 4's the box at 6; none covers the box at -2. Through
+// `lightmaps_set_probe_interiors`, lightmap 2 is interior. Free with `lightmap_probe_done`.
+bag_lightmap_probe_place :: proc(self: ^Bag, scenario: godot.RID) {
+	maps := lightmap_probe_test_maps[:]
+	godot.lightmaps_make(scenario, maps, lightmap_probe_test_instances[:])
+	points := [4]godot.Vector3{{0, 50, 0}, {-60, -30, -40}, {60, -30, -40}, {0, -30, 60}}
+	tetrahedra := [4]i32{0, 1, 2, 3}
+	// One node, every point over its plane, all in tetrahedron 0.
+	tree := [1]godot.LightmapProbeBSPNode{{plane = {0, 1, 0, -1000}, over = -1, under = -1}}
+	red, blue: [36]godot.Color
+	for p in 0 ..< 4 {
+		red[p * 9] = {1, 0, 0, 1}
+		blue[p * 9] = {0, 0, 1, 1}
+	}
+	godot.lightmaps_set_probe_capture_data(maps, points[:], red[:], tetrahedra[:], tree[:])
+	godot.lightmaps_set_probe_capture_data(maps[2:3], points[:], blue[:], tetrahedra[:], tree[:])
+	godot.lightmaps_set_probe_capture_data(maps[4:5], points[:], blue[:], tetrahedra[:], tree[:])
+	box :: proc(x: f32) -> godot.AABB { return {{x - 1.5, -1.5, -1.5}, {3, 3, 3}} }
+	bounds := [LIGHTMAP_PROBES]godot.AABB{box(-6), box(2), box(2), box(6), box(6)}
+	godot.lightmaps_set_probe_bounds(maps, bounds[:])
+	interiors := [LIGHTMAP_PROBES]bool{2 = true}
+	godot.lightmaps_set_probe_interiors(maps, interiors[:])
+}
+
+bag_lightmap_probe_done :: proc(self: ^Bag) {
+	godot.lightmaps_free(lightmap_probe_test_maps[:], lightmap_probe_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

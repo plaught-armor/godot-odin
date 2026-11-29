@@ -649,6 +649,12 @@
 		<method name="voxel_gi_done">
 			<description></description>
 		</method>
+		<method name="lightmap_probe_place">
+			<description>Makes five lightmaps in [code]scenario[/code] through [code]lightmaps_make[/code], each with probes but no textures, over the four 2 by 2 by 2 boxes lightmap_probe_render_test.gd stands at x = -6, -2, 2 and 6. Through [code]lightmaps_set_probe_capture_data[/code] they all hold one tetrahedron of probes reaching far past the boxes, red in lightmaps 0, 1 and 3 and blue in 2 and 4. Through [code]lightmaps_set_probe_bounds[/code], lightmap 0's probes cover the box at -6, lightmaps 1 and 2's the box at 2, and lightmaps 3 and 4's the box at 6; none covers the box at -2. Through [code]lightmaps_set_probe_interiors[/code], lightmap 2 is interior. Free with [code]lightmap_probe_done[/code].</description>
+		</method>
+		<method name="lightmap_probe_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

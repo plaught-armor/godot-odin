@@ -725,8 +725,10 @@ turned off with it fades to black.
 instance RID per baked lightmap, with no LightmapGI node, and points geometry instances at them. A
 geometry instance shows a lightmap only through `instances_set_lightmaps`, which names the
 lightmap's instance, the part of its texture the geometry's UV2 spans, and the layer it reads. Static
-geometry needs no probe bounds or probe data; those light dynamic objects, and no proc here sets
-them.
+geometry needs no probe bounds or probe data; those light dynamic objects: geometry instances with
+dynamic GI on and no lightmap of their own. Such an instance whose box stands in a lightmap's probe
+bounds takes, as its ambient light, the light the probes hold at its box's middle; under several, it
+blends them, or takes an interior one's alone.
 
 | Proc | Use |
 |---|---|
@@ -734,6 +736,9 @@ them.
 | `lightmaps_free(lightmaps, instances)` | Frees each instance, then each lightmap. |
 | `lightmaps_set_textures(lightmaps, textures, uses_sh)` | The Texture2DArray each lightmap holds, one layer per slice, or four layers to a slice of spherical harmonics when `uses_sh`. |
 | `lightmaps_set_baked_exposure_normalizations(lightmaps, exposures)` | The exposure each lightmap was baked at: where the world's camera attributes set an exposure, the lightmap's light scales by that over this. Without camera attributes it changes nothing. |
+| `lightmaps_set_probe_capture_data(lightmaps, points, point_sh, tetrahedra, bsp_tree)` | Gives every lightmap the same probe data, as LightmapGIData holds it: the points, 9 spherical harmonics colors a point, the tetrahedra they make, 4 point indices each, and the `LightmapProbeBSPNode` tree that finds a spot's tetrahedron; a sub-slice takes data of its own. |
+| `lightmaps_set_probe_bounds(lightmaps, bounds)` | The box each lightmap's probes cover; a new lightmap's is empty, so lights no dynamic geometry. |
+| `lightmaps_set_probe_interiors(lightmaps, interiors)` | Whether each lightmap is indoors: a dynamic instance under an interior lightmap takes its light alone, not blended with exterior ones. |
 | `instances_set_lightmaps(instances, lightmaps, uv_scales, slices)` | Points each geometry instance at a lightmap's instance, reading the `uv_scales[i]` part of its texture, in 0 to 1, over UV2 0 to 1, from layer `slices[i]`. A zero RID takes it off its lightmap. |
 
 The lengths must match in every proc. `example/project/lightmap_render_test.gd`, which build.sh runs
@@ -742,6 +747,15 @@ lightmap whose layer 0 is red on its left half and green on its right, and whose
 plane reading all of layer 0 must show both colors, one reading its left half only red, and one on
 layer 1 blue. In a view of its own with camera attributes, a plane reading a lightmap baked at
 exposure 2 must show its red dimmed. An unshaded node-drawn plane proves the readback works.
+
+A `LightmapProbeBSPNode` is a plane, normal then distance, and the nodes a point over it and under
+it go to; a leaf is `-(t + 1)` for tetrahedron `t`, or `LIGHTMAP_PROBE_BSP_EMPTY_LEAF`.
+`lightmaps_set_probe_capture_data` builds the packed arrays once for the whole slice; the server's
+probe update speed is one setting for every lightmap, so no proc sets it.
+`example/project/lightmap_probe_render_test.gd`, which build.sh runs per rendering method in a
+window, reads back white boxes with dynamic GI under no light, lit only by probes: a box under one
+red lightmap's probe bounds must show red, one under none nothing, one under a red and an interior
+blue lightmap blue alone, and one under a red and an exterior blue lightmap both.
 
 ## Server decals
 
