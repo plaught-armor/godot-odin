@@ -304,6 +304,8 @@ register_extras :: proc() {
 	godot.method(b, "reflection_probe_done", bag_reflection_probe_done)
 	godot.method(b, "fog_volume_place", bag_fog_volume_place, {"scenario", "red", "blue"})
 	godot.method(b, "fog_volume_done", bag_fog_volume_done)
+	godot.method(b, "occluder_place", bag_occluder_place, {"scenario"})
+	godot.method(b, "occluder_done", bag_occluder_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3614,6 +3616,32 @@ bag_fog_volume_place :: proc(self: ^Bag, scenario, red, blue: godot.RID) {
 
 bag_fog_volume_done :: proc(self: ^Bag) {
 	godot.fog_volumes_free(fog_test_volumes[:], fog_test_instances[:])
+}
+
+// The occluders `occluder_place` made for occluder_render_test.gd, which reads back what they hid.
+OCCLUDERS_3D :: 3
+occluder_test_occluders, occluder_test_instances: [OCCLUDERS_3D]godot.RID
+
+// Makes OCCLUDERS_3D occluders in `scenario` through `occluders_make` and stands them 2 up through
+// `instances_set_transforms`, at x = -6, 0 and 6 of row z = 0. Through `occluders_set_mesh` all
+// three take a flat 4 by 4 square, then, through sub-slices, occluder 1 a 1 by 1 square and
+// occluder 2 no mesh. Free with `occluder_done`.
+bag_occluder_place :: proc(self: ^Bag, scenario: godot.RID) {
+	occluders := occluder_test_occluders[:]
+	godot.occluders_make(scenario, occluders, occluder_test_instances[:])
+	flat := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	ts := [OCCLUDERS_3D]godot.Transform3D{{flat, {-6, 2, 0}}, {flat, {0, 2, 0}}, {flat, {6, 2, 0}}}
+	godot.instances_set_transforms(occluder_test_instances[:], ts[:])
+	square := [6]i32{0, 1, 2, 0, 2, 3}
+	big := [4]godot.Vector3{{-2, 0, -2}, {2, 0, -2}, {2, 0, 2}, {-2, 0, 2}}
+	godot.occluders_set_mesh(occluders, big[:], square[:])
+	small := [4]godot.Vector3{{-0.5, 0, -0.5}, {0.5, 0, -0.5}, {0.5, 0, 0.5}, {-0.5, 0, 0.5}}
+	godot.occluders_set_mesh(occluders[1:2], small[:], square[:])
+	godot.occluders_set_mesh(occluders[2:], nil, nil)
+}
+
+bag_occluder_done :: proc(self: ^Bag) {
+	godot.occluders_free(occluder_test_occluders[:], occluder_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

@@ -117,6 +117,8 @@ class Bag : RefCounted
   method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method named(s: String usage=6) -> StringName usage=6 flags=1
   method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
+  method occluder_done() -> Nil usage=6 flags=1
+  method occluder_place(scenario: RID usage=6) -> Nil usage=6 flags=1
   method odin_callable(c: Callable usage=6) -> bool usage=6 flags=33
   method packed_copies_counted(v: Nil usage=131078) -> bool usage=6 flags=1
   method parallel_sum(n: int usage=6) -> int usage=6 flags=1
