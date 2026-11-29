@@ -18,6 +18,8 @@ class GdTicker extends Node:
 
 
 func _initialize() -> void:
+	var gate: ErrorGate = ErrorGate.new()
+	OS.add_logger(gate)
 	var b: Bench = Bench.new()
 	var u: Variant = b
 	_report("GDScript -> Odin, typed, 1 arg", func() -> float: return _typed(b))
@@ -806,6 +808,11 @@ func _initialize() -> void:
 	plain.free()
 	odin.free()
 	gd.free()
+	OS.remove_logger(gate)
+	if gate.count() > 0:
+		print("bench: FAIL (%d errors or warnings above)" % gate.count())
+		quit(1)
+		return
 	quit(0)
 
 
@@ -1030,3 +1037,31 @@ func _string_param(b: Bench, odin_text: bool) -> float:
 		for i in N:
 			sum += b.string_len(s)
 	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+## Counts every error and warning reported while it is installed, from any thread, so that one the
+## checks themselves do not catch still fails the run.
+class ErrorGate:
+	extends Logger
+	var _lock: Mutex = Mutex.new()
+	var _count: int = 0
+
+	func _log_error(
+		_function: String,
+		_file: String,
+		_line: int,
+		_code: String,
+		_rationale: String,
+		_editor_notify: bool,
+		_error_type: int,
+		_script_backtraces: Array[ScriptBacktrace],
+	) -> void:
+		_lock.lock()
+		_count += 1
+		_lock.unlock()
+
+	func count() -> int:
+		_lock.lock()
+		var n: int = _count
+		_lock.unlock()
+		return n

@@ -19,9 +19,11 @@ var _scenes: PackedStringArray = [
 var _failures: int = 0
 var _scene: int = -1
 var _frames: int = 0
+var _gate: ErrorGate = ErrorGate.new()
 
 
 func _initialize() -> void:
+	OS.add_logger(_gate)
 	_check_boids()
 	_check_sand()
 	_check_flow()
@@ -41,6 +43,9 @@ func _process(_delta: float) -> bool:
 	_scene += 1
 	_frames = 0
 	if _scene >= _scenes.size():
+		OS.remove_logger(_gate)
+		if _gate.count() > 0:
+			_fail("%d errors or warnings above" % _gate.count())
 		print("demos: PASS" if _failures == 0 else "demos: FAIL (%d)" % _failures)
 		quit(0 if _failures == 0 else 1)
 		return true
@@ -258,3 +263,31 @@ func _check_swarm() -> void:
 		PhysicsServer3D.free_rid(b)
 	PhysicsServer3D.free_rid(shape)
 	PhysicsServer3D.free_rid(space)
+
+
+## Counts every error and warning reported while it is installed, from any thread, so that one the
+## checks themselves do not catch still fails the run.
+class ErrorGate:
+	extends Logger
+	var _lock: Mutex = Mutex.new()
+	var _count: int = 0
+
+	func _log_error(
+		_function: String,
+		_file: String,
+		_line: int,
+		_code: String,
+		_rationale: String,
+		_editor_notify: bool,
+		_error_type: int,
+		_script_backtraces: Array[ScriptBacktrace],
+	) -> void:
+		_lock.lock()
+		_count += 1
+		_lock.unlock()
+
+	func count() -> int:
+		_lock.lock()
+		var n: int = _count
+		_lock.unlock()
+		return n
