@@ -157,6 +157,7 @@ report_unproven :: proc "contextless" () {
 		{dict_same_typed_known, "typed Dictionary script"}, {dict_private_known, "DictionaryPrivate"},
 		{node_path_layout_known, "NodePath"}, {callable_layout_known, "Callable and Signal"},
 		{callable_hash_known, "Callable.hash"}, {callable_create_known, "Callable.create"},
+		{object_swap_known, "RefCounted Variant swap"},
 	}
 	failed := false
 	for c in checks {
