@@ -1,5 +1,5 @@
 // Bulk work on bare RenderingServer lights: one light RID and one instance RID per light, with no
-// OmniLight3D, SpotLight3D or DirectionalLight3D node, or one canvas light RID per 2D light, made,
+// OmniLight3D, SpotLight3D, DirectionalLight3D or AreaLight3D node, or one canvas light RID per 2D light, made,
 // recolored, re-powered and freed over slices, with the canvas light occluders that cast their
 // shadows. A 3D light's look (color, energy, range, angles, shadow settings) belongs to the light;
 // where it stands belongs to its instance, which `instances_set_transforms` (instances.odin) moves.
@@ -15,8 +15,8 @@
 // 9.5 against 240 at 10000 (`bench/project/occluder_bench.gd`).
 package godot
 
-// Fills `lights` with new lights of `type`, directional, omni or spot, each with the server's
-// defaults (white, energy 1, range 1), and `instances` with an instance of each in `scenario` (a
+// Fills `lights` with new lights of `type`, directional, omni, spot or area, each with the server's
+// defaults (white, energy 1, range 1, and for an area light a 1 by 1 rectangle, normalized), and `instances` with an instance of each in `scenario` (a
 // World3D's `scenario`), at the identity transform, light `i` in instance `i`. The lengths must
 // match. A light shines along its instance's -Z. Free with `lights_free`.
 lights_make :: proc "contextless" (type: RenderingServer_LightType, scenario: RID, lights, instances: []RID) {
@@ -27,7 +27,8 @@ lights_make :: proc "contextless" (type: RenderingServer_LightType, scenario: RI
 		case .LIGHT_DIRECTIONAL: l = rendering_server_directional_light_create(rs)
 		case .LIGHT_OMNI:        l = rendering_server_omni_light_create(rs)
 		case .LIGHT_SPOT:        l = rendering_server_spot_light_create(rs)
-		case:                    fail("odin: lights_make", "the type is not a directional, omni or spot light")
+		case .LIGHT_AREA:        l = rendering_server_area_light_create(rs)
+		case:                    fail("odin: lights_make", "the type is not a directional, omni, spot or area light")
 		}
 		instances[i] = rendering_server_instance_create2(rs, l, scenario)
 	}
@@ -91,6 +92,23 @@ lights_set_directional_sky_modes :: proc "contextless" (lights: []RID, modes: []
 	assert_contextless(len(lights) == len(modes), "lights_set_directional_sky_modes: lengths differ")
 	rs := rendering_server_singleton()
 	for l, i in lights { rendering_server_light_directional_set_sky_mode(rs, l, modes[i]) }
+}
+
+// The width and height of each area light's rectangle, as AreaLight3D's `area_size` says: it spans
+// its instance's X and Y and shines along its -Z. A negative side counts as 0.
+lights_set_area_sizes :: proc "contextless" (lights: []RID, sizes: []Vector2) {
+	assert_contextless(len(lights) == len(sizes), "lights_set_area_sizes: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_area_set_size(rs, l, sizes[i]) }
+}
+
+// Whether each area light divides its energy by its rectangle's area, as AreaLight3D's
+// `area_normalize_energy` says, so a larger one gives out as much light as a smaller one of the same
+// energy, not more. Each starts normalized.
+lights_set_area_normalize_energies :: proc "contextless" (lights: []RID, normalize: []bool) {
+	assert_contextless(len(lights) == len(normalize), "lights_set_area_normalize_energies: lengths differ")
+	rs := rendering_server_singleton()
+	for l, i in lights { rendering_server_light_area_set_normalize_energy(rs, l, normalize[i]) }
 }
 
 // Whether each light casts shadows, as Light3D's `shadow_enabled` says. Each starts without. A bare

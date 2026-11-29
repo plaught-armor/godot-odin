@@ -289,6 +289,8 @@ register_extras :: proc() {
 	godot.method(b, "canvas_occluder_done", bag_canvas_occluder_done)
 	godot.method(b, "light_kinds_place", bag_light_kinds_place, {"spot_scenario", "sun_scenario", "canvas"})
 	godot.method(b, "light_kinds_done", bag_light_kinds_done)
+	godot.method(b, "area_light_place", bag_area_light_place, {"scenario"})
+	godot.method(b, "area_light_done", bag_area_light_done)
 	godot.method(b, "light_looks_place", bag_light_looks_place, {"scenario", "sun_scenario"})
 	godot.method(b, "light_looks_done", bag_light_looks_done)
 	godot.method(b, "light_shadows_place", bag_light_shadows_place, {"scenario", "omni_scenario", "split2_scenario", "split4_scenario", "projector"})
@@ -3293,6 +3295,33 @@ bag_light_kinds_done :: proc(self: ^Bag) {
 	godot.lights_free(kinds_suns[:], kinds_sun_instances[:])
 	godot.canvas_lights_free(kinds_canvas_suns[:])
 }
+
+// The area lights `area_light_place` made for area_light_render_test.gd, which reads back what
+// they lit.
+area_test_lights, area_test_instances: [3]godot.RID
+
+// Makes three area lights in `scenario` through `lights_make`, pointing down 1 unit above x = -3,
+// 3 and 9 on the plane z = 0, each with range 5 through `lights_set_params` and lighting only
+// render layer 2, 3 or 4 through `lights_set_cull_masks`, so each lights only the floor under it.
+// The first keeps the server's area defaults; the others are 4 by 4 through
+// `lights_set_area_sizes`, the second not normalized through `lights_set_area_normalize_energies`.
+// Free with `area_light_done`.
+bag_area_light_place :: proc(self: ^Bag, scenario: godot.RID) {
+	lights, instances := area_test_lights[:], area_test_instances[:]
+	godot.lights_make(.LIGHT_AREA, scenario, lights, instances)
+	ts := [3]godot.Transform3D{{basis = KINDS_DOWN, origin = {-3, 1, 0}}, {basis = KINDS_DOWN, origin = {3, 1, 0}}, {basis = KINDS_DOWN, origin = {9, 1, 0}}}
+	godot.instances_set_transforms(instances, ts[:])
+	ranges := [3]f32{5, 5, 5}
+	godot.lights_set_params(lights, .LIGHT_PARAM_RANGE, ranges[:])
+	masks := [3]u32{1 << 1, 1 << 2, 1 << 3}
+	godot.lights_set_cull_masks(lights, masks[:])
+	sizes := [2]godot.Vector2{{4, 4}, {4, 4}}
+	godot.lights_set_area_sizes(lights[1:], sizes[:])
+	normalize := [1]bool{false}
+	godot.lights_set_area_normalize_energies(lights[1:2], normalize[:])
+}
+
+bag_area_light_done :: proc(self: ^Bag) { godot.lights_free(area_test_lights[:], area_test_instances[:]) }
 
 // The omni and directional lights `light_looks_place` made for light_looks_render_test.gd,
 // which reads back what they lit.

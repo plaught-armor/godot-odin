@@ -592,6 +592,12 @@
 		<method name="light_kinds_done">
 			<description></description>
 		</method>
+		<method name="area_light_place">
+			<description>Makes three area lights in [code]scenario[/code] through [code]lights_make[/code], pointing down 1 unit above x = -3, 3 and 9 on the plane z = 0, each with range 5 through [code]lights_set_params[/code] and lighting only render layer 2, 3 or 4 through [code]lights_set_cull_masks[/code], so each lights only the floor under it. The first keeps the server's area defaults; the others are 4 by 4 through [code]lights_set_area_sizes[/code], the second not normalized through [code]lights_set_area_normalize_energies[/code]. Free with [code]area_light_done[/code].</description>
+		</method>
+		<method name="area_light_done">
+			<description></description>
+		</method>
 		<method name="light_looks_place">
 			<description>Makes four omni lights in [code]scenario[/code] through [code]lights_make[/code], all range 1.5 and energy 2 through [code]lights_set_params[/code], half a unit above the plane: - a white one and a green one together at (x, z) = (-6, -4), the green one negative; - a red one at (0, -4) on no render layer; - a red one at (6, -4) fading from 2 units off the camera over 1 more. Makes a blue directional light shining down in [code]sun_scenario[/code] that lights the sky only. Free with [code]light_looks_done[/code].</description>
 		</method>
