@@ -849,7 +849,8 @@ dict_ref :: #force_inline proc "contextless" (d: ^Dictionary) -> (out: Dictionar
 // class name, then the key type's, then the HashMap's elements last to first (`dict_element_free`,
 // as HashMap::_clear_data frees them) and its slot arrays, then the DictionaryPrivate itself. False,
 // with nothing changed, for a Dictionary the engine must free: one with a read-only proxy or a typed
-// fallback, which it deletes, or a key or value type with a script, whose reference it releases.
+// fallback, which it deletes, or a key or value type with a script, whose reference it releases,
+// and in a debug build the last reference to one with slot arrays.
 @(private)
 dict_stored_destroy :: proc "contextless" (d: ^Dictionary) -> bool {
 	p := (^rawptr)(d)^
@@ -857,8 +858,24 @@ dict_stored_destroy :: proc "contextless" (d: ^Dictionary) -> bool {
 	at := uintptr(p)
 	if (^rawptr)(at + DICT_READ_ONLY_OFFSET)^ != nil || (^rawptr)(at + DICT_FALLBACK_OFFSET)^ != nil { return false }
 	if (^rawptr)(at + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + 16)^ != nil { return false }
+	// In a debug build each block freed here goes through the engine's mem_free2 to Memory::free_static,
+	// which the engine's own destructor calls directly; with elements to free, one per element, that
+	// leaves the engine faster, so it frees the last reference itself. A holder of the only reference
+	// is the only one who can copy it, so a count of 1 stays 1 until this returns.
+	if !libc_static && (^Dict_Map)(at + DICT_MAP_OFFSET).elements != nil && intrinsics.atomic_load_explicit((^u32)(p), .Acquire) == 1 { return false }
 	(^rawptr)(d)^ = nil
 	if intrinsics.atomic_sub_explicit((^u32)(p), 1, .Acq_Rel) != 1 { return true }
+	dict_private_free(p)
+	return true
+}
+
+// ~DictionaryPrivate and its free, for `dict_stored_destroy` once the last reference is gone: the
+// value type's class name, then the key type's, then the HashMap's elements last to first and its
+// slot arrays, then the DictionaryPrivate `p` itself. `check_dict_free` runs it at load on every
+// build, as a debug build's `dict_stored_destroy` leaves a populated last reference to the engine.
+@(private)
+dict_private_free :: proc "contextless" (p: rawptr) {
+	at := uintptr(p)
 	destroy[.STRING_NAME]((^StringName)(at + DICT_VALUE_TYPE_OFFSET + 8))
 	destroy[.STRING_NAME]((^StringName)(at + DICT_KEY_TYPE_OFFSET + 8))
 	m := (^Dict_Map)(at + DICT_MAP_OFFSET)
@@ -873,7 +890,6 @@ dict_stored_destroy :: proc "contextless" (d: ^Dictionary) -> bool {
 		static_free(m.hashes)
 	}
 	static_free(p)
-	return true
 }
 
 // The engine's Dictionary default and copy constructors and destructor, which `dict_lifetimes`
@@ -1399,7 +1415,31 @@ check_dict_layout :: proc "contextless" () {
 		dict_untyped_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
 		at = uintptr((^rawptr)(&t)^)
 		dict_typed_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
+		dict_private_known = check_dict_free()
 	}
+}
+
+// Whether `dict_private_free` frees all a populated Dictionary holds: one the engine filled with int,
+// String and StringName keys and values, freed in house, must leave the engine's static memory
+// usage where it was before the Dictionary was made. A release engine counts nothing, so there it
+// only runs the free.
+@(private)
+check_dict_free :: proc "contextless" () -> bool {
+	o := os_singleton()
+	before := os_get_static_memory_usage(o)
+	d := dictionary_new()
+	for k in 0 ..< 20 { dict_set(&d, i64(k), i64(k) * 3) }
+	for k in 0 ..< 4 {
+		s := string_of_int(i64(k) + 100)
+		n := name_of("check_dict_free")
+		dict_set(&d, s, n)
+		destroy[.STRING](&s)
+		destroy[.STRING_NAME](&n)
+	}
+	p := (^rawptr)(&d)^
+	if p == nil || (^u32)(p)^ != 1 || dictionary_size(&d) != 24 { return false }
+	dict_private_free(p)
+	return os_get_static_memory_usage(o) == before
 }
 
 // Whether the DictionaryPrivate of `d`, held by `d` alone, not read-only and never accessed out of
