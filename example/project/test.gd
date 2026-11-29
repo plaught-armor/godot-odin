@@ -7,6 +7,7 @@ var _arrived: int = -1
 var _ticker: Ticker
 var _failures: int = 0
 var _frames: int = 0
+var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
@@ -27,6 +28,7 @@ const AREA_DONE_TICK: int = 7
 
 
 func _initialize() -> void:
+	OS.add_logger(_gate)
 	var failures: int = 0
 	var w: Walker = Walker.new()
 	w.arrived.connect(func(steps: int) -> void: _arrived = steps)
@@ -5564,7 +5566,7 @@ func _check_dict_traits_case(b2: Bag, d: Dictionary) -> int:
 func _check_replaced_dict_traits(b2: Bag, dicts: Array, pool: Array) -> int:
 	var failures: int = 0
 	var script: Script = get_script()
-	var base: String = script.get_instance_base_type()
+	var base: StringName = script.get_instance_base_type()
 	var typed: Array = dicts.duplicate()
 	typed.append_array([Dictionary({b2: 1}, TYPE_OBJECT, &"RefCounted", null, TYPE_INT, &"", null),
 		Dictionary({1: self}, TYPE_INT, &"", null, TYPE_OBJECT, base, script),
@@ -6962,6 +6964,10 @@ func _process(_delta: float) -> bool:
 	_failures += _check_reports()
 	_failures += _check_variant_ops()
 	_failures += _check_encodings()
+	OS.remove_logger(_gate)
+	if _gate.count() > 0:
+		print("FAIL: %d script errors above" % _gate.count())
+		_failures += 1
 	print("example: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 	return false
@@ -6985,13 +6991,54 @@ class ReportLogger:
 		seen.append([error_type, function, file.get_file(), line, code, rationale])
 
 
+# Counts the script errors reported while it is installed and not muted, from any thread. The
+# parity checks provoke engine errors on purpose, so those pass; a script error never should, as
+# it stops the check it happens in partway.
+class ScriptErrorGate:
+	extends Logger
+	var _lock: Mutex = Mutex.new()
+	var _count: int = 0
+	var _muted: bool = false
+
+	func _log_error(
+		_function: String,
+		_file: String,
+		_line: int,
+		_code: String,
+		_rationale: String,
+		_editor_notify: bool,
+		error_type: int,
+		_script_backtraces: Array[ScriptBacktrace],
+	) -> void:
+		if error_type != ERROR_TYPE_SCRIPT:
+			return
+		_lock.lock()
+		if not _muted:
+			_count += 1
+		_lock.unlock()
+
+	# Mutes the gate around a script error raised on purpose.
+	func set_muted(muted: bool) -> void:
+		_lock.lock()
+		_muted = muted
+		_lock.unlock()
+
+	func count() -> int:
+		_lock.lock()
+		var n: int = _count
+		_lock.unlock()
+		return n
+
+
 # Bag.report logs one of each kind; each arrives with its type, place, cause and text. A line of
 # -1 stands for any line in the Odin file.
 func _check_reports() -> int:
 	var logger: ReportLogger = ReportLogger.new()
 	OS.add_logger(logger)
+	_gate.set_muted(true)
 	for kind: int in 4:
 		Bag.report(kind)
+	_gate.set_muted(false)
 	OS.remove_logger(logger)
 	var want: Array[Array] = [
 		[Logger.ERROR_TYPE_ERROR, "bag_report", "extras.odin", -1, "kind == 0", "bag 0"],
