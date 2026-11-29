@@ -4,6 +4,7 @@
 package example
 
 import "../../godot"
+import "../../godot/aabb"
 import gde "../../gdextension"
 import "base:intrinsics"
 import "base:runtime"
@@ -5699,34 +5700,34 @@ bag_replaced_planes :: proc(self: ^Bag, a, b, c: godot.Plane, v, w, u: godot.Vec
 bag_replaced_aabbs :: proc(self: ^Bag, a, b: godot.AABB, p: godot.Plane, v, w: godot.Vector3, x: f64, n: i64) -> godot.PackedInt64Array {
 	o: Basis_Results
 	a := a
-	put_basis_result(&o, godot.aabb_new())
-	put_basis_result(&o, godot.aabb_new_from_aabb(a))
-	put_basis_result(&o, godot.aabb_new_from_vector3_vector3(v, w))
-	put_basis_result(&o, godot.aabb_abs(&a))
-	put_basis_result(&o, godot.aabb_get_center(&a))
-	put_basis_result(&o, godot.aabb_get_volume(&a))
-	put_basis_result(&o, godot.aabb_has_volume(&a))
-	put_basis_result(&o, godot.aabb_has_surface(&a))
-	put_basis_result(&o, godot.aabb_has_point(&a, v))
-	put_basis_result(&o, godot.aabb_is_equal_approx(&a, b))
-	put_basis_result(&o, godot.aabb_is_finite(&a))
-	put_basis_result(&o, godot.aabb_intersects(&a, b))
-	put_basis_result(&o, godot.aabb_encloses(&a, b))
-	put_basis_result(&o, godot.aabb_intersects_plane(&a, p))
-	put_basis_result(&o, godot.aabb_intersection(&a, b))
-	put_basis_result(&o, godot.aabb_merge(&a, b))
-	put_basis_result(&o, godot.aabb_expand(&a, v))
-	put_basis_result(&o, godot.aabb_grow(&a, x))
-	put_basis_result(&o, godot.aabb_get_support(&a, w))
-	put_basis_result(&o, godot.aabb_get_longest_axis(&a))
-	put_basis_result(&o, godot.aabb_get_longest_axis_index(&a))
-	put_basis_result(&o, godot.aabb_get_longest_axis_size(&a))
-	put_basis_result(&o, godot.aabb_get_shortest_axis(&a))
-	put_basis_result(&o, godot.aabb_get_shortest_axis_index(&a))
-	put_basis_result(&o, godot.aabb_get_shortest_axis_size(&a))
-	put_basis_result(&o, godot.aabb_get_endpoint(&a, n))
-	put_basis_result(&o, godot.aabb_intersects_segment(&a, v, w))
-	put_basis_result(&o, godot.aabb_intersects_ray(&a, v, w))
+	put_basis_result(&o, aabb.new())
+	put_basis_result(&o, aabb.new(a))
+	put_basis_result(&o, aabb.new(v, w))
+	put_basis_result(&o, aabb.abs(&a))
+	put_basis_result(&o, aabb.get_center(&a))
+	put_basis_result(&o, aabb.get_volume(&a))
+	put_basis_result(&o, aabb.has_volume(&a))
+	put_basis_result(&o, aabb.has_surface(&a))
+	put_basis_result(&o, aabb.has_point(&a, v))
+	put_basis_result(&o, aabb.is_equal_approx(&a, b))
+	put_basis_result(&o, aabb.is_finite(&a))
+	put_basis_result(&o, aabb.intersects(&a, b))
+	put_basis_result(&o, aabb.encloses(&a, b))
+	put_basis_result(&o, aabb.intersects_plane(&a, p))
+	put_basis_result(&o, aabb.intersection(&a, b))
+	put_basis_result(&o, aabb.merge(&a, b))
+	put_basis_result(&o, aabb.expand(&a, v))
+	put_basis_result(&o, aabb.grow(&a, x))
+	put_basis_result(&o, aabb.get_support(&a, w))
+	put_basis_result(&o, aabb.get_longest_axis(&a))
+	put_basis_result(&o, aabb.get_longest_axis_index(&a))
+	put_basis_result(&o, aabb.get_longest_axis_size(&a))
+	put_basis_result(&o, aabb.get_shortest_axis(&a))
+	put_basis_result(&o, aabb.get_shortest_axis_index(&a))
+	put_basis_result(&o, aabb.get_shortest_axis_size(&a))
+	put_basis_result(&o, aabb.get_endpoint(&a, n))
+	put_basis_result(&o, aabb.intersects_segment(&a, v, w))
+	put_basis_result(&o, aabb.intersects_ray(&a, v, w))
 	return godot.packed_of_int64(o.v[:o.n])
 }
 
