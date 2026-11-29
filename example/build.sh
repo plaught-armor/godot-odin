@@ -26,6 +26,14 @@ for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.
 	if ! diff -u "../$f" "$scratch/bindgen/$f"; then echo "bindgen golden: FAIL $f"; exit 1; fi
 done
 echo "bindgen golden: PASS"
+# The alias packages regenerated from the committed godot/*.odin match the committed godot/*/ ones.
+python3 ../tools/odin_aliasgen.py "$scratch/aliasgen"
+alias_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort; }
+if ! diff -u <(alias_dirs ../godot) <(alias_dirs "$scratch/aliasgen/godot"); then echo "alias golden: FAIL package list"; exit 1; fi
+for d in $(alias_dirs ../godot); do
+	if ! diff -ru "../godot/$d" "$scratch/aliasgen/godot/$d"; then echo "alias golden: FAIL $d"; exit 1; fi
+done
+echo "alias golden: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
