@@ -10,8 +10,13 @@ import "../../godot/basis"
 import "../../godot/callable"
 import "../../godot/color"
 import "../../godot/dictionary"
+import "../../godot/navigation_mesh"
+import "../../godot/navigation_path_query_parameters_2d"
+import "../../godot/navigation_path_query_parameters_3d"
+import "../../godot/navigation_polygon"
 import "../../godot/navigation_server_2d"
 import "../../godot/navigation_server_3d"
+import "../../godot/node_2d"
 import "../../godot/node_path"
 import "../../godot/packed_byte_array"
 import "../../godot/packed_color_array"
@@ -23,8 +28,14 @@ import "../../godot/packed_string_array"
 import "../../godot/packed_vector2_array"
 import "../../godot/packed_vector3_array"
 import "../../godot/packed_vector4_array"
+import "../../godot/physics_direct_space_state_2d"
+import "../../godot/physics_direct_space_state_3d"
+import "../../godot/physics_ray_query_parameters_2d"
+import "../../godot/physics_ray_query_parameters_3d"
 import "../../godot/physics_server_2d"
 import "../../godot/physics_server_3d"
+import "../../godot/physics_shape_query_parameters_2d"
+import "../../godot/physics_shape_query_parameters_3d"
 import "../../godot/plane"
 import "../../godot/projection"
 import "../../godot/quaternion"
@@ -33,6 +44,8 @@ import "../../godot/rect2i"
 import "../../godot/rendering_server"
 import "../../godot/rid"
 import "../../godot/signal"
+import "../../godot/skeleton_2d"
+import "../../godot/skeleton_3d"
 import "../../godot/String"
 import "../../godot/string_name"
 import "../../godot/transform2d"
@@ -847,9 +860,9 @@ ray_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	for h, r in out {
 		i := r / 2
 		if h.hit != (r % 2 == 0) || (h.hit && (h.collider != bodies[i] || h.collider_id != u64(i + 1))) { bad += 1 }
-		godot.physics_ray_query_parameters3d_set_from(query, from[r])
-		godot.physics_ray_query_parameters3d_set_to(query, to[r])
-		d := godot.physics_direct_space_state3d_intersect_ray(state, query)
+		physics_ray_query_parameters_3d.set_from(query, from[r])
+		physics_ray_query_parameters_3d.set_to(query, to[r])
+		d := physics_direct_space_state_3d.intersect_ray(state, query)
 		v := godot.variant(d)
 		dictionary.destroy(&d)
 		defer gde.variant_destroy(&v)
@@ -892,9 +905,9 @@ ray_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	for h, r in out {
 		i := r / 2
 		if h.hit != (r % 2 == 0) || (h.hit && (h.collider != bodies[i] || h.collider_id != u64(i + 1))) { bad += 1 }
-		godot.physics_ray_query_parameters2d_set_from(query, from[r])
-		godot.physics_ray_query_parameters2d_set_to(query, to[r])
-		d := godot.physics_direct_space_state2d_intersect_ray(state, query)
+		physics_ray_query_parameters_2d.set_from(query, from[r])
+		physics_ray_query_parameters_2d.set_to(query, to[r])
+		d := physics_direct_space_state_2d.intersect_ray(state, query)
 		v := godot.variant(d)
 		dictionary.destroy(&d)
 		defer gde.variant_destroy(&v)
@@ -979,7 +992,7 @@ shape_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	defer for b in bodies { physics_server_3d.free_rid(ps, b) }
 	query := godot.construct(godot.PhysicsShapeQueryParameters3D)
 	defer godot.release(query)
-	godot.physics_shape_query_parameters3d_set_shape_rid(query, shape)
+	physics_shape_query_parameters_3d.set_shape_rid(query, shape)
 	// Query 2i on body i, 2i + 1 beside it.
 	at, from: [2 * N]godot.Transform3D
 	motion: [2 * N]godot.Vector3
@@ -997,8 +1010,8 @@ shape_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 		i := q / 2
 		h := out[2 * q]
 		if counts[q] != i32(1 - q % 2) || (counts[q] == 1 && (h.collider != bodies[i] || h.collider_id != u64(i + 1) || h.shape != 0)) { bad += 1 }
-		godot.physics_shape_query_parameters3d_set_transform(query, at[q])
-		a := godot.physics_direct_space_state3d_intersect_shape(state, query, 2)
+		physics_shape_query_parameters_3d.set_transform(query, at[q])
+		a := physics_direct_space_state_3d.intersect_shape(state, query, 2)
 		defer array.destroy(&a)
 		if array.size(&a) != i64(counts[q]) { bad += 1; continue }
 		if counts[q] == 0 { continue }
@@ -1016,9 +1029,9 @@ shape_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	for c, q in casts {
 		// On a body, contact is 4 of the 10 down; beside one, nothing is met.
 		if (q % 2 == 0) == (c.safe == 1) || c.safe > c.unsafe { bad += 1 }
-		godot.physics_shape_query_parameters3d_set_transform(query, from[q])
-		godot.physics_shape_query_parameters3d_set_motion(query, motion[q])
-		p := godot.physics_direct_space_state3d_cast_motion(state, query)
+		physics_shape_query_parameters_3d.set_transform(query, from[q])
+		physics_shape_query_parameters_3d.set_motion(query, motion[q])
+		p := physics_direct_space_state_3d.cast_motion(state, query)
 		defer packed_float32_array.destroy(&p)
 		if packed_float32_array.size(&p) != 2 || c != {f32(packed_float32_array.get(&p, 0)), f32(packed_float32_array.get(&p, 1))} { bad += 1 }
 	}
@@ -1038,7 +1051,7 @@ shape_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	defer for b in bodies { physics_server_2d.free_rid(ps, b) }
 	query := godot.construct(godot.PhysicsShapeQueryParameters2D)
 	defer godot.release(query)
-	godot.physics_shape_query_parameters2d_set_shape_rid(query, shape)
+	physics_shape_query_parameters_2d.set_shape_rid(query, shape)
 	at, from: [2 * N]godot.Transform2D
 	motion: [2 * N]godot.Vector2
 	for i in 0 ..< 2 * N {
@@ -1054,8 +1067,8 @@ shape_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 		i := q / 2
 		h := out[2 * q]
 		if counts[q] != i32(1 - q % 2) || (counts[q] == 1 && (h.collider != bodies[i] || h.collider_id != u64(i + 1) || h.shape != 0)) { bad += 1 }
-		godot.physics_shape_query_parameters2d_set_transform(query, at[q])
-		a := godot.physics_direct_space_state2d_intersect_shape(state, query, 2)
+		physics_shape_query_parameters_2d.set_transform(query, at[q])
+		a := physics_direct_space_state_2d.intersect_shape(state, query, 2)
 		defer array.destroy(&a)
 		if array.size(&a) != i64(counts[q]) { bad += 1; continue }
 		if counts[q] == 0 { continue }
@@ -1072,9 +1085,9 @@ shape_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	godot.physics_cast_motions_2d(state, query, from[:], motion[:], casts[:])
 	for c, q in casts {
 		if (q % 2 == 0) == (c.safe == 1) || c.safe > c.unsafe { bad += 1 }
-		godot.physics_shape_query_parameters2d_set_transform(query, from[q])
-		godot.physics_shape_query_parameters2d_set_motion(query, motion[q])
-		p := godot.physics_direct_space_state2d_cast_motion(state, query)
+		physics_shape_query_parameters_2d.set_transform(query, from[q])
+		physics_shape_query_parameters_2d.set_motion(query, motion[q])
+		p := physics_direct_space_state_2d.cast_motion(state, query)
 		defer packed_float32_array.destroy(&p)
 		if packed_float32_array.size(&p) != 2 || c != {f32(packed_float32_array.get(&p, 0)), f32(packed_float32_array.get(&p, 1))} { bad += 1 }
 	}
@@ -6497,14 +6510,14 @@ bag_paths_place :: proc() {
 	f.mesh = godot.construct(godot.NavigationMesh)
 	f.polygon = godot.construct(godot.NavigationPolygon)
 	vs3, vs2 := godot.packed_of_vector3(at3[:]), godot.packed_of_vector2(PATH_CORNERS[:])
-	godot.navigation_mesh_set_vertices(f.mesh, vs3)
-	godot.navigation_polygon_set_vertices(f.polygon, vs2)
+	navigation_mesh.set_vertices(f.mesh, vs3)
+	navigation_polygon.set_vertices(f.polygon, vs2)
 	godot.destroy[.PACKED_VECTOR3_ARRAY](&vs3)
 	godot.destroy[.PACKED_VECTOR2_ARRAY](&vs2)
 	for i in 0 ..< len(PATH_SQUARES_3D) {
 		p3, p2 := godot.packed_of_int32(PATH_SQUARES_3D[i][:]), godot.packed_of_int32(PATH_SQUARES_2D[i][:])
-		godot.navigation_mesh_add_polygon(f.mesh, p3)
-		godot.navigation_polygon_add_polygon(f.polygon, p2)
+		navigation_mesh.add_polygon(f.mesh, p3)
+		navigation_polygon.add_polygon(f.polygon, p2)
 		godot.destroy[.PACKED_INT32_ARRAY](&p3)
 		godot.destroy[.PACKED_INT32_ARRAY](&p2)
 	}
@@ -6531,8 +6544,8 @@ path_mismatches_3d :: proc(m: godot.RID) -> (bad: i64) {
 	defer godot.release(query)
 	result := godot.construct(godot.NavigationPathQueryResult3D)
 	defer godot.release(result)
-	godot.navigation_path_query_parameters3d_set_map(query, m)
-	godot.navigation_path_query_parameters3d_set_metadata_flags(query, 0)
+	navigation_path_query_parameters_3d.set_map(query, m)
+	navigation_path_query_parameters_3d.set_metadata_flags(query, 0)
 	from, to: [N]godot.Vector3
 	for i in 0 ..< N { from[i], to[i] = path_at(PATH_FROM[i]), path_at(PATH_TO[i]) }
 	short: [7]godot.Vector3
@@ -6567,8 +6580,8 @@ path_mismatches_2d :: proc(m: godot.RID) -> (bad: i64) {
 	defer godot.release(query)
 	result := godot.construct(godot.NavigationPathQueryResult2D)
 	defer godot.release(result)
-	godot.navigation_path_query_parameters2d_set_map(query, m)
-	godot.navigation_path_query_parameters2d_set_metadata_flags(query, 0)
+	navigation_path_query_parameters_2d.set_map(query, m)
+	navigation_path_query_parameters_2d.set_metadata_flags(query, 0)
 	from, to := PATH_FROM, PATH_TO
 	short: [7]godot.Vector2
 	cut: [N]godot.Nav_Path
@@ -6695,7 +6708,7 @@ bag_agents_done :: proc() -> i64 {
 // it. 0 when all match.
 bag_skeleton_mismatches :: proc(self: ^Bag, skeleton: godot.Skeleton3D) -> (bad: i64) {
 	BONES :: 4
-	if godot.skeleton3d_get_bone_count(skeleton) != BONES { return 1 }
+	if skeleton_3d.get_bone_count(skeleton) != BONES { return 1 }
 	rz :: proc(a: f32) -> godot.Quaternion { return quaternion.from_euler({0, 0, a}) }
 	positions := [BONES]godot.Vector3{{1, 0, 0}, {0, 2, 0}, {0, 0, 3}, {5, 0, 0}}
 	rotations := [BONES]godot.Quaternion{rz(0), rz(0.5), rz(-0.25), rz(1)}
@@ -6705,9 +6718,9 @@ bag_skeleton_mismatches :: proc(self: ^Bag, skeleton: godot.Skeleton3D) -> (bad:
 	godot.skeleton_set_bone_scales(skeleton, 0, scales[:])
 	for i in 0 ..< BONES {
 		b := i64(i)
-		if godot.skeleton3d_get_bone_pose_position(skeleton, b) != positions[i] { bad += 1 }
-		if godot.skeleton3d_get_bone_pose_rotation(skeleton, b) != rotations[i] { bad += 1 }
-		if godot.skeleton3d_get_bone_pose_scale(skeleton, b) != scales[i] { bad += 1 }
+		if skeleton_3d.get_bone_pose_position(skeleton, b) != positions[i] { bad += 1 }
+		if skeleton_3d.get_bone_pose_rotation(skeleton, b) != rotations[i] { bad += 1 }
+		if skeleton_3d.get_bone_pose_scale(skeleton, b) != scales[i] { bad += 1 }
 	}
 	got_p, got_s: [BONES]godot.Vector3
 	got_q: [BONES]godot.Quaternion
@@ -6721,7 +6734,7 @@ bag_skeleton_mismatches :: proc(self: ^Bag, skeleton: godot.Skeleton3D) -> (bad:
 	globals: [BONES]godot.Transform3D
 	godot.skeleton_get_bone_global_poses(skeleton, 0, globals[:])
 	for &g, i in globals {
-		if g != godot.skeleton3d_get_bone_global_pose(skeleton, i64(i)) { bad += 1 }
+		if g != skeleton_3d.get_bone_global_pose(skeleton, i64(i)) { bad += 1 }
 		if !vector3.is_equal_approx(&g.origin, origins[i]) { bad += 1 }
 	}
 	moved := [2]godot.Vector3{{7, 7, 7}, {8, 8, 8}}
@@ -6737,11 +6750,11 @@ bag_skeleton_mismatches :: proc(self: ^Bag, skeleton: godot.Skeleton3D) -> (bad:
 // written, and a range write against the bones outside it. 0 when all match.
 bag_skeleton_mismatches_2d :: proc(self: ^Bag, skeleton: godot.Skeleton2D) -> (bad: i64) {
 	BONES :: 4
-	if godot.skeleton2d_get_bone_count(skeleton) != BONES { return 1 }
+	if skeleton_2d.get_bone_count(skeleton) != BONES { return 1 }
 	bones: [BONES]godot.Bone2D
 	godot.skeleton_get_bone_nodes_2d(skeleton, 0, bones[:])
 	for b, i in bones {
-		if b == nil || b != godot.skeleton2d_get_bone(skeleton, i64(i)) { bad += 1 }
+		if b == nil || b != skeleton_2d.get_bone(skeleton, i64(i)) { bad += 1 }
 	}
 	positions := [BONES]godot.Vector2{{1, 0}, {0, 2}, {3, 0}, {5, 5}}
 	rotations := [BONES]f32{0, 0.5, -0.25, 1}
@@ -6751,9 +6764,9 @@ bag_skeleton_mismatches_2d :: proc(self: ^Bag, skeleton: godot.Skeleton2D) -> (b
 	godot.bones_set_scales_2d(bones[:], scales[:])
 	for b, i in bones {
 		n := godot.Node2D(b)
-		if godot.node2d_get_position(n) != positions[i] { bad += 1 }
-		if f32(godot.node2d_get_rotation(n)) != rotations[i] { bad += 1 }
-		if godot.node2d_get_scale(n) != scales[i] { bad += 1 }
+		if node_2d.get_position(n) != positions[i] { bad += 1 }
+		if f32(node_2d.get_rotation(n)) != rotations[i] { bad += 1 }
+		if node_2d.get_scale(n) != scales[i] { bad += 1 }
 	}
 	got_p, got_s: [BONES]godot.Vector2
 	got_r: [BONES]f32

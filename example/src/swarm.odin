@@ -5,6 +5,8 @@ package example
 import gde "../../gdextension"
 import "../../godot"
 import "../../godot/basis"
+import "../../godot/multi_mesh"
+import "../../godot/node_3d"
 import "../../godot/physics_server_3d"
 import "../../godot/transform3d"
 
@@ -47,14 +49,14 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	}
 	defer godot.release(mm)
 	n := int(max(self.count, 0))
-	start := godot.node3d_get_global_transform(node).origin
-	godot.node3d_set_as_top_level(node, true)
-	godot.node3d_set_global_transform(node, transform3d.new())
+	start := node_3d.get_global_transform(node).origin
+	node_3d.set_as_top_level(node, true)
+	node_3d.set_global_transform(node, transform3d.new())
 	// The format changes only on an empty multimesh.
-	godot.multi_mesh_set_instance_count(mm, 0)
-	godot.multi_mesh_set_transform_format(mm, .TRANSFORM_3D)
-	godot.multi_mesh_set_instance_count(mm, i64(n))
-	self.batch = godot.multimesh_batch_make(godot.resource_get_rid(godot.Resource(mm)), n, false, godot.multi_mesh_is_using_colors(mm), godot.multi_mesh_is_using_custom_data(mm), allocate = false)
+	multi_mesh.set_instance_count(mm, 0)
+	multi_mesh.set_transform_format(mm, .TRANSFORM_3D)
+	multi_mesh.set_instance_count(mm, i64(n))
+	self.batch = godot.multimesh_batch_make(godot.resource_get_rid(godot.Resource(mm)), n, false, multi_mesh.is_using_colors(mm), multi_mesh.is_using_custom_data(mm), allocate = false)
 	self.bodies = make([]godot.RID, n)
 	self.states = make([]godot.PhysicsDirectBodyState3D, n)
 	self.transforms = make([]godot.Transform3D, n)
@@ -62,7 +64,7 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	self.shape = physics_server_3d.sphere_shape_create(ps)
 	radius := godot.variant(f64(0.5))
 	physics_server_3d.shape_set_data(ps, self.shape, radius)
-	world := godot.node3d_get_world_3d(node)
+	world := node_3d.get_world_3d(node)
 	space := godot.world3d_get_space(world)
 	godot.release(world)
 	// The transforms slice holds the starting places until the first physics frame reads over them.
