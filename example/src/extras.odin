@@ -16,8 +16,10 @@ import "../../godot/navigation_path_query_parameters_3d"
 import "../../godot/navigation_polygon"
 import "../../godot/navigation_server_2d"
 import "../../godot/navigation_server_3d"
+import "../../godot/node"
 import "../../godot/node_2d"
 import "../../godot/node_path"
+import "../../godot/object"
 import "../../godot/packed_byte_array"
 import "../../godot/packed_color_array"
 import "../../godot/packed_float32_array"
@@ -471,7 +473,7 @@ register_extras :: proc() {
 	bump_name = godot.static_name("bump")
 	tally_name := godot.static_name("Tally")
 	tally = gde.classdb_construct_object3(&tally_name)
-	godot.object_notification(godot.Object(tally), 0, false)
+	object.notification(godot.Object(tally), 0, false)
 	godot.register_singleton("ExampleTally", godot.Object(tally))
 
 	ghost_class = godot.class(Ghost, "Ghost", "Node", nil, godot.Options(Ghost){runtime = true})
@@ -1351,12 +1353,12 @@ bag_texts :: proc(self: ^Bag, name: godot.StringName, path: godot.NodePath) -> s
 // Sets `node`'s editor description from Odin text: a cached constant for `n` = 0, else text built
 // at run time. Answers the live temp_text count, and for `n` != 0 first the count inside a nested
 // engine-call scope times 10: 0, or 21 when the nested scope's own text ended with it.
-bag_describe :: proc(self: ^Bag, node: godot.Node, n: i64) -> i64 {
+bag_describe :: proc(self: ^Bag, target: godot.Node, n: i64) -> i64 {
 	if n == 0 {
-		godot.node_set_editor_description(node, godot.intern_text("fixed"))
+		node.set_editor_description(target, godot.intern_text("fixed"))
 		return i64(godot.temp_texts_live())
 	}
-	godot.node_set_editor_description(node, godot.temp_text(fmt.tprintf("item %d", n)))
+	node.set_editor_description(target, godot.temp_text(fmt.tprintf("item %d", n)))
 	inner: int
 	{
 		godot.enter()
@@ -5049,7 +5051,7 @@ bag_misuse_bounds :: proc(self: ^Bag, i: i64) -> i64 {
 }
 
 bump_from_task :: proc(t: ^gde.ObjectPtr) {
-	v := godot.object_call(godot.Object(t^), bump_name)
+	v := object.call(godot.Object(t^), bump_name)
 	gde.variant_destroy(&v)
 }
 
