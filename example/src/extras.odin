@@ -294,6 +294,8 @@ register_extras :: proc() {
 	godot.method(b, "light_gi_done", bag_light_gi_done)
 	godot.method(b, "lightmap_place", bag_lightmap_place, {"scenario", "exposure_scenario", "texture", "full", "half", "layer", "exposed"})
 	godot.method(b, "lightmap_done", bag_lightmap_done)
+	godot.method(b, "decal_place", bag_decal_place, {"scenario", "dark_scenario", "red", "white", "blue"})
+	godot.method(b, "decal_done", bag_decal_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3449,6 +3451,63 @@ bag_lightmap_place :: proc(self: ^Bag, scenario, exposure_scenario, texture, ful
 
 bag_lightmap_done :: proc(self: ^Bag) {
 	godot.lightmaps_free(lightmap_test_maps[:], lightmap_test_instances[:])
+}
+
+// The decals `decal_place` made for decal_render_test.gd, which reads back what they drew.
+DECALS :: 11
+decal_test_decals, decal_test_instances: [DECALS]godot.RID
+
+// Makes DECALS decals through `decals_make`, the first 9 in `scenario` and the last 2 in
+// `dark_scenario`, each a 3 by 2 by 3 box through `decals_set_sizes`, and stands them through
+// `instances_set_transforms`: decals 0 to 4 at x = -8, -4, 0, 4 and 8 of row z = -4, decals 5
+// and 6 at x = -8 and -4 of row z = 4 but 0.9 and 0.5 up, decals 7 and 8 at x = 4 and 8 of row
+// z = 4 tilted 60 degrees about X, decals 9 and 10 at x = -4 and 4 of row z = 0. Through
+// `decals_set_textures` decal 1 takes `white` for albedo, decals 9 and 10 `blue` for emission and
+// the rest `red` for albedo. Then, through sub-slices: decal 1 is tinted green with
+// `decals_set_modulates`; decal 2 mixes in no albedo with `decals_set_albedo_mixes`; decal 3 lands
+// on no layer with `decals_set_cull_masks`; decal 4 fades out from 2 units off with
+// `decals_set_distance_fades`; decals 5 and 6 fade 0 above, and 0 and 1 below, with
+// `decals_set_fades`; decal 8 fades on surfaces not facing it head on with
+// `decals_set_normal_fades`; decal 10 shines at energy 0.25 with `decals_set_emission_energies`.
+// Free with `decal_done`.
+bag_decal_place :: proc(self: ^Bag, scenario, dark_scenario, red, white, blue: godot.RID) {
+	decals := decal_test_decals[:]
+	godot.decals_make(scenario, decals[:9], decal_test_instances[:9])
+	godot.decals_make(dark_scenario, decals[9:], decal_test_instances[9:])
+	sizes: [DECALS]godot.Vector3
+	for &s in sizes { s = {3, 2, 3} }
+	godot.decals_set_sizes(decals, sizes[:])
+	flat := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	tilted := godot.Basis{{1, 0, 0}, {0, 0.5, -0.8660254}, {0, 0.8660254, 0.5}}
+	ts := [DECALS]godot.Transform3D{
+		{flat, {-8, 0, -4}}, {flat, {-4, 0, -4}}, {flat, {0, 0, -4}}, {flat, {4, 0, -4}}, {flat, {8, 0, -4}},
+		{flat, {-8, 0.9, 4}}, {flat, {-4, 0.5, 4}}, {tilted, {4, 0, 4}}, {tilted, {8, 0, 4}},
+		{flat, {-4, 0, 0}}, {flat, {4, 0, 0}},
+	}
+	godot.instances_set_transforms(decal_test_instances[:], ts[:])
+	albedos := [9]godot.RID{red, white, red, red, red, red, red, red, red}
+	godot.decals_set_textures(.DECAL_TEXTURE_ALBEDO, decals[:9], albedos[:])
+	emissions := [2]godot.RID{blue, blue}
+	godot.decals_set_textures(.DECAL_TEXTURE_EMISSION, decals[9:], emissions[:])
+	green := [1]godot.Color{{0, 1, 0, 1}}
+	godot.decals_set_modulates(decals[1:2], green[:])
+	none := [1]f32{0}
+	godot.decals_set_albedo_mixes(decals[2:3], none[:])
+	no_layers := [1]u32{0}
+	godot.decals_set_cull_masks(decals[3:4], no_layers[:])
+	fading := [1]bool{true}
+	begins, lengths := [1]f32{2}, [1]f32{1}
+	godot.decals_set_distance_fades(decals[4:5], fading[:], begins[:], lengths[:])
+	aboves, belows := [2]f32{0, 0}, [2]f32{0, 1}
+	godot.decals_set_fades(decals[5:7], aboves[:], belows[:])
+	head_on := [1]f32{0.999}
+	godot.decals_set_normal_fades(decals[8:9], head_on[:])
+	quarter := [1]f32{0.25}
+	godot.decals_set_emission_energies(decals[10:], quarter[:])
+}
+
+bag_decal_done :: proc(self: ^Bag) {
+	godot.decals_free(decal_test_decals[:], decal_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

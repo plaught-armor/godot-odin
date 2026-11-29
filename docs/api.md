@@ -743,6 +743,38 @@ plane reading all of layer 0 must show both colors, one reading its left half on
 layer 1 blue. In a view of its own with camera attributes, a plane reading a lightmap baked at
 exposure 2 must show its red dimmed. An unshaded node-drawn plane proves the readback works.
 
+## Server decals
+
+`godot/decals.odin` makes bare RenderingServer decals over slices: one decal RID and one instance
+RID per decal, with no Decal node. A decal's look belongs to the decal; where it stands belongs to
+its instance, which `instances_set_transforms` (above) moves, and it projects along the instance's
+-Y onto the geometry its box holds. The Mobile renderer draws at most 8 decals on one geometry
+instance and drops the rest. The Compatibility renderer on 4.7-stable draws no decals.
+
+| Proc | Use |
+|---|---|
+| `decals_make(scenario, decals, instances)` | Fills `decals` with new decals, with the server's defaults (a 2 by 2 by 2 box, no textures), and `instances` with an instance of each in `scenario`. |
+| `decals_free(decals, instances)` | Frees each instance, then each decal. |
+| `decals_set_sizes(decals, sizes)` | Each decal's box, full width, height and depth. |
+| `decals_set_textures(type, decals, textures)` | Each decal's albedo, normal, ORM or emission texture; a zero RID for none. |
+| `decals_set_emission_energies(decals, energies)` | How bright each decal's emission shines. |
+| `decals_set_albedo_mixes(decals, mixes)` | How much of each decal's albedo covers what it lands on, 0 to 1. |
+| `decals_set_modulates(decals, colors)` | The tint on each decal's albedo and emission. |
+| `decals_set_cull_masks(decals, masks)` | The render layers each decal lands on. |
+| `decals_set_distance_fades(decals, enabled, begins, lengths)` | Whether each decal fades with camera distance, from `begins[i]` over `lengths[i]`. |
+| `decals_set_fades(decals, aboves, belows)` | How each decal fades toward the top and bottom of its box; 0 is full strength to the edge. |
+| `decals_set_normal_fades(decals, fades)` | How each decal fades on surfaces turned from its projection, 0 to 1. |
+
+The lengths must match in every proc. `example/project/decal_render_test.gd`, which build.sh runs
+per rendering method in a window, reads back white planes, one under each decal. Under a light
+straight down, a red albedo decal must draw red out past where the default box ends, one tinted
+green must draw green, and ones with no albedo mix, no layers or a distance fade must leave the
+plane white. Of two decals with no upper fade, the one with lower fade 1 must draw paler than the one
+with none; of two tilted decals, only the one with normal fade 0.999 must leave its plane white. With
+no light, an emission decal at energy 0.25 must shine dimmer than one at 1. A Decal node proves
+decals draw and the readback works; without it the test prints SKIP, which build.sh takes only from
+the Compatibility renderer.
+
 ## Server particles
 
 `godot/particles.odin` makes and drives bare RenderingServer GPU particle systems over slices: one

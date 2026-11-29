@@ -42,6 +42,8 @@ class Bag : RefCounted
   method colors() -> PackedStringArray usage=6 flags=1
   method count() -> int usage=6 flags=49
   method count_text(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> int usage=6 flags=1
+  method decal_done() -> Nil usage=6 flags=1
+  method decal_place(scenario: RID usage=6, dark_scenario: RID usage=6, red: RID usage=6, white: RID usage=6, blue: RID usage=6) -> Nil usage=6 flags=1
   method decompressed_in_house() -> int usage=6 flags=33
   method defer(n: int usage=6) -> Nil usage=6 flags=1
   method describe(node: Object class=Node usage=6, n: int usage=6) -> int usage=6 flags=1
