@@ -306,6 +306,8 @@ register_extras :: proc() {
 	godot.method(b, "fog_volume_done", bag_fog_volume_done)
 	godot.method(b, "occluder_place", bag_occluder_place, {"scenario"})
 	godot.method(b, "occluder_done", bag_occluder_done)
+	godot.method(b, "voxel_gi_place", bag_voxel_gi_place, {"scenario", "second_scenario", "source"})
+	godot.method(b, "voxel_gi_done", bag_voxel_gi_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3642,6 +3644,56 @@ bag_occluder_place :: proc(self: ^Bag, scenario: godot.RID) {
 
 bag_occluder_done :: proc(self: ^Bag) {
 	godot.occluders_free(occluder_test_occluders[:], occluder_test_instances[:])
+}
+
+// The voxel GIs `voxel_gi_place` made for voxel_gi_render_test.gd, which reads back what they lit.
+VOXEL_GIS :: 9
+voxel_gi_test_gis, voxel_gi_test_instances: [VOXEL_GIS]godot.RID
+
+// Makes VOXEL_GIS voxel GIs through `voxel_gis_make`, 0 to 4 in `scenario` and 5 to 8 in
+// `second_scenario`, since Forward+ draws at most 8 in a view, and stands them through
+// `instances_set_transforms` 1.5 up in the cells of voxel_gi_render_test.gd, voxel GI `i` in cell
+// `i`: x = -4 for even `i` and 4 for odd, z = -12 + 6 * (i / 2). Through `voxel_gis_allocate_data`
+// all of them take a copy of the data `source`, a VoxelGIData's RID, holds, read through the
+// server's getters; its box is the test's 5 by 4 by 5 VoxelGI's. Every setter then sets each one,
+// all at the VoxelGI node's defaults (bias 1.5) except, in turn, voxel GI 1 energy 0.25, 2 dynamic
+// range 0.2, 3 propagation 0, 4 bias 6, 5 normal bias 6, 6 one bounce, 7 interior and 8 baked
+// exposure 0.5. Free with `voxel_gi_done`.
+bag_voxel_gi_place :: proc(self: ^Bag, scenario, second_scenario, source: godot.RID) {
+	gis := voxel_gi_test_gis[:]
+	godot.voxel_gis_make(scenario, gis[:5], voxel_gi_test_instances[:5])
+	godot.voxel_gis_make(second_scenario, gis[5:], voxel_gi_test_instances[5:])
+	ts: [VOXEL_GIS]godot.Transform3D
+	for &t, i in ts {
+		t.basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+		t.origin = {i % 2 == 0 ? -4 : 4, 1.5, -12 + 6 * f32(i / 2)}
+	}
+	godot.instances_set_transforms(voxel_gi_test_instances[:], ts[:])
+	rs := godot.rendering_server_singleton()
+	octree := godot.rendering_server_voxel_gi_get_octree_cells(rs, source)
+	data := godot.rendering_server_voxel_gi_get_data_cells(rs, source)
+	field := godot.rendering_server_voxel_gi_get_distance_field(rs, source)
+	levels := godot.rendering_server_voxel_gi_get_level_counts(rs, source)
+	to_cell := godot.rendering_server_voxel_gi_get_to_cell_xform(rs, source)
+	size := godot.rendering_server_voxel_gi_get_octree_size(rs, source)
+	bounds := godot.AABB{{-2.5, -2, -2.5}, {5, 4, 5}}
+	godot.voxel_gis_allocate_data(gis, to_cell, bounds, size, godot.packed_read(&octree), godot.packed_read(&data), godot.packed_read(&field), godot.packed_read(&levels))
+	godot.packed_int32_array_destroy(&levels)
+	godot.packed_byte_array_destroy(&field)
+	godot.packed_byte_array_destroy(&data)
+	godot.packed_byte_array_destroy(&octree)
+	godot.voxel_gis_set_energies(gis, {1, 0.25, 1, 1, 1, 1, 1, 1, 1})
+	godot.voxel_gis_set_dynamic_ranges(gis, {2, 2, 0.2, 2, 2, 2, 2, 2, 2})
+	godot.voxel_gis_set_propagations(gis, {0.5, 0.5, 0.5, 0, 0.5, 0.5, 0.5, 0.5, 0.5})
+	godot.voxel_gis_set_biases(gis, {1.5, 1.5, 1.5, 1.5, 6, 1.5, 1.5, 1.5, 1.5})
+	godot.voxel_gis_set_normal_biases(gis, {0, 0, 0, 0, 0, 6, 0, 0, 0})
+	godot.voxel_gis_set_use_two_bounces(gis, {true, true, true, true, true, true, false, true, true})
+	godot.voxel_gis_set_interiors(gis, {false, false, false, false, false, false, false, true, false})
+	godot.voxel_gis_set_baked_exposure_normalizations(gis, {1, 1, 1, 1, 1, 1, 1, 1, 0.5})
+}
+
+bag_voxel_gi_done :: proc(self: ^Bag) {
+	godot.voxel_gis_free(voxel_gi_test_gis[:], voxel_gi_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

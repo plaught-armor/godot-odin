@@ -65,6 +65,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.fog_volume_done": "pairs with fog_volume_place; fog_volume_render_test.gd checks it",
 	"Bag.occluder_place": "needs a renderer to cull behind the occluders; occluder_render_test.gd checks it",
 	"Bag.occluder_done": "pairs with occluder_place; occluder_render_test.gd checks it",
+	"Bag.voxel_gi_place": "needs a renderer to see the bounced light; voxel_gi_render_test.gd checks it",
+	"Bag.voxel_gi_done": "pairs with voxel_gi_place; voxel_gi_render_test.gd checks it",
 	"Bag.particles_place": "needs a renderer to see the particles; particles_render_test.gd checks it",
 	"Bag.particles_stop": "pairs with particles_place; particles_render_test.gd checks it",
 	"Bag.particles_done": "pairs with particles_place; particles_render_test.gd checks it",

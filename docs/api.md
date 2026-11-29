@@ -867,6 +867,41 @@ after it must show. It reads back after 16 frames, past the 9 the server waits w
 covered before it hides it. An OccluderInstance3D node proves culling runs and the readback works;
 without it the test prints SKIP, which build.sh takes from no renderer.
 
+## Server voxel GI
+
+`godot/voxel_gis.odin` makes bare RenderingServer voxel GIs over slices: one voxel GI RID and one
+instance RID per voxel GI, with no VoxelGI node. A voxel GI's data and look belong to the voxel GI;
+where it stands belongs to its instance, which `instances_set_transforms` moves. Only the Forward+
+renderer draws voxel GI, only through a perspective camera, and at most 8 voxel GIs in a view; it
+drops the rest. Only a VoxelGI node bakes: copy its VoxelGIData through the server's
+`voxel_gi_get_*` getters into `voxel_gis_allocate_data`.
+
+| Proc | Does |
+|---|---|
+| `voxel_gis_make(scenario, gis, instances)` | Fills `gis` with new voxel GIs, with no data and the server's defaults (dynamic range 2, energy 1, propagation 0.5, bias 1.4, normal bias 0, baked exposure 1, not interior, two bounces), and `instances` with an instance of each in `scenario`. |
+| `voxel_gis_free(gis, instances)` | Frees each instance, then each voxel GI. |
+| `voxel_gis_allocate_data(gis, to_cell_xform, bounds, octree_size, octree_cells, data_cells, distance_field, level_counts)` | Gives every voxel GI the same baked data, as VoxelGIData's `allocate`; a sub-slice takes data of its own. |
+| `voxel_gis_set_dynamic_ranges(gis, ranges)` | The brightest light each holds. |
+| `voxel_gis_set_propagations(gis, amounts)` | How far each one's light spreads from cell to cell, 0 to 1. |
+| `voxel_gis_set_energies(gis, energies)` | How bright each one's light shines. |
+| `voxel_gis_set_baked_exposure_normalizations(gis, exposures)` | The camera exposure each was baked at; it shows only through a camera with attributes, the lower the brighter. |
+| `voxel_gis_set_biases(gis, biases)` | How far, in cells, each one's lookups start off the surface. |
+| `voxel_gis_set_normal_biases(gis, biases)` | How far, in cells, each one's lookups start out along the normal. |
+| `voxel_gis_set_interiors(gis, interiors)` | Whether each is indoors, not blending into the ambient light. |
+| `voxel_gis_set_use_two_bounces(gis, enabled)` | Whether each bounces its light twice. |
+
+The lengths must match in every proc; `octree_cells` must hold whole 32-byte cells and
+`data_cells` 16 bytes for each. `voxel_gis_allocate_data` builds the packed arrays once for the
+whole slice. There is no bulk `voxel_gi_set_quality`: the server's quality is one setting for every
+voxel GI. `example/project/voxel_gi_render_test.gd`, which build.sh runs per rendering method in a
+window, looks down through two views, since one draws at most 8, on ten cells, each a white floor
+beside a red wall a sideways sun lights, so a floor shows only the red its voxel GI bounces. A
+VoxelGI node bakes one cell; Bag copies its data into a bare voxel GI in each other cell. The one
+at the node's defaults must light its floor as the node does; lower energy, dynamic range and
+propagation, higher biases and one bounce must each light it less near the wall; interior and a
+lower baked exposure must light it more. Without the node's light the test prints SKIP, which
+build.sh takes only from the Mobile and Compatibility renderers.
+
 ## Server particles
 
 `godot/particles.odin` makes and drives bare RenderingServer GPU particle systems over slices: one
