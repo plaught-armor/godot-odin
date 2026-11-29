@@ -162,6 +162,14 @@ while c.recv(65536): pass
 			verdict=$(grep '^lightmap render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-lightmap render: FAIL no verdict}"
 			grep -qx 'lightmap render: PASS\|lightmap render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s decal_render_test.gd 2>&1 || true)
+			leaks "$method decal render" "$run"
+			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-decal render: FAIL no verdict}"
+			# Only the Compatibility renderer may draw no decals, as on 4.7-stable.
+			ok='decal render: PASS'
+			[ "$method" = gl_compatibility ] && ok="$ok\|decal render: SKIP no decals"
+			grep -qx "$ok" <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)

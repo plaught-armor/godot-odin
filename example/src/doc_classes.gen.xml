@@ -619,6 +619,12 @@
 		<method name="lightmap_done">
 			<description></description>
 		</method>
+		<method name="decal_place">
+			<description>Makes DECALS decals through [code]decals_make[/code], the first 9 in [code]scenario[/code] and the last 2 in [code]dark_scenario[/code], each a 3 by 2 by 3 box through [code]decals_set_sizes[/code], and stands them through [code]instances_set_transforms[/code]: decals 0 to 4 at x = -8, -4, 0, 4 and 8 of row z = -4, decals 5 and 6 at x = -8 and -4 of row z = 4 but 0.9 and 0.5 up, decals 7 and 8 at x = 4 and 8 of row z = 4 tilted 60 degrees about X, decals 9 and 10 at x = -4 and 4 of row z = 0. Through [code]decals_set_textures[/code] decal 1 takes [code]white[/code] for albedo, decals 9 and 10 [code]blue[/code] for emission and the rest [code]red[/code] for albedo. Then, through sub-slices: decal 1 is tinted green with [code]decals_set_modulates[/code]; decal 2 mixes in no albedo with [code]decals_set_albedo_mixes[/code]; decal 3 lands on no layer with [code]decals_set_cull_masks[/code]; decal 4 fades out from 2 units off with [code]decals_set_distance_fades[/code]; decals 5 and 6 fade 0 above, and 0 and 1 below, with [code]decals_set_fades[/code]; decal 8 fades on surfaces not facing it head on with [code]decals_set_normal_fades[/code]; decal 10 shines at energy 0.25 with [code]decals_set_emission_energies[/code]. Free with [code]decal_done[/code].</description>
+		</method>
+		<method name="decal_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>
