@@ -775,6 +775,50 @@ no light, an emission decal at energy 0.25 must shine dimmer than one at 1. A De
 decals draw and the readback works; without it the test prints SKIP, which build.sh takes only from
 the Compatibility renderer.
 
+## Server reflection probes
+
+`godot/reflection_probes.odin` makes bare RenderingServer reflection probes over slices: one probe
+RID and one instance RID per probe, with no ReflectionProbe node. A probe's look belongs to the
+probe; where it stands belongs to its instance, which `instances_set_transforms` moves. The Mobile
+renderer reflects at most 8 probes on one geometry instance and drops the rest. The Compatibility
+renderer draws no reflection probes. There is no bulk `reflection_probe_set_resolution`: the server
+ignores it, since every probe takes its resolution from the reflection atlas.
+
+| Proc | Does |
+|---|---|
+| `reflection_probes_make(scenario, probes, instances)` | Fills `probes` with new probes, with the server's defaults (a 20 by 20 by 20 box, updated once), and `instances` with an instance of each in `scenario`. |
+| `reflection_probes_free(probes, instances)` | Frees each instance, then each probe. |
+| `reflection_probes_set_update_modes(probes, modes)` | Whether each probe captures once or every frame. |
+| `reflection_probes_set_intensities(probes, intensities)` | How strongly each probe's reflection shows, 0 to 1. |
+| `reflection_probes_set_blend_distances(probes, distances)` | How far in from each box's faces its reflection fades out. |
+| `reflection_probes_set_ambient_modes(probes, modes)` | Where each probe's ambient light comes from: none, the environment or its own color. |
+| `reflection_probes_set_ambient_colors(probes, colors)` | Each probe's ambient color, for the color ambient mode. |
+| `reflection_probes_set_ambient_energies(probes, energies)` | How bright each probe's ambient color shines. |
+| `reflection_probes_set_max_distances(probes, distances)` | How far each probe captures; it always reaches its box faces, so this only reaches past them. |
+| `reflection_probes_set_sizes(probes, sizes)` | Each probe's box, full width, height and depth; only geometry inside it reflects the probe. |
+| `reflection_probes_set_origin_offsets(probes, offsets)` | Where each probe captures from, off its instance's origin; the box stays put. |
+| `reflection_probes_set_as_interiors(probes, interiors)` | Whether each probe is indoors, capturing no sky or background. |
+| `reflection_probes_set_box_projections(probes, enabled)` | Whether each probe projects its reflection onto its box. |
+| `reflection_probes_set_shadows(probes, enabled)` | Whether each probe's capture draws shadows. |
+| `reflection_probes_set_cull_masks(probes, masks)` | The render layers each probe captures. |
+| `reflection_probes_set_reflection_masks(probes, masks)` | The render layers each probe lends its reflection to. |
+| `reflection_probes_set_mesh_lod_thresholds(probes, thresholds)` | How coarse a mesh LOD each probe's capture may draw, in pixels. |
+
+The lengths must match in every proc. `example/project/reflection_probe_render_test.gd`, which
+build.sh runs per rendering method in a window, reads back 3 by 3 planes, one under each probe, most
+of them mirrors under a red ceiling. It checks each setter by what the mirror shows: full red from
+the plain probe and a dimmer red at intensity 0.25; black from a probe that captures no ceiling
+layer, lends to no layer, sits in a box that misses its plane or captures from above its ceiling;
+red past a short box only with max distance 10; a dimmer edge with blend distance 3; red on one side
+only with box projection; blue ambient on rough planes, dimmer at energy 0.25; the old color from a
+probe that updates once and the new one from a probe that updates always after the ceiling changes;
+no background from an interior probe; the background through a ceiling whose coarse LOD is empty at
+LOD threshold 1e6; and a dark ceiling, shadowed by the mirror, only from the probe that captures
+shadows. A ReflectionProbe node proves probes draw and the readback works; without it the test
+prints SKIP, which build.sh takes only from the Compatibility renderer. Reflection probes on
+4.7-stable leak 7 Texture RIDs per view at exit (engine issue #122461); build.sh drops that one
+warning on 4.7-stable alone.
+
 ## Server particles
 
 `godot/particles.odin` makes and drives bare RenderingServer GPU particle systems over slices: one

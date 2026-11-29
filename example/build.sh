@@ -170,6 +170,19 @@ while c.recv(65536): pass
 			ok='decal render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|decal render: SKIP no decals"
 			grep -qx "$ok" <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s reflection_probe_render_test.gd 2>&1 || true)
+			# 4.7-stable leaks 7 Texture RIDs per reflection atlas at exit, one atlas per view that
+			# draws reflection probes (engine issue #122461, fixed after it); the test has three.
+			if "$1" --version | grep -q '^4\.7\.stable\.'; then
+				run=$(grep -vx 'WARNING: 21 RIDs of type "Texture" were leaked\.' <<<"$run" || true)
+			fi
+			leaks "$method reflection probe render" "$run"
+			verdict=$(grep '^reflection probe render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-reflection probe render: FAIL no verdict}"
+			# Only the Compatibility renderer may draw no reflection probes.
+			ok='reflection probe render: PASS'
+			[ "$method" = gl_compatibility ] && ok="$ok\|reflection probe render: SKIP no probes"
+			grep -qx "$ok" <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)

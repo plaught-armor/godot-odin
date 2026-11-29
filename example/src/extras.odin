@@ -300,6 +300,8 @@ register_extras :: proc() {
 	godot.method(b, "lightmap_done", bag_lightmap_done)
 	godot.method(b, "decal_place", bag_decal_place, {"scenario", "dark_scenario", "red", "white", "blue"})
 	godot.method(b, "decal_done", bag_decal_done)
+	godot.method(b, "reflection_probe_place", bag_reflection_probe_place, {"scenario", "green_scenario", "lit_scenario"})
+	godot.method(b, "reflection_probe_done", bag_reflection_probe_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3512,6 +3514,76 @@ bag_decal_place :: proc(self: ^Bag, scenario, dark_scenario, red, white, blue: g
 
 bag_decal_done :: proc(self: ^Bag) {
 	godot.decals_free(decal_test_decals[:], decal_test_instances[:])
+}
+
+// The reflection probes `reflection_probe_place` made for reflection_probe_render_test.gd, which
+// reads back what they reflected.
+PROBES :: 21
+probe_test_probes, probe_test_instances: [PROBES]godot.RID
+
+// Makes PROBES reflection probes through `reflection_probes_make`, the first 15 in `scenario`, the
+// next 4 in `green_scenario` and the last 2 in `lit_scenario`. Through `reflection_probes_set_sizes`
+// each is a 3.8 by 10 by 3.8 box but probe 6, a 1 by 1 by 1 box, and probes 8 and 9, 3.8 by 4 by
+// 3.8 boxes; `instances_set_transforms` stands each 2 up, probe 6 3 up and probes 8 and 9 at 0, over
+// the middle of its cell: probes 0 to 5 at x = -10, -6, -2, 2, 6 and 10 of row z = -6, probes 6 to
+// 10 at x = -10 to 6 of row z = -2, probes 11 to 14 at x = -2, 2, -6 and -10 of row z = 2, probes
+// 15 to 18 at x = -6, -2, 2 and 6 of row z = 0, and probes 19 and 20 at x = -4 and 4 of row z = 0.
+// Through `reflection_probes_set_update_modes` every probe updates always but probe 13, which updates
+// once. Then, through sub-slices: probe 1 shows at intensity 0.25; probe 2 captures layer 1 only;
+// probe 3 lends its reflection to no layer; probes 4 and 5 give blue ambient light, probe 5 at
+// energy 0.25; probe 7 captures from 2.5 above its origin; probe 9 captures out to 10; probe 10
+// blends over 3; probe 12 projects onto its box; probe 16 is an interior; probe 17 draws meshes at
+// LOD threshold 1e6; probe 20 captures shadows. Free with `reflection_probe_done`.
+bag_reflection_probe_place :: proc(self: ^Bag, scenario, green_scenario, lit_scenario: godot.RID) {
+	probes := probe_test_probes[:]
+	godot.reflection_probes_make(scenario, probes[:15], probe_test_instances[:15])
+	godot.reflection_probes_make(green_scenario, probes[15:19], probe_test_instances[15:19])
+	godot.reflection_probes_make(lit_scenario, probes[19:], probe_test_instances[19:])
+	sizes: [PROBES]godot.Vector3
+	for &s in sizes { s = {3.8, 10, 3.8} }
+	sizes[6] = {1, 1, 1}
+	sizes[8], sizes[9] = {3.8, 4, 3.8}, {3.8, 4, 3.8}
+	godot.reflection_probes_set_sizes(probes, sizes[:])
+	origins := [PROBES]godot.Vector3{
+		{-10, 2, -6}, {-6, 2, -6}, {-2, 2, -6}, {2, 2, -6}, {6, 2, -6}, {10, 2, -6},
+		{-10, 3, -2}, {-6, 2, -2}, {-2, 0, -2}, {2, 0, -2}, {6, 2, -2},
+		{-2, 2, 2}, {2, 2, 2}, {-6, 2, 2}, {-10, 2, 2},
+		{-6, 2, 0}, {-2, 2, 0}, {2, 2, 0}, {6, 2, 0},
+		{-4, 2, 0}, {4, 2, 0},
+	}
+	ts: [PROBES]godot.Transform3D
+	for &t, i in ts { t = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origins[i]} }
+	godot.instances_set_transforms(probe_test_instances[:], ts[:])
+	modes: [PROBES]godot.RenderingServer_ReflectionProbeUpdateMode
+	for &m in modes { m = .REFLECTION_PROBE_UPDATE_ALWAYS }
+	modes[13] = .REFLECTION_PROBE_UPDATE_ONCE
+	godot.reflection_probes_set_update_modes(probes, modes[:])
+	quarter := [1]f32{0.25}
+	godot.reflection_probes_set_intensities(probes[1:2], quarter[:])
+	layer_1, no_layers := [1]u32{1}, [1]u32{0}
+	godot.reflection_probes_set_cull_masks(probes[2:3], layer_1[:])
+	godot.reflection_probes_set_reflection_masks(probes[3:4], no_layers[:])
+	colored := [2]godot.RenderingServer_ReflectionProbeAmbientMode{.REFLECTION_PROBE_AMBIENT_COLOR, .REFLECTION_PROBE_AMBIENT_COLOR}
+	godot.reflection_probes_set_ambient_modes(probes[4:6], colored[:])
+	blue := [2]godot.Color{{0, 0, 1, 1}, {0, 0, 1, 1}}
+	godot.reflection_probes_set_ambient_colors(probes[4:6], blue[:])
+	godot.reflection_probes_set_ambient_energies(probes[5:6], quarter[:])
+	up := [1]godot.Vector3{{0, 2.5, 0}}
+	godot.reflection_probes_set_origin_offsets(probes[7:8], up[:])
+	far := [1]f32{10}
+	godot.reflection_probes_set_max_distances(probes[9:10], far[:])
+	wide := [1]f32{3}
+	godot.reflection_probes_set_blend_distances(probes[10:11], wide[:])
+	yes := [1]bool{true}
+	godot.reflection_probes_set_box_projections(probes[12:13], yes[:])
+	godot.reflection_probes_set_as_interiors(probes[16:17], yes[:])
+	coarse := [1]f32{1e6}
+	godot.reflection_probes_set_mesh_lod_thresholds(probes[17:18], coarse[:])
+	godot.reflection_probes_set_shadows(probes[20:], yes[:])
+}
+
+bag_reflection_probe_done :: proc(self: ^Bag) {
+	godot.reflection_probes_free(probe_test_probes[:], probe_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
