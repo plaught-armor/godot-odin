@@ -791,10 +791,10 @@
 			<description></description>
 		</method>
 		<method name="particle_draw_place">
-			<description>Makes three emitters in [code]scenario[/code] through [code]particles_make[/code], each with 4 particles that live 100 seconds, all emitting: the first two run [code]still_material[/code] and draw [code]box[/code], half a unit above (x, z) = (-6, -6) and (-6, -2); the third runs [code]moving_material[/code] and draws [code]tube[/code], a trail mesh, half a unit above (-10, 2), bent through the bind poses of a trail mesh of 5 sections 0.2 long, TubeTrailMesh's default, once trails are on. Change how they draw with [code]particle_draw_change[/code]; free with [code]particle_draw_done[/code].</description>
+			<description>Makes three emitters in [code]scenario[/code] through [code]particles_make[/code], each with 4 particles that live 100 seconds, all emitting: the first two run [code]still_material[/code] and draw [code]box[/code], half a unit above (x, z) = (-6, -6) and (-6, -2); the third runs [code]moving_material[/code] and draws [code]tube[/code], a trail mesh, half a unit above (-10, 2), bent through the bind poses of a trail mesh of 5 sections 0.2 long, TubeTrailMesh's default, once trails are on. Without [code]trails[/code], for a renderer that has none and warns when handed bind poses, it leaves the bind poses unset. Change how they draw with [code]particle_draw_change[/code]; free with [code]particle_draw_done[/code].</description>
 		</method>
 		<method name="particle_draw_change">
-			<description>Swaps the first emitter's mesh for [code]big_box[/code], gives the second a second draw pass drawing [code]big_box[/code], and turns on the third's trails, 1 second long.</description>
+			<description>Swaps the first emitter's mesh for [code]big_box[/code], gives the second a second draw pass drawing [code]big_box[/code], and, with [code]trails[/code], turns on the third's trails, 1 second long.</description>
 		</method>
 		<method name="particle_draw_done">
 			<description></description>

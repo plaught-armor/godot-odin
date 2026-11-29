@@ -10,8 +10,9 @@ extends SceneTree
 #   the ellipsoid but inside its box.
 # - A blue volume left at the server's default size must draw blue at its middle and nothing 1.6
 #   off it.
-# A red FogVolume node, the control, that does not draw makes it print SKIP instead, as on the
-# Mobile and Compatibility renderers, which have no volumetric fog.
+# The Mobile and Compatibility renderers have no volumetric fog, and warn or fail to build the fog
+# shader when asked for it, so on them it makes nothing and prints SKIP. On Forward+ a red FogVolume
+# node, the control, that does not draw makes it print SKIP too, which example/build.sh fails.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -22,6 +23,7 @@ const PIXELS_PER_UNIT: float = 24.0
 const RED: Color = Color(1, 0, 0)
 const BLUE: Color = Color(0, 0, 1)
 const BLACK: Color = Color(0, 0, 0)
+# Left null on a renderer with no volumetric fog, which makes nothing.
 var b: Bag
 var frames: int = 0
 var view: SubViewport
@@ -30,6 +32,8 @@ var materials: Array[FogMaterial] = []
 
 
 func _initialize() -> void:
+	if RenderingServer.get_current_rendering_method() != "forward_plus":
+		return
 	b = Bag.new()
 	# Froxels fine enough, and unblurred, that a volume's edge lands within a unit of where it is.
 	RenderingServer.environment_set_volumetric_fog_volume_size(256, 64)
@@ -78,6 +82,9 @@ func _material(c: Color) -> FogMaterial:
 
 
 func _process(_delta: float) -> bool:
+	if b == null:
+		print("fog volume render: SKIP no fog")
+		return true
 	frames += 1
 	if frames < FRAMES:
 		return false

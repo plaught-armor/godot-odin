@@ -1087,7 +1087,8 @@ drawing that box, and the third's trails turned on, the first must draw green, t
 past the edge of its first mesh, and the third's tube mesh, its particle moving at 4 units a second,
 must stretch over 2.5 to 4.5 units of the path its 1-second trail covers. Its process material
 aligns each particle's Y with its path, so that bind poses in the wrong place stretch the tube past
-5 units, as seen from above. The Compatibility renderer, which has no trails, skips the trail check.
+5 units, as seen from above. The Compatibility renderer, which has no trails and warns when asked for
+them, gets none and skips the trail check.
 
 `example/project/particle_subemit_render_test.gd` reads back two emitters that spawn particles into
 sub-emitters, which send green boxes right: once the first is linked to its sub-emitter and the

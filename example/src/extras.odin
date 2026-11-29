@@ -406,8 +406,8 @@ register_extras :: proc() {
 	godot.method(b, "particle_emission_place", bag_particle_emission_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particle_emission_move", bag_particle_emission_move)
 	godot.method(b, "particle_emission_done", bag_particle_emission_done)
-	godot.method(b, "particle_draw_place", bag_particle_draw_place, {"scenario", "still_material", "moving_material", "box", "tube"})
-	godot.method(b, "particle_draw_change", bag_particle_draw_change, {"big_box"})
+	godot.method(b, "particle_draw_place", bag_particle_draw_place, {"scenario", "still_material", "moving_material", "box", "tube", "trails"})
+	godot.method(b, "particle_draw_change", bag_particle_draw_change, {"big_box", "trails"})
 	godot.method(b, "particle_draw_done", bag_particle_draw_done)
 	godot.method(b, "particle_subemit_place", bag_particle_subemit_place, {"scenario", "parent_material", "child_material", "still_material", "red_box", "green_box"})
 	godot.method(b, "particle_subemit_fire", bag_particle_subemit_fire)
@@ -7688,9 +7688,10 @@ draw_test_systems, draw_test_instances: [3]godot.RID
 // seconds, all emitting: the first two run `still_material` and draw `box`, half a unit above (x,
 // z) = (-6, -6) and (-6, -2); the third runs `moving_material` and draws `tube`, a trail mesh, half
 // a unit above (-10, 2), bent through the bind poses of a trail mesh of 5 sections 0.2 long,
-// TubeTrailMesh's default, once trails are on. Change how they draw with
+// TubeTrailMesh's default, once trails are on. Without `trails`, for a renderer that has none and
+// warns when handed bind poses, it leaves the bind poses unset. Change how they draw with
 // `particle_draw_change`; free with `particle_draw_done`.
-bag_particle_draw_place :: proc(self: ^Bag, scenario, still_material, moving_material, box, tube: godot.RID) {
+bag_particle_draw_place :: proc(self: ^Bag, scenario, still_material, moving_material, box, tube: godot.RID, trails: bool) {
 	godot.particles_make(scenario, still_material, box, 4, draw_test_systems[0:2], draw_test_instances[0:2])
 	godot.particles_make(scenario, moving_material, tube, 4, draw_test_systems[2:3], draw_test_instances[2:3])
 	ts := [3]godot.Transform3D{
@@ -7703,19 +7704,21 @@ bag_particle_draw_place :: proc(self: ^Bag, scenario, still_material, moving_mat
 	godot.particles_set_lifetimes(draw_test_systems[:], lifetimes[:])
 	emitting := [3]bool{true, true, true}
 	godot.particles_set_emitting(draw_test_systems[:], emitting[:])
+	if !trails { return }
 	poses: [6]godot.Transform3D
 	godot.particle_trail_bind_poses(0.2, poses[:])
 	godot.particles_set_trail_bind_poses(draw_test_systems[2:3], poses[:])
 }
 
 // Swaps the first emitter's mesh for `big_box`, gives the second a second draw pass drawing
-// `big_box`, and turns on the third's trails, 1 second long.
-bag_particle_draw_change :: proc(self: ^Bag, big_box: godot.RID) {
+// `big_box`, and, with `trails`, turns on the third's trails, 1 second long.
+bag_particle_draw_change :: proc(self: ^Bag, big_box: godot.RID, trails: bool) {
 	first := [1]godot.RID{big_box}
 	godot.particles_set_draw_pass_meshes(draw_test_systems[0:1], 0, first[:], nil)
 	counts := [1]i32{2}
 	godot.particles_set_draw_pass_counts(draw_test_systems[1:2], counts[:], nil)
 	godot.particles_set_draw_pass_meshes(draw_test_systems[1:2], 1, first[:], nil)
+	if !trails { return }
 	enabled := [1]bool{true}
 	lifetime := [1]f32{1}
 	godot.particles_set_trails(draw_test_systems[2:3], enabled[:], lifetime[:])
