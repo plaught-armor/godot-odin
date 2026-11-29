@@ -96,6 +96,9 @@ func _initialize() -> void:
 
 
 func _process(_delta: float) -> bool:
+	# quit() takes effect after the frame, so a skipped run, which made no bag, still gets here.
+	if b == null:
+		return true
 	var now: int = Time.get_ticks_msec()
 	if fired_ms < 0:
 		if now - started_ms < RUN_MS:
