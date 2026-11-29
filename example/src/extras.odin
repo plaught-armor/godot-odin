@@ -10,6 +10,8 @@ import "../../godot/basis"
 import "../../godot/callable"
 import "../../godot/color"
 import "../../godot/dictionary"
+import "../../godot/file_access"
+import "../../godot/Image"
 import "../../godot/navigation_mesh"
 import "../../godot/navigation_path_query_parameters_2d"
 import "../../godot/navigation_path_query_parameters_3d"
@@ -625,14 +627,14 @@ bag_second :: proc(self: ^Bag, xs: godot.Array) -> godot.Variant {
 // Sets the red of every pixel of `img`, an RGBA8 image, to full, written in place. Any other
 // format is left alone.
 bag_redden :: proc(self: ^Bag, img: godot.Image) {
-	if godot.image_get_format(img) != .FORMAT_RGBA8 { return }
+	if Image.get_format(img) != .FORMAT_RGBA8 { return }
 	px := godot.image_write(img)
 	for i := 0; i < len(px); i += 4 { px[i] = 255 }
 }
 
 // The sum of the bytes of the file at `path`, read 64 at a time; -1 when it cannot be opened.
 bag_file_sum :: proc(self: ^Bag, path: godot.String) -> i64 {
-	f := godot.file_access_open(path, .READ)
+	f := file_access.open(path, .READ)
 	if f == nil { return -1 }
 	defer godot.release(f)
 	buf: [64]u8

@@ -5,6 +5,7 @@ package example
 import gde "../../gdextension"
 import "../../godot"
 import "../../godot/callable"
+import "../../godot/input_event_key"
 import "../../godot/object"
 
 @(export, link_name = "example_init")
@@ -113,7 +114,7 @@ ticker_process :: proc(self: ^Ticker, delta: f64) {
 
 ticker_input :: proc(self: ^Ticker, event: godot.InputEvent) {
 	if key := godot.cast_to(event, godot.InputEventKey); key != nil {
-		self.last_key = i64(godot.input_event_key_get_keycode(key))
+		self.last_key = i64(input_event_key.get_keycode(key))
 	}
 }
 
