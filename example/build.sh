@@ -354,9 +354,9 @@ while c.recv(65536): pass
 	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; exit 1; fi
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; exit 1; fi
 	echo "editor: PASS"
-	# Hot reload runs only in the editor, which logs its own shutdown noise: keep the verdict. An
-	# editor that a script quits leaks the same objects in an empty project, so no leak check here.
-	run=$("$1" --headless -e --path project -s reload_test.gd 2>&1 || true)
+	# Hot reload runs only in the editor: the reload_test addon runs it when given --reload-test.
+	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1 || true)
+	clean reload "$run"
 	verdict=$(grep '^reload:' <<<"$run" || true)
 	echo "${verdict:-reload: FAIL no verdict}"
 	[ "$verdict" = "reload: PASS" ]
