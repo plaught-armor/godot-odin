@@ -1,0 +1,94 @@
+// Short names for the ItemList procs of package godot: `item_list.add_icon_item(...)` is
+// `godot.item_list_add_icon_item(...)`. Each name is an alias resolved at compile time, so a call costs
+// the same as the long name. This package imports godot; godot never imports it.
+package item_list
+
+import "../../godot"
+
+ItemList :: godot.ItemList
+
+add_icon_item                :: godot.item_list_add_icon_item
+add_item                     :: godot.item_list_add_item
+center_on_current            :: godot.item_list_center_on_current
+clear                        :: godot.item_list_clear
+deselect                     :: godot.item_list_deselect
+deselect_all                 :: godot.item_list_deselect_all
+ensure_current_is_visible    :: godot.item_list_ensure_current_is_visible
+force_update_list_size       :: godot.item_list_force_update_list_size
+get_allow_reselect           :: godot.item_list_get_allow_reselect
+get_allow_rmb_select         :: godot.item_list_get_allow_rmb_select
+get_allow_search             :: godot.item_list_get_allow_search
+get_fixed_column_width       :: godot.item_list_get_fixed_column_width
+get_fixed_icon_size          :: godot.item_list_get_fixed_icon_size
+get_h_scroll_bar             :: godot.item_list_get_h_scroll_bar
+get_icon_mode                :: godot.item_list_get_icon_mode
+get_icon_scale               :: godot.item_list_get_icon_scale
+get_item_at_position         :: godot.item_list_get_item_at_position
+get_item_auto_translate_mode :: godot.item_list_get_item_auto_translate_mode
+get_item_count               :: godot.item_list_get_item_count
+get_item_custom_bg_color     :: godot.item_list_get_item_custom_bg_color
+get_item_custom_fg_color     :: godot.item_list_get_item_custom_fg_color
+get_item_icon                :: godot.item_list_get_item_icon
+get_item_icon_modulate       :: godot.item_list_get_item_icon_modulate
+get_item_icon_region         :: godot.item_list_get_item_icon_region
+get_item_language            :: godot.item_list_get_item_language
+get_item_metadata            :: godot.item_list_get_item_metadata
+get_item_rect                :: godot.item_list_get_item_rect
+get_item_text                :: godot.item_list_get_item_text
+get_item_text_direction      :: godot.item_list_get_item_text_direction
+get_item_tooltip             :: godot.item_list_get_item_tooltip
+get_max_columns              :: godot.item_list_get_max_columns
+get_max_text_lines           :: godot.item_list_get_max_text_lines
+get_scroll_hint_mode         :: godot.item_list_get_scroll_hint_mode
+get_select_mode              :: godot.item_list_get_select_mode
+get_selected_items           :: godot.item_list_get_selected_items
+get_text_overrun_behavior    :: godot.item_list_get_text_overrun_behavior
+get_v_scroll_bar             :: godot.item_list_get_v_scroll_bar
+has_auto_height              :: godot.item_list_has_auto_height
+has_auto_width               :: godot.item_list_has_auto_width
+has_wraparound_items         :: godot.item_list_has_wraparound_items
+is_anything_selected         :: godot.item_list_is_anything_selected
+is_item_disabled             :: godot.item_list_is_item_disabled
+is_item_icon_transposed      :: godot.item_list_is_item_icon_transposed
+is_item_selectable           :: godot.item_list_is_item_selectable
+is_item_tooltip_enabled      :: godot.item_list_is_item_tooltip_enabled
+is_same_column_width         :: godot.item_list_is_same_column_width
+is_scroll_hint_tiled         :: godot.item_list_is_scroll_hint_tiled
+is_selected                  :: godot.item_list_is_selected
+move_item                    :: godot.item_list_move_item
+remove_item                  :: godot.item_list_remove_item
+select                       :: godot.item_list_select
+set_allow_reselect           :: godot.item_list_set_allow_reselect
+set_allow_rmb_select         :: godot.item_list_set_allow_rmb_select
+set_allow_search             :: godot.item_list_set_allow_search
+set_auto_height              :: godot.item_list_set_auto_height
+set_auto_width               :: godot.item_list_set_auto_width
+set_fixed_column_width       :: godot.item_list_set_fixed_column_width
+set_fixed_icon_size          :: godot.item_list_set_fixed_icon_size
+set_icon_mode                :: godot.item_list_set_icon_mode
+set_icon_scale               :: godot.item_list_set_icon_scale
+set_item_auto_translate_mode :: godot.item_list_set_item_auto_translate_mode
+set_item_count               :: godot.item_list_set_item_count
+set_item_custom_bg_color     :: godot.item_list_set_item_custom_bg_color
+set_item_custom_fg_color     :: godot.item_list_set_item_custom_fg_color
+set_item_disabled            :: godot.item_list_set_item_disabled
+set_item_icon                :: godot.item_list_set_item_icon
+set_item_icon_modulate       :: godot.item_list_set_item_icon_modulate
+set_item_icon_region         :: godot.item_list_set_item_icon_region
+set_item_icon_transposed     :: godot.item_list_set_item_icon_transposed
+set_item_language            :: godot.item_list_set_item_language
+set_item_metadata            :: godot.item_list_set_item_metadata
+set_item_selectable          :: godot.item_list_set_item_selectable
+set_item_text                :: godot.item_list_set_item_text
+set_item_text_direction      :: godot.item_list_set_item_text_direction
+set_item_tooltip             :: godot.item_list_set_item_tooltip
+set_item_tooltip_enabled     :: godot.item_list_set_item_tooltip_enabled
+set_max_columns              :: godot.item_list_set_max_columns
+set_max_text_lines           :: godot.item_list_set_max_text_lines
+set_same_column_width        :: godot.item_list_set_same_column_width
+set_scroll_hint_mode         :: godot.item_list_set_scroll_hint_mode
+set_select_mode              :: godot.item_list_set_select_mode
+set_text_overrun_behavior    :: godot.item_list_set_text_overrun_behavior
+set_tile_scroll_hint         :: godot.item_list_set_tile_scroll_hint
+set_wraparound_items         :: godot.item_list_set_wraparound_items
+sort_items_by_text           :: godot.item_list_sort_items_by_text

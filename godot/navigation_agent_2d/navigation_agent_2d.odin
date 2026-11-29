@@ -1,0 +1,89 @@
+// Short names for the NavigationAgent2D procs of package godot: `navigation_agent_2d.distance_to_target(...)` is
+// `godot.navigation_agent2d_distance_to_target(...)`. Each name is an alias resolved at compile time, so a call costs
+// the same as the long name. This package imports godot; godot never imports it.
+package navigation_agent_2d
+
+import "../../godot"
+
+NavigationAgent2D :: godot.NavigationAgent2D
+
+distance_to_target                :: godot.navigation_agent2d_distance_to_target
+get_avoidance_enabled             :: godot.navigation_agent2d_get_avoidance_enabled
+get_avoidance_layer_value         :: godot.navigation_agent2d_get_avoidance_layer_value
+get_avoidance_layers              :: godot.navigation_agent2d_get_avoidance_layers
+get_avoidance_mask                :: godot.navigation_agent2d_get_avoidance_mask
+get_avoidance_mask_value          :: godot.navigation_agent2d_get_avoidance_mask_value
+get_avoidance_priority            :: godot.navigation_agent2d_get_avoidance_priority
+get_current_navigation_path       :: godot.navigation_agent2d_get_current_navigation_path
+get_current_navigation_path_index :: godot.navigation_agent2d_get_current_navigation_path_index
+get_current_navigation_result     :: godot.navigation_agent2d_get_current_navigation_result
+get_debug_enabled                 :: godot.navigation_agent2d_get_debug_enabled
+get_debug_path_custom_color       :: godot.navigation_agent2d_get_debug_path_custom_color
+get_debug_path_custom_line_width  :: godot.navigation_agent2d_get_debug_path_custom_line_width
+get_debug_path_custom_point_size  :: godot.navigation_agent2d_get_debug_path_custom_point_size
+get_debug_use_custom              :: godot.navigation_agent2d_get_debug_use_custom
+get_final_position                :: godot.navigation_agent2d_get_final_position
+get_max_neighbors                 :: godot.navigation_agent2d_get_max_neighbors
+get_max_speed                     :: godot.navigation_agent2d_get_max_speed
+get_navigation_layer_value        :: godot.navigation_agent2d_get_navigation_layer_value
+get_navigation_layers             :: godot.navigation_agent2d_get_navigation_layers
+get_navigation_map                :: godot.navigation_agent2d_get_navigation_map
+get_neighbor_distance             :: godot.navigation_agent2d_get_neighbor_distance
+get_next_path_position            :: godot.navigation_agent2d_get_next_path_position
+get_path_desired_distance         :: godot.navigation_agent2d_get_path_desired_distance
+get_path_length                   :: godot.navigation_agent2d_get_path_length
+get_path_max_distance             :: godot.navigation_agent2d_get_path_max_distance
+get_path_metadata_flags           :: godot.navigation_agent2d_get_path_metadata_flags
+get_path_postprocessing           :: godot.navigation_agent2d_get_path_postprocessing
+get_path_return_max_length        :: godot.navigation_agent2d_get_path_return_max_length
+get_path_return_max_radius        :: godot.navigation_agent2d_get_path_return_max_radius
+get_path_search_max_distance      :: godot.navigation_agent2d_get_path_search_max_distance
+get_path_search_max_polygons      :: godot.navigation_agent2d_get_path_search_max_polygons
+get_pathfinding_algorithm         :: godot.navigation_agent2d_get_pathfinding_algorithm
+get_radius                        :: godot.navigation_agent2d_get_radius
+get_rid                           :: godot.navigation_agent2d_get_rid
+get_simplify_epsilon              :: godot.navigation_agent2d_get_simplify_epsilon
+get_simplify_path                 :: godot.navigation_agent2d_get_simplify_path
+get_target_desired_distance       :: godot.navigation_agent2d_get_target_desired_distance
+get_target_position               :: godot.navigation_agent2d_get_target_position
+get_time_horizon_agents           :: godot.navigation_agent2d_get_time_horizon_agents
+get_time_horizon_obstacles        :: godot.navigation_agent2d_get_time_horizon_obstacles
+get_velocity                      :: godot.navigation_agent2d_get_velocity
+is_navigation_finished            :: godot.navigation_agent2d_is_navigation_finished
+is_target_reachable               :: godot.navigation_agent2d_is_target_reachable
+is_target_reached                 :: godot.navigation_agent2d_is_target_reached
+set_avoidance_enabled             :: godot.navigation_agent2d_set_avoidance_enabled
+set_avoidance_layer_value         :: godot.navigation_agent2d_set_avoidance_layer_value
+set_avoidance_layers              :: godot.navigation_agent2d_set_avoidance_layers
+set_avoidance_mask                :: godot.navigation_agent2d_set_avoidance_mask
+set_avoidance_mask_value          :: godot.navigation_agent2d_set_avoidance_mask_value
+set_avoidance_priority            :: godot.navigation_agent2d_set_avoidance_priority
+set_debug_enabled                 :: godot.navigation_agent2d_set_debug_enabled
+set_debug_path_custom_color       :: godot.navigation_agent2d_set_debug_path_custom_color
+set_debug_path_custom_line_width  :: godot.navigation_agent2d_set_debug_path_custom_line_width
+set_debug_path_custom_point_size  :: godot.navigation_agent2d_set_debug_path_custom_point_size
+set_debug_use_custom              :: godot.navigation_agent2d_set_debug_use_custom
+set_max_neighbors                 :: godot.navigation_agent2d_set_max_neighbors
+set_max_speed                     :: godot.navigation_agent2d_set_max_speed
+set_navigation_layer_value        :: godot.navigation_agent2d_set_navigation_layer_value
+set_navigation_layers             :: godot.navigation_agent2d_set_navigation_layers
+set_navigation_map                :: godot.navigation_agent2d_set_navigation_map
+set_neighbor_distance             :: godot.navigation_agent2d_set_neighbor_distance
+set_path_desired_distance         :: godot.navigation_agent2d_set_path_desired_distance
+set_path_max_distance             :: godot.navigation_agent2d_set_path_max_distance
+set_path_metadata_flags           :: godot.navigation_agent2d_set_path_metadata_flags
+set_path_postprocessing           :: godot.navigation_agent2d_set_path_postprocessing
+set_path_return_max_length        :: godot.navigation_agent2d_set_path_return_max_length
+set_path_return_max_radius        :: godot.navigation_agent2d_set_path_return_max_radius
+set_path_search_max_distance      :: godot.navigation_agent2d_set_path_search_max_distance
+set_path_search_max_polygons      :: godot.navigation_agent2d_set_path_search_max_polygons
+set_pathfinding_algorithm         :: godot.navigation_agent2d_set_pathfinding_algorithm
+set_radius                        :: godot.navigation_agent2d_set_radius
+set_simplify_epsilon              :: godot.navigation_agent2d_set_simplify_epsilon
+set_simplify_path                 :: godot.navigation_agent2d_set_simplify_path
+set_target_desired_distance       :: godot.navigation_agent2d_set_target_desired_distance
+set_target_position               :: godot.navigation_agent2d_set_target_position
+set_time_horizon_agents           :: godot.navigation_agent2d_set_time_horizon_agents
+set_time_horizon_obstacles        :: godot.navigation_agent2d_set_time_horizon_obstacles
+set_velocity                      :: godot.navigation_agent2d_set_velocity
+set_velocity_forced               :: godot.navigation_agent2d_set_velocity_forced
