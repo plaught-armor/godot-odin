@@ -1011,7 +1011,9 @@ packed_insertion_sort :: #force_inline proc "contextless" (xs: []$E) {
 // The quicksort of `sort_keys` on `xs`, no float a NaN or -0 and no String with a character 0:
 // the median of three as the pivot, then a partition with no branch on the comparison, which moves
 // each element to the end of the run below the pivot and advances that end only when the element
-// is below. When none is, the rest is partitioned again on not above the pivot, which takes every
+// is below. The first element after the pivot is held out, leaving a hole: each step fills the hole
+// with the element at the run's end and puts the new element there, so the hole moves to where the
+// new one was, one load fewer than a swap; the held element goes in last. When none is below, the rest is partitioned again on not above the pivot, which takes every
 // element equal to it, the same value, out of further passes. The smaller part recurses and the larger loops, so the stack holds
 // at most log2 of the size frames; past `depth` partitions a part is heap sorted, and a part of
 // SORT_INSERT_MAX or fewer is sorted by insertion.
@@ -1030,12 +1032,21 @@ packed_quick_sort :: proc "contextless" (xs: []$E, depth: int) {
 		mid := n / 2 if sort_less(a, b) == sort_less(b, c) else 0 if sort_less(b, a) == sort_less(a, c) else n - 1
 		xs[0], xs[mid] = xs[mid], xs[0]
 		pivot := xs[0]
+		gap := xs[1]
+		hole := 1
 		m := 1
-		for i in 1 ..< n {
+		for i in 2 ..< n {
 			x := xs[i]
 			below := sort_less(x, pivot)
-			xs[i] = xs[m]
+			xs[hole] = xs[m]
 			xs[m] = x
+			hole = i
+			m += int(below)
+		}
+		{
+			below := sort_less(gap, pivot)
+			xs[hole] = xs[m]
+			xs[m] = gap
 			m += int(below)
 		}
 		if m == 1 {
