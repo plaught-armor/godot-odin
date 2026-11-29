@@ -4,6 +4,7 @@ package example
 
 import gde "../../gdextension"
 import "../../godot"
+import "../../godot/callable"
 
 @(export, link_name = "example_init")
 example_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
@@ -119,7 +120,7 @@ ticker_input :: proc(self: ^Ticker, event: godot.InputEvent) {
 apply :: proc(f: godot.Callable, x: f64) -> f64 {
 	f := f
 	arg := godot.variant(x)
-	r := godot.callable_call(&f, arg)
+	r := callable.call(&f, arg)
 	defer gde.variant_destroy(&r)
 	defer gde.variant_destroy(&arg)
 	return godot.variant_float(&r)

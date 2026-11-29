@@ -4,7 +4,9 @@ package example
 
 import gde "../../gdextension"
 import "../../godot"
+import "../../godot/basis"
 import "../../godot/physics_server_3d"
+import "../../godot/transform3d"
 
 // A MultiMeshInstance3D that owns `count` rigid spheres of radius 0.5 and draws each with its
 // multimesh's mesh. The bodies are server RIDs alone, with no node each. They are made when the
@@ -47,7 +49,7 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	n := int(max(self.count, 0))
 	start := godot.node3d_get_global_transform(node).origin
 	godot.node3d_set_as_top_level(node, true)
-	godot.node3d_set_global_transform(node, godot.transform3d_new())
+	godot.node3d_set_global_transform(node, transform3d.new())
 	// The format changes only on an empty multimesh.
 	godot.multi_mesh_set_instance_count(mm, 0)
 	godot.multi_mesh_set_transform_format(mm, .TRANSFORM_3D)
@@ -64,7 +66,7 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	space := godot.world3d_get_space(world)
 	godot.release(world)
 	// The transforms slice holds the starting places until the first physics frame reads over them.
-	for &t, i in self.transforms { t = {godot.basis_new(), start + {f32(i % 10) * 2, f32(i / 100) * 2, f32(i / 10 % 10) * 2}} }
+	for &t, i in self.transforms { t = {basis.new(), start + {f32(i % 10) * 2, f32(i / 100) * 2, f32(i / 10 % 10) * 2}} }
 	godot.physics_bodies_make_3d(space, self.shape, .BODY_MODE_RIGID, self.transforms, self.bodies)
 	godot.physics_body_states_3d(self.bodies, self.states)
 }
