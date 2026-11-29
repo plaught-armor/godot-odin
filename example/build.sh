@@ -125,7 +125,9 @@ while c.recv(65536): pass
 	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
 	# shows here first: gdb prints the values pretty_test.gd hands the Bag methods.
 	if command -v gdb >/dev/null; then
-		PRETTY_OUT="$scratch/pretty.txt" gdb -q -batch -nx -x pretty_gdb.py --args "$1" --headless --path project -s pretty_test.gd >/dev/null 2>&1 || { echo "pretty golden: FAIL run"; exit 1; }
+		run=$(PRETTY_OUT="$scratch/pretty.txt" gdb -q -batch -nx -x pretty_gdb.py --args "$1" --headless --path project -s pretty_test.gd 2>&1) || { echo "pretty golden: FAIL run"; exit 1; }
+		# gdb's own lines (source listings, thread notes) never start with an engine error prefix.
+		clean pretty "$run"
 		golden pretty "$scratch/pretty.txt"
 	else
 		echo "pretty golden: SKIP no gdb"
