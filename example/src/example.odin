@@ -5,6 +5,7 @@ package example
 import gde "../../gdextension"
 import "../../godot"
 import "../../godot/callable"
+import "../../godot/object"
 
 @(export, link_name = "example_init")
 example_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
@@ -129,7 +130,7 @@ apply :: proc(f: godot.Callable, x: f64) -> f64 {
 // `target.method(x)` as a float, through Object.call.
 call_float :: proc(target: godot.Object, method: godot.StringName, x: f64) -> f64 {
 	arg := godot.variant(x)
-	r := godot.object_call(target, method, arg)
+	r := object.call(target, method, arg)
 	defer gde.variant_destroy(&r)
 	defer gde.variant_destroy(&arg)
 	return godot.variant_float(&r)
