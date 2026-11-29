@@ -682,6 +682,12 @@
 		<method name="canvas_notifier_done">
 			<description></description>
 		</method>
+		<method name="camera_place">
+			<description>Makes CAMERAS bare cameras through [code]cameras_make[/code], each standing at (1, 0.5, 10) looking down -Z, and attaches camera [code]i[/code] to the viewport RID at [code]i[/code] of [code]viewports[/code]. Camera [code]i[/code] is set up as: - 0: perspective, 40 degrees tall, from 0.1 to 50 units out; - 1: orthogonal, 6 units tall, from 0.1 to 50; - 2: frustum, 2 units tall, offset (1, 0), from 2 to 50; - 3: as 0, seeing layer 2 alone; - 4: as 0, drawing with [code]env[/code]; - 5: as 0, holding its field of view along the view's width; - 6: as 0, drawing with the camera attributes [code]attributes[/code]. False, making nothing, unless [code]viewports[/code] holds CAMERAS RIDs. Free with [code]camera_done[/code].</description>
+		</method>
+		<method name="camera_done">
+			<description>Detaches the viewports [code]camera_place[/code] attached, then frees its cameras.</description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

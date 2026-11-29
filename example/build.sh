@@ -182,6 +182,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^canvas notifier render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-canvas notifier render: FAIL no verdict}"
 			grep -qx 'canvas notifier render: PASS' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s camera_render_test.gd 2>&1 || true)
+			leaks "$method camera render" "$run"
+			verdict=$(grep '^camera render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-camera render: FAIL no verdict}"
+			grep -qx 'camera render: PASS' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s decal_render_test.gd 2>&1 || true)
 			leaks "$method decal render" "$run"
 			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)

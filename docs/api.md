@@ -910,6 +910,35 @@ window, places four notifiers, three in an orthographic camera's view and one ou
 must each call their enter callback once and none its exit callback. Moving one out of view must
 then make it alone call its exit callback, once. Every renderer must pass.
 
+## Server cameras
+
+`godot/cameras.odin` makes bare RenderingServer cameras over slices: one camera RID per camera, with
+no Camera3D node. A camera draws nothing until a viewport is attached to it, and a viewport draws
+through the camera attached to it last. A viewport with a current Camera3D node attaches that
+node's camera whenever its current camera changes, so attach a bare camera to a viewport (a
+SubViewport's `get_viewport_rid()`) with no Camera3D in it.
+
+| Proc | Does |
+|---|---|
+| `cameras_make(cameras)` | Fills `cameras` with new cameras: perspective, 75 degrees tall, from 0.05 to 4000 units out, at the identity transform, seeing every layer, with no environment or camera attributes. |
+| `cameras_free(cameras)` | Frees each camera. Detach the viewports that use them first. |
+| `viewports_attach_cameras(viewports, cameras)` | Attaches each viewport to its camera; an empty RID detaches it. |
+| `cameras_set_transforms(cameras, transforms)` | Where each camera stands; it looks down its -Z with +Y up. |
+| `cameras_set_perspectives(cameras, fovs, nears, fars)` | A perspective projection, `fovs[i]` degrees tall, from `nears[i]` to `fars[i]` units out. |
+| `cameras_set_orthogonals(cameras, sizes, nears, fars)` | An orthogonal projection, `sizes[i]` units tall. |
+| `cameras_set_frustums(cameras, sizes, offsets, nears, fars)` | A frustum projection: a near plane `sizes[i]` units tall, its center shifted by `offsets[i]`. |
+| `cameras_set_cull_masks(cameras, masks)` | The render layers each camera sees. |
+| `cameras_set_environments(cameras, environments)` | The environment each camera draws with in place of its world's; an empty RID draws with the world's. |
+| `cameras_set_attributes(cameras, attributes)` | The camera attributes (exposure, auto exposure, depth of field) each camera draws with in place of its world's. |
+| `cameras_set_use_vertical_aspects(cameras, vertical)` | Whether each camera holds its field of view or size along the view's width, as Camera3D's `keep_aspect` KEEP_WIDTH. |
+
+All slices passed together must have the same length. There is no bulk `camera_set_compositor`.
+`example/project/camera_render_test.gd`, which build.sh runs per rendering method in a window, sets
+up seven bare cameras (perspective, orthogonal, frustum, a cull mask, an environment, a vertical
+aspect and camera attributes) and seven Camera3D nodes the same way over one world; each bare
+camera's view must match its node's within 0.02 mean difference a channel, and each setup must
+draw other than the perspective one. Every renderer must pass.
+
 ## Server voxel GI
 
 `godot/voxel_gis.odin` makes bare RenderingServer voxel GIs over slices: one voxel GI RID and one
