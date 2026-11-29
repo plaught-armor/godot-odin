@@ -332,18 +332,20 @@ runtime-only class and an editor plugin.
 
 ### Golden files
 
-`example/build.sh` compares three outputs with committed copies and prints the diff on a
+`example/build.sh` compares four outputs with committed copies and prints the diff on a
 mismatch:
 
 | Verdict | Compares |
 |---|---|
 | `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
+| `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
 | `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
 | `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
 
 After a change that is meant to alter one of them, check the diff, then rewrite the golden files
 with `example/build.sh --update /path/to/godot` and commit them with the change. For the
-bindings, run `tools/odin_bindgen.py` instead.
+bindings, run `tools/odin_bindgen.py` instead, then `tools/odin_aliasgen.py` to regenerate the
+alias packages from the new bindings.
 
 ## Another engine version
 
