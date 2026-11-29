@@ -605,7 +605,7 @@ the test gives each instance a custom one.
 ## Server lights
 
 `godot/lights.odin` makes and drives bare RenderingServer lights over slices: one light RID and one
-instance RID per light, with no OmniLight3D, SpotLight3D or DirectionalLight3D node. The light holds
+instance RID per light, with no OmniLight3D, SpotLight3D, DirectionalLight3D or AreaLight3D node. The light holds
 its look (color, energy, range, angles, shadow settings); its instance holds where it stands, moved
 with `instances_set_transforms` (above). Moving each light and setting its energy every frame costs,
 on 4.7-stable, about 125 cycles a light against 1515 for OmniLight3D nodes driven from GDScript at
@@ -615,7 +615,7 @@ standing still, from `bench/project/light_bench.gd`, by hand, as it needs a wind
 
 | Proc | Use |
 |---|---|
-| `lights_make(type, scenario, lights, instances)` | Fills `lights` with new directional, omni or spot lights, with the server's defaults (white, energy 1, range 1), and `instances` with an instance of each in `scenario`, at the identity transform. Any other type fails loudly. |
+| `lights_make(type, scenario, lights, instances)` | Fills `lights` with new directional, omni, spot or area lights, with the server's defaults (white, energy 1, range 1, and for an area light a 1 by 1 rectangle, normalized), and `instances` with an instance of each in `scenario`, at the identity transform. Any other type fails loudly. |
 | `lights_free(lights, instances)` | Frees each instance, then each light. |
 | `lights_set_colors(lights, colors)` | Each light's color. |
 | `lights_set_params(lights, param, values)` | Each light's `param` (energy, range, spot angle, attenuation and the rest). |
@@ -623,6 +623,8 @@ standing still, from `bench/project/light_bench.gd`, by hand, as it needs a wind
 | `lights_set_cull_masks(lights, masks)` | The render layers each light lights, one bit a layer: it lights an instance whose layers share a bit with the mask. Each starts on every layer. |
 | `lights_set_distance_fades(lights, enabled, begins, shadows, lengths)` | Whether each omni or spot light fades with its distance from the camera: from `begins[i]` units out over `lengths[i]` more, and past them it is not drawn; its shadow fades from `shadows[i]` out over the same length. A directional light does not fade. |
 | `lights_set_directional_sky_modes(lights, modes)` | What each directional light lights: the scene and the sky, the default; the scene only; or the sky only, drawn into sky shaders and lighting nothing. |
+| `lights_set_area_sizes(lights, sizes)` | The width and height of each area light's rectangle, across its instance's X and Y; it shines along -Z. |
+| `lights_set_area_normalize_energies(lights, normalize)` | Whether each area light divides its energy by its rectangle's area, so a larger one gives out no more light than a smaller one of the same energy. Each starts normalized. |
 | `lights_set_shadows(lights, enabled)` | Whether each light casts shadows. Each starts without. A bare omni light starts in dual paraboloid shadow mode, which the Compatibility renderer does not draw and logs an error for every frame; set it to cube, as an OmniLight3D node starts. |
 | `lights_set_shadow_caster_masks(lights, masks)` | The render layers whose instances cast each light's shadows, one bit a layer. Each starts on every layer. |
 | `lights_set_reverse_cull_faces(lights, reverse)` | Whether each light's shadows are cast by the faces turned away from it instead of by the faces that face it, the default. The Mobile renderer ignores it. |
@@ -643,7 +645,11 @@ test reports SKIP. This test and every other readback render test below print th
 `example/project/render_verdict.gd`, which also fails the test when the window drew fewer than half
 the frames the scene tree processed. A minimized window, or one whose display has gone to sleep,
 keeps processing frames without drawing them, and its readback is a stale frame that could fail or
-pass the checks on its own.
+pass the checks on its own. `example/project/area_light_render_test.gd` looks down on white floors,
+each lit by one area light alone through render layers: a bare one at the defaults must light its
+floor as an AreaLight3D node does, a 4 by 4 one not normalized must light more near the floor's
+edge, and a normalized 4 by 4 one less in the middle than that. Every renderer draws area lights;
+the server gives GDExtension no call to set an area light's texture.
 
 The same file makes and drives bare canvas lights, the 2D kind, with no PointLight2D or
 DirectionalLight2D node. A canvas light needs no instance: it stands where its own transform puts
