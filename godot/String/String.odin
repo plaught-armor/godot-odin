@@ -1,8 +1,8 @@
-// Short names for the String procs of package godot: `gstring.find(...)` is
+// Short names for the String procs of package godot: `String.find(...)` is
 // `godot.string_find(...)`. Each name is an alias resolved at compile time, so a call costs
 // the same as the long name. This package imports godot; godot never imports it.
-// It is gstring, not string, so a file that imports it keeps Odin's own `string` type.
-package gstring
+// It is String, not string, so a file that imports it keeps Odin's own `string` type.
+package String
 
 import "../../godot"
 
