@@ -1,0 +1,94 @@
+// Short names for the Animation procs of package godot: `animation.add_marker(...)` is
+// `godot.animation_add_marker(...)`. Each name is an alias resolved at compile time, so a call costs
+// the same as the long name. This package imports godot; godot never imports it.
+package animation
+
+import "../../godot"
+
+Animation :: godot.Animation
+
+add_marker                        :: godot.animation_add_marker
+add_track                         :: godot.animation_add_track
+animation_track_get_key_animation :: godot.animation_animation_track_get_key_animation
+animation_track_insert_key        :: godot.animation_animation_track_insert_key
+animation_track_set_key_animation :: godot.animation_animation_track_set_key_animation
+audio_track_get_key_end_offset    :: godot.animation_audio_track_get_key_end_offset
+audio_track_get_key_start_offset  :: godot.animation_audio_track_get_key_start_offset
+audio_track_get_key_stream        :: godot.animation_audio_track_get_key_stream
+audio_track_insert_key            :: godot.animation_audio_track_insert_key
+audio_track_is_use_blend          :: godot.animation_audio_track_is_use_blend
+audio_track_set_key_end_offset    :: godot.animation_audio_track_set_key_end_offset
+audio_track_set_key_start_offset  :: godot.animation_audio_track_set_key_start_offset
+audio_track_set_key_stream        :: godot.animation_audio_track_set_key_stream
+audio_track_set_use_blend         :: godot.animation_audio_track_set_use_blend
+bezier_track_get_key_in_handle    :: godot.animation_bezier_track_get_key_in_handle
+bezier_track_get_key_out_handle   :: godot.animation_bezier_track_get_key_out_handle
+bezier_track_get_key_value        :: godot.animation_bezier_track_get_key_value
+bezier_track_insert_key           :: godot.animation_bezier_track_insert_key
+bezier_track_interpolate          :: godot.animation_bezier_track_interpolate
+bezier_track_set_key_in_handle    :: godot.animation_bezier_track_set_key_in_handle
+bezier_track_set_key_out_handle   :: godot.animation_bezier_track_set_key_out_handle
+bezier_track_set_key_value        :: godot.animation_bezier_track_set_key_value
+blend_shape_track_insert_key      :: godot.animation_blend_shape_track_insert_key
+blend_shape_track_interpolate     :: godot.animation_blend_shape_track_interpolate
+clear                             :: godot.animation_clear
+compress                          :: godot.animation_compress
+copy_track                        :: godot.animation_copy_track
+find_track                        :: godot.animation_find_track
+get_length                        :: godot.animation_get_length
+get_loop_mode                     :: godot.animation_get_loop_mode
+get_marker_at_time                :: godot.animation_get_marker_at_time
+get_marker_color                  :: godot.animation_get_marker_color
+get_marker_names                  :: godot.animation_get_marker_names
+get_marker_time                   :: godot.animation_get_marker_time
+get_next_marker                   :: godot.animation_get_next_marker
+get_prev_marker                   :: godot.animation_get_prev_marker
+get_step                          :: godot.animation_get_step
+get_track_count                   :: godot.animation_get_track_count
+has_marker                        :: godot.animation_has_marker
+is_capture_included               :: godot.animation_is_capture_included
+method_track_get_name             :: godot.animation_method_track_get_name
+method_track_get_params           :: godot.animation_method_track_get_params
+optimize                          :: godot.animation_optimize
+position_track_insert_key         :: godot.animation_position_track_insert_key
+position_track_interpolate        :: godot.animation_position_track_interpolate
+remove_marker                     :: godot.animation_remove_marker
+remove_track                      :: godot.animation_remove_track
+rotation_track_insert_key         :: godot.animation_rotation_track_insert_key
+rotation_track_interpolate        :: godot.animation_rotation_track_interpolate
+scale_track_insert_key            :: godot.animation_scale_track_insert_key
+scale_track_interpolate           :: godot.animation_scale_track_interpolate
+set_length                        :: godot.animation_set_length
+set_loop_mode                     :: godot.animation_set_loop_mode
+set_marker_color                  :: godot.animation_set_marker_color
+set_step                          :: godot.animation_set_step
+track_find_key                    :: godot.animation_track_find_key
+track_get_interpolation_loop_wrap :: godot.animation_track_get_interpolation_loop_wrap
+track_get_interpolation_type      :: godot.animation_track_get_interpolation_type
+track_get_key_count               :: godot.animation_track_get_key_count
+track_get_key_time                :: godot.animation_track_get_key_time
+track_get_key_transition          :: godot.animation_track_get_key_transition
+track_get_key_value               :: godot.animation_track_get_key_value
+track_get_path                    :: godot.animation_track_get_path
+track_get_type                    :: godot.animation_track_get_type
+track_insert_key                  :: godot.animation_track_insert_key
+track_is_compressed               :: godot.animation_track_is_compressed
+track_is_enabled                  :: godot.animation_track_is_enabled
+track_is_imported                 :: godot.animation_track_is_imported
+track_move_down                   :: godot.animation_track_move_down
+track_move_to                     :: godot.animation_track_move_to
+track_move_up                     :: godot.animation_track_move_up
+track_remove_key                  :: godot.animation_track_remove_key
+track_remove_key_at_time          :: godot.animation_track_remove_key_at_time
+track_set_enabled                 :: godot.animation_track_set_enabled
+track_set_imported                :: godot.animation_track_set_imported
+track_set_interpolation_loop_wrap :: godot.animation_track_set_interpolation_loop_wrap
+track_set_interpolation_type      :: godot.animation_track_set_interpolation_type
+track_set_key_time                :: godot.animation_track_set_key_time
+track_set_key_transition          :: godot.animation_track_set_key_transition
+track_set_key_value               :: godot.animation_track_set_key_value
+track_set_path                    :: godot.animation_track_set_path
+track_swap                        :: godot.animation_track_swap
+value_track_get_update_mode       :: godot.animation_value_track_get_update_mode
+value_track_interpolate           :: godot.animation_value_track_interpolate
+value_track_set_update_mode       :: godot.animation_value_track_set_update_mode

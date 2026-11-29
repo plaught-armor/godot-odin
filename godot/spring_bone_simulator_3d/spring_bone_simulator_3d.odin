@@ -1,0 +1,92 @@
+// Short names for the SpringBoneSimulator3D procs of package godot: `spring_bone_simulator_3d.are_all_child_collisions_enabled(...)` is
+// `godot.spring_bone_simulator3d_are_all_child_collisions_enabled(...)`. Each name is an alias resolved at compile time, so a call costs
+// the same as the long name. This package imports godot; godot never imports it.
+package spring_bone_simulator_3d
+
+import "../../godot"
+
+SpringBoneSimulator3D :: godot.SpringBoneSimulator3D
+
+are_all_child_collisions_enabled :: godot.spring_bone_simulator3d_are_all_child_collisions_enabled
+are_bone_axes_mutable            :: godot.spring_bone_simulator3d_are_bone_axes_mutable
+clear_collisions                 :: godot.spring_bone_simulator3d_clear_collisions
+clear_exclude_collisions         :: godot.spring_bone_simulator3d_clear_exclude_collisions
+clear_settings                   :: godot.spring_bone_simulator3d_clear_settings
+get_center_bone                  :: godot.spring_bone_simulator3d_get_center_bone
+get_center_bone_name             :: godot.spring_bone_simulator3d_get_center_bone_name
+get_center_from                  :: godot.spring_bone_simulator3d_get_center_from
+get_center_node                  :: godot.spring_bone_simulator3d_get_center_node
+get_collision_count              :: godot.spring_bone_simulator3d_get_collision_count
+get_collision_path               :: godot.spring_bone_simulator3d_get_collision_path
+get_drag                         :: godot.spring_bone_simulator3d_get_drag
+get_drag_damping_curve           :: godot.spring_bone_simulator3d_get_drag_damping_curve
+get_end_bone                     :: godot.spring_bone_simulator3d_get_end_bone
+get_end_bone_direction           :: godot.spring_bone_simulator3d_get_end_bone_direction
+get_end_bone_length              :: godot.spring_bone_simulator3d_get_end_bone_length
+get_end_bone_name                :: godot.spring_bone_simulator3d_get_end_bone_name
+get_exclude_collision_count      :: godot.spring_bone_simulator3d_get_exclude_collision_count
+get_exclude_collision_path       :: godot.spring_bone_simulator3d_get_exclude_collision_path
+get_external_force               :: godot.spring_bone_simulator3d_get_external_force
+get_gravity                      :: godot.spring_bone_simulator3d_get_gravity
+get_gravity_damping_curve        :: godot.spring_bone_simulator3d_get_gravity_damping_curve
+get_gravity_direction            :: godot.spring_bone_simulator3d_get_gravity_direction
+get_joint_bone                   :: godot.spring_bone_simulator3d_get_joint_bone
+get_joint_bone_name              :: godot.spring_bone_simulator3d_get_joint_bone_name
+get_joint_count                  :: godot.spring_bone_simulator3d_get_joint_count
+get_joint_drag                   :: godot.spring_bone_simulator3d_get_joint_drag
+get_joint_gravity                :: godot.spring_bone_simulator3d_get_joint_gravity
+get_joint_gravity_direction      :: godot.spring_bone_simulator3d_get_joint_gravity_direction
+get_joint_radius                 :: godot.spring_bone_simulator3d_get_joint_radius
+get_joint_rotation_axis          :: godot.spring_bone_simulator3d_get_joint_rotation_axis
+get_joint_rotation_axis_vector   :: godot.spring_bone_simulator3d_get_joint_rotation_axis_vector
+get_joint_stiffness              :: godot.spring_bone_simulator3d_get_joint_stiffness
+get_radius                       :: godot.spring_bone_simulator3d_get_radius
+get_radius_damping_curve         :: godot.spring_bone_simulator3d_get_radius_damping_curve
+get_root_bone                    :: godot.spring_bone_simulator3d_get_root_bone
+get_root_bone_name               :: godot.spring_bone_simulator3d_get_root_bone_name
+get_rotation_axis                :: godot.spring_bone_simulator3d_get_rotation_axis
+get_rotation_axis_vector         :: godot.spring_bone_simulator3d_get_rotation_axis_vector
+get_setting_count                :: godot.spring_bone_simulator3d_get_setting_count
+get_stiffness                    :: godot.spring_bone_simulator3d_get_stiffness
+get_stiffness_damping_curve      :: godot.spring_bone_simulator3d_get_stiffness_damping_curve
+is_config_individual             :: godot.spring_bone_simulator3d_is_config_individual
+is_end_bone_extended             :: godot.spring_bone_simulator3d_is_end_bone_extended
+reset                            :: godot.spring_bone_simulator3d_reset
+set_center_bone                  :: godot.spring_bone_simulator3d_set_center_bone
+set_center_bone_name             :: godot.spring_bone_simulator3d_set_center_bone_name
+set_center_from                  :: godot.spring_bone_simulator3d_set_center_from
+set_center_node                  :: godot.spring_bone_simulator3d_set_center_node
+set_collision_count              :: godot.spring_bone_simulator3d_set_collision_count
+set_collision_path               :: godot.spring_bone_simulator3d_set_collision_path
+set_drag                         :: godot.spring_bone_simulator3d_set_drag
+set_drag_damping_curve           :: godot.spring_bone_simulator3d_set_drag_damping_curve
+set_enable_all_child_collisions  :: godot.spring_bone_simulator3d_set_enable_all_child_collisions
+set_end_bone                     :: godot.spring_bone_simulator3d_set_end_bone
+set_end_bone_direction           :: godot.spring_bone_simulator3d_set_end_bone_direction
+set_end_bone_length              :: godot.spring_bone_simulator3d_set_end_bone_length
+set_end_bone_name                :: godot.spring_bone_simulator3d_set_end_bone_name
+set_exclude_collision_count      :: godot.spring_bone_simulator3d_set_exclude_collision_count
+set_exclude_collision_path       :: godot.spring_bone_simulator3d_set_exclude_collision_path
+set_extend_end_bone              :: godot.spring_bone_simulator3d_set_extend_end_bone
+set_external_force               :: godot.spring_bone_simulator3d_set_external_force
+set_gravity                      :: godot.spring_bone_simulator3d_set_gravity
+set_gravity_damping_curve        :: godot.spring_bone_simulator3d_set_gravity_damping_curve
+set_gravity_direction            :: godot.spring_bone_simulator3d_set_gravity_direction
+set_individual_config            :: godot.spring_bone_simulator3d_set_individual_config
+set_joint_drag                   :: godot.spring_bone_simulator3d_set_joint_drag
+set_joint_gravity                :: godot.spring_bone_simulator3d_set_joint_gravity
+set_joint_gravity_direction      :: godot.spring_bone_simulator3d_set_joint_gravity_direction
+set_joint_radius                 :: godot.spring_bone_simulator3d_set_joint_radius
+set_joint_rotation_axis          :: godot.spring_bone_simulator3d_set_joint_rotation_axis
+set_joint_rotation_axis_vector   :: godot.spring_bone_simulator3d_set_joint_rotation_axis_vector
+set_joint_stiffness              :: godot.spring_bone_simulator3d_set_joint_stiffness
+set_mutable_bone_axes            :: godot.spring_bone_simulator3d_set_mutable_bone_axes
+set_radius                       :: godot.spring_bone_simulator3d_set_radius
+set_radius_damping_curve         :: godot.spring_bone_simulator3d_set_radius_damping_curve
+set_root_bone                    :: godot.spring_bone_simulator3d_set_root_bone
+set_root_bone_name               :: godot.spring_bone_simulator3d_set_root_bone_name
+set_rotation_axis                :: godot.spring_bone_simulator3d_set_rotation_axis
+set_rotation_axis_vector         :: godot.spring_bone_simulator3d_set_rotation_axis_vector
+set_setting_count                :: godot.spring_bone_simulator3d_set_setting_count
+set_stiffness                    :: godot.spring_bone_simulator3d_set_stiffness
+set_stiffness_damping_curve      :: godot.spring_bone_simulator3d_set_stiffness_damping_curve
