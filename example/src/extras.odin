@@ -273,6 +273,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_name_ops", bag_replaced_name_ops, {"n", "part", "from", "to"})
 	godot.method(b, "replaced_numbers", bag_replaced_numbers, {"texts"})
 	godot.method(b, "replaced_scalars", bag_replaced_scalars, {"texts"})
+	godot.method(b, "replaced_utilities", bag_replaced_utilities, {"xs", "ns"})
 	godot.method(b, "replaced_decodes", bag_replaced_decodes, {"bytes"})
 	godot.method(b, "replaced_encodes", bag_replaced_encodes, {"bytes", "ints", "floats", "at", "other"})
 	godot.method(b, "replaced_var_decodes", bag_replaced_var_decodes, {"bytes", "offsets"})
@@ -2220,6 +2221,62 @@ bag_replaced_scalars :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 			string_name.bin_to_int(&n),
 		}
 		for v in r { packed_int64_array.append(&out, v) }
+	}
+	return out
+}
+
+// The scalar @GlobalScope math functions over `xs` and `ns`, each index i taking a to h from xs
+// and p to r from ns, from i on and wrapping: 49 float results as their bits, any NaN as one quiet
+// NaN, then 16 to 18 int and bool results. posmod skips a zero divisor, and posmod and wrapi skip the
+// lowest int64 by -1, where the engine traps. test.gd builds the same array from the engine's
+// functions.
+bag_replaced_utilities :: proc(self: ^Bag, xs: godot.PackedFloat64Array, ns: godot.PackedInt64Array) -> godot.PackedInt64Array {
+	xs, ns := xs, ns
+	f := godot.packed_read_float64(&xs)
+	n := godot.packed_read_int64(&ns)
+	out := packed_int64_array.new()
+	bits :: proc(v: f64) -> i64 { return 0x7FF8_0000_0000_0000 if v != v else transmute(i64)v }
+	for i in 0 ..< len(f) {
+		a, b, c, d := f[i], f[(i + 1) % len(f)], f[(i + 2) % len(f)], f[(i + 3) % len(f)]
+		e, g, h, k := f[(i + 4) % len(f)], f[(i + 5) % len(f)], f[(i + 6) % len(f)], f[(i + 7) % len(f)]
+		r := [49]f64{
+			godot.utility_sin(a), godot.utility_cos(a), godot.utility_tan(a),
+			godot.utility_sinh(a), godot.utility_cosh(a), godot.utility_tanh(a),
+			godot.utility_asin(a), godot.utility_acos(a), godot.utility_atan(a), godot.utility_atan2(a, b),
+			godot.utility_asinh(a), godot.utility_acosh(a), godot.utility_atanh(a), godot.utility_sqrt(a),
+			godot.utility_fmod(a, b), godot.utility_fposmod(a, b),
+			godot.utility_floorf(a), godot.utility_ceilf(a), godot.utility_roundf(a),
+			godot.utility_absf(a), godot.utility_signf(a), godot.utility_snappedf(a, b),
+			godot.utility_pow(a, b), godot.utility_log(a), godot.utility_exp(a), godot.utility_ease(a, b),
+			godot.utility_lerpf(a, b, c),
+			godot.utility_cubic_interpolate(a, b, c, d, e),
+			godot.utility_cubic_interpolate_angle(a, b, c, d, e),
+			godot.utility_cubic_interpolate_in_time(a, b, c, d, e, g, h, k),
+			godot.utility_cubic_interpolate_angle_in_time(a, b, c, d, e, g, h, k),
+			godot.utility_bezier_interpolate(a, b, c, d, e), godot.utility_bezier_derivative(a, b, c, d, e),
+			godot.utility_angle_difference(a, b), godot.utility_lerp_angle(a, b, c),
+			godot.utility_inverse_lerp(a, b, c), godot.utility_remap(a, b, c, d, e),
+			godot.utility_smoothstep(a, b, c), godot.utility_move_toward(a, b, c),
+			godot.utility_rotate_toward(a, b, c),
+			godot.utility_deg_to_rad(a), godot.utility_rad_to_deg(a),
+			godot.utility_linear_to_db(a), godot.utility_db_to_linear(a),
+			godot.utility_wrapf(a, b, c), godot.utility_maxf(a, b), godot.utility_minf(a, b),
+			godot.utility_clampf(a, b, c), godot.utility_pingpong(a, b),
+		}
+		for v in r { packed_int64_array.append(&out, bits(v)) }
+		p, q, s := n[i % len(n)], n[(i + 1) % len(n)], n[(i + 2) % len(n)]
+		m := [15]i64{
+			godot.utility_floori(a), godot.utility_ceili(a), godot.utility_roundi(a),
+			godot.utility_snappedi(a, p), godot.utility_step_decimals(a),
+			i64(godot.utility_is_nan(a)), i64(godot.utility_is_inf(a)), i64(godot.utility_is_equal_approx(a, b)),
+			i64(godot.utility_is_zero_approx(a)), i64(godot.utility_is_finite(a)),
+			godot.utility_absi(p), godot.utility_signi(p),
+			godot.utility_maxi(p, q), godot.utility_mini(p, q), godot.utility_clampi(p, q, s),
+		}
+		for v in m { packed_int64_array.append(&out, v) }
+		packed_int64_array.append(&out, godot.utility_nearest_po2(p))
+		if q != 0 && !(q == -1 && p == min(i64)) { packed_int64_array.append(&out, godot.utility_posmod(p, q)) }
+		if !(s - q == -1 && p - q == min(i64)) { packed_int64_array.append(&out, godot.utility_wrapi(p, q, s)) }
 	}
 	return out
 }

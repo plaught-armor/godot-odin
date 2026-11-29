@@ -281,6 +281,7 @@ register :: proc() {
 	godot.method(c, "aabb_ns", aabb_ns, {"kind", "n"})
 	godot.method(c, "rect2_ns", rect2_ns, {"kind", "n"})
 	godot.method(c, "projection_ns", projection_ns, {"kind", "n"})
+	godot.method(c, "utility_ns", utility_ns, {"kind", "n"})
 	godot.method(c, "packed_ns", packed_ns, {"kind", "n"})
 	godot.method(c, "packed_sort_ns", packed_sort_ns, {"kind", "size", "n"})
 	godot.method(c, "array_ns", array_ns, {"kind", "n"})
@@ -6582,4 +6583,364 @@ skeleton_2d_ns :: proc(self: ^Bench, skeleton: godot.Skeleton2D, n: i64) -> f64 
 		godot.bones_set_scales_2d(bones, scales)
 	}
 	return f64(time.tick_since(start)) / f64(n * i64(count))
+}
+
+// The scalar utility functions `utility_ns` times: each engine call through its utility function
+// pointer, then the generated utility_<name> of the same, which godot/utility.odin computes.
+Utility_Op :: enum i64 {
+	SIN_CALL, // the engine's sin
+	SIN,
+	ASIN_CALL, // the engine's asin
+	ASIN,
+	ATAN2_CALL, // the engine's atan2
+	ATAN2,
+	FPOSMOD_CALL, // the engine's fposmod
+	FPOSMOD,
+	POSMOD_CALL, // the engine's posmod
+	POSMOD,
+	FLOORI_CALL, // the engine's floori
+	FLOORI,
+	SNAPPEDF_CALL, // the engine's snappedf
+	SNAPPEDF,
+	POW_CALL, // the engine's pow
+	POW,
+	EASE_CALL, // the engine's ease
+	EASE,
+	STEP_DECIMALS_CALL, // the engine's step_decimals
+	STEP_DECIMALS,
+	CUBIC_INTERPOLATE_IN_TIME_CALL, // the engine's cubic_interpolate_in_time
+	CUBIC_INTERPOLATE_IN_TIME,
+	CUBIC_INTERPOLATE_ANGLE_CALL, // the engine's cubic_interpolate_angle
+	CUBIC_INTERPOLATE_ANGLE,
+	BEZIER_INTERPOLATE_CALL, // the engine's bezier_interpolate
+	BEZIER_INTERPOLATE,
+	SMOOTHSTEP_CALL, // the engine's smoothstep
+	SMOOTHSTEP,
+	ROTATE_TOWARD_CALL, // the engine's rotate_toward
+	ROTATE_TOWARD,
+	WRAPF_CALL, // the engine's wrapf
+	WRAPF,
+	WRAPI_CALL, // the engine's wrapi
+	WRAPI,
+	PINGPONG_CALL, // the engine's pingpong
+	PINGPONG,
+	CLAMPF_CALL, // the engine's clampf
+	CLAMPF,
+	NEAREST_PO2_CALL, // the engine's nearest_po2
+	NEAREST_PO2,
+	IS_EQUAL_APPROX_CALL, // the engine's is_equal_approx
+	IS_EQUAL_APPROX,
+}
+
+// Nanoseconds per `kind` round, the arguments reread through a volatile load each round: eight
+// floats and three ints, mixed in sign and size so no branch of a clamp settles.
+utility_ns :: proc(self: ^Bench, kind: Utility_Op, n: i64) -> f64 {
+	xs := [8]f64{0.7, 2.3, -1.1, 3.4, 0.35, 1.5, -0.5, 2.0}
+	ns := [3]i64{-37, 10, 100}
+	xp, np := &xs, &ns
+	name, hash := cstring(""), i64(0)
+	switch kind {
+	case .SIN_CALL, .SIN: name, hash = "sin", 2140049587
+	case .ASIN_CALL, .ASIN: name, hash = "asin", 2140049587
+	case .ATAN2_CALL, .ATAN2: name, hash = "atan2", 92296394
+	case .FPOSMOD_CALL, .FPOSMOD: name, hash = "fposmod", 92296394
+	case .POSMOD_CALL, .POSMOD: name, hash = "posmod", 3133453818
+	case .FLOORI_CALL, .FLOORI: name, hash = "floori", 2780425386
+	case .SNAPPEDF_CALL, .SNAPPEDF: name, hash = "snappedf", 92296394
+	case .POW_CALL, .POW: name, hash = "pow", 92296394
+	case .EASE_CALL, .EASE: name, hash = "ease", 92296394
+	case .STEP_DECIMALS_CALL, .STEP_DECIMALS: name, hash = "step_decimals", 2780425386
+	case .CUBIC_INTERPOLATE_IN_TIME_CALL, .CUBIC_INTERPOLATE_IN_TIME: name, hash = "cubic_interpolate_in_time", 388121036
+	case .CUBIC_INTERPOLATE_ANGLE_CALL, .CUBIC_INTERPOLATE_ANGLE: name, hash = "cubic_interpolate_angle", 1090965791
+	case .BEZIER_INTERPOLATE_CALL, .BEZIER_INTERPOLATE: name, hash = "bezier_interpolate", 1090965791
+	case .SMOOTHSTEP_CALL, .SMOOTHSTEP: name, hash = "smoothstep", 998901048
+	case .ROTATE_TOWARD_CALL, .ROTATE_TOWARD: name, hash = "rotate_toward", 998901048
+	case .WRAPF_CALL, .WRAPF: name, hash = "wrapf", 998901048
+	case .WRAPI_CALL, .WRAPI: name, hash = "wrapi", 650295447
+	case .PINGPONG_CALL, .PINGPONG: name, hash = "pingpong", 92296394
+	case .CLAMPF_CALL, .CLAMPF: name, hash = "clampf", 998901048
+	case .NEAREST_PO2_CALL, .NEAREST_PO2: name, hash = "nearest_po2", 2157319888
+	case .IS_EQUAL_APPROX_CALL, .IS_EQUAL_APPROX: name, hash = "is_equal_approx", 1400789633
+	}
+	fn := godot.utility_function(name, hash)
+	sum: f64
+	start := time.tick_now()
+	switch kind {
+	case .SIN_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [1]gde.ConstTypePtr{&x[0]}
+			r: f64
+			fn(&r, &args[0], 1)
+			sum += r
+		}
+	case .SIN:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_sin(x[0])
+		}
+	case .ASIN_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [1]gde.ConstTypePtr{&x[0]}
+			r: f64
+			fn(&r, &args[0], 1)
+			sum += r
+		}
+	case .ASIN:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_asin(x[0])
+		}
+	case .ATAN2_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: f64
+			fn(&r, &args[0], 2)
+			sum += r
+		}
+	case .ATAN2:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_atan2(x[0], x[1])
+		}
+	case .FPOSMOD_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: f64
+			fn(&r, &args[0], 2)
+			sum += r
+		}
+	case .FPOSMOD:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_fposmod(x[0], x[1])
+		}
+	case .POSMOD_CALL:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&np)^
+			args := [2]gde.ConstTypePtr{&m[0], &m[1]}
+			r: i64
+			fn(&r, &args[0], 2)
+			sum += f64(r)
+		}
+	case .POSMOD:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&np)^
+			sum += f64(godot.utility_posmod(m[0], m[1]))
+		}
+	case .FLOORI_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [1]gde.ConstTypePtr{&x[0]}
+			r: i64
+			fn(&r, &args[0], 1)
+			sum += f64(r)
+		}
+	case .FLOORI:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += f64(godot.utility_floori(x[0]))
+		}
+	case .SNAPPEDF_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: f64
+			fn(&r, &args[0], 2)
+			sum += r
+		}
+	case .SNAPPEDF:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_snappedf(x[0], x[1])
+		}
+	case .POW_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: f64
+			fn(&r, &args[0], 2)
+			sum += r
+		}
+	case .POW:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_pow(x[0], x[1])
+		}
+	case .EASE_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: f64
+			fn(&r, &args[0], 2)
+			sum += r
+		}
+	case .EASE:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_ease(x[0], x[1])
+		}
+	case .STEP_DECIMALS_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [1]gde.ConstTypePtr{&x[0]}
+			r: i64
+			fn(&r, &args[0], 1)
+			sum += f64(r)
+		}
+	case .STEP_DECIMALS:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += f64(godot.utility_step_decimals(x[0]))
+		}
+	case .CUBIC_INTERPOLATE_IN_TIME_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [8]gde.ConstTypePtr{&x[0], &x[1], &x[2], &x[3], &x[4], &x[5], &x[6], &x[7]}
+			r: f64
+			fn(&r, &args[0], 8)
+			sum += r
+		}
+	case .CUBIC_INTERPOLATE_IN_TIME:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_cubic_interpolate_in_time(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7])
+		}
+	case .CUBIC_INTERPOLATE_ANGLE_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [5]gde.ConstTypePtr{&x[0], &x[1], &x[2], &x[3], &x[4]}
+			r: f64
+			fn(&r, &args[0], 5)
+			sum += r
+		}
+	case .CUBIC_INTERPOLATE_ANGLE:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_cubic_interpolate_angle(x[0], x[1], x[2], x[3], x[4])
+		}
+	case .BEZIER_INTERPOLATE_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [5]gde.ConstTypePtr{&x[0], &x[1], &x[2], &x[3], &x[4]}
+			r: f64
+			fn(&r, &args[0], 5)
+			sum += r
+		}
+	case .BEZIER_INTERPOLATE:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_bezier_interpolate(x[0], x[1], x[2], x[3], x[4])
+		}
+	case .SMOOTHSTEP_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [3]gde.ConstTypePtr{&x[0], &x[1], &x[2]}
+			r: f64
+			fn(&r, &args[0], 3)
+			sum += r
+		}
+	case .SMOOTHSTEP:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_smoothstep(x[0], x[1], x[2])
+		}
+	case .ROTATE_TOWARD_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [3]gde.ConstTypePtr{&x[0], &x[1], &x[2]}
+			r: f64
+			fn(&r, &args[0], 3)
+			sum += r
+		}
+	case .ROTATE_TOWARD:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_rotate_toward(x[0], x[1], x[2])
+		}
+	case .WRAPF_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [3]gde.ConstTypePtr{&x[0], &x[1], &x[2]}
+			r: f64
+			fn(&r, &args[0], 3)
+			sum += r
+		}
+	case .WRAPF:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_wrapf(x[0], x[1], x[2])
+		}
+	case .WRAPI_CALL:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&np)^
+			args := [3]gde.ConstTypePtr{&m[0], &m[1], &m[2]}
+			r: i64
+			fn(&r, &args[0], 3)
+			sum += f64(r)
+		}
+	case .WRAPI:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&np)^
+			sum += f64(godot.utility_wrapi(m[0], m[1], m[2]))
+		}
+	case .PINGPONG_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: f64
+			fn(&r, &args[0], 2)
+			sum += r
+		}
+	case .PINGPONG:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_pingpong(x[0], x[1])
+		}
+	case .CLAMPF_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [3]gde.ConstTypePtr{&x[0], &x[1], &x[2]}
+			r: f64
+			fn(&r, &args[0], 3)
+			sum += r
+		}
+	case .CLAMPF:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += godot.utility_clampf(x[0], x[1], x[2])
+		}
+	case .NEAREST_PO2_CALL:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&np)^
+			args := [1]gde.ConstTypePtr{&m[0]}
+			r: i64
+			fn(&r, &args[0], 1)
+			sum += f64(r)
+		}
+	case .NEAREST_PO2:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&np)^
+			sum += f64(godot.utility_nearest_po2(m[0]))
+		}
+	case .IS_EQUAL_APPROX_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			args := [2]gde.ConstTypePtr{&x[0], &x[1]}
+			r: u8
+			fn(&r, &args[0], 2)
+			sum += f64(r)
+		}
+	case .IS_EQUAL_APPROX:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&xp)^
+			sum += f64(u8(godot.utility_is_equal_approx(x[0], x[1])))
+		}
+	}
+	ns_per := f64(time.tick_since(start)) / f64(n)
+	self.total += i64(sum)
+	return ns_per
 }

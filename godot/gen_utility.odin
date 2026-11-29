@@ -5,161 +5,55 @@ package godot
 import gde "../gdextension"
 
 utility_sin :: proc "contextless" (angle_rad: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("sin", 2140049587) }
-	__a_angle_rad := angle_rad
-	__args := [1]gde.ConstTypePtr{&__a_angle_rad}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_sin(angle_rad)
 }
 utility_cos :: proc "contextless" (angle_rad: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("cos", 2140049587) }
-	__a_angle_rad := angle_rad
-	__args := [1]gde.ConstTypePtr{&__a_angle_rad}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_cos(angle_rad)
 }
 utility_tan :: proc "contextless" (angle_rad: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("tan", 2140049587) }
-	__a_angle_rad := angle_rad
-	__args := [1]gde.ConstTypePtr{&__a_angle_rad}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_tan(angle_rad)
 }
 utility_sinh :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("sinh", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_sinh(x)
 }
 utility_cosh :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("cosh", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_cosh(x)
 }
 utility_tanh :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("tanh", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_tanh(x)
 }
 utility_asin :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("asin", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_asin(x)
 }
 utility_acos :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("acos", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_acos(x)
 }
 utility_atan :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("atan", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_atan(x)
 }
 utility_atan2 :: proc "contextless" (y: f64, x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("atan2", 92296394) }
-	__a_y := y
-	__a_x := x
-	__args := [2]gde.ConstTypePtr{&__a_y, &__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_atan2(y, x)
 }
 utility_asinh :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("asinh", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_asinh(x)
 }
 utility_acosh :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("acosh", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_acosh(x)
 }
 utility_atanh :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("atanh", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_atanh(x)
 }
 utility_sqrt :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("sqrt", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_sqrt(x)
 }
 utility_fmod :: proc "contextless" (x: f64, y: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("fmod", 92296394) }
-	__a_x := x
-	__a_y := y
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_y}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_fmod(x, y)
 }
 utility_fposmod :: proc "contextless" (x: f64, y: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("fposmod", 92296394) }
-	__a_x := x
-	__a_y := y
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_y}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_fposmod(x, y)
 }
 utility_posmod :: proc "contextless" (x: i64, y: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("posmod", 3133453818) }
-	__a_x := x
-	__a_y := y
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_y}
-	__ret: i64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_posmod(x, y)
 }
 utility_floor :: proc "contextless" (x: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -171,22 +65,10 @@ utility_floor :: proc "contextless" (x: Variant) -> Variant {
 	return __ret
 }
 utility_floorf :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("floorf", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_floorf(x)
 }
 utility_floori :: proc "contextless" (x: f64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("floori", 2780425386) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_floori(x)
 }
 utility_ceil :: proc "contextless" (x: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -198,22 +80,10 @@ utility_ceil :: proc "contextless" (x: Variant) -> Variant {
 	return __ret
 }
 utility_ceilf :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("ceilf", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_ceilf(x)
 }
 utility_ceili :: proc "contextless" (x: f64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("ceili", 2780425386) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_ceili(x)
 }
 utility_round :: proc "contextless" (x: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -225,22 +95,10 @@ utility_round :: proc "contextless" (x: Variant) -> Variant {
 	return __ret
 }
 utility_roundf :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("roundf", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_roundf(x)
 }
 utility_roundi :: proc "contextless" (x: f64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("roundi", 2780425386) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_roundi(x)
 }
 utility_abs :: proc "contextless" (x: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -252,22 +110,10 @@ utility_abs :: proc "contextless" (x: Variant) -> Variant {
 	return __ret
 }
 utility_absf :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("absf", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_absf(x)
 }
 utility_absi :: proc "contextless" (x: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("absi", 2157319888) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_absi(x)
 }
 utility_sign :: proc "contextless" (x: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -279,22 +125,10 @@ utility_sign :: proc "contextless" (x: Variant) -> Variant {
 	return __ret
 }
 utility_signf :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("signf", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_signf(x)
 }
 utility_signi :: proc "contextless" (x: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("signi", 2157319888) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_signi(x)
 }
 utility_snapped :: proc "contextless" (x: Variant, step: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -307,117 +141,40 @@ utility_snapped :: proc "contextless" (x: Variant, step: Variant) -> Variant {
 	return __ret
 }
 utility_snappedf :: proc "contextless" (x: f64, step: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("snappedf", 92296394) }
-	__a_x := x
-	__a_step := step
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_step}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_snappedf(x, step)
 }
 utility_snappedi :: proc "contextless" (x: f64, step: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("snappedi", 3570758393) }
-	__a_x := x
-	__a_step := step
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_step}
-	__ret: i64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_snappedi(x, step)
 }
 utility_pow :: proc "contextless" (base: f64, exp: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("pow", 92296394) }
-	__a_base := base
-	__a_exp := exp
-	__args := [2]gde.ConstTypePtr{&__a_base, &__a_exp}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_pow(base, exp)
 }
 utility_log :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("log", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_log(x)
 }
 utility_exp :: proc "contextless" (x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("exp", 2140049587) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_exp(x)
 }
 utility_is_nan :: proc "contextless" (x: f64) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_nan", 3569215213) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: u8
-	__fn(&__ret, &__args[0], 1)
-	return __ret != 0
+	return scalar_is_nan(x)
 }
 utility_is_inf :: proc "contextless" (x: f64) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_inf", 3569215213) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: u8
-	__fn(&__ret, &__args[0], 1)
-	return __ret != 0
+	return scalar_is_inf(x)
 }
 utility_is_equal_approx :: proc "contextless" (a: f64, b: f64) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_equal_approx", 1400789633) }
-	__a_a := a
-	__a_b := b
-	__args := [2]gde.ConstTypePtr{&__a_a, &__a_b}
-	__ret: u8
-	__fn(&__ret, &__args[0], 2)
-	return __ret != 0
+	return scalar_is_equal_approx(a, b)
 }
 utility_is_zero_approx :: proc "contextless" (x: f64) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_zero_approx", 3569215213) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: u8
-	__fn(&__ret, &__args[0], 1)
-	return __ret != 0
+	return scalar_is_zero_approx(x)
 }
 utility_is_finite :: proc "contextless" (x: f64) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_finite", 3569215213) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: u8
-	__fn(&__ret, &__args[0], 1)
-	return __ret != 0
+	return scalar_is_finite(x)
 }
 utility_ease :: proc "contextless" (x: f64, curve: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("ease", 92296394) }
-	__a_x := x
-	__a_curve := curve
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_curve}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_ease(x, curve)
 }
 utility_step_decimals :: proc "contextless" (x: f64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("step_decimals", 2780425386) }
-	__a_x := x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_step_decimals(x)
 }
 utility_lerp :: proc "contextless" (from: Variant, to: Variant, weight: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -431,213 +188,58 @@ utility_lerp :: proc "contextless" (from: Variant, to: Variant, weight: Variant)
 	return __ret
 }
 utility_lerpf :: proc "contextless" (from: f64, to: f64, weight: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("lerpf", 998901048) }
-	__a_from := from
-	__a_to := to
-	__a_weight := weight
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_weight}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_lerpf(from, to, weight)
 }
 utility_cubic_interpolate :: proc "contextless" (from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("cubic_interpolate", 1090965791) }
-	__a_from := from
-	__a_to := to
-	__a_pre := pre
-	__a_post := post
-	__a_weight := weight
-	__args := [5]gde.ConstTypePtr{&__a_from, &__a_to, &__a_pre, &__a_post, &__a_weight}
-	__ret: f64
-	__fn(&__ret, &__args[0], 5)
-	return __ret
+	return scalar_cubic_interpolate(from, to, pre, post, weight)
 }
 utility_cubic_interpolate_angle :: proc "contextless" (from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("cubic_interpolate_angle", 1090965791) }
-	__a_from := from
-	__a_to := to
-	__a_pre := pre
-	__a_post := post
-	__a_weight := weight
-	__args := [5]gde.ConstTypePtr{&__a_from, &__a_to, &__a_pre, &__a_post, &__a_weight}
-	__ret: f64
-	__fn(&__ret, &__args[0], 5)
-	return __ret
+	return scalar_cubic_interpolate_angle(from, to, pre, post, weight)
 }
 utility_cubic_interpolate_in_time :: proc "contextless" (from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("cubic_interpolate_in_time", 388121036) }
-	__a_from := from
-	__a_to := to
-	__a_pre := pre
-	__a_post := post
-	__a_weight := weight
-	__a_to_t := to_t
-	__a_pre_t := pre_t
-	__a_post_t := post_t
-	__args := [8]gde.ConstTypePtr{&__a_from, &__a_to, &__a_pre, &__a_post, &__a_weight, &__a_to_t, &__a_pre_t, &__a_post_t}
-	__ret: f64
-	__fn(&__ret, &__args[0], 8)
-	return __ret
+	return scalar_cubic_interpolate_in_time(from, to, pre, post, weight, to_t, pre_t, post_t)
 }
 utility_cubic_interpolate_angle_in_time :: proc "contextless" (from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("cubic_interpolate_angle_in_time", 388121036) }
-	__a_from := from
-	__a_to := to
-	__a_pre := pre
-	__a_post := post
-	__a_weight := weight
-	__a_to_t := to_t
-	__a_pre_t := pre_t
-	__a_post_t := post_t
-	__args := [8]gde.ConstTypePtr{&__a_from, &__a_to, &__a_pre, &__a_post, &__a_weight, &__a_to_t, &__a_pre_t, &__a_post_t}
-	__ret: f64
-	__fn(&__ret, &__args[0], 8)
-	return __ret
+	return scalar_cubic_interpolate_angle_in_time(from, to, pre, post, weight, to_t, pre_t, post_t)
 }
 utility_bezier_interpolate :: proc "contextless" (start: f64, control_1: f64, control_2: f64, end: f64, t: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("bezier_interpolate", 1090965791) }
-	__a_start := start
-	__a_control_1 := control_1
-	__a_control_2 := control_2
-	__a_end := end
-	__a_t := t
-	__args := [5]gde.ConstTypePtr{&__a_start, &__a_control_1, &__a_control_2, &__a_end, &__a_t}
-	__ret: f64
-	__fn(&__ret, &__args[0], 5)
-	return __ret
+	return scalar_bezier_interpolate(start, control_1, control_2, end, t)
 }
 utility_bezier_derivative :: proc "contextless" (start: f64, control_1: f64, control_2: f64, end: f64, t: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("bezier_derivative", 1090965791) }
-	__a_start := start
-	__a_control_1 := control_1
-	__a_control_2 := control_2
-	__a_end := end
-	__a_t := t
-	__args := [5]gde.ConstTypePtr{&__a_start, &__a_control_1, &__a_control_2, &__a_end, &__a_t}
-	__ret: f64
-	__fn(&__ret, &__args[0], 5)
-	return __ret
+	return scalar_bezier_derivative(start, control_1, control_2, end, t)
 }
 utility_angle_difference :: proc "contextless" (from: f64, to: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("angle_difference", 92296394) }
-	__a_from := from
-	__a_to := to
-	__args := [2]gde.ConstTypePtr{&__a_from, &__a_to}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_angle_difference(from, to)
 }
 utility_lerp_angle :: proc "contextless" (from: f64, to: f64, weight: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("lerp_angle", 998901048) }
-	__a_from := from
-	__a_to := to
-	__a_weight := weight
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_weight}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_lerp_angle(from, to, weight)
 }
 utility_inverse_lerp :: proc "contextless" (from: f64, to: f64, weight: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("inverse_lerp", 998901048) }
-	__a_from := from
-	__a_to := to
-	__a_weight := weight
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_weight}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_inverse_lerp(from, to, weight)
 }
 utility_remap :: proc "contextless" (value: f64, istart: f64, istop: f64, ostart: f64, ostop: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("remap", 1090965791) }
-	__a_value := value
-	__a_istart := istart
-	__a_istop := istop
-	__a_ostart := ostart
-	__a_ostop := ostop
-	__args := [5]gde.ConstTypePtr{&__a_value, &__a_istart, &__a_istop, &__a_ostart, &__a_ostop}
-	__ret: f64
-	__fn(&__ret, &__args[0], 5)
-	return __ret
+	return scalar_remap(value, istart, istop, ostart, ostop)
 }
 utility_smoothstep :: proc "contextless" (from: f64, to: f64, x: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("smoothstep", 998901048) }
-	__a_from := from
-	__a_to := to
-	__a_x := x
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_x}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_smoothstep(from, to, x)
 }
 utility_move_toward :: proc "contextless" (from: f64, to: f64, delta: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("move_toward", 998901048) }
-	__a_from := from
-	__a_to := to
-	__a_delta := delta
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_delta}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_move_toward(from, to, delta)
 }
 utility_rotate_toward :: proc "contextless" (from: f64, to: f64, delta: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("rotate_toward", 998901048) }
-	__a_from := from
-	__a_to := to
-	__a_delta := delta
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_delta}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_rotate_toward(from, to, delta)
 }
 utility_deg_to_rad :: proc "contextless" (deg: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("deg_to_rad", 2140049587) }
-	__a_deg := deg
-	__args := [1]gde.ConstTypePtr{&__a_deg}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_deg_to_rad(deg)
 }
 utility_rad_to_deg :: proc "contextless" (rad: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("rad_to_deg", 2140049587) }
-	__a_rad := rad
-	__args := [1]gde.ConstTypePtr{&__a_rad}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_rad_to_deg(rad)
 }
 utility_linear_to_db :: proc "contextless" (lin: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("linear_to_db", 2140049587) }
-	__a_lin := lin
-	__args := [1]gde.ConstTypePtr{&__a_lin}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_linear_to_db(lin)
 }
 utility_db_to_linear :: proc "contextless" (db: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("db_to_linear", 2140049587) }
-	__a_db := db
-	__args := [1]gde.ConstTypePtr{&__a_db}
-	__ret: f64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_db_to_linear(db)
 }
 utility_wrap :: proc "contextless" (value: Variant, min: Variant, max: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -651,26 +253,10 @@ utility_wrap :: proc "contextless" (value: Variant, min: Variant, max: Variant) 
 	return __ret
 }
 utility_wrapi :: proc "contextless" (value: i64, min: i64, max: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("wrapi", 650295447) }
-	__a_value := value
-	__a_min := min
-	__a_max := max
-	__args := [3]gde.ConstTypePtr{&__a_value, &__a_min, &__a_max}
-	__ret: i64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_wrapi(value, min, max)
 }
 utility_wrapf :: proc "contextless" (value: f64, min: f64, max: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("wrapf", 998901048) }
-	__a_value := value
-	__a_min := min
-	__a_max := max
-	__args := [3]gde.ConstTypePtr{&__a_value, &__a_min, &__a_max}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_wrapf(value, min, max)
 }
 utility_max :: proc "contextless" (arg1: Variant, arg2: Variant, rest: ..Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -687,24 +273,10 @@ utility_max :: proc "contextless" (arg1: Variant, arg2: Variant, rest: ..Variant
 	return __ret
 }
 utility_maxi :: proc "contextless" (a: i64, b: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("maxi", 3133453818) }
-	__a_a := a
-	__a_b := b
-	__args := [2]gde.ConstTypePtr{&__a_a, &__a_b}
-	__ret: i64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_maxi(a, b)
 }
 utility_maxf :: proc "contextless" (a: f64, b: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("maxf", 92296394) }
-	__a_a := a
-	__a_b := b
-	__args := [2]gde.ConstTypePtr{&__a_a, &__a_b}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_maxf(a, b)
 }
 utility_min :: proc "contextless" (arg1: Variant, arg2: Variant, rest: ..Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -721,24 +293,10 @@ utility_min :: proc "contextless" (arg1: Variant, arg2: Variant, rest: ..Variant
 	return __ret
 }
 utility_mini :: proc "contextless" (a: i64, b: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("mini", 3133453818) }
-	__a_a := a
-	__a_b := b
-	__args := [2]gde.ConstTypePtr{&__a_a, &__a_b}
-	__ret: i64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_mini(a, b)
 }
 utility_minf :: proc "contextless" (a: f64, b: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("minf", 92296394) }
-	__a_a := a
-	__a_b := b
-	__args := [2]gde.ConstTypePtr{&__a_a, &__a_b}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_minf(a, b)
 }
 utility_clamp :: proc "contextless" (value: Variant, min: Variant, max: Variant) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -752,45 +310,16 @@ utility_clamp :: proc "contextless" (value: Variant, min: Variant, max: Variant)
 	return __ret
 }
 utility_clampi :: proc "contextless" (value: i64, min: i64, max: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("clampi", 650295447) }
-	__a_value := value
-	__a_min := min
-	__a_max := max
-	__args := [3]gde.ConstTypePtr{&__a_value, &__a_min, &__a_max}
-	__ret: i64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_clampi(value, min, max)
 }
 utility_clampf :: proc "contextless" (value: f64, min: f64, max: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("clampf", 998901048) }
-	__a_value := value
-	__a_min := min
-	__a_max := max
-	__args := [3]gde.ConstTypePtr{&__a_value, &__a_min, &__a_max}
-	__ret: f64
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return scalar_clampf(value, min, max)
 }
 utility_nearest_po2 :: proc "contextless" (value: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("nearest_po2", 2157319888) }
-	__a_value := value
-	__args := [1]gde.ConstTypePtr{&__a_value}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return scalar_nearest_po2(value)
 }
 utility_pingpong :: proc "contextless" (value: f64, length: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("pingpong", 92296394) }
-	__a_value := value
-	__a_length := length
-	__args := [2]gde.ConstTypePtr{&__a_value, &__a_length}
-	__ret: f64
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return scalar_pingpong(value, length)
 }
 utility_randomize :: proc "contextless" () {
 	@(static) __fn: gde.PtrUtilityFunction
