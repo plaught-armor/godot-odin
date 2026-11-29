@@ -171,6 +171,8 @@ class Bag : RefCounted
   method ray_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method real_texts(numbers: PackedFloat64Array usage=6, trailing: bool usage=6) -> PackedStringArray usage=6 flags=1
   method redden(img: Object class=Image usage=6) -> Nil usage=6 flags=1
+  method reflection_probe_done() -> Nil usage=6 flags=1
+  method reflection_probe_place(scenario: RID usage=6, green_scenario: RID usage=6, lit_scenario: RID usage=6) -> Nil usage=6 flags=1
   method replace_text(s: String usage=6, part: String usage=6, with: String usage=6, nocase: bool usage=6) -> String usage=6 flags=1
   method replaced_aabbs(a: AABB usage=6, b: AABB usage=6, p: Plane usage=6, v: Vector3 usage=6, w: Vector3 usage=6, x: float usage=6, n: int usage=6) -> PackedInt64Array usage=6 flags=1
   method replaced_array(arrays: Array usage=6, values: Array usage=6, index: int usage=6, from: int usage=6) -> Array usage=6 flags=1

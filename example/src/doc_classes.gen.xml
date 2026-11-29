@@ -625,6 +625,12 @@
 		<method name="decal_done">
 			<description></description>
 		</method>
+		<method name="reflection_probe_place">
+			<description>Makes PROBES reflection probes through [code]reflection_probes_make[/code], the first 15 in [code]scenario[/code], the next 4 in [code]green_scenario[/code] and the last 2 in [code]lit_scenario[/code]. Through [code]reflection_probes_set_sizes[/code] each is a 3.8 by 10 by 3.8 box but probe 6, a 1 by 1 by 1 box, and probes 8 and 9, 3.8 by 4 by 3.8 boxes; [code]instances_set_transforms[/code] stands each 2 up, probe 6 3 up and probes 8 and 9 at 0, over the middle of its cell: probes 0 to 5 at x = -10, -6, -2, 2, 6 and 10 of row z = -6, probes 6 to 10 at x = -10 to 6 of row z = -2, probes 11 to 14 at x = -2, 2, -6 and -10 of row z = 2, probes 15 to 18 at x = -6, -2, 2 and 6 of row z = 0, and probes 19 and 20 at x = -4 and 4 of row z = 0. Through [code]reflection_probes_set_update_modes[/code] every probe updates always but probe 13, which updates once. Then, through sub-slices: probe 1 shows at intensity 0.25; probe 2 captures layer 1 only; probe 3 lends its reflection to no layer; probes 4 and 5 give blue ambient light, probe 5 at energy 0.25; probe 7 captures from 2.5 above its origin; probe 9 captures out to 10; probe 10 blends over 3; probe 12 projects onto its box; probe 16 is an interior; probe 17 draws meshes at LOD threshold 1e6; probe 20 captures shadows. Free with [code]reflection_probe_done[/code].</description>
+		</method>
+		<method name="reflection_probe_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>
