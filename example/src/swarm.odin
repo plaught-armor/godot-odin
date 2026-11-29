@@ -4,6 +4,7 @@ package example
 
 import gde "../../gdextension"
 import "../../godot"
+import "../../godot/physics_server_3d"
 
 // A MultiMeshInstance3D that owns `count` rigid spheres of radius 0.5 and draws each with its
 // multimesh's mesh. The bodies are server RIDs alone, with no node each. They are made when the
@@ -55,10 +56,10 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	self.bodies = make([]godot.RID, n)
 	self.states = make([]godot.PhysicsDirectBodyState3D, n)
 	self.transforms = make([]godot.Transform3D, n)
-	ps := godot.physics_server3d_singleton()
-	self.shape = godot.physics_server3d_sphere_shape_create(ps)
+	ps := physics_server_3d.singleton()
+	self.shape = physics_server_3d.sphere_shape_create(ps)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server3d_shape_set_data(ps, self.shape, radius)
+	physics_server_3d.shape_set_data(ps, self.shape, radius)
 	world := godot.node3d_get_world_3d(node)
 	space := godot.world3d_get_space(world)
 	godot.release(world)
@@ -69,9 +70,9 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 }
 
 swarm_exit_tree :: proc(self: ^Swarm) {
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	godot.physics_bodies_free_3d(self.bodies)
-	if self.shape != {} { godot.physics_server3d_free_rid(ps, self.shape) }
+	if self.shape != {} { physics_server_3d.free_rid(ps, self.shape) }
 	delete(self.bodies)
 	delete(self.states)
 	delete(self.transforms)

@@ -10,6 +10,8 @@ import "../../godot/basis"
 import "../../godot/callable"
 import "../../godot/color"
 import "../../godot/dictionary"
+import "../../godot/navigation_server_2d"
+import "../../godot/navigation_server_3d"
 import "../../godot/node_path"
 import "../../godot/packed_byte_array"
 import "../../godot/packed_color_array"
@@ -21,11 +23,14 @@ import "../../godot/packed_string_array"
 import "../../godot/packed_vector2_array"
 import "../../godot/packed_vector3_array"
 import "../../godot/packed_vector4_array"
+import "../../godot/physics_server_2d"
+import "../../godot/physics_server_3d"
 import "../../godot/plane"
 import "../../godot/projection"
 import "../../godot/quaternion"
 import "../../godot/rect2"
 import "../../godot/rect2i"
+import "../../godot/rendering_server"
 import "../../godot/rid"
 import "../../godot/signal"
 import "../../godot/String"
@@ -690,16 +695,16 @@ INSTANCES :: 23
 // unit box's RID), given its own id, is moved to its own spot, and a small box around each spot
 // must cull to that instance alone; once all are hidden, no spot may cull to any. 0 when all match.
 bag_instance_mismatches :: proc(self: ^Bag, mesh, scenario: godot.RID) -> (bad: i64) {
-	rs := godot.rendering_server_singleton()
+	rs := rendering_server.singleton()
 	rids: [INSTANCES]godot.RID
 	godot.instances_make(mesh, scenario, rids[:])
 	defer godot.instances_free(rids[:])
 	ts: [INSTANCES]godot.Transform3D
 	for &r, i in rids {
 		if r == {} { bad += 1 }
-		godot.rendering_server_instance_attach_object_instance_id(rs, r, i64(i + 1))
+		rendering_server.instance_attach_object_instance_id(rs, r, i64(i + 1))
 		// A headless run's mesh storage gives every mesh an empty AABB, which no cull finds.
-		godot.rendering_server_instance_set_custom_aabb(rs, r, {position = {-0.5, -0.5, -0.5}, size = {1, 1, 1}})
+		rendering_server.instance_set_custom_aabb(rs, r, {position = {-0.5, -0.5, -0.5}, size = {1, 1, 1}})
 		// Far from the origin, where every instance was made, and 10 apart, so no two boxes meet.
 		ts[i] = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {1000 + 10 * f32(i), -500, 7}}
 	}
@@ -709,7 +714,7 @@ bag_instance_mismatches :: proc(self: ^Bag, mesh, scenario: godot.RID) -> (bad: 
 	check :: proc(rs: godot.RenderingServer, scenario: godot.RID, ts: []godot.Transform3D, shown: bool) -> (bad: i64) {
 		for t, i in ts {
 			box := godot.AABB{position = t.origin - {1, 1, 1}, size = {2, 2, 2}}
-			ids := godot.rendering_server_instances_cull_aabb(rs, box, scenario)
+			ids := rendering_server.instances_cull_aabb(rs, box, scenario)
 			defer packed_int64_array.destroy(&ids)
 			got := godot.packed_read(&ids)
 			if shown && (len(got) != 1 || got[0] != i64(i + 1)) { bad += 1 }
@@ -734,11 +739,11 @@ bag_physics_mismatches :: proc(self: ^Bag, space_3d, space_2d: godot.RID) -> i64
 
 physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	N :: PHYSICS_BODIES
-	ps := godot.physics_server3d_singleton()
-	shape := godot.physics_server3d_sphere_shape_create(ps)
-	defer godot.physics_server3d_free_rid(ps, shape)
+	ps := physics_server_3d.singleton()
+	shape := physics_server_3d.sphere_shape_create(ps)
+	defer physics_server_3d.free_rid(ps, shape)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server3d_shape_set_data(ps, shape, radius)
+	physics_server_3d.shape_set_data(ps, shape, radius)
 	// Ours, then their twins. Each twin sits where its body does; all are freed before the space
 	// steps, so the overlaps never reach a contact.
 	// Each made where `physics_bodies_make_3d` is to put it, which the server must then say.
@@ -750,14 +755,14 @@ physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	states: [N]godot.PhysicsDirectBodyState3D
 	godot.physics_body_states_3d(bodies[:N], states[:])
 	get :: proc(ps: godot.PhysicsServer3D, b: godot.RID, state: godot.PhysicsServer3D_BodyState, $T: typeid) -> T {
-		v := godot.physics_server3d_body_get_state(ps, b, state)
+		v := physics_server_3d.body_get_state(ps, b, state)
 		defer gde.variant_destroy(&v)
 		return godot.from_variant(T, &v)
 	}
 	set :: proc(ps: godot.PhysicsServer3D, b: godot.RID, state: godot.PhysicsServer3D_BodyState, x: $T) {
 		v := godot.variant(x)
 		defer gde.variant_destroy(&v)
-		godot.physics_server3d_body_set_state(ps, b, state, v)
+		physics_server_3d.body_set_state(ps, b, state, v)
 	}
 	// The server orthonormalizes a rigid body's basis, so the transform comes back near, not equal.
 	for b, i in bodies {
@@ -782,7 +787,7 @@ physics_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	godot.physics_set_linear_velocities_3d(states[:], vs[:])
 	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, vs[i]) }
 	godot.physics_apply_central_impulses_3d(states[:], impulses[:])
-	for i in 0 ..< N { godot.physics_server3d_body_apply_central_impulse(ps, bodies[N + i], impulses[i]) }
+	for i in 0 ..< N { physics_server_3d.body_apply_central_impulse(ps, bodies[N + i], impulses[i]) }
 	godot.physics_get_linear_velocities_3d(states[:], got_v[:])
 	for i in 0 ..< N {
 		theirs := get(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, godot.Vector3)
@@ -819,16 +824,16 @@ engine_field :: proc(d: ^godot.Variant, name: cstring, $T: typeid) -> T {
 
 ray_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	N :: RAY_BODIES
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	// A space that is not one, as the trace gives, has no state to cast through.
-	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	state := physics_server_3d.space_get_direct_state(ps, space)
 	if state == nil { return 1 }
 	shape := sphere_shape_3d()
-	defer godot.physics_server3d_free_rid(ps, shape)
+	defer physics_server_3d.free_rid(ps, shape)
 	at := query_at_3d
 	bodies: [N]godot.RID
 	query_bodies_3d(space, shape, bodies[:])
-	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
+	defer for b in bodies { physics_server_3d.free_rid(ps, b) }
 	from, to: [2 * N]godot.Vector3
 	for i in 0 ..< N {
 		from[2 * i], to[2 * i] = at(i) + {0, 5, 0}, at(i) - {0, 5, 0}
@@ -864,16 +869,16 @@ ray_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 
 ray_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	N :: RAY_BODIES
-	ps := godot.physics_server2d_singleton()
+	ps := physics_server_2d.singleton()
 	// A space that is not one, as the trace gives, has no state to cast through.
-	state := godot.physics_server2d_space_get_direct_state(ps, space)
+	state := physics_server_2d.space_get_direct_state(ps, space)
 	if state == nil { return 1 }
 	shape := circle_shape_2d()
-	defer godot.physics_server2d_free_rid(ps, shape)
+	defer physics_server_2d.free_rid(ps, shape)
 	at := query_at_2d
 	bodies: [N]godot.RID
 	query_bodies_2d(space, shape, bodies[:])
-	defer for b in bodies { godot.physics_server2d_free_rid(ps, b) }
+	defer for b in bodies { physics_server_2d.free_rid(ps, b) }
 	from, to: [2 * N]godot.Vector2
 	for i in 0 ..< N {
 		from[2 * i], to[2 * i] = at(i) + {0, -5}, at(i) + {0, 5}
@@ -909,19 +914,19 @@ ray_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 // A sphere shape of radius 0.5, and its 2D twin, a circle; free with the server's `free_rid`.
 @(private = "file")
 sphere_shape_3d :: proc() -> godot.RID {
-	ps := godot.physics_server3d_singleton()
-	shape := godot.physics_server3d_sphere_shape_create(ps)
+	ps := physics_server_3d.singleton()
+	shape := physics_server_3d.sphere_shape_create(ps)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server3d_shape_set_data(ps, shape, radius)
+	physics_server_3d.shape_set_data(ps, shape, radius)
 	return shape
 }
 
 @(private = "file")
 circle_shape_2d :: proc() -> godot.RID {
-	ps := godot.physics_server2d_singleton()
-	shape := godot.physics_server2d_circle_shape_create(ps)
+	ps := physics_server_2d.singleton()
+	shape := physics_server_2d.circle_shape_create(ps)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server2d_shape_set_data(ps, shape, radius)
+	physics_server_2d.shape_set_data(ps, shape, radius)
 	return shape
 }
 
@@ -937,20 +942,20 @@ query_at_2d :: proc(i: int) -> godot.Vector2 { return {3000 + 4 * f32(i), 700} }
 // `query_at_3d(i)` with object id `i + 1`. Free with `physics_bodies_free_3d` (or `_2d`).
 @(private = "file")
 query_bodies_3d :: proc(space, shape: godot.RID, bodies: []godot.RID) {
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	at: [RAY_BODIES]godot.Transform3D
 	for &t, i in at[:len(bodies)] { t = {basis.new(), query_at_3d(i)} }
 	godot.physics_bodies_make_3d(space, shape, .BODY_MODE_STATIC, at[:len(bodies)], bodies)
-	for b, i in bodies { godot.physics_server3d_body_attach_object_instance_id(ps, b, i64(i + 1)) }
+	for b, i in bodies { physics_server_3d.body_attach_object_instance_id(ps, b, i64(i + 1)) }
 }
 
 @(private = "file")
 query_bodies_2d :: proc(space, shape: godot.RID, bodies: []godot.RID) {
-	ps := godot.physics_server2d_singleton()
+	ps := physics_server_2d.singleton()
 	at: [RAY_BODIES]godot.Transform2D
 	for &t, i in at[:len(bodies)] { t = {{1, 0}, {0, 1}, query_at_2d(i)} }
 	godot.physics_bodies_make_2d(space, shape, .BODY_MODE_STATIC, at[:len(bodies)], bodies)
-	for b, i in bodies { godot.physics_server2d_body_attach_object_instance_id(ps, b, i64(i + 1)) }
+	for b, i in bodies { physics_server_2d.body_attach_object_instance_id(ps, b, i64(i + 1)) }
 }
 
 // Places a sphere (a circle in 2D) of the static bodies' size on each body and beside it, through
@@ -963,15 +968,15 @@ bag_shape_mismatches :: proc(self: ^Bag, space_3d, space_2d: godot.RID) -> i64 {
 
 shape_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 	N :: RAY_BODIES
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	// A space that is not one, as the trace gives, has no state to query through.
-	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	state := physics_server_3d.space_get_direct_state(ps, space)
 	if state == nil { return 1 }
 	shape := sphere_shape_3d()
-	defer godot.physics_server3d_free_rid(ps, shape)
+	defer physics_server_3d.free_rid(ps, shape)
 	bodies: [N]godot.RID
 	query_bodies_3d(space, shape, bodies[:])
-	defer for b in bodies { godot.physics_server3d_free_rid(ps, b) }
+	defer for b in bodies { physics_server_3d.free_rid(ps, b) }
 	query := godot.construct(godot.PhysicsShapeQueryParameters3D)
 	defer godot.release(query)
 	godot.physics_shape_query_parameters3d_set_shape_rid(query, shape)
@@ -1022,15 +1027,15 @@ shape_mismatches_3d :: proc(space: godot.RID) -> (bad: i64) {
 
 shape_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	N :: RAY_BODIES
-	ps := godot.physics_server2d_singleton()
+	ps := physics_server_2d.singleton()
 	// A space that is not one, as the trace gives, has no state to query through.
-	state := godot.physics_server2d_space_get_direct_state(ps, space)
+	state := physics_server_2d.space_get_direct_state(ps, space)
 	if state == nil { return 1 }
 	shape := circle_shape_2d()
-	defer godot.physics_server2d_free_rid(ps, shape)
+	defer physics_server_2d.free_rid(ps, shape)
 	bodies: [N]godot.RID
 	query_bodies_2d(space, shape, bodies[:])
-	defer for b in bodies { godot.physics_server2d_free_rid(ps, b) }
+	defer for b in bodies { physics_server_2d.free_rid(ps, b) }
 	query := godot.construct(godot.PhysicsShapeQueryParameters2D)
 	defer godot.release(query)
 	godot.physics_shape_query_parameters2d_set_shape_rid(query, shape)
@@ -1078,11 +1083,11 @@ shape_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 
 physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	N :: PHYSICS_BODIES
-	ps := godot.physics_server2d_singleton()
-	shape := godot.physics_server2d_circle_shape_create(ps)
-	defer godot.physics_server2d_free_rid(ps, shape)
+	ps := physics_server_2d.singleton()
+	shape := physics_server_2d.circle_shape_create(ps)
+	defer physics_server_2d.free_rid(ps, shape)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server2d_shape_set_data(ps, shape, radius)
+	physics_server_2d.shape_set_data(ps, shape, radius)
 	bodies: [2 * N]godot.RID
 	places: [2 * N]godot.Transform2D
 	for &p, i in places {
@@ -1094,14 +1099,14 @@ physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	states: [N]godot.PhysicsDirectBodyState2D
 	godot.physics_body_states_2d(bodies[:N], states[:])
 	get :: proc(ps: godot.PhysicsServer2D, b: godot.RID, state: godot.PhysicsServer2D_BodyState, $T: typeid) -> T {
-		v := godot.physics_server2d_body_get_state(ps, b, state)
+		v := physics_server_2d.body_get_state(ps, b, state)
 		defer gde.variant_destroy(&v)
 		return godot.from_variant(T, &v)
 	}
 	set :: proc(ps: godot.PhysicsServer2D, b: godot.RID, state: godot.PhysicsServer2D_BodyState, x: $T) {
 		v := godot.variant(x)
 		defer gde.variant_destroy(&v)
-		godot.physics_server2d_body_set_state(ps, b, state, v)
+		physics_server_2d.body_set_state(ps, b, state, v)
 	}
 	// The server orthonormalizes a rigid body's basis, so the transform comes back near, not equal.
 	for b, i in bodies {
@@ -1127,7 +1132,7 @@ physics_mismatches_2d :: proc(space: godot.RID) -> (bad: i64) {
 	godot.physics_set_linear_velocities_2d(states[:], vs[:])
 	for i in 0 ..< N { set(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, vs[i]) }
 	godot.physics_apply_central_impulses_2d(states[:], impulses[:])
-	for i in 0 ..< N { godot.physics_server2d_body_apply_central_impulse(ps, bodies[N + i], impulses[i]) }
+	for i in 0 ..< N { physics_server_2d.body_apply_central_impulse(ps, bodies[N + i], impulses[i]) }
 	godot.physics_get_linear_velocities_2d(states[:], got_v[:])
 	for i in 0 ..< N {
 		theirs := get(ps, bodies[N + i], .BODY_STATE_LINEAR_VELOCITY, godot.Vector2)
@@ -3228,10 +3233,10 @@ canvas_test_tint :: proc(i: int) -> godot.Color { return {f32(i + 1) / 32, 0.5, 
 // far spot), tints them with `canvas_items_set_modulates`, hides items 17 on and shows 23 on again
 // with `canvas_items_set_visible`. Free with `canvas_done`.
 bag_canvas_place :: proc(self: ^Bag, canvas: godot.RID) {
-	rs := godot.rendering_server_singleton()
+	rs := rendering_server.singleton()
 	items := canvas_test_items[:]
 	godot.canvas_items_make(canvas, items)
-	for r in items { godot.rendering_server_canvas_item_add_rect(rs, r, {{-2, -2}, {4, 4}}, {1, 1, 1, 1}, false) }
+	for r in items { rendering_server.canvas_item_add_rect(rs, r, {{-2, -2}, {4, 4}}, {1, 1, 1, 1}, false) }
 	ts: [CANVAS_ITEMS]godot.Transform2D
 	tints: [CANVAS_ITEMS]godot.Color
 	for &t in ts { t = {{1, 0}, {0, 1}, {500, 400}} }
@@ -3738,13 +3743,13 @@ bag_voxel_gi_place :: proc(self: ^Bag, scenario, second_scenario, source: godot.
 		t.origin = {i % 2 == 0 ? -4 : 4, 1.5, -12 + 6 * f32(i / 2)}
 	}
 	godot.instances_set_transforms(voxel_gi_test_instances[:], ts[:])
-	rs := godot.rendering_server_singleton()
-	octree := godot.rendering_server_voxel_gi_get_octree_cells(rs, source)
-	data := godot.rendering_server_voxel_gi_get_data_cells(rs, source)
-	field := godot.rendering_server_voxel_gi_get_distance_field(rs, source)
-	levels := godot.rendering_server_voxel_gi_get_level_counts(rs, source)
-	to_cell := godot.rendering_server_voxel_gi_get_to_cell_xform(rs, source)
-	size := godot.rendering_server_voxel_gi_get_octree_size(rs, source)
+	rs := rendering_server.singleton()
+	octree := rendering_server.voxel_gi_get_octree_cells(rs, source)
+	data := rendering_server.voxel_gi_get_data_cells(rs, source)
+	field := rendering_server.voxel_gi_get_distance_field(rs, source)
+	levels := rendering_server.voxel_gi_get_level_counts(rs, source)
+	to_cell := rendering_server.voxel_gi_get_to_cell_xform(rs, source)
+	size := rendering_server.voxel_gi_get_octree_size(rs, source)
 	bounds := godot.AABB{{-2.5, -2, -2.5}, {5, 4, 5}}
 	godot.voxel_gis_allocate_data(gis, to_cell, bounds, size, godot.packed_read(&octree), godot.packed_read(&data), godot.packed_read(&field), godot.packed_read(&levels))
 	packed_int32_array.destroy(&levels)
@@ -4026,8 +4031,8 @@ bag_canvas_occluder_place :: proc(self: ^Bag, canvas, texture: godot.RID) {
 bag_canvas_occluder_done :: proc(self: ^Bag) {
 	godot.canvas_occluders_free(canvas_occluder_test_occluders[:])
 	godot.canvas_lights_free(canvas_occluder_test_lights[:])
-	rs := godot.rendering_server_singleton()
-	for p in canvas_occluder_test_polygons { godot.rendering_server_free_rid(rs, p) }
+	rs := rendering_server.singleton()
+	for p in canvas_occluder_test_polygons { rendering_server.free_rid(rs, p) }
 }
 
 // The NodePath of each text through the generated NodePath(String) constructor, twice each: the
@@ -6355,8 +6360,8 @@ area_at :: proc(i: int, lift: f32) -> godot.Vector3 {
 // in `space_3d` and `space_2d`. Free with `areas_done`.
 bag_areas_place :: proc(space_3d, space_2d: godot.RID) {
 	f := &area_test
-	ps3 := godot.physics_server3d_singleton()
-	ps2 := godot.physics_server2d_singleton()
+	ps3 := physics_server_3d.singleton()
+	ps2 := physics_server_2d.singleton()
 	f.shape_3d, f.shape_2d = sphere_shape_3d(), circle_shape_2d()
 	f.log_3d, f.log_2d = {events = f.events_3d[:]}, {events = f.events_2d[:]}
 	at3: [AREAS]godot.Transform3D
@@ -6369,8 +6374,8 @@ bag_areas_place :: proc(space_3d, space_2d: godot.RID) {
 	godot.physics_areas_make_3d(space_3d, f.shape_3d, at3[:], &f.log_3d, f.areas_3d[:])
 	godot.physics_areas_make_2d(space_2d, f.shape_2d, at2[:], &f.log_2d, f.areas_2d[:])
 	for i in 0 ..< AREAS {
-		godot.physics_server3d_area_attach_object_instance_id(ps3, f.areas_3d[i], i64(100 + i))
-		godot.physics_server2d_area_attach_object_instance_id(ps2, f.areas_2d[i], i64(100 + i))
+		physics_server_3d.area_attach_object_instance_id(ps3, f.areas_3d[i], i64(100 + i))
+		physics_server_2d.area_attach_object_instance_id(ps2, f.areas_2d[i], i64(100 + i))
 	}
 	bt3: [AREA_BODIES]godot.Transform3D
 	bt2: [AREA_BODIES]godot.Transform2D
@@ -6378,8 +6383,8 @@ bag_areas_place :: proc(space_3d, space_2d: godot.RID) {
 	godot.physics_bodies_make_3d(space_3d, f.shape_3d, .BODY_MODE_KINEMATIC, bt3[:], f.bodies_3d[:])
 	godot.physics_bodies_make_2d(space_2d, f.shape_2d, .BODY_MODE_KINEMATIC, bt2[:], f.bodies_2d[:])
 	for k in 0 ..< AREA_BODIES {
-		godot.physics_server3d_body_attach_object_instance_id(ps3, f.bodies_3d[k], i64(k + 1))
-		godot.physics_server2d_body_attach_object_instance_id(ps2, f.bodies_2d[k], i64(k + 1))
+		physics_server_3d.body_attach_object_instance_id(ps3, f.bodies_3d[k], i64(k + 1))
+		physics_server_2d.body_attach_object_instance_id(ps2, f.bodies_2d[k], i64(k + 1))
 	}
 }
 
@@ -6432,8 +6437,8 @@ bag_areas_done :: proc() -> i64 {
 	godot.physics_areas_free_2d(f.areas_2d[:])
 	godot.physics_bodies_free_3d(f.bodies_3d[:])
 	godot.physics_bodies_free_2d(f.bodies_2d[:])
-	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), f.shape_3d)
-	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), f.shape_2d)
+	physics_server_3d.free_rid(physics_server_3d.singleton(), f.shape_3d)
+	physics_server_2d.free_rid(physics_server_2d.singleton(), f.shape_2d)
 	return bad
 }
 
@@ -6485,8 +6490,8 @@ path_at :: proc(p: godot.Vector2) -> godot.Vector3 { return {p.x, 0, p.y} }
 // Makes the two maps, active, each with its region of the L. Free with `paths_done`.
 bag_paths_place :: proc() {
 	f := &path_test
-	ns3 := godot.navigation_server3d_singleton()
-	ns2 := godot.navigation_server2d_singleton()
+	ns3 := navigation_server_3d.singleton()
+	ns2 := navigation_server_2d.singleton()
 	at3: [len(PATH_CORNERS)]godot.Vector3
 	for c, i in PATH_CORNERS { at3[i] = path_at(c) }
 	f.mesh = godot.construct(godot.NavigationMesh)
@@ -6503,14 +6508,14 @@ bag_paths_place :: proc() {
 		godot.destroy[.PACKED_INT32_ARRAY](&p3)
 		godot.destroy[.PACKED_INT32_ARRAY](&p2)
 	}
-	f.map_3d, f.map_2d = godot.navigation_server3d_map_create(ns3), godot.navigation_server2d_map_create(ns2)
-	godot.navigation_server3d_map_set_active(ns3, f.map_3d, true)
-	godot.navigation_server2d_map_set_active(ns2, f.map_2d, true)
-	f.region_3d, f.region_2d = godot.navigation_server3d_region_create(ns3), godot.navigation_server2d_region_create(ns2)
-	godot.navigation_server3d_region_set_navigation_mesh(ns3, f.region_3d, f.mesh)
-	godot.navigation_server2d_region_set_navigation_polygon(ns2, f.region_2d, f.polygon)
-	godot.navigation_server3d_region_set_map(ns3, f.region_3d, f.map_3d)
-	godot.navigation_server2d_region_set_map(ns2, f.region_2d, f.map_2d)
+	f.map_3d, f.map_2d = navigation_server_3d.map_create(ns3), navigation_server_2d.map_create(ns2)
+	navigation_server_3d.map_set_active(ns3, f.map_3d, true)
+	navigation_server_2d.map_set_active(ns2, f.map_2d, true)
+	f.region_3d, f.region_2d = navigation_server_3d.region_create(ns3), navigation_server_2d.region_create(ns2)
+	navigation_server_3d.region_set_navigation_mesh(ns3, f.region_3d, f.mesh)
+	navigation_server_2d.region_set_navigation_polygon(ns2, f.region_2d, f.polygon)
+	navigation_server_3d.region_set_map(ns3, f.region_3d, f.map_3d)
+	navigation_server_2d.region_set_map(ns2, f.region_2d, f.map_2d)
 }
 
 // How many of the 3D paths differ from the engine's own `map_get_path`, or from the L's shape:
@@ -6520,8 +6525,8 @@ bag_paths_place :: proc() {
 @(private = "file")
 path_mismatches_3d :: proc(m: godot.RID) -> (bad: i64) {
 	N :: len(PATH_FROM)
-	ns := godot.navigation_server3d_singleton()
-	if godot.navigation_server3d_map_get_iteration_id(ns, m) == 0 { return 1 }
+	ns := navigation_server_3d.singleton()
+	if navigation_server_3d.map_get_iteration_id(ns, m) == 0 { return 1 }
 	query := godot.construct(godot.NavigationPathQueryParameters3D)
 	defer godot.release(query)
 	result := godot.construct(godot.NavigationPathQueryResult3D)
@@ -6540,7 +6545,7 @@ path_mismatches_3d :: proc(m: godot.RID) -> (bad: i64) {
 	if written != 11 { bad += 1 }
 	want_count := [N]i32{3, 3, 3, 2}
 	for o, i in out {
-		theirs := godot.navigation_server3d_map_get_path(ns, m, from[i], to[i], true, 1)
+		theirs := navigation_server_3d.map_get_path(ns, m, from[i], to[i], true, 1)
 		defer godot.destroy[.PACKED_VECTOR3_ARRAY](&theirs)
 		ps := godot.packed_read_vector3(&theirs)
 		ours := points[o.first:][:o.count]
@@ -6556,8 +6561,8 @@ path_mismatches_3d :: proc(m: godot.RID) -> (bad: i64) {
 @(private = "file")
 path_mismatches_2d :: proc(m: godot.RID) -> (bad: i64) {
 	N :: len(PATH_FROM)
-	ns := godot.navigation_server2d_singleton()
-	if godot.navigation_server2d_map_get_iteration_id(ns, m) == 0 { return 1 }
+	ns := navigation_server_2d.singleton()
+	if navigation_server_2d.map_get_iteration_id(ns, m) == 0 { return 1 }
 	query := godot.construct(godot.NavigationPathQueryParameters2D)
 	defer godot.release(query)
 	result := godot.construct(godot.NavigationPathQueryResult2D)
@@ -6575,7 +6580,7 @@ path_mismatches_2d :: proc(m: godot.RID) -> (bad: i64) {
 	if written != 11 { bad += 1 }
 	want_count := [N]i32{3, 3, 3, 2}
 	for o, i in out {
-		theirs := godot.navigation_server2d_map_get_path(ns, m, from[i], to[i], true, 1)
+		theirs := navigation_server_2d.map_get_path(ns, m, from[i], to[i], true, 1)
 		defer godot.destroy[.PACKED_VECTOR2_ARRAY](&theirs)
 		ps := godot.packed_read_vector2(&theirs)
 		ours := points[o.first:][:o.count]
@@ -6592,12 +6597,12 @@ path_mismatches_2d :: proc(m: godot.RID) -> (bad: i64) {
 bag_paths_done :: proc() -> i64 {
 	f := &path_test
 	bad := path_mismatches_3d(f.map_3d) + path_mismatches_2d(f.map_2d)
-	ns3 := godot.navigation_server3d_singleton()
-	ns2 := godot.navigation_server2d_singleton()
-	godot.navigation_server3d_free_rid(ns3, f.region_3d)
-	godot.navigation_server2d_free_rid(ns2, f.region_2d)
-	godot.navigation_server3d_free_rid(ns3, f.map_3d)
-	godot.navigation_server2d_free_rid(ns2, f.map_2d)
+	ns3 := navigation_server_3d.singleton()
+	ns2 := navigation_server_2d.singleton()
+	navigation_server_3d.free_rid(ns3, f.region_3d)
+	navigation_server_2d.free_rid(ns2, f.region_2d)
+	navigation_server_3d.free_rid(ns3, f.map_3d)
+	navigation_server_2d.free_rid(ns2, f.map_2d)
 	godot.release(f.mesh)
 	godot.release(f.polygon)
 	return bad
@@ -6636,11 +6641,11 @@ AGENT_WANTS := [AGENTS]godot.Vector2{{1, 0}, {-1, 0}, {0, 1}}
 // `agents_done`.
 bag_agents_place :: proc() {
 	f := &agent_test
-	ns3 := godot.navigation_server3d_singleton()
-	ns2 := godot.navigation_server2d_singleton()
-	f.map_3d, f.map_2d = godot.navigation_server3d_map_create(ns3), godot.navigation_server2d_map_create(ns2)
-	godot.navigation_server3d_map_set_active(ns3, f.map_3d, true)
-	godot.navigation_server2d_map_set_active(ns2, f.map_2d, true)
+	ns3 := navigation_server_3d.singleton()
+	ns2 := navigation_server_2d.singleton()
+	f.map_3d, f.map_2d = navigation_server_3d.map_create(ns3), navigation_server_2d.map_create(ns2)
+	navigation_server_3d.map_set_active(ns3, f.map_3d, true)
+	navigation_server_2d.map_set_active(ns2, f.map_2d, true)
 	at3, wants3: [AGENTS]godot.Vector3
 	for i in 0 ..< AGENTS {
 		at3[i], wants3[i] = path_at(AGENT_AT[i]), path_at(AGENT_WANTS[i])
@@ -6676,10 +6681,10 @@ bag_agents_done :: proc() -> i64 {
 	bad := agent_mismatches(f.velocities_3d[:], f.sink_3d.written, xz) + agent_mismatches(f.velocities_2d[:], f.sink_2d.written, same)
 	godot.navigation_agents_free_3d(f.agents_3d[:])
 	godot.navigation_agents_free_2d(f.agents_2d[:])
-	ns3 := godot.navigation_server3d_singleton()
-	ns2 := godot.navigation_server2d_singleton()
-	godot.navigation_server3d_free_rid(ns3, f.map_3d)
-	godot.navigation_server2d_free_rid(ns2, f.map_2d)
+	ns3 := navigation_server_3d.singleton()
+	ns2 := navigation_server_2d.singleton()
+	navigation_server_3d.free_rid(ns3, f.map_3d)
+	navigation_server_2d.free_rid(ns2, f.map_2d)
 	return bad
 }
 
@@ -6769,11 +6774,11 @@ bag_skeleton_mismatches_2d :: proc(self: ^Bag, skeleton: godot.Skeleton2D) -> (b
 // Needs a real renderer: the headless one keeps no skeleton data. 0 when all match.
 bag_server_skeleton_mismatches :: proc(self: ^Bag) -> (bad: i64) {
 	BONES :: 5
-	rs := godot.rendering_server_singleton()
-	bare := godot.rendering_server_skeleton_create(rs)
-	defer godot.rendering_server_free_rid(rs, bare)
-	godot.rendering_server_skeleton_allocate_data(rs, bare, BONES, false)
-	if godot.rendering_server_skeleton_get_bone_count(rs, bare) != BONES { return 1 }
+	rs := rendering_server.singleton()
+	bare := rendering_server.skeleton_create(rs)
+	defer rendering_server.free_rid(rs, bare)
+	rendering_server.skeleton_allocate_data(rs, bare, BONES, false)
+	if rendering_server.skeleton_get_bone_count(rs, bare) != BONES { return 1 }
 	ts: [BONES]godot.Transform3D
 	for &t, i in ts {
 		f := f32(i)
@@ -6784,7 +6789,7 @@ bag_server_skeleton_mismatches :: proc(self: ^Bag) -> (bad: i64) {
 	godot.server_skeleton_get_bones(bare, 0, back[:])
 	if back != ts { bad += 1 }
 	for &t, i in back {
-		if t != godot.rendering_server_skeleton_bone_get_transform(rs, bare, i64(i)) { bad += 1 }
+		if t != rendering_server.skeleton_bone_get_transform(rs, bare, i64(i)) { bad += 1 }
 	}
 	moved := [2]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {7, 7, 7}}, {basis = {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}}}}
 	godot.server_skeleton_set_bones(bare, 1, moved[:])
@@ -6797,10 +6802,10 @@ bag_server_skeleton_mismatches :: proc(self: ^Bag) -> (bad: i64) {
 // The same for a bare 2D server skeleton.
 server_skeleton_mismatches_2d :: proc(rs: godot.RenderingServer) -> (bad: i64) {
 	BONES :: 5
-	bare := godot.rendering_server_skeleton_create(rs)
-	defer godot.rendering_server_free_rid(rs, bare)
-	godot.rendering_server_skeleton_allocate_data(rs, bare, BONES, true)
-	if godot.rendering_server_skeleton_get_bone_count(rs, bare) != BONES { return 1 }
+	bare := rendering_server.skeleton_create(rs)
+	defer rendering_server.free_rid(rs, bare)
+	rendering_server.skeleton_allocate_data(rs, bare, BONES, true)
+	if rendering_server.skeleton_get_bone_count(rs, bare) != BONES { return 1 }
 	ts: [BONES]godot.Transform2D
 	for &t, i in ts {
 		f := f32(i)
@@ -6811,7 +6816,7 @@ server_skeleton_mismatches_2d :: proc(rs: godot.RenderingServer) -> (bad: i64) {
 	godot.server_skeleton_get_bones_2d(bare, 0, back[:])
 	if back != ts { bad += 1 }
 	for &t, i in back {
-		if t != godot.rendering_server_skeleton_bone_get_transform_2d(rs, bare, i64(i)) { bad += 1 }
+		if t != rendering_server.skeleton_bone_get_transform_2d(rs, bare, i64(i)) { bad += 1 }
 	}
 	moved := [2]godot.Transform2D{{x = {1, 0}, y = {0, 1}, origin = {7, 7}}, {x = {2, 0}, y = {0, 2}}}
 	godot.server_skeleton_set_bones_2d(bare, 1, moved[:])
@@ -6849,7 +6854,7 @@ joint_anchor_at :: proc(i: int) -> godot.Vector3 { return {3000 + 10 * f32(i), 3
 // `joints_done`.
 bag_joints_place :: proc(space: godot.RID) -> (bad: i64) {
 	f := &joint_test
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	f.shape = sphere_shape_3d()
 	at_a, at_b: [JOINTS]godot.Transform3D
 	for i in 0 ..< JOINTS {
@@ -6879,20 +6884,20 @@ bag_joints_place :: proc(space: godot.RID) -> (bad: i64) {
 		a, b := f.anchors[r:][:JOINT_PAIRS], f.hung[r:][:JOINT_PAIRS]
 		godot.joints_make_3d(type, a, b, fa[:], fb[:], f.joints[r:][:JOINT_PAIRS])
 		for k in 0 ..< JOINT_PAIRS {
-			j := godot.physics_server3d_joint_create(ps)
+			j := physics_server_3d.joint_create(ps)
 			f.twins[r + k] = j
 			switch type {
-			case .JOINT_TYPE_PIN:        godot.physics_server3d_joint_make_pin(ps, j, a[k], fa[k].origin, b[k], fb[k].origin)
-			case .JOINT_TYPE_HINGE:      godot.physics_server3d_joint_make_hinge(ps, j, a[k], fa[k], b[k], fb[k])
-			case .JOINT_TYPE_SLIDER:     godot.physics_server3d_joint_make_slider(ps, j, a[k], fa[k], b[k], fb[k])
-			case .JOINT_TYPE_CONE_TWIST: godot.physics_server3d_joint_make_cone_twist(ps, j, a[k], fa[k], b[k], fb[k])
-			case .JOINT_TYPE_6DOF:       godot.physics_server3d_joint_make_generic_6dof(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_PIN:        physics_server_3d.joint_make_pin(ps, j, a[k], fa[k].origin, b[k], fb[k].origin)
+			case .JOINT_TYPE_HINGE:      physics_server_3d.joint_make_hinge(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_SLIDER:     physics_server_3d.joint_make_slider(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_CONE_TWIST: physics_server_3d.joint_make_cone_twist(ps, j, a[k], fa[k], b[k], fb[k])
+			case .JOINT_TYPE_6DOF:       physics_server_3d.joint_make_generic_6dof(ps, j, a[k], fa[k], b[k], fb[k])
 			case .JOINT_TYPE_MAX:
 			}
 		}
 	}
 	for i in 0 ..< JOINTS {
-		if godot.physics_server3d_joint_get_type(ps, f.joints[i]) != types[i / JOINT_PAIRS] { bad += 1 }
+		if physics_server_3d.joint_get_type(ps, f.joints[i]) != types[i / JOINT_PAIRS] { bad += 1 }
 	}
 
 	// Each parameter takes value `i` of `vs` on the pair's joint `i`, through the bulk setter on
@@ -6903,9 +6908,9 @@ bag_joints_place :: proc(space: godot.RID) -> (bad: i64) {
 	godot.pin_joints_set_params_3d(pin, .PIN_JOINT_BIAS, vs[:])
 	godot.pin_joints_get_params_3d(pin, .PIN_JOINT_BIAS, got[:])
 	for k in 0 ..< JOINT_PAIRS {
-		godot.physics_server3d_pin_joint_set_param(ps, f.twins[k], .PIN_JOINT_BIAS, f64(vs[k]))
-		want := godot.physics_server3d_pin_joint_get_param(ps, f.twins[k], .PIN_JOINT_BIAS)
-		if godot.physics_server3d_pin_joint_get_param(ps, pin[k], .PIN_JOINT_BIAS) != want || f64(got[k]) != want { bad += 1 }
+		physics_server_3d.pin_joint_set_param(ps, f.twins[k], .PIN_JOINT_BIAS, f64(vs[k]))
+		want := physics_server_3d.pin_joint_get_param(ps, f.twins[k], .PIN_JOINT_BIAS)
+		if physics_server_3d.pin_joint_get_param(ps, pin[k], .PIN_JOINT_BIAS) != want || f64(got[k]) != want { bad += 1 }
 	}
 	on := [JOINT_PAIRS]bool{true, true}
 	godot.hinge_joints_set_params_3d(hinge, .HINGE_JOINT_LIMIT_UPPER, vs[:])
@@ -6913,11 +6918,11 @@ bag_joints_place :: proc(space: godot.RID) -> (bad: i64) {
 	godot.hinge_joints_get_params_3d(hinge, .HINGE_JOINT_LIMIT_UPPER, got[:])
 	for k in 0 ..< JOINT_PAIRS {
 		tw := f.twins[2 + k]
-		godot.physics_server3d_hinge_joint_set_param(ps, tw, .HINGE_JOINT_LIMIT_UPPER, f64(vs[k]))
-		godot.physics_server3d_hinge_joint_set_flag(ps, tw, .HINGE_JOINT_FLAG_USE_LIMIT, true)
-		want := godot.physics_server3d_hinge_joint_get_param(ps, tw, .HINGE_JOINT_LIMIT_UPPER)
-		if godot.physics_server3d_hinge_joint_get_param(ps, hinge[k], .HINGE_JOINT_LIMIT_UPPER) != want || f64(got[k]) != want { bad += 1 }
-		if godot.physics_server3d_hinge_joint_get_flag(ps, hinge[k], .HINGE_JOINT_FLAG_USE_LIMIT) != godot.physics_server3d_hinge_joint_get_flag(ps, tw, .HINGE_JOINT_FLAG_USE_LIMIT) { bad += 1 }
+		physics_server_3d.hinge_joint_set_param(ps, tw, .HINGE_JOINT_LIMIT_UPPER, f64(vs[k]))
+		physics_server_3d.hinge_joint_set_flag(ps, tw, .HINGE_JOINT_FLAG_USE_LIMIT, true)
+		want := physics_server_3d.hinge_joint_get_param(ps, tw, .HINGE_JOINT_LIMIT_UPPER)
+		if physics_server_3d.hinge_joint_get_param(ps, hinge[k], .HINGE_JOINT_LIMIT_UPPER) != want || f64(got[k]) != want { bad += 1 }
+		if physics_server_3d.hinge_joint_get_flag(ps, hinge[k], .HINGE_JOINT_FLAG_USE_LIMIT) != physics_server_3d.hinge_joint_get_flag(ps, tw, .HINGE_JOINT_FLAG_USE_LIMIT) { bad += 1 }
 	}
 	// Godot Physics on 4.7 reads no slider parameter: its getter wants a cone twist joint, errors
 	// and returns 0. 4.8 fixed it, so the slider is read back there only.
@@ -6927,37 +6932,37 @@ bag_joints_place :: proc(space: godot.RID) -> (bad: i64) {
 	godot.slider_joints_set_params_3d(slider, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, vs[:])
 	if slider_reads { godot.slider_joints_get_params_3d(slider, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, got[:]) }
 	for k in 0 ..< JOINT_PAIRS {
-		if !slider_reads { godot.physics_server3d_slider_joint_set_param(ps, f.twins[4 + k], .SLIDER_JOINT_LINEAR_LIMIT_UPPER, f64(vs[k])); continue }
+		if !slider_reads { physics_server_3d.slider_joint_set_param(ps, f.twins[4 + k], .SLIDER_JOINT_LINEAR_LIMIT_UPPER, f64(vs[k])); continue }
 		tw := f.twins[4 + k]
-		godot.physics_server3d_slider_joint_set_param(ps, tw, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, f64(vs[k]))
-		want := godot.physics_server3d_slider_joint_get_param(ps, tw, .SLIDER_JOINT_LINEAR_LIMIT_UPPER)
-		if godot.physics_server3d_slider_joint_get_param(ps, slider[k], .SLIDER_JOINT_LINEAR_LIMIT_UPPER) != want || f64(got[k]) != want { bad += 1 }
+		physics_server_3d.slider_joint_set_param(ps, tw, .SLIDER_JOINT_LINEAR_LIMIT_UPPER, f64(vs[k]))
+		want := physics_server_3d.slider_joint_get_param(ps, tw, .SLIDER_JOINT_LINEAR_LIMIT_UPPER)
+		if physics_server_3d.slider_joint_get_param(ps, slider[k], .SLIDER_JOINT_LINEAR_LIMIT_UPPER) != want || f64(got[k]) != want { bad += 1 }
 	}
 	godot.cone_twist_joints_set_params_3d(cone, .CONE_TWIST_JOINT_SWING_SPAN, vs[:])
 	godot.cone_twist_joints_get_params_3d(cone, .CONE_TWIST_JOINT_SWING_SPAN, got[:])
 	for k in 0 ..< JOINT_PAIRS {
 		tw := f.twins[6 + k]
-		godot.physics_server3d_cone_twist_joint_set_param(ps, tw, .CONE_TWIST_JOINT_SWING_SPAN, f64(vs[k]))
-		want := godot.physics_server3d_cone_twist_joint_get_param(ps, tw, .CONE_TWIST_JOINT_SWING_SPAN)
-		if godot.physics_server3d_cone_twist_joint_get_param(ps, cone[k], .CONE_TWIST_JOINT_SWING_SPAN) != want || f64(got[k]) != want { bad += 1 }
+		physics_server_3d.cone_twist_joint_set_param(ps, tw, .CONE_TWIST_JOINT_SWING_SPAN, f64(vs[k]))
+		want := physics_server_3d.cone_twist_joint_get_param(ps, tw, .CONE_TWIST_JOINT_SWING_SPAN)
+		if physics_server_3d.cone_twist_joint_get_param(ps, cone[k], .CONE_TWIST_JOINT_SWING_SPAN) != want || f64(got[k]) != want { bad += 1 }
 	}
 	godot.generic_6dof_joints_set_params_3d(dof, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, vs[:])
 	godot.generic_6dof_joints_set_flags_3d(dof, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT, on[:])
 	godot.generic_6dof_joints_get_params_3d(dof, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, got[:])
 	for k in 0 ..< JOINT_PAIRS {
 		tw := f.twins[8 + k]
-		godot.physics_server3d_generic_6dof_joint_set_param(ps, tw, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, f64(vs[k]))
-		godot.physics_server3d_generic_6dof_joint_set_flag(ps, tw, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT, true)
-		want := godot.physics_server3d_generic_6dof_joint_get_param(ps, tw, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT)
-		if godot.physics_server3d_generic_6dof_joint_get_param(ps, dof[k], .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT) != want || f64(got[k]) != want { bad += 1 }
-		if godot.physics_server3d_generic_6dof_joint_get_flag(ps, dof[k], .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT) != godot.physics_server3d_generic_6dof_joint_get_flag(ps, tw, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT) { bad += 1 }
+		physics_server_3d.generic_6dof_joint_set_param(ps, tw, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT, f64(vs[k]))
+		physics_server_3d.generic_6dof_joint_set_flag(ps, tw, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT, true)
+		want := physics_server_3d.generic_6dof_joint_get_param(ps, tw, .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT)
+		if physics_server_3d.generic_6dof_joint_get_param(ps, dof[k], .AXIS_X, .G6DOF_JOINT_ANGULAR_UPPER_LIMIT) != want || f64(got[k]) != want { bad += 1 }
+		if physics_server_3d.generic_6dof_joint_get_flag(ps, dof[k], .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT) != physics_server_3d.generic_6dof_joint_get_flag(ps, tw, .AXIS_X, .G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT) { bad += 1 }
 	}
 
 	// No anchor touches its hung body, but the setting must still hold.
 	godot.joints_disable_collisions_3d(f.joints[:], true)
 	for i in 0 ..< JOINTS {
-		godot.physics_server3d_joint_disable_collisions_between_bodies(ps, f.twins[i], true)
-		if !godot.physics_server3d_joint_is_disabled_collisions_between_bodies(ps, f.joints[i]) { bad += 1 }
+		physics_server_3d.joint_disable_collisions_between_bodies(ps, f.twins[i], true)
+		if !physics_server_3d.joint_is_disabled_collisions_between_bodies(ps, f.joints[i]) { bad += 1 }
 	}
 	// Only the bulk-made joints hold the bodies while the space steps.
 	godot.joints_free_3d(f.twins[:])
@@ -6982,7 +6987,7 @@ bag_joints_done :: proc() -> (bad: i64) {
 	godot.physics_bodies_free_3d(f.hung[:])
 	godot.physics_bodies_free_3d(f.anchors[:])
 	godot.physics_bodies_free_3d(f.free_body[:])
-	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), f.shape)
+	physics_server_3d.free_rid(physics_server_3d.singleton(), f.shape)
 	return
 }
 
@@ -7016,7 +7021,7 @@ joint_anchor_at_2d :: proc(i: int) -> godot.Vector2 { return {30000 + 100 * f32(
 // different from the twins, or read back different from the server. Free with `joints_done_2d`.
 bag_joints_place_2d :: proc(space: godot.RID) -> (bad: i64) {
 	f := &joint_test_2d
-	ps := godot.physics_server2d_singleton()
+	ps := physics_server_2d.singleton()
 	f.shape = circle_shape_2d()
 	at_a, at_b: [JOINTS_2D]godot.Transform2D
 	for i in 0 ..< JOINTS_2D {
@@ -7055,18 +7060,18 @@ bag_joints_place_2d :: proc(space: godot.RID) -> (bad: i64) {
 		case .JOINT_TYPE_MAX:
 		}
 		for k in 0 ..< JOINT_PAIRS {
-			j := godot.physics_server2d_joint_create(ps)
+			j := physics_server_2d.joint_create(ps)
 			f.twins[r + k] = j
 			switch type {
-			case .JOINT_TYPE_PIN:           godot.physics_server2d_joint_make_pin(ps, j, pin_at[k], a[k], b[k])
-			case .JOINT_TYPE_GROOVE:        godot.physics_server2d_joint_make_groove(ps, j, groove_from[k], groove_to[k], center_b[k], a[k], b[k])
-			case .JOINT_TYPE_DAMPED_SPRING: godot.physics_server2d_joint_make_damped_spring(ps, j, center_a[k], center_b[k], a[k], b[k])
+			case .JOINT_TYPE_PIN:           physics_server_2d.joint_make_pin(ps, j, pin_at[k], a[k], b[k])
+			case .JOINT_TYPE_GROOVE:        physics_server_2d.joint_make_groove(ps, j, groove_from[k], groove_to[k], center_b[k], a[k], b[k])
+			case .JOINT_TYPE_DAMPED_SPRING: physics_server_2d.joint_make_damped_spring(ps, j, center_a[k], center_b[k], a[k], b[k])
 			case .JOINT_TYPE_MAX:
 			}
 		}
 	}
 	for i in 0 ..< JOINTS_2D {
-		if godot.physics_server2d_joint_get_type(ps, f.joints[i]) != types[i / JOINT_PAIRS] { bad += 1 }
+		if physics_server_2d.joint_get_type(ps, f.joints[i]) != types[i / JOINT_PAIRS] { bad += 1 }
 	}
 
 	// Each parameter takes value `i` of its values on joint `i`, through the bulk setter on ours and
@@ -7076,9 +7081,9 @@ bag_joints_place_2d :: proc(space: godot.RID) -> (bad: i64) {
 	godot.joints_set_params_2d(f.joints[:], .JOINT_PARAM_BIAS, biases[:])
 	godot.joints_get_params_2d(f.joints[:], .JOINT_PARAM_BIAS, got[:])
 	for i in 0 ..< JOINTS_2D {
-		godot.physics_server2d_joint_set_param(ps, f.twins[i], .JOINT_PARAM_BIAS, f64(biases[i]))
-		want := godot.physics_server2d_joint_get_param(ps, f.twins[i], .JOINT_PARAM_BIAS)
-		if godot.physics_server2d_joint_get_param(ps, f.joints[i], .JOINT_PARAM_BIAS) != want || f64(got[i]) != want { bad += 1 }
+		physics_server_2d.joint_set_param(ps, f.twins[i], .JOINT_PARAM_BIAS, f64(biases[i]))
+		want := physics_server_2d.joint_get_param(ps, f.twins[i], .JOINT_PARAM_BIAS)
+		if physics_server_2d.joint_get_param(ps, f.joints[i], .JOINT_PARAM_BIAS) != want || f64(got[i]) != want { bad += 1 }
 	}
 	pins, springs := f.joints[0:2], f.joints[4:6]
 	// Each pin's angle stays within its limits, set wide: at the default of 0 to 0, Godot Physics
@@ -7090,16 +7095,16 @@ bag_joints_place_2d :: proc(space: godot.RID) -> (bad: i64) {
 		godot.pin_joints_set_params_2d(pins, p, pin_values[n][:])
 		godot.pin_joints_get_params_2d(pins, p, got[:JOINT_PAIRS])
 		for k in 0 ..< JOINT_PAIRS {
-			godot.physics_server2d_pin_joint_set_param(ps, f.twins[k], p, f64(pin_values[n][k]))
-			want := godot.physics_server2d_pin_joint_get_param(ps, f.twins[k], p)
-			if godot.physics_server2d_pin_joint_get_param(ps, pins[k], p) != want || f64(got[k]) != want { bad += 1 }
+			physics_server_2d.pin_joint_set_param(ps, f.twins[k], p, f64(pin_values[n][k]))
+			want := physics_server_2d.pin_joint_get_param(ps, f.twins[k], p)
+			if physics_server_2d.pin_joint_get_param(ps, pins[k], p) != want || f64(got[k]) != want { bad += 1 }
 		}
 	}
 	godot.pin_joints_set_flags_2d(pins, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED, on[:])
 	for k in 0 ..< JOINT_PAIRS {
 		tw := f.twins[k]
-		godot.physics_server2d_pin_joint_set_flag(ps, tw, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED, true)
-		if godot.physics_server2d_pin_joint_get_flag(ps, pins[k], .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED) != godot.physics_server2d_pin_joint_get_flag(ps, tw, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED) { bad += 1 }
+		physics_server_2d.pin_joint_set_flag(ps, tw, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED, true)
+		if physics_server_2d.pin_joint_get_flag(ps, pins[k], .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED) != physics_server_2d.pin_joint_get_flag(ps, tw, .PIN_JOINT_FLAG_ANGULAR_LIMIT_ENABLED) { bad += 1 }
 	}
 	stiff := [JOINT_PAIRS]f32{2000, 3000}
 	godot.spring_joints_set_params_2d(springs, .DAMPED_SPRING_STIFFNESS, stiff[:])
@@ -7107,16 +7112,16 @@ bag_joints_place_2d :: proc(space: godot.RID) -> (bad: i64) {
 		godot.spring_joints_get_params_2d(springs, p, got[:JOINT_PAIRS])
 		for k in 0 ..< JOINT_PAIRS {
 			tw := f.twins[4 + k]
-			if p == .DAMPED_SPRING_STIFFNESS { godot.physics_server2d_damped_spring_joint_set_param(ps, tw, p, f64(stiff[k])) }
-			want := godot.physics_server2d_damped_spring_joint_get_param(ps, tw, p)
-			if godot.physics_server2d_damped_spring_joint_get_param(ps, springs[k], p) != want || f64(got[k]) != want { bad += 1 }
+			if p == .DAMPED_SPRING_STIFFNESS { physics_server_2d.damped_spring_joint_set_param(ps, tw, p, f64(stiff[k])) }
+			want := physics_server_2d.damped_spring_joint_get_param(ps, tw, p)
+			if physics_server_2d.damped_spring_joint_get_param(ps, springs[k], p) != want || f64(got[k]) != want { bad += 1 }
 		}
 	}
 
 	godot.joints_disable_collisions_2d(f.joints[:], false)
 	for i in 0 ..< JOINTS_2D {
-		godot.physics_server2d_joint_disable_collisions_between_bodies(ps, f.twins[i], false)
-		if godot.physics_server2d_joint_is_disabled_collisions_between_bodies(ps, f.joints[i]) != godot.physics_server2d_joint_is_disabled_collisions_between_bodies(ps, f.twins[i]) { bad += 1 }
+		physics_server_2d.joint_disable_collisions_between_bodies(ps, f.twins[i], false)
+		if physics_server_2d.joint_is_disabled_collisions_between_bodies(ps, f.joints[i]) != physics_server_2d.joint_is_disabled_collisions_between_bodies(ps, f.twins[i]) { bad += 1 }
 	}
 	// Only the bulk-made joints hold the bodies while the space steps.
 	godot.joints_free_2d(f.twins[:])
@@ -7141,7 +7146,7 @@ bag_joints_done_2d :: proc() -> (bad: i64) {
 	godot.physics_bodies_free_2d(f.hung[:])
 	godot.physics_bodies_free_2d(f.anchors[:])
 	godot.physics_bodies_free_2d(f.free_body[:])
-	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), f.shape)
+	physics_server_2d.free_rid(physics_server_2d.singleton(), f.shape)
 	return
 }
 
