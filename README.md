@@ -88,7 +88,7 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
 | Doc | For |
 |---|---|
 | [Getting started](docs/getting-started.md) | Setting up a project, the entry point, building, your first class, ownership rules, editor classes, hot reload, build on save, help pages, troubleshooting. |
-| [API outline](docs/api.md) | Every public proc grouped by job, field tags, and how Odin types map to engine types. |
+| [API outline](docs/api.md) | Every public proc grouped by job across [docs/api/](docs/api/), field tags, and how Odin types map to engine types. |
 | [How the core works](docs/internals.md) | The call paths and what they cost, the generated files, temp memory, unload order. |
 
 ## Features

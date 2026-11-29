@@ -1,0 +1,178 @@
+# Classes, methods and objects
+
+Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
+
+`c` below is the `^Class(T)` that `class` returns, and `self` is a `^T`.
+
+## Entry
+
+| Proc | Use |
+|---|---|
+| `entry(gpa, lib, init, register, unload = nil, docs = "", editor = nil) -> gde.Bool` | Return it from your exported init proc. `register` registers the game classes at the scene level. `unload` frees what the library holds. `docs` is help XML. `editor` registers editor-only classes. |
+| `main_loop(startup = nil, shutdown = nil, frame = nil)` | Call it from `register`. The engine calls `startup` once its main loop is up, or at once if the library loads later, `frame` after each frame is drawn, and `shutdown` as the engine quits, or at unload if that comes first. Leave a proc `nil` to skip it. |
+| `uses_classes(names: ..cstring)` | Names the engine classes the library calls, for the editor's build profile ("Detect from Project"). The parents of the registered classes are reported without it. |
+| `classes_used_into(out: ^PackedStringArray)` | Appends what the editor is told: each engine parent once, then the `uses_classes` names. |
+
+## Classes
+
+| Proc / type | Use |
+|---|---|
+| `class(T, name, parent, notification = nil) -> ^Class(T)` | Registers `name` extending engine class `parent`. Each instance carries a `T`. `notification: proc(self: ^T, what: i64)` receives the object's notifications. |
+| `class(T, name, parent, notification, options: Options(T))` | The same, with the hooks in [Options](#options). Pass `nil` for `notification` if you have none. |
+| `Static` | Use as `T` for an abstract class of static methods only. |
+| `Class(T)` | The registered class. Pass it to everything below. |
+| `MAX_ARGS` | 13, the most parameters a method or signal takes. |
+
+## Options
+
+`Options(T)` is a struct of optional hooks. The engine calls into Odin only for the hooks you set.
+
+| Field | GDScript equivalent | Use |
+|---|---|---|
+| `runtime: bool` | a script without `@tool` | The class runs only in a game. In the editor its instances are placeholders. |
+| `get: proc(self, name: StringName) -> (Variant, bool)` | `_get` | Reads a property that is not a field. Returns false for a name it does not own. |
+| `set: proc(self, name: StringName, value: ^Variant) -> bool` | `_set` | Writes one. `value` is borrowed. |
+| `property_list: proc(self, list: ^[dynamic]Property)` | `_get_property_list` | Appends the properties `get` and `set` serve. |
+| `can_revert: proc(self, name) -> bool` | `_property_can_revert` | Shows the inspector's revert arrow. |
+| `get_revert: proc(self, name) -> (Variant, bool)` | `_property_get_revert` | The value the arrow reverts to. |
+| `validate: proc(self, info: ^gde.PropertyInfo)` | `_validate_property` | Changes how any property shows: `info.usage`, `info.hint`, or the hint text through `set_hint_string`. |
+| `to_string: proc(self) -> string` | `_to_string` | The object's text for `print` and `str`. Temp memory is fine. |
+| `groups: []string` | `add_to_group` in `_ready` | Groups each instance joins when it gets ready. Node classes only. |
+| `connects: []Connect` | `connect` in `_ready` | `Connect{from, signal, method}`: the signal of the node at `from` (`"."` for the node itself) is connected to the class's registered method `method` when the node gets ready. A connection already made is kept as is. Node classes only. |
+
+A Node class's `onready` fields, `groups` and `connects` are set up on
+NOTIFICATION_POST_ENTER_TREE the first time the node enters the tree, and again after
+`request_ready`: after its children are ready, and before NOTIFICATION_READY and any script's
+`_ready`. A script's `_ready` cannot skip this.
+
+| Helper | Use |
+|---|---|
+| `Property{name, type, hint, hint_string, usage, class_name}` | One entry of `property_list`. The text can be temp memory. `usage` 0 means `PROPERTY_USAGE_DEFAULT`. |
+| `set_hint_string(info, text)` | Replaces a property's hint text inside `validate`. |
+
+## Methods and properties
+
+| Proc | Use |
+|---|---|
+| `method(c, name, f, args = nil, defaults = nil)` | Registers `f`, a compile-time constant proc (a named proc or a proc literal). If its first parameter is `^T`, it is an instance method; otherwise it is static. `args` names the parameters after `self`. `defaults` fills the last ones (bool, integer, float, string or a Variant) when a Variant call leaves them out. A last parameter `rest: []Variant` makes the method vararg: it gets the arguments past the others, borrowed for the call (`variant_copy` one to keep it), and has no ptrcall. |
+| `property(c, name, get, set, hint = .PROPERTY_HINT_NONE, hint_string = "", usage = DEFAULT)` | A property from a getter and a setter, registered as the methods `get_<name>` and `set_<name>`. Its type is the getter's return type. |
+| `property_indexed(c, base, names, get, set, hint, hint_string, usage)` | One property per entry of `names`, such as `{"tint_r", "tint_g", "tint_b"}`, all served by `get(self, index: i64) -> V` and `set(self, index: i64, value: V)`, registered as `get_<base>` and `set_<base>`. The engine passes the name's position in `names` as `index`. |
+| `variant_calls` | How many calls entered a registered method, or a struct field's getter or setter, through the Variant path since load. Debug builds count them; release builds leave it at 0. A test reads it to check that a typed call site takes ptrcall. |
+| `library_path() -> String` | The absolute path of this library's file, to find data shipped beside it. You destroy it, or return it. |
+
+Counted parameters (String, Array...) are borrowed for the call. A return is handed to the caller.
+An Odin `string` parameter is a UTF-8 copy in temp memory, valid until the call returns; keep it
+past that with `strings.clone`. An Odin `string` return is copied into a new String, so temp memory
+(`fmt.tprintf`) is fine to return. Each crossing costs a copy, about 20 ns more than a `String`
+for a short name: take `String` on a hot path.
+
+## Fields
+
+| Proc | Use |
+|---|---|
+| `fields(c, template = nil)` | Makes every field of `T` a property, in field order, with `get_<field>` and `set_<field>`. `template` (copied) is the value each new instance starts as. |
+| `hold(&self.field, obj)` | Writes an object field from Odin. It takes a reference to `obj` if RefCounted and drops the old one. Null clears. |
+| `hold_name(&self.field, name)` | The same for a StringName field. |
+
+### Field tags
+
+| Tag | Effect |
+|---|---|
+| `range:"min,max,step"` | An inspector slider. |
+| `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). |
+| `category:"Name"` | Opens an inspector category before this field. |
+| `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
+| `godot:"storage"` | Saved with the object but not shown in the inspector. |
+| `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
+| `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
+| `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). |
+| `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. |
+| `class:"Name"` | Types an Object field to an extension class. Read it back with `instance_of`. |
+| `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
+| `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
+
+| Hint kind | Field types | Text |
+|---|---|---|
+| `color_no_alpha` | Color | none |
+| `multiline`, `password`, `dir`, `global_dir` | String | none |
+| `placeholder` | String, StringName | required: the placeholder |
+| `file`, `file_path`, `global_file` | String | optional: filters, such as `*.png,*.jpg` |
+| `input_name` | String, StringName | optional |
+| `enum` | int, String | required: `A,B` or `A:1,B:5` |
+| `flags` | int | required |
+| `exp_easing` | float | optional: `attenuation`, `positive_only` |
+| `layers_2d_render`, `layers_2d_physics`, `layers_2d_navigation`, `layers_3d_render`, `layers_3d_physics`, `layers_3d_navigation`, `layers_avoidance` | int | none |
+| `node_path` | NodePath | required: the allowed classes |
+| `tool_button` | Callable | required: `Text` or `Text,Icon`; shown, not saved |
+
+A hint on a field of another type, a missing or extra text, or an unknown kind stops registration.
+
+Integers `u8` to `u64` read back unsigned. A `bit_set` field crosses as an integer of its bits and
+shows as a flags checklist. Array and Dictionary fields always start empty.
+
+## Enums, flags and constants
+
+| Proc | Use |
+|---|---|
+| `enumerate(c, name, E)` | Registers enum `E` as `Class.name.VALUE`. Fields and parameters of type `E` then cross as that enum. Call it before `fields` or `method` meets `E`. |
+| `enumerate_flags(c, name, E)` | Registers each value `v` of `E` as the bitfield constant `1 << v`, and makes `bit_set[E]` cross as that bitfield. `E` starts at 0 and stays below 64. |
+| `mirror(E, "Class.Enum")` | Makes `E` cross as an enum a script class declares. It registers no constants. |
+| `constant(c, name, value: i64)` | An integer constant `Class.name`. The engine has no float constants for extension classes. |
+| `bits_of(set) -> i64`, `set_of(bit_set[E], bits) -> bit_set[E]` | Converts between a `bit_set` and its engine integer. |
+
+## Signals and Callables
+
+| Proc / type | Use |
+|---|---|
+| `TypedSignal(P)` | A signal typed by proc type `P`, such as `TypedSignal(proc(steps: i64, to: Vector3))`. `P`'s parameters, names included, are the signal's. |
+| `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. |
+| `emit(self, s, values...)` | Emits typed signal `s` from `self`'s object, with one value per parameter of `P`. The compiler checks each value's type. |
+| `connect(from, s, self, f, flags = 0) -> Error` | Connects typed signal `s` of Odin instance `from` to `f(self, values...)`. The compiler checks `f`'s parameters after `self` against `P`. The engine drops the connection when `self`'s object is freed. `flags` takes `Object_ConnectFlags_CONNECT_*` values. |
+| `Arg{name, type}` | One argument of a signal whose types are only known at run time. |
+| `signal(c, name, ..Arg) -> ^StringName` | Registers such a signal. Keep the returned name for `emit`. |
+| `emit(self, signal, ..Variant)` | Emits it from `self`'s object. It destroys the args. |
+| `callable(self, f, binds: ..Variant) -> Callable` | A Callable that calls `f(self, args..., binds...)`, for `connect`. The binds move in. The engine drops the connection when `self`'s object is freed. Destroy the Callable once it is connected. |
+| `callable(f, binds: ..Variant) -> Callable` | The same for a plain proc with no instance. It lives as long as the Callable. |
+| `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable`, and if so the `self` it carries (nil for the plain form). False for any other Callable. |
+| `call_deferred(self, f, binds: ..Variant)`, `call_deferred(f, binds: ..Variant)` | Calls `f` once at the end of the frame with `binds` as all its arguments, as GDScript's `call_deferred` does. The binds move in. The instance form is skipped if `self`'s object is freed first. |
+
+## Engine virtuals
+
+| Proc | Use |
+|---|---|
+| `override_<class>_<virtual>(c, f)` | Generated, one per engine virtual: `override_node_process`, `override_node_ready`, `override_editor_plugin_get_plugin_name`... The compiler checks `f`'s signature against the virtual. |
+| `override(c, name, hash, f)` | The raw form the generated procs call. |
+
+## Script virtuals
+
+| Proc | Use |
+|---|---|
+| `script_virtual(c, name, P, args = nil, required = false) -> ^StringName` | Declares a virtual that a script extending the class can override, as `GDVIRTUAL` does in godot-cpp. `P` is its proc type, with `^T` first. The editor lists it with the overridable methods. `required` makes the engine warn if a script leaves it out. |
+| `call_script(self, name, ..Variant) -> (ret: Variant, found: bool)` | Calls the script's override. It destroys the args. `found` is false when the script has none. You own `ret`. |
+
+## Editor and singletons
+
+| Proc | Use |
+|---|---|
+| `editor_plugin(c)` | Adds an EditorPlugin class to the editor. Call it from `entry`'s `editor` proc. |
+| `register_singleton(name, object)` | Makes `object` a global in GDScript. Call it from `register`. The name is taken back at unload, and the object stays yours to free. |
+| `singleton(name) -> gde.ObjectPtr` | Looks up an engine singleton by name. The generated `<class>_singleton()` procs are the usual way. |
+
+## Instances and objects
+
+| Proc | Use |
+|---|---|
+| `object_of(self) -> Object` | The engine object behind `self`. |
+| `instance_of(obj, c) -> ^T` | The struct behind `obj` if it is an instance of `c`, else nil. |
+| `make_instance(T) -> ^T` | A new instance of your class. A RefCounted one starts with one reference. Return it from a method or `release` it. |
+| `share(self) -> ^T` | `self` with one more reference, for returning an instance you keep. |
+| `construct(T) -> T` | A new engine object of class `T`. RefCounted: `release`. Otherwise `gde.object_destroy`. |
+| `get_node(node, "Path", T) -> T` | The node at the path, as engine class `T`. Nil if there is no node there or it is not a `T`. Pass `object_of(self)` from your own Node class. |
+| `get_node(node, "Path", c) -> ^T` | The same for a registered class `c`: the struct behind the node, or nil. |
+| `get_node(node, path: NodePath, T or c)` | Either form with a NodePath, such as `intern_path("Body/Sprite")`, which skips parsing the path on each call. |
+| `load(path, T) -> T` | The resource at `path` (`"res://..."` or `"user://..."`), as engine class `T`, through the resource cache. Nil, and the engine logs an error, if nothing loads there; nil if what loads is not a `T`. RefCounted: `release`. |
+| `load(path, c) -> ^T` | The same for a resource of registered class `c`. Release it with `release(object_of(r))`. |
+| `cast_to(obj, T) -> T` | `obj` as engine class `T` if it is one, else nil. Engine classes only. Use `instance_of` for yours. |
+| `share_object(obj) -> T` | `obj` with one more reference, for returning an engine object you keep. |
+| `release(obj)` | Drops one reference, and frees the object if that was the last. |
+| `is_live(id: u64) -> bool` | Whether the object with that instance id still exists. |
