@@ -6,8 +6,8 @@
 #
 # The golden checks compare what the bindings generate and what the example registers and
 # returns with the committed copies: the gen_ files, golden/classdb.txt and golden/trace.txt. The
-# errors goldens, one per engine version, hold where the errors test.gd and golden_trace.gd raise on
-# purpose come from; every other run fails on any error or warning.
+# errors goldens, one per engine version, hold where the errors test.gd, golden_trace.gd and
+# task_guard_test.gd raise on purpose come from; every other run fails on any error or warning.
 set -euo pipefail
 cd "$(dirname "$0")"
 update=0
@@ -83,6 +83,7 @@ if [ $# -gt 0 ]; then
 	# A worker task that calls into an Odin class stops the debug build with its own message, which
 	# the library's assertion proc logs as an engine error, so the editor's Output shows it.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
+	errors guard "$guard"
 	if ! grep -q '^ERROR: runtime assertion: godot_odin: a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
 	echo "task guard: PASS"
 	# The trap that stops it reaches the fatal-signal report, which prints the task's Odin frame with
@@ -93,6 +94,7 @@ if [ $# -gt 0 ]; then
 	# A failed bounds check prints its index to stderr only, and its report says what stopped it. A
 	# game no editor runs keeps the report in user:// and names the file.
 	bounds=$("$1" --headless --path project -s bounds_test.gd 2>&1 || true)
+	clean bounds "$bounds"
 	if ! grep -q 'extras.odin([0-9]*:[0-9]*) Index 7 is out of range 0..<3' <<<"$bounds" ||
 		! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
 		! grep -q '^0x[0-9a-f]*: example::bag_misuse_bounds at .*/extras.odin:[0-9]' <<<"$bounds"; then
@@ -120,6 +122,7 @@ while c.recv(65536): pass
 	read -r port <&"${listener[0]}"
 	guard=$("$1" --headless --path project --remote-debug "tcp://127.0.0.1:$port" -s task_guard_test.gd 2>&1 || true)
 	wait "$listener_pid" || true
+	errors guard "$guard"
 	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' "$report"; then echo "crash report file: FAIL"; exit 1; fi
 	echo "crash report file: PASS"
 	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
@@ -368,6 +371,7 @@ while c.recv(65536): pass
 	odin build src -build-mode:shared -o:speed -debug -out:project/bin/libexample.linux.x86_64.so
 	bounds=$("$1" --headless --path project -s bounds_test.gd 2>&1 || true)
 	odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
+	clean "optimized bounds" "$bounds"
 	if ! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
 		! grep -q '^0x[0-9a-f]*: runtime::bounds_trap at .*/error_checks.odin:[0-9]' <<<"$bounds" ||
 		! grep -q '^ (inlined by) example::bag_misuse_bounds at .*/extras.odin:[0-9]' <<<"$bounds"; then
