@@ -191,6 +191,12 @@ while c.recv(65536): pass
 			ok='fog volume render: PASS'
 			[ "$method" = forward_plus ] || ok='fog volume render: SKIP no fog'
 			grep -qx "$ok" <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s occluder_render_test.gd 2>&1 || true)
+			leaks "$method occluder render" "$run"
+			verdict=$(grep '^occluder render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-occluder render: FAIL no verdict}"
+			# Occlusion culling runs on the CPU, the same under every renderer, so none may SKIP.
+			grep -qx 'occluder render: PASS' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)

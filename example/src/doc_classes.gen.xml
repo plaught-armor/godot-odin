@@ -637,6 +637,12 @@
 		<method name="fog_volume_done">
 			<description></description>
 		</method>
+		<method name="occluder_place">
+			<description>Makes OCCLUDERS_3D occluders in [code]scenario[/code] through [code]occluders_make[/code] and stands them 2 up through [code]instances_set_transforms[/code], at x = -6, 0 and 6 of row z = 0. Through [code]occluders_set_mesh[/code] all three take a flat 4 by 4 square, then, through sub-slices, occluder 1 a 1 by 1 square and occluder 2 no mesh. Free with [code]occluder_done[/code].</description>
+		</method>
+		<method name="occluder_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

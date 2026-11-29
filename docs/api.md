@@ -844,6 +844,29 @@ nothing there; a blue volume at the default size must draw blue at its middle an
 it. A FogVolume node proves fog draws and the readback works; without it the test prints SKIP,
 which build.sh takes only from the Mobile and Compatibility renderers.
 
+## Server occluders
+
+`godot/occluders.odin` makes bare RenderingServer occluders over slices: one occluder RID and one
+instance RID per occluder, with no OccluderInstance3D node. An occluder's mesh belongs to the
+occluder; where it stands belongs to its instance, which `instances_set_transforms` moves. An
+occluder draws nothing: it hides from a view the geometry it fully covers, only in a viewport with
+occlusion culling on, under any renderer.
+
+| Proc | Does |
+|---|---|
+| `occluders_make(scenario, occluders, instances)` | Fills `occluders` with new occluders, with no mesh, and `instances` with an instance of each in `scenario`. |
+| `occluders_free(occluders, instances)` | Frees each instance, then each occluder. |
+| `occluders_set_mesh(occluders, vertices, indices)` | Gives every occluder the same mesh, the triangles `indices` makes of `vertices`; a sub-slice takes a mesh of its own, and an empty mesh hides nothing. |
+
+The lengths of `occluders` and `instances` must match; `indices` must make whole triangles of
+`vertices`. `occluders_set_mesh` builds the packed arrays once for the whole slice.
+`example/project/occluder_render_test.gd`, which build.sh runs per rendering method in a window,
+looks down, with occlusion culling on, on red planes, one under each occluder: the plane under a
+4 by 4 occluder must be hidden, and the planes under an occluder given a 1 by 1 mesh, or no mesh,
+after it must show. It reads back after 16 frames, past the 9 the server waits with an instance
+covered before it hides it. An OccluderInstance3D node proves culling runs and the readback works;
+without it the test prints SKIP, which build.sh takes from no renderer.
+
 ## Server particles
 
 `godot/particles.odin` makes and drives bare RenderingServer GPU particle systems over slices: one
