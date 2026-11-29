@@ -6631,6 +6631,22 @@ func _check_replaced_array_set(b2: Bag, arrays: Array, pool: Array) -> int:
 	if shared != [1, 2, 3] or copy != [1, 7, 3]:
 		print("FAIL: Bag.replaced_array_set on a duplicate gave %s and left %s" % [copy, shared])
 		failures += 1
+	# A RefCounted over another in an Array[RefCounted]: the one the Array alone held is freed, the
+	# new one gains the Array's reference, and a set of it over itself changes no count.
+	var kept: RefCounted = RefCounted.new()
+	var made: Array = _held_alone_and(kept)
+	var refs: Array[RefCounted] = made[0]
+	var old: WeakRef = made[1]
+	made.clear()
+	var count: int = kept.get_reference_count()
+	b2.replaced_array_set(refs, 0, kept)
+	var after: int = kept.get_reference_count()
+	b2.replaced_array_set(refs, 1, kept)
+	# Read before the element reads below, whose temporaries hold references until the function ends.
+	var last: int = kept.get_reference_count()
+	if old.get_ref() != null or refs[0] != kept or after != count + 1 or last != after:
+		print("FAIL: Bag.replaced_array_set of a RefCounted gave counts %d, %d, %d" % [count, after, last])
+		failures += 1
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261116
 	for i: int in 300:
@@ -6642,6 +6658,13 @@ func _check_replaced_array_set(b2: Bag, arrays: Array, pool: Array) -> int:
 			values.append(pool[rng.randi() % pool.size()])
 		failures += _check_array_set_case(b2, some, values, rng.randi_range(-1, 12), rng.randi_range(0, 11))
 	return failures
+
+
+# An Array[RefCounted] of a new RefCounted it alone holds and then `kept`, and a WeakRef to the new
+# one, returned together so no temporary of the caller's holds the new one.
+func _held_alone_and(kept: RefCounted) -> Array:
+	var refs: Array[RefCounted] = [RefCounted.new(), kept]
+	return [refs, weakref(refs[0])]
 
 
 # The Array reads of godot/array.odin (get, front, back, find, rfind, count, has, and the generated

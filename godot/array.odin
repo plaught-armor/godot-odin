@@ -25,6 +25,12 @@ array_layout_known: bool
 @(private)
 array_same_typed_known: bool
 
+// True when a RefCounted Variant's object pointer is a Ref<RefCounted> that `ref_set_object` can
+// repoint, as `stored_object_swap` does. `check_object_swap` decides it at load; without it a
+// RefCounted over another is copied and the old one released through the engine's Variant calls.
+@(private)
+object_swap_known: bool
+
 // Where ArrayPrivate keeps the pointer to its elements: after its 32-bit reference count, padded to
 // 8 bytes, and the empty write proxy of its Vector<Variant>, padded to 8 bytes too. The elements
 // follow the copy-on-write header that packed.odin reads, so the count sits PACKED_SIZE_OFFSET bytes
@@ -297,6 +303,7 @@ check_array_layout :: proc "contextless" () {
 	for x in ([?]^Array{&ro, &ts, &to, &tn, &ti, &e, &c, &b, &a}) { destroy[.ARRAY](x) }
 	gde.variant_destroy(&script_owner)
 	destroy[.STRING_NAME](&node)
+	check_object_swap()
 }
 
 // Whether the ArrayPrivate of `a`, held by `a` alone and not read-only, is laid out as
@@ -532,6 +539,7 @@ array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: 
 array_stored_replace :: proc "contextless" (a: ^Array, x: ^Variant, v: Variant) -> bool {
 	v := v
 	if !array_value_fits(a, &v) { return false }
+	if stored_object_swap(x, &v) { return true }
 	c := stored_copy(&v)
 	stored_release(x)
 	stored_move(x, &c)
@@ -808,6 +816,51 @@ stored_release :: #force_inline proc "contextless" (x: ^Variant) {
 	case .ENGINE, .STRING, .NAME: gde.variant_destroy(x)
 	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
 	}
+}
+
+// Whether `v`, a RefCounted, went into `x`, a RefCounted, in place: the engine's one
+// `ref_set_object` takes the new reference and then releases the old, freeing its object when that
+// was the last, the order Variant::ObjData::ref keeps, in place of a Variant copy and destroy. The
+// ObjectID goes in first, so the old object's destructor, should it read `x`, finds the new
+// object whole. A new object that cannot be referenced, as ObjData::ref leaves it, leaves `x` an
+// empty Object. False with nothing written for anything else, and when `object_swap_known` is not.
+@(private)
+stored_object_swap :: #force_inline proc "contextless" (x, v: ^Variant) -> bool {
+	if !object_swap_known || variant_tag(x) != .OBJECT || variant_tag(v) != .OBJECT { return false }
+	if x._opaque[VARIANT_DATA_WORD] & v._opaque[VARIANT_DATA_WORD] & (1 << 63) == 0 { return false }
+	x._opaque[VARIANT_DATA_WORD] = v._opaque[VARIANT_DATA_WORD]
+	to := &x._opaque[VARIANT_DATA_WORD + 1]
+	gde.ref_set_object(gde.RefPtr(to), gde.ObjectPtr(uintptr(v._opaque[VARIANT_DATA_WORD + 1])))
+	if to^ == 0 { x._opaque[VARIANT_DATA_WORD] = 0 }
+	return true
+}
+
+// Sets `object_swap_known` from two RefCounted, each held by one Variant alone: after
+// `stored_object_swap` of the second over the first, both Variants hold the second, whose count is
+// then 2, and the first is freed; destroying both then frees the second. Only when
+// `array_layout_known`, whose checks prove the Variant's ObjectID and pointer words.
+@(private)
+check_object_swap :: proc "contextless" () {
+	if !array_layout_known { return }
+	class := name_of("RefCounted")
+	defer destroy[.STRING_NAME](&class)
+	o1, o2 := gde.classdb_construct_object3(&class), gde.classdb_construct_object3(&class)
+	x, y: Variant
+	from_type[.OBJECT](&x, &o1)
+	from_type[.OBJECT](&y, &o2)
+	// Each Variant now holds its own reference, so the one the construction took goes.
+	release(RefCounted(o1))
+	release(RefCounted(o2))
+	id1, id2 := x._opaque[VARIANT_DATA_WORD], y._opaque[VARIANT_DATA_WORD]
+	object_swap_known = true
+	swapped := stored_object_swap(&x, &y)
+	object_swap_known =
+		swapped && id1 & id2 & (1 << 63) != 0 && x._opaque == y._opaque &&
+		gde.object_get_instance_from_id(gde.ObjectInstanceID(id1)) == nil &&
+		ref_counted_get_reference_count(RefCounted(o2)) == 2
+	gde.variant_destroy(&x)
+	gde.variant_destroy(&y)
+	object_swap_known = object_swap_known && gde.object_get_instance_from_id(gde.ObjectInstanceID(id2)) == nil
 }
 
 // Array.insert, push_back, push_front and append in place: a copy of `v` goes in at `index` of
