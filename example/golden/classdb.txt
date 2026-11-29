@@ -58,6 +58,8 @@ class Bag : RefCounted
   method find_ghost(root: Object class=Node usage=6, path: String usage=6) -> int usage=6 flags=1
   method find_text(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method float_texts(numbers: PackedFloat64Array usage=6, decimals: int usage=6) -> PackedStringArray usage=6 flags=1
+  method fog_volume_done() -> Nil usage=6 flags=1
+  method fog_volume_place(scenario: RID usage=6, red: RID usage=6, blue: RID usage=6) -> Nil usage=6 flags=1
   method follow(walker: Object class=Walker usage=6) -> bool usage=6 flags=1
   method formatted(s: String usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
   method formatted_name(n: StringName usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1

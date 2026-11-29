@@ -631,6 +631,12 @@
 		<method name="reflection_probe_done">
 			<description></description>
 		</method>
+		<method name="fog_volume_place">
+			<description>Makes FOG_VOLUMES fog volumes in [code]scenario[/code] through [code]fog_volumes_make[/code] and stands them through [code]instances_set_transforms[/code] at x = -7, 0 and 7 of row z = 0. Through sub-slices: volumes 0 and 1 are 5 by 2 by 5 boxes with [code]fog_volumes_set_sizes[/code], volume 2 keeps the server's 2 by 2 by 2; volume 0 is a box and volume 1 an ellipsoid with [code]fog_volumes_set_shapes[/code]; volumes 0 and 1 take [code]red[/code] and volume 2 [code]blue[/code] with [code]fog_volumes_set_materials[/code]. Free with [code]fog_volume_done[/code].</description>
+		</method>
+		<method name="fog_volume_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

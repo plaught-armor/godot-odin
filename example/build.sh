@@ -183,6 +183,14 @@ while c.recv(65536): pass
 			ok='reflection probe render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|reflection probe render: SKIP no probes"
 			grep -qx "$ok" <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s fog_volume_render_test.gd 2>&1 || true)
+			leaks "$method fog volume render" "$run"
+			verdict=$(grep '^fog volume render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-fog volume render: FAIL no verdict}"
+			# Only Forward+ has volumetric fog, which fog volumes draw in.
+			ok='fog volume render: PASS'
+			[ "$method" = forward_plus ] || ok='fog volume render: SKIP no fog'
+			grep -qx "$ok" <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
 			leaks "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)

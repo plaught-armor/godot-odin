@@ -302,6 +302,8 @@ register_extras :: proc() {
 	godot.method(b, "decal_done", bag_decal_done)
 	godot.method(b, "reflection_probe_place", bag_reflection_probe_place, {"scenario", "green_scenario", "lit_scenario"})
 	godot.method(b, "reflection_probe_done", bag_reflection_probe_done)
+	godot.method(b, "fog_volume_place", bag_fog_volume_place, {"scenario", "red", "blue"})
+	godot.method(b, "fog_volume_done", bag_fog_volume_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3584,6 +3586,34 @@ bag_reflection_probe_place :: proc(self: ^Bag, scenario, green_scenario, lit_sce
 
 bag_reflection_probe_done :: proc(self: ^Bag) {
 	godot.reflection_probes_free(probe_test_probes[:], probe_test_instances[:])
+}
+
+// The fog volumes `fog_volume_place` made for fog_volume_render_test.gd, which reads back what they
+// drew.
+FOG_VOLUMES :: 3
+fog_test_volumes, fog_test_instances: [FOG_VOLUMES]godot.RID
+
+// Makes FOG_VOLUMES fog volumes in `scenario` through `fog_volumes_make` and stands them through
+// `instances_set_transforms` at x = -7, 0 and 7 of row z = 0. Through sub-slices: volumes 0 and 1
+// are 5 by 2 by 5 boxes with `fog_volumes_set_sizes`, volume 2 keeps the server's 2 by 2 by 2;
+// volume 0 is a box and volume 1 an ellipsoid with `fog_volumes_set_shapes`; volumes 0 and 1 take
+// `red` and volume 2 `blue` with `fog_volumes_set_materials`. Free with `fog_volume_done`.
+bag_fog_volume_place :: proc(self: ^Bag, scenario, red, blue: godot.RID) {
+	volumes := fog_test_volumes[:]
+	godot.fog_volumes_make(scenario, volumes, fog_test_instances[:])
+	flat := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	ts := [FOG_VOLUMES]godot.Transform3D{{flat, {-7, 0, 0}}, {flat, {0, 0, 0}}, {flat, {7, 0, 0}}}
+	godot.instances_set_transforms(fog_test_instances[:], ts[:])
+	sizes := [2]godot.Vector3{{5, 2, 5}, {5, 2, 5}}
+	godot.fog_volumes_set_sizes(volumes[:2], sizes[:])
+	shapes := [2]godot.RenderingServer_FogVolumeShape{.FOG_VOLUME_SHAPE_BOX, .FOG_VOLUME_SHAPE_ELLIPSOID}
+	godot.fog_volumes_set_shapes(volumes[:2], shapes[:])
+	materials := [FOG_VOLUMES]godot.RID{red, red, blue}
+	godot.fog_volumes_set_materials(volumes, materials[:])
+}
+
+bag_fog_volume_done :: proc(self: ^Bag) {
+	godot.fog_volumes_free(fog_test_volumes[:], fog_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

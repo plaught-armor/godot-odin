@@ -819,6 +819,31 @@ prints SKIP, which build.sh takes only from the Compatibility renderer. Reflecti
 4.7-stable leak 7 Texture RIDs per view at exit (engine issue #122461); build.sh drops that one
 warning on 4.7-stable alone.
 
+## Server fog volumes
+
+`godot/fog_volumes.odin` makes bare RenderingServer fog volumes over slices: one fog volume RID and
+one instance RID per volume, with no FogVolume node. A volume's look belongs to the volume; where it
+stands belongs to its instance, which `instances_set_transforms` moves. Fog volumes draw only in the
+volumetric fog of the Forward+ renderer, in a view whose environment has volumetric fog on; the
+Mobile and Compatibility renderers draw none.
+
+| Proc | Does |
+|---|---|
+| `fog_volumes_make(scenario, volumes, instances)` | Fills `volumes` with new fog volumes, with the server's defaults (a 2 by 2 by 2 box, the default fog material: density 1, white albedo, no emission), and `instances` with an instance of each in `scenario`. |
+| `fog_volumes_free(volumes, instances)` | Frees each instance, then each volume. |
+| `fog_volumes_set_shapes(volumes, shapes)` | Each volume's shape: an ellipsoid, cone or cylinder fitting its box, the box itself, or the whole world. |
+| `fog_volumes_set_sizes(volumes, sizes)` | Each volume's box, full width, height and depth. |
+| `fog_volumes_set_materials(volumes, materials)` | Each volume's FogMaterial or fog ShaderMaterial, or an empty RID for the default. |
+
+The lengths must match in every proc. `example/project/fog_volume_render_test.gd`, which build.sh
+runs per rendering method in a window, looks down through volumetric fog of density 0, so only the
+volumes draw, each by its material's emission. It sets the server's fog froxels to 256 by 64 with
+no filter, so a volume's edge lands within a unit of where it is. A red 5 by 5 box must draw red
+2.1 off its middle, which the default 2-wide box does not reach; a red 5 by 5 ellipsoid must draw
+nothing there; a blue volume at the default size must draw blue at its middle and nothing 1.6 off
+it. A FogVolume node proves fog draws and the readback works; without it the test prints SKIP,
+which build.sh takes only from the Mobile and Compatibility renderers.
+
 ## Server particles
 
 `godot/particles.odin` makes and drives bare RenderingServer GPU particle systems over slices: one
