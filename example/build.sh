@@ -167,6 +167,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^lightmap probe render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-lightmap probe render: FAIL no verdict}"
 			grep -qx 'lightmap probe render: PASS\|lightmap probe render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s visibility_notifier_render_test.gd 2>&1 || true)
+			leaks "$method visibility notifier render" "$run"
+			verdict=$(grep '^visibility notifier render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-visibility notifier render: FAIL no verdict}"
+			grep -qx 'visibility notifier render: PASS' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s decal_render_test.gd 2>&1 || true)
 			leaks "$method decal render" "$run"
 			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)

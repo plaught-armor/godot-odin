@@ -315,6 +315,10 @@ class Bag : RefCounted
   method variant_calls() -> int usage=6 flags=33
   method variant_ops() -> Array usage=6 flags=33
   method variants_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
+  method visibility_notifier_counts() -> PackedInt64Array usage=6 flags=1
+  method visibility_notifier_done() -> Nil usage=6 flags=1
+  method visibility_notifier_hide() -> Nil usage=6 flags=1
+  method visibility_notifier_place(scenario: RID usage=6) -> Nil usage=6 flags=1
   method vowels(s: String usage=6) -> int usage=6 flags=1
   method voxel_gi_done() -> Nil usage=6 flags=1
   method voxel_gi_place(scenario: RID usage=6, second_scenario: RID usage=6, source: RID usage=6) -> Nil usage=6 flags=1
