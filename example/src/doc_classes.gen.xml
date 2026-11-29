@@ -655,6 +655,18 @@
 		<method name="lightmap_probe_done">
 			<description></description>
 		</method>
+		<method name="visibility_notifier_place">
+			<description>Makes four visibility notifiers in [code]scenario[/code] through [code]visibility_notifiers_make[/code], each a 2 by 2 by 2 box through [code]visibility_notifiers_set_aabbs[/code]: notifiers 0, 2 and 3 around x = -5, 0 and 5, in visibility_notifier_render_test.gd's view, and notifier 1 around x = 50, out of it. Through [code]visibility_notifiers_set_callbacks[/code], each counts its enters and exits in [code]notifier_test_calls[/code]. Free with [code]visibility_notifier_done[/code].</description>
+		</method>
+		<method name="visibility_notifier_hide">
+			<description>Moves notifier 3's box out of the view, around x = 50, through [code]visibility_notifiers_set_aabbs[/code].</description>
+		</method>
+		<method name="visibility_notifier_counts">
+			<description>How often each notifier has called back: its enters, then its exits.</description>
+		</method>
+		<method name="visibility_notifier_done">
+			<description></description>
+		</method>
 		<method name="particles_place">
 			<description>Makes four particle systems in [code]scenario[/code] through [code]particles_make[/code], each running [code]process_material[/code] and drawing [code]mesh[/code], with 1 particle, and moves their instances half a unit above (x, z) = (-6, 0), (0, 0), (6, 0) and (-6, 6) with [code]instances_set_transforms[/code]. Raises each to 4 particles with [code]particles_set_amounts[/code], gives them lifetimes of 100, 100, 0.2 and 100 seconds with [code]particles_set_lifetimes[/code], and starts all but the second with [code]particles_set_emitting[/code]. Stop them with [code]particles_stop[/code]; free with [code]particles_done[/code].</description>
 		</method>

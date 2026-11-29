@@ -310,6 +310,10 @@ register_extras :: proc() {
 	godot.method(b, "voxel_gi_done", bag_voxel_gi_done)
 	godot.method(b, "lightmap_probe_place", bag_lightmap_probe_place, {"scenario"})
 	godot.method(b, "lightmap_probe_done", bag_lightmap_probe_done)
+	godot.method(b, "visibility_notifier_place", bag_visibility_notifier_place, {"scenario"})
+	godot.method(b, "visibility_notifier_hide", bag_visibility_notifier_hide)
+	godot.method(b, "visibility_notifier_counts", bag_visibility_notifier_counts)
+	godot.method(b, "visibility_notifier_done", bag_visibility_notifier_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3734,6 +3738,56 @@ bag_lightmap_probe_place :: proc(self: ^Bag, scenario: godot.RID) {
 
 bag_lightmap_probe_done :: proc(self: ^Bag) {
 	godot.lightmaps_free(lightmap_probe_test_maps[:], lightmap_probe_test_instances[:])
+}
+
+// The visibility notifiers `visibility_notifier_place` made for visibility_notifier_render_test.gd, and
+// how often each called back: its enters in slot `i`, its exits in slot `NOTIFIERS + i`.
+NOTIFIERS :: 4
+notifier_test_notifiers, notifier_test_instances: [NOTIFIERS]godot.RID
+notifier_test_calls: [2 * NOTIFIERS]i64
+
+// Adds 1 to `notifier_test_calls[slot]`: what each notifier's callbacks call.
+bag_notifier_called :: proc(self: ^Bag, slot: i64) {
+	notifier_test_calls[slot] += 1
+}
+
+// Makes four visibility notifiers in `scenario` through `visibility_notifiers_make`, each a 2 by 2
+// by 2 box through `visibility_notifiers_set_aabbs`: notifiers 0, 2 and 3 around x = -5, 0 and 5,
+// in visibility_notifier_render_test.gd's view, and notifier 1 around x = 50, out of it. Through
+// `visibility_notifiers_set_callbacks`, each counts its enters and exits in
+// `notifier_test_calls`. Free with `visibility_notifier_done`.
+bag_visibility_notifier_place :: proc(self: ^Bag, scenario: godot.RID) {
+	notifier_test_calls = {}
+	notifiers := notifier_test_notifiers[:]
+	godot.visibility_notifiers_make(scenario, notifiers, notifier_test_instances[:])
+	box :: proc(x: f32) -> godot.AABB { return {{x - 1, -1, -1}, {2, 2, 2}} }
+	aabbs := [NOTIFIERS]godot.AABB{box(-5), box(50), box(0), box(5)}
+	godot.visibility_notifiers_set_aabbs(notifiers, aabbs[:])
+	enters, exits: [NOTIFIERS]godot.Callable
+	for i in 0 ..< NOTIFIERS {
+		enters[i] = godot.callable(self, bag_notifier_called, godot.variant(i64(i)))
+		exits[i] = godot.callable(self, bag_notifier_called, godot.variant(i64(NOTIFIERS + i)))
+	}
+	godot.visibility_notifiers_set_callbacks(notifiers, enters[:], exits[:])
+	for i in 0 ..< NOTIFIERS {
+		godot.destroy[.CALLABLE](&exits[i])
+		godot.destroy[.CALLABLE](&enters[i])
+	}
+}
+
+// Moves notifier 3's box out of the view, around x = 50, through `visibility_notifiers_set_aabbs`.
+bag_visibility_notifier_hide :: proc(self: ^Bag) {
+	aabbs := [1]godot.AABB{{{49, -1, -1}, {2, 2, 2}}}
+	godot.visibility_notifiers_set_aabbs(notifier_test_notifiers[3:4], aabbs[:])
+}
+
+// How often each notifier has called back: its enters, then its exits.
+bag_visibility_notifier_counts :: proc(self: ^Bag) -> godot.PackedInt64Array {
+	return godot.packed_of_int64(notifier_test_calls[:])
+}
+
+bag_visibility_notifier_done :: proc(self: ^Bag) {
+	godot.visibility_notifiers_free(notifier_test_notifiers[:], notifier_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what

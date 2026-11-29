@@ -881,6 +881,29 @@ after it must show. It reads back after 16 frames, past the 9 the server waits w
 covered before it hides it. An OccluderInstance3D node proves culling runs and the readback works;
 without it the test prints SKIP, which build.sh takes from no renderer.
 
+## Server visibility notifiers
+
+`godot/visibility_notifiers.odin` makes bare RenderingServer visibility notifiers over slices: one
+notifier RID and one instance RID per notifier, with no VisibleOnScreenNotifier3D node. A
+notifier's box and callbacks belong to the notifier; where it stands belongs to its instance, which
+`instances_set_transforms` moves. A notifier draws nothing: the server calls its enter callback on
+the first frame its box lands in some camera's view, and its exit callback on the first frame no
+camera sees it after that, under any renderer.
+
+| Proc | Does |
+|---|---|
+| `visibility_notifiers_make(scenario, notifiers, instances)` | Fills `notifiers` with new notifiers, with an empty box and no callbacks, and `instances` with an instance of each in `scenario`. |
+| `visibility_notifiers_free(notifiers, instances)` | Frees each instance, then each notifier. |
+| `visibility_notifiers_set_aabbs(notifiers, aabbs)` | Each notifier's box, in its instance's space. |
+| `visibility_notifiers_set_callbacks(notifiers, enters, exits)` | What each notifier calls, with no arguments, as it comes into view and leaves it. |
+
+All slices passed together must have the same length. The server keeps a copy of each Callable, so
+the caller destroys its own once `visibility_notifiers_set_callbacks` returns.
+`example/project/visibility_notifier_render_test.gd`, which build.sh runs per rendering method in a
+window, places four notifiers, three in an orthographic camera's view and one out of it: the three
+must each call their enter callback once and none its exit callback. Moving one out of view must
+then make it alone call its exit callback, once. Every renderer must pass.
+
 ## Server voxel GI
 
 `godot/voxel_gis.odin` makes bare RenderingServer voxel GIs over slices: one voxel GI RID and one
