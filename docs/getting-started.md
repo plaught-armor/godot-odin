@@ -160,10 +160,10 @@ What each call does:
   The struct starts zeroed, or as the `fields` template sets it. An optional fourth argument
   receives the object's notifications. A fifth, `godot.Options(T){...}`, sets the extra hooks:
   dynamic properties, revert values, `_to_string` and runtime-only. See the
-  [API outline](api.md#options).
+  [API outline](api/core.md#options).
 - **`godot.fields(c, &template)`** makes every struct field a property, with a `get_<field>` and
   `set_<field>` method each, in field order. Tags change how a field shows. See
-  [Field tags](api.md#field-tags).
+  [Field tags](api/core.md#field-tags).
 - **`godot.method(c, name, proc, args, defaults)`** registers a method. If the proc's first
   parameter is `^Walker`, it is an instance method; otherwise it is static. The parameter and
   return types come from the signature. The proc must be a compile-time constant, a named proc
