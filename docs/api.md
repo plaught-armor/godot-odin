@@ -23,6 +23,7 @@ in the source is the full contract. This page tells you which one to reach for. 
 - [Temp memory and threads](#temp-memory-and-threads)
 - [Errors](#errors)
 - [Generated bindings](#generated-bindings)
+- [Alias packages](#alias-packages)
 - [Type mapping](#type-mapping)
 
 ## Entry
@@ -1381,6 +1382,31 @@ Rider runs native executables but does not debug them; debug from a terminal wit
 | Raw interface | `gde.*` in `gdextension/`: function pointers and C types |
 
 Each binding resolves its engine pointer on its first call and caches it.
+
+## Alias packages
+
+Each builtin type and engine class also has a package of short names under `godot/<pkg>/`:
+`import "../../godot/vector3"` then `vector3.length(v)` is `godot.vector3_length(v)`. Every name
+is a compile-time alias of the long proc, so a call costs the same. The packages import `godot`;
+`godot` never imports them, and Odin checks only the packages a program imports.
+
+| Pattern | Example |
+|---|---|
+| The package name is the long names' prefix, with each `1d`, `2d` or `3d` split off as `_1d`, `_2d`, `_3d` | `node_3d.get_global_transform(n)`, `physics_server_3d_manager`, `texture_2d_rd` |
+| A class whose snake name is an Odin core package takes its class name instead; Odin's package-name check is case-sensitive, so both can be imported together | `OS`, `Thread`, `Time`, `Image`, `Crypto`, `Noise`, `TextEdit` |
+| `String` is capitalized for the same reason, beside Odin's `string` type | `String.length(&s)` |
+| The type itself is aliased under its own name | `vector3.Vector3`, `node.Node` |
+| A builtin's constructor group is `new` | `basis.new(axis, angle)` is `godot.basis_new(axis, angle)` |
+| A singleton is `singleton`; a static class method keeps its own name | `physics_server_3d.singleton()`, `physics_ray_query_parameters_3d.create(from, to)` |
+| A method named like an Odin keyword takes a trailing underscore | `array.map_(&a, f)` |
+| A class package holds only that class's own methods, not inherited ones | `node_3d.get_position(n)`, but `node.get_name(godot.Node(n))` |
+
+A local or parameter with a package's name hides that package inside its scope, so a proc that
+imports `node` cannot call `node.f` on a parameter called `node`; rename the parameter.
+
+`tools/odin_aliasgen.py` writes every package from the committed `godot/*.odin`. Run it after
+`tools/odin_bindgen.py`; the `alias golden` check in `example/build.sh` fails when a package is
+stale. Classes with no bound methods get no package.
 
 ## Type mapping
 
