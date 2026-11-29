@@ -1,6 +1,7 @@
 package demos
 
 import "../../godot"
+import "../../godot/array"
 
 // Draws a crowd of rigid bodies, server RIDs with no node each, as the instances of one MultiMesh.
 // Each physics tick, `sync` reads every body's transform through its direct state, fetched once at
@@ -36,7 +37,7 @@ swarm_free :: proc(self: ^Swarm) {
 swarm_setup :: proc(self: ^Swarm, bodies: godot.Array, multimesh: godot.RID) {
 	swarm_free(self)
 	a := bodies
-	vs := godot.array_read(&a)
+	vs := array.read(&a)
 	rids := make([]godot.RID, len(vs), context.temp_allocator)
 	for &v, i in vs { rids[i] = godot.from_variant(godot.RID, &v) }
 	self.states = make([]godot.PhysicsDirectBodyState3D, len(rids))

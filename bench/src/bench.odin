@@ -7,6 +7,52 @@ import "core:mem"
 import "core:time"
 import gde "../../gdextension"
 import "../../godot"
+import "../../godot/aabb"
+import "../../godot/array"
+import "../../godot/basis"
+import "../../godot/callable"
+import "../../godot/color"
+import "../../godot/dictionary"
+import "../../godot/file_access"
+import "../../godot/Image"
+import "../../godot/navigation_mesh"
+import "../../godot/navigation_path_query_parameters_3d"
+import "../../godot/navigation_server_3d"
+import "../../godot/node"
+import "../../godot/node_2d"
+import "../../godot/node_3d"
+import "../../godot/node_path"
+import "../../godot/packed_byte_array"
+import "../../godot/packed_color_array"
+import "../../godot/packed_float32_array"
+import "../../godot/packed_float64_array"
+import "../../godot/packed_int32_array"
+import "../../godot/packed_int64_array"
+import "../../godot/packed_string_array"
+import "../../godot/packed_vector2_array"
+import "../../godot/packed_vector3_array"
+import "../../godot/packed_vector4_array"
+import "../../godot/physics_direct_space_state_3d"
+import "../../godot/physics_ray_query_parameters_3d"
+import "../../godot/physics_server_2d"
+import "../../godot/physics_server_3d"
+import "../../godot/physics_shape_query_parameters_3d"
+import "../../godot/plane"
+import "../../godot/projection"
+import "../../godot/quaternion"
+import "../../godot/rect2"
+import "../../godot/rect2i"
+import "../../godot/ref_counted"
+import "../../godot/rendering_server"
+import "../../godot/signal"
+import "../../godot/skeleton_2d"
+import "../../godot/skeleton_3d"
+import "../../godot/String"
+import "../../godot/string_name"
+import "../../godot/transform2d"
+import "../../godot/transform3d"
+import "../../godot/vector3"
+import "../../godot/vector3i"
 
 @(export, link_name = "bench_init")
 bench_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
@@ -274,7 +320,7 @@ engine_call_ns :: proc(self: ^Bench, n: i64) -> f64 {
 	sum: i64
 	start := time.tick_now()
 	for _ in 0 ..< n {
-		sum += godot.ref_counted_get_reference_count(rc)
+		sum += ref_counted.get_reference_count(rc)
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += sum
@@ -287,9 +333,9 @@ packed_get_ns :: proc(self: ^Bench, xs: godot.PackedInt64Array, n: i64) -> f64 {
 	sum: i64
 	start := time.tick_now()
 	for _ in 0 ..< n {
-		for i in 0 ..< godot.packed_int64_array_size(&xs) { sum += godot.packed_int64_array_get(&xs, i) }
+		for i in 0 ..< packed_int64_array.size(&xs) { sum += packed_int64_array.get(&xs, i) }
 	}
-	ns := f64(time.tick_since(start)) / f64(n * godot.packed_int64_array_size(&xs))
+	ns := f64(time.tick_since(start)) / f64(n * packed_int64_array.size(&xs))
 	self.total += sum
 	return ns
 }
@@ -302,7 +348,7 @@ packed_read_ns :: proc(self: ^Bench, xs: godot.PackedInt64Array, n: i64) -> f64 
 	for _ in 0 ..< n {
 		for x in godot.packed_read(&xs) { sum += x }
 	}
-	ns := f64(time.tick_since(start)) / f64(n * godot.packed_int64_array_size(&xs))
+	ns := f64(time.tick_since(start)) / f64(n * packed_int64_array.size(&xs))
 	self.total += sum
 	return ns
 }
@@ -318,12 +364,12 @@ packed_build_ns :: proc(self: ^Bench, fast: bool, n: i64) -> f64 {
 		if fast {
 			out = godot.packed_of(src[:])
 		} else {
-			out = godot.packed_int64_array_new()
-			godot.packed_int64_array_resize(&out, len(src))
-			for x, i in src { godot.packed_int64_array_set(&out, i64(i), x) }
+			out = packed_int64_array.new()
+			packed_int64_array.resize(&out, len(src))
+			for x, i in src { packed_int64_array.set(&out, i64(i), x) }
 		}
-		self.total += godot.packed_int64_array_size(&out)
-		godot.packed_int64_array_destroy(&out)
+		self.total += packed_int64_array.size(&out)
+		packed_int64_array.destroy(&out)
 	}
 	return f64(time.tick_since(start)) / f64(n * len(src))
 }
@@ -336,12 +382,12 @@ string_scan_ns :: proc(self: ^Bench, s: godot.String, fast: bool, n: i64) -> f64
 	start := time.tick_now()
 	for _ in 0 ..< n {
 		if fast {
-			for c in godot.string_read(&s) { sum += i64(c) }
+			for c in String.read(&s) { sum += i64(c) }
 		} else {
-			for i in 0 ..< godot.string_length(&s) { sum += godot.string_unicode_at(&s, i) }
+			for i in 0 ..< String.length(&s) { sum += String.unicode_at(&s, i) }
 		}
 	}
-	ns := f64(time.tick_since(start)) / f64(n * godot.string_length(&s))
+	ns := f64(time.tick_since(start)) / f64(n * String.length(&s))
 	self.total += sum
 	return ns
 }
@@ -350,15 +396,15 @@ string_scan_ns :: proc(self: ^Bench, s: godot.String, fast: bool, n: i64) -> f64
 // as a copy from `array_get`, destroyed after. Over `n` rounds.
 array_read_ns :: proc(self: ^Bench, xs: godot.Array, fast: bool, n: i64) -> f64 {
 	xs := xs
-	count := godot.array_size(&xs)
+	count := array.size(&xs)
 	sum: i64
 	start := time.tick_now()
 	for _ in 0 ..< n {
 		for i in 0 ..< count {
 			if fast {
-				sum += i64(godot.variant_tag(godot.array_at(&xs, i)))
+				sum += i64(godot.variant_tag(array.at(&xs, i)))
 			} else {
-				v := godot.array_get(&xs, i)
+				v := array.get(&xs, i)
 				sum += i64(godot.variant_tag(&v))
 				gde.variant_destroy(&v)
 			}
@@ -385,7 +431,7 @@ dict_get_ns :: proc(self: ^Bench, kind: i64, n: i64) -> f64 {
 			out: godot.Variant
 			switch kind {
 			case 0:
-				out = godot.dictionary_get(&d, key, {})
+				out = dictionary.get(&d, key, {})
 			case 1:
 				out, _ = godot.dict_get(&d, &key)
 			case:
@@ -410,10 +456,10 @@ dict_build_ns :: proc(self: ^Bench, fast: bool, n: i64) -> f64 {
 		if fast {
 			out = godot.dict_of(keys[:], keys[:])
 		} else {
-			out = godot.dictionary_new()
-			for x in keys { godot.dictionary_set(&out, godot.variant(x), godot.variant(x)) }
+			out = dictionary.new()
+			for x in keys { dictionary.set(&out, godot.variant(x), godot.variant(x)) }
 		}
-		self.total += godot.dictionary_size(&out)
+		self.total += dictionary.size(&out)
 		godot.destroy[.DICTIONARY](&out)
 	}
 	return f64(time.tick_since(start)) / f64(n * len(keys))
@@ -427,16 +473,16 @@ array_build_ns :: proc(self: ^Bench, typed, fast: bool, n: i64) -> f64 {
 	for _ in 0 ..< n {
 		out: godot.Array
 		if fast && typed {
-			out = godot.array_typed_of(src[:])
+			out = array.typed_of(src[:])
 		} else if fast {
-			out = godot.array_of(src[:])
+			out = array.of(src[:])
 		} else {
-			out = godot.array_new()
+			out = array.new()
 			if typed { type_ints(&out) }
-			for x in src { godot.array_push_back(&out, godot.variant(x)) }
+			for x in src { array.push_back(&out, godot.variant(x)) }
 		}
-		self.total += godot.array_size(&out)
-		godot.array_destroy(&out)
+		self.total += array.size(&out)
+		array.destroy(&out)
 	}
 	return f64(time.tick_since(start)) / f64(n * len(src))
 }
@@ -446,22 +492,22 @@ array_build_ns :: proc(self: ^Bench, typed, fast: bool, n: i64) -> f64 {
 // each. Over `n` rounds.
 array_write_ns :: proc(self: ^Bench, typed, fast: bool, n: i64) -> f64 {
 	src: [1000]i64
-	a := godot.array_typed_of(src[:]).untyped if typed else godot.array_of(src[:])
-	defer godot.array_destroy(&a)
+	a := array.typed_of(src[:]).untyped if typed else array.of(src[:])
+	defer array.destroy(&a)
 	start := time.tick_now()
 	for r in 0 ..< n {
 		if fast {
-			slots := godot.array_write_typed(&a, i64) if typed else godot.array_write(&a)
+			slots := array.write_typed(&a, i64) if typed else array.write(&a)
 			for &v in slots {
 				gde.variant_destroy(&v)
 				godot.variant_into(&v, r)
 			}
 		} else {
-			for i in 0 ..< i64(len(src)) { godot.array_set(&a, i, godot.variant(r)) }
+			for i in 0 ..< i64(len(src)) { array.set(&a, i, godot.variant(r)) }
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n * len(src))
-	self.total += godot.variant_int(godot.array_at(&a, 0))
+	self.total += godot.variant_int(array.at(&a, 0))
 	return ns
 }
 
@@ -481,20 +527,20 @@ dict_iter_ns :: proc(self: ^Bench, d: godot.Dictionary, fast: bool, n: i64) -> f
 	for _ in 0 ..< n {
 		if fast {
 			keys, values := godot.dict_items(&d)
-			for &v in godot.array_read(&values) { sum += godot.variant_int(&v) }
-			godot.array_destroy(&keys)
-			godot.array_destroy(&values)
+			for &v in array.read(&values) { sum += godot.variant_int(&v) }
+			array.destroy(&keys)
+			array.destroy(&values)
 		} else {
-			keys := godot.dictionary_keys(&d)
-			for &k in godot.array_read(&keys) {
-				v := godot.dictionary_get(&d, k, {})
+			keys := dictionary.keys(&d)
+			for &k in array.read(&keys) {
+				v := dictionary.get(&d, k, {})
 				sum += godot.variant_int(&v)
 				gde.variant_destroy(&v)
 			}
-			godot.array_destroy(&keys)
+			array.destroy(&keys)
 		}
 	}
-	ns := f64(time.tick_since(start)) / f64(n * godot.dictionary_size(&d))
+	ns := f64(time.tick_since(start)) / f64(n * dictionary.size(&d))
 	self.total += sum
 	return ns
 }
@@ -503,7 +549,7 @@ dict_iter_ns :: proc(self: ^Bench, d: godot.Dictionary, fast: bool, n: i64) -> f
 // one `set_pixel` per pixel. Over `n` rounds.
 image_fill_ns :: proc(self: ^Bench, fast: bool, n: i64) -> f64 {
 	SIDE :: 64
-	img := godot.image_create_empty(SIDE, SIDE, false, .FORMAT_RGBA8)
+	img := Image.create_empty(SIDE, SIDE, false, .FORMAT_RGBA8)
 	defer godot.release(img)
 	start := time.tick_now()
 	for r in 0 ..< n {
@@ -513,12 +559,12 @@ image_fill_ns :: proc(self: ^Bench, fast: bool, n: i64) -> f64 {
 		} else {
 			c := godot.Color{f32(r & 255) / 255, 0, 0, 1}
 			for y in 0 ..< i64(SIDE) {
-				for x in 0 ..< i64(SIDE) { godot.image_set_pixel(img, x, y, c) }
+				for x in 0 ..< i64(SIDE) { Image.set_pixel(img, x, y, c) }
 			}
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n * SIDE * SIDE)
-	self.total += godot.image_get_data_size(img)
+	self.total += Image.get_data_size(img)
 	return ns
 }
 
@@ -527,14 +573,14 @@ image_fill_ns :: proc(self: ^Bench, fast: bool, n: i64) -> f64 {
 // `fast`, else one RenderingServer.multimesh_instance_set_transform each. multimesh_bench.gd runs
 // it on a real renderer; the headless one does nothing with either.
 multimesh_ns :: proc(self: ^Bench, multimesh: godot.RID, count: i64, fast: bool, n: i64) -> f64 {
-	rs := godot.rendering_server_singleton()
+	rs := rendering_server.singleton()
 	b := godot.multimesh_batch_make(multimesh, int(count))
 	defer godot.multimesh_batch_destroy(&b)
 	start := time.tick_now()
 	for r in 0 ..< n {
 		for i in 0 ..< int(count) {
 			t := godot.Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {f32(i), f32(r), 0}}
-			if fast { godot.multimesh_put_transform(&b, i, t) } else { godot.rendering_server_multimesh_instance_set_transform(rs, multimesh, i64(i), t) }
+			if fast { godot.multimesh_put_transform(&b, i, t) } else { rendering_server.multimesh_instance_set_transform(rs, multimesh, i64(i), t) }
 		}
 		if fast { godot.multimesh_batch_send(&b) }
 	}
@@ -546,25 +592,25 @@ multimesh_ns :: proc(self: ^Bench, multimesh: godot.RID, count: i64, fast: bool,
 // destroyed. Over `n` rounds.
 file_read_ns :: proc(self: ^Bench, path: godot.String, fast: bool, n: i64) -> f64 {
 	CHUNK :: 4096
-	f := godot.file_access_open(path, .READ)
+	f := file_access.open(path, .READ)
 	if f == nil { return -1 }
 	defer godot.release(f)
 	buf: [CHUNK]u8
 	sum, chunks: i64
 	start := time.tick_now()
 	for _ in 0 ..< n {
-		godot.file_access_seek(f, 0)
+		file_access.seek(f, 0)
 		for {
 			got: int
 			if fast {
 				got = godot.file_read(f, buf[:])
 				sum += i64(buf[0])
 			} else {
-				b := godot.file_access_get_buffer(f, CHUNK)
+				b := file_access.get_buffer(f, CHUNK)
 				bytes := godot.packed_read(&b)
 				got = len(bytes)
 				if got > 0 { sum += i64(bytes[0]) }
-				godot.packed_byte_array_destroy(&b)
+				packed_byte_array.destroy(&b)
 			}
 			chunks += 1
 			if got < CHUNK { break }
@@ -638,8 +684,8 @@ instance_at :: #force_inline proc "contextless" (i: int, t: f32) -> godot.Transf
 
 // Takes every child of `parent` as a node `instance_move` moves through set_global_transform.
 instance_grab :: proc(self: ^Bench, parent: godot.Node) {
-	n := godot.node_get_child_count(parent, false)
-	for i in 0 ..< n { append(&self.nodes, godot.Node3D(godot.node_get_child(parent, i, false))) }
+	n := node.get_child_count(parent, false)
+	for i in 0 ..< n { append(&self.nodes, godot.Node3D(node.get_child(parent, i, false))) }
 }
 
 // Makes `count` bare RenderingServer instances of `mesh` in `scenario`, with no node each, through
@@ -655,7 +701,7 @@ instance_make :: proc(self: ^Bench, mesh, scenario: godot.RID, count: i64) {
 // Moves every grabbed node, then every made instance, to its place at `t`: the instances through
 // `instances_set_transforms`, from one slice of places written first.
 instance_move :: proc(self: ^Bench, t: f64) {
-	for nd, i in self.nodes { godot.node3d_set_global_transform(nd, instance_at(i, f32(t))) }
+	for nd, i in self.nodes { node_3d.set_global_transform(nd, instance_at(i, f32(t))) }
 	for &p, i in self.places { p = instance_at(i, f32(t)) }
 	godot.instances_set_transforms(self.rids[:], self.places[:])
 }
@@ -757,7 +803,7 @@ occluder_move :: proc(self: ^Bench, t: f64) {
 
 occluder_free :: proc(self: ^Bench) {
 	godot.canvas_occluders_free(self.occluder_rids[:])
-	godot.rendering_server_free_rid(godot.rendering_server_singleton(), self.occluder_polygon)
+	rendering_server.free_rid(rendering_server.singleton(), self.occluder_polygon)
 	self.occluder_polygon = {}
 	clear(&self.occluder_rids)
 	clear(&self.occluder_places)
@@ -829,10 +875,10 @@ joint_limit :: #force_inline proc "contextless" (i: int, t: f64) -> f32 { return
 // Makes two static bodies in `space` and `count` bare hinge joints between them, with no node each,
 // through `joints_make_3d`. Static bodies keep the solver out of the bench. Free with `joint_free`.
 joint_make :: proc(self: ^Bench, space: godot.RID, count: i64) {
-	ps := godot.physics_server3d_singleton()
-	self.joint_shape = godot.physics_server3d_sphere_shape_create(ps)
-	godot.physics_server3d_shape_set_data(ps, self.joint_shape, godot.variant(f64(0.5)))
-	at := [2]godot.Transform3D{{godot.basis_new(), {0, 0, 0}}, {godot.basis_new(), {0, -1.5, 0}}}
+	ps := physics_server_3d.singleton()
+	self.joint_shape = physics_server_3d.sphere_shape_create(ps)
+	physics_server_3d.shape_set_data(ps, self.joint_shape, godot.variant(f64(0.5)))
+	at := [2]godot.Transform3D{{basis.new(), {0, 0, 0}}, {basis.new(), {0, -1.5, 0}}}
 	godot.physics_bodies_make_3d(space, self.joint_shape, .BODY_MODE_STATIC, at[:], self.joint_bodies[:])
 	n := int(count)
 	resize(&self.joint_rids, n)
@@ -843,7 +889,7 @@ joint_make :: proc(self: ^Bench, space: godot.RID, count: i64) {
 	fb := make([]godot.Transform3D, n, context.temp_allocator)
 	for i in 0 ..< n {
 		as[i], bs[i] = self.joint_bodies[0], self.joint_bodies[1]
-		fa[i], fb[i] = {godot.basis_new(), {0, -0.75, 0}}, {godot.basis_new(), {0, 0.75, 0}}
+		fa[i], fb[i] = {basis.new(), {0, -0.75, 0}}, {basis.new(), {0, 0.75, 0}}
 	}
 	godot.joints_make_3d(.JOINT_TYPE_HINGE, as, bs, fa, fb, self.joint_rids[:])
 	joint_tune(self, 0)
@@ -858,7 +904,7 @@ joint_tune :: proc(self: ^Bench, t: f64) {
 joint_free :: proc(self: ^Bench) {
 	godot.joints_free_3d(self.joint_rids[:])
 	godot.physics_bodies_free_3d(self.joint_bodies[:])
-	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), self.joint_shape)
+	physics_server_3d.free_rid(physics_server_3d.singleton(), self.joint_shape)
 	clear(&self.joint_rids)
 	clear(&self.joint_limits)
 }
@@ -866,9 +912,9 @@ joint_free :: proc(self: ^Bench) {
 // Makes two static bodies in the 2D `space` and `count` bare damped springs between them, with no
 // node each, through `joints_make_springs_2d`. Free with `spring_free`.
 spring_make :: proc(self: ^Bench, space: godot.RID, count: i64) {
-	ps := godot.physics_server2d_singleton()
-	self.joint_shape = godot.physics_server2d_circle_shape_create(ps)
-	godot.physics_server2d_shape_set_data(ps, self.joint_shape, godot.variant(f64(8)))
+	ps := physics_server_2d.singleton()
+	self.joint_shape = physics_server_2d.circle_shape_create(ps)
+	physics_server_2d.shape_set_data(ps, self.joint_shape, godot.variant(f64(8)))
 	at := [2]godot.Transform2D{{x = {1, 0}, y = {0, 1}}, {x = {1, 0}, y = {0, 1}, origin = {0, 50}}}
 	godot.physics_bodies_make_2d(space, self.joint_shape, .BODY_MODE_STATIC, at[:], self.joint_bodies[:])
 	n := int(count)
@@ -895,7 +941,7 @@ spring_tune :: proc(self: ^Bench, t: f64) {
 spring_free :: proc(self: ^Bench) {
 	godot.joints_free_2d(self.joint_rids[:])
 	godot.physics_bodies_free_2d(self.joint_bodies[:])
-	godot.physics_server2d_free_rid(godot.physics_server2d_singleton(), self.joint_shape)
+	physics_server_2d.free_rid(physics_server_2d.singleton(), self.joint_shape)
 	clear(&self.joint_rids)
 	clear(&self.joint_limits)
 }
@@ -910,8 +956,8 @@ canvas_at :: #force_inline proc "contextless" (i: int, t: f32) -> godot.Transfor
 
 // Takes every child of `parent` as a node `canvas_move` moves through set_global_transform.
 canvas_grab :: proc(self: ^Bench, parent: godot.Node) {
-	n := godot.node_get_child_count(parent, false)
-	for i in 0 ..< n { append(&self.sprites, godot.Node2D(godot.node_get_child(parent, i, false))) }
+	n := node.get_child_count(parent, false)
+	for i in 0 ..< n { append(&self.sprites, godot.Node2D(node.get_child(parent, i, false))) }
 }
 
 // Makes `count` bare canvas items under `canvas`, with no node each, through `canvas_items_make`,
@@ -920,9 +966,9 @@ canvas_make :: proc(self: ^Bench, canvas, texture: godot.RID, count: i64) {
 	resize(&self.items, int(count))
 	resize(&self.spots, int(count))
 	godot.canvas_items_make(canvas, self.items[:])
-	rs := godot.rendering_server_singleton()
+	rs := rendering_server.singleton()
 	for r in self.items {
-		godot.rendering_server_canvas_item_add_texture_rect(rs, r, {{-2, -2}, {4, 4}}, texture, false, {1, 1, 1, 1}, false)
+		rendering_server.canvas_item_add_texture_rect(rs, r, {{-2, -2}, {4, 4}}, texture, false, {1, 1, 1, 1}, false)
 	}
 	for &t, i in self.spots { t = canvas_at(i, 0) }
 	godot.canvas_items_set_transforms(self.items[:], self.spots[:])
@@ -931,7 +977,7 @@ canvas_make :: proc(self: ^Bench, canvas, texture: godot.RID, count: i64) {
 // Moves every grabbed sprite, then every made item, to its place at `t`: the items through
 // `canvas_items_set_transforms`, from one slice of places written first.
 canvas_move :: proc(self: ^Bench, t: f64) {
-	for nd, i in self.sprites { godot.node2d_set_global_transform(nd, canvas_at(i, f32(t))) }
+	for nd, i in self.sprites { node_2d.set_global_transform(nd, canvas_at(i, f32(t))) }
 	for &p, i in self.spots { p = canvas_at(i, f32(t)) }
 	godot.canvas_items_set_transforms(self.items[:], self.spots[:])
 }
@@ -955,21 +1001,21 @@ area_spot :: #force_inline proc "contextless" (i: int) -> godot.Vector3 {
 // the bench's log, when `logged`, else with no monitor callback, for GDScript to set its own. Free
 // with `area_free`.
 area_make :: proc(self: ^Bench, space: godot.RID, count: i64, areas, logged: bool) {
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	n := int(count)
-	self.area_shape = godot.physics_server3d_sphere_shape_create(ps)
+	self.area_shape = physics_server_3d.sphere_shape_create(ps)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server3d_shape_set_data(ps, self.area_shape, radius)
+	physics_server_3d.shape_set_data(ps, self.area_shape, radius)
 	self.area_bodies = make([]godot.RID, n)
 	self.area_states = make([]godot.PhysicsDirectBodyState3D, n)
 	self.area_places = make([]godot.Transform3D, n)
-	for &t, i in self.area_places { t = {godot.basis_new(), area_spot(i) + {2, 0, 0}} }
+	for &t, i in self.area_places { t = {basis.new(), area_spot(i) + {2, 0, 0}} }
 	godot.physics_bodies_make_3d(space, self.area_shape, .BODY_MODE_KINEMATIC, self.area_places, self.area_bodies)
 	godot.physics_body_states_3d(self.area_bodies, self.area_states)
 	if !areas { return }
 	self.area_rids = make([]godot.RID, n)
 	at := make([]godot.Transform3D, n, context.temp_allocator)
-	for &t, i in at { t = {godot.basis_new(), area_spot(i)} }
+	for &t, i in at { t = {basis.new(), area_spot(i)} }
 	if logged {
 		self.area_events = make([]godot.Area_Event, 2 * n)
 		self.area_log = {events = self.area_events}
@@ -977,10 +1023,10 @@ area_make :: proc(self: ^Bench, space: godot.RID, count: i64, areas, logged: boo
 		return
 	}
 	for &a, i in self.area_rids {
-		a = godot.physics_server3d_area_create(ps)
-		godot.physics_server3d_area_add_shape(ps, a, self.area_shape, godot.transform3d_new(), false)
-		godot.physics_server3d_area_set_transform(ps, a, at[i])
-		godot.physics_server3d_area_set_space(ps, a, space)
+		a = physics_server_3d.area_create(ps)
+		physics_server_3d.area_add_shape(ps, a, self.area_shape, transform3d.new(), false)
+		physics_server_3d.area_set_transform(ps, a, at[i])
+		physics_server_3d.area_set_space(ps, a, space)
 	}
 }
 
@@ -1004,10 +1050,10 @@ area_drain :: proc(self: ^Bench) -> i64 {
 }
 
 area_free :: proc(self: ^Bench) {
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	godot.physics_areas_free_3d(self.area_rids)
 	godot.physics_bodies_free_3d(self.area_bodies)
-	godot.physics_server3d_free_rid(ps, self.area_shape)
+	physics_server_3d.free_rid(ps, self.area_shape)
 	delete(self.area_rids)
 	delete(self.area_bodies)
 	delete(self.area_states)
@@ -1020,21 +1066,21 @@ area_free :: proc(self: ^Bench) {
 // `count` rigid spheres of radius 0.5 in `space`, two units apart on a grid, so no two touch and the
 // broadphase pairs none, and the shape they share. Free with `free_spheres`.
 make_spheres :: proc(space: godot.RID, count: i64) -> (bodies: []godot.RID, shape: godot.RID) {
-	ps := godot.physics_server3d_singleton()
-	shape = godot.physics_server3d_sphere_shape_create(ps)
+	ps := physics_server_3d.singleton()
+	shape = physics_server_3d.sphere_shape_create(ps)
 	radius := godot.variant(f64(0.5))
-	godot.physics_server3d_shape_set_data(ps, shape, radius)
+	physics_server_3d.shape_set_data(ps, shape, radius)
 	bodies = make([]godot.RID, count)
 	at := make([]godot.Transform3D, count)
 	defer delete(at)
-	for &t, i in at { t = {godot.basis_new(), {f32(i % 100) * 2, f32(i / 100 % 100) * 2, f32(i / 10000) * 2}} }
+	for &t, i in at { t = {basis.new(), {f32(i % 100) * 2, f32(i / 100 % 100) * 2, f32(i / 10000) * 2}} }
 	godot.physics_bodies_make_3d(space, shape, .BODY_MODE_RIGID, at, bodies)
 	return
 }
 
 free_spheres :: proc(bodies: []godot.RID, shape: godot.RID) {
 	godot.physics_bodies_free_3d(bodies)
-	godot.physics_server3d_free_rid(godot.physics_server3d_singleton(), shape)
+	physics_server_3d.free_rid(physics_server_3d.singleton(), shape)
 	delete(bodies)
 }
 
@@ -1044,8 +1090,8 @@ free_spheres :: proc(bodies: []godot.RID, shape: godot.RID) {
 // body_get_state and one RenderingServer.multimesh_instance_set_transform per body.
 // multimesh_bench.gd runs it on a real renderer.
 swarm_ns :: proc(self: ^Bench, space, multimesh: godot.RID, count: i64, fast: bool, n: i64) -> f64 {
-	ps := godot.physics_server3d_singleton()
-	rs := godot.rendering_server_singleton()
+	ps := physics_server_3d.singleton()
+	rs := rendering_server.singleton()
 	bodies, shape := make_spheres(space, count)
 	defer free_spheres(bodies, shape)
 	states := make([]godot.PhysicsDirectBodyState3D, count)
@@ -1063,8 +1109,8 @@ swarm_ns :: proc(self: ^Bench, space, multimesh: godot.RID, count: i64, fast: bo
 			godot.multimesh_batch_send(&b)
 		} else {
 			for body, i in bodies {
-				v := godot.physics_server3d_body_get_state(ps, body, .BODY_STATE_TRANSFORM)
-				godot.rendering_server_multimesh_instance_set_transform(rs, multimesh, i64(i), godot.from_variant(godot.Transform3D, &v))
+				v := physics_server_3d.body_get_state(ps, body, .BODY_STATE_TRANSFORM)
+				rendering_server.multimesh_instance_set_transform(rs, multimesh, i64(i), godot.from_variant(godot.Transform3D, &v))
 				gde.variant_destroy(&v)
 			}
 		}
@@ -1076,7 +1122,7 @@ swarm_ns :: proc(self: ^Bench, space, multimesh: godot.RID, count: i64, fast: bo
 // through body_get_state's Variant, or with `fast` through `physics_get_transforms_3d` on direct
 // states fetched once.
 body_read_ns :: proc(self: ^Bench, space: godot.RID, count: i64, fast: bool, n: i64) -> f64 {
-	ps := godot.physics_server3d_singleton()
+	ps := physics_server_3d.singleton()
 	bodies, shape := make_spheres(space, count)
 	defer free_spheres(bodies, shape)
 	states := make([]godot.PhysicsDirectBodyState3D, count)
@@ -1092,7 +1138,7 @@ body_read_ns :: proc(self: ^Bench, space: godot.RID, count: i64, fast: bool, n: 
 			for t in out { sum += t.origin.x }
 		} else {
 			for b in bodies {
-				v := godot.physics_server3d_body_get_state(ps, b, .BODY_STATE_TRANSFORM)
+				v := physics_server_3d.body_get_state(ps, b, .BODY_STATE_TRANSFORM)
 				sum += godot.from_variant(godot.Transform3D, &v).origin.x
 				gde.variant_destroy(&v)
 			}
@@ -1125,8 +1171,8 @@ ray_ends :: proc(i: int) -> (from, to: godot.Vector3) {
 // else as the bindings give it, a new query per ray, aimed with set_from and set_to, and
 // the hit's `position` read with dictionary_get.
 ray_cast_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 {
-	ps := godot.physics_server3d_singleton()
-	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	ps := physics_server_3d.singleton()
+	state := physics_server_3d.space_get_direct_state(ps, space)
 	count := len(self.ray_bodies)
 	from := make([]godot.Vector3, count)
 	to := make([]godot.Vector3, count)
@@ -1147,12 +1193,12 @@ ray_cast_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 
 		} else {
 			for f, i in from {
 				q := godot.construct(godot.PhysicsRayQueryParameters3D)
-				godot.physics_ray_query_parameters3d_set_from(q, f)
-				godot.physics_ray_query_parameters3d_set_to(q, to[i])
-				d := godot.physics_direct_space_state3d_intersect_ray(state, q)
-				v := godot.dictionary_get(&d, key, {})
+				physics_ray_query_parameters_3d.set_from(q, f)
+				physics_ray_query_parameters_3d.set_to(q, to[i])
+				d := physics_direct_space_state_3d.intersect_ray(state, q)
+				v := dictionary.get(&d, key, {})
 				sum += godot.from_variant(godot.Vector3, &v).z
-				godot.dictionary_destroy(&d)
+				dictionary.destroy(&d)
 				godot.release(q)
 			}
 		}
@@ -1168,8 +1214,8 @@ ray_cast_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 
 // the same query object, the answer's first Dictionary taken with array_get and its `collider_id`
 // read with dictionary_get.
 shape_query_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f64 {
-	ps := godot.physics_server3d_singleton()
-	state := godot.physics_server3d_space_get_direct_state(ps, space)
+	ps := physics_server_3d.singleton()
+	state := physics_server_3d.space_get_direct_state(ps, space)
 	count := len(self.ray_bodies)
 	at := make([]godot.Transform3D, count)
 	hits := make([]godot.Shape_Hit, count)
@@ -1183,7 +1229,7 @@ shape_query_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f
 	}
 	query := godot.construct(godot.PhysicsShapeQueryParameters3D)
 	defer godot.release(query)
-	godot.physics_shape_query_parameters3d_set_shape_rid(query, self.ray_shape)
+	physics_shape_query_parameters_3d.set_shape_rid(query, self.ray_shape)
 	key := godot.variant(godot.static_name("collider_id"))
 	sum: u64
 	start := time.tick_now()
@@ -1193,15 +1239,15 @@ shape_query_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f
 			for h in hits { sum += h.collider_id }
 		} else {
 			for t in at {
-				godot.physics_shape_query_parameters3d_set_transform(query, t)
-				a := godot.physics_direct_space_state3d_intersect_shape(state, query, 1)
-				d := godot.array_get(&a, 0)
+				physics_shape_query_parameters_3d.set_transform(query, t)
+				a := physics_direct_space_state_3d.intersect_shape(state, query, 1)
+				d := array.get(&a, 0)
 				dict := godot.from_variant(godot.Dictionary, &d)
-				v := godot.dictionary_get(&dict, key, {})
+				v := dictionary.get(&dict, key, {})
 				sum += u64(godot.from_variant(i64, &v))
-				godot.dictionary_destroy(&dict)
+				dictionary.destroy(&dict)
 				gde.variant_destroy(&d)
-				godot.array_destroy(&a)
+				array.destroy(&a)
 			}
 		}
 	}
@@ -1221,7 +1267,7 @@ callable_call_ns :: proc(self: ^Bench, f: godot.Callable, n: i64) -> f64 {
 	arg := godot.variant(i64(1))
 	start := time.tick_now()
 	for _ in 0 ..< n {
-		r := godot.callable_call(&f, arg)
+		r := callable.call(&f, arg)
 		gde.variant_destroy(&r)
 	}
 	return f64(time.tick_since(start)) / f64(n)
@@ -1293,7 +1339,7 @@ vector_ns :: proc(self: ^Bench, kind: Vector_Op, n: i64) -> f64 {
 			sum += f32(r)
 		}
 	case .LENGTH:
-		for _ in 0 ..< n { sum += f32(godot.vector3_length(intrinsics.volatile_load(&ref))) }
+		for _ in 0 ..< n { sum += f32(vector3.length(intrinsics.volatile_load(&ref))) }
 	case .NORMALIZED_CALL:
 		for _ in 0 ..< n {
 			r: godot.Vector3
@@ -1301,7 +1347,7 @@ vector_ns :: proc(self: ^Bench, kind: Vector_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .NORMALIZED:
-		for _ in 0 ..< n { sum += godot.vector3_normalized(intrinsics.volatile_load(&ref)).x }
+		for _ in 0 ..< n { sum += vector3.normalized(intrinsics.volatile_load(&ref)).x }
 	case .DOT_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&to}
@@ -1310,7 +1356,7 @@ vector_ns :: proc(self: ^Bench, kind: Vector_Op, n: i64) -> f64 {
 			sum += f32(r)
 		}
 	case .DOT:
-		for _ in 0 ..< n { sum += f32(godot.vector3_dot(intrinsics.volatile_load(&ref), to)) }
+		for _ in 0 ..< n { sum += f32(vector3.dot(intrinsics.volatile_load(&ref), to)) }
 	case .LERP_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&to, &weight}
@@ -1319,7 +1365,7 @@ vector_ns :: proc(self: ^Bench, kind: Vector_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .LERP:
-		for _ in 0 ..< n { sum += godot.vector3_lerp(intrinsics.volatile_load(&ref), to, weight).x }
+		for _ in 0 ..< n { sum += vector3.lerp(intrinsics.volatile_load(&ref), to, weight).x }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
@@ -1566,9 +1612,9 @@ decompress_rows :: proc(kind: Ident, n: i64) -> (sum: i64) {
 	case .DECOMP_GZIP_CALL, .DECOMP_GZIP: mode = 3
 	case .DECOMP_FASTLZ_CALL, .DECOMP_FASTLZ: mode = 0
 	}
-	text := godot.packed_byte_array_new()
+	text := packed_byte_array.new()
 	defer godot.destroy[.PACKED_BYTE_ARRAY](&text)
-	godot.packed_byte_array_resize(&text, size)
+	packed_byte_array.resize(&text, size)
 	seed := u32(12345)
 	at := i64(0)
 	for at < size {
@@ -1576,11 +1622,11 @@ decompress_rows :: proc(kind: Ident, n: i64) -> (sum: i64) {
 		word := words[(seed >> 16) & 7]
 		for k in 0 ..< len(word) {
 			if at == size { break }
-			godot.packed_byte_array_set(&text, at, i64(word[k]))
+			packed_byte_array.set(&text, at, i64(word[k]))
 			at += 1
 		}
 	}
-	packed := godot.packed_byte_array_compress(&text, mode)
+	packed := packed_byte_array.compress(&text, mode)
 	defer godot.destroy[.PACKED_BYTE_ARRAY](&packed)
 	p := &packed
 	grow := kind == .DECOMP_GROW_CALL || kind == .DECOMP_GROW
@@ -1589,8 +1635,8 @@ decompress_rows :: proc(kind: Ident, n: i64) -> (sum: i64) {
 	case .DECOMP_SMALL, .DECOMP_DEFLATE, .DECOMP_GZIP, .DECOMP_FASTLZ, .DECOMP_GROW:
 		for _ in 0 ..< n {
 			a := intrinsics.volatile_load(&p)
-			r := godot.packed_byte_array_decompress_dynamic(a, limit, mode) if grow else godot.packed_byte_array_decompress(a, limit, mode)
-			sum += godot.packed_byte_array_size(&r)
+			r := packed_byte_array.decompress_dynamic(a, limit, mode) if grow else packed_byte_array.decompress(a, limit, mode)
+			sum += packed_byte_array.size(&r)
 			godot.destroy[.PACKED_BYTE_ARRAY](&r)
 		}
 	case:
@@ -1599,7 +1645,7 @@ decompress_rows :: proc(kind: Ident, n: i64) -> (sum: i64) {
 		for _ in 0 ..< n {
 			r: godot.PackedByteArray
 			fn(intrinsics.volatile_load(&p), &args[0], &r, 2)
-			sum += godot.packed_byte_array_size(&r)
+			sum += packed_byte_array.size(&r)
 			godot.destroy[.PACKED_BYTE_ARRAY](&r)
 		}
 	}
@@ -1620,7 +1666,7 @@ FIND_HAY :: "the quick brown fox jumps over the lazy dog"
 // through its builtin method pointer as the bindings called it before replacing it: on FIND_HAY,
 // for `what` from `from`.
 call_find_method :: proc(method: cstring, $what: string, from: i64, n: i64) -> (sum: i64) {
-	hay := godot.string_of(FIND_HAY)
+	hay := String.of(FIND_HAY)
 	defer godot.destroy[.STRING](&hay)
 	h := &hay
 	needle := godot.intern_text(what)
@@ -1638,7 +1684,7 @@ call_find_method :: proc(method: cstring, $what: string, from: i64, n: i64) -> (
 // Nanoseconds per `kind` round on a short identifier, over `n` rounds.
 ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	text := "player_jump"
-	str := godot.string_of(text)
+	str := String.of(text)
 	defer godot.destroy[.STRING](&str)
 	// Read through a volatile load each round, so the compare is not hoisted out of the loop.
 	ref := &str
@@ -1662,7 +1708,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		}
 	case .STRING_OF:
 		for _ in 0 ..< n {
-			s := godot.string_of(text)
+			s := String.of(text)
 			sum += i64(u8(s._opaque[0]))
 			godot.destroy[.STRING](&s)
 		}
@@ -1695,11 +1741,11 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .LENGTH:
 		t := godot.intern_text("player_jump")
 		for _ in 0 ..< n {
-			sum += godot.string_length(&t)
+			sum += String.length(&t)
 		}
 	case .EQUAL_ENGINE:
 		eq := gde.variant_get_ptr_operator_evaluator(.EQUAL, .STRING, .STRING)
-		other := godot.string_of(text)
+		other := String.of(text)
 		defer godot.destroy[.STRING](&other)
 		for _ in 0 ..< n {
 			r: u8
@@ -1707,14 +1753,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .EQUAL:
-		other := godot.string_of(text)
+		other := String.of(text)
 		defer godot.destroy[.STRING](&other)
 		for _ in 0 ..< n {
-			sum += i64(godot.string_equal(intrinsics.volatile_load(&ref), &other))
+			sum += i64(String.equal(intrinsics.volatile_load(&ref), &other))
 		}
 	case .EQUAL_TEXT:
 		for _ in 0 ..< n {
-			sum += i64(godot.string_equal_text(intrinsics.volatile_load(&ref), text))
+			sum += i64(String.equal_text(intrinsics.volatile_load(&ref), text))
 		}
 	case .EQUAL_ENGINE_COPY:
 		eq := gde.variant_get_ptr_operator_evaluator(.EQUAL, .STRING, .STRING)
@@ -1729,12 +1775,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		copied := godot.string_new_from_string(str)
 		defer godot.destroy[.STRING](&copied)
 		for _ in 0 ..< n {
-			sum += i64(godot.string_equal(intrinsics.volatile_load(&ref), &copied))
+			sum += i64(String.equal(intrinsics.volatile_load(&ref), &copied))
 		}
 	case .EQUAL_ENGINE_TEXT:
 		eq := gde.variant_get_ptr_operator_evaluator(.EQUAL, .STRING, .STRING)
 		for _ in 0 ..< n {
-			other := godot.string_of(text)
+			other := String.of(text)
 			r: u8
 			eq(intrinsics.volatile_load(&ref), &other, &r)
 			sum += i64(r)
@@ -1743,20 +1789,20 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .BEGINS_ENGINE:
 		prefix := godot.intern_text("player_")
 		for _ in 0 ..< n {
-			sum += i64(godot.string_begins_with(intrinsics.volatile_load(&ref), prefix))
+			sum += i64(String.begins_with(intrinsics.volatile_load(&ref), prefix))
 		}
 	case .BEGINS_TEXT:
 		for _ in 0 ..< n {
-			sum += i64(godot.string_begins_with_text(intrinsics.volatile_load(&ref), "player_"))
+			sum += i64(String.begins_with_text(intrinsics.volatile_load(&ref), "player_"))
 		}
 	case .ENDS_TEXT:
 		for _ in 0 ..< n {
-			sum += i64(godot.string_ends_with_text(intrinsics.volatile_load(&ref), "_jump"))
+			sum += i64(String.ends_with_text(intrinsics.volatile_load(&ref), "_jump"))
 		}
 	case .WHICH_ENGINE:
 		eq := gde.variant_get_ptr_operator_evaluator(.EQUAL, .STRING, .STRING)
 		cached: [len(WHICH_NAMES)]godot.String
-		for name, i in WHICH_NAMES { cached[i] = godot.string_of(name) }
+		for name, i in WHICH_NAMES { cached[i] = String.of(name) }
 		defer for &c in cached { godot.destroy[.STRING](&c) }
 		for _ in 0 ..< n {
 			r := intrinsics.volatile_load(&ref)
@@ -1770,21 +1816,21 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r := intrinsics.volatile_load(&ref)
 			for name, i in WHICH_NAMES {
-				if godot.string_equal_text(r, name) { sum += i64(i); break }
+				if String.equal_text(r, name) { sum += i64(i); break }
 			}
 		}
 	case .WHICH:
 		set := godot.text_set(WHICH_NAMES)
 		for _ in 0 ..< n {
-			sum += i64(godot.string_which(intrinsics.volatile_load(&ref), &set))
+			sum += i64(String.which(intrinsics.volatile_load(&ref), &set))
 		}
 	case .FIND_ENGINE:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		needle := godot.intern_text("lazy")
 		for _ in 0 ..< n {
-			sum += godot.string_find(intrinsics.volatile_load(&h), needle, 0)
+			sum += String.find(intrinsics.volatile_load(&h), needle, 0)
 		}
 	case .FIND_CALL:
 		sum += call_find_method("find", "lazy", 0, n)
@@ -1802,12 +1848,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		name := godot.name_of(text)
 		defer godot.destroy[.STRING_NAME](&name)
 		r := &name
-		for _ in 0 ..< n { sum += godot.string_name_length(intrinsics.volatile_load(&r)) }
+		for _ in 0 ..< n { sum += string_name.length(intrinsics.volatile_load(&r)) }
 	case .NAME_HASH:
 		name := godot.name_of(text)
 		defer godot.destroy[.STRING_NAME](&name)
 		r := &name
-		for _ in 0 ..< n { sum += godot.string_name_hash(intrinsics.volatile_load(&r)) }
+		for _ in 0 ..< n { sum += string_name.hash(intrinsics.volatile_load(&r)) }
 	case .NAME_FIND_CALL:
 		hay := godot.name_of(FIND_HAY)
 		defer godot.destroy[.STRING_NAME](&hay)
@@ -1827,7 +1873,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		h := &hay
 		needle := godot.intern_text("lazy")
 		for _ in 0 ..< n {
-			sum += godot.string_name_find(intrinsics.volatile_load(&h), needle, 0)
+			sum += string_name.find(intrinsics.volatile_load(&h), needle, 0)
 		}
 	case .RFIND_CALL:
 		sum += call_find_method("rfind", "quick", -1, n)
@@ -1843,10 +1889,10 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += r
 		}
 	case .REPLACE_CALL:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
-		what, with := godot.string_of("the"), godot.string_of("a")
+		what, with := String.of("the"), String.of("a")
 		defer godot.destroy[.STRING](&what)
 		defer godot.destroy[.STRING](&with)
 		fn := godot.builtin_method(.STRING, "replace", 1340436205)
@@ -1854,14 +1900,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&what, &with}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 2)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SPLIT_CALL:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
-		space := godot.string_of(" ")
+		space := String.of(" ")
 		defer godot.destroy[.STRING](&space)
 		allow_empty, maxsplit := u8(1), i64(0)
 		fn := godot.builtin_method(.STRING, "split", 1252735785)
@@ -1869,130 +1915,130 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			args := [3]gde.ConstTypePtr{&space, &allow_empty, &maxsplit}
 			r: godot.PackedStringArray
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 3)
-			sum += godot.packed_string_array_size(&r)
+			sum += packed_string_array.size(&r)
 			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .FIND_TEXT:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			sum += godot.string_find_text(intrinsics.volatile_load(&h), "lazy")
+			sum += String.find_text(intrinsics.volatile_load(&h), "lazy")
 		}
 	case .RFIND_ENGINE:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		needle := godot.intern_text("quick")
 		for _ in 0 ..< n {
-			sum += godot.string_rfind(intrinsics.volatile_load(&h), needle, -1)
+			sum += String.rfind(intrinsics.volatile_load(&h), needle, -1)
 		}
 	case .RFIND_TEXT:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			sum += godot.string_rfind_text(intrinsics.volatile_load(&h), "quick")
+			sum += String.rfind_text(intrinsics.volatile_load(&h), "quick")
 		}
 	case .FINDN_ENGINE:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		needle := godot.intern_text("LAZY")
 		for _ in 0 ..< n {
-			sum += godot.string_findn(intrinsics.volatile_load(&h), needle, 0)
+			sum += String.findn(intrinsics.volatile_load(&h), needle, 0)
 		}
 	case .FINDN_TEXT:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			sum += godot.string_findn_text(intrinsics.volatile_load(&h), "LAZY")
+			sum += String.findn_text(intrinsics.volatile_load(&h), "LAZY")
 		}
 	case .NOCASE_ENGINE:
 		other := godot.intern_text("PLAYER_JUMP")
 		for _ in 0 ..< n {
-			sum += godot.string_nocasecmp_to(intrinsics.volatile_load(&ref), other)
+			sum += String.nocasecmp_to(intrinsics.volatile_load(&ref), other)
 		}
 	case .EQUAL_NOCASE:
 		for _ in 0 ..< n {
-			sum += i64(godot.string_equal_text_nocase(intrinsics.volatile_load(&ref), "PLAYER_JUMP"))
+			sum += i64(String.equal_text_nocase(intrinsics.volatile_load(&ref), "PLAYER_JUMP"))
 		}
 	case .COUNT_ENGINE:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		needle := godot.intern_text("the")
 		for _ in 0 ..< n {
-			sum += godot.string_count(intrinsics.volatile_load(&h), needle, 0, 0)
+			sum += String.count(intrinsics.volatile_load(&h), needle, 0, 0)
 		}
 	case .COUNT_TEXT:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			sum += godot.string_count_text(intrinsics.volatile_load(&h), "the")
+			sum += String.count_text(intrinsics.volatile_load(&h), "the")
 		}
 	case .BEGINS_NOCASE:
 		for _ in 0 ..< n {
-			sum += i64(godot.string_begins_with_text_nocase(intrinsics.volatile_load(&ref), "PLAYER_"))
+			sum += i64(String.begins_with_text_nocase(intrinsics.volatile_load(&ref), "PLAYER_"))
 		}
 	case .REPLACE_ENGINE:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
-		what, with := godot.string_of("the"), godot.string_of("a")
+		what, with := String.of("the"), String.of("a")
 		defer godot.destroy[.STRING](&what)
 		defer godot.destroy[.STRING](&with)
 		for _ in 0 ..< n {
-			r := godot.string_replace(intrinsics.volatile_load(&h), what, with)
-			sum += godot.string_stored_length(&r)
+			r := String.replace(intrinsics.volatile_load(&h), what, with)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .REPLACE_TEXT:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			r := godot.string_replace_text(intrinsics.volatile_load(&h), "the", "a")
-			sum += godot.string_stored_length(&r)
+			r := String.replace_text(intrinsics.volatile_load(&h), "the", "a")
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SPLIT_ENGINE:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
-		space := godot.string_of(" ")
+		space := String.of(" ")
 		defer godot.destroy[.STRING](&space)
 		for _ in 0 ..< n {
-			r := godot.string_split(intrinsics.volatile_load(&h), space, true, 0)
-			sum += godot.packed_string_array_size(&r)
+			r := String.split(intrinsics.volatile_load(&h), space, true, 0)
+			sum += packed_string_array.size(&r)
 			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .SPLIT_TEXT:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			r := godot.string_split_text(intrinsics.volatile_load(&h), " ")
-			sum += godot.packed_string_array_size(&r)
+			r := String.split_text(intrinsics.volatile_load(&h), " ")
+			sum += packed_string_array.size(&r)
 			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .SPLIT_PARTS:
-		hay := godot.string_of(FIND_HAY)
+		hay := String.of(FIND_HAY)
 		defer godot.destroy[.STRING](&hay)
 		h := &hay
 		for _ in 0 ..< n {
-			parts := godot.string_split_parts(intrinsics.volatile_load(&h), " ")
+			parts := String.split_parts(intrinsics.volatile_load(&h), " ")
 			for p in godot.split_next(&parts) { sum += i64(len(p)) }
 		}
 	case .TO_INT_ENGINE:
-		num := godot.string_of("-12345")
+		num := String.of("-12345")
 		defer godot.destroy[.STRING](&num)
 		p := &num
-		for _ in 0 ..< n { sum += godot.string_to_int(intrinsics.volatile_load(&p)) }
+		for _ in 0 ..< n { sum += String.to_int(intrinsics.volatile_load(&p)) }
 	case .TO_INT_CALL:
-		num := godot.string_of("-12345")
+		num := String.of("-12345")
 		defer godot.destroy[.STRING](&num)
 		p := &num
 		fn := godot.builtin_method(.STRING, "to_int", 3173160232)
@@ -2002,7 +2048,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += v
 		}
 	case .TO_FLOAT_CALL:
-		num := godot.string_of("-123.456e-2")
+		num := String.of("-123.456e-2")
 		defer godot.destroy[.STRING](&num)
 		p := &num
 		fn := godot.builtin_method(.STRING, "to_float", 466405837)
@@ -2025,13 +2071,13 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		path := godot.path_of(BENCH_PATH)
 		defer godot.destroy[.NODE_PATH](&path)
 		r := &path
-		for _ in 0 ..< n { sum += godot.node_path_get_name_count(intrinsics.volatile_load(&r)) }
+		for _ in 0 ..< n { sum += node_path.get_name_count(intrinsics.volatile_load(&r)) }
 	case .PATH_HASH:
 		path := godot.path_of(BENCH_PATH)
 		defer godot.destroy[.NODE_PATH](&path)
 		r := &path
-		godot.node_path_hash(r)
-		for _ in 0 ..< n { sum += godot.node_path_hash(intrinsics.volatile_load(&r)) }
+		node_path.hash(r)
+		for _ in 0 ..< n { sum += node_path.hash(intrinsics.volatile_load(&r)) }
 	case .PATH_NAME_CALL:
 		path := godot.path_of(BENCH_PATH)
 		defer godot.destroy[.NODE_PATH](&path)
@@ -2050,12 +2096,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		defer godot.destroy[.NODE_PATH](&path)
 		r := &path
 		for _ in 0 ..< n {
-			v := godot.node_path_get_name(intrinsics.volatile_load(&r), 1)
+			v := node_path.get_name(intrinsics.volatile_load(&r), 1)
 			sum += i64(uintptr((^rawptr)(&v)^) & 1)
 			godot.destroy[.STRING_NAME](&v)
 		}
 	case .NAME_GET_CALL, .NAME_GET, .STRING_GET_CALL, .STRING_GET:
-		a := godot.array_new()
+		a := array.new()
 		defer godot.destroy[.ARRAY](&a)
 		nv: godot.Variant
 		if kind == .NAME_GET_CALL || kind == .NAME_GET {
@@ -2063,11 +2109,11 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			nv = godot.variant(name)
 			godot.destroy[.STRING_NAME](&name)
 		} else {
-			text := godot.string_of("player_jump")
+			text := String.of("player_jump")
 			nv = godot.variant(text)
 			godot.destroy[.STRING](&text)
 		}
-		godot.array_push_back(&a, nv)
+		array.push_back(&a, nv)
 		gde.variant_destroy(&nv)
 		r := &a
 		fn := godot.builtin_method(.ARRAY, "get", 708700221)
@@ -2078,7 +2124,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				args := [1]gde.ConstTypePtr{&idx}
 				fn(intrinsics.volatile_load(&r), &args[0], &v, 1)
 			} else {
-				v = godot.array_get(intrinsics.volatile_load(&r), idx)
+				v = array.get(intrinsics.volatile_load(&r), idx)
 			}
 			sum += i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
@@ -2102,7 +2148,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			godot.destroy[.STRING_NAME](&v)
 		}
 	case .STRING_COPY_CALL:
-		text := godot.string_of("player_jump")
+		text := String.of("player_jump")
 		defer godot.destroy[.STRING](&text)
 		r := &text
 		for _ in 0 ..< n {
@@ -2125,7 +2171,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			gde.variant_destroy(&v)
 		}
 	case .STRING_VARIANT_CALL, .STRING_VARIANT:
-		text := godot.string_of("player_jump")
+		text := String.of("player_jump")
 		defer godot.destroy[.STRING](&text)
 		r := &text
 		for _ in 0 ..< n {
@@ -2143,7 +2189,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			v: godot.Variant
 			if kind == .TEXT_VARIANT_CALL {
-				s := godot.string_of(intrinsics.volatile_load(&r)^)
+				s := String.of(intrinsics.volatile_load(&r)^)
 				godot.from_type[.STRING](&v, &s)
 				godot.destroy[.STRING](&s)
 			} else {
@@ -2153,18 +2199,18 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			gde.variant_destroy(&v)
 		}
 	case .STRING_COPY:
-		text := godot.string_of("player_jump")
+		text := String.of("player_jump")
 		defer godot.destroy[.STRING](&text)
 		r := &text
 		for _ in 0 ..< n {
-			v := godot.string_copy(intrinsics.volatile_load(&r))
+			v := String.copy(intrinsics.volatile_load(&r))
 			sum += i64(uintptr((^rawptr)(&v)^) & 1)
 			godot.destroy[.STRING](&v)
 		}
 	case .DECODE_U32_CALL, .DECODE_HALF_CALL:
-		bytes := godot.packed_byte_array_new()
+		bytes := packed_byte_array.new()
 		defer godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
-		for k in 0 ..< 16 { godot.packed_byte_array_append(&bytes, i64(k * 17)) }
+		for k in 0 ..< 16 { packed_byte_array.append(&bytes, i64(k * 17)) }
 		p := &bytes
 		at := i64(4)
 		args := [1]gde.ConstTypePtr{&at}
@@ -2184,17 +2230,17 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .DECODE_U32, .DECODE_HALF:
-		bytes := godot.packed_byte_array_new()
+		bytes := packed_byte_array.new()
 		defer godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
-		for k in 0 ..< 16 { godot.packed_byte_array_append(&bytes, i64(k * 17)) }
+		for k in 0 ..< 16 { packed_byte_array.append(&bytes, i64(k * 17)) }
 		p := &bytes
 		if kind == .DECODE_U32 {
-			for _ in 0 ..< n { sum += godot.packed_byte_array_decode_u32(intrinsics.volatile_load(&p), 4) }
+			for _ in 0 ..< n { sum += packed_byte_array.decode_u32(intrinsics.volatile_load(&p), 4) }
 		} else {
-			for _ in 0 ..< n { sum += i64(godot.packed_byte_array_decode_half(intrinsics.volatile_load(&p), 4)) }
+			for _ in 0 ..< n { sum += i64(packed_byte_array.decode_half(intrinsics.volatile_load(&p), 4)) }
 		}
 	case .UNICODE_AT_CALL, .HEX_INT_CALL, .STRING_HASH_CALL:
-		text := godot.string_of("7fffABCD1234")
+		text := String.of("7fffABCD1234")
 		defer godot.destroy[.STRING](&text)
 		p := &text
 		at := i64(3)
@@ -2215,19 +2261,19 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .UNICODE_AT, .HEX_INT, .STRING_HASH:
-		text := godot.string_of("7fffABCD1234")
+		text := String.of("7fffABCD1234")
 		defer godot.destroy[.STRING](&text)
 		p := &text
 		#partial switch kind {
 		case .UNICODE_AT:
-			for _ in 0 ..< n { sum += godot.string_unicode_at(intrinsics.volatile_load(&p), 3) }
+			for _ in 0 ..< n { sum += String.unicode_at(intrinsics.volatile_load(&p), 3) }
 		case .HEX_INT:
-			for _ in 0 ..< n { sum += godot.string_hex_to_int(intrinsics.volatile_load(&p)) }
+			for _ in 0 ..< n { sum += String.hex_to_int(intrinsics.volatile_load(&p)) }
 		case:
-			for _ in 0 ..< n { sum += godot.string_hash(intrinsics.volatile_load(&p)) }
+			for _ in 0 ..< n { sum += String.hash(intrinsics.volatile_load(&p)) }
 		}
 	case .FILENAME_CALL:
-		text := godot.string_of("7fffABCD1234")
+		text := String.of("7fffABCD1234")
 		defer godot.destroy[.STRING](&text)
 		p := &text
 		fn := godot.builtin_method(.STRING, "is_valid_filename", 3918633141)
@@ -2237,12 +2283,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += i64(v)
 		}
 	case .FILENAME:
-		text := godot.string_of("7fffABCD1234")
+		text := String.of("7fffABCD1234")
 		defer godot.destroy[.STRING](&text)
 		p := &text
-		for _ in 0 ..< n { sum += i64(godot.string_is_valid_filename(intrinsics.volatile_load(&p))) }
+		for _ in 0 ..< n { sum += i64(String.is_valid_filename(intrinsics.volatile_load(&p))) }
 	case .ARRAY_TYPED_CALL:
-		a := godot.array_new()
+		a := array.new()
 		defer godot.destroy[.ARRAY](&a)
 		p := &a
 		fn := godot.builtin_method(.ARRAY, "is_typed", 3918633141)
@@ -2252,12 +2298,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += i64(v)
 		}
 	case .ARRAY_TYPED:
-		a := godot.array_new()
+		a := array.new()
 		defer godot.destroy[.ARRAY](&a)
 		p := &a
-		for _ in 0 ..< n { sum += i64(godot.array_is_typed(intrinsics.volatile_load(&p))) }
+		for _ in 0 ..< n { sum += i64(array.is_typed(intrinsics.volatile_load(&p))) }
 	case .HTML_COLOR_CALL, .IP_ADDRESS_CALL:
-		text := godot.string_of("#7fffABCD" if kind == .HTML_COLOR_CALL else "2001:db8:85a3::8a2e:370:7334")
+		text := String.of("#7fffABCD" if kind == .HTML_COLOR_CALL else "2001:db8:85a3::8a2e:370:7334")
 		defer godot.destroy[.STRING](&text)
 		p := &text
 		fn := godot.builtin_method(.STRING, "is_valid_html_color" if kind == .HTML_COLOR_CALL else "is_valid_ip_address", 3918633141)
@@ -2267,12 +2313,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += i64(v)
 		}
 	case .ARRAY_SAME_CALL, .ARRAY_SAME:
-		a, o := godot.array_new(), godot.array_new()
+		a, o := array.new(), array.new()
 		defer godot.destroy[.ARRAY](&a)
 		defer godot.destroy[.ARRAY](&o)
 		p, q := &a, &o
 		if kind == .ARRAY_SAME {
-			for _ in 0 ..< n { sum += i64(godot.array_is_same_typed(intrinsics.volatile_load(&p), intrinsics.volatile_load(&q)^)) }
+			for _ in 0 ..< n { sum += i64(array.is_same_typed(intrinsics.volatile_load(&p), intrinsics.volatile_load(&q)^)) }
 			break
 		}
 		fn := godot.builtin_method(.ARRAY, "is_same_typed", 2988181878)
@@ -2295,18 +2341,18 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		p, q := &c, &s
 		#partial switch kind {
 		case .CALLABLE_HASH:
-			for _ in 0 ..< n { sum += godot.callable_hash(intrinsics.volatile_load(&p)) & 1 }
+			for _ in 0 ..< n { sum += callable.hash(intrinsics.volatile_load(&p)) & 1 }
 		case .CALLABLE_BOUND:
-			for _ in 0 ..< n { sum += godot.callable_get_bound_arguments_count(intrinsics.volatile_load(&p)) }
+			for _ in 0 ..< n { sum += callable.get_bound_arguments_count(intrinsics.volatile_load(&p)) }
 		case .CALLABLE_METHOD:
 			for _ in 0 ..< n {
-				r := godot.callable_get_method(intrinsics.volatile_load(&p))
+				r := callable.get_method(intrinsics.volatile_load(&p))
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				godot.destroy[.STRING_NAME](&r)
 			}
 		case .SIGNAL_NAME:
 			for _ in 0 ..< n {
-				r := godot.signal_get_name(intrinsics.volatile_load(&q))
+				r := signal.get_name(intrinsics.volatile_load(&q))
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
 				godot.destroy[.STRING_NAME](&r)
 			}
@@ -2341,7 +2387,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		p := &v
 		if kind == .CALLABLE_CREATE {
 			for _ in 0 ..< n {
-				c := godot.callable_create(intrinsics.volatile_load(&p)^, name)
+				c := callable.create(intrinsics.volatile_load(&p)^, name)
 				sum += i64((^[2]uintptr)(&c)[1] & 1)
 				godot.destroy[.CALLABLE](&c)
 			}
@@ -2358,7 +2404,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .NAME_FROM_TEXT_CALL, .NAME_FROM_TEXT:
 		held := godot.name_of("player_jump")
 		defer godot.destroy[.STRING_NAME](&held)
-		text := godot.string_of("player_jump")
+		text := String.of("player_jump")
 		defer godot.destroy[.STRING](&text)
 		r := &text
 		fn := gde.variant_get_ptr_constructor(.STRING_NAME, 2)
@@ -2388,11 +2434,11 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		p, q := &c, &s
 		#partial switch kind {
 		case .CALLABLE_NULL:
-			for _ in 0 ..< n { sum += i64(godot.callable_is_null(intrinsics.volatile_load(&p))) }
+			for _ in 0 ..< n { sum += i64(callable.is_null(intrinsics.volatile_load(&p))) }
 		case .CALLABLE_ID:
-			for _ in 0 ..< n { sum += godot.callable_get_object_id(intrinsics.volatile_load(&p)) & 1 }
+			for _ in 0 ..< n { sum += callable.get_object_id(intrinsics.volatile_load(&p)) & 1 }
 		case .SIGNAL_NULL:
-			for _ in 0 ..< n { sum += i64(godot.signal_is_null(intrinsics.volatile_load(&q))) }
+			for _ in 0 ..< n { sum += i64(signal.is_null(intrinsics.volatile_load(&q))) }
 		case .CALLABLE_ID_CALL:
 			fn := godot.builtin_method(.CALLABLE, "get_object_id", 3173160232)
 			for _ in 0 ..< n {
@@ -2410,12 +2456,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .PACKED_SET_CALL, .PACKED_SET:
-		a := godot.packed_int64_array_new()
-		defer godot.packed_int64_array_destroy(&a)
-		godot.packed_int64_array_resize(&a, 16)
+		a := packed_int64_array.new()
+		defer packed_int64_array.destroy(&a)
+		packed_int64_array.resize(&a, 16)
 		p := &a
 		if kind == .PACKED_SET {
-			for i in 0 ..< n { godot.packed_int64_array_set(intrinsics.volatile_load(&p), 4, i) }
+			for i in 0 ..< n { packed_int64_array.set(intrinsics.volatile_load(&p), 4, i) }
 		} else {
 			fn := godot.builtin_method(.PACKED_INT64_ARRAY, "set", 3638975848)
 			for i in 0 ..< n {
@@ -2424,16 +2470,16 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], nil, 2)
 			}
 		}
-		sum += godot.packed_int64_array_get(&a, 4)
+		sum += packed_int64_array.get(&a, 4)
 	case .PACKED_FILL_CALL, .PACKED_FILL, .PACKED_REVERSE_CALL, .PACKED_REVERSE:
-		a := godot.packed_int64_array_new()
-		defer godot.packed_int64_array_destroy(&a)
-		godot.packed_int64_array_resize(&a, 16)
-		godot.packed_int64_array_set(&a, 3, 9)
+		a := packed_int64_array.new()
+		defer packed_int64_array.destroy(&a)
+		packed_int64_array.resize(&a, 16)
+		packed_int64_array.set(&a, 3, 9)
 		p := &a
 		#partial switch kind {
 		case .PACKED_FILL:
-			for i in 0 ..< n { godot.packed_int64_array_fill(intrinsics.volatile_load(&p), i) }
+			for i in 0 ..< n { packed_int64_array.fill(intrinsics.volatile_load(&p), i) }
 		case .PACKED_FILL_CALL:
 			fn := godot.builtin_method(.PACKED_INT64_ARRAY, "fill", 2823966027)
 			for i in 0 ..< n {
@@ -2442,19 +2488,19 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
 		case .PACKED_REVERSE:
-			for _ in 0 ..< n { godot.packed_int64_array_reverse(intrinsics.volatile_load(&p)) }
+			for _ in 0 ..< n { packed_int64_array.reverse(intrinsics.volatile_load(&p)) }
 		case:
 			fn := godot.builtin_method(.PACKED_INT64_ARRAY, "reverse", 3218959716)
 			for _ in 0 ..< n { fn(intrinsics.volatile_load(&p), nil, nil, 0) }
 		}
-		sum += godot.packed_int64_array_get(&a, 4)
+		sum += packed_int64_array.get(&a, 4)
 	case .BYTES_FILL_CALL, .BYTES_FILL:
-		a := godot.packed_byte_array_new()
-		defer godot.packed_byte_array_destroy(&a)
-		godot.packed_byte_array_resize(&a, 256)
+		a := packed_byte_array.new()
+		defer packed_byte_array.destroy(&a)
+		packed_byte_array.resize(&a, 256)
 		p := &a
 		if kind == .BYTES_FILL {
-			for i in 0 ..< n { godot.packed_byte_array_fill(intrinsics.volatile_load(&p), i) }
+			for i in 0 ..< n { packed_byte_array.fill(intrinsics.volatile_load(&p), i) }
 		} else {
 			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "fill", 2823966027)
 			for i in 0 ..< n {
@@ -2463,17 +2509,17 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
 		}
-		sum += godot.packed_byte_array_get(&a, 4)
+		sum += packed_byte_array.get(&a, 4)
 	case .VAR_DECODE_CALL, .VAR_DECODE, .VAR_ENCODE_CALL, .VAR_ENCODE:
 		v := godot.variant(godot.Vector3{1.5, -2.25, 3})
 		a := godot.utility_var_to_bytes(v)
-		defer godot.packed_byte_array_destroy(&a)
+		defer packed_byte_array.destroy(&a)
 		p := &a
 		at, objects := i64(0), u8(0)
 		#partial switch kind {
 		case .VAR_DECODE:
 			for _ in 0 ..< n {
-				r := godot.packed_byte_array_decode_var(intrinsics.volatile_load(&p), 0, false)
+				r := packed_byte_array.decode_var(intrinsics.volatile_load(&p), 0, false)
 				sum += i64(gde.variant_get_type(&r))
 				gde.variant_destroy(&r)
 			}
@@ -2487,7 +2533,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				gde.variant_destroy(&r)
 			}
 		case .VAR_ENCODE:
-			for _ in 0 ..< n { sum += godot.packed_byte_array_encode_var(intrinsics.volatile_load(&p), 0, v, false) }
+			for _ in 0 ..< n { sum += packed_byte_array.encode_var(intrinsics.volatile_load(&p), 0, v, false) }
 		case:
 			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "encode_var", 2604460497)
 			args := [3]gde.ConstTypePtr{&at, &v, &objects}
@@ -2498,53 +2544,53 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .RECAST_CALL, .RECAST:
-		a := godot.packed_byte_array_new()
-		defer godot.packed_byte_array_destroy(&a)
-		godot.packed_byte_array_resize(&a, 64)
+		a := packed_byte_array.new()
+		defer packed_byte_array.destroy(&a)
+		packed_byte_array.resize(&a, 64)
 		p := &a
 		fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "to_float32_array", 3575107827)
 		for _ in 0 ..< n {
 			r: godot.PackedFloat32Array
-			if kind == .RECAST { r = godot.packed_byte_array_to_float32_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
-			sum += godot.packed_float32_array_size(&r)
-			godot.packed_float32_array_destroy(&r)
+			if kind == .RECAST { r = packed_byte_array.to_float32_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
+			sum += packed_float32_array.size(&r)
+			packed_float32_array.destroy(&r)
 		}
 	case .TO_BYTES_CALL, .TO_BYTES:
-		a := godot.packed_vector3_array_new()
-		defer godot.packed_vector3_array_destroy(&a)
-		godot.packed_vector3_array_resize(&a, 16)
+		a := packed_vector3_array.new()
+		defer packed_vector3_array.destroy(&a)
+		packed_vector3_array.resize(&a, 16)
 		p := &a
 		fn := godot.builtin_method(.PACKED_VECTOR3_ARRAY, "to_byte_array", 247621236)
 		for _ in 0 ..< n {
 			r: godot.PackedByteArray
-			if kind == .TO_BYTES { r = godot.packed_vector3_array_to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
-			sum += godot.packed_byte_array_size(&r)
-			godot.packed_byte_array_destroy(&r)
+			if kind == .TO_BYTES { r = packed_vector3_array.to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
+			sum += packed_byte_array.size(&r)
+			packed_byte_array.destroy(&r)
 		}
 	case .STRINGS_BYTES_CALL, .STRINGS_BYTES:
-		texts := [3]godot.String{godot.string_of("alpha"), godot.string_of("na\u00efve"), godot.string_of("gamma ray")}
+		texts := [3]godot.String{String.of("alpha"), String.of("na\u00efve"), String.of("gamma ray")}
 		a := godot.packed_of_string(texts[:])
-		defer godot.packed_string_array_destroy(&a)
+		defer packed_string_array.destroy(&a)
 		for &t in texts { godot.destroy[.STRING](&t) }
 		p := &a
 		fn := godot.builtin_method(.PACKED_STRING_ARRAY, "to_byte_array", 247621236)
 		for _ in 0 ..< n {
 			r: godot.PackedByteArray
-			if kind == .STRINGS_BYTES { r = godot.packed_string_array_to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
-			sum += godot.packed_byte_array_size(&r)
-			godot.packed_byte_array_destroy(&r)
+			if kind == .STRINGS_BYTES { r = packed_string_array.to_byte_array(intrinsics.volatile_load(&p)) } else { fn(intrinsics.volatile_load(&p), nil, &r, 0) }
+			sum += packed_byte_array.size(&r)
+			packed_byte_array.destroy(&r)
 		}
 	case .MOVE_CALL, .MOVE, .ERASE_CALL, .ERASE:
-		a := godot.packed_int32_array_new()
-		defer godot.packed_int32_array_destroy(&a)
-		godot.packed_int32_array_resize(&a, 64)
+		a := packed_int32_array.new()
+		defer packed_int32_array.destroy(&a)
+		packed_int32_array.resize(&a, 64)
 		p := &a
 		at, value := i64(32), i64(7)
 		#partial switch kind {
 		case .MOVE:
 			for _ in 0 ..< n {
-				sum += godot.packed_int32_array_insert(intrinsics.volatile_load(&p), at, value)
-				godot.packed_int32_array_remove_at(intrinsics.volatile_load(&p), at)
+				sum += packed_int32_array.insert(intrinsics.volatile_load(&p), at, value)
+				packed_int32_array.remove_at(intrinsics.volatile_load(&p), at)
 			}
 		case .MOVE_CALL:
 			insert := godot.builtin_method(.PACKED_INT32_ARRAY, "insert", 1487112728)
@@ -2557,7 +2603,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				sum += r
 			}
 		case .ERASE:
-			for _ in 0 ..< n { sum += i64(godot.packed_int32_array_erase(intrinsics.volatile_load(&p), value)) }
+			for _ in 0 ..< n { sum += i64(packed_int32_array.erase(intrinsics.volatile_load(&p), value)) }
 		case:
 			fn := godot.builtin_method(.PACKED_INT32_ARRAY, "erase", 694024632)
 			args := [1]gde.ConstTypePtr{&value}
@@ -2568,15 +2614,15 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_MOVE_CALL, .ARRAY_MOVE:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
-		godot.array_resize(&a, 64)
+		a := array.new()
+		defer array.destroy(&a)
+		array.resize(&a, 64)
 		p := &a
 		value := godot.variant(i64(7))
 		if kind == .ARRAY_MOVE {
 			for _ in 0 ..< n {
-				godot.array_push_back(intrinsics.volatile_load(&p), value)
-				r := godot.array_pop_back(intrinsics.volatile_load(&p))
+				array.push_back(intrinsics.volatile_load(&p), value)
+				r := array.pop_back(intrinsics.volatile_load(&p))
 				sum += i64(godot.variant_tag(&r))
 			}
 		} else {
@@ -2591,25 +2637,25 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_GROW_CALL, .ARRAY_GROW:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
+		a := array.new()
+		defer array.destroy(&a)
 		p := &a
 		value := godot.variant(i64(7))
 		push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
 		args := [1]gde.ConstTypePtr{&value}
 		for _ in 0 ..< n {
 			if kind == .ARRAY_GROW {
-				for _ in 0 ..< 64 { godot.array_push_back(intrinsics.volatile_load(&p), value) }
+				for _ in 0 ..< 64 { array.push_back(intrinsics.volatile_load(&p), value) }
 			} else {
 				for _ in 0 ..< 64 { push(intrinsics.volatile_load(&p), &args[0], nil, 1) }
 			}
-			sum += godot.array_size(p)
-			godot.array_clear(intrinsics.volatile_load(&p))
+			sum += array.size(p)
+			array.clear(intrinsics.volatile_load(&p))
 		}
 	case .SHARED_PUSH_CALL, .SHARED_PUSH:
-		a := godot.packed_int32_array_new()
-		defer godot.packed_int32_array_destroy(&a)
-		godot.packed_int32_array_resize(&a, 64)
+		a := packed_int32_array.new()
+		defer packed_int32_array.destroy(&a)
+		packed_int32_array.resize(&a, 64)
 		push := godot.builtin_method(.PACKED_INT32_ARRAY, "push_back", 694024632)
 		value := i64(7)
 		args := [1]gde.ConstTypePtr{&value}
@@ -2617,38 +2663,38 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			c := godot.packed_int32_array_new_from_packed_int32_array(a)
 			p := &c
 			if kind == .SHARED_PUSH {
-				godot.packed_int32_array_push_back(intrinsics.volatile_load(&p), value)
+				packed_int32_array.push_back(intrinsics.volatile_load(&p), value)
 			} else {
 				r: u8
 				push(intrinsics.volatile_load(&p), &args[0], &r, 1)
 			}
-			sum += godot.packed_int32_array_size(p)
-			godot.packed_int32_array_destroy(&c)
+			sum += packed_int32_array.size(p)
+			packed_int32_array.destroy(&c)
 		}
 	case .ARRAY_FORK_CALL, .ARRAY_FORK, .INTS_FORK_CALL, .INTS_FORK:
-		a := godot.array_typed_of([]i64{}).untyped if kind == .INTS_FORK_CALL || kind == .INTS_FORK else godot.array_new()
-		defer godot.array_destroy(&a)
+		a := array.typed_of([]i64{}).untyped if kind == .INTS_FORK_CALL || kind == .INTS_FORK else array.new()
+		defer array.destroy(&a)
 		value := godot.variant(i64(7))
-		for _ in 0 ..< 64 { godot.array_push_back(&a, value) }
+		for _ in 0 ..< 64 { array.push_back(&a, value) }
 		push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
 		args := [1]gde.ConstTypePtr{&value}
 		for _ in 0 ..< n {
-			c := godot.array_duplicate(&a, false)
+			c := array.duplicate(&a, false)
 			p := &c
 			if kind == .ARRAY_FORK || kind == .INTS_FORK {
-				godot.array_push_back(intrinsics.volatile_load(&p), value)
+				array.push_back(intrinsics.volatile_load(&p), value)
 			} else {
 				push(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
-			sum += godot.array_size(p)
-			godot.array_destroy(&c)
+			sum += array.size(p)
+			array.destroy(&c)
 		}
 	case .STRINGS_EDIT_CALL, .STRINGS_EDIT:
-		a := godot.packed_string_array_new()
-		defer godot.packed_string_array_destroy(&a)
-		value := godot.string_of("seven")
+		a := packed_string_array.new()
+		defer packed_string_array.destroy(&a)
+		value := String.of("seven")
 		defer godot.destroy[.STRING](&value)
-		for _ in 0 ..< 64 { godot.packed_string_array_push_back(&a, value) }
+		for _ in 0 ..< 64 { packed_string_array.push_back(&a, value) }
 		p := &a
 		set := godot.builtin_method(.PACKED_STRING_ARRAY, "set", 725585539)
 		push := godot.builtin_method(.PACKED_STRING_ARRAY, "push_back", 816187996)
@@ -2659,42 +2705,42 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		remove_args := [1]gde.ConstTypePtr{&last}
 		for _ in 0 ..< n {
 			if kind == .STRINGS_EDIT {
-				godot.packed_string_array_set(intrinsics.volatile_load(&p), at, value)
-				godot.packed_string_array_push_back(intrinsics.volatile_load(&p), value)
-				godot.packed_string_array_remove_at(intrinsics.volatile_load(&p), last)
+				packed_string_array.set(intrinsics.volatile_load(&p), at, value)
+				packed_string_array.push_back(intrinsics.volatile_load(&p), value)
+				packed_string_array.remove_at(intrinsics.volatile_load(&p), last)
 			} else {
 				r: u8
 				set(intrinsics.volatile_load(&p), &set_args[0], nil, 2)
 				push(intrinsics.volatile_load(&p), &push_args[0], &r, 1)
 				remove(intrinsics.volatile_load(&p), &remove_args[0], nil, 1)
 			}
-			sum += godot.packed_string_array_size(p)
+			sum += packed_string_array.size(p)
 		}
 	case .STRINGS_FORK_CALL, .STRINGS_FORK:
-		a := godot.packed_string_array_new()
-		defer godot.packed_string_array_destroy(&a)
-		value := godot.string_of("seven")
+		a := packed_string_array.new()
+		defer packed_string_array.destroy(&a)
+		value := String.of("seven")
 		defer godot.destroy[.STRING](&value)
-		for _ in 0 ..< 64 { godot.packed_string_array_push_back(&a, value) }
+		for _ in 0 ..< 64 { packed_string_array.push_back(&a, value) }
 		push := godot.builtin_method(.PACKED_STRING_ARRAY, "push_back", 816187996)
 		args := [1]gde.ConstTypePtr{&value}
 		for _ in 0 ..< n {
 			c := godot.packed_string_array_new_from_packed_string_array(a)
 			p := &c
 			if kind == .STRINGS_FORK {
-				godot.packed_string_array_push_back(intrinsics.volatile_load(&p), value)
+				packed_string_array.push_back(intrinsics.volatile_load(&p), value)
 			} else {
 				r: u8
 				push(intrinsics.volatile_load(&p), &args[0], &r, 1)
 			}
-			sum += godot.packed_string_array_size(p)
-			godot.packed_string_array_destroy(&c)
+			sum += packed_string_array.size(p)
+			packed_string_array.destroy(&c)
 		}
 	case .ARRAY_COPY_CALL, .ARRAY_COPY, .ARRAY_SLICE_CALL, .ARRAY_SLICE:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
+		a := array.new()
+		defer array.destroy(&a)
 		value := godot.variant(i64(7))
-		for _ in 0 ..< 64 { godot.array_push_back(&a, value) }
+		for _ in 0 ..< 64 { array.push_back(&a, value) }
 		p := &a
 		copy_fn := godot.builtin_method(.ARRAY, "duplicate", 636440122)
 		slice_fn := godot.builtin_method(.ARRAY, "slice", 1393718243)
@@ -2705,17 +2751,17 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			c: godot.Array
 			#partial switch kind {
-			case .ARRAY_COPY: c = godot.array_duplicate(intrinsics.volatile_load(&p), false)
-			case .ARRAY_SLICE: c = godot.array_slice(intrinsics.volatile_load(&p), begin, end, step, false)
+			case .ARRAY_COPY: c = array.duplicate(intrinsics.volatile_load(&p), false)
+			case .ARRAY_SLICE: c = array.slice(intrinsics.volatile_load(&p), begin, end, step, false)
 			case .ARRAY_COPY_CALL: copy_fn(intrinsics.volatile_load(&p), &copy_args[0], &c, 1)
 			case: slice_fn(intrinsics.volatile_load(&p), &slice_args[0], &c, 4)
 			}
-			sum += godot.array_size(&c)
-			godot.array_destroy(&c)
+			sum += array.size(&c)
+			array.destroy(&c)
 		}
 	case .ARRAY_RESIZE_CALL, .ARRAY_RESIZE:
-		a := godot.array_typed_of([]i64{}).untyped
-		defer godot.array_destroy(&a)
+		a := array.typed_of([]i64{}).untyped
+		defer array.destroy(&a)
 		p := &a
 		resize := godot.builtin_method(.ARRAY, "resize", 848867239)
 		clear := godot.builtin_method(.ARRAY, "clear", 3218959716)
@@ -2723,23 +2769,23 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		args := [1]gde.ConstTypePtr{&size}
 		for _ in 0 ..< n {
 			if kind == .ARRAY_RESIZE {
-				godot.array_resize(intrinsics.volatile_load(&p), size)
-				sum += godot.array_size(p)
-				godot.array_clear(intrinsics.volatile_load(&p))
+				array.resize(intrinsics.volatile_load(&p), size)
+				sum += array.size(p)
+				array.clear(intrinsics.volatile_load(&p))
 			} else {
 				r: i64
 				resize(intrinsics.volatile_load(&p), &args[0], &r, 1)
-				sum += godot.array_size(p)
+				sum += array.size(p)
 				clear(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
 		}
 	case .ARRAY_JOIN_CALL, .ARRAY_JOIN:
-		a := godot.array_typed_of([]i64{}).untyped
-		defer godot.array_destroy(&a)
-		b := godot.array_typed_of([]i64{}).untyped
-		defer godot.array_destroy(&b)
+		a := array.typed_of([]i64{}).untyped
+		defer array.destroy(&a)
+		b := array.typed_of([]i64{}).untyped
+		defer array.destroy(&b)
 		value := godot.variant(i64(7))
-		for _ in 0 ..< 64 { godot.array_push_back(&b, value) }
+		for _ in 0 ..< 64 { array.push_back(&b, value) }
 		p := &a
 		push := godot.builtin_method(.ARRAY, "push_back", 3316032543)
 		join := godot.builtin_method(.ARRAY, "append_array", 2307260970)
@@ -2748,42 +2794,42 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		join_args := [1]gde.ConstTypePtr{&b}
 		for _ in 0 ..< n {
 			if kind == .ARRAY_JOIN {
-				godot.array_push_back(intrinsics.volatile_load(&p), value)
-				godot.array_append_array(intrinsics.volatile_load(&p), b)
-				sum += godot.array_size(p)
-				godot.array_clear(intrinsics.volatile_load(&p))
+				array.push_back(intrinsics.volatile_load(&p), value)
+				array.append_array(intrinsics.volatile_load(&p), b)
+				sum += array.size(p)
+				array.clear(intrinsics.volatile_load(&p))
 			} else {
 				push(intrinsics.volatile_load(&p), &push_args[0], nil, 1)
 				join(intrinsics.volatile_load(&p), &join_args[0], nil, 1)
-				sum += godot.array_size(p)
+				sum += array.size(p)
 				clear(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
 		}
 	case .ARRAY_ASSIGN_CALL, .ARRAY_ASSIGN:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
-		sources := [2]godot.Array{godot.array_new(), godot.array_new()}
-		defer for &x in sources { godot.array_destroy(&x) }
+		a := array.new()
+		defer array.destroy(&a)
+		sources := [2]godot.Array{array.new(), array.new()}
+		defer for &x in sources { array.destroy(&x) }
 		value := godot.variant(i64(7))
-		for &x in sources { for _ in 0 ..< 64 { godot.array_push_back(&x, value) } }
+		for &x in sources { for _ in 0 ..< 64 { array.push_back(&x, value) } }
 		p := &a
 		assign := godot.builtin_method(.ARRAY, "assign", 2307260970)
 		for i in 0 ..< n {
 			from := &sources[i & 1]
 			if kind == .ARRAY_ASSIGN {
-				godot.array_assign(intrinsics.volatile_load(&p), from^)
+				array.assign(intrinsics.volatile_load(&p), from^)
 			} else {
 				args := [1]gde.ConstTypePtr{from}
 				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
-			sum += godot.array_size(p)
+			sum += array.size(p)
 		}
 	case .ARRAY_MIN_CALL, .ARRAY_MIN, .ARRAY_BSEARCH_CALL, .ARRAY_BSEARCH:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
+		a := array.new()
+		defer array.destroy(&a)
 		for i in 0 ..< 64 {
 			x := i64(i * 2) if kind == .ARRAY_BSEARCH_CALL || kind == .ARRAY_BSEARCH else i64(i * 37 % 101)
-			godot.array_push_back(&a, godot.variant(x))
+			array.push_back(&a, godot.variant(x))
 		}
 		p := &a
 		least := godot.builtin_method(.ARRAY, "min", 1460142086)
@@ -2791,14 +2837,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for i in 0 ..< n {
 			#partial switch kind {
 			case .ARRAY_MIN:
-				r := godot.array_min(intrinsics.volatile_load(&p))
+				r := array.min(intrinsics.volatile_load(&p))
 				sum += (^i64)(&r._opaque[1])^
 			case .ARRAY_MIN_CALL:
 				r: godot.Variant
 				least(intrinsics.volatile_load(&p), nil, &r, 0)
 				sum += (^i64)(&r._opaque[1])^
 			case .ARRAY_BSEARCH:
-				sum += godot.array_bsearch(intrinsics.volatile_load(&p), godot.variant(i64(i & 127)), true)
+				sum += array.bsearch(intrinsics.volatile_load(&p), godot.variant(i64(i & 127)), true)
 			case:
 				v := godot.variant(i64(i & 127))
 				before := u8(1)
@@ -2809,65 +2855,65 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_SORT_CALL, .ARRAY_SORT, .TEXTS_SORT_CALL, .TEXTS_SORT:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
-		src := godot.array_new()
-		defer godot.array_destroy(&src)
+		a := array.new()
+		defer array.destroy(&a)
+		src := array.new()
+		defer array.destroy(&src)
 		texts := kind == .TEXTS_SORT_CALL || kind == .TEXTS_SORT
 		for i in 0 ..< 64 {
 			x := i64(i * 37 % 101)
 			if texts {
 				t := godot.utility_str(godot.variant(x))
 				v := godot.variant(t)
-				godot.array_push_back(&src, v)
+				array.push_back(&src, v)
 				gde.variant_destroy(&v)
-				godot.string_destroy(&t)
+				String.destroy(&t)
 			} else {
-				godot.array_push_back(&src, godot.variant(x))
+				array.push_back(&src, godot.variant(x))
 			}
 		}
 		p := &a
 		sort := godot.builtin_method(.ARRAY, "sort", 3218959716)
 		for _ in 0 ..< n {
-			godot.array_assign(intrinsics.volatile_load(&p), src)
+			array.assign(intrinsics.volatile_load(&p), src)
 			if kind == .ARRAY_SORT || kind == .TEXTS_SORT {
-				godot.array_sort(intrinsics.volatile_load(&p))
+				array.sort(intrinsics.volatile_load(&p))
 			} else {
 				sort(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
-			sum += godot.array_size(p)
+			sum += array.size(p)
 		}
 	case .ARRAY_HASH_CALL, .ARRAY_HASH, .ARRAY_DEEP_CALL, .ARRAY_DEEP:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
-		for i in 0 ..< 64 { godot.array_push_back(&a, godot.variant(i64(i * 37 % 101))) }
+		a := array.new()
+		defer array.destroy(&a)
+		for i in 0 ..< 64 { array.push_back(&a, godot.variant(i64(i * 37 % 101))) }
 		p := &a
 		hash := godot.builtin_method(.ARRAY, "hash", 3173160232)
 		deep := godot.builtin_method(.ARRAY, "duplicate_deep", 1949240801)
 		for _ in 0 ..< n {
 			#partial switch kind {
 			case .ARRAY_HASH:
-				sum += godot.array_hash(intrinsics.volatile_load(&p))
+				sum += array.hash(intrinsics.volatile_load(&p))
 			case .ARRAY_HASH_CALL:
 				r: i64
 				hash(intrinsics.volatile_load(&p), nil, &r, 0)
 				sum += r
 			case .ARRAY_DEEP:
-				d := godot.array_duplicate_deep(intrinsics.volatile_load(&p), 0)
-				sum += godot.array_size(&d)
-				godot.array_destroy(&d)
+				d := array.duplicate_deep(intrinsics.volatile_load(&p), 0)
+				sum += array.size(&d)
+				array.destroy(&d)
 			case:
 				mode := i64(0)
 				args := [1]gde.ConstTypePtr{&mode}
 				d: godot.Array
 				deep(intrinsics.volatile_load(&p), &args[0], &d, 1)
-				sum += godot.array_size(&d)
-				godot.array_destroy(&d)
+				sum += array.size(&d)
+				array.destroy(&d)
 			}
 		}
 	case .ARRAY_CLASS_CALL, .ARRAY_CLASS:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
+		a := array.new()
+		defer array.destroy(&a)
 		class := godot.name_of("RefCounted")
 		defer godot.destroy[.STRING_NAME](&class)
 		no_script: godot.Variant
@@ -2877,7 +2923,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.StringName
 			if kind == .ARRAY_CLASS {
-				r = godot.array_get_typed_class_name(intrinsics.volatile_load(&p))
+				r = array.get_typed_class_name(intrinsics.volatile_load(&p))
 			} else {
 				get(intrinsics.volatile_load(&p), nil, &r, 0)
 			}
@@ -2887,25 +2933,25 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .ARRAY_FREEZE_CALL, .ARRAY_FREEZE:
 		freeze := godot.builtin_method(.ARRAY, "make_read_only", 3218959716)
 		for _ in 0 ..< n {
-			a := godot.array_new()
+			a := array.new()
 			p := &a
 			if kind == .ARRAY_FREEZE {
-				godot.array_make_read_only(intrinsics.volatile_load(&p))
+				array.make_read_only(intrinsics.volatile_load(&p))
 			} else {
 				freeze(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
-			sum += i64(godot.array_is_read_only(&a))
-			godot.array_destroy(&a)
+			sum += i64(array.is_read_only(&a))
+			array.destroy(&a)
 		}
 	case .DICT_HASH_CALL, .DICT_HASH:
-		d := godot.dictionary_new()
+		d := dictionary.new()
 		defer godot.destroy[.DICTIONARY](&d)
 		for i in 0 ..< 64 { godot.dict_set(&d, i64(i), i64(i * 37 % 101)) }
 		p := &d
 		hash := godot.builtin_method(.DICTIONARY, "hash", 3173160232)
 		for _ in 0 ..< n {
 			if kind == .DICT_HASH {
-				sum += godot.dictionary_hash(intrinsics.volatile_load(&p))
+				sum += dictionary.hash(intrinsics.volatile_load(&p))
 			} else {
 				r: i64
 				hash(intrinsics.volatile_load(&p), nil, &r, 0)
@@ -2913,7 +2959,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .DICT_CLASS_CALL, .DICT_CLASS:
-		d := godot.dictionary_new()
+		d := dictionary.new()
 		defer godot.destroy[.DICTIONARY](&d)
 		class := godot.name_of("RefCounted")
 		defer godot.destroy[.STRING_NAME](&class)
@@ -2925,7 +2971,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.StringName
 			if kind == .DICT_CLASS {
-				r = godot.dictionary_get_typed_key_class_name(intrinsics.volatile_load(&p))
+				r = dictionary.get_typed_key_class_name(intrinsics.volatile_load(&p))
 			} else {
 				get(intrinsics.volatile_load(&p), nil, &r, 0)
 			}
@@ -2935,50 +2981,50 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 	case .DICT_FREEZE_CALL, .DICT_FREEZE:
 		freeze := godot.builtin_method(.DICTIONARY, "make_read_only", 3218959716)
 		for _ in 0 ..< n {
-			d := godot.dictionary_new()
+			d := dictionary.new()
 			p := &d
 			if kind == .DICT_FREEZE {
-				godot.dictionary_make_read_only(intrinsics.volatile_load(&p))
+				dictionary.make_read_only(intrinsics.volatile_load(&p))
 			} else {
 				freeze(intrinsics.volatile_load(&p), nil, nil, 0)
 			}
-			sum += i64(godot.dictionary_is_read_only(&d))
+			sum += i64(dictionary.is_read_only(&d))
 			godot.destroy[.DICTIONARY](&d)
 		}
 	case .ARRAY_PICK_CALL, .ARRAY_PICK:
-		a := godot.array_new()
-		defer godot.array_destroy(&a)
-		for i in 0 ..< 64 { godot.array_push_back(&a, godot.variant(i64(i))) }
+		a := array.new()
+		defer array.destroy(&a)
+		for i in 0 ..< 64 { array.push_back(&a, godot.variant(i64(i))) }
 		p := &a
 		pick := godot.builtin_method(.ARRAY, "pick_random", 1460142086)
 		for _ in 0 ..< n {
 			v: godot.Variant
 			if kind == .ARRAY_PICK {
-				v = godot.array_pick_random(intrinsics.volatile_load(&p))
+				v = array.pick_random(intrinsics.volatile_load(&p))
 			} else {
 				pick(intrinsics.volatile_load(&p), nil, &v, 0)
 			}
 			sum += godot.from_variant(i64, &v)
 		}
 	case .PACKED_DUP_CALL, .PACKED_DUP:
-		a := godot.packed_int64_array_new()
-		defer godot.packed_int64_array_destroy(&a)
-		for i in 0 ..< 64 { godot.packed_int64_array_push_back(&a, i64(i)) }
+		a := packed_int64_array.new()
+		defer packed_int64_array.destroy(&a)
+		for i in 0 ..< 64 { packed_int64_array.push_back(&a, i64(i)) }
 		p := &a
 		dup := godot.builtin_method(.PACKED_INT64_ARRAY, "duplicate", 1961294120)
 		// Two loops, not one with a branch: the copies the branch merges are stored a byte at a time.
 		if kind == .PACKED_DUP {
 			for _ in 0 ..< n {
-				d := godot.packed_int64_array_duplicate(intrinsics.volatile_load(&p))
+				d := packed_int64_array.duplicate(intrinsics.volatile_load(&p))
 				sum += i64(uintptr((^rawptr)(&d)^) & 1)
-				godot.packed_int64_array_destroy(&d)
+				packed_int64_array.destroy(&d)
 			}
 		} else {
 			for _ in 0 ..< n {
 				d: godot.PackedInt64Array
 				dup(intrinsics.volatile_load(&p), nil, &d, 0)
 				sum += i64(uintptr((^rawptr)(&d)^) & 1)
-				godot.packed_int64_array_destroy(&d)
+				packed_int64_array.destroy(&d)
 			}
 		}
 	case .GROW_RAW:
@@ -2993,12 +3039,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			gde.mem_free2(m, 0)
 		}
 	case .PACKED_SET_V3_CALL, .PACKED_SET_V3:
-		a := godot.packed_vector3_array_new()
-		defer godot.packed_vector3_array_destroy(&a)
-		godot.packed_vector3_array_resize(&a, 16)
+		a := packed_vector3_array.new()
+		defer packed_vector3_array.destroy(&a)
+		packed_vector3_array.resize(&a, 16)
 		p := &a
 		if kind == .PACKED_SET_V3 {
-			for i in 0 ..< n { godot.packed_vector3_array_set(intrinsics.volatile_load(&p), 4, godot.Vector3{f32(i), 1, 2}) }
+			for i in 0 ..< n { packed_vector3_array.set(intrinsics.volatile_load(&p), 4, godot.Vector3{f32(i), 1, 2}) }
 		} else {
 			fn := godot.builtin_method(.PACKED_VECTOR3_ARRAY, "set", 3975343409)
 			for i in 0 ..< n {
@@ -3008,14 +3054,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], nil, 2)
 			}
 		}
-		sum += i64(godot.packed_vector3_array_get(&a, 4)[0])
+		sum += i64(packed_vector3_array.get(&a, 4)[0])
 	case .ENCODE_U32_CALL, .ENCODE_U32:
-		a := godot.packed_byte_array_new()
-		defer godot.packed_byte_array_destroy(&a)
-		godot.packed_byte_array_resize(&a, 16)
+		a := packed_byte_array.new()
+		defer packed_byte_array.destroy(&a)
+		packed_byte_array.resize(&a, 16)
 		p := &a
 		if kind == .ENCODE_U32 {
-			for i in 0 ..< n { godot.packed_byte_array_encode_u32(intrinsics.volatile_load(&p), 4, i) }
+			for i in 0 ..< n { packed_byte_array.encode_u32(intrinsics.volatile_load(&p), 4, i) }
 		} else {
 			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "encode_u32", 3638975848)
 			for i in 0 ..< n {
@@ -3024,14 +3070,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], nil, 2)
 			}
 		}
-		sum += godot.packed_byte_array_decode_u32(&a, 4)
+		sum += packed_byte_array.decode_u32(&a, 4)
 	case .ENCODE_HALF_CALL, .ENCODE_HALF:
-		a := godot.packed_byte_array_new()
-		defer godot.packed_byte_array_destroy(&a)
-		godot.packed_byte_array_resize(&a, 16)
+		a := packed_byte_array.new()
+		defer packed_byte_array.destroy(&a)
+		packed_byte_array.resize(&a, 16)
 		p := &a
 		if kind == .ENCODE_HALF {
-			for i in 0 ..< n { godot.packed_byte_array_encode_half(intrinsics.volatile_load(&p), 4, f64(i & 1023)) }
+			for i in 0 ..< n { packed_byte_array.encode_half(intrinsics.volatile_load(&p), 4, f64(i & 1023)) }
 		} else {
 			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, "encode_half", 1113000516)
 			for i in 0 ..< n {
@@ -3041,28 +3087,28 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&p), &args[0], nil, 2)
 			}
 		}
-		sum += godot.packed_byte_array_decode_u16(&a, 4)
+		sum += packed_byte_array.decode_u16(&a, 4)
 	case .BSWAP32_CALL, .BSWAP32, .BSWAP16_LONG_CALL, .BSWAP16_LONG:
 		long := kind == .BSWAP16_LONG_CALL || kind == .BSWAP16_LONG
-		a := godot.packed_byte_array_new()
-		defer godot.packed_byte_array_destroy(&a)
-		godot.packed_byte_array_resize(&a, long ? 4096 : 16)
-		godot.packed_byte_array_encode_u32(&a, 4, 0x01020304)
+		a := packed_byte_array.new()
+		defer packed_byte_array.destroy(&a)
+		packed_byte_array.resize(&a, long ? 4096 : 16)
+		packed_byte_array.encode_u32(&a, 4, 0x01020304)
 		p := &a
 		offset, count: i64 = long ? 0 : 4, long ? -1 : 2
 		#partial switch kind {
 		case .BSWAP32:
-			for _ in 0 ..< n { godot.packed_byte_array_bswap32(intrinsics.volatile_load(&p), offset, count) }
+			for _ in 0 ..< n { packed_byte_array.bswap32(intrinsics.volatile_load(&p), offset, count) }
 		case .BSWAP16_LONG:
-			for _ in 0 ..< n { godot.packed_byte_array_bswap16(intrinsics.volatile_load(&p), offset, count) }
+			for _ in 0 ..< n { packed_byte_array.bswap16(intrinsics.volatile_load(&p), offset, count) }
 		case:
 			fn := godot.builtin_method(.PACKED_BYTE_ARRAY, long ? "bswap16" : "bswap32", 3638975848)
 			args := [2]gde.ConstTypePtr{&offset, &count}
 			for _ in 0 ..< n { fn(intrinsics.volatile_load(&p), &args[0], nil, 2) }
 		}
-		sum += godot.packed_byte_array_decode_u32(&a, 4)
+		sum += packed_byte_array.decode_u32(&a, 4)
 	case .SLICE_COUNT_CALL, .SLICE_COUNT, .MATCH_CALL, .MATCH, .MATCHN_CALL, .MATCHN, .SUBSEQ_CALL, .SUBSEQ, .SUBSEQN_CALL, .SUBSEQN:
-		path := godot.string_of("res://scenes/level_01.tscn")
+		path := String.of("res://scenes/level_01.tscn")
 		defer godot.destroy[.STRING](&path)
 		// The Strings each row takes: the one the method is called on, then its argument.
 		other: string
@@ -3075,22 +3121,22 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		case .SUBSEQ_CALL, .SUBSEQ:           other, name, on_path = "lvl01", "is_subsequence_of", false
 		case:                                 other, name, on_path = "LVL01", "is_subsequence_ofn", false
 		}
-		arg := godot.string_of(other)
+		arg := String.of(other)
 		defer godot.destroy[.STRING](&arg)
 		self_text, arg_text := path, arg
 		if !on_path { self_text, arg_text = arg, path }
 		p := &self_text
 		#partial switch kind {
 		case .SLICE_COUNT:
-			for _ in 0 ..< n { sum += godot.string_get_slice_count(intrinsics.volatile_load(&p), arg_text) }
+			for _ in 0 ..< n { sum += String.get_slice_count(intrinsics.volatile_load(&p), arg_text) }
 		case .MATCH:
-			for _ in 0 ..< n { sum += i64(godot.string_match(intrinsics.volatile_load(&p), arg_text)) }
+			for _ in 0 ..< n { sum += i64(String.match(intrinsics.volatile_load(&p), arg_text)) }
 		case .MATCHN:
-			for _ in 0 ..< n { sum += i64(godot.string_matchn(intrinsics.volatile_load(&p), arg_text)) }
+			for _ in 0 ..< n { sum += i64(String.matchn(intrinsics.volatile_load(&p), arg_text)) }
 		case .SUBSEQ:
-			for _ in 0 ..< n { sum += i64(godot.string_is_subsequence_of(intrinsics.volatile_load(&p), arg_text)) }
+			for _ in 0 ..< n { sum += i64(String.is_subsequence_of(intrinsics.volatile_load(&p), arg_text)) }
 		case .SUBSEQN:
-			for _ in 0 ..< n { sum += i64(godot.string_is_subsequence_ofn(intrinsics.volatile_load(&p), arg_text)) }
+			for _ in 0 ..< n { sum += i64(String.is_subsequence_ofn(intrinsics.volatile_load(&p), arg_text)) }
 		case .SLICE_COUNT_CALL:
 			fn := godot.builtin_method(.STRING, "get_slice_count", 2920860731)
 			args := [1]gde.ConstTypePtr{&arg_text}
@@ -3109,12 +3155,12 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			}
 		}
 	case .DICT_SAME_CALL, .DICT_SAME:
-		a, o := godot.dictionary_new(), godot.dictionary_new()
+		a, o := dictionary.new(), dictionary.new()
 		defer godot.destroy[.DICTIONARY](&a)
 		defer godot.destroy[.DICTIONARY](&o)
 		p, q := &a, &o
 		if kind == .DICT_SAME {
-			for _ in 0 ..< n { sum += i64(godot.dictionary_is_same_typed(intrinsics.volatile_load(&p), intrinsics.volatile_load(&q)^)) }
+			for _ in 0 ..< n { sum += i64(dictionary.is_same_typed(intrinsics.volatile_load(&p), intrinsics.volatile_load(&q)^)) }
 			break
 		}
 		fn := godot.builtin_method(.DICTIONARY, "is_same_typed", 3471775634)
@@ -3125,16 +3171,16 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += i64(v)
 		}
 	case .HTML_COLOR, .IP_ADDRESS:
-		text := godot.string_of("#7fffABCD" if kind == .HTML_COLOR else "2001:db8:85a3::8a2e:370:7334")
+		text := String.of("#7fffABCD" if kind == .HTML_COLOR else "2001:db8:85a3::8a2e:370:7334")
 		defer godot.destroy[.STRING](&text)
 		p := &text
 		if kind == .HTML_COLOR {
-			for _ in 0 ..< n { sum += i64(godot.string_is_valid_html_color(intrinsics.volatile_load(&p))) }
+			for _ in 0 ..< n { sum += i64(String.is_valid_html_color(intrinsics.volatile_load(&p))) }
 		} else {
-			for _ in 0 ..< n { sum += i64(godot.string_is_valid_ip_address(intrinsics.volatile_load(&p))) }
+			for _ in 0 ..< n { sum += i64(String.is_valid_ip_address(intrinsics.volatile_load(&p))) }
 		}
 	case .VALID_FLOAT_CALL:
-		num := godot.string_of("-123.456e-2")
+		num := String.of("-123.456e-2")
 		defer godot.destroy[.STRING](&num)
 		p := &num
 		fn := godot.builtin_method(.STRING, "is_valid_float", 3918633141)
@@ -3144,25 +3190,25 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			sum += i64(v)
 		}
 	case .VALID_FLOAT:
-		num := godot.string_of("-123.456e-2")
+		num := String.of("-123.456e-2")
 		defer godot.destroy[.STRING](&num)
 		p := &num
-		for _ in 0 ..< n { sum += i64(godot.string_is_valid_float(intrinsics.volatile_load(&p))) }
+		for _ in 0 ..< n { sum += i64(String.is_valid_float(intrinsics.volatile_load(&p))) }
 	case .TO_INT_RUNES:
-		num := godot.string_of("-12345")
+		num := String.of("-12345")
 		defer godot.destroy[.STRING](&num)
 		p := &num
-		for _ in 0 ..< n { sum += godot.runes_to_int(godot.string_read(intrinsics.volatile_load(&p))) }
+		for _ in 0 ..< n { sum += godot.runes_to_int(String.read(intrinsics.volatile_load(&p))) }
 	case .TO_FLOAT_ENGINE:
-		num := godot.string_of("-123.456e-2")
+		num := String.of("-123.456e-2")
 		defer godot.destroy[.STRING](&num)
 		p := &num
-		for _ in 0 ..< n { sum += i64(godot.string_to_float(intrinsics.volatile_load(&p))) }
+		for _ in 0 ..< n { sum += i64(String.to_float(intrinsics.volatile_load(&p))) }
 	case .TO_FLOAT_RUNES:
-		num := godot.string_of("-123.456e-2")
+		num := String.of("-123.456e-2")
 		defer godot.destroy[.STRING](&num)
 		p := &num
-		for _ in 0 ..< n { sum += i64(godot.runes_to_float(godot.string_read(intrinsics.volatile_load(&p)))) }
+		for _ in 0 ..< n { sum += i64(godot.runes_to_float(String.read(intrinsics.volatile_load(&p)))) }
 	case .INT_TEXT_ENGINE:
 		v, base, caps := i64(-1234567), i64(10), u8(0)
 		args := [3]gde.ConstTypePtr{&v, &base, &caps}
@@ -3170,14 +3216,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			s: godot.String
 			fn(nil, &args[0], &s, 3)
-			sum += i64(godot.string_length(&s))
+			sum += i64(String.length(&s))
 			godot.destroy[.STRING](&s)
 		}
 	case .INT_TEXT:
 		v := i64(-1234567)
 		for _ in 0 ..< n {
-			s := godot.string_of_int(intrinsics.volatile_load(&v))
-			sum += i64(godot.string_length(&s))
+			s := String.of_int(intrinsics.volatile_load(&v))
+			sum += i64(String.length(&s))
 			godot.destroy[.STRING](&s)
 		}
 	case .FLOAT_TEXT_ENGINE:
@@ -3187,14 +3233,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			s: godot.String
 			fn(nil, &args[0], &s, 2)
-			sum += i64(godot.string_length(&s))
+			sum += i64(String.length(&s))
 			godot.destroy[.STRING](&s)
 		}
 	case .FLOAT_TEXT:
 		v := -123.456
 		for _ in 0 ..< n {
-			s := godot.string_of_float(intrinsics.volatile_load(&v))
-			sum += i64(godot.string_length(&s))
+			s := String.of_float(intrinsics.volatile_load(&v))
+			sum += i64(String.length(&s))
 			godot.destroy[.STRING](&s)
 		}
 	case .NAME_CHAIN:
@@ -3237,7 +3283,7 @@ text_len :: proc(self: ^Bench, s: string) -> i64 {
 // The length of `s`, taken as an engine String.
 string_len :: proc(self: ^Bench, s: godot.String) -> i64 {
 	s := s
-	return godot.string_length(&s)
+	return String.length(&s)
 }
 
 // The Vector3i methods `vectori_ns` times, paired the same way as Vector_Op.
@@ -3270,7 +3316,7 @@ vectori_ns :: proc(self: ^Bench, kind: Vectori_Op, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .LENGTH:
-		for _ in 0 ..< n { sum += i64(godot.vector3i_length(intrinsics.volatile_load(&ref))) }
+		for _ in 0 ..< n { sum += i64(vector3i.length(intrinsics.volatile_load(&ref))) }
 	case .DISTANCE_SQ_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&to}
@@ -3279,7 +3325,7 @@ vectori_ns :: proc(self: ^Bench, kind: Vectori_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .DISTANCE_SQ:
-		for _ in 0 ..< n { sum += godot.vector3i_distance_squared_to(intrinsics.volatile_load(&ref), to) }
+		for _ in 0 ..< n { sum += vector3i.distance_squared_to(intrinsics.volatile_load(&ref), to) }
 	case .SNAPPED_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&step}
@@ -3288,7 +3334,7 @@ vectori_ns :: proc(self: ^Bench, kind: Vectori_Op, n: i64) -> f64 {
 			sum += i64(r.x)
 		}
 	case .SNAPPED:
-		for _ in 0 ..< n { sum += i64(godot.vector3i_snapped(intrinsics.volatile_load(&ref), step).x) }
+		for _ in 0 ..< n { sum += i64(vector3i.snapped(intrinsics.volatile_load(&ref), step).x) }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += sum
@@ -3328,7 +3374,7 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 	from_string_fn := godot.builtin_method(.COLOR, "from_string", 3755044230)
 	ok_hsl_fn := godot.builtin_method(.COLOR, "from_ok_hsl", 1573799446)
 	with_alpha := true
-	name := godot.string_of("Dark Olive Green")
+	name := String.of("Dark Olive Green")
 	defer godot.destroy[.STRING](&name)
 	sum: f32
 	start := time.tick_now()
@@ -3340,7 +3386,7 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 			sum += f32(r & 0xFF)
 		}
 	case .TO_RGBA32:
-		for _ in 0 ..< n { sum += f32(godot.color_to_rgba32(intrinsics.volatile_load(&ref)) & 0xFF) }
+		for _ in 0 ..< n { sum += f32(color.to_rgba32(intrinsics.volatile_load(&ref)) & 0xFF) }
 	case .LERP_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&to, &weight}
@@ -3349,7 +3395,7 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 			sum += r.r
 		}
 	case .LERP:
-		for _ in 0 ..< n { sum += godot.color_lerp(intrinsics.volatile_load(&ref), to, weight).r }
+		for _ in 0 ..< n { sum += color.lerp(intrinsics.volatile_load(&ref), to, weight).r }
 	case .LINEAR_TO_SRGB_CALL:
 		for _ in 0 ..< n {
 			r: godot.Color
@@ -3357,7 +3403,7 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 			sum += r.r
 		}
 	case .LINEAR_TO_SRGB:
-		for _ in 0 ..< n { sum += godot.color_linear_to_srgb(intrinsics.volatile_load(&ref)).r }
+		for _ in 0 ..< n { sum += color.linear_to_srgb(intrinsics.volatile_load(&ref)).r }
 	case .FROM_HSV_CALL:
 		for _ in 0 ..< n {
 			hue := f64(intrinsics.volatile_load(&ref).r) + h
@@ -3367,19 +3413,19 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 			sum += r.r
 		}
 	case .FROM_HSV:
-		for _ in 0 ..< n { sum += godot.color_from_hsv(f64(intrinsics.volatile_load(&ref).r) + h, s, val, alpha).r }
+		for _ in 0 ..< n { sum += color.from_hsv(f64(intrinsics.volatile_load(&ref).r) + h, s, val, alpha).r }
 	case .TO_HTML_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&with_alpha}
 			r: godot.String
 			html_fn(intrinsics.volatile_load(&ref), &args[0], &r, 1)
-			sum += f32(godot.string_read(&r)[1])
+			sum += f32(String.read(&r)[1])
 			godot.destroy[.STRING](&r)
 		}
 	case .TO_HTML:
 		for _ in 0 ..< n {
-			r := godot.color_to_html(intrinsics.volatile_load(&ref), with_alpha)
-			sum += f32(godot.string_read(&r)[1])
+			r := color.to_html(intrinsics.volatile_load(&ref), with_alpha)
+			sum += f32(String.read(&r)[1])
 			godot.destroy[.STRING](&r)
 		}
 	case .FROM_STRING_CALL:
@@ -3390,7 +3436,7 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 			sum += r.r
 		}
 	case .FROM_STRING:
-		for _ in 0 ..< n { sum += godot.color_from_string(name, intrinsics.volatile_load(&ref)^).r }
+		for _ in 0 ..< n { sum += color.from_string(name, intrinsics.volatile_load(&ref)^).r }
 	case .FROM_OK_HSL_CALL:
 		for _ in 0 ..< n {
 			hue := f64(intrinsics.volatile_load(&ref).r) + h
@@ -3400,7 +3446,7 @@ color_ns :: proc(self: ^Bench, kind: Color_Op, n: i64) -> f64 {
 			sum += r.r
 		}
 	case .FROM_OK_HSL:
-		for _ in 0 ..< n { sum += godot.color_from_ok_hsl(f64(intrinsics.volatile_load(&ref).r) + h, s, val, alpha).r }
+		for _ in 0 ..< n { sum += color.from_ok_hsl(f64(intrinsics.volatile_load(&ref).r) + h, s, val, alpha).r }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
@@ -3422,8 +3468,8 @@ Basis_Op :: enum i64 {
 // Nanoseconds per `kind` round on a rotation reread through a volatile load each round, as in
 // vector_ns.
 basis_ns :: proc(self: ^Bench, kind: Basis_Op, n: i64) -> f64 {
-	v := godot.basis_from_euler(godot.Vector3{0.3, -1.2, 2.0}, 2)
-	to := godot.basis_from_euler(godot.Vector3{-0.7, 0.4, 1.1}, 2)
+	v := basis.from_euler(godot.Vector3{0.3, -1.2, 2.0}, 2)
+	to := basis.from_euler(godot.Vector3{-0.7, 0.4, 1.1}, 2)
 	axis := godot.Vector3{0.6, 0, 0.8}
 	angle, weight, order := f64(0.7), f64(0.25), i64(2)
 	ref := &v
@@ -3441,7 +3487,7 @@ basis_ns :: proc(self: ^Bench, kind: Basis_Op, n: i64) -> f64 {
 			sum += r.x.x
 		}
 	case .INVERSE:
-		for _ in 0 ..< n { sum += godot.basis_inverse(intrinsics.volatile_load(&ref)).x.x }
+		for _ in 0 ..< n { sum += basis.inverse(intrinsics.volatile_load(&ref)).x.x }
 	case .ROTATED_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&axis, &angle}
@@ -3452,7 +3498,7 @@ basis_ns :: proc(self: ^Bench, kind: Basis_Op, n: i64) -> f64 {
 	case .ROTATED:
 		// The angle is reread too, or the compiler hoists the sine and cosine out of the loop.
 		ang := &angle
-		for _ in 0 ..< n { sum += godot.basis_rotated(intrinsics.volatile_load(&ref), axis, intrinsics.volatile_load(ang)).x.x }
+		for _ in 0 ..< n { sum += basis.rotated(intrinsics.volatile_load(&ref), axis, intrinsics.volatile_load(ang)).x.x }
 	case .GET_EULER_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&order}
@@ -3461,7 +3507,7 @@ basis_ns :: proc(self: ^Bench, kind: Basis_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .GET_EULER:
-		for _ in 0 ..< n { sum += godot.basis_get_euler(intrinsics.volatile_load(&ref), order).x }
+		for _ in 0 ..< n { sum += basis.get_euler(intrinsics.volatile_load(&ref), order).x }
 	case .SLERP_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&to, &weight}
@@ -3470,7 +3516,7 @@ basis_ns :: proc(self: ^Bench, kind: Basis_Op, n: i64) -> f64 {
 			sum += r.x.x
 		}
 	case .SLERP:
-		for _ in 0 ..< n { sum += godot.basis_slerp(intrinsics.volatile_load(&ref), to, weight).x.x }
+		for _ in 0 ..< n { sum += basis.slerp(intrinsics.volatile_load(&ref), to, weight).x.x }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
@@ -3494,9 +3540,9 @@ Transform_Op :: enum i64 {
 transform_ns :: proc(self: ^Bench, kind: Transform_Op, n: i64) -> f64 {
 	a2 := godot.transform2d_new_from_float_vector2_float_vector2(0.7, {2, -0.5}, 0.3, {1, 2})
 	b2 := godot.transform2d_new_from_float_vector2_float_vector2(-1.1, {1.5, 0.8}, -0.2, {-3, 0.5})
-	r := godot.basis_from_euler(godot.Vector3{0.3, -1.2, 2.0}, 2)
-	a3 := godot.Transform3D{godot.basis_scaled(&r, {2, 0.5, 3}), {1, 2, 3}}
-	b3 := godot.Transform3D{godot.basis_from_euler(godot.Vector3{-0.7, 0.4, 1.1}, 2), {-2, 0, 1}}
+	r := basis.from_euler(godot.Vector3{0.3, -1.2, 2.0}, 2)
+	a3 := godot.Transform3D{basis.scaled(&r, {2, 0.5, 3}), {1, 2, 3}}
+	b3 := godot.Transform3D{basis.from_euler(godot.Vector3{-0.7, 0.4, 1.1}, 2), {-2, 0, 1}}
 	weight := f64(0.25)
 	ref2, ref3 := &a2, &a3
 	to2, to3 := &b2, &b3
@@ -3514,7 +3560,7 @@ transform_ns :: proc(self: ^Bench, kind: Transform_Op, n: i64) -> f64 {
 			sum += t.x.x
 		}
 	case .T2_AFFINE_INVERSE:
-		for _ in 0 ..< n { sum += godot.transform2d_affine_inverse(intrinsics.volatile_load(&ref2)).x.x }
+		for _ in 0 ..< n { sum += transform2d.affine_inverse(intrinsics.volatile_load(&ref2)).x.x }
 	case .T2_INTERPOLATE_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&b2, &weight}
@@ -3523,7 +3569,7 @@ transform_ns :: proc(self: ^Bench, kind: Transform_Op, n: i64) -> f64 {
 			sum += t.x.x
 		}
 	case .T2_INTERPOLATE:
-		for _ in 0 ..< n { sum += godot.transform2d_interpolate_with(intrinsics.volatile_load(&ref2), intrinsics.volatile_load(&to2)^, weight).x.x }
+		for _ in 0 ..< n { sum += transform2d.interpolate_with(intrinsics.volatile_load(&ref2), intrinsics.volatile_load(&to2)^, weight).x.x }
 	case .T3_AFFINE_INVERSE_CALL:
 		for _ in 0 ..< n {
 			t: godot.Transform3D
@@ -3531,7 +3577,7 @@ transform_ns :: proc(self: ^Bench, kind: Transform_Op, n: i64) -> f64 {
 			sum += t.basis.x.x
 		}
 	case .T3_AFFINE_INVERSE:
-		for _ in 0 ..< n { sum += godot.transform3d_affine_inverse(intrinsics.volatile_load(&ref3)).basis.x.x }
+		for _ in 0 ..< n { sum += transform3d.affine_inverse(intrinsics.volatile_load(&ref3)).basis.x.x }
 	case .T3_INTERPOLATE_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&b3, &weight}
@@ -3540,7 +3586,7 @@ transform_ns :: proc(self: ^Bench, kind: Transform_Op, n: i64) -> f64 {
 			sum += t.basis.x.x
 		}
 	case .T3_INTERPOLATE:
-		for _ in 0 ..< n { sum += godot.transform3d_interpolate_with(intrinsics.volatile_load(&ref3), intrinsics.volatile_load(&to3)^, weight).basis.x.x }
+		for _ in 0 ..< n { sum += transform3d.interpolate_with(intrinsics.volatile_load(&ref3), intrinsics.volatile_load(&to3)^, weight).basis.x.x }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
@@ -3806,7 +3852,7 @@ String_Op :: enum i64 {
 // Nanoseconds per `kind` round on FIND_HAY, reread through a volatile load each round, over `n`
 // rounds.
 string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
-	hay, same := godot.string_of(FIND_HAY), godot.string_of(FIND_HAY)
+	hay, same := String.of(FIND_HAY), String.of(FIND_HAY)
 	defer godot.destroy[.STRING](&hay)
 	defer godot.destroy[.STRING](&same)
 	h := &hay
@@ -3816,37 +3862,37 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 	from, to := i64(0), i64(0)
 	last := i64(-1)
 	slice_from, slice_len, left_len, right_len := i64(4), i64(5), i64(9), i64(8)
-	padded := godot.string_of("  " + FIND_HAY + "\t\n")
+	padded := String.of("  " + FIND_HAY + "\t\n")
 	defer godot.destroy[.STRING](&padded)
 	p := &padded
 	space := godot.intern_text(" ")
 	part := i64(3)
 	both := true
 	the_set, dog_set := godot.intern_text("the "), godot.intern_text("dog ")
-	scene := godot.string_of("res://scenes/level_01.tscn")
+	scene := String.of("res://scenes/level_01.tscn")
 	defer godot.destroy[.STRING](&scene)
 	sc := &scene
-	numbered, numbered_to := godot.string_of("_scene_010_boss_fight.tscn"), godot.string_of("_scene_10_boss_fight.tscn")
+	numbered, numbered_to := String.of("_scene_010_boss_fight.tscn"), String.of("_scene_10_boss_fight.tscn")
 	defer godot.destroy[.STRING](&numbered)
 	defer godot.destroy[.STRING](&numbered_to)
 	nu := &numbered
-	dir, leaf := godot.string_of("res://scenes"), godot.string_of("level_01.tscn")
+	dir, leaf := String.of("res://scenes"), String.of("level_01.tscn")
 	defer godot.destroy[.STRING](&dir)
 	defer godot.destroy[.STRING](&leaf)
-	keys := godot.string_of("/_")
-	number, zero := godot.string_of("12.5"), godot.string_of("0")
+	keys := String.of("/_")
+	number, zero := String.of("12.5"), String.of("0")
 	defer godot.destroy[.STRING](&number)
 	defer godot.destroy[.STRING](&zero)
-	code, tab := godot.string_of("\t\tif ready:\n\t\t\tstart()\n\n\t\treturn total\n"), godot.string_of("\t")
-	code_long := godot.string_repeat(&code, 40)
+	code, tab := String.of("\t\tif ready:\n\t\t\tstart()\n\n\t\treturn total\n"), String.of("\t")
+	code_long := String.repeat(&code, 40)
 	defer godot.destroy[.STRING](&code)
 	defer godot.destroy[.STRING](&tab)
 	defer godot.destroy[.STRING](&code_long)
-	long := godot.string_repeat(sc, 40)
+	long := String.repeat(sc, 40)
 	defer godot.destroy[.STRING](&long)
 	defer godot.destroy[.STRING](&keys)
 	d := &dir
-	dotted := godot.string_of("res://scenes/../levels/./level_01.tscn")
+	dotted := String.of("res://scenes/../levels/./level_01.tscn")
 	defer godot.destroy[.STRING](&dotted)
 	dt := &dotted
 	sum: i64
@@ -3861,7 +3907,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .RFINDN:
-		for _ in 0 ..< n { sum += godot.string_rfindn(intrinsics.volatile_load(&h), quick, last) }
+		for _ in 0 ..< n { sum += String.rfindn(intrinsics.volatile_load(&h), quick, last) }
 	case .CONTAINS_CALL, .CONTAINSN_CALL, .BEGINS_CALL, .ENDS_CALL:
 		method: cstring
 		what: ^godot.String
@@ -3879,9 +3925,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .CONTAINS:
-		for _ in 0 ..< n { sum += i64(godot.string_contains(intrinsics.volatile_load(&h), lazy)) }
+		for _ in 0 ..< n { sum += i64(String.contains(intrinsics.volatile_load(&h), lazy)) }
 	case .CONTAINSN:
-		for _ in 0 ..< n { sum += i64(godot.string_containsn(intrinsics.volatile_load(&h), lazy_upper)) }
+		for _ in 0 ..< n { sum += i64(String.containsn(intrinsics.volatile_load(&h), lazy_upper)) }
 	case .COUNT_CALL, .COUNTN_CALL:
 		what := &the if kind == .COUNT_CALL else &the_upper
 		fn := godot.builtin_method(.STRING, "count" if kind == .COUNT_CALL else "countn", 2343087891)
@@ -3892,13 +3938,13 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .COUNT:
-		for _ in 0 ..< n { sum += godot.string_count(intrinsics.volatile_load(&h), the, from, to) }
+		for _ in 0 ..< n { sum += String.count(intrinsics.volatile_load(&h), the, from, to) }
 	case .COUNTN:
-		for _ in 0 ..< n { sum += godot.string_countn(intrinsics.volatile_load(&h), the_upper, from, to) }
+		for _ in 0 ..< n { sum += String.countn(intrinsics.volatile_load(&h), the_upper, from, to) }
 	case .BEGINS:
-		for _ in 0 ..< n { sum += i64(godot.string_begins_with(intrinsics.volatile_load(&h), head)) }
+		for _ in 0 ..< n { sum += i64(String.begins_with(intrinsics.volatile_load(&h), head)) }
 	case .ENDS:
-		for _ in 0 ..< n { sum += i64(godot.string_ends_with(intrinsics.volatile_load(&h), tail)) }
+		for _ in 0 ..< n { sum += i64(String.ends_with(intrinsics.volatile_load(&h), tail)) }
 	case .CASECMP_CALL:
 		fn := godot.builtin_method(.STRING, "casecmp_to", 2920860731)
 		for _ in 0 ..< n {
@@ -3908,20 +3954,20 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .CASECMP:
-		for _ in 0 ..< n { sum += godot.string_casecmp_to(intrinsics.volatile_load(&h), same) }
+		for _ in 0 ..< n { sum += String.casecmp_to(intrinsics.volatile_load(&h), same) }
 	case .REPLACEN_CALL:
 		fn := godot.builtin_method(.STRING, "replacen", 1340436205)
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&the_upper, &a}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 2)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .REPLACEN:
 		for _ in 0 ..< n {
-			r := godot.string_replacen(intrinsics.volatile_load(&h), the_upper, a)
-			sum += godot.string_stored_length(&r)
+			r := String.replacen(intrinsics.volatile_load(&h), the_upper, a)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SUBSTR_CALL:
@@ -3930,13 +3976,13 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&slice_from, &slice_len}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 2)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SUBSTR:
 		for _ in 0 ..< n {
-			r := godot.string_substr(intrinsics.volatile_load(&h), slice_from, slice_len)
-			sum += godot.string_stored_length(&r)
+			r := String.substr(intrinsics.volatile_load(&h), slice_from, slice_len)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .LEFT_CALL, .RIGHT_CALL:
@@ -3946,19 +3992,19 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [1]gde.ConstTypePtr{count}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 1)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .LEFT:
 		for _ in 0 ..< n {
-			r := godot.string_left(intrinsics.volatile_load(&h), left_len)
-			sum += godot.string_stored_length(&r)
+			r := String.left(intrinsics.volatile_load(&h), left_len)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .RIGHT:
 		for _ in 0 ..< n {
-			r := godot.string_right(intrinsics.volatile_load(&h), right_len)
-			sum += godot.string_stored_length(&r)
+			r := String.right(intrinsics.volatile_load(&h), right_len)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .TO_UPPER_CALL, .TO_LOWER_CALL:
@@ -3966,19 +4012,19 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), nil, &r, 0)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .TO_UPPER:
 		for _ in 0 ..< n {
-			r := godot.string_to_upper(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.to_upper(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .TO_LOWER:
 		for _ in 0 ..< n {
-			r := godot.string_to_lower(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.to_lower(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .GET_SLICE_CALL:
@@ -3987,13 +4033,13 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&space, &part}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 2)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .GET_SLICE:
 		for _ in 0 ..< n {
-			r := godot.string_get_slice(intrinsics.volatile_load(&h), space, part)
-			sum += godot.string_stored_length(&r)
+			r := String.get_slice(intrinsics.volatile_load(&h), space, part)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .TRIM_PREFIX_CALL, .TRIM_SUFFIX_CALL:
@@ -4003,19 +4049,19 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [1]gde.ConstTypePtr{other}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 1)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .TRIM_PREFIX:
 		for _ in 0 ..< n {
-			r := godot.string_trim_prefix(intrinsics.volatile_load(&h), head)
-			sum += godot.string_stored_length(&r)
+			r := String.trim_prefix(intrinsics.volatile_load(&h), head)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .TRIM_SUFFIX:
 		for _ in 0 ..< n {
-			r := godot.string_trim_suffix(intrinsics.volatile_load(&h), tail)
-			sum += godot.string_stored_length(&r)
+			r := String.trim_suffix(intrinsics.volatile_load(&h), tail)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .STRIP_EDGES_CALL:
@@ -4024,13 +4070,13 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&both, &both}
 			r: godot.String
 			fn(intrinsics.volatile_load(&p), &args[0], &r, 2)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .STRIP_EDGES:
 		for _ in 0 ..< n {
-			r := godot.string_strip_edges(intrinsics.volatile_load(&p), both, both)
-			sum += godot.string_stored_length(&r)
+			r := String.strip_edges(intrinsics.volatile_load(&p), both, both)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .LSTRIP_CALL, .RSTRIP_CALL:
@@ -4040,19 +4086,19 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [1]gde.ConstTypePtr{set}
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 1)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .LSTRIP:
 		for _ in 0 ..< n {
-			r := godot.string_lstrip(intrinsics.volatile_load(&h), the_set)
-			sum += godot.string_stored_length(&r)
+			r := String.lstrip(intrinsics.volatile_load(&h), the_set)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .RSTRIP:
 		for _ in 0 ..< n {
-			r := godot.string_rstrip(intrinsics.volatile_load(&h), dog_set)
-			sum += godot.string_stored_length(&r)
+			r := String.rstrip(intrinsics.volatile_load(&h), dog_set)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .CAPITALIZE_CALL, .CAMEL_CALL, .PASCAL_CALL, .SNAKE_CALL, .KEBAB_CALL:
@@ -4068,37 +4114,37 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&h), nil, &r, 0)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .CAPITALIZE:
 		for _ in 0 ..< n {
-			r := godot.string_capitalize(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.capitalize(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .CAMEL:
 		for _ in 0 ..< n {
-			r := godot.string_to_camel_case(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.to_camel_case(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .PASCAL:
 		for _ in 0 ..< n {
-			r := godot.string_to_pascal_case(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.to_pascal_case(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SNAKE:
 		for _ in 0 ..< n {
-			r := godot.string_to_snake_case(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.to_snake_case(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .KEBAB:
 		for _ in 0 ..< n {
-			r := godot.string_to_kebab_case(intrinsics.volatile_load(&h))
-			sum += godot.string_stored_length(&r)
+			r := String.to_kebab_case(intrinsics.volatile_load(&h))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .NATURAL_CALL, .NATURALN_CALL, .FILECMP_CALL, .FILECMPN_CALL:
@@ -4117,27 +4163,27 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .NATURAL:
-		for _ in 0 ..< n { sum += godot.string_naturalcasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
+		for _ in 0 ..< n { sum += String.naturalcasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
 	case .NATURALN:
-		for _ in 0 ..< n { sum += godot.string_naturalnocasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
+		for _ in 0 ..< n { sum += String.naturalnocasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
 	case .FILECMP:
-		for _ in 0 ..< n { sum += godot.string_filecasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
+		for _ in 0 ..< n { sum += String.filecasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
 	case .FILECMPN:
-		for _ in 0 ..< n { sum += godot.string_filenocasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
+		for _ in 0 ..< n { sum += String.filenocasecmp_to(intrinsics.volatile_load(&nu), numbered_to) }
 	case .SIMPLIFY_CALL, .SIMPLIFY_SAME_CALL:
 		fn := godot.builtin_method(.STRING, "simplify_path", 3942272618)
 		src := dt if kind == .SIMPLIFY_CALL else sc
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&src), nil, &r, 0)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .SIMPLIFY, .SIMPLIFY_SAME:
 		src := dt if kind == .SIMPLIFY else sc
 		for _ in 0 ..< n {
-			r := godot.string_simplify_path(intrinsics.volatile_load(&src))
-			sum += godot.string_stored_length(&r)
+			r := String.simplify_path(intrinsics.volatile_load(&src))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .PATH_JOIN_CALL:
@@ -4146,13 +4192,13 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [1]gde.ConstTypePtr{&leaf}
 			r: godot.String
 			fn(intrinsics.volatile_load(&d), &args[0], &r, 1)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .PATH_JOIN:
 		for _ in 0 ..< n {
-			r := godot.string_path_join(intrinsics.volatile_load(&d), leaf)
-			sum += godot.string_stored_length(&r)
+			r := String.path_join(intrinsics.volatile_load(&d), leaf)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .REPEAT_CALL, .REVERSE_CALL, .INSERT_CALL, .ERASE_CALL, .REPLACE_CHAR_CALL, .REMOVE_CHAR_CALL, .REPLACE_CHARS_CALL,
@@ -4183,7 +4229,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&text), &args[0], &r, argc)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .REPEAT, .REVERSE, .INSERT, .ERASE, .REPLACE_CHAR, .REMOVE_CHAR, .REPLACE_CHARS, .REMOVE_CHARS, .REMOVE_CHARS_LONG,
@@ -4193,16 +4239,16 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			#partial switch kind {
-			case .REPEAT: r = godot.string_repeat(s, 4)
-			case .REVERSE: r = godot.string_reverse(s)
-			case .INSERT: r = godot.string_insert(s, 6, leaf)
-			case .ERASE: r = godot.string_erase(s, 6, 7)
-			case .REPLACE_CHAR: r = godot.string_replace_char(s, '/', '\\')
-			case .REMOVE_CHAR, .REMOVE_CHAR_LONG: r = godot.string_remove_char(s, '/')
-			case .REPLACE_CHARS: r = godot.string_replace_chars(s, keys, '-')
-			case .REMOVE_CHARS, .REMOVE_CHARS_LONG: r = godot.string_remove_chars(s, keys)
+			case .REPEAT: r = String.repeat(s, 4)
+			case .REVERSE: r = String.reverse(s)
+			case .INSERT: r = String.insert(s, 6, leaf)
+			case .ERASE: r = String.erase(s, 6, 7)
+			case .REPLACE_CHAR: r = String.replace_char(s, '/', '\\')
+			case .REMOVE_CHAR, .REMOVE_CHAR_LONG: r = String.remove_char(s, '/')
+			case .REPLACE_CHARS: r = String.replace_chars(s, keys, '-')
+			case .REMOVE_CHARS, .REMOVE_CHARS_LONG: r = String.remove_chars(s, keys)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .INDENT_CALL, .DEDENT_CALL, .STRIP_ESCAPES_CALL, .GET_SLICEC_CALL, .INDENT_LONG_CALL, .DEDENT_LONG_CALL,
@@ -4226,7 +4272,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&text), &args[0], &r, argc)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .INDENT, .DEDENT, .STRIP_ESCAPES, .GET_SLICEC, .INDENT_LONG, .DEDENT_LONG, .STRIP_ESCAPES_LONG:
@@ -4239,12 +4285,12 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			#partial switch kind {
-			case .INDENT, .INDENT_LONG: r = godot.string_indent(s, tab)
-			case .DEDENT, .DEDENT_LONG: r = godot.string_dedent(s)
-			case .STRIP_ESCAPES, .STRIP_ESCAPES_LONG: r = godot.string_strip_escapes(s)
-			case .GET_SLICEC: r = godot.string_get_slicec(s, '/', 3)
+			case .INDENT, .INDENT_LONG: r = String.indent(s, tab)
+			case .DEDENT, .DEDENT_LONG: r = String.dedent(s)
+			case .STRIP_ESCAPES, .STRIP_ESCAPES_LONG: r = String.strip_escapes(s)
+			case .GET_SLICEC: r = String.get_slicec(s, '/', 3)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .BIGRAMS_CALL:
@@ -4258,7 +4304,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 	case .BIGRAMS:
 		text := &leaf
 		for _ in 0 ..< n {
-			r := godot.string_bigrams(intrinsics.volatile_load(&text))
+			r := String.bigrams(intrinsics.volatile_load(&text))
 			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .SIMILARITY_CALL:
@@ -4272,7 +4318,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		}
 	case .SIMILARITY:
 		text := sc
-		for _ in 0 ..< n { sum += i64(godot.string_similarity(intrinsics.volatile_load(&text), leaf) * 100) }
+		for _ in 0 ..< n { sum += i64(String.similarity(intrinsics.volatile_load(&text), leaf) * 100) }
 	case .VALIDATE_NODE_CALL, .VALIDATE_NODE, .VALIDATE_NODE_BAD_CALL, .VALIDATE_NODE_BAD, .VALIDATE_FILE_CALL, .VALIDATE_FILE:
 		source := "PlayerCharacter2D"
 		name: cstring = "validate_node_name"
@@ -4280,7 +4326,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		case .VALIDATE_NODE_BAD_CALL, .VALIDATE_NODE_BAD: source = "Player.Body:1"
 		case .VALIDATE_FILE_CALL, .VALIDATE_FILE: source, name = " my file: draft?.txt ", "validate_filename"
 		}
-		subject := godot.string_of(source)
+		subject := String.of(source)
 		defer godot.destroy[.STRING](&subject)
 		text := &subject
 		fn := godot.builtin_method(.STRING, name, 3942272618)
@@ -4288,11 +4334,11 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			#partial switch kind {
-			case .VALIDATE_NODE, .VALIDATE_NODE_BAD: r = godot.string_validate_node_name(s)
-			case .VALIDATE_FILE: r = godot.string_validate_filename(s)
+			case .VALIDATE_NODE, .VALIDATE_NODE_BAD: r = String.validate_node_name(s)
+			case .VALIDATE_FILE: r = String.validate_filename(s)
 			case: fn(s, nil, &r, 0)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .NUM_INT_CALL, .NUM_INT, .NUM_UINT_CALL, .NUM_UINT:
@@ -4303,11 +4349,11 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			#partial switch kind {
-			case .NUM_INT: r = godot.string_num_int64(intrinsics.volatile_load(&v), intrinsics.volatile_load(&base), false)
-			case .NUM_UINT: r = godot.string_num_uint64(intrinsics.volatile_load(&v), intrinsics.volatile_load(&base), false)
+			case .NUM_INT: r = String.num_int64(intrinsics.volatile_load(&v), intrinsics.volatile_load(&base), false)
+			case .NUM_UINT: r = String.num_uint64(intrinsics.volatile_load(&v), intrinsics.volatile_load(&base), false)
 			case: fn(nil, &args[0], &r, 3)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .NUM_CALL, .NUM:
@@ -4317,11 +4363,11 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			if kind == .NUM {
-				r = godot.string_num(intrinsics.volatile_load(&v), intrinsics.volatile_load(&places))
+				r = String.num(intrinsics.volatile_load(&v), intrinsics.volatile_load(&places))
 			} else {
 				fn(nil, &args[0], &r, 2)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .C_ESCAPE_CALL, .C_ESCAPE, .JSON_ESCAPE_CALL, .JSON_ESCAPE, .XML_ESCAPE_CALL, .XML_ESCAPE, .C_UNESCAPE_CALL,
@@ -4340,7 +4386,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		case .URI_FILE_DECODE_CALL, .URI_FILE_DECODE:
 			source, name = "a%20file%20name%20%281%29%20%C3%A9.txt", "uri_file_decode"
 		}
-		subject := godot.string_of(source)
+		subject := String.of(source)
 		defer godot.destroy[.STRING](&subject)
 		text := &subject
 		quotes := u8(1)
@@ -4356,17 +4402,17 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			#partial switch kind {
-			case .C_ESCAPE: r = godot.string_c_escape(s)
-			case .JSON_ESCAPE: r = godot.string_json_escape(s)
-			case .XML_ESCAPE: r = godot.string_xml_escape(s, true)
-			case .C_UNESCAPE: r = godot.string_c_unescape(s)
-			case .XML_UNESCAPE: r = godot.string_xml_unescape(s)
-			case .URI_ENCODE: r = godot.string_uri_encode(s)
-			case .URI_DECODE: r = godot.string_uri_decode(s)
-			case .URI_FILE_DECODE: r = godot.string_uri_file_decode(s)
+			case .C_ESCAPE: r = String.c_escape(s)
+			case .JSON_ESCAPE: r = String.json_escape(s)
+			case .XML_ESCAPE: r = String.xml_escape(s, true)
+			case .C_UNESCAPE: r = String.c_unescape(s)
+			case .XML_UNESCAPE: r = String.xml_unescape(s)
+			case .URI_ENCODE: r = String.uri_encode(s)
+			case .URI_DECODE: r = String.uri_decode(s)
+			case .URI_FILE_DECODE: r = String.uri_file_decode(s)
 			case: fn(s, &args[0], &r, argc)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .HEX_DECODE_CALL, .HEX_DECODE, .ASCII_BUFFER_CALL, .ASCII_BUFFER, .UTF8_BUFFER_CALL, .UTF8_BUFFER, .UTF16_BUFFER_CALL,
@@ -4384,7 +4430,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		case .SHA1_BUFFER_CALL, .SHA1_BUFFER: name = "sha1_buffer"
 		case .SHA256_BUFFER_CALL, .SHA256_BUFFER: name = "sha256_buffer"
 		}
-		subject := godot.string_of(source)
+		subject := String.of(source)
 		defer godot.destroy[.STRING](&subject)
 		text := &subject
 		fn := godot.builtin_method(.STRING, name, 247621236)
@@ -4392,15 +4438,15 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.PackedByteArray
 			#partial switch kind {
-			case .HEX_DECODE: r = godot.string_hex_decode(s)
-			case .ASCII_BUFFER: r = godot.string_to_ascii_buffer(s)
-			case .UTF8_BUFFER: r = godot.string_to_utf8_buffer(s)
-			case .UTF16_BUFFER: r = godot.string_to_utf16_buffer(s)
-			case .UTF32_BUFFER: r = godot.string_to_utf32_buffer(s)
-			case .WCHAR_BUFFER: r = godot.string_to_wchar_buffer(s)
-			case .MD5_BUFFER: r = godot.string_md5_buffer(s)
-			case .SHA1_BUFFER: r = godot.string_sha1_buffer(s)
-			case .SHA256_BUFFER: r = godot.string_sha256_buffer(s)
+			case .HEX_DECODE: r = String.hex_decode(s)
+			case .ASCII_BUFFER: r = String.to_ascii_buffer(s)
+			case .UTF8_BUFFER: r = String.to_utf8_buffer(s)
+			case .UTF16_BUFFER: r = String.to_utf16_buffer(s)
+			case .UTF32_BUFFER: r = String.to_utf32_buffer(s)
+			case .WCHAR_BUFFER: r = String.to_wchar_buffer(s)
+			case .MD5_BUFFER: r = String.md5_buffer(s)
+			case .SHA1_BUFFER: r = String.sha1_buffer(s)
+			case .SHA256_BUFFER: r = String.sha256_buffer(s)
 			case: fn(s, nil, &r, 0)
 			}
 			sum += godot.packed_stored_size(&r)
@@ -4413,36 +4459,36 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			a := intrinsics.volatile_load(&size)
 			r: godot.String
 			if kind == .HUMANIZE_BYTES || kind == .HUMANIZE_KIB {
-				r = godot.string_humanize_size(a)
+				r = String.humanize_size(a)
 			} else {
 				args := [1]gde.ConstTypePtr{&a}
 				fn(nil, &args[0], &r, 1)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .FORMAT_CALL, .FORMAT, .FORMAT_DICT_CALL, .FORMAT_DICT:
 		by_name := kind == .FORMAT_DICT_CALL || kind == .FORMAT_DICT
-		subject := godot.string_of("{name} is level {level}" if by_name else "{0} is level {1}")
+		subject := String.of("{name} is level {level}" if by_name else "{0} is level {1}")
 		defer godot.destroy[.STRING](&subject)
 		name, level, key_name, key_level := godot.variant("Godette"), godot.variant(i64(7)), godot.variant("name"), godot.variant("level")
 		defer for &v in ([]godot.Variant{name, key_name, key_level}) { gde.variant_destroy(&v) }
 		values: godot.Variant
 		if by_name {
-			d := godot.dictionary_new()
-			godot.dictionary_set(&d, key_name, name)
-			godot.dictionary_set(&d, key_level, level)
+			d := dictionary.new()
+			dictionary.set(&d, key_name, name)
+			dictionary.set(&d, key_level, level)
 			values = godot.variant(d)
 			godot.destroy[.DICTIONARY](&d)
 		} else {
-			a := godot.array_new()
-			godot.array_append(&a, name)
-			godot.array_append(&a, level)
+			a := array.new()
+			array.append(&a, name)
+			array.append(&a, level)
 			values = godot.variant(a)
 			godot.destroy[.ARRAY](&a)
 		}
 		defer gde.variant_destroy(&values)
-		placeholder := godot.string_of("{_}")
+		placeholder := String.of("{_}")
 		defer godot.destroy[.STRING](&placeholder)
 		text := &subject
 		fn := godot.builtin_method(.STRING, "format", 3212199029)
@@ -4450,20 +4496,20 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			if kind == .FORMAT || kind == .FORMAT_DICT {
-				r = godot.string_format(s, values, placeholder)
+				r = String.format(s, values, placeholder)
 			} else {
 				args := [2]gde.ConstTypePtr{&values, &placeholder}
 				fn(s, &args[0], &r, 2)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .MULTIBYTE_CALL, .MULTIBYTE, .MULTIBYTE_TEXT_CALL, .MULTIBYTE_TEXT:
-		subject := godot.string_of("café crème, s'il vous plaît")
+		subject := String.of("café crème, s'il vous plaît")
 		defer godot.destroy[.STRING](&subject)
-		encoding := godot.string_of("CP1252")
+		encoding := String.of("CP1252")
 		defer godot.destroy[.STRING](&encoding)
-		bytes := godot.string_to_multibyte_char_buffer(&subject, encoding)
+		bytes := String.to_multibyte_char_buffer(&subject, encoding)
 		defer godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
 		text, data := &subject, &bytes
 		buffer_fn := godot.builtin_method(.STRING, "to_multibyte_char_buffer", 3055765187)
@@ -4473,14 +4519,14 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .MULTIBYTE || kind == .MULTIBYTE_CALL {
 				s := intrinsics.volatile_load(&text)
 				r: godot.PackedByteArray
-				if kind == .MULTIBYTE { r = godot.string_to_multibyte_char_buffer(s, encoding) } else { buffer_fn(s, &args[0], &r, 1) }
+				if kind == .MULTIBYTE { r = String.to_multibyte_char_buffer(s, encoding) } else { buffer_fn(s, &args[0], &r, 1) }
 				sum += i64(len(godot.packed_read(&r)))
 				godot.destroy[.PACKED_BYTE_ARRAY](&r)
 			} else {
 				b := intrinsics.volatile_load(&data)
 				r: godot.String
-				if kind == .MULTIBYTE_TEXT { r = godot.packed_byte_array_get_string_from_multibyte_char(b, encoding) } else { text_fn(b, &args[0], &r, 1) }
-				sum += godot.string_stored_length(&r)
+				if kind == .MULTIBYTE_TEXT { r = packed_byte_array.get_string_from_multibyte_char(b, encoding) } else { text_fn(b, &args[0], &r, 1) }
+				sum += String.stored_length(&r)
 				godot.destroy[.STRING](&r)
 			}
 		}
@@ -4500,14 +4546,14 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			p := intrinsics.volatile_load(&path)
 			r: godot.NodePath
 			#partial switch kind {
-			case .PATH_SLICE: r = godot.node_path_slice(p, begin, end)
-			case .PROPERTY_PATH, .PROPERTY_PATHS: r = godot.node_path_get_as_property_path(p)
+			case .PATH_SLICE: r = node_path.slice(p, begin, end)
+			case .PROPERTY_PATH, .PROPERTY_PATHS: r = node_path.get_as_property_path(p)
 			case .PATH_SLICE_CALL:
 				args := [2]gde.ConstTypePtr{&begin, &end}
 				slice_fn(p, &args[0], &r, 2)
 			case: property_fn(p, nil, &r, 0)
 			}
-			sum += godot.node_path_get_subname_count(&r)
+			sum += node_path.get_subname_count(&r)
 			godot.destroy[.NODE_PATH](&r)
 		}
 	case .PATH_TEXT_CALL, .PATH_TEXT:
@@ -4524,11 +4570,11 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				args := [1]gde.ConstTypePtr{p}
 				ctor(&r, &args[0])
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .PATH_PARSE_CALL, .PATH_PARSE:
-		subject := godot.string_of("/root/Main/Sprite:position:x")
+		subject := String.of("/root/Main/Sprite:position:x")
 		defer godot.destroy[.STRING](&subject)
 		text := &subject
 		ctor := gde.variant_get_ptr_constructor(.NODE_PATH, 2)
@@ -4541,23 +4587,23 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				args := [1]gde.ConstTypePtr{t}
 				ctor(&r, &args[0])
 			}
-			sum += godot.node_path_get_subname_count(&r)
+			sum += node_path.get_subname_count(&r)
 			godot.destroy[.NODE_PATH](&r)
 		}
 	case .PACKED_FROM_ARRAY_CALL, .PACKED_FROM_ARRAY:
-		subject := godot.array_new()
+		subject := array.new()
 		defer godot.destroy[.ARRAY](&subject)
-		for k in 0 ..< i64(16) { godot.array_push_back(&subject, godot.variant(k)) }
-		array := &subject
+		for k in 0 ..< i64(16) { array.push_back(&subject, godot.variant(k)) }
+		arr := &subject
 		ctor := gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 2)
 		dtor := gde.variant_get_ptr_destructor(.PACKED_INT64_ARRAY)
 		for _ in 0 ..< n {
-			a := intrinsics.volatile_load(&array)
+			a := intrinsics.volatile_load(&arr)
 			r: godot.PackedInt64Array
 			if kind == .PACKED_FROM_ARRAY {
 				r = godot.packed_int64_array_new_from_array(a^)
 				sum += i64(uintptr(([^]rawptr)(&r)[1]) & 1)
-				godot.packed_int64_array_destroy(&r)
+				packed_int64_array.destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{a}
 				ctor(&r, &args[0])
@@ -4566,19 +4612,19 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_COPY_CALL, .ARRAY_COPY:
-		subject := godot.array_new()
+		subject := array.new()
 		defer godot.destroy[.ARRAY](&subject)
-		for k in 0 ..< i64(16) { godot.array_push_back(&subject, godot.variant(k)) }
-		array := &subject
+		for k in 0 ..< i64(16) { array.push_back(&subject, godot.variant(k)) }
+		arr := &subject
 		ctor := gde.variant_get_ptr_constructor(.ARRAY, 1)
 		dtor := gde.variant_get_ptr_destructor(.ARRAY)
 		for _ in 0 ..< n {
-			a := intrinsics.volatile_load(&array)
+			a := intrinsics.volatile_load(&arr)
 			r: godot.Array
 			if kind == .ARRAY_COPY {
 				r = godot.array_new_from_array(a^)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.array_destroy(&r)
+				array.destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{a}
 				ctor(&r, &args[0])
@@ -4587,9 +4633,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .DICT_COPY_CALL, .DICT_COPY:
-		subject := godot.dictionary_new()
-		defer godot.dictionary_destroy(&subject)
-		for i in 0 ..< 16 { godot.dictionary_set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
+		subject := dictionary.new()
+		defer dictionary.destroy(&subject)
+		for i in 0 ..< 16 { dictionary.set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
 		dict := &subject
 		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 1)
 		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
@@ -4599,7 +4645,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .DICT_COPY {
 				r = godot.dictionary_new_from_dictionary(p^)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.dictionary_destroy(&r)
+				dictionary.destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{p}
 				ctor(&r, &args[0])
@@ -4608,9 +4654,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_TYPED_CALL, .ARRAY_TYPED, .ARRAY_FLOATS_CALL, .ARRAY_FLOATS:
-		subject := godot.array_new()
-		defer godot.array_destroy(&subject)
-		for i in 0 ..< 16 { godot.array_push_back(&subject, godot.variant(i64(i))) }
+		subject := array.new()
+		defer array.destroy(&subject)
+		for i in 0 ..< 16 { array.push_back(&subject, godot.variant(i64(i))) }
 		arr := &subject
 		no_class: godot.StringName
 		no_script: godot.Variant
@@ -4624,7 +4670,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .ARRAY_TYPED || kind == .ARRAY_FLOATS {
 				r = godot.array_new_from_array_int_string_name_variant(p^, type_, no_class, no_script)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.array_destroy(&r)
+				array.destroy(&r)
 			} else {
 				args := [4]gde.ConstTypePtr{p, &type_, &no_class, &no_script}
 				ctor(&r, &args[0])
@@ -4633,9 +4679,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .DICT_TYPED_CALL, .DICT_TYPED, .DICT_FLOATS_CALL, .DICT_FLOATS:
-		subject := godot.dictionary_new()
-		defer godot.dictionary_destroy(&subject)
-		for i in 0 ..< 16 { godot.dictionary_set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
+		subject := dictionary.new()
+		defer dictionary.destroy(&subject)
+		for i in 0 ..< 16 { dictionary.set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
 		dict := &subject
 		no_class: godot.StringName
 		no_script: godot.Variant
@@ -4649,7 +4695,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .DICT_TYPED || kind == .DICT_FLOATS {
 				r = godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(p^, type_, no_class, no_script, type_, no_class, no_script)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.dictionary_destroy(&r)
+				dictionary.destroy(&r)
 			} else {
 				args := [7]gde.ConstTypePtr{p, &type_, &no_class, &no_script, &type_, &no_class, &no_script}
 				ctor(&r, &args[0])
@@ -4658,78 +4704,78 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_CONVERT_CALL, .ARRAY_CONVERT:
-		subject := godot.array_new()
-		defer godot.array_destroy(&subject)
-		for i in 0 ..< 16 { godot.array_push_back(&subject, godot.variant(i64(i))) }
+		subject := array.new()
+		defer array.destroy(&subject)
+		for i in 0 ..< 16 { array.push_back(&subject, godot.variant(i64(i))) }
 		no_class: godot.StringName
 		no_script: godot.Variant
 		r := godot.array_new_from_array_int_string_name_variant(subject, i64(gde.VariantType.FLOAT), no_class, no_script)
-		defer godot.array_destroy(&r)
+		defer array.destroy(&r)
 		p := &r
 		assign := godot.builtin_method(.ARRAY, "assign", 2307260970)
 		for _ in 0 ..< n {
 			if kind == .ARRAY_CONVERT {
-				godot.array_assign(intrinsics.volatile_load(&p), subject)
+				array.assign(intrinsics.volatile_load(&p), subject)
 			} else {
 				args := [1]gde.ConstTypePtr{&subject}
 				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
-			sum += godot.array_size(p)
+			sum += array.size(p)
 		}
 	case .DICT_CONVERT_CALL, .DICT_CONVERT:
-		subject := godot.dictionary_new()
-		defer godot.dictionary_destroy(&subject)
-		for i in 0 ..< 16 { godot.dictionary_set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
+		subject := dictionary.new()
+		defer dictionary.destroy(&subject)
+		for i in 0 ..< 16 { dictionary.set(&subject, godot.variant(i64(i)), godot.variant(i64(i))) }
 		no_class: godot.StringName
 		no_script: godot.Variant
 		float_ := i64(gde.VariantType.FLOAT)
 		r := godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(subject, float_, no_class, no_script, float_, no_class, no_script)
-		defer godot.dictionary_destroy(&r)
+		defer dictionary.destroy(&r)
 		p := &r
 		assign := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
 		for _ in 0 ..< n {
 			if kind == .DICT_CONVERT {
-				godot.dictionary_assign(intrinsics.volatile_load(&p), subject)
+				dictionary.assign(intrinsics.volatile_load(&p), subject)
 			} else {
 				args := [1]gde.ConstTypePtr{&subject}
 				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
-			sum += godot.dictionary_size(p)
+			sum += dictionary.size(p)
 		}
 	case .ARRAY_OBJECTS_CALL, .ARRAY_OBJECTS:
-		subject := godot.array_new()
-		defer godot.array_destroy(&subject)
+		subject := array.new()
+		defer array.destroy(&subject)
 		for _ in 0 ..< 16 {
 			o := godot.construct(godot.RefCounted)
 			v := godot.variant(o)
-			godot.array_push_back(&subject, v)
+			array.push_back(&subject, v)
 			gde.variant_destroy(&v)
 			godot.release(o)
 		}
 		class := godot.name_of("RefCounted")
 		defer godot.destroy[.STRING_NAME](&class)
 		no_script: godot.Variant
-		r := godot.array_new()
-		defer godot.array_destroy(&r)
+		r := array.new()
+		defer array.destroy(&r)
 		gde.array_set_typed(&r, .OBJECT, &class, &no_script)
 		p := &r
 		assign := godot.builtin_method(.ARRAY, "assign", 2307260970)
 		for _ in 0 ..< n {
 			if kind == .ARRAY_OBJECTS {
-				godot.array_assign(intrinsics.volatile_load(&p), subject)
+				array.assign(intrinsics.volatile_load(&p), subject)
 			} else {
 				args := [1]gde.ConstTypePtr{&subject}
 				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
-			sum += godot.array_size(p)
+			sum += array.size(p)
 		}
 	case .DICT_OBJECTS_CALL, .DICT_OBJECTS:
-		subject := godot.dictionary_new()
-		defer godot.dictionary_destroy(&subject)
+		subject := dictionary.new()
+		defer dictionary.destroy(&subject)
 		for _ in 0 ..< 16 {
 			o := godot.construct(godot.RefCounted)
 			v := godot.variant(o)
-			godot.dictionary_set(&subject, v, v)
+			dictionary.set(&subject, v, v)
 			gde.variant_destroy(&v)
 			godot.release(o)
 		}
@@ -4737,20 +4783,20 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		defer godot.destroy[.STRING_NAME](&class)
 		no_script: godot.Variant
 		object_ := i64(gde.VariantType.OBJECT)
-		empty := godot.dictionary_new()
-		defer godot.dictionary_destroy(&empty)
+		empty := dictionary.new()
+		defer dictionary.destroy(&empty)
 		r := godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(empty, object_, class, no_script, object_, class, no_script)
-		defer godot.dictionary_destroy(&r)
+		defer dictionary.destroy(&r)
 		p := &r
 		assign := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
 		for _ in 0 ..< n {
 			if kind == .DICT_OBJECTS {
-				godot.dictionary_assign(intrinsics.volatile_load(&p), subject)
+				dictionary.assign(intrinsics.volatile_load(&p), subject)
 			} else {
 				args := [1]gde.ConstTypePtr{&subject}
 				assign(intrinsics.volatile_load(&p), &args[0], nil, 1)
 			}
-			sum += godot.dictionary_size(p)
+			sum += dictionary.size(p)
 		}
 	case .DICT_EMPTY_CALL, .DICT_EMPTY:
 		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 0)
@@ -4758,9 +4804,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.Dictionary
 			if kind == .DICT_EMPTY {
-				r = godot.dictionary_new()
+				r = dictionary.new()
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.dictionary_destroy(&r)
+				dictionary.destroy(&r)
 			} else {
 				ctor(&r, nil)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
@@ -4772,10 +4818,10 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
 		for _ in 0 ..< n {
 			r: godot.Dictionary
-			if kind == .DICT_NEW { r = godot.dictionary_new() } else { ctor(&r, nil) }
-			for i in 0 ..< 16 { godot.dictionary_set(&r, godot.variant(i64(i)), godot.variant(i64(i))) }
-			sum += i64(godot.dictionary_size(&r))
-			if kind == .DICT_NEW { godot.dictionary_destroy(&r) } else { dtor(&r) }
+			if kind == .DICT_NEW { r = dictionary.new() } else { ctor(&r, nil) }
+			for i in 0 ..< 16 { dictionary.set(&r, godot.variant(i64(i)), godot.variant(i64(i))) }
+			sum += i64(dictionary.size(&r))
+			if kind == .DICT_NEW { dictionary.destroy(&r) } else { dtor(&r) }
 		}
 	case .ARRAY_NEW_CALL, .ARRAY_NEW:
 		ctor := gde.variant_get_ptr_constructor(.ARRAY, 0)
@@ -4783,9 +4829,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.Array
 			if kind == .ARRAY_NEW {
-				r = godot.array_new()
+				r = array.new()
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.array_destroy(&r)
+				array.destroy(&r)
 			} else {
 				ctor(&r, nil)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
@@ -4793,9 +4839,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .ARRAY_FROM_PACKED_CALL, .ARRAY_FROM_PACKED:
-		subject := godot.packed_int64_array_new()
+		subject := packed_int64_array.new()
 		defer godot.destroy[.PACKED_INT64_ARRAY](&subject)
-		godot.packed_int64_array_resize(&subject, 16)
+		packed_int64_array.resize(&subject, 16)
 		packed := &subject
 		ctor := gde.variant_get_ptr_constructor(.ARRAY, 5)
 		dtor := gde.variant_get_ptr_destructor(.ARRAY)
@@ -4805,7 +4851,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .ARRAY_FROM_PACKED {
 				r = godot.array_new_from_packed_int64_array(p^)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.array_destroy(&r)
+				array.destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{p}
 				ctor(&r, &args[0])
@@ -4814,9 +4860,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			}
 		}
 	case .PACKED_COPY_CALL, .PACKED_COPY:
-		subject := godot.packed_int64_array_new()
+		subject := packed_int64_array.new()
 		defer godot.destroy[.PACKED_INT64_ARRAY](&subject)
-		godot.packed_int64_array_resize(&subject, 16)
+		packed_int64_array.resize(&subject, 16)
 		packed := &subject
 		ctor := gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 1)
 		dtor := gde.variant_get_ptr_destructor(.PACKED_INT64_ARRAY)
@@ -4826,7 +4872,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .PACKED_COPY {
 				r = godot.packed_int64_array_new_from_packed_int64_array(p^)
 				sum += i64(uintptr(([^]rawptr)(&r)[1]) & 1)
-				godot.packed_int64_array_destroy(&r)
+				packed_int64_array.destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{p}
 				ctor(&r, &args[0])
@@ -4846,7 +4892,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			if kind == .PATH_COPY {
 				r = godot.node_path_new_from_node_path(p^)
 				sum += i64(uintptr((^rawptr)(&r)^) & 1)
-				godot.node_path_destroy(&r)
+				node_path.destroy(&r)
 			} else {
 				args := [1]gde.ConstTypePtr{p}
 				ctor(&r, &args[0])
@@ -4860,7 +4906,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		case .SHA1_TEXT_CALL, .SHA1_TEXT: name = "sha1_text"
 		case .SHA256_TEXT_CALL, .SHA256_TEXT: name = "sha256_text"
 		}
-		subject := godot.string_of("a line of text, na\u00efve \u65e5\u672c")
+		subject := String.of("a line of text, na\u00efve \u65e5\u672c")
 		defer godot.destroy[.STRING](&subject)
 		text := &subject
 		fn := godot.builtin_method(.STRING, name, 3942272618)
@@ -4868,32 +4914,32 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			#partial switch kind {
-			case .MD5_TEXT: r = godot.string_md5_text(s)
-			case .SHA1_TEXT: r = godot.string_sha1_text(s)
-			case .SHA256_TEXT: r = godot.string_sha256_text(s)
+			case .MD5_TEXT: r = String.md5_text(s)
+			case .SHA1_TEXT: r = String.sha1_text(s)
+			case .SHA256_TEXT: r = String.sha256_text(s)
 			case: fn(s, nil, &r, 0)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .BYTES_ASCII_CALL, .BYTES_ASCII, .BYTES_UTF8_CALL, .BYTES_UTF8, .BYTES_UTF16_CALL, .BYTES_UTF16, .BYTES_UTF32_CALL,
 	     .BYTES_UTF32, .BYTES_WCHAR_CALL, .BYTES_WCHAR, .BYTES_HEX_CALL, .BYTES_HEX:
-		line := godot.string_of("a line of text, na\u00efve \u65e5\u672c")
+		line := String.of("a line of text, na\u00efve \u65e5\u672c")
 		defer godot.destroy[.STRING](&line)
 		subject: godot.PackedByteArray
 		name: cstring
 		#partial switch kind {
 		case .BYTES_ASCII_CALL, .BYTES_ASCII:
-			plain := godot.string_of("a line of text, as ASCII")
-			subject, name = godot.string_to_ascii_buffer(&plain), "get_string_from_ascii"
+			plain := String.of("a line of text, as ASCII")
+			subject, name = String.to_ascii_buffer(&plain), "get_string_from_ascii"
 			godot.destroy[.STRING](&plain)
-		case .BYTES_UTF8_CALL, .BYTES_UTF8: subject, name = godot.string_to_utf8_buffer(&line), "get_string_from_utf8"
-		case .BYTES_UTF16_CALL, .BYTES_UTF16: subject, name = godot.string_to_utf16_buffer(&line), "get_string_from_utf16"
-		case .BYTES_UTF32_CALL, .BYTES_UTF32: subject, name = godot.string_to_utf32_buffer(&line), "get_string_from_utf32"
-		case .BYTES_WCHAR_CALL, .BYTES_WCHAR: subject, name = godot.string_to_wchar_buffer(&line), "get_string_from_wchar"
+		case .BYTES_UTF8_CALL, .BYTES_UTF8: subject, name = String.to_utf8_buffer(&line), "get_string_from_utf8"
+		case .BYTES_UTF16_CALL, .BYTES_UTF16: subject, name = String.to_utf16_buffer(&line), "get_string_from_utf16"
+		case .BYTES_UTF32_CALL, .BYTES_UTF32: subject, name = String.to_utf32_buffer(&line), "get_string_from_utf32"
+		case .BYTES_WCHAR_CALL, .BYTES_WCHAR: subject, name = String.to_wchar_buffer(&line), "get_string_from_wchar"
 		case:
-			digits := godot.string_of("00112233445566778899aAbB")
-			subject, name = godot.string_hex_decode(&digits), "hex_encode"
+			digits := String.of("00112233445566778899aAbB")
+			subject, name = String.hex_decode(&digits), "hex_encode"
 			godot.destroy[.STRING](&digits)
 		}
 		defer godot.destroy[.PACKED_BYTE_ARRAY](&subject)
@@ -4903,15 +4949,15 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			a := intrinsics.volatile_load(&bytes)
 			r: godot.String
 			#partial switch kind {
-			case .BYTES_ASCII: r = godot.packed_byte_array_get_string_from_ascii(a)
-			case .BYTES_UTF8: r = godot.packed_byte_array_get_string_from_utf8(a)
-			case .BYTES_UTF16: r = godot.packed_byte_array_get_string_from_utf16(a)
-			case .BYTES_UTF32: r = godot.packed_byte_array_get_string_from_utf32(a)
-			case .BYTES_WCHAR: r = godot.packed_byte_array_get_string_from_wchar(a)
-			case .BYTES_HEX: r = godot.packed_byte_array_hex_encode(a)
+			case .BYTES_ASCII: r = packed_byte_array.get_string_from_ascii(a)
+			case .BYTES_UTF8: r = packed_byte_array.get_string_from_utf8(a)
+			case .BYTES_UTF16: r = packed_byte_array.get_string_from_utf16(a)
+			case .BYTES_UTF32: r = packed_byte_array.get_string_from_utf32(a)
+			case .BYTES_WCHAR: r = packed_byte_array.get_string_from_wchar(a)
+			case .BYTES_HEX: r = packed_byte_array.hex_encode(a)
 			case: fn(a, nil, &r, 0)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .NUM_SCI_CALL, .NUM_SCI:
@@ -4921,11 +4967,11 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			if kind == .NUM_SCI {
-				r = godot.string_num_scientific(intrinsics.volatile_load(&v))
+				r = String.num_scientific(intrinsics.volatile_load(&v))
 			} else {
 				fn(nil, &args[0], &r, 1)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .CHR_CALL, .CHR:
@@ -4935,15 +4981,15 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			if kind == .CHR {
-				r = godot.string_chr(intrinsics.volatile_load(&code))
+				r = String.chr(intrinsics.volatile_load(&code))
 			} else {
 				fn(nil, &args[0], &r, 1)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .UNICODE_ID_CALL, .UNICODE_ID:
-		subject := godot.string_of("héllo_wörld2")
+		subject := String.of("héllo_wörld2")
 		defer godot.destroy[.STRING](&subject)
 		text := &subject
 		fn := godot.builtin_method(.STRING, "is_valid_unicode_identifier", 3918633141)
@@ -4953,7 +4999,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				fn(intrinsics.volatile_load(&text), nil, &r, 0)
 				sum += i64(r)
 			} else {
-				sum += i64(godot.string_is_valid_unicode_identifier(intrinsics.volatile_load(&text)))
+				sum += i64(String.is_valid_unicode_identifier(intrinsics.volatile_load(&text)))
 			}
 		}
 	case .RSPLIT_CALL:
@@ -4963,17 +5009,17 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			args := [3]gde.ConstTypePtr{&space, &allow_empty, &maxsplit}
 			r: godot.PackedStringArray
 			fn(intrinsics.volatile_load(&h), &args[0], &r, 3)
-			sum += godot.packed_string_array_size(&r)
+			sum += packed_string_array.size(&r)
 			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .RSPLIT:
 		for _ in 0 ..< n {
-			r := godot.string_rsplit(intrinsics.volatile_load(&h), space, true, 0)
-			sum += godot.packed_string_array_size(&r)
+			r := String.rsplit(intrinsics.volatile_load(&h), space, true, 0)
+			sum += packed_string_array.size(&r)
 			godot.destroy[.PACKED_STRING_ARRAY](&r)
 		}
 	case .SPLIT_FLOATS_CALL, .SPLIT_FLOATS:
-		numbers, comma := godot.string_of("1.5,2,3.25,-4e2,0.125"), godot.string_of(",")
+		numbers, comma := String.of("1.5,2,3.25,-4e2,0.125"), String.of(",")
 		defer godot.destroy[.STRING](&numbers)
 		defer godot.destroy[.STRING](&comma)
 		text := &numbers
@@ -4985,13 +5031,13 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				args := [2]gde.ConstTypePtr{&comma, &allow_empty}
 				fn(intrinsics.volatile_load(&text), &args[0], &r, 2)
 			} else {
-				r = godot.string_split_floats(intrinsics.volatile_load(&text), comma, true)
+				r = String.split_floats(intrinsics.volatile_load(&text), comma, true)
 			}
-			sum += godot.packed_float64_array_size(&r)
+			sum += packed_float64_array.size(&r)
 			godot.destroy[.PACKED_FLOAT64_ARRAY](&r)
 		}
 	case .JOIN_CALL, .JOIN:
-		words, between := godot.string_split(h, space, true, 0), godot.string_of(", ")
+		words, between := String.split(h, space, true, 0), String.of(", ")
 		defer godot.destroy[.PACKED_STRING_ARRAY](&words)
 		defer godot.destroy[.STRING](&between)
 		text := &between
@@ -5002,9 +5048,9 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 				args := [1]gde.ConstTypePtr{&words}
 				fn(intrinsics.volatile_load(&text), &args[0], &r, 1)
 			} else {
-				r = godot.string_join(intrinsics.volatile_load(&text), words)
+				r = String.join(intrinsics.volatile_load(&text), words)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .LPAD_CALL, .RPAD_CALL, .PAD_ZEROS_CALL, .PAD_DECIMALS_CALL:
@@ -5024,7 +5070,7 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&text), &args[0], &r, argc)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .LPAD, .RPAD, .PAD_ZEROS, .PAD_DECIMALS:
@@ -5033,12 +5079,12 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 			s := intrinsics.volatile_load(&text)
 			r: godot.String
 			#partial switch kind {
-			case .LPAD: r = godot.string_lpad(s, 10, zero)
-			case .RPAD: r = godot.string_rpad(s, 10, zero)
-			case .PAD_ZEROS: r = godot.string_pad_zeros(s, 6)
-			case .PAD_DECIMALS: r = godot.string_pad_decimals(s, 4)
+			case .LPAD: r = String.lpad(s, 10, zero)
+			case .RPAD: r = String.rpad(s, 10, zero)
+			case .PAD_ZEROS: r = String.pad_zeros(s, 6)
+			case .PAD_DECIMALS: r = String.pad_decimals(s, 4)
 			}
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .EXTENSION_CALL, .BASENAME_CALL, .FILE_CALL, .BASE_DIR_CALL:
@@ -5053,31 +5099,31 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		for _ in 0 ..< n {
 			r: godot.String
 			fn(intrinsics.volatile_load(&sc), nil, &r, 0)
-			sum += godot.string_stored_length(&r)
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .EXTENSION:
 		for _ in 0 ..< n {
-			r := godot.string_get_extension(intrinsics.volatile_load(&sc))
-			sum += godot.string_stored_length(&r)
+			r := String.get_extension(intrinsics.volatile_load(&sc))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .BASENAME:
 		for _ in 0 ..< n {
-			r := godot.string_get_basename(intrinsics.volatile_load(&sc))
-			sum += godot.string_stored_length(&r)
+			r := String.get_basename(intrinsics.volatile_load(&sc))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .FILE:
 		for _ in 0 ..< n {
-			r := godot.string_get_file(intrinsics.volatile_load(&sc))
-			sum += godot.string_stored_length(&r)
+			r := String.get_file(intrinsics.volatile_load(&sc))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	case .BASE_DIR:
 		for _ in 0 ..< n {
-			r := godot.string_get_base_dir(intrinsics.volatile_load(&sc))
-			sum += godot.string_stored_length(&r)
+			r := String.get_base_dir(intrinsics.volatile_load(&sc))
+			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
 		}
 	}
@@ -5107,10 +5153,10 @@ Quaternion_Op :: enum i64 {
 // Nanoseconds per `kind` round on a unit quaternion reread through a volatile load each round, as
 // in vector_ns.
 quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
-	a := godot.quaternion_from_euler(godot.Vector3{0.3, -1.2, 2.0})
-	b := godot.quaternion_from_euler(godot.Vector3{-0.7, 0.4, 1.1})
-	pre := godot.quaternion_from_euler(godot.Vector3{0.1, -1.0, 2.4})
-	post := godot.quaternion_from_euler(godot.Vector3{-0.9, 0.6, 0.8})
+	a := quaternion.from_euler(godot.Vector3{0.3, -1.2, 2.0})
+	b := quaternion.from_euler(godot.Vector3{-0.7, 0.4, 1.1})
+	pre := quaternion.from_euler(godot.Vector3{0.1, -1.0, 2.4})
+	post := quaternion.from_euler(godot.Vector3{-0.9, 0.6, 0.8})
 	weight := f64(0.25)
 	order := i64(2)
 	ref := &a
@@ -5118,7 +5164,7 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 	cubic_fn := godot.builtin_method(.QUATERNION, "spherical_cubic_interpolate", 2150967576)
 	euler_fn := godot.builtin_method(.QUATERNION, "get_euler", 1394941017)
 	inverse_fn := godot.builtin_method(.QUATERNION, "inverse", 4274879941)
-	ln := godot.quaternion_log(&a)
+	ln := quaternion.log(&a)
 	b_t, pre_t, post_t := f64(0.1), f64(-0.1), f64(0.2)
 	sum: f32
 	start := time.tick_now()
@@ -5131,7 +5177,7 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .SLERP:
-		for _ in 0 ..< n { sum += godot.quaternion_slerp(intrinsics.volatile_load(&ref), b, weight).x }
+		for _ in 0 ..< n { sum += quaternion.slerp(intrinsics.volatile_load(&ref), b, weight).x }
 	case .CUBIC_CALL:
 		for _ in 0 ..< n {
 			args := [4]gde.ConstTypePtr{&b, &pre, &post, &weight}
@@ -5140,7 +5186,7 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .CUBIC:
-		for _ in 0 ..< n { sum += godot.quaternion_spherical_cubic_interpolate(intrinsics.volatile_load(&ref), b, pre, post, weight).x }
+		for _ in 0 ..< n { sum += quaternion.spherical_cubic_interpolate(intrinsics.volatile_load(&ref), b, pre, post, weight).x }
 	case .GET_EULER_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&order}
@@ -5149,7 +5195,7 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .GET_EULER:
-		for _ in 0 ..< n { sum += godot.quaternion_get_euler(intrinsics.volatile_load(&ref), order).x }
+		for _ in 0 ..< n { sum += quaternion.get_euler(intrinsics.volatile_load(&ref), order).x }
 	case .INVERSE_CALL:
 		for _ in 0 ..< n {
 			r: godot.Quaternion
@@ -5157,7 +5203,7 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .INVERSE:
-		for _ in 0 ..< n { sum += godot.quaternion_inverse(intrinsics.volatile_load(&ref)).x }
+		for _ in 0 ..< n { sum += quaternion.inverse(intrinsics.volatile_load(&ref)).x }
 	case .LOG_CALL, .EXP_CALL:
 		if kind == .EXP_CALL { ref = &ln }
 		fn := godot.builtin_method(.QUATERNION, "log" if kind == .LOG_CALL else "exp", 4274879941)
@@ -5167,10 +5213,10 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 			sum += r.x
 		}
 	case .LOG:
-		for _ in 0 ..< n { sum += godot.quaternion_log(intrinsics.volatile_load(&ref)).x }
+		for _ in 0 ..< n { sum += quaternion.log(intrinsics.volatile_load(&ref)).x }
 	case .EXP:
 		ref = &ln
-		for _ in 0 ..< n { sum += godot.quaternion_exp(intrinsics.volatile_load(&ref)).x }
+		for _ in 0 ..< n { sum += quaternion.exp(intrinsics.volatile_load(&ref)).x }
 	case .CUBIC_TIME_CALL:
 		fn := godot.builtin_method(.QUATERNION, "spherical_cubic_interpolate_in_time", 1436023539)
 		for _ in 0 ..< n {
@@ -5181,7 +5227,7 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 		}
 	case .CUBIC_TIME:
 		for _ in 0 ..< n {
-			sum += godot.quaternion_spherical_cubic_interpolate_in_time(intrinsics.volatile_load(&ref), b, pre, post, weight, b_t, pre_t, post_t).x
+			sum += quaternion.spherical_cubic_interpolate_in_time(intrinsics.volatile_load(&ref), b, pre, post, weight, b_t, pre_t, post_t).x
 		}
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
@@ -5224,7 +5270,7 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 			sum += r.d
 		}
 	case .NORMALIZED:
-		for _ in 0 ..< n { sum += godot.plane_normalized(intrinsics.volatile_load(&ref)).d }
+		for _ in 0 ..< n { sum += plane.normalized(intrinsics.volatile_load(&ref)).d }
 	case .DISTANCE_TO_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&point}
@@ -5233,7 +5279,7 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 			sum += f32(r)
 		}
 	case .DISTANCE_TO:
-		for _ in 0 ..< n { sum += f32(godot.plane_distance_to(intrinsics.volatile_load(&ref), point)) }
+		for _ in 0 ..< n { sum += f32(plane.distance_to(intrinsics.volatile_load(&ref), point)) }
 	case .INTERSECT_3_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&b, &c}
@@ -5243,7 +5289,7 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 		}
 	case .INTERSECT_3:
 		for _ in 0 ..< n {
-			r := godot.plane_intersect_3(intrinsics.volatile_load(&ref), b, c)
+			r := plane.intersect_3(intrinsics.volatile_load(&ref), b, c)
 			sum += f32(u8(r._opaque[1]))
 		}
 	case .INTERSECTS_RAY_CALL:
@@ -5255,7 +5301,7 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 		}
 	case .INTERSECTS_RAY:
 		for _ in 0 ..< n {
-			r := godot.plane_intersects_ray(intrinsics.volatile_load(&ref), point, dir)
+			r := plane.intersects_ray(intrinsics.volatile_load(&ref), point, dir)
 			sum += f32(u8(r._opaque[1]))
 		}
 	}
@@ -5300,7 +5346,7 @@ aabb_ns :: proc(self: ^Bench, kind: AABB_Op, n: i64) -> f64 {
 			sum += r.size.x
 		}
 	case .MERGE:
-		for _ in 0 ..< n { sum += godot.aabb_merge(intrinsics.volatile_load(&ref), b).size.x }
+		for _ in 0 ..< n { sum += aabb.merge(intrinsics.volatile_load(&ref), b).size.x }
 	case .INTERSECTS_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&b}
@@ -5309,7 +5355,7 @@ aabb_ns :: proc(self: ^Bench, kind: AABB_Op, n: i64) -> f64 {
 			sum += f32(int(r))
 		}
 	case .INTERSECTS:
-		for _ in 0 ..< n { sum += f32(int(godot.aabb_intersects(intrinsics.volatile_load(&ref), b))) }
+		for _ in 0 ..< n { sum += f32(int(aabb.intersects(intrinsics.volatile_load(&ref), b))) }
 	case .INTERSECTS_PLANE_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&plane}
@@ -5318,7 +5364,7 @@ aabb_ns :: proc(self: ^Bench, kind: AABB_Op, n: i64) -> f64 {
 			sum += f32(int(r))
 		}
 	case .INTERSECTS_PLANE:
-		for _ in 0 ..< n { sum += f32(int(godot.aabb_intersects_plane(intrinsics.volatile_load(&ref), plane))) }
+		for _ in 0 ..< n { sum += f32(int(aabb.intersects_plane(intrinsics.volatile_load(&ref), plane))) }
 	case .INTERSECTS_RAY_CALL:
 		for _ in 0 ..< n {
 			args := [2]gde.ConstTypePtr{&from, &dir}
@@ -5328,7 +5374,7 @@ aabb_ns :: proc(self: ^Bench, kind: AABB_Op, n: i64) -> f64 {
 		}
 	case .INTERSECTS_RAY:
 		for _ in 0 ..< n {
-			r := godot.aabb_intersects_ray(intrinsics.volatile_load(&ref), from, dir)
+			r := aabb.intersects_ray(intrinsics.volatile_load(&ref), from, dir)
 			sum += f32(u8(r._opaque[1]))
 		}
 	}
@@ -5373,7 +5419,7 @@ rect2_ns :: proc(self: ^Bench, kind: Rect2_Op, n: i64) -> f64 {
 			sum += f32(int(r))
 		}
 	case .HAS_POINT:
-		for _ in 0 ..< n { sum += f32(int(godot.rect2_has_point(intrinsics.volatile_load(&ref), point))) }
+		for _ in 0 ..< n { sum += f32(int(rect2.has_point(intrinsics.volatile_load(&ref), point))) }
 	case .INTERSECTION_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&b}
@@ -5382,7 +5428,7 @@ rect2_ns :: proc(self: ^Bench, kind: Rect2_Op, n: i64) -> f64 {
 			sum += r.size.x
 		}
 	case .INTERSECTION:
-		for _ in 0 ..< n { sum += godot.rect2_intersection(intrinsics.volatile_load(&ref), b).size.x }
+		for _ in 0 ..< n { sum += rect2.intersection(intrinsics.volatile_load(&ref), b).size.x }
 	case .MERGE_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&b}
@@ -5391,7 +5437,7 @@ rect2_ns :: proc(self: ^Bench, kind: Rect2_Op, n: i64) -> f64 {
 			sum += r.size.x
 		}
 	case .MERGE:
-		for _ in 0 ..< n { sum += godot.rect2_merge(intrinsics.volatile_load(&ref), b).size.x }
+		for _ in 0 ..< n { sum += rect2.merge(intrinsics.volatile_load(&ref), b).size.x }
 	case .I_INTERSECTION_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&bi}
@@ -5400,7 +5446,7 @@ rect2_ns :: proc(self: ^Bench, kind: Rect2_Op, n: i64) -> f64 {
 			sum += f32(r.size.x)
 		}
 	case .I_INTERSECTION:
-		for _ in 0 ..< n { sum += f32(godot.rect2i_intersection(intrinsics.volatile_load(&refi), bi).size.x) }
+		for _ in 0 ..< n { sum += f32(rect2i.intersection(intrinsics.volatile_load(&refi), bi).size.x) }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
@@ -5483,8 +5529,8 @@ packed_sort_ns :: proc(self: ^Bench, kind: Packed_Sort_Op, size: i64, n: i64) ->
 		defer godot.destroy[.PACKED_STRING_ARRAY](&a)
 		for i in 0 ..< size {
 			t := godot.utility_str(godot.variant(i * 37 % 101))
-			godot.packed_string_array_push_back(&a, t)
-			godot.string_destroy(&t)
+			packed_string_array.push_back(&a, t)
+			String.destroy(&t)
 		}
 		sort_fn := godot.builtin_method(.PACKED_STRING_ARRAY, "sort", 3218959716)
 		// Owned storage, which neither sort moves; each round puts the same Strings back in the
@@ -5496,7 +5542,7 @@ packed_sort_ns :: proc(self: ^Bench, kind: Packed_Sort_Op, size: i64, n: i64) ->
 		start := time.tick_now()
 		for _ in 0 ..< n {
 			copy(ys, source)
-			if kind == .STRING_CALL { sort_fn(&a, nil, nil, 0) } else { godot.packed_string_array_sort(&a) }
+			if kind == .STRING_CALL { sort_fn(&a, nil, nil, 0) } else { packed_string_array.sort(&a) }
 		}
 		ns := f64(time.tick_since(start)) / f64(n)
 		copy(ys, source)
@@ -5508,8 +5554,8 @@ packed_sort_ns :: proc(self: ^Bench, kind: Packed_Sort_Op, size: i64, n: i64) ->
 		clear_fn := godot.builtin_method(.PACKED_INT32_ARRAY, "clear", 3218959716)
 		start := time.tick_now()
 		for _ in 0 ..< n {
-			if kind == .CLEAR_CALL { clear_fn(&a, nil, nil, 0) } else { godot.packed_int32_array_clear(&a) }
-			godot.packed_int32_array_resize(&a, size)
+			if kind == .CLEAR_CALL { clear_fn(&a, nil, nil, 0) } else { packed_int32_array.clear(&a) }
+			packed_int32_array.resize(&a, size)
 		}
 		ns := f64(time.tick_since(start)) / f64(n)
 		self.total += godot.packed_stored_size(&a)
@@ -5556,15 +5602,15 @@ packed_sort_rounds :: proc(self: ^Bench, $E: typeid, $A: typeid, $T: gde.Variant
 
 // The bindings' sort of `a`, a packed array of `E`.
 godot_sort :: #force_inline proc "contextless" ($E: typeid, a: rawptr) {
-	when E == i32 { godot.packed_int32_array_sort((^godot.PackedInt32Array)(a)) }
-	else when E == f32 { godot.packed_float32_array_sort((^godot.PackedFloat32Array)(a)) }
-	else when E == i64 { godot.packed_int64_array_sort((^godot.PackedInt64Array)(a)) }
-	else when E == f64 { godot.packed_float64_array_sort((^godot.PackedFloat64Array)(a)) }
-	else when E == godot.Vector2 { godot.packed_vector2_array_sort((^godot.PackedVector2Array)(a)) }
-	else when E == godot.Vector3 { godot.packed_vector3_array_sort((^godot.PackedVector3Array)(a)) }
-	else when E == godot.Color { godot.packed_color_array_sort((^godot.PackedColorArray)(a)) }
-	else when E == godot.Vector4 { godot.packed_vector4_array_sort((^godot.PackedVector4Array)(a)) }
-	else { godot.packed_byte_array_sort((^godot.PackedByteArray)(a)) }
+	when E == i32 { packed_int32_array.sort((^godot.PackedInt32Array)(a)) }
+	else when E == f32 { packed_float32_array.sort((^godot.PackedFloat32Array)(a)) }
+	else when E == i64 { packed_int64_array.sort((^godot.PackedInt64Array)(a)) }
+	else when E == f64 { packed_float64_array.sort((^godot.PackedFloat64Array)(a)) }
+	else when E == godot.Vector2 { packed_vector2_array.sort((^godot.PackedVector2Array)(a)) }
+	else when E == godot.Vector3 { packed_vector3_array.sort((^godot.PackedVector3Array)(a)) }
+	else when E == godot.Color { packed_color_array.sort((^godot.PackedColorArray)(a)) }
+	else when E == godot.Vector4 { packed_vector4_array.sort((^godot.PackedVector4Array)(a)) }
+	else { packed_byte_array.sort((^godot.PackedByteArray)(a)) }
 }
 
 // Nanoseconds per `kind` round on 0 to 63 in a PackedInt64Array and "0" to "15" in a
@@ -5576,11 +5622,11 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 	a := godot.packed_of(xs[:])
 	defer godot.destroy[.PACKED_INT64_ARRAY](&a)
 	words: [16]godot.String
-	for &w, i in words { w = godot.string_of_int(i64(i)) }
+	for &w, i in words { w = String.of_int(i64(i)) }
 	sa := godot.packed_of(words[:])
 	defer godot.destroy[.PACKED_STRING_ARRAY](&sa)
 	for &w in words { godot.destroy[.STRING](&w) }
-	key := godot.string_of_int(12)
+	key := String.of_int(12)
 	defer godot.destroy[.STRING](&key)
 	ref := &a
 	at, from := i64(40), i64(0)
@@ -5598,7 +5644,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .SIZE:
-		for _ in 0 ..< n { sum += godot.packed_int64_array_size(intrinsics.volatile_load(&ref)) }
+		for _ in 0 ..< n { sum += packed_int64_array.size(intrinsics.volatile_load(&ref)) }
 	case .GET_CALL:
 		for _ in 0 ..< n {
 			i := intrinsics.volatile_load(&at)
@@ -5608,7 +5654,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .GET:
-		for _ in 0 ..< n { sum += godot.packed_int64_array_get(&a, intrinsics.volatile_load(&at)) }
+		for _ in 0 ..< n { sum += packed_int64_array.get(&a, intrinsics.volatile_load(&at)) }
 	case .FIND_CALL:
 		for _ in 0 ..< n {
 			v := intrinsics.volatile_load(&at)
@@ -5618,7 +5664,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .FIND:
-		for _ in 0 ..< n { sum += godot.packed_int64_array_find(&a, intrinsics.volatile_load(&at), from) }
+		for _ in 0 ..< n { sum += packed_int64_array.find(&a, intrinsics.volatile_load(&at), from) }
 	case .STRING_FIND_CALL:
 		for _ in 0 ..< n {
 			f := intrinsics.volatile_load(&from)
@@ -5628,7 +5674,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .STRING_FIND:
-		for _ in 0 ..< n { sum += godot.packed_string_array_find(&sa, key, intrinsics.volatile_load(&from)) }
+		for _ in 0 ..< n { sum += packed_string_array.find(&sa, key, intrinsics.volatile_load(&from)) }
 	case .SLICE_CALL, .SLICE:
 		slice_fn := godot.builtin_method(.PACKED_INT64_ARRAY, "slice", 1726550804)
 		for _ in 0 ..< n {
@@ -5636,7 +5682,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			begin, end := i64(8), intrinsics.volatile_load(&at)
 			r: godot.PackedInt64Array
 			if kind == .SLICE {
-				r = godot.packed_int64_array_slice(p, begin, end)
+				r = packed_int64_array.slice(p, begin, end)
 			} else {
 				args := [2]gde.ConstTypePtr{&begin, &end}
 				slice_fn(p, &args[0], &r, 2)
@@ -5653,7 +5699,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			begin, end := i64(2), intrinsics.volatile_load(&last)
 			r: godot.PackedStringArray
 			if kind == .STRING_SLICE {
-				r = godot.packed_string_array_slice(p, begin, end)
+				r = packed_string_array.slice(p, begin, end)
 			} else {
 				args := [2]gde.ConstTypePtr{&begin, &end}
 				slice_fn(p, &args[0], &r, 2)
@@ -5666,7 +5712,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 		// that reaches an end is resized back by the bindings, the same for both rows of a pair.
 		w := godot.packed_of(xs[:])
 		defer godot.destroy[.PACKED_INT64_ARRAY](&w)
-		godot.packed_int64_array_resize(&w, 32)
+		packed_int64_array.resize(&w, 32)
 		eight := godot.packed_of(xs[:8])
 		defer godot.destroy[.PACKED_INT64_ARRAY](&eight)
 		subject := &w
@@ -5678,9 +5724,9 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			value := i
 			#partial switch kind {
 			case .PUSH_CALL, .PUSH:
-				if godot.packed_stored_size(p) == 64 { godot.packed_int64_array_resize(p, 32) }
+				if godot.packed_stored_size(p) == 64 { packed_int64_array.resize(p, 32) }
 				if kind == .PUSH {
-					sum += i64(godot.packed_int64_array_push_back(p, value))
+					sum += i64(packed_int64_array.push_back(p, value))
 				} else {
 					r: u8
 					args := [1]gde.ConstTypePtr{&value}
@@ -5690,7 +5736,7 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 			case .RESIZE_CALL, .RESIZE:
 				size := 32 + 8 * (i & 1)
 				if kind == .RESIZE {
-					sum += godot.packed_int64_array_resize(p, size)
+					sum += packed_int64_array.resize(p, size)
 				} else {
 					r: i64
 					args := [1]gde.ConstTypePtr{&size}
@@ -5698,9 +5744,9 @@ packed_ns :: proc(self: ^Bench, kind: Packed_Op, n: i64) -> f64 {
 					sum += r
 				}
 			case .APPEND_ARRAY_CALL, .APPEND_ARRAY:
-				if godot.packed_stored_size(p) == 64 { godot.packed_int64_array_resize(p, 32) }
+				if godot.packed_stored_size(p) == 64 { packed_int64_array.resize(p, 32) }
 				if kind == .APPEND_ARRAY {
-					godot.packed_int64_array_append_array(p, eight)
+					packed_int64_array.append_array(p, eight)
 				} else {
 					args := [1]gde.ConstTypePtr{&eight}
 					append_array_fn(p, &args[0], nil, 1)
@@ -5746,14 +5792,14 @@ Array_Op :: enum i64 {
 array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 	xs: [64]i64
 	for &x, i in xs { x = i64(i) }
-	a := godot.array_of(xs[:])
+	a := array.of(xs[:])
 	defer godot.destroy[.ARRAY](&a)
 	words: [16]godot.String
-	for &w, i in words { w = godot.string_of_int(i64(i)) }
-	sa := godot.array_of(words[:])
+	for &w, i in words { w = String.of_int(i64(i)) }
+	sa := array.of(words[:])
 	defer godot.destroy[.ARRAY](&sa)
 	for &w in words { godot.destroy[.STRING](&w) }
-	key := godot.string_of_int(12)
+	key := String.of_int(12)
 	defer godot.destroy[.STRING](&key)
 	kv := godot.variant(key)
 	defer gde.variant_destroy(&kv)
@@ -5772,7 +5818,7 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .SIZE:
-		for _ in 0 ..< n { sum += godot.array_size(intrinsics.volatile_load(&ref)) }
+		for _ in 0 ..< n { sum += array.size(intrinsics.volatile_load(&ref)) }
 	case .GET_CALL:
 		for _ in 0 ..< n {
 			i := intrinsics.volatile_load(&at)
@@ -5783,7 +5829,7 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 		}
 	case .GET:
 		for _ in 0 ..< n {
-			r := godot.array_get(&a, intrinsics.volatile_load(&at))
+			r := array.get(&a, intrinsics.volatile_load(&at))
 			sum += godot.from_variant(i64, &r)
 		}
 	case .FIND_CALL:
@@ -5795,7 +5841,7 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .FIND:
-		for _ in 0 ..< n { sum += godot.array_find(&a, godot.variant(intrinsics.volatile_load(&at)), from) }
+		for _ in 0 ..< n { sum += array.find(&a, godot.variant(intrinsics.volatile_load(&at)), from) }
 	case .STRING_FIND_CALL:
 		for _ in 0 ..< n {
 			f := intrinsics.volatile_load(&from)
@@ -5805,7 +5851,7 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .STRING_FIND:
-		for _ in 0 ..< n { sum += godot.array_find(&sa, kv, intrinsics.volatile_load(&from)) }
+		for _ in 0 ..< n { sum += array.find(&sa, kv, intrinsics.volatile_load(&from)) }
 	case .SET_CALL:
 		set_fn := godot.builtin_method(.ARRAY, "set", 3798478031)
 		for _ in 0 ..< n {
@@ -5814,13 +5860,13 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&i, &v}
 			set_fn(intrinsics.volatile_load(&ref), &args[0], nil, 2)
 		}
-		sum += godot.array_size(&a)
+		sum += array.size(&a)
 	case .SET:
 		for _ in 0 ..< n {
 			i := intrinsics.volatile_load(&at)
-			godot.array_set(intrinsics.volatile_load(&ref), i, godot.variant(i))
+			array.set(intrinsics.volatile_load(&ref), i, godot.variant(i))
 		}
-		sum += godot.array_size(&a)
+		sum += array.size(&a)
 	case .SET_STRING_CALL, .SET_STRING, .SET_NAME_CALL, .SET_NAME:
 		name := godot.name_of("12")
 		defer godot.destroy[.STRING_NAME](&name)
@@ -5840,32 +5886,32 @@ array_ns :: proc(self: ^Bench, kind: Array_Op, n: i64) -> f64 {
 		} else {
 			for _ in 0 ..< n {
 				i := intrinsics.volatile_load(&at)
-				godot.array_set(intrinsics.volatile_load(&ref), i, held)
-				godot.array_set(intrinsics.volatile_load(&ref), i, godot.variant(i))
+				array.set(intrinsics.volatile_load(&ref), i, held)
+				array.set(intrinsics.volatile_load(&ref), i, godot.variant(i))
 			}
 		}
-		sum += godot.array_size(&a)
+		sum += array.size(&a)
 	case .FILL_CALL, .FILL, .FILL_LATE_CALL, .FILL_LATE:
 		fill_fn := godot.builtin_method(.ARRAY, "fill", 3316032543)
 		late := kind == .FILL_LATE_CALL || kind == .FILL_LATE
 		for i in 0 ..< n {
-			if late { godot.array_set(&a, 63, kv) }
+			if late { array.set(&a, 63, kv) }
 			v := godot.variant(i)
 			if kind == .FILL || kind == .FILL_LATE {
-				godot.array_fill(intrinsics.volatile_load(&ref), v)
+				array.fill(intrinsics.volatile_load(&ref), v)
 			} else {
 				args := [1]gde.ConstTypePtr{&v}
 				fill_fn(intrinsics.volatile_load(&ref), &args[0], nil, 1)
 			}
 		}
-		sum += godot.array_size(&a)
+		sum += array.size(&a)
 	case .REVERSE_CALL:
 		reverse_fn := godot.builtin_method(.ARRAY, "reverse", 3218959716)
 		for _ in 0 ..< n { reverse_fn(intrinsics.volatile_load(&ref), nil, nil, 0) }
-		sum += godot.array_size(&a)
+		sum += array.size(&a)
 	case .REVERSE:
-		for _ in 0 ..< n { godot.array_reverse(intrinsics.volatile_load(&ref)) }
-		sum += godot.array_size(&a)
+		for _ in 0 ..< n { array.reverse(intrinsics.volatile_load(&ref)) }
+		sum += array.size(&a)
 	case .SET_OBJECT_CALL, .SET_OBJECT:
 		sum += array_set_object_rounds(kind, n)
 	}
@@ -5881,14 +5927,14 @@ array_set_object_rounds :: proc(kind: Array_Op, n: i64) -> i64 {
 	class := godot.name_of("RefCounted")
 	defer godot.destroy[.STRING_NAME](&class)
 	no_script: godot.Variant
-	base := godot.array_new()
+	base := array.new()
 	a := godot.array_new_from_array_int_string_name_variant(base, i64(gde.VariantType.OBJECT), class, no_script)
-	godot.array_destroy(&base)
-	defer godot.array_destroy(&a)
+	array.destroy(&base)
+	defer array.destroy(&a)
 	for _ in 0 ..< 64 {
 		o := godot.construct(godot.RefCounted)
 		v := godot.variant(o)
-		godot.array_push_back(&a, v)
+		array.push_back(&a, v)
 		gde.variant_destroy(&v)
 		godot.release(o)
 	}
@@ -5906,13 +5952,13 @@ array_set_object_rounds :: proc(kind: Array_Op, n: i64) -> i64 {
 		i := intrinsics.volatile_load(&at)
 		v := &held[r & 1]
 		if kind == .SET_OBJECT {
-			godot.array_set(intrinsics.volatile_load(&ref), i, v^)
+			array.set(intrinsics.volatile_load(&ref), i, v^)
 		} else {
 			args := [2]gde.ConstTypePtr{&i, v}
 			set_fn(intrinsics.volatile_load(&ref), &args[0], nil, 2)
 		}
 	}
-	return godot.array_size(&a)
+	return array.size(&a)
 }
 
 // The Dictionary reads `dict_ns` times, paired the same way as Vector_Op.
@@ -5957,17 +6003,17 @@ Dict_Op :: enum i64 {
 // itself, and one of the Strings "0" to "15": has and get look up 40 and "12", the key reread
 // through a volatile load each round, as in packed_ns.
 dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
-	d := godot.dictionary_new()
+	d := dictionary.new()
 	defer godot.destroy[.DICTIONARY](&d)
 	for i in 0 ..< i64(64) { godot.dict_set(&d, i, i * 3) }
-	sd := godot.dictionary_new()
+	sd := dictionary.new()
 	defer godot.destroy[.DICTIONARY](&sd)
 	for i in 0 ..< i64(16) {
-		w := godot.string_of_int(i)
+		w := String.of_int(i)
 		godot.dict_set(&sd, w, i)
 		godot.destroy[.STRING](&w)
 	}
-	key := godot.string_of_int(12)
+	key := String.of_int(12)
 	defer godot.destroy[.STRING](&key)
 	kv := godot.variant(key)
 	defer gde.variant_destroy(&kv)
@@ -5990,11 +6036,11 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 	assign_fn := godot.builtin_method(.DICTIONARY, "assign", 3642266950)
 	sort_fn := godot.builtin_method(.DICTIONARY, "sort", 3218959716)
 	equal_fn := godot.builtin_method(.DICTIONARY, "recursive_equal", 1404404751)
-	twin := godot.dictionary_duplicate(&d, false)
+	twin := dictionary.duplicate(&d, false)
 	defer godot.destroy[.DICTIONARY](&twin)
-	if kind == .MERGE_CALL || kind == .MERGE { godot.dictionary_merge(&d, sd, true) }
-	okeys := godot.dictionary_new()
-	defer godot.dictionary_destroy(&okeys)
+	if kind == .MERGE_CALL || kind == .MERGE { dictionary.merge(&d, sd, true) }
+	okeys := dictionary.new()
+	defer dictionary.destroy(&okeys)
 	okey: godot.Variant
 	defer gde.variant_destroy(&okey)
 	okp := &okey
@@ -6005,11 +6051,11 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		no_script: godot.Variant
 		base := okeys
 		okeys = godot.dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant(base, i64(gde.VariantType.OBJECT), class, no_script, i64(gde.VariantType.NIL), no_class, no_script)
-		godot.dictionary_destroy(&base)
+		dictionary.destroy(&base)
 		for i in 0 ..< i64(16) {
 			o := godot.construct(godot.RefCounted)
 			v := godot.variant(o)
-			godot.dictionary_set(&okeys, v, godot.variant(i))
+			dictionary.set(&okeys, v, godot.variant(i))
 			if i == 12 { gde.variant_new_copy(&okey, &v) }
 			gde.variant_destroy(&v)
 			godot.release(o)
@@ -6026,7 +6072,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			sum += r
 		}
 	case .SIZE:
-		for _ in 0 ..< n { sum += godot.dictionary_size(intrinsics.volatile_load(&ref)) }
+		for _ in 0 ..< n { sum += dictionary.size(intrinsics.volatile_load(&ref)) }
 	case .HAS_CALL:
 		for _ in 0 ..< n {
 			v := godot.variant(intrinsics.volatile_load(&at))
@@ -6036,7 +6082,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .HAS:
-		for _ in 0 ..< n { sum += i64(godot.dictionary_has(&d, godot.variant(intrinsics.volatile_load(&at)))) }
+		for _ in 0 ..< n { sum += i64(dictionary.has(&d, godot.variant(intrinsics.volatile_load(&at)))) }
 	case .GET_CALL:
 		for _ in 0 ..< n {
 			v := godot.variant(intrinsics.volatile_load(&at))
@@ -6047,7 +6093,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		}
 	case .GET:
 		for _ in 0 ..< n {
-			r := godot.dictionary_get(&d, godot.variant(intrinsics.volatile_load(&at)), nothing)
+			r := dictionary.get(&d, godot.variant(intrinsics.volatile_load(&at)), nothing)
 			sum += godot.from_variant(i64, &r)
 		}
 	case .STRING_HAS_CALL:
@@ -6058,7 +6104,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .STRING_HAS:
-		for _ in 0 ..< n { sum += i64(godot.dictionary_has(&sd, intrinsics.volatile_load(&skey)^)) }
+		for _ in 0 ..< n { sum += i64(dictionary.has(&sd, intrinsics.volatile_load(&skey)^)) }
 	case .OBJECT_HAS_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{intrinsics.volatile_load(&okp)}
@@ -6067,19 +6113,19 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .OBJECT_HAS:
-		for _ in 0 ..< n { sum += i64(godot.dictionary_has(&okeys, intrinsics.volatile_load(&okp)^)) }
+		for _ in 0 ..< n { sum += i64(dictionary.has(&okeys, intrinsics.volatile_load(&okp)^)) }
 	case .KEYS_CALL, .VALUES_CALL:
 		fn := keys_fn if kind == .KEYS_CALL else values_fn
 		for _ in 0 ..< n {
 			r: godot.Array
 			fn(intrinsics.volatile_load(&ref), nil, &r, 0)
-			sum += godot.array_size(&r)
+			sum += array.size(&r)
 			godot.destroy[.ARRAY](&r)
 		}
 	case .KEYS, .VALUES:
 		for _ in 0 ..< n {
-			r := godot.dictionary_keys(intrinsics.volatile_load(&ref)) if kind == .KEYS else godot.dictionary_values(intrinsics.volatile_load(&ref))
-			sum += godot.array_size(&r)
+			r := dictionary.keys(intrinsics.volatile_load(&ref)) if kind == .KEYS else dictionary.values(intrinsics.volatile_load(&ref))
+			sum += array.size(&r)
 			godot.destroy[.ARRAY](&r)
 		}
 	case .FIND_KEY_CALL:
@@ -6092,7 +6138,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		}
 	case .FIND_KEY:
 		for _ in 0 ..< n {
-			r := godot.dictionary_find_key(&d, godot.variant(intrinsics.volatile_load(&value)))
+			r := dictionary.find_key(&d, godot.variant(intrinsics.volatile_load(&value)))
 			sum += godot.from_variant(i64, &r)
 		}
 	case .SET_CALL:
@@ -6105,7 +6151,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		}
 	case .SET:
 		for i in 0 ..< n {
-			sum += i64(godot.dictionary_set(&d, godot.variant(intrinsics.volatile_load(&at)), godot.variant(i)))
+			sum += i64(dictionary.set(&d, godot.variant(intrinsics.volatile_load(&at)), godot.variant(i)))
 		}
 	case .GET_OR_ADD_CALL:
 		for _ in 0 ..< n {
@@ -6117,7 +6163,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 		}
 	case .GET_OR_ADD:
 		for _ in 0 ..< n {
-			r := godot.dictionary_get_or_add(&d, godot.variant(intrinsics.volatile_load(&at)), nothing)
+			r := dictionary.get_or_add(&d, godot.variant(intrinsics.volatile_load(&at)), nothing)
 			sum += godot.from_variant(i64, &r)
 		}
 	case .FILL_CALL:
@@ -6128,17 +6174,17 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 				r: u8
 				set_fn(&sd, &args[0], &r, 2)
 			}
-			sum += godot.dictionary_size(&sd)
+			sum += dictionary.size(&sd)
 			clear_fn(&sd, nil, nil, 0)
 		}
 	case .FILL:
 		for _ in 0 ..< n {
 			for i in 0 ..< i64(64) {
 				k := godot.variant(intrinsics.volatile_load(&at) + i)
-				godot.dictionary_set(&sd, k, k)
+				dictionary.set(&sd, k, k)
 			}
-			sum += godot.dictionary_size(&sd)
-			godot.dictionary_clear(&sd)
+			sum += dictionary.size(&sd)
+			dictionary.clear(&sd)
 		}
 	case .ERASE_CALL:
 		for i in 0 ..< n {
@@ -6152,8 +6198,8 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 	case .ERASE:
 		for i in 0 ..< n {
 			k := godot.variant(intrinsics.volatile_load(&at))
-			sum += i64(godot.dictionary_erase(&d, k))
-			godot.dictionary_set(&d, k, godot.variant(i))
+			sum += i64(dictionary.erase(&d, k))
+			dictionary.set(&d, k, godot.variant(i))
 		}
 	case .DUPLICATE_CALL:
 		for _ in 0 ..< n {
@@ -6161,13 +6207,13 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			args := [1]gde.ConstTypePtr{&deep}
 			r: godot.Dictionary
 			duplicate_fn(intrinsics.volatile_load(&ref), &args[0], &r, 1)
-			sum += godot.dictionary_size(&r)
+			sum += dictionary.size(&r)
 			godot.destroy[.DICTIONARY](&r)
 		}
 	case .DUPLICATE:
 		for _ in 0 ..< n {
-			r := godot.dictionary_duplicate(intrinsics.volatile_load(&ref), false)
-			sum += godot.dictionary_size(&r)
+			r := dictionary.duplicate(intrinsics.volatile_load(&ref), false)
+			sum += dictionary.size(&r)
 			godot.destroy[.DICTIONARY](&r)
 		}
 	case .MERGE_CALL:
@@ -6175,39 +6221,39 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			overwrite := true
 			args := [2]gde.ConstTypePtr{&sd, &overwrite}
 			merge_fn(intrinsics.volatile_load(&ref), &args[0], nil, 2)
-			sum += godot.dictionary_size(&d)
+			sum += dictionary.size(&d)
 		}
 	case .MERGE:
 		for _ in 0 ..< n {
-			godot.dictionary_merge(intrinsics.volatile_load(&ref), sd, true)
-			sum += godot.dictionary_size(&d)
+			dictionary.merge(intrinsics.volatile_load(&ref), sd, true)
+			sum += dictionary.size(&d)
 		}
 	case .ASSIGN_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&d}
 			assign_fn(&twin, &args[0], nil, 1)
-			sum += godot.dictionary_size(&twin)
+			sum += dictionary.size(&twin)
 		}
 	case .ASSIGN:
 		for _ in 0 ..< n {
-			godot.dictionary_assign(&twin, intrinsics.volatile_load(&ref)^)
-			sum += godot.dictionary_size(&twin)
+			dictionary.assign(&twin, intrinsics.volatile_load(&ref)^)
+			sum += dictionary.size(&twin)
 		}
 	case .SORT_CALL:
 		for i in 0 ..< n {
 			k := godot.variant(intrinsics.volatile_load(&at))
-			godot.dictionary_erase(&d, k)
-			godot.dictionary_set(&d, k, godot.variant(i))
+			dictionary.erase(&d, k)
+			dictionary.set(&d, k, godot.variant(i))
 			sort_fn(&d, nil, nil, 0)
-			sum += godot.dictionary_size(&d)
+			sum += dictionary.size(&d)
 		}
 	case .SORT:
 		for i in 0 ..< n {
 			k := godot.variant(intrinsics.volatile_load(&at))
-			godot.dictionary_erase(&d, k)
-			godot.dictionary_set(&d, k, godot.variant(i))
-			godot.dictionary_sort(&d)
-			sum += godot.dictionary_size(&d)
+			dictionary.erase(&d, k)
+			dictionary.set(&d, k, godot.variant(i))
+			dictionary.sort(&d)
+			sum += dictionary.size(&d)
 		}
 	case .EQUAL_CALL:
 		for _ in 0 ..< n {
@@ -6218,7 +6264,7 @@ dict_ns :: proc(self: ^Bench, kind: Dict_Op, n: i64) -> f64 {
 			sum += i64(r)
 		}
 	case .EQUAL:
-		for _ in 0 ..< n { sum += i64(godot.dictionary_recursive_equal(intrinsics.volatile_load(&ref), twin, 0)) }
+		for _ in 0 ..< n { sum += i64(dictionary.recursive_equal(intrinsics.volatile_load(&ref), twin, 0)) }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += sum
@@ -6240,7 +6286,7 @@ Projection_Op :: enum i64 {
 // Nanoseconds per `kind` round on a perspective projection reread through a volatile load each
 // round, as in vector_ns. create_perspective rereads its field of view the same way.
 projection_ns :: proc(self: ^Bench, kind: Projection_Op, n: i64) -> f64 {
-	p := godot.projection_create_perspective(75, 16.0 / 9.0, 0.05, 4000, false)
+	p := projection.create_perspective(75, 16.0 / 9.0, 0.05, 4000, false)
 	ref := &p
 	fov, aspect, near, far := f64(75), f64(16.0 / 9.0), f64(0.05), f64(4000)
 	flip := u8(0)
@@ -6259,7 +6305,7 @@ projection_ns :: proc(self: ^Bench, kind: Projection_Op, n: i64) -> f64 {
 			sum += r.x.x
 		}
 	case .INVERSE:
-		for _ in 0 ..< n { sum += godot.projection_inverse(intrinsics.volatile_load(&ref)).x.x }
+		for _ in 0 ..< n { sum += projection.inverse(intrinsics.volatile_load(&ref)).x.x }
 	case .DETERMINANT_CALL:
 		for _ in 0 ..< n {
 			r: f64
@@ -6267,7 +6313,7 @@ projection_ns :: proc(self: ^Bench, kind: Projection_Op, n: i64) -> f64 {
 			sum += f32(r)
 		}
 	case .DETERMINANT:
-		for _ in 0 ..< n { sum += f32(godot.projection_determinant(intrinsics.volatile_load(&ref))) }
+		for _ in 0 ..< n { sum += f32(projection.determinant(intrinsics.volatile_load(&ref))) }
 	case .PLANE_CALL:
 		for _ in 0 ..< n {
 			args := [1]gde.ConstTypePtr{&plane}
@@ -6276,7 +6322,7 @@ projection_ns :: proc(self: ^Bench, kind: Projection_Op, n: i64) -> f64 {
 			sum += r.d
 		}
 	case .PLANE:
-		for _ in 0 ..< n { sum += godot.projection_get_projection_plane(intrinsics.volatile_load(&ref), plane).d }
+		for _ in 0 ..< n { sum += projection.get_projection_plane(intrinsics.volatile_load(&ref), plane).d }
 	case .PERSPECTIVE_CALL:
 		for _ in 0 ..< n {
 			f := intrinsics.volatile_load(&fov)
@@ -6286,7 +6332,7 @@ projection_ns :: proc(self: ^Bench, kind: Projection_Op, n: i64) -> f64 {
 			sum += r.x.x
 		}
 	case .PERSPECTIVE:
-		for _ in 0 ..< n { sum += godot.projection_create_perspective(intrinsics.volatile_load(&fov), aspect, near, far, false).x.x }
+		for _ in 0 ..< n { sum += projection.create_perspective(intrinsics.volatile_load(&fov), aspect, near, far, false).x.x }
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
@@ -6302,7 +6348,7 @@ replaced_count :: proc(self: ^Bench) -> i64 {
 replaced_label :: proc(self: ^Bench, index: i64, engine: bool) -> godot.String {
 	if index < 0 || index >= len(replaced_benches) { return {} }
 	b := replaced_benches[index]
-	return godot.string_of(b.engine if engine else b.odin)
+	return String.of(b.engine if engine else b.odin)
 }
 
 // Nanoseconds per call of replaced method `index` over `n` rounds, through the engine's ptrcall
@@ -6316,13 +6362,13 @@ replaced_ns :: proc(self: ^Bench, index: i64, engine: bool, n: i64) -> f64 {
 // a side on the xz plane, and returns it. It syncs on a later frame. Free with `nav_map_free`.
 nav_map_make :: proc(self: ^Bench, side: i64) -> godot.RID {
 	n := int(side)
-	ns := godot.navigation_server3d_singleton()
+	ns := navigation_server_3d.singleton()
 	at := make([]godot.Vector3, (n + 1) * (n + 1))
 	defer delete(at)
 	for z in 0 ..= n { for x in 0 ..= n { at[z * (n + 1) + x] = {f32(x), 0, f32(z)} } }
 	self.nav_mesh = godot.construct(godot.NavigationMesh)
 	vs := godot.packed_of_vector3(at)
-	godot.navigation_mesh_set_vertices(self.nav_mesh, vs)
+	navigation_mesh.set_vertices(self.nav_mesh, vs)
 	godot.destroy[.PACKED_VECTOR3_ARRAY](&vs)
 	v :: proc(x, z, n: int) -> i32 { return i32(z * (n + 1) + x) }
 	for z in 0 ..< n {
@@ -6330,17 +6376,17 @@ nav_map_make :: proc(self: ^Bench, side: i64) -> godot.RID {
 			// The winding NavigationMesh wants: from the far z edge to the near one.
 			square := [4]i32{v(x, z + 1, n), v(x + 1, z + 1, n), v(x + 1, z, n), v(x, z, n)}
 			p := godot.packed_of_int32(square[:])
-			godot.navigation_mesh_add_polygon(self.nav_mesh, p)
+			navigation_mesh.add_polygon(self.nav_mesh, p)
 			godot.destroy[.PACKED_INT32_ARRAY](&p)
 		}
 	}
-	polygons := godot.navigation_mesh_get_polygon_count(self.nav_mesh)
+	polygons := navigation_mesh.get_polygon_count(self.nav_mesh)
 	assert(polygons == i64(n * n), "nav_map_make: the mesh lost polygons")
-	self.nav_map = godot.navigation_server3d_map_create(ns)
-	godot.navigation_server3d_map_set_active(ns, self.nav_map, true)
-	self.nav_region = godot.navigation_server3d_region_create(ns)
-	godot.navigation_server3d_region_set_navigation_mesh(ns, self.nav_region, self.nav_mesh)
-	godot.navigation_server3d_region_set_map(ns, self.nav_region, self.nav_map)
+	self.nav_map = navigation_server_3d.map_create(ns)
+	navigation_server_3d.map_set_active(ns, self.nav_map, true)
+	self.nav_region = navigation_server_3d.region_create(ns)
+	navigation_server_3d.region_set_navigation_mesh(ns, self.nav_region, self.nav_mesh)
+	navigation_server_3d.region_set_map(ns, self.nav_region, self.nav_map)
 	self.nav_side = n
 	return self.nav_map
 }
@@ -6348,16 +6394,16 @@ nav_map_make :: proc(self: ^Bench, side: i64) -> godot.RID {
 // True once the map has synced with its region in it: the server syncs a region on a later frame
 // than the map, so a map that has synced once may still be empty.
 nav_map_ready :: proc(self: ^Bench) -> bool {
-	ns := godot.navigation_server3d_singleton()
-	if godot.navigation_server3d_map_get_iteration_id(ns, self.nav_map) == 0 { return false }
+	ns := navigation_server_3d.singleton()
+	if navigation_server_3d.map_get_iteration_id(ns, self.nav_map) == 0 { return false }
 	half := f32(self.nav_side) / 2
-	return godot.navigation_server3d_map_get_closest_point_owner(ns, self.nav_map, {half, 0, half}) == self.nav_region
+	return navigation_server_3d.map_get_closest_point_owner(ns, self.nav_map, {half, 0, half}) == self.nav_region
 }
 
 nav_map_free :: proc(self: ^Bench) {
-	ns := godot.navigation_server3d_singleton()
-	godot.navigation_server3d_free_rid(ns, self.nav_region)
-	godot.navigation_server3d_free_rid(ns, self.nav_map)
+	ns := navigation_server_3d.singleton()
+	navigation_server_3d.free_rid(ns, self.nav_region)
+	navigation_server_3d.free_rid(ns, self.nav_map)
 	godot.release(self.nav_mesh)
 }
 
@@ -6372,7 +6418,7 @@ nav_path_ends :: proc(i, side: int) -> (from, to: godot.Vector3) {
 // their point counts: with `batch`, through `navigation_query_paths_3d`, one query object and one
 // result object, with no metadata; else as the bindings give it, `map_get_path` per path.
 nav_paths_ns :: proc(self: ^Bench, count: i64, batch: bool, n: i64) -> f64 {
-	ns := godot.navigation_server3d_singleton()
+	ns := navigation_server_3d.singleton()
 	from := make([]godot.Vector3, count)
 	to := make([]godot.Vector3, count)
 	out := make([]godot.Nav_Path, count)
@@ -6387,8 +6433,8 @@ nav_paths_ns :: proc(self: ^Bench, count: i64, batch: bool, n: i64) -> f64 {
 	defer godot.release(query)
 	result := godot.construct(godot.NavigationPathQueryResult3D)
 	defer godot.release(result)
-	godot.navigation_path_query_parameters3d_set_map(query, self.nav_map)
-	godot.navigation_path_query_parameters3d_set_metadata_flags(query, 0)
+	navigation_path_query_parameters_3d.set_map(query, self.nav_map)
+	navigation_path_query_parameters_3d.set_metadata_flags(query, 0)
 	sum: int
 	start := time.tick_now()
 	for _ in 0 ..< n {
@@ -6396,7 +6442,7 @@ nav_paths_ns :: proc(self: ^Bench, count: i64, batch: bool, n: i64) -> f64 {
 			sum += godot.navigation_query_paths_3d(query, result, from, to, points, out)
 		} else {
 			for f, i in from {
-				path := godot.navigation_server3d_map_get_path(ns, self.nav_map, f, to[i], true, 1)
+				path := navigation_server_3d.map_get_path(ns, self.nav_map, f, to[i], true, 1)
 				sum += len(godot.packed_read_vector3(&path))
 				godot.destroy[.PACKED_VECTOR3_ARRAY](&path)
 			}
@@ -6429,14 +6475,14 @@ agent_make :: proc(self: ^Bench, map_: godot.RID, count: i64, logged: bool) {
 		godot.navigation_agents_make_3d(map_, self.agent_at[:], 0.5, 2, &self.agent_sink, self.agent_rids[:])
 		return
 	}
-	ns := godot.navigation_server3d_singleton()
+	ns := navigation_server_3d.singleton()
 	for &a, i in self.agent_rids {
-		a = godot.navigation_server3d_agent_create(ns)
-		godot.navigation_server3d_agent_set_radius(ns, a, 0.5)
-		godot.navigation_server3d_agent_set_max_speed(ns, a, 2)
-		godot.navigation_server3d_agent_set_position(ns, a, self.agent_at[i])
-		godot.navigation_server3d_agent_set_avoidance_enabled(ns, a, true)
-		godot.navigation_server3d_agent_set_map(ns, a, map_)
+		a = navigation_server_3d.agent_create(ns)
+		navigation_server_3d.agent_set_radius(ns, a, 0.5)
+		navigation_server_3d.agent_set_max_speed(ns, a, 2)
+		navigation_server_3d.agent_set_position(ns, a, self.agent_at[i])
+		navigation_server_3d.agent_set_avoidance_enabled(ns, a, true)
+		navigation_server_3d.agent_set_map(ns, a, map_)
 	}
 }
 
@@ -6480,7 +6526,7 @@ agent_free :: proc(self: ^Bench) {
 // `write`, setting each bone's position, rotation and scale; without, reading each global pose. The
 // poses written are the ones skeleton_bench.gd writes from GDScript.
 skeleton_ns :: proc(self: ^Bench, skeleton: godot.Skeleton3D, write: bool, n: i64) -> f64 {
-	bones := int(godot.skeleton3d_get_bone_count(skeleton))
+	bones := int(skeleton_3d.get_bone_count(skeleton))
 	positions := make([]godot.Vector3, bones)
 	rotations := make([]godot.Quaternion, bones)
 	scales := make([]godot.Vector3, bones)
@@ -6491,7 +6537,7 @@ skeleton_ns :: proc(self: ^Bench, skeleton: godot.Skeleton3D, write: bool, n: i6
 	defer delete(globals)
 	for i in 0 ..< bones {
 		positions[i] = {0, 0.1, 0}
-		rotations[i] = godot.quaternion_from_euler({0, 0, 0.01 * f32(i)})
+		rotations[i] = quaternion.from_euler({0, 0, 0.01 * f32(i)})
 		scales[i] = {1, 1, 1}
 	}
 	sum: f32
@@ -6514,7 +6560,7 @@ skeleton_ns :: proc(self: ^Bench, skeleton: godot.Skeleton3D, write: bool, n: i6
 // Nanoseconds per bone to write every Bone2D of `skeleton` a position, a rotation and a scale through
 // bones_set_positions_2d, _rotations_2d and _scales_2d, the bones resolved once before the clock.
 skeleton_2d_ns :: proc(self: ^Bench, skeleton: godot.Skeleton2D, n: i64) -> f64 {
-	count := int(godot.skeleton2d_get_bone_count(skeleton))
+	count := int(skeleton_2d.get_bone_count(skeleton))
 	bones := make([]godot.Bone2D, count)
 	positions := make([]godot.Vector2, count)
 	rotations := make([]f32, count)

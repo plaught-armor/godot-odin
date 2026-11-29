@@ -5,6 +5,11 @@ package demos
 
 import gde "../../gdextension"
 import "../../godot"
+import "../../godot/packed_byte_array"
+import "../../godot/packed_color_array"
+import "../../godot/packed_float32_array"
+import "../../godot/packed_int32_array"
+import "../../godot/packed_vector3_array"
 
 @(export, link_name = "demos_init")
 demos_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
@@ -41,31 +46,31 @@ random_unit :: #force_inline proc "contextless" (s: ^u32) -> f64 {
 // `a` resized to `n` elements and its storage as a slice, for writing in place. The write makes
 // the array unique first, so a copy the caller handed out earlier keeps its old contents.
 floats_of :: proc "contextless" (a: ^godot.PackedFloat32Array, n: int) -> []f32 {
-	if godot.packed_float32_array_size(a) != i64(n) { godot.packed_float32_array_resize(a, i64(n)) }
+	if packed_float32_array.size(a) != i64(n) { packed_float32_array.resize(a, i64(n)) }
 	if n == 0 { return nil }
 	return ([^]f32)(gde.packed_float32_array_operator_index(a, 0))[:n]
 }
 
 bytes_of :: proc "contextless" (a: ^godot.PackedByteArray, n: int) -> []u8 {
-	if godot.packed_byte_array_size(a) != i64(n) { godot.packed_byte_array_resize(a, i64(n)) }
+	if packed_byte_array.size(a) != i64(n) { packed_byte_array.resize(a, i64(n)) }
 	if n == 0 { return nil }
 	return gde.packed_byte_array_operator_index(a, 0)[:n]
 }
 
 ints_of :: proc "contextless" (a: ^godot.PackedInt32Array, n: int) -> []i32 {
-	if godot.packed_int32_array_size(a) != i64(n) { godot.packed_int32_array_resize(a, i64(n)) }
+	if packed_int32_array.size(a) != i64(n) { packed_int32_array.resize(a, i64(n)) }
 	if n == 0 { return nil }
 	return ([^]i32)(gde.packed_int32_array_operator_index(a, 0))[:n]
 }
 
 vectors_of :: proc "contextless" (a: ^godot.PackedVector3Array, n: int) -> []godot.Vector3 {
-	if godot.packed_vector3_array_size(a) != i64(n) { godot.packed_vector3_array_resize(a, i64(n)) }
+	if packed_vector3_array.size(a) != i64(n) { packed_vector3_array.resize(a, i64(n)) }
 	if n == 0 { return nil }
 	return ([^]godot.Vector3)(gde.packed_vector3_array_operator_index(a, 0))[:n]
 }
 
 colors_of :: proc "contextless" (a: ^godot.PackedColorArray, n: int) -> []godot.Color {
-	if godot.packed_color_array_size(a) != i64(n) { godot.packed_color_array_resize(a, i64(n)) }
+	if packed_color_array.size(a) != i64(n) { packed_color_array.resize(a, i64(n)) }
 	if n == 0 { return nil }
 	return ([^]godot.Color)(gde.packed_color_array_operator_index(a, 0))[:n]
 }
