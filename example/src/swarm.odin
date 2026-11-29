@@ -6,9 +6,12 @@ import gde "../../gdextension"
 import "../../godot"
 import "../../godot/basis"
 import "../../godot/multi_mesh"
+import "../../godot/multi_mesh_instance_3d"
 import "../../godot/node_3d"
 import "../../godot/physics_server_3d"
+import "../../godot/resource"
 import "../../godot/transform3d"
+import "../../godot/world_3d"
 
 // A MultiMeshInstance3D that owns `count` rigid spheres of radius 0.5 and draws each with its
 // multimesh's mesh. The bodies are server RIDs alone, with no node each. They are made when the
@@ -42,7 +45,7 @@ register_swarm :: proc() {
 
 swarm_enter_tree :: proc(self: ^Swarm) {
 	node := godot.Node3D(godot.object_of(self))
-	mm := godot.multi_mesh_instance3d_get_multimesh(godot.MultiMeshInstance3D(node))
+	mm := multi_mesh_instance_3d.get_multimesh(godot.MultiMeshInstance3D(node))
 	if mm == nil {
 		godot.error("Swarm: no multimesh to draw the bodies with")
 		return
@@ -56,7 +59,7 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	multi_mesh.set_instance_count(mm, 0)
 	multi_mesh.set_transform_format(mm, .TRANSFORM_3D)
 	multi_mesh.set_instance_count(mm, i64(n))
-	self.batch = godot.multimesh_batch_make(godot.resource_get_rid(godot.Resource(mm)), n, false, multi_mesh.is_using_colors(mm), multi_mesh.is_using_custom_data(mm), allocate = false)
+	self.batch = godot.multimesh_batch_make(resource.get_rid(godot.Resource(mm)), n, false, multi_mesh.is_using_colors(mm), multi_mesh.is_using_custom_data(mm), allocate = false)
 	self.bodies = make([]godot.RID, n)
 	self.states = make([]godot.PhysicsDirectBodyState3D, n)
 	self.transforms = make([]godot.Transform3D, n)
@@ -65,7 +68,7 @@ swarm_enter_tree :: proc(self: ^Swarm) {
 	radius := godot.variant(f64(0.5))
 	physics_server_3d.shape_set_data(ps, self.shape, radius)
 	world := node_3d.get_world_3d(node)
-	space := godot.world3d_get_space(world)
+	space := world_3d.get_space(world)
 	godot.release(world)
 	// The transforms slice holds the starting places until the first physics frame reads over them.
 	for &t, i in self.transforms { t = {basis.new(), start + {f32(i % 10) * 2, f32(i / 100) * 2, f32(i / 10 % 10) * 2}} }
