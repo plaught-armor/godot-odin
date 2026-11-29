@@ -187,6 +187,9 @@ func _initialize() -> void:
 		"Bag.load_kinds": ["res://none.tres"],
 		"Bag.load_speed": ["res://none.tres"],
 		"Bag.file_sum": ["res://none.txt"],
+		# A live object's id, and the Callable hash made from it, change with every object made
+		# before it, so the trace passes ones with no object; test.gd checks live ones.
+		"Bag.replaced_callables": [Callable(), Signal()],
 	}
 	var classes: PackedStringArray = []
 	for c: String in ClassDB.get_class_list():
