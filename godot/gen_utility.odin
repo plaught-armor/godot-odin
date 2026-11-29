@@ -56,13 +56,7 @@ utility_posmod :: proc "contextless" (x: i64, y: i64) -> i64 {
 	return scalar_posmod(x, y)
 }
 utility_floor :: proc "contextless" (x: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("floor", 4776452) }
-	__a_x := transmute([3]uintptr)x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_floor(x)
 }
 utility_floorf :: proc "contextless" (x: f64) -> f64 {
 	return scalar_floorf(x)
@@ -71,13 +65,7 @@ utility_floori :: proc "contextless" (x: f64) -> i64 {
 	return scalar_floori(x)
 }
 utility_ceil :: proc "contextless" (x: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("ceil", 4776452) }
-	__a_x := transmute([3]uintptr)x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_ceil(x)
 }
 utility_ceilf :: proc "contextless" (x: f64) -> f64 {
 	return scalar_ceilf(x)
@@ -86,13 +74,7 @@ utility_ceili :: proc "contextless" (x: f64) -> i64 {
 	return scalar_ceili(x)
 }
 utility_round :: proc "contextless" (x: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("round", 4776452) }
-	__a_x := transmute([3]uintptr)x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_round(x)
 }
 utility_roundf :: proc "contextless" (x: f64) -> f64 {
 	return scalar_roundf(x)
@@ -101,13 +83,7 @@ utility_roundi :: proc "contextless" (x: f64) -> i64 {
 	return scalar_roundi(x)
 }
 utility_abs :: proc "contextless" (x: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("abs", 4776452) }
-	__a_x := transmute([3]uintptr)x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_abs(x)
 }
 utility_absf :: proc "contextless" (x: f64) -> f64 {
 	return scalar_absf(x)
@@ -116,13 +92,7 @@ utility_absi :: proc "contextless" (x: i64) -> i64 {
 	return scalar_absi(x)
 }
 utility_sign :: proc "contextless" (x: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("sign", 4776452) }
-	__a_x := transmute([3]uintptr)x
-	__args := [1]gde.ConstTypePtr{&__a_x}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_sign(x)
 }
 utility_signf :: proc "contextless" (x: f64) -> f64 {
 	return scalar_signf(x)
@@ -131,14 +101,7 @@ utility_signi :: proc "contextless" (x: i64) -> i64 {
 	return scalar_signi(x)
 }
 utility_snapped :: proc "contextless" (x: Variant, step: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("snapped", 459914704) }
-	__a_x := transmute([3]uintptr)x
-	__a_step := transmute([3]uintptr)step
-	__args := [2]gde.ConstTypePtr{&__a_x, &__a_step}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return variant_utility_snapped(x, step)
 }
 utility_snappedf :: proc "contextless" (x: f64, step: f64) -> f64 {
 	return scalar_snappedf(x, step)
@@ -177,15 +140,7 @@ utility_step_decimals :: proc "contextless" (x: f64) -> i64 {
 	return scalar_step_decimals(x)
 }
 utility_lerp :: proc "contextless" (from: Variant, to: Variant, weight: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("lerp", 3389874542) }
-	__a_from := transmute([3]uintptr)from
-	__a_to := transmute([3]uintptr)to
-	__a_weight := transmute([3]uintptr)weight
-	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_weight}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return variant_utility_lerp(from, to, weight)
 }
 utility_lerpf :: proc "contextless" (from: f64, to: f64, weight: f64) -> f64 {
 	return scalar_lerpf(from, to, weight)
@@ -242,15 +197,7 @@ utility_db_to_linear :: proc "contextless" (db: f64) -> f64 {
 	return scalar_db_to_linear(db)
 }
 utility_wrap :: proc "contextless" (value: Variant, min: Variant, max: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("wrap", 3389874542) }
-	__a_value := transmute([3]uintptr)value
-	__a_min := transmute([3]uintptr)min
-	__a_max := transmute([3]uintptr)max
-	__args := [3]gde.ConstTypePtr{&__a_value, &__a_min, &__a_max}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return variant_utility_wrap(value, min, max)
 }
 utility_wrapi :: proc "contextless" (value: i64, min: i64, max: i64) -> i64 {
 	return scalar_wrapi(value, min, max)
@@ -259,18 +206,7 @@ utility_wrapf :: proc "contextless" (value: f64, min: f64, max: f64) -> f64 {
 	return scalar_wrapf(value, min, max)
 }
 utility_max :: proc "contextless" (arg1: Variant, arg2: Variant, rest: ..Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("max", 3896050336) }
-	__a_arg1 := transmute([3]uintptr)arg1
-	__a_arg2 := transmute([3]uintptr)arg2
-	__args: [32]gde.ConstTypePtr
-	__args[0] = &__a_arg1
-	__args[1] = &__a_arg2
-	if len(rest) > 30 { fail("odin: too many arguments", "max") }
-	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
-	__ret: Variant
-	__fn(&__ret, &__args[0], i32(2 + len(rest)))
-	return __ret
+	return variant_utility_max(arg1, arg2, ..rest)
 }
 utility_maxi :: proc "contextless" (a: i64, b: i64) -> i64 {
 	return scalar_maxi(a, b)
@@ -279,18 +215,7 @@ utility_maxf :: proc "contextless" (a: f64, b: f64) -> f64 {
 	return scalar_maxf(a, b)
 }
 utility_min :: proc "contextless" (arg1: Variant, arg2: Variant, rest: ..Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("min", 3896050336) }
-	__a_arg1 := transmute([3]uintptr)arg1
-	__a_arg2 := transmute([3]uintptr)arg2
-	__args: [32]gde.ConstTypePtr
-	__args[0] = &__a_arg1
-	__args[1] = &__a_arg2
-	if len(rest) > 30 { fail("odin: too many arguments", "min") }
-	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
-	__ret: Variant
-	__fn(&__ret, &__args[0], i32(2 + len(rest)))
-	return __ret
+	return variant_utility_min(arg1, arg2, ..rest)
 }
 utility_mini :: proc "contextless" (a: i64, b: i64) -> i64 {
 	return scalar_mini(a, b)
@@ -299,15 +224,7 @@ utility_minf :: proc "contextless" (a: f64, b: f64) -> f64 {
 	return scalar_minf(a, b)
 }
 utility_clamp :: proc "contextless" (value: Variant, min: Variant, max: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("clamp", 3389874542) }
-	__a_value := transmute([3]uintptr)value
-	__a_min := transmute([3]uintptr)min
-	__a_max := transmute([3]uintptr)max
-	__args := [3]gde.ConstTypePtr{&__a_value, &__a_min, &__a_max}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 3)
-	return __ret
+	return variant_utility_clamp(value, min, max)
 }
 utility_clampi :: proc "contextless" (value: i64, min: i64, max: i64) -> i64 {
 	return scalar_clampi(value, min, max)

@@ -1028,6 +1028,13 @@ class Api:
             params = self.args_and_ptrs(arguments)[0]
             names = ", ".join(p.split(":")[0].strip() for p in params)
             head, body = "", f"\treturn scalar_{f['name']}({names})\n"
+        elif f["name"] in UTILITY_VARIANT_IN_HOUSE:
+            params = self.args_and_ptrs(arguments)[0]
+            names = [p.split(":")[0].strip() for p in params]
+            if f.get("is_vararg"):
+                params.append("rest: ..Variant")
+                names.append("..rest")
+            head, body = "", f"\treturn variant_utility_{f['name']}({', '.join(names)})\n"
         elif not f.get("is_vararg"):
             call = f"__fn({{ret}}, {{args}}, {fixed})"
             params, body = self.call_body(call, ret, arguments)
@@ -1078,6 +1085,10 @@ UTILITY_IN_HOUSE = frozenset("""
     move_toward rotate_toward deg_to_rad rad_to_deg linear_to_db db_to_linear wrapi wrapf
     maxi maxf mini minf clampi clampf nearest_po2 pingpong
 """.split())
+
+# The Variant-typed utility functions godot/utility_variant.odin computes in house, as
+# `variant_utility_<name>`.
+UTILITY_VARIANT_IN_HOUSE = frozenset("abs sign floor ceil round snapped lerp wrap max min clamp".split())
 
 # Most arguments one vararg utility call may pass, fixed ones included.
 MOST_VARARGS = 32

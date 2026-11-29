@@ -274,6 +274,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_numbers", bag_replaced_numbers, {"texts"})
 	godot.method(b, "replaced_scalars", bag_replaced_scalars, {"texts"})
 	godot.method(b, "replaced_utilities", bag_replaced_utilities, {"xs", "ns"})
+	godot.method(b, "variant_utilities", bag_variant_utilities, {"cases"})
 	godot.method(b, "replaced_decodes", bag_replaced_decodes, {"bytes"})
 	godot.method(b, "replaced_encodes", bag_replaced_encodes, {"bytes", "ints", "floats", "at", "other"})
 	godot.method(b, "replaced_var_decodes", bag_replaced_var_decodes, {"bytes", "offsets"})
@@ -2178,6 +2179,52 @@ bag_replaced_numbers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 			i64(string_name.is_valid_float(&n)),
 		}
 		for v in r { packed_int64_array.append(&out, v) }
+	}
+	return out
+}
+
+// The Variant-typed utility functions on each case of `cases`, an Array whose first element picks
+// the function, in the order abs, sign, floor, ceil, round, snapped, lerp, wrap, max, min, clamp,
+// and whose others are its arguments: one result per case. test.gd checks them against
+// GDScript's, and the engine's answer through a ptrcall for an argument of a type it refuses.
+bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
+	cases := cases
+	out := array.new()
+	for k in 0 ..< array.size(&cases) {
+		c := array.get(&cases, k)
+		defer gde.variant_destroy(&c)
+		r: godot.Variant
+		if godot.variant_tag(&c) != .ARRAY {
+			array.append(&out, r)
+			continue
+		}
+		xs := godot.from_variant(godot.Array, &c)
+		// Argument `i`, or null past the end.
+		at :: proc(xs: ^godot.Array, i: i64) -> godot.Variant {
+			return array.at(xs, i)^ if i < array.size(xs) else {}
+		}
+		op := at(&xs, 0)
+		switch godot.variant_int(&op) {
+		case 0: r = godot.utility_abs(at(&xs, 1))
+		case 1: r = godot.utility_sign(at(&xs, 1))
+		case 2: r = godot.utility_floor(at(&xs, 1))
+		case 3: r = godot.utility_ceil(at(&xs, 1))
+		case 4: r = godot.utility_round(at(&xs, 1))
+		case 5: r = godot.utility_snapped(at(&xs, 1), at(&xs, 2))
+		case 6: r = godot.utility_lerp(at(&xs, 1), at(&xs, 2), at(&xs, 3))
+		case 7: r = godot.utility_wrap(at(&xs, 1), at(&xs, 2), at(&xs, 3))
+		case 8, 9:
+			rest := make([]godot.Variant, max(array.size(&xs) - 3, 0), context.temp_allocator)
+			for &v, i in rest { v = at(&xs, i64(i) + 3) }
+			if godot.variant_int(&op) == 8 {
+				r = godot.utility_max(at(&xs, 1), at(&xs, 2), ..rest)
+			} else {
+				r = godot.utility_min(at(&xs, 1), at(&xs, 2), ..rest)
+			}
+		case 10: r = godot.utility_clamp(at(&xs, 1), at(&xs, 2), at(&xs, 3))
+		}
+		array.append(&out, r)
+		gde.variant_destroy(&r)
 	}
 	return out
 }

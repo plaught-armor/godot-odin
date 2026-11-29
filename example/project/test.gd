@@ -624,6 +624,7 @@ func _check_extras() -> int:
 		"1111111111111111111111111111111111111111111111111111111111111111"])
 	failures += _check_replaced_scalars(b2, scalar_texts)
 	failures += _check_replaced_utilities(b2)
+	failures += _check_variant_utilities(b2)
 	failures += _check_replaced_decodes(b2)
 	failures += _check_replaced_encodes(b2)
 	failures += _check_replaced_var_decodes(b2)
@@ -1675,6 +1676,127 @@ func _check_replaced_utilities(b2: Bag) -> int:
 			print("FAIL: Bag.replaced_utilities value %d gave %d, not %d" % [i, got[i], want[i]])
 			return 1
 	return 0
+
+
+# The Variant-typed utility functions, from Bag.variant_utilities, against the engine's called
+# from GDScript, over ints, floats, vectors, the other types lerp takes and types none take. For an
+# argument of a type a function refuses, against what the engine's function answers through a
+# ptrcall, which drops its call error: the String it words the error with, or null. Returns 1 on a
+# mismatch.
+func _check_variant_utilities(b2: Bag) -> int:
+	var x_error := 'Argument "x" must be "int", "float", "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", or "Vector4i".'
+	var step_error := 'Argument "step" must be "int" or "float".'
+	var from_error := 'Argument "from" must be "int", "float", "Vector2", "Vector3", "Vector4", "Color", "Quaternion", "Basis", "Transform2D", or "Transform3D".'
+	var lowest := -9223372036854775807 - 1
+	var neg_zero := PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0x80]).decode_double(0)
+	var nums: Array = [0, 1, -1, 7, -7, 3, 5000000000, -5000000000, 9223372036854775807, lowest, 2147483647,
+		-2147483648, 0.0, neg_zero, 0.5, -0.5, 1.5, -2.5, 2.5, 0.25, 3.7, -3.7, 1e20, -1e-20, INF, -INF, NAN, 1e300]
+	var vecs: Array = [Vector2(1.5, -2.5), Vector2(-0.5, NAN), Vector2i(3, -4), Vector2i(-2147483648, 7),
+		Vector3(0.5, -1.5, 2.25), Vector3(neg_zero, 1e30, -0.75), Vector3i(-3, 0, 9), Vector4(-0.5, 0.5, 1.5, -2.5),
+		Vector4i(1, -1, 0, 2147483647)]
+	var q1 := Quaternion(Vector3(1, 2, 3).normalized(), 0.7)
+	var q2 := Quaternion(Vector3(-2, 0.5, 1).normalized(), 2.9)
+	var interpolated: Array = [Color(0.2, 0.4, 0.6, 0.8), Color(1.5, -0.5, 0.0, 1.0), q1, q2, Basis(q1), Basis(q2),
+		Transform2D(0.5, Vector2(2, 3), 0.25, Vector2(-1, 4)), Transform2D(2.0, Vector2(-5, 7)),
+		Transform3D(Basis(q1).scaled(Vector3(2, 1, 0.5)), Vector3(1, -2, 3)), Transform3D(Basis(q2), Vector3(0, 4, -1))]
+	var others: Array = [null, true, false, "3.5", "abc", &"name", [1, 2], {}, Rect2(1, 2, 3, 4)]
+	var x_types := [TYPE_INT, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_VECTOR4I]
+	var from_types := [TYPE_INT, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_COLOR, TYPE_QUATERNION,
+		TYPE_BASIS, TYPE_TRANSFORM2D, TYPE_TRANSFORM3D]
+	var numeric := [TYPE_INT, TYPE_FLOAT]
+	var cases: Array = []
+	var want: Array = []
+	var all: Array = nums + vecs + interpolated + others
+	for v: Variant in all:
+		var valid: bool = typeof(v) in x_types
+		cases.append_array([[0, v], [1, v], [2, v], [3, v], [4, v]])
+		want.append(abs(v) if valid else x_error)
+		want.append(sign(v) if valid else x_error)
+		want.append(floor(v) if valid else x_error)
+		want.append(ceil(v) if valid else x_error)
+		want.append(round(v) if valid else x_error)
+	var steps: Array = [0, 1, -1, 3, 5000000000, 0.0, 0.5, -0.25, 3.7, NAN, INF, Vector2(0.5, 0.0), Vector2i(2, 0),
+		Vector3(0.25, -1, 0), Vector3i(0, 3, -2), Vector4(1, 0.5, 0.1, -2), Vector4i(4, 0, -1, 3), "1", null]
+	for x: Variant in nums + vecs + [Color(), "2", null]:
+		for step: Variant in steps:
+			cases.append([5, x, step])
+			if not typeof(x) in x_types:
+				want.append(x_error)
+			elif typeof(x) != typeof(step) and not typeof(x) in numeric:
+				want.append(null)
+			elif typeof(x) != typeof(step) and not typeof(step) in numeric:
+				want.append(step_error)
+			else:
+				want.append(snapped(x, step))
+	var weights: Array = [0.25, 2, true, "0.5", null, -1.5, Vector2(1, 1), 0.0, 1e300, NAN]
+	var k := 0
+	for from: Variant in all:
+		for to: Variant in all:
+			var w: Variant = weights[k % weights.size()]
+			k += 1
+			cases.append([6, from, to, w])
+			if not typeof(from) in from_types:
+				want.append(from_error)
+			elif typeof(to) != typeof(from):
+				want.append(null)
+			else:
+				want.append(lerp(from, to, w))
+	var wraps: Array = [0, 7, -7, 3, 5000000000, -5000000000, 2147483647, -2147483648, 10, 0.5, -2.5, 3.7, NAN, INF,
+		"1", null, Vector2()]
+	for v: Variant in wraps:
+		for lo: Variant in wraps:
+			for hi: Variant in wraps:
+				cases.append([7, v, lo, hi])
+				var ok: bool = typeof(v) in numeric and typeof(lo) in numeric and typeof(hi) in numeric
+				want.append(wrap(v, lo, hi) if ok else null)
+	var extremes: Array = [0, 1, -1, 7, 2.5, -2.5, NAN, neg_zero, 0.0, 5000000000, "1", null, Vector2()]
+	for a: Variant in extremes:
+		for b: Variant in extremes:
+			var ok: bool = typeof(a) in numeric and typeof(b) in numeric
+			cases.append_array([[8, a, b], [9, a, b]])
+			want.append(max(a, b) if ok else null)
+			want.append(min(a, b) if ok else null)
+			for c: Variant in extremes:
+				var ok3: bool = ok and typeof(c) in numeric
+				cases.append_array([[8, a, b, c], [9, a, b, c], [8, c, a, b, a], [9, c, a, b, a]])
+				want.append(max(a, b, c) if ok3 else null)
+				want.append(min(a, b, c) if ok3 else null)
+				want.append(max(c, a, b, a) if ok3 else null)
+				want.append(min(c, a, b, a) if ok3 else null)
+	# clamp compares any two types the engine's < and > take; of these, the ones of one kind.
+	var clamps: Array = [0, 7, -7, 2.5, -0.5, NAN, neg_zero, 5000000000, "a", "b", "c", "", Vector2(1, 2), Vector2(0, 5),
+		Vector2(1, -1)]
+	var kind := func(v: Variant) -> int: return 0 if typeof(v) in numeric else typeof(v)
+	for v: Variant in clamps:
+		for lo: Variant in clamps:
+			for hi: Variant in clamps:
+				cases.append([10, v, lo, hi])
+				var ok: bool = kind.call(v) == kind.call(lo) and kind.call(v) == kind.call(hi)
+				want.append(clamp(v, lo, hi) if ok else null)
+	var got: Array = b2.variant_utilities(cases)
+	if got.size() != want.size():
+		print("FAIL: Bag.variant_utilities gave %d values, not %d" % [got.size(), want.size()])
+		return 1
+	for i: int in want.size():
+		if not _same_variant(got[i], want[i]):
+			print("FAIL: Bag.variant_utilities of %s gave %s (%s), not %s (%s)" % [str(cases[i]), str(got[i]),
+				type_string(typeof(got[i])), str(want[i]), type_string(typeof(want[i]))])
+			return 1
+	return 0
+
+
+# Whether `a` and `b` are the same type and value, bit for bit, except that any two NaNs, also in a
+# vector, Color or Quaternion, are the same.
+func _same_variant(a: Variant, b: Variant) -> bool:
+	if typeof(a) != typeof(b):
+		return false
+	var n: int = {TYPE_VECTOR2: 2, TYPE_VECTOR3: 3, TYPE_VECTOR4: 4, TYPE_COLOR: 4, TYPE_QUATERNION: 4}.get(typeof(a), 0)
+	if typeof(a) == TYPE_FLOAT:
+		return (is_nan(a) and is_nan(b)) or var_to_bytes(a) == var_to_bytes(b)
+	for i: int in n:
+		if not _same_variant(float(a[i]), float(b[i])):
+			return false
+	return n > 0 or var_to_bytes(a) == var_to_bytes(b)
 
 
 # The PackedByteArray decodes, from Bag.replaced_decodes, against the engine's methods called from
