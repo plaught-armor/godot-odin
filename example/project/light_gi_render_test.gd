@@ -97,6 +97,9 @@ func _view_3d() -> SubViewport:
 
 
 func _process(_delta: float) -> bool:
+	# quit() takes effect after the frame, so a skipped run, which made no bag, still gets here.
+	if b == null:
+		return true
 	frames += 1
 	if frames == FRAMES:
 		return _check_settled()
