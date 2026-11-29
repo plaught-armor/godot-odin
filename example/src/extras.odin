@@ -10,7 +10,6 @@ import "../../godot/basis"
 import "../../godot/callable"
 import "../../godot/color"
 import "../../godot/dictionary"
-import "../../godot/gstring"
 import "../../godot/node_path"
 import "../../godot/packed_byte_array"
 import "../../godot/packed_color_array"
@@ -29,6 +28,7 @@ import "../../godot/rect2"
 import "../../godot/rect2i"
 import "../../godot/rid"
 import "../../godot/signal"
+import "../../godot/String"
 import "../../godot/string_name"
 import "../../godot/transform2d"
 import "../../godot/transform3d"
@@ -489,7 +489,7 @@ plugin_entered :: proc(self: ^ExamplePlugin) {
 }
 
 plugin_name :: proc(self: ^ExamplePlugin) -> godot.String {
-	return gstring.of("Example")
+	return String.of("Example")
 }
 
 slot_of :: proc(name: godot.StringName) -> int {
@@ -577,7 +577,7 @@ bag_squares :: proc(self: ^Bag, n: i64) -> godot.PackedInt64Array {
 
 // The names of the bag's flags.
 bag_colors :: proc(self: ^Bag) -> godot.PackedStringArray {
-	names := [3]godot.String{gstring.of("red"), gstring.of("green"), gstring.of("blue")}
+	names := [3]godot.String{String.of("red"), String.of("green"), String.of("blue")}
 	defer for &n in names { godot.destroy[.STRING](&n) }
 	return godot.packed_of(names[:])
 }
@@ -586,7 +586,7 @@ bag_colors :: proc(self: ^Bag) -> godot.PackedStringArray {
 bag_vowels :: proc(self: ^Bag, s: godot.String) -> i64 {
 	s := s
 	n: i64
-	for c in gstring.read(&s) {
+	for c in String.read(&s) {
 		switch c {
 		case 'a', 'e', 'i', 'o', 'u', 'é', 'è', 'à': n += 1
 		}
@@ -627,10 +627,10 @@ bag_file_sum :: proc(self: ^Bag, path: godot.String) -> i64 {
 
 // `s`, then "!¡", '?' and `s` again, appended in place to one new String.
 bag_shout :: proc(self: ^Bag, s: godot.String) -> godot.String {
-	out := gstring.new(s)
-	gstring.append(&out, "!¡")
-	gstring.append(&out, '?')
-	gstring.append(&out, s)
+	out := String.new(s)
+	String.append(&out, "!¡")
+	String.append(&out, '?')
+	String.append(&out, s)
 	return out
 }
 
@@ -1225,7 +1225,7 @@ bag_typed_range :: proc(self: ^Bag, n: i64) -> godot.Array {
 
 // ["a", "bc"] as a new Array[String].
 bag_typed_words :: proc(self: ^Bag) -> godot.Array {
-	words := [2]godot.String{gstring.of("a"), gstring.of("bc")}
+	words := [2]godot.String{String.of("a"), String.of("bc")}
 	defer for &w in words { godot.destroy[.STRING](&w) }
 	return array.typed_of(words[:])
 }
@@ -1289,7 +1289,7 @@ bag_typed_shout :: proc(self: ^Bag, xs: godot.Array) -> bool {
 		s: godot.String
 		godot.to_type[.STRING](&s, &v)
 		defer godot.destroy[.STRING](&s)
-		gstring.append(&s, "!")
+		String.append(&s, "!")
 		gde.variant_destroy(&v)
 		godot.variant_into(&v, s)
 	}
@@ -1351,8 +1351,8 @@ bag_describe :: proc(self: ^Bag, node: godot.Node, n: i64) -> i64 {
 // `s`'s length, or -1 when it is empty, through the generated `string_length` and `string_is_empty`.
 bag_text_size :: proc(self: ^Bag, s: godot.String) -> i64 {
 	s := s
-	if gstring.is_empty(&s) { return -1 }
-	return gstring.length(&s)
+	if String.is_empty(&s) { return -1 }
+	return String.length(&s)
 }
 
 // Whether `a` and `b` are equal by `string_equal`, as bit 0, and `a` matches `b`'s text by
@@ -1361,15 +1361,15 @@ bag_same_text :: proc(self: ^Bag, a: godot.String, b: godot.String) -> i64 {
 	a, b := a, b
 	text := godot.utf8(b)
 	defer delete(text)
-	return i64(gstring.equal(&a, &b)) | i64(gstring.equal_text(&a, text)) << 1
+	return i64(String.equal(&a, &b)) | i64(String.equal_text(&a, text)) << 1
 }
 
 // Whether "é" matches the lone byte 0xE9, its code but invalid UTF-8; it must not. GDScript cannot
 // pass invalid UTF-8, so the text is fixed here.
 bag_lone_byte_matches :: proc(self: ^Bag) -> bool {
-	s := gstring.of("é")
+	s := String.of("é")
 	defer godot.destroy[.STRING](&s)
-	return gstring.equal_text(&s, "\xE9")
+	return String.equal_text(&s, "\xE9")
 }
 
 // Whether `s` begins with `part`'s text, as bit 0, and ends with it, as bit 1: by
@@ -1378,8 +1378,8 @@ bag_text_ends :: proc(self: ^Bag, s: godot.String, part: godot.String) -> i64 {
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	r := i64(gstring.begins_with_text(&s, text)) | i64(gstring.ends_with_text(&s, text)) << 1
-	r |= i64(gstring.begins_with_text_nocase(&s, text)) << 2 | i64(gstring.ends_with_text_nocase(&s, text)) << 3
+	r := i64(String.begins_with_text(&s, text)) | i64(String.ends_with_text(&s, text)) << 1
+	r |= i64(String.begins_with_text_nocase(&s, text)) << 2 | i64(String.ends_with_text_nocase(&s, text)) << 3
 	return r
 }
 
@@ -1393,7 +1393,7 @@ bag_which :: proc(self: ^Bag, s: godot.String) -> i64 {
 		built = true
 	}
 	s := s
-	return i64(gstring.which(&s, &set))
+	return i64(String.which(&s, &set))
 }
 
 // The index of `name` among a fixed set of names by `name_which`, or -1.
@@ -1409,18 +1409,18 @@ bag_which_name :: proc(self: ^Bag, name: godot.StringName) -> i64 {
 bag_replaced_ops :: proc(self: ^Bag, s: godot.String, part: godot.String, from: i64, to: i64) -> godot.PackedInt64Array {
 	s := s
 	r := [12]i64{
-		gstring.find(&s, part, from),
-		gstring.rfind(&s, part, from),
-		gstring.findn(&s, part, from),
-		gstring.rfindn(&s, part, from),
-		i64(gstring.contains(&s, part)),
-		i64(gstring.containsn(&s, part)),
-		gstring.count(&s, part, from, to),
-		gstring.countn(&s, part, from, to),
-		i64(gstring.begins_with(&s, part)),
-		i64(gstring.ends_with(&s, part)),
-		gstring.casecmp_to(&s, part),
-		gstring.nocasecmp_to(&s, part),
+		String.find(&s, part, from),
+		String.rfind(&s, part, from),
+		String.findn(&s, part, from),
+		String.rfindn(&s, part, from),
+		i64(String.contains(&s, part)),
+		i64(String.containsn(&s, part)),
+		String.count(&s, part, from, to),
+		String.countn(&s, part, from, to),
+		i64(String.begins_with(&s, part)),
+		i64(String.ends_with(&s, part)),
+		String.casecmp_to(&s, part),
+		String.nocasecmp_to(&s, part),
 	}
 	out := packed_int64_array.new()
 	for v in r { packed_int64_array.append(&out, v) }
@@ -1432,13 +1432,13 @@ bag_replaced_ops :: proc(self: ^Bag, s: godot.String, part: godot.String, from: 
 bag_replaced_strs :: proc(self: ^Bag, s: godot.String, part: godot.String, with: godot.String, allow_empty: bool, maxsplit: i64) -> godot.PackedStringArray {
 	s := s
 	out := packed_string_array.new()
-	r := gstring.replace(&s, part, with)
+	r := String.replace(&s, part, with)
 	packed_string_array.append(&out, r)
 	godot.destroy[.STRING](&r)
-	r = gstring.replacen(&s, part, with)
+	r = String.replacen(&s, part, with)
 	packed_string_array.append(&out, r)
 	godot.destroy[.STRING](&r)
-	parts := gstring.split(&s, part, allow_empty, maxsplit)
+	parts := String.split(&s, part, allow_empty, maxsplit)
 	packed_string_array.append_array(&out, parts)
 	godot.destroy[.PACKED_STRING_ARRAY](&parts)
 	return out
@@ -1448,7 +1448,7 @@ bag_replaced_strs :: proc(self: ^Bag, s: godot.String, part: godot.String, with:
 // engine's `format`.
 bag_formatted :: proc(self: ^Bag, s: godot.String, values: godot.Variant, placeholder: godot.String) -> godot.String {
 	s := s
-	return gstring.format(&s, values, placeholder)
+	return String.format(&s, values, placeholder)
 }
 
 // StringName.format of `n`, as bag_formatted formats a String.
@@ -1471,10 +1471,10 @@ bag_lifetimes :: proc(self: ^Bag, s: godot.String, n: godot.StringName, unique: 
 		array.append(out, v)
 		gde.variant_destroy(&v)
 	}
-	texts: [3]godot.String = {gstring.new(), gstring.new(s), gstring.new(n)}
+	texts: [3]godot.String = {String.new(), String.new(s), String.new(n)}
 	for &t in texts {
 		put(&out, godot.variant(t))
-		gstring.destroy(&t)
+		String.destroy(&t)
 	}
 	names: [2]godot.StringName = {string_name.new(), string_name.new(n)}
 	for &m in names {
@@ -1484,20 +1484,20 @@ bag_lifetimes :: proc(self: ^Bag, s: godot.String, n: godot.StringName, unique: 
 	string_copies: [1000]godot.String
 	name_copies: [1000]godot.StringName
 	for i in 0 ..< len(string_copies) {
-		string_copies[i] = gstring.new(s)
+		string_copies[i] = String.new(s)
 		name_copies[i] = string_name.new(n)
 	}
 	for i in 0 ..< len(string_copies) {
-		gstring.destroy(&string_copies[i])
+		String.destroy(&string_copies[i])
 		string_name.destroy(&name_copies[i])
 	}
 	fresh := string_name.new(unique)
 	copy := string_name.new(fresh)
-	text := gstring.new(fresh)
+	text := String.new(fresh)
 	string_name.destroy(&copy)
 	string_name.destroy(&fresh)
 	put(&out, godot.variant(text))
-	gstring.destroy(&text)
+	String.destroy(&text)
 	// Twice from the same text, a miss then a hit of the name cache for text it takes, and both
 	// times the engine's own interned name: the data `n` holds.
 	data :: proc(n: ^godot.StringName) -> rawptr { return (^rawptr)(n)^ }
@@ -1520,7 +1520,7 @@ bag_multibyte :: proc(self: ^Bag, s: godot.String, n: godot.StringName, bytes: g
 		array.append(out, v)
 		gde.variant_destroy(&v)
 	}
-	r := gstring.to_multibyte_char_buffer(&s, encoding)
+	r := String.to_multibyte_char_buffer(&s, encoding)
 	put(&out, godot.variant(r))
 	godot.destroy[.PACKED_BYTE_ARRAY](&r)
 	r = string_name.to_multibyte_char_buffer(&n, encoding)
@@ -1538,11 +1538,11 @@ bag_multibyte :: proc(self: ^Bag, s: godot.String, n: godot.StringName, bytes: g
 bag_replaced_matches :: proc(self: ^Bag, s: godot.String, n: godot.StringName, other: godot.String) -> godot.PackedInt64Array {
 	s, n := s, n
 	r := [10]i64{
-		gstring.get_slice_count(&s, other),
-		i64(gstring.match(&s, other)),
-		i64(gstring.matchn(&s, other)),
-		i64(gstring.is_subsequence_of(&s, other)),
-		i64(gstring.is_subsequence_ofn(&s, other)),
+		String.get_slice_count(&s, other),
+		i64(String.match(&s, other)),
+		i64(String.matchn(&s, other)),
+		i64(String.is_subsequence_of(&s, other)),
+		i64(String.is_subsequence_ofn(&s, other)),
 		string_name.get_slice_count(&n, other),
 		i64(string_name.match(&n, other)),
 		i64(string_name.matchn(&n, other)),
@@ -1559,9 +1559,9 @@ bag_replaced_matches :: proc(self: ^Bag, s: godot.String, n: godot.StringName, o
 bag_replaced_slices :: proc(self: ^Bag, s: godot.String, n: godot.StringName, from: i64, len: i64) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [6]godot.String{
-		gstring.substr(&s, from, len),
-		gstring.left(&s, len),
-		gstring.right(&s, len),
+		String.substr(&s, from, len),
+		String.left(&s, len),
+		String.right(&s, len),
 		string_name.substr(&n, from, len),
 		string_name.left(&n, len),
 		string_name.right(&n, len),
@@ -1579,8 +1579,8 @@ bag_replaced_slices :: proc(self: ^Bag, s: godot.String, n: godot.StringName, fr
 bag_replaced_case :: proc(self: ^Bag, s: godot.String, n: godot.StringName) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [4]godot.String{
-		gstring.to_upper(&s),
-		gstring.to_lower(&s),
+		String.to_upper(&s),
+		String.to_lower(&s),
 		string_name.to_upper(&n),
 		string_name.to_lower(&n),
 	}
@@ -1598,10 +1598,10 @@ bag_replaced_case :: proc(self: ^Bag, s: godot.String, n: godot.StringName) -> g
 bag_replaced_trims :: proc(self: ^Bag, s: godot.String, n: godot.StringName, other: godot.String, slice: i64, left: bool, right: bool) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [8]godot.String{
-		gstring.get_slice(&s, other, slice),
-		gstring.trim_prefix(&s, other),
-		gstring.trim_suffix(&s, other),
-		gstring.strip_edges(&s, left, right),
+		String.get_slice(&s, other, slice),
+		String.trim_prefix(&s, other),
+		String.trim_suffix(&s, other),
+		String.strip_edges(&s, left, right),
 		string_name.get_slice(&n, other, slice),
 		string_name.trim_prefix(&n, other),
 		string_name.trim_suffix(&n, other),
@@ -1620,11 +1620,11 @@ bag_replaced_trims :: proc(self: ^Bag, s: godot.String, n: godot.StringName, oth
 bag_replaced_recase :: proc(self: ^Bag, s: godot.String, n: godot.StringName) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [10]godot.String{
-		gstring.capitalize(&s),
-		gstring.to_camel_case(&s),
-		gstring.to_pascal_case(&s),
-		gstring.to_snake_case(&s),
-		gstring.to_kebab_case(&s),
+		String.capitalize(&s),
+		String.to_camel_case(&s),
+		String.to_pascal_case(&s),
+		String.to_snake_case(&s),
+		String.to_kebab_case(&s),
 		string_name.capitalize(&n),
 		string_name.to_camel_case(&n),
 		string_name.to_pascal_case(&n),
@@ -1644,10 +1644,10 @@ bag_replaced_recase :: proc(self: ^Bag, s: godot.String, n: godot.StringName) ->
 bag_replaced_naturals :: proc(self: ^Bag, s: godot.String, n: godot.StringName, to: godot.String) -> godot.PackedInt64Array {
 	s, n := s, n
 	r := [8]i64{
-		gstring.naturalcasecmp_to(&s, to),
-		gstring.naturalnocasecmp_to(&s, to),
-		gstring.filecasecmp_to(&s, to),
-		gstring.filenocasecmp_to(&s, to),
+		String.naturalcasecmp_to(&s, to),
+		String.naturalnocasecmp_to(&s, to),
+		String.filecasecmp_to(&s, to),
+		String.filenocasecmp_to(&s, to),
 		string_name.naturalcasecmp_to(&n, to),
 		string_name.naturalnocasecmp_to(&n, to),
 		string_name.filecasecmp_to(&n, to),
@@ -1662,7 +1662,7 @@ bag_replaced_naturals :: proc(self: ^Bag, s: godot.String, n: godot.StringName, 
 // the same array from the engine's.
 bag_replaced_path_join :: proc(self: ^Bag, s: godot.String, n: godot.StringName, path: godot.String) -> godot.PackedStringArray {
 	s, n := s, n
-	r := [2]godot.String{gstring.path_join(&s, path), string_name.path_join(&n, path)}
+	r := [2]godot.String{String.path_join(&s, path), string_name.path_join(&n, path)}
 	out := packed_string_array.new()
 	for &v in r {
 		packed_string_array.append(&out, v)
@@ -1676,10 +1676,10 @@ bag_replaced_path_join :: proc(self: ^Bag, s: godot.String, n: godot.StringName,
 bag_replaced_texts :: proc(self: ^Bag, s: godot.String, n: godot.StringName, prefix: godot.String, delimiter: i64, slice: i64) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [8]godot.String {
-		gstring.indent(&s, prefix),
-		gstring.dedent(&s),
-		gstring.strip_escapes(&s),
-		gstring.get_slicec(&s, delimiter, slice),
+		String.indent(&s, prefix),
+		String.dedent(&s),
+		String.strip_escapes(&s),
+		String.get_slicec(&s, delimiter, slice),
 		string_name.indent(&n, prefix),
 		string_name.dedent(&n),
 		string_name.strip_escapes(&n),
@@ -1690,7 +1690,7 @@ bag_replaced_texts :: proc(self: ^Bag, s: godot.String, n: godot.StringName, pre
 		packed_string_array.append(&out, v)
 		godot.destroy[.STRING](&v)
 	}
-	pairs := [2]godot.PackedStringArray{gstring.bigrams(&s), string_name.bigrams(&n)}
+	pairs := [2]godot.PackedStringArray{String.bigrams(&s), string_name.bigrams(&n)}
 	for &p in pairs {
 		packed_string_array.append_array(&out, p)
 		godot.destroy[.PACKED_STRING_ARRAY](&p)
@@ -1702,7 +1702,7 @@ bag_replaced_texts :: proc(self: ^Bag, s: godot.String, n: godot.StringName, pre
 bag_replaced_similarity :: proc(self: ^Bag, s: godot.String, n: godot.StringName, text: godot.String) -> godot.PackedFloat64Array {
 	s, n := s, n
 	out := packed_float64_array.new()
-	packed_float64_array.append(&out, gstring.similarity(&s, text))
+	packed_float64_array.append(&out, String.similarity(&s, text))
 	packed_float64_array.append(&out, string_name.similarity(&n, text))
 	return out
 }
@@ -1711,8 +1711,8 @@ bag_replaced_similarity :: proc(self: ^Bag, s: godot.String, n: godot.StringName
 // test.gd builds the same array from the engine's.
 bag_replaced_splits :: proc(self: ^Bag, s: godot.String, n: godot.StringName, delimiter: godot.String, allow_empty: bool, maxsplit: i64, parts: godot.PackedStringArray) -> godot.PackedStringArray {
 	s, n := s, n
-	splits := [2]godot.PackedStringArray{gstring.rsplit(&s, delimiter, allow_empty, maxsplit), string_name.rsplit(&n, delimiter, allow_empty, maxsplit)}
-	joins := [2]godot.String{gstring.join(&s, parts), string_name.join(&n, parts)}
+	splits := [2]godot.PackedStringArray{String.rsplit(&s, delimiter, allow_empty, maxsplit), string_name.rsplit(&n, delimiter, allow_empty, maxsplit)}
+	joins := [2]godot.String{String.join(&s, parts), string_name.join(&n, parts)}
 	out := packed_string_array.new()
 	for i in 0 ..< 2 {
 		packed_string_array.append_array(&out, splits[i])
@@ -1727,8 +1727,8 @@ bag_replaced_splits :: proc(self: ^Bag, s: godot.String, n: godot.StringName, de
 // test.gd where each array in Bag.replaced_splits ends.
 bag_replaced_split_floats :: proc(self: ^Bag, s: godot.String, n: godot.StringName, delimiter: godot.String, allow_empty: bool, maxsplit: i64) -> godot.PackedFloat64Array {
 	s, n := s, n
-	floats := [2]godot.PackedFloat64Array{gstring.split_floats(&s, delimiter, allow_empty), string_name.split_floats(&n, delimiter, allow_empty)}
-	splits := [2]godot.PackedStringArray{gstring.rsplit(&s, delimiter, allow_empty, maxsplit), string_name.rsplit(&n, delimiter, allow_empty, maxsplit)}
+	floats := [2]godot.PackedFloat64Array{String.split_floats(&s, delimiter, allow_empty), string_name.split_floats(&n, delimiter, allow_empty)}
+	splits := [2]godot.PackedStringArray{String.rsplit(&s, delimiter, allow_empty, maxsplit), string_name.rsplit(&n, delimiter, allow_empty, maxsplit)}
 	out := packed_float64_array.new()
 	for i in 0 ..< 2 {
 		packed_float64_array.append_array(&out, floats[i])
@@ -1746,10 +1746,10 @@ bag_replaced_split_floats :: proc(self: ^Bag, s: godot.String, n: godot.StringNa
 bag_replaced_pads :: proc(self: ^Bag, s: godot.String, n: godot.StringName, min_length: i64, character: godot.String, digits: i64) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [8]godot.String {
-		gstring.lpad(&s, min_length, character),
-		gstring.rpad(&s, min_length, character),
-		gstring.pad_zeros(&s, digits),
-		gstring.pad_decimals(&s, digits),
+		String.lpad(&s, min_length, character),
+		String.rpad(&s, min_length, character),
+		String.pad_zeros(&s, digits),
+		String.pad_decimals(&s, digits),
 		string_name.lpad(&n, min_length, character),
 		string_name.rpad(&n, min_length, character),
 		string_name.pad_zeros(&n, digits),
@@ -1768,8 +1768,8 @@ bag_replaced_pads :: proc(self: ^Bag, s: godot.String, n: godot.StringName, min_
 bag_replaced_char_sets :: proc(self: ^Bag, s: godot.String, n: godot.StringName, keys: godot.String, with: i64) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [4]godot.String {
-		gstring.replace_chars(&s, keys, with),
-		gstring.remove_chars(&s, keys),
+		String.replace_chars(&s, keys, with),
+		String.remove_chars(&s, keys),
 		string_name.replace_chars(&n, keys, with),
 		string_name.remove_chars(&n, keys),
 	}
@@ -1786,12 +1786,12 @@ bag_replaced_char_sets :: proc(self: ^Bag, s: godot.String, n: godot.StringName,
 bag_replaced_edits :: proc(self: ^Bag, s: godot.String, n: godot.StringName, count, position: i64, what: godot.String, chars, key, with: i64) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [12]godot.String {
-		gstring.repeat(&s, count),
-		gstring.reverse(&s),
-		gstring.insert(&s, position, what),
-		gstring.erase(&s, position, chars),
-		gstring.replace_char(&s, key, with),
-		gstring.remove_char(&s, key),
+		String.repeat(&s, count),
+		String.reverse(&s),
+		String.insert(&s, position, what),
+		String.erase(&s, position, chars),
+		String.replace_char(&s, key, with),
+		String.remove_char(&s, key),
 		string_name.repeat(&n, count),
 		string_name.reverse(&n),
 		string_name.insert(&n, position, what),
@@ -1812,11 +1812,11 @@ bag_replaced_edits :: proc(self: ^Bag, s: godot.String, n: godot.StringName, cou
 bag_replaced_file_paths :: proc(self: ^Bag, s: godot.String, n: godot.StringName) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [10]godot.String{
-		gstring.get_extension(&s),
-		gstring.get_basename(&s),
-		gstring.get_file(&s),
-		gstring.get_base_dir(&s),
-		gstring.simplify_path(&s),
+		String.get_extension(&s),
+		String.get_basename(&s),
+		String.get_file(&s),
+		String.get_base_dir(&s),
+		String.simplify_path(&s),
 		string_name.get_extension(&n),
 		string_name.get_basename(&n),
 		string_name.get_file(&n),
@@ -1836,8 +1836,8 @@ bag_replaced_file_paths :: proc(self: ^Bag, s: godot.String, n: godot.StringName
 bag_replaced_strips :: proc(self: ^Bag, s: godot.String, n: godot.StringName, chars: godot.String) -> godot.PackedStringArray {
 	s, n := s, n
 	r := [4]godot.String{
-		gstring.lstrip(&s, chars),
-		gstring.rstrip(&s, chars),
+		String.lstrip(&s, chars),
+		String.rstrip(&s, chars),
 		string_name.lstrip(&n, chars),
 		string_name.rstrip(&n, chars),
 	}
@@ -2067,7 +2067,7 @@ bag_find_text :: proc(self: ^Bag, s: godot.String, part: godot.String, from: i64
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	return gstring.find_text(&s, text, from)
+	return String.find_text(&s, text, from)
 }
 
 // The case-insensitive compares of `part`'s text against `s`, packed for one call: bits 0 to 15
@@ -2077,10 +2077,10 @@ bag_nocase :: proc(self: ^Bag, s: godot.String, part: godot.String, from: i64) -
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	r := (gstring.findn_text(&s, text, from) + 1) & 0xFFFF
-	r |= ((gstring.rfindn_text(&s, text, from) + 1) & 0xFFFF) << 16
-	r |= i64(gstring.containsn_text(&s, text)) << 32
-	r |= i64(gstring.equal_text_nocase(&s, text)) << 33
+	r := (String.findn_text(&s, text, from) + 1) & 0xFFFF
+	r |= ((String.rfindn_text(&s, text, from) + 1) & 0xFFFF) << 16
+	r |= i64(String.containsn_text(&s, text)) << 32
+	r |= i64(String.equal_text_nocase(&s, text)) << 33
 	return r
 }
 
@@ -2090,7 +2090,7 @@ bag_count_text :: proc(self: ^Bag, s: godot.String, part: godot.String, from: i6
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	return gstring.count_text(&s, text, from, to) | gstring.countn_text(&s, text, from, to) << 32
+	return String.count_text(&s, text, from, to) | String.countn_text(&s, text, from, to) << 32
 }
 
 // The length of each part of `s` split on `part`'s text, read through `string_split_parts`.
@@ -2099,7 +2099,7 @@ bag_split_lengths :: proc(self: ^Bag, s: godot.String, part: godot.String) -> go
 	text := godot.utf8(part)
 	defer delete(text)
 	out := packed_int64_array.new()
-	parts := gstring.split_parts(&s, text)
+	parts := String.split_parts(&s, text)
 	for p in godot.split_next(&parts) {
 		packed_int64_array.append(&out, i64(len(p)))
 	}
@@ -2113,9 +2113,9 @@ bag_split_strip :: proc(self: ^Bag, s: godot.String, part: godot.String, left: b
 	text := godot.utf8(part)
 	defer delete(text)
 	out := packed_string_array.new()
-	parts := gstring.split_parts(&s, text)
+	parts := String.split_parts(&s, text)
 	for p in godot.split_next(&parts) {
-		t := gstring.of_runes(godot.runes_strip_edges(p, left, right))
+		t := String.of_runes(godot.runes_strip_edges(p, left, right))
 		packed_string_array.append(&out, t)
 		godot.destroy[.STRING](&t)
 	}
@@ -2128,7 +2128,7 @@ bag_part_ints :: proc(self: ^Bag, s: godot.String, part: godot.String) -> godot.
 	text := godot.utf8(part)
 	defer delete(text)
 	out := packed_int64_array.new()
-	parts := gstring.split_parts(&s, text)
+	parts := String.split_parts(&s, text)
 	for p in godot.split_next(&parts) {
 		packed_int64_array.append(&out, godot.runes_to_int(p))
 	}
@@ -2145,10 +2145,10 @@ bag_replaced_numbers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		r := [8]i64{
-			gstring.to_int(&t),
-			transmute(i64)gstring.to_float(&t),
-			i64(gstring.is_valid_int(&t)),
-			i64(gstring.is_valid_float(&t)),
+			String.to_int(&t),
+			transmute(i64)String.to_float(&t),
+			i64(String.is_valid_int(&t)),
+			i64(String.is_valid_float(&t)),
 			string_name.to_int(&n),
 			transmute(i64)string_name.to_float(&n),
 			i64(string_name.is_valid_int(&n)),
@@ -2170,20 +2170,20 @@ bag_replaced_scalars :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 	for &t in godot.packed_read_string(&texts) {
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
-		last := gstring.length(&t) - 1
+		last := String.length(&t) - 1
 		r := [24]i64{
-			gstring.unicode_at(&t, 0),
-			gstring.unicode_at(&t, last),
-			gstring.hash(&t),
-			i64(gstring.is_absolute_path(&t)),
-			i64(gstring.is_relative_path(&t)),
-			i64(gstring.is_valid_ascii_identifier(&t)),
-			i64(gstring.is_valid_identifier(&t)),
-			i64(gstring.is_valid_hex_number(&t, false)),
-			i64(gstring.is_valid_hex_number(&t, true)),
-			i64(gstring.is_valid_filename(&t)),
-			gstring.hex_to_int(&t),
-			gstring.bin_to_int(&t),
+			String.unicode_at(&t, 0),
+			String.unicode_at(&t, last),
+			String.hash(&t),
+			i64(String.is_absolute_path(&t)),
+			i64(String.is_relative_path(&t)),
+			i64(String.is_valid_ascii_identifier(&t)),
+			i64(String.is_valid_identifier(&t)),
+			i64(String.is_valid_hex_number(&t, false)),
+			i64(String.is_valid_hex_number(&t, true)),
+			i64(String.is_valid_filename(&t)),
+			String.hex_to_int(&t),
+			String.bin_to_int(&t),
 			string_name.unicode_at(&n, 0),
 			string_name.unicode_at(&n, last),
 			string_name.hash(&n),
@@ -2212,13 +2212,13 @@ bag_replaced_escapes :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		r := [14]godot.String {
-			gstring.c_escape(&t),
-			gstring.json_escape(&t),
-			gstring.xml_escape(&t, false),
-			gstring.xml_escape(&t, true),
-			gstring.c_unescape(&t),
-			gstring.xml_unescape(&t),
-			gstring.uri_encode(&t),
+			String.c_escape(&t),
+			String.json_escape(&t),
+			String.xml_escape(&t, false),
+			String.xml_escape(&t, true),
+			String.c_unescape(&t),
+			String.xml_unescape(&t),
+			String.uri_encode(&t),
 			string_name.c_escape(&n),
 			string_name.json_escape(&n),
 			string_name.xml_escape(&n, false),
@@ -2242,7 +2242,7 @@ bag_replaced_byte_texts :: proc(self: ^Bag, digits: godot.PackedStringArray) -> 
 	digits := digits
 	out := packed_string_array.new()
 	for &d in godot.packed_read_string(&digits) {
-		bytes := gstring.hex_decode(&d)
+		bytes := String.hex_decode(&d)
 		defer godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
 		r := [6]godot.String {
 			packed_byte_array.get_string_from_ascii(&bytes),
@@ -2303,7 +2303,7 @@ bag_replaced_packed_copies :: proc(self: ^Bag, digits: godot.PackedStringArray, 
 	for &d, i in godot.packed_read_string(&digits) {
 		if 2 * i + 1 >= len(pairs) { break }
 		begin, end := pairs[2 * i], pairs[2 * i + 1]
-		bytes := gstring.hex_decode(&d)
+		bytes := String.hex_decode(&d)
 		{
 			r := packed_byte_array.to_int32_array(&bytes)
 			packed_copies(&out, &r, godot.destroy[.PACKED_INT32_ARRAY], begin, end, godot.packed_int32_array_to_byte_array,
@@ -2420,7 +2420,7 @@ bag_replaced_packed_sorts :: proc(self: ^Bag, digits: godot.PackedStringArray) -
 	digits := digits
 	out := packed_string_array.new()
 	for &d in godot.packed_read_string(&digits) {
-		bytes := gstring.hex_decode(&d)
+		bytes := String.hex_decode(&d)
 		{
 			r := packed_byte_array.to_int32_array(&bytes)
 			packed_sorts(&out, &r, godot.destroy[.PACKED_INT32_ARRAY], godot.packed_int32_array_to_byte_array,
@@ -2600,7 +2600,7 @@ bag_replaced_packed_edits :: proc(self: ^Bag, digits: godot.PackedStringArray, r
 	for &d, i in godot.packed_read_string(&digits) {
 		if 2 * i + 1 >= len(pairs) { break }
 		begin, end := pairs[2 * i], pairs[2 * i + 1]
-		bytes := gstring.hex_decode(&d)
+		bytes := String.hex_decode(&d)
 		{
 			r := packed_byte_array.to_int32_array(&bytes)
 			packed_edits(&out, &r, godot.destroy[.PACKED_INT32_ARRAY], begin, end, godot.packed_int32_array_to_byte_array,
@@ -2660,7 +2660,7 @@ bag_replaced_packed_edits :: proc(self: ^Bag, digits: godot.PackedStringArray, r
 		// Built before `bytes` goes to its own edits, which destroy it.
 		texts := packed_string_array.new()
 		for b in godot.packed_read_byte(&bytes) {
-			t := gstring.of_int(i64(b))
+			t := String.of_int(i64(b))
 			packed_string_array.push_back(&texts, t)
 			godot.destroy[.STRING](&t)
 		}
@@ -2689,12 +2689,12 @@ bag_replaced_buffers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		r := [12]godot.PackedByteArray {
-			gstring.hex_decode(&t),
-			gstring.to_ascii_buffer(&t),
-			gstring.to_utf8_buffer(&t),
-			gstring.to_utf16_buffer(&t),
-			gstring.to_utf32_buffer(&t),
-			gstring.to_wchar_buffer(&t),
+			String.hex_decode(&t),
+			String.to_ascii_buffer(&t),
+			String.to_utf8_buffer(&t),
+			String.to_utf16_buffer(&t),
+			String.to_utf32_buffer(&t),
+			String.to_wchar_buffer(&t),
 			string_name.hex_decode(&n),
 			string_name.to_ascii_buffer(&n),
 			string_name.to_utf8_buffer(&n),
@@ -2724,17 +2724,17 @@ bag_replaced_digests :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		hex := [6]godot.String {
-			gstring.md5_text(&t),
-			gstring.sha1_text(&t),
-			gstring.sha256_text(&t),
+			String.md5_text(&t),
+			String.sha1_text(&t),
+			String.sha256_text(&t),
 			string_name.md5_text(&n),
 			string_name.sha1_text(&n),
 			string_name.sha256_text(&n),
 		}
 		bytes := [6]godot.PackedByteArray {
-			gstring.md5_buffer(&t),
-			gstring.sha1_buffer(&t),
-			gstring.sha256_buffer(&t),
+			String.md5_buffer(&t),
+			String.sha1_buffer(&t),
+			String.sha256_buffer(&t),
 			string_name.md5_buffer(&n),
 			string_name.sha1_buffer(&n),
 			string_name.sha256_buffer(&n),
@@ -2762,7 +2762,7 @@ bag_replaced_sizes :: proc(self: ^Bag, sizes: godot.PackedInt64Array) -> godot.P
 	sizes := sizes
 	out := packed_string_array.new()
 	for size in godot.packed_read_int64(&sizes) {
-		text := gstring.humanize_size(size)
+		text := String.humanize_size(size)
 		packed_string_array.append(&out, text)
 		godot.destroy[.STRING](&text)
 	}
@@ -2778,8 +2778,8 @@ bag_replaced_uri_decodes :: proc(self: ^Bag, texts: godot.PackedStringArray) -> 
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		r := [4]godot.String {
-			gstring.uri_decode(&t),
-			gstring.uri_file_decode(&t),
+			String.uri_decode(&t),
+			String.uri_file_decode(&t),
 			string_name.uri_decode(&n),
 			string_name.uri_file_decode(&n),
 		}
@@ -2801,12 +2801,12 @@ bag_replaced_validates :: proc(self: ^Bag, texts: godot.PackedStringArray) -> go
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		r := [6]godot.String {
-			gstring.validate_node_name(&t),
-			gstring.validate_filename(&t),
-			gstring.of("1" if gstring.is_valid_unicode_identifier(&t) else "0"),
+			String.validate_node_name(&t),
+			String.validate_filename(&t),
+			String.of("1" if String.is_valid_unicode_identifier(&t) else "0"),
 			string_name.validate_node_name(&n),
 			string_name.validate_filename(&n),
-			gstring.of("1" if string_name.is_valid_unicode_identifier(&n) else "0"),
+			String.of("1" if string_name.is_valid_unicode_identifier(&n) else "0"),
 		}
 		for &v in r {
 			packed_string_array.append(&out, v)
@@ -2825,8 +2825,8 @@ bag_replaced_validity :: proc(self: ^Bag, texts: godot.PackedStringArray) -> god
 		n := string_name.new(t)
 		defer godot.destroy[.STRING_NAME](&n)
 		r := [4]i64{
-			i64(gstring.is_valid_html_color(&t)),
-			i64(gstring.is_valid_ip_address(&t)),
+			i64(String.is_valid_html_color(&t)),
+			i64(String.is_valid_ip_address(&t)),
 			i64(string_name.is_valid_html_color(&n)),
 			i64(string_name.is_valid_ip_address(&n)),
 		}
@@ -4111,7 +4111,7 @@ bag_replaced_path_texts :: proc(self: ^Bag, texts: godot.PackedStringArray) -> g
 	texts := texts
 	out := packed_string_array.new()
 	put :: proc(out: ^godot.PackedStringArray, p: ^godot.NodePath) {
-		s := gstring.new(p^)
+		s := String.new(p^)
 		packed_string_array.append(out, s)
 		godot.destroy[.STRING](&s)
 		godot.destroy[.NODE_PATH](p)
@@ -4271,7 +4271,7 @@ bag_variants_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) -> bool
 	}
 	ok := true
 	for &text in godot.packed_read_string(&texts) {
-		s := gstring.new(text)
+		s := String.new(text)
 		defer godot.destroy[.STRING](&s)
 		e: godot.Variant
 		godot.from_type[.STRING](&e, &s)
@@ -4332,7 +4332,7 @@ bag_string_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) ->
 	ok := true
 	for &text in godot.packed_read_string(&texts) {
 		// A String of its own, apart from the one `texts` holds.
-		s := gstring.new(text)
+		s := String.new(text)
 		defer godot.destroy[.STRING](&s)
 		data := data_of(&s)
 		sv := godot.variant(s)
@@ -4342,16 +4342,16 @@ bag_string_copies_counted :: proc(self: ^Bag, texts: godot.PackedStringArray) ->
 		dictionary.set(&d, sv, sv)
 		// `sv`, the Array and the Dictionary key and value hold references besides `s`'s.
 		held := count_of(data)
-		c := gstring.copy(&s)
+		c := String.copy(&s)
 		ok = ok && counted(data_of(&c), data, held, 1)
 		godot.destroy[.STRING](&c)
 		// The generated copy constructor and destructor.
-		gc := gstring.new(s)
+		gc := String.new(s)
 		ok = ok && counted(data_of(&gc), data, held, 1)
-		gstring.destroy(&gc)
+		String.destroy(&gc)
 		ok = ok && counted(data, data, held, 0)
-		none := gstring.of("\u0001 not in any text")
-		r := gstring.replace(&s, none, none)
+		none := String.of("\u0001 not in any text")
+		r := String.replace(&s, none, none)
 		ok = ok && counted(data_of(&r), data, held, 1)
 		godot.destroy[.STRING](&r)
 		godot.destroy[.STRING](&none)
@@ -4426,8 +4426,8 @@ bag_replaced_int_texts :: proc(self: ^Bag, numbers: godot.PackedInt64Array, base
 	packed_string_array.resize(&out, i64(len(values)) * 2)
 	slots := godot.packed_write_string(&out)
 	for v, k in values {
-		slots[k * 2] = gstring.num_int64(v, base, capitalize_hex)
-		slots[k * 2 + 1] = gstring.num_uint64(v, base, capitalize_hex)
+		slots[k * 2] = String.num_int64(v, base, capitalize_hex)
+		slots[k * 2 + 1] = String.num_uint64(v, base, capitalize_hex)
 	}
 	return out
 }
@@ -4438,7 +4438,7 @@ bag_replaced_chrs :: proc(self: ^Bag, codes: godot.PackedInt64Array) -> godot.Pa
 	values := godot.packed_read_int64(&codes)
 	out := packed_string_array.new()
 	packed_string_array.resize(&out, i64(len(values)))
-	for &slot, k in godot.packed_write_string(&out) { slot = gstring.chr(values[k]) }
+	for &slot, k in godot.packed_write_string(&out) { slot = String.chr(values[k]) }
 	return out
 }
 
@@ -4448,7 +4448,7 @@ bag_replaced_scientifics :: proc(self: ^Bag, numbers: godot.PackedFloat64Array) 
 	values := godot.packed_read_float64(&numbers)
 	out := packed_string_array.new()
 	packed_string_array.resize(&out, i64(len(values)))
-	for &slot, k in godot.packed_write_string(&out) { slot = gstring.num_scientific(values[k]) }
+	for &slot, k in godot.packed_write_string(&out) { slot = String.num_scientific(values[k]) }
 	return out
 }
 
@@ -4458,7 +4458,7 @@ bag_replaced_float_texts :: proc(self: ^Bag, numbers: godot.PackedFloat64Array, 
 	values := godot.packed_read_float64(&numbers)
 	out := packed_string_array.new()
 	packed_string_array.resize(&out, i64(len(values)))
-	for &slot, k in godot.packed_write_string(&out) { slot = gstring.num(values[k], decimals) }
+	for &slot, k in godot.packed_write_string(&out) { slot = String.num(values[k], decimals) }
 	return out
 }
 
@@ -4468,7 +4468,7 @@ bag_int_texts :: proc(self: ^Bag, numbers: godot.PackedInt64Array, base: i64, ca
 	values := godot.packed_read_int64(&numbers)
 	out := packed_string_array.new()
 	packed_string_array.resize(&out, i64(len(values)))
-	for &slot, k in godot.packed_write_string(&out) { slot = gstring.of_int(values[k], base, capitalize_hex) }
+	for &slot, k in godot.packed_write_string(&out) { slot = String.of_int(values[k], base, capitalize_hex) }
 	return out
 }
 
@@ -4478,7 +4478,7 @@ bag_float_texts :: proc(self: ^Bag, numbers: godot.PackedFloat64Array, decimals:
 	values := godot.packed_read_float64(&numbers)
 	out := packed_string_array.new()
 	packed_string_array.resize(&out, i64(len(values)))
-	for &slot, k in godot.packed_write_string(&out) { slot = gstring.of_float(values[k], decimals) }
+	for &slot, k in godot.packed_write_string(&out) { slot = String.of_float(values[k], decimals) }
 	return out
 }
 
@@ -4488,7 +4488,7 @@ bag_real_texts :: proc(self: ^Bag, numbers: godot.PackedFloat64Array, trailing: 
 	values := godot.packed_read_float64(&numbers)
 	out := packed_string_array.new()
 	packed_string_array.resize(&out, i64(len(values)))
-	for &slot, k in godot.packed_write_string(&out) { slot = gstring.of_real(values[k], trailing) }
+	for &slot, k in godot.packed_write_string(&out) { slot = String.of_real(values[k], trailing) }
 	return out
 }
 
@@ -4498,7 +4498,7 @@ bag_part_floats :: proc(self: ^Bag, s: godot.String, part: godot.String) -> godo
 	text := godot.utf8(part)
 	defer delete(text)
 	out := packed_float64_array.new()
-	parts := gstring.split_parts(&s, text)
+	parts := String.split_parts(&s, text)
 	for p in godot.split_next(&parts) {
 		packed_float64_array.append(&out, godot.runes_to_float(p))
 	}
@@ -4513,7 +4513,7 @@ bag_part_is :: proc(self: ^Bag, s: godot.String, part: godot.String, word: godot
 	defer delete(text)
 	defer delete(w)
 	out := packed_int64_array.new()
-	parts := gstring.split_parts(&s, text)
+	parts := String.split_parts(&s, text)
 	for p in godot.split_next(&parts) {
 		packed_int64_array.append(&out, i64(godot.runes_equal_text(p, w)) | i64(godot.runes_equal_text_nocase(p, w)) << 1)
 	}
@@ -4525,7 +4525,7 @@ bag_split_text :: proc(self: ^Bag, s: godot.String, part: godot.String, allow_em
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	return gstring.split_text(&s, text, allow_empty, maxsplit)
+	return String.split_text(&s, text, allow_empty, maxsplit)
 }
 
 // `s` with `part`'s text replaced by `with`'s, by `string_replacen_text` when `nocase`, else
@@ -4535,7 +4535,7 @@ bag_replace_text :: proc(self: ^Bag, s: godot.String, part: godot.String, with: 
 	what, forwhat := godot.utf8(part), godot.utf8(with)
 	defer delete(what)
 	defer delete(forwhat)
-	return gstring.replacen_text(&s, what, forwhat) if nocase else gstring.replace_text(&s, what, forwhat)
+	return String.replacen_text(&s, what, forwhat) if nocase else String.replace_text(&s, what, forwhat)
 }
 
 // Where `part`'s text last appears in `s` at or before `from`, by `string_rfind_text`.
@@ -4543,7 +4543,7 @@ bag_rfind_text :: proc(self: ^Bag, s: godot.String, part: godot.String, from: i6
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	return gstring.rfind_text(&s, text, from)
+	return String.rfind_text(&s, text, from)
 }
 
 // Whether `part`'s text appears in `s`, by `string_contains_text`.
@@ -4551,7 +4551,7 @@ bag_has_text :: proc(self: ^Bag, s: godot.String, part: godot.String) -> bool {
 	s, part := s, part
 	text := godot.utf8(part)
 	defer delete(text)
-	return gstring.contains_text(&s, text)
+	return String.contains_text(&s, text)
 }
 
 // One channel of the tint, 0 to 2; 0 for any other index.
@@ -4758,27 +4758,27 @@ bag_encodings :: proc() -> godot.Array {
 		for &v in out { gde.variant_destroy(&v) }
 		delete(out)
 	}
-	text := gstring.of("h\u00e9\u20ac\U0001d11e")
+	text := String.of("h\u00e9\u20ac\U0001d11e")
 	defer godot.destroy[.STRING](&text)
 	units := godot.utf16(text)
 	defer delete(units)
-	back, back_ok := gstring.of_utf16(units)
+	back, back_ok := String.of_utf16(units)
 	append(&out, godot.variant(i64(len(units))), godot.variant(back), godot.variant(back_ok))
 	godot.destroy[.STRING](&back)
-	swapped, _ := gstring.of_utf16([]u16{0xfffe, 0x4100})
-	big, _ := gstring.of_utf16([]u16{0x4100}, big_endian = true)
-	_, lone_ok := gstring.of_utf16([]u16{0x41, 0xd800})
+	swapped, _ := String.of_utf16([]u16{0xfffe, 0x4100})
+	big, _ := String.of_utf16([]u16{0x4100}, big_endian = true)
+	_, lone_ok := String.of_utf16([]u16{0x41, 0xd800})
 	append(&out, godot.variant(swapped), godot.variant(big), godot.variant(lone_ok))
 	godot.destroy[.STRING](&swapped)
 	godot.destroy[.STRING](&big)
 	chars := godot.utf32(text)
 	defer delete(chars)
-	again := gstring.of_utf32(chars)
-	cut := gstring.of_utf32([]rune{'a', 0, 'b'})
+	again := String.of_utf32(chars)
+	cut := String.of_utf32([]rune{'a', 0, 'b'})
 	append(&out, godot.variant(i64(len(chars))), godot.variant(again), godot.variant(cut))
 	godot.destroy[.STRING](&again)
 	godot.destroy[.STRING](&cut)
-	he := gstring.of_latin1([]u8{'h', 0xe9})
+	he := String.of_latin1([]u8{'h', 0xe9})
 	bytes := godot.latin1(text)
 	defer delete(bytes)
 	byte_list := array.of(bytes)
@@ -4954,7 +4954,7 @@ bag_dict_squares :: proc(self: ^Bag, n: i64) -> godot.Dictionary {
 
 // {"a": 3, "bc": 2} as a Dictionary[String, int], from a key list that repeats "a".
 bag_dict_words :: proc(self: ^Bag) -> godot.Dictionary {
-	keys := [3]godot.String{gstring.of("a"), gstring.of("bc"), gstring.of("a")}
+	keys := [3]godot.String{String.of("a"), String.of("bc"), String.of("a")}
 	defer for &k in keys { godot.destroy[.STRING](&k) }
 	values := [3]i32{1, 2, 3}
 	return godot.dict_typed_of(keys[:], values[:])
@@ -4962,7 +4962,7 @@ bag_dict_words :: proc(self: ^Bag) -> godot.Dictionary {
 
 // {1: "x", 2: null} as a Dictionary[int, Variant].
 bag_dict_loose :: proc(self: ^Bag) -> godot.Dictionary {
-	x := gstring.of("x")
+	x := String.of("x")
 	defer godot.destroy[.STRING](&x)
 	keys := [2]i64{1, 2}
 	values := [2]godot.Variant{godot.variant(x), {}}
@@ -5942,7 +5942,7 @@ put_packed_reads :: proc(o: ^Basis_Results, $A, $V: typeid, a, v: ^godot.Variant
 	put_basis_result(o, empty(&x))
 	g := get(&x, index)
 	when G == godot.String {
-		put_basis_result(o, gstring.hash(&g))
+		put_basis_result(o, String.hash(&g))
 		godot.destroy[.STRING](&g)
 	} else when G == godot.Color {
 		put_basis_result(o, vector4.Vector4(g))
@@ -5964,7 +5964,7 @@ bag_replaced_color_texts :: proc(self: ^Bag, a: godot.Color, s: godot.String, d:
 	for alpha in ([2]bool{false, true}) {
 		t := color.to_html(&a, alpha)
 		defer godot.destroy[.STRING](&t)
-		chars := gstring.read(&t)
+		chars := String.read(&t)
 		put_color_result(&o, len(chars))
 		for c in chars { put_color_result(&o, c) }
 	}
