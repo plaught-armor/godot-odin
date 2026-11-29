@@ -57,6 +57,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.light_gi_done": "pairs with light_gi_place; light_gi_render_test.gd checks it",
 	"Bag.lightmap_place": "needs a renderer to read the lightmaps; lightmap_render_test.gd checks it",
 	"Bag.lightmap_done": "pairs with lightmap_place; lightmap_render_test.gd checks it",
+	"Bag.lightmap_probe_place": "needs a renderer to see the probes' light; lightmap_probe_render_test.gd checks it",
+	"Bag.lightmap_probe_done": "pairs with lightmap_probe_place; lightmap_probe_render_test.gd checks it",
 	"Bag.decal_place": "needs a renderer to draw the decals; decal_render_test.gd checks it",
 	"Bag.decal_done": "pairs with decal_place; decal_render_test.gd checks it",
 	"Bag.reflection_probe_place": "needs a renderer to draw the probes; reflection_probe_render_test.gd checks it",

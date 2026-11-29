@@ -162,6 +162,11 @@ while c.recv(65536): pass
 			verdict=$(grep '^lightmap render:\|^FAIL' <<<"$run" || true)
 			echo "$method ${verdict:-lightmap render: FAIL no verdict}"
 			grep -qx 'lightmap render: PASS\|lightmap render: SKIP no readback' <<<"$verdict" || exit 1
+			run=$("$1" --path project --rendering-method "$method" -s lightmap_probe_render_test.gd 2>&1 || true)
+			leaks "$method lightmap probe render" "$run"
+			verdict=$(grep '^lightmap probe render:\|^FAIL' <<<"$run" || true)
+			echo "$method ${verdict:-lightmap probe render: FAIL no verdict}"
+			grep -qx 'lightmap probe render: PASS\|lightmap probe render: SKIP no readback' <<<"$verdict" || exit 1
 			run=$("$1" --path project --rendering-method "$method" -s decal_render_test.gd 2>&1 || true)
 			leaks "$method decal render" "$run"
 			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)
