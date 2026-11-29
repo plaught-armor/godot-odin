@@ -282,6 +282,7 @@ register :: proc() {
 	godot.method(c, "rect2_ns", rect2_ns, {"kind", "n"})
 	godot.method(c, "projection_ns", projection_ns, {"kind", "n"})
 	godot.method(c, "utility_ns", utility_ns, {"kind", "n"})
+	godot.method(c, "variant_utility_ns", variant_utility_ns, {"kind", "n"})
 	godot.method(c, "packed_ns", packed_ns, {"kind", "n"})
 	godot.method(c, "packed_sort_ns", packed_sort_ns, {"kind", "size", "n"})
 	godot.method(c, "array_ns", array_ns, {"kind", "n"})
@@ -6942,5 +6943,95 @@ utility_ns :: proc(self: ^Bench, kind: Utility_Op, n: i64) -> f64 {
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
+	return ns_per
+}
+
+// The Variant utility functions `variant_utility_ns` times: each engine call through its utility
+// function pointer, then the generated utility_<name> of the same, which godot/utility_variant.odin
+// computes.
+Variant_Utility_Op :: enum i64 {
+	FLOOR_CALL, // the engine's floor of a float
+	FLOOR,
+	LERP_CALL, // the engine's lerp of two Vector3 by a float
+	LERP,
+	CLAMP_CALL, // the engine's clamp of three ints
+	CLAMP,
+	MAX_CALL, // the engine's max of three floats
+	MAX,
+	WRAP_CALL, // the engine's wrap of three ints
+	WRAP,
+	SNAPPED_CALL, // the engine's snapped of a Vector2 by a Vector2
+	SNAPPED,
+}
+
+// Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
+// Every argument and result holds its value in place, so neither side destroys one; the result's
+// first payload word feeds the sink.
+variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f64 {
+	vs: [3]godot.Variant
+	count := 0
+	name, hash := cstring(""), i64(0)
+	switch kind {
+	case .FLOOR_CALL, .FLOOR:
+		vs, count, name, hash = {godot.variant(f64(-2.3)), {}, {}}, 1, "floor", 4776452
+	case .LERP_CALL, .LERP:
+		vs = {godot.variant(godot.Vector3{1, 2, 3}), godot.variant(godot.Vector3{-4, 5, 0.5}), godot.variant(f64(0.25))}
+		count, name, hash = 3, "lerp", 3389874542
+	case .CLAMP_CALL, .CLAMP:
+		vs, count, name, hash = {godot.variant(i64(37)), godot.variant(i64(-10)), godot.variant(i64(20))}, 3, "clamp", 3389874542
+	case .MAX_CALL, .MAX:
+		vs, count, name, hash = {godot.variant(f64(0.7)), godot.variant(f64(2.3)), godot.variant(f64(-1.1))}, 3, "max", 3896050336
+	case .WRAP_CALL, .WRAP:
+		vs, count, name, hash = {godot.variant(i64(-37)), godot.variant(i64(10)), godot.variant(i64(100))}, 3, "wrap", 3389874542
+	case .SNAPPED_CALL, .SNAPPED:
+		vs = {godot.variant(godot.Vector2{1.37, -2.61}), godot.variant(godot.Vector2{0.25, 0.5}), {}}
+		count, name, hash = 2, "snapped", 459914704
+	}
+	fn := godot.utility_function(name, hash)
+	vp := &vs
+	sink: u64
+	start := time.tick_now()
+	switch kind {
+	case .FLOOR_CALL, .LERP_CALL, .CLAMP_CALL, .MAX_CALL, .WRAP_CALL, .SNAPPED_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			args := [3]gde.ConstTypePtr{&v[0], &v[1], &v[2]}
+			r: godot.Variant
+			fn(&r, &args[0], i32(count))
+			sink ~= r._opaque[1]
+		}
+	case .FLOOR:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= godot.utility_floor(v[0])._opaque[1]
+		}
+	case .LERP:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= godot.utility_lerp(v[0], v[1], v[2])._opaque[1]
+		}
+	case .CLAMP:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= godot.utility_clamp(v[0], v[1], v[2])._opaque[1]
+		}
+	case .MAX:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= godot.utility_max(v[0], v[1], v[2])._opaque[1]
+		}
+	case .WRAP:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= godot.utility_wrap(v[0], v[1], v[2])._opaque[1]
+		}
+	case .SNAPPED:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= godot.utility_snapped(v[0], v[1])._opaque[1]
+		}
+	}
+	ns_per := f64(time.tick_since(start)) / f64(n)
+	self.total += i64(sink & 1)
 	return ns_per
 }

@@ -394,6 +394,9 @@
 		<method name="replaced_utilities">
 			<description>The scalar @GlobalScope math functions over [code]xs[/code] and [code]ns[/code], each index i taking a to h from xs and p to r from ns, from i on and wrapping: 49 float results as their bits, any NaN as one quiet NaN, then 16 to 18 int and bool results. posmod skips a zero divisor, and posmod and wrapi skip the lowest int64 by -1, where the engine traps. test.gd builds the same array from the engine's functions.</description>
 		</method>
+		<method name="variant_utilities">
+			<description>The Variant-typed utility functions on each case of [code]cases[/code], an Array whose first element picks the function, in the order abs, sign, floor, ceil, round, snapped, lerp, wrap, max, min, clamp, and whose others are its arguments: one result per case. test.gd checks them against GDScript's, and the engine's answer through a ptrcall for an argument of a type it refuses.</description>
+		</method>
 		<method name="replaced_decodes">
 			<description>Every PackedByteArray decode at each offset of [code]bytes[/code] from one before the first to one past the last: u8, s8, u16, s16, u32, s32, u64, s64, then the bits of half, float and double, eleven per offset. test.gd builds the same array from the engine's methods.</description>
 		</method>

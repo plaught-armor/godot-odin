@@ -488,5 +488,53 @@ Known differences from the engine, all deliberate:
   there and the process dies.
 - A NaN result may carry another sign bit: 4.7's `abs` clears the sign of a NaN and 4.8's keeps
   it, and these clear it on both. The tests take any NaN for a NaN.
-- The variant-typed `abs`, `sign`, `floor`, `ceil`, `round`, `snapped`, `lerp`, `wrap`, `min`,
-  `max` and `clamp` still call the engine.
+
+## Variant utility functions
+
+`UTILITY_VARIANT_IN_HOUSE` in `tools/odin_bindgen.py` names the 11 `@GlobalScope` math functions
+that take and return a Variant: `abs`, `sign`, `floor`, `ceil`, `round`, `snapped`, `lerp`, `wrap`,
+`max`, `min` and `clamp`. Their generated `utility_<name>` returns `variant_utility_<name>` from
+`godot/utility_variant.odin`, which switches on the argument types as `VariantUtilityFunctions`
+does and computes each case with the scalar, vector, Color, Quaternion, Basis and Transform code
+the rest of this page covers.
+
+Each matches what the engine's utility function pointer returns, which is the ptrcall path: that
+path drops the call error, so a rejected argument does not fail the call.
+
+- `abs`, `sign`, `floor`, `ceil` and `round` take an int, a float or any vector type. An int keeps
+  its type through `sign`, and `floor`, `ceil` and `round` return it unchanged. Any other type
+  returns the engine's error String, `"Argument \"x\" must be \"int\", \"float\", ..."`, as the
+  result.
+- `snapped` takes the same types for `x` and an int, a float or the matching vector for `step`.
+  A numeric `x` with any other `step` returns the engine's `"step"` error String, and a vector `x`
+  with a mismatched `step` returns nil.
+- `lerp` takes an int or a float, any real vector, Color, Quaternion (by `slerp`), Basis (by
+  `slerp`), Transform2D or Transform3D (by `interpolate_with`) for `from`; the rest return the
+  `"from"` error String, and a `to` of another type returns nil. The weight is read as the
+  engine's `operator double` reads it: nil is 0, a bool or an int its value, a String its
+  `to_float`, and any other type 0.
+- `wrap` of three ints truncates each to 32 bits before `wrapi`, since the engine reads them
+  through `Variant::operator int`; any other mix goes through `wrapf`.
+- `max` and `min` take only ints and floats and return nil for any other argument, as the engine
+  does. They keep the engine's comparisons, `kept < y` for `max` and `y < kept` for `min`, so a
+  NaN never replaces the kept value and a NaN first argument stays.
+- `clamp` compares ints, floats and Strings in house through `array_less`. Any other pair goes
+  through the engine's `<` and `>` operators, as the engine's `clamp` does, and a pair the
+  engine refuses to compare returns nil.
+
+Checked against Godot 4.7-stable and a locally built 4.8 by `_check_variant_utilities`, which
+calls every function from GDScript and from `Bag.variant_utilities` over ints, floats with NaN,
+infinities and signed zeros, every vector type, Colors, Quaternions, Bases, Transforms and other
+Variant types, and compares the results by type and by `var_to_bytes`.
+
+`bench/project/bench.gd` times six of them against the engine's utility function call. Every pair
+is ahead on 4.7-stable and on a locally built 4.8; the vararg `max` gains most.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `floor` of a float | 4.8 ns | 0.9 ns |
+| `lerp` of a Vector3 | 9.8 ns | 3.4 ns |
+| `clamp` of ints | 16.1 ns | 2.7 ns |
+| `max` of three floats | 74.6 ns | 2.9 ns |
+| `wrap` of ints | 13.2 ns | 2.6 ns |
+| `snapped` of a Vector2 | 9.0 ns | 2.5 ns |
