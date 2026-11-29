@@ -291,6 +291,8 @@ register_extras :: proc() {
 	godot.method(b, "light_gi_place", bag_light_gi_place, {"disabled_scenario", "static_scenario", "cascade_scenario"})
 	godot.method(b, "light_gi_dim", bag_light_gi_dim)
 	godot.method(b, "light_gi_done", bag_light_gi_done)
+	godot.method(b, "lightmap_place", bag_lightmap_place, {"scenario", "exposure_scenario", "texture", "full", "half", "layer", "exposed"})
+	godot.method(b, "lightmap_done", bag_lightmap_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3416,6 +3418,36 @@ bag_light_gi_dim :: proc(self: ^Bag) {
 
 bag_light_gi_done :: proc(self: ^Bag) {
 	godot.lights_free(gi_spots[:], gi_spot_instances[:])
+}
+
+// The lightmaps `lightmap_place` made for lightmap_render_test.gd, which reads back what they lit.
+lightmap_test_maps, lightmap_test_instances: [2]godot.RID
+
+// Makes a lightmap in each of `scenario` and `exposure_scenario` through `lightmaps_make`, both
+// holding `texture`, a plain-color Texture2DArray, through `lightmaps_set_textures`; the second
+// says it was baked at exposure 2 through `lightmaps_set_baked_exposure_normalizations`. Then,
+// through `instances_set_lightmaps`, the geometry instances `full`, `half` and `layer` read the
+// first lightmap: `full` all of layer 0, `half` the left half of layer 0, `layer` all of layer 1;
+// and `exposed` reads all of layer 0 of the second. Free with `lightmap_done`.
+bag_lightmap_place :: proc(self: ^Bag, scenario, exposure_scenario, texture, full, half, layer, exposed: godot.RID) {
+	maps := lightmap_test_maps[:]
+	godot.lightmaps_make(scenario, maps[0:1], lightmap_test_instances[0:1])
+	godot.lightmaps_make(exposure_scenario, maps[1:2], lightmap_test_instances[1:2])
+	textures := [2]godot.RID{texture, texture}
+	uses_sh := [2]bool{false, false}
+	godot.lightmaps_set_textures(maps, textures[:], uses_sh[:])
+	exposures := [1]f32{2}
+	godot.lightmaps_set_baked_exposure_normalizations(maps[1:2], exposures[:])
+	geometry := [4]godot.RID{full, half, layer, exposed}
+	first, second := lightmap_test_instances[0], lightmap_test_instances[1]
+	readers := [4]godot.RID{first, first, first, second}
+	uv_scales := [4]godot.Rect2{{{0, 0}, {1, 1}}, {{0, 0}, {0.5, 1}}, {{0, 0}, {1, 1}}, {{0, 0}, {1, 1}}}
+	slices := [4]u32{0, 0, 1, 0}
+	godot.instances_set_lightmaps(geometry[:], readers[:], uv_scales[:], slices[:])
+}
+
+bag_lightmap_done :: proc(self: ^Bag) {
+	godot.lightmaps_free(lightmap_test_maps[:], lightmap_test_instances[:])
 }
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
