@@ -31,6 +31,8 @@ class Bag : RefCounted
   method array_copies_counted(a: Array usage=6) -> bool usage=6 flags=1
   method bump_all(xs: Array usage=6) -> bool usage=6 flags=1
   method bumper() -> Callable usage=6 flags=1
+  method camera_done() -> Nil usage=6 flags=1
+  method camera_place(viewports: Array usage=6, env: RID usage=6, attributes: RID usage=6) -> bool usage=6 flags=1
   method canvas_done() -> Nil usage=6 flags=1
   method canvas_light_done() -> Nil usage=6 flags=1
   method canvas_light_place(canvas: RID usage=6, texture: RID usage=6) -> Nil usage=6 flags=1

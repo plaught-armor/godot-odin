@@ -319,6 +319,8 @@ register_extras :: proc() {
 	godot.method(b, "canvas_notifier_place", bag_canvas_notifier_place, {"canvas"})
 	godot.method(b, "canvas_notifier_hide", bag_canvas_notifier_hide)
 	godot.method(b, "canvas_notifier_done", bag_canvas_notifier_done)
+	godot.method(b, "camera_place", bag_camera_place, {"viewports", "env", "attributes"})
+	godot.method(b, "camera_done", bag_camera_done)
 	godot.method(b, "particles_place", bag_particles_place, {"scenario", "process_material", "mesh"})
 	godot.method(b, "particles_stop", bag_particles_stop)
 	godot.method(b, "particles_done", bag_particles_done)
@@ -3864,6 +3866,61 @@ bag_canvas_notifier_hide :: proc(self: ^Bag) {
 }
 
 bag_canvas_notifier_done :: proc(self: ^Bag) { godot.canvas_items_free(canvas_notifier_test_items[:]) }
+
+// The bare cameras `camera_place` made for camera_render_test.gd, which reads back what each drew
+// against what a Camera3D node set up the same way drew, and the viewports they draw into.
+CAMERAS :: 7
+camera_test_cameras, camera_test_viewports: [CAMERAS]godot.RID
+
+// Makes CAMERAS bare cameras through `cameras_make`, each standing at (1, 0.5, 10) looking down -Z,
+// and attaches camera `i` to the viewport RID at `i` of `viewports`. Camera `i` is set up as:
+// - 0: perspective, 40 degrees tall, from 0.1 to 50 units out;
+// - 1: orthogonal, 6 units tall, from 0.1 to 50;
+// - 2: frustum, 2 units tall, offset (1, 0), from 2 to 50;
+// - 3: as 0, seeing layer 2 alone;
+// - 4: as 0, drawing with `env`;
+// - 5: as 0, holding its field of view along the view's width;
+// - 6: as 0, drawing with the camera attributes `attributes`.
+// False, making nothing, unless `viewports` holds CAMERAS RIDs. Free with `camera_done`.
+bag_camera_place :: proc(self: ^Bag, viewports: godot.Array, env, attributes: godot.RID) -> bool {
+	viewports := viewports
+	if godot.array_size(&viewports) != CAMERAS { return false }
+	for &v, i in godot.array_read(&viewports) {
+		if godot.variant_tag(&v) != .RID { return false }
+		camera_test_viewports[i] = godot.from_variant(godot.RID, &v)
+	}
+	cams := camera_test_cameras[:]
+	godot.cameras_make(cams)
+	ts: [CAMERAS]godot.Transform3D
+	for &t in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {1, 0.5, 10}} }
+	godot.cameras_set_transforms(cams, ts[:])
+	persp := [5]int{0, 3, 4, 5, 6}
+	for c in persp {
+		fov, near, far := [1]f32{40}, [1]f32{0.1}, [1]f32{50}
+		godot.cameras_set_perspectives(cams[c:c + 1], fov[:], near[:], far[:])
+	}
+	size, near, far := [1]f32{6}, [1]f32{0.1}, [1]f32{50}
+	godot.cameras_set_orthogonals(cams[1:2], size[:], near[:], far[:])
+	fsize, offset, fnear := [1]f32{2}, [1]godot.Vector2{{1, 0}}, [1]f32{2}
+	godot.cameras_set_frustums(cams[2:3], fsize[:], offset[:], fnear[:], far[:])
+	mask := [1]u32{1 << 1}
+	godot.cameras_set_cull_masks(cams[3:4], mask[:])
+	envs := [1]godot.RID{env}
+	godot.cameras_set_environments(cams[4:5], envs[:])
+	vertical := [1]bool{true}
+	godot.cameras_set_use_vertical_aspects(cams[5:6], vertical[:])
+	attrs := [1]godot.RID{attributes}
+	godot.cameras_set_attributes(cams[6:7], attrs[:])
+	godot.viewports_attach_cameras(camera_test_viewports[:], cams)
+	return true
+}
+
+// Detaches the viewports `camera_place` attached, then frees its cameras.
+bag_camera_done :: proc(self: ^Bag) {
+	none: [CAMERAS]godot.RID
+	godot.viewports_attach_cameras(camera_test_viewports[:], none[:])
+	godot.cameras_free(camera_test_cameras[:])
+}
 
 // The canvas lights `canvas_light_place` made for canvas_light_render_test.gd, which reads back what
 // they lit.

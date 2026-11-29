@@ -68,6 +68,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.canvas_notifier_place": "needs a renderer to cull the notifiers; canvas_notifier_render_test.gd checks it",
 	"Bag.canvas_notifier_hide": "pairs with canvas_notifier_place; canvas_notifier_render_test.gd checks it",
 	"Bag.canvas_notifier_done": "pairs with canvas_notifier_place; canvas_notifier_render_test.gd checks it",
+	"Bag.camera_place": "needs a renderer to draw through the cameras; camera_render_test.gd checks it",
+	"Bag.camera_done": "pairs with camera_place; camera_render_test.gd checks it",
 	"Bag.decal_place": "needs a renderer to draw the decals; decal_render_test.gd checks it",
 	"Bag.decal_done": "pairs with decal_place; decal_render_test.gd checks it",
 	"Bag.reflection_probe_place": "needs a renderer to draw the probes; reflection_probe_render_test.gd checks it",
