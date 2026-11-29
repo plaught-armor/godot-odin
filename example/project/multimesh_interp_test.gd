@@ -15,6 +15,10 @@ var b: Bag
 var rid: RID
 var box: BoxMesh
 var ticks: int = 0
+# Frames processed since the fill. The first one reads the buffer before any frame drew the fill:
+# the allocation's contents, which a 4.7 gl_compatibility leaves as garbage (zeroed in 4.8 by
+# upstream 34cdc6e43f), so it is not kept.
+var frames: int = 0
 # The x of instance 0 and of instance 1 in each drawn frame.
 var drawn: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 
@@ -60,6 +64,9 @@ func _physics_process(_delta: float) -> bool:
 
 func _process(_delta: float) -> bool:
 	if ticks == 0:
+		return false
+	frames += 1
+	if frames == 1:
 		return false
 	var buffer: PackedFloat32Array = RenderingServer.multimesh_get_buffer(rid)
 	drawn[0].append(buffer[3])
