@@ -1023,7 +1023,12 @@ class Api:
         fixed = len(arguments)
         head = (f"\t@(static) __fn: gde.PtrUtilityFunction\n"
                 f"\tif __fn == nil {{ __fn = utility_function(\"{f['name']}\", {f['hash']}) }}\n")
-        if not f.get("is_vararg"):
+        if f["name"] in UTILITY_IN_HOUSE:
+            # The parameters as generated, forwarded to godot/utility.odin's in-house port.
+            params = self.args_and_ptrs(arguments)[0]
+            names = ", ".join(p.split(":")[0].strip() for p in params)
+            head, body = "", f"\treturn scalar_{f['name']}({names})\n"
+        elif not f.get("is_vararg"):
             call = f"__fn({{ret}}, {{args}}, {fixed})"
             params, body = self.call_body(call, ret, arguments)
         else:
@@ -1062,6 +1067,17 @@ class Api:
                 f"\tif __s == nil {{ __s = {s['type']}(singleton(\"{s['name']}\")) }}\n"
                 f"\treturn __s\n}}\n")
         return "".join(out)
+
+# The scalar utility functions godot/utility.odin computes in house, as `scalar_<name>`.
+UTILITY_IN_HOUSE = frozenset("""
+    sin cos tan sinh cosh tanh asin acos atan atan2 asinh acosh atanh sqrt fmod fposmod posmod
+    floorf floori ceilf ceili roundf roundi absf absi signf signi snappedf snappedi pow log exp
+    is_nan is_inf is_equal_approx is_zero_approx is_finite ease step_decimals lerpf
+    cubic_interpolate cubic_interpolate_angle cubic_interpolate_in_time cubic_interpolate_angle_in_time
+    bezier_interpolate bezier_derivative angle_difference lerp_angle inverse_lerp remap smoothstep
+    move_toward rotate_toward deg_to_rad rad_to_deg linear_to_db db_to_linear wrapi wrapf
+    maxi maxf mini minf clampi clampf nearest_po2 pingpong
+""".split())
 
 # Most arguments one vararg utility call may pass, fixed ones included.
 MOST_VARARGS = 32

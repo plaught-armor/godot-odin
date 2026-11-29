@@ -438,3 +438,55 @@ compiler left to itself emits scalar code for both. The count matters where the 
 processor overlaps fewer than two calls, and every pending operation costs time. With
 eight-term Taylor series in scalar code that method ran behind the 4.8 engine, 13.8 ns against
 13.1 ns.
+
+## Scalar utility functions
+
+`UTILITY_IN_HOUSE` in `tools/odin_bindgen.py` names the 67 scalar `@GlobalScope` math functions
+that take and return `float`, `int` and `bool`: the trigonometric and hyperbolic functions and
+their inverses, `sqrt`, `pow`, `log`, `exp`, `fmod`, `fposmod`, `posmod`, the `f` and `i` forms of
+`floor`, `ceil`, `round`, `abs`, `sign`, `snapped`, `min`, `max` and `clamp`, `is_nan`, `is_inf`,
+`is_finite`, `is_equal_approx`, `is_zero_approx`, `ease`, `step_decimals`, `lerpf`, the four cubic
+interpolations, `bezier_interpolate` and `bezier_derivative`, `angle_difference`, `lerp_angle`,
+`inverse_lerp`, `remap`, `smoothstep`, `move_toward`, `rotate_toward`, `deg_to_rad`, `rad_to_deg`,
+`linear_to_db`, `db_to_linear`, `wrapi`, `wrapf`, `pingpong` and `nearest_po2`. For those the
+generated `utility_<name>` in `godot/gen_utility.odin` keeps its signature and returns
+`scalar_<name>` from `godot/utility.odin` instead of calling the engine's utility function.
+
+Each follows `VariantUtilityFunctions` and `Math::` of the engine: the same double operations in
+the same order, the same domain clamps on `asin`, `acos`, `acosh` and `atanh`, and the same C
+library calls, which the engine takes from the host's `libm`, so the results match bit for bit.
+A double converted to an integer, as in `floori` or `snappedi`, follows x86-64's `cvttsd2si`,
+which gives the lowest int64 for NaN or a value out of range; `step_decimals` truncates to 32
+bits first as the engine's `(int)` cast does. The constants the engine folds, pi / 180 and the
+decibel factors among them, are written by their bits. `posmod` by zero logs the engine's error
+and returns 0.
+
+Checked against Godot 4.7-stable and a locally built 4.8 by `_check_replaced_utilities`, which
+calls every function from GDScript and from `Bag.replaced_utilities` on edge values (signed zeros,
+NaN, infinities, the domain bounds, huge and subnormal floats, the int64 limits) and on 400
+seeded random floats and 101 random ints, and compares the bits.
+
+`bench/project/bench.gd` times 21 of them against the engine's utility function call, one of
+each shape: every pair is ahead on 4.7-stable and on a locally built 4.8. The plain C library
+calls gain only the call overhead; `wrapi` gains least, its time all in the division.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `sin` | 6.3 ns | 5.7 ns |
+| `asin` | 4.8 ns | 2.9 ns |
+| `fposmod` | 5.0 ns | 2.2 ns |
+| `floori` | 2.4 ns | 0.8 ns |
+| `ease` | 8.6 ns | 6.0 ns |
+| `cubic_interpolate_angle` | 31.5 ns | 8.2 ns |
+| `rotate_toward` | 16.2 ns | 2.5 ns |
+| `wrapi` | 2.6 ns | 2.4 ns |
+| `clampf` | 2.3 ns | 0.6 ns |
+
+Known differences from the engine, all deliberate:
+
+- `posmod` and `wrapi` of the lowest int64 by -1 return 0. The engine's integer division traps
+  there and the process dies.
+- A NaN result may carry another sign bit: 4.7's `abs` clears the sign of a NaN and 4.8's keeps
+  it, and these clear it on both. The tests take any NaN for a NaN.
+- The variant-typed `abs`, `sign`, `floor`, `ceil`, `round`, `snapped`, `lerp`, `wrap`, `min`,
+  `max` and `clamp` still call the engine.

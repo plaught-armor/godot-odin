@@ -623,6 +623,7 @@ func _check_extras() -> int:
 		"-10000000000000000000000000000000000000000000000000000000000000000",
 		"1111111111111111111111111111111111111111111111111111111111111111"])
 	failures += _check_replaced_scalars(b2, scalar_texts)
+	failures += _check_replaced_utilities(b2)
 	failures += _check_replaced_decodes(b2)
 	failures += _check_replaced_encodes(b2)
 	failures += _check_replaced_var_decodes(b2)
@@ -1606,6 +1607,72 @@ func _check_replaced_scalars(b2: Bag, texts: PackedStringArray) -> int:
 	for i: int in want.size():
 		if got[i] != want[i]:
 			print("FAIL: Bag.replaced_scalars on %s, read %d, gave %d, not %d" % [texts[i / 24], i % 24, got[i], want[i]])
+			return 1
+	return 0
+
+
+# The scalar @GlobalScope math functions, from Bag.replaced_utilities, against the engine's called
+# from GDScript, bit for bit with any NaN as one: edge values (signed zeros, NaN, infinities, the
+# domain bounds, huge and subnormal floats, the int64 limits) then seeded random ones. Returns 1 on
+# a mismatch.
+func _check_replaced_utilities(b2: Bag) -> int:
+	var lowest := -9223372036854775807 - 1
+	var neg_zero := PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0x80]).decode_double(0)
+	var xs := PackedFloat64Array([0.0, neg_zero, NAN, INF, -INF, 1.0, -1.0, 0.5, -0.5, 1.5, 2.0, -2.0, PI, TAU,
+		-PI, 1e300, -1e300, 1e-310, 5e-324, 0.1, 1e-5, -1e-5, 1.00001, 0.99999, 1.0000000001, 3.7, -3.7, 1e10,
+		2.5, -2.5, 9.2233720368547758e18, -9.2233720368547758e18, 1e19, 2147483648.5, -2147483649.5, 1e-7,
+		0.001, 12.3456, 7.0, -0.25, 0.75, 100.0, -100.0, 1e-300])
+	var ns := PackedInt64Array([0, 1, -1, 2, -2, 3, 7, 10, -10, 9223372036854775807, lowest, 1 << 62, (1 << 62) + 1,
+		1000, -7, 5, 4, 1 << 32, -(1 << 40), 9223372036854775807 - 1, lowest + 1])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x5eed
+	for i: int in 400:
+		xs.append(rng.randf_range(-10.0, 10.0) if i % 3 else rng.randfn(0.0, 1000.0))
+	for i: int in 101:
+		ns.append(rng.randi_range(-100, 100) if i % 2 else rng.randi())
+	var want: PackedInt64Array = []
+	var f := xs.size()
+	var n := ns.size()
+	for i: int in f:
+		var a := xs[i]
+		var b := xs[(i + 1) % f]
+		var c := xs[(i + 2) % f]
+		var d := xs[(i + 3) % f]
+		var e := xs[(i + 4) % f]
+		var g := xs[(i + 5) % f]
+		var h := xs[(i + 6) % f]
+		var k := xs[(i + 7) % f]
+		var r := PackedFloat64Array([sin(a), cos(a), tan(a), sinh(a), cosh(a), tanh(a),
+			asin(a), acos(a), atan(a), atan2(a, b), asinh(a), acosh(a), atanh(a), sqrt(a),
+			fmod(a, b), fposmod(a, b), floorf(a), ceilf(a), roundf(a), absf(a), signf(a), snappedf(a, b),
+			pow(a, b), log(a), exp(a), ease(a, b), lerpf(a, b, c),
+			cubic_interpolate(a, b, c, d, e), cubic_interpolate_angle(a, b, c, d, e),
+			cubic_interpolate_in_time(a, b, c, d, e, g, h, k), cubic_interpolate_angle_in_time(a, b, c, d, e, g, h, k),
+			bezier_interpolate(a, b, c, d, e), bezier_derivative(a, b, c, d, e),
+			angle_difference(a, b), lerp_angle(a, b, c), inverse_lerp(a, b, c), remap(a, b, c, d, e),
+			smoothstep(a, b, c), move_toward(a, b, c), rotate_toward(a, b, c),
+			deg_to_rad(a), rad_to_deg(a), linear_to_db(a), db_to_linear(a),
+			wrapf(a, b, c), maxf(a, b), minf(a, b), clampf(a, b, c), pingpong(a, b)])
+		var bytes := r.to_byte_array()
+		for j: int in r.size():
+			want.append(0x7ff8000000000000 if is_nan(r[j]) else bytes.decode_s64(8 * j))
+		var p := ns[i % n]
+		var q := ns[(i + 1) % n]
+		var s := ns[(i + 2) % n]
+		want.append_array([floori(a), ceili(a), roundi(a), snappedi(a, p), step_decimals(a),
+			int(is_nan(a)), int(is_inf(a)), int(is_equal_approx(a, b)), int(is_zero_approx(a)), int(is_finite(a)),
+			absi(p), signi(p), maxi(p, q), mini(p, q), clampi(p, q, s), nearest_po2(p)])
+		if q != 0 and not (q == -1 and p == lowest):
+			want.append(posmod(p, q))
+		if not (s - q == -1 and p - q == lowest):
+			want.append(wrapi(p, q, s))
+	var got: PackedInt64Array = b2.replaced_utilities(xs, ns)
+	if got.size() != want.size():
+		print("FAIL: Bag.replaced_utilities gave %d values, not %d" % [got.size(), want.size()])
+		return 1
+	for i: int in want.size():
+		if got[i] != want[i]:
+			print("FAIL: Bag.replaced_utilities value %d gave %d, not %d" % [i, got[i], want[i]])
 			return 1
 	return 0
 
