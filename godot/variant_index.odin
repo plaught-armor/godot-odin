@@ -496,16 +496,22 @@ named_get :: proc "contextless" (v: ^Variant, name: ^StringName, out: ^Variant) 
 @(private)
 member_set :: proc "contextless" (v: ^Variant, k: int, x: ^Variant) -> Indexed {
 	d := rawptr(&v._opaque[VARIANT_DATA_WORD])
-	heap := rawptr(uintptr(v._opaque[VARIANT_DATA_WORD]))
+	// The types held in the Variant return before the heap types read the data word as a pointer.
+	// LLVM hoists that 8-byte read above a single switch, where after a 4-byte member store it
+	// misses store forwarding: Color.r8 set in 4.96 ns against the engine's 4.6. Color, checked
+	// ahead of the switch's jump table, sets in 3.27.
+	if variant_tag(v) == .COLOR { return color_member_set((^Color)(d), k, x) }
 	xt := variant_tag(x)
 	f, n, number := indexed_number(x)
 	#partial switch variant_tag(v) {
 	case .VECTOR2, .VECTOR3, .VECTOR4, .QUATERNION:
 		if !number { return .NONE }
 		([^]f32)(d)[k] = f32(f) if xt == .FLOAT else f32(n)
+		return .HIT
 	case .VECTOR2I, .VECTOR3I, .VECTOR4I:
 		if !number { return .NONE }
 		([^]i32)(d)[k] = x86_i32(f) if xt == .FLOAT else i32(n)
+		return .HIT
 	case .PLANE:
 		if k == 4 {
 			if xt != .VECTOR3 { return .NONE }
@@ -514,17 +520,21 @@ member_set :: proc "contextless" (v: ^Variant, k: int, x: ^Variant) -> Indexed {
 			if !number { return .NONE }
 			([^]f32)(d)[k] = f32(f) if xt == .FLOAT else f32(n)
 		}
-	case .COLOR:
-		return color_member_set((^Color)(d), k, x)
+		return .HIT
 	case .RECT2:
 		if xt != .VECTOR2 { return .NONE }
 		r := (^[2]Vector2)(d)
 		// Rect2::set_end keeps the position and moves the far corner.
 		if k == 2 { r[1] = variant_value(Vector2, x) - r[0] } else { r[k] = variant_value(Vector2, x) }
+		return .HIT
 	case .RECT2I:
 		if xt != .VECTOR2I { return .NONE }
 		r := (^[2]Vector2i)(d)
 		if k == 2 { r[1] = variant_value(Vector2i, x) - r[0] } else { r[k] = variant_value(Vector2i, x) }
+		return .HIT
+	}
+	heap := rawptr(uintptr(v._opaque[VARIANT_DATA_WORD]))
+	#partial switch variant_tag(v) {
 	case .AABB:
 		if xt != .VECTOR3 { return .NONE }
 		r := (^[2]Vector3)(heap)

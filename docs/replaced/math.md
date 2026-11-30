@@ -796,13 +796,21 @@ now also covers every other type except Object.
 
 | Value hashed | Engine call | Replacement |
 |---|---|---|
-| Vector3 | 5.9 ns | 4.7 ns |
-| PackedByteArray of 64 bytes | 14.3 ns | 13.2 ns |
-| Array of 8 Vector2 | 36.9 ns | 30.7 ns |
+| Vector3 | 4.0 ns | 3.4 ns |
+| PackedByteArray of 64 bytes | 13.8 ns | 13.4 ns |
+| Array of 8 Vector2 | 32.3 ns | 30.7 ns |
 
 The byte array is a tie: the murmur3 loop is latency-bound at about 11.5 ns for 64 bytes in any
 loop shape. `variant_hash` takes the packed byte and int arrays first, inline, since one more
 out-of-line call level cost about 2.7 ns (15.7 ns before).
+
+A lone Vector2 or Vector3 goes through `vector_variant_hash`, which folds -0 and NaN with integer
+selects on the float bits: its words sit in general registers, where `murmur3_one_float`'s float
+compares cost a move to a vector register and two branches per component, and the Vector3 took
+4.9 ns. Array elements keep the compares, since on floats loaded from memory LLVM's SLP pass moves
+the selects to vector registers and the Array of 8 Vector2 took 35 ns. `variant_utility_hash` stays
+out of line under `HASH_TUNING`: inlined into the caller, the caller's tuning rotates by `shld` and
+the Vector3 took 4.3 ns.
 
 ## Binary serialization utility functions
 
@@ -961,8 +969,12 @@ compares the results as bytes: a Dictionary compares its values with NaN unequal
 | Function | Engine call | Replacement |
 |---|---|---|
 | `variant_get_named` of Vector2 for `y` | 4.64 ns | 2.51 ns |
-| `variant_set_named` of Color for `r8` to 200 | 6.28 ns | 5.13 ns |
+| `variant_set_named` of Color for `r8` to 200 | 4.43 ns | 3.28 ns |
 | `variant_get_named` of a Dictionary of 8 String keys for `y` | 17.14 ns | 8.44 ns |
+
+`member_set` takes a Color before it reads the data word as a heap pointer for the heap types. LLVM
+hoisted that 8-byte read above the type switch, where it waited on the previous set's 4-byte
+channel store, and the Color row took 4.96 ns.
 
 ### Keys and copies
 

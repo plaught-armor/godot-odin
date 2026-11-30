@@ -851,7 +851,11 @@ variant_stringify :: proc "contextless" (v: ^Variant) -> String {
 // many containers deep `v` sits when the hash is taken inside another container's: the engine
 // stops, with an error, past 100 levels counted from there.
 variant_hash :: proc "contextless" (v: ^Variant, nested := 0) -> i64 {
-	if p, size, ok := variant_hashed_bytes(v); ok { return i64(packed_bytes_hash(p, size)) }
+	#partial switch variant_tag(v) {
+	case .VECTOR2, .VECTOR3: return i64(vector_variant_hash(v))
+	case .PACKED_BYTE_ARRAY ..= .PACKED_INT64_ARRAY:
+		if p, size, ok := variant_hashed_bytes(v); ok { return i64(packed_bytes_hash(p, size)) }
+	}
 	if h, ok := variant_stored_hash(v, nested); ok { return i64(h) }
 	if nested > 0 { return i64(gde.variant_recursive_hash(v, gde.Int(nested))) }
 	return i64(gde.variant_hash(v))

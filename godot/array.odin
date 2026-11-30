@@ -464,21 +464,23 @@ array_searchable :: #force_inline proc "contextless" (a: ^Array, v: ^Variant) ->
 // is the engine's int, so the low 32 bits of `from`, and a negative one finds nothing. False when the
 // engine answers.
 array_stored_find :: #force_inline proc "contextless" (a: ^Array, v: Variant, from: i64) -> (i64, bool) {
-	v := v
-	xs, ok := array_searchable(a, &v)
+	vw := variant_reload(v)
+	v := (^Variant)(&vw)
+	xs, ok := array_searchable(a, v)
 	if !ok { return 0, false }
 	from := from
 	from = i64(i32(from))
 	if len(xs) == 0 || from < 0 { return -1, true }
-	return array_search(xs, &v, from, .FIND)
+	return array_search(xs, v, from, .FIND)
 }
 
 // Array.rfind in place: the last index from `from` down of an element equal to `v`, or -1. A
 // negative start counts from the end, and one still outside the array starts at the last element.
 // The start is the engine's int, so the low 32 bits of `from`. False when the engine answers.
 array_stored_rfind :: #force_inline proc "contextless" (a: ^Array, v: Variant, from: i64) -> (i64, bool) {
-	v := v
-	xs, ok := array_searchable(a, &v)
+	vw := variant_reload(v)
+	v := (^Variant)(&vw)
+	xs, ok := array_searchable(a, v)
 	if !ok { return 0, false }
 	n := i64(len(xs))
 	if n == 0 { return -1, true }
@@ -486,15 +488,16 @@ array_stored_rfind :: #force_inline proc "contextless" (a: ^Array, v: Variant, f
 	from = i64(i32(from))
 	if from < 0 { from += n }
 	if from < 0 || from >= n { from = n - 1 }
-	return array_search(xs, &v, from, .RFIND)
+	return array_search(xs, v, from, .RFIND)
 }
 
 // Array.count in place: how many elements equal `v`. False when the engine answers.
 array_stored_count :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> (i64, bool) {
-	v := v
-	xs, ok := array_searchable(a, &v)
+	vw := variant_reload(v)
+	v := (^Variant)(&vw)
+	xs, ok := array_searchable(a, v)
 	if !ok { return 0, false }
-	return array_search(xs, &v, 0, .COUNT)
+	return array_search(xs, v, 0, .COUNT)
 }
 
 // Array.has in place: whether an element equals `v`. False when the engine answers.
@@ -523,13 +526,13 @@ array_stored_get :: #force_inline proc "contextless" (a: ^Array, index: i64) -> 
 array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known || array_stored_read_only(a) { return false }
 	if u64(index) >= u64(array_stored_size(a)) { return false }
-	v := v
+	w := variant_reload(v)
 	slot, _, ok := array_slot(a, 0)
 	if !ok { return false }
 	x := &([^]Variant)(slot^)[index]
 	// The common store inline, with the type check `stored_kind` makes; the copy for the rest out of
 	// line, which inlined slowed the common store from 2.9 ns to 6.7 ns.
-	if stored_put(x, &v, array_stored_type(a)) { return true }
+	if stored_put(x, (^Variant)(&w), array_stored_type(a)) { return true }
 	return array_stored_replace(a, x, v)
 }
 
@@ -537,10 +540,11 @@ array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: 
 // element `x` of `a` becomes a copy of `v` (`stored_copy`), the old element released after.
 @(private)
 array_stored_replace :: proc "contextless" (a: ^Array, x: ^Variant, v: Variant) -> bool {
-	v := v
-	if !array_value_fits(a, &v) { return false }
-	if stored_object_swap(x, &v) { return true }
-	c := stored_copy(&v)
+	vw := variant_reload(v)
+	v := (^Variant)(&vw)
+	if !array_value_fits(a, v) { return false }
+	if stored_object_swap(x, v) { return true }
+	c := stored_copy(v)
 	stored_release(x)
 	stored_move(x, &c)
 	return true
@@ -877,23 +881,24 @@ array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, 
 	n := array_stored_size(a)
 	at := index + n if index < 0 else index
 	if u64(at) > u64(n) { return false }
-	v := v
-	kind, stores := stored_kind(&v, array_stored_type(a))
+	vw := variant_reload(v)
+	v := (^Variant)(&vw)
+	kind, stores := stored_kind(v, array_stored_type(a))
 	if !stores {
-		if !array_value_fits(a, &v) { return false }
-		v = stored_copy(&v)
+		if !array_value_fits(a, v) { return false }
+		v^ = stored_copy(v)
 		kind = .NIL
 	}
 	slot, h, ok := array_slot(a, 1)
 	if ok { h = cow_reserve(slot, h, 1, size_of(Variant)) }
 	if h == nil {
-		if !stores { stored_release(&v) }
+		if !stores { stored_release(v) }
 		return false
 	}
 	xs := ([^]Variant)(slot^)
 	#no_bounds_check {
 		if at < n { intrinsics.mem_copy(&xs[at + 1], &xs[at], int(n - at) * size_of(Variant)) }
-		stored_write(&xs[at], &v, kind)
+		stored_write(&xs[at], v, kind)
 	}
 	h[2] = n + 1
 	return true
