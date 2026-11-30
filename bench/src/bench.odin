@@ -7000,6 +7000,12 @@ Variant_Utility_Op :: enum i64 {
 	HASH_BYTES,
 	HASH_ARRAY_CALL, // the engine's hash of an Array of 8 Vector2
 	HASH_ARRAY,
+	BYTES_VECTOR3_CALL, // the engine's var_to_bytes of a Vector3, its PackedByteArray destroyed each round
+	BYTES_VECTOR3,
+	BYTES_STRING_CALL, // the engine's var_to_bytes of a String of 33 ASCII characters
+	BYTES_STRING,
+	BYTES_DICTIONARY_CALL, // the engine's var_to_bytes of {"b": 2.5, "a": 1}
+	BYTES_DICTIONARY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7097,6 +7103,21 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		}
 		vs, count, name, hash = {godot.variant(a), {}, {}}, 1, "hash", 326422594
 		array.destroy(&a)
+	case .BYTES_VECTOR3_CALL, .BYTES_VECTOR3:
+		vs, count, name, hash = {godot.variant(godot.Vector3{1.5, -2, 0.25}), {}, {}}, 1, "var_to_bytes", 2947269930
+	case .BYTES_STRING_CALL, .BYTES_STRING:
+		vs = {godot.variant("the quick brown fox jumps over it"), {}, {}}
+		count, name, hash = 1, "var_to_bytes", 2947269930
+	case .BYTES_DICTIONARY_CALL, .BYTES_DICTIONARY:
+		d := dictionary.new()
+		k, x := godot.variant("b"), godot.variant(f64(2.5))
+		dictionary.set(&d, k, x)
+		gde.variant_destroy(&k)
+		k, x = godot.variant("a"), godot.variant(i64(1))
+		dictionary.set(&d, k, x)
+		gde.variant_destroy(&k)
+		vs, count, name, hash = {godot.variant(d), {}, {}}, 1, "var_to_bytes", 2947269930
+		dictionary.destroy(&d)
 	}
 	defer gde.variant_destroy(&vs[0])
 	defer godot.destroy[.STRING](&text)
@@ -7236,6 +7257,22 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		for _ in 0 ..< n {
 			v := intrinsics.volatile_load(&vp)
 			sink ~= u64(godot.utility_hash(v[0]))
+		}
+	case .BYTES_VECTOR3_CALL, .BYTES_STRING_CALL, .BYTES_DICTIONARY_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			args := [1]gde.ConstTypePtr{&v[0]}
+			r: godot.PackedByteArray
+			fn(&r, &args[0], 1)
+			sink ~= r._opaque[1]
+			godot.destroy[.PACKED_BYTE_ARRAY](&r)
+		}
+	case .BYTES_VECTOR3, .BYTES_STRING, .BYTES_DICTIONARY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r := godot.utility_var_to_bytes(v[0])
+			sink ~= r._opaque[1]
+			godot.destroy[.PACKED_BYTE_ARRAY](&r)
 		}
 	case .PARSE_FLOAT, .PARSE_VECTOR3, .PARSE_DICTIONARY:
 		for _ in 0 ..< n {

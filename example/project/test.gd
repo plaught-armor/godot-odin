@@ -1995,6 +1995,24 @@ func _check_variant_utilities(b2: Bag) -> int:
 	for text: String in ["", "a", "a/b", "/root/x", "a/b:c", ":c:d", "../x", ".", "/", "é/ü:ñ", "a/b/c:d:e"]:
 		cases.append([23, text, true])
 		want.append(hash(NodePath(text)))
+	# var_to_bytes and var_to_bytes_with_objects of the hashed values, of ints and floats on each
+	# side of the 32-bit limits, of null and live Objects, of NodePaths, and of containers typed with
+	# a builtin type, a class and a script.
+	var none: Object = null
+	var byte_ints: Array[int] = [1, 2]
+	var byte_nodes: Array[Node] = [null]
+	var typed_scripted := Array([], TYPE_OBJECT, &"RefCounted", load("res://render_verdict.gd"))
+	var byte_dict: Dictionary[StringName, Vector2] = {&"a": Vector2(1, 2)}
+	var class_dict: Dictionary[int, Node] = {1: null}
+	var encoded: Array = hashes + [2147483647, 2147483648, -2147483648, -2147483649, lowest, 0.5, 0.1,
+		1e40, -1e-50, INF, -INF, none, node, [none, node], ^"", ^"/root/a:b:c", ^"../x", ^"é/ü:ñ",
+		byte_ints, byte_nodes, typed_scripted, byte_dict, class_dict, [byte_ints, {byte_ints: byte_dict}],
+		RID(), Signal(), Callable(), PackedStringArray(["abc", "abcd", "é😀"]), PackedByteArray([1, 2, 3, 4, 5])]
+	for v: Variant in encoded:
+		cases.append([24, v])
+		want.append(var_to_bytes(v))
+		cases.append([24, v, true])
+		want.append(var_to_bytes_with_objects(v))
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()

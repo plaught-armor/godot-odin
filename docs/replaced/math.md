@@ -803,3 +803,39 @@ now also covers every other type except Object.
 The byte array is a tie: the murmur3 loop is latency-bound at about 11.5 ns for 64 bytes in any
 loop shape. `variant_hash` takes the packed byte and int arrays first, inline, since one more
 out-of-line call level cost about 2.7 ns (15.7 ns before).
+
+## Binary serialization utility functions
+
+`var_to_bytes` and `var_to_bytes_with_objects` are in `UTILITY_VARIANT_IN_HOUSE`. Their
+`variant_utility_var_to_bytes*` live in `godot/variant_bytes.odin` and write what `encode_variant`
+writes. `bytes_put` walks the value twice: once to count its bytes and once to write them into a
+PackedByteArray of exactly that size, as `VariantUtilityFunctions::var_to_bytes` does.
+
+- Each value starts with a little-endian u32 header: its type, with bit 16 set for an int outside
+  int32 and for a float that a float32 does not hold exactly, NaN included. Those take 8 bytes.
+- Strings and StringNames are their UTF-8 byte count, the bytes, and zeros up to a multiple of 4.
+  Each String of a PackedStringArray also gets a 0 byte, which is counted.
+- A NodePath is its name count with the top bit set, its subname count, 1 when absolute, then the
+  names and subnames as text. A Signal is its name and its object ID. A Callable is a header alone.
+- The math types and the packed arrays are copied as they sit in memory. Byte arrays are padded.
+- A typed Array or Dictionary marks the kind of each element type in the header and writes it after:
+  the builtin type, or the class name, which is `EncodedObjectAsID` unless Objects are in full.
+- Dictionary entries follow insertion order.
+- A null Object is written as nil.
+
+The engine encodes these, and the replacement hands the whole value to it:
+
+- a live Object, and a container type with a script when Objects are in full;
+- a character above U+1FFFFF, which the engine's UTF-8 encoder replaces with an error;
+- nesting past 1024;
+- any value whose layouts are not proven.
+
+`_check_variant_utilities` compares both functions with the engine's on every hashed value, on ints
+and floats on each side of the 32-bit limits, on null and live Objects, on NodePaths, and on Arrays
+and Dictionaries typed with a builtin type, a class and a script.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `var_to_bytes` of a Vector3 | 24.1 ns | 11.7 ns |
+| `var_to_bytes` of a String of 33 ASCII characters | 127.8 ns | 70.3 ns |
+| `var_to_bytes` of `{"b": 2.5, "a": 1}` | 175.0 ns | 39.2 ns |
