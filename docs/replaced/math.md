@@ -1080,4 +1080,4 @@ bytes.
 | `variant_eval` of Vector2i < Vector2i | 5.95 ns | 3.55 ns |
 | `variant_eval` of String + String | 37.31 ns | 21.26 ns |
 | `variant_eval` of String == StringName | 7.11 ns | 6.52 ns |
-| `variant_eval` of "b" in String | 11.27 ns | 9.48 ns |
+| `variant_eval` of "b" in String | 11.35 ns | 9.25 ns |
