@@ -313,13 +313,7 @@ utility_weakref :: proc "contextless" (obj: Variant) -> Variant {
 	return __ret
 }
 utility_typeof :: proc "contextless" (variable: Variant) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("typeof", 326422594) }
-	__a_variable := transmute([3]uintptr)variable
-	__args := [1]gde.ConstTypePtr{&__a_variable}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_typeof(variable)
 }
 utility_type_convert :: proc "contextless" (variant: Variant, type_: i64) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -344,22 +338,10 @@ utility_str :: proc "contextless" (arg1: Variant, rest: ..Variant) -> String {
 	return __ret
 }
 utility_error_string :: proc "contextless" (error: i64) -> String {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("error_string", 942708242) }
-	__a_error := error
-	__args := [1]gde.ConstTypePtr{&__a_error}
-	__ret: String
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_error_string(error)
 }
 utility_type_string :: proc "contextless" (type_: i64) -> String {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("type_string", 942708242) }
-	__a_type_ := type_
-	__args := [1]gde.ConstTypePtr{&__a_type_}
-	__ret: String
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_type_string(type_)
 }
 utility_print :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -515,31 +497,13 @@ utility_hash :: proc "contextless" (variable: Variant) -> i64 {
 	return __ret
 }
 utility_instance_from_id :: proc "contextless" (instance_id: i64) -> Object {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("instance_from_id", 1156694636) }
-	__a_instance_id := instance_id
-	__args := [1]gde.ConstTypePtr{&__a_instance_id}
-	__ret: Object
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_instance_from_id(instance_id)
 }
 utility_is_instance_id_valid :: proc "contextless" (id: i64) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_instance_id_valid", 2232439758) }
-	__a_id := id
-	__args := [1]gde.ConstTypePtr{&__a_id}
-	__ret: u8
-	__fn(&__ret, &__args[0], 1)
-	return __ret != 0
+	return variant_utility_is_instance_id_valid(id)
 }
 utility_is_instance_valid :: proc "contextless" (instance: Variant) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_instance_valid", 996128841) }
-	__a_instance := transmute([3]uintptr)instance
-	__args := [1]gde.ConstTypePtr{&__a_instance}
-	__ret: u8
-	__fn(&__ret, &__args[0], 1)
-	return __ret != 0
+	return variant_utility_is_instance_valid(instance)
 }
 utility_rid_allocate_id :: proc "contextless" () -> i64 {
 	@(static) __fn: gde.PtrUtilityFunction
@@ -549,21 +513,8 @@ utility_rid_allocate_id :: proc "contextless" () -> i64 {
 	return __ret
 }
 utility_rid_from_int64 :: proc "contextless" (base: i64) -> RID {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("rid_from_int64", 3426892196) }
-	__a_base := base
-	__args := [1]gde.ConstTypePtr{&__a_base}
-	__ret: RID
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_rid_from_int64(base)
 }
 utility_is_same :: proc "contextless" (a: Variant, b: Variant) -> bool {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("is_same", 1409423524) }
-	__a_a := transmute([3]uintptr)a
-	__a_b := transmute([3]uintptr)b
-	__args := [2]gde.ConstTypePtr{&__a_a, &__a_b}
-	__ret: u8
-	__fn(&__ret, &__args[0], 2)
-	return __ret != 0
+	return variant_utility_is_same(a, b)
 }

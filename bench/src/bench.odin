@@ -6962,6 +6962,14 @@ Variant_Utility_Op :: enum i64 {
 	WRAP,
 	SNAPPED_CALL, // the engine's snapped of a Vector2 by a Vector2
 	SNAPPED,
+	TYPEOF_CALL, // the engine's typeof of a Vector3
+	TYPEOF,
+	IS_SAME_CALL, // the engine's is_same of two equal Vector3
+	IS_SAME,
+	IS_INSTANCE_VALID_CALL, // the engine's is_instance_valid of this Bench
+	IS_INSTANCE_VALID,
+	TYPE_STRING_CALL, // the engine's type_string of TYPE_VECTOR3, its String destroyed each round
+	TYPE_STRING,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -6986,9 +6994,21 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 	case .SNAPPED_CALL, .SNAPPED:
 		vs = {godot.variant(godot.Vector2{1.37, -2.61}), godot.variant(godot.Vector2{0.25, 0.5}), {}}
 		count, name, hash = 2, "snapped", 459914704
+	case .TYPEOF_CALL, .TYPEOF:
+		vs, count, name, hash = {godot.variant(godot.Vector3{1, 2, 3}), {}, {}}, 1, "typeof", 326422594
+	case .IS_SAME_CALL, .IS_SAME:
+		vs = {godot.variant(godot.Vector3{1, 2, 3}), godot.variant(godot.Vector3{1, 2, 3}), {}}
+		count, name, hash = 2, "is_same", 1409423524
+	case .IS_INSTANCE_VALID_CALL, .IS_INSTANCE_VALID:
+		vs, count, name, hash = {godot.variant(self), {}, {}}, 1, "is_instance_valid", 996128841
+	case .TYPE_STRING_CALL, .TYPE_STRING:
+		count, name, hash = 1, "type_string", 942708242
 	}
+	defer gde.variant_destroy(&vs[0])
 	fn := godot.utility_function(name, hash)
 	vp := &vs
+	t := i64(gde.VariantType.VECTOR3)
+	tp := &t
 	sink: u64
 	start := time.tick_now()
 	switch kind {
@@ -7029,6 +7049,53 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		for _ in 0 ..< n {
 			v := intrinsics.volatile_load(&vp)^
 			sink ~= godot.utility_snapped(v[0], v[1])._opaque[1]
+		}
+	case .TYPEOF_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			args := [1]gde.ConstTypePtr{&v[0]}
+			r: i64
+			fn(&r, &args[0], 1)
+			sink ~= u64(r)
+		}
+	case .TYPEOF:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= u64(godot.utility_typeof(v[0]))
+		}
+	case .IS_SAME_CALL, .IS_INSTANCE_VALID_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			args := [2]gde.ConstTypePtr{&v[0], &v[1]}
+			r: u8
+			fn(&r, &args[0], i32(count))
+			sink ~= u64(r)
+		}
+	case .IS_SAME:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= u64(godot.utility_is_same(v[0], v[1]))
+		}
+	case .IS_INSTANCE_VALID:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			sink ~= u64(godot.utility_is_instance_valid(v[0]))
+		}
+	case .TYPE_STRING_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&tp)^
+			args := [1]gde.ConstTypePtr{&x}
+			r: godot.String
+			fn(&r, &args[0], 1)
+			sink ~= r._opaque[0]
+			godot.destroy[.STRING](&r)
+		}
+	case .TYPE_STRING:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&tp)^
+			r := godot.utility_type_string(x)
+			sink ~= r._opaque[0]
+			godot.destroy[.STRING](&r)
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)

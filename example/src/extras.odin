@@ -2185,7 +2185,8 @@ bag_replaced_numbers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 
 // The Variant-typed utility functions on each case of `cases`, an Array whose first element picks
 // the function, in the order abs, sign, floor, ceil, round, snapped, lerp, wrap, max, min, clamp,
-// and whose others are its arguments: one result per case. test.gd checks them against
+// typeof, type_string, error_string, rid_from_int64, is_same, is_instance_id_valid,
+// is_instance_valid, instance_from_id, and whose others are its arguments: one result per case. test.gd checks them against
 // GDScript's, and the engine's answer through a ptrcall for an argument of a type it refuses.
 bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 	cases := cases
@@ -2222,6 +2223,23 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 				r = godot.utility_min(at(&xs, 1), at(&xs, 2), ..rest)
 			}
 		case 10: r = godot.utility_clamp(at(&xs, 1), at(&xs, 2), at(&xs, 3))
+		case 11: r = godot.variant(godot.utility_typeof(at(&xs, 1)))
+		case 12, 13:
+			n := at(&xs, 1)
+			t := godot.utility_type_string(godot.variant_int(&n)) if godot.variant_int(&op) == 12 else godot.utility_error_string(godot.variant_int(&n))
+			r = godot.variant(t)
+			godot.destroy[.STRING](&t)
+		case 14:
+			n := at(&xs, 1)
+			r = godot.variant(godot.utility_rid_from_int64(godot.variant_int(&n)))
+		case 15: r = godot.variant(godot.utility_is_same(at(&xs, 1), at(&xs, 2)))
+		case 16:
+			n := at(&xs, 1)
+			r = godot.variant(godot.utility_is_instance_id_valid(godot.variant_int(&n)))
+		case 17: r = godot.variant(godot.utility_is_instance_valid(at(&xs, 1)))
+		case 18:
+			n := at(&xs, 1)
+			r = godot.variant(godot.utility_instance_from_id(godot.variant_int(&n)))
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)
