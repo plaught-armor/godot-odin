@@ -1017,16 +1017,37 @@ the engine's operator table in `variant_op.cpp`:
   engine.
 - Any pair or operator the table does not register answers false, with a nil result.
 
+A vector, Vector2 through Vector4i, is computed in house with a vector of its own type, a scalar
+or null:
+
+- Two vectors of one type add, subtract, multiply and divide by component, and two int vectors
+  take the modulo. Int components wrap, and divide and take the modulo as the engine's
+  `division_no_overflow` and `modulo_no_overflow` do: the minimum i32 divided by -1 gives the
+  minimum, and its modulo gives 0. 4.7's engine traps on both.
+- A float vector multiplies by an int or a float on either side and divides by one on the right,
+  the scalar converted to an f32 first. An int vector takes an int truncated to its low 32 bits; it
+  takes a float by turning into its float vector, with the float converted to an f32.
+- Two vectors of one type compare by component in order: the first unequal pair, with NaN unequal
+  to everything, orders them strictly, and the last pair takes the operator itself.
+- `-` negates each component, `+` keeps the vector, and `not` is true when every component is
+  zero, a negative zero included.
+- A vector never equals null.
+
 The engine still answers:
 
 - an int divided by zero, or its modulo by zero, and a shift of a negative int, by a negative
   count or by 64 or more, each of which the engine reports as an error String;
-- any pair with an operand of another type, such as a String, a vector or `in`.
+- an int vector divided by a zero component, int or float, or its modulo by one, which the engine
+  reports as an error String;
+- any pair with an operand of another type, such as a String, two vectors of different types, or
+  `in`.
 
 `_check_variant_utilities` runs every operator on every pair of 25 operands: null, both bools,
 ints at the edges of the range, of each sign and zero, floats with NaN, infinities and a negative
-zero, and a String, a Vector2 and an Array. It compares each answer with the engine's on the flag,
-the type and the bytes.
+zero, and a String, a Vector2 and an Array. It runs them as well on every pair of 16 vectors of each
+type, with zero, negative zero, NaN, infinite and wrapping components, and on each vector with 19
+scalars on either side. It compares each answer with the engine's on the flag, the type and the
+bytes.
 
 | Function | Engine call | Replacement |
 |---|---|---|
@@ -1034,3 +1055,6 @@ the type and the bytes.
 | `variant_eval` of float 2.5 * int 4 | 4.39 ns | 2.47 ns |
 | `variant_eval` of float 0.7 < float 2.3 | 6.63 ns | 2.85 ns |
 | `variant_eval` of int 4 == float 4.0 | 5.77 ns | 3.79 ns |
+| `variant_eval` of Vector2 + Vector2 | 4.62 ns | 2.91 ns |
+| `variant_eval` of Vector3 * float 0.5 | 4.65 ns | 3.67 ns |
+| `variant_eval` of Vector2i < Vector2i | 5.77 ns | 3.28 ns |
