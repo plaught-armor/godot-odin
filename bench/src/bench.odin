@@ -6976,15 +6976,22 @@ Variant_Utility_Op :: enum i64 {
 	STR_VECTOR3,
 	STR_ARRAY_CALL, // the engine's str of [1, "a", 2.5]
 	STR_ARRAY,
+	CONVERT_INT_CALL, // the engine's type_convert of a float to TYPE_INT
+	CONVERT_INT,
+	CONVERT_VECTOR_CALL, // the engine's type_convert of a Vector2i to TYPE_VECTOR3
+	CONVERT_VECTOR,
+	CONVERT_ARRAY_CALL, // the engine's type_convert of a PackedInt32Array of 3 to TYPE_ARRAY, its Array destroyed each round
+	CONVERT_ARRAY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
-// Every argument and result holds its value in place, so neither side destroys one; the result's
-// first payload word feeds the sink.
+// Every argument and result but the Array of type_convert holds its value in place, so neither side
+// destroys one; the result's first payload word feeds the sink.
 variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f64 {
 	vs: [3]godot.Variant
 	count := 0
 	name, hash := cstring(""), i64(0)
+	t := i64(gde.VariantType.VECTOR3)
 	switch kind {
 	case .FLOOR_CALL, .FLOOR:
 		vs, count, name, hash = {godot.variant(f64(-2.3)), {}, {}}, 1, "floor", 4776452
@@ -7022,11 +7029,24 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		gde.variant_destroy(&text)
 		vs, count, name, hash = {godot.variant(a), {}, {}}, 1, "str", 32569176
 		array.destroy(&a)
+	case .CONVERT_INT_CALL, .CONVERT_INT:
+		vs, count, name, hash = {godot.variant(f64(-2.75)), {}, {}}, 2, "type_convert", 2453062746
+		t = i64(gde.VariantType.INT)
+	case .CONVERT_VECTOR_CALL, .CONVERT_VECTOR:
+		vs, count, name, hash = {godot.variant(godot.Vector2i{3, -4}), {}, {}}, 2, "type_convert", 2453062746
+		t = i64(gde.VariantType.VECTOR3)
+	case .CONVERT_ARRAY_CALL, .CONVERT_ARRAY:
+		p := packed_int32_array.new()
+		packed_int32_array.push_back(&p, 1)
+		packed_int32_array.push_back(&p, 2)
+		packed_int32_array.push_back(&p, 3)
+		vs, count, name, hash = {godot.variant(p), {}, {}}, 2, "type_convert", 2453062746
+		t = i64(gde.VariantType.ARRAY)
+		godot.destroy[.PACKED_INT32_ARRAY](&p)
 	}
 	defer gde.variant_destroy(&vs[0])
 	fn := godot.utility_function(name, hash)
 	vp := &vs
-	t := i64(gde.VariantType.VECTOR3)
 	tp := &t
 	sink: u64
 	start := time.tick_now()
@@ -7131,6 +7151,24 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r := godot.utility_str(v[0])
 			sink ~= r._opaque[0]
 			godot.destroy[.STRING](&r)
+		}
+	case .CONVERT_INT_CALL, .CONVERT_VECTOR_CALL, .CONVERT_ARRAY_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			x := intrinsics.volatile_load(&tp)^
+			args := [2]gde.ConstTypePtr{&v[0], &x}
+			r: godot.Variant
+			fn(&r, &args[0], 2)
+			sink ~= r._opaque[1]
+			if kind == .CONVERT_ARRAY_CALL { gde.variant_destroy(&r) }
+		}
+	case .CONVERT_INT, .CONVERT_VECTOR, .CONVERT_ARRAY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			x := intrinsics.volatile_load(&tp)^
+			r := godot.utility_type_convert(v[0], x)
+			sink ~= r._opaque[1]
+			if kind == .CONVERT_ARRAY { gde.variant_destroy(&r) }
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)
