@@ -2437,6 +2437,40 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			godot.destroy[.PACKED_BYTE_ARRAY](&eb)
 			gde.variant_destroy(&house)
 			gde.variant_destroy(&engine)
+		case 34:
+			// `a op b` for every operator, in house against the engine's Variant::evaluate: true
+			// when each answer agrees on the flag, the type and the bytes, else a String naming the
+			// first operator that differs. The minimum int divided by -1 traps in 4.7's engine, so
+			// that pair checks against the answers 4.8's gives: the minimum, and 0 for the modulo.
+			a, b := at(&xs, 1), at(&xs, 2)
+			traps := godot.variant_tag(&a) == .INT && godot.variant_tag(&b) == .INT &&
+				godot.variant_int(&a) == min(i64) && godot.variant_int(&b) == -1
+			r = godot.variant(true)
+			for op in gde.VariantOperator.EQUAL ..< gde.VariantOperator.MAX {
+				house, ok := godot.variant_eval(op, &a, &b)
+				engine: godot.Variant
+				valid: gde.Bool
+				if traps && (op == .DIVIDE || op == .MODULE) {
+					engine, valid = godot.variant(min(i64) if op == .DIVIDE else 0), 1
+				} else {
+					gde.variant_evaluate(op, &a, &b, &engine, &valid)
+				}
+				hb, eb := godot.utility_var_to_bytes(house), godot.utility_var_to_bytes(engine)
+				hv, ev := godot.variant(hb), godot.variant(eb)
+				same := ok == (valid != 0) && godot.variant_tag(&house) == godot.variant_tag(&engine) &&
+					gde.variant_hash_compare(&hv, &ev) != 0
+				gde.variant_destroy(&hv)
+				gde.variant_destroy(&ev)
+				godot.destroy[.PACKED_BYTE_ARRAY](&hb)
+				godot.destroy[.PACKED_BYTE_ARRAY](&eb)
+				gde.variant_destroy(&house)
+				gde.variant_destroy(&engine)
+				if !same {
+					gde.variant_destroy(&r)
+					r = godot.variant(fmt.tprintf("eval differs at %v", op))
+					break
+				}
+			}
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)

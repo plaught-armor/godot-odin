@@ -22,7 +22,9 @@ dict_layout_known: bool
 
 // True on Godot 4.8 and later, whose Dictionary::assign moves the HashMap it converted into the
 // Dictionary, keeping that map's capacity; 4.7 copies it into the Dictionary's own map, which
-// starts at DICT_MIN_CAPACITY_INDEX. `check_dict_layout` sets it at load (`dict_converted`).
+// starts at DICT_MIN_CAPACITY_INDEX. `check_dict_layout` sets it at load (`dict_converted`). Other
+// 4.8 changes read it too: the recursion errors of variant_text.odin and the bool `<=` and `>=` of
+// `scalar_compare`.
 @(private)
 dict_48: bool
 

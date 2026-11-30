@@ -620,12 +620,157 @@ variant_bool :: proc "contextless" (v: gde.ConstVariantPtr) -> bool {
 // arguments; what it answers is new, and the caller destroys it.
 
 // `a op b`, as GDScript evaluates it: `.ADD` adds, `.EQUAL` compares, `.IN` tests whether `a` is
-// in `b`. For a unary operator, `.NEGATE` or `.NOT`, `b` is ignored: pass `a` again.
-// False, with `out` nil, when the two types do not take the operator.
+// in `b`. A unary operator, `.NEGATE`, `.POSITIVE`, `.BIT_NEGATE` or `.NOT`, takes a nil `b`: the
+// engine registers it for no other second type. False, with `out` nil, when the two types do not
+// take the operator; an error, such as an int divided by zero, also answers false, with `out` the
+// engine's message String. Two scalars, null, bool, int or float, are computed in house, with the
+// minimum int divided by -1 giving the minimum and its modulo 0, as 4.8's engine gives them where
+// 4.7's traps.
 variant_eval :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, ok: bool) {
+	done: bool
+	if out, ok, done = scalar_evaluate(op, a, b); done { return }
 	valid: gde.Bool
 	gde.variant_evaluate(op, a, b, &out, &valid)
 	return out, valid != 0
+}
+
+// `a op b` for two scalars, null, bool, int or float, as the engine's operator table answers it.
+// False for `done` where the engine must answer: either operand of another type, an operator out
+// of range, and the int cases the engine reports as an error: division or modulo by zero, a
+// negative operand to a shift, and a shift of 64 or more, which x86 masks.
+@(private)
+scalar_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
+	ta, tb := variant_tag(a), variant_tag(b)
+	if ta > .FLOAT || tb > .FLOAT || op < .EQUAL || op >= .MAX { return }
+	#partial switch op {
+	case .EQUAL ..= .GREATER_EQUAL:
+		return scalar_compare(op, a, b, ta, tb)
+	case .NEGATE, .POSITIVE, .BIT_NEGATE, .NOT:
+		return scalar_unary(op, a, ta, tb)
+	case .AND, .OR, .XOR:
+		if ta == .NIL && tb == .NIL && op != .OR { return {}, false, true }
+		x, y := scalar_truth(a, ta), scalar_truth(b, tb)
+		r := x || y if op == .OR else x && y if op == .AND else x != y
+		return variant(r), true, true
+	case .IN:
+		return {}, false, true
+	}
+	if ta != .INT && ta != .FLOAT || tb != .INT && tb != .FLOAT { return {}, false, true }
+	if ta == .INT && tb == .INT { return int_arithmetic(op, variant_value(i64, a), variant_value(i64, b)) }
+	x, y := scalar_number(a, ta), scalar_number(b, tb)
+	#partial switch op {
+	case .ADD: return variant(x + y), true, true
+	case .SUBTRACT: return variant(x - y), true, true
+	case .MULTIPLY: return variant(x * y), true, true
+	case .DIVIDE: return variant(x / y), true, true
+	case .POWER: return variant(libc.pow(x, y)), true, true
+	}
+	return {}, false, true
+}
+
+// `a op b` for two ints, an arithmetic or bitwise operator. The engine's int division by -1
+// negates through u64 so the minimum int does not trap, and its int power is the double `pow`
+// truncated as cvttsd2si truncates.
+@(private)
+int_arithmetic :: proc "contextless" (op: gde.VariantOperator, a, b: i64) -> (out: Variant, valid, done: bool) {
+	r: i64
+	#partial switch op {
+	case .ADD: r = a + b
+	case .SUBTRACT: r = a - b
+	case .MULTIPLY: r = a * b
+	case .DIVIDE:
+		if b == 0 { return }
+		r = i64(-u64(a)) if b == -1 else a / b
+	case .MODULE:
+		if b == 0 { return }
+		r = 0 if b == -1 else a % b
+	case .POWER: r = truncated_i64(libc.pow(f64(a), f64(b)))
+	case .SHIFT_LEFT, .SHIFT_RIGHT:
+		if a < 0 || b < 0 || b >= 64 { return }
+		r = a << u64(b) if op == .SHIFT_LEFT else a >> u64(b)
+	case .BIT_AND: r = a & b
+	case .BIT_OR: r = a | b
+	case .BIT_XOR: r = a ~ b
+	case: return {}, false, true
+	}
+	return variant(r), true, true
+}
+
+// `a op b` for two scalars and a comparison: two ints compare as ints, an int and a float as
+// doubles, two bools as ints, and null equals only null. Null orders against nothing, and a bool
+// neither compares nor orders against a number. Two bools take `<=` and `>=` from 4.8 on.
+@(private)
+scalar_compare :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	ordered := op != .EQUAL && op != .NOT_EQUAL
+	if ta == .NIL || tb == .NIL {
+		if ordered { return {}, false, true }
+		return variant((ta == tb) == (op == .EQUAL)), true, true
+	}
+	if (ta == .BOOL) != (tb == .BOOL) { return {}, false, true }
+	if ta == .BOOL && (op == .LESS_EQUAL || op == .GREATER_EQUAL) && !dict_48 { return {}, false, true }
+	c: int
+	if ta == .FLOAT || tb == .FLOAT {
+		x, y := scalar_number(a, ta), scalar_number(b, tb)
+		r: bool
+		#partial switch op {
+		case .EQUAL: r = x == y
+		case .NOT_EQUAL: r = x != y
+		case .LESS: r = x < y
+		case .LESS_EQUAL: r = x <= y
+		case .GREATER: r = x > y
+		case: r = x >= y
+		}
+		return variant(r), true, true
+	} else if ta == .BOOL {
+		c = int(variant_value(u8, a) != 0) - int(variant_value(u8, b) != 0)
+	} else {
+		x, y := variant_value(i64, a), variant_value(i64, b)
+		c = 0 if x == y else -1 if x < y else 1
+	}
+	r: bool
+	#partial switch op {
+	case .EQUAL: r = c == 0
+	case .NOT_EQUAL: r = c != 0
+	case .LESS: r = c < 0
+	case .LESS_EQUAL: r = c <= 0
+	case .GREATER: r = c > 0
+	case: r = c >= 0
+	}
+	return variant(r), true, true
+}
+
+// `op a` for a scalar, with `tb` the type of the second operand, which must be nil.
+@(private)
+scalar_unary :: proc "contextless" (op: gde.VariantOperator, a: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	if tb != .NIL { return {}, false, true }
+	if op == .NOT { return variant(!scalar_truth(a, ta)), true, true }
+	if ta == .INT {
+		x := variant_value(i64, a)
+		r := x if op == .POSITIVE else ~x if op == .BIT_NEGATE else i64(-u64(x))
+		return variant(r), true, true
+	}
+	if ta != .FLOAT || op == .BIT_NEGATE { return {}, false, true }
+	x := variant_value(f64, a)
+	return variant(x if op == .POSITIVE else -x), true, true
+}
+
+// The scalar at `v`, of type `t`, as a condition reads it: null is false, a number is true when
+// not zero, so NaN is true.
+@(private)
+scalar_truth :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantType) -> bool {
+	#partial switch t {
+	case .BOOL: return variant_value(u8, v) != 0
+	case .INT: return variant_value(i64, v) != 0
+	case .FLOAT: return variant_value(f64, v) != 0
+	}
+	return false
+}
+
+// The int or float at `v`, of type `t`, as a double.
+@(private)
+scalar_number :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantType) -> f64 {
+	if t == .INT { return f64(variant_value(i64, v)) }
+	return variant_value(f64, v)
 }
 
 // Walks any Variant GDScript's `for` walks: an Array's elements, a Dictionary's keys, a String's

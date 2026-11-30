@@ -997,3 +997,40 @@ the original.
 | `variant_duplicate` of an Array of 8 floats | 25.39 ns | 11.45 ns |
 | `variant_duplicate` of a Dictionary of 8 String keys | 235.72 ns | 156.93 ns |
 | `variant_duplicate` of a String | 8.63 ns | 4.02 ns |
+
+### Operators
+
+`variant_eval` computes `a op b` in house when both operands are null, bool, int or float, from
+the engine's operator table in `variant_op.cpp`:
+
+- Two ints add, subtract and multiply with wrapping, divide and take the modulo truncated, shift
+  and combine bitwise. The minimum int divided by -1 gives the minimum, and its modulo gives 0,
+  as 4.8's engine gives them; 4.7's engine traps on both.
+- An int with a float, or two floats, compute in doubles. A power is the double `pow`, and two
+  ints truncate it as cvttsd2si does.
+- Two ints compare as ints, an int and a float as doubles, and two bools as ints. Null equals only
+  null and orders against nothing. A bool neither compares nor orders against a number. Two bools
+  take `<=` and `>=` only from 4.8 on.
+- `and`, `or`, `xor` and `not` read each operand's truth: null is false, and a number is true when
+  it is not zero, so NaN is true. Null with null takes `or` only.
+- A unary operator takes a nil second operand. Any other second operand is invalid, as in the
+  engine.
+- Any pair or operator the table does not register answers false, with a nil result.
+
+The engine still answers:
+
+- an int divided by zero, or its modulo by zero, and a shift of a negative int, by a negative
+  count or by 64 or more, each of which the engine reports as an error String;
+- any pair with an operand of another type, such as a String, a vector or `in`.
+
+`_check_variant_utilities` runs every operator on every pair of 25 operands: null, both bools,
+ints at the edges of the range, of each sign and zero, floats with NaN, infinities and a negative
+zero, and a String, a Vector2 and an Array. It compares each answer with the engine's on the flag,
+the type and the bytes.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `variant_eval` of int 7 + int 35 | 3.05 ns | 2.10 ns |
+| `variant_eval` of float 2.5 * int 4 | 4.39 ns | 2.47 ns |
+| `variant_eval` of float 0.7 < float 2.3 | 6.63 ns | 2.85 ns |
+| `variant_eval` of int 4 == float 4.0 | 5.77 ns | 3.79 ns |

@@ -7038,6 +7038,14 @@ Variant_Utility_Op :: enum i64 {
 	DUPLICATE_DICTIONARY,
 	DUPLICATE_STRING_CALL, // the engine's variant_duplicate of a String
 	DUPLICATE_STRING,
+	EVAL_ADD_CALL, // the engine's variant_evaluate of int 7 + int 35
+	EVAL_ADD,
+	EVAL_MULTIPLY_CALL, // the engine's variant_evaluate of float 2.5 * int 4
+	EVAL_MULTIPLY,
+	EVAL_LESS_CALL, // the engine's variant_evaluate of float 0.7 < float 2.3
+	EVAL_LESS,
+	EVAL_EQUAL_CALL, // the engine's variant_evaluate of int 4 == float 4.0
+	EVAL_EQUAL,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7180,6 +7188,20 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		dictionary.destroy(&d)
 	case .DUPLICATE_STRING_CALL, .DUPLICATE_STRING:
 		vs = {godot.variant("a String of some length"), {}, {}}
+	case .EVAL_ADD_CALL, .EVAL_ADD:
+		vs = {godot.variant(i64(7)), godot.variant(i64(35)), {}}
+	case .EVAL_MULTIPLY_CALL, .EVAL_MULTIPLY:
+		vs = {godot.variant(f64(2.5)), godot.variant(i64(4)), {}}
+	case .EVAL_LESS_CALL, .EVAL_LESS:
+		vs = {godot.variant(f64(0.7)), godot.variant(f64(2.3)), {}}
+	case .EVAL_EQUAL_CALL, .EVAL_EQUAL:
+		vs = {godot.variant(i64(4)), godot.variant(f64(4)), {}}
+	}
+	eval_op := gde.VariantOperator.ADD
+	#partial switch kind {
+	case .EVAL_MULTIPLY_CALL, .EVAL_MULTIPLY: eval_op = .MULTIPLY
+	case .EVAL_LESS_CALL, .EVAL_LESS: eval_op = .LESS
+	case .EVAL_EQUAL_CALL, .EVAL_EQUAL: eval_op = .EQUAL
 	}
 	member := godot.name_of("r8" if kind == .SET_NAMED_CALL || kind == .SET_NAMED else "y")
 	defer godot.destroy[.STRING_NAME](&member)
@@ -7508,6 +7530,20 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r := godot.variant_duplicate(&v[0])
 			sink ~= r._opaque[1]
 			gde.variant_destroy(&r)
+		}
+	case .EVAL_ADD_CALL, .EVAL_MULTIPLY_CALL, .EVAL_LESS_CALL, .EVAL_EQUAL_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r: godot.Variant
+			ok: gde.Bool
+			gde.variant_evaluate(eval_op, &v[0], &v[1], &r, &ok)
+			sink ~= r._opaque[1] ~ u64(ok)
+		}
+	case .EVAL_ADD, .EVAL_MULTIPLY, .EVAL_LESS, .EVAL_EQUAL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r, ok := godot.variant_eval(eval_op, &v[0], &v[1])
+			sink ~= r._opaque[1] ~ u64(ok)
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)
