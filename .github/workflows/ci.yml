@@ -30,10 +30,18 @@ jobs:
         shell: bash
         run: mkdir -p example/project/bin && odin build example/src -build-mode:shared -out:example/project/bin/libexample.linux.x86_64.so
 
+  # The engine and the bindings both call the host libm, and golden/trace.txt holds its exact
+  # bits, so the test runs on Arch: the same rolling glibc as the machine the goldens come from.
   test:
     needs: build
     runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed git base-devel clang curl unzip python gdb
       - uses: actions/checkout@v7
       - uses: laytan/setup-odin@v2
         with:
@@ -45,4 +53,6 @@ jobs:
           unzip -q godot.zip
           echo "GODOT=$PWD/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
       - name: Test the example
-        run: example/build.sh "$GODOT"
+        run: |
+          ldd --version | head -1
+          example/build.sh "$GODOT"
