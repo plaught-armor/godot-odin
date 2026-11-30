@@ -1,5 +1,5 @@
-# Checks every Odin package on Linux, Windows and macOS, builds the example as a shared library on
-# each, and on Linux runs the example's tests against the engine.
+# Checks every Odin package on Linux, builds the example as a shared library, and runs the
+# example's tests against the engine. The bindings target Linux x86_64 only.
 name: ci
 
 on:
@@ -13,19 +13,9 @@ env:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            lib: libexample.linux.x86_64.so
-          - os: windows-latest
-            lib: example.windows.x86_64.dll
-          - os: macos-latest
-            lib: libexample.macos.dylib
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: laytan/setup-odin@v2
         with:
           release: ${{ env.ODIN_RELEASE }}
@@ -38,13 +28,13 @@ jobs:
           odin check demos/src -no-entry-point -vet
       - name: Build the example
         shell: bash
-        run: mkdir -p example/project/bin && odin build example/src -build-mode:shared -out:example/project/bin/${{ matrix.lib }}
+        run: mkdir -p example/project/bin && odin build example/src -build-mode:shared -out:example/project/bin/libexample.linux.x86_64.so
 
   test:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: laytan/setup-odin@v2
         with:
           release: ${{ env.ODIN_RELEASE }}
