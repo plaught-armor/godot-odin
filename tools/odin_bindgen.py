@@ -364,7 +364,7 @@ IN_PLACE = {
         ("is_absolute", "return node_path_stored_absolute(self)"),
         ("get_name_count", "return node_path_stored_name_count(self)"),
         ("get_subname_count", "return node_path_stored_subname_count(self)"),
-        ("hash", "if h, ok := node_path_stored_hash(self); ok { return i64(h) }"),
+        ("hash", "if h, ok := node_path_full_hash(self); ok { return i64(h) }"),
         ("get_name", "if n := node_path_stored_name(self, NODE_PATH_NAMES_OFFSET, idx); n != nil { return name_ref(n) }"),
         ("get_subname", "if n := node_path_stored_name(self, NODE_PATH_SUBNAMES_OFFSET, idx); n != nil { return name_ref(n) }"),
         ("get_concatenated_names", "if n := node_path_stored_concat(self, NODE_PATH_CONCAT_NAMES_OFFSET); n != nil { return name_ref(n) }"),
@@ -1091,7 +1091,7 @@ UTILITY_IN_HOUSE = frozenset("""
 UTILITY_VARIANT_IN_HOUSE = frozenset(
     "abs sign floor ceil round snapped lerp wrap max min clamp "
     "typeof type_string error_string rid_from_int64 is_same is_instance_id_valid "
-    "is_instance_valid instance_from_id str type_convert var_to_str str_to_var".split())
+    "is_instance_valid instance_from_id str type_convert var_to_str str_to_var hash".split())
 
 # Most arguments one vararg utility call may pass, fixed ones included.
 MOST_VARARGS = 32

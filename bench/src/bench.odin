@@ -6994,6 +6994,12 @@ Variant_Utility_Op :: enum i64 {
 	PARSE_VECTOR3,
 	PARSE_DICTIONARY_CALL, // the engine's str_to_var of what var_to_str writes for {"b": 2.5, "a": 1}
 	PARSE_DICTIONARY,
+	HASH_VECTOR3_CALL, // the engine's hash of a Vector3
+	HASH_VECTOR3,
+	HASH_BYTES_CALL, // the engine's hash of a PackedByteArray of 64 bytes
+	HASH_BYTES,
+	HASH_ARRAY_CALL, // the engine's hash of an Array of 8 Vector2
+	HASH_ARRAY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7076,6 +7082,21 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		text, count, name, hash = String.of("Vector3(1.5, -2, 0.25)"), 1, "str_to_var", 1891498491
 	case .PARSE_DICTIONARY_CALL, .PARSE_DICTIONARY:
 		text, count, name, hash = String.of("{\n\"b\": 2.5,\n\"a\": 1\n}"), 1, "str_to_var", 1891498491
+	case .HASH_VECTOR3_CALL, .HASH_VECTOR3:
+		vs, count, name, hash = {godot.variant(godot.Vector3{1.5, -2, 0.25}), {}, {}}, 1, "hash", 326422594
+	case .HASH_BYTES_CALL, .HASH_BYTES:
+		p := packed_byte_array.new()
+		for i in 0 ..< 64 { packed_byte_array.push_back(&p, i64(i * 37 + 11) & 255) }
+		vs, count, name, hash = {godot.variant(p), {}, {}}, 1, "hash", 326422594
+		godot.destroy[.PACKED_BYTE_ARRAY](&p)
+	case .HASH_ARRAY_CALL, .HASH_ARRAY:
+		a := array.new()
+		for i in 0 ..< 8 {
+			x := godot.variant(godot.Vector2{f32(i) * 0.5, -f32(i)})
+			array.push_back(&a, x)
+		}
+		vs, count, name, hash = {godot.variant(a), {}, {}}, 1, "hash", 326422594
+		array.destroy(&a)
 	}
 	defer gde.variant_destroy(&vs[0])
 	defer godot.destroy[.STRING](&text)
@@ -7202,6 +7223,19 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			fn(&r, &args[0], 1)
 			sink ~= r._opaque[1]
 			gde.variant_destroy(&r)
+		}
+	case .HASH_VECTOR3_CALL, .HASH_BYTES_CALL, .HASH_ARRAY_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			args := [1]gde.ConstTypePtr{&v[0]}
+			r: i64
+			fn(&r, &args[0], 1)
+			sink ~= u64(r)
+		}
+	case .HASH_VECTOR3, .HASH_BYTES, .HASH_ARRAY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			sink ~= u64(godot.utility_hash(v[0]))
 		}
 	case .PARSE_FLOAT, .PARSE_VECTOR3, .PARSE_DICTIONARY:
 		for _ in 0 ..< n {

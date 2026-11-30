@@ -763,10 +763,13 @@ variant_stringify :: proc "contextless" (v: ^Variant) -> String {
 	return variant_text(v)
 }
 
-// The hash GDScript's `hash(v)` gives. `nested` is how many containers deep `v` sits when the hash
-// is taken inside another container's: the engine stops, with an error, past 100 levels counted
-// from there.
+// The hash GDScript's `hash(v)` gives, computed in house by `variant_hashed_bytes` and
+// `variant_stored_hash` and asked of the engine only where those cannot answer. `nested` is how
+// many containers deep `v` sits when the hash is taken inside another container's: the engine
+// stops, with an error, past 100 levels counted from there.
 variant_hash :: proc "contextless" (v: ^Variant, nested := 0) -> i64 {
+	if p, size, ok := variant_hashed_bytes(v); ok { return i64(packed_bytes_hash(p, size)) }
+	if h, ok := variant_stored_hash(v, nested); ok { return i64(h) }
 	if nested > 0 { return i64(gde.variant_recursive_hash(v, gde.Int(nested))) }
 	return i64(gde.variant_hash(v))
 }

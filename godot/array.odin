@@ -1739,9 +1739,12 @@ variant_int_hash :: #force_inline proc "contextless" (x: ^Variant) -> (u32, bool
 }
 
 // Variant::recursive_hash of `x` at recursion count `depth`: nil, bools, ints, floats, Strings,
-// StringNames, RIDs, Objects, whose pointer is hashed, and Arrays and Dictionaries of those. False
-// for any other type, whose hash the engine computes, and for a String or StringName or Dictionary
-// before the layout checks that read them have passed.
+// StringNames, RIDs, Objects, whose pointer is hashed, Vector2s, Vector3s, and Arrays and
+// Dictionaries inline, every other type through `variant_other_hash`. The two vectors sit here as
+// the common element of a hashed Array: through the out-of-line call, an Array of 8 Vector2s hashed
+// in 37.5 ns against the engine's 36.6, inline in 30. False where the engine must answer: a String or
+// StringName or Dictionary before the layout checks that read them have passed, nesting past
+// HASH_DEPTH, and what `variant_other_hash` leaves to it.
 @(private)
 variant_stored_hash :: #force_inline proc "contextless" (x: ^Variant, depth: int) -> (e: u32, ok: bool) {
 	at := rawptr(&x._opaque[VARIANT_DATA_WORD])
@@ -1758,13 +1761,19 @@ variant_stored_hash :: #force_inline proc "contextless" (x: ^Variant, depth: int
 	case .STRING_NAME:
 		ok = dict_layout_known
 		if ok { e = name_stored_hash((^StringName)(at)) }
+	case .VECTOR2:
+		xs := (^[2]f32)(at)
+		e = fmix32(murmur3_one_float(xs[1], murmur3_one_float(xs[0], 0x7F07C65)))
+	case .VECTOR3:
+		xs := (^[3]f32)(at)
+		e = fmix32(murmur3_one_float(xs[2], murmur3_one_float(xs[1], murmur3_one_float(xs[0], 0x7F07C65))))
 	case .ARRAY:
 		e, ok = array_hash_at((^Array)(at), depth)
 	case .DICTIONARY:
 		ok = dict_layout_known
 		if ok { e, ok = dict_hash_at((^Dictionary)(at), depth) }
 	case:
-		ok = false
+		e, ok = variant_other_hash(x)
 	}
 	return
 }

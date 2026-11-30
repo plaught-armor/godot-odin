@@ -1527,7 +1527,7 @@ node_path_get_subname_count :: proc "contextless" (self: ^NodePath) -> i64 {
 	return __ret
 }
 node_path_hash :: proc "contextless" (self: ^NodePath) -> i64 {
-	if node_path_layout_known { if h, ok := node_path_stored_hash(self); ok { return i64(h) } }
+	if node_path_layout_known { if h, ok := node_path_full_hash(self); ok { return i64(h) } }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.NODE_PATH, "hash", 3173160232) }
 	__ret: i64
