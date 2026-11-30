@@ -128,7 +128,8 @@ any correct sort gives the engine's order. Up to 16 elements are sorted by inser
 4-byte numbers from 256, and 8-byte ones from 8192, are sorted by radix: one stable pass per byte
 of a 4-byte key and per 11 bits of an 8-byte one, six passes, on keys that order as the numbers do,
 skipping a pass where every key holds the same digit. 8-byte numbers from 128 to 8191 are sorted by a quicksort whose partition has no branch on the compare,
-with a heapsort past twice log2 of the size in depth. Every other size calls the engine, whose
+with a heapsort past twice log2 of the size in depth and insertion for parts of 24 or fewer, 16
+for Strings, whose compares cost more than the partition's moves. Every other size calls the engine, whose
 introsort measured as fast there or faster. `PackedStringArray.sort` sorts at every size, as
 `Array.sort` sorts Strings: by insertion up to 16 and by the same quicksort above, on the Strings'
 pointers, with `string_less` as the compare inlined. It calls the engine when a String holds a
@@ -256,9 +257,9 @@ equal the payload, because the engine's call does not return.
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
 | `PackedFloat32Array.sort` of 256 | 1375 ns | 1193 ns |
 | `PackedFloat32Array.sort` of 4096 | 33.6 µs | 16.4 µs |
-| `PackedFloat64Array.sort` of 256 | 1306 ns | 1306 ns |
-| `PackedInt64Array.sort` of 4096 | 33.3 µs | 25.0 µs |
-| `PackedFloat64Array.sort` of 4096 | 39.9 µs | 29.0 µs |
+| `PackedFloat64Array.sort` of 256 | 1345 ns | 1116 ns |
+| `PackedInt64Array.sort` of 4096 | 38.6 µs | 24.2 µs |
+| `PackedFloat64Array.sort` of 4096 | 34.8 µs | 28.1 µs |
 | `PackedInt64Array.sort` of 16384 | 578 µs | 101 µs |
 | `PackedByteArray.sort` of 4096 | 28.3 µs | 1.13 µs |
 | `PackedStringArray.sort` of 16 | 286 ns | 106 ns |
