@@ -409,6 +409,11 @@ IN_PLACE = {
                  "c_escape", "c_unescape", "json_escape")},
 }
 
+# IN_PLACE methods whose answer is a murmur3 chain, built under HASH_TUNING (godot/array.odin) so
+# its rotates are `rol`, not `shld`: Callable.hash took 2.72 ns against the engine's 2.66 with
+# `shld`, and 1.95 ns with `rol`.
+HASH_TUNED = {("Callable", "hash")}
+
 # Builtin methods left out of the bindings: godot/access.odin defines each String one under the
 # same name and signature, read in place, godot/basis.odin each Basis one, and
 # example/project/test.gd checks it against the engine's. Listed with
@@ -947,7 +952,8 @@ class Api:
         vt = VARIANT_TYPE[bname]
         head = (f"\t@(static) __fn: gde.PtrBuiltInMethod\n"
                 f"\tif __fn == nil {{ __fn = builtin_method(.{vt}, \"{m['name']}\", {m['hash']}) }}\n")
-        return f"{sig} {{\n{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
+        tuned = "@(enable_target_feature = HASH_TUNING)\n" if (bname, m["name"]) in HASH_TUNED else ""
+        return f"{tuned}{sig} {{\n{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
 
     def emit_builtin_lifetime(self, bname, b):
         """Constructors by index and the destructor of a builtin with one."""
