@@ -759,9 +759,8 @@ variant_booleanize :: proc "contextless" (v: ^Variant) -> bool {
 }
 
 // `str(v)`, which the caller destroys.
-variant_stringify :: proc "contextless" (v: ^Variant) -> (out: String) {
-	gde.variant_stringify(v, &out)
-	return
+variant_stringify :: proc "contextless" (v: ^Variant) -> String {
+	return variant_text(v)
 }
 
 // The hash GDScript's `hash(v)` gives. `nested` is how many containers deep `v` sits when the hash

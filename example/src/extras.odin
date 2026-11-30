@@ -2240,6 +2240,12 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 		case 18:
 			n := at(&xs, 1)
 			r = godot.variant(godot.utility_instance_from_id(godot.variant_int(&n)))
+		case 19:
+			rest := make([]godot.Variant, max(array.size(&xs) - 2, 0), context.temp_allocator)
+			for &v, i in rest { v = at(&xs, i64(i) + 2) }
+			t := godot.utility_str(at(&xs, 1), ..rest)
+			r = godot.variant(t)
+			godot.destroy[.STRING](&t)
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)
