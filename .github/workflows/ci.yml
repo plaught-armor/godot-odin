@@ -54,5 +54,5 @@ jobs:
           echo "GODOT=$PWD/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
       - name: Test the example
         run: |
-          ldd --version | head -1
+          getconf GNU_LIBC_VERSION
           example/build.sh "$GODOT"
