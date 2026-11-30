@@ -1091,7 +1091,8 @@ UTILITY_IN_HOUSE = frozenset("""
 UTILITY_VARIANT_IN_HOUSE = frozenset(
     "abs sign floor ceil round snapped lerp wrap max min clamp "
     "typeof type_string error_string rid_from_int64 is_same is_instance_id_valid "
-    "is_instance_valid instance_from_id str type_convert var_to_str str_to_var hash var_to_bytes var_to_bytes_with_objects".split())
+    "is_instance_valid instance_from_id str type_convert var_to_str str_to_var hash var_to_bytes var_to_bytes_with_objects "
+    "bytes_to_var bytes_to_var_with_objects".split())
 
 # Most arguments one vararg utility call may pass, fixed ones included.
 MOST_VARARGS = 32

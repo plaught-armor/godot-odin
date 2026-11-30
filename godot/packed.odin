@@ -167,6 +167,13 @@ bytes_utf8_text :: #force_inline proc "contextless" (self: ^PackedByteArray) -> 
 // at the front.
 @(private)
 utf8_text :: #force_inline proc "contextless" (bytes: []u8) -> (out: String, ok: bool) {
+	return utf8_text_until(bytes, false)
+}
+
+// `bytes` read as UTF-8, as `utf8_text` reads them, but when `nul_ends` the text ends at the first
+// byte of 0, as String::append_utf8 ends it, instead of failing there.
+@(private)
+utf8_text_until :: #force_inline proc "contextless" (bytes: []u8, $nul_ends: bool) -> (out: String, ok: bool) {
 	if len(bytes) == 0 { return {}, true }
 	if len(bytes) >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf { return {}, false }
 	// A character is never more than one for each byte.
@@ -174,9 +181,23 @@ utf8_text :: #force_inline proc "contextless" (bytes: []u8) -> (out: String, ok:
 	at := 0
 	valid := true
 	#no_bounds_check for i := 0; i < len(bytes) && valid; {
+		// Eight ASCII characters at a time, none of them 0.
+		if i + 8 <= len(bytes) {
+			x := u64((^u64le)(&bytes[i])^)
+			if (x | (x - 0x0101010101010101) & ~x) & 0x8080808080808080 == 0 {
+				for k in 0 ..< 8 { w[at + k] = rune(x >> uint(k * 8) & 0xff) }
+				at += 8
+				i += 8
+				continue
+			}
+		}
 		b := u32(bytes[i])
 		if b < 0x80 {
-			valid = b != 0
+			when nul_ends {
+				if b == 0 { break }
+			} else {
+				valid = b != 0
+			}
 			w[at] = rune(b)
 			at += 1
 			i += 1
