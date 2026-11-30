@@ -421,13 +421,7 @@ utility_var_to_str :: proc "contextless" (variable: Variant) -> String {
 	return variant_utility_var_to_str(variable)
 }
 utility_str_to_var :: proc "contextless" (string_: String) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("str_to_var", 1891498491) }
-	__a_string_ := transmute([1]uintptr)string_
-	__args := [1]gde.ConstTypePtr{&__a_string_}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_str_to_var(string_)
 }
 utility_var_to_bytes :: proc "contextless" (variable: Variant) -> PackedByteArray {
 	@(static) __fn: gde.PtrUtilityFunction

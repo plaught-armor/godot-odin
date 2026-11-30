@@ -1905,6 +1905,58 @@ func _check_variant_utilities(b2: Bag) -> int:
 	for v: Variant in var_texts:
 		cases.append([21, v])
 		want.append(var_to_str(v))
+	# str_to_var of what var_to_str wrote for the same values, but Objects, which it would make anew,
+	# and of texts for each token, word, constructor and alias, the ones the engine fails to read
+	# and those past the depth this side reads included.
+	var parse_texts: Array = []
+	for v: Variant in var_texts:
+		var text: String = var_to_str(v)
+		if not text.contains("Object("):
+			parse_texts.append(text)
+	var many: PackedStringArray = []
+	for i: int in 100:
+		many.append(str(i - 50))
+	parse_texts.append_array(["", "   ", "; only a comment", "1 ; c\n", "  \n\t 42", "-17", "0", "-0",
+		"9223372036854775807", "9223372036854775808", "-9223372036854775808", "922337203685477580",
+		"1.5", "-0.0", "1e5", "1e+5", "1E-5", "1.5e", "1.5e-3", "2.", ".5", "1.2.3", "12abc", "0x10", "1e+-5",
+		"-inf", "inf_neg", "inf", "nan", "true", "false", "null", "nil", "True", "-", "-x", "_a1", "a-b",
+		"\"\"", "\"abc\"", "\"a\\tb\\nc\\\\d\\\"e\\q\\b\\f\\r\"", "\"\\u00e9\\U01F600\"",
+		"\"\\ud83d\\ude00\"", "\"\\ud83dx\"", "\"\\ude00\"", "\"\\ud83d\\ud83d\"", "\"\\uZZZZ\"", "\"\\u12\"",
+		"\"unterminated", "\"a\\", "&\"name\"", "@\"old\"", "&\"\"", "&x", "\"héllo😀\"", "\"multi\nline\"",
+		"\"" + "\\t".repeat(300) + "x\"", "\"" + "y".repeat(300) + "\"",
+		"#fff", "#fff ", "#ff000080,", "#12345678]", "[#abc]", "#ff00", "#",
+		"[]", "[1,]", "[1, [2, [3]]]", "[,1]", "[1 2]", "[1", "{}", "{\"a\": 1, \"a\": 2}", "{\"a\": 1, &\"a\": 2}",
+		"{&\"a\": 1, \"a\": 2}", "{1: {2: [3]},}", "{\"a\" 1}", "{\"a\": }", "{1: 2", "[" + ", ".join(many) + "]",
+		"[".repeat(250) + "]".repeat(250), "[".repeat(300) + "]".repeat(300), "{\"k\": " + "[".repeat(260) + "]".repeat(260) + "}",
+		"Vector2(1, 2)", "Vector2(1,2,)", "Vector2()", "Vector2(1)", "Vector2(1, 2", "Vector2 (1, 2)",
+		"Vector2i(3000000000, -1)", "Vector2i(1.9, -1.9)", "Vector2i(3e9, 0)", "Vector3(inf, -inf, nan)",
+		"Vector3(inf_neg, 1, 2)", "Vector3(x, 1, 2)", "Vector3i(1, 2, 3)", "Vector4(1, 2, 3, 4)", "Vector4i(1, 2, 3, 4)",
+		"Rect2(1, 2, 3, 4)", "Rect2i(1, 2, 3, 4)", "Transform2D(1, 2, 3, 4, 5, 6)", "Matrix32(1, 2, 3, 4, 5, 6)",
+		"Plane(1, 2, 3, 4)", "Quat(1, 2, 3, 4)", "Quaternion(0, 0, 0, 1)", "AABB(1, 2, 3, 4, 5, 6)",
+		"Rect3(1, 2, 3, 4, 5, 6)", "Basis(1, 2, 3, 4, 5, 6, 7, 8, 9)", "Matrix3(1, 2, 3, 4, 5, 6, 7, 8, 9)",
+		"Transform3D(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)", "Transform(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)",
+		"Projection(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)", "Color(0.1, 0.2, 0.3, 0.4)",
+		"Color(1, 2, 3)", "Color(1, 0.5, 0, 1)", "NodePath(\"a/b:c\")", "NodePath(\"\")", "NodePath(1)",
+		"RID()", "RID(7)", "RID(7.5)", "RID(-1)", "Signal()", "Callable()", "Signal(1)", "Callable(",
+		"PackedByteArray()", "PackedByteArray(1, 255, 256, -1)", "PackedByteArray(1.5, 2)", "PackedByteArray(inf_neg)",
+		"PackedByteArray(\"AAEC\")", "PackedByteArray(\"AAE=\")", "PackedByteArray(\"AA==\")", "PackedByteArray(\"AA\")",
+		"PackedByteArray(\" AAEC\")", "PackedByteArray(\"AAEC  \")", "PackedByteArray(\"AA\\r\\nEC\")",
+		"PackedByteArray(\"AA\\nEC\")", "PackedByteArray(\"\")", "PackedByteArray(\"A===\")", "PackedByteArray(\"AA=A\")",
+		"PackedByteArray(\"+/+/\")", "PackedByteArray(\"AAEC\", 1)", "PackedByteArray(1,)", "PoolByteArray(1)",
+		"ByteArray(2, 3)", "PackedByteArray(x)", "PackedInt32Array(1, -2, 3000000000)", "PackedIntArray()",
+		"PoolIntArray(1)", "IntArray(2)", "PackedInt32Array(" + ", ".join(many) + ")",
+		"PackedInt64Array(9223372036854775807, 1.5e30, -2.5)", "PackedFloat32Array(1.5, inf, 2)",
+		"PackedRealArray(1)", "PoolRealArray(2)", "FloatArray(3)", "PackedFloat64Array(0.1, -inf, 7)",
+		"PackedStringArray()", "PackedStringArray(\"a\", \"b\",)", "PackedStringArray(\"a\" \"b\")",
+		"PackedStringArray(\"a\", 1)", "PoolStringArray(\"x\")", "StringArray(\"\\n\")",
+		"PackedVector2Array(1, 2, 3)", "PackedVector3Array(1, 2, 3, 4, 5, 6)", "PackedVector4Array(1, 2, 3, 4)",
+		"PackedColorArray(1, 0, 0, 1)", "Vector2Array(1, 2)", "PoolVector2Array()", "Vector3Array(1, 2, 3)",
+		"PoolVector3Array(1, 2, 3)", "Vector4Array(1, 2, 3, 4, 5)", "PoolVector4Array()", "ColorArray(1, 1, 1, 1)",
+		"PoolColorArray(0, 0, 0, 0)", "Array[int]([1])", "Unknown(1)", "1 2", "[1] junk", "\"a\" \"b\"", ")",
+		"1" + String.chr(0) + "2", "[1" + String.chr(0) + "]", "[\"a\"" + String.chr(0) + "]", String.chr(0) + "1"])
+	for text: String in parse_texts:
+		cases.append([22, text])
+		want.append(str_to_var(text))
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
