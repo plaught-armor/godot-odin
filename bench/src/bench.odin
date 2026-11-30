@@ -7012,6 +7012,18 @@ Variant_Utility_Op :: enum i64 {
 	UNBYTES_STRING,
 	UNBYTES_DICTIONARY_CALL, // the engine's bytes_to_var of what var_to_bytes writes for the Dictionary
 	UNBYTES_DICTIONARY,
+	GET_PACKED_CALL, // the engine's variant_get_indexed of [3] on a PackedFloat32Array of 8
+	GET_PACKED,
+	GET_ARRAY_CALL, // the engine's variant_get_indexed of [-2] on an Array of 8 floats
+	GET_ARRAY,
+	SET_PACKED_CALL, // the engine's variant_set_indexed of [3] = 2.5 on the PackedFloat32Array
+	SET_PACKED,
+	BOOLEANIZE_CALL, // the engine's variant_booleanize of a String
+	BOOLEANIZE,
+	CAN_CONVERT_CALL, // the engine's variant_can_convert_strict from String to int
+	CAN_CONVERT,
+	HAS_MEMBER_CALL, // the engine's variant_has_member of Vector2 for "y"
+	HAS_MEMBER,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7124,7 +7136,26 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		gde.variant_destroy(&k)
 		vs, count, name, hash = {godot.variant(d), {}, {}}, 1, "var_to_bytes", 2947269930
 		dictionary.destroy(&d)
+	case .GET_PACKED_CALL, .GET_PACKED, .SET_PACKED_CALL, .SET_PACKED:
+		p := packed_float32_array.new()
+		for i in 0 ..< 8 { packed_float32_array.push_back(&p, f64(i) * 0.5) }
+		vs = {godot.variant(p), godot.variant(f64(2.5)), {}}
+		godot.destroy[.PACKED_FLOAT32_ARRAY](&p)
+	case .GET_ARRAY_CALL, .GET_ARRAY:
+		a := array.new()
+		for i in 0 ..< 8 {
+			x := godot.variant(f64(i) * 0.5)
+			array.push_back(&a, x)
+		}
+		vs = {godot.variant(a), {}, {}}
+		array.destroy(&a)
+	case .BOOLEANIZE_CALL, .BOOLEANIZE:
+		vs = {godot.variant("not empty"), {}, {}}
+	case .CAN_CONVERT_CALL, .CAN_CONVERT, .HAS_MEMBER_CALL, .HAS_MEMBER:
 	}
+	member := godot.name_of("y")
+	defer godot.destroy[.STRING_NAME](&member)
+	mp := &member
 	// The bytes_to_var rounds decode the bytes of the value the var_to_bytes rounds encode.
 	#partial switch kind {
 	case .UNBYTES_VECTOR3_CALL, .UNBYTES_VECTOR3, .UNBYTES_STRING_CALL, .UNBYTES_STRING, .UNBYTES_DICTIONARY_CALL, .UNBYTES_DICTIONARY:
@@ -7135,9 +7166,12 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		name, hash = "bytes_to_var", 4249819452
 	}
 	defer gde.variant_destroy(&vs[0])
+	defer gde.variant_destroy(&vs[1])
 	defer godot.destroy[.STRING](&text)
 	sp := &text
-	fn := godot.utility_function(name, hash)
+	// The index, booleanize, can_convert and has_member rounds call no utility function.
+	fn: gde.PtrUtilityFunction
+	if name != "" { fn = godot.utility_function(name, hash) }
 	vp := &vs
 	tp := &t
 	sink: u64
@@ -7330,6 +7364,65 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r := godot.utility_type_convert(v[0], x)
 			sink ~= r._opaque[1]
 			if kind == .CONVERT_ARRAY { gde.variant_destroy(&r) }
+		}
+	case .GET_PACKED_CALL, .GET_ARRAY_CALL:
+		at := gde.Int(kind == .GET_PACKED_CALL ? 3 : -2)
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r: godot.Variant
+			ok, oob: gde.Bool
+			gde.variant_get_indexed(&v[0], at, &r, &ok, &oob)
+			sink ~= r._opaque[1] ~ u64(ok)
+		}
+	case .GET_PACKED, .GET_ARRAY:
+		at := kind == .GET_PACKED ? 3 : -2
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r, ok, _ := godot.variant_get_index(&v[0], at)
+			sink ~= r._opaque[1] ~ u64(ok)
+		}
+	case .SET_PACKED_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			ok, oob: gde.Bool
+			gde.variant_set_indexed(&v[0], 3, &v[1], &ok, &oob)
+			sink ~= u64(ok)
+		}
+	case .SET_PACKED:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			ok, _ := godot.variant_set_index(&v[0], 3, &v[1])
+			sink ~= u64(ok)
+		}
+	case .BOOLEANIZE_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			sink ~= u64(gde.variant_booleanize(&v[0]))
+		}
+	case .BOOLEANIZE:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			sink ~= u64(godot.variant_booleanize(&v[0]))
+		}
+	case .CAN_CONVERT_CALL:
+		for _ in 0 ..< n {
+			from := gde.VariantType(intrinsics.volatile_load(&tp)^) - .VECTOR3 + .STRING
+			sink ~= u64(gde.variant_can_convert_strict(from, .INT))
+		}
+	case .CAN_CONVERT:
+		for _ in 0 ..< n {
+			from := gde.VariantType(intrinsics.volatile_load(&tp)^) - .VECTOR3 + .STRING
+			sink ~= u64(godot.variant_can_convert(from, .INT, true))
+		}
+	case .HAS_MEMBER_CALL:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&mp)
+			sink ~= u64(gde.variant_has_member(.VECTOR2, m))
+		}
+	case .HAS_MEMBER:
+		for _ in 0 ..< n {
+			m := intrinsics.volatile_load(&mp)
+			sink ~= u64(godot.variant_has_member(.VECTOR2, m^))
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)

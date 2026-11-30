@@ -702,6 +702,7 @@ variant_has_method :: proc "contextless" (v: ^Variant, method: StringName) -> bo
 // Whether builtin type `type` has a member named `member`, as Vector2 has `x`.
 variant_has_member :: proc "contextless" (type: gde.VariantType, member: StringName) -> bool {
 	member := member
+	if has, ok := builtin_has_member(type, &member); ok { return has }
 	return gde.variant_has_member(type, &member) != 0
 }
 
@@ -733,6 +734,14 @@ variant_set_named :: proc "contextless" (v: ^Variant, name: StringName, value: ^
 // is false when the read failed, and `in_range` then tells an `i` out of range from a `v` that
 // takes no index.
 variant_get_index :: proc "contextless" (v: ^Variant, i: int) -> (out: Variant, valid: bool, in_range: bool) {
+	r: Indexed
+	out, r = indexed_get(v, i64(i))
+	switch r {
+	case .HIT:    return out, true, true
+	case .OUT:    return {}, false, false
+	case .NONE:   return {}, false, true
+	case .ENGINE:
+	}
 	ok, oob: gde.Bool
 	gde.variant_get_indexed(v, gde.Int(i), &out, &ok, &oob)
 	return out, ok != 0, oob == 0
@@ -740,6 +749,12 @@ variant_get_index :: proc "contextless" (v: ^Variant, i: int) -> (out: Variant, 
 
 // `v[i] = value`, with `valid` and `in_range` as for `variant_get_index`.
 variant_set_index :: proc "contextless" (v: ^Variant, i: int, value: ^Variant) -> (valid: bool, in_range: bool) {
+	switch indexed_set(v, i64(i), value) {
+	case .HIT:    return true, true
+	case .OUT:    return false, false
+	case .NONE:   return false, true
+	case .ENGINE:
+	}
 	ok, oob: gde.Bool
 	gde.variant_set_indexed(v, gde.Int(i), value, &ok, &oob)
 	return ok != 0, oob == 0
@@ -755,6 +770,7 @@ variant_duplicate :: proc "contextless" (v: ^Variant, deep := false) -> (out: Va
 // `bool(v)` as an `if` reads it: false for null, zero, an empty String or container, or a freed
 // object.
 variant_booleanize :: proc "contextless" (v: ^Variant) -> bool {
+	if zero, ok := variant_is_zero(v); ok { return !zero }
 	return gde.variant_booleanize(v) != 0
 }
 
@@ -778,6 +794,7 @@ variant_hash :: proc "contextless" (v: ^Variant, nested := 0) -> i64 {
 // decides, or with `strict` as `can_convert_strict` does, which refuses lossy conversions such as
 // a String to an int. Wider than `converts`, which follows the rules of a bound call.
 variant_can_convert :: proc "contextless" (from, to: gde.VariantType, strict := false) -> bool {
+	if can, ok := builtin_can_convert(from, to, strict); ok { return can }
 	if strict { return gde.variant_can_convert_strict(from, to) != 0 }
 	return gde.variant_can_convert(from, to) != 0
 }

@@ -2029,6 +2029,38 @@ func _check_variant_utilities(b2: Bag) -> int:
 			PackedByteArray([2, 0, 0, 0, 7, 0, 0, 0, 9, 9])]:
 		cases.append([25, raw])
 		want.append(bytes_to_var(raw))
+	# Indexed reads and writes, booleanize, can_convert and has_member, each compared in Odin with the
+	# engine's own entry point: every indexed type at indices in range, past each end and counted
+	# from the end, and writes of a value of the element's type, a number of the other kind, a
+	# value of the wrong type and an empty String.
+	var indexed: Array = [Vector2(1.5, -2), Vector2i(3, -4), Vector3(1, 2, 3), Vector3i(-1, 0, 7),
+		Vector4(1, 2, 3, NAN), Vector4i(5, 6, 7, 8), Quaternion(0.5, 0.5, 0.5, 0.5), Color(0.25, 0.5, 1, 0.75),
+		Transform2D(0.5, Vector2(3, 4)), Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9)),
+		Projection(Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8), Vector4(9, 10, 11, 12), Vector4(13, 14, 15, 16)),
+		"héllo", "", [1, "two", 3.5, [4]], [], {0: "zero", 2: 2.5, -1: "neg", "k": 1}, {},
+		PackedByteArray([1, 255, 7]), PackedInt32Array([-5, 9]), PackedInt64Array([1 << 40, -3]),
+		PackedFloat32Array([0.5, -1.25]), PackedFloat64Array([0.1, 1e300]), PackedStringArray(["a", "bé", ""]),
+		PackedVector2Array([Vector2(1, 2), Vector2(3, 4)]), PackedVector3Array([Vector3(1, 2, 3)]),
+		PackedColorArray([Color(0.1, 0.2, 0.3, 0.4)]), PackedVector4Array([Vector4(1, 2, 3, 4), Vector4()]),
+		PackedByteArray(), null, true, 7, 2.5, Rect2(1, 2, 3, 4), Plane(0, 1, 0, 2), AABB(), Transform3D(),
+		&"name", ^"a/b", RID()]
+	var writes: Array = [3, 2.75, -1e10, "x", "", "longer", Vector2(9, 8), Vector3(9, 8, 7), Vector4(9, 8, 7, 6),
+		Color(1, 0, 0, 1), null, [1]]
+	for v: Variant in indexed:
+		for i: int in [0, 1, 2, 3, 4, 5, -1, -2, -3, -4, -5, -6, 1 << 40]:
+			cases.append([26, v, i])
+			want.append(true)
+		for i: int in [0, 2, -1, -4, 9]:
+			for x: Variant in writes:
+				cases.append([27, v, i, x])
+				want.append(true)
+	for v: Variant in indexed + [0, 0.0, -0.0, NAN, false, Vector2(), Color(0, 0, 0, 0), Quaternion(), Basis(),
+			Transform2D(), Projection(), Projection.ZERO, &"", ^"", PackedVector2Array(), [null], {null: null}, node,
+			none, Callable(), Signal()]:
+		cases.append([28, v])
+		want.append(true)
+	cases.append([29])
+	want.append(true)
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
