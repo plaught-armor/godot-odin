@@ -752,6 +752,10 @@ packed_vector :: #force_inline proc "contextless" ($E: typeid, x: $X) -> (out: E
 @(private)
 SORT_INSERT_MAX :: 16
 
+// Elements up to which `packed_quick_sort` inserts each in turn, for all but Strings.
+@(private)
+SORT_QUICK_LEAF :: 24
+
 // Elements from which `packed_stored_sort` sorts bytes by counting, 4-byte elements by radix and
 // 8-byte elements by quicksort. Between these and SORT_INSERT_MAX the engine's introsort is faster.
 @(private)
@@ -1052,9 +1056,11 @@ packed_insertion_sort :: #force_inline proc "contextless" (xs: []$E) {
 // SORT_INSERT_MAX or fewer is sorted by insertion.
 @(private)
 packed_quick_sort :: proc "contextless" (xs: []$E, depth: int) {
+	// Insertion's comparisons of Strings cost more than a partition's moves; numbers the reverse.
+	LEAF :: SORT_INSERT_MAX when E == String else SORT_QUICK_LEAF
 	xs, depth := xs, depth
 	// Each pass leaves fewer elements in `xs`, at least the pivot gone.
-	#no_bounds_check for len(xs) > SORT_INSERT_MAX {
+	#no_bounds_check for len(xs) > LEAF {
 		if depth == 0 {
 			packed_heap_sort(xs)
 			return
