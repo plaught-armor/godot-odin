@@ -671,3 +671,39 @@ the engine cannot convert without reading freed memory. The Strings that are not
 | `type_convert` of a float to int | 7.2 ns | 5.5 ns |
 | `type_convert` of a Vector2i to Vector3 | 7.2 ns | 5.9 ns |
 | `type_convert` of a PackedInt32Array to Array | 53.3 ns | 37.2 ns |
+
+`var_to_str` is in `UTILITY_VARIANT_IN_HOUSE` as well. Its `variant_utility_var_to_str` lives in
+`godot/utility_var_text.odin`. It writes the text that `VariantWriter::write_to_string` gives with
+no pretty print and in compat mode, which 4.7 and 4.8 write alike for every value it handles:
+
+- A real goes through `rtos_fix`: 0 for either zero, `inf_neg` for negative infinity, and
+  otherwise `String::num_scientific` of a float when the double holds a float exactly, else of
+  the double. `num_scientific` shares its grisu2 digits with `string_num_scientific`. A float
+  gets ".0" unless its text has a '.' or an 'e', or is `inf` or `nan`. `inf_neg` does get it,
+  as the engine's own check lets it.
+- A String is quoted with only `\` and `"` escaped. A StringName is `&` and a NodePath is
+  `NodePath(` around the C-escaped text, as are a PackedStringArray's elements.
+- The math types write their reals in memory order. A PackedByteArray writes its bytes as ints,
+  the compat form, not base64.
+- Arrays are `[a, b]`. Dictionaries are `{}` or one `key: value` per line, sorted by
+  `StringLikeVariantOrder`: Strings and StringNames by their characters, any other pair by type
+  and then value. A typed container wraps this in `Array[T](...)` or
+  `Dictionary[K, V](...)`.
+- A null or freed Object writes `null`. An RID writes `RID()` or `RID(id)`, a Callable
+  `Callable()`, and a Signal `Signal()`.
+
+Some values go whole to the engine's `var_to_str`: a live Object, whose properties and Resource
+paths the engine reads; a container typed by a script; a Dictionary whose keys do not sort
+strictly, such as a NaN or a key of another type; nesting past 100, which logs; and any value
+whose layouts are not proven.
+
+`_check_variant_utilities` compares `var_to_str` with the engine's on the values of the `str`
+check that do not hold themselves, plus Arrays nested 100 deep, typed Arrays and Dictionaries,
+Dictionaries with mixed, NaN and nested keys, escaped Strings, StringNames and NodePaths, reals at
+the edges of float and double, both infinities, NaN, and PackedByteArrays of one to four bytes.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `var_to_str` of a float | 63.0 ns | 35.0 ns |
+| `var_to_str` of a Vector3 | 287.9 ns | 74.2 ns |
+| `var_to_str` of `{"b": 2.5, "a": 1}` | 534.3 ns | 102.7 ns |

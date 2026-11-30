@@ -2186,7 +2186,7 @@ bag_replaced_numbers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 // The Variant-typed utility functions on each case of `cases`, an Array whose first element picks
 // the function, in the order abs, sign, floor, ceil, round, snapped, lerp, wrap, max, min, clamp,
 // typeof, type_string, error_string, rid_from_int64, is_same, is_instance_id_valid,
-// is_instance_valid, instance_from_id, str, type_convert, and whose others are its arguments: one result per case. test.gd checks them against
+// is_instance_valid, instance_from_id, str, type_convert, var_to_str, and whose others are its arguments: one result per case. test.gd checks them against
 // GDScript's, and the engine's answer through a ptrcall for an argument of a type it refuses.
 bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 	cases := cases
@@ -2249,6 +2249,10 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 		case 20:
 			n := at(&xs, 2)
 			r = godot.utility_type_convert(at(&xs, 1), godot.variant_int(&n))
+		case 21:
+			t := godot.utility_var_to_str(at(&xs, 1))
+			r = godot.variant(t)
+			godot.destroy[.STRING](&t)
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)

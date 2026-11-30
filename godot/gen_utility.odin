@@ -418,13 +418,7 @@ utility_push_warning :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_var_to_str :: proc "contextless" (variable: Variant) -> String {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("var_to_str", 866625479) }
-	__a_variable := transmute([3]uintptr)variable
-	__args := [1]gde.ConstTypePtr{&__a_variable}
-	__ret: String
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_var_to_str(variable)
 }
 utility_str_to_var :: proc "contextless" (string_: String) -> Variant {
 	@(static) __fn: gde.PtrUtilityFunction

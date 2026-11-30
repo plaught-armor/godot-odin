@@ -1880,6 +1880,31 @@ func _check_variant_utilities(b2: Bag) -> int:
 					continue
 			cases.append([20, v, t])
 			want.append(type_convert(v, t))
+	# var_to_str of the same values but the ones nested past MAX_RECURSION, and of containers nested
+	# to its edge, typed Arrays and Dictionaries, keys of each sortable type and of others, and
+	# Strings and names with escapes.
+	var edge: Array = []
+	inner = edge
+	for i: int in 100:
+		var next: Array = []
+		inner.append(next)
+		inner = next
+	var typed_ints: Array[int] = [3, -1]
+	var typed_nodes: Array[Node] = [null]
+	var typed_vectors: Array[Vector2] = [Vector2(0.1, 1)]
+	var typed_dict: Dictionary[String, int] = {"b": 2, "a": 1}
+	var typed_values: Dictionary[int, Variant] = {2: [], 1: "x"}
+	var typed_keys: Dictionary[Variant, Object] = {&"k": null}
+	var var_texts: Array = texts.slice(0, texts.size() - 3) + [edge, typed_ints, typed_nodes, typed_vectors,
+		typed_dict, typed_values, typed_keys, [] as Array[String], no_object, Callable(), Signal(), rid_from_int64(0),
+		{"b": 1, "a": 2, &"c": 3, 2: 0, -3: 0, 1.5: 0, -0.5: 0, null: 0, true: 0, false: 0, "": 0, "ab": 0},
+		{Vector2(1, 2): 0, 1: 0}, {NAN: 1}, {0.0: 1, 1: 2}, {"x": {"y": [counted]}},
+		"back\\slash \"quote\" new\nline", &"tab\tname", ^"a/b\"c", 0.1, 1.0 / 3.0, 16777217.0, 1e16, 1e15,
+		123456789012345.0, -1e-5, 1e-4, 5e-324, 1.7976931348623157e308, -INF, INF, NAN, Vector2(-INF, INF), PackedFloat32Array([-INF]), PackedFloat64Array([0.1, 1.0 / 3.0, 16777217.0]),
+		PackedByteArray([0]), PackedByteArray([0, 1]), PackedByteArray([0, 1, 2]), PackedByteArray([251, 255, 191, 62])]
+	for v: Variant in var_texts:
+		cases.append([21, v])
+		want.append(var_to_str(v))
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
