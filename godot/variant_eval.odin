@@ -1,0 +1,297 @@
+// The operators `variant_eval` computes in house: scalars, and vectors with each other and with scalars.
+// Hand-written from the engine's operator table, variant_op.cpp, and the math types' operators.
+package godot
+
+import "base:intrinsics"
+import "core:c/libc"
+import gde "../gdextension"
+
+// `a op b` for two scalars, null, bool, int or float, as the engine's operator table answers it.
+// False for `done` where the engine must answer: either operand of another type, an operator out
+// of range, and the int cases the engine reports as an error: division or modulo by zero, a
+// negative operand to a shift, and a shift of 64 or more, which x86 masks.
+@(private)
+scalar_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
+	ta, tb := variant_tag(a), variant_tag(b)
+	if ta > .FLOAT || tb > .FLOAT || op < .EQUAL || op >= .MAX { return }
+	#partial switch op {
+	case .EQUAL ..= .GREATER_EQUAL:
+		return scalar_compare(op, a, b, ta, tb)
+	case .NEGATE, .POSITIVE, .BIT_NEGATE, .NOT:
+		return scalar_unary(op, a, ta, tb)
+	case .AND, .OR, .XOR:
+		if ta == .NIL && tb == .NIL && op != .OR { return {}, false, true }
+		x, y := scalar_truth(a, ta), scalar_truth(b, tb)
+		r := x || y if op == .OR else x && y if op == .AND else x != y
+		return variant(r), true, true
+	case .IN:
+		return {}, false, true
+	}
+	if ta != .INT && ta != .FLOAT || tb != .INT && tb != .FLOAT { return {}, false, true }
+	if ta == .INT && tb == .INT { return int_arithmetic(op, variant_value(i64, a), variant_value(i64, b)) }
+	x, y := scalar_number(a, ta), scalar_number(b, tb)
+	#partial switch op {
+	case .ADD: return variant(x + y), true, true
+	case .SUBTRACT: return variant(x - y), true, true
+	case .MULTIPLY: return variant(x * y), true, true
+	case .DIVIDE: return variant(x / y), true, true
+	case .POWER: return variant(libc.pow(x, y)), true, true
+	}
+	return {}, false, true
+}
+
+// `a op b` for two ints, an arithmetic or bitwise operator. The engine's int division by -1
+// negates through u64 so the minimum int does not trap, and its int power is the double `pow`
+// truncated as cvttsd2si truncates.
+@(private)
+int_arithmetic :: proc "contextless" (op: gde.VariantOperator, a, b: i64) -> (out: Variant, valid, done: bool) {
+	r: i64
+	#partial switch op {
+	case .ADD: r = a + b
+	case .SUBTRACT: r = a - b
+	case .MULTIPLY: r = a * b
+	case .DIVIDE:
+		if b == 0 { return }
+		r = i64(-u64(a)) if b == -1 else a / b
+	case .MODULE:
+		if b == 0 { return }
+		r = 0 if b == -1 else a % b
+	case .POWER: r = truncated_i64(libc.pow(f64(a), f64(b)))
+	case .SHIFT_LEFT, .SHIFT_RIGHT:
+		if a < 0 || b < 0 || b >= 64 { return }
+		r = a << u64(b) if op == .SHIFT_LEFT else a >> u64(b)
+	case .BIT_AND: r = a & b
+	case .BIT_OR: r = a | b
+	case .BIT_XOR: r = a ~ b
+	case: return {}, false, true
+	}
+	return variant(r), true, true
+}
+
+// `a op b` for two scalars and a comparison: two ints compare as ints, an int and a float as
+// doubles, two bools as ints, and null equals only null. Null orders against nothing, and a bool
+// neither compares nor orders against a number. Two bools take `<=` and `>=` from 4.8 on.
+@(private)
+scalar_compare :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	ordered := op != .EQUAL && op != .NOT_EQUAL
+	if ta == .NIL || tb == .NIL {
+		if ordered { return {}, false, true }
+		return variant((ta == tb) == (op == .EQUAL)), true, true
+	}
+	if (ta == .BOOL) != (tb == .BOOL) { return {}, false, true }
+	if ta == .BOOL && (op == .LESS_EQUAL || op == .GREATER_EQUAL) && !dict_48 { return {}, false, true }
+	c: int
+	if ta == .FLOAT || tb == .FLOAT {
+		x, y := scalar_number(a, ta), scalar_number(b, tb)
+		r: bool
+		#partial switch op {
+		case .EQUAL: r = x == y
+		case .NOT_EQUAL: r = x != y
+		case .LESS: r = x < y
+		case .LESS_EQUAL: r = x <= y
+		case .GREATER: r = x > y
+		case: r = x >= y
+		}
+		return variant(r), true, true
+	} else if ta == .BOOL {
+		c = int(variant_value(u8, a) != 0) - int(variant_value(u8, b) != 0)
+	} else {
+		x, y := variant_value(i64, a), variant_value(i64, b)
+		c = 0 if x == y else -1 if x < y else 1
+	}
+	r: bool
+	#partial switch op {
+	case .EQUAL: r = c == 0
+	case .NOT_EQUAL: r = c != 0
+	case .LESS: r = c < 0
+	case .LESS_EQUAL: r = c <= 0
+	case .GREATER: r = c > 0
+	case: r = c >= 0
+	}
+	return variant(r), true, true
+}
+
+// `op a` for a scalar, with `tb` the type of the second operand, which must be nil.
+@(private)
+scalar_unary :: proc "contextless" (op: gde.VariantOperator, a: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	if tb != .NIL { return {}, false, true }
+	if op == .NOT { return variant(!scalar_truth(a, ta)), true, true }
+	if ta == .INT {
+		x := variant_value(i64, a)
+		r := x if op == .POSITIVE else ~x if op == .BIT_NEGATE else i64(-u64(x))
+		return variant(r), true, true
+	}
+	if ta != .FLOAT || op == .BIT_NEGATE { return {}, false, true }
+	x := variant_value(f64, a)
+	return variant(x if op == .POSITIVE else -x), true, true
+}
+
+// The scalar at `v`, of type `t`, as a condition reads it: null is false, a number is true when
+// not zero, so NaN is true.
+@(private)
+scalar_truth :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantType) -> bool {
+	#partial switch t {
+	case .BOOL: return variant_value(u8, v) != 0
+	case .INT: return variant_value(i64, v) != 0
+	case .FLOAT: return variant_value(f64, v) != 0
+	}
+	return false
+}
+
+// The int or float at `v`, of type `t`, as a double.
+@(private)
+scalar_number :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantType) -> f64 {
+	if t == .INT { return f64(variant_value(i64, v)) }
+	return variant_value(f64, v)
+}
+
+// `a op b` where a vector, Vector2 through Vector4i, meets a vector of its own type, a scalar or
+// null. False for `done` where the engine must answer: neither operand a vector, the other operand
+// of another type, `.IN`, an operator out of range, and the int cases the engine reports as an
+// error, a zero divisor or modulus.
+@(private)
+vector_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
+	ta, tb := variant_tag(a), variant_tag(b)
+	if op < .EQUAL || op >= .MAX || op == .IN { return }
+	t := ta if vector_tag(ta) else tb
+	#partial switch t {
+	case .VECTOR2: return vector_op(Vector2, Vector2, op, a, b, ta, tb)
+	case .VECTOR2I: return vector_op(Vector2i, Vector2, op, a, b, ta, tb)
+	case .VECTOR3: return vector_op(Vector3, Vector3, op, a, b, ta, tb)
+	case .VECTOR3I: return vector_op(Vector3i, Vector3, op, a, b, ta, tb)
+	case .VECTOR4: return vector_op(Vector4, Vector4, op, a, b, ta, tb)
+	case .VECTOR4I: return vector_op(Vector4i, Vector4, op, a, b, ta, tb)
+	}
+	return
+}
+
+@(private)
+vector_tag :: #force_inline proc "contextless" (t: gde.VariantType) -> bool {
+	#partial switch t {
+	case .VECTOR2, .VECTOR2I, .VECTOR3, .VECTOR3I, .VECTOR4, .VECTOR4I: return true
+	}
+	return false
+}
+
+// `a op b` with `V` the vector type of one operand and `F` its float counterpart. Null equals no
+// vector; a vector takes the unary operators but `.BIT_NEGATE`; two vectors of one type take the
+// arithmetic and the comparisons; a scalar multiplies on either side, divides on the right and,
+// for an int vector and an int, takes the modulo.
+@(private)
+vector_op :: proc "contextless" ($V, $F: typeid, op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	VT := variant_type(V)
+	if ta == VT && tb == VT { return vector_pair(V, op, variant_value(V, a), variant_value(V, b)) }
+	if ta == .NIL || tb == .NIL {
+		if op == .EQUAL || op == .NOT_EQUAL { return variant(op == .NOT_EQUAL), true, true }
+		if ta == .NIL { return {}, false, true }
+		return vector_unary(V, op, variant_value(V, a))
+	}
+	if ta == VT && tb <= .FLOAT { return vector_scalar(V, F, op, variant_value(V, a), b, tb) }
+	if tb == VT && ta <= .FLOAT {
+		if op != .MULTIPLY { return {}, false, true }
+		return vector_scalar(V, F, op, variant_value(V, b), a, ta)
+	}
+	return
+}
+
+// `op x` for a vector: `.NOT` is true when every component is zero.
+@(private)
+vector_unary :: proc "contextless" ($V: typeid, op: gde.VariantOperator, x: V) -> (out: Variant, valid, done: bool) {
+	#partial switch op {
+	case .NEGATE: return variant(-x), true, true
+	case .POSITIVE: return variant(x), true, true
+	case .NOT:
+		zero := true
+		#unroll for i in 0 ..< len(V) { zero &&= x[i] == 0 }
+		return variant(zero), true, true
+	}
+	return {}, false, true
+}
+
+// `x op y` for two vectors of one type. The components compare in order: the first unequal pair
+// orders the vectors, strictly, and the last pair takes the operator itself. An int vector divides
+// as the engine does, a -1 divisor negating through u32 and giving modulo 0, and leaves a zero
+// divisor to the engine, which reports it.
+@(private)
+vector_pair :: proc "contextless" ($V: typeid, op: gde.VariantOperator, x, y: V) -> (out: Variant, valid, done: bool) {
+	N :: len(V)
+	#partial switch op {
+	case .EQUAL, .NOT_EQUAL:
+		same := true
+		#unroll for i in 0 ..< N { same &&= x[i] == y[i] }
+		return variant(same == (op == .EQUAL)), true, true
+	case .LESS ..= .GREATER_EQUAL:
+		r: bool
+		less := op == .LESS || op == .LESS_EQUAL
+		#unroll for i in 0 ..< N - 1 {
+			if x[i] != y[i] { return variant(x[i] < y[i] if less else x[i] > y[i]), true, true }
+		}
+		p, q := x[N - 1], y[N - 1]
+		#partial switch op {
+		case .LESS: r = p < q
+		case .LESS_EQUAL: r = p <= q
+		case .GREATER: r = p > q
+		case: r = p >= q
+		}
+		return variant(r), true, true
+	case .ADD: return variant(x + y), true, true
+	case .SUBTRACT: return variant(x - y), true, true
+	case .MULTIPLY: return variant(x * y), true, true
+	case .DIVIDE, .MODULE:
+		when intrinsics.type_is_float(intrinsics.type_elem_type(V)) {
+			if op == .DIVIDE { return variant(x / y), true, true }
+		} else {
+			r: V
+			#unroll for i in 0 ..< N {
+				if y[i] == 0 { return }
+				r[i] = int_divide(op, x[i], y[i])
+			}
+			return variant(r), true, true
+		}
+	}
+	return {}, false, true
+}
+
+// `x op s` for a vector and the scalar at `s`, of type `ts`. A float vector takes the scalar as
+// an f32. An int vector takes an int truncated to i32, while a float turns it into its float
+// counterpart `F` first. An int vector leaves a zero divisor to the engine, which reports it.
+@(private)
+vector_scalar :: proc "contextless" ($V, $F: typeid, op: gde.VariantOperator, x: V, s: ^Variant, ts: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	if ts == .NIL || ts == .BOOL { return {}, false, true }
+	when intrinsics.type_is_float(intrinsics.type_elem_type(V)) {
+		k := f32(variant_value(i64, s)) if ts == .INT else f32(variant_value(f64, s))
+		#partial switch op {
+		case .MULTIPLY: return variant(x * k), true, true
+		case .DIVIDE: return variant(x / k), true, true
+		}
+	} else {
+		if ts == .FLOAT {
+			d := variant_value(f64, s)
+			if op != .MULTIPLY && op != .DIVIDE { return {}, false, true }
+			if op == .DIVIDE && d == 0 { return }
+			f: F
+			#unroll for i in 0 ..< len(V) { f[i] = f32(x[i]) }
+			return variant(f * f32(d) if op == .MULTIPLY else f / f32(d)), true, true
+		}
+		n := variant_value(i64, s)
+		k := i32(n)
+		#partial switch op {
+		case .MULTIPLY: return variant(x * k), true, true
+		case .DIVIDE, .MODULE:
+			if k == 0 { return }
+			r: V
+			#unroll for i in 0 ..< len(V) { r[i] = int_divide(op, x[i], k) }
+			return variant(r), true, true
+		}
+	}
+	return {}, false, true
+}
+
+// `a / b` or `a % b` for an i32 and a divisor not zero, as the engine's `division_no_overflow`
+// and `modulo_no_overflow` give them: a -1 divisor negates through u32, so the minimum does not
+// trap, and gives modulo 0.
+@(private)
+int_divide :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: i32) -> i32 {
+	if b == -1 { return i32(-u32(a)) if op == .DIVIDE else 0 }
+	return a / b if op == .DIVIDE else a % b
+}

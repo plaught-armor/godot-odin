@@ -2121,6 +2121,23 @@ func _check_variant_utilities(b2: Bag) -> int:
 		for b: Variant in operands:
 			cases.append([34, a, b])
 			want.append(true)
+	# Vectors of each type, with zero, negative zero, NaN, infinite and wrapping components, against
+	# each other and against scalars on either side. The scalars leave out the ints that truncate to
+	# an i32 zero, whose division traps in both engines.
+	var vectors: Array = [Vector2(1, 2), Vector2(0, -0.0), Vector2(NAN, 1), Vector2(1, INF), Vector2i(3, -7),
+		Vector2i(0, 2), Vector2i(2147483647, -2147483648), Vector2i(-1, 1), Vector3(1, 2, 3), Vector3(1, 2, -3),
+		Vector3i(4, -5, 6), Vector3i(4, 0, 6), Vector4(1, 2, 3, 4), Vector4(1, NAN, 3, 4), Vector4i(1, 2, 3, 4),
+		Vector4i(-1, -1, -1, -1)]
+	var scalars: Array = [null, true, 0, 1, -1, 2, 7, -7, 4294967298, 0.0, -0.0, 2.5, -2.5, 0.5, 1e300, INF, NAN, "ab", [1, 2]]
+	for a: Variant in vectors:
+		for b: Variant in vectors:
+			cases.append([34, a, b])
+			want.append(true)
+		for s: Variant in scalars:
+			cases.append([34, a, s])
+			want.append(true)
+			cases.append([34, s, a])
+			want.append(true)
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()

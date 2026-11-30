@@ -2441,10 +2441,14 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			// `a op b` for every operator, in house against the engine's Variant::evaluate: true
 			// when each answer agrees on the flag, the type and the bytes, else a String naming the
 			// first operator that differs. The minimum int divided by -1 traps in 4.7's engine, so
-			// that pair checks against the answers 4.8's gives: the minimum, and 0 for the modulo.
+			// that pair checks against the answers 4.8's gives: the minimum, and 0 for the modulo,
+			// and so does a Vector2i holding the minimum i32 divided by -1.
 			a, b := at(&xs, 1), at(&xs, 2)
 			traps := godot.variant_tag(&a) == .INT && godot.variant_tag(&b) == .INT &&
 				godot.variant_int(&a) == min(i64) && godot.variant_int(&b) == -1
+			wide := godot.Vector2i{max(i32), min(i32)}
+			vtraps := godot.variant_tag(&a) == .VECTOR2I && godot.variant_tag(&b) == .INT &&
+				godot.from_variant(godot.Vector2i, &a) == wide && godot.variant_int(&b) == -1
 			r = godot.variant(true)
 			for op in gde.VariantOperator.EQUAL ..< gde.VariantOperator.MAX {
 				house, ok := godot.variant_eval(op, &a, &b)
@@ -2452,6 +2456,8 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 				valid: gde.Bool
 				if traps && (op == .DIVIDE || op == .MODULE) {
 					engine, valid = godot.variant(min(i64) if op == .DIVIDE else 0), 1
+				} else if vtraps && (op == .DIVIDE || op == .MODULE) {
+					engine, valid = godot.variant(godot.Vector2i{-max(i32), min(i32)} if op == .DIVIDE else {}), 1
 				} else {
 					gde.variant_evaluate(op, &a, &b, &engine, &valid)
 				}
