@@ -233,7 +233,7 @@ with three seeds, and compares the picks in order.
 | `Array.find` on ints | 107 ns | 23 ns |
 | `Array.find` on Strings | 65 ns | 17 ns |
 | `Array.set` | 9.0 ns | 2.8 ns |
-| `Array.set` of a RefCounted into an `Array[RefCounted]` | 14.2 ns | 15.8 ns |
+| `Array.set` of a RefCounted into an `Array[RefCounted]` | 14.6 ns | 11.9 ns |
 | `Array.fill` of 64 ints | 148 ns | 52 ns |
 | `Array.reverse` of 64 ints | 49 ns | 19 ns |
 | `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
