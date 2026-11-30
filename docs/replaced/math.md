@@ -538,3 +538,41 @@ is ahead on 4.7-stable and on a locally built 4.8; the vararg `max` gains most.
 | `max` of three floats | 74.6 ns | 2.9 ns |
 | `wrap` of ints | 13.2 ns | 2.6 ns |
 | `snapped` of a Vector2 | 9.0 ns | 2.5 ns |
+
+## Identity utility functions
+
+`UTILITY_VARIANT_IN_HOUSE` also names the eight `@GlobalScope` functions that name or identify a
+value: `typeof`, `type_string`, `error_string`, `rid_from_int64`, `is_same`, `is_instance_id_valid`,
+`is_instance_valid` and `instance_from_id`. Their `variant_utility_<name>` lives in
+`godot/utility_identity.odin`.
+
+- `typeof` returns the Variant's type tag.
+- `type_string` and `error_string` read only the low 32 bits of their argument, as the ptrcall's
+  enum does, so `1 << 40` names type `Nil` and error `OK`. The names come from tables keyed by
+  `Variant::Type` and `Error`. `type_string` makes each name's String on its first call and keeps
+  it, as `intern` keeps its names, so each later call adds a reference. A type out of range goes
+  to the engine, which logs its error and returns `"<invalid type>"`; 4.7 and 4.8 word that
+  error differently. An error code out of range returns `"(invalid error code)"`.
+- `rid_from_int64` wraps the int as the RID's id.
+- `is_instance_id_valid`, `instance_from_id` and `is_instance_valid` look the id up through the
+  interface's `object_get_instance_from_id`, which owns ObjectDB. `is_instance_valid` needs an
+  Object Variant with a nonzero id. A freed object's id gives null. The engine logs
+  `get_instance (./core/object/object.h)` for id `-1`; the errors-main goldens hold it.
+- `is_same` follows `Variant::identity_compare`. The types must match. An Object compares instance
+  ids, and an Array, a Dictionary or a packed array compares its storage. AABB, Transform2D, Basis,
+  Transform3D and Projection compare their components under `Math::is_same`. Every other type
+  compares as `hash_compare` does, so a NaN equals a NaN; Callable, Signal and NodePath go through
+  the interface's `variant_hash_compare`.
+
+Checked against Godot 4.7-stable and a locally built 4.8 by `_check_variant_utilities`. It runs
+`typeof`, `is_instance_valid` and `is_same` over every pair of a pool: every Variant type, a live
+node, a RefCounted, a freed object, shared and duplicated containers, NaN heap types, Callables, a
+Signal, NodePaths and RIDs. It runs `type_string` and `error_string` over every value in range and
+over values past 32 bits, and runs the id functions over live, freed, zero and negative ids.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `typeof` of a Vector3 | 1.7 ns | 0.1 ns |
+| `is_same` of two Vector3 | 4.0 ns | 3.1 ns |
+| `is_instance_valid` of an object | 3.5 ns | 2.2 ns |
+| `type_string` | 17.2 ns | 2.4 ns |

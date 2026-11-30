@@ -1773,7 +1773,49 @@ func _check_variant_utilities(b2: Bag) -> int:
 				cases.append([10, v, lo, hi])
 				var ok: bool = kind.call(v) == kind.call(lo) and kind.call(v) == kind.call(hi)
 				want.append(clamp(v, lo, hi) if ok else null)
+	# typeof, type_string, error_string, rid_from_int64, is_same and the instance lookups, over live,
+	# counted and freed objects, shared and copied containers, and values with NaNs.
+	var node := Node.new()
+	var counted := RefCounted.new()
+	var gone := Node.new()
+	var gone_id := gone.get_instance_id()
+	var freed: Object = gone
+	gone.free()
+	var shared: Array = [1, 2]
+	var dict := {1: 2}
+	var bytes := PackedByteArray([1, 2])
+	var nan_box := AABB(Vector3(NAN, 0, 1), Vector3(1, 2, 3))
+	var nan_basis := Basis(Vector3(NAN, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
+	var identities: Array = all + [node, counted, freed, shared, shared.duplicate(), dict, dict.duplicate(), bytes,
+		bytes.duplicate(), PackedFloat32Array([NAN]), nan_box, AABB(nan_box), nan_box.grow(1.0), nan_basis,
+		Basis(nan_basis), Projection(Transform3D(nan_basis, Vector3())), Projection(Transform3D(nan_basis, Vector3())),
+		Projection.IDENTITY, Transform3D(nan_basis, Vector3(1, 2, 3)), Transform3D(nan_basis, Vector3(1, 2, 3)),
+		Transform2D(NAN, Vector2()), Transform2D(NAN, Vector2()), Plane(NAN, 0, 1, 2), Plane(NAN, 0, 1, 2), "name",
+		&"name", ^"a/b", ^"a/b", node.get_name, node.get_name, node.ready, rid_from_int64(7), rid_from_int64(7),
+		NAN, NAN, Color(NAN, 0, 0), Color(NAN, 0, 0), Vector3i(1, 2, 3), Rect2i(1, 2, 3, 4)]
+	for v: Variant in identities:
+		cases.append_array([[11, v], [17, v]])
+		want.append(typeof(v))
+		want.append(is_instance_valid(v))
+		for u: Variant in identities:
+			cases.append([15, v, u])
+			want.append(is_same(v, u))
+	for t: int in range(TYPE_MAX) + [1 << 40, (1 << 40) + 9, (1 << 32) + 3]:
+		cases.append([12, t])
+		want.append(type_string(t))
+	for e: int in [-2, -1, 1 << 40, -(1 << 40), (1 << 32) + 7, (1 << 31) + 7] + range(ERR_PRINTER_ON_FIRE + 3):
+		cases.append([13, e])
+		want.append(error_string(e))
+	for n: int in [0, 1, -1, 7, 5000000000, lowest, 9223372036854775807]:
+		cases.append([14, n])
+		want.append(rid_from_int64(n))
+	for id: int in [node.get_instance_id(), counted.get_instance_id(), gone_id, 0, 1, -1, lowest]:
+		cases.append_array([[16, id], [18, id]])
+		want.append(is_instance_id_valid(id))
+		# A missing instance is a null pointer through the ptrcall, which Bag returns as null.
+		want.append(instance_from_id(id) if is_instance_id_valid(id) else null)
 	var got: Array = b2.variant_utilities(cases)
+	node.free()
 	if got.size() != want.size():
 		print("FAIL: Bag.variant_utilities gave %d values, not %d" % [got.size(), want.size()])
 		return 1
@@ -1790,6 +1832,8 @@ func _check_variant_utilities(b2: Bag) -> int:
 func _same_variant(a: Variant, b: Variant) -> bool:
 	if typeof(a) != typeof(b):
 		return false
+	if typeof(a) == TYPE_OBJECT:
+		return is_same(a, b)
 	var n: int = {TYPE_VECTOR2: 2, TYPE_VECTOR3: 3, TYPE_VECTOR4: 4, TYPE_COLOR: 4, TYPE_QUATERNION: 4}.get(typeof(a), 0)
 	if typeof(a) == TYPE_FLOAT:
 		return (is_nan(a) and is_nan(b)) or var_to_bytes(a) == var_to_bytes(b)

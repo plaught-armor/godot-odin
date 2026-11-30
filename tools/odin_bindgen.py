@@ -1086,9 +1086,12 @@ UTILITY_IN_HOUSE = frozenset("""
     maxi maxf mini minf clampi clampf nearest_po2 pingpong
 """.split())
 
-# The Variant-typed utility functions godot/utility_variant.odin computes in house, as
-# `variant_utility_<name>`.
-UTILITY_VARIANT_IN_HOUSE = frozenset("abs sign floor ceil round snapped lerp wrap max min clamp".split())
+# The Variant-typed utility functions godot/utility_variant.odin computes in house, and the ones
+# that name or identify a value, which godot/utility_identity.odin does, as `variant_utility_<name>`.
+UTILITY_VARIANT_IN_HOUSE = frozenset(
+    "abs sign floor ceil round snapped lerp wrap max min clamp "
+    "typeof type_string error_string rid_from_int64 is_same is_instance_id_valid "
+    "is_instance_valid instance_from_id".split())
 
 # Most arguments one vararg utility call may pass, fixed ones included.
 MOST_VARARGS = 32

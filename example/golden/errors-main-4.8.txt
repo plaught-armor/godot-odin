@@ -105,6 +105,7 @@
      14 ERROR get_endpoint (./core/math/aabb.h)
      28 ERROR get_euler (core/math/basis.cpp)
    7973 ERROR get_euler (core/math/quaternion.cpp)
+      4 ERROR get_instance (./core/object/object.h)
      32 ERROR get_name (core/string/node_path.cpp)
   16058 ERROR get_or_add (core/variant/dictionary.cpp)
    4444 ERROR get_quaternion (core/math/basis.cpp)
