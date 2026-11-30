@@ -1957,6 +1957,44 @@ func _check_variant_utilities(b2: Bag) -> int:
 	for text: String in parse_texts:
 		cases.append([22, text])
 		want.append(str_to_var(text))
+	# hash of the same values but the ones nested past MAX_RECURSION, of signed zeros, NaNs and NaN
+	# payloads in every real type, of each packed array empty and of byte arrays around the 4-byte
+	# block, of Strings with a 0, custom Callables and Signals, of math types inside containers, and
+	# of NodePaths made fresh from text on each side, whose hash is not cached yet.
+	var nan_payload: float = PackedByteArray([1, 0, 192, 127]).decode_float(0)
+	var nan_payload64: float = PackedByteArray([1, 0, 0, 0, 0, 0, 248, 255]).decode_double(0)
+	var hashes: Array = converts + var_texts + [neg_zero, -NAN, nan_payload, nan_payload64,
+		Vector2(neg_zero, NAN), Vector2(nan_payload, -NAN), Vector3(neg_zero, NAN, 1), Vector4(NAN, neg_zero, 0, 1),
+		Rect2(neg_zero, NAN, 1, 2), Plane(neg_zero, NAN, 0, 1), Quaternion(NAN, neg_zero, 0, 1),
+		Color(NAN, neg_zero, 0, 1), Color(nan_payload, 0, 0, 0),
+		Transform2D(Vector2(NAN, neg_zero), Vector2(1, 2), Vector2(3, 4)),
+		Basis(Vector3(neg_zero, NAN, 1), Vector3(2, 3, 4), Vector3(5, 6, 7)),
+		Transform3D(Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9)), Vector3(neg_zero, NAN, 10)),
+		AABB(Vector3(NAN, neg_zero, 1), Vector3(2, 3, 4)),
+		Projection(Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8), Vector4(9, 10, 11, 12), Vector4(neg_zero, NAN, 15, 16)),
+		Vector2i(-1, 1), Vector3i(-2147483648, 2147483647, 0), Rect2i(-1, -2, -3, -4),
+		PackedByteArray(), PackedInt32Array(), PackedInt64Array(), PackedFloat32Array(), PackedFloat64Array(),
+		PackedStringArray(), PackedVector2Array(), PackedVector3Array(), PackedColorArray(), PackedVector4Array(),
+		PackedInt32Array([1, -2, 3]), PackedInt64Array([lowest, -1, 0]),
+		PackedFloat32Array([neg_zero, NAN, -NAN, nan_payload]), PackedFloat64Array([neg_zero, NAN, nan_payload64]),
+		PackedVector2Array([Vector2(neg_zero, NAN), Vector2(1, 2)]), PackedVector3Array([Vector3(neg_zero, 0, NAN)]),
+		PackedColorArray([Color(neg_zero, NAN, 0, 1)]), PackedVector4Array([Vector4(neg_zero, NAN, 1, 2)]),
+		"a" + String.chr(0) + "b", String.chr(0), "é€😀", &"name", &"",
+		PackedStringArray(["", "é", "a" + String.chr(0) + "b"]),
+		func() -> int: return 1, node.get_name.bind(1), Callable(node, &"missing"), Signal(node, &"custom"),
+		Signal(counted, &"x"), [Vector2(1, 2), {Color(0.5, 0, 0, 1): PackedByteArray([1])}, ^"a/b:c", node.ready],
+		{Vector3i(1, 2, 3): [Transform2D(), PackedVector3Array([Vector3(1, 2, 3)])], &"k": Rect2(1, 2, 3, 4)}]
+	for n: int in 10:
+		var block := PackedByteArray()
+		for i: int in n:
+			block.append((i * 37 + 200) & 255)
+		hashes.append(block)
+	for v: Variant in hashes:
+		cases.append([23, v])
+		want.append(hash(v))
+	for text: String in ["", "a", "a/b", "/root/x", "a/b:c", ":c:d", "../x", ".", "/", "é/ü:ñ", "a/b/c:d:e"]:
+		cases.append([23, text, true])
+		want.append(hash(NodePath(text)))
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()

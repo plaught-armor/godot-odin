@@ -460,13 +460,7 @@ utility_bytes_to_var_with_objects :: proc "contextless" (bytes: PackedByteArray)
 	return __ret
 }
 utility_hash :: proc "contextless" (variable: Variant) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("hash", 326422594) }
-	__a_variable := transmute([3]uintptr)variable
-	__args := [1]gde.ConstTypePtr{&__a_variable}
-	__ret: i64
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_hash(variable)
 }
 utility_instance_from_id :: proc "contextless" (instance_id: i64) -> Object {
 	return variant_utility_instance_from_id(instance_id)

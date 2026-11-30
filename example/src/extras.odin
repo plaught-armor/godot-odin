@@ -2256,6 +2256,22 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 		case 22:
 			t := at(&xs, 1)
 			r = godot.utility_str_to_var(godot.from_variant(godot.String, &t))
+		case 23:
+			// With a third argument, the hash of a NodePath made fresh from the text, so that its
+			// hash is not cached yet. The engine then hashes the same path from the cache the
+			// in-house hash filled, and a different answer gives a String that fails the case.
+			v := at(&xs, 1)
+			if array.size(&xs) < 3 {
+				r = godot.variant(godot.utility_hash(v))
+			} else {
+				p := node_path.new(godot.from_variant(godot.String, &v))
+				pv := godot.variant(p)
+				h := godot.utility_hash(pv)
+				cached := i64(gde.variant_hash(&pv))
+				r = godot.variant(h) if cached == h else godot.variant("node path hash cache mismatch")
+				gde.variant_destroy(&pv)
+				godot.destroy[.NODE_PATH](&p)
+			}
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)

@@ -37,6 +37,18 @@ PACKED_DATA_WORD :: 1
 @(private)
 PACKED_SIZE_OFFSET :: 16
 
+// Where a packed array sits in the PackedArrayRef that a Variant's data word points at: after the
+// vtable pointer of its virtual destructor and the reference count, padded to 8 bytes.
+@(private)
+PACKED_REF_ARRAY_OFFSET :: 16
+
+// The packed array that Variant `v` of a packed type holds, read through its data word, where
+// `internal` would ask the engine. Only when `packed_layout_known`.
+@(private)
+variant_packed :: #force_inline proc "contextless" (v: ^Variant) -> rawptr {
+	return rawptr(uintptr(v._opaque[VARIANT_DATA_WORD]) + PACKED_REF_ARRAY_OFFSET)
+}
+
 // Where a packed array's elements sit after the start of its storage: the reference count, capacity
 // and size, each 64 bits, padded to 16 bytes.
 @(private)
@@ -953,11 +965,11 @@ Mixed_Number :: struct {
 @(private)
 mixed_less :: #force_inline proc "contextless" (a, b: Mixed_Number) -> bool {
 	INT :: u64(gde.VariantType.INT)
-	x := f64(transmute(i64)a.v) if a.tag == INT else transmute(f64)a.v
-	y := f64(transmute(i64)b.v) if b.tag == INT else transmute(f64)b.v
+	x := f64(i64(a.v)) if a.tag == INT else transmute(f64)a.v
+	y := f64(i64(b.v)) if b.tag == INT else transmute(f64)b.v
 	if transmute(u64)x != transmute(u64)y { return nan_float_less(x, y) }
 	if a.tag != b.tag { return a.tag == INT }
-	return a.tag == INT && transmute(i64)a.v < transmute(i64)b.v
+	return a.tag == INT && i64(a.v) < i64(b.v)
 }
 
 // A float, vector or Color of an array that holds a NaN, which `sort_keys` sorts by `nan_less`.
@@ -1174,8 +1186,20 @@ packed_lifetimes_hold :: proc "contextless" (a: ^PackedByteArray) -> bool {
 	return shared && cleared && pushed && held[0] == before
 }
 
+// Whether a Variant made from packed array `a` of `type` holds it where `variant_packed` reads it,
+// sharing its storage, for `check_packed_layout`.
+@(private)
+packed_in_variant :: proc "contextless" (a: rawptr, type: gde.VariantType) -> bool {
+	v: Variant
+	from_type[type](&v, a)
+	defer gde.variant_destroy(&v)
+	p := internal[type](&v)
+	return p == variant_packed(&v) && ([^]rawptr)(p)[PACKED_DATA_WORD] == ([^]rawptr)(a)[PACKED_DATA_WORD]
+}
+
 // Sets `packed_layout_known` from packed arrays of known size: one shared by two references, one
-// grown by a push so its capacity differs from its size, and one emptied by a resize.
+// grown by a push so its capacity differs from its size, and one emptied by a resize. A Variant
+// made from two of them must hold them where `variant_packed` reads.
 check_packed_layout :: proc "contextless" () {
 	// The header before the elements: the reference count, the capacity, then the size.
 	holds :: proc "contextless" (a: rawptr, data: rawptr, n: i64, refs: i64) -> bool {
@@ -1205,7 +1229,8 @@ check_packed_layout :: proc "contextless" () {
 		holds(&c, gde.packed_vector3_array_operator_index_const(&c, 0), 39, 1) && capacity > 39 &&
 		([^]i64)(uintptr(([^]rawptr)(&c)[PACKED_DATA_WORD]) - PACKED_DATA_OFFSET)[1] == capacity &&
 		([^]rawptr)(&e)[PACKED_DATA_WORD] == nil
-	packed_layout_known = packed_layout_known && packed_lifetimes_hold(&a)
+	packed_layout_known = packed_layout_known && packed_lifetimes_hold(&a) &&
+		packed_in_variant(&a, .PACKED_BYTE_ARRAY) && packed_in_variant(&c, .PACKED_VECTOR3_ARRAY)
 	destroy[.PACKED_INT64_ARRAY](&e)
 	destroy[.PACKED_VECTOR3_ARRAY](&c)
 	destroy[.PACKED_BYTE_ARRAY](&b)

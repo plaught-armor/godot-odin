@@ -758,3 +758,48 @@ except Objects, which the engine would create anew. It also reads about 200 text
 | `str_to_var` of `"-2.375"` | 45.4 ns | 20.2 ns |
 | `str_to_var` of `"Vector3(1.5, -2, 0.25)"` | 210.3 ns | 74.2 ns |
 | `str_to_var` of what `var_to_str` writes for `{"b": 2.5, "a": 1}` | 211.2 ns | 134.5 ns |
+
+## Hash utility function
+
+`hash` is in `UTILITY_VARIANT_IN_HOUSE`. Its `variant_utility_hash` in `godot/variant_hash.odin`
+gives what `Variant::recursive_hash` gives, through `variant_hash`. That is the same hash the
+container hash loops already used for Arrays, Dictionaries, Strings, StringNames and scalars. It
+now also covers every other type except Object.
+
+- The real math types and Color run the murmur3 chain from the seed over their components in
+  memory order, then fmix32. Each float hashes -0 as 0 and every NaN as the quiet NaN. The integer
+  vectors and Rect2i hash their components as u32.
+- Packed byte, int32 and int64 arrays go through `hash_murmur3_buffer` over their bytes. An empty
+  one gives `hash_murmur3_one_64(0)`, which has no fmix32.
+- A packed float32 array chains its floats, and a packed float64 array chains its doubles, both
+  with fmix32. Each empty one hashes a single zero.
+- Packed String, vector and Color arrays chain their elements and get fmix32 only when they are
+  not empty.
+- A Signal hashes its object ID from its name's hash.
+- A Callable uses its stored hash. A custom Callable goes to the engine, since it hashes itself.
+- A NodePath returns its cached hash. When the cache is empty, `node_path_fill_hash` computes the
+  djb2 of its names joined with `/` and its subnames joined with `:`, as
+  `NodePath::_update_hash_cache` does. It then hashes the pair, inverts the result for a relative
+  path, and stores it in the cache as the engine does.
+
+`_check_variant_utilities` compares `hash` with the engine's for these values:
+
+- every value of the conversion and text checks;
+- -0, NaN and NaN with a payload in each real type;
+- each empty packed array;
+- Strings with a NUL, custom Callables and Signals;
+- Arrays and Dictionaries that hold math types;
+- byte arrays of 0 to 9 bytes, to reach every tail length;
+- eleven NodePaths made fresh, so their cache is empty. These cover empty, absolute, relative and
+  `..` paths, subnames, and non-ASCII names. The engine then hashes each one again from the cache
+  the replacement filled.
+
+| Value hashed | Engine call | Replacement |
+|---|---|---|
+| Vector3 | 5.9 ns | 4.7 ns |
+| PackedByteArray of 64 bytes | 12.5 ns | 12.7 ns |
+| Array of 8 Vector2 | 36.9 ns | 30.7 ns |
+
+The byte array is a tie: the murmur3 loop is latency-bound at about 11.5 ns for 64 bytes in any
+loop shape. `variant_hash` takes the packed byte and int arrays first, inline, since one more
+out-of-line call level cost about 2.7 ns (15.7 ns before).
