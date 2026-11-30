@@ -963,3 +963,37 @@ compares the results as bytes: a Dictionary compares its values with NaN unequal
 | `variant_get_named` of Vector2 for `y` | 4.64 ns | 2.51 ns |
 | `variant_set_named` of Color for `r8` to 200 | 6.28 ns | 5.13 ns |
 | `variant_get_named` of a Dictionary of 8 String keys for `y` | 17.14 ns | 8.44 ns |
+
+### Keys and copies
+
+`variant_has_key` and `variant_duplicate` also answer in house first, following `Variant::has_key`
+and `Variant::duplicate`:
+
+- `has_key` of a Dictionary looks the key up through `dict_stored_has`, which checks a typed key the
+  way `Dictionary::has` does and finds a String key with a StringName of the same text. A type
+  other than Dictionary and Object is not keyed: `has` and `valid` are both false.
+- `duplicate` of an Array or Dictionary copies it through `array_stored_duplicate` or
+  `dict_stored_duplicate`, shallow or deep. A shallow copy shares each nested container with the
+  original.
+- `duplicate` of any type that holds no container gives a copy of the Variant itself.
+
+The engine still answers:
+
+- `has_key` of an Object, and a Dictionary key that `dict_stored_has` leaves to the engine;
+- `duplicate` of an Object, which duplicates a Resource and returns any other Object itself;
+- `duplicate` of a packed array, whose Variant holds a reference only the engine can make;
+- an Array or Dictionary that `array_stored_duplicate` or `dict_stored_duplicate` leaves to the
+  engine, such as an Array typed by a script.
+
+`_check_variant_utilities` asks `has_key` of Dictionaries keyed by String, StringName, ints and
+floats, a typed Dictionary, an Object and types that are not keyed, for present and missing keys.
+It duplicates a value of each kind, shallow and deep, and compares each copy with the engine's as
+bytes, and on whether the copy, and each container element of an Array copy, shares storage with
+the original.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `variant_has_key` of a Dictionary of 8 String keys for `y` | 10.53 ns | 7.97 ns |
+| `variant_duplicate` of an Array of 8 floats | 25.39 ns | 11.45 ns |
+| `variant_duplicate` of a Dictionary of 8 String keys | 235.72 ns | 156.93 ns |
+| `variant_duplicate` of a String | 8.63 ns | 4.02 ns |
