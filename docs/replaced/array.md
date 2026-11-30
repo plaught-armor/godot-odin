@@ -232,7 +232,7 @@ with three seeds, and compares the picks in order.
 | `Array.pick_random` of 64 ints | 7.2 ns | 5.8 ns |
 | `Array.find` on ints | 107 ns | 23 ns |
 | `Array.find` on Strings | 65 ns | 17 ns |
-| `Array.set` | 9.0 ns | 2.8 ns |
+| `Array.set` | 6.1 ns | 3.2 ns |
 | `Array.set` of a RefCounted into an `Array[RefCounted]` | 14.6 ns | 11.9 ns |
 | `Array.fill` of 64 ints | 148 ns | 52 ns |
 | `Array.reverse` of 64 ints | 49 ns | 19 ns |
@@ -259,7 +259,7 @@ with three seeds, and compares the picks in order.
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
 to 40. On a 4.8 source build the `set` call takes 6.3 ns. Storing a String or StringName over that
-int and then the int back takes 9.9 ns against 13.9 ns for the two engine calls, and on a 4.8
+int and then the int back takes 12.0 ns against 13.4 ns for the two engine calls, and on a 4.8
 source build 9.4 ns against 14.9 ns: the first store is in place, and the second releases the
 String through the engine's Variant destructor and stores the int in place. The RefCounted row sets
 element 40 of an `Array[RefCounted]` of 64 to each of two held RefCounted in turn; on a 4.8 source
@@ -272,7 +272,10 @@ so they stay the engine's. A 16-byte load of the copy's two value words stalled 
 another; with both gone the replacement went from 17.9 ns to 15.8 ns. The copy and its
 release sit out of line (`array_stored_replace`): inlined into `array_set`, they made LLVM keep the
 value in memory, copied as one 16-byte load that waited on the caller's stores, and the int `set`
-went from 2.9 ns to 6.7 ns. `fill` and `reverse` run
+went from 2.9 ns to 6.7 ns. The by-value copy of the new value on entry did the same: read as one
+16-byte load over the caller's 8-byte stores, it held the int `set` at 7.0 ns, and the String and
+StringName pairs at 15 ns. `array_stored_set` and the find, count, replace and insert paths take it
+through `variant_reload`, which reads the tag and each word apart. `fill` and `reverse` run
 on the 64 ints; `fill` of an int after a String was stored as the last element takes 57 ns against
 151 ns.
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's

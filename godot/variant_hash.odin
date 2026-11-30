@@ -21,6 +21,29 @@ murmur3_one_float :: #force_inline proc "contextless" (x: f32, seed: u32, c1: u3
 	return murmur3_one_32_by(bits, seed, c1)
 }
 
+// `murmur3_one_float` of the float whose bits are `bits`, its zero and NaN folded by integer
+// selects in place of float compares.
+@(private)
+murmur3_one_float_bits :: #force_inline proc "contextless" (bits: u32, seed: u32) -> u32 {
+	mag := bits & 0x7fff_ffff
+	bits := 0 if mag == 0 else bits
+	bits = 0x7fc00000 if mag > 0x7f800000 else bits
+	return murmur3_one_32(bits, seed)
+}
+
+// The hash of Vector2 or Vector3 `v`, for `variant_hash`. A lone Variant's words sit in general
+// registers, where the float compares of `murmur3_one_float` cost a move to a vector register and
+// two branches each: a Vector3 hashed in 4.94 ns against the engine's 4.02. Array elements keep
+// `variant_stored_hash`'s compares, as loaded from memory: there the selects, which LLVM's SLP
+// pass moves to vector registers, cost an Array of 8 Vector2s 4 ns.
+@(private)
+vector_variant_hash :: #force_inline proc "contextless" (v: ^Variant) -> u32 {
+	xy := (^u64)(&v._opaque[VARIANT_DATA_WORD])^
+	h := murmur3_one_float_bits(u32(xy >> 32), murmur3_one_float_bits(u32(xy), MURMUR3_SEED))
+	if variant_tag(v) == .VECTOR3 { h = murmur3_one_float_bits(u32(v._opaque[VARIANT_DATA_WORD + 1]), h) }
+	return fmix32(h)
+}
+
 // hash_murmur3_one_double of core/templates/hashfuncs.cpp from `seed`, as `murmur3_one_double`
 // hashes from the default seed.
 @(private)
@@ -247,8 +270,11 @@ variant_other_hash :: proc "contextless" (x: ^Variant) -> (u32, bool) {
 	return 0, false
 }
 
-// GDScript's `hash(variable)`, computed in house where `variant_hash` can.
-variant_utility_hash :: proc "contextless" (variable: Variant) -> i64 {
+// GDScript's `hash(variable)`, computed in house where `variant_hash` can. Out of line under
+// HASH_TUNING: inlined, the caller's tuning rotates by `shld`, and a Vector3 hashed in 4.27 ns
+// against 3.35 here and the engine's 4.02.
+@(enable_target_feature = HASH_TUNING)
+variant_utility_hash :: #force_no_inline proc "contextless" (variable: Variant) -> i64 {
 	v := variable
 	return variant_hash(&v)
 }
