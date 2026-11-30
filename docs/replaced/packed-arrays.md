@@ -124,7 +124,7 @@ takes one off the reference count, and frees the storage when that was the last 
 String in it released first. `sort` of the five number types (`packed_stored_sort`) sorts in place
 when the storage is not shared, or once copied as `set` copies it, and no float is -0 unless one is
 a NaN. With neither, two elements neither of which sorts before the other have the same bits, so
-any correct sort gives the engine's order. Up to 16 elements are sorted by insertion. Bytes from 64 are sorted by counting.
+any correct sort gives the engine's order. Up to 16 elements are sorted by insertion, except 9 to 16 numbers, which go through a sorting network: Batcher's 63 compare-exchanges as min and max, on 16 slots filled past the elements with the type's largest value (infinity for floats). Insertion's branches mispredict on random numbers, and 16 int32s took 32.8 ns against the engine's 31.2 on 4.8. Bytes from 64 are sorted by counting.
 4-byte numbers from 256, and 8-byte ones from 8192, are sorted by radix: one stable pass per byte
 of a 4-byte key and per 11 bits of an 8-byte one, six passes, on keys that order as the numbers do,
 skipping a pass where every key holds the same digit. 8-byte numbers from 128 to 8191 are sorted by a quicksort whose partition has no branch on the compare,
@@ -252,7 +252,7 @@ equal the payload, because the engine's call does not return.
 | `PackedInt32Array.push_back` onto shared storage of 64 | 27.9 ns | 24.1 ns |
 | `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.5 ns | 5.7 ns |
 | `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 196 ns |
-| `PackedInt32Array.sort` of 16 | 35.6 ns | 24.9 ns |
+| `PackedInt32Array.sort` of 16 | 34.4 ns | 25.0 ns |
 | `PackedInt32Array.sort` of 256 | 1451 ns | 848 ns |
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
 | `PackedFloat32Array.sort` of 256 | 1375 ns | 1193 ns |

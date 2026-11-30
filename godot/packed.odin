@@ -787,7 +787,7 @@ SORT_VECTOR_MIN_WIDE :: 384
 // neither sorts before are the same value, so every correct sort gives the engine's order; with -0
 // the order follows the engine's steps. An array that holds a NaN is sorted here at every size, by
 // `nan_less`: the engine's `<` cannot order a NaN, and on a release build its introsort, which
-// checks its bounds only in debug builds, then writes past the array. Short arrays are sorted by insertion, long ones of bytes by counting, Strings and 8-byte
+// checks its bounds only in debug builds, then writes past the array. Short arrays are sorted by a sorting network or insertion, long ones of bytes by counting, Strings and 8-byte
 // numbers short of SORT_RADIX_MIN_8 by `packed_quick_sort`, and the rest by radix: one stable pass
 // per byte from the lowest, on keys that order as the numbers do, skipping a pass where every key
 // has the same byte. Strings are sorted at every size, as `array_stored_sort` sorts them. Vectors
@@ -919,7 +919,7 @@ sort_vector_lead :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 
 // Sorts `xs`, fewer than 1 << 32 numbers with no float a NaN or -0, `Nan_Sorted` floats or
 // vectors, or Strings with no character 0, so two elements that neither sorts before are the same
-// value: by insertion when short, by counting for long ones of bytes, by `packed_quick_sort` for
+// value: by `packed_network_sort` or insertion when short, by counting for long ones of bytes, by `packed_quick_sort` for
 // Strings, vectors, `Nan_Sorted`, `Mixed_Number` and 8-byte numbers short of SORT_RADIX_MIN_8, and by radix
 // otherwise. False with `xs` as it was when the radix scratch
 // storage cannot be had. `packed_stored_sort` and `array_stored_sort` sort with it.
@@ -927,6 +927,12 @@ sort_vector_lead :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 sort_keys :: proc "contextless" (xs: []$E) -> bool {
 	n := len(xs)
 	if n <= SORT_INSERT_MAX {
+		when intrinsics.type_is_numeric(E) && !intrinsics.type_is_array(E) {
+			if n >= SORT_NETWORK_MIN {
+				packed_network_sort(xs)
+				return true
+			}
+		}
 		packed_insertion_sort(xs)
 		return true
 	}
@@ -1029,6 +1035,51 @@ nan_float_less :: #force_inline proc "contextless" (a, b: $F) -> bool {
 	kx := ~x if x & SIGN != 0 else x | SIGN
 	ky := ~y if y & SIGN != 0 else y | SIGN
 	return kx < ky
+}
+
+// Batcher's odd-even merge network for 16 inputs: 63 compare-exchanges in 10 layers, each pair
+// (a, b) leaving the smaller in a. Checked on every one of the 2^16 inputs of zeros and ones.
+@(private)
+SORT_NETWORK_16 :: [63][2]u8{
+	{0, 1}, {2, 3}, {4, 5}, {6, 7}, {8, 9}, {10, 11}, {12, 13}, {14, 15},
+	{0, 2}, {1, 3}, {4, 6}, {5, 7}, {8, 10}, {9, 11}, {12, 14}, {13, 15},
+	{1, 2}, {5, 6}, {9, 10}, {13, 14},
+	{0, 4}, {1, 5}, {2, 6}, {3, 7}, {8, 12}, {9, 13}, {10, 14}, {11, 15},
+	{2, 4}, {3, 5}, {10, 12}, {11, 13},
+	{1, 2}, {3, 4}, {5, 6}, {9, 10}, {11, 12}, {13, 14},
+	{0, 8}, {1, 9}, {2, 10}, {3, 11}, {4, 12}, {5, 13}, {6, 14}, {7, 15},
+	{4, 8}, {5, 9}, {6, 10}, {7, 11},
+	{2, 4}, {3, 5}, {6, 8}, {7, 9}, {10, 12}, {11, 13},
+	{1, 2}, {3, 4}, {5, 6}, {7, 8}, {9, 10}, {11, 12}, {13, 14},
+}
+
+// Elements from which `sort_keys` sorts up to SORT_INSERT_MAX numbers by `packed_network_sort`
+// instead of by insertion, whose branches on random input mispredict.
+@(private)
+SORT_NETWORK_MIN :: 9
+
+// Sorts `xs`, at most 16 numbers with no float a NaN or -0, with no branch on the values: the
+// elements and, after them, the largest value of `E` (infinity for floats) fill 16 slots that
+// SORT_NETWORK_16 sorts with min and max; the filler ends up last, so the first `len(xs)` slots are
+// `xs` sorted. Two elements that neither sorts before are the same value, so the order is the one
+// every correct sort gives.
+@(private)
+packed_network_sort :: #force_inline proc "contextless" (xs: []$E) where intrinsics.type_is_numeric(E) && !intrinsics.type_is_array(E) {
+	top := max(E)
+	when intrinsics.type_is_float(E) && size_of(E) == 8 {
+		top = transmute(E)u64(0x7ff0_0000_0000_0000)
+	} else when intrinsics.type_is_float(E) {
+		top = transmute(E)u32(0x7f80_0000)
+	}
+	v: [16]E = top
+	n := len(xs)
+	#no_bounds_check for i in 0 ..< n { v[i] = xs[i] }
+	net := SORT_NETWORK_16
+	#unroll for k in 0 ..< len(net) {
+		a, b := v[net[k][0]], v[net[k][1]]
+		v[net[k][0]], v[net[k][1]] = min(a, b), max(a, b)
+	}
+	#no_bounds_check for i in 0 ..< n { xs[i] = v[i] }
 }
 
 // Sorts `xs` by inserting each element in turn, for `sort_keys`.
