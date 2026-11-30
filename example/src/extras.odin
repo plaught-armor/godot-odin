@@ -2183,6 +2183,25 @@ bag_replaced_numbers :: proc(self: ^Bag, texts: godot.PackedStringArray) -> godo
 	return out
 }
 
+// Which storage copy `c` of `v` shares with it, as bits: bit 0 when an Array or Dictionary `c` is
+// the same container as `v`, and bit k + 1 when element k of an Array `c`, an Array or Dictionary,
+// is the same container as element k of `v`, for the first 62 elements.
+duplicate_shares :: proc(v, c: ^godot.Variant) -> (bits: u64) {
+	t := godot.variant_tag(v)
+	if t != .ARRAY && t != .DICTIONARY { return }
+	if v._opaque[1] == c._opaque[1] { bits |= 1 }
+	if t != .ARRAY || godot.variant_tag(c) != .ARRAY { return }
+	va, ca := (^godot.Array)(&v._opaque[1]), (^godot.Array)(&c._opaque[1])
+	for k in 0 ..< min(array.size(va), array.size(ca), 62) {
+		x, y := array.at(va, k), array.at(ca, k)
+		xt := godot.variant_tag(x)
+		if (xt == .ARRAY || xt == .DICTIONARY) && xt == godot.variant_tag(y) && x._opaque[1] == y._opaque[1] {
+			bits |= 1 << u64(k + 1)
+		}
+	}
+	return
+}
+
 // The Variant-typed utility functions on each case of `cases`, an Array whose first element picks
 // the function, in the order abs, sign, floor, ceil, round, snapped, lerp, wrap, max, min, clamp,
 // typeof, type_string, error_string, rid_from_int64, is_same, is_instance_id_valid,
@@ -2381,6 +2400,36 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			if valid != (ok != 0) || godot.variant_tag(&house) != godot.variant_tag(&engine) ||
 			   gde.variant_hash_compare(&hv, &ev) == 0 {
 				r = godot.variant("set_named differs")
+			}
+			gde.variant_destroy(&hv)
+			gde.variant_destroy(&ev)
+			godot.destroy[.PACKED_BYTE_ARRAY](&hb)
+			godot.destroy[.PACKED_BYTE_ARRAY](&eb)
+			gde.variant_destroy(&house)
+			gde.variant_destroy(&engine)
+		case 32:
+			// `v.has(key)` as Variant::has_key, in house against the engine: true when both the
+			// answer and the flag agree, else a String naming the difference.
+			v, key := at(&xs, 1), at(&xs, 2)
+			has, valid := godot.variant_has_key(&v, &key)
+			ok: gde.Bool
+			want := gde.variant_has_key(&v, &key, &ok) != 0
+			r = godot.variant(true) if has == want && valid == (ok != 0) else godot.variant("has_key differs")
+		case 33:
+			// `v.duplicate(deep)` in house against the engine's: true when the copies agree as
+			// bytes, and on whether the copy shares the storage of `v` and of each container
+			// element of an Array, else a String naming the difference.
+			v, dv := at(&xs, 1), at(&xs, 2)
+			deep := godot.variant_bool(&dv)
+			house := godot.variant_duplicate(&v, deep)
+			engine: godot.Variant
+			gde.variant_duplicate(&v, &engine, gde.Bool(deep))
+			hb, eb := godot.utility_var_to_bytes(house), godot.utility_var_to_bytes(engine)
+			hv, ev := godot.variant(hb), godot.variant(eb)
+			r = godot.variant(true)
+			if godot.variant_tag(&house) != godot.variant_tag(&engine) || gde.variant_hash_compare(&hv, &ev) == 0 ||
+			   duplicate_shares(&v, &house) != duplicate_shares(&v, &engine) {
+				r = godot.variant("duplicate differs")
 			}
 			gde.variant_destroy(&hv)
 			gde.variant_destroy(&ev)

@@ -708,6 +708,15 @@ variant_has_member :: proc "contextless" (type: gde.VariantType, member: StringN
 
 // Whether `key in v` holds, and false for `valid` when `v` takes no keys.
 variant_has_key :: proc "contextless" (v, key: ^Variant) -> (has: bool, valid: bool) {
+	// Variant::has_key: a Dictionary looks the key up, an Object asks itself, and any other type
+	// is not keyed.
+	#partial switch variant_tag(v) {
+	case .DICTIONARY:
+		if r, ok := dict_stored_has((^Dictionary)(&v._opaque[VARIANT_DATA_WORD]), key^); ok { return r, true }
+	case .OBJECT, .VARIANT_MAX:
+	case:
+		if u32(variant_tag(v)) < u32(gde.VariantType.VARIANT_MAX) { return false, false }
+	}
 	ok: gde.Bool
 	has = gde.variant_has_key(v, key, &ok) != 0
 	return has, ok != 0
@@ -773,8 +782,31 @@ variant_set_index :: proc "contextless" (v: ^Variant, i: int, value: ^Variant) -
 // A copy of `v`, as `duplicate` copies: an Array or Dictionary gets new storage, its elements
 // copied too when `deep`, and a Resource a new instance. Any other value is copied as is.
 variant_duplicate :: proc "contextless" (v: ^Variant, deep := false) -> (out: Variant) {
+	if r, ok := stored_duplicate(v, deep); ok { return r }
 	gde.variant_duplicate(v, &out, gde.Bool(deep))
 	return
+}
+
+// Variant::duplicate in place: an Array or Dictionary as its own `duplicate` makes it, and any type
+// that is not a container or an Object a copy of `v`, as the engine returns `*this`. False when the
+// engine must make it: an Object, which it duplicates when it is a Resource; a packed array, whose
+// Variant holds a reference object only the engine makes; and an Array or Dictionary its
+// `duplicate` leaves to the engine.
+@(private)
+stored_duplicate :: proc "contextless" (v: ^Variant, deep: bool) -> (out: Variant, ok: bool) {
+	t := variant_tag(v)
+	#partial switch t {
+	case .ARRAY:
+		a := array_stored_duplicate((^Array)(&v._opaque[VARIANT_DATA_WORD]), deep) or_return
+		return borrowed(.ARRAY, &a), true
+	case .DICTIONARY:
+		d := dict_stored_duplicate((^Dictionary)(&v._opaque[VARIANT_DATA_WORD]), deep) or_return
+		return borrowed(.DICTIONARY, &d), true
+	case .OBJECT:
+		return {}, false
+	}
+	if t >= .PACKED_BYTE_ARRAY || t < .NIL { return {}, false }
+	return stored_copy(v), true
 }
 
 // `bool(v)` as an `if` reads it: false for null, zero, an empty String or container, or a freed

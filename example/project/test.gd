@@ -2089,6 +2089,29 @@ func _check_variant_utilities(b2: Bag) -> int:
 	for n: StringName in [&"name", &"nope", &"x"]:
 		cases.append([30, node, n])
 		want.append(true)
+	# has_key and duplicate, against the engine's: Dictionaries keyed by String, StringName and
+	# numbers, typed ones with valid keys only, an Object, and types that are not keyed; then copies
+	# of each type, shallow and deep, with nested containers the shallow copy must share.
+	var keyed_dict: Dictionary[String, int] = {"a": 1, "b": 2}
+	var copied_ints: Array[int] = [1, 2, 3]
+	var shared_inner: Array = [1, [2, 3]]
+	var keyed: Array = [{"x": 1, &"y": 2.5, 3: "three", 4.0: null}, {}, keyed_dict, node, null, 7, "x", [1, 2],
+		Vector2(1, 2), PackedStringArray(["x"])]
+	for v: Variant in keyed:
+		for key: Variant in ["x", &"x", &"y", "y", 3, 3.0, 4, "a", &"a", "zz", null]:
+			if v is Dictionary and (v as Dictionary).is_typed_key() and not (key is String or key is StringName):
+				continue
+			cases.append([32, v, key])
+			want.append(true)
+	var copied: Array = [null, true, 7, 2.5, "text", &"name", Vector2(1, 2), Vector3i(1, 2, 3), Color(0.1, 0.2, 0.3),
+		Transform3D(), Projection(), NodePath("a/b:c"), RID(), node, Callable(), Signal(),
+		{"x": shared_inner, &"y": {"z": shared_inner}, 3: [4]}, {}, keyed_dict, [shared_inner, {"k": shared_inner}, 5, "s"], [], copied_ints,
+		[[[1]], [[2]]], PackedByteArray([1, 2]), PackedInt32Array([3]), PackedStringArray(["a", "b"]),
+		PackedVector3Array([Vector3(1, 2, 3)]), PackedColorArray([Color(1, 0, 0)])]
+	for v: Variant in copied:
+		for deep: bool in [false, true]:
+			cases.append([33, v, deep])
+			want.append(true)
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()

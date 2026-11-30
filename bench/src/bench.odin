@@ -7030,6 +7030,14 @@ Variant_Utility_Op :: enum i64 {
 	SET_NAMED,
 	GET_NAMED_DICTIONARY_CALL, // the engine's variant_get_named of a Dictionary of 8 String keys for "y"
 	GET_NAMED_DICTIONARY,
+	HAS_KEY_CALL, // the engine's variant_has_key of a Dictionary of 8 String keys for "y"
+	HAS_KEY,
+	DUPLICATE_ARRAY_CALL, // the engine's variant_duplicate, shallow, of an Array of 8 floats
+	DUPLICATE_ARRAY,
+	DUPLICATE_DICTIONARY_CALL, // the engine's variant_duplicate, shallow, of a Dictionary of 8 String keys
+	DUPLICATE_DICTIONARY,
+	DUPLICATE_STRING_CALL, // the engine's variant_duplicate of a String
+	DUPLICATE_STRING,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7147,7 +7155,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		for i in 0 ..< 8 { packed_float32_array.push_back(&p, f64(i) * 0.5) }
 		vs = {godot.variant(p), godot.variant(f64(2.5)), {}}
 		godot.destroy[.PACKED_FLOAT32_ARRAY](&p)
-	case .GET_ARRAY_CALL, .GET_ARRAY:
+	case .GET_ARRAY_CALL, .GET_ARRAY, .DUPLICATE_ARRAY_CALL, .DUPLICATE_ARRAY:
 		a := array.new()
 		for i in 0 ..< 8 {
 			x := godot.variant(f64(i) * 0.5)
@@ -7162,13 +7170,16 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		vs = {godot.variant(godot.Vector2{1.5, -2}), {}, {}}
 	case .SET_NAMED_CALL, .SET_NAMED:
 		vs = {godot.variant(godot.Color{0.25, 0.5, 1, 0.75}), godot.variant(i64(200)), {}}
-	case .GET_NAMED_DICTIONARY_CALL, .GET_NAMED_DICTIONARY:
+	case .GET_NAMED_DICTIONARY_CALL, .GET_NAMED_DICTIONARY, .HAS_KEY_CALL, .HAS_KEY, .DUPLICATE_DICTIONARY_CALL,
+	     .DUPLICATE_DICTIONARY:
 		d := dictionary.new()
 		for key in ([?]string{"a", "b", "c", "d", "e", "f", "x", "y"}) {
 			dictionary.set(&d, godot.variant(key), godot.variant(f64(len(key))))
 		}
-		vs = {godot.variant(d), {}, {}}
+		vs = {godot.variant(d), godot.variant("y"), {}}
 		dictionary.destroy(&d)
+	case .DUPLICATE_STRING_CALL, .DUPLICATE_STRING:
+		vs = {godot.variant("a String of some length"), {}, {}}
 	}
 	member := godot.name_of("r8" if kind == .SET_NAMED_CALL || kind == .SET_NAMED else "y")
 	defer godot.destroy[.STRING_NAME](&member)
@@ -7470,6 +7481,33 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			v := intrinsics.volatile_load(&vp)
 			m := intrinsics.volatile_load(&mp)
 			sink ~= u64(godot.variant_set_named(&v[0], m^, &v[1]))
+		}
+	case .HAS_KEY_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			ok: gde.Bool
+			sink ~= u64(gde.variant_has_key(&v[0], &v[1], &ok)) ~ u64(ok)
+		}
+	case .HAS_KEY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			has, ok := godot.variant_has_key(&v[0], &v[1])
+			sink ~= u64(has) ~ u64(ok)
+		}
+	case .DUPLICATE_ARRAY_CALL, .DUPLICATE_DICTIONARY_CALL, .DUPLICATE_STRING_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r: godot.Variant
+			gde.variant_duplicate(&v[0], &r, 0)
+			sink ~= r._opaque[1]
+			gde.variant_destroy(&r)
+		}
+	case .DUPLICATE_ARRAY, .DUPLICATE_DICTIONARY, .DUPLICATE_STRING:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r := godot.variant_duplicate(&v[0])
+			sink ~= r._opaque[1]
+			gde.variant_destroy(&r)
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)
