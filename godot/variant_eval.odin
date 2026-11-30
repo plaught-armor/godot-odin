@@ -45,7 +45,7 @@ scalar_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) 
 // negates through u64 so the minimum int does not trap, and its int power is the double `pow`
 // truncated as cvttsd2si truncates.
 @(private)
-int_arithmetic :: proc "contextless" (op: gde.VariantOperator, a, b: i64) -> (out: Variant, valid, done: bool) {
+int_arithmetic :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: i64) -> (out: Variant, valid, done: bool) {
 	r: i64
 	#partial switch op {
 	case .ADD: r = a + b
@@ -73,7 +73,7 @@ int_arithmetic :: proc "contextless" (op: gde.VariantOperator, a, b: i64) -> (ou
 // doubles, two bools as ints, and null equals only null. Null orders against nothing, and a bool
 // neither compares nor orders against a number. Two bools take `<=` and `>=` from 4.8 on.
 @(private)
-scalar_compare :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+scalar_compare :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
 	ordered := op != .EQUAL && op != .NOT_EQUAL
 	if ta == .NIL || tb == .NIL {
 		if ordered { return {}, false, true }
