@@ -1721,6 +1721,7 @@ callable_get_unbound_arguments_count :: proc "contextless" (self: ^Callable) -> 
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
+@(enable_target_feature = HASH_TUNING)
 callable_hash :: proc "contextless" (self: ^Callable) -> i64 {
 	if callable_hash_known { if h, ok := callable_stored_hash(self); ok { return h } }
 	@(static) __fn: gde.PtrBuiltInMethod

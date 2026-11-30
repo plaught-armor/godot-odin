@@ -68,12 +68,11 @@ kept as the fallback when the check fails and wherever the engine prints an erro
   engine's `hash_fmix32(hash_murmur3_one_64(object id, method hash))`, the method's hash being the
   one its StringName stores (5381 for none). `check_callable_layout` also proves the hash against
   the engine's on a null Callable, a standard one, and one whose object id has its high word set.
-  On a custom Callable all four go to the engine, which asks the custom callable. The hash ties
-  the engine call: LLVM turns each rotate of the murmur rounds into a second multiply, so the
-  eight multiplies in a row cost about what the call does. Reading the multiplier from
-  `murmur_c1`, as the Array and Dictionary loops do, keeps the rotate but adds a load to each
-  call, which measured slower here (2.63 ns to 2.89 ns). It stays in house all the same, as one
-  less trip through the engine.
+  On a custom Callable all four go to the engine, which asks the custom callable. The generated
+  `callable_hash` is built under `HASH_TUNING` (`HASH_TUNED` in `tools/odin_bindgen.py`), so the
+  murmur rounds rotate by `rol`: with the default tuning's `shld` the hash took 2.72 ns against
+  the engine call's 2.66. Reading the multiplier from `murmur_c1`, as the Array and Dictionary
+  loops do, adds a load to each call, which measured slower here (2.63 ns to 2.89 ns).
 - `Callable.create` of null or an Object is the standard Callable the engine's constructor makes:
   one more reference on the method name, then the object's instance id, 0 for null, read from
   the word at byte 8 of the Variant, where a Variant keeps an Object's id. `check_callable_layout`
@@ -168,7 +167,7 @@ null, live, freed and counted Objects and of values of other types), each agains
 | `Callable.is_null` | 2.25 ns | 1.11 ns |
 | `Callable.get_object_id` | 2.38 ns | 0.92 ns |
 | `Signal.is_null` | 2.57 ns | 0.92 ns |
-| `Callable.hash` | 2.60 ns | 2.58 ns |
+| `Callable.hash` | 2.66 ns | 1.95 ns |
 | `Callable.get_method` | 8.66 ns | 2.44 ns |
 | `Callable.get_bound_arguments_count` | 2.22 ns | 0.38 ns |
 | `Signal.get_name` | 7.55 ns | 2.44 ns |
