@@ -717,6 +717,11 @@ variant_has_key :: proc "contextless" (v, key: ^Variant) -> (has: bool, valid: b
 // `out` nil, when `v` has no such member.
 variant_get_named :: proc "contextless" (v: ^Variant, name: StringName) -> (out: Variant, found: bool) {
 	name := name
+	switch named_get(v, &name, &out) {
+	case .HIT:          return out, true
+	case .NONE, .OUT:   return {}, false
+	case .ENGINE:
+	}
 	valid: gde.Bool
 	gde.variant_get_named(v, &name, &out, &valid)
 	return out, valid != 0
@@ -725,6 +730,11 @@ variant_get_named :: proc "contextless" (v: ^Variant, name: StringName) -> (out:
 // `v.name = value`. False when `v` has no such member or it does not take `value`.
 variant_set_named :: proc "contextless" (v: ^Variant, name: StringName, value: ^Variant) -> bool {
 	name := name
+	switch named_set(v, &name, value) {
+	case .HIT:          return true
+	case .NONE, .OUT:   return false
+	case .ENGINE:
+	}
 	valid: gde.Bool
 	gde.variant_set_named(v, &name, value, &valid)
 	return valid != 0

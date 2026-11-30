@@ -7024,6 +7024,12 @@ Variant_Utility_Op :: enum i64 {
 	CAN_CONVERT,
 	HAS_MEMBER_CALL, // the engine's variant_has_member of Vector2 for "y"
 	HAS_MEMBER,
+	GET_NAMED_CALL, // the engine's variant_get_named of Vector2 for "y"
+	GET_NAMED,
+	SET_NAMED_CALL, // the engine's variant_set_named of Color for "r8" to 200
+	SET_NAMED,
+	GET_NAMED_DICTIONARY_CALL, // the engine's variant_get_named of a Dictionary of 8 String keys for "y"
+	GET_NAMED_DICTIONARY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7152,8 +7158,19 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 	case .BOOLEANIZE_CALL, .BOOLEANIZE:
 		vs = {godot.variant("not empty"), {}, {}}
 	case .CAN_CONVERT_CALL, .CAN_CONVERT, .HAS_MEMBER_CALL, .HAS_MEMBER:
+	case .GET_NAMED_CALL, .GET_NAMED:
+		vs = {godot.variant(godot.Vector2{1.5, -2}), {}, {}}
+	case .SET_NAMED_CALL, .SET_NAMED:
+		vs = {godot.variant(godot.Color{0.25, 0.5, 1, 0.75}), godot.variant(i64(200)), {}}
+	case .GET_NAMED_DICTIONARY_CALL, .GET_NAMED_DICTIONARY:
+		d := dictionary.new()
+		for key in ([?]string{"a", "b", "c", "d", "e", "f", "x", "y"}) {
+			dictionary.set(&d, godot.variant(key), godot.variant(f64(len(key))))
+		}
+		vs = {godot.variant(d), {}, {}}
+		dictionary.destroy(&d)
 	}
-	member := godot.name_of("y")
+	member := godot.name_of("r8" if kind == .SET_NAMED_CALL || kind == .SET_NAMED else "y")
 	defer godot.destroy[.STRING_NAME](&member)
 	mp := &member
 	// The bytes_to_var rounds decode the bytes of the value the var_to_bytes rounds encode.
@@ -7423,6 +7440,36 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		for _ in 0 ..< n {
 			m := intrinsics.volatile_load(&mp)
 			sink ~= u64(godot.variant_has_member(.VECTOR2, m^))
+		}
+	case .GET_NAMED_CALL, .GET_NAMED_DICTIONARY_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			m := intrinsics.volatile_load(&mp)
+			r: godot.Variant
+			ok: gde.Bool
+			gde.variant_get_named(&v[0], m, &r, &ok)
+			sink ~= r._opaque[1] ~ u64(ok)
+		}
+	case .GET_NAMED, .GET_NAMED_DICTIONARY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			m := intrinsics.volatile_load(&mp)
+			r, ok := godot.variant_get_named(&v[0], m^)
+			sink ~= r._opaque[1] ~ u64(ok)
+		}
+	case .SET_NAMED_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			m := intrinsics.volatile_load(&mp)
+			ok: gde.Bool
+			gde.variant_set_named(&v[0], m, &v[1], &ok)
+			sink ~= u64(ok)
+		}
+	case .SET_NAMED:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			m := intrinsics.volatile_load(&mp)
+			sink ~= u64(godot.variant_set_named(&v[0], m^, &v[1]))
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)

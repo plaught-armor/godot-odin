@@ -897,7 +897,9 @@ text after a byte order mark, an int in an `Array[float]` and bytes after the va
 
 `variant_booleanize` is `!variant_is_zero`. `variant_can_convert` reads `CAN_CONVERT` and
 `CAN_CONVERT_STRICT`, tables of the engine's `Variant::can_convert` and `can_convert_strict`.
-`variant_has_member` matches the member against the builtin type's member list.
+`variant_has_member` matches the member against the builtin type's member list. The lists are
+static StringNames made at load. The engine interns every StringName, so a match is a pointer
+compare.
 
 The engine answers these, and the replacement hands the whole operation to it:
 
@@ -921,3 +923,43 @@ member name, near misses, an empty name and a non-ASCII one.
 | `variant_booleanize` of a String | 5.48 ns | 1.90 ns |
 | `variant_can_convert` strict, String to int | 3.56 ns | 0.56 ns |
 | `variant_has_member` of Vector2 for `y` | 2.07 ns | 0.94 ns |
+
+### Named members
+
+`variant_get_named` and `variant_set_named` also answer in house first, following
+`variant_setget.cpp`:
+
+- The vectors and Quaternion have x, y, z and w; Plane has x, y, z, d and normal; Rect2, Rect2i and
+  AABB have position, size and end; Transform2D has x, y and origin; Basis has x, y and z, each a
+  column; Transform3D has basis and origin; Projection has x, y, z and w, each a column.
+- Getting end gives position + size. Setting end keeps the position and sets size = end - position.
+- A number member takes an int or a float, converted as C converts it to the member's type, so an
+  int member takes a float as C casts it on x86. Any other member takes only its own type.
+- Color has r, g, b and a; r8, g8, b8 and a8; and h, s and v. r8 to a8 read
+  `int32_t(CLAMP(roundf(x * 255), 0, 255))`, so NaN reads as the lowest integer, and set
+  `CLAMP(value, 0, 255) / 255`. h, s and v follow the engine's MIN and MAX templates, so a NaN
+  component picks the same branch. A set of h, s or v reads the other two back and calls
+  `set_hsv` with them.
+- A Dictionary reads the value at the name as a StringName key, which finds a String key with the
+  same text. A missing key is not valid. A set stores at that key through `dict_stored_set`.
+- A type with no members refuses a set, and an unknown name refuses a set.
+
+The engine still answers:
+
+- an Object's property, get or set;
+- `ok_hsl_h`, `ok_hsl_s` and `ok_hsl_l` of a Color, which need the engine's OK HSL conversion;
+- a get of a name that is not a member, which the engine answers with a Callable when the name is a
+  method;
+- a Dictionary key or value that `dict_lookup` or `dict_stored_set` leaves to the engine.
+
+`_check_variant_utilities` gets every member name on every type with members, on Colors that take
+each hue, saturation and byte branch, on NaN and -0.0 components, on Dictionaries keyed by String
+and StringName, on types with no members and on an Object. It sets each of those to ints, floats,
+out-of-range values, NaN and a value of each member type, each set on its own deep copy, and
+compares the results as bytes: a Dictionary compares its values with NaN unequal to itself.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `variant_get_named` of Vector2 for `y` | 4.64 ns | 2.51 ns |
+| `variant_set_named` of Color for `r8` to 200 | 6.28 ns | 5.13 ns |
+| `variant_get_named` of a Dictionary of 8 String keys for `y` | 17.14 ns | 8.44 ns |

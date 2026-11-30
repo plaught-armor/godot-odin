@@ -2061,6 +2061,34 @@ func _check_variant_utilities(b2: Bag) -> int:
 		want.append(true)
 	cases.append([29])
 	want.append(true)
+	# Named reads and writes, against the engine's get_named and set_named: every member of every
+	# builtin type with members, Colors whose hue, saturation and bytes take each branch, Dictionaries
+	# keyed by String and StringName, and names that are no member and no method. Writes take each
+	# number kind, values out of range, NaN and values of each member type.
+	var named: Array = [Vector2(1.5, -2), Vector2i(3, -4), Vector3(1, 2, 3), Vector3i(-1, 0, 7), Vector4(1, 2, 3, NAN),
+		Vector4i(5, 6, 7, 8), Rect2(1, 2, 3, 4), Rect2i(1, 2, 3, 4), AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)),
+		Transform2D(0.5, Vector2(3, 4)), Plane(0, 1, 0, 2), Quaternion(0.5, 0.5, 0.5, 0.5),
+		Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9)),
+		Transform3D(Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9)), Vector3(10, 11, 12)),
+		Projection(Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8), Vector4(9, 10, 11, 12), Vector4(13, 14, 15, 16)),
+		Color(0.25, 0.5, 1, 0.75), Color(0.5, 0.5, 0.5), Color(0, 0, 0), Color(1, 0, 0.5), Color(0.2, 0.9, 0.1),
+		Color(2, -1, 0.3, 1.5), Color(NAN, 0.5, 0.25), Color(0.1, 0.2, 0.3, -0.0),
+		{"x": 1, &"y": 2.5, 3: "three"}, {}, "text", 7, null]
+	var names: Array = [&"x", &"y", &"z", &"w", &"d", &"position", &"size", &"end", &"origin", &"normal", &"basis",
+		&"r", &"g", &"b", &"a", &"r8", &"g8", &"b8", &"a8", &"h", &"s", &"v", &"ok_hsl_h", &"ok_hsl_s",
+		&"ok_hsl_l", &"", &"X", &"nope"]
+	var named_writes: Array = [3, 2.75, -1e10, 300, -5, NAN, 1e40, Vector2(9, 8), Vector2i(9, 8), Vector3(9, 8, 7),
+		Vector4(9, 8, 7, 6), Basis(Vector3(1, 0, 0), Vector3(0, 2, 0), Vector3(0, 0, 3)), "x", null]
+	for v: Variant in named:
+		for n: StringName in names:
+			cases.append([30, v, n])
+			want.append(true)
+			for x: Variant in named_writes:
+				cases.append([31, v, n, x])
+				want.append(true)
+	for n: StringName in [&"name", &"nope", &"x"]:
+		cases.append([30, node, n])
+		want.append(true)
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
