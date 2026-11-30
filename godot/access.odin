@@ -3629,18 +3629,28 @@ find_forward :: #force_inline proc "contextless" (chars: []rune, start, last: in
 	return -1
 }
 
-// As `find_forward`, walking down from `start` to 0: four places ending at `i` per step.
+// As `find_forward`, walking down from `start` to 0: four places ending at `i` per step, else
+// straight to the last of them that can hold `n`'s first character, with the first few places read
+// as the four starting at 0.
 @(private)
 find_backward :: #force_inline proc "contextless" (chars: []rune, start: int, n: $N, $NOCASE: bool) -> i64 {
 	i := start
 	for _ in 0 ..= len(chars) {
 		if i < 0 { break }
 		if i >= 3 {
-			v := intrinsics.unaligned_load((^#simd[4]u32)(&chars[i - 3]))
-			if !may_hold_first(v, n, NOCASE) {
+			// Bit `k` stands for place `i - 3 + k`.
+			m := first_bits(intrinsics.unaligned_load((^#simd[4]u32)(&chars[i - 3])), n, NOCASE)
+			if m == 0 {
 				i -= 4
 				continue
 			}
+			i -= 3 - (31 - int(intrinsics.count_leading_zeros(m)))
+		} else if len(chars) >= 4 {
+			// Fewer than four places left: the four starting at 0, short of those after `i`.
+			m := first_bits(intrinsics.unaligned_load((^#simd[4]u32)(&chars[0])), n, NOCASE)
+			m &= u32(1) << uint(i + 1) - 1
+			if m == 0 { break }
+			i = 31 - int(intrinsics.count_leading_zeros(m))
 		}
 		if needle_at(chars, i, n, NOCASE) { return i64(i) }
 		i -= 1
@@ -3648,14 +3658,8 @@ find_backward :: #force_inline proc "contextless" (chars: []rune, start: int, n:
 	return -1
 }
 
-// Whether any of four characters may be `n`'s first. Ignoring case, an ASCII letter matches with
-// bit 5 set, and any non-ASCII character may lower to it.
-@(private)
-may_hold_first :: #force_inline proc "contextless" (v: #simd[4]u32, n: $N, $NOCASE: bool) -> bool {
-	return first_bits(v, n, NOCASE) != 0
-}
-
-// `may_hold_first` per character, as bit `k` for lane `k`.
+// Whether each of four characters may be `n`'s first, as bit `k` for lane `k`. Ignoring case, an
+// ASCII letter matches with bit 5 set, and any non-ASCII character may lower to it.
 @(private)
 first_bits :: #force_inline proc "contextless" (v: #simd[4]u32, n: $N, $NOCASE: bool) -> u32 {
 	f := u32(n.first)

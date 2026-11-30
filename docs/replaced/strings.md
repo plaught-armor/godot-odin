@@ -5,9 +5,9 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | Method | Replacement | Checked against | Engine call | Replacement |
 |---|---|---|---|---|
 | `String.find` | `string_find` | Godot 4.7-stable | 73 ns | 8.9 ns |
-| `String.rfind` | `string_rfind` | Godot 4.7-stable | 74 ns | 8.1 ns |
+| `String.rfind` | `string_rfind` | Godot 4.7-stable | 77 ns | 7.6 ns |
 | `String.findn` | `string_findn` | Godot 4.7-stable | 682 ns | 14 ns |
-| `String.rfindn` | `string_rfindn` | Godot 4.7-stable | 571 ns | 17 ns |
+| `String.rfindn` | `string_rfindn` | Godot 4.7-stable | 604 ns | 13 ns |
 | `String.contains` | `string_contains` | Godot 4.7-stable | 74 ns | 9.0 ns |
 | `String.containsn` | `string_containsn` | Godot 4.7-stable | 682 ns | 13 ns |
 | `String.count` | `string_count` | Godot 4.7-stable | 82 ns | 13 ns |
@@ -68,7 +68,7 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.get_slicec` | `string_get_slicec` | Godot 4.7-stable | 25 ns | 19 ns |
 | `String.bigrams` | `string_bigrams` | Godot 4.7-stable | 279 ns | 192 ns |
 | `String.similarity` | `string_similarity` | Godot 4.7-stable | 80 ns | 59 ns |
-| `String.rsplit` | `string_rsplit` | Godot 4.7-stable | 251 ns | 153 ns |
+| `String.rsplit` | `string_rsplit` | Godot 4.7-stable | 251 ns | 128 ns |
 | `String.split_floats` | `string_split_floats` | Godot 4.7-stable | 119 ns | 57 ns |
 | `String.join` | `string_join` | Godot 4.7-stable | 55 ns | 39 ns |
 | `String.validate_node_name` | `string_validate_node_name` | Godot 4.7-stable | 45 ns | 15 ns |
