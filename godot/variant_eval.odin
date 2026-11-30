@@ -41,6 +41,23 @@ scalar_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) 
 	return {}, false, true
 }
 
+// `a op b` past `variant_eval`'s inline paths: a String or StringName through `string_evaluate`,
+// a vector the SIMD lanes left through `vector_evaluate`, and the engine for the rest. Out of line,
+// so the inline paths in `variant_eval` save no more registers than they use.
+@(private)
+typed_evaluate :: #force_no_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, ok: bool) {
+	done: bool
+	ta, tb := variant_tag(a), variant_tag(b)
+	if text_tag(ta) || text_tag(tb) {
+		if out, ok, done = string_evaluate(op, a, b); done { return }
+	} else if vector_tag(ta) || vector_tag(tb) {
+		if out, ok, done = vector_evaluate(op, a, b); done { return }
+	}
+	valid: gde.Bool
+	gde.variant_evaluate(op, a, b, &out, &valid)
+	return out, valid != 0
+}
+
 // `a op b` for two ints, an arithmetic or bitwise operator. The engine's int division by -1
 // negates through u64 so the minimum int does not trap, and its int power is the double `pow`
 // truncated as cvttsd2si truncates.
@@ -146,12 +163,124 @@ scalar_number :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantTy
 	return variant_value(f64, v)
 }
 
+// The four 32-bit lanes of a vector Variant's value, past which the Variant's words are zero.
+@(private)
+Lanes :: #simd[4]u32
+
+// The common vector cases on four lanes at once, whatever the vector's type: two vectors of one
+// type with `+`, `-`, `*`, a float vector's `/`, the comparisons and the orderings, and a vector
+// with an int or float times or, on the right, divided by it, but for an int vector divided or
+// meeting a float. The lanes past the vector's components are cleared on load, so they compute
+// to zero, compare equal and are cleared again in the result. False for `done` on every other
+// case, which `vector_evaluate` answers.
+@(private)
+vector_lanes :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	t := ta if vector_tag(ta) else tb
+	n := u32(2) + u32(t >= .VECTOR3) + u32(t >= .VECTOR4)
+	is_float := t == .VECTOR2 || t == .VECTOR3 || t == .VECTOR4
+	mask := intrinsics.simd_lanes_lt(Lanes{0, 1, 2, 3}, Lanes{n, n, n, n})
+	// The vector's lanes, `b`'s for a scalar times a vector.
+	x := intrinsics.simd_bit_and(lanes_of(a if t == ta else b), mask)
+	r: Lanes
+	if ta == tb {
+		y := intrinsics.simd_bit_and(lanes_of(b), mask)
+		if op >= .EQUAL && op <= .GREATER_EQUAL { return lanes_compare(op, x, y, n, is_float) }
+		if is_float {
+			p, q := transmute(#simd[4]f32)x, transmute(#simd[4]f32)y
+			#partial switch op {
+			case .ADD: r = transmute(Lanes)intrinsics.simd_add(p, q)
+			case .SUBTRACT: r = transmute(Lanes)intrinsics.simd_sub(p, q)
+			case .MULTIPLY: r = transmute(Lanes)intrinsics.simd_mul(p, q)
+			case .DIVIDE: r = transmute(Lanes)intrinsics.simd_div(p, q)
+			case: return
+			}
+		} else {
+			#partial switch op {
+			case .ADD: r = intrinsics.simd_add(x, y)
+			case .SUBTRACT: r = intrinsics.simd_sub(x, y)
+			case .MULTIPLY: r = intrinsics.simd_mul(x, y)
+			case: return
+			}
+		}
+	} else {
+		// A vector and a scalar: times on either side, divided by on the right.
+		s, ts := b, tb
+		if t != ta { s, ts = a, ta }
+		if ts != .INT && ts != .FLOAT || op != .MULTIPLY && (op != .DIVIDE || t != ta) { return }
+		if is_float {
+			k := f32(variant_value(i64, s)) if ts == .INT else f32(variant_value(f64, s))
+			p := transmute(#simd[4]f32)x
+			kk := #simd[4]f32{k, k, k, k}
+			r = transmute(Lanes)(intrinsics.simd_mul(p, kk) if op == .MULTIPLY else intrinsics.simd_div(p, kk))
+		} else {
+			if ts != .INT || op != .MULTIPLY { return }
+			k := u32(variant_value(i64, s))
+			r = intrinsics.simd_mul(x, Lanes{k, k, k, k})
+		}
+	}
+	w := (^[3]u64)(&out)
+	w[0] = u64(u32(t))
+	intrinsics.unaligned_store((^Lanes)(&w[1]), intrinsics.simd_bit_and(r, mask))
+	return out, true, true
+}
+
+// The four lanes at the value of the vector Variant at `v`.
+@(private)
+lanes_of :: #force_inline proc "contextless" (v: ^Variant) -> Lanes {
+	return intrinsics.unaligned_load((^Lanes)(&v._opaque[VARIANT_DATA_WORD]))
+}
+
+// `x op y` for two vectors of `n` components as lanes, a comparison or an ordering: the first
+// unequal component among the first `n - 1` orders the vectors strictly, and the last takes the
+// operator itself, as `vector_pair` compares.
+@(private)
+lanes_compare :: #force_inline proc "contextless" (op: gde.VariantOperator, x, y: Lanes, n: u32, is_float: bool) -> (out: Variant, valid, done: bool) {
+	eq, lt, gt, le, ge: u32
+	if is_float {
+		p, q := transmute(#simd[4]f32)x, transmute(#simd[4]f32)y
+		eq = lane_bits(intrinsics.simd_lanes_eq(p, q))
+		lt = lane_bits(intrinsics.simd_lanes_lt(p, q))
+		gt = lane_bits(intrinsics.simd_lanes_gt(p, q))
+		le = lane_bits(intrinsics.simd_lanes_le(p, q))
+		ge = lane_bits(intrinsics.simd_lanes_ge(p, q))
+	} else {
+		p, q := transmute(#simd[4]i32)x, transmute(#simd[4]i32)y
+		eq = lane_bits(intrinsics.simd_lanes_eq(p, q))
+		lt = lane_bits(intrinsics.simd_lanes_lt(p, q))
+		gt = lane_bits(intrinsics.simd_lanes_gt(p, q))
+		le = lane_bits(intrinsics.simd_lanes_le(p, q))
+		ge = lane_bits(intrinsics.simd_lanes_ge(p, q))
+	}
+	if op == .EQUAL || op == .NOT_EQUAL { return variant((eq == 0b1111) == (op == .EQUAL)), true, true }
+	less := op == .LESS || op == .LESS_EQUAL
+	if first := ~eq & (u32(1) << (n - 1) - 1); first != 0 {
+		bit := first & -first
+		return variant((lt if less else gt) & bit != 0), true, true
+	}
+	last := u32(1) << (n - 1)
+	bits: u32
+	#partial switch op {
+	case .LESS: bits = lt
+	case .LESS_EQUAL: bits = le
+	case .GREATER: bits = gt
+	case: bits = ge
+	}
+	return variant(bits & last != 0), true, true
+}
+
+// One bit per lane of a lane comparison, lane 0 lowest.
+@(private)
+lane_bits :: #force_inline proc "contextless" (m: #simd[4]$T) -> u32 {
+	return u32(transmute(u8)intrinsics.simd_extract_msbs(m))
+}
+
 // `a op b` where a vector, Vector2 through Vector4i, meets a vector of its own type, a scalar or
 // null. False for `done` where the engine must answer: neither operand a vector, the other operand
 // of another type, `.IN`, an operator out of range, and the int cases the engine reports as an
-// error, a zero divisor or modulus.
+// error, a zero divisor or modulus. The slow path behind `vector_lanes`, which answers the common
+// pairs inline.
 @(private)
-vector_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
+vector_evaluate :: #force_no_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
 	ta, tb := variant_tag(a), variant_tag(b)
 	if op < .EQUAL || op >= .MAX || op == .IN { return }
 	t := ta if vector_tag(ta) else tb
@@ -356,6 +485,21 @@ text_tag :: #force_inline proc "contextless" (t: gde.VariantType) -> bool {
 operand_text :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantType) -> ^String {
 	payload := &v._opaque[VARIANT_DATA_WORD]
 	return name_text((^StringName)(payload)) if t == .STRING_NAME else (^String)(payload)
+}
+
+// `a == b` or `a != b` for two Strings or StringNames, `text_pair`'s compare with no call in it, so
+// `variant_eval` takes it inline. False for `done` on every other operator and before the layouts
+// `string_evaluate` reads are proven.
+@(private)
+text_equal :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	if op != .EQUAL && op != .NOT_EQUAL || !string_layout_known || !name_layout_known || !dict_layout_known { return }
+	x, y := operand_text(a, ta), operand_text(b, tb)
+	same := (^rawptr)(x)^ == (^rawptr)(y)^
+	if !same {
+		n := string_stored_length(x)
+		same = n == string_stored_length(y) && runes_equal((^[^]rune)(x)^, (^[^]rune)(y)^, int(n))
+	}
+	return variant(same == (op == .EQUAL)), true, true
 }
 
 // `a op b` for two Strings or StringNames, `string_evaluate`'s pairs.

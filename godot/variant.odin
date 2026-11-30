@@ -639,16 +639,13 @@ variant_bool :: proc "contextless" (v: gde.ConstVariantPtr) -> bool {
 variant_eval :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, ok: bool) {
 	done: bool
 	if out, ok, done = scalar_evaluate(op, a, b); done { return }
-	// Past the scalars the types pick the one evaluator that can answer.
 	ta, tb := variant_tag(a), variant_tag(b)
 	if vector_tag(ta) || vector_tag(tb) {
-		if out, ok, done = vector_evaluate(op, a, b); done { return }
-	} else if text_tag(ta) || text_tag(tb) {
-		if out, ok, done = string_evaluate(op, a, b); done { return }
+		if out, ok, done = vector_lanes(op, a, b, ta, tb); done { return }
+	} else if text_tag(ta) && text_tag(tb) {
+		if out, ok, done = text_equal(op, a, b, ta, tb); done { return }
 	}
-	valid: gde.Bool
-	gde.variant_evaluate(op, a, b, &out, &valid)
-	return out, valid != 0
+	return typed_evaluate(op, a, b)
 }
 
 // Walks any Variant GDScript's `for` walks: an Array's elements, a Dictionary's keys, a String's
