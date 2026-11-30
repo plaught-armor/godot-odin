@@ -2,7 +2,6 @@
 // together: no node per body, one direct-state read per body and one buffer send per physics tick.
 package example
 
-import gde "../../gdextension"
 import "../../godot"
 import "../../godot/basis"
 import "../../godot/multi_mesh"
