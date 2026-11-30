@@ -243,6 +243,7 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	check_caps_version()
 	check_replaced_version()
 	empty_name = static_name("")
+	load_member_names()
 	gde.string_new_with_latin1_chars(&empty_string, "")
 	emit_bind = method_bind("Object", "emit_signal", 4047867050)
 	on_register()

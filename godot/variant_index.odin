@@ -5,6 +5,7 @@
 // engine checks further keeps from us.
 package godot
 
+import "core:c/libc"
 import gde "../gdextension"
 
 // What `indexed_get` and `indexed_set` did: read or wrote element `i` (HIT), found `i` out of range
@@ -284,36 +285,44 @@ indexed_set :: proc "contextless" (v: ^Variant, i: i64, x: ^Variant) -> Indexed 
 // The member names of each builtin type, as the engine registers them (variant_setget.cpp) and
 // extension_api.json lists them.
 @(private)
-MEMBERS_XY :: [?]string{"x", "y"}
+MEMBERS_XY :: [?]cstring{"x", "y"}
 @(private)
-MEMBERS_XYZ :: [?]string{"x", "y", "z"}
+MEMBERS_XYZ :: [?]cstring{"x", "y", "z"}
 @(private)
-MEMBERS_XYZW :: [?]string{"x", "y", "z", "w"}
+MEMBERS_XYZW :: [?]cstring{"x", "y", "z", "w"}
 @(private)
-MEMBERS_BOX :: [?]string{"position", "size", "end"}
+MEMBERS_BOX :: [?]cstring{"position", "size", "end"}
 @(private)
-MEMBERS_TRANSFORM2D :: [?]string{"x", "y", "origin"}
+MEMBERS_TRANSFORM2D :: [?]cstring{"x", "y", "origin"}
 @(private)
-MEMBERS_PLANE :: [?]string{"x", "y", "z", "d", "normal"}
+MEMBERS_PLANE :: [?]cstring{"x", "y", "z", "d", "normal"}
 @(private)
-MEMBERS_TRANSFORM3D :: [?]string{"basis", "origin"}
+MEMBERS_TRANSFORM3D :: [?]cstring{"basis", "origin"}
 @(private)
-MEMBERS_COLOR :: [?]string{"r", "g", "b", "a", "r8", "g8", "b8", "a8", "h", "s", "v", "ok_hsl_h", "ok_hsl_s", "ok_hsl_l"}
+MEMBERS_COLOR :: [?]cstring{"r", "g", "b", "a", "r8", "g8", "b8", "a8", "h", "s", "v", "ok_hsl_h", "ok_hsl_s", "ok_hsl_l"}
 
-// Whether `chars` spell one of `names`, all ASCII.
+// The lists above as static StringNames, made by `load_member_names`. The engine interns every
+// StringName, so a name equals one of these exactly when it points at the same entry.
 @(private)
-member_in :: #force_inline proc "contextless" (chars: []rune, names: []string) -> bool {
-	for n in names {
-		if len(n) == len(chars) && ascii_matches(chars, n) { return true }
-	}
-	return false
+Member_Names :: struct {
+	xy:     [len(MEMBERS_XY)]StringName,
+	xyz:    [len(MEMBERS_XYZ)]StringName,
+	xyzw:   [len(MEMBERS_XYZW)]StringName,
+	box:    [len(MEMBERS_BOX)]StringName,
+	t2:     [len(MEMBERS_TRANSFORM2D)]StringName,
+	plane:  [len(MEMBERS_PLANE)]StringName,
+	t3:     [len(MEMBERS_TRANSFORM3D)]StringName,
+	color:  [len(MEMBERS_COLOR)]StringName,
+	loaded: bool,
 }
-
-// Variant::has_member of builtin type `t`: whether `member` names one of its members. False when
-// the engine answers, for an out-of-range type or before the StringName layout is proven.
 @(private)
-builtin_has_member :: proc "contextless" (t: gde.VariantType, member: ^StringName) -> (has, ok: bool) {
-	if !dict_layout_known || t < .NIL || t >= .VARIANT_MAX { return false, false }
+member_names: Member_Names
+
+// Makes `member_names`. Static StringNames live as long as the engine, so nothing frees them.
+load_member_names :: proc "contextless" () {
+	load :: #force_inline proc "contextless" (out: []StringName, texts: []cstring) {
+		for text, i in texts { out[i] = static_name(text) }
+	}
 	@(static, rodata) xy := MEMBERS_XY
 	@(static, rodata) xyz := MEMBERS_XYZ
 	@(static, rodata) xyzw := MEMBERS_XYZW
@@ -322,19 +331,273 @@ builtin_has_member :: proc "contextless" (t: gde.VariantType, member: ^StringNam
 	@(static, rodata) plane := MEMBERS_PLANE
 	@(static, rodata) t3 := MEMBERS_TRANSFORM3D
 	@(static, rodata) color := MEMBERS_COLOR
-	names: []string
+	m := &member_names
+	load(m.xy[:], xy[:])
+	load(m.xyz[:], xyz[:])
+	load(m.xyzw[:], xyzw[:])
+	load(m.box[:], box[:])
+	load(m.t2[:], t2[:])
+	load(m.plane[:], plane[:])
+	load(m.t3[:], t3[:])
+	load(m.color[:], color[:])
+	m.loaded = true
+}
+
+// The member of builtin type `t` that `member` names, as its position in the type's member list
+// above, which is the engine's registration order; -1 when `t` has no such member. False when the
+// engine answers, for an out-of-range type or before `load_member_names`.
+@(private)
+builtin_member :: proc "contextless" (t: gde.VariantType, member: ^StringName) -> (index: int, ok: bool) {
+	m := &member_names
+	if !m.loaded || t < .NIL || t >= .VARIANT_MAX { return -1, false }
+	names: []StringName
 	#partial switch t {
-	case .VECTOR2, .VECTOR2I:                           names = xy[:]
-	case .VECTOR3, .VECTOR3I, .BASIS:                   names = xyz[:]
-	case .VECTOR4, .VECTOR4I, .QUATERNION, .PROJECTION: names = xyzw[:]
-	case .RECT2, .RECT2I, .AABB:                        names = box[:]
-	case .TRANSFORM2D:                                  names = t2[:]
-	case .PLANE:                                        names = plane[:]
-	case .TRANSFORM3D:                                  names = t3[:]
-	case .COLOR:                                        names = color[:]
-	case: return false, true
+	case .VECTOR2, .VECTOR2I:                           names = m.xy[:]
+	case .VECTOR3, .VECTOR3I, .BASIS:                   names = m.xyz[:]
+	case .VECTOR4, .VECTOR4I, .QUATERNION, .PROJECTION: names = m.xyzw[:]
+	case .RECT2, .RECT2I, .AABB:                        names = m.box[:]
+	case .TRANSFORM2D:                                  names = m.t2[:]
+	case .PLANE:                                        names = m.plane[:]
+	case .TRANSFORM3D:                                  names = m.t3[:]
+	case .COLOR:                                        names = m.color[:]
+	case: return -1, true
 	}
-	return member_in(string_read(name_text(member)), names), true
+	p := (^rawptr)(member)^
+	for &n, i in names {
+		if (^rawptr)(&n)^ == p { return i, true }
+	}
+	return -1, true
+}
+
+// Variant::has_member of builtin type `t`: whether `member` names one of its members. False when
+// the engine answers, as for `builtin_member`.
+@(private)
+builtin_has_member :: #force_inline proc "contextless" (t: gde.VariantType, member: ^StringName) -> (has, ok: bool) {
+	k, known := builtin_member(t, member)
+	return k >= 0, known
+}
+
+// Members past these in MEMBERS_COLOR: r8 to a8, h, s and v, then the OK HSL ones.
+@(private) COLOR_R8 :: 4
+@(private) COLOR_H :: 8
+@(private) COLOR_OK_HSL :: 11
+
+// The smallest and largest of a Color's r, g and b, as the engine's MIN and MAX templates pick
+// them: `a < b ? a : b`, so a NaN in `b` wins and one in `a` loses.
+@(private)
+color_min_max :: #force_inline proc "contextless" (c: ^Color) -> (lo, hi: f32) {
+	lo = c.r if c.r < c.g else c.g
+	lo = lo if lo < c.b else c.b
+	hi = c.r if c.r > c.g else c.g
+	hi = hi if hi > c.b else c.b
+	return
+}
+
+// Color::get_h, get_s and get_v, member `COLOR_H + k` for k = 0, 1 and 2.
+@(private)
+color_hsv_part :: proc "contextless" (c: ^Color, k: int) -> f32 {
+	lo, hi := color_min_max(c)
+	delta := hi - lo
+	switch k {
+	case 1: return delta / hi if hi != 0 else 0
+	case 2: return hi
+	}
+	if delta == 0 { return 0 }
+	h: f32
+	if c.r == hi {
+		h = (c.g - c.b) / delta
+	} else if c.g == hi {
+		h = 2 + (c.b - c.r) / delta
+	} else {
+		h = 4 + (c.r - c.g) / delta
+	}
+	h /= 6
+	return h + 1 if h < 0 else h
+}
+
+// Color::get_r8 and its kind: `int32_t(CLAMP(Math::round(x * 255.0f), 0.0f, 255.0f))`, where a
+// NaN passes the clamp and converts to the lowest int32.
+@(private)
+color_byte_of :: #force_inline proc "contextless" (x: f32) -> i32 {
+	r := libc.roundf(x * 255)
+	return c_to_i32(0 if r < 0 else (255 if r > 255 else r))
+}
+
+// Variant::get_named for a builtin's member `k`, as `builtin_member` finds it, into `out`. False
+// when the engine computes it: the OK HSL members of a Color.
+@(private)
+member_get :: proc "contextless" (v: ^Variant, k: int, out: ^Variant) -> bool {
+	d := rawptr(&v._opaque[VARIANT_DATA_WORD])
+	heap := rawptr(uintptr(v._opaque[VARIANT_DATA_WORD]))
+	#partial switch variant_tag(v) {
+	case .VECTOR2, .VECTOR3, .VECTOR4, .QUATERNION:
+		variant_into(out, f64(([^]f32)(d)[k]))
+	case .VECTOR2I, .VECTOR3I, .VECTOR4I:
+		variant_into(out, i64(([^]i32)(d)[k]))
+	case .PLANE:
+		// x, y, z and d sit in that order; normal is the first three.
+		if k == 4 { variant_into(out, (^Vector3)(d)^) } else { variant_into(out, f64(([^]f32)(d)[k])) }
+	case .COLOR:
+		c := (^Color)(d)
+		switch {
+		case k < COLOR_R8:     variant_into(out, f64(([^]f32)(d)[k]))
+		case k < COLOR_H:      variant_into(out, i64(color_byte_of(([^]f32)(d)[k - COLOR_R8])))
+		case k < COLOR_OK_HSL: variant_into(out, f64(color_hsv_part(c, k - COLOR_H)))
+		case:                  return false
+		}
+	case .RECT2:
+		r := (^[2]Vector2)(d)
+		variant_into(out, r[0] + r[1] if k == 2 else r[k])
+	case .RECT2I:
+		r := (^[2]Vector2i)(d)
+		variant_into(out, r[0] + r[1] if k == 2 else r[k])
+	case .AABB:
+		r := (^[2]Vector3)(heap)
+		variant_into(out, r[0] + r[1] if k == 2 else r[k])
+	case .TRANSFORM2D:
+		variant_into(out, (^[3]Vector2)(heap)[k])
+	case .BASIS:
+		rows := (^[3][3]f32)(heap)
+		variant_into(out, Vector3{rows[0][k], rows[1][k], rows[2][k]})
+	case .TRANSFORM3D:
+		t := (^Transform3D)(heap)
+		if k == 0 { variant_into(out, t.basis) } else { variant_into(out, t.origin) }
+	case .PROJECTION:
+		variant_into(out, (^[4]Vector4)(heap)[k])
+	case:
+		return false
+	}
+	return true
+}
+
+// Variant::get_named: member `name` of `v` into `out`, a new Variant the caller destroys. HIT for a
+// builtin's member or a Dictionary's key; NONE, with nothing written, for a Dictionary that holds
+// no such key. ENGINE for an Object's property, and for a name that is not a member, which the
+// engine still answers with a Callable when it names a method.
+@(private)
+named_get :: proc "contextless" (v: ^Variant, name: ^StringName, out: ^Variant) -> Indexed {
+	t := variant_tag(v)
+	if t == .DICTIONARY {
+		key := borrowed(.STRING_NAME, name)
+		e, ok := dict_lookup((^Dictionary)(&v._opaque[VARIANT_DATA_WORD]), &key)
+		if !ok { return .ENGINE }
+		if e == nil { return .NONE }
+		out^ = stored_copy(&e.value)
+		return .HIT
+	}
+	k, known := builtin_member(t, name)
+	if !known || k < 0 { return .ENGINE }
+	return .HIT if member_get(v, k, out) else .ENGINE
+}
+
+// Variant::set_named for a builtin's member `k` to `x`: an int or a float for a number member,
+// converted as C converts it to the member's type; the member's own type for any other, as the
+// engine's setters check it. NONE, with nothing written, for a value they refuse.
+@(private)
+member_set :: proc "contextless" (v: ^Variant, k: int, x: ^Variant) -> Indexed {
+	d := rawptr(&v._opaque[VARIANT_DATA_WORD])
+	heap := rawptr(uintptr(v._opaque[VARIANT_DATA_WORD]))
+	xt := variant_tag(x)
+	f, n, number := indexed_number(x)
+	#partial switch variant_tag(v) {
+	case .VECTOR2, .VECTOR3, .VECTOR4, .QUATERNION:
+		if !number { return .NONE }
+		([^]f32)(d)[k] = f32(f) if xt == .FLOAT else f32(n)
+	case .VECTOR2I, .VECTOR3I, .VECTOR4I:
+		if !number { return .NONE }
+		([^]i32)(d)[k] = x86_i32(f) if xt == .FLOAT else i32(n)
+	case .PLANE:
+		if k == 4 {
+			if xt != .VECTOR3 { return .NONE }
+			(^Vector3)(d)^ = variant_value(Vector3, x)
+		} else {
+			if !number { return .NONE }
+			([^]f32)(d)[k] = f32(f) if xt == .FLOAT else f32(n)
+		}
+	case .COLOR:
+		return color_member_set((^Color)(d), k, x)
+	case .RECT2:
+		if xt != .VECTOR2 { return .NONE }
+		r := (^[2]Vector2)(d)
+		// Rect2::set_end keeps the position and moves the far corner.
+		if k == 2 { r[1] = variant_value(Vector2, x) - r[0] } else { r[k] = variant_value(Vector2, x) }
+	case .RECT2I:
+		if xt != .VECTOR2I { return .NONE }
+		r := (^[2]Vector2i)(d)
+		if k == 2 { r[1] = variant_value(Vector2i, x) - r[0] } else { r[k] = variant_value(Vector2i, x) }
+	case .AABB:
+		if xt != .VECTOR3 { return .NONE }
+		r := (^[2]Vector3)(heap)
+		if k == 2 { r[1] = variant_value(Vector3, x) - r[0] } else { r[k] = variant_value(Vector3, x) }
+	case .TRANSFORM2D:
+		if xt != .VECTOR2 { return .NONE }
+		(^[3]Vector2)(heap)[k] = variant_value(Vector2, x)
+	case .BASIS:
+		if xt != .VECTOR3 { return .NONE }
+		c := variant_value(Vector3, x)
+		rows := (^[3][3]f32)(heap)
+		rows[0][k], rows[1][k], rows[2][k] = c[0], c[1], c[2]
+	case .TRANSFORM3D:
+		t := (^Transform3D)(heap)
+		if k == 0 {
+			if xt != .BASIS { return .NONE }
+			t.basis = (^Basis)(uintptr(x._opaque[VARIANT_DATA_WORD]))^
+		} else {
+			if xt != .VECTOR3 { return .NONE }
+			t.origin = variant_value(Vector3, x)
+		}
+	case .PROJECTION:
+		if xt != .VECTOR4 { return .NONE }
+		(^[4]Vector4)(heap)[k] = variant_value(Vector4, x)
+	case:
+		return .ENGINE
+	}
+	return .HIT
+}
+
+// A Color's member `k` set to the int or float `x`: r to a directly; r8 to a8 through
+// `set_r8(int32_t)`, clamped to 0 to 255 and divided by 255; h, s and v through `set_hsv` with
+// the other two read back. ENGINE for the OK HSL members.
+@(private)
+color_member_set :: proc "contextless" (c: ^Color, k: int, x: ^Variant) -> Indexed {
+	f, n, number := indexed_number(x)
+	if !number { return .NONE }
+	is_float := variant_tag(x) == .FLOAT
+	part := f32(f) if is_float else f32(n)
+	switch {
+	case k < COLOR_R8:
+		([^]f32)(c)[k] = part
+	case k < COLOR_H:
+		b := x86_i32(f) if is_float else i32(n)
+		([^]f32)(c)[k - COLOR_R8] = f32(clamp(b, 0, 255)) / 255
+	case k < COLOR_OK_HSL:
+		hsv := [3]f32{color_hsv_part(c, 0), color_hsv_part(c, 1), color_hsv_part(c, 2)}
+		hsv[k - COLOR_H] = part
+		c^ = color_from_hsv(f64(hsv[0]), f64(hsv[1]), f64(hsv[2]), f64(c.a))
+	case:
+		return .ENGINE
+	}
+	return .HIT
+}
+
+// Variant::set_named: member `name` of `v` set to `x`. HIT when written; NONE, with nothing
+// written, for a value the member refuses, a name that is not a member, or a type with no members
+// that is not an Object or Dictionary. ENGINE for an Object's property, and for a Dictionary that
+// `dict_stored_set` leaves to the engine.
+@(private)
+named_set :: proc "contextless" (v: ^Variant, name: ^StringName, x: ^Variant) -> Indexed {
+	t := variant_tag(v)
+	#partial switch t {
+	case .OBJECT:
+		return .ENGINE
+	case .DICTIONARY:
+		key := borrowed(.STRING_NAME, name)
+		return .HIT if dict_stored_set((^Dictionary)(&v._opaque[VARIANT_DATA_WORD]), key, x^) else .ENGINE
+	}
+	k, known := builtin_member(t, name)
+	if !known { return .ENGINE }
+	if k < 0 { return .NONE }
+	return member_set(v, k, x)
 }
 
 // The types each type converts from under Variant::can_convert, by target. A target the engine's

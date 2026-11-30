@@ -2305,10 +2305,9 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			// agree, else a String naming the difference.
 			v, iv, x := at(&xs, 1), at(&xs, 2), at(&xs, 3)
 			i := godot.variant_int(&iv)
-			bytes := godot.utility_var_to_bytes(v)
-			house := godot.utility_bytes_to_var(bytes)
-			engine := godot.utility_bytes_to_var(bytes)
-			godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
+			house, engine: godot.Variant
+			gde.variant_duplicate(&v, &house, 1)
+			gde.variant_duplicate(&v, &engine, 1)
 			valid, in_range := godot.variant_set_index(&house, int(i), &x)
 			ok, oob: gde.Bool
 			gde.variant_set_indexed(&engine, gde.Int(i), &x, &ok, &oob)
@@ -2347,6 +2346,48 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 				}
 				godot.destroy[.STRING_NAME](&name)
 			}
+		case 30:
+			// `v.name` in house against the engine's get_named: true when the value and the flag
+			// agree, else a String naming the difference. The name is borrowed from the case.
+			v, nv := at(&xs, 1), at(&xs, 2)
+			name := godot.from_variant(godot.StringName, &nv)
+			got, found := godot.variant_get_named(&v, name)
+			want: godot.Variant
+			ok: gde.Bool
+			gde.variant_get_named(&v, &name, &want, &ok)
+			r = godot.variant(true)
+			if found != (ok != 0) || godot.variant_tag(&got) != godot.variant_tag(&want) ||
+			   gde.variant_hash_compare(&got, &want) == 0 {
+				r = godot.variant("get_named differs")
+			}
+			gde.variant_destroy(&got)
+			gde.variant_destroy(&want)
+		case 31:
+			// `v.name = x` in house against the engine's set_named, each on its own deep copy of
+			// `v`: true when the flags and the values after agree, else a String naming the
+			// difference. The values are compared as bytes, since a Dictionary compares its values
+			// with NaN unequal to itself.
+			v, nv, x := at(&xs, 1), at(&xs, 2), at(&xs, 3)
+			name := godot.from_variant(godot.StringName, &nv)
+			house, engine: godot.Variant
+			gde.variant_duplicate(&v, &house, 1)
+			gde.variant_duplicate(&v, &engine, 1)
+			valid := godot.variant_set_named(&house, name, &x)
+			ok: gde.Bool
+			gde.variant_set_named(&engine, &name, &x, &ok)
+			hb, eb := godot.utility_var_to_bytes(house), godot.utility_var_to_bytes(engine)
+			hv, ev := godot.variant(hb), godot.variant(eb)
+			r = godot.variant(true)
+			if valid != (ok != 0) || godot.variant_tag(&house) != godot.variant_tag(&engine) ||
+			   gde.variant_hash_compare(&hv, &ev) == 0 {
+				r = godot.variant("set_named differs")
+			}
+			gde.variant_destroy(&hv)
+			gde.variant_destroy(&ev)
+			godot.destroy[.PACKED_BYTE_ARRAY](&hb)
+			godot.destroy[.PACKED_BYTE_ARRAY](&eb)
+			gde.variant_destroy(&house)
+			gde.variant_destroy(&engine)
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)
