@@ -7052,11 +7052,17 @@ Variant_Utility_Op :: enum i64 {
 	EVAL_VECTOR_SCALE,
 	EVAL_VECTOR_LESS_CALL, // the engine's variant_evaluate of Vector2i < Vector2i, equal first components
 	EVAL_VECTOR_LESS,
+	EVAL_STRING_ADD_CALL, // the engine's variant_evaluate of String + String
+	EVAL_STRING_ADD,
+	EVAL_STRING_EQUAL_CALL, // the engine's variant_evaluate of String == StringName, equal text
+	EVAL_STRING_EQUAL,
+	EVAL_STRING_IN_CALL, // the engine's variant_evaluate of "b" in String
+	EVAL_STRING_IN,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
-// Every argument and result but the Array of type_convert holds its value in place, so neither side
-// destroys one; the result's first payload word feeds the sink.
+// Every argument and result but the Array of type_convert and a String sum holds its value in place,
+// so neither side destroys one; the result's first payload word feeds the sink.
 variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f64 {
 	vs: [3]godot.Variant
 	text: godot.String
@@ -7208,6 +7214,14 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		vs = {godot.variant(godot.Vector3{1.5, -2, 3}), godot.variant(f64(0.5)), {}}
 	case .EVAL_VECTOR_LESS_CALL, .EVAL_VECTOR_LESS:
 		vs = {godot.variant(godot.Vector2i{4, 7}), godot.variant(godot.Vector2i{4, 9}), {}}
+	case .EVAL_STRING_ADD_CALL, .EVAL_STRING_ADD:
+		vs = {godot.variant("a String of "), godot.variant("some length"), {}}
+	case .EVAL_STRING_EQUAL_CALL, .EVAL_STRING_EQUAL:
+		name := godot.name_of("some_name")
+		vs = {godot.variant("some_name"), godot.variant(name), {}}
+		godot.destroy[.STRING_NAME](&name)
+	case .EVAL_STRING_IN_CALL, .EVAL_STRING_IN:
+		vs = {godot.variant("b"), godot.variant("a String of some length"), {}}
 	}
 	eval_op := gde.VariantOperator.ADD
 	#partial switch kind {
@@ -7216,6 +7230,8 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 	case .EVAL_EQUAL_CALL, .EVAL_EQUAL: eval_op = .EQUAL
 	case .EVAL_VECTOR_SCALE_CALL, .EVAL_VECTOR_SCALE: eval_op = .MULTIPLY
 	case .EVAL_VECTOR_LESS_CALL, .EVAL_VECTOR_LESS: eval_op = .LESS
+	case .EVAL_STRING_EQUAL_CALL, .EVAL_STRING_EQUAL: eval_op = .EQUAL
+	case .EVAL_STRING_IN_CALL, .EVAL_STRING_IN: eval_op = .IN
 	}
 	member := godot.name_of("r8" if kind == .SET_NAMED_CALL || kind == .SET_NAMED else "y")
 	defer godot.destroy[.STRING_NAME](&member)
@@ -7554,11 +7570,27 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			gde.variant_evaluate(eval_op, &v[0], &v[1], &r, &ok)
 			sink ~= r._opaque[1] ~ u64(ok)
 		}
+	case .EVAL_STRING_ADD_CALL, .EVAL_STRING_EQUAL_CALL, .EVAL_STRING_IN_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r: godot.Variant
+			ok: gde.Bool
+			gde.variant_evaluate(eval_op, &v[0], &v[1], &r, &ok)
+			sink ~= r._opaque[1] ~ u64(ok)
+			if kind == .EVAL_STRING_ADD_CALL { gde.variant_destroy(&r) }
+		}
 	case .EVAL_ADD, .EVAL_MULTIPLY, .EVAL_LESS, .EVAL_EQUAL, .EVAL_VECTOR_ADD, .EVAL_VECTOR_SCALE, .EVAL_VECTOR_LESS:
 		for _ in 0 ..< n {
 			v := intrinsics.volatile_load(&vp)
 			r, ok := godot.variant_eval(eval_op, &v[0], &v[1])
 			sink ~= r._opaque[1] ~ u64(ok)
+		}
+	case .EVAL_STRING_ADD, .EVAL_STRING_EQUAL, .EVAL_STRING_IN:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)
+			r, ok := godot.variant_eval(eval_op, &v[0], &v[1])
+			sink ~= r._opaque[1] ~ u64(ok)
+			if kind == .EVAL_STRING_ADD { gde.variant_destroy(&r) }
 		}
 	}
 	ns_per := f64(time.tick_since(start)) / f64(n)

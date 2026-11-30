@@ -632,12 +632,20 @@ variant_bool :: proc "contextless" (v: gde.ConstVariantPtr) -> bool {
 // engine registers it for no other second type. False, with `out` nil, when the two types do not
 // take the operator; an error, such as an int divided by zero, also answers false, with `out` the
 // engine's message String. Two scalars, null, bool, int or float, are computed in house, and so is
-// a vector, Vector2 through Vector4i, with a vector of its type, a scalar or null. The minimum int
-// divided by -1 gives the minimum and its modulo 0, as 4.8's engine gives them where 4.7's traps.
+// a vector, Vector2 through Vector4i, with a vector of its type, a scalar or null, and so is a
+// String or StringName with the other, null or another type, but for `%`, which formats, and `in`
+// an Object. The minimum int divided by -1 gives the minimum and its modulo 0, as 4.8's engine
+// gives them where 4.7's traps.
 variant_eval :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, ok: bool) {
 	done: bool
 	if out, ok, done = scalar_evaluate(op, a, b); done { return }
-	if out, ok, done = vector_evaluate(op, a, b); done { return }
+	// Past the scalars the types pick the one evaluator that can answer.
+	ta, tb := variant_tag(a), variant_tag(b)
+	if vector_tag(ta) || vector_tag(tb) {
+		if out, ok, done = vector_evaluate(op, a, b); done { return }
+	} else if text_tag(ta) || text_tag(tb) {
+		if out, ok, done = string_evaluate(op, a, b); done { return }
+	}
 	valid: gde.Bool
 	gde.variant_evaluate(op, a, b, &out, &valid)
 	return out, valid != 0

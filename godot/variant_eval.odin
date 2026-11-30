@@ -1,4 +1,5 @@
-// The operators `variant_eval` computes in house: scalars, and vectors with each other and with scalars.
+// The operators `variant_eval` computes in house: scalars, vectors with each other and with scalars,
+// and Strings and StringNames.
 // Hand-written from the engine's operator table, variant_op.cpp, and the math types' operators.
 package godot
 
@@ -294,4 +295,115 @@ vector_scalar :: proc "contextless" ($V, $F: typeid, op: gde.VariantOperator, x:
 int_divide :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: i32) -> i32 {
 	if b == -1 { return i32(-u32(a)) if op == .DIVIDE else 0 }
 	return a / b if op == .DIVIDE else a % b
+}
+
+// `a op b` where either operand is a String or StringName, as the engine's operator table answers
+// it (core/variant/variant_op.cpp): `+`, `==`, `!=` and `in` across both types, `+` giving a String
+// and the rest comparing text; `<`, `<=`, `>` and `>=` only within one type, a String by its
+// characters and a StringName by its interned data's address; `not`, true for the empty String and
+// the empty StringName; `==` and `!=` with null constant; `in` with a Dictionary, an Array or a
+// PackedStringArray looked up in place. Every other pair with a String is invalid. False for `done`
+// where the engine must answer: `%`, which formats, `in` an Object, an operator out of range, a
+// container lookup the in-place readers decline, and any layout not proven at load.
+@(private)
+string_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
+	ta, tb := variant_tag(a), variant_tag(b)
+	sa, sb := text_tag(ta), text_tag(tb)
+	if !sa && !sb || op < .EQUAL || op >= .MAX || sa && op == .MODULE { return }
+	if !string_layout_known || !name_layout_known || !dict_layout_known { return }
+	if sa && sb { return text_pair(op, a, b, ta, tb) }
+	other := tb if sa else ta
+	if other == .NIL {
+		#partial switch op {
+		case .EQUAL:     return variant(false), true, true
+		case .NOT_EQUAL: return variant(true), true, true
+		case .NOT:
+			if !sa { break }
+			if ta == .STRING { return variant(len(string_read(operand_text(a, ta))) == 0), true, true }
+			return variant((^rawptr)(&a._opaque[VARIANT_DATA_WORD])^ == nil), true, true
+		}
+		return {}, false, true
+	}
+	if !sa || op != .IN { return {}, false, true }
+	// `in` a container: the String or StringName as the Variant it is, looked up as `has` would.
+	payload := &b._opaque[VARIANT_DATA_WORD]
+	has, ok: bool
+	#partial switch tb {
+	case .DICTIONARY:
+		has, ok = dict_stored_has((^Dictionary)(payload), a^)
+	case .ARRAY:
+		has, ok = array_stored_has((^Array)(payload), a^)
+	case .PACKED_STRING_ARRAY:
+		// A Variant holds a packed array in a PackedArrayRef its data word points at.
+		if !packed_layout_known { return }
+		has, ok = packed_string_array_has((^PackedStringArray)(variant_packed(b)), operand_text(a, ta)^), true
+	case .OBJECT:
+		return
+	case:
+		return {}, false, true
+	}
+	if !ok { return }
+	return variant(has), true, true
+}
+
+@(private)
+text_tag :: #force_inline proc "contextless" (t: gde.VariantType) -> bool {
+	return t == .STRING || t == .STRING_NAME
+}
+
+// The text of the String or StringName Variant `v` of type `t`, borrowed from it.
+@(private)
+operand_text :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantType) -> ^String {
+	payload := &v._opaque[VARIANT_DATA_WORD]
+	return name_text((^StringName)(payload)) if t == .STRING_NAME else (^String)(payload)
+}
+
+// `a op b` for two Strings or StringNames, `string_evaluate`'s pairs.
+@(private)
+text_pair :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
+	x, y := operand_text(a, ta), operand_text(b, tb)
+	#partial switch op {
+	case .EQUAL:     return variant(string_equal(x, y)), true, true
+	case .NOT_EQUAL: return variant(!string_equal(x, y)), true, true
+	case .IN:        return variant(string_contains(y, x^)), true, true
+	case .ADD:       return text_concat(x, y), true, true
+	case .LESS ..= .GREATER_EQUAL:
+		if ta != tb { return {}, false, true }
+		if ta == .STRING_NAME {
+			p := (^uintptr)(&a._opaque[VARIANT_DATA_WORD])^
+			q := (^uintptr)(&b._opaque[VARIANT_DATA_WORD])^
+			r := p < q if op == .LESS else p <= q if op == .LESS_EQUAL else p > q if op == .GREATER else p >= q
+			return variant(r), true, true
+		}
+		// String's `<=`, `>` and `>=` are its `<` with the operands swapped or the answer negated.
+		r: bool
+		#partial switch op {
+		case .LESS:          r = string_less(x, y)
+		case .LESS_EQUAL:    r = !string_less(y, x)
+		case .GREATER:       r = string_less(y, x)
+		case .GREATER_EQUAL: r = !string_less(x, y)
+		}
+		return variant(r), true, true
+	}
+	return {}, false, true
+}
+
+// The String `x + y` in a STRING Variant. An empty side gives a copy of the other, sharing its
+// storage, as String's `+` does.
+@(private)
+text_concat :: proc "contextless" (x, y: ^String) -> (out: Variant) {
+	l, r := string_read(x), string_read(y)
+	s: String
+	switch {
+	case len(l) == 0: s = string_copy(y)
+	case len(r) == 0: s = string_copy(x)
+	case:
+		n := len(l) + len(r)
+		w := string_storage(&s, n + 1)
+		copy(w[:len(l)], l)
+		copy(w[len(l):n], r)
+		w[n] = 0
+	}
+	counted_into(&out, .STRING, &s)
+	return
 }

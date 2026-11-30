@@ -1033,20 +1033,40 @@ or null:
   zero, a negative zero included.
 - A vector never equals null.
 
+A String or StringName is computed in house with the other, with null, and with any other type:
+
+- `+` joins the texts of two Strings, two StringNames or one of each into a String. An empty side
+  gives a copy of the other, sharing its storage, as `String::operator+` does.
+- `==` and `!=` compare the texts across both types, and `in` finds the left text in the right
+  one, an empty left text found nowhere, as `String::find` answers.
+- `<`, `<=`, `>` and `>=` take two Strings, compared by character code, or two StringNames,
+  compared by the address of their interned data as `StringName::operator<` does. A String with a
+  StringName does not order.
+- `not` is true for the empty String and the empty StringName.
+- A String or StringName never equals null, and with a type the table does not pair it with, an
+  int or a vector, it is invalid.
+- `in` a Dictionary looks the key up, `in` an Array finds an equal element, and `in` a
+  PackedStringArray finds an equal text, each in place, with the String or StringName as it is.
+
 The engine still answers:
 
 - an int divided by zero, or its modulo by zero, and a shift of a negative int, by a negative
   count or by 64 or more, each of which the engine reports as an error String;
 - an int vector divided by a zero component, int or float, or its modulo by one, which the engine
   reports as an error String;
-- any pair with an operand of another type, such as a String, two vectors of different types, or
-  `in`.
+- `%` with a String or StringName on the left, which formats;
+- `in` an Object, which asks the Object, and an Array or Dictionary lookup the in-place readers
+  decline;
+- any pair with an operand of another type, such as an Array, two vectors of different types, or
+  `in` a scalar or vector.
 
 `_check_variant_utilities` runs every operator on every pair of 25 operands: null, both bools,
 ints at the edges of the range, of each sign and zero, floats with NaN, infinities and a negative
 zero, and a String, a Vector2 and an Array. It runs them as well on every pair of 16 vectors of each
 type, with zero, negative zero, NaN, infinite and wrapping components, and on each vector with 19
-scalars on either side. It compares each answer with the engine's on the flag, the type and the
+scalars on either side, and on every pair of 10 Strings and StringNames, empty, sharing prefixes
+and outside the BMP, and on each with null, scalars, a vector, an Array, a Dictionary, a
+PackedStringArray and an Object on either side. It compares each answer with the engine's on the flag, the type and the
 bytes.
 
 | Function | Engine call | Replacement |
@@ -1058,3 +1078,6 @@ bytes.
 | `variant_eval` of Vector2 + Vector2 | 4.62 ns | 2.91 ns |
 | `variant_eval` of Vector3 * float 0.5 | 4.65 ns | 3.67 ns |
 | `variant_eval` of Vector2i < Vector2i | 5.77 ns | 3.28 ns |
+| `variant_eval` of String + String | 36.17 ns | 20.64 ns |
+| `variant_eval` of String == StringName | 7.55 ns | 7.17 ns |
+| `variant_eval` of "b" in String | 11.23 ns | 11.23 ns |
