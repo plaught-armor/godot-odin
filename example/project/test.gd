@@ -2138,6 +2138,20 @@ func _check_variant_utilities(b2: Bag) -> int:
 			want.append(true)
 			cases.append([34, s, a])
 			want.append(true)
+	# Strings and StringNames, empty, sharing prefixes and outside the BMP, against each other and
+	# against null, scalars, a vector, the containers `in` looks into and an Object on either side.
+	var strings: Array = ["", "ab", "abc", "b", "ba", "é😀b", &"", &"ab", &"b", &"abc"]
+	var text_operands: Array = [null, true, 7, 2.5, Vector2(1, 2), [1, "ab", &"b"], [], {"ab": 1, &"b": 2},
+		PackedStringArray(["ab", "é😀b"]), node]
+	for a: Variant in strings:
+		for b: Variant in strings:
+			cases.append([34, a, b])
+			want.append(true)
+		for o: Variant in text_operands:
+			cases.append([34, a, o])
+			want.append(true)
+			cases.append([34, o, a])
+			want.append(true)
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
