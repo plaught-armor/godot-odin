@@ -3273,6 +3273,10 @@ func _check_replaced_buffers(b2: Bag) -> int:
 	var texts: PackedStringArray = ["", "a", "ab", "0", "00", "ff", "FF", "fF", "0g", "g0", "0123456789abcdefABCDEF", "abc",
 		"é", "日本語", "😀", "a😀b", "hello", "héllo", "\u007f", "\u0080", "\u07ff", "\u0800", "\uffff", "\U010000", "\U10ffff",
 		"００", "-1", " 00", "00 ", "0x00", "deadbeef", "DEADBEEF00"]
+	# A character next to the digits' ranges in each place of an even text of four or more.
+	for bad: String in ["/", ":", "@", "G", "`", "g", " ", "é"]:
+		for at: int in 10:
+			texts.append("0123456789".substr(0, at) + bad + "abcdef0123".substr(at + 1))
 	for code: int in range(1, 0x300):
 		texts.append(String.chr(code))
 		texts.append("a" + String.chr(code))

@@ -327,24 +327,51 @@ string_matchn :: proc "contextless" (self: ^String, expr: String) -> bool {
 // Whether the characters of `part` appear in `whole` in order, compared lowered when `NOCASE`. The
 // engine walks both to their terminator, so a zero character ends either one there: `part` counts
 // as found once the characters before its zero are, unless the zero comes first, and `whole` is
-// searched only up to its zero.
+// searched only up to its zero. Four characters of `whole` at a time are skipped when none can be
+// the one wanted or a zero; `subsequence_bits` marks those that can, and each is then checked alone.
 @(private)
 runes_subsequence :: #force_inline proc "contextless" (part, whole: []rune, $NOCASE: bool) -> bool {
 	if len(part) == 0 { return true }
 	if len(part) > len(whole) { return false }
-	at := 0
-	#no_bounds_check for c in whole {
-		want := part[at]
-		if want == 0 || c == 0 { return false }
-		when NOCASE {
-			if rune_lower(want) != rune_lower(c) { continue }
-		} else {
-			if want != c { continue }
+	if part[0] == 0 { return false }
+	at, i := 0, 0
+	want := rune_lower(part[0]) when NOCASE else part[0]
+	// Each pass moves `i` forward by at least one character.
+	#no_bounds_check for i < len(whole) {
+		if i + 4 <= len(whole) {
+			m := subsequence_bits(intrinsics.unaligned_load((^#simd[4]u32)(&whole[i])), want, NOCASE)
+			if m == 0 { i += 4; continue }
+			i += int(intrinsics.count_trailing_zeros(m))
 		}
+		c := whole[i]
+		i += 1
+		if c == 0 { return false }
+		when NOCASE { c = rune_lower(c) }
+		if c != want { continue }
 		at += 1
 		if at == len(part) || part[at] == 0 { return true }
+		want = rune_lower(part[at]) when NOCASE else part[at]
 	}
 	return false
+}
+
+// Which of four characters may be `want` or a zero, as bit `k` for lane `k`, for
+// `runes_subsequence`. When `NOCASE`, `want` is lowered: an ASCII letter matches with bit 5 set,
+// and every character from 0x80 is marked, since some of those lower to ASCII.
+@(private)
+subsequence_bits :: #force_inline proc "contextless" (v: #simd[4]u32, want: rune, $NOCASE: bool) -> u32 {
+	w := u32(want)
+	zero := intrinsics.simd_lanes_eq(v, #simd[4]u32{})
+	m: #simd[4]u32
+	when NOCASE {
+		fold := u32(0x20) if w - 'a' < 26 else 0
+		hit := intrinsics.simd_lanes_eq(intrinsics.simd_bit_or(v, #simd[4]u32{fold, fold, fold, fold}), #simd[4]u32{w, w, w, w})
+		wide := intrinsics.simd_lanes_ge(v, #simd[4]u32{0x80, 0x80, 0x80, 0x80})
+		m = intrinsics.simd_bit_or(intrinsics.simd_bit_or(hit, wide), zero)
+	} else {
+		m = intrinsics.simd_bit_or(intrinsics.simd_lanes_eq(v, #simd[4]u32{w, w, w, w}), zero)
+	}
+	return u32(transmute(u8)intrinsics.simd_extract_msbs(m))
 }
 
 // Whether `text` fits `pattern`, compared raised when `NOCASE`; false when either is empty. The
@@ -2057,21 +2084,45 @@ uri_keeps :: #force_inline proc "contextless" (u: u32) -> bool {
 
 // The bytes `self` spells as pairs of hexadecimal digits: the engine's `hex_decode`. False where
 // the engine prints an error, an odd length or a character that is no digit, and the caller then
-// asks the engine.
+// asks the engine. Four characters at a time go through `hex_lanes`, the last two alone.
 @(private)
 hex_decoded :: #force_inline proc "contextless" (self: ^String) -> (out: PackedByteArray, ok: bool) {
 	chars := string_read(self)
-	if len(chars) & 1 != 0 { return {}, false }
+	n := len(chars)
+	if n & 1 != 0 { return {}, false }
+	quads := n / 4
 	// One pass that only reads: no storage is made for a text the engine must answer.
-	bad := i64(0)
-	for c in chars { bad |= hex_digit(c) }
-	if bad < 0 { return {}, false }
-	if len(chars) == 0 { return {}, true }
-	w := packed_byte_storage(&out, len(chars) / 2)
-	for i in 0 ..< len(chars) / 2 {
-		w[i] = u8(hex_digit(chars[2 * i]) << 4 | hex_digit(chars[2 * i + 1]))
+	bad := #simd[4]u32{}
+	#no_bounds_check for k in 0 ..< quads {
+		_, b := hex_lanes(intrinsics.unaligned_load((^#simd[4]u32)(&chars[4 * k])))
+		bad = intrinsics.simd_bit_or(bad, b)
 	}
+	#no_bounds_check if n & 2 != 0 && (hex_digit(chars[n - 2]) | hex_digit(chars[n - 1])) < 0 { return {}, false }
+	if intrinsics.simd_reduce_or(bad) != 0 { return {}, false }
+	if n == 0 { return {}, true }
+	w := packed_byte_storage(&out, n / 2)
+	#no_bounds_check for k in 0 ..< quads {
+		v, _ := hex_lanes(intrinsics.unaligned_load((^#simd[4]u32)(&chars[4 * k])))
+		d := transmute([4]u32)v
+		w[2 * k] = u8(d[0] << 4 | d[1])
+		w[2 * k + 1] = u8(d[2] << 4 | d[3])
+	}
+	#no_bounds_check if n & 2 != 0 { w[n / 2 - 1] = u8(hex_digit(chars[n - 2]) << 4 | hex_digit(chars[n - 1])) }
 	return out, true
+}
+
+// The values of four characters as hexadecimal digits, and all ones in each lane holding no digit,
+// for `hex_decoded`. Setting bit 5 turns an upper-case ASCII letter into its lower-case one.
+@(private)
+hex_lanes :: #force_inline proc "contextless" (v: #simd[4]u32) -> (value, bad: #simd[4]u32) {
+	d := intrinsics.simd_sub(v, #simd[4]u32{'0', '0', '0', '0'})
+	l := intrinsics.simd_sub(intrinsics.simd_bit_or(v, #simd[4]u32{0x20, 0x20, 0x20, 0x20}), #simd[4]u32{'a', 'a', 'a', 'a'})
+	is_d := intrinsics.simd_lanes_le(d, #simd[4]u32{9, 9, 9, 9})
+	is_l := intrinsics.simd_lanes_le(l, #simd[4]u32{5, 5, 5, 5})
+	letter := intrinsics.simd_add(l, #simd[4]u32{10, 10, 10, 10})
+	value = intrinsics.simd_bit_or(intrinsics.simd_bit_and(d, is_d), intrinsics.simd_bit_and_not(letter, is_d))
+	bad = intrinsics.simd_bit_xor(intrinsics.simd_bit_or(is_d, is_l), #simd[4]u32{max(u32), max(u32), max(u32), max(u32)})
+	return
 }
 
 // The characters of `self` as one byte each: the engine's `to_ascii_buffer`. False for a character
