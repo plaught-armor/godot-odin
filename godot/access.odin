@@ -2591,11 +2591,11 @@ replace_in :: proc "contextless" (s: ^String, n: $N, with: $W, $NOCASE: bool) ->
 	j, start, last := 0, 0, len(chars) - n.count
 	for _ in 0 ..< hits {
 		at := int(find_forward(chars, start, last, n, NOCASE))
-		j += copy(w[j:], chars[start:at])
-		when W == string { j += text_put(w[j:], with, with_ascii) } else { j += copy(w[j:], with) }
+		j += runes_put(w[j:], chars[start:at])
+		when W == string { j += text_put(w[j:], with, with_ascii) } else { j += runes_put(w[j:], with) }
 		start = at + n.count
 	}
-	j += copy(w[j:], chars[start:])
+	j += runes_put(w[j:], chars[start:])
 	w[total] = 0
 	return
 }
@@ -3556,6 +3556,27 @@ text_put :: #force_inline proc "contextless" (dst: []rune, text: string, ascii: 
 		k += 1
 	}
 	return k
+}
+
+// Copies `src` into the start of `dst`, which must hold it, and gives its length: four characters
+// per step with no call for the short pieces `replace_in` copies, the last four written over the
+// step before, and `copy` past 64. `dst` and `src` must not overlap.
+@(private)
+runes_put :: #force_inline proc "contextless" (dst, src: []rune) -> int {
+	count := len(src)
+	if count > 64 { return copy(dst, src) }
+	d, s := raw_data(dst[:count]), raw_data(src)
+	if count >= 4 {
+		for k in 0 ..< (count - 1) / 4 {
+			intrinsics.unaligned_store((^#simd[4]u32)(&d[k * 4]), intrinsics.unaligned_load((^#simd[4]u32)(&s[k * 4])))
+		}
+		intrinsics.unaligned_store((^#simd[4]u32)(&d[count - 4]), intrinsics.unaligned_load((^#simd[4]u32)(&s[count - 4])))
+		return count
+	}
+	if count > 0 { d[0] = s[0] }
+	if count > 1 { d[1] = s[1] }
+	if count > 2 { d[2] = s[2] }
+	return count
 }
 
 @(private)
