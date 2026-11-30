@@ -316,14 +316,7 @@ utility_typeof :: proc "contextless" (variable: Variant) -> i64 {
 	return variant_utility_typeof(variable)
 }
 utility_type_convert :: proc "contextless" (variant: Variant, type_: i64) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("type_convert", 2453062746) }
-	__a_variant := transmute([3]uintptr)variant
-	__a_type_ := type_
-	__args := [2]gde.ConstTypePtr{&__a_variant, &__a_type_}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 2)
-	return __ret
+	return variant_utility_type_convert(variant, type_)
 }
 utility_str :: proc "contextless" (arg1: Variant, rest: ..Variant) -> String {
 	return variant_utility_str(arg1, ..rest)

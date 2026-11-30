@@ -630,3 +630,44 @@ the test compares against, are held in the errors-main goldens.
 | `str` of a float | 146.4 ns | 38.6 ns |
 | `str` of a Vector3 | 419.8 ns | 57.1 ns |
 | `str` of `[1, "a", 2.5]` | 497.7 ns | 61.6 ns |
+
+`type_convert` is in `UTILITY_VARIANT_IN_HOUSE` as well. Its `variant_utility_type_convert` lives
+in `godot/utility_convert.odin`. It returns the Variant that the target type's
+`Variant::operator T()` in `core/variant/variant.cpp` makes of the value:
+
+- A value of the target type comes back as a copy, which keeps a typed Array's type. A freed
+  Object is the exception: `Variant(Object *)` reads the id that `~Object` cleared, so the result
+  is an OBJECT with no id.
+- `bool` is the negation of `Variant::is_zero`, which `variant_is_zero` computes in house. A
+  type's default under `==` is zero, so -0 is zero and NaN is not. Empty Strings and containers,
+  null Callables and Signals, and freed or null Objects are zero too.
+- `int` and `float` take bools, ints, floats and Strings, through `String::to_int` and
+  `String::to_float`. A float truncates as x86-64 does. Every other type gives 0.
+- The six vector types convert among themselves component by component, with 0 for the
+  components the source lacks. Rect2 and Rect2i convert to each other.
+- Basis, Quaternion, Transform2D, Transform3D and Projection follow the engine's table. A
+  Quaternion of a Basis that is not a rotation logs the engine's error, as
+  `Basis::get_quaternion` does in a debug build.
+- A Color comes from a String through `color_new_from_string`, or from an int through
+  `Color::hex` of its low 32 bits. A StringName or NodePath comes from a String.
+- An Array comes from a packed array, element by element. A packed array comes from an Array or
+  another packed array through its constructor from an Array, which converts each element.
+- Any other source gives the target type's default. An Object target gives a null Object, not
+  nil.
+- A type out of range returns the value as it is. Only the low 32 bits of the type count.
+
+Three cases stay with the engine: `TYPE_MAX`, whose error 4.7 and 4.8 word differently; an RID
+from an Object, which calls the object's `get_rid`; and a conversion whose layouts are not proven.
+
+`_check_variant_utilities` converts the values of its other checks, and 74 more, to every type and
+to four types out of range. The values cover zeros, NaNs, reals past the int range, numeric and
+color Strings, typed Arrays, every packed array, and live, freed and null objects. A Quaternion of
+a Basis that is not a rotation is left out, since it logs. So is an RID of a freed Object, which
+the engine cannot convert without reading freed memory. The Strings that are not colors log
+"Invalid color name" from both sides, and the errors-main goldens count those errors.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `type_convert` of a float to int | 7.2 ns | 5.5 ns |
+| `type_convert` of a Vector2i to Vector3 | 7.2 ns | 5.9 ns |
+| `type_convert` of a PackedInt32Array to Array | 53.3 ns | 37.2 ns |

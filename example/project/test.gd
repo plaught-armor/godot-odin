@@ -1849,6 +1849,37 @@ func _check_variant_utilities(b2: Bag) -> int:
 		want.append(str(v))
 	cases.append([19, 1, "a", null, [2], 1.5, Vector2(1, 2)])
 	want.append(str(1, "a", null, [2], 1.5, Vector2(1, 2)))
+	# type_convert of every type to every type and to types out of range, over zeros and values, NaNs,
+	# reals past the int range, numeric and color Strings, typed Arrays, every packed array, and live,
+	# freed and null objects.
+	var turn := Basis(Vector3(0, 1, 0), 0.5)
+	var no_object: Object = null
+	var converts: Array = all + [0, 1, -7, lowest, 0xff00ff80, 0.0, neg_zero, -2.75, 3e10, -3e10, NAN, INF, true,
+		"", "12", "-3.5e2", "0x1f", "red", "#ff000080", "a/b:c", &"", &"7", ^"", ^"a/b", Vector2(-1.5, NAN),
+		Vector2i(-3, 4), Vector3(neg_zero, 0, 0), Vector3(1e10, -1e10, 2.5), Vector3i(1, 2, 3),
+		Vector4(1.5, -2.5, 3, 4), Vector4i(-1, 0, 2147483647, -2147483648), Vector2i(-2147483648, 0),
+		Rect2(1.5, -2, 3, 4), Rect2i(1, -2, 3, 4), Rect2i(), Plane(0, 1, 0, 2), AABB(Vector3(1, 2, 3), Vector3()),
+		Quaternion(turn), Quaternion(0, 0, 0, -1), turn, Transform3D(turn, Vector3(1, 2, 3)),
+		Transform2D(0.5, Vector2(3, 4)), Transform2D(), Projection.create_perspective(60, 1.5, 0.1, 100),
+		Projection(Transform3D(turn, Vector3(1, 2, 3))), Color(0.1, 0.2, 0.3, 0.4), Color(0, 0, 0, 1),
+		rid_from_int64(7), node, counted, freed, no_object, node.get_name, node.ready, Callable(), Signal(),
+		{1: 2}, {}, [1, 2.5, "3"], [] as Array[int], [1, 2] as Array[int], [], [[1]], PackedByteArray([1, 255]),
+		PackedInt32Array([-1, 2]), PackedInt64Array([lowest]), PackedFloat32Array([1.5, NAN, -2.5]),
+		PackedFloat64Array([3e10, -0.5]), PackedStringArray(["4", "red", "x"]),
+		PackedVector2Array([Vector2(1.5, 2)]), PackedVector3Array([Vector3(1, -2, 3.5)]),
+		PackedColorArray([Color(1, 0, 0, 0.5)]), PackedVector4Array([Vector4(1, 2, 3, 4)]), PackedFloat32Array()]
+	for v: Variant in converts:
+		for t: int in range(TYPE_MAX) + [-1, 100, (1 << 32) + 2, (1 << 32) + TYPE_MAX + 1]:
+			# The RID of an Object calls its get_rid, which a freed one cannot answer.
+			if t == TYPE_RID and is_same(v, freed):
+				continue
+			# A Quaternion of a Basis that is not a rotation logs an error.
+			if t == TYPE_QUATERNION and typeof(v) in [TYPE_BASIS, TYPE_TRANSFORM3D]:
+				var b: Basis = v if typeof(v) == TYPE_BASIS else v.basis
+				if not (b.is_conformal() and is_equal_approx(b.determinant(), 1.0)):
+					continue
+			cases.append([20, v, t])
+			want.append(type_convert(v, t))
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
@@ -1857,7 +1888,8 @@ func _check_variant_utilities(b2: Bag) -> int:
 		print("FAIL: Bag.variant_utilities gave %d values, not %d" % [got.size(), want.size()])
 		return 1
 	for i: int in want.size():
-		if not _same_variant(got[i], want[i]):
+		var typed: bool = typeof(want[i]) != TYPE_ARRAY or got[i].is_same_typed(want[i])
+		if not typed or not _same_variant(got[i], want[i]):
 			print("FAIL: Bag.variant_utilities of %s gave %s (%s), not %s (%s)" % [str(cases[i]), str(got[i]),
 				type_string(typeof(got[i])), str(want[i]), type_string(typeof(want[i]))])
 			return 1
@@ -1871,6 +1903,8 @@ func _same_variant(a: Variant, b: Variant) -> bool:
 		return false
 	if typeof(a) == TYPE_OBJECT:
 		return is_same(a, b)
+	if typeof(a) in [TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]:
+		return a == b
 	var n: int = {TYPE_VECTOR2: 2, TYPE_VECTOR3: 3, TYPE_VECTOR4: 4, TYPE_COLOR: 4, TYPE_QUATERNION: 4}.get(typeof(a), 0)
 	if typeof(a) == TYPE_FLOAT:
 		return (is_nan(a) and is_nan(b)) or var_to_bytes(a) == var_to_bytes(b)
