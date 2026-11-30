@@ -138,7 +138,7 @@ while c.recv(65536): pass
 	# The MultiMesh batch against the engine's per-instance setters, the canvas items against where
 	# they drew, a bare server skeleton's bones, bare 3D and canvas lights of each kind against what
 	# they lit, and bare canvas occluders against the shadows they cast, need a real renderer, so a
-	# window.
+	# window. Run this script under tools/hidden_display.sh to keep those windows off the desktop.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
 			run=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 || true)
