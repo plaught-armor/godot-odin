@@ -2283,6 +2283,70 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			v := at(&xs, 1)
 			b := godot.from_variant(godot.PackedByteArray, &v)
 			r = godot.utility_bytes_to_var_with_objects(b) if array.size(&xs) > 2 else godot.utility_bytes_to_var(b)
+		case 26:
+			// `v[i]` in house against the engine's get_indexed: true when the value and both flags
+			// agree, else a String naming the difference.
+			v, iv := at(&xs, 1), at(&xs, 2)
+			i := godot.variant_int(&iv)
+			got, valid, in_range := godot.variant_get_index(&v, int(i))
+			want: godot.Variant
+			ok, oob: gde.Bool
+			gde.variant_get_indexed(&v, gde.Int(i), &want, &ok, &oob)
+			r = godot.variant(true)
+			if valid != (ok != 0) || in_range != (oob == 0) || godot.variant_tag(&got) != godot.variant_tag(&want) ||
+			   gde.variant_hash_compare(&got, &want) == 0 {
+				r = godot.variant("get_index differs")
+			}
+			gde.variant_destroy(&got)
+			gde.variant_destroy(&want)
+		case 27:
+			// `v[i] = x` in house against the engine's set_indexed, each on its own copy of `v` made
+			// through bytes, so that no storage is shared: true when the flags and the values after
+			// agree, else a String naming the difference.
+			v, iv, x := at(&xs, 1), at(&xs, 2), at(&xs, 3)
+			i := godot.variant_int(&iv)
+			bytes := godot.utility_var_to_bytes(v)
+			house := godot.utility_bytes_to_var(bytes)
+			engine := godot.utility_bytes_to_var(bytes)
+			godot.destroy[.PACKED_BYTE_ARRAY](&bytes)
+			valid, in_range := godot.variant_set_index(&house, int(i), &x)
+			ok, oob: gde.Bool
+			gde.variant_set_indexed(&engine, gde.Int(i), &x, &ok, &oob)
+			r = godot.variant(true)
+			if valid != (ok != 0) || in_range != (oob == 0) || godot.variant_tag(&house) != godot.variant_tag(&engine) ||
+			   gde.variant_hash_compare(&house, &engine) == 0 {
+				r = godot.variant("set_index differs")
+			}
+			gde.variant_destroy(&house)
+			gde.variant_destroy(&engine)
+		case 28:
+			// bool(v) in house against the engine's booleanize.
+			v := at(&xs, 1)
+			r = godot.variant(godot.variant_booleanize(&v) == (gde.variant_booleanize(&v) != 0))
+		case 29:
+			// can_convert and can_convert_strict for every pair of types, and has_member of every
+			// type for each member name, a near miss and the empty name, against the engine.
+			r = godot.variant(true)
+			for from in gde.VariantType.NIL ..< gde.VariantType.VARIANT_MAX {
+				for to in gde.VariantType.NIL ..< gde.VariantType.VARIANT_MAX {
+					if godot.variant_can_convert(from, to) != (gde.variant_can_convert(from, to) != 0) ||
+					   godot.variant_can_convert(from, to, true) != (gde.variant_can_convert_strict(from, to) != 0) {
+						r = godot.variant("can_convert differs")
+					}
+				}
+			}
+			names := [?]string{"x", "y", "z", "w", "d", "position", "size", "end", "origin", "normal", "basis",
+				"r", "g", "b", "a", "r8", "g8", "b8", "a8", "h", "s", "v", "ok_hsl_h", "ok_hsl_s", "ok_hsl_l",
+				"", "X", "xx", "ok_hsl_x", "é", "length"}
+			for text in names {
+				name := godot.name_of(text)
+				for t in gde.VariantType.NIL ..< gde.VariantType.VARIANT_MAX {
+					if godot.variant_has_member(t, name) != (gde.variant_has_member(t, &name) != 0) {
+						r = godot.variant("has_member differs")
+					}
+				}
+				godot.destroy[.STRING_NAME](&name)
+			}
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)

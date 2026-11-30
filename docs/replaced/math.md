@@ -874,3 +874,50 @@ text after a byte order mark, an int in an `Array[float]` and bytes after the va
 | `bytes_to_var` of a Vector3 | 16.7 ns | 10.0 ns |
 | `bytes_to_var` of a String of 33 ASCII characters | 44.6 ns | 20.8 ns |
 | `bytes_to_var` of `{"b": 2.5, "a": 1}` | 154.2 ns | 99.8 ns |
+
+## Dynamic Variant operations
+
+`variant_get_index`, `variant_set_index`, `variant_booleanize`, `variant_can_convert` and
+`variant_has_member` in `godot/variant.odin` answer in house first. The index work lives in
+`godot/variant_index.odin` and follows `core/variant/variant_setget.cpp`:
+
+- The vectors, Quaternion and Color take indices from 0 to their component count, with no
+  negatives. A set checks the index, then that the value is an int or a float. An int component
+  takes a float as C casts it on x86, so NaN and out-of-range floats become the lowest integer.
+- Packed numeric arrays count a negative index from the end and check the index before the type.
+  The packed Vector, Color and String arrays check the type first.
+- An Array counts a negative index from the end. A read-only Array refuses a set as out of range.
+- A String reads a one-character String. A set takes a String: an empty one removes the character,
+  any other sets it to its first character.
+- A Dictionary reads and writes the entry with the int key.
+- Transform2D, Basis and Projection read a column. The engine's setter for these does not stop
+  after its type check fails: it stores the value's raw bytes as a column and reports success. The
+  replacement does the same, bit for bit.
+- A type that takes no index is not valid and not out of range.
+
+`variant_booleanize` is `!variant_is_zero`. `variant_can_convert` reads `CAN_CONVERT` and
+`CAN_CONVERT_STRICT`, tables of the engine's `Variant::can_convert` and `can_convert_strict`.
+`variant_has_member` matches the member against the builtin type's member list.
+
+The engine answers these, and the replacement hands the whole operation to it:
+
+- a Dictionary key its lookup leaves to the engine, and a value or an add `dict_stored_set` leaves
+  to it;
+- an Array value `array_value_fits` leaves to the engine, and a failed allocation;
+- any type outside the Variant types, and any value whose layouts are not proven.
+
+`_check_variant_utilities` compares every get and set with the engine's on every indexed type, on
+types that take no index, on indices from -6 to 5 and past any size, and with values of every
+type, each set made on its own copy. It compares `booleanize` on those values and on zeros, empty values, identity
+matrices, null and live Objects, and empty Callables and Signals, and
+`can_convert`, strict and not, on every pair of types, and `has_member` of every type over every
+member name, near misses, an empty name and a non-ASCII one.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `variant_get_index` of [3] of a PackedFloat32Array of 8 | 4.66 ns | 1.92 ns |
+| `variant_get_index` of [-2] of an Array of 8 floats | 7.85 ns | 2.42 ns |
+| `variant_set_index` of [3] of the PackedFloat32Array | 4.05 ns | 1.73 ns |
+| `variant_booleanize` of a String | 5.48 ns | 1.90 ns |
+| `variant_can_convert` strict, String to int | 3.56 ns | 0.56 ns |
+| `variant_has_member` of Vector2 for `y` | 2.07 ns | 0.94 ns |
