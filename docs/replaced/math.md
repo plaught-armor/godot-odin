@@ -797,11 +797,11 @@ now also covers every other type except Object.
 | Value hashed | Engine call | Replacement |
 |---|---|---|
 | Vector3 | 4.0 ns | 3.4 ns |
-| PackedByteArray of 64 bytes | 13.8 ns | 13.4 ns |
+| PackedByteArray of 64 bytes | 13.3 ns | 11.7 ns |
 | Array of 8 Vector2 | 32.3 ns | 30.7 ns |
 
-The byte array is a tie: the murmur3 loop is latency-bound at about 11.5 ns for 64 bytes in any
-loop shape. `variant_hash` takes the packed byte and int arrays first, inline, since one more
+`murmur3_buffer` hashes four blocks per pass: one at a time, 64 bytes took 12.9 ns against 4.8's
+12.1, and four take 11.9. `variant_hash` takes the packed byte and int arrays first, inline, since one more
 out-of-line call level cost about 2.7 ns (15.7 ns before).
 
 A lone Vector2 or Vector3 goes through `vector_variant_hash`, which folds -0 and NaN with integer
