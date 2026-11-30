@@ -638,6 +638,11 @@ variant_bool :: proc "contextless" (v: gde.ConstVariantPtr) -> bool {
 // gives them where 4.7's traps.
 variant_eval :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, ok: bool) {
 	done: bool
+	// Two ints first, the commonest pair, ahead of `scalar_evaluate`'s gates.
+	if op >= .ADD && op <= .MULTIPLY && variant_tag(a) == .INT && variant_tag(b) == .INT {
+		out, ok, _ = int_arithmetic(op, variant_value(i64, a), variant_value(i64, b))
+		return
+	}
 	if out, ok, done = scalar_evaluate(op, a, b); done { return }
 	ta, tb := variant_tag(a), variant_tag(b)
 	if vector_tag(ta) || vector_tag(tb) {
