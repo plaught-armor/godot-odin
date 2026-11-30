@@ -6982,6 +6982,12 @@ Variant_Utility_Op :: enum i64 {
 	CONVERT_VECTOR,
 	CONVERT_ARRAY_CALL, // the engine's type_convert of a PackedInt32Array of 3 to TYPE_ARRAY, its Array destroyed each round
 	CONVERT_ARRAY,
+	VAR_FLOAT_CALL, // the engine's var_to_str of a fractional float, its String destroyed each round
+	VAR_FLOAT,
+	VAR_VECTOR3_CALL, // the engine's var_to_str of a Vector3
+	VAR_VECTOR3,
+	VAR_DICTIONARY_CALL, // the engine's var_to_str of {"b": 2.5, "a": 1}
+	VAR_DICTIONARY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7043,6 +7049,20 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		vs, count, name, hash = {godot.variant(p), {}, {}}, 2, "type_convert", 2453062746
 		t = i64(gde.VariantType.ARRAY)
 		godot.destroy[.PACKED_INT32_ARRAY](&p)
+	case .VAR_FLOAT_CALL, .VAR_FLOAT:
+		vs, count, name, hash = {godot.variant(f64(-2.375)), {}, {}}, 1, "var_to_str", 866625479
+	case .VAR_VECTOR3_CALL, .VAR_VECTOR3:
+		vs, count, name, hash = {godot.variant(godot.Vector3{1.5, -2, 0.25}), {}, {}}, 1, "var_to_str", 866625479
+	case .VAR_DICTIONARY_CALL, .VAR_DICTIONARY:
+		d := dictionary.new()
+		k, x := godot.variant("b"), godot.variant(f64(2.5))
+		dictionary.set(&d, k, x)
+		gde.variant_destroy(&k)
+		k, x = godot.variant("a"), godot.variant(i64(1))
+		dictionary.set(&d, k, x)
+		gde.variant_destroy(&k)
+		vs, count, name, hash = {godot.variant(d), {}, {}}, 1, "var_to_str", 866625479
+		dictionary.destroy(&d)
 	}
 	defer gde.variant_destroy(&vs[0])
 	fn := godot.utility_function(name, hash)
@@ -7136,7 +7156,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			sink ~= r._opaque[0]
 			godot.destroy[.STRING](&r)
 		}
-	case .STR_FLOAT_CALL, .STR_VECTOR3_CALL, .STR_ARRAY_CALL:
+	case .STR_FLOAT_CALL, .STR_VECTOR3_CALL, .STR_ARRAY_CALL, .VAR_FLOAT_CALL, .VAR_VECTOR3_CALL, .VAR_DICTIONARY_CALL:
 		for _ in 0 ..< n {
 			v := intrinsics.volatile_load(&vp)^
 			args := [1]gde.ConstTypePtr{&v[0]}
@@ -7149,6 +7169,13 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		for _ in 0 ..< n {
 			v := intrinsics.volatile_load(&vp)^
 			r := godot.utility_str(v[0])
+			sink ~= r._opaque[0]
+			godot.destroy[.STRING](&r)
+		}
+	case .VAR_FLOAT, .VAR_VECTOR3, .VAR_DICTIONARY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			r := godot.utility_var_to_str(v[0])
 			sink ~= r._opaque[0]
 			godot.destroy[.STRING](&r)
 		}

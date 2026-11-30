@@ -3047,8 +3047,16 @@ string_num :: proc "contextless" (number: f64, decimals: i64) -> String {
 // other as one digit, the rest after a '.', and an exponent of at least two digits with its sign.
 // Owns what it answers: destroy it.
 string_num_scientific :: proc "contextless" (number: f64) -> (out: String) {
-	bits := transmute(u64)number
 	text: [32]byte
+	ascii_fill(&out, text[:scientific_text(&text, number, false)])
+	return
+}
+
+// The text of String::num_scientific written at the start of `text`: its length. `single` takes
+// the overload of a float, whose Grisu2 digits are the shortest that read back as `f32(number)`.
+@(private)
+scientific_text :: proc "contextless" (text: ^[32]byte, number: f64, single: bool) -> int {
+	bits := transmute(u64)number
 	at := 0
 	if bits >> 63 != 0 {
 		text[0] = '-'
@@ -3057,20 +3065,17 @@ string_num_scientific :: proc "contextless" (number: f64) -> (out: String) {
 	bits &= 1 << 63 - 1
 	if bits >= 0x7FF << 52 {
 		// The engine's `num` words, and its NaN has no sign.
-		if bits > 0x7FF << 52 {
-			ascii_fill(&out, transmute([]byte)string("nan"))
-		} else {
-			ascii_fill(&out, transmute([]byte)string("-inf" if at == 1 else "inf"))
-		}
-		return
+		word := "nan" if bits > 0x7FF << 52 else "-inf" if at == 1 else "inf"
+		copy(text[:], word)
+		return len(word)
 	}
 	if bits == 0 {
 		text[at] = '0'
-		ascii_fill(&out, text[:at + 1])
-		return
+		return at + 1
 	}
+	if single { bits = u64(transmute(u32)abs(f32(number))) }
 	digits: [20]byte
-	k, exponent := grisu_digits(&digits, bits)
+	k, exponent := grisu_digits(&digits, bits, single)
 	// The number is the digits times 10^exponent, so its point falls after `n` of them.
 	n := k + exponent
 	switch {
@@ -3110,8 +3115,7 @@ string_num_scientific :: proc "contextless" (number: f64) -> (out: String) {
 		text[at + 1] = '0' + u8(e % 10)
 		at += 2
 	}
-	ascii_fill(&out, text[:at])
-	return
+	return at
 }
 
 // A 64-bit fraction times 2^e, as Grisu2 works a float.
@@ -3167,14 +3171,17 @@ grisu_normal :: #force_inline proc "contextless" (x: Grisu_Float) -> Grisu_Float
 	return {x.f << uint(shift), x.e - shift}
 }
 
-// The decimal digits of the positive finite double with these `bits`, written in `digits`, and
-// the power of ten they are to be scaled by: the engine's grisu2, step for step. The digits are
-// picked between the halfway points to the doubles on either side, so they read back as this one.
+// The decimal digits of the positive finite double with these `bits`, or the float when `single`,
+// written in `digits`, and the power of ten they are to be scaled by: the engine's grisu2, step for
+// step. The digits are picked between the halfway points to the numbers of that width on either
+// side, so they read back as this one.
 @(private)
-grisu_digits :: proc "contextless" (digits: ^[20]byte, bits: u64) -> (count: int, exponent: int) {
-	biased := int(bits >> 52)
-	fraction := bits & (1 << 52 - 1)
-	v := Grisu_Float{fraction, -1074} if biased == 0 else Grisu_Float{fraction + 1 << 52, biased - 1075}
+grisu_digits :: proc "contextless" (digits: ^[20]byte, bits: u64, single: bool) -> (count: int, exponent: int) {
+	width: uint = 23 if single else 52
+	bias := 150 if single else 1075
+	biased := int(bits >> width)
+	fraction := bits & (1 << width - 1)
+	v := Grisu_Float{fraction, 1 - bias} if biased == 0 else Grisu_Float{fraction + 1 << width, biased - bias}
 	// The halfway points above and below. The one below is half as far at a power of two.
 	above := grisu_normal({2 * v.f + 1, v.e - 1})
 	below := Grisu_Float{4 * v.f - 1, v.e - 2} if fraction == 0 && biased > 1 else Grisu_Float{2 * v.f - 1, v.e - 1}
