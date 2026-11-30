@@ -1071,13 +1071,13 @@ bytes.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `variant_eval` of int 7 + int 35 | 3.25 ns | 3.06 ns |
-| `variant_eval` of float 2.5 * int 4 | 4.28 ns | 3.80 ns |
-| `variant_eval` of float 0.7 < float 2.3 | 5.51 ns | 3.80 ns |
-| `variant_eval` of int 4 == float 4.0 | 5.78 ns | 3.80 ns |
-| `variant_eval` of Vector2 + Vector2 | 4.58 ns | 3.63 ns |
-| `variant_eval` of Vector3 * float 0.5 | 4.59 ns | 4.21 ns |
-| `variant_eval` of Vector2i < Vector2i | 5.72 ns | 3.80 ns |
-| `variant_eval` of String + String | 33.56 ns | 20.10 ns |
-| `variant_eval` of String == StringName | 7.44 ns | 7.22 ns |
-| `variant_eval` of "b" in String | 10.11 ns | 9.74 ns |
+| `variant_eval` of int 7 + int 35 | 3.35 ns | 2.95 ns |
+| `variant_eval` of float 2.5 * int 4 | 4.52 ns | 3.74 ns |
+| `variant_eval` of float 0.7 < float 2.3 | 5.71 ns | 3.54 ns |
+| `variant_eval` of int 4 == float 4.0 | 6.02 ns | 4.14 ns |
+| `variant_eval` of Vector2 + Vector2 | 4.56 ns | 3.34 ns |
+| `variant_eval` of Vector3 * float 0.5 | 4.74 ns | 3.54 ns |
+| `variant_eval` of Vector2i < Vector2i | 5.95 ns | 3.55 ns |
+| `variant_eval` of String + String | 37.31 ns | 21.26 ns |
+| `variant_eval` of String == StringName | 7.11 ns | 6.52 ns |
+| `variant_eval` of "b" in String | 11.27 ns | 9.48 ns |
