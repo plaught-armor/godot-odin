@@ -2272,6 +2272,12 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 				gde.variant_destroy(&pv)
 				godot.destroy[.NODE_PATH](&p)
 			}
+		case 24:
+			// With a third argument, var_to_bytes_with_objects.
+			v := at(&xs, 1)
+			b := godot.utility_var_to_bytes_with_objects(v) if array.size(&xs) > 2 else godot.utility_var_to_bytes(v)
+			r = godot.variant(b)
+			godot.destroy[.PACKED_BYTE_ARRAY](&b)
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)
