@@ -6970,6 +6970,12 @@ Variant_Utility_Op :: enum i64 {
 	IS_INSTANCE_VALID,
 	TYPE_STRING_CALL, // the engine's type_string of TYPE_VECTOR3, its String destroyed each round
 	TYPE_STRING,
+	STR_FLOAT_CALL, // the engine's str of a fractional float, its String destroyed each round
+	STR_FLOAT,
+	STR_VECTOR3_CALL, // the engine's str of a Vector3
+	STR_VECTOR3,
+	STR_ARRAY_CALL, // the engine's str of [1, "a", 2.5]
+	STR_ARRAY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -7003,6 +7009,19 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		vs, count, name, hash = {godot.variant(self), {}, {}}, 1, "is_instance_valid", 996128841
 	case .TYPE_STRING_CALL, .TYPE_STRING:
 		count, name, hash = 1, "type_string", 942708242
+	case .STR_FLOAT_CALL, .STR_FLOAT:
+		vs, count, name, hash = {godot.variant(f64(-2.375)), {}, {}}, 1, "str", 32569176
+	case .STR_VECTOR3_CALL, .STR_VECTOR3:
+		vs, count, name, hash = {godot.variant(godot.Vector3{1.5, -2, 0.25}), {}, {}}, 1, "str", 32569176
+	case .STR_ARRAY_CALL, .STR_ARRAY:
+		a := array.new()
+		text := godot.variant("a")
+		array.push_back(&a, godot.variant(i64(1)))
+		array.push_back(&a, text)
+		array.push_back(&a, godot.variant(f64(2.5)))
+		gde.variant_destroy(&text)
+		vs, count, name, hash = {godot.variant(a), {}, {}}, 1, "str", 32569176
+		array.destroy(&a)
 	}
 	defer gde.variant_destroy(&vs[0])
 	fn := godot.utility_function(name, hash)
@@ -7094,6 +7113,22 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		for _ in 0 ..< n {
 			x := intrinsics.volatile_load(&tp)^
 			r := godot.utility_type_string(x)
+			sink ~= r._opaque[0]
+			godot.destroy[.STRING](&r)
+		}
+	case .STR_FLOAT_CALL, .STR_VECTOR3_CALL, .STR_ARRAY_CALL:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			args := [1]gde.ConstTypePtr{&v[0]}
+			r: godot.String
+			fn(&r, &args[0], 1)
+			sink ~= r._opaque[0]
+			godot.destroy[.STRING](&r)
+		}
+	case .STR_FLOAT, .STR_VECTOR3, .STR_ARRAY:
+		for _ in 0 ..< n {
+			v := intrinsics.volatile_load(&vp)^
+			r := godot.utility_str(v[0])
 			sink ~= r._opaque[0]
 			godot.destroy[.STRING](&r)
 		}

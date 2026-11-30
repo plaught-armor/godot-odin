@@ -1814,7 +1814,44 @@ func _check_variant_utilities(b2: Bag) -> int:
 		want.append(is_instance_id_valid(id))
 		# A missing instance is a null pointer through the ptrcall, which Bag returns as null.
 		want.append(instance_from_id(id) if is_instance_id_valid(id) else null)
+	# str of every type, one argument and several, over whole and fractional reals of both widths
+	# past 10 and below, NaNs and infinities, escapes in Strings, names and paths, empty, nested and
+	# self-holding containers, and live, freed and null objects.
+	var reals: Array = [0.0, -0.0, 1.0, -2.5, 0.1, 1.0 / 3.0, 12.345678, 123456.789, 1e7, 1.5e8, 3e15,
+		1e20, -1e300, 5e-7, 1e-20, NAN, INF, -INF, 9.223372036854775807e18, -9.223372036854775808e18]
+	var texts: Array = [null, true, false, 0, -1, lowest, 9223372036854775807, "", "plain",
+		"q\"u\\o\tt\ne'\a\b\f\v\r", &"", &"na\"me", ^"", ^"/root/a:b:c", ^"a/b\n", node, counted, freed,
+		node.get_name, node.ready, rid_from_int64(-7), Rect2i(1, -2, 3, 4), Vector2i(-1, 2),
+		Vector3i(1, 2, 3), Vector4i(1, 2, 3, -4), [], {}, [[]], {1: {}}, [1, "a", &"b", ^"c", null, [2.5]],
+		{"k": "v", &"n": ^"p", 1.5: [Vector2(1, 2)], null: {}}, PackedByteArray([0, 255]), PackedInt32Array([-1, 2]),
+		PackedInt64Array([lowest]), PackedFloat32Array([0.1, 1.0, NAN, 1e20]), PackedFloat64Array([0.1, 1.0, -INF]),
+		PackedStringArray(["a", "b\"c"]), PackedVector2Array([Vector2(0.1, 2)]), PackedVector3Array([Vector3(1, 2, 3.5)]),
+		PackedVector4Array([Vector4(1, 2, 3, 0.25)]), PackedColorArray([Color(0.1, 0.123456, 1, 0.5)]), PackedByteArray(),
+		Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9.5)), Transform3D(Basis.IDENTITY, Vector3(1.5, 2, 3)),
+		Transform2D(0.5, Vector2(3, 4)), Projection.IDENTITY, AABB(Vector3(1, 2, 3), Vector3(0.5, 1e9, 3)),
+		Plane(0.6, 0.8, 0, 2.25), Quaternion(0, 0, 0.6, 0.8), Color(0.12345, 1, 0, NAN), Rect2(0.1, 2, 3e10, -4)]
+	for x: float in reals:
+		texts.append_array([x, Vector2(x, 1.0), Vector3(x, x, x), Vector4(x, 0, 0, x), Plane(x, 0, 0, x),
+			Quaternion(x, 0, 0, x), Color(x, x, x, x), PackedFloat32Array([x]), PackedFloat64Array([x])])
+	var nested: Array = []
+	var inner: Array = nested
+	for i: int in 120:
+		var next: Array = []
+		inner.append(next)
+		inner = next
+	var held: Array = [1]
+	held.append(held)
+	var looped := {}
+	looped["self"] = looped
+	texts.append_array([nested, held, looped])
+	for v: Variant in texts:
+		cases.append([19, v])
+		want.append(str(v))
+	cases.append([19, 1, "a", null, [2], 1.5, Vector2(1, 2)])
+	want.append(str(1, "a", null, [2], 1.5, Vector2(1, 2)))
 	var got: Array = b2.variant_utilities(cases)
+	held.clear()
+	looped.clear()
 	node.free()
 	if got.size() != want.size():
 		print("FAIL: Bag.variant_utilities gave %d values, not %d" % [got.size(), want.size()])

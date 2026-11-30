@@ -172,7 +172,7 @@
      86 ERROR sort (core/variant/dictionary.cpp)
    2103 ERROR spherical_cubic_interpolate (core/math/quaternion.cpp)
    2103 ERROR spherical_cubic_interpolate_in_time (core/math/quaternion.cpp)
-      8 ERROR stringify (core/variant/variant.cpp)
+     14 ERROR stringify (core/variant/variant.cpp)
      24 ERROR to_int (core/string/ustring.cpp)
      16 ERROR unguarded_linear_insert (./core/templates/sort_array.h)
      24 ERROR unicode_at (core/string/ustring.cpp)

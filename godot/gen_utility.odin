@@ -326,16 +326,7 @@ utility_type_convert :: proc "contextless" (variant: Variant, type_: i64) -> Var
 	return __ret
 }
 utility_str :: proc "contextless" (arg1: Variant, rest: ..Variant) -> String {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("str", 32569176) }
-	__a_arg1 := transmute([3]uintptr)arg1
-	__args: [32]gde.ConstTypePtr
-	__args[0] = &__a_arg1
-	if len(rest) > 31 { fail("odin: too many arguments", "str") }
-	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
-	__ret: String
-	__fn(&__ret, &__args[0], i32(1 + len(rest)))
-	return __ret
+	return variant_utility_str(arg1, ..rest)
 }
 utility_error_string :: proc "contextless" (error: i64) -> String {
 	return variant_utility_error_string(error)

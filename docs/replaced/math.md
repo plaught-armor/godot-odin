@@ -576,3 +576,57 @@ over values past 32 bits, and runs the id functions over live, freed, zero and n
 | `is_same` of two Vector3 | 4.0 ns | 3.1 ns |
 | `is_instance_valid` of an object | 3.5 ns | 2.2 ns |
 | `type_string` | 17.2 ns | 2.4 ns |
+
+## String conversion utility functions
+
+`str` is in `UTILITY_VARIANT_IN_HOUSE` too. Its `variant_utility_str` lives in
+`godot/variant_text.odin`. `variant_stringify` and every other caller of a Variant's text use it as well.
+It writes the text `Variant::stringify` gives, joining the text of each argument with no separator.
+Characters go into a 256-character stack buffer, which moves to the heap when it fills, and are
+copied once into the String.
+
+- A float, and each element of a packed float array of either width, goes through
+  `String::num_real` of a double. A whole number in the 64-bit range is written as an int with
+  ".0" after it. Any other number gets 14 places, less its power of ten when it is past 10.
+- The components of Vector2, Vector3, Vector4, Plane, Quaternion and the types built from them go
+  through `String::num_real` of a float. The whole-number check is made in floats. The place count
+  is 6, less `floor(log10f(|x|))` past 10, and a count below zero means `String::num`'s default.
+  Plane's `D` and Quaternion's components have no ".0".
+- Color's components go through `String::num` with 4 places.
+- Basis and Transform3D are written as columns. The Basis is stored as rows, so the text reads
+  each column across them.
+- Inside an Array, a Dictionary or a packed array, a String, a StringName (`&`) or a NodePath (`^`)
+  is C-escaped and quoted. This follows `stringify_variant_clean`.
+- A Dictionary follows its insertion order through the HashMap's links.
+- Arrays are reread at each element, as the engine's `p_vec[i]` does. An element whose text
+  resizes the Array therefore reads the Array the way the engine does.
+- Past 100 nested Arrays or Dictionaries, the engine's `ERR_FAIL_COND_V_MSG` error is logged with
+  its 4.7 or 4.8 condition text and line, and the text is `"[...]"` or `"{ ... }"`.
+- Some values stay with the engine's `variant_stringify`, one value at a time:
+  - an Object, whose text is its `to_string`, which a script may override;
+  - a Callable or a Signal;
+  - a Dictionary while `dict_layout_known` is unproven.
+
+  A NodePath's text comes from `string_new_from_node_path`, which writes it in house when its
+  layouts are proven.
+
+`_check_variant_utilities` checks `str` against Godot 4.7-stable and a locally built 4.8 over
+these values:
+
+- every type;
+- twenty reals in every float-built type, including whole numbers, fractions, values past 10 and
+  past 1e15, the 64-bit limits, tiny values, NaN and both infinities;
+- Strings, StringNames and NodePaths holding every C escape;
+- empty, nested and mixed containers;
+- an Array nested 121 deep, and an Array and a Dictionary that each hold themselves;
+- live and freed objects, a Callable and a Signal;
+- one call with several arguments.
+
+The six recursion errors this adds, three from `str` and three from the engine's own `str` that
+the test compares against, are held in the errors-main goldens.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `str` of a float | 146.4 ns | 38.6 ns |
+| `str` of a Vector3 | 419.8 ns | 57.1 ns |
+| `str` of `[1, "a", 2.5]` | 497.7 ns | 61.6 ns |
