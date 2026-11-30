@@ -2112,6 +2112,15 @@ func _check_variant_utilities(b2: Bag) -> int:
 		for deep: bool in [false, true]:
 			cases.append([33, v, deep])
 			want.append(true)
+	# Every operator on each pair of scalars, against the engine's Variant::evaluate: ints at the
+	# edges of the range, of each sign and zero, floats with NaN, infinities and a negative zero, and
+	# a few other types whose pairs the engine answers.
+	var operands: Array = [null, true, false, 0, 1, -1, 2, 7, -7, 63, 64, 9223372036854775807, -9223372036854775807 - 1,
+		0.0, -0.0, 2.5, -2.5, 0.5, 1e300, INF, -INF, NAN, "ab", Vector2(1, 2), [1, 2]]
+	for a: Variant in operands:
+		for b: Variant in operands:
+			cases.append([34, a, b])
+			want.append(true)
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
