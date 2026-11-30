@@ -4,12 +4,12 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 
 | Method | Replacement | Checked against | Engine call | Replacement |
 |---|---|---|---|---|
-| `String.find` | `string_find` | Godot 4.7-stable | 70 ns | 9.4 ns |
+| `String.find` | `string_find` | Godot 4.7-stable | 73 ns | 8.9 ns |
 | `String.rfind` | `string_rfind` | Godot 4.7-stable | 74 ns | 8.1 ns |
-| `String.findn` | `string_findn` | Godot 4.7-stable | 644 ns | 15 ns |
+| `String.findn` | `string_findn` | Godot 4.7-stable | 682 ns | 14 ns |
 | `String.rfindn` | `string_rfindn` | Godot 4.7-stable | 571 ns | 17 ns |
-| `String.contains` | `string_contains` | Godot 4.7-stable | 71 ns | 8.9 ns |
-| `String.containsn` | `string_containsn` | Godot 4.7-stable | 646 ns | 14 ns |
+| `String.contains` | `string_contains` | Godot 4.7-stable | 74 ns | 9.0 ns |
+| `String.containsn` | `string_containsn` | Godot 4.7-stable | 682 ns | 13 ns |
 | `String.count` | `string_count` | Godot 4.7-stable | 79 ns | 11 ns |
 | `String.countn` | `string_countn` | Godot 4.7-stable | 641 ns | 19 ns |
 | `String.begins_with` | `string_begins_with` | Godot 4.7-stable | 4.3 ns | 2.6 ns |
@@ -18,7 +18,7 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.nocasecmp_to` | `string_nocasecmp_to` | Godot 4.7-stable | 333 ns | 13 ns |
 | `String.replace` | `string_replace` | Godot 4.7-stable | 107 ns | 34 ns |
 | `String.replacen` | `string_replacen` | Godot 4.7-stable | 661 ns | 41 ns |
-| `String.split` | `string_split` | Godot 4.7-stable | 235 ns | 146 ns |
+| `String.split` | `string_split` | Godot 4.7-stable | 238 ns | 129 ns |
 | `String.get_slice_count` | `string_get_slice_count` | Godot 4.7-stable | 13 ns | 10.1 ns |
 | `String.match` | `string_match` | Godot 4.7-stable | 33 ns | 25 ns |
 | `String.matchn` | `string_matchn` | Godot 4.7-stable | 371 ns | 32 ns |
@@ -29,7 +29,7 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.right` | `string_right` | Godot 4.7-stable | 18.6 ns | 10.6 ns |
 | `String.to_upper` | `string_to_upper` | Godot 4.7-stable | 329 ns | 22 ns |
 | `String.to_lower` | `string_to_lower` | Godot 4.7-stable | 377 ns | 26 ns |
-| `String.get_slice` | `string_get_slice` | Godot 4.7-stable | 33 ns | 29 ns |
+| `String.get_slice` | `string_get_slice` | Godot 4.7-stable | 34 ns | 25 ns |
 | `String.trim_prefix` | `string_trim_prefix` | Godot 4.7-stable | 25 ns | 13 ns |
 | `String.trim_suffix` | `string_trim_suffix` | Godot 4.7-stable | 26 ns | 14 ns |
 | `String.strip_edges` | `string_strip_edges` | Godot 4.7-stable | 22 ns | 13 ns |
@@ -67,9 +67,9 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.strip_escapes` | `string_strip_escapes` | Godot 4.7-stable | 226 ns | 17 ns |
 | `String.get_slicec` | `string_get_slicec` | Godot 4.7-stable | 25 ns | 19 ns |
 | `String.bigrams` | `string_bigrams` | Godot 4.7-stable | 279 ns | 192 ns |
-| `String.similarity` | `string_similarity` | Godot 4.7-stable | 75 ns | 70 ns |
+| `String.similarity` | `string_similarity` | Godot 4.7-stable | 80 ns | 59 ns |
 | `String.rsplit` | `string_rsplit` | Godot 4.7-stable | 251 ns | 153 ns |
-| `String.split_floats` | `string_split_floats` | Godot 4.7-stable | 115 ns | 66 ns |
+| `String.split_floats` | `string_split_floats` | Godot 4.7-stable | 119 ns | 57 ns |
 | `String.join` | `string_join` | Godot 4.7-stable | 55 ns | 39 ns |
 | `String.validate_node_name` | `string_validate_node_name` | Godot 4.7-stable | 45 ns | 15 ns |
 | `String.validate_filename` | `string_validate_filename` | Godot 4.7-stable | 267 ns | 22 ns |

@@ -3580,38 +3580,27 @@ count_in :: #force_inline proc "contextless" (chars: []rune, n: $N, from, to: i6
 	return
 }
 
-// The first place from `start` up to `last` where `n` appears in `chars`, or -1. Sixteen, then four
-// places per step while none of them can hold `n`'s first character, with the last few places read
-// as the four ending at `last`, then one at a time through a step that can. Every round moves `i` on, so `len(chars) + 1` rounds cover it.
+// The first place from `start` up to `last` where `n` appears in `chars`, or -1. Four places per
+// step while none of them can hold `n`'s first character, else straight to the first that can,
+// with the last few places read as the four ending at `last`. Every round moves `i` on, so `len(chars) + 1` rounds cover it.
 @(private)
 find_forward :: #force_inline proc "contextless" (chars: []rune, start, last: int, n: $N, $NOCASE: bool) -> i64 {
 	i := start
 	for _ in 0 ..= len(chars) {
 		if i > last { break }
-		// Sixteen places per step while they fit, with one branch for the four loads.
-		if i + 15 <= last {
-			p := (^[16]u32)(&chars[i])
-			m := intrinsics.simd_bit_or(
-				intrinsics.simd_bit_or(first_lanes(intrinsics.unaligned_load((^#simd[4]u32)(&p[0])), n, NOCASE),
-					first_lanes(intrinsics.unaligned_load((^#simd[4]u32)(&p[4])), n, NOCASE)),
-				intrinsics.simd_bit_or(first_lanes(intrinsics.unaligned_load((^#simd[4]u32)(&p[8])), n, NOCASE),
-					first_lanes(intrinsics.unaligned_load((^#simd[4]u32)(&p[12])), n, NOCASE)))
-			if intrinsics.simd_reduce_or(m) == 0 {
-				i += 16
-				continue
-			}
-		}
 		if i + 3 <= last {
-			v := intrinsics.unaligned_load((^#simd[4]u32)(&chars[i]))
-			if !may_hold_first(v, n, NOCASE) {
+			m := first_bits(intrinsics.unaligned_load((^#simd[4]u32)(&chars[i])), n, NOCASE)
+			if m == 0 {
 				i += 4
 				continue
 			}
+			i += int(intrinsics.count_trailing_zeros(m))
 		} else if last >= 3 {
-			// Fewer than four places left: the four ending at `last` cover them, and none holding
-			// the first character ends the search.
-			v := intrinsics.unaligned_load((^#simd[4]u32)(&chars[last - 3]))
-			if !may_hold_first(v, n, NOCASE) { break }
+			// Fewer than four places left: the four ending at `last`, past those before `i`.
+			m := first_bits(intrinsics.unaligned_load((^#simd[4]u32)(&chars[last - 3])), n, NOCASE)
+			m >>= uint(i - (last - 3))
+			if m == 0 { break }
+			i += int(intrinsics.count_trailing_zeros(m))
 		}
 		if needle_at(chars, i, n, NOCASE) { return i64(i) }
 		i += 1
@@ -3642,22 +3631,24 @@ find_backward :: #force_inline proc "contextless" (chars: []rune, start: int, n:
 // bit 5 set, and any non-ASCII character may lower to it.
 @(private)
 may_hold_first :: #force_inline proc "contextless" (v: #simd[4]u32, n: $N, $NOCASE: bool) -> bool {
-	return intrinsics.simd_reduce_or(first_lanes(v, n, NOCASE)) != 0
+	return first_bits(v, n, NOCASE) != 0
 }
 
-// `may_hold_first` per character: all ones in each lane that may be `n`'s first.
+// `may_hold_first` per character, as bit `k` for lane `k`.
 @(private)
-first_lanes :: #force_inline proc "contextless" (v: #simd[4]u32, n: $N, $NOCASE: bool) -> #simd[4]u32 {
+first_bits :: #force_inline proc "contextless" (v: #simd[4]u32, n: $N, $NOCASE: bool) -> u32 {
 	f := u32(n.first)
 	firsts := #simd[4]u32{f, f, f, f}
+	m: #simd[4]u32
 	when NOCASE {
-		m := n.fold_bit
-		hit := intrinsics.simd_lanes_eq(intrinsics.simd_bit_or(v, #simd[4]u32{m, m, m, m}), firsts)
+		fold := n.fold_bit
+		hit := intrinsics.simd_lanes_eq(intrinsics.simd_bit_or(v, #simd[4]u32{fold, fold, fold, fold}), firsts)
 		wide := intrinsics.simd_lanes_ge(v, #simd[4]u32{0x80, 0x80, 0x80, 0x80})
-		return intrinsics.simd_bit_or(hit, wide)
+		m = intrinsics.simd_bit_or(hit, wide)
 	} else {
-		return intrinsics.simd_lanes_eq(v, firsts)
+		m = intrinsics.simd_lanes_eq(v, firsts)
 	}
+	return u32(transmute(u8)intrinsics.simd_extract_msbs(m))
 }
 
 // Text searched for by the find procs, with its length in characters and its first character,

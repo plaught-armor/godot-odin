@@ -487,13 +487,14 @@ operand_text :: #force_inline proc "contextless" (v: ^Variant, t: gde.VariantTyp
 	return name_text((^StringName)(payload)) if t == .STRING_NAME else (^String)(payload)
 }
 
-// `a == b` or `a != b` for two Strings or StringNames, `text_pair`'s compare with no call in it, so
-// `variant_eval` takes it inline. False for `done` on every other operator and before the layouts
-// `string_evaluate` reads are proven.
+// `a == b`, `a != b` or `a in b` for two Strings or StringNames, `text_pair`'s compare and search
+// that `variant_eval` takes inline: the compare with no call in it, the search with one. False for
+// `done` on every other operator and before the layouts `string_evaluate` reads are proven.
 @(private)
 text_equal :: #force_inline proc "contextless" (op: gde.VariantOperator, a, b: ^Variant, ta, tb: gde.VariantType) -> (out: Variant, valid, done: bool) {
-	if op != .EQUAL && op != .NOT_EQUAL || !string_layout_known || !name_layout_known || !dict_layout_known { return }
+	if op != .EQUAL && op != .NOT_EQUAL && op != .IN || !string_layout_known || !name_layout_known || !dict_layout_known { return }
 	x, y := operand_text(a, ta), operand_text(b, tb)
+	if op == .IN { return variant(string_contains(y, x^)), true, true }
 	same := (^rawptr)(x)^ == (^rawptr)(y)^
 	if !same {
 		n := string_stored_length(x)
