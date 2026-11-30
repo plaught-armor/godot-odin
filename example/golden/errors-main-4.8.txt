@@ -117,7 +117,7 @@
       6 ERROR has_point (./core/math/aabb.h)
      18 ERROR has_point (./core/math/rect2.h)
      20 ERROR has_point (./core/math/rect2i.h)
-  59736 ERROR hex_decode (core/string/ustring.cpp)
+  60056 ERROR hex_decode (core/string/ustring.cpp)
     508 ERROR hex_to_int (core/string/ustring.cpp)
     731 ERROR html (core/math/color.cpp)
   18852 ERROR insert (./core/templates/cowdata.h)

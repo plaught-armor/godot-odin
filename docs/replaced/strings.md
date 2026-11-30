@@ -22,8 +22,8 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.get_slice_count` | `string_get_slice_count` | Godot 4.7-stable | 13 ns | 10.1 ns |
 | `String.match` | `string_match` | Godot 4.7-stable | 33 ns | 25 ns |
 | `String.matchn` | `string_matchn` | Godot 4.7-stable | 371 ns | 32 ns |
-| `String.is_subsequence_of` | `string_is_subsequence_of` | Godot 4.7-stable | 11 ns | 11 ns |
-| `String.is_subsequence_ofn` | `string_is_subsequence_ofn` | Godot 4.7-stable | 339 ns | 20 ns |
+| `String.is_subsequence_of` | `string_is_subsequence_of` | Godot 4.7-stable | 12 ns | 8.4 ns |
+| `String.is_subsequence_ofn` | `string_is_subsequence_ofn` | Godot 4.7-stable | 390 ns | 15 ns |
 | `String.substr` | `string_substr` | Godot 4.7-stable | 18.8 ns | 10.8 ns |
 | `String.left` | `string_left` | Godot 4.7-stable | 18.8 ns | 10.9 ns |
 | `String.right` | `string_right` | Godot 4.7-stable | 18.6 ns | 10.6 ns |
@@ -87,7 +87,7 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.uri_encode` | `string_uri_encode` | Godot 4.7-stable | 254 ns | 39 ns |
 | `String.uri_decode` | `string_uri_decode` | Godot 4.7-stable | 229 ns | 43 ns |
 | `String.uri_file_decode` | `string_uri_file_decode` | Godot 4.7-stable | 235 ns | 40 ns |
-| `String.hex_decode` | `string_hex_decode` | Godot 4.7-stable | 24 ns | 24 ns |
+| `String.hex_decode` | `string_hex_decode` | Godot 4.7-stable | 24 ns | 17 ns |
 | `String.to_ascii_buffer` | `string_to_ascii_buffer` | Godot 4.7-stable | 43 ns | 17 ns |
 | `String.to_utf8_buffer` | `string_to_utf8_buffer` | Godot 4.7-stable | 47 ns | 34 ns |
 | `String.to_utf16_buffer` | `string_to_utf16_buffer` | Godot 4.7-stable | 42 ns | 28 ns |
