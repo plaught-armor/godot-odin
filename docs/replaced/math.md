@@ -1071,10 +1071,10 @@ bytes.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `variant_eval` of int 7 + int 35 | 3.35 ns | 2.95 ns |
+| `variant_eval` of int 7 + int 35 | 3.32 ns | 1.96 ns |
 | `variant_eval` of float 2.5 * int 4 | 4.52 ns | 3.74 ns |
 | `variant_eval` of float 0.7 < float 2.3 | 5.71 ns | 3.54 ns |
-| `variant_eval` of int 4 == float 4.0 | 6.02 ns | 4.14 ns |
+| `variant_eval` of int 4 == float 4.0 | 5.90 ns | 3.89 ns |
 | `variant_eval` of Vector2 + Vector2 | 4.56 ns | 3.34 ns |
 | `variant_eval` of Vector3 * float 0.5 | 4.74 ns | 3.54 ns |
 | `variant_eval` of Vector2i < Vector2i | 5.95 ns | 3.55 ns |
