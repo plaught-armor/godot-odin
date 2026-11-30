@@ -797,7 +797,7 @@ now also covers every other type except Object.
 | Value hashed | Engine call | Replacement |
 |---|---|---|
 | Vector3 | 5.9 ns | 4.7 ns |
-| PackedByteArray of 64 bytes | 12.5 ns | 12.7 ns |
+| PackedByteArray of 64 bytes | 14.3 ns | 13.2 ns |
 | Array of 8 Vector2 | 36.9 ns | 30.7 ns |
 
 The byte array is a tie: the murmur3 loop is latency-bound at about 11.5 ns for 64 bytes in any

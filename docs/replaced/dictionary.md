@@ -262,7 +262,7 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
 | Dictionary copy constructor and destructor | 7.8 ns | 2.6 ns |
 | Dictionary default constructor and destructor | 12.8 ns | 11.3 ns |
-| Dictionary default constructor, 16 int sets and destructor | 311 ns | 329 ns |
+| Dictionary default constructor, 16 int sets and destructor | 320 ns | 316 ns |
 | Typed Dictionary constructor of 16 ints to int keys and values, and destructor | 898 ns | 317 ns |
 | Typed Dictionary constructor of 16 ints to float keys and values, and destructor | 1056 ns | 355 ns |
 
