@@ -707,3 +707,54 @@ the edges of float and double, both infinities, NaN, and PackedByteArrays of one
 | `var_to_str` of a float | 63.0 ns | 35.0 ns |
 | `var_to_str` of a Vector3 | 287.9 ns | 74.2 ns |
 | `var_to_str` of `{"b": 2.5, "a": 1}` | 534.3 ns | 102.7 ns |
+
+`str_to_var` is in `UTILITY_VARIANT_IN_HOUSE` as well. Its `variant_utility_str_to_var` lives in
+`godot/utility_var_parse.odin`. It reads the text as `VariantParser::parse` reads a `StreamString`,
+which 4.7 and 4.8 parse alike. Only the first value is read, and the text after it is ignored.
+
+- Tokens follow `get_token`. Anything up to `' '` is whitespace, and `;` starts a comment that runs
+  to the end of the line. `#` and its hex digits are a Color through `Color::html`, so a `#` color at
+  the very end of the text reads as the end of the text and gives null, as the engine's does.
+- `"` starts a String, and `&"` or `@"` a StringName. The escapes are `\b \t \n \f \r \uXXXX
+  \UXXXXXX`, and UTF-16 surrogate escapes pair. Any other character after `\` is itself.
+- A number is an int unless it has a `.` or an exponent. An int wraps only when the last digit
+  passes `INT64_MAX`, as `String::to_int` does. A float goes through `runes_parse_float`.
+- The words are `true`, `false`, `null`, `nil`, `inf`, `-inf`, `inf_neg` and `nan`.
+- The constructors of the math types, Color, NodePath, RID, Signal, Callable and every packed
+  array are read under their current and old names. Their numbers are converted to the element type
+  as a Variant converts. A PackedByteArray takes base64 or a list of numbers. Constructors and byte
+  lists refuse a trailing comma. A PackedStringArray, an Array and a Dictionary accept one.
+- In a Dictionary, a later key equal to an earlier one sets its value.
+
+The engine's `str_to_var` reads the whole text again in these cases:
+
+- any text it fails to parse, since it decides the partial value;
+- a string character whose append logs an error: 0, a lone surrogate, or one past U+10FFFF;
+- an int with a digit past `INT64_MAX / 10`, and a float whose exponent the engine clips with a
+  warning;
+- a `#` color that `Color::html` refuses;
+- base64 that the engine's `ascii()` changes or that mbedtls refuses;
+- a float outside the range of an int32, a byte or an RID, which the engine casts as C++ leaves
+  undefined;
+- a NodePath that `node_path_parsed` leaves to the engine;
+- Object, Resource, SubResource, ExtResource and typed Array and Dictionary constructors;
+- nesting past 256;
+- any text whose layouts are not proven.
+
+`_check_variant_utilities` reads back what `var_to_str` wrote for the values of its own check,
+except Objects, which the engine would create anew. It also reads about 200 texts written by hand:
+
+- whitespace, comments, the int limits, and floats with and without exponents;
+- every word, and every escape with paired, lone and doubled surrogates;
+- unterminated Strings and `#` colors at the end of the text and before a space;
+- Arrays and Dictionaries with trailing commas, repeated and String-against-StringName keys, and
+  nesting 250 and 300 deep;
+- every constructor and old name, with wrong counts, ints that wrap and floats out of range;
+- every packed array, with base64 that is padded, spaced, split by line ends, empty and invalid;
+- text after the value, and embedded NULs.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `str_to_var` of `"-2.375"` | 45.4 ns | 20.2 ns |
+| `str_to_var` of `"Vector3(1.5, -2, 0.25)"` | 210.3 ns | 74.2 ns |
+| `str_to_var` of what `var_to_str` writes for `{"b": 2.5, "a": 1}` | 211.2 ns | 134.5 ns |

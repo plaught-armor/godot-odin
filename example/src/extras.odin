@@ -2253,6 +2253,9 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			t := godot.utility_var_to_str(at(&xs, 1))
 			r = godot.variant(t)
 			godot.destroy[.STRING](&t)
+		case 22:
+			t := at(&xs, 1)
+			r = godot.utility_str_to_var(godot.from_variant(godot.String, &t))
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)

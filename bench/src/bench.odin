@@ -6988,6 +6988,12 @@ Variant_Utility_Op :: enum i64 {
 	VAR_VECTOR3,
 	VAR_DICTIONARY_CALL, // the engine's var_to_str of {"b": 2.5, "a": 1}
 	VAR_DICTIONARY,
+	PARSE_FLOAT_CALL, // the engine's str_to_var of "-2.375", its Variant destroyed each round
+	PARSE_FLOAT,
+	PARSE_VECTOR3_CALL, // the engine's str_to_var of "Vector3(1.5, -2, 0.25)"
+	PARSE_VECTOR3,
+	PARSE_DICTIONARY_CALL, // the engine's str_to_var of what var_to_str writes for {"b": 2.5, "a": 1}
+	PARSE_DICTIONARY,
 }
 
 // Nanoseconds per `kind` round, the Variant arguments reread through a volatile load each round.
@@ -6995,6 +7001,7 @@ Variant_Utility_Op :: enum i64 {
 // destroys one; the result's first payload word feeds the sink.
 variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f64 {
 	vs: [3]godot.Variant
+	text: godot.String
 	count := 0
 	name, hash := cstring(""), i64(0)
 	t := i64(gde.VariantType.VECTOR3)
@@ -7063,8 +7070,16 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 		gde.variant_destroy(&k)
 		vs, count, name, hash = {godot.variant(d), {}, {}}, 1, "var_to_str", 866625479
 		dictionary.destroy(&d)
+	case .PARSE_FLOAT_CALL, .PARSE_FLOAT:
+		text, count, name, hash = String.of("-2.375"), 1, "str_to_var", 1891498491
+	case .PARSE_VECTOR3_CALL, .PARSE_VECTOR3:
+		text, count, name, hash = String.of("Vector3(1.5, -2, 0.25)"), 1, "str_to_var", 1891498491
+	case .PARSE_DICTIONARY_CALL, .PARSE_DICTIONARY:
+		text, count, name, hash = String.of("{\n\"b\": 2.5,\n\"a\": 1\n}"), 1, "str_to_var", 1891498491
 	}
 	defer gde.variant_destroy(&vs[0])
+	defer godot.destroy[.STRING](&text)
+	sp := &text
 	fn := godot.utility_function(name, hash)
 	vp := &vs
 	tp := &t
@@ -7178,6 +7193,22 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r := godot.utility_var_to_str(v[0])
 			sink ~= r._opaque[0]
 			godot.destroy[.STRING](&r)
+		}
+	case .PARSE_FLOAT_CALL, .PARSE_VECTOR3_CALL, .PARSE_DICTIONARY_CALL:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&sp)
+			args := [1]gde.ConstTypePtr{x}
+			r: godot.Variant
+			fn(&r, &args[0], 1)
+			sink ~= r._opaque[1]
+			gde.variant_destroy(&r)
+		}
+	case .PARSE_FLOAT, .PARSE_VECTOR3, .PARSE_DICTIONARY:
+		for _ in 0 ..< n {
+			x := intrinsics.volatile_load(&sp)
+			r := godot.utility_str_to_var(x^)
+			sink ~= r._opaque[1]
+			gde.variant_destroy(&r)
 		}
 	case .CONVERT_INT_CALL, .CONVERT_VECTOR_CALL, .CONVERT_ARRAY_CALL:
 		for _ in 0 ..< n {
