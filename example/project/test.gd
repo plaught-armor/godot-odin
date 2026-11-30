@@ -2013,6 +2013,22 @@ func _check_variant_utilities(b2: Bag) -> int:
 		want.append(var_to_bytes(v))
 		cases.append([24, v, true])
 		want.append(var_to_bytes_with_objects(v))
+		# The same values back from bytes, but for live Objects, which decode to new ones: the bytes
+		# without objects through both decoders, and the bytes with objects through their own.
+		if not _holds_object(v):
+			cases.append([25, var_to_bytes(v)])
+			want.append(bytes_to_var(var_to_bytes(v)))
+			cases.append([25, var_to_bytes(v), true])
+			want.append(bytes_to_var_with_objects(var_to_bytes(v)))
+			cases.append([25, var_to_bytes_with_objects(v), true])
+			want.append(bytes_to_var_with_objects(var_to_bytes_with_objects(v)))
+	# Buffers the encoders never write: text after a byte order mark, an int element of an
+	# Array[float], which the engine converts, and bytes after the value, which it ignores.
+	for raw: PackedByteArray in [PackedByteArray([4, 0, 0, 0, 6, 0, 0, 0, 0xef, 0xbb, 0xbf, 97, 98, 99, 0, 0]),
+			PackedByteArray([28, 0, 1, 0, 3, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0]),
+			PackedByteArray([2, 0, 0, 0, 7, 0, 0, 0, 9, 9])]:
+		cases.append([25, raw])
+		want.append(bytes_to_var(raw))
 	var got: Array = b2.variant_utilities(cases)
 	held.clear()
 	looped.clear()
@@ -2027,6 +2043,17 @@ func _check_variant_utilities(b2: Bag) -> int:
 				type_string(typeof(got[i])), str(want[i]), type_string(typeof(want[i]))])
 			return 1
 	return 0
+
+
+# Whether `v` holds an Object other than null, also inside an Array or Dictionary.
+func _holds_object(v: Variant) -> bool:
+	if typeof(v) == TYPE_OBJECT:
+		return v != null
+	if typeof(v) == TYPE_ARRAY:
+		return v.any(_holds_object)
+	if typeof(v) == TYPE_DICTIONARY:
+		return v.keys().any(_holds_object) or v.values().any(_holds_object)
+	return false
 
 
 # Whether `a` and `b` are the same type and value, bit for bit, except that any two NaNs, also in a

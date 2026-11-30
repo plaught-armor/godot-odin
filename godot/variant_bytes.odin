@@ -328,3 +328,424 @@ bytes_packed :: proc "contextless" (w: ^Bytes_Out, p: rawptr, type: gde.VariantT
 	}
 	return true
 }
+
+// `bytes_to_var` and `bytes_to_var_with_objects` in house: decode_variant of core/io/marshalls.cpp
+// read back, each value its header and then its data, as `variant_bytes` writes them. Math types
+// with the 64-bit flag hold doubles, which become the 32-bit real_t; Colors are always 32-bit.
+// Text stops at its first 0 byte, as String::append_utf8 stops. A packed byte array counts its
+// padding to 4 bytes even past the end of the buffer, as the engine's used size does, so a value
+// after it in a container reads from there. Bytes after the value are ignored.
+//
+// Left to the engine, for the whole buffer: any buffer it rejects, where it prints its error and
+// returns nil; text that is not strict UTF-8 or that starts with a byte order mark; an Object other
+// than a null one, which it builds as an EncodedObjectAsID or instantiates; a typed container of
+// Objects with elements, or whose type is a script in full; an element, key or value of a typed
+// container that is not exactly its type, which the engine converts or rejects; a NodePath in the
+// obsolete format; nesting past MAX_RECURSION_DEPTH; and any value whose layout is unproven.
+
+// The bytes decode_variant reads, from `at`. `at` may pass the end after a packed byte array's
+// padding, and every read after that fails.
+Bytes_In :: struct {
+	p: []u8,
+	at: int,
+}
+
+// `bytes_to_var(bytes)`.
+variant_utility_bytes_to_var :: proc "contextless" (bytes: PackedByteArray) -> Variant {
+	b := bytes
+	if out, ok := variant_unbytes(&b, false); ok { return out }
+	return engine_bytes_to_var(&b, "bytes_to_var")
+}
+
+// `bytes_to_var_with_objects(bytes)`.
+variant_utility_bytes_to_var_with_objects :: proc "contextless" (bytes: PackedByteArray) -> Variant {
+	b := bytes
+	if out, ok := variant_unbytes(&b, true); ok { return out }
+	return engine_bytes_to_var(&b, "bytes_to_var_with_objects")
+}
+
+// bytes_to_var or bytes_to_var_with_objects, `name`, through the engine. Both share their hash.
+@(cold)
+engine_bytes_to_var :: proc "contextless" (b: ^PackedByteArray, $name: cstring) -> (out: Variant) {
+	@(static) fn: gde.PtrUtilityFunction
+	if fn == nil { fn = utility_function(name, 4249819452) }
+	args := [1]gde.ConstTypePtr{b}
+	fn(&out, &args[0], 1)
+	return
+}
+
+// The value the bytes of `b` encode, its Objects in full when `full`. False with nothing made for
+// what the engine must decode.
+variant_unbytes :: proc "contextless" (b: ^PackedByteArray, full: bool) -> (out: Variant, ok: bool) {
+	if !packed_layout_known || !string_layout_known || !name_layout_known || !callable_layout_known ||
+	   !node_path_layout_known || !array_layout_known || !array_private_known || !array_same_typed_known ||
+	   !dict_layout_known || !dict_private_known || !dict_same_typed_known { return }
+	r := Bytes_In{p = packed_stored(u8, b)}
+	ok = unbytes_put(&r, &out, full, 0)
+	return
+}
+
+// The bytes left to read; below 0 past the end.
+unbytes_left :: #force_inline proc "contextless" (r: ^Bytes_In) -> int {
+	return len(r.p) - r.at
+}
+
+// A little-endian u32.
+unbytes_u32 :: #force_inline proc "contextless" (r: ^Bytes_In) -> (x: u32, ok: bool) {
+	if unbytes_left(r) < 4 { return }
+	x = u32((^u32le)(&raw_data(r.p)[r.at])^)
+	r.at += 4
+	return x, true
+}
+
+// A little-endian u64.
+unbytes_u64 :: #force_inline proc "contextless" (r: ^Bytes_In) -> (x: u64, ok: bool) {
+	if unbytes_left(r) < 8 { return }
+	x = u64((^u64le)(&raw_data(r.p)[r.at])^)
+	r.at += 8
+	return x, true
+}
+
+// _decode_string: a byte count, that many bytes of UTF-8, and padding to 4 bytes. The text stops
+// at its first 0 byte. False, with nothing made, where the engine fails or prints an error, and
+// for a byte order mark, which it skips.
+unbytes_text :: proc "contextless" (r: ^Bytes_In) -> (s: String, ok: bool) {
+	n := int(i32(unbytes_u32(r) or_return))
+	if n < 0 || n + (-n & 3) > unbytes_left(r) { return }
+	s = utf8_text_until(r.p[r.at:][:n], true) or_return
+	r.at += n + (-n & 3)
+	return s, true
+}
+
+// Gives up StringName `n`.
+unbytes_drop_name :: #force_inline proc "contextless" (n: ^StringName) {
+	if !name_release(n) { destroy[.STRING_NAME](n) }
+}
+
+// `n` reals into `dst`: doubles when `wide`, which become 32-bit floats, else 32-bit floats.
+unbytes_reals :: proc "contextless" (r: ^Bytes_In, dst: []f32, wide: bool) -> bool {
+	size := len(dst) * (8 if wide else 4)
+	if unbytes_left(r) < size { return false }
+	src := raw_data(r.p)[r.at:]
+	if wide {
+		for &x, i in dst { x = f32((^f64le)(&src[i * 8])^) }
+	} else {
+		intrinsics.mem_copy_non_overlapping(raw_data(dst), src, size)
+	}
+	r.at += size
+	return true
+}
+
+// The reals decode_variant reads for each real math type, inline in a Variant up to 4 and on the
+// heap above.
+UNBYTES_REALS := #partial [gde.VariantType]int {
+	.VECTOR2 = 2, .RECT2 = 4, .VECTOR3 = 3, .TRANSFORM2D = 6, .VECTOR4 = 4, .PLANE = 4,
+	.QUATERNION = 4, .AABB = 6, .BASIS = 9, .TRANSFORM3D = 12, .PROJECTION = 16,
+}
+
+// The 32-bit words decode_variant reads for each integer math type and Color, inline in a Variant.
+UNBYTES_WORDS := #partial [gde.VariantType]int {
+	.VECTOR2I = 2, .RECT2I = 4, .VECTOR3I = 3, .VECTOR4I = 4, .COLOR = 4,
+}
+
+// decode_variant into `out`, all zero bits, at `depth`. False, with `out` still holding nothing,
+// for what the engine must decode.
+unbytes_put :: proc "contextless" (r: ^Bytes_In, out: ^Variant, full: bool, depth: int) -> bool {
+	if depth > BYTES_MOST_DEPTH { return false }
+	header := unbytes_u32(r) or_return
+	if header & 0xff >= u32(gde.VariantType.VARIANT_MAX) { return false }
+	type := gde.VariantType(header & 0xff)
+	wide := header & BYTES_FLAG_64 != 0
+	at := rawptr(&out._opaque[VARIANT_DATA_WORD])
+	switch type {
+	case .NIL:
+	case .BOOL:
+		x := unbytes_u32(r) or_return
+		scalar_into(out, .BOOL, u8(x != 0))
+	case .INT:
+		if wide {
+			scalar_into(out, .INT, i64(unbytes_u64(r) or_return))
+		} else {
+			scalar_into(out, .INT, i64(i32(unbytes_u32(r) or_return)))
+		}
+	case .FLOAT:
+		if wide {
+			scalar_into(out, .FLOAT, transmute(f64)(unbytes_u64(r) or_return))
+		} else {
+			scalar_into(out, .FLOAT, f64(transmute(f32)(unbytes_u32(r) or_return)))
+		}
+	case .STRING:
+		s := unbytes_text(r) or_return
+		counted_into(out, .STRING, &s)
+	case .STRING_NAME:
+		s := unbytes_text(r) or_return
+		n := name_from_text(&s)
+		string_release(&s)
+		counted_into(out, .STRING_NAME, &n)
+	case .VECTOR2, .RECT2, .VECTOR3, .VECTOR4, .PLANE, .QUATERNION:
+		unbytes_reals(r, ([^]f32)(at)[:UNBYTES_REALS[type]], wide) or_return
+		(^u32)(out)^ = u32(type)
+	case .TRANSFORM2D, .AABB, .BASIS, .TRANSFORM3D, .PROJECTION:
+		buf: [16]f32
+		unbytes_reals(r, buf[:UNBYTES_REALS[type]], wide) or_return
+		from_type[type](out, &buf)
+	case .VECTOR2I, .RECT2I, .VECTOR3I, .VECTOR4I, .COLOR:
+		size := UNBYTES_WORDS[type] * 4
+		if unbytes_left(r) < size { return false }
+		intrinsics.mem_copy_non_overlapping(at, &raw_data(r.p)[r.at], size)
+		r.at += size
+		(^u32)(out)^ = u32(type)
+	case .RID:
+		scalar_into(out, .RID, unbytes_u64(r) or_return)
+	case .CALLABLE:
+		(^u32)(out)^ = u32(type)
+	case .SIGNAL:
+		s := unbytes_text(r) or_return
+		n := name_from_text(&s)
+		string_release(&s)
+		id, ok := unbytes_u64(r)
+		if !ok {
+			unbytes_drop_name(&n)
+			return false
+		}
+		(^u32)(out)^ = u32(type)
+		(^StringName)(at)^ = n
+		out._opaque[VARIANT_DATA_WORD + 1] = id
+	case .OBJECT:
+		// Only a null Object: an id of 0, or in full a class name that is empty.
+		if wide {
+			if (unbytes_u64(r) or_return) != 0 { return false }
+		} else {
+			if !full { return false }
+			s := unbytes_text(r) or_return
+			empty := len(string_read(&s)) == 0
+			string_release(&s)
+			if !empty { return false }
+		}
+		(^u32)(out)^ = u32(type)
+	case .NODE_PATH:
+		return unbytes_node_path(r, out)
+	case .DICTIONARY:
+		return unbytes_dictionary(r, out, header, full, depth)
+	case .ARRAY:
+		return unbytes_array(r, out, header, full, depth)
+	case .PACKED_BYTE_ARRAY ..= .PACKED_VECTOR4_ARRAY:
+		return unbytes_packed(r, out, type, wide)
+	case .VARIANT_MAX:
+		return false
+	}
+	return true
+}
+
+// A NodePath: its name count with the top bit set, its subname count and its flags, then each name
+// and subname as text, built as NodePath(names, subnames, absolute) builds it: the empty path for
+// no names, no subnames and a relative path, otherwise new data of reference count 1, as
+// `node_path_parsed` makes it. False for the old format, which the engine rejects, and the
+// obsolete one, flagged 2.
+unbytes_node_path :: proc "contextless" (r: ^Bytes_In, out: ^Variant) -> bool {
+	names := unbytes_u32(r) or_return
+	if names & 0x80000000 == 0 { return false }
+	names &= 0x7fffffff
+	subnames := unbytes_u32(r) or_return
+	flags := unbytes_u32(r) or_return
+	if flags & 2 != 0 || (i64(names) + i64(subnames)) * 4 > i64(unbytes_left(r)) { return false }
+	absolute := flags & 1 != 0
+	if names == 0 && subnames == 0 && !absolute {
+		out^ = {}
+		(^u32)(out)^ = u32(gde.VariantType.NODE_PATH)
+		return true
+	}
+	data := static_alloc(NODE_PATH_DATA_SIZE)
+	if data == nil { return false }
+	intrinsics.mem_zero(data, NODE_PATH_DATA_SIZE)
+	(^u32)(data)^ = 1
+	(^bool)(uintptr(data) + NODE_PATH_ABSOLUTE_OFFSET)^ = absolute
+	p: NodePath
+	(^rawptr)(&p)^ = data
+	lists := [2][^]StringName{
+		node_path_list_storage(data, NODE_PATH_NAMES_OFFSET, int(names)),
+		node_path_list_storage(data, NODE_PATH_SUBNAMES_OFFSET, int(subnames)),
+	}
+	counts := [2]u32{names, subnames}
+	for w, k in lists { for i in 0 ..< counts[k] { w[i] = {} } }
+	for w, k in lists {
+		for i in 0 ..< counts[k] {
+			s, ok := unbytes_text(r)
+			if !ok {
+				destroy[.NODE_PATH](&p)
+				return false
+			}
+			w[i] = name_from_text(&s)
+			string_release(&s)
+		}
+	}
+	counted_into(out, .NODE_PATH, &p)
+	return true
+}
+
+// _decode_container_type for ContainerTypeKind `kind`: the type, and for OBJECT its class name,
+// which holds its own reference: EncodedObjectAsID unless objects are decoded in full. False for
+// what the engine must decode: a type out of range or bad text, where it fails, and a script in
+// full, which it loads.
+unbytes_container :: proc "contextless" (r: ^Bytes_In, kind: u32, full: bool) -> (t: gde.VariantType, class: StringName, ok: bool) {
+	@(static) as_id: StringName
+	switch Container_Kind(kind) {
+	case .NONE:
+		return .NIL, {}, true
+	case .BUILTIN:
+		x := unbytes_u32(r) or_return
+		if x >= u32(gde.VariantType.VARIANT_MAX) { return }
+		t = gde.VariantType(x)
+		if t != .OBJECT || full { return t, {}, true }
+	case .CLASS_NAME, .SCRIPT:
+		s := unbytes_text(r) or_return
+		if full && Container_Kind(kind) == .CLASS_NAME {
+			class = name_from_text(&s)
+			string_release(&s)
+			return .OBJECT, class, true
+		}
+		string_release(&s)
+		if full { return }
+	}
+	if as_id == {} { as_id = static_name("EncodedObjectAsID") }
+	return .OBJECT, name_ref(&as_id), true
+}
+
+// An Array: the header's ContainerTypeKind, its element type, the size with its top bit ignored,
+// then each element, its storage sized to them. Typed with set_typed when its type is not NIL.
+unbytes_array :: proc "contextless" (r: ^Bytes_In, out: ^Variant, header: u32, full: bool, depth: int) -> bool {
+	t, class := unbytes_container(r, header >> BYTES_ELEMENT_SHIFT & 3, full) or_return
+	count, ok := unbytes_u32(r)
+	count &= 0x7fffffff
+	// Each element takes at least 4 bytes.
+	if !ok || i64(count) * 4 > i64(unbytes_left(r)) || (t == .OBJECT && count > 0) {
+		unbytes_drop_name(&class)
+		return false
+	}
+	a: Array
+	a, ok = array_blank(t, array_untyped_where if t == .NIL else array_typed_where)
+	if !ok {
+		unbytes_drop_name(&class)
+		return false
+	}
+	p := uintptr((^rawptr)(&a)^)
+	(^StringName)(p + ARRAY_TYPED_OFFSET + 8)^ = class
+	if count > 0 {
+		slot := (^rawptr)(p + ARRAY_DATA_OFFSET)
+		h := cow_realloc(slot, i64(count), size_of(Variant))
+		if h == nil {
+			destroy[.ARRAY](&a)
+			return false
+		}
+		xs := ([^]Variant)(slot^)
+		for i in 0 ..< i64(count) {
+			xs[i] = {}
+			if !unbytes_put(r, &xs[i], full, depth + 1) {
+				destroy[.ARRAY](&a)
+				return false
+			}
+			h[2] = i + 1
+			if t != .NIL && variant_tag(&xs[i]) != t {
+				destroy[.ARRAY](&a)
+				return false
+			}
+		}
+	}
+	counted_into(out, .ARRAY, &a)
+	return true
+}
+
+// A Dictionary: the header's ContainerTypeKinds, its key and value types, the size with its top
+// bit ignored, then each key and value, set as `dict[key] = value` sets them. Typed with set_typed
+// when either type is not NIL.
+unbytes_dictionary :: proc "contextless" (r: ^Bytes_In, out: ^Variant, header: u32, full: bool, depth: int) -> bool {
+	kt, key_class := unbytes_container(r, header >> BYTES_ELEMENT_SHIFT & 3, full) or_return
+	vt, value_class, ok := unbytes_container(r, header >> BYTES_VALUE_SHIFT & 3, full)
+	count: u32
+	if ok { count, ok = unbytes_u32(r) }
+	count &= 0x7fffffff
+	// Each key and value takes at least 4 bytes.
+	d: Dictionary
+	if ok && i64(count) * 8 <= i64(unbytes_left(r)) && ((kt != .OBJECT && vt != .OBJECT) || count == 0) {
+		d, ok = dict_blank(kt, vt, dict_untyped_where if kt == .NIL && vt == .NIL else dict_typed_where)
+	} else {
+		ok = false
+	}
+	if !ok {
+		unbytes_drop_name(&key_class)
+		unbytes_drop_name(&value_class)
+		return false
+	}
+	p := uintptr((^rawptr)(&d)^)
+	(^StringName)(p + DICT_KEY_TYPE_OFFSET + 8)^ = key_class
+	(^StringName)(p + DICT_VALUE_TYPE_OFFSET + 8)^ = value_class
+	for _ in 0 ..< count {
+		key, value: Variant
+		ok = unbytes_put(r, &key, full, depth + 1)
+		ok = ok && unbytes_put(r, &value, full, depth + 1)
+		ok = ok && (kt == .NIL || variant_tag(&key) == kt) && (vt == .NIL || variant_tag(&value) == vt)
+		ok = ok && dict_stored_set(&d, key, value)
+		stored_release(&key)
+		stored_release(&value)
+		if !ok {
+			destroy[.DICTIONARY](&d)
+			return false
+		}
+	}
+	counted_into(out, .DICTIONARY, &d)
+	return true
+}
+
+// A packed array of `type` after its header: the size, then the elements. Bytes count their
+// padding; each String is text; the vector arrays hold doubles when `wide`, which become 32-bit
+// floats.
+unbytes_packed :: proc "contextless" (r: ^Bytes_In, out: ^Variant, type: gde.VariantType, wide: bool) -> bool {
+	n := int(i32(unbytes_u32(r) or_return))
+	a: [2]u64
+	#partial switch type {
+	case .PACKED_BYTE_ARRAY:
+		if n < 0 || n > unbytes_left(r) { return false }
+		if n > 0 { intrinsics.mem_copy_non_overlapping(packed_storage(u8, &a, n), &raw_data(r.p)[r.at], n) }
+		r.at += n + (-n & 3)
+	case .PACKED_INT32_ARRAY, .PACKED_FLOAT32_ARRAY: unbytes_flat(r, &a, n, u32, 1, false) or_return
+	case .PACKED_INT64_ARRAY, .PACKED_FLOAT64_ARRAY: unbytes_flat(r, &a, n, u64, 1, false) or_return
+	case .PACKED_VECTOR2_ARRAY: unbytes_flat(r, &a, n, Vector2, 2, wide) or_return
+	case .PACKED_VECTOR3_ARRAY: unbytes_flat(r, &a, n, Vector3, 3, wide) or_return
+	case .PACKED_VECTOR4_ARRAY: unbytes_flat(r, &a, n, [4]f32, 4, wide) or_return
+	case .PACKED_COLOR_ARRAY: unbytes_flat(r, &a, n, [4]f32, 4, false) or_return
+	case .PACKED_STRING_ARRAY:
+		// A count below 0 is the empty array. Each String takes at least 4 bytes.
+		if n > 0 {
+			if n * 4 > unbytes_left(r) { return false }
+			w := packed_storage(String, &a, n)
+			intrinsics.mem_zero(w, n * size_of(String))
+			for i in 0 ..< n {
+				ok: bool
+				w[i], ok = unbytes_text(r)
+				if !ok {
+					destroy[type](&a)
+					return false
+				}
+			}
+		}
+	}
+	from_type[type](out, &a)
+	destroy[type](&a)
+	return true
+}
+
+// `n` elements of `E` into packed array `a`: `C` doubles each when `wide`, which become 32-bit
+// floats, else `E` as its bytes.
+unbytes_flat :: proc "contextless" (r: ^Bytes_In, a: rawptr, n: int, $E: typeid, $C: int, wide: bool) -> bool {
+	size := C * 8 if wide else size_of(E)
+	if n < 0 || n * size > unbytes_left(r) { return false }
+	if n == 0 { return true }
+	w := packed_storage(E, a, n)
+	if wide {
+		unbytes_reals(r, ([^]f32)(w)[:n * C], true) or_return
+	} else {
+		intrinsics.mem_copy_non_overlapping(w, &raw_data(r.p)[r.at], n * size)
+		r.at += n * size
+	}
+	return true
+}

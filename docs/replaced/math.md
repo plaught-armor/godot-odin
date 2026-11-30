@@ -839,3 +839,38 @@ and Dictionaries typed with a builtin type, a class and a script.
 | `var_to_bytes` of a Vector3 | 24.1 ns | 11.7 ns |
 | `var_to_bytes` of a String of 33 ASCII characters | 127.8 ns | 70.3 ns |
 | `var_to_bytes` of `{"b": 2.5, "a": 1}` | 175.0 ns | 39.2 ns |
+
+`bytes_to_var` and `bytes_to_var_with_objects` are in `UTILITY_VARIANT_IN_HOUSE` too. Their
+`variant_utility_bytes_to_var*`, in the same file, read back what `decode_variant` reads, and
+`unbytes_put` builds each value straight into its place: an element goes into the Array's own
+storage, sized from the count up front.
+
+- A header with bit 16 set holds doubles for the math types and packed vector arrays. They become
+  32-bit reals. Colors are always 32-bit.
+- Text ends at its first 0 byte, as `String::append_utf8` ends it. `utf8_text_until` reads eight
+  ASCII bytes at a time, which `get_string_from_utf8` now shares.
+- A packed byte array counts its padding even past the end of the buffer, so the next value in a
+  container reads from there and fails, as the engine's does.
+- A NodePath with no names, no subnames and a relative path is the empty NodePath.
+- Bytes after the value are ignored.
+
+The engine decodes these, and the replacement hands the whole buffer to it:
+
+- any buffer it rejects, where it prints its error;
+- text that is not strict UTF-8 or that starts with a byte order mark;
+- an Object other than a null one, which it builds as an `EncodedObjectAsID` or instantiates;
+- a typed container of Objects with elements, or typed with a script when Objects are in full;
+- an element, key or value of a typed container that is not exactly its type, which the engine
+  converts or rejects;
+- a NodePath in the obsolete format, and nesting past 1024;
+- any value whose layouts are not proven.
+
+`_check_variant_utilities` decodes every encoded value that holds no live Object: the bytes without
+Objects through both functions and the bytes with Objects through `bytes_to_var_with_objects`, plus
+text after a byte order mark, an int in an `Array[float]` and bytes after the value.
+
+| Function | Engine call | Replacement |
+|---|---|---|
+| `bytes_to_var` of a Vector3 | 16.7 ns | 10.0 ns |
+| `bytes_to_var` of a String of 33 ASCII characters | 44.6 ns | 20.8 ns |
+| `bytes_to_var` of `{"b": 2.5, "a": 1}` | 154.2 ns | 99.8 ns |

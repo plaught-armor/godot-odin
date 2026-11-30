@@ -427,25 +427,13 @@ utility_var_to_bytes :: proc "contextless" (variable: Variant) -> PackedByteArra
 	return variant_utility_var_to_bytes(variable)
 }
 utility_bytes_to_var :: proc "contextless" (bytes: PackedByteArray) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("bytes_to_var", 4249819452) }
-	__a_bytes := transmute([2]uintptr)bytes
-	__args := [1]gde.ConstTypePtr{&__a_bytes}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_bytes_to_var(bytes)
 }
 utility_var_to_bytes_with_objects :: proc "contextless" (variable: Variant) -> PackedByteArray {
 	return variant_utility_var_to_bytes_with_objects(variable)
 }
 utility_bytes_to_var_with_objects :: proc "contextless" (bytes: PackedByteArray) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("bytes_to_var_with_objects", 4249819452) }
-	__a_bytes := transmute([2]uintptr)bytes
-	__args := [1]gde.ConstTypePtr{&__a_bytes}
-	__ret: Variant
-	__fn(&__ret, &__args[0], 1)
-	return __ret
+	return variant_utility_bytes_to_var_with_objects(bytes)
 }
 utility_hash :: proc "contextless" (variable: Variant) -> i64 {
 	return variant_utility_hash(variable)

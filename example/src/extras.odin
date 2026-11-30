@@ -2278,6 +2278,11 @@ bag_variant_utilities :: proc(self: ^Bag, cases: godot.Array) -> godot.Array {
 			b := godot.utility_var_to_bytes_with_objects(v) if array.size(&xs) > 2 else godot.utility_var_to_bytes(v)
 			r = godot.variant(b)
 			godot.destroy[.PACKED_BYTE_ARRAY](&b)
+		case 25:
+			// With a third argument, bytes_to_var_with_objects. The bytes are borrowed.
+			v := at(&xs, 1)
+			b := godot.from_variant(godot.PackedByteArray, &v)
+			r = godot.utility_bytes_to_var_with_objects(b) if array.size(&xs) > 2 else godot.utility_bytes_to_var(b)
 		}
 		array.append(&out, r)
 		gde.variant_destroy(&r)
