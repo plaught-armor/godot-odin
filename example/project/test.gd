@@ -1296,7 +1296,14 @@ func _check_replaced_char_sets(b2: Bag) -> int:
 	# Longer Strings, which lose most or all of their characters.
 	for count: int in [85, 86, 200]:
 		failures += _check_replaced_char_set(b2, "abc".repeat(count), "ab", x)
+		failures += _check_replaced_char_set(b2, "abc".repeat(count), "a", x)
 		failures += _check_replaced_char_set(b2, "abc".repeat(count) + "d", "abc", x)
+	# Every length up to 12 with the removed character at every phase of four, for the four
+	# characters a pass that the replacements remove by, and their tail.
+	for n: int in 13:
+		for keys: String in ["a", "b", "ab"]:
+			failures += _check_replaced_char_set(b2, "aabab".repeat(3).left(n), keys, x)
+			failures += _check_replaced_char_set(b2, "babba".repeat(3).left(n), keys, x)
 	# Each of these makes the engine print an error, which the replacements print as well.
 	failures += _check_replaced_char_set(b2, "abc", "a", 0)
 	failures += _check_replaced_char_set(b2, "abc", "ab", 0)

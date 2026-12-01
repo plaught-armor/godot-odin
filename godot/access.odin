@@ -1514,6 +1514,53 @@ string_replace_char :: proc "contextless" (self: ^String, key: i64, with: i64) -
 	return
 }
 
+// The byte shuffle for `runes_drop` that moves the lanes of four characters not marked in bit `k`
+// of the index to the front, in order.
+@(private)
+RUNES_DROP_SHUFFLE := [16]#simd[16]u8{
+	{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+	{4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 128, 128, 128, 128},
+	{0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15, 128, 128, 128, 128},
+	{8, 9, 10, 11, 12, 13, 14, 15, 128, 128, 128, 128, 128, 128, 128, 128},
+	{0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 128, 128, 128, 128},
+	{4, 5, 6, 7, 12, 13, 14, 15, 128, 128, 128, 128, 128, 128, 128, 128},
+	{0, 1, 2, 3, 12, 13, 14, 15, 128, 128, 128, 128, 128, 128, 128, 128},
+	{12, 13, 14, 15, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128},
+	{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 128, 128, 128, 128},
+	{4, 5, 6, 7, 8, 9, 10, 11, 128, 128, 128, 128, 128, 128, 128, 128},
+	{0, 1, 2, 3, 8, 9, 10, 11, 128, 128, 128, 128, 128, 128, 128, 128},
+	{8, 9, 10, 11, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128},
+	{0, 1, 2, 3, 4, 5, 6, 7, 128, 128, 128, 128, 128, 128, 128, 128},
+	{4, 5, 6, 7, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128},
+	{0, 1, 2, 3, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128},
+	{128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128},
+}
+
+// Writes the characters of `a` that are not in `set` to `w` from `j` on, and gives where the
+// writing ended. Four characters a pass: the ones to drop are marked with a compare per character
+// of `set`, and a byte shuffle chosen by the marks moves the others to the front of the four, all
+// four written and `j` moved past the ones kept. Each pass writes `w[j:j + 4]`, so `w` must hold
+// those four: room for at least `j + len(a)` characters with `j` before each pass no greater than where the
+// pass reads in `a`, as for a removal into the same storage. SSSE3, which the engine requires.
+@(private, enable_target_feature = "ssse3,popcnt")
+runes_drop :: proc "contextless" (w: [^]rune, j: int, a: []rune, set: []rune) -> int #no_bounds_check {
+	j, i := j, 0
+	for ; i + 4 <= len(a); i += 4 {
+		v := intrinsics.unaligned_load((^#simd[4]u32)(&a[i]))
+		hit: #simd[4]u32
+		for c in set { hit = intrinsics.simd_bit_or(hit, intrinsics.simd_lanes_eq(v, #simd[4]u32{u32(c), u32(c), u32(c), u32(c)})) }
+		m := u32(transmute(u8)intrinsics.simd_extract_msbs(hit))
+		kept := intrinsics.simd_runtime_swizzle(transmute(#simd[16]u8)v, RUNES_DROP_SHUFFLE[m])
+		intrinsics.unaligned_store((^#simd[4]u32)(&w[j]), transmute(#simd[4]u32)kept)
+		j += 4 - int(intrinsics.count_ones(m))
+	}
+	for c in a[i:] {
+		w[j] = c
+		j += int(!runes_has(set, c))
+	}
+	return j
+}
+
 // `self` without its `what` characters: the engine's `remove_char`, which takes the low 32 bits
 // of `what`. A copy of `self` when it has none. The caller destroys the result.
 string_remove_char :: proc "contextless" (self: ^String, what: i64) -> (out: String) {
@@ -1525,11 +1572,8 @@ string_remove_char :: proc "contextless" (self: ^String, what: i64) -> (out: Str
 	// trimmed. Every character is written at `j`, which only moves past the ones kept.
 	w := string_storage(&out, len(a))
 	copy(w[:first], a[:first])
-	j := first
-	for c in a[first + 1:] {
-		w[j] = c
-		j += int(c != k)
-	}
+	set := [1]rune{k}
+	j := runes_drop(w, first, a[first + 1:], set[:])
 	w[j] = 0
 	string_storage_trim(&out, j + 1)
 	return
@@ -1569,11 +1613,7 @@ string_remove_chars :: proc "contextless" (self: ^String, chars: String) -> (out
 	// Written as `string_remove_char` writes: into storage for the whole length, trimmed after.
 	w := string_storage(&out, len(a))
 	copy(w[:first], a[:first])
-	j := first
-	for c in a[first + 1:] {
-		w[j] = c
-		j += int(!runes_has(set, c))
-	}
+	j := runes_drop(w, first, a[first + 1:], set)
 	w[j] = 0
 	string_storage_trim(&out, j + 1)
 	return
