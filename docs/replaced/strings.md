@@ -55,9 +55,9 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.insert` | `string_insert` | Godot 4.7-stable | 22 ns | 14 ns |
 | `String.erase` | `string_erase` | Godot 4.7-stable | 54 ns | 12 ns |
 | `String.replace_char` | `string_replace_char` | Godot 4.7-stable | 26 ns | 14 ns |
-| `String.remove_char` | `string_remove_char` | Godot 4.7-stable | 27 ns | 16 ns |
+| `String.remove_char` | `string_remove_char` | Godot 4.7-stable | 26.0 ns | 13.3 ns |
 | `String.replace_chars` | `string_replace_chars` | Godot 4.7-stable | 48 ns | 31 ns |
-| `String.remove_chars` | `string_remove_chars` | Godot 4.7-stable | 41 ns | 30 ns |
+| `String.remove_chars` | `string_remove_chars` | Godot 4.7-stable | 37.7 ns | 19.1 ns |
 | `String.lpad` | `string_lpad` | Godot 4.7-stable | 56 ns | 19 ns |
 | `String.rpad` | `string_rpad` | Godot 4.7-stable | 51 ns | 18 ns |
 | `String.pad_zeros` | `string_pad_zeros` | Godot 4.7-stable | 61 ns | 12 ns |
@@ -191,9 +191,14 @@ and positions at and past each end, on the refused arguments, on numbers past 32
 look for, searched for each character as the engine does; a set of one character goes to the
 single-character method, as in the engine. They are timed replacing and removing `/` and `_` in
 the same path, and `remove_char` and `remove_chars` are also benched on that path 40 times over
-(1040 characters: 443 ns to 328 ns and 996 ns to 902 ns). `_check_replaced_char_sets` checks
-both, as String and as StringName, on every pair of 9 fixed Strings and 11 sets, on longer
-Strings, on the refused NUL replacement and on 20000 seeded random rounds.
+(1040 characters: 440 ns to 177 ns and 1043 ns to 332 ns). Both remove four characters a pass:
+each lane of the four is compared with every character of the set, the mask of matches picks a
+byte shuffle from a table of 16 that packs the kept lanes to the front, and all four lanes are
+stored with the write position moved past the kept ones only, so the storage needs room for three
+characters past the result, which the longer String's storage has. `_check_replaced_char_sets`
+checks both, as String and as StringName, on every pair of 9 fixed Strings and 11 sets, on longer
+Strings, on every length up to 12 with the removed characters at each phase of four, on the
+refused NUL replacement and on 20000 seeded random rounds.
 
 `string_lpad`, `string_rpad`, `string_pad_zeros` and `string_pad_decimals` work out the length of
 the result and write it once, where the engine builds the padding as a String of its own and then
