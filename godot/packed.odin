@@ -1,6 +1,7 @@
 package godot
 
 import "base:intrinsics"
+import "core:simd/x86"
 import gde "../gdextension"
 
 // Packed array reads computed in place, under the names and signatures the bindings generated
@@ -1461,9 +1462,22 @@ v3_group_hits :: #force_inline proc "contextless" (floats: [^]f32, needles: [3]#
 	return m & (m >> 1) & (m >> 2) & 0b001001001001
 }
 
+// The four Vector4s or Colors at `p` against `needle`, one bit each, set where all four lanes
+// equal. The four lane masks are packed to bytes and read by one movemask, a nibble per element.
+@(private, enable_target_feature="sse2")
+q4_group_hits :: #force_inline proc "contextless" (p: ^$E, needle: #simd[4]f32) -> u32 {
+	q := ([^]E)(p)
+	m0 := transmute(x86.__m128i)intrinsics.simd_lanes_eq(elem_lanes(&q[0]), needle)
+	m1 := transmute(x86.__m128i)intrinsics.simd_lanes_eq(elem_lanes(&q[1]), needle)
+	m2 := transmute(x86.__m128i)intrinsics.simd_lanes_eq(elem_lanes(&q[2]), needle)
+	m3 := transmute(x86.__m128i)intrinsics.simd_lanes_eq(elem_lanes(&q[3]), needle)
+	m := u32(x86._mm_movemask_epi8(x86._mm_packs_epi16(x86._mm_packs_epi32(m0, m1), x86._mm_packs_epi32(m2, m3))))
+	return m & (m >> 1) & (m >> 2) & (m >> 3) & 0x1111
+}
+
 // Vector::find: the first `v` at or after `from`, a negative `from` counting back from the end, or
 // -1, also for a `from` outside the array.
-@(private)
+@(private, enable_target_feature="sse2")
 packed_find :: proc "contextless" (xs: []$E, v: ^E, from: i64) -> i64 {
 	n := i64(len(xs))
 	from := from + n if from < 0 else from
@@ -1490,10 +1504,17 @@ packed_find :: proc "contextless" (xs: []$E, v: ^E, from: i64) -> i64 {
 			}
 			return -1
 		}
-	} else when E != Vector4 && E != Color {
+	} else when E == Vector4 || E == Color {
+		// Four at a time by `q4_group_hits`; the lowest set bit is the first match.
+		needle := elem_lanes(v)
+		#no_bounds_check for _ in 0 ..< (n - from) / 4 {
+			hits := q4_group_hits(&xs[start], needle)
+			if hits != 0 { return start + i64(intrinsics.count_trailing_zeros(hits) / 4) }
+			start += 4
+		}
+	} else {
 		// Whole blocks of PACKED_BLOCK tested with no branch per element, so the compares vectorize;
-		// the block holding the first `v` is then searched one by one. Not for Vector4 and Color:
-		// one of those is a whole vector compare already, and searching a block twice costs more.
+		// the block holding the first `v` is then searched one by one.
 		#no_bounds_check for _ in 0 ..< (n - from) / PACKED_BLOCK {
 			hit := false
 			#unroll for k in 0 ..< PACKED_BLOCK { hit |= elem_eq(&xs[start + i64(k)], v) }
@@ -1544,7 +1565,7 @@ packed_rfind :: proc "contextless" (xs: []$E, v: ^E, from: i64) -> i64 {
 }
 
 // Vector::count: how many elements equal `v`.
-@(private)
+@(private, enable_target_feature="sse2")
 packed_count :: proc "contextless" (xs: []$E, v: ^E) -> (c: i64) {
 	when size_of(E) == 1 {
 		// Bytes are counted 255 at a time into a byte, so the compares stay sixteen to an
@@ -1565,6 +1586,14 @@ packed_count :: proc "contextless" (xs: []$E, v: ^E) -> (c: i64) {
 		groups := len(xs) / 4
 		#no_bounds_check for g in 0 ..< groups {
 			c += i64(intrinsics.count_ones(v3_group_hits(floats[g * 12:], needles)))
+		}
+		for &e in xs[groups * 4:] { c += i64(elem_eq(&e, v)) }
+	} else when E == Vector4 || E == Color {
+		// Four at a time by `q4_group_hits`, whose set bits are the matches.
+		needle := elem_lanes(v)
+		groups := len(xs) / 4
+		#no_bounds_check for g in 0 ..< groups {
+			c += i64(intrinsics.count_ones(q4_group_hits(&xs[g * 4], needle)))
 		}
 		for &e in xs[groups * 4:] { c += i64(elem_eq(&e, v)) }
 	} else {
