@@ -663,9 +663,9 @@ replace_first_in :: proc "contextless" (s: ^String, n: Rune_Needle, with: []rune
 	total := len(chars) + len(with) - n.count
 	if total == 0 { return }
 	w := string_storage(&out, total + 1)[:total + 1]
-	j := copy(w, chars[:at])
-	j += copy(w[j:], with)
-	j += copy(w[j:], chars[at + n.count:])
+	j := runes_put(w, chars[:at])
+	j += runes_put(w[j:], with)
+	j += runes_put(w[j:], chars[at + n.count:])
 	w[total] = 0
 	return
 }
@@ -1190,9 +1190,9 @@ string_path_join :: proc "contextless" (self: ^String, path: String) -> (out: St
 	if len(b) == 0 && slash == 0 { return string_copy(self) }
 	n := len(a) + slash + len(b)
 	w := string_storage(&out, n + 1)
-	copy(w[:len(a)], a)
+	runes_put(w[:len(a)], a)
 	if slash == 1 { w[len(a)] = '/' }
-	copy(w[len(a) + slash:n], b)
+	runes_put(w[len(a) + slash:n], b)
 	w[n] = 0
 	return
 }
@@ -1220,11 +1220,11 @@ string_repeat :: proc "contextless" (self: ^String, count: i64) -> (out: String)
 @(private)
 runes_fill_repeat :: proc "contextless" (w: []rune, pattern: []rune) {
 	done := min(len(w), len(pattern))
-	copy(w[:done], pattern)
+	runes_put(w[:done], pattern[:done])
 	// Each round copies what is written so far, so the written part doubles.
 	for done < len(w) {
 		step := min(done, len(w) - done)
-		copy(w[done:][:step], w[:step])
+		runes_put(w[done:][:step], w[:step])
 		done += step
 	}
 }
@@ -1240,7 +1240,7 @@ string_lpad :: proc "contextless" (self: ^String, min_length: i64, character: St
 	n := pad + len(a)
 	w := string_storage(&out, n + 1)
 	runes_fill_repeat(w[:pad], c)
-	copy(w[pad:n], a)
+	runes_put(w[pad:n], a)
 	w[n] = 0
 	return
 }
@@ -1253,7 +1253,7 @@ string_rpad :: proc "contextless" (self: ^String, min_length: i64, character: St
 	if padding <= 0 || len(c) == 0 { return string_copy(self) }
 	n := len(a) + int(padding) * len(c)
 	w := string_storage(&out, n + 1)
-	copy(w[:len(a)], a)
+	runes_put(w[:len(a)], a)
 	runes_fill_repeat(w[len(a):n], c)
 	w[n] = 0
 	return
@@ -1271,9 +1271,9 @@ string_pad_zeros :: proc "contextless" (self: ^String, digits: i64) -> (out: Str
 	if end == 0 || zeros <= 0 { return string_copy(self) }
 	n := len(a) + int(zeros)
 	w := string_storage(&out, n + 1)
-	copy(w[:begin], a[:begin])
+	runes_put(w[:begin], a[:begin])
 	for i in begin ..< begin + int(zeros) { w[i] = '0' }
-	copy(w[begin + int(zeros):n], a[begin:])
+	runes_put(w[begin + int(zeros):n], a[begin:])
 	w[n] = 0
 	return
 }
@@ -1295,7 +1295,7 @@ string_pad_decimals :: proc "contextless" (self: ^String, digits: i64) -> (out: 
 	if zeros == 0 { return string_copy(self) }
 	n := len(a) + add + zeros
 	w := string_storage(&out, n + 1)
-	copy(w[:len(a)], a)
+	runes_put(w[:len(a)], a)
 	if add == 1 { w[len(a)] = '.' }
 	for i in len(a) + add ..< n { w[i] = '0' }
 	w[n] = 0
@@ -1447,9 +1447,9 @@ string_insert :: proc "contextless" (self: ^String, position: i64, what: String)
 	at := int(min(position, i64(len(a))))
 	n := len(a) + len(b)
 	w := string_storage(&out, n + 1)
-	copy(w[:at], a[:at])
-	copy(w[at:][:len(b)], b)
-	copy(w[at + len(b):n], a[at:])
+	runes_put(w[:at], a[:at])
+	runes_put(w[at:][:len(b)], b)
+	runes_put(w[at + len(b):n], a[at:])
 	w[n] = 0
 	return
 }
@@ -1478,8 +1478,8 @@ string_erase :: proc "contextless" (self: ^String, position: i64, chars: i64) ->
 	if n == len(a) { return string_copy(self) }
 	if n == 0 { return }
 	w := string_storage(&out, n + 1)
-	copy(w[:head], a[:head])
-	copy(w[head:n], a[tail:])
+	runes_put(w[:head], a[:head])
+	runes_put(w[head:n], a[tail:])
 	w[n] = 0
 	return
 }
@@ -1640,10 +1640,10 @@ string_indent :: proc "contextless" (self: ^String, prefix: String) -> (out: Str
 		end := runes_index(a, '\n', start)
 		stop := len(a) if end < 0 else end + 1
 		if end != start {
-			copy(w[j:][:len(p)], p)
+			runes_put(w[j:][:len(p)], p)
 			j += len(p)
 		}
-		copy(w[j:][:stop - start], a[start:stop])
+		runes_put(w[j:][:stop - start], a[start:stop])
 		j += stop - start
 		start = stop
 	}
@@ -1913,9 +1913,9 @@ string_join :: proc "contextless" (self: ^String, parts: PackedStringArray) -> (
 	w := string_storage(&out, size + 1)
 	at := 0
 	for &part, i in list {
-		if i > 0 { at += copy(w[at:at + len(between)], between) }
+		if i > 0 { at += runes_put(w[at:at + len(between)], between) }
 		chars := string_read(&part)
-		at += copy(w[at:at + len(chars)], chars)
+		at += runes_put(w[at:at + len(chars)], chars)
 	}
 	w[at] = 0
 	return

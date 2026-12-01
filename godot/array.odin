@@ -897,7 +897,7 @@ array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, 
 	}
 	xs := ([^]Variant)(slot^)
 	#no_bounds_check {
-		if at < n { intrinsics.mem_copy(&xs[at + 1], &xs[at], int(n - at) * size_of(Variant)) }
+		if at < n { small_move(&xs[at + 1], &xs[at], int(n - at) * size_of(Variant)) }
 		stored_write(&xs[at], v, kind)
 	}
 	h[2] = n + 1
@@ -961,7 +961,7 @@ array_taken :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (x: V
 	xs := ([^]Variant)(slot^)
 	#no_bounds_check {
 		x = xs[at]
-		if at < n { intrinsics.mem_copy(&xs[at], &xs[at + 1], int(n - at) * size_of(Variant)) }
+		if at < n { small_move(&xs[at], &xs[at + 1], int(n - at) * size_of(Variant)) }
 	}
 	h[2] = n
 	cow_shrink(slot, h, n, size_of(Variant))
