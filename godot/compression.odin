@@ -125,12 +125,31 @@ fastlz_decoded :: proc "contextless" (src, dst: []u8) -> int #no_bounds_check {
 			}
 			length += 3
 			if op + length > limit || ref < 0 { return 0 }
-			match_copy(raw_data(dst), op, op - ref, length)
+			if op - ref >= 8 && op + length + 8 <= limit {
+				// Eight bytes at a time, not a call for a copy of a few bytes; at least 8 back, so
+				// each word read is already written. Bytes past the match are written over later
+				// or dropped with the rest past the bytes returned.
+				w := dst[op:]
+				m := dst[ref:]
+				for i := 0; i < length; i += 8 {
+					intrinsics.unaligned_store((^u64)(&w[i]), intrinsics.unaligned_load((^u64)(&m[i])))
+				}
+			} else {
+				match_copy(raw_data(dst), op, op - ref, length)
+			}
 			op += length
 		} else {
 			ctrl += 1
 			if op + ctrl > limit || ip + ctrl > n { return 0 }
-			intrinsics.mem_copy_non_overlapping(&dst[op], &src[ip], ctrl)
+			if op + 32 <= limit && ip + 32 <= n {
+				// A run is at most 32 literals: two 16-byte words, past the run where it is shorter.
+				w := (^#simd[16]u8)(&dst[op])
+				l := (^#simd[16]u8)(&src[ip])
+				intrinsics.unaligned_store(w, intrinsics.unaligned_load(l))
+				intrinsics.unaligned_store((^#simd[16]u8)(&dst[op + 16]), intrinsics.unaligned_load((^#simd[16]u8)(&src[ip + 16])))
+			} else {
+				intrinsics.mem_copy_non_overlapping(&dst[op], &src[ip], ctrl)
+			}
 			ip += ctrl
 			op += ctrl
 		}

@@ -290,7 +290,7 @@ equal the payload, because the engine's call does not return.
 | `PackedByteArray.decompress` of 300 bytes deflated | 1440 ns | 958 ns |
 | `PackedByteArray.decompress` of 200 KB deflated | 144.1 µs | 128.6 µs |
 | `PackedByteArray.decompress` of 200 KB gzipped | 159.5 µs | 94.9 µs |
-| `PackedByteArray.decompress` of 200 KB FastLZ | 149.3 µs | 142.7 µs |
+| `PackedByteArray.decompress` of 200 KB FastLZ | 150.1 µs | 69.9 µs |
 | `PackedByteArray.decompress_dynamic` of 200 KB deflated | 156.9 µs | 129.7 µs |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
@@ -319,7 +319,9 @@ against 110 µs, and GZip 145 µs against 81 µs. At 300 bytes, building the dyn
 tables is most of the decode: the code lengths are counted as the block header is read, or into
 four histograms for the fixed and code-length tables, so a run of one
 length does not chain its increments through one counter, and each root code fills one entry of
-the table, which doubles as the code length grows, in place of a stride loop per code.
+the table, which doubles as the code length grows, in place of a stride loop per code. FastLZ
+copies a literal run as two 16-byte words and a match at least 8 back eight bytes at a time,
+where the buffers have room past it, in place of a libc memcpy call per run or match.
 
 ## Packed array constructors
 
