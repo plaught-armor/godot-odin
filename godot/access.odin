@@ -908,12 +908,14 @@ runes_recase :: proc "contextless" (text: []rune, out: []rune, $KIND: Recase) ->
 	when KIND != .SNAKE && KIND != .KEBAB { starts := true }
 	for c, i in text {
 		next := letter_of(text[i + 1]) if i + 1 < len(text) else Letter.OTHER
-		split := (RECASE_SPLITS[prev][curr] >> u8(next)) & 1 != 0
+		// Every class is in the table, and the shift stays under 8.
+		split: u8 = ---
+		#no_bounds_check split = (RECASE_SPLITS[prev][curr] >> (u8(next) & 7)) & 1
 		gap := curr == .GAP
 		prev, curr = curr, next
 		when KIND == .SNAKE || KIND == .KEBAB {
 			JOIN :: '_' when KIND == .SNAKE else '-'
-			if split { put_rune(out, &n, JOIN) }
+			if split != 0 { put_rune(out, &n, JOIN) }
 			put_rune(out, &n, JOIN if gap else rune_lower(c))
 		} else {
 			if gap {
@@ -921,7 +923,7 @@ runes_recase :: proc "contextless" (text: []rune, out: []rune, $KIND: Recase) ->
 				continue
 			}
 			lowered := rune_lower(c)
-			if split || starts {
+			if split != 0 || starts {
 				// The engine changes the case of the first character of a word it has
 				// already lowered.
 				when KIND == .CAMEL {
