@@ -125,9 +125,13 @@ String in it released first. `sort` of the five number types (`packed_stored_sor
 when the storage is not shared, or once copied as `set` copies it, and no float is -0 unless one is
 a NaN. With neither, two elements neither of which sorts before the other have the same bits, so
 any correct sort gives the engine's order. Up to 16 elements are sorted by insertion, except 9 to 16 numbers, which go through a sorting network: Batcher's 63 compare-exchanges as min and max, on 16 slots filled past the elements with the type's largest value (infinity for floats). Insertion's branches mispredict on random numbers, and 16 int32s took 32.8 ns against the engine's 31.2 on 4.8. Bytes from 64 are sorted by counting.
-4-byte numbers from 256, and 8-byte ones from 8192, are sorted by radix: one stable pass per byte
-of a 4-byte key and per 11 bits of an 8-byte one, six passes, on keys that order as the numbers do,
-skipping a pass where every key holds the same digit. 8-byte numbers from 128 to 8191 are sorted by a quicksort whose partition has no branch on the compare,
+4-byte integers from 256, 4-byte floats from 512, and 8-byte numbers from 8192, are sorted by
+radix: one stable pass per byte of a 4-byte key and per 11 bits of an 8-byte one, six passes, on
+keys that order as the numbers do, skipping a pass where every key holds the same digit. The floats
+go to radix later because the top byte of their keys, the sign and most of the exponent, takes few
+values in most arrays, and each element of that pass that adds to the count it last added to waits
+on that store: 256 floats in ±4096 took 1218 ns by radix and 1124 by quicksort. 4-byte numbers from
+160, and 8-byte ones from 128, up to those sizes are sorted by a quicksort whose partition has no branch on the compare,
 with a heapsort past twice log2 of the size in depth and insertion for parts of 24 or fewer, 16
 for Strings, whose compares cost more than the partition's moves. Every other size calls the engine, whose
 introsort measured as fast there or faster. `PackedStringArray.sort` sorts at every size, as
@@ -255,7 +259,7 @@ equal the payload, because the engine's call does not return.
 | `PackedInt32Array.sort` of 16 | 34.4 ns | 25.0 ns |
 | `PackedInt32Array.sort` of 256 | 1451 ns | 848 ns |
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
-| `PackedFloat32Array.sort` of 256 | 1375 ns | 1193 ns |
+| `PackedFloat32Array.sort` of 256 | 1399 ns | 1186 ns |
 | `PackedFloat32Array.sort` of 4096 | 33.6 µs | 16.4 µs |
 | `PackedFloat64Array.sort` of 256 | 1345 ns | 1116 ns |
 | `PackedInt64Array.sort` of 4096 | 38.6 µs | 24.2 µs |
