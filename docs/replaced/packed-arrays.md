@@ -288,7 +288,7 @@ equal the payload, because the engine's call does not return.
 | `PackedVector4Array.sort` of 8192 | 392 µs | 56 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
-| `PackedByteArray.decompress` of 300 bytes deflated | 1432 ns | 871 ns |
+| `PackedByteArray.decompress` of 300 bytes deflated | 1452 ns | 828 ns |
 | `PackedByteArray.decompress` of 200 KB deflated | 143.9 µs | 76.3 µs |
 | `PackedByteArray.decompress` of 200 KB gzipped | 158.8 µs | 76.7 µs |
 | `PackedByteArray.decompress` of 200 KB FastLZ | 149.8 µs | 61.2 µs |
@@ -320,7 +320,9 @@ pinned on 4.7, on a day the engine rows ran about 20% slower than before. At 300
 tables is most of the decode: the code lengths are counted as the block header is read, or into
 four histograms for the fixed and code-length tables, so a run of one
 length does not chain its increments through one counter, and each root code fills one entry of
-the table, which doubles as the code length grows, in place of a stride loop per code. FastLZ
+the table, which doubles as the code length grows, in place of a stride loop per code. The
+header's code lengths refill the bit reader only when fewer than 14 bits are left, and test for
+reading past the end once after the last length; that took about 35 ns off. FastLZ
 copies a literal run as two 16-byte words and a match at least 8 back, or ending before the
 output it starts, eight bytes at a time, where the buffers have room past it, in place of a libc
 memcpy call per run or match. Most matches in the 200 KB text are 8 bytes or less, so the first
