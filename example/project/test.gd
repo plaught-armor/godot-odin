@@ -2987,7 +2987,8 @@ func _nan_sorted_hex(r: Variant) -> String:
 # have 8191 or 8192 8-byte elements, either side of where quicksort gives way to radix, and six
 # have 12287 or 12288 Vector4s and Colors. 767 and 768 Vector3s, Vector4s and Colors sit either side
 # of where their first-component keys go to radix, and 255 and 256 Vector2s and 383 and 384
-# Vector3s, Vector4s and Colors either side of where they leave the engine. A third take any byte, which gives NaNs, sorted in the bindings' own order, a third take bytes
+# Vector3s, Vector4s and Colors either side of where they leave the engine. 159 and 160 4-byte elements sit either side of where they leave
+# the engine, and 510 and 512 either side of where floats go from quicksort to radix. A third take any byte, which gives NaNs, sorted in the bindings' own order, a third take bytes
 # from a few that give equal elements and floats of both signs with no NaN or -0, and a third add
 # 0x80, which gives -0; the long rounds of the second hundreds all take the few, so their radix
 # runs rather than the engine. Both
@@ -2998,7 +2999,7 @@ func _check_replaced_packed_sorts(b2: Bag) -> int:
 	rng.seed = 20261126
 	var digits: PackedStringArray = PackedStringArray()
 	var want: PackedStringArray = PackedStringArray()
-	var sizes: Array[int] = [0, 16, 64, 128, 1008, 1024, 24560, 24576, 1024, 4096, 8192, 16384, 2040, 2048, 4596, 4608, 6128, 6144, 9204, 9216, 12272, 12288, -1, -1, -1]
+	var sizes: Array[int] = [0, 16, 64, 128, 636, 640, 1008, 1024, 24560, 24576, 1024, 4096, 8192, 16384, 2040, 2048, 4596, 4608, 6128, 6144, 9204, 9216, 12272, 12288, -1, -1, -1]
 	var few: PackedByteArray = [0x00, 0x3f, 0xc0, 0x40, 0x41]
 	var signed: PackedByteArray = [0x00, 0x00, 0x80, 0x3f, 0xc0]
 	for round: int in 900:
