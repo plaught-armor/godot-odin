@@ -705,17 +705,78 @@ wrapped_inflated :: proc "contextless" (src: []u8, o: ^Inflate_Out, gzip: bool) 
 	return n, true
 }
 
-// The CRC-32 of `xs`, as zlib's crc32 gives it: folded 64 bytes per step with carry-less
-// multiplies where the CPU has them, else eight bytes per step from tables.
+// The CRC-32 of `xs`, as zlib's crc32 gives it: folded 128 bytes per step with 256-bit
+// carry-less multiplies, or 64 with 128-bit ones, where the CPU has them, else eight bytes per step from tables.
 @(private)
 crc32_of :: proc "contextless" (xs: []u8) -> u32 {
 	c := ~u32(0)
 	i := 0
-	if len(xs) >= 64 && info.cpu_features() >= CRC_FEATURES { i, c = crc32_folded(xs) }
+	if len(xs) >= 128 && crc_wide {
+		i, c = crc32_folded_wide(xs)
+	} else if len(xs) >= 64 && info.cpu_features() >= CRC_FEATURES {
+		i, c = crc32_folded(xs)
+	}
 	return ~crc32_tabled(xs[i:], c)
 }
 
 @(private) CRC_FEATURES :: info.CPU_Features{.pclmulqdq, .sse2}
+
+// Whether the CPU has 256-bit carry-less multiplies (VPCLMULQDQ) and the OS saves the ymm
+// registers. sys/info does not report VPCLMULQDQ, so CPUID leaf 7 is read here, once at load.
+@(private) crc_wide: bool
+
+@(private, init)
+crc_wide_probe :: proc "contextless" () {
+	if !(info.cpu_features() >= info.CPU_Features{.pclmulqdq, .avx2}) { return }
+	_, _, ecx7, _ := intrinsics.x86_cpuid(7, 0)
+	crc_wide = ecx7 & (1 << 10) != 0
+}
+
+@(private, default_calling_convention = "none")
+foreign _ {
+	@(link_name = "llvm.x86.pclmulqdq.256")
+	clmul_wide :: proc(a, b: #simd[4]u64, #const imm8: u8) -> #simd[4]u64 ---
+}
+
+// crc32_folded with 256-bit carry-less multiplies: four ymm lanes folded 1024 bits ahead, then
+// into one folded 256 bits ahead, then its two halves into one xmm lane folded 128 bits ahead.
+// `xs` is at least 128 bytes.
+@(private, enable_target_feature = "sse2,pclmul,avx2,vpclmulqdq")
+crc32_folded_wide :: proc "contextless" (xs: []u8) -> (i: int, c: u32) #no_bounds_check {
+	K8 :: #simd[4]u64{0x1e88ef372, 0x14a7fe880, 0x1e88ef372, 0x14a7fe880}
+	K2 :: #simd[4]u64{0xf1da05aa, 0x15a546366, 0xf1da05aa, 0x15a546366}
+	K1 :: x86.__m128i{0x1751997d0, 0xccaa009e}
+	p := raw_data(xs)
+	at :: wide_loaded
+	y0 := at(p, 0) ~ #simd[4]u64{0xffffffff, 0, 0, 0}
+	y1, y2, y3 := at(p, 32), at(p, 64), at(p, 96)
+	for i = 128; i + 128 <= len(xs); i += 128 {
+		y0 = clmul_wide(y0, K8, 0x00) ~ clmul_wide(y0, K8, 0x11) ~ at(p, i)
+		y1 = clmul_wide(y1, K8, 0x00) ~ clmul_wide(y1, K8, 0x11) ~ at(p, i + 32)
+		y2 = clmul_wide(y2, K8, 0x00) ~ clmul_wide(y2, K8, 0x11) ~ at(p, i + 64)
+		y3 = clmul_wide(y3, K8, 0x00) ~ clmul_wide(y3, K8, 0x11) ~ at(p, i + 96)
+	}
+	y0 = clmul_wide(y0, K2, 0x00) ~ clmul_wide(y0, K2, 0x11) ~ y1
+	y0 = clmul_wide(y0, K2, 0x00) ~ clmul_wide(y0, K2, 0x11) ~ y2
+	y0 = clmul_wide(y0, K2, 0x00) ~ clmul_wide(y0, K2, 0x11) ~ y3
+	for ; i + 32 <= len(xs); i += 32 {
+		y0 = clmul_wide(y0, K2, 0x00) ~ clmul_wide(y0, K2, 0x11) ~ at(p, i)
+	}
+	halves := transmute([2]x86.__m128i)y0
+	x0 := x86._mm_clmulepi64_si128(halves[0], K1, 0x00) ~ x86._mm_clmulepi64_si128(halves[0], K1, 0x11) ~ halves[1]
+	for ; i + 16 <= len(xs); i += 16 {
+		x0 = x86._mm_clmulepi64_si128(x0, K1, 0x00) ~ x86._mm_clmulepi64_si128(x0, K1, 0x11) ~ intrinsics.unaligned_load((^x86.__m128i)(&p[i]))
+	}
+	rest := transmute([16]u8)x0
+	return i, crc32_tabled(rest[:], 0)
+}
+
+// The 32 bytes at `p[i:]`. A 256-bit value returns in a ymm register only where AVX is enabled,
+// so this lives at file scope with the caller's features rather than nested in it.
+@(private, enable_target_feature = "avx2")
+wide_loaded :: #force_inline proc "contextless" (p: [^]u8, i: int) -> #simd[4]u64 {
+	return intrinsics.unaligned_load((^#simd[4]u64)(&p[i]))
+}
 
 // Advances CRC-32 state `c` over `xs` from tables, eight bytes per step.
 @(private)

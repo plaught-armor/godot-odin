@@ -67,9 +67,10 @@ written and measured no faster than the engine call.
 - The zlib header is checked as zlib checks it: the check bits, method 8, a window of at most 32K
   and no preset dictionary. The Adler-32 trailer is checked too.
 - The GZip header is checked as zlib checks it: the extra field, the name, the comment, the header
-  CRC and the reserved flags. The CRC-32 and size trailer are checked too. CRC-32 folds 64 bytes
-  per step with carry-less multiplies when the CPU has PCLMULQDQ, using the constants of Linux's
-  crc32-pclmul, and uses slice-by-8 tables otherwise.
+  CRC and the reserved flags. The CRC-32 and size trailer are checked too. CRC-32 folds 128 bytes
+  per step with 256-bit carry-less multiplies when the CPU has VPCLMULQDQ and AVX2, or 64 bytes
+  per step with PCLMULQDQ, using the constants of Linux's crc32-pclmul, and uses slice-by-8
+  tables otherwise.
 - `decompress_dynamic` grows its storage as the stream needs, up to `max_output_size`.
 - Any stream the decoders reject, and any size the engine refuses, goes to the engine call. That
   call prints the engine's error and returns its own result.
@@ -289,7 +290,7 @@ equal the payload, because the engine's call does not return.
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
 | `PackedByteArray.decompress` of 300 bytes deflated | 1442 ns | 905 ns |
 | `PackedByteArray.decompress` of 200 KB deflated | 144.8 µs | 89.1 µs |
-| `PackedByteArray.decompress` of 200 KB gzipped | 159.5 µs | 94.9 µs |
+| `PackedByteArray.decompress` of 200 KB gzipped | 159.5 µs | 90.2 µs |
 | `PackedByteArray.decompress` of 200 KB FastLZ | 150.1 µs | 69.9 µs |
 | `PackedByteArray.decompress_dynamic` of 200 KB deflated | 158.5 µs | 90.5 µs |
 
@@ -311,8 +312,9 @@ elements, which allocates; the engine and replacement rows differ only in the `s
 call. These rows ran pinned to one core with `taskset -c 2`. The `duplicate` row takes a copy of 64
 elements and destroys it through the engine's destructor, and gives the range of three runs on the
 4.8 source and release builds, unpinned. The decompress rows decode text built from eight words picked by a fixed LCG,
-compressed once by the engine, and destroy each result. The GZip trailer's CRC-32 folds 64
-bytes per step with PCLMULQDQ, and the Deflate trailer's Adler-32 takes 32 bytes per step with
+compressed once by the engine, and destroy each result. The GZip trailer's CRC-32 folds 128
+bytes per step with VPCLMULQDQ (64 with PCLMULQDQ, which on Zen 4 is bound by the multiply's
+throughput, so more xmm lanes gained nothing; the ymm form took 5 µs off), and the Deflate trailer's Adler-32 takes 32 bytes per step with
 SSSE3, as Chromium's adler32_simd does; that took 40 µs off the 200 KB Deflate rows. The decompress rows were last measured
 pinned on 4.7, on a day the engine rows ran about 20% slower than before. At 300 bytes, building the dynamic block's Huffman
 tables is most of the decode: the code lengths are counted as the block header is read, or into
