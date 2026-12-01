@@ -1746,6 +1746,11 @@ string_bigrams :: proc "contextless" (self: ^String) -> (out: PackedStringArray)
 	return
 }
 
+// Pairs of `text` up to which `string_similarity` looks each pair of `self` up in a set of them
+// instead of searching `text` for it.
+@(private)
+SIMILARITY_SET_MAX :: 255
+
 // How alike `self` and `text` are, from 0 to 1: twice the pairs of neighbouring characters of
 // `self` that are also in `text`, over the pairs of both: the engine's `similarity`, worked out
 // in 32-bit floats as there.
@@ -1755,9 +1760,41 @@ string_similarity :: proc "contextless" (self: ^String, text: String) -> f64 {
 	a, b := string_read(self), string_chars(text)
 	if len(a) < 2 || len(b) < 2 { return 0 }
 	inter := 0
-	// Each pair of `self` is searched for in `text` as `find` searches.
-	for i in 0 ..< len(a) - 1 {
-		inter += int(find_forward(b, 0, len(b) - 2, rune_needle_of(a[i:i + 2], false), false) >= 0)
+	pairs := len(b) - 1
+	if pairs > SIMILARITY_SET_MAX {
+		// Each pair of `self` is searched for in `text` as `find` searches.
+		for i in 0 ..< len(a) - 1 {
+			inter += int(find_forward(b, 0, len(b) - 2, rune_needle_of(a[i:i + 2], false), false) >= 0)
+		}
+		return f64(2 * f32(inter) / f32(len(a) + len(b) - 2))
+	}
+	// The pairs of `text` as a set: each pair one u64, the first character in the top half, in an
+	// open-addressed table of at least twice as many slots, where 0 marks a free slot and the pair
+	// of two NUL characters is held apart.
+	pair_key :: #force_inline proc "contextless" (x, y: rune) -> u64 { return u64(u32(x)) << 32 | u64(u32(y)) }
+	bits := uint(65 - intrinsics.count_leading_zeros(u64(pairs)))
+	mask := 1 << bits - 1
+	slot :: #force_inline proc "contextless" (k: u64, bits: uint) -> int { return int(k * 0x9e3779b97f4a7c15 >> (64 - bits)) }
+	table: [2 * (SIMILARITY_SET_MAX + 1)]u64 = ---
+	intrinsics.mem_zero(&table, (mask + 1) * size_of(u64))
+	has_zero := false
+	#no_bounds_check for j in 0 ..< pairs {
+		k := pair_key(b[j], b[j + 1])
+		if k == 0 { has_zero = true; continue }
+		h := slot(k, bits)
+		for table[h] != 0 && table[h] != k { h = (h + 1) & mask }
+		table[h] = k
+	}
+	#no_bounds_check for i in 0 ..< len(a) - 1 {
+		k := pair_key(a[i], a[i + 1])
+		if k == 0 { inter += int(has_zero); continue }
+		h := slot(k, bits)
+		for {
+			t := table[h]
+			if t == k { inter += 1; break }
+			if t == 0 { break }
+			h = (h + 1) & mask
+		}
 	}
 	return f64(2 * f32(inter) / f32(len(a) + len(b) - 2))
 }
