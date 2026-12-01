@@ -20,6 +20,7 @@ package godot
 // engine's division traps and the engine dies, and a NaN result may carry a different sign bit
 // (4.7's abs clears the sign of a NaN and 4.8's keeps it).
 
+import "base:intrinsics"
 import "core:c/libc"
 import gde "../gdextension"
 
@@ -273,11 +274,19 @@ scalar_linear_to_db :: #force_inline proc "contextless" (lin: f64) -> f64 { retu
 scalar_db_to_linear :: #force_inline proc "contextless" (db: f64) -> f64 { return libc.exp(db * SCALAR_DB_TO_LINEAR) }
 
 // A range of -1 gives 0 with no division, where the engine's traps on the lowest int64.
+//
+// The engine takes ((r + range) % range) for the remainder r = (value - lo) % range, a second
+// division. Since |r| < |range|, that is r + range when r is nonzero with the sign opposite to
+// range's, and r otherwise; the division stays only where r + range wraps, which keeps the
+// engine's result there too.
 scalar_wrapi :: #force_inline proc "contextless" (value, lo, hi: i64) -> i64 {
 	range := hi - lo
 	if range == 0 { return lo }
 	if range == -1 { return lo }
-	return lo + (((value - lo) % range) + range) % range
+	r := (value - lo) % range
+	t, wrapped := intrinsics.overflow_add(r, range)
+	if wrapped { return lo + t % range }
+	return lo + (t if r != 0 && (r < 0) != (range < 0) else r)
 }
 
 scalar_wrapf :: #force_inline proc "contextless" (value, lo, hi: f64) -> f64 {

@@ -643,9 +643,11 @@ variant_eval :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> 
 		out, ok, _ = int_arithmetic(op, variant_value(i64, a), variant_value(i64, b))
 		return
 	}
-	if out, ok, done = scalar_evaluate(op, a, b); done { return }
+	// The tag gate sits here too, so a text or vector pair skips the call to `scalar_evaluate`.
 	ta, tb := variant_tag(a), variant_tag(b)
-	if vector_tag(ta) || vector_tag(tb) {
+	if ta <= .FLOAT && tb <= .FLOAT {
+		if out, ok, done = scalar_evaluate(op, a, b); done { return }
+	} else if vector_tag(ta) || vector_tag(tb) {
 		if out, ok, done = vector_lanes(op, a, b, ta, tb); done { return }
 	} else if text_tag(ta) && text_tag(tb) {
 		if out, ok, done = text_equal(op, a, b, ta, tb); done { return }
