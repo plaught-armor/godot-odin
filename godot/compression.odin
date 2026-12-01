@@ -253,9 +253,11 @@ inflate_out_finish :: proc "contextless" (o: ^Inflate_Out, n: int) -> (out: Pack
 
 // ---- Deflate ----
 
-// A Huffman decode table entry: bits 0-7 the bits it consumes, 8-11 the extra bits after it (or
-// a subtable's index bits), 12-15 its kind, 16-31 its value (a literal, a length or distance
-// base, or a subtable's offset).
+// A Huffman decode table entry: bits 0-7 the bits it consumes, its code and the extra bits after
+// it together, 8-11 the code's own bits (or a subtable's index bits), 12-15 its kind, 16-31 its
+// value (a literal, a length or distance base, or a subtable's offset). Consuming code and extra
+// bits in one shift keeps the extra value off the decode's chain of dependent steps, as
+// libdeflate does.
 @(private) H_LIT :: 0
 @(private) H_LEN :: 1
 @(private) H_END :: 2
@@ -315,11 +317,11 @@ huffman_entry :: #force_inline proc "contextless" (sym: int, bits: u32, $alphabe
 		switch {
 		case sym < 256: return bits | H_LIT << 12 | u32(sym) << 16
 		case sym == 256: return bits | H_END << 12
-		case sym < 286: return bits | u32(length_extra[sym - 257]) << 8 | H_LEN << 12 | u32(length_base[sym - 257]) << 16
+		case sym < 286: return (bits + u32(length_extra[sym - 257])) | bits << 8 | H_LEN << 12 | u32(length_base[sym - 257]) << 16
 		}
 		return bits | H_BAD << 12
 	} else {
-		if sym < 30 { return bits | u32(dist_extra[sym]) << 8 | u32(dist_base[sym]) << 16 }
+		if sym < 30 { return (bits + u32(dist_extra[sym])) | bits << 8 | u32(dist_base[sym]) << 16 }
 		return bits | H_BAD << 12
 	}
 }
@@ -496,19 +498,28 @@ bits_seek :: #force_inline proc "contextless" (b: ^Inflate_Bits, pos: int) {
 }
 
 // The entry of `table` for the bits at the front of `b`, with `root` index bits, following a
-// subtable; its own bits consumed. `b` holds at least 15 bits.
+// subtable; its code and extra bits consumed, and `v` the bits before that. `b` holds at least
+// 15 bits and the extra bits.
 @(private)
-huffman_decoded :: #force_inline proc "contextless" (b: ^Inflate_Bits, table: [^]u32, root: u32) -> u32 #no_bounds_check {
-	e := table[b.bits & (1 << root - 1)]
+huffman_decoded :: #force_inline proc "contextless" (b: ^Inflate_Bits, table: [^]u32, root: u32) -> (e: u32, v: u64) #no_bounds_check {
+	e = table[b.bits & (1 << root - 1)]
 	if (e >> 12) & 15 == H_SUB {
 		b.bits >>= root
 		b.count -= root
 		e = table[(e >> 16) + u32(b.bits & (1 << ((e >> 8) & 15) - 1))]
 	}
-	n := e & 0xff
+	v = b.bits
+	n := e & 63 // at most 28; the mask lets the shift skip its width check
 	b.bits >>= n
 	b.count -= n
-	return e
+	return
+}
+
+// The extra value of length or distance entry `e` decoded from bits `v`: the extra bits after
+// its code.
+@(private)
+huffman_extra :: #force_inline proc "contextless" (e: u32, v: u64) -> int {
+	return int((v & (1 << (e & 63) - 1)) >> ((e >> 8) & 15))
 }
 
 // Inflates the raw Deflate stream of `b` into `o` from byte `op` on, as zlib's inflate does: the
@@ -553,7 +564,7 @@ inflated :: proc "contextless" (b: ^Inflate_Bits, o: ^Inflate_Out) -> (n: int, o
 			// One refill covers a length and distance: 15 + 5 + 15 + 13 bits.
 			bits_refill(b)
 			if b.over > 8 { return 0, false }
-			e := huffman_decoded(b, litlen, LITLEN_BITS)
+			e, v := huffman_decoded(b, litlen, LITLEN_BITS)
 			switch (e >> 12) & 15 {
 			case H_LIT:
 				if op >= o.cap {
@@ -563,10 +574,10 @@ inflated :: proc "contextless" (b: ^Inflate_Bits, o: ^Inflate_Out) -> (n: int, o
 				out[op] = u8(e >> 16)
 				op += 1
 			case H_LEN:
-				length := int(e >> 16) + int(bits_take(b, (e >> 8) & 15))
-				d := huffman_decoded(b, dist, DIST_BITS)
+				length := int(e >> 16) + huffman_extra(e, v)
+				d, dv := huffman_decoded(b, dist, DIST_BITS)
 				if (d >> 12) & 15 == H_BAD { return 0, false }
-				distance := int(d >> 16) + int(bits_take(b, (d >> 8) & 15))
+				distance := int(d >> 16) + huffman_extra(d, dv)
 				if distance > op { return 0, false }
 				if op + length > o.cap {
 					if !inflate_out_reserve(o, op + length) { return 0, false }
