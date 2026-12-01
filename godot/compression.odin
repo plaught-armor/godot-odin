@@ -84,8 +84,16 @@ packed_decompressed_dynamic :: proc "contextless" (self: ^PackedByteArray, max_o
 // the same bytes written before it stopped.
 @(private)
 fastlz_decoded :: proc "contextless" (src, dst: []u8) -> int #no_bounds_check {
-	level := src[0] >> 5
-	if level > 1 { return 0 }
+	switch src[0] >> 5 {
+	case 0: return fastlz_level(src, dst, 0)
+	case 1: return fastlz_level(src, dst, 1)
+	}
+	return 0
+}
+
+// The decode of `fastlz_decoded` for one level, so the loop tests no level.
+@(private)
+fastlz_level :: proc "contextless" (src, dst: []u8, $level: u8) -> int #no_bounds_check {
 	n := len(src)
 	limit := len(dst)
 	ip, op := 1, 0
@@ -95,7 +103,7 @@ fastlz_decoded :: proc "contextless" (src, dst: []u8) -> int #no_bounds_check {
 			length := (ctrl >> 5) - 1
 			ofs := (ctrl & 31) << 8
 			ref := op - ofs - 1
-			if level == 0 {
+			when level == 0 {
 				if length == 6 {
 					if ip > n - 2 { return 0 }
 					length += int(src[ip])
@@ -125,13 +133,15 @@ fastlz_decoded :: proc "contextless" (src, dst: []u8) -> int #no_bounds_check {
 			}
 			length += 3
 			if op + length > limit || ref < 0 { return 0 }
-			if op - ref >= 8 && op + length + 8 <= limit {
-				// Eight bytes at a time, not a call for a copy of a few bytes; at least 8 back, so
-				// each word read is already written. Bytes past the match are written over later
-				// or dropped with the rest past the bytes returned.
+			if (op - ref >= 8 || op - ref >= length) && op + length + 8 <= limit {
+				// Eight bytes at a time, not a call for a copy of a few bytes. At least 8 back, each
+				// word read is already written; else the match ends before `op`, so the bytes it
+				// needs are. Bytes past the match are written over later or dropped with the rest
+				// past the bytes returned.
 				w := dst[op:]
 				m := dst[ref:]
-				for i := 0; i < length; i += 8 {
+				intrinsics.unaligned_store((^u64)(&w[0]), intrinsics.unaligned_load((^u64)(&m[0])))
+				for i := 8; i < length; i += 8 {
 					intrinsics.unaligned_store((^u64)(&w[i]), intrinsics.unaligned_load((^u64)(&m[i])))
 				}
 			} else {
@@ -153,9 +163,11 @@ fastlz_decoded :: proc "contextless" (src, dst: []u8) -> int #no_bounds_check {
 			ip += ctrl
 			op += ctrl
 		}
-		if level == 0 {
+		when level == 0 {
 			if ip > n - 2 { break }
-		} else if ip >= n { break }
+		} else {
+			if ip >= n { break }
+		}
 		ctrl = int(src[ip])
 		ip += 1
 	}

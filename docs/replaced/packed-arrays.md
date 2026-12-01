@@ -291,7 +291,7 @@ equal the payload, because the engine's call does not return.
 | `PackedByteArray.decompress` of 300 bytes deflated | 1432 ns | 871 ns |
 | `PackedByteArray.decompress` of 200 KB deflated | 143.9 µs | 76.3 µs |
 | `PackedByteArray.decompress` of 200 KB gzipped | 158.8 µs | 76.7 µs |
-| `PackedByteArray.decompress` of 200 KB FastLZ | 150.1 µs | 69.9 µs |
+| `PackedByteArray.decompress` of 200 KB FastLZ | 149.8 µs | 61.2 µs |
 | `PackedByteArray.decompress_dynamic` of 200 KB deflated | 158.0 µs | 78.0 µs |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
@@ -321,8 +321,13 @@ tables is most of the decode: the code lengths are counted as the block header i
 four histograms for the fixed and code-length tables, so a run of one
 length does not chain its increments through one counter, and each root code fills one entry of
 the table, which doubles as the code length grows, in place of a stride loop per code. FastLZ
-copies a literal run as two 16-byte words and a match at least 8 back eight bytes at a time,
-where the buffers have room past it, in place of a libc memcpy call per run or match. A
+copies a literal run as two 16-byte words and a match at least 8 back, or ending before the
+output it starts, eight bytes at a time, where the buffers have room past it, in place of a libc
+memcpy call per run or match. Most matches in the 200 KB text are 8 bytes or less, so the first
+word is stored before the loop test, and the decode loop is built once per level, so it tests
+no level; that took 9 µs off. Copying matches 16 bytes at a time instead ran 29 µs slower: most
+matches read output written a few stores before, and a wider load spans more of those stores,
+so fewer loads take their bytes from the store buffer. A
 length or distance table entry carries its code and extra bits as one shift, as libdeflate's
 do, and the extra value comes from the bits saved before it, off the chain of dependent steps
 from one symbol to the next; the 200 KB rows are almost all matches, so that took 13 µs off.
