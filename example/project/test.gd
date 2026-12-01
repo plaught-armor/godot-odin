@@ -2996,8 +2996,8 @@ func _nan_sorted_hex(r: Variant) -> String:
 # with any bytes past a whole element dropped, of sizes on both sides of the lengths where the
 # bindings switch between insertion, the engine's sort, quicksort, and counting or radix; six rounds
 # have 8191 or 8192 8-byte elements, either side of where quicksort gives way to radix, and six
-# have 12287 or 12288 Vector4s and Colors. 767 and 768 Vector3s, Vector4s and Colors sit either side
-# of where their first-component keys go to radix, and 255 and 256 Vector2s and 383 and 384
+# have 12287 or 12288 Vector4s and Colors. 767 and 768 Vector3s, Vector4s and Colors, and 766 and 768
+# Vector2s, sit either side of where their first-component keys go to radix, and 255 and 256 Vector2s and 383 and 384
 # Vector3s, Vector4s and Colors either side of where they leave the engine. 159 and 160 4-byte elements sit either side of where they leave
 # the engine, and 510 and 512 either side of where floats go from quicksort to radix. A third take any byte, which gives NaNs, sorted in the bindings' own order, a third take bytes
 # from a few that give equal elements and floats of both signs with no NaN or -0, and a third add

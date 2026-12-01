@@ -149,7 +149,9 @@ call, whose compare goes through `String::operator<` out of line. The vector and
 in house from 256 Vector2s and from 384 Vector3s, Vector4s or Colors, under the same check. Each float becomes a key that orders as the float does: its bits with the sign bit set when
 positive, all bits flipped when negative. A Vector2's two keys sit first component highest in one
 u64, written over the element in place, sorted as the 8-byte numbers above and turned back into
-the same bits. A Vector3, Vector4 or Color gets one u64 in a scratch block: its first component's
+the same bits; from 768 the radix sorts them by the first component's key alone, in three 11-bit
+passes, and each run that shares it is sorted again by the quicksort, which took 1024 Vector2s on
+4.8 from 8.9 µs to 7.3 µs. A Vector3, Vector4 or Color gets one u64 in a scratch block: its first component's
 key above its index. Those are sorted the same way, except that the radix takes over from 768 and neither
 counts nor sorts the four index bytes, which are in order already and stay so under the stable
 passes, so three 11-bit passes cover the key. The elements, copied
@@ -275,8 +277,8 @@ equal the payload, because the engine's call does not return.
 | `PackedStringArray.sort` of 16 | 286 ns | 106 ns |
 | `PackedStringArray.sort` of 64 | 1609 ns | 599 ns |
 | `PackedStringArray.sort` of 1024 | 32.7 µs | 17.1 µs |
-| `PackedVector2Array.sort` of 256 | 1695 ns | 1549 ns |
-| `PackedVector2Array.sort` of 1024 | 8.8 µs | 7.4 µs |
+| `PackedVector2Array.sort` of 256 | 2010 ns | 1703 ns |
+| `PackedVector2Array.sort` of 1024 | 10.4 µs | 7.4 µs |
 | `PackedVector3Array.sort` of 1024 | 11.1 µs | 7.1 µs |
 | `PackedColorArray.sort` of 1024 | 11.2 µs | 7.4 µs |
 | `PackedVector4Array.sort` of 1024 | 11.0 µs | 7.3 µs |

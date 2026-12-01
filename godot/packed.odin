@@ -917,7 +917,9 @@ packed_stored_sort :: proc "contextless" ($E: typeid, a: rawptr) -> bool where i
 
 // Sorts the `n` Vector2s at `p`, no component a NaN or -0, as integers: each component becomes a
 // key that orders as the float does, the first in the top bits, so the whole element orders as its
-// `<` does and is one u64, rewritten in place and back after.
+// `<` does and is one u64, rewritten in place and back after. From SORT_RADIX_MIN_LEAD the keys
+// are sorted by radix on the first component alone, then each run of one first component by
+// `sort_keys`.
 @(private)
 sort_vector_keys :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 	K :: u64
@@ -933,7 +935,24 @@ sort_vector_keys :: proc "contextless" ($E: typeid, p: rawptr, n: int) -> bool {
 		#unroll for c in 0 ..< len(E) { k = k << 32 | K(key(v[c])) }
 		ks[i] = k
 	}
-	ok := sort_keys(ks)
+	ok := true
+	if n < SORT_RADIX_MIN_LEAD {
+		ok = sort_keys(ks)
+	} else if packed_radix_sort(ks, 4) {
+		// The radix orders by the first component's key and leaves the second's in place, so
+		// each run of one first component is sorted again. Each pass moves `i` past at least one
+		// key.
+		i := 0
+		#no_bounds_check for i < n {
+			lead := ks[i] >> 32
+			j := i + 1
+			for j < n && ks[j] >> 32 == lead { j += 1 }
+			if j - i > 1 { sort_keys(ks[i:j]) }
+			i = j
+		}
+	} else {
+		ok = false
+	}
 	#no_bounds_check for i in 0 ..< n {
 		k := ks[i]
 		v: E
