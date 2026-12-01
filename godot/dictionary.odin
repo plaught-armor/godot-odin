@@ -374,10 +374,15 @@ dict_find :: #force_inline proc "contextless" (d: ^Dictionary, k: ^Variant) -> (
 	for distance in 0 ..< capacity {
 		held := m.hashes[at]
 		if held == 0 { return nil, 0, h, true }
-		probe := at + capacity - dict_mod(held, ci)
-		if probe >= capacity { probe -= capacity }
-		if distance > probe { return nil, 0, h, true }
-		if held == h && dict_key_same(&m.elements[at].key, k) { return m.elements[at], at, h, true }
+		if held == h {
+			// An element with the key's own hash has the key's first slot, so its distance is the
+			// probe's and the stop test cannot pass: the keys are compared with no fastmod.
+			if dict_key_same(&m.elements[at].key, k) { return m.elements[at], at, h, true }
+		} else {
+			probe := at + capacity - dict_mod(held, ci)
+			if probe >= capacity { probe -= capacity }
+			if distance > probe { return nil, 0, h, true }
+		}
 		at += 1
 		if at == capacity { at = 0 }
 	}

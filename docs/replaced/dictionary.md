@@ -18,6 +18,8 @@ extension logs an engine error and stops at load.
 The lookup is the engine's: the key's hash (`Variant::recursive_hash`, with 0 made 1) picks a
 first slot, `hash % capacity` taken by the engine's division-free `fastmod`, and the probe walks
 on until an empty slot, or one whose entry lies nearer its own first slot than the probe has come.
+A slot holding the key's own hash is compared at once: its entry shares the key's first slot, so
+that stop test cannot pass, and the second `fastmod` is left out on every hit.
 Only keys of the types whose hash it computes in place are looked up so: nil, bool, int, float
 (with -0 hashed as 0 and every NaN as one), String (djb2 to its first NUL), StringName, RID and
 Object, which hashes by the hash_one_uint64 of the Object pointer its Variant holds, even once the
@@ -239,10 +241,10 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | Method | Engine call | Replacement |
 |---|---|---|
 | `Dictionary.size` | 2.27 ns | 0.92 ns |
-| `Dictionary.has` on ints | 13.7 ns | 7.0 ns |
-| `Dictionary.get` on ints | 17.8 ns | 8.2 ns |
-| `Dictionary.has` on Strings | 15.7 ns | 7.3 ns |
-| `Dictionary.has` on RefCounted keys typed to RefCounted | 30.9 ns | 8.3 ns |
+| `Dictionary.has` on ints | 13.7 ns | 5.9 ns |
+| `Dictionary.get` on ints | 17.8 ns | 8.0 ns |
+| `Dictionary.has` on Strings | 15.7 ns | 6.8 ns |
+| `Dictionary.has` on RefCounted keys typed to RefCounted | 30.9 ns | 7.1 ns |
 | `Dictionary.find_key` on ints | 63 ns | 30 ns |
 | `Dictionary.set` on ints | 16.1 ns | 8.2 ns |
 | `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
