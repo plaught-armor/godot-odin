@@ -468,7 +468,8 @@ seeded random floats and 101 random ints, and compares the bits.
 
 `bench/project/bench.gd` times 21 of them against the engine's utility function call, one of
 each shape: every pair is ahead on 4.7-stable and on a locally built 4.8. The plain C library
-calls gain only the call overhead; `wrapi` gains least, its time all in the division.
+calls gain only the call overhead. `wrapi` divides once where the engine divides twice: the
+engine's second remainder only adds the range back to a remainder of the wrong sign.
 
 | Function | Engine call | Replacement |
 |---|---|---|
@@ -479,7 +480,7 @@ calls gain only the call overhead; `wrapi` gains least, its time all in the divi
 | `ease` | 8.6 ns | 6.0 ns |
 | `cubic_interpolate_angle` | 31.5 ns | 8.2 ns |
 | `rotate_toward` | 16.2 ns | 2.5 ns |
-| `wrapi` | 2.6 ns | 2.4 ns |
+| `wrapi` | 2.6 ns | 1.4 ns |
 | `clampf` | 2.3 ns | 0.6 ns |
 
 Known differences from the engine, all deliberate:
@@ -1091,5 +1092,5 @@ bytes.
 | `variant_eval` of Vector3 * float 0.5 | 4.74 ns | 3.54 ns |
 | `variant_eval` of Vector2i < Vector2i | 5.95 ns | 3.55 ns |
 | `variant_eval` of String + String | 37.31 ns | 21.26 ns |
-| `variant_eval` of String == StringName | 7.11 ns | 6.52 ns |
+| `variant_eval` of String == StringName | 7.11 ns | 6.45 ns |
 | `variant_eval` of "b" in String | 11.35 ns | 9.25 ns |
