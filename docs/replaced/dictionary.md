@@ -280,8 +280,10 @@ each other as `Array.hash`'s do, under the same `HASH_TUNING` and with the same 
 multiplier, which took it from 233 ns to 200 ns; without the tuning the replacement took 270 ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
 261 ns against 201 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1821 ns
-against 1828 ns and the erase row 37.2 ns against 37.4 ns. Adding and erasing reuse the hash and
-slot the lookup found; hashing the key again cost the erase row 5.6 ns there. On a 4.8 release build, where the
+against 1828 ns and the erase row 33.8 ns against 40.6 ns. Adding and erasing reuse the hash and
+slot the lookup found; hashing the key again cost the erase row 5.6 ns there. An add also files
+the new element from the slot where the lookup's probe stopped, unless the tables grew in between,
+so it does not walk the same slots again; that took the erase row from 37.0 ns to 33.8 ns. On a 4.8 release build, where the
 elements come from libc, the add row takes 1948 ns against 1640 ns and the erase row 38.1 ns
 against 34.9 ns. The duplicate row copies that Dictionary of 64 ints, and the merge row merges the
 Dictionary of 16 Strings into it, overwriting the values each round. On a 4.8 source build they
