@@ -460,6 +460,8 @@ func _initialize() -> void:
 	_report("Odin packed_int32_array_erase, 64 none equal", func() -> float: return b.ident_ns(152, N))
 	_report("Engine Array.push_back and pop_back calls, 64", func() -> float: return b.ident_ns(153, N))
 	_report("Odin array_push_back and array_pop_back, 64", func() -> float: return b.ident_ns(154, N))
+	_report("Engine Array.insert and remove_at calls, 64", func() -> float: return b.ident_ns(226, N))
+	_report("Odin array_insert and array_remove_at, 64", func() -> float: return b.ident_ns(227, N))
 	_report("Engine Array.push_back calls, 64 from empty, then clear", func() -> float: return b.ident_ns(155, N))
 	_report("Odin array_push_back, 64 from empty, then clear", func() -> float: return b.ident_ns(156, N))
 	_report("mem_realloc2 through CowData's growth to 64 Variants", func() -> float: return b.ident_ns(157, N))

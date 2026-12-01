@@ -1602,6 +1602,8 @@ Ident :: enum i64 {
 	DECOMP_GROW,          // the generated packed_byte_array_decompress_dynamic of the same
 	NAME_FROM_TEXT_CALL,  // the engine's StringName(String) constructor of "player_jump", a name it holds, then destroyed
 	NAME_FROM_TEXT,       // the generated string_name_new_from_string of the same, from the name cache
+	ARRAY_INSERT_CALL,    // the engine's Array.insert then remove_at at 32 of 64 ints, the storage not shared
+	ARRAY_INSERT,         // the generated array_insert and array_remove_at of the same, moved in place
 }
 
 // The decompress rows: text of words picked by a fixed LCG, compressed once by the engine, then
@@ -2636,6 +2638,29 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				push(intrinsics.volatile_load(&p), &args[0], nil, 1)
 				pop(intrinsics.volatile_load(&p), nil, &r, 0)
 				sum += i64(godot.variant_tag(&r))
+			}
+		}
+	case .ARRAY_INSERT_CALL, .ARRAY_INSERT:
+		a := array.new()
+		defer array.destroy(&a)
+		array.resize(&a, 64)
+		p := &a
+		at := i64(32)
+		value := godot.variant(i64(7))
+		if kind == .ARRAY_INSERT {
+			for _ in 0 ..< n {
+				sum += array.insert(intrinsics.volatile_load(&p), at, value)
+				array.remove_at(intrinsics.volatile_load(&p), at)
+			}
+		} else {
+			insert := godot.builtin_method(.ARRAY, "insert", 3176316662)
+			remove_at := godot.builtin_method(.ARRAY, "remove_at", 2823966027)
+			args := [2]gde.ConstTypePtr{&at, &value}
+			for _ in 0 ..< n {
+				r: i64
+				insert(intrinsics.volatile_load(&p), &args[0], &r, 2)
+				remove_at(intrinsics.volatile_load(&p), &args[0], nil, 1)
+				sum += r
 			}
 		}
 	case .ARRAY_GROW_CALL, .ARRAY_GROW:

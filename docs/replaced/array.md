@@ -237,6 +237,7 @@ with three seeds, and compares the picks in order.
 | `Array.fill` of 64 ints | 148 ns | 52 ns |
 | `Array.reverse` of 64 ints | 49 ns | 19 ns |
 | `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
+| `Array.insert` then `remove_at` at 32 of 64 ints | 32.6 ns | 26.2 ns |
 | `Array.push_back` of 64 ints from empty, then `clear` | 644 ns | 377 ns |
 | `Array.push_back` onto a shallow `duplicate` of 64 ints | 192 ns | 111 ns |
 | `Array.push_back` onto a shallow `duplicate` of an `Array[int]` of 64 | 149 ns | 68 ns |
