@@ -35,11 +35,11 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.strip_edges` | `string_strip_edges` | Godot 4.7-stable | 22 ns | 13 ns |
 | `String.lstrip` | `string_lstrip` | Godot 4.7-stable | 30 ns | 15 ns |
 | `String.rstrip` | `string_rstrip` | Godot 4.7-stable | 30 ns | 15 ns |
-| `String.capitalize` | `string_capitalize` | Godot 4.7-stable | 2377 ns | 96 ns |
-| `String.to_camel_case` | `string_to_camel_case` | Godot 4.7-stable | 2350 ns | 99 ns |
+| `String.capitalize` | `string_capitalize` | Godot 4.7-stable | 2377 ns | 89 ns |
+| `String.to_camel_case` | `string_to_camel_case` | Godot 4.7-stable | 2350 ns | 85 ns |
 | `String.to_pascal_case` | `string_to_pascal_case` | Godot 4.7-stable | 2375 ns | 94 ns |
 | `String.to_snake_case` | `string_to_snake_case` | Godot 4.7-stable | 1386 ns | 85 ns |
-| `String.to_kebab_case` | `string_to_kebab_case` | Godot 4.7-stable | 1386 ns | 93 ns |
+| `String.to_kebab_case` | `string_to_kebab_case` | Godot 4.7-stable | 1386 ns | 74 ns |
 | `String.get_extension` | `string_get_extension` | Godot 4.7-stable | 31 ns | 11 ns |
 | `String.get_basename` | `string_get_basename` | Godot 4.7-stable | 33 ns | 11 ns |
 | `String.get_file` | `string_get_file` | Godot 4.7-stable | 30 ns | 13 ns |
