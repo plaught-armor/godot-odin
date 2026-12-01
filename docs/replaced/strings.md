@@ -67,7 +67,7 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.strip_escapes` | `string_strip_escapes` | Godot 4.7-stable | 226 ns | 17 ns |
 | `String.get_slicec` | `string_get_slicec` | Godot 4.7-stable | 25 ns | 19 ns |
 | `String.bigrams` | `string_bigrams` | Godot 4.7-stable | 279 ns | 192 ns |
-| `String.similarity` | `string_similarity` | Godot 4.7-stable | 80 ns | 59 ns |
+| `String.similarity` | `string_similarity` | Godot 4.7-stable | 77 ns | 34 ns |
 | `String.rsplit` | `string_rsplit` | Godot 4.7-stable | 251 ns | 128 ns |
 | `String.split_floats` | `string_split_floats` | Godot 4.7-stable | 119 ns | 57 ns |
 | `String.join` | `string_join` | Godot 4.7-stable | 55 ns | 39 ns |
@@ -215,11 +215,14 @@ as `string_remove_char` does. The engine appends to its result a line or a chara
 The three are timed on four lines of code with tabs, and on those 40 times over (160 lines: 6137
 ns to 1585 ns, 4597 ns to 935 ns and 5385 ns to 357 ns). `string_get_slicec` is timed taking
 part 3 of the scene path split on `/`, `string_bigrams` on `level_01.tscn`, which costs one
-allocation for each pair in either, and `string_similarity` on the path against that file name:
-both walk the same pairs, so that one is a tie.
+allocation for each pair in either, and `string_similarity` on the path against that file name.
+The engine searches the text once for each pair of `self`; `string_similarity` puts the pairs of
+a text of up to 255 pairs in a hashed set on the stack and looks each pair up in it (G48: 83 ns
+to 34 ns), and searches as the engine does past that.
 `_check_replaced_texts` checks all six, as String and as StringName, on 18 fixed Strings with 4
-prefixes, 4 delimiters and 5 parts, on each pair of them for similarity, on numbers past 32 bits
-and on 20000 seeded random rounds.
+prefixes, 4 delimiters and 5 parts, on each pair of them for similarity, on numbers past 32 bits,
+on 20000 seeded random rounds and on similarity to texts of 255 to 400 characters, either side of
+the set's limit.
 
 `string_rsplit` walks the parts from the right as the engine does, counts them first and writes
 each into its final place, where the engine appends them in reverse and then reverses the array.

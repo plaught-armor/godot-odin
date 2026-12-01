@@ -1182,7 +1182,8 @@ func _check_replaced_text(b2: Bag, s: String, prefix: String, delimiter: int, sl
 
 # _check_replaced_text on fixed Strings with every fixed prefix, delimiter and part, with each
 # other for similarity and with numbers past 32 bits, then on 20000 seeded random rounds over
-# line ends, blanks, `/` and two letters. The seed is fixed so a failure repeats.
+# line ends, blanks, `/` and two letters, and for similarity on texts of 255 to 400 characters.
+# The seed is fixed so a failure repeats.
 func _check_replaced_texts(b2: Bag) -> int:
 	var failures := 0
 	var fixed: Array[String] = ["", "a", "ab", "abc", "a\nb", "\n", "\n\n", "\ta\n\tb", "\t\ta\n\tb\n", "  a\n   b\n c",
@@ -1208,6 +1209,16 @@ func _check_replaced_texts(b2: Bag) -> int:
 				parts[p] += alphabet[rng.randi_range(0, 5)]
 		var delimiter := alphabet[rng.randi_range(0, 5)].unicode_at(0)
 		failures += _check_replaced_text(b2, parts[0], parts[1], delimiter, rng.randi_range(-1, 5), parts[2])
+	# Similarity to texts of 255 pairs and fewer looks pairs up in a set, past that it searches.
+	for size: int in [255, 256, 257, 400]:
+		var text := ""
+		for i: int in size:
+			text += alphabet[rng.randi_range(0, 5)]
+		var s := ""
+		for i: int in 40:
+			s += alphabet[rng.randi_range(0, 5)]
+		failures += _check_replaced_text(b2, s, "\t", 47, 1, text)
+		failures += _check_replaced_text(b2, s + "é€", "\t", 47, 1, text + "é€")
 	return failures
 
 
