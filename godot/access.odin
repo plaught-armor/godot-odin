@@ -1120,7 +1120,7 @@ runes_path_drive :: proc "contextless" (self: ^String, chars: []rune) -> int {
 @(private)
 runes_simplify_path :: proc "contextless" (self: ^String, chars: []rune, out: []rune) -> int {
 	drive := runes_path_drive(self, chars)
-	copy(out[:drive], chars[:drive])
+	runes_put(out[:drive], chars[:drive])
 	absolute := runes_is_absolute_path(chars) && !string_begins_with_text(self, "res://")
 	n := drive
 	for i := drive; i < len(chars); {
@@ -1149,7 +1149,7 @@ runes_simplify_path :: proc "contextless" (self: ^String, chars: []rune, out: []
 			out[n] = '/'
 			n += 1
 		}
-		copy(out[n:], name)
+		runes_put(out[n:], name)
 		n += len(name)
 	}
 	return n
@@ -1508,7 +1508,7 @@ string_replace_char :: proc "contextless" (self: ^String, key: i64, with: i64) -
 	first := -1 if k == 0 else runes_index(a, k, 0)
 	if first < 0 { return string_copy(self) }
 	w := string_storage(&out, len(a) + 1)
-	copy(w[:first], a[:first])
+	runes_put(w[:first], a[:first])
 	for i in first ..< len(a) { w[i] = v if a[i] == k else a[i] }
 	w[len(a)] = 0
 	return
@@ -1571,7 +1571,7 @@ string_remove_char :: proc "contextless" (self: ^String, what: i64) -> (out: Str
 	// The storage is made for the whole length, which leaves room for the terminator, and then
 	// trimmed. Every character is written at `j`, which only moves past the ones kept.
 	w := string_storage(&out, len(a))
-	copy(w[:first], a[:first])
+	runes_put(w[:first], a[:first])
 	set := [1]rune{k}
 	j := runes_drop(w, first, a[first + 1:], set[:])
 	w[j] = 0
@@ -1664,7 +1664,7 @@ string_dedent :: proc "contextless" (self: ^String) -> (out: String) {
 	line_start, indent_stop, j := 0, -1, 0
 	for c, i in a {
 		if c == '\n' {
-			if has_text { j += copy(w[j:][:i - indent_stop], a[indent_stop:i]) }
+			if has_text { j += runes_put(w[j:][:i - indent_stop], a[indent_stop:i]) }
 			w[j] = '\n'
 			j += 1
 			has_text = false
@@ -1687,7 +1687,7 @@ string_dedent :: proc "contextless" (self: ^String) -> (out: String) {
 			if k >= len(indent) || c != indent[k] { indent_stop = i }
 		}
 	}
-	if has_text { j += copy(w[j:][:len(a) - indent_stop], a[indent_stop:]) }
+	if has_text { j += runes_put(w[j:][:len(a) - indent_stop], a[indent_stop:]) }
 	w[j] = 0
 	string_storage_trim(&out, j + 1)
 	return
