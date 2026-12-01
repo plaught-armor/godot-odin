@@ -287,11 +287,11 @@ equal the payload, because the engine's call does not return.
 | `PackedVector4Array.sort` of 8192 | 392 µs | 56 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
-| `PackedByteArray.decompress` of 300 bytes deflated | 1204 ns | 1149 ns |
-| `PackedByteArray.decompress` of 200 KB deflated | 121.6 µs | 109.6 µs |
-| `PackedByteArray.decompress` of 200 KB gzipped | 133.9 µs | 81.2 µs |
-| `PackedByteArray.decompress` of 200 KB FastLZ | 124.6 µs | 120.5 to 125.6 µs |
-| `PackedByteArray.decompress_dynamic` of 200 KB deflated | 134.0 µs | 111.3 µs |
+| `PackedByteArray.decompress` of 300 bytes deflated | 1438 ns | 1064 ns |
+| `PackedByteArray.decompress` of 200 KB deflated | 144.1 µs | 128.6 µs |
+| `PackedByteArray.decompress` of 200 KB gzipped | 159.5 µs | 94.9 µs |
+| `PackedByteArray.decompress` of 200 KB FastLZ | 149.3 µs | 142.7 µs |
+| `PackedByteArray.decompress_dynamic` of 200 KB deflated | 156.9 µs | 129.7 µs |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
 `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count` down
@@ -312,9 +312,13 @@ call. These rows ran pinned to one core with `taskset -c 2`. The `duplicate` row
 elements and destroys it through the engine's destructor, and gives the range of three runs on the
 4.8 source and release builds, unpinned. The decompress rows decode text built from eight words picked by a fixed LCG,
 compressed once by the engine, and destroy each result. With PCLMULQDQ, the CRC-32 of the GZip
-trailer costs less than the Adler-32 of the Deflate one. On a 4.8 release build the Deflate rows
-take 156 µs and 170 µs for the engine (decompress and decompress_dynamic) against 110 µs, GZip
-145 µs against 81 µs, and the 300-byte row 1186 ns against 1145 ns.
+trailer costs less than the Adler-32 of the Deflate one. The decompress rows were last measured
+pinned on 4.7, on a day the engine rows ran about 20% slower than before. On a 4.8 release build
+the Deflate rows took 156 µs and 170 µs for the engine (decompress and decompress_dynamic)
+against 110 µs, and GZip 145 µs against 81 µs. At 300 bytes, building the dynamic block's Huffman
+tables is most of the decode: the code lengths are counted into four histograms, so a run of one
+length does not chain its increments through one counter, and each root code fills one entry of
+the table, which doubles as the code length grows, in place of a stride loop per code.
 
 ## Packed array constructors
 

@@ -312,9 +312,19 @@ huffman_entry :: #force_inline proc "contextless" (sym: int, bits: u32, $alphabe
 // or a table too large. A missing code's entries are H_BAD.
 @(private)
 huffman_built :: proc "contextless" (table: []u32, lens: []u8, root: u32, $alphabet: Alphabet) -> bool #no_bounds_check {
+	// Four histograms, summed after: runs of one length would otherwise chain every increment
+	// through the same counter in memory.
+	counts: [4][16]u16
+	n := len(lens) &~ 3
+	for q := 0; q < n; q += 4 {
+		counts[0][lens[q]] += 1
+		counts[1][lens[q + 1]] += 1
+		counts[2][lens[q + 2]] += 1
+		counts[3][lens[q + 3]] += 1
+	}
+	for q in n ..< len(lens) { counts[0][lens[q]] += 1 }
 	count: [16]u16
-	for l in lens { count[l] += 1 }
-	count[0] = 0
+	for l in 1 ..= 15 { count[l] = counts[0][l] + counts[1][l] + counts[2][l] + counts[3][l] }
 	left := 1
 	most := 0
 	for l in 1 ..= 15 {
@@ -352,17 +362,29 @@ huffman_built :: proc "contextless" (table: []u32, lens: []u8, root: u32, $alpha
 		codes[i] = reverse_bits(code, u32(l))
 		code += 1
 	}
+	// Root codes come first, by length. A code of length l fills one entry below 1 << l, and the
+	// filled part doubles into the next as the length grows, repeating each entry at every 1 << l
+	// as the stride fill would, without its loop of a varying count per code. Entries a longer code
+	// owns hold copies until that code overwrites them. The fill starts at two entries, so a lone
+	// code of length 1 keeps its H_BAD neighbour.
+	filled := 2
+	i := 0
+	for ; i < total; i += 1 {
+		l := u32(lens[sorted[i]])
+		if l > root { break }
+		for filled < 1 << l {
+			copy(table[filled:filled * 2], table[:filled])
+			filled *= 2
+		}
+		table[codes[i]] = huffman_entry(int(sorted[i]), l, alphabet)
+	}
+	for filled < size {
+		copy(table[filled:filled * 2], table[:filled])
+		filled *= 2
+	}
 	next := size
 	mask := u32(size - 1)
-	i := 0
 	for i < total {
-		l := u32(lens[sorted[i]])
-		if l <= root {
-			e := huffman_entry(int(sorted[i]), l, alphabet)
-			for k := codes[i]; k < u32(size); k += 1 << l { table[k] = e }
-			i += 1
-			continue
-		}
 		// A run of codes sharing their first `root` bits: one subtable, as wide as the longest.
 		prefix := codes[i] & mask
 		j := i
