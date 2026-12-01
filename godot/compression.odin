@@ -639,8 +639,9 @@ dynamic_tables :: proc "contextless" (b: ^Inflate_Bits, litlen, dist: []u32) -> 
 	// counts of the few dist lengths.
 	count: [16]u16
 	for i := 0; i < total; {
-		bits_refill(b)
-		if b.over > 8 { return false }
+		// A code and its extra bits take at most 14. Reading past the end only adds to `b.over`,
+		// which fails the block after the loop.
+		if b.count < 14 { bits_refill(b) }
 		e := codes[b.bits & 127]
 		sym := e >> 16
 		bits_take(b, e & 0xff)
