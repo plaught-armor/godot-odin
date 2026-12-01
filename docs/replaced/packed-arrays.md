@@ -169,8 +169,10 @@ checks that order against one built in GDScript from fixed-width keys per compon
 
 `find` and `rfind` test whole blocks of eight elements with no branch per element, so the
 compares vectorize, and search the block holding a match one by one. Vector4 and Color elements
-are the exception: each is compared as one four-float vector, element by element, and `rfind`
-takes four of them to a pass so the loop's own test runs once for four. Vector3
+are the exception: `find` and `count` compare four of them as four four-float vectors, pack the
+four lane masks to bytes for one movemask, and fold each element's nibble to one bit, while
+`rfind` compares element by element, four to a pass so the loop's own test runs once for four;
+its matches in the bench sit near the end, where the early return wins. Vector3
 elements go four at a time: their twelve floats are compared as three vectors of four against the
 value repeated in step, and the twelve-bit mask is folded to one bit per whole element, which
 `find` and `rfind` scan for the first or last bit and `count` counts. `count` adds
@@ -234,11 +236,11 @@ equal the payload, because the engine's call does not return.
 | `PackedByteArray.count` | 22.9 ns | 2.1 ns |
 | `PackedByteArray.bsearch` | 4.5 ns | 2.1 ns |
 | `PackedVector2Array.rfind` | 11.2 ns | 6.2 ns |
-| `PackedVector4Array.find` | 17.7 ns | 11.4 ns |
+| `PackedVector4Array.find` | 17.2 ns | 11.0 ns |
 | `PackedVector4Array.rfind` | 8.9 ns | 6.4 ns |
 | `PackedVector3Array.find` | 17.6 ns | 10.8 ns |
 | `PackedVector3Array.count` | 25.5 ns | 15.6 ns |
-| `PackedVector4Array.count` | 25.5 ns | 21.9 ns |
+| `PackedVector4Array.count` | 24.5 ns | 16.7 ns |
 | `PackedVector4Array.bsearch` | 7.2 ns | 3.7 ns |
 | `PackedInt64Array.set` | 2.60 ns | 1.53 ns |
 | `PackedVector3Array.set` | 3.88 ns | 0.77 ns |
