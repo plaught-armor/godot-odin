@@ -35,11 +35,11 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.strip_edges` | `string_strip_edges` | Godot 4.7-stable | 22 ns | 13 ns |
 | `String.lstrip` | `string_lstrip` | Godot 4.7-stable | 30 ns | 15 ns |
 | `String.rstrip` | `string_rstrip` | Godot 4.7-stable | 30 ns | 15 ns |
-| `String.capitalize` | `string_capitalize` | Godot 4.7-stable | 1970 ns | 145 ns |
-| `String.to_camel_case` | `string_to_camel_case` | Godot 4.7-stable | 1933 ns | 130 ns |
-| `String.to_pascal_case` | `string_to_pascal_case` | Godot 4.7-stable | 1953 ns | 130 ns |
-| `String.to_snake_case` | `string_to_snake_case` | Godot 4.7-stable | 1141 ns | 121 ns |
-| `String.to_kebab_case` | `string_to_kebab_case` | Godot 4.7-stable | 1140 ns | 121 ns |
+| `String.capitalize` | `string_capitalize` | Godot 4.7-stable | 2377 ns | 96 ns |
+| `String.to_camel_case` | `string_to_camel_case` | Godot 4.7-stable | 2350 ns | 99 ns |
+| `String.to_pascal_case` | `string_to_pascal_case` | Godot 4.7-stable | 2375 ns | 94 ns |
+| `String.to_snake_case` | `string_to_snake_case` | Godot 4.7-stable | 1386 ns | 85 ns |
+| `String.to_kebab_case` | `string_to_kebab_case` | Godot 4.7-stable | 1386 ns | 93 ns |
 | `String.get_extension` | `string_get_extension` | Godot 4.7-stable | 31 ns | 11 ns |
 | `String.get_basename` | `string_get_basename` | Godot 4.7-stable | 33 ns | 11 ns |
 | `String.get_file` | `string_get_file` | Godot 4.7-stable | 30 ns | 13 ns |
@@ -397,7 +397,10 @@ equal. `_check_replaced_naturals` checks all four, as String and as StringName, 
 `_separate_compound_words` does and writes them in one convention, where the engine builds a
 String per word. A text of up to 128 characters is written once into a buffer on the stack and
 copied into storage of the right size; a longer one is counted first and then written, so the
-routine runs twice. Whether a character is an upper or a lower case letter comes from the engine's range
+routine runs twice. Each character's class (upper or lower case letter, digit, gap or other)
+comes from a table for ASCII, and whether a word ends before it from a second table indexed by
+the classes around it, so the loop does not branch on either; the two tables took the sentence
+from 146 to 86 ns for snake case and from 173 to 96 ns for `capitalize` on 4.8. Whether a character is an upper or a lower case letter comes from the engine's range
 tables, which differ between 4.7 and 4.8 as the case tables do and sit in the same generated
 files. The timings are of the sentence. `_check_replaced_recases` checks all five, as String and
 as StringName, on fixed cases, on every character from 1 to 0x1FFFF but the surrogates after a

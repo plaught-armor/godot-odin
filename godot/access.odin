@@ -836,17 +836,28 @@ Recase :: enum {
 
 // What the engine asks of a character to find where a word ends.
 @(private)
-Letter :: enum u8 { OTHER, UPPER, LOWER, DIGIT }
+Letter :: enum u8 { OTHER, UPPER, LOWER, DIGIT, GAP }
 
-// The class of `c`: an upper or lower case letter of the engine's tables, or an ASCII digit.
+// The class of each ASCII character, as `letter_of` gives it.
+@(private, rodata)
+LETTER_ASCII := [0x80]Letter {
+	'A' ..= 'Z' = .UPPER, 'a' ..= 'z' = .LOWER, '0' ..= '9' = .DIGIT,
+	' ' = .GAP, '_' = .GAP, '-' = .GAP, 0x09 ..= 0x0D = .GAP,
+}
+
+// The class of `c`: an upper or lower case letter of the engine's tables, an ASCII digit, or a gap
+// as `rune_is_gap` finds it, which ends a word as any other character that is none of these. An
+// ASCII character is looked up in place; the range tables are searched out of line.
 @(private)
-letter_of :: proc "contextless" (c: rune) -> Letter {
-	switch c {
-	case 'A' ..= 'Z': return .UPPER
-	case 'a' ..= 'z': return .LOWER
-	case '0' ..= '9': return .DIGIT
-	}
-	if u32(c) < 0x80 { return .OTHER }
+letter_of :: #force_inline proc "contextless" (c: rune) -> Letter {
+	if u32(c) < 0x80 { return LETTER_ASCII[c] }
+	return letter_of_wide(c)
+}
+
+// The class of `c` from 0x80 up, from the engine's range tables.
+@(private)
+letter_of_wide :: proc "contextless" (c: rune) -> Letter {
+	if rune_is_gap(c) { return .GAP }
 	if ranges_has(letter_upper, c) { return .UPPER }
 	if ranges_has(letter_lower, c) { return .LOWER }
 	return .OTHER
@@ -862,6 +873,16 @@ rune_is_gap :: proc "contextless" (c: rune) -> bool {
 		return true
 	}
 	return false
+}
+
+// For each class of the character before and of the character itself, the classes of the
+// character after that end a word before it, one bit each: aA and A2, a2 whatever follows; AAa,
+// 2Aa and 2aa only when a lower case letter follows. A table, so the loop does not branch on it.
+@(private, rodata)
+RECASE_SPLITS := #partial [Letter][Letter]u8 {
+	.UPPER = #partial {.UPPER = 1 << u8(Letter.LOWER), .DIGIT = 0xFF},
+	.LOWER = #partial {.UPPER = 0xFF, .DIGIT = 0xFF},
+	.DIGIT = #partial {.UPPER = 1 << u8(Letter.LOWER), .LOWER = 1 << u8(Letter.LOWER)},
 }
 
 // Writes `c` to `out` at `n^` when it fits, and counts it either way.
@@ -887,17 +908,15 @@ runes_recase :: proc "contextless" (text: []rune, out: []rune, $KIND: Recase) ->
 	when KIND != .SNAKE && KIND != .KEBAB { starts := true }
 	for c, i in text {
 		next := letter_of(text[i + 1]) if i + 1 < len(text) else Letter.OTHER
-		split := (prev == .LOWER && curr == .UPPER) ||
-			((prev == .UPPER || prev == .DIGIT) && curr == .UPPER && next == .LOWER) ||
-			(prev == .DIGIT && curr == .LOWER && next == .LOWER) ||
-			((prev == .UPPER || prev == .LOWER) && curr == .DIGIT)
+		split := (RECASE_SPLITS[prev][curr] >> u8(next)) & 1 != 0
+		gap := curr == .GAP
 		prev, curr = curr, next
 		when KIND == .SNAKE || KIND == .KEBAB {
 			JOIN :: '_' when KIND == .SNAKE else '-'
 			if split { put_rune(out, &n, JOIN) }
-			put_rune(out, &n, JOIN if rune_is_gap(c) else rune_lower(c))
+			put_rune(out, &n, JOIN if gap else rune_lower(c))
 		} else {
-			if rune_is_gap(c) {
+			if gap {
 				starts = true
 				continue
 			}
