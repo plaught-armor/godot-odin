@@ -287,11 +287,11 @@ equal the payload, because the engine's call does not return.
 | `PackedVector4Array.sort` of 8192 | 392 µs | 56 µs |
 | `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
-| `PackedByteArray.decompress` of 300 bytes deflated | 1440 ns | 958 ns |
-| `PackedByteArray.decompress` of 200 KB deflated | 144.1 µs | 128.6 µs |
+| `PackedByteArray.decompress` of 300 bytes deflated | 1442 ns | 905 ns |
+| `PackedByteArray.decompress` of 200 KB deflated | 144.8 µs | 89.1 µs |
 | `PackedByteArray.decompress` of 200 KB gzipped | 159.5 µs | 94.9 µs |
 | `PackedByteArray.decompress` of 200 KB FastLZ | 150.1 µs | 69.9 µs |
-| `PackedByteArray.decompress_dynamic` of 200 KB deflated | 156.9 µs | 129.7 µs |
+| `PackedByteArray.decompress_dynamic` of 200 KB deflated | 158.5 µs | 90.5 µs |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an array of 0 to 63, and
 `find` of "12" in a PackedStringArray of "0" to "15". The rows from `PackedByteArray.count` down
@@ -311,11 +311,10 @@ elements, which allocates; the engine and replacement rows differ only in the `s
 call. These rows ran pinned to one core with `taskset -c 2`. The `duplicate` row takes a copy of 64
 elements and destroys it through the engine's destructor, and gives the range of three runs on the
 4.8 source and release builds, unpinned. The decompress rows decode text built from eight words picked by a fixed LCG,
-compressed once by the engine, and destroy each result. With PCLMULQDQ, the CRC-32 of the GZip
-trailer costs less than the Adler-32 of the Deflate one. The decompress rows were last measured
-pinned on 4.7, on a day the engine rows ran about 20% slower than before. On a 4.8 release build
-the Deflate rows took 156 µs and 170 µs for the engine (decompress and decompress_dynamic)
-against 110 µs, and GZip 145 µs against 81 µs. At 300 bytes, building the dynamic block's Huffman
+compressed once by the engine, and destroy each result. The GZip trailer's CRC-32 folds 64
+bytes per step with PCLMULQDQ, and the Deflate trailer's Adler-32 takes 32 bytes per step with
+SSSE3, as Chromium's adler32_simd does; that took 40 µs off the 200 KB Deflate rows. The decompress rows were last measured
+pinned on 4.7, on a day the engine rows ran about 20% slower than before. At 300 bytes, building the dynamic block's Huffman
 tables is most of the decode: the code lengths are counted as the block header is read, or into
 four histograms for the fixed and code-length tables, so a run of one
 length does not chain its increments through one counter, and each root code fills one entry of

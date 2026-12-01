@@ -764,11 +764,13 @@ crc32_folded :: proc "contextless" (xs: []u8) -> (i: int, c: u32) #no_bounds_che
 }
 
 // The Adler-32 of `xs`, as zlib's adler32 gives it: the sums reduced every 5552 bytes, the most
-// that cannot overflow 32 bits.
+// that cannot overflow 32 bits. With SSSE3 the whole 32-byte blocks go 32 bytes per step, the
+// rest a byte at a time.
 @(private)
 adler32_of :: proc "contextless" (xs: []u8) -> u32 #no_bounds_check {
 	a, b: u32 = 1, 0
 	i := 0
+	if len(xs) >= 32 && info.cpu_features() >= ADLER_FEATURES { i, a, b = adler32_blocks(xs) }
 	for i < len(xs) {
 		end := min(i + 5552, len(xs))
 		for ; i + 4 <= end; i += 4 {
@@ -784,4 +786,52 @@ adler32_of :: proc "contextless" (xs: []u8) -> u32 #no_bounds_check {
 		b %= 65521
 	}
 	return b << 16 | a
+}
+
+@(private) ADLER_FEATURES :: info.CPU_Features{.ssse3, .sse2}
+
+// The sum of the four 32-bit lanes of `v`.
+@(private, enable_target_feature = "sse2")
+lanes_summed :: #force_inline proc "contextless" (v: x86.__m128i) -> u32 {
+	v := x86._mm_add_epi32(v, x86._mm_shuffle_epi32(v, 0b01_00_11_10))
+	v = x86._mm_add_epi32(v, x86._mm_shuffle_epi32(v, 0b10_11_00_01))
+	return u32(x86._mm_cvtsi128_si32(v))
+}
+
+// The Adler-32 sums, from 1 and 0, after the whole 32-byte blocks of `xs`, and the bytes
+// consumed, as Chromium's adler32_simd takes them: per block the byte sum by SAD into the first
+// sum, the bytes weighted 32 down to 1 into the second, and the first sum before the block,
+// times 32, into the second. At most 173 blocks, 5536 bytes, go between reductions.
+@(private, enable_target_feature = "sse2,ssse3")
+adler32_blocks :: proc "contextless" (xs: []u8) -> (i: int, a, b: u32) #no_bounds_check {
+	TAP1 :: [16]i8{32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17}
+	TAP2 :: [16]i8{16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
+	ONES :: [8]i16{1, 1, 1, 1, 1, 1, 1, 1}
+	tap1 := transmute(x86.__m128i)TAP1
+	tap2 := transmute(x86.__m128i)TAP2
+	ones := transmute(x86.__m128i)ONES
+	zero := x86._mm_setzero_si128()
+	p := raw_data(xs)
+	a, b = 1, 0
+	blocks := len(xs) / 32
+	for blocks > 0 {
+		n := min(blocks, 5552 / 32)
+		blocks -= n
+		ps := transmute(x86.__m128i)[4]u32{0, 0, 0, a * u32(n)}
+		s2 := transmute(x86.__m128i)[4]u32{0, 0, 0, b}
+		s1 := zero
+		for _ in 0 ..< n {
+			x1 := intrinsics.unaligned_load((^x86.__m128i)(&p[i]))
+			x2 := intrinsics.unaligned_load((^x86.__m128i)(&p[i + 16]))
+			ps = x86._mm_add_epi32(ps, s1)
+			s1 = x86._mm_add_epi32(s1, x86._mm_add_epi32(x86._mm_sad_epu8(x1, zero), x86._mm_sad_epu8(x2, zero)))
+			s2 = x86._mm_add_epi32(s2, x86._mm_madd_epi16(x86._mm_maddubs_epi16(x1, tap1), ones))
+			s2 = x86._mm_add_epi32(s2, x86._mm_madd_epi16(x86._mm_maddubs_epi16(x2, tap2), ones))
+			i += 32
+		}
+		s2 = x86._mm_add_epi32(s2, x86._mm_slli_epi32(ps, 5))
+		a = (a + lanes_summed(s1)) % 65521
+		b = lanes_summed(s2) % 65521
+	}
+	return
 }
