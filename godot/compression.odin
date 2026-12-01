@@ -311,7 +311,13 @@ huffman_entry :: #force_inline proc "contextless" (sym: int, bits: u32, $alphabe
 // an incomplete one other than a single code of length 1, no codes at all for the code lengths,
 // or a table too large. A missing code's entries are H_BAD.
 @(private)
-huffman_built :: proc "contextless" (table: []u32, lens: []u8, root: u32, $alphabet: Alphabet) -> bool #no_bounds_check {
+huffman_built :: proc "contextless" (table: []u32, lens: []u8, root: u32, $alphabet: Alphabet) -> bool {
+	return huffman_counted(table, lens, length_counts(lens), root, alphabet)
+}
+
+// How many of `lens` hold each length from 1 to 15; the count of 0 is left 0.
+@(private)
+length_counts :: proc "contextless" (lens: []u8) -> (count: [16]u16) #no_bounds_check {
 	// Four histograms, summed after: runs of one length would otherwise chain every increment
 	// through the same counter in memory.
 	counts: [4][16]u16
@@ -323,8 +329,13 @@ huffman_built :: proc "contextless" (table: []u32, lens: []u8, root: u32, $alpha
 		counts[3][lens[q + 3]] += 1
 	}
 	for q in n ..< len(lens) { counts[0][lens[q]] += 1 }
-	count: [16]u16
 	for l in 1 ..= 15 { count[l] = counts[0][l] + counts[1][l] + counts[2][l] + counts[3][l] }
+	return
+}
+
+// huffman_built given `count`, the length_counts of `lens`.
+@(private)
+huffman_counted :: proc "contextless" (table: []u32, lens: []u8, count: [16]u16, root: u32, $alphabet: Alphabet) -> bool #no_bounds_check {
 	left := 1
 	most := 0
 	for l in 1 ..= 15 {
@@ -582,6 +593,9 @@ dynamic_tables :: proc "contextless" (b: ^Inflate_Bits, litlen, dist: []u32) -> 
 	if !huffman_built(codes[:], lens[:19], 7, .Codelen) { return false }
 	intrinsics.mem_zero(&lens[0], 19)
 	total := nlen + ndist
+	// The lengths of both codes, counted as they are read; the litlen counts are these less the
+	// counts of the few dist lengths.
+	count: [16]u16
 	for i := 0; i < total; {
 		bits_refill(b)
 		if b.over > 8 { return false }
@@ -591,6 +605,7 @@ dynamic_tables :: proc "contextless" (b: ^Inflate_Bits, litlen, dist: []u32) -> 
 		switch {
 		case sym < 16:
 			lens[i] = u8(sym)
+			count[sym] += 1
 			i += 1
 		case:
 			rep: int
@@ -607,11 +622,14 @@ dynamic_tables :: proc "contextless" (b: ^Inflate_Bits, litlen, dist: []u32) -> 
 			}
 			if i + rep > total { return false }
 			for k in 0 ..< rep { lens[i + k] = v }
+			count[v] += u16(rep)
 			i += rep
 		}
 	}
 	if b.over > 8 || lens[256] == 0 { return false }
-	return huffman_built(litlen, lens[:nlen], LITLEN_BITS, .Litlen) && huffman_built(dist, lens[nlen:total], DIST_BITS, .Dist)
+	dist_count := length_counts(lens[nlen:total])
+	for l in 1 ..= 15 { count[l] -= dist_count[l] }
+	return huffman_counted(litlen, lens[:nlen], count, LITLEN_BITS, .Litlen) && huffman_counted(dist, lens[nlen:total], dist_count, DIST_BITS, .Dist)
 }
 
 // Inflates zlib (or with `gzip`, GZip) stream `src` into `o`, the header and trailer checked as
