@@ -3107,24 +3107,28 @@ runes_is_valid_ip_address :: proc "contextless" (chars: []rune) -> bool {
 // '+' or '-', digits with at most one '.' before any exponent, then an 'e' or 'E' after a digit
 // with an optional sign and digits. At least one mantissa digit; an exponent may have none.
 runes_is_valid_float :: proc "contextless" (chars: []rune) -> bool {
-	if len(chars) == 0 { return false }
-	from := 1 if chars[0] == '+' || chars[0] == '-' else 0
-	exponent, period, sign, exponent_digits, digits: bool
-	for c in chars[from:] {
-		switch {
-		case c >= '0' && c <= '9':
-			if exponent { exponent_digits = true } else { digits = true }
-		case digits && !exponent && (c == 'e' || c == 'E'):
-			exponent = true
-		case !period && !exponent && c == '.':
-			period = true
-		case (c == '-' || c == '+') && exponent && !exponent_digits && !sign:
-			sign = true
-		case:
-			return false
+	// Read as runs, not one state test per character: the mantissa's digits around one '.', then
+	// the exponent's sign and digits.
+	n := len(chars)
+	if n == 0 { return false }
+	i := 1 if chars[0] == '+' || chars[0] == '-' else 0
+	from := i
+	#no_bounds_check {
+		for i < n && u32(chars[i] - '0') < 10 { i += 1 }
+		digits := i > from
+		if i < n && chars[i] == '.' {
+			i += 1
+			after := i
+			for i < n && u32(chars[i] - '0') < 10 { i += 1 }
+			digits ||= i > after
 		}
+		if i == n || !digits { return digits }
+		if chars[i] != 'e' && chars[i] != 'E' { return false }
+		i += 1
+		if i < n && (chars[i] == '+' || chars[i] == '-') { i += 1 }
+		for i < n && u32(chars[i] - '0') < 10 { i += 1 }
 	}
-	return digits
+	return i == n
 }
 
 // A String holding `chars`, which the caller destroys. They are copied as they are, without the

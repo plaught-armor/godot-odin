@@ -47,7 +47,7 @@ methods called from GDScript, comparing `to_float` by its bits.
 |---|---|---|
 | `String.to_int` | 7.65 ns | 3.22 ns |
 | `String.to_float` | 10.1 ns | 7.57 ns |
-| `String.is_valid_float` | 7.79 ns | 6.29 ns |
+| `String.is_valid_float` | 6.78 ns | 4.19 ns |
 
 Timings are from `bench/build.sh` on a cached String: `to_int` of "-12345", the others of
 "-123.456e-2".
