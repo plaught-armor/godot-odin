@@ -557,7 +557,7 @@ packed_stored_insert :: #force_inline proc "contextless" (a: rawptr, index: i64,
 	v := v
 	when E == String { v = string_ref(&v) }
 	#no_bounds_check {
-		if index < n { intrinsics.mem_copy(&xs[index + 1], &xs[index], int(n - index) * size_of(E)) }
+		if index < n { small_move(&xs[index + 1], &xs[index], int(n - index) * size_of(E)) }
 		xs[index] = v
 	}
 	h[2] = n + 1
@@ -582,6 +582,68 @@ packed_stored_erase :: #force_inline proc "contextless" (a: rawptr, v: $E) -> (f
 	return true, packed_removed(E, a, at)
 }
 
+// A move of `bytes` from `src` to `dst`, which may overlap, made inline up to 128 bytes: every load
+// comes before any store, and two blocks from either end cover the length, as glibc's memmove
+// covers a short one. A longer move calls memmove. Inline, a 128-byte move skips the call and
+// memmove's size dispatch.
+@(private)
+small_move :: #force_inline proc "contextless" (dst, src: rawptr, bytes: int) {
+	V :: #simd[16]u8
+	s, d, n := uintptr(src), uintptr(dst), uintptr(bytes)
+	switch {
+	case bytes > 128:
+		intrinsics.mem_copy(dst, src, bytes)
+	case bytes > 64:
+		a0 := intrinsics.unaligned_load((^V)(s))
+		a1 := intrinsics.unaligned_load((^V)(s + 16))
+		a2 := intrinsics.unaligned_load((^V)(s + 32))
+		a3 := intrinsics.unaligned_load((^V)(s + 48))
+		b0 := intrinsics.unaligned_load((^V)(s + n - 64))
+		b1 := intrinsics.unaligned_load((^V)(s + n - 48))
+		b2 := intrinsics.unaligned_load((^V)(s + n - 32))
+		b3 := intrinsics.unaligned_load((^V)(s + n - 16))
+		intrinsics.unaligned_store((^V)(d), a0)
+		intrinsics.unaligned_store((^V)(d + 16), a1)
+		intrinsics.unaligned_store((^V)(d + 32), a2)
+		intrinsics.unaligned_store((^V)(d + 48), a3)
+		intrinsics.unaligned_store((^V)(d + n - 64), b0)
+		intrinsics.unaligned_store((^V)(d + n - 48), b1)
+		intrinsics.unaligned_store((^V)(d + n - 32), b2)
+		intrinsics.unaligned_store((^V)(d + n - 16), b3)
+	case bytes > 32:
+		a0 := intrinsics.unaligned_load((^V)(s))
+		a1 := intrinsics.unaligned_load((^V)(s + 16))
+		b0 := intrinsics.unaligned_load((^V)(s + n - 32))
+		b1 := intrinsics.unaligned_load((^V)(s + n - 16))
+		intrinsics.unaligned_store((^V)(d), a0)
+		intrinsics.unaligned_store((^V)(d + 16), a1)
+		intrinsics.unaligned_store((^V)(d + n - 32), b0)
+		intrinsics.unaligned_store((^V)(d + n - 16), b1)
+	case bytes > 16:
+		a := intrinsics.unaligned_load((^V)(s))
+		b := intrinsics.unaligned_load((^V)(s + n - 16))
+		intrinsics.unaligned_store((^V)(d), a)
+		intrinsics.unaligned_store((^V)(d + n - 16), b)
+	case bytes >= 8:
+		a := intrinsics.unaligned_load((^u64)(s))
+		b := intrinsics.unaligned_load((^u64)(s + n - 8))
+		intrinsics.unaligned_store((^u64)(d), a)
+		intrinsics.unaligned_store((^u64)(d + n - 8), b)
+	case bytes >= 4:
+		a := intrinsics.unaligned_load((^u32)(s))
+		b := intrinsics.unaligned_load((^u32)(s + n - 4))
+		intrinsics.unaligned_store((^u32)(d), a)
+		intrinsics.unaligned_store((^u32)(d + n - 4), b)
+	case bytes >= 2:
+		a := intrinsics.unaligned_load((^u16)(s))
+		b := intrinsics.unaligned_load((^u16)(s + n - 2))
+		intrinsics.unaligned_store((^u16)(d), a)
+		intrinsics.unaligned_store((^u16)(d + n - 2), b)
+	case bytes == 1:
+		(^u8)(d)^ = (^u8)(s)^
+	}
+}
+
 // Element `index` of packed array `a`, which is in range, taken out as CowData::_remove takes it:
 // the last one gives up the storage as `packed_stored_clear` does; otherwise shared storage is
 // forked (`packed_own`), the elements after `index` move down, and the storage shrinks as
@@ -597,7 +659,7 @@ packed_removed :: #force_inline proc "contextless" ($E: typeid, a: rawptr, index
 	n := h[2] - 1
 	xs := ([^]E)(slot^)
 	when E == String { string_release(&xs[index]) }
-	if index < n { #no_bounds_check { intrinsics.mem_copy(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) } }
+	if index < n { #no_bounds_check { small_move(&xs[index], &xs[index + 1], int(n - index) * size_of(E)) } }
 	h[2] = n
 	cow_shrink(slot, h, n, size_of(E))
 	return true

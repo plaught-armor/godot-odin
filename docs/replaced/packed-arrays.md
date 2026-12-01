@@ -115,6 +115,10 @@ for it is made, and one removed or cut off by `resize` gives its reference up, a
 `insert`, `remove_at` and `erase` of all ten (`packed_stored_insert`,
 `packed_stored_remove_at`, `packed_stored_erase`) move the elements in place under the same
 conditions, growing, shrinking and freeing the storage as those do. `insert` then returns OK.
+The elements after the index move by `small_move`: up to 128 bytes it loads the first and last
+1, 2, 4, 8 or 16 bytes, or up to four 16-byte blocks from each end, before it stores any, so an
+overlapping move is safe; only longer moves call `memmove`. With the libc call for every move the
+`insert` row below took 6.7 to 8.9 ns; it now takes 4.8 ns.
 `erase` finds the value with `packed_find`, so a NaN matches nothing and -0 matches 0 as in the
 engine, and a value no element equals gives false in place whoever holds the storage. The engine is
 called for an index out of range, where it prints; shared storage is copied first as above.
@@ -253,10 +257,10 @@ equal the payload, because the engine's call does not return.
 | `PackedInt64Array.push_back` | 4.2 ns | 1.8 ns |
 | `PackedInt64Array.resize` | 4.5 ns | 3.3 ns |
 | `PackedInt64Array.append_array` of 8 | 10.7 ns | 3.5 ns |
-| `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 8.9 ns | 6.7 to 6.7 ns |
-| `PackedInt32Array.erase`, none of 64 equal | 15.1 ns | 4.2 ns |
+| `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 9.0 ns | 4.8 ns |
+| `PackedInt32Array.erase`, none of 64 equal | 15.2 ns | 3.7 ns |
 | `PackedInt32Array.push_back` onto shared storage of 64 | 27.9 ns | 24.1 ns |
-| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.5 ns | 5.7 ns |
+| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.6 ns | 5.4 ns |
 | `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 196 ns |
 | `PackedInt32Array.sort` of 16 | 34.4 ns | 25.0 ns |
 | `PackedInt32Array.sort` of 256 | 1451 ns | 848 ns |
@@ -294,8 +298,7 @@ an array that shares its storage with no other, as do the `fill` and `reverse` r
 elements 8 to 40 of 64 and destroys the result. The last three rows write an array of 32 to 64
 elements in storage for 64: `resize` goes between 32 and 40 elements, and the other two include a
 `resize` back to 32 each time the storage fills. The `insert` row inserts 7 at 32 of 64 elements and
-removes it again, in storage the first engine `insert` grows to 128; the replacement measured 6.8 ns
-in some runs and 8.9 ns in others of the same build. The `erase` row looks for 7 among 64 zeros. The
+removes it again, in storage the first engine `insert` grows to 128. The `erase` row looks for 7 among 64 zeros. The
 shared `push_back` row pushes onto a copy that shares the 64 elements' storage, which the push
 copies into storage for 96, and destroys the copy. The two `PackedStringArray` rows hold 64
 references to one String: the first sets element 32 to it, pushes it and removes it again, and the
