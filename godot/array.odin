@@ -727,14 +727,36 @@ stored_copy :: #force_inline proc "contextless" (x: ^Variant) -> (out: Variant) 
 		string_ref((^String)(at))
 		elem = .NIL
 	}
-	// An Object that is not a RefCounted holds no reference (ObjData::ref takes one only for an
-	// ObjectID with bit 63 set), so its Variant is copied as is, freed or not.
-	if variant_tag(x) == .OBJECT && x._opaque[VARIANT_DATA_WORD] & (1 << 63) == 0 { elem = .NIL }
 	switch elem {
-	case .ENGINE, .STRING, .NAME: gde.variant_new_copy(&out, x)
+	case .ENGINE:
+		// An Object that is not a RefCounted holds no reference (ObjData::ref takes one only for an
+		// ObjectID with bit 63 set), so its Variant is copied as is, freed or not.
+		if variant_tag(x) == .OBJECT && x._opaque[VARIANT_DATA_WORD] & (1 << 63) == 0 { out = x^ } else { gde.variant_new_copy(&out, x) }
+	case .STRING, .NAME: gde.variant_new_copy(&out, x)
 	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4: out = x^
 	}
 	return
+}
+
+// `stored_copy` of each of the `n` Variants at `src` into `dst`, which holds nothing to release:
+// all their bytes copied at once, then a reference taken in place for each that holds one. Copying
+// them one at a time through `stored_copy` built each copy on the stack and then moved it, a
+// third more time for an Array fork of 64 ints.
+@(private)
+stored_copy_run :: proc "contextless" (dst, src: [^]Variant, n: int) {
+	intrinsics.mem_copy_non_overlapping(dst, src, n * size_of(Variant))
+	#no_bounds_check for i in 0 ..< n {
+		x := &dst[i]
+		at := rawptr(&x._opaque[VARIANT_DATA_WORD])
+		switch array_elem(variant_tag(x)) {
+		case .NAME: if name_layout_known { name_ref((^StringName)(at)) } else { gde.variant_new_copy(x, &src[i]) }
+		case .STRING: if string_layout_known { string_ref((^String)(at)) } else { gde.variant_new_copy(x, &src[i]) }
+		case .ENGINE:
+			// An Object that is not a RefCounted holds no reference (`stored_copy`).
+			if variant_tag(x) != .OBJECT || x._opaque[VARIANT_DATA_WORD] & (1 << 63) != 0 { gde.variant_new_copy(x, &src[i]) }
+		case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
+		}
+	}
 }
 
 // Array.front in place: a copy of the first element. False when the engine answers, as it does for
@@ -797,7 +819,7 @@ array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64, t: gd
 	xs := ([^]Variant)(slot^)
 	counted := array_counted(t)
 	if counted {
-		#no_bounds_check for i in 0 ..< size { xs[i] = stored_copy(&old[i]) }
+		stored_copy_run(xs, old, int(size))
 	} else {
 		intrinsics.mem_copy_non_overlapping(xs, old, int(size) * size_of(Variant))
 	}
@@ -815,9 +837,9 @@ array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64, t: gd
 // RefCounted holds nothing to release (ObjData::unref).
 @(private)
 stored_release :: #force_inline proc "contextless" (x: ^Variant) {
-	if variant_tag(x) == .OBJECT && x._opaque[VARIANT_DATA_WORD] & (1 << 63) == 0 { return }
 	switch array_elem(variant_tag(x)) {
-	case .ENGINE, .STRING, .NAME: gde.variant_destroy(x)
+	case .ENGINE: if variant_tag(x) != .OBJECT || x._opaque[VARIANT_DATA_WORD] & (1 << 63) != 0 { gde.variant_destroy(x) }
+	case .STRING, .NAME: gde.variant_destroy(x)
 	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
 	}
 }
@@ -1197,7 +1219,7 @@ array_fill_converted :: proc "contextless" (slot: ^rawptr, ys: []Variant, t: gde
 	xs := ([^]Variant)(slot^)
 	// A counted type has no in-house conversion, so every element of `ys` holds `t`.
 	if array_counted(t) {
-		#no_bounds_check for &y, i in ys { xs[i] = stored_copy(&y) }
+		stored_copy_run(xs, raw_data(ys), len(ys))
 	} else if mixed {
 		#no_bounds_check for &y, i in ys {
 			if variant_tag(&y) == t { xs[i] = y } else { array_convert(&xs[i], t, &y) }
@@ -1499,7 +1521,7 @@ array_stored_append_array :: proc "contextless" (a: ^Array, other: Array) -> boo
 	xs := ([^]Variant)(slot^)[h[2]:]
 	ys := ([^]Variant)(src^)
 	if array_counted(from) {
-		#no_bounds_check for i in 0 ..< count { xs[i] = stored_copy(&ys[i]) }
+		stored_copy_run(xs, ys, int(count))
 	} else {
 		intrinsics.mem_copy_non_overlapping(xs, ys, int(count) * size_of(Variant))
 	}
