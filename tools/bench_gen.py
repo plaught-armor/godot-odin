@@ -213,7 +213,10 @@ def pair(index, btype, m):
     if static:
         out.append("\tref = &a0")
     rt = odin_type(ret)
+    # The engine column destroys its result through the engine's own destructor, the Odin column
+    # through the bindings.
     drop = "\t\t\tgodot.string_destroy(&r)\n" if ret == "String" else ""
+    engine_drop = "\t\t\tengine_free(.STRING, &r)\n" if ret == "String" else ""
     ptrs = ", ".join(f"&a{i}" for i in range(len(args)))
     argv = "&args[0]" if args else "nil"
     out.append(f"\tsink: {rt}")
@@ -227,7 +230,7 @@ def pair(index, btype, m):
     out.append(f"\t\t\tr: {rt}")
     out.append(f"\t\t\tfn({self_ptr}, {argv}, &r, {len(args)})")
     out.append("\t\t\tintrinsics.volatile_store(&sink, r)")
-    out.append(drop + "\t\t}")
+    out.append(engine_drop + "\t\t}")
     out.append("\t} else {")
     out.append("\t\tstart = time.tick_now()")
     out.append("\t\tfor _ in 0 ..< n {")

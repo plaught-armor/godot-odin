@@ -6561,6 +6561,7 @@ replaced_label :: proc(self: ^Bench, index: i64, engine: bool) -> godot.String {
 // or through the Odin proc, on a value reread through a volatile load each round.
 replaced_ns :: proc(self: ^Bench, index: i64, engine: bool, n: i64) -> f64 {
 	if index < 0 || index >= len(replaced_benches) { return 0 }
+	engine_tables_load()
 	return replaced_benches[index].run(engine, n)
 }
 
