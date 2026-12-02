@@ -207,7 +207,7 @@ The engine column calls the constructor and destructor that `variant_get_ptr_con
 | Method | Engine call | Replacement |
 |---|---|---|
 | StringName copy constructor | 7.6 ns | 3.1 ns |
-| `Array.get` of a StringName | 12.7 ns | 5.3 ns |
+| `Array.get` of a StringName | 17.0 ns | 5.3 ns |
 | StringName from String | 16.0 ns | 8.4 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, `get`
@@ -256,7 +256,7 @@ destructor, as for StringName.
 | Method | Engine call | Replacement |
 |---|---|---|
 | String copy constructor | 8.4 ns | 2.4 ns |
-| `Array.get` of a String | 14.2 ns | 4.8 ns |
+| `Array.get` of a String | 20.5 ns | 4.8 ns |
 | `String(NodePath)` | 118.5 ns | 21.9 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each copy destroyed: the copy alone, and `get`
@@ -282,8 +282,8 @@ reference for the String made from an Odin string.
 
 | Variant from | Engine call | Replacement |
 |---|---|---|
-| StringName | 5.2 ns | 4.0 ns |
-| String | 5.4 ns | 3.0 ns |
+| StringName | 8.1 ns | 4.0 ns |
+| String | 11.8 ns | 3.0 ns |
 | Odin `string` | 23.0 ns | 19.2 ns |
 
 Timings are from `bench/build.sh` on "player_jump", each Variant destroyed; the Odin `string` row

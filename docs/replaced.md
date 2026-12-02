@@ -47,7 +47,8 @@ depends on it alone, which once made `Transform3D.interpolate_with` read 77 ns w
 The engine column of a hand-written row goes through the engine for everything inside its
 timed loop, not only for the call it times: values are made, read back and destroyed through the
 constructors, destructors, `size` and `length` methods and Variant conversions that the GDExtension
-interface returns. The bindings run many of those in house, so an engine column that used them
+interface returns, and a Variant result is read back through `variant_booleanize` rather than
+from its bytes. The bindings run many of those in house, so an engine column that used them
 would credit the engine with in-house speed. Setup done once before the loop is shared by both
 columns and may use the bindings.
 
