@@ -2,11 +2,21 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
+Ownership words in the tables:
+
+- **New**: you destroy it (`delete` for Odin memory), or return it.
+- **Borrowed**: a view over storage you do not own. Do not destroy it, and do not write through a
+  read view. It stays valid until the value it reads changes.
+- **Replaces the generated binding**: same name, signature and answers, errors included, read in
+  place first. [replaced.md](../replaced.md) logs how and how fast.
+
+Speeds of the helpers are in [Timings](#timings) at the end.
+
 ## Variants
 
 | Proc | Use |
 |---|---|
-| `variant(value) -> Variant` | A new Variant. Counted values are copied. An instance goes in as its object. A String or StringName takes its reference in place and an Odin `string` moves its new String in (see [replaced.md](../replaced.md)): 3.0 ns against 5.0 for the engine's constructor for a String. Destroy it with `gde.variant_destroy`. |
+| `variant(value) -> Variant` | New. Counted values are copied, an instance goes in as its object. A String or StringName takes its reference in place, and an Odin `string` moves its new String in. Destroy with `gde.variant_destroy`. |
 | `variant_into(&out, value)` | The same, written in place. |
 | `variant_int(&v)`, `variant_float(&v)`, `variant_bool(&v)` | Reads a Variant, converting between int, float and bool. |
 | `from_variant(A, &v) -> A` | Reads any mapped type. |
@@ -14,93 +24,175 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | `variant_type(A)`, `variant_meta(A)` | The Variant type and the width metadata an Odin type crosses as. |
 | `converts(have, want)`, `reshapes(have, want)`, `reshape(&v, want, &out)` | The conversion rules a Variant call follows. |
 | `destroy[type]` | Destructors by Variant type, for builtins: `destroy[.STRING](&s)`. |
-| `array_at(&a, i) -> ^Variant` | Element `i` of an Array, borrowed: no copy, and you do not destroy it. Nil when `i` is out of range. About 2.7 ns for a String element, against 15 ns for `array_get` and its destroy. |
-| `array_read(&a) -> []Variant` | An Array's elements as a slice over its storage, borrowed: valid until `a` changes. Do not write through it or destroy its elements. |
-| `array_get`, `_front`, `_back`, `_find`, `_rfind`, `_count`, `_has`, `_size`, `_is_empty` | Replace the generated bindings of the engine's Array reads of the same names, with the same signatures and answers, errors included (see [replaced.md](../replaced.md)): read in place, with the engine called only for values it compares itself or converts into a typed Array. `find` of an int among 64 takes about 24 ns against 109 for the engine call, of a String among 16 17 against 66, `get` 2.6 against 7.1, of a StringName 6.5 against 15.3, and of a String 5.1 against 14.5. |
-| `dictionary_has`, `_has_all`, `_get`, `_size`, `_is_empty` | Replace the generated bindings of the engine's Dictionary reads of the same names, with the same signatures and answers (see [replaced.md](../replaced.md)): looked up in place in the engine's hash map, with the engine called only for keys of a type whose hash it computes itself, or that a typed Dictionary would convert. `has` of an int among 64 takes about 8.8 ns against 16.0 for the engine call, `get` 11.6 against 23.3, `has` of a String among 16 10.2 against 19.1. |
-| `dictionary_find_key`, `_keys`, `_values` | The generated bindings, which walk the engine's hash map in place first (see [replaced.md](../replaced.md)), with the engine called for a value `find_key` does not compare itself and for the keys or values of a typed Dictionary. `find_key` of the 41st of 64 ints takes about 38 ns against 86 for the engine call, `keys` of 64 ints 186 against 412, `values` 198 against 357. |
-| `string_name_length`, `_is_empty`, `_hash`, `_find`, `_findn`, `_rfind`, `_rfindn`, `_contains`, `_containsn`, `_count`, `_countn`, `_begins_with`, `_ends_with`, `_casecmp_to`, `_nocasecmp_to`, `_replace`, `_replacen`, `_split` | The generated bindings, which read the interned name in place first and pass it to the String proc of the same name (see [replaced.md](../replaced.md)). `string_name_length` takes about 0.47 ns against 5.4 for the engine call, `string_name_hash` 1.2 against 2.3, and `string_name_find` of a word in a 43-character sentence 10.6 against 76. |
-| `node_path_is_empty`, `_is_absolute`, `_get_name_count`, `_get_subname_count`, `_hash`, `_get_name`, `_get_subname`, `_get_concatenated_names`, `_get_concatenated_subnames` | The generated bindings, which read the NodePath's data in place first (see [replaced.md](../replaced.md)): a name is copied by adding a reference to its interned data, and the engine is called where it prints an error or fills a cache. `node_path_get_name` takes about 3.7 ns against 10 for the engine call. |
-| `name_copy(&n) -> StringName` | A copy of StringName `n`, which you destroy, made in place as the engine's copy constructor makes it: one more reference on its interned data (see [replaced.md](../replaced.md)). About 2.8 ns against 12.7 for the engine's constructor; `hold_name` and the Array, Dictionary and NodePath reads copy StringNames this way. |
-| `string_copy(&s) -> String` | A copy of String `s`, which you destroy, made in place as the engine's copy constructor makes it: one more reference on its copy-on-write storage (see [replaced.md](../replaced.md)). About 2.5 ns against 12.7 for the engine's constructor; the Array, Dictionary and PackedStringArray reads copy Strings this way. |
-| `layouts_proven() -> bool` | Whether every layout check at load passed, those of String, StringName, the packed arrays, Array, Dictionary and NodePath. Always true once loaded: when any check fails, the extension logs an engine error naming each failed check and stops the process at load. |
-| `array_write(&a) -> []Variant` | The same, writable: about 1.8 ns per int element, against 10.5 ns for `array_set`. Nil for a typed or read-only Array, whose checks a direct write would skip; `array_write_typed` covers typed ones. Every holder of `a` sees the writes, as with `set`. Destroy an element before storing a new one in its place. |
-| `array_of(xs) -> Array` | A new untyped Array from an Odin slice, each element converted as `variant` does, in one resize: about 0.9 ns per int, against 13 ns for one `push_back` each. You destroy it, or return it. |
-| `array_typed_of(xs) -> TypedArray(T)` | A new Array typed to the slice's element type, as GDScript's `Array[T]`: an integer slice makes `Array[int]`, a float slice `Array[float]`, a slice of an engine class `Array[Node]`, a slice of `^S` for a registered struct `S` the Array of that class, and so on. Built in one resize, as `array_of` is: about 1.4 ns per int, against 13 ns for one `push_back` each. A registered class must register before its first typed Array. The result's Odin type follows the slice: `[]i32` gives `TypedArray(i32)`, which an engine method taking `TypedArray(i64)` takes only as `godot.TypedArray(i64){a.untyped}`. You destroy it, or return it. |
-| `array_write_typed(&a, T) -> []Variant` | `array_write` for a typed Array: the slice when `a` is typed exactly to `T` and writable, else nil: about 1.7 ns per int element, against 10 ns for `set`. Store only `T` values in it, since the direct write skips the engine's type check. An `Array[Node]` takes `T` Node, not a subclass, and an Array typed to a script class gives nil. `T` may be `^S` of a registered struct `S`; read an element with `from_variant(^S, &v)`. |
-| `dict_items(&d) -> (keys, values)` | A Dictionary's keys and values as two new Arrays in matching order, for reading with `array_read`: about 15 ns per entry to sum the values, against 26 ns for `keys()` and one `get` per key. You destroy both. |
-| `dict_get(&d, key) -> (Variant, bool)` | The value `key` maps to, and whether `d` has it; `key` is a `^Variant`, a Variant or any Odin value `variant` converts. One hash lookup, in place where `dictionary_has` looks in place: about 22 ns for an int key, as fast as `dictionary_get`, which cannot tell a missing key from its default. You destroy the value. |
-| `dict_get_into(&d, key, &out) -> bool` | The same, writing the value to `out` (which holds nothing): about 20 ns, as it skips copying the result back. |
-| `dict_set(&d, key, value) -> bool` | `d[key] = value`, each side a Variant or any Odin value. False when `d` is read-only, or typed and a side does not fit. |
-| `variant_get(&v, key) -> (Variant, bool)` / `variant_set(&v, key, value) -> bool` | `v[key]` on any Variant as GDScript reads and writes it: a Dictionary's value, an Array's element, an Object's property, a Vector2's `"x"`. A Dictionary, Array or Object shares its storage, so a set reaches every holder. You destroy what `variant_get` answers. |
-| `variant_eval(op, &a, &b) -> (Variant, bool)` | `a op b` as GDScript evaluates it, for any operator in `gde.VariantOperator`: `.ADD`, `.EQUAL`, `.IN`. False when the types do not take it. A unary operator ignores `b`. |
-| `variant_iter(&v) -> (Variant_Iter, bool)`, `variant_next(&it) -> (Variant, bool)`, `variant_iter_end(&it)` | Walks any Variant GDScript's `for` walks: `for x in godot.variant_next(&it)`. `variant_iter` is false when `v` cannot be walked. Destroy each value, and end the iterator either way. |
-| `variant_call(&v, method, ..args)`, `variant_call_static(type, method, ..args) -> (Variant, gde.CallError)` | A method called by name on any Variant, or a builtin type's static method, such as `Color.html`. |
-| `variant_has_method(&v, name)`, `variant_has_member(type, name)`, `variant_has_key(&v, &key) -> (has, valid)` | What a Variant answers to. `has_key` is not valid for a type that takes no keys. |
-| `variant_get_named` / `_set_named(&v, name, ...)` | `v.name` for a builtin's member or an object's property. |
-| `variant_get_index(&v, i) -> (Variant, valid, in_range)` / `variant_set_index(&v, i, &value) -> (valid, in_range)` | `v[i]`, with a negative `i` counted from the end. `in_range` tells an out-of-range `i` from a `v` that takes no index. |
-| `variant_duplicate(&v, deep = false)`, `variant_booleanize(&v)`, `variant_stringify(&v) -> String`, `variant_hash(&v, nested = 0)` | GDScript's `duplicate`, `bool(v)`, `str(v)` and `hash(v)`. |
-| `variant_can_convert(from, to, strict = false)` | The engine's `Variant::can_convert`, or `can_convert_strict`. It is wider than `converts`, which follows the rules of a bound call. |
-| `dict_of(keys, values) -> Dictionary` | A new untyped Dictionary mapping `keys[i]` to `values[i]`, from two Odin slices of the same length. A repeated key keeps its last value. About as fast as one `set` per entry (58 against 62 ns per int entry), since the engine's hashing dominates. You destroy it, or return it. |
-| `dict_typed_of(keys, values) -> TypedDictionary(K, V)` | The same, typed as GDScript's `Dictionary[K, V]`. Each side is a builtin, an engine class, or `Variant` for an untyped side. |
-| `TypedArray(T)`, `TypedDictionary(K, V)` | An Array or Dictionary the engine types to `T`, or to `K` and `V`, as GDScript's `Array[T]` and `Dictionary[K, V]`. Each is its container through `using untyped`, so it passes wherever an `Array` or `^Array` (a `Dictionary` or `^Dictionary`) is taken, and `.untyped` names the container itself. An untyped container becomes one only by an explicit `godot.TypedArray(godot.Node){a}`, which states, and does not check, that the engine types `a` to `T`. |
+| `layouts_proven() -> bool` | Whether every layout check at load passed (String, StringName, packed arrays, Array, Dictionary, NodePath). Always true once loaded: a failed check logs an engine error naming it and stops the process at load. |
 
-## Strings and names
+### Arrays
 
 | Proc | Use |
 |---|---|
-| `string_of(s: string) -> String` | A new engine String. You destroy it, or return it. |
-| `utf8(s: String / StringName / NodePath, allocator) -> string` | Engine text as Odin UTF-8, encoded in Odin from the String's characters read in place (layout checked at load): about 14 ns for a short String, most of it the allocation. A StringName or NodePath goes through a temporary String first. You delete it. |
-| `string_of_utf16(units, big_endian = false) -> (String, bool)`, `string_of_utf32(chars)`, `string_of_latin1(bytes)` | A new String from other encodings, which you destroy. UTF-16 honors a byte order mark and is false for an unpaired surrogate. UTF-32 and Latin-1 end at the first 0. On Linux a `wchar_t` is UTF-32, so there is no separate wide form. |
-| `utf16(s, allocator) -> []u16`, `utf32(s, allocator) -> []rune`, `latin1(s, allocator) -> []u8` | A String in other encodings, which you delete. UTF-16 is little-endian with no byte order mark. UTF-32 is copied from the characters in place. Latin-1 turns a code point past 255 into a space and logs an error, as the engine does. |
-| `intern("literal") -> StringName` | The StringName for a constant, made on the first call and kept for the life of the process. Each later call is one load, about 0.4 ns against 31 ns for `name_of`, so use it inline: `input_is_action_pressed(input, intern("jump"), false)`. Do not destroy it. Safe from any thread. |
-| `intern_path("Body/Sprite") -> NodePath` | The same for a constant NodePath: about 0.2 ns against 110 ns for `path_of`. Pass it to `get_node`. Do not destroy it. |
+| `array_at(&a, i) -> ^Variant` | Element `i`, borrowed; nil when `i` is out of range. |
+| `array_read(&a) -> []Variant` | The elements as a borrowed slice. Do not destroy them. |
+| `array_write(&a) -> []Variant` | The same, writable. Nil for a typed or read-only Array, whose checks a direct write would skip. Every holder of `a` sees the writes, as with `set`. Destroy an element before storing a new one in its place. |
+| `array_write_typed(&a, T) -> []Variant` | `array_write` for an Array typed exactly to `T` and writable, else nil. Store only `T` values, since the direct write skips the engine's type check. An `Array[Node]` takes `T` Node, not a subclass; an Array typed to a script class gives nil. `T` may be `^S` of a registered struct `S`; read an element with `from_variant(^S, &v)`. |
+| `array_of(xs) -> Array` | New untyped Array from an Odin slice, each element converted as `variant` does, in one resize. |
+| `array_typed_of(xs) -> TypedArray(T)` | New Array typed to the slice's element type, as GDScript's `Array[T]`: `[]int` makes `Array[int]`, a slice of an engine class `Array[Node]`, a slice of `^S` for a registered struct `S` the Array of that class. A registered class must register before its first typed Array. The Odin type follows the slice: `[]i32` gives `TypedArray(i32)`, which a method taking `TypedArray(i64)` takes only as `godot.TypedArray(i64){a.untyped}`. |
+| `array_get`, `_front`, `_back`, `_find`, `_rfind`, `_count`, `_has`, `_size`, `_is_empty` | Replace the generated bindings. The engine is called only for values it compares itself or converts into a typed Array. |
+| `array_name_at(&array, i) -> StringName` | New. Element `i` as a StringName. |
+
+### Dictionaries
+
+| Proc | Use |
+|---|---|
+| `dict_items(&d) -> (keys, values)` | New. The keys and values as two Arrays in matching order, for reading with `array_read`. |
+| `dict_get(&d, key) -> (Variant, bool)` | New. The value `key` maps to, and whether `d` has it; `key` is a `^Variant`, a Variant or any Odin value `variant` converts. One hash lookup, in place where `dictionary_has` looks in place. Unlike `dictionary_get`, it tells a missing key from its default. |
+| `dict_get_into(&d, key, &out) -> bool` | The same, writing the value to `out` (which holds nothing). |
+| `dict_set(&d, key, value) -> bool` | `d[key] = value`, each side a Variant or any Odin value. False when `d` is read-only, or typed and a side does not fit. |
+| `dict_of(keys, values) -> Dictionary` | New untyped Dictionary mapping `keys[i]` to `values[i]` from two Odin slices of the same length. A repeated key keeps its last value. |
+| `dict_typed_of(keys, values) -> TypedDictionary(K, V)` | The same, typed as GDScript's `Dictionary[K, V]`. Each side is a builtin, an engine class, or `Variant` for an untyped side. |
+| `dictionary_has`, `_has_all`, `_get`, `_size`, `_is_empty` | Replace the generated bindings: looked up in place in the engine's hash map. The engine is called only for keys whose hash it computes itself, or that a typed Dictionary would convert. |
+| `dictionary_find_key`, `_keys`, `_values` | Replace the generated bindings: walk the hash map in place. The engine is called for a value `find_key` does not compare itself, and for the keys or values of a typed Dictionary. |
+| `TypedArray(T)`, `TypedDictionary(K, V)` | An Array or Dictionary the engine types to `T`, or to `K` and `V`. Each is its container through `using untyped`, so it passes wherever an `Array` or `^Array` (`Dictionary` or `^Dictionary`) is taken; `.untyped` names the container. An untyped container becomes one only by an explicit `godot.TypedArray(godot.Node){a}`, which states, and does not check, that the engine types `a` to `T`. |
+
+### Any Variant, as GDScript
+
+| Proc | Use |
+|---|---|
+| `variant_get(&v, key) -> (Variant, bool)` / `variant_set(&v, key, value) -> bool` | `v[key]`: a Dictionary's value, an Array's element, an Object's property, a Vector2's `"x"`. A Dictionary, Array or Object shares its storage, so a set reaches every holder. `variant_get`'s answer is new. |
+| `variant_eval(op, &a, &b) -> (Variant, bool)` | `a op b` for any `gde.VariantOperator`: `.ADD`, `.EQUAL`, `.IN`. False when the types do not take it. A unary operator ignores `b`. |
+| `variant_iter(&v) -> (Variant_Iter, bool)`, `variant_next(&it) -> (Variant, bool)`, `variant_iter_end(&it)` | GDScript's `for`: `for x in godot.variant_next(&it)`. `variant_iter` is false when `v` cannot be walked. Destroy each value, and end the iterator either way. |
+| `variant_call(&v, method, ..args)`, `variant_call_static(type, method, ..args) -> (Variant, gde.CallError)` | A method by name on any Variant, or a builtin type's static method, such as `Color.html`. |
+| `variant_has_method(&v, name)`, `variant_has_member(type, name)`, `variant_has_key(&v, &key) -> (has, valid)` | What a Variant answers to. `has_key` is not valid for a type that takes no keys. |
+| `variant_get_named` / `_set_named(&v, name, ...)` | `v.name` for a builtin's member or an object's property. |
+| `variant_get_index(&v, i) -> (Variant, valid, in_range)` / `variant_set_index(&v, i, &value) -> (valid, in_range)` | `v[i]`, a negative `i` counted from the end. `in_range` tells an out-of-range `i` from a `v` that takes no index. |
+| `variant_duplicate(&v, deep = false)`, `variant_booleanize(&v)`, `variant_stringify(&v) -> String`, `variant_hash(&v, nested = 0)` | `duplicate`, `bool(v)`, `str(v)` and `hash(v)`. |
+| `variant_can_convert(from, to, strict = false)` | The engine's `Variant::can_convert`, or `can_convert_strict`. Wider than `converts`, which follows the rules of a bound call. |
+
+## Strings and names
+
+### Making and converting
+
+| Proc | Use |
+|---|---|
+| `string_of(s: string) -> String` | New engine String. |
+| `utf8(s: String / StringName / NodePath, allocator) -> string` | New Odin UTF-8, encoded from the characters read in place. A StringName or NodePath goes through a temporary String first. |
+| `string_of_utf16(units, big_endian = false) -> (String, bool)`, `string_of_utf32(chars)`, `string_of_latin1(bytes)` | New String from other encodings. UTF-16 honors a byte order mark and is false for an unpaired surrogate. UTF-32 and Latin-1 end at the first 0. On Linux a `wchar_t` is UTF-32, so there is no separate wide form. |
+| `utf16(s, allocator) -> []u16`, `utf32(s, allocator) -> []rune`, `latin1(s, allocator) -> []u8` | New, in other encodings. UTF-16 is little-endian with no byte order mark. UTF-32 is copied from the characters in place. Latin-1 turns a code point past 255 into a space and logs an error, as the engine does. |
+| `string_of_runes(chars) -> String` | New String from characters already read, such as a part from `split_next`, copied without the check a String made from outside characters gets. |
+| `string_of_int(number, base = 10, capitalize_hex = false) -> String` | The engine's `String.num_int64`: a `-` when negative, then the digits in `base` (2 to 36, asserted), letters past 9 lowercase unless `capitalize_hex`, written straight into the String. `string_num_int64` answers from it. |
+| `string_of_uint(number, base = 10, capitalize_hex = false) -> String` | `String.num_uint64`: `string_of_int` for a `u64`, with no sign. `string_num_uint64` answers from it. |
+| `string_of_float(number, decimals = -1) -> String` / `string_of_real(number, trailing = true) -> String` | `String.num`, and `String.num_real` (what `str` and printing use for a float). `string_of_float` gives `nan`, `inf` or `-inf`, or the number rounded to `decimals` places as C's `%.*f` rounds, trailing zeros dropped down to one after the `.`. A negative `decimals` asks for the engine's default: 14 places, less the number's power of ten past 10. `string_of_real` writes a whole number in the 64-bit range as `string_of_int` does, adding `.0` when `trailing`. Up to 22 places of a number below about 2^74 are worked in 128-bit integers; anything larger goes through `core:strconv`. `string_num` is `string_of_float`. |
+
+### Constants and names
+
+| Proc | Use |
+|---|---|
+| `intern("literal") -> StringName` | The StringName for a constant, made on the first call and kept for the life of the process. Each later call is one load, so use it inline: `input_is_action_pressed(input, intern("jump"), false)`. Do not destroy it. Safe from any thread. |
+| `intern_path("Body/Sprite") -> NodePath` | The same for a constant NodePath. Pass it to `get_node`. Do not destroy it. |
 | `intern_text("literal") -> String` | The same for a constant String, such as an editor description or a label passed as a String parameter. Do not destroy it. |
-| `temp_text(s: string) -> String` | A new String destroyed when the current call from the engine returns (or the innermost `enter()` scope ends), for passing run-time text, such as `fmt.tprintf` output, to a String parameter without a `defer destroy`. Only inside a call from the engine; asserts otherwise. Do not destroy it or keep it past the call. |
+| `temp_text(s: string) -> String` | A String destroyed when the current call from the engine returns (or the innermost `enter()` scope ends), for passing run-time text such as `fmt.tprintf` output without a `defer destroy`. Only inside a call from the engine; asserts otherwise. Do not destroy it or keep it past the call. |
 | `temp_texts_live() -> int` | The number of `temp_text` Strings not yet dropped; 0 between calls. For tests. |
-| `static_name("literal") -> StringName` | A new StringName the engine keeps for the life of the process, made on each call. `intern` is the cached form. |
-| `name_of(s: string) -> StringName` | A new StringName from any Odin text, about 31 ns for a short ASCII name (a hash lookup in the engine). You destroy it, or return it. For a constant, use `intern`. |
-| `path_of(s: string) -> NodePath` | A new NodePath, such as `"Body/Sprite"` or `"Body:position"`, parsed each call (about 110 ns). You destroy it, or return it. For a constant, use `intern_path`. |
+| `static_name("literal") -> StringName` | New StringName the engine keeps for the life of the process, made on each call. `intern` is the cached form. |
+| `name_of(s: string) -> StringName` | New StringName from any Odin text (a hash lookup in the engine). For a constant, use `intern`. |
+| `path_of(s: string) -> NodePath` | New NodePath, such as `"Body/Sprite"` or `"Body:position"`, parsed each call. For a constant, use `intern_path`. |
 | `same_name(a, b) -> bool` | StringName equality. Names are interned, so this is one compare. |
-| `array_name_at(&array, i) -> StringName` | Element `i` as a StringName, which you destroy. |
-| `string_read(&s) -> []rune` | A String's characters as a slice over its storage, read in place: about 0.07 ns per character, against 4.4 ns for `unicode_at`. Valid until `s` changes. Do not write through it. |
-| `string_equal(&a, &b) -> bool` | String equality. A String and its copy share storage and answer in about 1 ns; others reject on length from their headers, then compare four characters at a time: about 3.1 ns for a short identifier, against 3.7 for the engine's `==`. |
-| `string_equal_text(&s, text) -> bool` | Whether `s` holds the characters of Odin text `text`, compared in place with no String made: about 1.9 ns for a short ASCII identifier, against 20 ns to build a String and use the engine's `==`. Invalid UTF-8 in `text` reads as U+FFFD. |
-| `string_begins_with_text(&s, text) -> bool` / `string_ends_with_text(&s, text) -> bool` | Whether `s` starts or ends with Odin text `text`, compared in place: about 1.6 ns for a short ASCII part, against 10.7 for the engine's `String.begins_with` call even with its String cached. ASCII text compares with no branch per character; other text decodes. |
-| `string_find`, `string_rfind`, `string_findn`, `string_rfindn` `(&s, what, from) -> i64` / `string_contains`, `string_containsn` `(&s, what) -> bool` / `string_count`, `string_countn` `(&s, what, from, to) -> i64` / `string_begins_with`, `string_ends_with` `(&s, text) -> bool` / `string_casecmp_to`, `string_nocasecmp_to` `(&s, to) -> i64` / `string_replace`, `string_replacen` `(&s, what, forwhat) -> String` / `string_split(&s, delimiter, allow_empty, maxsplit) -> PackedStringArray` | Replace the generated bindings of the engine's String methods of the same names, with the same signatures and answers (see [replaced.md](../replaced.md)): both Strings read in place with no engine call, by the rules of the `_text` forms below. A short word found in a 43-character sentence takes about 12 ns for `string_find`, 13 for `string_rfind` and 19 for `string_findn`, against 75, 80 and 700 for the engine calls. `string_nocasecmp_to` takes about 18 ns against 360, `string_replace` 43 against 113, and `string_split` 215 against 336. |
-| `string_find_text(&s, text, from = 0) -> i64` / `string_rfind_text(&s, text, from = -1) -> i64` / `string_contains_text(&s, text) -> bool` | The character index of the first `text` in `s` at or after `from` (or the last at or before it, for `rfind`), or -1, searched in place with the engine's rules: a negative `from` counts back from the last place `text` fits, a `from` past that place gives -1, and empty `text` gives -1. The scan tests four characters at a time for the first character of `text`: about 9 ns to find a short word in a 43-character sentence, against 75 to 80 for the engine's `String.find` and `String.rfind` calls, even with their String cached. |
-| `string_equal_text_nocase(&s, text) -> bool` / `string_findn_text(&s, text, from = 0) -> i64` / `string_rfindn_text(&s, text, from = -1) -> i64` / `string_containsn_text(&s, text) -> bool` | The same ignoring case, folding each character through the engine's Unicode case tables as `nocasecmp_to`, `findn`, `rfindn` and `containsn` do, so `"\u0130stanbul"` matches `"istanbul"`. ASCII folds with arithmetic, four characters a step, other characters by a table search. About 3.2 ns to compare an 11-character name against 360 for the engine's `String.nocasecmp_to` call, and 14 ns to find a word in a sentence against 700 for the engine's `String.findn` call, both with their String cached. |
-| `string_begins_with_text_nocase(&s, text) -> bool` / `string_ends_with_text_nocase(&s, text) -> bool` | Whether `s` starts or ends with `text` ignoring case, folding to lower case as `findn` does: the same answer as `s.to_lower().begins_with(text.to_lower())` with no String made. The engine has no such method. About 2.2 ns for a short ASCII part. |
-| `string_count_text(&s, text, from = 0, to = 0) -> i64` / `string_countn_text(&s, text, from = 0, to = 0) -> i64` | How many times `text` appears in `s` between characters `from` and `to`, not overlapping, with case or without: the engine's `count` and `countn`, compared in place on the find scan. As there, `to` 0 means the end, and empty `text`, a negative bound or `from` at or past `to` gives 0. About 13 to 24 ns for a short word in a 43-character sentence, against 85 to 110 for the engine's `String.count` call with its String cached. |
-| `string_replace_text(&s, what, forwhat) -> String` / `string_replacen_text(&s, what, forwhat) -> String` | A copy of `s` with every `what` replaced by `forwhat`, both Odin text, as `replace` and `replacen` do. Matches are found in place and the result is written once into a String made at its final length, with no String made for `what` or `forwhat`. About 33 ns to replace a word in a sentence, against 113 for the engine's `String.replace` call with its Strings cached. The caller destroys the result. |
-| `string_split_text(&s, delimiter, allow_empty = true, maxsplit = 0) -> PackedStringArray` | The parts of `s` between each Odin text `delimiter`, as `split` gives them, with the same empty-delimiter, `allow_empty` and `maxsplit` rules. The parts are counted first so the array is sized once, keeping the bounds of up to 64 parts so they are not searched for again, and each part is copied straight from `s` without the check a String made from outside characters gets. About 225 ns to split a nine-word sentence on spaces, against 336 for the engine's `String.split` call with its delimiter cached; making the nine Strings is most of both. The caller destroys the result. |
-| `string_split_parts(&s, delimiter) -> Split_Parts` / `split_next(&parts) -> ([]rune, bool)` | The parts `split` would give with `allow_empty` true, read one at a time as slices over `s`'s characters: `for part in godot.split_next(&parts)`. No String or array is made, so a parsing loop that never hands its parts to the engine pays only for the search: about 36 ns for the nine words of a sentence, against 225 for `string_split_text`. The slices stay valid until `s` is written or destroyed; `parts.chars[parts.from:]` is the rest after the part just read. |
-| `runes_strip_edges(chars, left = true, right = true) -> []rune` / `string_of_runes(chars) -> String` | `runes_strip_edges` trims whitespace (any character up to 32, as `strip_edges` counts it) from either end of a part, as a slice of it, with no String made. `string_of_runes` makes a String from a part once one must go to the engine, copying the characters as they are without the check a String made from outside characters gets. The caller destroys the String. |
-| `runes_equal_text(chars, text) -> bool` / `runes_equal_text_nocase(chars, text) -> bool` / `runes_to_int(chars) -> i64` | `string_equal_text` and its case-insensitive form on characters already read, such as a part from `split_next`, and the engine's `to_int` on them: up to the first `.`, every ASCII digit taken and anything else skipped, a `-` before the first nonzero digit flipping the sign, and a value past the 64-bit range clamped (the engine also prints an error there). `runes_to_int` takes about 3.3 ns for `"-12345"` read in place, against 7.6 for the engine's `String.to_int`; the generated `string_to_int` and `string_name_to_int` now call it on the text read in place, and call the engine only where it clamps, so the engine's error is still printed. |
-| `runes_to_float(chars) -> f64` | The engine's `to_float` on characters already read, to the same bits: leading space, tab and newline skipped, a sign, digits with at most one `.`, then an exponent, reading stopping at the first character that does not fit. Mantissa digits past 18 are dropped and an exponent past 511 is taken as 511, as there. `runes_to_float` takes about 8.3 ns for `"-123.456e-2"` read in place, against 11 for the engine's `String.to_float`; the generated `string_to_float` and `string_name_to_float` now call it on the text read in place, and call the engine only for an exponent past 511, so the engine's warning is still printed. |
-| `runes_is_valid_int(chars) -> bool` / `runes_is_valid_float(chars) -> bool` | The engine's `is_valid_int` and `is_valid_float` on characters already read. `runes_is_valid_int`: an optional sign followed by at least one ASCII digit and nothing else. `runes_is_valid_float`: an optional sign, at least one digit before any exponent, at most one `.` and only before the exponent, then `e` or `E` with an optional sign before its digits. The generated `string_is_valid_int`, `string_is_valid_float` and their `string_name_` forms call these on the text read in place; `is_valid_float` takes about 6.0 ns for `"-123.456e-2"`, against 8.4 for the engine call. |
-| `string_of_int(number, base = 10, capitalize_hex = false) -> String` | The engine's `String.num_int64`: a `-` when negative, then the digits in `base` (2 to 36, asserted), letters past 9 lowercase unless `capitalize_hex`. Written straight into the String. About 17 ns for `-1234567` made and destroyed, against 24 for the engine's call. `string_num_int64` answers from it. |
-| `string_of_uint(number, base = 10, capitalize_hex = false) -> String` | The engine's `String.num_uint64`: `string_of_int` for a `u64`, with no sign. `string_num_uint64` answers from it. |
-| `string_of_float(number, decimals = -1) -> String` / `string_of_real(number, trailing = true) -> String` | The engine's `String.num` and `String.num_real`, the second being what `str` and printing use for a float. `string_of_float` gives `nan`, `inf` or `-inf`, or the number rounded to `decimals` places as C's `%.*f` rounds, with trailing zeros dropped down to one after the `.`. A negative `decimals` asks for the engine's default: 14 places, less the number's power of ten past 10. `string_of_real` writes a whole number in the 64-bit range as `string_of_int` does, adding `.0` when `trailing`. Up to 22 places of a number below about 2^74 are worked in 128-bit integers, and anything larger goes through `core:strconv`. About 52 ns for `-123.456` made and destroyed, against 174 for the engine's call. `string_num` is `string_of_float`. |
-| `text_set(names) -> Text_Set(N)` / `string_which(&s, &set) -> int` | The index of the name `s` holds among a fixed `[N]string`, or -1: for mapping a String to an action or command. Each name keys on its length and first and last characters, so a lookup compares one integer per name and the characters of only the names that key matches: about 5 ns over 8 `player_*` names, against 23 for the engine's `==` on each in turn. Build the set once; it holds the names, which must outlive it. |
-| `name_set(names) -> Name_Set(N)` / `name_which(name, &set) -> int` / `name_set_destroy(&set)` | The same for a StringName: the index of `name` among a fixed `[N]string`, or -1. The set holds its own reference to each name, so a lookup compares one integer per name: about 0.8 ns over 8 names, against 3.1 for `same_name` with `intern` on each in turn. Build it once, about 31 ns a name, and release it with `name_set_destroy`. |
+| `name_copy(&n) -> StringName` | New copy, made in place as the engine's copy constructor makes it: one more reference on the interned data. `hold_name` and the Array, Dictionary and NodePath reads copy StringNames this way. |
+| `string_copy(&s) -> String` | New copy, made in place: one more reference on the copy-on-write storage. The Array, Dictionary and PackedStringArray reads copy Strings this way. |
+| `string_name_length`, `_is_empty`, `_hash`, `_find`, `_findn`, `_rfind`, `_rfindn`, `_contains`, `_containsn`, `_count`, `_countn`, `_begins_with`, `_ends_with`, `_casecmp_to`, `_nocasecmp_to`, `_replace`, `_replacen`, `_split` | Replace the generated bindings: read the interned name in place and pass it to the String proc of the same name. |
+| `node_path_is_empty`, `_is_absolute`, `_get_name_count`, `_get_subname_count`, `_hash`, `_get_name`, `_get_subname`, `_get_concatenated_names`, `_get_concatenated_subnames` | Replace the generated bindings: read the path's data in place. A name is copied by one more reference; the engine is called where it prints an error or fills a cache. |
+| `text_set(names) -> Text_Set(N)` / `string_which(&s, &set) -> int` | The index of the name `s` holds among a fixed `[N]string`, or -1: for mapping a String to an action or command. Each name keys on its length and first and last characters, so a lookup compares one integer per name and the characters of only the names that key matches. Build the set once; the names must outlive it. |
+| `name_set(names) -> Name_Set(N)` / `name_which(name, &set) -> int` / `name_set_destroy(&set)` | The same for a StringName. The set holds its own reference to each name, so a lookup compares one integer per name. Build it once and release it with `name_set_destroy`. |
+
+### Reading and writing in place
+
+| Proc | Use |
+|---|---|
+| `string_read(&s) -> []rune` | The characters as a borrowed slice. |
 | `string_write(&s) -> []rune` | The same, writable. A shared String gets storage of its own first. Only on a String you own. |
-| `string_append(&s, x)` | Appends Odin text, a String or a rune to `s` in place. Text goes through the engine's UTF-8 parser, as `string_of` does, so the result matches a String built from the same bytes. Only on a String you own. |
+| `string_append(&s, x)` | Appends Odin text, a String or a rune in place. Text goes through the engine's UTF-8 parser, as `string_of` does, so the result matches a String built from the same bytes. Only on a String you own. |
+| `string_equal(&a, &b) -> bool` | String equality. A String and its copy share storage and answer at once; others reject on length from their headers, then compare four characters at a time. |
+
+### Searching with Odin text
+
+The `_text` procs take Odin text and compare in place, with no String made. Invalid UTF-8 in
+`text` reads as U+FFFD. ASCII text compares with no branch per character; other text decodes.
+
+| Proc | Use |
+|---|---|
+| `string_equal_text(&s, text) -> bool` | Whether `s` holds the characters of `text`. |
+| `string_begins_with_text(&s, text) -> bool` / `string_ends_with_text(&s, text) -> bool` | Whether `s` starts or ends with `text`. |
+| `string_find_text(&s, text, from = 0) -> i64` / `string_rfind_text(&s, text, from = -1) -> i64` / `string_contains_text(&s, text) -> bool` | The character index of the first `text` at or after `from` (the last at or before it, for `rfind`), or -1, by the engine's rules: a negative `from` counts back from the last place `text` fits, a `from` past that place gives -1, and empty `text` gives -1. The scan tests four characters at a time for the first character of `text`. |
+| `string_equal_text_nocase(&s, text) -> bool` / `string_findn_text`, `string_rfindn_text`, `string_containsn_text` | The same ignoring case, folding each character through the engine's Unicode case tables as `nocasecmp_to`, `findn`, `rfindn` and `containsn` do, so `"\u0130stanbul"` matches `"istanbul"`. ASCII folds with arithmetic, four characters a step, other characters by a table search. |
+| `string_begins_with_text_nocase(&s, text) -> bool` / `string_ends_with_text_nocase(&s, text) -> bool` | Starts or ends with `text` ignoring case, folding to lower case as `findn` does: the answer of `s.to_lower().begins_with(text.to_lower())`. The engine has no such method. |
+| `string_count_text(&s, text, from = 0, to = 0) -> i64` / `string_countn_text` | Non-overlapping count of `text` between characters `from` and `to`, with or without case: the engine's `count` and `countn` on the find scan. `to` 0 means the end; empty `text`, a negative bound, or `from` at or past `to` gives 0. |
+| `string_replace_text(&s, what, forwhat) -> String` / `string_replacen_text` | New copy of `s` with every `what` replaced by `forwhat`, as `replace` and `replacen` do. The result is written once into a String made at its final length. |
+| `string_split_text(&s, delimiter, allow_empty = true, maxsplit = 0) -> PackedStringArray` | New. The parts between each `delimiter`, as `split` gives them, with the same empty-delimiter, `allow_empty` and `maxsplit` rules. The parts are counted first so the array is sized once, keeping the bounds of up to 64 parts, and each is copied straight from `s`. |
+| `string_find`, `string_rfind`, `string_findn`, `string_rfindn`, `string_contains`, `string_containsn`, `string_count`, `string_countn`, `string_begins_with`, `string_ends_with`, `string_casecmp_to`, `string_nocasecmp_to`, `string_replace`, `string_replacen`, `string_split` | Replace the generated bindings: both Strings read in place with no engine call, by the rules of the `_text` forms. |
+
+### Parsing parts in place
+
+| Proc | Use |
+|---|---|
+| `string_split_parts(&s, delimiter) -> Split_Parts` / `split_next(&parts) -> ([]rune, bool)` | The parts `split` would give with `allow_empty` true, one at a time as borrowed slices: `for part in godot.split_next(&parts)`. No String or array is made, so a parsing loop that never hands its parts to the engine pays only for the search. `parts.chars[parts.from:]` is the rest after the part just read. |
+| `runes_strip_edges(chars, left = true, right = true) -> []rune` | Trims whitespace (any character up to 32, as `strip_edges` counts it) from either end, as a slice. |
+| `runes_equal_text(chars, text) -> bool` / `runes_equal_text_nocase(chars, text) -> bool` | `string_equal_text` and its case-insensitive form on characters already read. |
+| `runes_to_int(chars) -> i64` | The engine's `to_int`: up to the first `.`, every ASCII digit taken and anything else skipped, a `-` before the first nonzero digit flipping the sign, and a value past the 64-bit range clamped. The generated `string_to_int` and `string_name_to_int` use it, and call the engine where it clamps so its error is still printed. |
+| `runes_to_float(chars) -> f64` | The engine's `to_float`, to the same bits: leading space, tab and newline skipped, a sign, digits with at most one `.`, then an exponent, stopping at the first character that does not fit. Mantissa digits past 18 are dropped and an exponent past 511 is taken as 511. The generated `string_to_float` and `string_name_to_float` use it, and call the engine for an exponent past 511 so its warning is still printed. |
+| `runes_is_valid_int(chars) -> bool` / `runes_is_valid_float(chars) -> bool` | The engine's `is_valid_int` (an optional sign, then at least one ASCII digit and nothing else) and `is_valid_float` (an optional sign, at least one digit before any exponent, at most one `.` and only before the exponent, then `e` or `E` with an optional sign before its digits). The generated `is_valid_int` and `is_valid_float` of String and StringName use them. |
 
 ## Packed arrays
 
 | Proc | Use |
 |---|---|
-| `packed_read(&a) -> []E` | A packed array's elements as a slice over its storage, read in place: about 0.05 ns per element in a sum loop, against 2.8 ns for `packed_int64_array_size` and `packed_int64_array_get` each round. Valid until `a` changes. Do not write through it, since the storage may be shared. |
-| `packed_write(&a) -> []E` | The same, writable. A shared array gets storage of its own first. Use it only on an array you own, such as a copy made with `packed_<type>_array_new_from_packed_<type>_array`, never on a borrowed parameter. |
-| `packed_of(xs) -> PackedX` | A new packed array copied from an Odin slice in one resize and one copy, for any of the ten element types: about 0.14 ns per element, against 2 ns for one `set` each. A String element is copied as a new reference. You destroy it, or return it. |
-| `packed_<type>_array_get`, `_has`, `_find`, `_rfind`, `_count`, `_bsearch`, `_size`, `_is_empty` | Replace the generated bindings of the engine's packed array reads of the same names, with the same signatures and answers, out-of-range error included (see [replaced.md](../replaced.md)): read in place with no engine call. `find` of an int64 among 64 takes about 5.1 ns against 12.0 for the engine call, `size` 1.2 against 2.4, `get` 1.4 against 1.8. |
+| `packed_read(&a) -> []E` | The elements as a borrowed slice. Do not write through it, since the storage may be shared. |
+| `packed_write(&a) -> []E` | The same, writable. A shared array gets storage of its own first. Only on an array you own, such as a copy made with `packed_<type>_array_new_from_packed_<type>_array`, never on a borrowed parameter. |
+| `packed_of(xs) -> PackedX` | New packed array copied from an Odin slice in one resize and one copy, for any of the ten element types. A String element is copied as a new reference. |
+| `packed_<type>_array_get`, `_has`, `_find`, `_rfind`, `_count`, `_bsearch`, `_size`, `_is_empty` | Replace the generated bindings, out-of-range error included, with no engine call. |
 
 ## Images and files
 
 | Proc | Use |
 |---|---|
-| `image_read(img) -> []u8` | An Image's pixel bytes, read in place, laid out as `image_get_format` says. Valid until `img` changes. Do not write through it. |
-| `image_write(img) -> []u8` | The same, writable: about 0.6 ns per RGBA8 pixel, against 5 ns for `image_set_pixel`. A texture made from `img` sees the writes only once updated from it. |
-| `file_read(f, dst) -> int` | Reads up to `len(dst)` bytes of `f` into `dst` and returns how many it read, without a PackedByteArray: about 470 ns per 4 KiB, against 535 ns for `get_buffer`. |
+| `image_read(img) -> []u8` | An Image's pixel bytes, borrowed, laid out as `image_get_format` says. |
+| `image_write(img) -> []u8` | The same, writable. A texture made from `img` sees the writes only once updated from it. |
+| `file_read(f, dst) -> int` | Reads up to `len(dst)` bytes of `f` into `dst` and returns how many, without a PackedByteArray. |
 | `file_write(f, src)` | Writes `src` to `f`. `file_access_get_error` reports a failure. |
+
+## Timings
+
+About how long each helper takes, against the engine route it saves. Replaced bindings are timed in
+[replaced.md](../replaced.md).
+
+| Helper | Helper | Engine route |
+|---|---|---|
+| `array_at`, a String element | 2.7 ns | 15 ns, `array_get` and its destroy |
+| `array_write`, per int element | 1.8 ns | 10.5 ns, `array_set` |
+| `array_write_typed`, per int element | 1.7 ns | 10 ns, `set` |
+| `array_of`, per int | 0.9 ns | 13 ns, one `push_back` each |
+| `array_typed_of`, per int | 1.4 ns | 13 ns, one `push_back` each |
+| `dict_items`, summing values, per entry | 15 ns | 26 ns, `keys()` and one `get` per key |
+| `dict_get`, int key | 22 ns | the same as `dictionary_get` |
+| `dict_get_into` | 20 ns | skips copying the result back |
+| `dict_of`, per int entry | 58 ns | 62 ns, one `set` each; the engine's hashing dominates |
+| `utf8`, short String | 14 ns | mostly the allocation |
+| `intern` | 0.4 ns | 31 ns, `name_of` |
+| `intern_path` | 0.2 ns | 110 ns, `path_of` |
+| `string_read`, per character | 0.07 ns | 4.4 ns, `unicode_at` |
+| `string_equal`, short identifier | 3.1 ns (1 ns for a copy) | 3.7 ns, `==` |
+| `string_equal_text`, short ASCII identifier | 1.9 ns | 20 ns, building a String and `==` |
+| `string_begins_with_text`, short ASCII part | 1.6 ns | 10.7 ns, `String.begins_with` with its String cached |
+| `string_begins_with_text_nocase`, short ASCII part | 2.2 ns | no engine method |
+| `string_find_text`, word in a 43-character sentence | 9 ns | 75 to 80 ns, `find` and `rfind` with their String cached |
+| `string_equal_text_nocase`, 11-character name | 3.2 ns | 360 ns, `nocasecmp_to` |
+| `string_findn_text`, word in a sentence | 14 ns | 700 ns, `findn` |
+| `string_count_text`, word in a 43-character sentence | 13 to 24 ns | 85 to 110 ns, `count` |
+| `string_replace_text`, word in a sentence | 33 ns | 113 ns, `replace` with its Strings cached |
+| `string_split_text`, nine-word sentence on spaces | 225 ns | 336 ns, `split` with its delimiter cached; making the nine Strings is most of both |
+| `string_split_parts`, the same nine words | 36 ns | 225 ns, `string_split_text` |
+| `string_of_int`, `-1234567` made and destroyed | 17 ns | 24 ns |
+| `string_of_float`, `-123.456` made and destroyed | 52 ns | 174 ns |
+| `string_which`, 8 `player_*` names | 5 ns | 23 ns, `==` on each in turn |
+| `name_which`, 8 names | 0.8 ns | 3.1 ns, `same_name` with `intern` on each; building costs 31 ns a name |
+| `packed_read`, per element in a sum loop | 0.05 ns | 2.8 ns, `size` and `get` each round |
+| `packed_of`, per element | 0.14 ns | 2 ns, one `set` each |
+| `image_write`, per RGBA8 pixel | 0.6 ns | 5 ns, `image_set_pixel` |
+| `file_read`, per 4 KiB | 470 ns | 535 ns, `get_buffer` |
