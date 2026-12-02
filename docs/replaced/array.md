@@ -240,9 +240,9 @@ The engine column makes, reads back and destroys its values through the engine, 
 | `Array.reverse` of 64 ints | 49 ns | 19 ns |
 | `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
 | `Array.insert` then `remove_at` at 32 of 64 ints | 32.6 ns | 26.2 ns |
-| `Array.push_back` of 64 ints from empty, then `clear` | 644 ns | 377 ns |
-| `Array.push_back` onto a shallow `duplicate` of 64 ints | 198 ns | 111 ns |
-| `Array.push_back` onto a shallow `duplicate` of an `Array[int]` of 64 | 200 ns | 68 ns |
+| `Array.push_back` of 64 ints from empty, then `clear` | 649 ns | 422 ns |
+| `Array.push_back` onto a shallow `duplicate` of 64 ints | 203 ns | 109 ns |
+| `Array.push_back` onto a shallow `duplicate` of an `Array[int]` of 64 | 210 ns | 56 ns |
 | `Array.duplicate` of 64 ints | 21.4 ns | 11.7 ns |
 | `Array.slice` of every other one of 64 ints | 204 ns | 55 ns |
 | `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
@@ -283,7 +283,7 @@ on the 64 ints; `fill` of an int after a String was stored as the last element t
 167 ns.
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's
 capacities; the allocator alone, `mem_realloc2` through the same ten capacities and then
-`mem_free2`, takes 145 ns of the 377, and glibc's `realloc` is a third of the samples under
+`mem_free2`, takes 152 ns of the 422, and glibc's `realloc` is a third of the samples under
 `perf`. On a 4.8 source build the engine calls take 547 ns and the replacement 433 ns. On a 4.8
 release build, where the storage comes straight from libc's `realloc`, they take 498 ns against
 399 ns, and the shared `push_back` row takes 190 ns against 108 ns. `array_fork` copies the
