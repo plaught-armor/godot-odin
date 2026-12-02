@@ -224,6 +224,8 @@ copies' capacity and typing, and the read-only state left.
 `_check_replaced_array_picks` seeds the global generator the same before 64 picks through
 `Bag.replaced_array_picks` and before 64 of the engine's, from each non-empty one of those Arrays
 with three seeds, and compares the picks in order.
+Rows that make or destroy an Array or StringName in the engine column use the engine's own
+constructor and destructor, since the generated ones and the `destroy` table run in house.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -253,9 +255,9 @@ with three seeds, and compares the picks in order.
 | `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
 | `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
 | `Array.hash` of 64 ints | 148 ns | 109 ns |
-| `Array.get_typed_class_name`, destroyed | 8.9 ns | 2.5 ns |
-| `Array.make_read_only` of a new Array, destroyed | 20.7 ns | 20.7 ns |
-| `Array.duplicate_deep` of 64 ints, destroyed | 422 ns | 130 ns |
+| `Array.get_typed_class_name`, destroyed | 9.2 ns | 3.1 ns |
+| `Array.make_read_only` of a new Array, destroyed | 23.1 ns | 18.0 ns |
+| `Array.duplicate_deep` of 64 ints, destroyed | 444 ns | 203 ns |
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints

@@ -237,6 +237,8 @@ and values, Objects, ints to Color and ints to StringName. It checks that the tw
 in the same order, each key and value of the same type and text, in HashMaps of the same
 capacity (`Bag.storage_capacity`), typed alike and writable, that erasing a key from both leaves
 them alike and the base as it was, and that a held RefCounted's count comes back to what it was.
+Rows that make or destroy a Dictionary or StringName in the engine column use the engine's own
+constructor and destructor, since the generated ones and the `destroy` table run in house.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -260,8 +262,8 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.keys` of 64 ints | 347 ns | 161 ns |
 | `Dictionary.values` of 64 ints | 327 ns | 161 ns |
 | `Dictionary.hash` of 64 ints | 239 ns | 200 ns |
-| `Dictionary.get_typed_key_class_name`, destroyed | 8.0 ns | 2.5 ns |
-| `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
+| `Dictionary.get_typed_key_class_name`, destroyed | 9.0 ns | 3.1 ns |
+| `Dictionary.make_read_only` of a new Dictionary, destroyed | 23.3 ns | 17.4 ns |
 | Dictionary copy constructor and destructor | 7.8 ns | 2.6 ns |
 | Dictionary default constructor and destructor | 12.8 ns | 11.3 ns |
 | Dictionary default constructor, 16 int sets and destructor | 483 ns | 309 ns |

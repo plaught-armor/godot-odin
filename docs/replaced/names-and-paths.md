@@ -201,9 +201,12 @@ Array and Dictionary reads above. `Bag.lifetimes` checks the generated construct
 and that two names made from the same String, a cache miss then a hit (or the engine, for a text
 past 64 characters), hold the engine's interned data.
 
+The engine column calls the constructor and destructor that `variant_get_ptr_constructor` and
+`variant_get_ptr_destructor` return, since the generated ones and the `destroy` table run in house.
+
 | Method | Engine call | Replacement |
 |---|---|---|
-| StringName copy constructor | 7.1 ns | 2.4 ns |
+| StringName copy constructor | 7.6 ns | 3.1 ns |
 | `Array.get` of a StringName | 12.7 ns | 5.3 ns |
 | StringName from String | 16.0 ns | 8.4 ns |
 
@@ -247,11 +250,12 @@ Checked against Godot 4.7-stable by `Bag.string_copies_counted`, which reads the
 around each copy of the empty String, short, long and non-ASCII Strings: `string_copy`, the
 generated copy constructor and destructor, a
 `string_replace` that replaces nothing, `packed_of_string`, `packed_string_array_get`, and the Array
-and Dictionary reads above.
+and Dictionary reads above. The engine column calls the engine's own copy constructor and
+destructor, as for StringName.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| String copy constructor | 8.1 ns | 2.4 ns |
+| String copy constructor | 8.4 ns | 2.4 ns |
 | `Array.get` of a String | 14.2 ns | 4.8 ns |
 | `String(NodePath)` | 118.5 ns | 21.9 ns |
 

@@ -74,9 +74,9 @@ Part of the [replaced builtin methods](../replaced.md) log, which holds the chec
 | `String.validate_node_name` | `string_validate_node_name` | Godot 4.7-stable | 45 ns | 15 ns |
 | `String.validate_filename` | `string_validate_filename` | Godot 4.7-stable | 267 ns | 22 ns |
 | `String.is_valid_unicode_identifier` | `runes_is_valid_unicode_identifier` | Godot 4.7-stable | 57 ns | 30 ns |
-| `String.num_int64` | `string_of_int` | Godot 4.7-stable | 19 ns | 15 ns |
-| `String.num_uint64` | `string_of_uint` | Godot 4.7-stable | 52 ns | 36 ns |
-| `String.num` | `string_of_float` | Godot 4.7-stable | 162 ns | 49 ns |
+| `String.num_int64` | `string_of_int` | Godot 4.7-stable | 21 ns | 15 ns |
+| `String.num_uint64` | `string_of_uint` | Godot 4.7-stable | 58 ns | 38 ns |
+| `String.num` | `string_of_float` | Godot 4.7-stable | 177 ns | 53 ns |
 | `String.chr` | `string_of_runes` | Godot 4.7-stable | 16 ns | 8.5 ns |
 | `String.num_scientific` | `string_num_scientific` | Godot 4.7-stable | 38 ns | 24 ns |
 | `String.c_escape` | `string_c_escape` | Godot 4.7-stable | 409 ns | 55 ns |
