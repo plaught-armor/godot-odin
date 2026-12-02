@@ -11,24 +11,36 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | `wait_task(id)` / `wait_group(id)` | Waits for a task or group to finish. Wait before `data` goes out of scope. |
 | `parallel_for(f, &data, count, chunk)` | Runs `f(&data, begin, end)` over `0 ..< count` in ranges of `chunk` items, spread over the pool, and waits for all of them. One range runs on the calling thread with no pool round trip. |
 
-Each worker call runs with the core's allocator and that worker thread's own temp allocator, rolled
-back when `f` returns. Once a thread's outermost call returns, its temp arena is emptied, down to one
-4 MiB block, or to none after a call that needed more, so a large task does not keep its memory. It does not run `enter`: Odin class callbacks and engine calls the engine
-does not allow off the main thread must not be made from `f`, and `f` must not touch what the main
-thread is changing. A debug build stops with `godot_odin: a run_task or run_group proc called into
-an Odin class` when a task does, directly or through an engine call that reaches one; a release
-build does not check, and the call races the main thread's temp memory. Queueing and waiting cost the same as the engine's own `add_task` with a
-Callable, about 4 µs for one task and 23 ns per group call; `f` itself runs as plain Odin, with no
-Variant or Callable in between.
+What `f` may do:
 
-`parallel_for` is the shape for a per-frame pass over flat data: each call gets a whole range, so the
-loop inside it runs with no per-item call, and calls that write only their own range of a slice, or
-of an `#soa` slice's fields, never overlap. Give each range several microseconds of work, a few
-thousand light items, to cover the 23 ns per group call. Moving 1M particles one step (position
-plus velocity times the step) takes 0.82 ns per particle in one loop and 0.24 ns with
-`parallel_for` in ranges of 16384, on 16 threads in Godot 4.7 and 4.8; the pass is bound by memory,
-not by the threads. The one-range path calls `f` with the caller's context, so its temp memory is
-the caller's, and a debug build still stops when `f` calls into an Odin class.
+- Each worker call runs with the core's allocator and that worker thread's own temp allocator,
+  rolled back when `f` returns. Once a thread's outermost call returns, its temp arena is emptied,
+  down to one 4 MiB block, or to none after a call that needed more, so a large task does not keep
+  its memory.
+- It does not run `enter`. So `f` must not call Odin class callbacks, nor engine calls the engine
+  does not allow off the main thread, and must not touch what the main thread is changing.
+- A debug build stops with `godot_odin: a run_task or run_group proc called into an Odin class` when
+  a task does, directly or through an engine call that reaches one. A release build does not check,
+  and the call races the main thread's temp memory.
+
+Queueing and waiting cost the same as the engine's own `add_task` with a Callable, about 4 µs for
+one task and 23 ns per group call; `f` itself runs as plain Odin, with no Variant or Callable in
+between.
+
+### parallel_for
+
+`parallel_for` is the shape for a per-frame pass over flat data:
+
+- Each call gets a whole range, so the loop inside it runs with no per-item call. Calls that write
+  only their own range of a slice, or of an `#soa` slice's fields, never overlap.
+- Give each range several microseconds of work, a few thousand light items, to cover the 23 ns per
+  group call.
+- The one-range path calls `f` with the caller's context, so its temp memory is the caller's, and a
+  debug build still stops when `f` calls into an Odin class.
+
+Moving 1M particles one step (position plus velocity times the step) takes 0.82 ns per particle in
+one loop and 0.24 ns with `parallel_for` in ranges of 16384, on 16 threads in Godot 4.7 and 4.8. The
+pass is bound by memory, not by the threads.
 
 ## Temp memory and threads
 
@@ -47,65 +59,78 @@ the caller's, and a debug build still stops when `f` calls into an Odin class.
 | `script_error(file, line, function, format, ..args, cause = "")` | A `SCRIPT ERROR` placed in a script, such as `"res://player.gd"`, rather than in Odin. For a language or tool that runs scripts of its own. |
 | `fail(message, what) -> !` | Stops the process with a message. For a binding the engine lacks. |
 
-The library's context sends Odin's own reporting to the engine too. `core:log` lines go through
-`engine_logger`: debug and info as `print`, warnings as `warn`, errors and fatal lines as `error`.
-A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
-it as `error` and stops the process. A failed bounds check skips the context: Odin's runtime prints
-its index and range to stderr only, then traps, which the fatal-signal report below catches.
+### Odin's own reporting
 
-On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's
-frames with their Odin file and line to stderr, then hands the signal to the
-engine's crash handler, which prints its report as before. The trap that ends a failed assert, a
-`panic` or a bounds check raises SIGILL, so those report too, and in a `-debug` build the report of a
-bounds check says so. Lines need a `-debug` build. No outside tool runs: at install,
-`godot/crash_lines.odin` reads the library's ELF symbol table and DWARF 2 to 5 line table into
-memory, and the handler looks the frames up there. A frame in code inlined into its proc, which
-`-o:speed -debug` builds have, names the innermost inlined proc with the inlined code's own line,
-then one ` (inlined by) <proc> at <file>:<line>` line for each call it was inlined at, outward to
-the proc, as `addr2line -i` prints it. Code of no line, such as what the compiler made up, shows
-`<file>:?`.
+The library's context sends Odin's own reporting to the engine too:
 
-The editor shows none of a game's stderr. So a game the editor runs, under its debugger, also writes
-the report to `res://.godot/odin_crash.<library file>.log`, and the editor, which checks for that
-file every 60th main loop frame, shows it once in its Output as an error, then renames it to
-`.shown`. Any other game, an exported one among them, writes it to
-`user://odin_crash.<library file>.log`, names that file on stderr, and keeps it until the next
-crash writes over it.
+- `core:log` lines go through `engine_logger`: debug and info as `print`, warnings as `warn`, errors
+  and fatal lines as `error`.
+- A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
+  it as `error` and stops the process.
+- A failed bounds check skips the context: Odin's runtime prints its index and range to stderr only,
+  then traps, which the crash report below catches.
 
-In gdb or lldb, `tools/godot_pretty.py` shows `String`, `StringName`, `NodePath`, `Variant`,
-`Array`, `Dictionary` and the packed arrays as their contents, such as `[1, "x", {"k": 3}]`, in
-place of their `_opaque` words. `tools/debug.sh gdb|lldb /path/to/godot args...` starts the engine
-with it loaded; otherwise `source` it in gdb or `command script import` it in lldb. It reads the
-engine's storage as 4.7 lays it out, and shows `<?>` for a value it cannot read.
+### Crash reports
 
-In VS Code, the CodeLLDB extension loads it from `initCommands`. Set
-`"debug.allowBreakpointsEverywhere": true` so breakpoints can go in `.odin` files. Then add this to
-`.vscode/launch.json`, with your engine and your copy of the bindings:
+On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's frames
+with their Odin file and line to stderr, then hands the signal to the engine's crash handler, which
+prints its report as before.
 
-```json
-{
-	"version": "0.2.0",
-	"configurations": [{
-		"name": "Godot (Odin)",
-		"type": "lldb",
-		"request": "launch",
-		"program": "/path/to/godot",
-		"args": ["--path", "${workspaceFolder}"],
-		"initCommands": ["command script import ${workspaceFolder}/godot-odin/tools/godot_pretty.py"]
-	}]
-}
-```
+- The trap that ends a failed assert, a `panic` or a bounds check raises SIGILL, so those report
+  too. In a `-debug` build the report of a bounds check says so.
+- Lines need a `-debug` build. No outside tool runs: at install, `godot/crash_lines.odin` reads the
+  library's ELF symbol table and DWARF 2 to 5 line table into memory, and the handler looks the
+  frames up there.
+- A frame in code inlined into its proc, which `-o:speed -debug` builds have, names the innermost
+  inlined proc with the inlined code's own line, then one ` (inlined by) <proc> at <file>:<line>`
+  line for each call it was inlined at, outward to the proc, as `addr2line -i` prints it.
+- Code of no line, such as what the compiler made up, shows `<file>:?`.
 
-With the Microsoft C/C++ extension (`"type": "cppdbg"`, gdb), add
-`"setupCommands": [{"text": "source ${workspaceFolder}/godot-odin/tools/godot_pretty.py"}]` instead.
+The editor shows none of a game's stderr, so the report is also written to a file:
 
-In CLion, a Native Application run configuration starts the engine: set its executable to your
-engine and its program arguments to `--path /path/to/your/project`, and leave the build target
-empty, since `odin build` makes the library. The Odin Support plugin binds breakpoints in `.odin`
-files. CLion's debugger reads `~/.gdbinit` or `~/.lldbinit`, whichever its toolchain uses, so
-`source /path/to/godot-odin/tools/godot_pretty.py` in the first, or
-`command script import /path/to/godot-odin/tools/godot_pretty.py` in the second, loads the printers.
-Rider runs native executables but does not debug them; debug from a terminal with `tools/debug.sh`.
+- A game the editor runs, under its debugger, writes it to
+  `res://.godot/odin_crash.<library file>.log`. The editor checks for that file every 60th main loop
+  frame, shows it once in its Output as an error, then renames it to `.shown`.
+- Any other game, an exported one among them, writes it to `user://odin_crash.<library file>.log`,
+  names that file on stderr, and keeps it until the next crash writes over it.
+
+### Debuggers
+
+`tools/godot_pretty.py` shows `String`, `StringName`, `NodePath`, `Variant`, `Array`, `Dictionary`
+and the packed arrays as their contents in gdb or lldb, such as `[1, "x", {"k": 3}]`, in place of
+their `_opaque` words. It reads the engine's storage as 4.7 lays it out, and shows `<?>` for a value
+it cannot read.
+
+- **Terminal:** `tools/debug.sh gdb|lldb /path/to/godot args...` starts the engine with it loaded;
+  otherwise `source` it in gdb or `command script import` it in lldb.
+- **VS Code, CodeLLDB:** set `"debug.allowBreakpointsEverywhere": true` so breakpoints can go in
+  `.odin` files, and load the printers from `initCommands` in `.vscode/launch.json`, with your
+  engine and your copy of the bindings:
+
+  ```json
+  {
+  	"version": "0.2.0",
+  	"configurations": [{
+  		"name": "Godot (Odin)",
+  		"type": "lldb",
+  		"request": "launch",
+  		"program": "/path/to/godot",
+  		"args": ["--path", "${workspaceFolder}"],
+  		"initCommands": ["command script import ${workspaceFolder}/godot-odin/tools/godot_pretty.py"]
+  	}]
+  }
+  ```
+
+- **VS Code, Microsoft C/C++** (`"type": "cppdbg"`, gdb): add
+  `"setupCommands": [{"text": "source ${workspaceFolder}/godot-odin/tools/godot_pretty.py"}]` instead.
+- **CLion:** a Native Application run configuration starts the engine. Set its executable to your
+  engine and its program arguments to `--path /path/to/your/project`, and leave the build target
+  empty, since `odin build` makes the library. The Odin Support plugin binds breakpoints in `.odin`
+  files. CLion's debugger reads `~/.gdbinit` or `~/.lldbinit`, whichever its toolchain uses, so put
+  `source /path/to/godot-odin/tools/godot_pretty.py` in the first, or
+  `command script import /path/to/godot-odin/tools/godot_pretty.py` in the second.
+- **Rider** runs native executables but does not debug them; debug from a terminal with
+  `tools/debug.sh`.
 
 ## Generated bindings
 
