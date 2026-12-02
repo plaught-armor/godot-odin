@@ -10270,7 +10270,7 @@ rb_353 :: proc(engine: bool, n: i64) -> f64 {
 			r: godot.String
 			fn(intrinsics.volatile_load(&ref), &args[0], &r, 1)
 			intrinsics.volatile_store(&sink, r)
-			String.destroy(&r)
+			engine_free(.STRING, &r)
 		}
 	} else {
 		start = time.tick_now()
