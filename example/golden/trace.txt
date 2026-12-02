@@ -244,6 +244,7 @@ class Hints
   property target: NodePath("") then NodePath("Body")
   property press: Callable(invalid) then Callable(2) -> 2
   property kept: 0 then 3
+  property stance: 0 then 3
   get_easing() = 1.5
   get_folder() = "Ab, cd ef"
   get_image() = "Ab, cd ef"
@@ -255,6 +256,7 @@ class Hints
   get_pick() = "Ab, cd ef"
   get_press() = Callable(2) -> 2
   get_secret() = "Ab, cd ef"
+  get_stance() = 3
   get_target() = NodePath("Body")
   set_easing(1.5) = null
   set_folder("Ab, cd ef") = null
@@ -267,6 +269,7 @@ class Hints
   set_pick("Ab, cd ef") = null
   set_press(Callable(2) -> 2) = null
   set_secret("Ab, cd ef") = null
+  set_stance(3) = null
   set_target(NodePath("Body")) = null
 class Swarm
   str "<Swarm#id>"
@@ -296,7 +299,7 @@ class WalkMath
   is_walker(<Walker>) = true
   scratch(3) = 3
   speed_of(<Walker>) = 1.5
-  temp_in_use() = 1443
+  temp_in_use() = 1547
 class Walker
   str "():<Walker#id>"
   property speed: 1.5 then 1.5

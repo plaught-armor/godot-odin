@@ -73,6 +73,14 @@ Mark :: enum {
 	BLUE,
 }
 
+// Names with digits and runs of `_`, whose ENUM hint must read as String.capitalize reads them.
+Stance :: enum {
+	SWING_1,
+	ITEM2,
+	A2B,
+	HOLE__UP,
+}
+
 SLOTS :: 4
 
 // A bag of four numbered slots, read and written as the properties `slot_0` to `slot_3`.
@@ -126,6 +134,7 @@ Hints :: struct {
 	target: godot.NodePath `hint:"node_path:Button"`,
 	press:  godot.Callable `hint:"tool_button:Press,Play"`,
 	kept:   i64 `godot:"storage"`,
+	stance: Stance,
 }
 
 // A Node wired before its `_ready`: its children found, a signal connected, a group joined.

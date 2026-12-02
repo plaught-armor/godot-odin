@@ -673,23 +673,36 @@ dict_side :: proc(text: string) -> (gde.VariantType, ^StringName) {
 }
 
 // The ENUM hint text for enum type `id`: "Name:value" for each value, comma-separated, each
-// UPPER_SNAKE name capitalized as the engine's String.capitalize does ("HOLE_UP" reads "Hole Up").
+// UPPER_SNAKE name capitalized as the engine's String.capitalize does: "HOLE_UP" reads "Hole Up",
+// "SWING_1" and "ITEM2" read "Swing 1" and "Item 2", as a digit after a letter starts a word, and
+// "A2B" reads "A 2b". Runs of `_` make one space. A digit may not start a name.
 // `flags` gives the FLAGS hint text instead, each value as its bit, `1 << value`.
 @(private)
 enum_hint :: proc(id: typeid, flags := false) -> string {
 	b := strings.builder_make(context.temp_allocator)
 	for f, i in reflect.enum_fields_zipped(id) {
 		if i > 0 { strings.write_byte(&b, ',') }
-		word_start := true
-		for c in transmute([]u8)f.name {
-			assert((c >= 'A' && c <= 'Z') || c == '_', "godot_odin: enum names are UPPER_SNAKE")
+		in_word := false
+		wrote := false
+		prev: u8 = 0
+		for c, j in transmute([]u8)f.name {
+			upper := c >= 'A' && c <= 'Z'
+			digit := c >= '0' && c <= '9'
+			assert(upper || c == '_' || (digit && j > 0), "godot_odin: enum names are UPPER_SNAKE, digits after the first character")
+			defer prev = c
 			if c == '_' {
-				strings.write_byte(&b, ' ')
-				word_start = true
+				in_word = false
 				continue
 			}
-			strings.write_byte(&b, c if word_start else c + ('a' - 'A'))
-			word_start = false
+			if digit && prev >= 'A' && prev <= 'Z' { in_word = false }
+			if in_word {
+				strings.write_byte(&b, c + ('a' - 'A') if upper else c)
+				continue
+			}
+			if wrote { strings.write_byte(&b, ' ') }
+			strings.write_byte(&b, c)
+			in_word = true
+			wrote = true
 		}
 		fmt.sbprintf(&b, ":%d", i64(1) << uint(f.value) if flags else i64(f.value))
 	}

@@ -252,7 +252,15 @@ func _check_extras() -> int:
 		"easing": [PROPERTY_HINT_EXP_EASING, "attenuation"],
 		"target": [PROPERTY_HINT_NODE_PATH_VALID_TYPES, "Button"],
 		"press": [PROPERTY_HINT_TOOL_BUTTON, "Press,Play"],
+		"stance": [PROPERTY_HINT_ENUM, "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3"],
 	}
+	# An enum field's names read as the engine's own String.capitalize reads them, digits included.
+	var stance_text: PackedStringArray = []
+	for i: int in 4:
+		stance_text.append("%s:%d" % [["SWING_1", "ITEM2", "A2B", "HOLE__UP"][i].capitalize(), i])
+	if ",".join(stance_text) != hint_want["stance"][1]:
+		print("FAIL: String.capitalize reads Stance as \"%s\", not \"%s\"" % [",".join(stance_text), hint_want["stance"][1]])
+		failures += 1
 	var hint_seen: Dictionary = {}
 	var category_at: int = -1
 	var hint_list: Array[Dictionary] = ClassDB.class_get_property_list(&"Hints", true)

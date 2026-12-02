@@ -376,6 +376,8 @@ class Hints : RefCounted
     get get_press set set_press
   property kept: int usage=2
     get get_kept set set_kept
+  property stance: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6
+    get get_stance set set_stance
   method get_easing() -> float hint=4 "attenuation" usage=6 flags=5
   method get_folder() -> String hint=14 "" usage=6 flags=5
   method get_image() -> String hint=13 "*.png,*.jpg" usage=6 flags=5
@@ -387,6 +389,7 @@ class Hints : RefCounted
   method get_pick() -> String hint=2 "Red,Blue" usage=6 flags=5
   method get_press() -> Callable hint=39 "Press,Play" usage=4 flags=5
   method get_secret() -> String hint=36 "" usage=6 flags=5
+  method get_stance() -> int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6 flags=5
   method get_target() -> NodePath hint=26 "Button" usage=6 flags=5
   method set_easing(value: float hint=4 "attenuation" usage=6) -> Nil usage=6 flags=1
   method set_folder(value: String hint=14 "" usage=6) -> Nil usage=6 flags=1
@@ -399,6 +402,7 @@ class Hints : RefCounted
   method set_pick(value: String hint=2 "Red,Blue" usage=6) -> Nil usage=6 flags=1
   method set_press(value: Callable hint=39 "Press,Play" usage=4) -> Nil usage=6 flags=1
   method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
+  method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
 class Swarm : MultiMeshInstance3D
   property count: int hint=1 "1,100000" usage=6
