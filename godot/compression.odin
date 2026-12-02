@@ -878,9 +878,9 @@ adler32_of :: proc "contextless" (xs: []u8) -> u32 #no_bounds_check {
 // The sum of the four 32-bit lanes of `v`.
 @(private, enable_target_feature = "sse2")
 lanes_summed :: #force_inline proc "contextless" (v: x86.__m128i) -> u32 {
-	v := x86._mm_add_epi32(v, x86._mm_shuffle_epi32(v, 0b01_00_11_10))
-	v = x86._mm_add_epi32(v, x86._mm_shuffle_epi32(v, 0b10_11_00_01))
-	return u32(x86._mm_cvtsi128_si32(v))
+	s := x86._mm_add_epi32(v, x86._mm_shuffle_epi32(v, 0b01_00_11_10))
+	s = x86._mm_add_epi32(s, x86._mm_shuffle_epi32(s, 0b10_11_00_01))
+	return u32(x86._mm_cvtsi128_si32(s))
 }
 
 // The Adler-32 sums, from 1 and 0, after the whole 32-byte blocks of `xs`, and the bytes
