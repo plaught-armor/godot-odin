@@ -19,15 +19,15 @@ the engine dumps, and writes:
 | `godot/gen_calls.odin` | Per-arity call dispatch for registered methods. |
 | `godot/gen_skipped.txt` | Anything the generator could not bind (empty for 4.7). |
 
-`tools/gen_caps.py` writes `godot/gen_caps.odin` from the engine source's
-`core/string/ucaps.h` and `core/string/char_range.cpp`, which the API dumps do not carry: the
-engine's case tables, for the case-insensitive String compares and `to_upper` and `to_lower` to
-fold characters as the engine does, and its upper and lower case letter ranges, for `capitalize`
-and the `to_*_case` methods to split words as the engine does. Each release whose tables differ
-has its own file, picked at load by `check_caps_version` in `godot/access.odin`:
-`godot/gen_caps.odin` from 4.7-stable, and `godot/gen_caps_48.odin` from 4.8, written by
-`tools/gen_caps.py ucaps.h char_range.cpp godot/gen_caps_48.odin _48`. When a later release
-changes the tables, add a file with its own suffix and a case to `check_caps_version`.
+`tools/gen_caps.py` writes the engine's case tables and letter ranges, which the API dumps do not
+carry, from the engine source's `core/string/ucaps.h` and `core/string/char_range.cpp`. The case
+tables let the case-insensitive String compares, `to_upper` and `to_lower` fold characters as the
+engine does; the letter ranges let `capitalize` and the `to_*_case` methods split words as it does.
+
+Each release whose tables differ has its own file, picked at load by `check_caps_version` in
+`godot/access.odin`: `godot/gen_caps.odin` from 4.7-stable, and `godot/gen_caps_48.odin` from 4.8,
+written by `tools/gen_caps.py ucaps.h char_range.cpp godot/gen_caps_48.odin _48`. When a later
+release changes the tables, add a file with its own suffix and a case to `check_caps_version`.
 
 The hand-written core (`core.odin`, `class.odin`, `fields.odin`, `variant.odin`, `callable.odin`,
 `access.odin`, `tasks.odin`) turns Odin structs and procs into engine classes. It uses the
@@ -51,20 +51,18 @@ its own two entry points that call the proc directly:
 Debug builds count each Variant call, method or field, in `variant_calls`, so a test can check that
 a typed call site took ptrcall. Release builds skip the count.
 
-A property read or write from GDScript, such as `b.rate` or `b.rate = x`, takes a slower path
-than either. In Godot 4.7 the GDScript compiler has no fast path for properties of engine or
-extension objects. Every access goes through `Object::get` or `Object::set`, which by default
-looks the property up by name in the class table and then makes a Variant call to its getter or
-setter. An engine class's own property costs about 30 ns read and 24 ns written on the machine
-that measured these numbers.
+A property access from GDScript, such as `b.rate` or `b.rate = x`, is slower than either. In
+Godot 4.7 the GDScript compiler has no fast path for properties of engine or extension objects:
+every access goes through `Object::get` or `Object::set`, which looks the property up by name and
+then makes a Variant call to its getter or setter. An engine class's own property costs about 30 ns
+to read and 24 ns to write.
 
 The engine asks an extension class's `get_func` and `set_func` hooks before that lookup, so the
-core registers them for every class. They compare the asked name with each field's property name
-by pointer, since equal StringNames share their data, and read or write the field directly. A
-field read costs about 23 ns and a write about 16 ns, the same as or less than the typed
-`get_rate()` and `set_rate(x)` calls. Any other name falls through to the engine's lookup, after
-the class's own `get` and `set` hooks if it has them. A value the field cannot take also falls
-through, so the engine's setter reports the error as before.
+core registers them for every class. They compare the name with each field's property name by
+pointer (equal StringNames share their data) and read or write the field directly: about 23 ns to
+read and 16 ns to write, no more than the typed `get_rate()` and `set_rate(x)` calls. Any other
+name falls through to the engine's lookup, after the class's own `get` and `set` hooks if it has
+them. So does a value the field cannot take, so the engine's setter reports the error as before.
 
 ## Virtual overrides
 
@@ -114,11 +112,11 @@ Variant layout, which the core checks at load and stops on if it differs.
 ## Temp memory
 
 Every call from the engine into Odin runs between `enter` and `leave`. `enter` marks the temp
-arena, and `leave` rolls it back when the call returns. Most calls take no temp memory, and then
-the rollback is a counter change with no call. The rare real rollback sits in a call of its own,
-so a proc that never reads the context does not keep a copy of it. `enter` reaches the arena through a global rather
-than the runtime's thread-local lookup, which would cost a `__tls_get_addr` call per engine call
-in a shared library.
+arena, and `leave` rolls it back when the call returns. Most calls take no temp memory, and
+then the rollback is only a counter change. The rare real rollback sits in a call of its own, so a
+proc that never reads the context does not keep a copy of it. `enter` reaches the arena through a
+global, not the runtime's thread-local lookup, which would cost a `__tls_get_addr` call per engine
+call in a shared library.
 
 ## Hot reload
 
