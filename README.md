@@ -2,12 +2,12 @@
 
 Godot 4 GDExtension bindings for [Odin](https://odin-lang.org), with no C or C++ shim.
 
-GDExtension is a C ABI, and Odin speaks C natively. These bindings are generated from the engine's
-own API dumps (`extension_api.json` and `gdextension_interface.json`) by `tools/odin_bindgen.py`,
-and a small hand-written core turns plain Odin structs and procs into engine classes.
+GDExtension is a C ABI, and Odin speaks C natively. `tools/odin_bindgen.py` generates the bindings
+from the engine's own API dumps (`extension_api.json` and `gdextension_interface.json`), and a small
+hand-written core turns plain Odin structs and procs into engine classes.
 
-They were built for, and run in, a shipping-bound Godot game. Its simulation layer has about
-14k lines of Odin across 80 registered classes.
+They run in a shipping-bound Godot game whose simulation layer is about 14k lines of Odin across 80
+registered classes.
 
 ## Status
 
@@ -15,19 +15,17 @@ They were built for, and run in, a shipping-bound Godot game. Its simulation lay
   (`classdb_construct_object3`, `classdb_register_extension_class6`, `variant_get_type_by_name`),
   so 4.6 and older will not load it. The bindings in `godot/gen_*` are generated from
   **4.7.2-stable**.
-- **Build configuration:** `float_64`, which means single-precision `real_t` and 64-bit pointers,
-  the default engine build. A double-precision build needs a change to `CONFIG` in
-  `tools/odin_bindgen.py`.
-- **Platforms:** developed and tested on Linux x86_64. CI builds the core and the example on
-  Windows and macOS too, but they are untested there: no one has loaded the library in Godot
-  on either.
-- **Coverage:** every class, builtin and utility method in the API is bound. The bindgen lists
-  anything it cannot bind in `godot/gen_skipped.txt`, which is empty for 4.7.
+- **Build configuration:** `float_64` (single-precision `real_t`, 64-bit pointers), the default
+  engine build. A double-precision build needs a change to `CONFIG` in `tools/odin_bindgen.py`.
+- **Platforms:** developed and tested on Linux x86_64. CI also builds the core and the example on
+  Windows and macOS, but no one has loaded the library in Godot there.
+- **Coverage:** every class, builtin and utility method in the API is bound. Anything the bindgen
+  cannot bind goes in `godot/gen_skipped.txt`, which is empty for 4.7.
 - **Known engine issue:** in Godot 4.7, the first `--import` of a project with no
   `.godot/extension_list.cfg` crashes at the end of the scan if any GDExtension registers an
-  exposed class. A godot-cpp extension crashes at the same place. The import still writes
-  `extension_list.cfg`, and every later run is clean, so `example/build.sh` and `bench/build.sh`
-  run the import once and ignore its exit status.
+  exposed class (a godot-cpp extension crashes there too). The import still writes the file and
+  later runs are clean, so `example/build.sh` and `bench/build.sh` import once and ignore its exit
+  status.
 
 ## Layout
 
@@ -44,7 +42,7 @@ They were built for, and run in, a shipping-bound Godot game. Its simulation lay
 | `example/` | A minimal extension, a project that loads it, and a test. |
 | `addons/odin_build/` | An editor plugin that rebuilds and reloads the extension when its Odin sources change. |
 | `bench/` | Timing loops for the call paths the core owns. `bench/build.sh /path/to/godot` runs them. |
-| `demos/` | Four in-game demos, each one algorithm written twice, in Odin and in GDScript, switchable at runtime. |
+| `demos/` | In-game demos, each one algorithm written in Odin and in GDScript, switchable at runtime. |
 
 ## Quick start
 
@@ -106,10 +104,9 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
 
 ## Demos
 
-`demos/project` is a Godot project with four scenes behind a menu. Every scene runs one algorithm
-in Odin (`demos/src`) and the same algorithm in GDScript, from the same seed and in the same
-operation order, so the two produce identical output. Tab switches between them and the readout
-shows the time each frame's work took.
+`demos/project` is a Godot project with demo scenes behind a menu. Each scene runs one algorithm
+in Odin (`demos/src`) and again in GDScript, from the same seed and in the same operation order, so
+both produce identical output. The readout shows how long each frame's work took.
 
 ```sh
 demos/build.sh /path/to/godot   # builds the extension, then checks both backends match and times them
@@ -144,12 +141,9 @@ What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for b
 ## Prior art
 
 [dresswithpockets/odin-godot](https://github.com/dresswithpockets/odin-godot) is the other Odin
-binding. This one differs in three ways:
-
-- it is generated from the interface JSON that Godot 4.6 and later dump, rather than from the C
-  header;
-- it needs no class preprocessor;
-- it registers classes from plain structs and procs at runtime.
+binding. This one is generated from the interface JSON the engine dumps rather than from the C
+header, needs no class preprocessor, and registers classes from plain structs and procs at
+runtime.
 
 ## License
 
