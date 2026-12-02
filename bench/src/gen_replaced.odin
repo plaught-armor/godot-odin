@@ -6480,6 +6480,7 @@ rb_220 :: proc(engine: bool, n: i64) -> f64 {
 	a1 = intrinsics.volatile_load(&a1)
 	p1 := &a1
 	sink: godot.Variant
+	read: u64
 	start: time.Tick
 	if engine {
 		fn := godot.builtin_method(.PLANE, "intersects_segment", 2048133369)
@@ -6488,7 +6489,7 @@ rb_220 :: proc(engine: bool, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&a0, &a1}
 			r: godot.Variant
 			fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			intrinsics.volatile_store(&sink, r)
+			intrinsics.volatile_store(&read, engine_read(&r))
 		}
 	} else {
 		start = time.tick_now()
@@ -7333,6 +7334,7 @@ rb_253 :: proc(engine: bool, n: i64) -> f64 {
 	a1 = intrinsics.volatile_load(&a1)
 	p1 := &a1
 	sink: godot.Variant
+	read: u64
 	start: time.Tick
 	if engine {
 		fn := godot.builtin_method(.AABB, "intersects_segment", 2048133369)
@@ -7341,7 +7343,7 @@ rb_253 :: proc(engine: bool, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&a0, &a1}
 			r: godot.Variant
 			fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			intrinsics.volatile_store(&sink, r)
+			intrinsics.volatile_store(&read, engine_read(&r))
 		}
 	} else {
 		start = time.tick_now()

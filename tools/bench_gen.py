@@ -220,6 +220,8 @@ def pair(index, btype, m):
     ptrs = ", ".join(f"&a{i}" for i in range(len(args)))
     argv = "&args[0]" if args else "nil"
     out.append(f"\tsink: {rt}")
+    if ret == "Variant":
+        out.append("\tread: u64")
     out.append("\tstart: time.Tick")
     out.append("\tif engine {")
     out.append(f"\t\tfn := godot.builtin_method(.{bg.VARIANT_TYPE[btype]}, \"{name}\", {m['hash']})")
@@ -229,7 +231,11 @@ def pair(index, btype, m):
         out.append(f"\t\t\targs := [{len(args)}]gde.ConstTypePtr{{{ptrs}}}")
     out.append(f"\t\t\tr: {rt}")
     out.append(f"\t\t\tfn({self_ptr}, {argv}, &r, {len(args)})")
-    out.append("\t\t\tintrinsics.volatile_store(&sink, r)")
+    # A Variant result is read back through the engine, not from its bytes.
+    if ret == "Variant":
+        out.append("\t\t\tintrinsics.volatile_store(&read, engine_read(&r))")
+    else:
+        out.append("\t\t\tintrinsics.volatile_store(&sink, r)")
     out.append(engine_drop + "\t\t}")
     out.append("\t} else {")
     out.append("\t\tstart = time.tick_now()")
