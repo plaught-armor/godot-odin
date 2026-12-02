@@ -44,6 +44,13 @@ the engine call must. Passing an argument as a loop constant lets the compiler h
 depends on it alone, which once made `Transform3D.interpolate_with` read 77 ns when it takes
 105 ns; rereading the value instead of a pointer hides the cost of loading it.
 
+The engine column of a hand-written row goes through the engine for everything inside its
+timed loop, not only for the call it times: values are made, read back and destroyed through the
+constructors, destructors, `size` and `length` methods and Variant conversions that the GDExtension
+interface returns. The bindings run many of those in house, so an engine column that used them
+would credit the engine with in-house speed. Setup done once before the loop is shared by both
+columns and may use the bindings.
+
 Two replacements are written for the compiler rather than for the reader. `is_equal_approx` of
 Basis, Transform2D and Transform3D compares through pointers, so that a mismatch returns before
 the rest is loaded: 1.8 ns against the engine's 2.6 ns for Transform3D, where comparing loaded

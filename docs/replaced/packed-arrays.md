@@ -255,15 +255,15 @@ equal the payload, because the engine's call does not return.
 | `PackedInt64Array.reverse` of 16 | 5.4 ns | 4.0 ns |
 | `PackedByteArray.fill` of 256 | 102 ns | 1.7 ns |
 | `PackedStringArray.bsearch` | 11.7 ns | 8.7 ns |
-| `PackedInt64Array.slice` of 32 | 20.6 ns | 16.6 ns |
+| `PackedInt64Array.slice` of 32 | 23.8 ns | 16.6 ns |
 | `PackedStringArray.slice` of 12 of 16 | 41.2 ns | 37.2 ns |
-| `PackedInt64Array.push_back` | 4.2 ns | 1.8 ns |
-| `PackedInt64Array.resize` | 4.5 ns | 3.3 ns |
-| `PackedInt64Array.append_array` of 8 | 10.7 ns | 3.5 ns |
+| `PackedInt64Array.push_back` | 8.6 ns | 1.8 ns |
+| `PackedInt64Array.resize` | 6.8 ns | 3.3 ns |
+| `PackedInt64Array.append_array` of 8 | 15.3 ns | 3.5 ns |
 | `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 9.0 ns | 4.8 ns |
 | `PackedInt32Array.erase`, none of 64 equal | 15.2 ns | 3.7 ns |
-| `PackedInt32Array.push_back` onto shared storage of 64 | 27.9 ns | 24.1 ns |
-| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 14.6 ns | 5.4 ns |
+| `PackedInt32Array.push_back` onto shared storage of 64 | 25.1 ns | 24.1 ns |
+| `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 16.3 ns | 5.4 ns |
 | `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 196 ns |
 | `PackedInt32Array.sort` of 16 | 34.4 ns | 25.0 ns |
 | `PackedInt32Array.sort` of 256 | 1451 ns | 848 ns |
@@ -286,7 +286,7 @@ equal the payload, because the engine's call does not return.
 | `PackedVector3Array.sort` of 8192 | 357 µs | 52 µs |
 | `PackedColorArray.sort` of 8192 | 383 µs | 56 µs |
 | `PackedVector4Array.sort` of 8192 | 392 µs | 56 µs |
-| `PackedInt32Array.clear` of 16 | 10.9 ns | 10.2 ns |
+| `PackedInt32Array.clear` of 16 | 12.5 ns | 10.2 ns |
 | `PackedInt64Array.duplicate` of 64, destroyed | 6.4 ns | 2.4 ns |
 | `PackedByteArray.decompress` of 300 bytes deflated | 1452 ns | 828 ns |
 | `PackedByteArray.decompress` of 200 KB deflated | 143.9 µs | 76.3 µs |

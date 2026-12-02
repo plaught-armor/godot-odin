@@ -224,36 +224,36 @@ copies' capacity and typing, and the read-only state left.
 `_check_replaced_array_picks` seeds the global generator the same before 64 picks through
 `Bag.replaced_array_picks` and before 64 of the engine's, from each non-empty one of those Arrays
 with three seeds, and compares the picks in order.
-Rows that make or destroy an Array or StringName in the engine column use the engine's own
-constructor and destructor, since the generated ones and the `destroy` table run in house.
+The engine column makes, reads back and destroys its values through the engine, as the
+[bench procedure](../replaced.md#benching-every-replacement) describes.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | `Array.size` | 2.3 ns | 1.5 ns |
-| `Array.get` | 7.1 ns | 2.5 ns |
+| `Array.get` | 8.6 ns | 2.5 ns |
 | `Array.pick_random` of 64 ints | 7.2 ns | 5.8 ns |
 | `Array.find` on ints | 107 ns | 23 ns |
 | `Array.find` on Strings | 65 ns | 17 ns |
-| `Array.set` | 6.1 ns | 3.2 ns |
+| `Array.set` | 11.5 ns | 3.2 ns |
 | `Array.set` of a RefCounted into an `Array[RefCounted]` | 14.6 ns | 11.9 ns |
 | `Array.fill` of 64 ints | 148 ns | 52 ns |
 | `Array.reverse` of 64 ints | 49 ns | 19 ns |
 | `Array.push_back` then `pop_back` on 64 ints | 15.6 ns | 4.2 ns |
 | `Array.insert` then `remove_at` at 32 of 64 ints | 32.6 ns | 26.2 ns |
 | `Array.push_back` of 64 ints from empty, then `clear` | 644 ns | 377 ns |
-| `Array.push_back` onto a shallow `duplicate` of 64 ints | 192 ns | 111 ns |
-| `Array.push_back` onto a shallow `duplicate` of an `Array[int]` of 64 | 149 ns | 68 ns |
-| `Array.duplicate` of 64 ints | 19.7 ns | 11.7 ns |
+| `Array.push_back` onto a shallow `duplicate` of 64 ints | 198 ns | 111 ns |
+| `Array.push_back` onto a shallow `duplicate` of an `Array[int]` of 64 | 200 ns | 68 ns |
+| `Array.duplicate` of 64 ints | 21.4 ns | 11.7 ns |
 | `Array.slice` of every other one of 64 ints | 204 ns | 55 ns |
 | `Array.resize` of an `Array[int]` from empty to 64, then `clear` | 86 ns | 69 ns |
 | `Array.append_array` of an `Array[int]` of 64 onto one of 1, then `clear` | 217 ns | 42 ns |
-| `Array.assign` of an Array of 64 | 4.8 ns | 3.2 ns |
+| `Array.assign` of an Array of 64 | 6.0 ns | 3.2 ns |
 | `Array.assign` of 16 ints into an `Array[float]` | 150.7 ns | 51.5 ns |
 | `Array.assign` of 16 RefCounted into an `Array[RefCounted]` | 48.0 ns | 17.2 ns |
 | `Array.min` of 64 ints | 229 ns | 37 ns |
-| `Array.assign` then `sort` of 64 ints | 2768 ns | 346 ns |
-| `Array.assign` then `sort` of 64 Strings | 4154 ns | 1017 ns |
-| `Array.bsearch` in 64 sorted ints | 26.2 ns | 5.0 ns |
+| `Array.assign` then `sort` of 64 ints | 2863 ns | 346 ns |
+| `Array.assign` then `sort` of 64 Strings | 4691 ns | 1017 ns |
+| `Array.bsearch` in 64 sorted ints | 38.2 ns | 5.0 ns |
 | `Array.hash` of 64 ints | 148 ns | 109 ns |
 | `Array.get_typed_class_name`, destroyed | 9.2 ns | 3.1 ns |
 | `Array.make_read_only` of a new Array, destroyed | 23.1 ns | 18.0 ns |

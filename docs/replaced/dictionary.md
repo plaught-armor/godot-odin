@@ -237,23 +237,23 @@ and values, Objects, ints to Color and ints to StringName. It checks that the tw
 in the same order, each key and value of the same type and text, in HashMaps of the same
 capacity (`Bag.storage_capacity`), typed alike and writable, that erasing a key from both leaves
 them alike and the base as it was, and that a held RefCounted's count comes back to what it was.
-Rows that make or destroy a Dictionary or StringName in the engine column use the engine's own
-constructor and destructor, since the generated ones and the `destroy` table run in house.
+The engine column makes, reads back and destroys its values through the engine, as the
+[bench procedure](../replaced.md#benching-every-replacement) describes.
 
 | Method | Engine call | Replacement |
 |---|---|---|
 | `Dictionary.size` | 2.27 ns | 0.92 ns |
-| `Dictionary.has` on ints | 13.7 ns | 5.9 ns |
-| `Dictionary.get` on ints | 17.8 ns | 8.0 ns |
+| `Dictionary.has` on ints | 15.7 ns | 5.9 ns |
+| `Dictionary.get` on ints | 19.9 ns | 8.0 ns |
 | `Dictionary.has` on Strings | 15.7 ns | 6.8 ns |
 | `Dictionary.has` on RefCounted keys typed to RefCounted | 30.9 ns | 7.1 ns |
 | `Dictionary.find_key` on ints | 63 ns | 30 ns |
-| `Dictionary.set` on ints | 16.1 ns | 8.2 ns |
-| `Dictionary.get_or_add` on ints | 17.2 ns | 6.5 ns |
-| `Dictionary.set` of 64 new ints, then `clear` | 2239 ns | 1900 ns |
-| `Dictionary.erase` on ints, then `set` back | 47.5 ns | 42.8 ns |
+| `Dictionary.set` on ints | 22.5 ns | 8.2 ns |
+| `Dictionary.get_or_add` on ints | 21.2 ns | 6.5 ns |
+| `Dictionary.set` of 64 new ints, then `clear` | 2342 ns | 1900 ns |
+| `Dictionary.erase` on ints, then `set` back | 54.0 ns | 42.8 ns |
 | `Dictionary.duplicate` of 64 ints | 1958 ns | 1351 ns |
-| `Dictionary.merge` of 16 Strings present | 413 ns | 133 ns |
+| `Dictionary.merge` of 16 Strings present | 454 ns | 133 ns |
 | `Dictionary.assign` of 64 ints | 1669 ns | 1380 ns |
 | `Dictionary.assign` of 16 ints into a `Dictionary[float, float]` | 841 ns | 336 ns |
 | `Dictionary.assign` of 16 RefCounted into a `Dictionary[RefCounted, RefCounted]` | 1827 ns | 528 ns |
@@ -292,7 +292,7 @@ Dictionary of 16 Strings into it, overwriting the values each round. On a 4.8 so
 take 1869 ns against 1347 ns and 228 ns against 133 ns, and on a 4.8 release build 2009 ns against
 1274 ns and 225 ns against 133 ns.
 The assign row assigns that Dictionary of 64 ints to its duplicate, the sort row erases 40 and sets
-it back last through the in-house `erase` and `set` before each sort, and the equal row compares
+it back last before each sort, through the engine's `erase` and `set` in the engine column, and the equal row compares
 that Dictionary with its duplicate, whose keys are in the same order, so no key is probed; probing
 each one took 459 ns. On a 4.8 source build they take
 1536 ns against 1416 ns, 516 ns against 148 ns and 446 ns against 161 ns, and on a 4.8 release
