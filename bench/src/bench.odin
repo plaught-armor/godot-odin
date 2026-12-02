@@ -3854,7 +3854,7 @@ String_Op :: enum i64 {
 	ARRAY_NEW, // array_new and array_destroy
 	DICT_COPY_CALL, // the engine's Dictionary copy constructor and destructor of a Dictionary of 16 ints
 	DICT_COPY, // dictionary_new_from_dictionary and dictionary_destroy of the same
-	DICT_NEW_CALL, // the engine's Dictionary default constructor, a set of 16 ints, and its destructor
+	DICT_NEW_CALL, // the engine's Dictionary default constructor, its set of 16 ints, its size and its destructor
 	DICT_NEW, // dictionary_new, dictionary_set of the same and dictionary_destroy
 	DICT_EMPTY_CALL, // the engine's Dictionary default constructor and destructor
 	DICT_EMPTY, // dictionary_new and dictionary_destroy
@@ -4843,12 +4843,28 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 	case .DICT_NEW_CALL, .DICT_NEW:
 		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 0)
 		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
+		set_fn := godot.builtin_method(.DICTIONARY, "set", 2175348267)
+		size_fn := godot.builtin_method(.DICTIONARY, "size", 3173160232)
 		for _ in 0 ..< n {
 			r: godot.Dictionary
-			if kind == .DICT_NEW { r = dictionary.new() } else { ctor(&r, nil) }
-			for i in 0 ..< 16 { dictionary.set(&r, godot.variant(i64(i)), godot.variant(i64(i))) }
-			sum += i64(dictionary.size(&r))
-			if kind == .DICT_NEW { dictionary.destroy(&r) } else { dtor(&r) }
+			if kind == .DICT_NEW {
+				r = dictionary.new()
+				for i in 0 ..< 16 { dictionary.set(&r, godot.variant(i64(i)), godot.variant(i64(i))) }
+				sum += i64(dictionary.size(&r))
+				dictionary.destroy(&r)
+			} else {
+				ctor(&r, nil)
+				for i in 0 ..< 16 {
+					k := godot.variant(i64(i))
+					args := [2]gde.ConstTypePtr{&k, &k}
+					stored: gde.Bool
+					set_fn(&r, &args[0], &stored, 2)
+				}
+				size: i64
+				size_fn(&r, nil, &size, 0)
+				sum += size
+				dtor(&r)
+			}
 		}
 	case .ARRAY_NEW_CALL, .ARRAY_NEW:
 		ctor := gde.variant_get_ptr_constructor(.ARRAY, 0)
