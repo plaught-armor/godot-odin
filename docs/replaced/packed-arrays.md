@@ -262,9 +262,9 @@ equal the payload, because the engine's call does not return.
 | `PackedInt64Array.append_array` of 8 | 15.3 ns | 3.5 ns |
 | `PackedInt32Array.insert` then `remove_at`, at 32 of 64 | 9.0 ns | 4.8 ns |
 | `PackedInt32Array.erase`, none of 64 equal | 15.2 ns | 3.7 ns |
-| `PackedInt32Array.push_back` onto shared storage of 64 | 25.1 ns | 24.1 ns |
+| `PackedInt32Array.push_back` onto shared storage of 64 | 25.6 ns | 12.3 ns |
 | `PackedStringArray.set`, `push_back` and `remove_at`, 64 Strings | 16.3 ns | 5.4 ns |
-| `PackedStringArray.push_back` onto shared storage of 64 | 250 ns | 196 ns |
+| `PackedStringArray.push_back` onto shared storage of 64 | 240 ns | 168 ns |
 | `PackedInt32Array.sort` of 16 | 34.4 ns | 25.0 ns |
 | `PackedInt32Array.sort` of 256 | 1451 ns | 848 ns |
 | `PackedInt32Array.sort` of 4096 | 33.1 µs | 10.9 µs |
