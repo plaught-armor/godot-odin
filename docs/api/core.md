@@ -60,11 +60,15 @@ NOTIFICATION_POST_ENTER_TREE the first time the node enters the tree, and again 
 | `variant_calls` | How many calls entered a registered method, or a struct field's getter or setter, through the Variant path since load. Debug builds count them; release builds leave it at 0. A test reads it to check that a typed call site takes ptrcall. |
 | `library_path() -> String` | The absolute path of this library's file, to find data shipped beside it. You destroy it, or return it. |
 
-Counted parameters (String, Array...) are borrowed for the call. A return is handed to the caller.
-An Odin `string` parameter is a UTF-8 copy in temp memory, valid until the call returns; keep it
-past that with `strings.clone`. An Odin `string` return is copied into a new String, so temp memory
-(`fmt.tprintf`) is fine to return. Each crossing costs a copy, about 20 ns more than a `String`
-for a short name: take `String` on a hot path.
+Ownership across a registered method:
+
+- Counted parameters (String, Array...) are borrowed for the call. A return is handed to the caller.
+- An Odin `string` parameter is a UTF-8 copy in temp memory, valid until the call returns; keep it
+  past that with `strings.clone`.
+- An Odin `string` return is copied into a new String, so temp memory (`fmt.tprintf`) is fine to
+  return.
+- Each `string` crossing costs a copy, about 20 ns more than a `String` for a short name: take
+  `String` on a hot path.
 
 ## Fields
 
