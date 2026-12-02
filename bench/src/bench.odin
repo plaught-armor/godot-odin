@@ -1447,11 +1447,11 @@ Ident :: enum i64 {
 	PATH_NAME,         // the generated node_path_get_name(1), copied from its data
 	NAME_GET_CALL,     // the engine's Array.get(0) of a one-StringName Array, the Variant destroyed, called as the bindings did before
 	NAME_GET,          // the generated array_get(0) of the same, the StringName copied in place
-	NAME_COPY_CALL,    // the engine's StringName copy constructor, string_name_new_from_string_name, the copy destroyed
+	NAME_COPY_CALL,    // the engine's StringName copy constructor and destructor, from variant_get_ptr_constructor
 	NAME_COPY,         // name_copy of the same StringName
 	STRING_GET_CALL,   // the engine's Array.get(0) of a one-String Array, the Variant destroyed, called as the bindings did before
 	STRING_GET,        // the generated array_get(0) of the same, the String copied in place
-	STRING_COPY_CALL,  // the engine's String copy constructor, string_new_from_string, the copy destroyed
+	STRING_COPY_CALL,  // the engine's String copy constructor and destructor, from variant_get_ptr_constructor
 	STRING_COPY,       // string_copy of the same String
 	NAME_VARIANT_CALL, // the engine's STRING_NAME Variant constructor, from_type, the Variant destroyed
 	NAME_VARIANT,      // variant() of the same StringName, its reference taken in place
@@ -2137,10 +2137,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		name := godot.name_of("player_jump")
 		defer godot.destroy[.STRING_NAME](&name)
 		r := &name
+		ctor := gde.variant_get_ptr_constructor(.STRING_NAME, 1)
+		dtor := gde.variant_get_ptr_destructor(.STRING_NAME)
 		for _ in 0 ..< n {
-			v := godot.string_name_new_from_string_name(intrinsics.volatile_load(&r)^)
+			v: godot.StringName
+			args := [1]gde.ConstTypePtr{intrinsics.volatile_load(&r)}
+			ctor(&v, &args[0])
 			sum += i64(uintptr((^rawptr)(&v)^) & 1)
-			godot.destroy[.STRING_NAME](&v)
+			dtor(&v)
 		}
 	case .NAME_COPY:
 		name := godot.name_of("player_jump")
@@ -2155,10 +2159,14 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		text := String.of("player_jump")
 		defer godot.destroy[.STRING](&text)
 		r := &text
+		ctor := gde.variant_get_ptr_constructor(.STRING, 1)
+		dtor := gde.variant_get_ptr_destructor(.STRING)
 		for _ in 0 ..< n {
-			v := godot.string_new_from_string(intrinsics.volatile_load(&r)^)
+			v: godot.String
+			args := [1]gde.ConstTypePtr{intrinsics.volatile_load(&r)}
+			ctor(&v, &args[0])
 			sum += i64(uintptr((^rawptr)(&v)^) & 1)
-			godot.destroy[.STRING](&v)
+			dtor(&v)
 		}
 	case .NAME_VARIANT_CALL, .NAME_VARIANT:
 		name := godot.name_of("player_jump")
@@ -2917,6 +2925,8 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		p := &a
 		hash := godot.builtin_method(.ARRAY, "hash", 3173160232)
 		deep := godot.builtin_method(.ARRAY, "duplicate_deep", 1949240801)
+		size_fn := godot.builtin_method(.ARRAY, "size", 3173160232)
+		dtor := gde.variant_get_ptr_destructor(.ARRAY)
 		for _ in 0 ..< n {
 			#partial switch kind {
 			case .ARRAY_HASH:
@@ -2934,8 +2944,10 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 				args := [1]gde.ConstTypePtr{&mode}
 				d: godot.Array
 				deep(intrinsics.volatile_load(&p), &args[0], &d, 1)
-				sum += array.size(&d)
-				array.destroy(&d)
+				size: i64
+				size_fn(&d, nil, &size, 0)
+				sum += size
+				dtor(&d)
 			}
 		}
 	case .ARRAY_CLASS_CALL, .ARRAY_CLASS:
@@ -2947,28 +2959,40 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		gde.array_set_typed(&a, .OBJECT, &class, &no_script)
 		p := &a
 		get := godot.builtin_method(.ARRAY, "get_typed_class_name", 1825232092)
+		name_dtor := gde.variant_get_ptr_destructor(.STRING_NAME)
 		for _ in 0 ..< n {
 			r: godot.StringName
 			if kind == .ARRAY_CLASS {
 				r = array.get_typed_class_name(intrinsics.volatile_load(&p))
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.destroy[.STRING_NAME](&r)
 			} else {
 				get(intrinsics.volatile_load(&p), nil, &r, 0)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				name_dtor(&r)
 			}
-			sum += i64(uintptr((^rawptr)(&r)^) & 1)
-			godot.destroy[.STRING_NAME](&r)
 		}
 	case .ARRAY_FREEZE_CALL, .ARRAY_FREEZE:
 		freeze := godot.builtin_method(.ARRAY, "make_read_only", 3218959716)
+		frozen := godot.builtin_method(.ARRAY, "is_read_only", 3918633141)
+		ctor := gde.variant_get_ptr_constructor(.ARRAY, 0)
+		dtor := gde.variant_get_ptr_destructor(.ARRAY)
 		for _ in 0 ..< n {
-			a := array.new()
+			a: godot.Array
 			p := &a
 			if kind == .ARRAY_FREEZE {
+				a = array.new()
 				array.make_read_only(intrinsics.volatile_load(&p))
+				sum += i64(array.is_read_only(&a))
+				array.destroy(&a)
 			} else {
+				ctor(&a, nil)
 				freeze(intrinsics.volatile_load(&p), nil, nil, 0)
+				r: gde.Bool
+				frozen(&a, nil, &r, 0)
+				sum += i64(r)
+				dtor(&a)
 			}
-			sum += i64(array.is_read_only(&a))
-			array.destroy(&a)
 		}
 	case .DICT_HASH_CALL, .DICT_HASH:
 		d := dictionary.new()
@@ -2995,28 +3019,40 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		gde.dictionary_set_typed(&d, .OBJECT, &class, &no_script, .INT, &no_class, &no_script)
 		p := &d
 		get := godot.builtin_method(.DICTIONARY, "get_typed_key_class_name", 1825232092)
+		name_dtor := gde.variant_get_ptr_destructor(.STRING_NAME)
 		for _ in 0 ..< n {
 			r: godot.StringName
 			if kind == .DICT_CLASS {
 				r = dictionary.get_typed_key_class_name(intrinsics.volatile_load(&p))
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				godot.destroy[.STRING_NAME](&r)
 			} else {
 				get(intrinsics.volatile_load(&p), nil, &r, 0)
+				sum += i64(uintptr((^rawptr)(&r)^) & 1)
+				name_dtor(&r)
 			}
-			sum += i64(uintptr((^rawptr)(&r)^) & 1)
-			godot.destroy[.STRING_NAME](&r)
 		}
 	case .DICT_FREEZE_CALL, .DICT_FREEZE:
 		freeze := godot.builtin_method(.DICTIONARY, "make_read_only", 3218959716)
+		frozen := godot.builtin_method(.DICTIONARY, "is_read_only", 3918633141)
+		ctor := gde.variant_get_ptr_constructor(.DICTIONARY, 0)
+		dtor := gde.variant_get_ptr_destructor(.DICTIONARY)
 		for _ in 0 ..< n {
-			d := dictionary.new()
+			d: godot.Dictionary
 			p := &d
 			if kind == .DICT_FREEZE {
+				d = dictionary.new()
 				dictionary.make_read_only(intrinsics.volatile_load(&p))
+				sum += i64(dictionary.is_read_only(&d))
+				godot.destroy[.DICTIONARY](&d)
 			} else {
+				ctor(&d, nil)
 				freeze(intrinsics.volatile_load(&p), nil, nil, 0)
+				r: gde.Bool
+				frozen(&d, nil, &r, 0)
+				sum += i64(r)
+				dtor(&d)
 			}
-			sum += i64(dictionary.is_read_only(&d))
-			godot.destroy[.DICTIONARY](&d)
 		}
 	case .ARRAY_PICK_CALL, .ARRAY_PICK:
 		a := array.new()
@@ -4373,12 +4409,20 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		args := [3]gde.ConstTypePtr{&v, &base, &caps}
 		unsigned := kind == .NUM_UINT_CALL || kind == .NUM_UINT
 		fn := godot.builtin_method(.STRING, "num_uint64" if unsigned else "num_int64", 2111271071)
+		length_fn := godot.builtin_method(.STRING, "length", 3173160232)
+		dtor := gde.variant_get_ptr_destructor(.STRING)
 		for _ in 0 ..< n {
 			r: godot.String
 			#partial switch kind {
 			case .NUM_INT: r = String.num_int64(intrinsics.volatile_load(&v), intrinsics.volatile_load(&base), false)
 			case .NUM_UINT: r = String.num_uint64(intrinsics.volatile_load(&v), intrinsics.volatile_load(&base), false)
-			case: fn(nil, &args[0], &r, 3)
+			case:
+				fn(nil, &args[0], &r, 3)
+				size: i64
+				length_fn(&r, nil, &size, 0)
+				sum += size
+				dtor(&r)
+				continue
 			}
 			sum += String.stored_length(&r)
 			godot.destroy[.STRING](&r)
@@ -4387,15 +4431,21 @@ string_ns :: proc(self: ^Bench, kind: String_Op, n: i64) -> f64 {
 		v, places := -123.456, i64(-1)
 		args := [2]gde.ConstTypePtr{&v, &places}
 		fn := godot.builtin_method(.STRING, "num", 1555901022)
+		length_fn := godot.builtin_method(.STRING, "length", 3173160232)
+		dtor := gde.variant_get_ptr_destructor(.STRING)
 		for _ in 0 ..< n {
 			r: godot.String
 			if kind == .NUM {
 				r = String.num(intrinsics.volatile_load(&v), intrinsics.volatile_load(&places))
+				sum += String.stored_length(&r)
+				godot.destroy[.STRING](&r)
 			} else {
 				fn(nil, &args[0], &r, 2)
+				size: i64
+				length_fn(&r, nil, &size, 0)
+				sum += size
+				dtor(&r)
 			}
-			sum += String.stored_length(&r)
-			godot.destroy[.STRING](&r)
 		}
 	case .C_ESCAPE_CALL, .C_ESCAPE, .JSON_ESCAPE_CALL, .JSON_ESCAPE, .XML_ESCAPE_CALL, .XML_ESCAPE, .C_UNESCAPE_CALL,
 	     .C_UNESCAPE, .XML_UNESCAPE_CALL, .XML_UNESCAPE, .URI_ENCODE_CALL, .URI_ENCODE, .URI_DECODE_CALL, .URI_DECODE,
