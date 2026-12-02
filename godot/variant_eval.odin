@@ -15,9 +15,21 @@ import gde "../gdextension"
 scalar_evaluate :: proc "contextless" (op: gde.VariantOperator, a, b: ^Variant) -> (out: Variant, valid, done: bool) {
 	ta, tb := variant_tag(a), variant_tag(b)
 	if ta > .FLOAT || tb > .FLOAT || op < .EQUAL || op >= .MAX { return }
+	if op <= .GREATER_EQUAL { return scalar_compare(op, a, b, ta, tb) }
+	// An int and a float, or two floats, and `+ - * /`, ahead of the operator switch. INT and
+	// FLOAT are 2 and 3, so one test per tag takes both.
+	if op <= .DIVIDE && u32(ta) | 1 == 3 && u32(tb) | 1 == 3 && (ta == .FLOAT || tb == .FLOAT) {
+		x, y := scalar_number(a, ta), scalar_number(b, tb)
+		r: f64
+		#partial switch op {
+		case .ADD: r = x + y
+		case .SUBTRACT: r = x - y
+		case .MULTIPLY: r = x * y
+		case: r = x / y
+		}
+		return variant(r), true, true
+	}
 	#partial switch op {
-	case .EQUAL ..= .GREATER_EQUAL:
-		return scalar_compare(op, a, b, ta, tb)
 	case .NEGATE, .POSITIVE, .BIT_NEGATE, .NOT:
 		return scalar_unary(op, a, ta, tb)
 	case .AND, .OR, .XOR:
