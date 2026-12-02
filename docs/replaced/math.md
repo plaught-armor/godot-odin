@@ -1021,6 +1021,8 @@ the engine's operator table in `variant_op.cpp`:
   as 4.8's engine gives them; 4.7's engine traps on both.
 - An int with a float, or two floats, compute in doubles. A power is the double `pow`, and two
   ints truncate it as cvttsd2si does.
+  An int and a float, or two floats, take `+ - * /` ahead of the operator switch: the tags
+  INT and FLOAT are 2 and 3, so one test per operand admits both.
 - Two ints compare as ints, an int and a float as doubles, and two bools as ints. Null equals only
   null and orders against nothing. A bool neither compares nor orders against a number. Two bools
   take `<=` and `>=` only from 4.8 on.
@@ -1085,7 +1087,7 @@ bytes.
 | Function | Engine call | Replacement |
 |---|---|---|
 | `variant_eval` of int 7 + int 35 | 3.32 ns | 1.96 ns |
-| `variant_eval` of float 2.5 * int 4 | 4.52 ns | 3.74 ns |
+| `variant_eval` of float 2.5 * int 4 | 4.27 ns | 2.72 ns |
 | `variant_eval` of float 0.7 < float 2.3 | 5.71 ns | 3.54 ns |
 | `variant_eval` of int 4 == float 4.0 | 5.90 ns | 3.89 ns |
 | `variant_eval` of Vector2 + Vector2 | 4.56 ns | 3.34 ns |
