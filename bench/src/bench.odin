@@ -3276,11 +3276,15 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		v, base, caps := i64(-1234567), i64(10), u8(0)
 		args := [3]gde.ConstTypePtr{&v, &base, &caps}
 		fn := godot.builtin_method(.STRING, "num_int64", 2111271071)
+		length_fn := godot.builtin_method(.STRING, "length", 3173160232)
+		dtor := gde.variant_get_ptr_destructor(.STRING)
 		for _ in 0 ..< n {
 			s: godot.String
 			fn(nil, &args[0], &s, 3)
-			sum += i64(String.length(&s))
-			godot.destroy[.STRING](&s)
+			size: i64
+			length_fn(&s, nil, &size, 0)
+			sum += size
+			dtor(&s)
 		}
 	case .INT_TEXT:
 		v := i64(-1234567)
@@ -3293,11 +3297,15 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 		v, places := -123.456, i64(-1)
 		args := [2]gde.ConstTypePtr{&v, &places}
 		fn := godot.builtin_method(.STRING, "num", 1555901022)
+		length_fn := godot.builtin_method(.STRING, "length", 3173160232)
+		dtor := gde.variant_get_ptr_destructor(.STRING)
 		for _ in 0 ..< n {
 			s: godot.String
 			fn(nil, &args[0], &s, 2)
-			sum += i64(String.length(&s))
-			godot.destroy[.STRING](&s)
+			size: i64
+			length_fn(&s, nil, &size, 0)
+			sum += size
+			dtor(&s)
 		}
 	case .FLOAT_TEXT:
 		v := -123.456
