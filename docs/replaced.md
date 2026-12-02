@@ -5,15 +5,21 @@
 signature, reading the String's storage in place, so callers see no change except speed.
 
 Every replacement is checked in `example/project/test.gd` against the engine's own method, called
-from GDScript, which does not go through these bindings: `_check_replaced_ops`,
-`_check_replaced_strs` and `_check_replaced_matches` run every method in the [String table](replaced/strings.md) on fixed edge
-cases and on 3000 seeded random Strings, and `_check_replaced_wildcards` runs the last five on
-20000 seeded random patterns and texts. When upgrading the engine, regenerate the bindings, run
-`example/build.sh`, and update the "Checked against" column once it passes, along with
-`REPLACED_CHECKED_MAJOR` and `REPLACED_CHECKED_MINOR` in `godot/class.odin`. On an engine newer
-than those, the library logs one warning at load; the replacements still run. A failure there means
-the engine changed the method's behaviour, and the replacement must follow it or be dropped from
-`REPLACED`.
+from GDScript, which does not go through these bindings. For Strings, `_check_replaced_ops`,
+`_check_replaced_strs` and `_check_replaced_matches` run every method in the
+[String table](replaced/strings.md) on fixed edge cases and on 3000 seeded random Strings, and
+`_check_replaced_wildcards` runs the last five on 20000 seeded random patterns and texts.
+
+When upgrading the engine:
+
+1. Regenerate the bindings and run `example/build.sh`.
+2. Once it passes, update the "Checked against" column, and `REPLACED_CHECKED_MAJOR` and
+   `REPLACED_CHECKED_MINOR` in `godot/class.odin`.
+3. A failure means the engine changed the method's behaviour: make the replacement follow it, or
+   drop it from `REPLACED`.
+
+On an engine newer than those constants, the library logs one warning at load; the replacements
+still run.
 
 Each page below logs one group of replacements, with its "Checked against" column.
 
@@ -29,47 +35,48 @@ Each page below logs one group of replacements, with its "Checked against" colum
 
 ## Benching every replacement
 
-`tools/bench_gen.py` writes `bench/src/gen_replaced.odin`: one engine-against-replacement pair
-for every method in `REPLACED` and `REPLACED_TYPES` that `bench/project/bench.gd` does not time
-by hand, with sample arguments picked by type and argument name. Run it after adding a
-replacement, then `bench/build.sh`; a replacement slower than its engine call is a defect to fix
-or drop. On Godot 4.7-stable every pair is at or ahead of the engine within run-to-run noise of
-about 5%, and the same holds on a locally built 4.8. Where a loop lands in the library can move
-a row by 1 ns between builds with no change in its code: `PackedVector4Array.rfind` and
-`PackedColorArray.rfind` once read 8.6 ns and 9.8 ns against the engine's 9.2 ns for that reason,
-and now take four elements to a pass and read 6.4 ns.
+`tools/bench_gen.py` writes `bench/src/gen_replaced.odin`: one engine-against-replacement pair for
+every method in `REPLACED` and `REPLACED_TYPES` that `bench/project/bench.gd` does not time by hand,
+with sample arguments picked by type and argument name. Run it after adding a replacement, then
+`bench/build.sh`. A replacement slower than its engine call is a defect to fix or drop.
 
-The replacement's loop rereads a pointer to every argument each round and loads through it, as
-the engine call must. Passing an argument as a loop constant lets the compiler hoist whatever
-depends on it alone, which once made `Transform3D.interpolate_with` read 77 ns when it takes
-105 ns; rereading the value instead of a pointer hides the cost of loading it.
+On Godot 4.7-stable every pair is at or ahead of the engine within run-to-run noise of about 5%,
+and the same holds on a locally built 4.8. Where a loop lands in the library can move a row by
+1 ns between builds with no change in its code; `PackedVector4Array.rfind` and
+`PackedColorArray.rfind` now take four elements to a pass and read 6.4 ns, clear of that noise.
 
-The engine column of a hand-written row goes through the engine for everything inside its
-timed loop, not only for the call it times: values are made, read back and destroyed through the
-constructors, destructors, `size` and `length` methods and Variant conversions that the GDExtension
-interface returns, and a Variant result is read back through `variant_booleanize` rather than
-from its bytes. The bindings run many of those in house, so an engine column that used them
-would credit the engine with in-house speed. Setup done once before the loop is shared by both
-columns and may use the bindings.
+### Bench rules
 
-Two replacements are written for the compiler rather than for the reader. `is_equal_approx` of
-Basis, Transform2D and Transform3D compares through pointers, so that a mismatch returns before
-the rest is loaded: 1.8 ns against the engine's 2.6 ns for Transform3D, where comparing loaded
-values took 2.8 ns. `Vector2.cubic_interpolate` uses explicit four-lane vectors with two lanes
-unused, 1.9 ns against 2.9 ns; as plain code the compiler emits scalar instructions for two
-lanes, 3.0 ns.
+- **Arguments are reread.** The replacement's loop rereads a pointer to every argument each round
+  and loads through it, as the engine call must. A loop-constant argument lets the compiler hoist
+  whatever depends on it alone (`Transform3D.interpolate_with` takes 105 ns); rereading the value
+  instead of a pointer hides the cost of loading it.
+- **The engine column stays in the engine.** A hand-written row's engine column goes through the
+  engine for everything inside its timed loop, not only the call it times. Values are made, read
+  back and destroyed through the constructors, destructors, `size` and `length` methods and
+  Variant conversions the GDExtension interface returns, and a Variant result is read back through
+  `variant_booleanize`, not from its bytes. The bindings run many of those in house, so using them
+  would credit the engine with in-house speed. Setup done once before the loop is shared by both
+  columns and may use the bindings.
 
-`PackedVector3Array.count` compares four elements as three vectors of four floats and counts the
-matches from the twelve-bit mask, 16 ns against the engine's 20 ns on 4.8.
+### Written for the compiler
 
-Timings of branch-dense loops move with code placement, so a change elsewhere in a file can put
-an untouched pair behind. `bsearch` did that when the Vector3 `find` was added: the same loop
-went from 2.9 ns to 4.6 ns for 64 floats, with no mispredicted branch and the front end starved.
-Counting the bound once per eight steps removed the branch that made it sensitive, and it now
-takes 2.5 ns.
+- `is_equal_approx` of Basis, Transform2D and Transform3D compares through pointers, so a mismatch
+  returns before the rest is loaded: 1.8 ns against the engine's 2.6 ns for Transform3D, where
+  comparing loaded values took 2.8 ns.
+- `Vector2.cubic_interpolate` uses explicit four-lane vectors with two lanes unused: 1.9 ns against
+  2.9 ns. As plain code the compiler emits scalar instructions for two lanes, 3.0 ns.
+- `PackedVector3Array.count` compares four elements as three vectors of four floats and counts the
+  matches from the twelve-bit mask: 16 ns against the engine's 20 ns on 4.8.
+- Branch-dense loops move with code placement, so a change elsewhere in a file can put an
+  untouched pair behind. `bsearch` went from 2.9 ns to 4.6 ns for 64 floats when the Vector3 `find`
+  was added, with no mispredicted branch and the front end starved. Counting the bound once per
+  eight steps removed the sensitive branch; it now takes 2.5 ns.
 
-Two findings from that pass apply beyond one method. Normalizing tests the squared length alone
-when it is finite and not zero, since an infinite or NaN component cannot give such a length;
-that took `Basis.looking_at` from 12.9 ns to 9.9 ns (engine 11.8 ns). And a method that needs both
-the sine and the cosine of one angle takes them as a pair from `m_sincos`, which shares the
-argument reduction.
+### General findings
+
+- Normalizing tests the squared length alone when it is finite and not zero, since an infinite or
+  NaN component cannot give such a length. That took `Basis.looking_at` from 12.9 ns to 9.9 ns
+  (engine 11.8 ns).
+- A method that needs both the sine and the cosine of one angle takes them as a pair from
+  `m_sincos`, which shares the argument reduction.
