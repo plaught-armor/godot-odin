@@ -20,6 +20,10 @@ import "core:fmt"
 import "core:reflect"
 import gde "../gdextension"
 
+// `fmt` is used only inside polymorphic procs, so a check of this package alone, which builds no
+// instance of them, would flag the import as unused under -vet.
+_ :: fmt
+
 // The library handle the engine gave `entry`.
 library: gde.ClassLibraryPtr
 
