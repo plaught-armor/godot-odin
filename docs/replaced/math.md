@@ -275,8 +275,8 @@ cases.
 | Method | Engine call | Replacement |
 |---|---|---|
 | `Plane.distance_to` | 2.5 ns | 0.6 ns |
-| `Plane.intersects_ray` | 4.7 ns | 1.3 ns |
-| `Plane.intersect_3` | 6.6 ns | 2.1 ns |
+| `Plane.intersects_ray` | 8.3 ns | 1.3 ns |
+| `Plane.intersect_3` | 10.5 ns | 2.1 ns |
 | `Plane.normalized` | 13.2 ns | 1.5 ns |
 
 The intersection replacements also skip the engine's Variant construction and assignment of the
@@ -310,7 +310,7 @@ rays aimed at a box corner, where the axes' entry distances tie.
 | `AABB.merge` | 3.9 ns | 0.9 ns |
 | `AABB.intersects` | 2.9 ns | 1.8 ns |
 | `AABB.intersects_plane` | 7.5 ns | 3.0 ns |
-| `AABB.intersects_ray` | 11.1 ns | 4.8 ns |
+| `AABB.intersects_ray` | 12.7 ns | 4.8 ns |
 
 The ray replacement also skips the engine's Variant construction and assignment of the result.
 The error the engine prints under `MATH_CHECKS` for a negative size is printed by the same methods
@@ -533,12 +533,12 @@ is ahead on 4.7-stable and on a locally built 4.8; the vararg `max` gains most.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `floor` of a float | 4.8 ns | 0.9 ns |
-| `lerp` of a Vector3 | 9.8 ns | 3.4 ns |
-| `clamp` of ints | 16.1 ns | 2.7 ns |
-| `max` of three floats | 74.6 ns | 2.9 ns |
-| `wrap` of ints | 13.2 ns | 2.6 ns |
-| `snapped` of a Vector2 | 9.0 ns | 2.5 ns |
+| `floor` of a float | 8.6 ns | 0.9 ns |
+| `lerp` of a Vector3 | 11.1 ns | 3.4 ns |
+| `clamp` of ints | 21.8 ns | 2.7 ns |
+| `max` of three floats | 81.2 ns | 2.9 ns |
+| `wrap` of ints | 14.8 ns | 2.6 ns |
+| `snapped` of a Vector2 | 11.3 ns | 2.5 ns |
 
 ## Identity utility functions
 
@@ -576,7 +576,7 @@ over values past 32 bits, and runs the id functions over live, freed, zero and n
 | `typeof` of a Vector3 | 1.7 ns | 0.1 ns |
 | `is_same` of two Vector3 | 4.0 ns | 3.1 ns |
 | `is_instance_valid` of an object | 3.5 ns | 2.2 ns |
-| `type_string` | 17.2 ns | 2.4 ns |
+| `type_string` | 22.8 ns | 2.4 ns |
 
 ## String conversion utility functions
 
@@ -628,9 +628,9 @@ the test compares against, are held in the errors-main goldens.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `str` of a float | 146.4 ns | 38.6 ns |
-| `str` of a Vector3 | 419.8 ns | 57.1 ns |
-| `str` of `[1, "a", 2.5]` | 497.7 ns | 61.6 ns |
+| `str` of a float | 142.8 ns | 38.6 ns |
+| `str` of a Vector3 | 419.7 ns | 57.1 ns |
+| `str` of `[1, "a", 2.5]` | 469.5 ns | 61.6 ns |
 
 `type_convert` is in `UTILITY_VARIANT_IN_HOUSE` as well. Its `variant_utility_type_convert` lives
 in `godot/utility_convert.odin`. It returns the Variant that the target type's
@@ -669,9 +669,9 @@ the engine cannot convert without reading freed memory. The Strings that are not
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `type_convert` of a float to int | 7.2 ns | 5.5 ns |
-| `type_convert` of a Vector2i to Vector3 | 7.2 ns | 5.9 ns |
-| `type_convert` of a PackedInt32Array to Array | 53.3 ns | 37.2 ns |
+| `type_convert` of a float to int | 9.7 ns | 5.5 ns |
+| `type_convert` of a Vector2i to Vector3 | 10.7 ns | 5.9 ns |
+| `type_convert` of a PackedInt32Array to Array | 57.3 ns | 37.2 ns |
 
 `var_to_str` is in `UTILITY_VARIANT_IN_HOUSE` as well. Its `variant_utility_var_to_str` lives in
 `godot/utility_var_text.odin`. It writes the text that `VariantWriter::write_to_string` gives with
@@ -705,9 +705,9 @@ the edges of float and double, both infinities, NaN, and PackedByteArrays of one
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `var_to_str` of a float | 63.0 ns | 35.0 ns |
-| `var_to_str` of a Vector3 | 287.9 ns | 74.2 ns |
-| `var_to_str` of `{"b": 2.5, "a": 1}` | 534.3 ns | 102.7 ns |
+| `var_to_str` of a float | 65.4 ns | 35.0 ns |
+| `var_to_str` of a Vector3 | 295.7 ns | 74.2 ns |
+| `var_to_str` of `{"b": 2.5, "a": 1}` | 563.1 ns | 102.7 ns |
 
 `str_to_var` is in `UTILITY_VARIANT_IN_HOUSE` as well. Its `variant_utility_str_to_var` lives in
 `godot/utility_var_parse.odin`. It reads the text as `VariantParser::parse` reads a `StreamString`,
@@ -756,9 +756,9 @@ except Objects, which the engine would create anew. It also reads about 200 text
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `str_to_var` of `"-2.375"` | 45.4 ns | 20.2 ns |
-| `str_to_var` of `"Vector3(1.5, -2, 0.25)"` | 210.3 ns | 74.2 ns |
-| `str_to_var` of what `var_to_str` writes for `{"b": 2.5, "a": 1}` | 211.2 ns | 134.5 ns |
+| `str_to_var` of `"-2.375"` | 51.2 ns | 20.2 ns |
+| `str_to_var` of `"Vector3(1.5, -2, 0.25)"` | 224.8 ns | 74.2 ns |
+| `str_to_var` of what `var_to_str` writes for `{"b": 2.5, "a": 1}` | 255.2 ns | 134.5 ns |
 
 ## Hash utility function
 
@@ -845,9 +845,9 @@ and Dictionaries typed with a builtin type, a class and a script.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `var_to_bytes` of a Vector3 | 24.1 ns | 11.7 ns |
-| `var_to_bytes` of a String of 33 ASCII characters | 127.8 ns | 70.3 ns |
-| `var_to_bytes` of `{"b": 2.5, "a": 1}` | 175.0 ns | 39.2 ns |
+| `var_to_bytes` of a Vector3 | 26.9 ns | 11.7 ns |
+| `var_to_bytes` of a String of 33 ASCII characters | 115.9 ns | 70.3 ns |
+| `var_to_bytes` of `{"b": 2.5, "a": 1}` | 193.9 ns | 39.2 ns |
 
 `bytes_to_var` and `bytes_to_var_with_objects` are in `UTILITY_VARIANT_IN_HOUSE` too. Their
 `variant_utility_bytes_to_var*`, in the same file, read back what `decode_variant` reads, and
@@ -880,9 +880,9 @@ text after a byte order mark, an int in an `Array[float]` and bytes after the va
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `bytes_to_var` of a Vector3 | 16.7 ns | 10.0 ns |
-| `bytes_to_var` of a String of 33 ASCII characters | 44.6 ns | 20.8 ns |
-| `bytes_to_var` of `{"b": 2.5, "a": 1}` | 154.2 ns | 99.8 ns |
+| `bytes_to_var` of a Vector3 | 22.1 ns | 10.0 ns |
+| `bytes_to_var` of a String of 33 ASCII characters | 57.2 ns | 20.8 ns |
+| `bytes_to_var` of `{"b": 2.5, "a": 1}` | 189.2 ns | 99.8 ns |
 
 ## Dynamic Variant operations
 
@@ -926,8 +926,8 @@ member name, near misses, an empty name and a non-ASCII one.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `variant_get_index` of [3] of a PackedFloat32Array of 8 | 4.66 ns | 1.92 ns |
-| `variant_get_index` of [-2] of an Array of 8 floats | 7.85 ns | 2.42 ns |
+| `variant_get_index` of [3] of a PackedFloat32Array of 8 | 11.08 ns | 1.92 ns |
+| `variant_get_index` of [-2] of an Array of 8 floats | 13.49 ns | 2.42 ns |
 | `variant_set_index` of [3] of the PackedFloat32Array | 4.05 ns | 1.73 ns |
 | `variant_booleanize` of a String | 5.48 ns | 1.90 ns |
 | `variant_can_convert` strict, String to int | 3.56 ns | 0.56 ns |
@@ -969,9 +969,9 @@ compares the results as bytes: a Dictionary compares its values with NaN unequal
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `variant_get_named` of Vector2 for `y` | 4.64 ns | 2.51 ns |
+| `variant_get_named` of Vector2 for `y` | 9.90 ns | 2.51 ns |
 | `variant_set_named` of Color for `r8` to 200 | 4.43 ns | 3.28 ns |
-| `variant_get_named` of a Dictionary of 8 String keys for `y` | 17.14 ns | 8.44 ns |
+| `variant_get_named` of a Dictionary of 8 String keys for `y` | 24.01 ns | 8.44 ns |
 
 `member_set` takes a Color before it reads the data word as a heap pointer for the heap types. LLVM
 hoisted that 8-byte read above the type switch, where it waited on the previous set's 4-byte
@@ -1007,9 +1007,9 @@ the original.
 | Function | Engine call | Replacement |
 |---|---|---|
 | `variant_has_key` of a Dictionary of 8 String keys for `y` | 10.53 ns | 7.97 ns |
-| `variant_duplicate` of an Array of 8 floats | 25.39 ns | 11.45 ns |
-| `variant_duplicate` of a Dictionary of 8 String keys | 235.72 ns | 156.93 ns |
-| `variant_duplicate` of a String | 8.63 ns | 4.02 ns |
+| `variant_duplicate` of an Array of 8 floats | 28.08 ns | 11.45 ns |
+| `variant_duplicate` of a Dictionary of 8 String keys | 330.03 ns | 156.93 ns |
+| `variant_duplicate` of a String | 14.67 ns | 4.02 ns |
 
 ### Operators
 
@@ -1086,13 +1086,13 @@ bytes.
 
 | Function | Engine call | Replacement |
 |---|---|---|
-| `variant_eval` of int 7 + int 35 | 3.32 ns | 1.96 ns |
-| `variant_eval` of float 2.5 * int 4 | 4.27 ns | 2.72 ns |
-| `variant_eval` of float 0.7 < float 2.3 | 5.71 ns | 3.54 ns |
-| `variant_eval` of int 4 == float 4.0 | 5.90 ns | 3.89 ns |
-| `variant_eval` of Vector2 + Vector2 | 4.56 ns | 3.34 ns |
-| `variant_eval` of Vector3 * float 0.5 | 4.74 ns | 3.54 ns |
-| `variant_eval` of Vector2i < Vector2i | 5.95 ns | 3.55 ns |
-| `variant_eval` of String + String | 37.31 ns | 21.26 ns |
-| `variant_eval` of String == StringName | 7.11 ns | 6.45 ns |
-| `variant_eval` of "b" in String | 11.35 ns | 9.25 ns |
+| `variant_eval` of int 7 + int 35 | 7.32 ns | 1.96 ns |
+| `variant_eval` of float 2.5 * int 4 | 7.90 ns | 2.72 ns |
+| `variant_eval` of float 0.7 < float 2.3 | 7.21 ns | 3.54 ns |
+| `variant_eval` of int 4 == float 4.0 | 7.25 ns | 3.89 ns |
+| `variant_eval` of Vector2 + Vector2 | 8.02 ns | 3.34 ns |
+| `variant_eval` of Vector3 * float 0.5 | 8.35 ns | 3.54 ns |
+| `variant_eval` of Vector2i < Vector2i | 7.26 ns | 3.55 ns |
+| `variant_eval` of String + String | 41.73 ns | 21.26 ns |
+| `variant_eval` of String == StringName | 10.29 ns | 6.45 ns |
+| `variant_eval` of "b" in String | 13.19 ns | 9.25 ns |

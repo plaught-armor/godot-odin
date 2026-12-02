@@ -2130,7 +2130,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = array.get(intrinsics.volatile_load(&r), idx)
 			}
-			sum += i64(v._opaque[1] & 1)
+			sum += i64(engine_read(&v)) if kind == .NAME_GET_CALL || kind == .STRING_GET_CALL else i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .NAME_COPY_CALL:
@@ -2179,7 +2179,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = godot.variant(intrinsics.volatile_load(&r)^)
 			}
-			sum += i64(v._opaque[1] & 1)
+			sum += i64(engine_read(&v)) if kind == .NAME_VARIANT_CALL else i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .STRING_VARIANT_CALL, .STRING_VARIANT:
@@ -2193,7 +2193,7 @@ ident_ns :: proc(self: ^Bench, kind: Ident, n: i64) -> f64 {
 			} else {
 				v = godot.variant(intrinsics.volatile_load(&r)^)
 			}
-			sum += i64(v._opaque[1] & 1)
+			sum += i64(engine_read(&v)) if kind == .STRING_VARIANT_CALL else i64(v._opaque[1] & 1)
 			gde.variant_destroy(&v)
 		}
 	case .TEXT_VARIANT_CALL, .TEXT_VARIANT:
@@ -3990,6 +3990,11 @@ engine_free :: #force_inline proc "contextless" (t: gde.VariantType, r: rawptr) 
 
 // A Variant made by the engine's own from-type constructor, which `godot.variant` would write in
 // place for a scalar.
+// A Variant's value read through the engine, so the sink depends on it.
+engine_read :: #force_inline proc "contextless" (v: ^godot.Variant) -> u64 {
+	return u64(gde.variant_booleanize(v))
+}
+
 engine_variant :: #force_inline proc "contextless" (value: $A) -> (out: godot.Variant) {
 	v := value
 	godot.from_type[godot.variant_type(A)](&out, &v)
@@ -5461,7 +5466,7 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&b, &c}
 			r: godot.Variant
 			intersect_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			sum += f32(u8(r._opaque[1]))
+			sum += f32(engine_read(&r))
 		}
 	case .INTERSECT_3:
 		for _ in 0 ..< n {
@@ -5473,7 +5478,7 @@ plane_ns :: proc(self: ^Bench, kind: Plane_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&point, &dir}
 			r: godot.Variant
 			ray_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			sum += f32(u8(r._opaque[1]))
+			sum += f32(engine_read(&r))
 		}
 	case .INTERSECTS_RAY:
 		for _ in 0 ..< n {
@@ -5546,7 +5551,7 @@ aabb_ns :: proc(self: ^Bench, kind: AABB_Op, n: i64) -> f64 {
 			args := [2]gde.ConstTypePtr{&from, &dir}
 			r: godot.Variant
 			ray_fn(intrinsics.volatile_load(&ref), &args[0], &r, 2)
-			sum += f32(u8(r._opaque[1]))
+			sum += f32(engine_read(&r))
 		}
 	case .INTERSECTS_RAY:
 		for _ in 0 ..< n {
@@ -7463,7 +7468,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [3]gde.ConstTypePtr{&v[0], &v[1], &v[2]}
 			r: godot.Variant
 			fn(&r, &args[0], i32(count))
-			sink ~= r._opaque[1]
+			sink ~= engine_read(&r)
 		}
 	case .FLOOR:
 		for _ in 0 ..< n {
@@ -7532,8 +7537,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [1]gde.ConstTypePtr{&x}
 			r: godot.String
 			fn(&r, &args[0], 1)
-			sink ~= r._opaque[0]
-			engine_free(.STRING, &r)
+			sink ~= u64(engine_take(.STRING, &r))
 		}
 	case .TYPE_STRING:
 		for _ in 0 ..< n {
@@ -7548,8 +7552,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [1]gde.ConstTypePtr{&v[0]}
 			r: godot.String
 			fn(&r, &args[0], 1)
-			sink ~= r._opaque[0]
-			engine_free(.STRING, &r)
+			sink ~= u64(engine_take(.STRING, &r))
 		}
 	case .STR_FLOAT, .STR_VECTOR3, .STR_ARRAY:
 		for _ in 0 ..< n {
@@ -7571,7 +7574,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [1]gde.ConstTypePtr{x}
 			r: godot.Variant
 			fn(&r, &args[0], 1)
-			sink ~= r._opaque[1]
+			sink ~= engine_read(&r)
 			gde.variant_destroy(&r)
 		}
 	case .HASH_VECTOR3_CALL, .HASH_BYTES_CALL, .HASH_ARRAY_CALL:
@@ -7593,8 +7596,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [1]gde.ConstTypePtr{&v[0]}
 			r: godot.PackedByteArray
 			fn(&r, &args[0], 1)
-			sink ~= r._opaque[1]
-			engine_free(.PACKED_BYTE_ARRAY, &r)
+			sink ~= u64(engine_take(.PACKED_BYTE_ARRAY, &r))
 		}
 	case .BYTES_VECTOR3, .BYTES_STRING, .BYTES_DICTIONARY:
 		for _ in 0 ..< n {
@@ -7611,7 +7613,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [1]gde.ConstTypePtr{&b}
 			r: godot.Variant
 			fn(&r, &args[0], 1)
-			sink ~= r._opaque[1]
+			sink ~= engine_read(&r)
 			gde.variant_destroy(&r)
 			engine_free(.PACKED_BYTE_ARRAY, &b)
 		}
@@ -7636,7 +7638,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			args := [2]gde.ConstTypePtr{&v[0], &x}
 			r: godot.Variant
 			fn(&r, &args[0], 2)
-			sink ~= r._opaque[1]
+			sink ~= engine_read(&r)
 			if kind == .CONVERT_ARRAY_CALL { gde.variant_destroy(&r) }
 		}
 	case .CONVERT_INT, .CONVERT_VECTOR, .CONVERT_ARRAY:
@@ -7654,7 +7656,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r: godot.Variant
 			ok, oob: gde.Bool
 			gde.variant_get_indexed(&v[0], at, &r, &ok, &oob)
-			sink ~= r._opaque[1] ~ u64(ok)
+			sink ~= engine_read(&r) ~ u64(ok)
 		}
 	case .GET_PACKED, .GET_ARRAY:
 		at := kind == .GET_PACKED ? 3 : -2
@@ -7713,7 +7715,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r: godot.Variant
 			ok: gde.Bool
 			gde.variant_get_named(&v[0], m, &r, &ok)
-			sink ~= r._opaque[1] ~ u64(ok)
+			sink ~= engine_read(&r) ~ u64(ok)
 		}
 	case .GET_NAMED, .GET_NAMED_DICTIONARY:
 		for _ in 0 ..< n {
@@ -7753,7 +7755,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			v := intrinsics.volatile_load(&vp)
 			r: godot.Variant
 			gde.variant_duplicate(&v[0], &r, 0)
-			sink ~= r._opaque[1]
+			sink ~= engine_read(&r)
 			gde.variant_destroy(&r)
 		}
 	case .DUPLICATE_ARRAY, .DUPLICATE_DICTIONARY, .DUPLICATE_STRING:
@@ -7770,7 +7772,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r: godot.Variant
 			ok: gde.Bool
 			gde.variant_evaluate(eval_op, &v[0], &v[1], &r, &ok)
-			sink ~= r._opaque[1] ~ u64(ok)
+			sink ~= engine_read(&r) ~ u64(ok)
 		}
 	case .EVAL_STRING_ADD_CALL, .EVAL_STRING_EQUAL_CALL, .EVAL_STRING_IN_CALL:
 		for _ in 0 ..< n {
@@ -7778,7 +7780,7 @@ variant_utility_ns :: proc(self: ^Bench, kind: Variant_Utility_Op, n: i64) -> f6
 			r: godot.Variant
 			ok: gde.Bool
 			gde.variant_evaluate(eval_op, &v[0], &v[1], &r, &ok)
-			sink ~= r._opaque[1] ~ u64(ok)
+			sink ~= engine_read(&r) ~ u64(ok)
 			if kind == .EVAL_STRING_ADD_CALL { gde.variant_destroy(&r) }
 		}
 	case .EVAL_ADD, .EVAL_MULTIPLY, .EVAL_LESS, .EVAL_EQUAL, .EVAL_VECTOR_ADD, .EVAL_VECTOR_SCALE, .EVAL_VECTOR_LESS:
