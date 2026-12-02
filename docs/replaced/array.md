@@ -261,12 +261,12 @@ The engine column makes, reads back and destroys its values through the engine, 
 
 Timings are from `bench/build.sh`: `get` of element 40 and `find` of 40 in an Array of the ints 0
 to 63, `find` of "12" in an Array of the Strings "0" to "15", and `set` of element 40 of the ints
-to 40. On a 4.8 source build the `set` call takes 6.3 ns. Storing a String or StringName over that
-int and then the int back takes 12.0 ns against 13.4 ns for the two engine calls, and on a 4.8
-source build 9.4 ns against 14.9 ns: the first store is in place, and the second releases the
+to 40. On a 4.8 source build the `set` call takes 8.3 ns. Storing a String or StringName over that
+int and then the int back takes 12.0 ns against 18.0 ns for the two engine calls, and on a 4.8
+source build 9.4 ns against 17.4 ns: the first store is in place, and the second releases the
 String through the engine's Variant destructor and stores the int in place. The RefCounted row sets
 element 40 of an `Array[RefCounted]` of 64 to each of two held RefCounted in turn; on a 4.8 source
-build it takes 14.0 ns against 15.0 ns. The replacement is the slower one: one engine Variant copy
+build it takes 14.0 ns against 14.7 ns. The replacement is the slower one: one engine Variant copy
 and one engine Variant destructor call, which take the new reference and give up the old, are most
 of its time, and the engine makes the same two steps inside its one call. `RefCounted::reference`
 and `unreference` run the script instance's, the extension's and the instance bindings' callbacks,
@@ -280,22 +280,22 @@ went from 2.9 ns to 6.7 ns. The by-value copy of the new value on entry did the 
 StringName pairs at 15 ns. `array_stored_set` and the find, count, replace and insert paths take it
 through `variant_reload`, which reads the tag and each word apart. `fill` and `reverse` run
 on the 64 ints; `fill` of an int after a String was stored as the last element takes 57 ns against
-151 ns.
+167 ns.
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's
 capacities; the allocator alone, `mem_realloc2` through the same ten capacities and then
 `mem_free2`, takes 145 ns of the 377, and glibc's `realloc` is a third of the samples under
-`perf`. On a 4.8 source build the engine calls take 487 ns and the replacement 367 ns. On a 4.8
+`perf`. On a 4.8 source build the engine calls take 550 ns and the replacement 367 ns. On a 4.8
 release build, where the storage comes straight from libc's `realloc`, they take 486 ns against
 348 ns, down from 381 ns through `mem_realloc2`. There the shared `push_back` row takes 143 ns
 against 120 ns, 6 ns more than through `mem_alloc2`. The difference is all in `array_fork`'s
 element copy loop, which did not change, so it is the code's layout and not the allocator.
 The shared `push_back` row includes the `duplicate`, whose result shares the 64 ints' storage, the
 push that copies it into storage for 94, the capacity the 64 pushes grew it to, and the
-duplicate's destruction; on a 4.8 source build it takes 135 ns against 110 ns. The `Array[int]`
-row copies the 64 ints' storage as its bytes; on a 4.8 source build it takes 142 ns against 66
+duplicate's destruction; on a 4.8 source build it takes 220 ns against 110 ns. The `Array[int]`
+row copies the 64 ints' storage as its bytes; on a 4.8 source build it takes 223 ns against 66
 ns.
 `duplicate` and `slice` include destroying the new Array. On a 4.8 source build the `slice` call
-takes 166 ns, and the `resize` and `clear` calls 68 ns against 59 ns.
+takes 219 ns, and the `resize` and `clear` calls 73 ns against 59 ns.
 The `append_array` row pushes one int, appends the 64 and clears, each through the engine call or
 in house; the 64 ints are copied as their bytes and not released by `clear`. `assign` alternates
 between two untyped Arrays of 64, sharing each one's storage in turn. On a 4.8 source build they

@@ -344,8 +344,8 @@ it, Strings, StringNames, ints and bools in place and any other type by the engi
 with a '_' has it put as each index or key; one without has its first match replaced by each Array
 value in turn. The engine still answers for an Object, for any other type of values, and for an
 Array holding an Array, the key/value pair it warns is deprecated, since it prints there. With two
-values, `"{0} is level {1}"` takes 120 ns against the engine's 256 ns on Godot 4.7-stable, and
-`"{name} is level {level}"` 96 ns against 232 ns. `_check_formatted` checks both against the
+values, `"{0} is level {1}"` takes 120 ns against the engine's 260 ns on Godot 4.7-stable, and
+`"{name} is level {level}"` 96 ns against 238 ns. `_check_formatted` checks both against the
 engine's `format` on texts with indexed, first-match, empty and non-ASCII placeholders, and on
 Arrays and Dictionaries holding values of each type.
 
