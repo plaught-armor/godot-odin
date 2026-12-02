@@ -73,7 +73,7 @@ reference.
 
 | Method | Engine call | Replacement |
 |---|---|---|
-| `NodePath.get_name_count` | 2.23 ns | 0.93 ns |
+| `NodePath.get_name_count` | 2.47 ns | 0.93 ns |
 | `NodePath.hash` | 2.76 ns | 1.22 ns |
 | `NodePath.get_name` | 8.70 ns | 3.22 ns |
 
@@ -96,7 +96,7 @@ its text and hash; the same for each path's property path.
 | Method | Engine call | Replacement |
 |---|---|---|
 | `NodePath.slice` | 60 ns | 32 ns |
-| `NodePath.get_as_property_path`, 1 name | 47 ns | 22 ns |
+| `NodePath.get_as_property_path`, 1 name | 50 ns | 22 ns |
 | `NodePath.get_as_property_path`, 2 names | 109 ns | 60 ns |
 
 Timed on Godot 4.7-stable, `slice(1, 4)` of "/root/Main/Sprite:position:x" and the property path

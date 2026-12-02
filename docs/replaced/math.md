@@ -77,7 +77,7 @@ and on 500 seeded random Strings and OkHSL inputs.
 | `Color.lerp` | 2.2 ns | 0.6 ns |
 | `Color.linear_to_srgb` | 13.5 ns | 10.4 ns |
 | `Color.from_hsv` | 11.3 ns | 2.2 ns |
-| `Color.to_html` | 20.6 ns | 10.5 ns |
+| `Color.to_html` | 22.4 ns | 10.5 ns |
 | `Color.from_string` | 163 ns | 76 ns |
 | `Color.from_ok_hsl` | 110 ns | 96 ns |
 

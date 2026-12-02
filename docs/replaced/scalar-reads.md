@@ -151,9 +151,9 @@ null, live, freed and counted Objects and of values of other types), each agains
 | `PackedByteArray.bswap32` | 2.84 ns | 1.85 ns |
 | `PackedByteArray.decode_var`, a Vector3 | 14.35 ns | 8.52 ns |
 | `PackedByteArray.encode_var`, a Vector3 | 10.79 ns | 5.20 ns |
-| `PackedByteArray.to_float32_array`, 64 bytes | 16.6 ns | 15.8 ns |
-| `PackedVector3Array.to_byte_array`, 16 vectors | 17.8 ns | 16.3 ns |
-| `PackedStringArray.to_byte_array`, 3 Strings | 149 ns | 31.7 ns |
+| `PackedByteArray.to_float32_array`, 64 bytes | 18.4 ns | 15.8 ns |
+| `PackedVector3Array.to_byte_array`, 16 vectors | 19.7 ns | 16.3 ns |
+| `PackedStringArray.to_byte_array`, 3 Strings | 160 ns | 31.7 ns |
 | `PackedByteArray.bswap16`, 4096 bytes | 522 ns | 48.6 ns |
 | `String.unicode_at` | 2.46 ns | 1.11 ns |
 | `String.hex_to_int` | 9.37 ns | 6.71 ns |
