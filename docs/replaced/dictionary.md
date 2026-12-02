@@ -264,7 +264,7 @@ them alike and the base as it was, and that a held RefCounted's count comes back
 | `Dictionary.make_read_only` of a new Dictionary, destroyed | 21.8 ns | 21.6 ns |
 | Dictionary copy constructor and destructor | 7.8 ns | 2.6 ns |
 | Dictionary default constructor and destructor | 12.8 ns | 11.3 ns |
-| Dictionary default constructor, 16 int sets and destructor | 320 ns | 316 ns |
+| Dictionary default constructor, 16 int sets and destructor | 483 ns | 309 ns |
 | Typed Dictionary constructor of 16 ints to int keys and values, and destructor | 898 ns | 317 ns |
 | Typed Dictionary constructor of 16 ints to float keys and values, and destructor | 1056 ns | 355 ns |
 
@@ -296,11 +296,10 @@ each one took 459 ns. On a 4.8 source build they take
 1536 ns against 1416 ns, 516 ns against 148 ns and 446 ns against 161 ns, and on a 4.8 release
 build 1592 ns against 1217 ns, 455 ns against 147 ns and 450 ns against 161 ns.
 The copy row copies a Dictionary of 16 ints and destroys the copy, the default row makes an empty
-Dictionary and destroys it, and the next sets the ints 0 to 15 into it through the engine first.
-On a 4.8 source build they take 7.1 ns against 2.6 ns, 13.0 ns against 11.1 ns and 320 ns against
-333 ns. The 16 sets row is slower because a debug engine frees each element through the
-`mem_free2` call, about 1 ns a block more than the engine's inlined free; a release build frees
-them through libc. The typed rows type an untyped Dictionary of 16 ints to int keys and values,
+Dictionary and destroys it, and the next sets the ints 0 to 15 into it and reads its size, each
+column through its own `set` and `size`. On a 4.8 source build they take 7.1 ns against 2.6 ns,
+13.0 ns against 11.1 ns and 421 ns against 304 ns. Most of the 16 sets row is allocating and
+freeing the elements, which both columns do through the engine's allocator. The typed rows type an untyped Dictionary of 16 ints to int keys and values,
 which takes each as it is, and to float, which converts each, and destroy the result; the engine
 builds its keys and values in two Vectors first and inserts them from there. On 4.8 they take
 512 ns against 323 ns and 739 ns against 362 ns.
