@@ -282,33 +282,33 @@ each other as `Array.hash`'s do, under the same `HASH_TUNING` and with the same 
 multiplier, which took it from 233 ns to 200 ns; without the tuning the replacement took 270 ns. The class row reads a Dictionary with keys typed to RefCounted, and
 `make_read_only` includes making and destroying the Dictionary. On a 4.8 source build the rows take
 261 ns against 201 ns, 8.3 ns against 2.4 ns and 20.1 ns against 20.1 ns; the add row 1821 ns
-against 1828 ns and the erase row 33.8 ns against 40.6 ns. Adding and erasing reuse the hash and
+against 2115 ns and the erase row 33.8 ns against 42.8 ns. Adding and erasing reuse the hash and
 slot the lookup found; hashing the key again cost the erase row 5.6 ns there. An add also files
 the new element from the slot where the lookup's probe stopped, unless the tables grew in between,
 so it does not walk the same slots again; that took the erase row from 37.0 ns to 33.8 ns. On a 4.8 release build, where the
 elements come from libc, the add row takes 1948 ns against 1640 ns and the erase row 38.1 ns
 against 34.9 ns. The duplicate row copies that Dictionary of 64 ints, and the merge row merges the
 Dictionary of 16 Strings into it, overwriting the values each round. On a 4.8 source build they
-take 1869 ns against 1347 ns and 228 ns against 133 ns, and on a 4.8 release build 2009 ns against
+take 1947 ns against 1347 ns and 217 ns against 133 ns, and on a 4.8 release build 2009 ns against
 1274 ns and 225 ns against 133 ns.
 The assign row assigns that Dictionary of 64 ints to its duplicate, the sort row erases 40 and sets
 it back last before each sort, through the engine's `erase` and `set` in the engine column, and the equal row compares
 that Dictionary with its duplicate, whose keys are in the same order, so no key is probed; probing
 each one took 459 ns. On a 4.8 source build they take
-1536 ns against 1416 ns, 516 ns against 148 ns and 446 ns against 161 ns, and on a 4.8 release
+1740 ns against 1416 ns, 466 ns against 148 ns and 446 ns against 161 ns, and on a 4.8 release
 build 1592 ns against 1217 ns, 455 ns against 147 ns and 450 ns against 161 ns.
 The copy row copies a Dictionary of 16 ints and destroys the copy, the default row makes an empty
 Dictionary and destroys it, and the next sets the ints 0 to 15 into it and reads its size, each
 column through its own `set` and `size`. On a 4.8 source build they take 7.1 ns against 2.6 ns,
-13.0 ns against 11.1 ns and 421 ns against 304 ns. Most of the 16 sets row is allocating and
+13.0 ns against 11.1 ns and 472 ns against 304 ns. Most of the 16 sets row is allocating and
 freeing the elements, which both columns do through the engine's allocator. The typed rows type an untyped Dictionary of 16 ints to int keys and values,
 which takes each as it is, and to float, which converts each, and destroy the result; the engine
 builds its keys and values in two Vectors first and inserts them from there. On 4.8 they take
 512 ns against 323 ns and 739 ns against 362 ns.
 The typed assign row assigns that untyped Dictionary of 16 ints to a `Dictionary[float, float]`,
-converting each key and value. On 4.8 it takes 696 ns against 353 ns. Building the map first and
+converting each key and value. On 4.8 it takes 748 ns against 353 ns. Building the map first and
 copying it in, as the 4.7 engine does, took 592 ns on 4.7.
 The RefCounted row assigns an untyped Dictionary of 16 RefCounted, each its own key and value, to
 a `Dictionary[RefCounted, RefCounted]`, checking each and adding each key with no probe. On 4.8 it
-takes 1231 ns against 538 ns. Before the in-house probe took Object keys, probing each one sent
+takes 1308 ns against 538 ns. Before the in-house probe took Object keys, probing each one sent
 the whole assign back to the engine after the checks, at 2138 ns on 4.7.

@@ -47,7 +47,7 @@ between them are copied into storage that `packed_storage` allocates with its he
 written. Plain values are copied as bytes; each String takes one more reference on its storage, as
 String's copy constructor does, and only once `string_layout_known`. An empty range gives an empty
 array with no allocation. The engine is called when `begin` lies after `end`, where it prints.
-`PackedStringArray.slice` of 12 of 16 Strings takes 37.2 ns against 41.2 ns for the engine call:
+`PackedStringArray.slice` of 12 of 16 Strings takes 37.2 ns against 60.1 ns for the engine call:
 the allocation and the twelve atomic increments are most of both. `to_byte_array` and the
 `to_int32_array` family of `PackedByteArray` always call the engine: a replacement of each was
 written and measured no faster than the engine call.
@@ -256,7 +256,7 @@ equal the payload, because the engine's call does not return.
 | `PackedByteArray.fill` of 256 | 102 ns | 1.7 ns |
 | `PackedStringArray.bsearch` | 11.7 ns | 8.7 ns |
 | `PackedInt64Array.slice` of 32 | 23.8 ns | 16.6 ns |
-| `PackedStringArray.slice` of 12 of 16 | 41.2 ns | 37.2 ns |
+| `PackedStringArray.slice` of 12 of 16 | 60.1 ns | 37.2 ns |
 | `PackedInt64Array.push_back` | 8.6 ns | 1.8 ns |
 | `PackedInt64Array.resize` | 6.8 ns | 3.3 ns |
 | `PackedInt64Array.append_array` of 8 | 15.3 ns | 3.5 ns |
