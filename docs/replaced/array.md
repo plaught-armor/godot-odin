@@ -284,16 +284,17 @@ on the 64 ints; `fill` of an int after a String was stored as the last element t
 The 64 pushes from empty grow the storage ten times, each through `mem_realloc2` at CowData's
 capacities; the allocator alone, `mem_realloc2` through the same ten capacities and then
 `mem_free2`, takes 145 ns of the 377, and glibc's `realloc` is a third of the samples under
-`perf`. On a 4.8 source build the engine calls take 550 ns and the replacement 367 ns. On a 4.8
-release build, where the storage comes straight from libc's `realloc`, they take 486 ns against
-348 ns, down from 381 ns through `mem_realloc2`. There the shared `push_back` row takes 143 ns
-against 120 ns, 6 ns more than through `mem_alloc2`. The difference is all in `array_fork`'s
-element copy loop, which did not change, so it is the code's layout and not the allocator.
+`perf`. On a 4.8 source build the engine calls take 547 ns and the replacement 433 ns. On a 4.8
+release build, where the storage comes straight from libc's `realloc`, they take 498 ns against
+399 ns, and the shared `push_back` row takes 190 ns against 108 ns. `array_fork` copies the
+elements as one block and then takes a reference for each String, StringName and RefCounted, so
+forking an Array of ints is one copy; copying and referencing each element in turn took the shared
+row to 145 ns on the release build.
 The shared `push_back` row includes the `duplicate`, whose result shares the 64 ints' storage, the
 push that copies it into storage for 94, the capacity the 64 pushes grew it to, and the
-duplicate's destruction; on a 4.8 source build it takes 220 ns against 110 ns. The `Array[int]`
-row copies the 64 ints' storage as its bytes; on a 4.8 source build it takes 223 ns against 66
-ns.
+duplicate's destruction; on a 4.8 source build it takes 218 ns against 110 ns. The `Array[int]`
+row copies the 64 ints' storage as its bytes; on a 4.8 source build it takes 216 ns against 43
+ns, and on a 4.8 release build 192 ns against 45 ns.
 `duplicate` and `slice` include destroying the new Array. On a 4.8 source build the `slice` call
 takes 219 ns, and the `resize` and `clear` calls 73 ns against 59 ns.
 The `append_array` row pushes one int, appends the 64 and clears, each through the engine call or
