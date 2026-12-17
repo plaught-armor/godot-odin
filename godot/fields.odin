@@ -251,7 +251,7 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 			assert(f.type == .OBJECT && f.counted, "godot_odin: a new tag on a field that is not a RefCounted object")
 			assert(template == nil || is_zero(rawptr(uintptr(template) + sf.offset), f.size), "godot_odin: a new field's default must be zero")
 			f.fresh = new(StringName)
-			f.fresh^ = name_of(sf.type.variant.(runtime.Type_Info_Named).name)
+			f.fresh^ = name_of(sf.type.variant.(^runtime.Type_Info_Named).name)
 			append(&owned, f.fresh)
 		}
 		if f.type == .ARRAY || f.type == .DICTIONARY {
@@ -319,21 +319,21 @@ field_of :: proc(sf: reflect.Struct_Field) -> (f: Field) {
 	f.type = builtin_type(sf.type.id)
 	if f.type != .VARIANT_MAX { return }
 	#partial switch info in runtime.type_info_base(sf.type).variant {
-	case runtime.Type_Info_Boolean:
+	case ^runtime.Type_Info_Boolean:
 		f.type = .BOOL
-	case runtime.Type_Info_Integer:
+	case ^runtime.Type_Info_Integer:
 		f.type = .INT
 		f.unsigned = !info.signed
-	case runtime.Type_Info_Enum:
+	case ^runtime.Type_Info_Enum:
 		f.type = .INT
-	case runtime.Type_Info_Bit_Set:
+	case ^runtime.Type_Info_Bit_Set:
 		assert(info.lower == 0, "godot_odin: a bit_set field's enum starts at 0")
 		f.type = .INT
 		f.unsigned = true
-	case runtime.Type_Info_Float:
+	case ^runtime.Type_Info_Float:
 		f.type = .FLOAT
-	case runtime.Type_Info_Pointer:
-		_, ok := sf.type.variant.(runtime.Type_Info_Named)
+	case ^runtime.Type_Info_Pointer:
+		_, ok := sf.type.variant.(^runtime.Type_Info_Named)
 		assert(ok && info.elem == nil, "godot_odin: a pointer field must be an engine class")
 		f.type = .OBJECT
 		class_text := object_class(sf)
@@ -363,7 +363,7 @@ object_class :: proc(sf: reflect.Struct_Field) -> string {
 		assert(sf.type.id == typeid_of(Object), "godot_odin: a class tag on a field that is not an Object")
 		return c
 	}
-	return sf.type.variant.(runtime.Type_Info_Named).name
+	return sf.type.variant.(^runtime.Type_Info_Named).name
 }
 
 // The Variant type of a builtin struct type `id`, VARIANT_MAX for any other type. The runtime twin
@@ -488,14 +488,14 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	} else if d, has_dict := reflect.struct_tag_lookup(sf.tag, "dict"); has_dict {
 		assert(f.type == .DICTIONARY, "godot_odin: a dict tag on a field that is not a Dictionary")
 		info.hint, hint_text = dict_types(f, d)
-	} else if set, is_set := runtime.type_info_base(sf.type).variant.(runtime.Type_Info_Bit_Set); is_set {
+	} else if set, is_set := runtime.type_info_base(sf.type).variant.(^runtime.Type_Info_Bit_Set); is_set {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_FLAGS)
 		hint_text = enum_hint(set.elem.id, flags = true)
 		if qualified, named := flag_names[set.elem.id]; named {
 			info.class_name = qualified
 			info.usage |= u32(PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD)
 		}
-	} else if _, is_enum := runtime.type_info_base(sf.type).variant.(runtime.Type_Info_Enum); is_enum {
+	} else if _, is_enum := runtime.type_info_base(sf.type).variant.(^runtime.Type_Info_Enum); is_enum {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_ENUM)
 		hint_text = enum_hint(sf.type.id)
 		if qualified, has_qualified := enum_names[sf.type.id]; has_qualified {

@@ -999,8 +999,8 @@ signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P)
 	#assert(intrinsics.type_proc_return_count(P) == 0, "godot_odin: a signal returns nothing")
 	d: Params
 	when N > 0 {
-		params := runtime.type_info_base(type_info_of(P)).variant.(runtime.Type_Info_Procedure).params
-		names := params.variant.(runtime.Type_Info_Parameters).names
+		params := runtime.type_info_base(type_info_of(P)).variant.(^runtime.Type_Info_Procedure).params
+		names := params.variant.(^runtime.Type_Info_Parameters).names
 		for i in 0 ..< N {
 			assert(names[i] != "" && names[i] != "_", "godot_odin: every signal parameter needs a name")
 			gde.string_name_new_with_utf8_chars_and_len(&d.names[i], cstring(raw_data(names[i])), gde.Int(len(names[i])))
@@ -1183,7 +1183,7 @@ info_of :: proc($A: typeid, name: ^StringName) -> gde.PropertyInfo {
 		@(static) class_sn: StringName
 		@(static) made: bool
 		if !made {
-			named := type_info_of(A).variant.(runtime.Type_Info_Named)
+			named := type_info_of(A).variant.(^runtime.Type_Info_Named)
 			gde.string_name_new_with_utf8_chars(&class_sn, fmt.ctprintf("%s", named.name))
 			append(&owned, &class_sn)
 			made = true
@@ -1217,7 +1217,7 @@ type_name_of :: proc($T: typeid) -> string {
 		assert(c != nil, "godot_odin: a typed container's class must register before the method")
 		return c.title
 	} else when intrinsics.type_base_type(T) == rawptr {
-		return type_info_of(T).variant.(runtime.Type_Info_Named).name
+		return type_info_of(T).variant.(^runtime.Type_Info_Named).name
 	} else {
 		s: String
 		gde.variant_get_type_name(variant_type(T), &s)
@@ -1244,11 +1244,11 @@ default_variant :: proc(d: any, type: gde.VariantType) -> Variant {
 	x: f64
 	ti := runtime.type_info_base(type_info_of(d.id))
 	#partial switch info in ti.variant {
-	case runtime.Type_Info_Integer:
+	case ^runtime.Type_Info_Integer:
 		x = f64(reflect.as_i64(d) or_else 0)
-	case runtime.Type_Info_Enum:
+	case ^runtime.Type_Info_Enum:
 		x = f64(reflect.as_i64(any{d.data, info.base.id}) or_else 0)
-	case runtime.Type_Info_Float:
+	case ^runtime.Type_Info_Float:
 		x = reflect.as_f64(d) or_else 0
 	case:
 		panic("godot_odin: a default must be bool, integer, enum, float, string or Variant")

@@ -3488,8 +3488,7 @@ float_text :: proc(buf: []byte, number: f64, decimals: i64) -> []byte {
 	text, fits := fixed_text(buf, number, int(places))
 	if !fits {
 		// Odin's fixed-point writer rounds the exact value half to even, as C's printf does.
-		text = strconv.generic_ftoa(buf, number, 'f', int(places), 64)
-		if text[0] == '+' { text = text[1:] }
+		text = strconv.generic_ftoa(buf, number, 'f', int(places), 64, {})
 	}
 	// Trailing zeros go, down to one after the '.', which stops the walk; with no places there is
 	// no '.' and nothing to walk.
@@ -4301,7 +4300,7 @@ typed_class :: proc "contextless" ($T: typeid) -> ^StringName {
 // `out` set to the name of the named type `info`, an engine class's.
 @(private)
 name_of_type :: proc "contextless" (out: ^StringName, info: ^runtime.Type_Info) {
-	named := info.variant.(runtime.Type_Info_Named)
+	named := info.variant.(^runtime.Type_Info_Named)
 	gde.string_name_new_with_utf8_chars_and_len(out, cstring(raw_data(named.name)), gde.Int(len(named.name)))
 }
 

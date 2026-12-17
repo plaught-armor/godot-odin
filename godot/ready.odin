@@ -88,13 +88,13 @@ ready_of :: proc($T: typeid, title: string, parent: StringName, options: ^Option
 @(private)
 ready_field :: proc(sf: reflect.Struct_Field, text: string) -> Ready_Field {
 	f := Ready_Field{offset = sf.offset, name = sf.name, text = text, path = owned_path(text)}
-	ptr, is_ptr := runtime.type_info_base(sf.type).variant.(runtime.Type_Info_Pointer)
+	ptr, is_ptr := runtime.type_info_base(sf.type).variant.(^runtime.Type_Info_Pointer)
 	assert(is_ptr, "godot_odin: an onready field must be an engine class or a ^T of a registered class")
 	if ptr.elem != nil {
 		f.class = ptr.elem.id
 		return f
 	}
-	named, ok := sf.type.variant.(runtime.Type_Info_Named)
+	named, ok := sf.type.variant.(^runtime.Type_Info_Named)
 	assert(ok, "godot_odin: an onready field must be an engine class or a ^T of a registered class")
 	sn := name_of(named.name)
 	f.tag = gde.classdb_get_class_tag(&sn)
