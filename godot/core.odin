@@ -342,7 +342,7 @@ cast_to :: proc(obj: $O, $T: typeid) -> T where intrinsics.type_base_type(O) == 
 	@(static) tag: rawptr
 	if obj == nil { return nil }
 	if tag == nil {
-		named := type_info_of(T).variant.(runtime.Type_Info_Named)
+		named := type_info_of(T).variant.(^runtime.Type_Info_Named)
 		sn: StringName
 		gde.string_name_new_with_utf8_chars_and_len(&sn, cstring(raw_data(named.name)), gde.Int(len(named.name)))
 		tag = gde.classdb_get_class_tag(&sn)
@@ -596,7 +596,7 @@ construct :: proc($T: typeid) -> T where intrinsics.type_base_type(T) == rawptr 
 	@(static) sn: StringName
 	@(static) known: bool
 	if !known {
-		named := type_info_of(T).variant.(runtime.Type_Info_Named)
+		named := type_info_of(T).variant.(^runtime.Type_Info_Named)
 		gde.string_name_new_with_latin1_chars(&sn, fmt.ctprintf("%s", named.name), 1)
 		known = true
 	}
