@@ -560,10 +560,11 @@ engine_logger :: proc(data: rawptr, level: runtime.Logger_Level, text: string, o
 	}
 }
 
-// The library context's `assertion_failure_proc`: an Odin `panic`, failed `assert` or failed type
-// assertion logs through `error`, then stops the process. The default proc writes to stderr only, and
-// a game the editor runs shows its errors in the editor's Output, not that stream. Bounds-check
-// failures take a separate contextless path and still only write to stderr.
+// The library context's `assertion_failure_proc`: an Odin `panic`, failed `assert`, failed type
+// assertion or failed bounds or slice check logs through `error`, then stops the process. The
+// default proc writes to stderr only, and a game the editor runs shows its errors in the editor's
+// Output, not that stream. A bounds or slice check in a "contextless" proc reaches no context and
+// still writes to stderr only.
 assertion_failure :: proc(prefix, message: string, loc: runtime.Source_Code_Location) -> ! {
 	if gde.print_error == nil || gde.print_error_with_message == nil {
 		runtime.default_assertion_failure_proc(prefix, message, loc)

@@ -6,8 +6,9 @@
 #
 # The golden checks compare what the bindings generate and what the example registers and
 # returns with the committed copies: the gen_ files, golden/classdb.txt and golden/trace.txt. The
-# errors goldens, one per engine version, hold where the errors test.gd, golden_trace.gd and
-# task_guard_test.gd raise on purpose come from; every other run fails on any error or warning.
+# errors goldens, one per engine version, hold where the errors test.gd, golden_trace.gd,
+# task_guard_test.gd and bounds_test.gd raise on purpose come from; every other run fails on any
+# error or warning.
 set -euo pipefail
 cd "$(dirname "$0")"
 update=0
@@ -91,19 +92,33 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
 	if ! grep -q 'handle_crash: Program crashed with signal 4' <<<"$guard"; then echo "crash report: FAIL no engine report"; exit 1; fi
 	echo "crash report: PASS"
-	# A failed bounds check prints its index to stderr only, and its report says what stopped it. A
-	# game no editor runs keeps the report in user:// and names the file.
+	# A failed bounds check in a proc with a context goes through the library's assertion proc, which
+	# logs its index, range, file and line as an engine error before the trap. A game no editor runs
+	# keeps the report in user:// and names the file.
 	bounds=$("$1" --headless --path project -s bounds_test.gd 2>&1 || true)
-	clean bounds "$bounds"
-	if ! grep -q 'extras.odin([0-9]*:[0-9]*) Index 7 is out of range 0..<3' <<<"$bounds" ||
-		! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
+	leaks bounds "$bounds"
+	errors bounds "$bounds"
+	if ! grep -q '^ERROR: Bounds check failed: 7 is out of range 0..<3' <<<"$bounds" ||
+		! grep -q '^ *at: .*/extras.odin:[0-9]' <<<"$bounds" ||
 		! grep -q '^0x[0-9a-f]*: example::bag_misuse_bounds at .*/extras.odin:[0-9]' <<<"$bounds"; then
 		echo "bounds report: FAIL"; exit 1
 	fi
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
-	if [ -z "$kept" ] || ! grep -q '^odin: a failed bounds check' "$kept"; then echo "bounds report file: FAIL"; exit 1; fi
+	if [ -z "$kept" ] || ! grep -q '^0x[0-9a-f]*: example::bag_misuse_bounds at' "$kept"; then echo "bounds report file: FAIL"; exit 1; fi
 	rm -f "$kept"
 	echo "bounds report: PASS"
+	# In a "contextless" proc the check prints its index to stderr only, and its report says what
+	# stopped it.
+	bounds=$("$1" --headless --path project -s bounds_test.gd -- contextless 2>&1 || true)
+	clean "contextless bounds" "$bounds"
+	if ! grep -q 'extras.odin([0-9]*:[0-9]*) Index 7 is out of range 0..<3' <<<"$bounds" ||
+		! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
+		! grep -q '^0x[0-9a-f]*: example::element_contextless at .*/extras.odin:[0-9]' <<<"$bounds"; then
+		echo "contextless bounds report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "contextless bounds report: PASS"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
 	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
@@ -369,12 +384,12 @@ while c.recv(65536): pass
 	# still names the stop, from the inlined procs .debug_info records, and prints each call the
 	# inlined code stands in for. The debug build goes back after.
 	odin build src -build-mode:shared -o:speed -debug -out:project/bin/libexample.linux.x86_64.so
-	bounds=$("$1" --headless --path project -s bounds_test.gd 2>&1 || true)
+	bounds=$("$1" --headless --path project -s bounds_test.gd -- contextless 2>&1 || true)
 	odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
 	clean "optimized bounds" "$bounds"
 	if ! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
 		! grep -q '^0x[0-9a-f]*: runtime::bounds_trap at .*/error_checks.odin:[0-9]' <<<"$bounds" ||
-		! grep -q '^ (inlined by) example::bag_misuse_bounds at .*/extras.odin:[0-9]' <<<"$bounds"; then
+		! grep -q '^ (inlined by) example::element_contextless at .*/extras.odin:[0-9]' <<<"$bounds"; then
 		echo "optimized bounds report: FAIL"; exit 1
 	fi
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
