@@ -14,6 +14,7 @@ extends SceneTree
 const SKIP: Dictionary[String, String] = {
 	"Bag.misuse_task": "stops the debug build on purpose; task_guard_test.gd runs it",
 	"Bag.misuse_bounds": "stops the debug build on purpose; bounds_test.gd runs it",
+	"Bag.misuse_bounds_contextless": "stops the debug build on purpose; bounds_test.gd runs it",
 	"Bag.lib_path": "the absolute path of the build",
 	"Bag.defer": "runs after this script quits",
 	"Bag.parallel_sum": "worker threads; test.gd checks it",

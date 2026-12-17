@@ -258,8 +258,9 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	crash_write(file, ", this library's frames, innermost first, as offsets in ")
 	crash_write(file, string(cstring(&crash_lib[0])))
 	crash_write(file, ":\n")
-	// A failed bounds or slice check prints its index and range to stderr through a raw write, which
-	// no context reaches, then traps in `runtime.bounds_trap`. An optimized build inlines that trap,
+	// A failed bounds or slice check in a "contextless" proc prints its index and range to stderr
+	// through a raw write, which no context reaches, then traps in `runtime.bounds_trap`; one with a
+	// context logs them through `assertion_failure`, which traps there. An optimized build inlines that trap,
 	// which its DW_TAG_inlined_subroutine entries then name, in a `-debug` build only.
 	trap: [16]Crash_Inline
 	inlined := pc >= crash_base && crash_lines_inlined(u64(pc - crash_base), &trap) > 0

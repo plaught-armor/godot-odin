@@ -216,6 +216,7 @@ register_extras :: proc() {
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
 	godot.method(b, "misuse_bounds", bag_misuse_bounds, {"i"})
+	godot.method(b, "misuse_bounds_contextless", bag_misuse_bounds_contextless, {"i"})
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
 	godot.method(b, "weighted", bag_weighted, {"d"})
@@ -5413,10 +5414,22 @@ bag_misuse_task :: proc(self: ^Bag) {
 }
 
 // Element `i` of a three-element array, past whose end a bounds check stops the debug build, as
-// example/build.sh checks with bounds_test.gd.
+// example/build.sh checks with bounds_test.gd. The check runs with a context, so the library's
+// assertion proc logs it as an engine error.
 bag_misuse_bounds :: proc(self: ^Bag, i: i64) -> i64 {
 	xs := [3]i64{1, 2, 3}
 	n := int(i)
+	return xs[n]
+}
+
+// As misuse_bounds, with the check in a "contextless" proc, which writes the index and range to
+// stderr only and traps in `runtime.bounds_trap`, as example/build.sh checks with bounds_test.gd.
+bag_misuse_bounds_contextless :: proc(self: ^Bag, i: i64) -> i64 {
+	return element_contextless(int(i))
+}
+
+element_contextless :: proc "contextless" (n: int) -> i64 {
+	xs := [3]i64{1, 2, 3}
 	return xs[n]
 }
 
