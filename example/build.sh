@@ -56,6 +56,23 @@ clean() {
 	unicode "$1" "$2"
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
 }
+# render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run and
+# its exit status in $status.
+render() {
+	status=0
+	run=$("$1" --path project --rendering-method "$method" -s "$2" 2>&1) || status=$?
+}
+# no_verdict NAME: stops the run on a render test that printed no verdict. A test that dies or is
+# cut short says nothing of why in its verdict line, so this keeps all it printed and how it ended
+# in tmp/, and shows the end of it.
+no_verdict() {
+	mkdir -p ../tmp
+	local keep="../tmp/no-verdict-${1// /-}.log"
+	{ echo "exit status $status"; printf '%s\n' "$run"; } >"$keep"
+	echo "$1: FAIL no verdict, exit status $status; all it printed is in tmp/${keep##*/}, ending:"
+	tail -n 20 <<<"$run"
+	exit 1
+}
 # errors NAME TEXT: compares where the errors and warnings in TEXT came from, each kind, function
 # and file with how many came from it, with golden/errors-NAME-MAJOR.MINOR.txt for this engine. For
 # runs whose checks raise errors on purpose: one more, or one from somewhere new, fails. Lines are
@@ -207,100 +224,118 @@ while c.recv(65536): pass
 	# window. Run this script under tools/hidden_display.sh to keep those windows off the desktop.
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		for method in forward_plus mobile gl_compatibility; do
-			run=$("$1" --path project --rendering-method "$method" -s multimesh_render_test.gd 2>&1 || true)
+			render "$1" multimesh_render_test.gd
 			clean "$method multimesh render" "$run"
 			verdict=$(grep '^multimesh render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-multimesh render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method multimesh render"
+			echo "$method $verdict"
 			grep -qx 'multimesh render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s multimesh_interp_test.gd 2>&1 || true)
+			render "$1" multimesh_interp_test.gd
 			clean "$method multimesh interpolation" "$run"
 			verdict=$(grep '^multimesh interpolation:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-multimesh interpolation: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method multimesh interpolation"
+			echo "$method $verdict"
 			grep -qx 'multimesh interpolation: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s canvas_render_test.gd 2>&1 || true)
+			render "$1" canvas_render_test.gd
 			clean "$method canvas render" "$run"
 			verdict=$(grep '^canvas render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-canvas render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method canvas render"
+			echo "$method $verdict"
 			grep -qx 'canvas render: PASS\|canvas render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s skeleton_render_test.gd 2>&1 || true)
+			render "$1" skeleton_render_test.gd
 			clean "$method skeleton render" "$run"
 			verdict=$(grep '^skeleton render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-skeleton render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method skeleton render"
+			echo "$method $verdict"
 			grep -qx 'skeleton render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s light_render_test.gd 2>&1 || true)
+			render "$1" light_render_test.gd
 			clean "$method light render" "$run"
 			verdict=$(grep '^light render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-light render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method light render"
+			echo "$method $verdict"
 			grep -qx 'light render: PASS\|light render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s canvas_light_render_test.gd 2>&1 || true)
+			render "$1" canvas_light_render_test.gd
 			clean "$method canvas light render" "$run"
 			verdict=$(grep '^canvas light render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-canvas light render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method canvas light render"
+			echo "$method $verdict"
 			grep -qx 'canvas light render: PASS\|canvas light render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s canvas_occluder_render_test.gd 2>&1 || true)
+			render "$1" canvas_occluder_render_test.gd
 			clean "$method canvas occluder render" "$run"
 			verdict=$(grep '^canvas occluder render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-canvas occluder render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method canvas occluder render"
+			echo "$method $verdict"
 			grep -qx 'canvas occluder render: PASS\|canvas occluder render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s light_kinds_render_test.gd 2>&1 || true)
+			render "$1" light_kinds_render_test.gd
 			clean "$method light kinds render" "$run"
 			verdict=$(grep '^light kinds render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-light kinds render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method light kinds render"
+			echo "$method $verdict"
 			grep -qx 'light kinds render: PASS\|light kinds render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s area_light_render_test.gd 2>&1 || true)
+			render "$1" area_light_render_test.gd
 			clean "$method area light render" "$run"
 			verdict=$(grep '^area light render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-area light render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method area light render"
+			echo "$method $verdict"
 			grep -qx 'area light render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s light_looks_render_test.gd 2>&1 || true)
+			render "$1" light_looks_render_test.gd
 			clean "$method light looks render" "$run"
 			verdict=$(grep '^light looks render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-light looks render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method light looks render"
+			echo "$method $verdict"
 			grep -qx 'light looks render: PASS\|light looks render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s light_shadows_render_test.gd 2>&1 || true)
+			render "$1" light_shadows_render_test.gd
 			clean "$method light shadows render" "$run"
 			verdict=$(grep '^light shadows render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-light shadows render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method light shadows render"
+			echo "$method $verdict"
 			grep -qx 'light shadows render: PASS\|light shadows render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s light_gi_render_test.gd 2>&1 || true)
+			render "$1" light_gi_render_test.gd
 			clean "$method light gi render" "$run"
 			verdict=$(grep '^light gi render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-light gi render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method light gi render"
+			echo "$method $verdict"
 			grep -qx 'light gi render: PASS\|light gi render: SKIP no readback\|light gi render: SKIP no sdfgi' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s lightmap_render_test.gd 2>&1 || true)
+			render "$1" lightmap_render_test.gd
 			clean "$method lightmap render" "$run"
 			verdict=$(grep '^lightmap render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-lightmap render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method lightmap render"
+			echo "$method $verdict"
 			grep -qx 'lightmap render: PASS\|lightmap render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s lightmap_probe_render_test.gd 2>&1 || true)
+			render "$1" lightmap_probe_render_test.gd
 			clean "$method lightmap probe render" "$run"
 			verdict=$(grep '^lightmap probe render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-lightmap probe render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method lightmap probe render"
+			echo "$method $verdict"
 			grep -qx 'lightmap probe render: PASS\|lightmap probe render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s visibility_notifier_render_test.gd 2>&1 || true)
+			render "$1" visibility_notifier_render_test.gd
 			clean "$method visibility notifier render" "$run"
 			verdict=$(grep '^visibility notifier render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-visibility notifier render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method visibility notifier render"
+			echo "$method $verdict"
 			grep -qx 'visibility notifier render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s canvas_notifier_render_test.gd 2>&1 || true)
+			render "$1" canvas_notifier_render_test.gd
 			clean "$method canvas notifier render" "$run"
 			verdict=$(grep '^canvas notifier render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-canvas notifier render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method canvas notifier render"
+			echo "$method $verdict"
 			grep -qx 'canvas notifier render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s camera_render_test.gd 2>&1 || true)
+			render "$1" camera_render_test.gd
 			clean "$method camera render" "$run"
 			verdict=$(grep '^camera render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-camera render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method camera render"
+			echo "$method $verdict"
 			grep -qx 'camera render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s decal_render_test.gd 2>&1 || true)
+			render "$1" decal_render_test.gd
 			clean "$method decal render" "$run"
 			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-decal render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method decal render"
+			echo "$method $verdict"
 			# Only the Compatibility renderer may draw no decals, as on 4.7-stable.
 			ok='decal render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|decal render: SKIP no decals"
 			grep -qx "$ok" <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s reflection_probe_render_test.gd 2>&1 || true)
+			render "$1" reflection_probe_render_test.gd
 			# 4.7-stable leaks 7 Texture RIDs per reflection atlas at exit, one atlas per view that
 			# draws reflection probes (engine issue #122461, fixed after it); the test has three.
 			if "$1" --version | grep -q '^4\.7\.stable\.'; then
@@ -308,102 +343,120 @@ while c.recv(65536): pass
 			fi
 			clean "$method reflection probe render" "$run"
 			verdict=$(grep '^reflection probe render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-reflection probe render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method reflection probe render"
+			echo "$method $verdict"
 			# Only the Compatibility renderer may draw no reflection probes.
 			ok='reflection probe render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|reflection probe render: SKIP no probes"
 			grep -qx "$ok" <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s fog_volume_render_test.gd 2>&1 || true)
+			render "$1" fog_volume_render_test.gd
 			clean "$method fog volume render" "$run"
 			verdict=$(grep '^fog volume render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-fog volume render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method fog volume render"
+			echo "$method $verdict"
 			# Only Forward+ has volumetric fog, which fog volumes draw in.
 			ok='fog volume render: PASS'
 			[ "$method" = forward_plus ] || ok='fog volume render: SKIP no fog'
 			grep -qx "$ok" <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s occluder_render_test.gd 2>&1 || true)
+			render "$1" occluder_render_test.gd
 			clean "$method occluder render" "$run"
 			verdict=$(grep '^occluder render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-occluder render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method occluder render"
+			echo "$method $verdict"
 			# Occlusion culling runs on the CPU, the same under every renderer, so none may SKIP.
 			grep -qx 'occluder render: PASS' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s voxel_gi_render_test.gd 2>&1 || true)
+			render "$1" voxel_gi_render_test.gd
 			clean "$method voxel gi render" "$run"
 			verdict=$(grep '^voxel gi render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-voxel gi render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method voxel gi render"
+			echo "$method $verdict"
 			# Only Forward+ draws voxel GI.
 			ok='voxel gi render: PASS'
 			[ "$method" = forward_plus ] || ok='voxel gi render: SKIP no voxel gi'
 			grep -qx "$ok" <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particles_render_test.gd 2>&1 || true)
+			render "$1" particles_render_test.gd
 			clean "$method particles render" "$run"
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particles render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particles render"
+			echo "$method $verdict"
 			grep -qx 'particles render: PASS\|particles render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s canvas_particles_render_test.gd 2>&1 || true)
+			render "$1" canvas_particles_render_test.gd
 			clean "$method canvas particles render" "$run"
 			verdict=$(grep '^canvas particles render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-canvas particles render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method canvas particles render"
+			echo "$method $verdict"
 			grep -qx 'canvas particles render: PASS\|canvas particles render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_colliders_render_test.gd 2>&1 || true)
+			render "$1" particle_colliders_render_test.gd
 			clean "$method particle colliders render" "$run"
 			verdict=$(grep '^particle colliders render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle colliders render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle colliders render"
+			echo "$method $verdict"
 			grep -qx 'particle colliders render: PASS\|particle colliders render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_height_fields_render_test.gd 2>&1 || true)
+			render "$1" particle_height_fields_render_test.gd
 			clean "$method particle height fields render" "$run"
 			verdict=$(grep '^particle height fields render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle height fields render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle height fields render"
+			echo "$method $verdict"
 			grep -qx 'particle height fields render: PASS\|particle height fields render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_fields_render_test.gd 2>&1 || true)
+			render "$1" particle_fields_render_test.gd
 			clean "$method particle fields render" "$run"
 			verdict=$(grep '^particle fields render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle fields render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle fields render"
+			echo "$method $verdict"
 			grep -qx 'particle fields render: PASS\|particle fields render: SKIP no readback\|particle fields render: SKIP no SDF colliders or vector fields on the Compatibility renderer' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_cycles_render_test.gd 2>&1 || true)
+			render "$1" particle_cycles_render_test.gd
 			clean "$method particle cycles render" "$run"
 			verdict=$(grep '^particle cycles render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle cycles render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle cycles render"
+			echo "$method $verdict"
 			grep -qx 'particle cycles render: PASS\|particle cycles render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_steps_render_test.gd 2>&1 || true)
+			render "$1" particle_steps_render_test.gd
 			clean "$method particle steps render" "$run"
 			verdict=$(grep '^particle steps render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle steps render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle steps render"
+			echo "$method $verdict"
 			grep -qx 'particle steps render: PASS\|particle steps render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_orders_render_test.gd 2>&1 || true)
+			render "$1" particle_orders_render_test.gd
 			clean "$method particle orders render" "$run"
 			verdict=$(grep '^particle orders render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle orders render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle orders render"
+			echo "$method $verdict"
 			grep -qx 'particle orders render: PASS\|particle orders render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_queries_render_test.gd 2>&1 || true)
+			render "$1" particle_queries_render_test.gd
 			clean "$method particle queries render" "$run"
 			verdict=$(grep '^particle queries render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle queries render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle queries render"
+			echo "$method $verdict"
 			grep -qx 'particle queries render: PASS\|particle queries render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_attractors_render_test.gd 2>&1 || true)
+			render "$1" particle_attractors_render_test.gd
 			clean "$method particle attractors render" "$run"
 			verdict=$(grep '^particle attractors render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle attractors render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle attractors render"
+			echo "$method $verdict"
 			grep -qx 'particle attractors render: PASS\|particle attractors render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_timing_render_test.gd 2>&1 || true)
+			render "$1" particle_timing_render_test.gd
 			clean "$method particle timing render" "$run"
 			verdict=$(grep '^particle timing render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle timing render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle timing render"
+			echo "$method $verdict"
 			grep -qx 'particle timing render: PASS\|particle timing render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_emission_render_test.gd 2>&1 || true)
+			render "$1" particle_emission_render_test.gd
 			clean "$method particle emission render" "$run"
 			verdict=$(grep '^particle emission render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle emission render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle emission render"
+			echo "$method $verdict"
 			grep -qx 'particle emission render: PASS\|particle emission render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_draw_render_test.gd 2>&1 || true)
+			render "$1" particle_draw_render_test.gd
 			clean "$method particle draw render" "$run"
 			verdict=$(grep '^particle draw render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle draw render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle draw render"
+			echo "$method $verdict"
 			grep -qx 'particle draw render: PASS\|particle draw render: SKIP no readback' <<<"$verdict" || exit 1
-			run=$("$1" --path project --rendering-method "$method" -s particle_subemit_render_test.gd 2>&1 || true)
+			render "$1" particle_subemit_render_test.gd
 			clean "$method particle subemit render" "$run"
 			verdict=$(grep '^particle subemit render:\|^FAIL' <<<"$run" || true)
-			echo "$method ${verdict:-particle subemit render: FAIL no verdict}"
+			[ -n "$verdict" ] || no_verdict "$method particle subemit render"
+			echo "$method $verdict"
 			grep -qx 'particle subemit render: PASS\|particle subemit render: SKIP no readback\|particle subemit render: SKIP no sub-emitters or emitting on the Compatibility renderer' <<<"$verdict" || exit 1
 		done
 	fi
