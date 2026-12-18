@@ -49,6 +49,43 @@ pass is bound by memory, not by the threads.
 | `enter()` / `leave(mark)` | Marks and rolls back the temp arena. Every engine call into Odin already does this. Call them yourself only from your own `proc "c"` callbacks, after `context = ...`. |
 | `temp_used() -> i64` | Bytes the temp arena holds now, for tests that check a call frees its temp. |
 
+## Coroutines and waits
+
+Linux amd64 only. A coroutine runs an Odin proc on a stack of its own, so it can stop in the
+middle and go on later, as a GDScript function does at an `await`.
+
+| Proc | Use |
+|---|---|
+| `start(self, f) -> ^Coroutine` | Runs `f(self)` as a coroutine owned by `self`'s object, until it returns or first waits. Answers the coroutine while it waits, nil once `f` has returned. |
+| `await(from, s) -> (values..., ok)` | Stops the running coroutine until `from`, an Odin instance or an engine object, emits typed signal `s`. Answers the signal's values, one per parameter of `s`'s proc type, and true. `steps, ok := await(walker, arrived)` |
+| `wait_seconds(self, seconds) -> bool` | Stops the running coroutine for `seconds` of the scene tree's time. `self` is a node in the tree. |
+| `coroutine_cancel(c)` | Cancels a coroutine: its wait answers false, and every later one answers false at once. |
+| `coroutine_start(run, data) -> ^Coroutine` | Runs `run(data)` as a coroutine owned by no object. |
+| `coroutine_suspend() -> bool` / `coroutine_resume(c) -> bool` | The bare switch under the waits, for a scheduler of your own. `coroutine_suspend` answers false once cancelled; `coroutine_resume` answers false once the coroutine is done. Never resume a coroutine that waits on a signal: it stops the process. |
+
+A wait resumes the coroutine inside the signal's emission, as GDScript does. A wait that can no
+longer come answers false, and zero values:
+
+- the object that emits the signal is freed;
+- the coroutine's owner, the object `start` ran it for, is freed;
+- the coroutine is cancelled, by `coroutine_cancel` or at unload, which cancels every coroutine
+  still waiting before `on_unload` runs.
+
+On false, return at once. Do not touch `self` or the signal's object: either can be half freed,
+since the answer comes from inside the engine's free of it.
+
+What a coroutine may hold across a wait:
+
+- Its locals stay as they are. Temp memory does not: an Odin `string` from `await` lasts until the
+  next wait.
+- A String, an Array or any other counted value from `await` comes with a reference for you to
+  destroy. An object comes without one.
+- Wait only at the depth the coroutine was resumed at, in the proc `start` ran, not in a callback
+  it calls into the engine.
+
+Each coroutine has a 1 MiB stack with a guard page below it. An overflow stops the process with a
+crash report. Stacks are pooled: a coroutine that ends gives its stack to the next.
+
 ## Errors
 
 | Proc | Use |

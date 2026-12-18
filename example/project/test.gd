@@ -11,7 +11,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 6
+const CHECKS: int = 7
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -88,6 +88,7 @@ func _initialize() -> void:
 	failures += _check_untyped()
 	failures += _check_bag()
 	failures += _check_extras()
+	failures += _check_waits()
 	_failures = failures
 
 
@@ -7675,6 +7676,7 @@ func _process(_delta: float) -> bool:
 		return true
 	if _frames == 1:
 		_add_ticker()
+		_start_timed_wait()
 		_failures += _check_wired()
 		_failures += _check_swarm()
 		_failures += _check_bones_2d()
@@ -7691,6 +7693,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: Ticker._process ran %d times in %d frames" % [_ticker.ticks, _frames])
 		_failures += 1
 	_failures += _check_readonly()
+	_failures += _check_timed_wait()
 	# godot.main_loop's startup ran once before the first frame, and its frame proc once a frame.
 	if Bag.loop_startups() != 1 or Bag.loop_frames() < _frames - 1:
 		print("FAIL: main loop ran startup %d times and frame %d times in %d frames" % [Bag.loop_startups(), Bag.loop_frames(), _frames])
@@ -7920,6 +7923,88 @@ func _check_swarm() -> int:
 		print("FAIL: Swarm kept its bodies after leaving the tree")
 		failures += 1
 	swarm.free()
+	return failures
+
+
+# Sleeper's waits, as GDScript's `await`: each runs as a coroutine of its Sleeper and answers
+# Sleeper.state's counts. A wait comes with its signal's values; it answers false when the signal's
+# object is freed, the Sleeper is freed or the wait is cancelled, and takes its connection off.
+func _check_waits() -> int:
+	var failures: int = 0
+	var sleeper: Sleeper = Sleeper.new()
+	var w: Walker = Walker.new()
+	sleeper.wait_walker(w)
+	if not sleeper.waiting() or Sleeper.state(0) != 0:
+		print("FAIL: a wait on a Walker did not wait")
+		failures += 1
+	w.walk(Vector3(1, 0, 0), 2.0)
+	if sleeper.waiting() or Sleeper.state(0) != 1 or Sleeper.state(2) != 1 or Sleeper.state(3) != 1 or Sleeper.state(4) != 3000:
+		print("FAIL: a wait on a Walker came with %s" % [[Sleeper.state(0), Sleeper.state(2), Sleeper.state(3), Sleeper.state(4)]])
+		failures += 1
+	if w.arrived.get_connections().size() != 0 or w.moved.get_connections().size() != 0:
+		print("FAIL: a wait on a Walker left its connections")
+		failures += 1
+	# The signal's object freed mid-wait.
+	sleeper.wait_walker(w)
+	w = null
+	if Sleeper.state(1) != 1 or Sleeper.state(0) != 1:
+		print("FAIL: a wait whose Walker was freed: %d came, %d false" % [Sleeper.state(0), Sleeper.state(1)])
+		failures += 1
+	# Toggled, then a cancel.
+	var button: CheckBox = CheckBox.new()
+	var baseline: int = button.toggled.get_connections().size()
+	sleeper.wait_toggled(button)
+	button.button_pressed = true
+	if Sleeper.state(0) != 2 or Sleeper.state(5) != 1 or button.toggled.get_connections().size() != baseline:
+		print("FAIL: a wait on toggled: %d came, toggle %d" % [Sleeper.state(0), Sleeper.state(5)])
+		failures += 1
+	sleeper.wait_toggled(button)
+	if button.toggled.get_connections().size() != baseline + 1:
+		print("FAIL: a wait on toggled is not connected")
+		failures += 1
+	sleeper.cancel()
+	button.button_pressed = false
+	if Sleeper.state(1) != 2 or Sleeper.state(0) != 2 or sleeper.waiting() or button.toggled.get_connections().size() != baseline:
+		print("FAIL: a cancelled wait: %d came, %d false, %d connections" % [Sleeper.state(0), Sleeper.state(1), button.toggled.get_connections().size() - baseline])
+		failures += 1
+	# The Sleeper freed mid-wait.
+	sleeper.wait_toggled(button)
+	sleeper.free()
+	if Sleeper.state(1) != 3 or button.toggled.get_connections().size() != baseline:
+		print("FAIL: a wait whose Sleeper was freed: %d false, %d connections" % [Sleeper.state(1), button.toggled.get_connections().size() - baseline])
+		failures += 1
+	button.button_pressed = true
+	if Sleeper.state(0) != 2:
+		print("FAIL: a freed Sleeper's wait came")
+		failures += 1
+	button.free()
+	# Still waiting at unload, which cancels it.
+	Sleeper.wait_unload()
+	_checks_ended += 1
+	return failures
+
+
+# A Sleeper in the tree that waits 0.02 s from the first frame; the last frame checks it came.
+var _timed: Sleeper
+var _timed_from: int = 0
+
+
+func _start_timed_wait() -> void:
+	_timed = Sleeper.new()
+	root.add_child(_timed)
+	_timed_from = Sleeper.state(0)
+	_timed.wait_time(0.02)
+	if not _timed.waiting() or Sleeper.state(0) != _timed_from:
+		print("FAIL: wait_time did not wait")
+		_failures += 1
+
+
+func _check_timed_wait() -> int:
+	var failures: int = 0
+	if _timed.waiting() or Sleeper.state(0) != _timed_from + 1:
+		print("FAIL: wait_time(0.02) did not come in %d frames" % _frames)
+		failures += 1
+	_timed.free()
 	return failures
 
 
