@@ -277,6 +277,15 @@
 		<method name="proc_total">
 			<description>[code]proc_total[/code], a static method.</description>
 		</method>
+		<method name="counter">
+			<description>A Callable [code]c[/code] whose [code]c.call(x)[/code] adds [code]x[/code] to a total of its own, which starts at [code]start[/code]. The Callable owns the total and frees it when its last copy goes.</description>
+		</method>
+		<method name="counter_last">
+			<description>[code]counter_last[/code], a static method.</description>
+		</method>
+		<method name="counters_released">
+			<description>[code]counters_released[/code], a static method.</description>
+		</method>
 		<method name="loop_startups">
 			<description>[code]loop_startups[/code], a static method.</description>
 		</method>

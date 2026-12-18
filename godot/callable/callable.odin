@@ -16,6 +16,7 @@ call                        :: godot.callable_call
 call_deferred               :: godot.callable_call_deferred
 callv                       :: godot.callable_callv
 create                      :: godot.callable_create
+data                        :: godot.callable_data
 destroy                     :: godot.callable_destroy
 get_argument_count          :: godot.callable_get_argument_count
 get_bound_arguments         :: godot.callable_get_bound_arguments
