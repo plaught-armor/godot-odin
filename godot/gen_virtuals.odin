@@ -695,6 +695,9 @@ override_editor_resource_conversion_plugin_handles :: proc(c: ^Class($T), $f: pr
 override_editor_resource_conversion_plugin_convert :: proc(c: ^Class($T), $f: proc(self: ^T, resource: Resource) -> Resource) {
 	override(c, "_convert", 325183270, f)
 }
+override_editor_resource_conversion_plugin_replaces_source :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
+	override(c, "_replaces_source", 36873697, f)
+}
 override_editor_resource_picker_set_create_options :: proc(c: ^Class($T), $f: proc(self: ^T, menu_node: Object)) {
 	override(c, "_set_create_options", 3975164845, f)
 }
@@ -2600,6 +2603,9 @@ override_physics_server3d_extension_pin_joint_set_local_b :: proc(c: ^Class($T),
 override_physics_server3d_extension_pin_joint_get_local_b :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> Vector3) {
 	override(c, "_pin_joint_get_local_b", 531438156, f)
 }
+override_physics_server3d_extension_pin_joint_get_applied_force :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_pin_joint_get_applied_force", 866169185, f)
+}
 override_physics_server3d_extension_joint_make_hinge :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, body_A: RID, hinge_A: Transform3D, body_B: RID, hinge_B: Transform3D)) {
 	override(c, "_joint_make_hinge", 1684107643, f)
 }
@@ -2618,6 +2624,12 @@ override_physics_server3d_extension_hinge_joint_set_flag :: proc(c: ^Class($T), 
 override_physics_server3d_extension_hinge_joint_get_flag :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, flag: PhysicsServer3D_HingeJointFlag) -> bool) {
 	override(c, "_hinge_joint_get_flag", 4165147865, f)
 }
+override_physics_server3d_extension_hinge_joint_get_applied_force :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_hinge_joint_get_applied_force", 866169185, f)
+}
+override_physics_server3d_extension_hinge_joint_get_applied_torque :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_hinge_joint_get_applied_torque", 866169185, f)
+}
 override_physics_server3d_extension_joint_make_slider :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D)) {
 	override(c, "_joint_make_slider", 1684107643, f)
 }
@@ -2627,6 +2639,12 @@ override_physics_server3d_extension_slider_joint_set_param :: proc(c: ^Class($T)
 override_physics_server3d_extension_slider_joint_get_param :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, param: PhysicsServer3D_SliderJointParam) -> f64) {
 	override(c, "_slider_joint_get_param", 3498644957, f)
 }
+override_physics_server3d_extension_slider_joint_get_applied_force :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_slider_joint_get_applied_force", 866169185, f)
+}
+override_physics_server3d_extension_slider_joint_get_applied_torque :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_slider_joint_get_applied_torque", 866169185, f)
+}
 override_physics_server3d_extension_joint_make_cone_twist :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D)) {
 	override(c, "_joint_make_cone_twist", 1684107643, f)
 }
@@ -2635,6 +2653,12 @@ override_physics_server3d_extension_cone_twist_joint_set_param :: proc(c: ^Class
 }
 override_physics_server3d_extension_cone_twist_joint_get_param :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, param: PhysicsServer3D_ConeTwistJointParam) -> f64) {
 	override(c, "_cone_twist_joint_get_param", 1134789658, f)
+}
+override_physics_server3d_extension_cone_twist_joint_get_applied_force :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_cone_twist_joint_get_applied_force", 866169185, f)
+}
+override_physics_server3d_extension_cone_twist_joint_get_applied_torque :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_cone_twist_joint_get_applied_torque", 866169185, f)
 }
 override_physics_server3d_extension_joint_make_generic_6dof :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D)) {
 	override(c, "_joint_make_generic_6dof", 1684107643, f)
@@ -2656,6 +2680,12 @@ override_physics_server3d_extension_generic_6dof_joint_set_angular_target_rotati
 }
 override_physics_server3d_extension_generic_6dof_joint_get_angular_target_rotation :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> Quaternion) {
 	override(c, "_generic_6dof_joint_get_angular_target_rotation", 3909263396, f)
+}
+override_physics_server3d_extension_generic_6dof_joint_get_applied_force :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_generic_6dof_joint_get_applied_force", 866169185, f)
+}
+override_physics_server3d_extension_generic_6dof_joint_get_applied_torque :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> f64) {
+	override(c, "_generic_6dof_joint_get_applied_torque", 866169185, f)
 }
 override_physics_server3d_extension_joint_get_type :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> PhysicsServer3D_JointType) {
 	override(c, "_joint_get_type", 4290791900, f)
@@ -3361,6 +3391,12 @@ override_text_server_extension_font_is_allow_system_fallback :: proc(c: ^Class($
 }
 override_text_server_extension_font_clear_system_fallback_cache :: proc(c: ^Class($T), $f: proc(self: ^T)) {
 	override(c, "_font_clear_system_fallback_cache", 3218959716, f)
+}
+override_text_server_extension_font_set_use_missing_glyph :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, use_missing_glyph: bool)) {
+	override(c, "_font_set_use_missing_glyph", 1265174801, f)
+}
+override_text_server_extension_font_get_use_missing_glyph :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> bool) {
+	override(c, "_font_get_use_missing_glyph", 4155700596, f)
 }
 override_text_server_extension_font_set_force_autohinter :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, force_autohinter: bool)) {
 	override(c, "_font_set_force_autohinter", 1265174801, f)

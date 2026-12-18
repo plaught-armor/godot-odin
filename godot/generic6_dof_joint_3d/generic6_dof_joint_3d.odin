@@ -9,6 +9,8 @@ Generic6DOFJoint3D :: godot.Generic6DOFJoint3D
 
 clear_angular_target_rotation :: godot.generic6_dof_joint3d_clear_angular_target_rotation
 get_angular_target_rotation   :: godot.generic6_dof_joint3d_get_angular_target_rotation
+get_applied_force             :: godot.generic6_dof_joint3d_get_applied_force
+get_applied_torque            :: godot.generic6_dof_joint3d_get_applied_torque
 get_flag_x                    :: godot.generic6_dof_joint3d_get_flag_x
 get_flag_y                    :: godot.generic6_dof_joint3d_get_flag_y
 get_flag_z                    :: godot.generic6_dof_joint3d_get_flag_z

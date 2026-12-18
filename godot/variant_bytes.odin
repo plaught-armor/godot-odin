@@ -273,11 +273,11 @@ bytes_array :: proc "contextless" (w: ^Bytes_Out, a: ^Array, full: bool, depth: 
 bytes_dictionary :: proc "contextless" (w: ^Bytes_Out, d: ^Dictionary, full: bool, depth: int, $WRITE: bool) -> bool {
 	base := uintptr((^rawptr)(d)^)
 	keys := container_kind(base + DICT_KEY_TYPE_OFFSET, full)
-	values := container_kind(base + DICT_VALUE_TYPE_OFFSET, full)
+	values := container_kind(base + dict_value_type_offset, full)
 	if (keys != .NONE || values != .NONE) && !dict_same_typed_known { return false }
 	bytes_u32(w, u32(gde.VariantType.DICTIONARY) | u32(keys) << BYTES_ELEMENT_SHIFT | u32(values) << BYTES_VALUE_SHIFT, WRITE)
 	if !bytes_container(w, base + DICT_KEY_TYPE_OFFSET, full, WRITE) { return false }
-	if !bytes_container(w, base + DICT_VALUE_TYPE_OFFSET, full, WRITE) { return false }
+	if !bytes_container(w, base + dict_value_type_offset, full, WRITE) { return false }
 	m := dict_map(d)
 	bytes_u32(w, m.size, WRITE)
 	el := m.head
@@ -678,7 +678,7 @@ unbytes_dictionary :: proc "contextless" (r: ^Bytes_In, out: ^Variant, header: u
 	}
 	p := uintptr((^rawptr)(&d)^)
 	(^StringName)(p + DICT_KEY_TYPE_OFFSET + 8)^ = key_class
-	(^StringName)(p + DICT_VALUE_TYPE_OFFSET + 8)^ = value_class
+	(^StringName)(p + dict_value_type_offset + 8)^ = value_class
 	for _ in 0 ..< count {
 		key, value: Variant
 		ok = unbytes_put(r, &key, full, depth + 1)

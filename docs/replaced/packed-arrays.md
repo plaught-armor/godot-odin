@@ -467,7 +467,7 @@ ArrayPrivate typed as `Array::set_typed` types it, its `where` the engine's "Typ
   element that fails (where it prints its error), and a base it converts otherwise, such as a
   String to a StringName, or rejects.
 
-Checked against Godot 4.7-stable:
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev:
 
 - `Bag.packed_copies_counted` reads the reference count around the generated copy constructor and
   destructor and the `copy_from` and `destroy` tables for each of the ten types, empty and not, and

@@ -9,6 +9,8 @@ on:
 
 env:
   ODIN_RELEASE: dev-2026-12
+  # The bindings come from the latest 4.9-dev master, which has no official download: CI tests
+  # them on the newest stable release, which they load on.
   GODOT_VERSION: 4.8-stable
 
 jobs:

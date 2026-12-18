@@ -269,7 +269,7 @@ var_text_dictionary :: proc(t: ^Text, d: ^Dictionary, depth: int) -> bool {
 		text_ascii(t, "Dictionary[")
 		if !var_text_container_type(t, storage + DICT_KEY_TYPE_OFFSET, dict_same_typed_known) { return false }
 		text_ascii(t, ", ")
-		if !var_text_container_type(t, storage + DICT_VALUE_TYPE_OFFSET, dict_same_typed_known) { return false }
+		if !var_text_container_type(t, storage + dict_value_type_offset, dict_same_typed_known) { return false }
 		text_ascii(t, "](")
 	}
 	m := dict_map(d)

@@ -92,6 +92,7 @@ clipboard_get_primary                             :: godot.display_server_clipbo
 clipboard_has                                     :: godot.display_server_clipboard_has
 clipboard_has_image                               :: godot.display_server_clipboard_has_image
 clipboard_set                                     :: godot.display_server_clipboard_set
+clipboard_set_image                               :: godot.display_server_clipboard_set_image
 clipboard_set_primary                             :: godot.display_server_clipboard_set_primary
 color_picker                                      :: godot.display_server_color_picker
 create_status_indicator                           :: godot.display_server_create_status_indicator
@@ -195,6 +196,8 @@ pip_mode_set_auto_enter_on_background             :: godot.display_server_pip_mo
 process_events                                    :: godot.display_server_process_events
 register_additional_output                        :: godot.display_server_register_additional_output
 screen_get_dpi                                    :: godot.display_server_screen_get_dpi
+screen_get_hinge_angle                            :: godot.display_server_screen_get_hinge_angle
+screen_get_hinge_state                            :: godot.display_server_screen_get_hinge_state
 screen_get_image                                  :: godot.display_server_screen_get_image
 screen_get_image_rect                             :: godot.display_server_screen_get_image_rect
 screen_get_max_scale                              :: godot.display_server_screen_get_max_scale

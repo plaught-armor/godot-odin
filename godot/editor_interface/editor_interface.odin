@@ -15,6 +15,7 @@ edit_node                        :: godot.editor_interface_edit_node
 edit_resource                    :: godot.editor_interface_edit_resource
 edit_script                      :: godot.editor_interface_edit_script
 get_base_control                 :: godot.editor_interface_get_base_control
+get_class_icon                   :: godot.editor_interface_get_class_icon
 get_command_palette              :: godot.editor_interface_get_command_palette
 get_current_directory            :: godot.editor_interface_get_current_directory
 get_current_feature_profile      :: godot.editor_interface_get_current_feature_profile
@@ -36,6 +37,7 @@ get_inspector                    :: godot.editor_interface_get_inspector
 get_node_3d_rotate_snap          :: godot.editor_interface_get_node_3d_rotate_snap
 get_node_3d_scale_snap           :: godot.editor_interface_get_node_3d_scale_snap
 get_node_3d_translate_snap       :: godot.editor_interface_get_node_3d_translate_snap
+get_object_icon                  :: godot.editor_interface_get_object_icon
 get_open_scene_roots             :: godot.editor_interface_get_open_scene_roots
 get_open_scenes                  :: godot.editor_interface_get_open_scenes
 get_playing_scene                :: godot.editor_interface_get_playing_scene

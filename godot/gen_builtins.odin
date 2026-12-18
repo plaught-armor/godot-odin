@@ -2165,7 +2165,7 @@ dictionary_is_typed_value :: proc "contextless" (self: ^Dictionary) -> bool {
 	return __ret != 0
 }
 dictionary_is_same_typed :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) -> bool {
-	if dict_same_typed_known { return dict_same_typed(self, dictionary, DICT_KEY_TYPE_OFFSET) && dict_same_typed(self, dictionary, DICT_VALUE_TYPE_OFFSET) }
+	if dict_same_typed_known { return dict_same_typed(self, dictionary, DICT_KEY_TYPE_OFFSET) && dict_same_typed(self, dictionary, dict_value_type_offset) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_same_typed", 3471775634) }
 	__a_dictionary := transmute([1]uintptr)dictionary
@@ -2185,7 +2185,7 @@ dictionary_is_same_typed_key :: proc "contextless" (self: ^Dictionary, dictionar
 	return __ret != 0
 }
 dictionary_is_same_typed_value :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) -> bool {
-	if dict_same_typed_known { return dict_same_typed(self, dictionary, DICT_VALUE_TYPE_OFFSET) }
+	if dict_same_typed_known { return dict_same_typed(self, dictionary, dict_value_type_offset) }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_same_typed_value", 3471775634) }
 	__a_dictionary := transmute([1]uintptr)dictionary
@@ -2219,7 +2219,7 @@ dictionary_get_typed_key_class_name :: proc "contextless" (self: ^Dictionary) ->
 	return __ret
 }
 dictionary_get_typed_value_class_name :: proc "contextless" (self: ^Dictionary) -> StringName {
-	if r, ok := dict_stored_typed_class_name(self, DICT_VALUE_TYPE_OFFSET); ok { return r }
+	if r, ok := dict_stored_typed_class_name(self, dict_value_type_offset); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_class_name", 1825232092) }
 	__ret: StringName
@@ -2235,7 +2235,7 @@ dictionary_get_typed_key_script :: proc "contextless" (self: ^Dictionary) -> Var
 	return __ret
 }
 dictionary_get_typed_value_script :: proc "contextless" (self: ^Dictionary) -> Variant {
-	if r, ok := dict_stored_typed_script(self, DICT_VALUE_TYPE_OFFSET); ok { return r }
+	if r, ok := dict_stored_typed_script(self, dict_value_type_offset); ok { return r }
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_script", 1460142086) }
 	__ret: Variant

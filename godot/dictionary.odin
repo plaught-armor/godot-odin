@@ -45,10 +45,10 @@ DICT_MAP_OFFSET :: 16
 DICT_KEY_TYPE_OFFSET :: DICT_MAP_OFFSET + size_of(Dict_Map)
 
 // Where DictionaryPrivate keeps the value type of a typed Dictionary, the first field of its second
-// ContainerTypeValidate: past the first one's type (padded to 8 bytes), class name, script and
-// `where` pointer. NIL when the values are untyped.
+// ContainerTypeValidate: past the first one, `container_size` bytes. NIL when the values are
+// untyped. `check_dict_layout` sets it at load.
 @(private)
-DICT_VALUE_TYPE_OFFSET :: DICT_KEY_TYPE_OFFSET + 32
+dict_value_type_offset: uintptr
 
 // The engine's HashMap<Variant, Variant> (core/templates/hash_map.h): a Robin Hood table of
 // `hash_table_size_primes[capacity_idx]` slots, each an element pointer and its key's hash, 0 for
@@ -69,19 +69,20 @@ Dict_Element :: struct {
 	key, value: Variant,
 }
 
-// Where each ContainerTypeValidate keeps `where`, the name it gives in its errors: after its type
-// (padded to 8 bytes), class name and script.
+// Where each ContainerTypeValidate keeps `where`, the name it gives in its errors, when
+// `container_where`: after its type (padded to 8 bytes), class name and script.
 @(private)
 CONTAINER_WHERE_OFFSET :: 24
 
 // Where DictionaryPrivate keeps its typed fallback Variant pointer, its last field, after the value
-// type's ContainerTypeValidate. DictionaryPrivate ends after it, DICT_PRIVATE_SIZE bytes in.
+// type's ContainerTypeValidate. DictionaryPrivate ends after it, `dict_private_size` bytes in: 128
+// with `where`, 112 without. `check_dict_layout` sets both at load.
 @(private)
-DICT_FALLBACK_OFFSET :: DICT_VALUE_TYPE_OFFSET + 32
+dict_fallback_offset: uintptr
 @(private)
-DICT_PRIVATE_SIZE :: DICT_FALLBACK_OFFSET + 8
+dict_private_size: uintptr
 
-// True when `dict_layout_known`, `name_layout_known`, and a DictionaryPrivate is DICT_PRIVATE_SIZE
+// True when `dict_layout_known`, `name_layout_known`, and a DictionaryPrivate is dict_private_size
 // bytes that `dict_made` can allocate and fill as memnew(DictionaryPrivate) does.
 // `check_dict_layout` decides it at load; without it `duplicate`, `duplicate_deep` and `merged`
 // call the engine.
@@ -89,7 +90,6 @@ DICT_PRIVATE_SIZE :: DICT_FALLBACK_OFFSET + 8
 dict_private_known: bool
 
 #assert(size_of(Dict_Map) == 40)
-#assert(DICT_PRIVATE_SIZE == 128)
 #assert(offset_of(Dict_Element, key) == 16)
 #assert(size_of(Dictionary) == size_of(rawptr))
 
@@ -155,7 +155,7 @@ dict_key_type :: #force_inline proc "contextless" (d: ^Dictionary) -> gde.Varian
 // The value type `d` is typed with, NIL when untyped. Only when `dict_layout_known`.
 @(private)
 dict_value_type :: #force_inline proc "contextless" (d: ^Dictionary) -> gde.VariantType {
-	return gde.VariantType((^i32)(uintptr((^rawptr)(d)^) + DICT_VALUE_TYPE_OFFSET)^)
+	return gde.VariantType((^i32)(uintptr((^rawptr)(d)^) + dict_value_type_offset)^)
 }
 
 // Whether `d` and `other` have equal ContainerTypes `at` bytes into their storage, the key type or
@@ -166,7 +166,7 @@ dict_same_typed :: #force_inline proc "contextless" (d: ^Dictionary, other: Dict
 	return same_container_type(uintptr((^rawptr)(d)^) + at, uintptr(transmute(rawptr)other) + at)
 }
 
-// How Dictionary::assign takes the keys, or the values for `at` DICT_VALUE_TYPE_OFFSET, of `other`
+// How Dictionary::assign takes the keys, or the values for `at` dict_value_type_offset, of `other`
 // into `d`: SHARE for ContainerTypes the same, else `object_take` when either is typed OBJECT, else
 // ENGINE, which leaves builtin types to `dict_converts`. Only when `dict_same_typed_known`.
 @(private)
@@ -341,7 +341,7 @@ object_dead :: #force_inline proc "contextless" (id: u64) -> bool {
 }
 
 // Whether ContainerTypeValidate::validate passes `v` as given into the key (`at`
-// DICT_KEY_TYPE_OFFSET) or value (DICT_VALUE_TYPE_OFFSET) type of `d`, typed OBJECT, as
+// DICT_KEY_TYPE_OFFSET) or value (dict_value_type_offset) type of `d`, typed OBJECT, as
 // `container_object_fits` passes it. Only when `dict_same_typed_known`.
 @(private)
 dict_object_fits :: #force_inline proc "contextless" (d: ^Dictionary, v: ^Variant, at: uintptr) -> bool {
@@ -440,7 +440,7 @@ dict_stored_get :: #force_inline proc "contextless" (d: ^Dictionary, key, defaul
 @(private)
 dict_value_fits :: #force_inline proc "contextless" (d: ^Dictionary, v: ^Variant, typed: gde.VariantType) -> bool {
 	if typed == .NIL { return true }
-	if typed == .OBJECT { return dict_same_typed_known && dict_object_fits(d, v, DICT_VALUE_TYPE_OFFSET) }
+	if typed == .OBJECT { return dict_same_typed_known && dict_object_fits(d, v, dict_value_type_offset) }
 	return variant_tag(v) == typed
 }
 
@@ -675,17 +675,17 @@ dict_stored_clear :: proc "contextless" (d: ^Dictionary) -> bool {
 dict_made :: proc "contextless" (d: ^Dictionary) -> (out: Dictionary, ok: bool) {
 	if !dict_private_known { return }
 	from := uintptr((^rawptr)(d)^)
-	if (^rawptr)(from + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(from + DICT_VALUE_TYPE_OFFSET + 16)^ != nil { return }
-	p := static_alloc(DICT_PRIVATE_SIZE)
+	if (^rawptr)(from + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(from + dict_value_type_offset + 16)^ != nil { return }
+	p := static_alloc(uint(dict_private_size))
 	if p == nil { return }
 	intrinsics.mem_zero(p, DICT_KEY_TYPE_OFFSET)
 	(^u32)(p)^ = 1
 	(^Dict_Map)(uintptr(p) + DICT_MAP_OFFSET).capacity_idx = DICT_MIN_CAPACITY_INDEX
 	to := uintptr(p)
-	intrinsics.mem_copy_non_overlapping(rawptr(to + DICT_KEY_TYPE_OFFSET), rawptr(from + DICT_KEY_TYPE_OFFSET), DICT_FALLBACK_OFFSET - DICT_KEY_TYPE_OFFSET)
+	intrinsics.mem_copy_non_overlapping(rawptr(to + DICT_KEY_TYPE_OFFSET), rawptr(from + DICT_KEY_TYPE_OFFSET), dict_fallback_offset - DICT_KEY_TYPE_OFFSET)
 	name_ref((^StringName)(to + DICT_KEY_TYPE_OFFSET + 8))
-	name_ref((^StringName)(to + DICT_VALUE_TYPE_OFFSET + 8))
-	(^rawptr)(to + DICT_FALLBACK_OFFSET)^ = nil
+	name_ref((^StringName)(to + dict_value_type_offset + 8))
+	(^rawptr)(to + dict_fallback_offset)^ = nil
 	(^rawptr)(&out)^ = p
 	return out, true
 }
@@ -720,16 +720,18 @@ dict_typed_where: [2]rawptr
 @(private)
 dict_blank :: proc "contextless" (key, value: gde.VariantType, named: [2]rawptr) -> (out: Dictionary, ok: bool) {
 	if !dict_private_known { return }
-	p := static_alloc(DICT_PRIVATE_SIZE)
+	p := static_alloc(uint(dict_private_size))
 	if p == nil { return }
-	intrinsics.mem_zero(p, DICT_PRIVATE_SIZE)
+	intrinsics.mem_zero(p, dict_private_size)
 	at := uintptr(p)
 	(^u32)(p)^ = 1
 	(^Dict_Map)(at + DICT_MAP_OFFSET).capacity_idx = DICT_MIN_CAPACITY_INDEX
 	(^i32)(at + DICT_KEY_TYPE_OFFSET)^ = i32(key)
-	(^i32)(at + DICT_VALUE_TYPE_OFFSET)^ = i32(value)
-	(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = named[0]
-	(^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = named[1]
+	(^i32)(at + dict_value_type_offset)^ = i32(value)
+	if container_where {
+		(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^ = named[0]
+		(^rawptr)(at + dict_value_type_offset + CONTAINER_WHERE_OFFSET)^ = named[1]
+	}
 	(^rawptr)(&out)^ = p
 	return out, true
 }
@@ -762,7 +764,7 @@ dict_typed :: proc "contextless" (base: ^Dictionary, key_type: i64, key_class: ^
 	out = dict_blank(kt, vt, dict_typed_where) or_return
 	p := uintptr((^rawptr)(&out)^)
 	(^StringName)(p + DICT_KEY_TYPE_OFFSET + 8)^ = name_ref(key_class)
-	(^StringName)(p + DICT_VALUE_TYPE_OFFSET + 8)^ = name_ref(value_class)
+	(^StringName)(p + dict_value_type_offset + 8)^ = name_ref(value_class)
 	if !dict_stored_assign(&out, base^) {
 		destroy[.DICTIONARY](&out)
 		return {}, false
@@ -879,8 +881,8 @@ dict_stored_destroy :: proc "contextless" (d: ^Dictionary) -> bool {
 	p := (^rawptr)(d)^
 	if p == nil { return true }
 	at := uintptr(p)
-	if (^rawptr)(at + DICT_READ_ONLY_OFFSET)^ != nil || (^rawptr)(at + DICT_FALLBACK_OFFSET)^ != nil { return false }
-	if (^rawptr)(at + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + 16)^ != nil { return false }
+	if (^rawptr)(at + DICT_READ_ONLY_OFFSET)^ != nil || (^rawptr)(at + dict_fallback_offset)^ != nil { return false }
+	if (^rawptr)(at + DICT_KEY_TYPE_OFFSET + 16)^ != nil || (^rawptr)(at + dict_value_type_offset + 16)^ != nil { return false }
 	// In a debug build each block freed here goes through the engine's mem_free2 to Memory::free_static,
 	// which the engine's own destructor calls directly; with elements to free, one per element, that
 	// leaves the engine faster, so it frees the last reference itself. A holder of the only reference
@@ -899,7 +901,7 @@ dict_stored_destroy :: proc "contextless" (d: ^Dictionary) -> bool {
 @(private)
 dict_private_free :: proc "contextless" (p: rawptr) {
 	at := uintptr(p)
-	destroy[.STRING_NAME]((^StringName)(at + DICT_VALUE_TYPE_OFFSET + 8))
+	destroy[.STRING_NAME]((^StringName)(at + dict_value_type_offset + 8))
 	destroy[.STRING_NAME]((^StringName)(at + DICT_KEY_TYPE_OFFSET + 8))
 	m := (^Dict_Map)(at + DICT_MAP_OFFSET)
 	e := m.tail
@@ -1032,7 +1034,7 @@ dict_stored_merged :: proc "contextless" (d: ^Dictionary, other: Dictionary, ove
 dict_stored_assign :: proc "contextless" (d: ^Dictionary, other: Dictionary) -> bool {
 	if !dict_same_typed_known || dict_read_only(d) { return false }
 	k_take, k_tag := dict_object_take(d, other, DICT_KEY_TYPE_OFFSET)
-	v_take, v_tag := dict_object_take(d, other, DICT_VALUE_TYPE_OFFSET)
+	v_take, v_tag := dict_object_take(d, other, dict_value_type_offset)
 	key_whole := dict_key_type(d) == .NIL || k_take == .SHARE
 	value_whole := dict_value_type(d) == .NIL || v_take == .SHARE
 	if !key_whole || !value_whole { return dict_assign_converted(d, other, k_take, k_tag, v_take, v_tag) }
@@ -1348,6 +1350,9 @@ check_dict_layout :: proc "contextless" () {
 	v: gde.GodotVersion2
 	gde.get_godot_version2(&v)
 	dict_48 = v.major > 4 || (v.major == 4 && v.minor >= 8)
+	dict_value_type_offset = DICT_KEY_TYPE_OFFSET + container_size
+	dict_fallback_offset = dict_value_type_offset + container_size
+	dict_private_size = dict_fallback_offset + 8
 	if !array_layout_known || !string_layout_known { return }
 	name := name_of("check_dict_layout")
 	defer destroy[.STRING_NAME](&name)
@@ -1415,11 +1420,11 @@ check_dict_layout :: proc "contextless" () {
 		dict_value_type(&t) == .FLOAT && dict_value_type(&d) == .NIL &&
 		dict_key_type(&to) == .OBJECT && dict_value_type(&to) == .OBJECT &&
 		(^rawptr)(&node)^ != nil && (^rawptr)(&resource)^ != nil && (^rawptr)(&node)^ != (^rawptr)(&resource)^ &&
-		container_type_names(&to, DICT_KEY_TYPE_OFFSET, &node, nil) && container_type_names(&to, DICT_VALUE_TYPE_OFFSET, &resource, nil) &&
-		container_type_names(&t, DICT_KEY_TYPE_OFFSET, &no_class, nil) && container_type_names(&t, DICT_VALUE_TYPE_OFFSET, &no_class, nil)
+		container_type_names(&to, DICT_KEY_TYPE_OFFSET, &node, nil) && container_type_names(&to, dict_value_type_offset, &resource, nil) &&
+		container_type_names(&t, DICT_KEY_TYPE_OFFSET, &no_class, nil) && container_type_names(&t, dict_value_type_offset, &no_class, nil)
 	if !dict_layout_known { return }
 	scripts_known := key_script != nil && value_script != nil && key_script != value_script &&
-		container_type_names(&ts, DICT_KEY_TYPE_OFFSET, &node, key_script) && container_type_names(&ts, DICT_VALUE_TYPE_OFFSET, &resource, value_script)
+		container_type_names(&ts, DICT_KEY_TYPE_OFFSET, &node, key_script) && container_type_names(&ts, dict_value_type_offset, &resource, value_script)
 	// The lookups themselves, which need the layout known.
 	keys := dictionary_keys(&d)
 	defer destroy[.ARRAY](&keys)
@@ -1437,13 +1442,13 @@ check_dict_layout :: proc "contextless" () {
 		dict_private_shaped(&f, "container", "container", debug) &&
 		dict_private_shaped(&t, "TypedDictionary.Key", "TypedDictionary.Value", debug) &&
 		dict_private_shaped(&to, "TypedDictionary.Key", "TypedDictionary.Value", debug)
-	if dict_private_known {
+	if dict_private_known && container_where {
 		at := uintptr((^rawptr)(&f)^)
-		dict_untyped_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
+		dict_untyped_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + dict_value_type_offset + CONTAINER_WHERE_OFFSET)^}
 		at = uintptr((^rawptr)(&t)^)
-		dict_typed_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^}
-		dict_private_known = check_dict_free()
+		dict_typed_where = {(^rawptr)(at + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^, (^rawptr)(at + dict_value_type_offset + CONTAINER_WHERE_OFFSET)^}
 	}
+	if dict_private_known { dict_private_known = check_dict_free() }
 }
 
 // Whether `dict_private_free` frees all a populated Dictionary holds: one the engine filled with int,
@@ -1474,17 +1479,20 @@ check_dict_free :: proc "contextless" () -> bool {
 // typed fallback, and the key and value ContainerTypeValidates' `where` naming `key` and `value`. A
 // fresh one also has an empty HashMap of capacity index DICT_MIN_CAPACITY_INDEX with no slot
 // arrays. A `debug` build pads each allocation with its size, so there the size must be
-// DICT_PRIVATE_SIZE too.
+// dict_private_size too.
 @(private)
 dict_private_shaped :: proc "contextless" (d: ^Dictionary, key, value: string, debug: bool) -> bool {
 	p := uintptr((^rawptr)(d)^)
-	kw := (^cstring)(p + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^
-	vw := (^cstring)(p + DICT_VALUE_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^
-	if (^u32)(p)^ != 1 || dict_read_only(d) || (^rawptr)(p + DICT_FALLBACK_OFFSET)^ != nil { return false }
-	if kw == nil || vw == nil || string(kw) != key || string(vw) != value { return false }
+	// The size first, so a debug engine laid out otherwise is never read past the allocation.
+	if debug && (^u64)(p - 16)^ != u64(dict_private_size) { return false }
+	if (^u32)(p)^ != 1 || dict_read_only(d) || (^rawptr)(p + dict_fallback_offset)^ != nil { return false }
+	if container_where {
+		kw := (^cstring)(p + DICT_KEY_TYPE_OFFSET + CONTAINER_WHERE_OFFSET)^
+		vw := (^cstring)(p + dict_value_type_offset + CONTAINER_WHERE_OFFSET)^
+		if kw == nil || vw == nil || string(kw) != key || string(vw) != value { return false }
+	}
 	m := dict_map(d)
-	if m.size == 0 && (m.elements != nil || m.hashes != nil || m.head != nil || m.tail != nil || m.capacity_idx != DICT_MIN_CAPACITY_INDEX) { return false }
-	return !debug || (^u64)(p - 16)^ == DICT_PRIVATE_SIZE
+	return m.size != 0 || (m.elements == nil && m.hashes == nil && m.head == nil && m.tail == nil && m.capacity_idx == DICT_MIN_CAPACITY_INDEX)
 }
 
 // Whether `d`'s HashMap holds what the engine says it does: its size, and its elements linked in the

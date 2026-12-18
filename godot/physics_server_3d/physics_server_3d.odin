@@ -94,6 +94,8 @@ body_test_motion                               :: godot.physics_server3d_body_te
 box_shape_create                               :: godot.physics_server3d_box_shape_create
 capsule_shape_create                           :: godot.physics_server3d_capsule_shape_create
 concave_polygon_shape_create                   :: godot.physics_server3d_concave_polygon_shape_create
+cone_twist_joint_get_applied_force             :: godot.physics_server3d_cone_twist_joint_get_applied_force
+cone_twist_joint_get_applied_torque            :: godot.physics_server3d_cone_twist_joint_get_applied_torque
 cone_twist_joint_get_param                     :: godot.physics_server3d_cone_twist_joint_get_param
 cone_twist_joint_set_param                     :: godot.physics_server3d_cone_twist_joint_set_param
 convex_polygon_shape_create                    :: godot.physics_server3d_convex_polygon_shape_create
@@ -101,6 +103,8 @@ custom_shape_create                            :: godot.physics_server3d_custom_
 cylinder_shape_create                          :: godot.physics_server3d_cylinder_shape_create
 free_rid                                       :: godot.physics_server3d_free_rid
 generic_6dof_joint_get_angular_target_rotation :: godot.physics_server3d_generic_6dof_joint_get_angular_target_rotation
+generic_6dof_joint_get_applied_force           :: godot.physics_server3d_generic_6dof_joint_get_applied_force
+generic_6dof_joint_get_applied_torque          :: godot.physics_server3d_generic_6dof_joint_get_applied_torque
 generic_6dof_joint_get_flag                    :: godot.physics_server3d_generic_6dof_joint_get_flag
 generic_6dof_joint_get_param                   :: godot.physics_server3d_generic_6dof_joint_get_param
 generic_6dof_joint_set_angular_target_rotation :: godot.physics_server3d_generic_6dof_joint_set_angular_target_rotation
@@ -108,6 +112,8 @@ generic_6dof_joint_set_flag                    :: godot.physics_server3d_generic
 generic_6dof_joint_set_param                   :: godot.physics_server3d_generic_6dof_joint_set_param
 get_process_info                               :: godot.physics_server3d_get_process_info
 heightmap_shape_create                         :: godot.physics_server3d_heightmap_shape_create
+hinge_joint_get_applied_force                  :: godot.physics_server3d_hinge_joint_get_applied_force
+hinge_joint_get_applied_torque                 :: godot.physics_server3d_hinge_joint_get_applied_torque
 hinge_joint_get_flag                           :: godot.physics_server3d_hinge_joint_get_flag
 hinge_joint_get_param                          :: godot.physics_server3d_hinge_joint_get_param
 hinge_joint_set_flag                           :: godot.physics_server3d_hinge_joint_set_flag
@@ -124,6 +130,7 @@ joint_make_hinge                               :: godot.physics_server3d_joint_m
 joint_make_pin                                 :: godot.physics_server3d_joint_make_pin
 joint_make_slider                              :: godot.physics_server3d_joint_make_slider
 joint_set_solver_priority                      :: godot.physics_server3d_joint_set_solver_priority
+pin_joint_get_applied_force                    :: godot.physics_server3d_pin_joint_get_applied_force
 pin_joint_get_local_a                          :: godot.physics_server3d_pin_joint_get_local_a
 pin_joint_get_local_b                          :: godot.physics_server3d_pin_joint_get_local_b
 pin_joint_get_param                            :: godot.physics_server3d_pin_joint_get_param
@@ -137,6 +144,8 @@ shape_get_margin                               :: godot.physics_server3d_shape_g
 shape_get_type                                 :: godot.physics_server3d_shape_get_type
 shape_set_data                                 :: godot.physics_server3d_shape_set_data
 shape_set_margin                               :: godot.physics_server3d_shape_set_margin
+slider_joint_get_applied_force                 :: godot.physics_server3d_slider_joint_get_applied_force
+slider_joint_get_applied_torque                :: godot.physics_server3d_slider_joint_get_applied_torque
 slider_joint_get_param                         :: godot.physics_server3d_slider_joint_get_param
 slider_joint_set_param                         :: godot.physics_server3d_slider_joint_set_param
 soft_body_add_collision_exception              :: godot.physics_server3d_soft_body_add_collision_exception
