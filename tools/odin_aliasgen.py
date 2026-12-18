@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Generate the alias packages under godot/<pkg>/ from the procs of package godot.
+"""Generate the alias packages under godot/<Type>/ from the procs of package godot.
 
-Each alias package gives one builtin type or engine class short names: `vector3.length(v)` is
+Each alias package gives one builtin type or engine class short names: `Vector3.length(v)` is
 `godot.vector3_length(v)`. Every name is a compile-time alias of the long proc, so a call costs
 the same. The packages import godot; godot never imports them.
 
-    tools/odin_aliasgen.py           # rewrites godot/<pkg>/<pkg>.odin in place
-    tools/odin_aliasgen.py out/      # writes out/godot/<pkg>/<pkg>.odin instead
+    tools/odin_aliasgen.py           # rewrites godot/<Type>/<Type>.odin in place
+    tools/odin_aliasgen.py out/      # writes out/godot/<Type>/<Type>.odin instead
 
 It reads the committed godot/*.odin files, so run it after tools/odin_bindgen.py. example/build.sh
 writes into a scratch directory this way and compares the result with the committed packages, so
@@ -17,8 +17,9 @@ Two kinds of package come out:
   alias for the <prefix>_new constructor group. The hand-picked parts (the header's example call,
   the constructor text, prefixes that belong to another builtin type) are data in BUILTINS.
 - Class packages: every proc of gen_classes.odin whose method_bind class is that class exactly,
-  each of the class's own signals as `signal_<name>`, plus `singleton` where the class has one. The package name is the class's proc prefix with each
-  1d/2d/3d split off as _<n>d; CAPITALIZED names the classes whose snake name is an Odin package.
+  each of the class's own signals as `signal_<name>`, plus `singleton` where the class has one.
+Every package takes its type's Godot name, folder and package both: godot/Node is `package Node`,
+godot/Vector3 is `package Vector3`.
 """
 import pathlib
 import re
@@ -37,77 +38,69 @@ ODIN_KEYWORDS = set(
 )
 
 # Builtin packages, one row each:
-#   package, long-name prefix, type, header example call, constructor argument text,
-#   prefixes of other builtin types' procs to leave out, extra header lines.
+#   long-name prefix, type (its Godot name, also the package name), header example call,
+#   constructor argument text, prefixes of other builtin types' procs to leave out.
 BUILTINS = [
-    ("aabb", "aabb", "AABB", "get_center(&box)",
-     "(), (AABB) or (position, size: Vector3).", (), ()),
-    ("array", "array", "Array", "find(...)",
+    ("aabb", "AABB", "get_center(&box)",
+     "(), (AABB) or (position, size: Vector3).", ()),
+    ("array", "Array", "find(...)",
      "(), (Array), (Array, type, class_name, script) for a typed copy, or any Packed*Array.",
-     (), ()),
-    ("basis", "basis", "Basis", "inverse(...)",
-     "(), (Basis), (Quaternion), (axis: Vector3, angle: float) or (x, y, z: Vector3).", (), ()),
-    ("callable", "callable", "Callable", "is_valid(...)",
-     "(), (Callable) or (object, method: StringName).", (), ()),
-    ("color", "color", "Color", "lerp(...)",
+     ()),
+    ("basis", "Basis", "inverse(...)",
+     "(), (Basis), (Quaternion), (axis: Vector3, angle: float) or (x, y, z: Vector3).", ()),
+    ("callable", "Callable", "is_valid(...)",
+     "(), (Callable) or (object, method: StringName).", ()),
+    ("color", "Color", "lerp(...)",
      "(), (Color), (Color, alpha: float), (r, g, b: float), (r, g, b, a: float), (String) or"
-     " (String, alpha: float).", (), ()),
-    ("dictionary", "dictionary", "Dictionary", "size(...)",
+     " (String, alpha: float).", ()),
+    ("dictionary", "Dictionary", "size(...)",
      "(), (Dictionary) or (Dictionary, key_type, key_class_name, key_script, value_type,"
-     " value_class_name, value_script) for a typed copy.", (), ()),
-    ("node_path", "node_path", "NodePath", "destroy(...)", "(), (NodePath) or (String).", (), ()),
-    ("plane", "plane", "Plane", "distance_to(...)",
+     " value_class_name, value_script) for a typed copy.", ()),
+    ("node_path", "NodePath", "destroy(...)", "(), (NodePath) or (String).", ()),
+    ("plane", "Plane", "distance_to(...)",
      "(), (Plane), (normal: Vector3), (normal, d), (normal, point), (a, b, c: Vector3) or"
-     " (a, b, c, d: float).", (), ()),
-    ("projection", "projection", "Projection", "inverse(...)",
-     "(), (Projection), (Transform3D) or (x, y, z, w: Vector4).", (), ()),
-    ("quaternion", "quaternion", "Quaternion", "angle_to(...)",
+     " (a, b, c, d: float).", ()),
+    ("projection", "Projection", "inverse(...)",
+     "(), (Projection), (Transform3D) or (x, y, z, w: Vector4).", ()),
+    ("quaternion", "Quaternion", "angle_to(...)",
      "(), (Quaternion), (Basis), (axis: Vector3, angle), (arc_from, arc_to: Vector3) or"
-     " (x, y, z, w: float).", (), ()),
-    ("rect2", "rect2", "Rect2", "abs(...)",
+     " (x, y, z, w: float).", ()),
+    ("rect2", "Rect2", "abs(...)",
      "(), (Rect2), (Rect2i), (position, size: Vector2) or (x, y, width, height: float).",
-     ("rect2i_",), ()),
-    ("rect2i", "rect2i", "Rect2i", "abs(...)",
-     "(), (Rect2i), (Rect2), (position, size: Vector2i) or (x, y, width, height: int).", (), ()),
-    ("rid", "rid", "RID", "get_id(...)", "() or (RID).", (), ()),
-    ("signal", "signal", "Signal", "connect(...)",
-     "(), (Signal) or (object, signal: StringName).", (), ()),
-    ("String", "string", "String", "find(...)", "(), (String), (StringName) or (NodePath).",
-     ("string_name_",),
-     ("// It is String, not string, so a file that imports it keeps Odin's own `string` type.",)),
-    ("string_name", "string_name", "StringName", "find(...)",
-     "(), (StringName) or (String).", (), ()),
-    ("transform2d", "transform2d", "Transform2D", "inverse(...)",
+     ("rect2i_",)),
+    ("rect2i", "Rect2i", "abs(...)",
+     "(), (Rect2i), (Rect2), (position, size: Vector2i) or (x, y, width, height: int).", ()),
+    ("rid", "RID", "get_id(...)", "() or (RID).", ()),
+    ("signal", "Signal", "connect(...)",
+     "(), (Signal) or (object, signal: StringName).", ()),
+    ("string", "String", "find(...)", "(), (String), (StringName) or (NodePath).",
+     ("string_name_",)),
+    ("string_name", "StringName", "find(...)",
+     "(), (StringName) or (String).", ()),
+    ("transform2d", "Transform2D", "inverse(...)",
      "(), (Transform2D), (rotation: float, position: Vector2), (rotation: float, scale: Vector2,"
-     " skew: float, position: Vector2) or (x, y, origin: Vector2).", (), ()),
-    ("transform3d", "transform3d", "Transform3D", "inverse(...)",
+     " skew: float, position: Vector2) or (x, y, origin: Vector2).", ()),
+    ("transform3d", "Transform3D", "inverse(...)",
      "(), (Transform3D), (basis: Basis, origin: Vector3), (x, y, z, origin: Vector3) or"
-     " (Projection).", (), ()),
-    ("vector2", "vector2", "Vector2", "length(...)",
-     "(), (Vector2), (Vector2i) or (x, y: float).", ("vector2i_",), ()),
-    ("vector2i", "vector2i", "Vector2i", "abs(...)", "(), (Vector2i), (Vector2) or (x, y: int).",
-     (), ()),
-    ("vector3", "vector3", "Vector3", "length(...)",
-     "(), (Vector3), (Vector3i) or (x, y, z: float).", ("vector3i_",), ()),
-    ("vector3i", "vector3i", "Vector3i", "abs(...)",
-     "(), (Vector3i), (Vector3) or (x, y, z: int).", (), ()),
-    ("vector4", "vector4", "Vector4", "length(...)",
-     "(), (Vector4), (Vector4i) or (x, y, z, w: float).", ("vector4i_",), ()),
-    ("vector4i", "vector4i", "Vector4i", "abs(...)",
-     "(), (Vector4i), (Vector4) or (x, y, z, w: int).", (), ()),
+     " (Projection).", ()),
+    ("vector2", "Vector2", "length(...)",
+     "(), (Vector2), (Vector2i) or (x, y: float).", ("vector2i_",)),
+    ("vector2i", "Vector2i", "abs(...)", "(), (Vector2i), (Vector2) or (x, y: int).",
+     ()),
+    ("vector3", "Vector3", "length(...)",
+     "(), (Vector3), (Vector3i) or (x, y, z: float).", ("vector3i_",)),
+    ("vector3i", "Vector3i", "abs(...)",
+     "(), (Vector3i), (Vector3) or (x, y, z: int).", ()),
+    ("vector4", "Vector4", "length(...)",
+     "(), (Vector4), (Vector4i) or (x, y, z, w: float).", ("vector4i_",)),
+    ("vector4i", "Vector4i", "abs(...)",
+     "(), (Vector4i), (Vector4) or (x, y, z, w: int).", ()),
 ]
 for _elem in ["byte", "int32", "int64", "float32", "float64", "string", "vector2", "vector3",
               "vector4", "color"]:
     _type = "Packed" + _elem.capitalize() + "Array"
     _name = f"packed_{_elem}_array"
-    BUILTINS.append((_name, _name, _type, "find(...)", f"(), ({_type}) or (Array).", (), ()))
-
-# Class packages whose snake name is an Odin base/core/vendor package name: Odin needs package
-# names unique across a program, and its check is case-sensitive, so these are capitalized.
-CAPITALIZED = {
-    "OS": "OS", "Thread": "Thread", "Time": "Time", "Image": "Image", "Crypto": "Crypto",
-    "Noise": "Noise", "TextEdit": "TextEdit",
-}
+    BUILTINS.append((_name, _type, "find(...)", f"(), ({_type}) or (Array).", ()))
 
 # The header's example call of a class package: the first of these methods the class has, or
 # else its first method.
@@ -122,13 +115,12 @@ def alias_name(method):
     return method + "_" if method in ODIN_KEYWORDS else method
 
 
-def header(type_name, pkg, example, long_example, keywords, extra):
+def header(type_name, pkg, example, long_example, keywords):
     lines = [
         f"// Short names for the {type_name} procs of package godot: `{pkg}.{example}` is",
         f"// `godot.{long_example}`. Each name is an alias resolved at compile time, so a call costs",
         "// the same as the long name. This package imports godot; godot never imports it.",
     ]
-    lines += extra
     if keywords:
         quoted = ", ".join(f"`{k}`" for k in keywords)
         lines.append(f"// {quoted}, an Odin keyword, takes a trailing underscore.")
@@ -163,7 +155,8 @@ def collation_key(name):
 def emit_builtins(names, class_proc_names):
     """Writes one package per BUILTINS row. Engine class procs that share the prefix (ColorRect's
     color_rect_*, PlaneMesh's plane_mesh_*) belong to the class packages and are left out."""
-    for pkg, prefix, type_name, example, ctor, skip, extra in BUILTINS:
+    for prefix, type_name, example, ctor, skip in BUILTINS:
+        pkg = type_name
         methods = sorted(
             (
                 n[len(prefix) + 1:] for n in names
@@ -177,7 +170,7 @@ def emit_builtins(names, class_proc_names):
         aliases = [(alias_name(m), m) for m in methods]
         keywords = [m for m in methods if m in ODIN_KEYWORDS]
         width = max(len(a) for a, _ in aliases + [("new", "")])
-        lines = header(type_name, pkg, example, f"{prefix}_{example}", keywords, list(extra))
+        lines = header(type_name, pkg, example, f"{prefix}_{example}", keywords)
         lines += [f"package {pkg}", "", 'import "../../godot"', "", f"{type_name} :: godot.{type_name}", ""]
         lines += [f"// The constructors, picked by the argument types: {ctor}"]
         lines += [f"{'new'.ljust(width)} :: godot.{prefix}_new", ""]
@@ -212,17 +205,6 @@ def class_procs():
     return by_class
 
 
-def class_package_name(klass, prefix):
-    if klass in CAPITALIZED:
-        return CAPITALIZED[klass]
-
-    def split(match):
-        after = match.string[match.end():match.end() + 1]
-        return f"_{match.group(1)}d" + ("_" if after and after != "_" else "")
-
-    return re.sub(r"_?([123])_?d(?=(_|$|[a-z0-9]))", split, prefix)
-
-
 def emit_classes(names, by_class):
     made = {}
     for klass, procs in sorted(by_class.items()):
@@ -230,7 +212,7 @@ def emit_classes(names, by_class):
         if len(prefixes) != 1:
             sys.exit(f"odin_aliasgen: {klass} has procs under several prefixes: {sorted(prefixes)}")
         prefix = prefixes.pop()
-        pkg = class_package_name(klass, prefix)
+        pkg = klass
         if pkg.lower() in made:
             sys.exit(f"odin_aliasgen: {klass} and {made[pkg.lower()]} both map to package {pkg}")
         made[pkg.lower()] = klass
@@ -240,7 +222,7 @@ def emit_classes(names, by_class):
         has_singleton = f"{prefix}_singleton" in names
         width = max(len(a) for a, _ in aliases + ([("singleton", "")] if has_singleton else []))
         example = next((m for m in CLASS_EXAMPLES if m in methods), methods[0])
-        lines = header(klass, pkg, f"{example}(...)", f"{prefix}_{example}(...)", keywords, [])
+        lines = header(klass, pkg, f"{example}(...)", f"{prefix}_{example}(...)", keywords)
         lines += [f"package {pkg}", "", 'import "../../godot"', "", f"{klass} :: godot.{klass}", ""]
         if has_singleton:
             lines += [f"{'singleton'.ljust(width)} :: godot.{prefix}_singleton", ""]

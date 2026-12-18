@@ -4,9 +4,9 @@ package example
 
 import gde "../../gdextension"
 import "../../godot"
-import "../../godot/callable"
-import "../../godot/input_event_key"
-import "../../godot/object"
+import "../../godot/Callable"
+import "../../godot/InputEventKey"
+import "../../godot/Object"
 
 @(export, link_name = "example_init")
 example_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
@@ -114,7 +114,7 @@ ticker_process :: proc(self: ^Ticker, delta: f64) {
 
 ticker_input :: proc(self: ^Ticker, event: godot.InputEvent) {
 	if key := godot.cast_to(event, godot.InputEventKey); key != nil {
-		self.last_key = i64(input_event_key.get_keycode(key))
+		self.last_key = i64(InputEventKey.get_keycode(key))
 	}
 }
 
@@ -122,7 +122,7 @@ ticker_input :: proc(self: ^Ticker, event: godot.InputEvent) {
 apply :: proc(f: godot.Callable, x: f64) -> f64 {
 	f := f
 	arg := godot.variant(x)
-	r := callable.call(&f, arg)
+	r := Callable.call(&f, arg)
 	defer gde.variant_destroy(&r)
 	defer gde.variant_destroy(&arg)
 	return godot.variant_float(&r)
@@ -131,7 +131,7 @@ apply :: proc(f: godot.Callable, x: f64) -> f64 {
 // `target.method(x)` as a float, through Object.call.
 call_float :: proc(target: godot.Object, method: godot.StringName, x: f64) -> f64 {
 	arg := godot.variant(x)
-	r := object.call(target, method, arg)
+	r := Object.call(target, method, arg)
 	defer gde.variant_destroy(&r)
 	defer gde.variant_destroy(&arg)
 	return godot.variant_float(&r)
