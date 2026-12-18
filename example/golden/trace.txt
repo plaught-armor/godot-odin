@@ -25,6 +25,9 @@ class Bag
   colors() = PackedStringArray("red", "green", "blue")
   count() = 0
   count_text("Ab, cd ef", "Ab, cd ef", 3, 3) = 0
+  counter(3) = Callable(2) -> null
+  counter_last() = 5
+  counters_released() = 1
   decompressed_in_house() = 0
   describe(<Node>, 3) = 21
   dict_copies_counted({"a": 1, "b": 2}) = true
@@ -216,7 +219,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 233
+  variant_calls() = 236
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true

@@ -218,6 +218,18 @@ func _check_wired() -> int:
 	return failures
 
 
+# Makes a `Bag.counter` Callable and a copy, calls both, and checks nothing is released while they
+# live. The caller checks the release once this returns and its stack slots are gone.
+func _use_counter(b2: Bag, released: int) -> int:
+	var count: Callable = b2.counter(100)
+	var copy: Callable = count
+	count.call(5)
+	copy.call(7)
+	if Bag.counter_last() != 112 or Bag.counters_released() != released or count.get_argument_count() != 1:
+		print("FAIL: Bag.counter reached %d, released %d, not 112 and 0" % [Bag.counter_last(), Bag.counters_released() - released])
+		return 1
+	return 0
+
 func _check_extras() -> int:
 	var failures: int = 0
 	var b: Bag = Bag.new()
@@ -842,19 +854,10 @@ func _check_extras() -> int:
 		print("FAIL: Bag's no-parameter Callables gave %s and %d, not %d and %d" % [b2.get(&"slot_0"), Bag.proc_total(), slot_0 + 1, ticks + 2])
 		failures += 1
 	# A data Callable carries a total of its own, which it releases once, when its last copy goes.
+	# The copies live in `_use_counter`, whose return drops them all: GDScript keeps a call's result
+	# in a hidden stack slot until the function returns, so a copy outlives `count = Callable()`.
 	var released: int = Bag.counters_released()
-	var count: Callable = b2.counter(100)
-	var copy: Callable = count
-	count.call(5)
-	copy.call(7)
-	if Bag.counter_last() != 112 or Bag.counters_released() != released or count.get_argument_count() != 1:
-		print("FAIL: Bag.counter reached %d, released %d, not 112 and 0" % [Bag.counter_last(), Bag.counters_released() - released])
-		failures += 1
-	count = Callable()
-	if Bag.counters_released() != released:
-		print("FAIL: Bag.counter released its total while a copy was left")
-		failures += 1
-	copy = Callable()
+	failures += _use_counter(b2, released)
 	if Bag.counters_released() != released + 1:
 		print("FAIL: Bag.counter released its total %d times, not once" % [Bag.counters_released() - released])
 		failures += 1
