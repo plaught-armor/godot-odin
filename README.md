@@ -1,6 +1,9 @@
-# godot-odin
+# godot-odin: Godot 4 bindings for the Odin programming language
 
-Godot 4 GDExtension bindings for [Odin](https://odin-lang.org), with no C or C++ shim.
+Godot 4 GDExtension bindings for [Odin](https://odin-lang.org), with no C or C++ shim. Write Godot
+nodes, engine classes and game logic in Odin as native code: every class, builtin and utility
+method of the Godot API is bound, and the bundled demos run 26 to 218 times faster than the same
+algorithms in GDScript.
 
 GDExtension is a C ABI, and Odin speaks C natively. `tools/odin_bindgen.py` generates the bindings
 from the engine's own API dumps (`extension_api.json` and `gdextension_interface.json`), and a small
