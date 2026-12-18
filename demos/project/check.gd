@@ -16,6 +16,7 @@ var _scenes: PackedStringArray = [
 	"res://terrain/terrain.tscn",
 	"res://swarm/swarm.tscn",
 	"res://churn/churn.tscn",
+	"res://chunks/chunks.tscn",
 ]
 var _failures: int = 0
 var _scene: int = -1
@@ -31,11 +32,12 @@ func _initialize() -> void:
 	_check_terrain()
 	_check_swarm()
 	_check_churn()
+	_check_chunks()
 
 
 func _process(_delta: float) -> bool:
 	_frames += 1
-	if _scene >= 0 and _frames == TOGGLE_FRAME:
+	if _scene >= 0 and _scene < _scenes.size() and _frames == TOGGLE_FRAME:
 		var tab: InputEventKey = InputEventKey.new()
 		tab.keycode = KEY_TAB
 		tab.pressed = true
@@ -44,10 +46,15 @@ func _process(_delta: float) -> bool:
 		return false
 	_scene += 1
 	_frames = 0
-	if _scene >= _scenes.size():
+	if _scene == _scenes.size():
+		# Closes the last scene, so the check below sees every scene gone.
+		unload_current_scene()
+		return false
+	if _scene > _scenes.size():
 		OS.remove_logger(_gate)
 		if _gate.count() > 0:
 			_fail("%d errors or warnings above" % _gate.count())
+		_check_chunks_freed()
 		print("demos: PASS" if _failures == 0 else "demos: FAIL (%d)" % _failures)
 		quit(0 if _failures == 0 else 1)
 		return true
@@ -55,6 +62,23 @@ func _process(_delta: float) -> bool:
 	if err != OK:
 		_fail("cannot open %s: %s" % [_scenes[_scene], error_string(err)])
 	return false
+
+
+## After every scene has closed: no chunk task left unwaited and no chunk left alive, on either
+## backend.
+func _check_chunks_freed() -> void:
+	var probe: ChunkStreamOdin = ChunkStreamOdin.new()
+	var left: Array[int] = [
+		probe.pending_tasks(),
+		probe.live_chunks(),
+		ChunkStreamGd.pending,
+		TerrainChunkGd.live(),
+	]
+	if left != [0, 0, 0, 0]:
+		_fail(
+			"chunks: tasks and chunks left over (Odin tasks, chunks, GDScript tasks, chunks): %s"
+			% [left]
+		)
 
 
 func _fail(what: String) -> void:
@@ -279,7 +303,12 @@ func _check_churn() -> void:
 		RenderingServer.multimesh_create(),
 	]
 	for m: RID in meshes:
-		RenderingServer.multimesh_allocate_data(m, CAPACITY, RenderingServer.MULTIMESH_TRANSFORM_2D, true)
+		RenderingServer.multimesh_allocate_data(
+			m,
+			CAPACITY,
+			RenderingServer.MULTIMESH_TRANSFORM_2D,
+			true,
+		)
 	var odin: ChurnOdin = ChurnOdin.new()
 	var gd: ChurnSim = ChurnSim.new()
 	odin.setup(CAPACITY, 1280.0, 720.0, SEED, meshes[0])
@@ -300,7 +329,10 @@ func _check_churn() -> void:
 	)
 	var counts: Array[int] = [odin.live(), odin.tagged(), odin.despawned()]
 	if counts != [gd.live(), gd.tagged(), gd.despawned()]:
-		_fail("churn: Odin counts %s, GDScript %s" % [counts, [gd.live(), gd.tagged(), gd.despawned()]])
+		_fail(
+			"churn: Odin counts %s, GDScript %s"
+			% [counts, [gd.live(), gd.tagged(), gd.despawned()]]
+		)
 	if not full or counts[1] == 0 or counts[2] == 0:
 		_fail("churn: the pool never filled, or nothing was tagged or despawned: %s" % [counts])
 	_report("churn", t1 - t0, t2 - t1)
@@ -310,12 +342,140 @@ func _check_churn() -> void:
 		RenderingServer.free_rid(m)
 
 
+## Builds 64 chunks, shuffled, on each backend, compares them coordinate by coordinate, checks that
+## neighbours share their edges, then flies each stream for FLIGHT frames and prints the slowest.
+func _check_chunks() -> void:
+	const SIDE: int = 8
+	var cap: int = ChunkStreamGd.worker_cap()
+	var at: Array[Vector2i] = []
+	for z: int in SIDE:
+		for x: int in SIDE:
+			at.append(Vector2i(x - SIDE / 2, z - SIDE / 2))
+	var rng: int = SEED
+	for i: int in range(at.size() - 1, 0, -1):
+		rng ^= (rng << 13) & 0xFFFFFFFF
+		rng ^= rng >> 17
+		rng ^= (rng << 5) & 0xFFFFFFFF
+		var j: int = rng % (i + 1)
+		var held: Vector2i = at[i]
+		at[i] = at[j]
+		at[j] = held
+	var coords: PackedInt32Array = []
+	for c: Vector2i in at:
+		coords.append(c.x)
+		coords.append(c.y)
+	var odin: ChunkStreamOdin = ChunkStreamOdin.new()
+	var gd: ChunkStreamGd = ChunkStreamGd.new()
+	odin.setup(SEED, 0, cap, RID(), RID())
+	gd.setup(SEED, 0, cap, RID(), RID())
+	var t0: int = Time.get_ticks_usec()
+	var threaded: Array = odin.build_set(coords, true)
+	var t1: int = Time.get_ticks_usec()
+	var single: Array = odin.build_set(coords, false)
+	var t2: int = Time.get_ticks_usec()
+	var scripted: Array = gd.build_set(coords)
+	var t3: int = Time.get_ticks_usec()
+	var by_coord: Dictionary[Vector2i, TerrainChunk] = { }
+	for i: int in at.size():
+		for c: Resource in [threaded[i], single[i], scripted[i]]:
+			if c.coord != at[i]:
+				_fail("chunks: chunk %d is at %s, not %s" % [i, c.coord, at[i]])
+				return
+		_same_chunk("Odin threaded and single-threaded", threaded[i], single[i])
+		_same_chunk("Odin and GDScript", threaded[i], scripted[i])
+		by_coord[at[i]] = threaded[i]
+	for c: Vector2i in at:
+		if by_coord.has(c + Vector2i(1, 0)):
+			_same_edge(by_coord[c], by_coord[c + Vector2i(1, 0)], 1, 0)
+		if by_coord.has(c + Vector2i(0, 1)):
+			_same_edge(by_coord[c], by_coord[c + Vector2i(0, 1)], 0, 1)
+	_report("chunks", t1 - t0, t3 - t2)
+	print(
+		(
+			"chunks   %d chunks, odin single-threaded %.2f ms, %d tasks in flight at most"
+			% [at.size(), (t2 - t1) / 1000.0, cap]
+		)
+	)
+	threaded.clear()
+	single.clear()
+	scripted.clear()
+	by_coord.clear()
+	var scenario: RID = get_root().get_world_3d().scenario
+	var odin_worst: int = _fly(odin, scenario, cap)
+	var gd_worst: int = _fly(gd, scenario, cap)
+	print(
+		(
+			"chunks   worst frame of %d, odin %.2f ms, gdscript %.2f ms"
+			% [FLIGHT, odin_worst / 1000.0, gd_worst / 1000.0]
+		)
+	)
+
+
+## Frames in the timed flight.
+const FLIGHT: int = 120
+const FRAME_USEC: int = 16667
+
+
+## Flies `stream` (either backend) along the chunk scene's path for FLIGHT frames, each held to
+## FRAME_USEC, and returns the slowest `update` in microseconds. Empties the stream after.
+func _fly(stream: RefCounted, scenario: RID, cap: int) -> int:
+	const FLIGHT_SEED: int = 777
+	const RADIUS: int = 7
+	stream.setup(FLIGHT_SEED, RADIUS, cap, scenario, RID())
+	var path: GDScript = load("res://chunks/chunks.gd")
+	var worst: int = 0
+	for f: int in FLIGHT:
+		var here: Vector3 = path.path_point(f * 40.0 / 60.0)
+		var start: int = Time.get_ticks_usec()
+		stream.update(here.x, here.z)
+		var used: int = Time.get_ticks_usec() - start
+		worst = maxi(worst, used)
+		OS.delay_usec(maxi(FRAME_USEC - used, 0))
+	if stream.built == 0 or stream.attached == 0:
+		_fail("chunks: a flight built or attached nothing")
+	stream.reset()
+	return worst
+
+
+## Fails unless chunks `a` and `b` hold the same arrays, bit for bit; `what` names the pair.
+func _same_chunk(what: String, a: Resource, b: Resource) -> void:
+	for field: StringName in [&"vertices", &"normals", &"colors", &"indices"]:
+		var x: Variant = a.get(field)
+		var y: Variant = b.get(field)
+		if x.size() != y.size():
+			_fail("chunks: %s %s at %s: %d against %d" % [what, field, a.coord, x.size(), y.size()])
+			return
+		for i: int in x.size():
+			if x[i] != y[i]:
+				_fail(
+					"chunks: %s %s at %s differ at %d: %s, %s"
+					% [what, field, a.coord, i, x[i], y[i]]
+				)
+				return
+
+
+## Fails unless chunk `b`, one chunk past `a` along (`dx`, `dz`), starts with the heights, normals
+## and colours `a` ends with.
+func _same_edge(a: TerrainChunk, b: TerrainChunk, dx: int, dz: int) -> void:
+	var n: int = ChunkSim.VERTS
+	for e: int in n:
+		var ka: int = e * n + n - 1 if dx == 1 else (n - 1) * n + e
+		var kb: int = e * n if dx == 1 else e
+		if (
+			a.vertices[ka].y != b.vertices[kb].y
+			or a.normals[ka] != b.normals[kb] or a.colors[ka] != b.colors[kb]
+		):
+			_fail("chunks: %s and %s differ on their shared edge at %d" % [a.coord, b.coord, e])
+			return
+
+
 ## Counts every error and warning reported while it is installed, from any thread, so that one the
 ## checks themselves do not catch still fails the run.
 class ErrorGate:
 	extends Logger
 	var _lock: Mutex = Mutex.new()
 	var _count: int = 0
+
 
 	func _log_error(
 		_function: String,
@@ -330,6 +490,7 @@ class ErrorGate:
 		_lock.lock()
 		_count += 1
 		_lock.unlock()
+
 
 	func count() -> int:
 		_lock.lock()
