@@ -2,7 +2,8 @@
 
 Every public proc and type in the `godot` package, grouped by job. The doc comment above each one
 in the source is the full contract. This page tells you which one to reach for. See
-[Getting started](getting-started.md) for a walkthrough.
+[Getting started](getting-started.md) for a walkthrough. The [API reference](https://plaught-armor.github.io/godot-odin/)
+site lists every declaration of every package, with search.
 
 Each page below holds one group of sections. Open the one whose job you need.
 
