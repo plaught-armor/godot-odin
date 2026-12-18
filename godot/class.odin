@@ -292,14 +292,20 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 			gde.editor_help_load_xml_from_utf8_chars_and_len(cstring(raw_data(class_docs)), gde.Int(len(class_docs)))
 		}
 		if on_editor == nil { return }
-		context = here()
+		// A call mark, as for any call from the engine: registering takes temp (formatted names),
+		// and without one it stays held for the life of the process.
+		mark := enter()
+		context = call_context(mark)
 		registering_editor = true
 		on_editor()
 		registering_editor = false
 		return
 	}
 	if level != .INITIALIZATION_SCENE { return }
-	context = here()
+	// A call mark, as for any call from the engine: registering takes temp (formatted names),
+	// and without one it stays held for the life of the process.
+	mark := enter()
+	context = call_context(mark)
 	crash_report_install()
 	load_variants()
 	crash_file_install()
@@ -412,7 +418,8 @@ check_replaced_version :: proc() {
 
 @(private)
 deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
-	context = here()
+	mark := enter()
+	context = call_context(mark)
 	if level == .INITIALIZATION_EDITOR {
 		for i := len(plugins) - 1; i >= 0; i -= 1 { gde.editor_remove_plugin(plugins[i]) }
 		clear(&plugins)
@@ -427,6 +434,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	for i := len(singletons) - 1; i >= 0; i -= 1 { engine_unregister_singleton(engine, singletons[i]^) }
 	coroutine_close()
 	if on_unload != nil { on_unload() }
+	gpu_close()
 	for i := len(registered) - 1; i >= 0; i -= 1 {
 		gde.classdb_unregister_extension_class(library, registered[i])
 	}
@@ -502,7 +510,8 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		}
 		// A node already ready gets no second POST_ENTER_TREE: wire the fresh `T` now.
 		if c.ready != nil && node_is_node_ready(Node(object)) {
-			context = here()
+			mark := enter()
+			context = call_context(mark)
 			ready(c.ready, Object(object), self_of(T, instance))
 		}
 		return instance

@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 # Build the demos extension into demos/project/bin. Given an engine, also run check.gd: every demo's
-# Odin and GDScript backends from one seed, compared output for output, with their timings.
+# Odin and GDScript backends from one seed, compared output for output, with their timings. With a
+# display, also run the compute demo's check under each rendering method: headless has no
+# RenderingDevice. Run this script under tools/hidden_display.sh to keep those windows hidden.
 #
 #   demos/build.sh [/path/to/godot]
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p project/bin
+# The std430 checks and GLSL struct regenerated from the demos' // std430 structs match the committed ones.
+gpugen=$(mktemp -d)
+trap 'rm -rf "$gpugen"' EXIT
+python3 ../tools/odin_gpugen.py --package demos --import ../../godot --glsl "$gpugen/particles.glslinc" src "$gpugen"
+for f in src/gen_gpu.odin project/compute/particles.glslinc; do
+	if ! diff -u "$f" "$gpugen/${f##*/}"; then echo "gpu golden: FAIL ${f##*/}"; exit 1; fi
+done
 odin build src -build-mode:shared -o:aggressive -out:project/bin/libdemos.linux.x86_64.so
 # clean NAME FILE: fails on any leak the engine reported, and on any error or warning it printed,
 # as example/build.sh does. The script's own Logger gate cannot see what the engine prints after
@@ -18,9 +27,20 @@ clean() {
 }
 if [ $# -gt 0 ]; then
 	log=$(mktemp)
-	trap 'rm -f "$log"' EXIT
+	trap 'rm -rf "$gpugen" "$log"' EXIT
 	../tools/import_project.sh "$1" project >"$log" 2>&1 || { cat "$log"; echo "import: FAIL"; exit 1; }
 	clean import "$log"
 	"$1" --headless --path project -s check.gd 2>&1 | tee "$log"
 	clean check.gd "$log"
+	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+		# tools/nosbrk.c keeps the engine's bundled SDL off the brk heap glibc malloc uses: see it.
+		cc -O2 -shared -fPIC -Wall -Werror -o "$gpugen/libnosbrk.so" ../tools/nosbrk.c
+		for method in forward_plus mobile gl_compatibility; do
+			LD_PRELOAD="$gpugen/libnosbrk.so${LD_PRELOAD:+:$LD_PRELOAD}" "$1" --path project --rendering-method "$method" -s compute/compute_render.gd >"$log" 2>&1 || { cat "$log"; echo "$method compute: FAIL"; exit 1; }
+			clean "$method compute" "$log"
+			grep '^compute:' "$log" | sed "s/^/$method /"
+			if [ "$method" = gl_compatibility ]; then want='compute: SKIP no RenderingDevice (gl_compatibility)'; else want='compute: PASS'; fi
+			grep -qx "$want" "$log" || { echo "$method compute: FAIL no $want"; exit 1; }
+		done
+	fi
 fi

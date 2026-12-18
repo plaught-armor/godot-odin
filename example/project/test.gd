@@ -7618,8 +7618,12 @@ func _check_untyped() -> int:
 
 
 # Each call gives back the temp memory it took: a small take, and one past the arena's 4 MiB block.
+# Nothing is held between calls, not even what registering the classes took at load.
 func _check_temp() -> int:
 	var before: int = WalkMath.temp_in_use()
+	if before != 0:
+		print("FAIL: %d bytes of temp held between calls, not 0" % before)
+		return 1
 	for bytes: int in [64, 8 << 20, 64]:
 		WalkMath.scratch(bytes)
 		if WalkMath.temp_in_use() != before:
@@ -7990,10 +7994,15 @@ func _check_reports() -> int:
 	var logger: ReportLogger = ReportLogger.new()
 	OS.add_logger(logger)
 	_gate.set_muted(true)
+	var temp: int = WalkMath.temp_in_use()
 	for kind: int in 4:
 		Bag.report(kind)
+	var temp_after: int = WalkMath.temp_in_use()
 	_gate.set_muted(false)
 	OS.remove_logger(logger)
+	if temp_after != temp:
+		print("FAIL: Bag.report's errors, through the loggers, left temp at %d bytes, not %d" % [temp_after, temp])
+		return 1
 	var want: Array[Array] = [
 		[Logger.ERROR_TYPE_ERROR, "bag_report", "extras.odin", -1, "kind == 0", "bag 0"],
 		[Logger.ERROR_TYPE_WARNING, "bag_report", "extras.odin", -1, "kind == 1", "bag 1"],
