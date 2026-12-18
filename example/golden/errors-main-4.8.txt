@@ -177,6 +177,16 @@
      16 ERROR unguarded_linear_insert (./core/templates/sort_array.h)
      24 ERROR unicode_at (core/string/ustring.cpp)
       1 SCRIPT ERROR jump (res://bag.gd)
+  13150 UNICODE-FAILED Byte is not a correct continuation byte after
+  60144 UNICODE-FAILED Invalid unicode codepoint, cannot represent as ASCII/Latin-1
+    152 UNICODE-FAILED Overlong encoding
+    399 UNICODE-FAILED Unpaired lead surrogate
+    608 UNICODE-FAILED Unpaired trail surrogate
+  19204 UNICODE-REPLACED Invalid UTF-8 leading byte
+  31938 UNICODE-REPLACED Invalid unicode codepoint
+   5452 UNICODE-REPLACED Missing UTF-8 continuation byte
+   6052 UNICODE-REPLACED Unexpected NUL character
+     65 UNICODE-REPLACED Unpaired surrogate
       6 WARNING  (godot/access.odin)
      76 WARNING  (godot/basis.odin)
      21 WARNING  (godot/plane.odin)

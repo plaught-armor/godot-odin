@@ -1043,7 +1043,7 @@ func _check_replaced_naturals(b2: Bag) -> int:
 	var fixed: Array[String] = ["", "a", "A", "b", ".", "..", ".a", "a.", "_", "__", "_a", "_.", "._", "a_", "0", "00",
 			"1", "01", "10", "9", "a1", "a01", "a10", "a9", "a1b", "a01b", "a1B", "A10", "a 1", "1a", "file2.txt",
 			"file10.txt", "File2.txt", "file02.txt", "_file", ".file", "é1", "É1", "12345678901234567890",
-			"12345678901234567891", "a\u0000b", "a\u00001", "scene_boss_fight_010.tscn", "scene_boss_fight_10.tscn",
+			"12345678901234567891", "a\uFFFDb", "a\uFFFD1", "scene_boss_fight_010.tscn", "scene_boss_fight_10.tscn",
 			"scene_boss_fight_10.tscx", "Scene_Boss_Fight_9.tscn", "scene_boss_fight"]
 	for s: String in fixed:
 		for to: String in fixed:
@@ -1101,7 +1101,7 @@ func _check_replaced_edit(b2: Bag, s: String, count: int, position: int, what: S
 func _check_replaced_edits(b2: Bag) -> int:
 	var failures := 0
 	var a := "a".unicode_at(0)
-	for s: String in ["", "a", "ab", "aaa", "abcabc", "héllo wörld", "a\u0000b", "res://scenes/level_01.tscn"]:
+	for s: String in ["", "a", "ab", "aaa", "abcabc", "héllo wörld", "a\uFFFDb", "res://scenes/level_01.tscn"]:
 		for count: int in [0, 1, 2, 3, 7]:
 			for position: int in [0, 1, 2, 5, 6, 7, 100]:
 				failures += _check_replaced_edit(b2, s, count, position, "xyz", count, a, 0x1F600)
@@ -1309,8 +1309,8 @@ func _check_replaced_char_set(b2: Bag, s: String, keys: String, with: int) -> in
 func _check_replaced_char_sets(b2: Bag) -> int:
 	var failures := 0
 	var x := "x".unicode_at(0)
-	for s: String in ["", "a", "ab", "aaa", "abab", "abcabc", "héllo wörld", "a\u0000b", "res://scenes/level_01.tscn"]:
-		for keys: String in ["", "a", "ab", "ba", "aa", "abc", "/_", "éö", "\u0000", "a\u0000", "xyz"]:
+	for s: String in ["", "a", "ab", "aaa", "abab", "abcabc", "héllo wörld", "a\uFFFDb", "res://scenes/level_01.tscn"]:
+		for keys: String in ["", "a", "ab", "ba", "aa", "abc", "/_", "éö", "\uFFFD", "a\uFFFD", "xyz"]:
 			failures += _check_replaced_char_set(b2, s, keys, x)
 	# Longer Strings, which lose most or all of their characters.
 	for count: int in [85, 86, 200]:
@@ -1365,7 +1365,7 @@ func _check_replaced_file_paths(b2: Bag) -> int:
 		failures += _check_replaced_file_path(b2, "res://" + "ab/".repeat(count) + "../x.y")
 	# path_join of every pair of these, as String and as StringName.
 	var parts: Array[String] = ["", "a", "/", "a/", "/a", "//", "a//", "\\", "a\\", "res://", "res://scenes", "level_01.tscn",
-			"/level_01.tscn", "é", "a\u0000b"]
+			"/level_01.tscn", "é", "a\uFFFDb"]
 	for s: String in parts:
 		for path: String in parts:
 			var n := StringName(s)
@@ -1979,7 +1979,7 @@ func _check_variant_utilities(b2: Bag) -> int:
 		"PackedColorArray(1, 0, 0, 1)", "Vector2Array(1, 2)", "PoolVector2Array()", "Vector3Array(1, 2, 3)",
 		"PoolVector3Array(1, 2, 3)", "Vector4Array(1, 2, 3, 4, 5)", "PoolVector4Array()", "ColorArray(1, 1, 1, 1)",
 		"PoolColorArray(0, 0, 0, 0)", "Array[int]([1])", "Unknown(1)", "1 2", "[1] junk", "\"a\" \"b\"", ")",
-		"1" + String.chr(0) + "2", "[1" + String.chr(0) + "]", "[\"a\"" + String.chr(0) + "]", String.chr(0) + "1"])
+		"1" + "\uFFFD" + "2", "[1" + "\uFFFD" + "]", "[\"a\"" + "\uFFFD" + "]", "\uFFFD" + "1"])
 	for text: String in parse_texts:
 		cases.append([22, text])
 		want.append(str_to_var(text))
@@ -2005,8 +2005,8 @@ func _check_variant_utilities(b2: Bag) -> int:
 		PackedFloat32Array([neg_zero, NAN, -NAN, nan_payload]), PackedFloat64Array([neg_zero, NAN, nan_payload64]),
 		PackedVector2Array([Vector2(neg_zero, NAN), Vector2(1, 2)]), PackedVector3Array([Vector3(neg_zero, 0, NAN)]),
 		PackedColorArray([Color(neg_zero, NAN, 0, 1)]), PackedVector4Array([Vector4(neg_zero, NAN, 1, 2)]),
-		"a" + String.chr(0) + "b", String.chr(0), "é€😀", &"name", &"",
-		PackedStringArray(["", "é", "a" + String.chr(0) + "b"]),
+		"a" + "\uFFFD" + "b", "\uFFFD", "é€😀", &"name", &"",
+		PackedStringArray(["", "é", "a" + "\uFFFD" + "b"]),
 		func() -> int: return 1, node.get_name.bind(1), Callable(node, &"missing"), Signal(node, &"custom"),
 		Signal(counted, &"x"), [Vector2(1, 2), {Color(0.5, 0, 0, 1): PackedByteArray([1])}, ^"a/b:c", node.ready],
 		{Vector3i(1, 2, 3): [Transform2D(), PackedVector3Array([Vector3(1, 2, 3)])], &"k": Rect2(1, 2, 3, 4)}]
@@ -3074,7 +3074,7 @@ func _check_replaced_string_sorts(b2: Bag) -> int:
 			for k: int in rng.randi_range(0, 6):
 				t += char(codes[rng.randi_range(0, codes.size() - 1)])
 			if round % 8 == 3 and rng.randi_range(0, 9) == 0:
-				t += String.chr(0) + "a"
+				t += "\uFFFD" + "a"
 			texts.append(t)
 		var before: PackedStringArray = texts.duplicate()
 		var want: PackedStringArray = texts.duplicate()
@@ -3362,7 +3362,7 @@ func _check_replaced_buffers(b2: Bag) -> int:
 # so a failure repeats. Returns 1 on a mismatch.
 func _check_replaced_digests(b2: Bag) -> int:
 	var texts: PackedStringArray = ["", "a", "abc", "The quick brown fox jumps over the lazy dog", "é", "日本語", "😀",
-		"\u007f", "\u0080", "\u07ff", "\u0800", "\uffff", "\U010000", "\U10ffff", "\n", "\u0000x"]
+		"\u007f", "\u0080", "\u07ff", "\u0800", "\uffff", "\U010000", "\U10ffff", "\n", "\uFFFDx"]
 	for code: int in range(1, 0x300):
 		texts.append(String.chr(code))
 	for code: int in range(0x300, 0x110000, 997):
@@ -3865,7 +3865,7 @@ func _check_parsed_paths(b2: Bag) -> int:
 	var texts: PackedStringArray = ["", "/", "//", ".", "..", "a", "/a", "a/", "/a/", "a//b", "///a///b///",
 		"a/b/c", "/root/Main/Sprite:position:x", ":", "::x", ":x", "/:x", "a:", "a:x:", "a:x:y", "a:b/c:d",
 		"a/a/a:a:a", "../Player/Gun:rotation", "%Unique/b:c", "日本/語:位置", long_name + "/" + long_name + ":" + long_name,
-		"a" + String.chr(0) + "b", "a:" + String.chr(0), "\uffff/\u0001:\u00e9"]
+		"a" + "\uFFFD" + "b", "a:" + "\uFFFD", "\uffff/\u0001:\u00e9"]
 	var got: Array = b2.parsed_paths(texts)
 	if got.size() != texts.size() * 2:
 		print("FAIL: Bag.parsed_paths gave %d paths, not %d" % [got.size(), texts.size() * 2])
@@ -4480,7 +4480,7 @@ func _check_replaced_color_texts(b2: Bag) -> int:
 		"\u0161" + "bc", "#\u0146" + "6\u0146" + "6aa", "##fff", " #fff", "#fff ", "red", "Red",
 		"Alice Blue", "alice-blue", "ALICE_BLUE", "a.l.i.c.e'blue", "  white  ", "whitesmoke",
 		"web gray", "Rebecca_Purple", "nonexistent", "\u0131vory", "\u017Feashell",
-		"red" + String.chr(0), "medium spring green", "mediumspringgreenx", "transparent",
+		"red" + "\uFFFD", "medium spring green", "mediumspringgreenx", "transparent",
 		"#transparent", "gold\u00E9n", "\u00ABred", "-_'. ", "#\u20AC12", "red\U01F600", "\u0800\uFFFDblue",
 		"a\u007Fb\u0080\u07FF", "\U10FFFFz\U010000", "aaa", "zzz", "yellow green x"]
 	var colors: Array[Color] = [Color(0, 0, 0, 0), Color(1, 1, 1, 1), Color(0.5, 0.25, 0.75, 0.5),
@@ -6190,7 +6190,7 @@ func _check_replaced_dict_traits(b2: Bag, dicts: Array, pool: Array) -> int:
 		Dictionary({1: self}, TYPE_INT, &"", null, TYPE_OBJECT, base, script),
 		Dictionary({self: b2}, TYPE_OBJECT, base, script, TYPE_OBJECT, &"RefCounted", null),
 		Dictionary({}, TYPE_OBJECT, &"Node", null, TYPE_RID, &"", null),
-		{"a" + String.chr(0) + "b": &"a", true: false, rid_from_int64(5): 1.5, NAN: -0.0}])
+		{"a" + "\uFFFD" + "b": &"a", true: false, rid_from_int64(5): 1.5, NAN: -0.0}])
 	for depth: int in [1, 2, 99, 100, 101, 102]:
 		var nest: Dictionary = {1: "a"}
 		var mixed: Variant = [1, "a"]
@@ -7120,7 +7120,7 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 		failures += _check_array_orders_case(b2, a, pool)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20261129
-	var nul: String = "a" + String.chr(0) + "b"
+	var nul: String = "a" + "\uFFFD" + "b"
 	for n: int in [0, 1, 2, 3, 16, 17, 127, 128, 129, 300, 8191, 8192, 13000]:
 		var ints: Array = []
 		var floats: Array = []
@@ -7211,7 +7211,7 @@ func _check_replaced_array_traits(b2: Bag, arrays: Array, pool: Array) -> int:
 	var typed: Array = arrays.duplicate()
 	typed.append_array([pool, Array([b2, null], TYPE_OBJECT, &"RefCounted", null),
 		Array([self], TYPE_OBJECT, script.get_instance_base_type(), script), Array([], TYPE_OBJECT, &"Node", null),
-		Array([RID(), rid_from_int64(5)], TYPE_RID, &"", null), ["a" + String.chr(0) + "b", &"a", true, false]])
+		Array([RID(), rid_from_int64(5)], TYPE_RID, &"", null), ["a" + "\uFFFD" + "b", &"a", true, false]])
 	for depth: int in [1, 2, 99, 100, 101, 102]:
 		var nest: Array = [1, "a"]
 		for k: int in depth:

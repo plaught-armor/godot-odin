@@ -14,11 +14,13 @@ odin build src -build-mode:shared -o:speed -out:project/bin/libbench.linux.x86_6
 clean() {
 	if grep -E 'leaked at exit|still in use at exit|in use exist at exit|were leaked' "$2"; then echo "$1: FAIL leaks"; exit 1; fi
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' "$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
+	# The engine's String parser prints its errors with no ERROR: prefix.
+	if grep -E '^Unicode parsing error' "$2" | head -20 | grep .; then echo "$1: FAIL unicode errors"; exit 1; fi
 }
 if [ $# -gt 0 ]; then
 	log=$(mktemp)
 	trap 'rm -f "$log"' EXIT
-	"$1" --headless --path project --import >"$log" 2>&1 || true
+	../tools/import_project.sh "$1" project >"$log" 2>&1 || { cat "$log"; echo "import: FAIL"; exit 1; }
 	clean import "$log"
 	godot=$1
 	shift

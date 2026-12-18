@@ -59,5 +59,9 @@
       2 ERROR space_get_direct_state (modules/godot_physics_2d/godot_physics_server_2d.cpp)
       2 ERROR space_get_direct_state (modules/godot_physics_3d/godot_physics_server_3d.cpp)
       2 ERROR string_to_multibyte (drivers/unix/os_unix.cpp)
+      4 UNICODE-FAILED Invalid unicode codepoint, cannot represent as ASCII/Latin-1
+      1 UNICODE-FAILED Unpaired lead surrogate
+      1 UNICODE-REPLACED Invalid UTF-8 leading byte
+      1 UNICODE-REPLACED Invalid unicode codepoint
       2 WARNING  (godot/basis.odin)
       1 WARNING decompress_dynamic (core/io/compression.cpp)

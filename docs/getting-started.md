@@ -115,8 +115,15 @@ linux.release.x86_64 = "res://bin/libmy_ext.linux.x86_64.so"
 `entry_symbol` must match the `link_name` of your exported proc. `reloadable = true` lets the
 editor reload the library when it changes; see [Hot reload](#hot-reload-and-build-on-save).
 
-Open the project once to import it. In 4.7 the very first `--import` of a fresh project can crash
-at the end of its scan (see [Troubleshooting](#troubleshooting)). Run it again and it is fine.
+Import the project once before its first headless run, from `my_game/`:
+
+```sh
+godot-odin/tools/import_project.sh /path/to/godot project
+```
+
+A plain `godot --headless --import` of a fresh project crashes as it quits (see
+[Troubleshooting](#troubleshooting)). The script writes `.godot/extension_list.cfg` first, which
+avoids the crash, and exits with the engine's status.
 
 ## Your first class
 
@@ -367,10 +374,13 @@ A double-precision engine build (`precision=double`) also needs `CONFIG` changed
 
 ## Troubleshooting
 
-**The first `--import` of a new project crashes.** This is a Godot 4.7 bug. It hits any extension
-that registers a class, and godot-cpp extensions too. The import still writes
-`.godot/extension_list.cfg`, and every later run is clean. The build scripts run the import once
-and ignore its exit status.
+**The first `--import` of a new project crashes.** This is an engine bug, seen in 4.7-stable
+through 4.9-dev. It hits any extension that registers a class, and godot-cpp extensions too. With
+no `.godot/extension_list.cfg`, the import loads the extension partway through its scan, which
+starts a rebuild of the class docs on a thread. `--import` then quits, frees the docs, and runs
+the rebuild's last step on the freed docs. `tools/import_project.sh` writes the list first, so the
+engine loads the extension at startup and the import is clean. The build scripts import through
+it.
 
 **`godot_odin: this Odin type has no Variant type`.** A method parameter, return or field has a
 type the engine cannot hold: a slice, a map, an Odin `string`. Use the engine type instead

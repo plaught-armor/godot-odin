@@ -87,11 +87,10 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
   Windows and macOS, but no one has loaded the library in Godot there.
 - **Coverage:** every class, builtin and utility method in the API is bound. Anything the bindgen
   cannot bind goes in `godot/gen_skipped.txt`, which is empty for 4.9-dev.
-- **Known engine issue:** in Godot 4.7, the first `--import` of a project with no
-  `.godot/extension_list.cfg` crashes at the end of the scan if any GDExtension registers an
-  exposed class (a godot-cpp extension crashes there too). The import still writes the file and
-  later runs are clean, so `example/build.sh` and `bench/build.sh` import once and ignore its exit
-  status.
+- **Known engine issue:** in Godot 4.7-stable through 4.9-dev, the first `--import` of a project
+  with no `.godot/extension_list.cfg` crashes as it quits if any GDExtension registers an exposed
+  class (a godot-cpp extension crashes there too). `tools/import_project.sh` writes the list
+  first, which avoids the crash; the build scripts import through it.
 
 ### Versions
 
@@ -115,6 +114,7 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 | `tools/odin_bindgen.py` | Regenerates `gdextension/` and `godot/gen_*` from `api/`. |
 | `tools/dump_api.sh` | Dumps `api/` from a Godot binary, then runs the bindgen. |
 | `tools/odin_docgen.py` | Turns a package's comments into class reference XML for the editor's help. |
+| `tools/import_project.sh` | Imports a project headless, writing `.godot/extension_list.cfg` first to avoid an engine crash. |
 | `example/` | A minimal extension, a project that loads it, and a test. |
 | `addons/odin_build/` | An editor plugin that rebuilds and reloads the extension when its Odin sources change. |
 | `bench/` | Timing loops for the call paths the core owns. `bench/build.sh /path/to/godot` runs them. |

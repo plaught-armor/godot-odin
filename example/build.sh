@@ -45,18 +45,34 @@ odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_6
 leaks() {
 	if grep -E 'leaked at exit|still in use at exit|in use exist at exit|were leaked' <<<"$2"; then echo "$1: FAIL leaks"; exit 1; fi
 }
+# unicode NAME TEXT: fails on the errors the engine's String parser printed in TEXT. It prints them
+# with print_error, which adds no ERROR: prefix, so the other checks cannot see them.
+unicode() {
+	if grep -E '^Unicode parsing error' <<<"$2" | head -20 | grep .; then echo "$1: FAIL unicode errors"; exit 1; fi
+}
 # clean NAME TEXT: fails as leaks does, and on any error or warning the engine printed in TEXT.
 clean() {
 	leaks "$1" "$2"
+	unicode "$1" "$2"
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
 }
 # errors NAME TEXT: compares where the errors and warnings in TEXT came from, each kind, function
 # and file with how many came from it, with golden/errors-NAME-MAJOR.MINOR.txt for this engine. For
 # runs whose checks raise errors on purpose: one more, or one from somewhere new, fails. Lines are
-# left out, so that an engine edit above a check does not move it.
+# left out, so that an engine edit above a check does not move it. The String parser's errors carry
+# no source: each counts under its message with the byte and codepoint values left out, as
+# UNICODE-REPLACED when the parser put U+FFFD in place of bad input, and as UNICODE-FAILED when it
+# returned an error instead.
 errors() {
 	awk -v root="$(cd .. && pwd)/" '
 		function flush() { if (kind != "") n[kind " (no source)"]++; kind = "" }
+		/^Unicode parsing error/ {
+			flush(); m = $0; tag = (m ~ /replaced with/) ? "UNICODE-REPLACED" : "UNICODE-FAILED"
+			gsub(/ \([^)]*\)/, "", m); sub(/^Unicode parsing error[^:]*: /, "", m)
+			gsub(/Missing( [0-9a-f]+)+ UTF/, "Missing UTF", m); sub(/^Byte [0-9a-f]+ is/, "Byte is", m)
+			sub(/ after( [0-9a-f]+)+ *$/, " after", m); sub(/ +$/, "", m)
+			n[tag " " m]++; next
+		}
 		/^(ERROR|WARNING|SCRIPT ERROR):/ { flush(); kind = $0; sub(/:.*/, "", kind); next }
 		kind != "" && /^ +at: / {
 			src = $0; sub(/^ +at: /, "", src); sub(/:[0-9]+\)$/, ")", src)
@@ -69,7 +85,10 @@ errors() {
 }
 if [ $# -gt 0 ]; then
 	engine=$("$1" --version | cut -d. -f1,2)
-	"$1" --headless --path project --import >/dev/null 2>&1 || true
+	status=0
+	out=$(../tools/import_project.sh "$1" project 2>&1) || status=$?
+	if [ "$status" -ne 0 ]; then printf '%s\n' "$out" >&2; echo "import: FAIL exit $status"; exit 1; fi
+	clean import "$out"
 	# godot.main_loop's shutdown proc prints its verdict as the engine quits.
 	# Printed through this shell's own stderr, which shares its offset with stdout when both go to
 	# one file: tee /dev/stderr would reopen the file at its start and write over the lines before.
@@ -373,6 +392,7 @@ while c.recv(65536): pass
 	shown='^ERROR: a game this editor ran stopped on a fatal signal'
 	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; exit 1; fi
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; exit 1; fi
+	unicode editor "$editor"
 	echo "editor: PASS"
 	# Hot reload runs only in the editor: the reload_test addon runs it when given --reload-test.
 	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1 || true)
