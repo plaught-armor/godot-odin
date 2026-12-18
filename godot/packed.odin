@@ -1153,7 +1153,7 @@ SORT_NETWORK_MIN :: 9
 // `xs` sorted. Two elements that neither sorts before are the same value, so the order is the one
 // every correct sort gives.
 @(private)
-packed_network_sort :: #force_inline proc "contextless" (xs: []$E) where intrinsics.type_is_numeric(E) && !intrinsics.type_is_array(E) {
+packed_network_sort :: #force_inline proc "contextless" (xs: []$E) where intrinsics.type_is_numeric(E), !intrinsics.type_is_array(E) {
 	top := max(E)
 	when intrinsics.type_is_float(E) && size_of(E) == 8 {
 		top = transmute(E)u64(0x7ff0_0000_0000_0000)

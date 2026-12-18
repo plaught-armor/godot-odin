@@ -338,7 +338,7 @@ release :: proc "contextless" (obj: $T) where intrinsics.type_base_type(T) == ra
 
 // `obj` as engine class `T` when it is one (or inherits it), else nil. `T` must be an engine
 // class, not an extension class: those have no class tag of their own here.
-cast_to :: proc(obj: $O, $T: typeid) -> T where intrinsics.type_base_type(O) == rawptr && intrinsics.type_base_type(T) == rawptr {
+cast_to :: proc(obj: $O, $T: typeid) -> T where intrinsics.type_base_type(O) == rawptr, intrinsics.type_base_type(T) == rawptr {
 	@(static) tag: rawptr
 	if obj == nil { return nil }
 	if tag == nil {
@@ -358,7 +358,7 @@ cast_to :: proc(obj: $O, $T: typeid) -> T where intrinsics.type_base_type(O) == 
 get_node :: proc{get_node_as, get_node_instance, get_node_path_as, get_node_path_instance}
 
 @(private)
-get_node_as :: proc(node: $N, path: string, $T: typeid) -> T where intrinsics.type_base_type(N) == rawptr && intrinsics.type_base_type(T) == rawptr {
+get_node_as :: proc(node: $N, path: string, $T: typeid) -> T where intrinsics.type_base_type(N) == rawptr, intrinsics.type_base_type(T) == rawptr {
 	return cast_to(node_at(rawptr(node), path), T)
 }
 
@@ -368,7 +368,7 @@ get_node_instance :: proc "contextless" (node: $N, path: string, c: ^Class($T)) 
 }
 
 @(private)
-get_node_path_as :: proc(node: $N, path: NodePath, $T: typeid) -> T where intrinsics.type_base_type(N) == rawptr && intrinsics.type_base_type(T) == rawptr {
+get_node_path_as :: proc(node: $N, path: NodePath, $T: typeid) -> T where intrinsics.type_base_type(N) == rawptr, intrinsics.type_base_type(T) == rawptr {
 	return cast_to(node_at_path(rawptr(node), path), T)
 }
 

@@ -275,12 +275,10 @@ from_slot :: #force_inline proc "contextless" ($A: typeid, p: gde.ConstTypePtr) 
 	else when intrinsics.type_is_pointer(A) {
 		if p == nil { return nil }
 		return A(instance_raw((^rawptr)(p)^, class_slot(intrinsics.type_elem_type(A))^))
-	}
-	else when A == string {
+	} else when A == string {
 		context = ctx
 		return utf8((^String)(p)^, context.temp_allocator)
-	}
-	else { return (^A)(p)^ }
+	} else { return (^A)(p)^ }
 }
 
 // Returns `obj` into a ptrcall slot, handing over the one reference a counted object's return carries.
@@ -374,8 +372,7 @@ from_variant :: proc "contextless" ($A: typeid, v: gde.ConstVariantPtr) -> A {
 	else when A == string {
 		context = ctx
 		return utf8((^String)(internal[.STRING](auto_cast v))^, context.temp_allocator)
-	}
-	else { return (^A)(internal[variant_type(A)](auto_cast v))^ }
+	} else { return (^A)(internal[variant_type(A)](auto_cast v))^ }
 }
 
 // A Variant of type `type` that aliases `value^` with no copy and no new reference, for handing a

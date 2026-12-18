@@ -923,7 +923,7 @@ property_indexed :: proc(
 	hint := PropertyHint.PROPERTY_HINT_NONE,
 	hint_string: cstring = "",
 	usage := PropertyUsageFlags_PROPERTY_USAGE_DEFAULT,
-) where intrinsics.type_proc_parameter_count(G) == 2 && intrinsics.type_proc_parameter_count(S) == 3 {
+) where intrinsics.type_proc_parameter_count(G) == 2, intrinsics.type_proc_parameter_count(S) == 3 {
 	#assert(intrinsics.type_proc_parameter_type(G, 1) == i64, "property_indexed: get takes (self, index: i64)")
 	#assert(intrinsics.type_proc_parameter_type(S, 1) == i64, "property_indexed: set takes (self, index: i64, value)")
 	#assert(intrinsics.type_proc_parameter_type(S, 2) == intrinsics.type_proc_return_type(G, 0), "property_indexed: set's value type differs from get's")

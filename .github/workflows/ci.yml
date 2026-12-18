@@ -28,6 +28,9 @@ jobs:
           odin check example/src -no-entry-point -vet
           odin check bench/src -no-entry-point -vet
           odin check demos/src -no-entry-point -vet
+      - name: Check with strict style
+        shell: bash
+        run: tools/check_strict.sh
       - name: Build the example
         shell: bash
         run: mkdir -p example/project/bin && odin build example/src -build-mode:shared -out:example/project/bin/libexample.linux.x86_64.so
