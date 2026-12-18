@@ -21,6 +21,9 @@ var _demos: PackedStringArray = [
 	"Spawn churn",
 	"res://churn/churn.tscn",
 	"Thousands of short-lived projectiles spawned and despawned every frame: handles, dense columns, a tag set.",
+	"Endless terrain",
+	"res://chunks/chunks.tscn",
+	"Terrain chunks built on worker threads and streamed in around a flying camera, with no node each.",
 ]
 
 
