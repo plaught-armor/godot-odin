@@ -71,6 +71,7 @@ class Bag
   loop_frames() = 0
   loop_startups() = 1
   member(7, "Ab, cd ef") = "missing"
+  misuse_co_overflow(3) = 0
   multibyte("Ab, cd ef", &"jump", PackedByteArray(1, 2, 250), "Ab, cd ef") = Array(PackedByteArray(), PackedByteArray(), "")
   name_copies_counted(PackedStringArray("Ab", "c d", "12")) = true
   named("Ab, cd ef") = &"Ab, cd ef"
@@ -220,7 +221,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 237
+  variant_calls() = 238
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
@@ -300,6 +301,10 @@ class Ticker
 class WalkMath
   apply(Callable(2) -> 2, 1.5) = 1.5
   call_float(<Walker>, &"walk", 2.0) = 0.0
+  co_cancel() = null
+  co_count(3) = null
+  co_resume() = true
+  co_state(3) = 0
   distance(1.5, 1.5) = 2.25
   is_walker(<Walker>) = true
   scratch(3) = 3
