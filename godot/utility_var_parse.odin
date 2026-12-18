@@ -87,8 +87,8 @@ variant_utility_str_to_var :: proc "contextless" (string_: String) -> Variant {
 // str_to_var through the engine.
 @(cold)
 engine_str_to_var :: proc "contextless" (s: ^String) -> (out: Variant) {
-	@(static) fn: gde.PtrUtilityFunction
-	if fn == nil { fn = utility_function("str_to_var", 1891498491) }
+	@(static) fn_word: gde.PtrUtilityFunction
+	fn := utility_function_once(&fn_word, "str_to_var", 1891498491)
 	args := [1]gde.ConstTypePtr{s}
 	fn(&out, &args[0], 1)
 	return

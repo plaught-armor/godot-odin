@@ -124,15 +124,15 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
 	leaks "main loop" "$out"
 	errors main "$out"
-	# A worker task that calls into an Odin class stops the debug build with its own message, which
-	# the library's assertion proc logs as an engine error, so the editor's Output shows it.
+	# A worker task that starts a coroutine, which only the main thread may do, stops the process with
+	# the library's own message, logged as an engine error, so the editor's Output shows it.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
 	errors guard "$guard"
-	if ! grep -q '^ERROR: runtime assertion: godot_odin: a run_task or run_group proc called into an Odin class' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
+	if ! grep -q '^ERROR: odin: a coroutine started off the main thread' <<<"$guard"; then echo "task guard: FAIL"; exit 1; fi
 	echo "task guard: PASS"
 	# The trap that stops it reaches the fatal-signal report, which prints the task's Odin frame with
 	# its file and line, then hands the signal to the engine's handler.
-	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
+	if ! grep -q '^0x[0-9a-f]*: example::start_from_task at .*/extras.odin:[0-9]' <<<"$guard"; then echo "crash report: FAIL"; exit 1; fi
 	if ! grep -q 'handle_crash: Program crashed with signal 4' <<<"$guard"; then echo "crash report: FAIL no engine report"; exit 1; fi
 	echo "crash report: PASS"
 	# A failed bounds check in a proc with a context goes through the library's assertion proc, which
@@ -224,7 +224,7 @@ while c.recv(65536): pass
 	guard=$("$1" --headless --path project --remote-debug "tcp://127.0.0.1:$port" -s task_guard_test.gd 2>&1 || true)
 	wait "$listener_pid" || true
 	errors guard "$guard"
-	if ! grep -q '^0x[0-9a-f]*: example::bump_from_task at .*/extras.odin:[0-9]' "$report"; then echo "crash report file: FAIL"; exit 1; fi
+	if ! grep -q '^0x[0-9a-f]*: example::start_from_task at .*/extras.odin:[0-9]' "$report"; then echo "crash report file: FAIL"; exit 1; fi
 	echo "crash report file: PASS"
 	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
 	# shows here first: gdb prints the values pretty_test.gd hands the Bag methods.

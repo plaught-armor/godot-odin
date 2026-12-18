@@ -1,7 +1,7 @@
 extends SceneTree
 
-# Calls into an Odin class from a worker task. A debug build of the library stops the process with
-# its own message; example/build.sh checks for it. Reaching the end is the failure.
+# Starts an Odin coroutine from a worker task, which only the main thread may do. The library stops
+# the process with its own message; example/build.sh checks for it. Reaching the end is the failure.
 
 
 func _initialize() -> void:

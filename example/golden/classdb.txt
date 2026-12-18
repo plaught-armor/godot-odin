@@ -334,6 +334,7 @@ class Bag : RefCounted
   method text_ends(s: String usage=6, part: String usage=6) -> int usage=6 flags=1
   method text_size(s: String usage=6) -> int usage=6 flags=1
   method texts(name: StringName usage=6, path: NodePath usage=6) -> String usage=6 flags=1
+  method threaded_sum(rounds: int usage=6, parts: int usage=6, threaded: bool usage=6) -> int usage=6 flags=33
   method ticker() -> Callable usage=6 flags=1
   method total(xs: PackedInt64Array usage=6) -> int usage=6 flags=1
   method typed_bump(xs: Array usage=6) -> bool usage=6 flags=1

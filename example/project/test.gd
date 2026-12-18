@@ -11,7 +11,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 8
+const CHECKS: int = 9
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -27,7 +27,14 @@ var _square: AbstractShape
 var _bare_shape: AbstractShape
 var _lined_sheet: AbstractSheet
 var _bare_sheet: AbstractSheet
+# A bare AbstractSheet made in a WorkerThreadPool task, kept past the first frame.
+var _task_sheet: AbstractSheet
 var _abstract_step: int = 0
+# The worker-thread checks: runs of rounds each, and the sum of each GDScript run, by run.
+const THREAD_ROUNDS: int = 200
+const THREAD_PARTS: int = 16
+var _thread_lock: Mutex = Mutex.new()
+var _thread_sums: Array[int] = []
 # A Bag whose `defer` calls run at the end of the first frame, and `proc_total` before them.
 var _deferred: Bag
 var _deferred_from: int = 0
@@ -428,6 +435,7 @@ func _check_extras() -> int:
 	if not b2.worker_temp_freed():
 		print("FAIL: a worker thread kept the temp memory of an earlier task")
 		failures += 1
+	failures += _check_threads()
 	if b2.task_text(1234) != 9:
 		print("FAIL: Bag.task_text gave %d, not 9" % b2.task_text(1234))
 		failures += 1
@@ -7842,12 +7850,15 @@ func _start_abstract() -> int:
 	if _bare_shape.area() != -1.0:
 		print("FAIL: a bare AbstractShape gave area %s, not -1" % _bare_shape.area())
 		failures += 1
-	_lined_sheet = load(LINED_SHEET)
-	if _lined_sheet == null or _lined_sheet.pages != 4 or _lined_sheet.get_script() == null:
-		print("FAIL: the load of %s gave %s" % [LINED_SHEET, _lined_sheet])
+	# A threaded load: the loader makes the instance and reads its saved fields on its own thread.
+	var asked: Error = ResourceLoader.load_threaded_request(LINED_SHEET)
+	_lined_sheet = ResourceLoader.load_threaded_get(LINED_SHEET)
+	if asked != OK or _lined_sheet == null or _lined_sheet.pages != 4 or _lined_sheet.get_script() == null:
+		print("FAIL: the threaded load of %s gave %s (%s)" % [LINED_SHEET, _lined_sheet, error_string(asked)])
 		failures += 1
 	_bare_sheet = AbstractSheet.new()
 	_bare_sheet.pages = 2
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(_make_task_sheet))
 	if not ClassDB.can_instantiate(&"AbstractShape") or not ClassDB.is_class_enabled(&"AbstractShape"):
 		print("FAIL: AbstractShape instantiable %s, enabled %s; both should stay true" % [ClassDB.can_instantiate(&"AbstractShape"), ClassDB.is_class_enabled(&"AbstractShape")])
 		failures += 1
@@ -7860,21 +7871,66 @@ func _start_abstract() -> int:
 	return failures
 
 
+# Odin classes from worker threads. Bag.threaded_sum runs its rounds in an Odin run_group, and a
+# WorkerThreadPool group task here runs `_thread_round` from GDScript; each must sum what the same
+# runs give one after another on this thread.
+func _check_threads() -> int:
+	var failures: int = 0
+	var alone: int = Bag.threaded_sum(THREAD_ROUNDS, THREAD_PARTS, false)
+	var spread: int = Bag.threaded_sum(THREAD_ROUNDS, THREAD_PARTS, true)
+	if alone == 0 or spread != alone:
+		print("FAIL: Bag.threaded_sum gave %d in a run_group and %d on one thread" % [spread, alone])
+		failures += 1
+	_thread_sums.resize(THREAD_PARTS)
+	_thread_sums.fill(0)
+	for i: int in THREAD_PARTS:
+		_thread_round(i)
+	var want: Array[int] = _thread_sums.duplicate()
+	_thread_sums.fill(0)
+	var group: int = WorkerThreadPool.add_group_task(_thread_round, THREAD_PARTS, THREAD_PARTS)
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	if want.has(0) or _thread_sums != want:
+		print("FAIL: the WorkerThreadPool rounds gave %s, not %s" % [_thread_sums, want])
+		failures += 1
+	_checks_ended += 1
+	return failures
+
+
+# One run of the WorkerThreadPool check: Bags and Tallies made, their fields and `_set`/`_get`
+# slots written and read, text formatted in Odin temp memory, a method called, each freed.
+func _thread_round(i: int) -> void:
+	var sum: int = 0
+	for r: int in THREAD_ROUNDS:
+		var b: Bag = Bag.new()
+		b.level = (i * 31 + r) % 256
+		b.note = i * 1000 + r
+		b.set(&"slot_1", r)
+		sum += b.level + b.note + int(b.get(&"slot_1")) + str(b).length() + b.kinds("x", r, 2.0).length()
+		var t: Tally = Tally.new()
+		sum += t.bump()
+		t.free()
+	_thread_lock.lock()
+	_thread_sums[i] = sum
+	_thread_lock.unlock()
+
+
 # The second frame: the bare AbstractShape and AbstractSheet, kept past the first, gave one error
 # each naming the class, and the scripts' instances, the loaded one too, none. Then an
 # AbstractShape made and dropped within this frame, which must give none.
 func _check_abstract_kept() -> int:
 	var failures: int = 0
-	if _lined_sheet.pages != 4 or _bare_sheet.pages != 2:
-		print("FAIL: the AbstractSheets read %d and %d pages, not 4 and 2" % [_lined_sheet.pages, _bare_sheet.pages])
+	if _lined_sheet.pages != 4 or _bare_sheet.pages != 2 or _task_sheet.pages != 3:
+		print("FAIL: the AbstractSheets read %d, %d and %d pages, not 4, 2 and 3" % [_lined_sheet.pages, _bare_sheet.pages, _task_sheet.pages])
 		failures += 1
 	var want: Array[Array] = [
 		[Logger.ERROR_TYPE_ERROR, "check_abstract", "class.odin", ABSTRACT_TEXT % "AbstractShape", ""],
+		[Logger.ERROR_TYPE_ERROR, "check_abstract", "class.odin", ABSTRACT_TEXT % "AbstractSheet", ""],
 		[Logger.ERROR_TYPE_ERROR, "check_abstract", "class.odin", ABSTRACT_TEXT % "AbstractSheet", ""],
 	]
 	var got: Array[Array] = _abstract_log.seen()
 	_bare_shape = null
 	_bare_sheet = null
+	_task_sheet = null
 	_lined_sheet = null
 	_make_dropped_shape()
 	_abstract_step = 2
@@ -7882,6 +7938,13 @@ func _check_abstract_kept() -> int:
 		print("FAIL: after the first frame the abstract errors were %s, not %s" % [got, want])
 		failures += 1
 	return failures
+
+
+# A bare AbstractSheet made on a worker thread, whose check runs on the main thread at the end of
+# the frame.
+func _make_task_sheet() -> void:
+	_task_sheet = AbstractSheet.new()
+	_task_sheet.pages = 3
 
 
 # An AbstractShape freed before the end of the frame it was made in.
@@ -7895,8 +7958,8 @@ func _make_dropped_shape() -> void:
 func _check_abstract_end() -> int:
 	OS.remove_logger(_abstract_log)
 	var got: int = _abstract_log.seen().size()
-	if _abstract_step != 2 or got != 2 or _square.area() != 9.0:
-		print("FAIL: the abstract checks reached step %d with %d errors and area %s, not 2, 2 and 9" % [_abstract_step, got, _square.area()])
+	if _abstract_step != 2 or got != 3 or _square.area() != 9.0:
+		print("FAIL: the abstract checks reached step %d with %d errors and area %s, not 2, 3 and 9" % [_abstract_step, got, _square.area()])
 		return 1
 	return 0
 

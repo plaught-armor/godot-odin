@@ -123,6 +123,8 @@ owned_path :: proc(s: string) -> NodePath {
 // joins the groups. A missing or mistyped node leaves its field nil and logs an error.
 @(private)
 ready :: proc(r: ^Ready, object: Object, self: rawptr) {
+	// The engine enters nodes into the tree on the main thread only.
+	main_only("onready, connect and group wiring")
 	node := Node(object)
 	for &f in r.fields {
 		at := (^rawptr)(uintptr(self) + f.offset)
