@@ -256,6 +256,7 @@ register_extras :: proc() {
 	godot.method(b, "misuse_panic", bag_misuse_panic, {"what"})
 	godot.method(b, "misuse_null", bag_misuse_null, {"at"})
 	godot.method(b, "misuse_overflow", bag_misuse_overflow, {"depth"})
+	godot.method(b, "misuse_co_overflow", bag_misuse_co_overflow, {"depth"})
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
 	godot.method(b, "weighted", bag_weighted, {"d"})
@@ -5581,6 +5582,15 @@ bag_misuse_null :: proc(self: ^Bag, at: i64) {
 // fatal-signal report, which runs on its own stack.
 bag_misuse_overflow :: proc(self: ^Bag, depth: i64) -> i64 {
 	return overflow_frame(depth)
+}
+
+// The same recursion in a coroutine, whose stack is 1 MiB with a guard page below it: the fault
+// on the guard page reaches the same report.
+bag_misuse_co_overflow :: proc(self: ^Bag, depth: i64) -> i64 {
+	run :: proc(data: rawptr) { (^i64)(data)^ = overflow_frame((^i64)(data)^) }
+	depth := depth
+	godot.coroutine_start(run, &depth)
+	return depth
 }
 
 @(private = "file")

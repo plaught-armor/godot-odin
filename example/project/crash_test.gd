@@ -5,6 +5,7 @@ extends SceneTree
 #   panic     an Odin `panic`, which the library's assertion proc logs first
 #   null      a write through a null pointer
 #   overflow  a recursion past the end of the main thread's stack
+#   co_overflow  the same recursion past the end of a coroutine's stack
 # Reaching the end is the failure.
 
 
@@ -19,6 +20,8 @@ func _initialize() -> void:
 			b.misuse_null(0)
 		"overflow":
 			print(b.misuse_overflow(1 << 20))
+		"co_overflow":
+			print(b.misuse_co_overflow(1 << 20))
 		_:
 			print("crash: FAIL unknown mode '%s'" % mode)
 			quit(1)

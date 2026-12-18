@@ -217,6 +217,9 @@
 		<method name="misuse_overflow">
 			<description>Recurses [code]depth[/code] times, 4 KiB of stack each, which overflows the main thread's stack for a depth past about 2000, as example/build.sh checks with crash_test.gd: the SIGSEGV reaches the fatal-signal report, which runs on its own stack.</description>
 		</method>
+		<method name="misuse_co_overflow">
+			<description>The same recursion in a coroutine, whose stack is 1 MiB with a guard page below it: the fault on the guard page reaches the same report.</description>
+		</method>
 		<method name="bump_all">
 			<description>Adds 1 to every int element of [code]xs[/code] in place, which the caller sees, as with [code]xs[i] += 1[/code] in GDScript. False, with [code]xs[/code] untouched, when it is typed or read-only.</description>
 		</method>
