@@ -217,6 +217,9 @@ register_extras :: proc() {
 	godot.method(b, "misuse_task", bag_misuse_task)
 	godot.method(b, "misuse_bounds", bag_misuse_bounds, {"i"})
 	godot.method(b, "misuse_bounds_contextless", bag_misuse_bounds_contextless, {"i"})
+	godot.method(b, "misuse_panic", bag_misuse_panic, {"what"})
+	godot.method(b, "misuse_null", bag_misuse_null, {"at"})
+	godot.method(b, "misuse_overflow", bag_misuse_overflow, {"depth"})
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
 	godot.method(b, "weighted", bag_weighted, {"d"})
@@ -5158,10 +5161,12 @@ bag_encodings :: proc() -> godot.Array {
 	godot.destroy[.STRING](&back)
 	swapped, _ := String.of_utf16([]u16{0xfffe, 0x4100})
 	big, _ := String.of_utf16([]u16{0x4100}, big_endian = true)
-	_, lone_ok := String.of_utf16([]u16{0x41, 0xd800})
+	// A failed decode still makes a String, which is destroyed with the rest.
+	lone, lone_ok := String.of_utf16([]u16{0x41, 0xd800})
 	append(&out, godot.variant(swapped), godot.variant(big), godot.variant(lone_ok))
 	godot.destroy[.STRING](&swapped)
 	godot.destroy[.STRING](&big)
+	godot.destroy[.STRING](&lone)
 	chars := godot.utf32(text)
 	defer delete(chars)
 	again := String.of_utf32(chars)
@@ -5431,6 +5436,41 @@ bag_misuse_bounds_contextless :: proc(self: ^Bag, i: i64) -> i64 {
 element_contextless :: proc "contextless" (n: int) -> i64 {
 	xs := [3]i64{1, 2, 3}
 	return xs[n]
+}
+
+// Panics with `what` when it is not empty, as example/build.sh checks with crash_test.gd: the
+// library's assertion proc logs the panic as an engine error, then the trap reaches the
+// fatal-signal report. An empty `what` returns.
+bag_misuse_panic :: proc(self: ^Bag, what: string) {
+	if what != "" {
+		panic(what)
+	}
+}
+
+// Writes through a null pointer when `at` is 0, as example/build.sh checks with crash_test.gd: the
+// SIGSEGV reaches the fatal-signal report. Any other `at` returns.
+bag_misuse_null :: proc(self: ^Bag, at: i64) {
+	p := (^i64)(uintptr(at))
+	if p == nil {
+		p^ = 1
+	}
+}
+
+// Recurses `depth` times, 4 KiB of stack each, which overflows the main thread's stack for a depth
+// past about 2000, as example/build.sh checks with crash_test.gd: the SIGSEGV reaches the
+// fatal-signal report, which runs on its own stack.
+bag_misuse_overflow :: proc(self: ^Bag, depth: i64) -> i64 {
+	return overflow_frame(depth)
+}
+
+@(private = "file")
+overflow_frame :: proc(depth: i64) -> i64 {
+	frame: [512]i64
+	if depth <= 0 {
+		return 0
+	}
+	frame[depth % len(frame)] = depth
+	return overflow_frame(depth - 1) + frame[(depth * 7) % len(frame)]
 }
 
 bump_from_task :: proc(t: ^gde.ObjectPtr) {

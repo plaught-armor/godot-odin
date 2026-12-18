@@ -9,12 +9,23 @@ extends SceneTree
 #
 # Objects print as their class, never their id, and Callables print what calling them returns,
 # so the trace is the same on every run.
+#
+#   godot --headless --path project -s golden_trace.gd -- --growth
+#
+# With --growth it writes no file: it runs the whole pass GROWTH_WARM times to fill the caches,
+# then GROWTH_PASSES more, and fails when the live object, resource or node count changes, or the
+# engine's static memory grows, between the end of the warm passes and the end of the rest. It
+# sees what the engine allocates (Strings, arrays, Variants, objects), not the Odin heap. A
+# method that leaks on each call shows here, even when the leak is gone by exit.
 
 # Methods left out, as "Class.method", with why.
 const SKIP: Dictionary[String, String] = {
 	"Bag.misuse_task": "stops the debug build on purpose; task_guard_test.gd runs it",
 	"Bag.misuse_bounds": "stops the debug build on purpose; bounds_test.gd runs it",
 	"Bag.misuse_bounds_contextless": "stops the debug build on purpose; bounds_test.gd runs it",
+	"Bag.misuse_panic": "stops the debug build on purpose; crash_test.gd runs it",
+	"Bag.misuse_null": "stops the build on purpose; crash_test.gd runs it",
+	"Bag.misuse_overflow": "stops the build on purpose; crash_test.gd runs it",
 	"Bag.lib_path": "the absolute path of the build",
 	"Bag.defer": "runs after this script quits",
 	"Bag.parallel_sum": "worker threads; test.gd checks it",
@@ -124,6 +135,9 @@ const SKIP: Dictionary[String, String] = {
 	"ExamplePlugin.*": "an editor class",
 }
 
+const GROWTH_WARM: int = 2
+const GROWTH_PASSES: int = 3
+
 # Arguments that differ from the generated ones, as "Class.method": [args].
 var overrides: Dictionary[String, Array] = { }
 
@@ -132,6 +146,9 @@ var overrides: Dictionary[String, Array] = { }
 var tree_root: Node
 
 var lines: PackedStringArray = []
+
+# The Node arguments _object_for made, freed after each class so a pass leaves none behind.
+var made_nodes: Array[Node] = []
 
 # The value made for a parameter of each builtin type that needs no context.
 var values: Dictionary[int, Variant] = {
@@ -192,16 +209,13 @@ func _initialize() -> void:
 		# before it, so the trace passes ones with no object; test.gd checks live ones.
 		"Bag.replaced_callables": [Callable(), Signal()],
 	}
-	var classes: PackedStringArray = []
-	for c: String in ClassDB.get_class_list():
-		var api: int = ClassDB.class_get_api_type(c)
-		if api == ClassDB.API_EXTENSION or api == ClassDB.API_EDITOR_EXTENSION:
-			classes.append(c)
-	classes.sort()
-	for c: String in classes:
-		if SKIP.has(c + ".*"):
-			continue
-		_trace_class(c)
+	var classes: PackedStringArray = _extension_classes()
+	if args[0] == "--growth":
+		var code: int = _check_growth(classes)
+		tree_root.free()
+		quit(code)
+		return
+	_trace_all(classes)
 	tree_root.free()
 	var f: FileAccess = FileAccess.open(args[0], FileAccess.WRITE)
 	if f == null:
@@ -214,6 +228,64 @@ func _initialize() -> void:
 	f.store_string("\n".join(lines) + "\n")
 	f.close()
 	quit(0)
+
+
+func _extension_classes() -> PackedStringArray:
+	var classes: PackedStringArray = []
+	for c: String in ClassDB.get_class_list():
+		var api: int = ClassDB.class_get_api_type(c)
+		if api == ClassDB.API_EXTENSION or api == ClassDB.API_EDITOR_EXTENSION:
+			classes.append(c)
+	classes.sort()
+	return classes
+
+
+func _trace_all(classes: PackedStringArray) -> void:
+	lines = []
+	for c: String in classes:
+		if SKIP.has(c + ".*"):
+			continue
+		_trace_class(c)
+
+
+# Runs the warm passes, then the measured ones, and prints one verdict line. Returns the exit code.
+func _check_growth(classes: PackedStringArray) -> int:
+	for i: int in GROWTH_WARM:
+		_trace_all(classes)
+	# The lines are let go before each reading, so both see the same memory. Memory is read after
+	# the first counts are made and before the second, so the arrays holding them cancel out.
+	lines = []
+	var before: PackedInt64Array = _object_counts()
+	var memory_before: int = OS.get_static_memory_usage()
+	for i: int in GROWTH_PASSES:
+		_trace_all(classes)
+	lines = []
+	var added: int = OS.get_static_memory_usage() - memory_before
+	var after: PackedInt64Array = _object_counts()
+	var names: PackedStringArray = ["objects", "resources", "nodes", "orphan nodes"]
+	for k: int in names.size():
+		if after[k] != before[k]:
+			print("growth: FAIL %s %d then %d" % [names[k], before[k], after[k]])
+			return 1
+	# After the warm passes a pass gives back all it takes, so no growth is allowed: one String
+	# one method leaks fails it.
+	if added > 0:
+		print("growth: FAIL static memory grew %d bytes over %d passes" % [added, GROWTH_PASSES])
+		return 1
+	print("growth: PASS %d passes, %d objects, static memory %+d bytes" % [
+		GROWTH_PASSES, after[0], added,
+	])
+	return 0
+
+
+# The live object, resource, node and orphan node counts.
+func _object_counts() -> PackedInt64Array:
+	return PackedInt64Array([
+		int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+	])
 
 
 func _make_tree() -> Node:
@@ -259,6 +331,10 @@ func _trace_class(c: String) -> void:
 		lines.append("  %s(%s) = %s" % [m.name, _show_list(call_args), _show(got)])
 	if o != null and not (o is RefCounted):
 		o.free()
+	for n: Node in made_nodes:
+		if is_instance_valid(n):
+			n.free()
+	made_nodes.clear()
 
 
 # Sets each property ClassDB holds to a made value and reads it back, then reads each property
@@ -314,6 +390,7 @@ func _object_for(class_text: String) -> Object:
 		var o: Object = ClassDB.instantiate(class_text)
 		if o is Node:
 			tree_root.add_child(o)
+			made_nodes.append(o)
 		return o
 	return null
 

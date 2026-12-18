@@ -273,7 +273,20 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	// One line a frame, as `addr2line -a -f -i -p` prints it: `0x<offset>: <proc> at <file>:<line>`.
 	// Code inlined into the proc names the innermost inlined proc there, then one
 	// ` (inlined by) <proc> at <file>:<line>` line for each call it was inlined at, outward.
-	for at in offsets[:count] {
+	// A run of one frame, as a deep recursion leaves, prints once with how many more times it repeats.
+	repeats := 0
+	for at, k in offsets[:count] {
+		if k > 0 && at == offsets[k - 1] {
+			repeats += 1
+			if k + 1 < count { continue }
+		}
+		if repeats > 0 {
+			crash_write(file, "odin: the frame above repeats ")
+			crash_int(file, repeats)
+			crash_write(file, " more times\n")
+			repeats = 0
+			if at == offsets[k - 1] { continue }
+		}
 		hex: [19]byte
 		crash_hex(&hex, at)
 		crash_write(file, string(hex[:18]))
@@ -292,6 +305,11 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 			crash_write(file, " at ")
 			crash_at(file, inlined[i].dir, inlined[i].file, inlined[i].line)
 		}
+	}
+	if n == CRASH_FRAMES {
+		crash_write(file, "odin: the outer frames are past the first ")
+		crash_int(file, CRASH_FRAMES)
+		crash_write(file, " and are left out\n")
 	}
 	if file >= 0 {
 		posix.close(file)
@@ -340,15 +358,21 @@ crash_at :: proc "contextless" (file: posix.FD, dir, name: string, line: int) {
 		return
 	}
 	crash_write(file, ":")
+	crash_int(file, line)
+	crash_write(file, "\n")
+}
+
+// Writes `v`, at least 0, in decimal.
+@(private = "file")
+crash_int :: proc "contextless" (file: posix.FD, v: int) {
 	digits: [20]byte
 	i := len(digits)
-	for v := line; ; v /= 10 {
+	for rest := max(v, 0); ; rest /= 10 {
 		i -= 1
-		digits[i] = '0' + byte(v % 10)
-		if v < 10 { break }
+		digits[i] = '0' + byte(rest % 10)
+		if rest < 10 { break }
 	}
 	crash_write(file, string(digits[i:]))
-	crash_write(file, "\n")
 }
 
 // Writes `v` as "0x" and 16 hex digits, NUL-terminated.
