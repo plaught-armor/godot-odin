@@ -61,15 +61,21 @@ Iconv_Slot :: struct {
 	cd:   posix.iconv_t,
 }
 
-// The descriptors this thread has open, so a conversion skips iconv_open, which takes most of its
+// The descriptors a thread has open, so a conversion skips iconv_open, which takes most of its
 // time. A descriptor serves one thread at a time, so each thread keeps its own; they stay open
 // until the thread ends or a fifth pair of names takes the slot, taken in turn.
-@(private, thread_local)
-iconv_slots: [4]Iconv_Slot
+@(private)
+Iconv_Cache :: struct {
+	slots: [4]Iconv_Slot,
+	// The slot the next pair of names not in `slots` takes.
+	next:  int,
+}
 
-// The slot the next pair of names not in `iconv_slots` takes.
-@(private, thread_local)
-iconv_next: int
+// This thread's cache, nil until its first conversion. A pointer, not the cache: the library's
+// thread-locals all sit in glibc's small static TLS surplus (see `this_call` in core.odin), and the
+// cache is 424 bytes. A thread that ends leaves its block and its descriptors behind.
+@(private, thread_local = "initialexec")
+iconv_cache: ^Iconv_Cache
 
 // Whether `name` with its terminator is the name stored in `stored`.
 @(private)
@@ -84,7 +90,15 @@ iconv_same :: proc "contextless" (stored: []u8, name: []u8) -> bool {
 iconv_descriptor :: proc "contextless" (to, from: cstring) -> (cd: posix.iconv_t, cached: bool) {
 	t := ([^]u8)(to)[:len(to) + 1]
 	f := ([^]u8)(from)[:len(from) + 1]
-	for &slot in iconv_slots {
+	c := iconv_cache
+	if c == nil {
+		c = (^Iconv_Cache)(static_alloc(size_of(Iconv_Cache)))
+		// No room for a cache: a descriptor of its own, which the caller closes.
+		if c == nil { return posix.iconv_open(to, from), false }
+		c^ = {}
+		iconv_cache = c
+	}
+	for &slot in c.slots {
 		if slot.cd != nil && iconv_same(slot.to[:], t) && iconv_same(slot.from[:], f) {
 			// Back to the initial state, as a descriptor iconv_open just made.
 			posix.iconv(slot.cd, nil, nil, nil, nil)
@@ -93,8 +107,8 @@ iconv_descriptor :: proc "contextless" (to, from: cstring) -> (cd: posix.iconv_t
 	}
 	cd = posix.iconv_open(to, from)
 	if cd == ICONV_NONE || len(t) > len(Iconv_Slot{}.to) || len(f) > len(Iconv_Slot{}.from) { return cd, false }
-	slot := &iconv_slots[iconv_next]
-	iconv_next = (iconv_next + 1) % len(iconv_slots)
+	slot := &c.slots[c.next]
+	c.next = (c.next + 1) % len(c.slots)
 	if slot.cd != nil { posix.iconv_close(slot.cd) }
 	copy(slot.to[:], t)
 	copy(slot.from[:], f)
