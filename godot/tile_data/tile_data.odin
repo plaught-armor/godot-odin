@@ -61,3 +61,4 @@ set_texture_origin                   :: godot.tile_data_set_texture_origin
 set_transpose                        :: godot.tile_data_set_transpose
 set_y_sort_origin                    :: godot.tile_data_set_y_sort_origin
 set_z_index                          :: godot.tile_data_set_z_index
+signal_changed                       :: godot.tile_data_signal_changed

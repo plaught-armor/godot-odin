@@ -11,3 +11,4 @@ get_containers         :: godot.foldable_group_get_containers
 get_expanded_container :: godot.foldable_group_get_expanded_container
 is_allow_folding_all   :: godot.foldable_group_is_allow_folding_all
 set_allow_folding_all  :: godot.foldable_group_set_allow_folding_all
+signal_expanded        :: godot.foldable_group_signal_expanded

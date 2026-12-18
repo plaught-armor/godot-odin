@@ -91,4 +91,9 @@ set_select_mode              :: godot.item_list_set_select_mode
 set_text_overrun_behavior    :: godot.item_list_set_text_overrun_behavior
 set_tile_scroll_hint         :: godot.item_list_set_tile_scroll_hint
 set_wraparound_items         :: godot.item_list_set_wraparound_items
+signal_empty_clicked         :: godot.item_list_signal_empty_clicked
+signal_item_activated        :: godot.item_list_signal_item_activated
+signal_item_clicked          :: godot.item_list_signal_item_clicked
+signal_item_selected         :: godot.item_list_signal_item_selected
+signal_multi_selected        :: godot.item_list_signal_multi_selected
 sort_items_by_text           :: godot.item_list_sort_items_by_text

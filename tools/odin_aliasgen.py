@@ -17,7 +17,7 @@ Two kinds of package come out:
   alias for the <prefix>_new constructor group. The hand-picked parts (the header's example call,
   the constructor text, prefixes that belong to another builtin type) are data in BUILTINS.
 - Class packages: every proc of gen_classes.odin whose method_bind class is that class exactly,
-  plus `singleton` where the class has one. The package name is the class's proc prefix with each
+  each of the class's own signals as `signal_<name>`, plus `singleton` where the class has one. The package name is the class's proc prefix with each
   1d/2d/3d split off as _<n>d; CAPITALIZED names the classes whose snake name is an Odin package.
 """
 import pathlib
@@ -186,7 +186,8 @@ def emit_builtins(names, class_proc_names):
 
 
 def class_procs():
-    """Maps each engine class to its (proc name, method name) pairs, by the method_bind line."""
+    """Maps each engine class to its (proc name, method name) pairs, by the method_bind line. A
+    signal's proc, by its engine_signal line, gives the pair (proc name, signal_<name>)."""
     by_class = {}
     current = None
     for line in (GODOT / "gen_classes.odin").read_text().split("\n"):
@@ -197,8 +198,11 @@ def class_procs():
         if current is None:
             continue
         bind = re.search(r'method_bind\("(\w+)", "(\w+)"', line)
-        if bind:
-            klass, method = bind.groups()
+        signal = re.search(r'engine_signal\(&__sn, "(\w+)", "(\w+)"', line)
+        if bind or signal:
+            klass, method = (bind or signal).groups()
+            if signal:
+                method = "signal_" + method
             if not current.endswith("_" + method):
                 sys.exit(f"odin_aliasgen: {current} does not end in its method name {method}")
             by_class.setdefault(klass, []).append((current, method))

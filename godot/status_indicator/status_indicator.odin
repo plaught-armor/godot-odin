@@ -7,12 +7,13 @@ import "../../godot"
 
 StatusIndicator :: godot.StatusIndicator
 
-get_icon    :: godot.status_indicator_get_icon
-get_menu    :: godot.status_indicator_get_menu
-get_rect    :: godot.status_indicator_get_rect
-get_tooltip :: godot.status_indicator_get_tooltip
-is_visible  :: godot.status_indicator_is_visible
-set_icon    :: godot.status_indicator_set_icon
-set_menu    :: godot.status_indicator_set_menu
-set_tooltip :: godot.status_indicator_set_tooltip
-set_visible :: godot.status_indicator_set_visible
+get_icon       :: godot.status_indicator_get_icon
+get_menu       :: godot.status_indicator_get_menu
+get_rect       :: godot.status_indicator_get_rect
+get_tooltip    :: godot.status_indicator_get_tooltip
+is_visible     :: godot.status_indicator_is_visible
+set_icon       :: godot.status_indicator_set_icon
+set_menu       :: godot.status_indicator_set_menu
+set_tooltip    :: godot.status_indicator_set_tooltip
+set_visible    :: godot.status_indicator_set_visible
+signal_pressed :: godot.status_indicator_signal_pressed

@@ -232,6 +232,12 @@
 		<method name="follow">
 			<description>Connects [code]walker[/code]'s typed signals [code]arrived[/code] and [code]moved[/code] to this bag, which keeps what they carry in slots 1 to 3. Answers whether both connected.</description>
 		</method>
+		<method name="watch_button">
+			<description>Connects engine signals of [code]button[/code] to this bag: BaseButton's [code]pressed[/code], which carries nothing and adds 1 to slot 0; [code]toggled[/code], whose [code]toggled_on[/code] sets slot 1 to 1 or -1; and Node's [code]child_entered_tree[/code], whose node's instance id goes in slot 2. Answers whether all three connected.</description>
+		</method>
+		<method name="press_button">
+			<description>Emits [code]button[/code]'s engine signals [code]pressed[/code] and then [code]toggled[/code] with [code]on[/code], from Odin.</description>
+		</method>
 		<method name="named">
 			<description>[code]s[/code] made into a StringName from Odin text.</description>
 		</method>

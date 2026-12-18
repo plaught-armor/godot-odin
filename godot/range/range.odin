@@ -29,4 +29,6 @@ set_use_rounded_values  :: godot.range_set_use_rounded_values
 set_value               :: godot.range_set_value
 set_value_no_signal     :: godot.range_set_value_no_signal
 share                   :: godot.range_share
+signal_changed          :: godot.range_signal_changed
+signal_value_changed    :: godot.range_signal_value_changed
 unshare                 :: godot.range_unshare

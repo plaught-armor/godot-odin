@@ -28,5 +28,6 @@ has_undo                       :: godot.undo_redo_has_undo
 is_committing_action           :: godot.undo_redo_is_committing_action
 redo                           :: godot.undo_redo_redo
 set_max_steps                  :: godot.undo_redo_set_max_steps
+signal_version_changed         :: godot.undo_redo_signal_version_changed
 start_force_keep_in_merge_ends :: godot.undo_redo_start_force_keep_in_merge_ends
 undo                           :: godot.undo_redo_undo

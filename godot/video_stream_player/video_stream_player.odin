@@ -36,4 +36,5 @@ set_stream          :: godot.video_stream_player_set_stream
 set_stream_position :: godot.video_stream_player_set_stream_position
 set_volume          :: godot.video_stream_player_set_volume
 set_volume_db       :: godot.video_stream_player_set_volume_db
+signal_finished     :: godot.video_stream_player_signal_finished
 stop                :: godot.video_stream_player_stop

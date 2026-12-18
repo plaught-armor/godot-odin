@@ -15,4 +15,7 @@ is_extension_loaded          :: godot.gd_extension_manager_is_extension_loaded
 load_extension               :: godot.gd_extension_manager_load_extension
 load_extension_from_function :: godot.gd_extension_manager_load_extension_from_function
 reload_extension             :: godot.gd_extension_manager_reload_extension
+signal_extension_loaded      :: godot.gd_extension_manager_signal_extension_loaded
+signal_extension_unloading   :: godot.gd_extension_manager_signal_extension_unloading
+signal_extensions_reloaded   :: godot.gd_extension_manager_signal_extensions_reloaded
 unload_extension             :: godot.gd_extension_manager_unload_extension

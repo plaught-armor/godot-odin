@@ -30,6 +30,7 @@ get_vector2_buffer                            :: godot.open_xr_spatial_entity_ex
 get_vector3_buffer                            :: godot.open_xr_spatial_entity_extension_get_vector3_buffer
 make_spatial_entity                           :: godot.open_xr_spatial_entity_extension_make_spatial_entity
 query_snapshot                                :: godot.open_xr_spatial_entity_extension_query_snapshot
+signal_spatial_discovery_recommended          :: godot.open_xr_spatial_entity_extension_signal_spatial_discovery_recommended
 supports_capability                           :: godot.open_xr_spatial_entity_extension_supports_capability
 supports_component_type                       :: godot.open_xr_spatial_entity_extension_supports_component_type
 update_spatial_entities                       :: godot.open_xr_spatial_entity_extension_update_spatial_entities

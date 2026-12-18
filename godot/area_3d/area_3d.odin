@@ -57,3 +57,11 @@ set_use_reverb_bus                   :: godot.area3d_set_use_reverb_bus
 set_wind_attenuation_factor          :: godot.area3d_set_wind_attenuation_factor
 set_wind_force_magnitude             :: godot.area3d_set_wind_force_magnitude
 set_wind_source_path                 :: godot.area3d_set_wind_source_path
+signal_area_entered                  :: godot.area3d_signal_area_entered
+signal_area_exited                   :: godot.area3d_signal_area_exited
+signal_area_shape_entered            :: godot.area3d_signal_area_shape_entered
+signal_area_shape_exited             :: godot.area3d_signal_area_shape_exited
+signal_body_entered                  :: godot.area3d_signal_body_entered
+signal_body_exited                   :: godot.area3d_signal_body_exited
+signal_body_shape_entered            :: godot.area3d_signal_body_shape_entered
+signal_body_shape_exited             :: godot.area3d_signal_body_shape_exited

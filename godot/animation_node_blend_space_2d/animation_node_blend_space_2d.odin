@@ -42,3 +42,4 @@ set_sync_mode            :: godot.animation_node_blend_space2d_set_sync_mode
 set_use_sync             :: godot.animation_node_blend_space2d_set_use_sync
 set_x_label              :: godot.animation_node_blend_space2d_set_x_label
 set_y_label              :: godot.animation_node_blend_space2d_set_y_label
+signal_triangles_updated :: godot.animation_node_blend_space2d_signal_triangles_updated

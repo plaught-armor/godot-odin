@@ -29,3 +29,4 @@ set_initial_value               :: godot.editor_settings_set_initial_value
 set_project_metadata            :: godot.editor_settings_set_project_metadata
 set_recent_dirs                 :: godot.editor_settings_set_recent_dirs
 set_setting                     :: godot.editor_settings_set_setting
+signal_settings_changed         :: godot.editor_settings_signal_settings_changed

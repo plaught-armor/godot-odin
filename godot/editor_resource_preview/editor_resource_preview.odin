@@ -12,3 +12,4 @@ check_for_invalidation        :: godot.editor_resource_preview_check_for_invalid
 queue_edited_resource_preview :: godot.editor_resource_preview_queue_edited_resource_preview
 queue_resource_preview        :: godot.editor_resource_preview_queue_resource_preview
 remove_preview_generator      :: godot.editor_resource_preview_remove_preview_generator
+signal_preview_invalidated    :: godot.editor_resource_preview_signal_preview_invalidated

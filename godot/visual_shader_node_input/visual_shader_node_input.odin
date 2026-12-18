@@ -7,6 +7,7 @@ import "../../godot"
 
 VisualShaderNodeInput :: godot.VisualShaderNodeInput
 
-get_input_name      :: godot.visual_shader_node_input_get_input_name
-get_input_real_name :: godot.visual_shader_node_input_get_input_real_name
-set_input_name      :: godot.visual_shader_node_input_set_input_name
+get_input_name            :: godot.visual_shader_node_input_get_input_name
+get_input_real_name       :: godot.visual_shader_node_input_get_input_real_name
+set_input_name            :: godot.visual_shader_node_input_set_input_name
+signal_input_type_changed :: godot.visual_shader_node_input_signal_input_type_changed

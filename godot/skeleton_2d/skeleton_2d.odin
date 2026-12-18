@@ -15,3 +15,4 @@ get_modification_stack       :: godot.skeleton2d_get_modification_stack
 get_skeleton                 :: godot.skeleton2d_get_skeleton
 set_bone_local_pose_override :: godot.skeleton2d_set_bone_local_pose_override
 set_modification_stack       :: godot.skeleton2d_set_modification_stack
+signal_bone_setup_changed    :: godot.skeleton2d_signal_bone_setup_changed

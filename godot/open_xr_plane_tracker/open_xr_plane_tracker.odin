@@ -20,3 +20,4 @@ set_bounds_size     :: godot.open_xr_plane_tracker_set_bounds_size
 set_mesh_data       :: godot.open_xr_plane_tracker_set_mesh_data
 set_plane_alignment :: godot.open_xr_plane_tracker_set_plane_alignment
 set_plane_label     :: godot.open_xr_plane_tracker_set_plane_label
+signal_mesh_changed :: godot.open_xr_plane_tracker_signal_mesh_changed

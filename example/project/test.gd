@@ -52,6 +52,27 @@ func _initialize() -> void:
 	if not connected or follower.get(&"slot_1") != 1 or follower.get(&"slot_2") != 103 or follower.get(&"slot_3") != 4:
 		print("FAIL: Bag.follow connected %s, slots %s %s %s, not 1 103 4" % [connected, follower.get(&"slot_1"), follower.get(&"slot_2"), follower.get(&"slot_3")])
 		failures += 1
+	# Odin connects to a Button's engine signals: pressed, with nothing; toggled, with a bool; and
+	# child_entered_tree, with a Node. Odin emits the first two; then the engine fires toggled, and
+	# GDScript emits child_entered_tree, which the engine fires only inside the tree, and the root is
+	# not in it yet during _initialize.
+	var watcher: Bag = Bag.new()
+	var button := Button.new()
+	var watching: bool = watcher.watch_button(button)
+	watcher.press_button(button, true)
+	if not watching or watcher.get(&"slot_0") != 1 or watcher.get(&"slot_1") != 1:
+		print("FAIL: Bag.press_button connected %s, slots %s %s, not 1 1" % [watching, watcher.get(&"slot_0"), watcher.get(&"slot_1")])
+		failures += 1
+	button.toggle_mode = true
+	button.button_pressed = true
+	button.button_pressed = false
+	var child := Node.new()
+	button.add_child(child)
+	button.child_entered_tree.emit(child)
+	if watcher.get(&"slot_1") != -1 or watcher.get(&"slot_2") != child.get_instance_id():
+		print("FAIL: toggled from the engine and child_entered_tree from GDScript left slots %s %s, not -1 %d" % [watcher.get(&"slot_1"), watcher.get(&"slot_2"), child.get_instance_id()])
+		failures += 1
+	button.free()
 	if not is_equal_approx(WalkMath.distance(0.5, 4.0), 2.0):
 		print("FAIL: WalkMath.distance(0.5, 4.0) is not 2")
 		failures += 1

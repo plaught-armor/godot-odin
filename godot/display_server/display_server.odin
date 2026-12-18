@@ -217,6 +217,7 @@ set_icon                                          :: godot.display_server_set_ic
 set_native_icon                                   :: godot.display_server_set_native_icon
 set_system_theme_change_callback                  :: godot.display_server_set_system_theme_change_callback
 show_emoji_and_symbol_picker                      :: godot.display_server_show_emoji_and_symbol_picker
+signal_orientation_changed                        :: godot.display_server_signal_orientation_changed
 status_indicator_get_rect                         :: godot.display_server_status_indicator_get_rect
 status_indicator_set_callback                     :: godot.display_server_status_indicator_set_callback
 status_indicator_set_icon                         :: godot.display_server_status_indicator_set_icon

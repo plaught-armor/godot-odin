@@ -17,4 +17,6 @@ get_spawnable_scene_count :: godot.multiplayer_spawner_get_spawnable_scene_count
 set_spawn_function        :: godot.multiplayer_spawner_set_spawn_function
 set_spawn_limit           :: godot.multiplayer_spawner_set_spawn_limit
 set_spawn_path            :: godot.multiplayer_spawner_set_spawn_path
+signal_despawned          :: godot.multiplayer_spawner_signal_despawned
+signal_spawned            :: godot.multiplayer_spawner_signal_spawned
 spawn                     :: godot.multiplayer_spawner_spawn

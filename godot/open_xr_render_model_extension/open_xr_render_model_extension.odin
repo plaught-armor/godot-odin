@@ -20,3 +20,6 @@ render_model_get_subaction_paths           :: godot.open_xr_render_model_extensi
 render_model_get_top_level_path            :: godot.open_xr_render_model_extension_render_model_get_top_level_path
 render_model_is_animatable_node_visible    :: godot.open_xr_render_model_extension_render_model_is_animatable_node_visible
 render_model_new_scene_instance            :: godot.open_xr_render_model_extension_render_model_new_scene_instance
+signal_render_model_added                  :: godot.open_xr_render_model_extension_signal_render_model_added
+signal_render_model_removed                :: godot.open_xr_render_model_extension_signal_render_model_removed
+signal_render_model_top_level_path_changed :: godot.open_xr_render_model_extension_signal_render_model_top_level_path_changed

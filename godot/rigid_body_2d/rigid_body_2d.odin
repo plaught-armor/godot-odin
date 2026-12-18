@@ -67,3 +67,8 @@ set_max_contacts_reported               :: godot.rigid_body2d_set_max_contacts_r
 set_physics_material_override           :: godot.rigid_body2d_set_physics_material_override
 set_sleeping                            :: godot.rigid_body2d_set_sleeping
 set_use_custom_integrator               :: godot.rigid_body2d_set_use_custom_integrator
+signal_body_entered                     :: godot.rigid_body2d_signal_body_entered
+signal_body_exited                      :: godot.rigid_body2d_signal_body_exited
+signal_body_shape_entered               :: godot.rigid_body2d_signal_body_shape_entered
+signal_body_shape_exited                :: godot.rigid_body2d_signal_body_shape_exited
+signal_sleeping_state_changed           :: godot.rigid_body2d_signal_sleeping_state_changed

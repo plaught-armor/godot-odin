@@ -7,7 +7,8 @@ import "../../godot"
 
 MultiMeshInstance2D :: godot.MultiMeshInstance2D
 
-get_multimesh :: godot.multi_mesh_instance2d_get_multimesh
-get_texture   :: godot.multi_mesh_instance2d_get_texture
-set_multimesh :: godot.multi_mesh_instance2d_set_multimesh
-set_texture   :: godot.multi_mesh_instance2d_set_texture
+get_multimesh          :: godot.multi_mesh_instance2d_get_multimesh
+get_texture            :: godot.multi_mesh_instance2d_get_texture
+set_multimesh          :: godot.multi_mesh_instance2d_set_multimesh
+set_texture            :: godot.multi_mesh_instance2d_set_texture
+signal_texture_changed :: godot.multi_mesh_instance2d_signal_texture_changed

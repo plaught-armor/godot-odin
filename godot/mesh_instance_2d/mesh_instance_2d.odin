@@ -7,7 +7,8 @@ import "../../godot"
 
 MeshInstance2D :: godot.MeshInstance2D
 
-get_mesh    :: godot.mesh_instance2d_get_mesh
-get_texture :: godot.mesh_instance2d_get_texture
-set_mesh    :: godot.mesh_instance2d_set_mesh
-set_texture :: godot.mesh_instance2d_set_texture
+get_mesh               :: godot.mesh_instance2d_get_mesh
+get_texture            :: godot.mesh_instance2d_get_texture
+set_mesh               :: godot.mesh_instance2d_set_mesh
+set_texture            :: godot.mesh_instance2d_set_texture
+signal_texture_changed :: godot.mesh_instance2d_signal_texture_changed

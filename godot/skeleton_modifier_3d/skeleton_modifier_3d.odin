@@ -7,8 +7,9 @@ import "../../godot"
 
 SkeletonModifier3D :: godot.SkeletonModifier3D
 
-get_influence :: godot.skeleton_modifier3d_get_influence
-get_skeleton  :: godot.skeleton_modifier3d_get_skeleton
-is_active     :: godot.skeleton_modifier3d_is_active
-set_active    :: godot.skeleton_modifier3d_set_active
-set_influence :: godot.skeleton_modifier3d_set_influence
+get_influence                 :: godot.skeleton_modifier3d_get_influence
+get_skeleton                  :: godot.skeleton_modifier3d_get_skeleton
+is_active                     :: godot.skeleton_modifier3d_is_active
+set_active                    :: godot.skeleton_modifier3d_set_active
+set_influence                 :: godot.skeleton_modifier3d_set_influence
+signal_modification_processed :: godot.skeleton_modifier3d_signal_modification_processed

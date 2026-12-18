@@ -56,4 +56,5 @@ set_stream_paused                        :: godot.audio_stream_player3d_set_stre
 set_unit_size                            :: godot.audio_stream_player3d_set_unit_size
 set_volume_db                            :: godot.audio_stream_player3d_set_volume_db
 set_volume_linear                        :: godot.audio_stream_player3d_set_volume_linear
+signal_finished                          :: godot.audio_stream_player3d_signal_finished
 stop                                     :: godot.audio_stream_player3d_stop

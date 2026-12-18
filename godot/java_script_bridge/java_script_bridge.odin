@@ -19,3 +19,4 @@ is_js_buffer                   :: godot.java_script_bridge_is_js_buffer
 js_buffer_to_packed_byte_array :: godot.java_script_bridge_js_buffer_to_packed_byte_array
 pwa_needs_update               :: godot.java_script_bridge_pwa_needs_update
 pwa_update                     :: godot.java_script_bridge_pwa_update
+signal_pwa_update_available    :: godot.java_script_bridge_signal_pwa_update_available

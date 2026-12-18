@@ -45,3 +45,15 @@ set_motion_range                     :: godot.open_xr_interface_set_motion_range
 set_render_target_size_multiplier    :: godot.open_xr_interface_set_render_target_size_multiplier
 set_vrs_min_radius                   :: godot.open_xr_interface_set_vrs_min_radius
 set_vrs_strength                     :: godot.open_xr_interface_set_vrs_strength
+signal_cpu_level_changed             :: godot.open_xr_interface_signal_cpu_level_changed
+signal_gpu_level_changed             :: godot.open_xr_interface_signal_gpu_level_changed
+signal_instance_exiting              :: godot.open_xr_interface_signal_instance_exiting
+signal_pose_recentered               :: godot.open_xr_interface_signal_pose_recentered
+signal_refresh_rate_changed          :: godot.open_xr_interface_signal_refresh_rate_changed
+signal_session_begun                 :: godot.open_xr_interface_signal_session_begun
+signal_session_focussed              :: godot.open_xr_interface_signal_session_focussed
+signal_session_loss_pending          :: godot.open_xr_interface_signal_session_loss_pending
+signal_session_stopping              :: godot.open_xr_interface_signal_session_stopping
+signal_session_synchronized          :: godot.open_xr_interface_signal_session_synchronized
+signal_session_visible               :: godot.open_xr_interface_signal_session_visible
+signal_user_presence_changed         :: godot.open_xr_interface_signal_user_presence_changed

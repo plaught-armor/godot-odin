@@ -191,6 +191,16 @@ set_tooltip_text                     :: godot.control_set_tooltip_text
 set_translation_context              :: godot.control_set_translation_context
 set_v_grow_direction                 :: godot.control_set_v_grow_direction
 set_v_size_flags                     :: godot.control_set_v_size_flags
+signal_focus_entered                 :: godot.control_signal_focus_entered
+signal_focus_exited                  :: godot.control_signal_focus_exited
+signal_gui_input                     :: godot.control_signal_gui_input
+signal_maximum_size_changed          :: godot.control_signal_maximum_size_changed
+signal_minimum_size_changed          :: godot.control_signal_minimum_size_changed
+signal_mouse_entered                 :: godot.control_signal_mouse_entered
+signal_mouse_exited                  :: godot.control_signal_mouse_exited
+signal_resized                       :: godot.control_signal_resized
+signal_size_flags_changed            :: godot.control_signal_size_flags_changed
+signal_theme_changed                 :: godot.control_signal_theme_changed
 update_maximum_size                  :: godot.control_update_maximum_size
 update_minimum_size                  :: godot.control_update_minimum_size
 warp_mouse                           :: godot.control_warp_mouse

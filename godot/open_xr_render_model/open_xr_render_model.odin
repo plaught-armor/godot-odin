@@ -7,6 +7,7 @@ import "../../godot"
 
 OpenXRRenderModel :: godot.OpenXRRenderModel
 
-get_render_model   :: godot.open_xr_render_model_get_render_model
-get_top_level_path :: godot.open_xr_render_model_get_top_level_path
-set_render_model   :: godot.open_xr_render_model_set_render_model
+get_render_model                           :: godot.open_xr_render_model_get_render_model
+get_top_level_path                         :: godot.open_xr_render_model_get_top_level_path
+set_render_model                           :: godot.open_xr_render_model_set_render_model
+signal_render_model_top_level_path_changed :: godot.open_xr_render_model_signal_render_model_top_level_path_changed

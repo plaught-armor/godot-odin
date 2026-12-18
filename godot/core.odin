@@ -113,6 +113,22 @@ intern :: #force_inline proc "contextless" ($text: string) -> StringName {
 	return transmute(StringName)bits
 }
 
+// The name of signal `signal` of engine class `class`, made into `cache` on the first call and kept
+// for the life of the process, for the generated `<class>_signal_<name>` procs. Logs an engine
+// error when the running engine has no such signal, as an engine older than the bindings can lack
+// one; the name is kept all the same, and the connect or emit that uses it then fails in the
+// engine. Safe from any thread: racing first calls keep one name.
+engine_signal :: #force_no_inline proc "contextless" (cache: ^u64, class, signal: cstring) -> ^StringName {
+	if intrinsics.atomic_load_explicit(cache, .Acquire) == 0 {
+		made := static_name(signal)
+		if !class_db_class_has_signal(class_db_singleton(), static_name(class), made) {
+			gde.print_error("odin: the engine has no such signal", signal, #file, #line, 1)
+		}
+		intern_store(cache, transmute(u64)made)
+	}
+	return (^StringName)(rawptr(cache))
+}
+
 // The NodePath for the constant `text`, such as "Body/Sprite", made on the first call and kept
 // like `intern`'s names: about 1 ns a call after that, against 130 ns for `path_of`. Do not
 // destroy it. Safe from any thread.

@@ -1068,11 +1068,27 @@ class Api:
             out.append(self.emit_utility_function(f))
         return "".join(out)
 
+    def emit_class_signal(self, cls, sig):
+        """`<class>_signal_<name>`: engine signal `name` as a TypedSignal, for `emit` and `connect`,
+        whose proc type takes the signal's arguments. Skipped when an argument's type is not bound."""
+        params = []
+        for a in sig.get("arguments", []):
+            t = self.odin_type(a["type"])
+            if t is None:
+                self.skipped.append(f"{cls}.{sig['name']} (signal)")
+                return ""
+            params.append(f"{ident(a['name'])}: {t}")
+        return (f'{snake(cls)}_signal_{sig["name"]} :: proc "contextless" () -> TypedSignal(proc({", ".join(params)})) {{\n'
+                f"\t@(static) __sn: u64\n"
+                f'\treturn {{engine_signal(&__sn, "{cls}", "{sig["name"]}")}}\n}}\n')
+
     def emit_class_procs(self):
         out = [HEADER, "package godot\n\nimport gde \"../gdextension\"\n\n"]
         for name, c in self.classes.items():
             for m in c.get("methods", []):
                 out.append(self.emit_class_method(name, m))
+            for sig in c.get("signals", []):
+                out.append(self.emit_class_signal(name, sig))
         for s in self.data["singletons"]:
             out.append(
                 f'{snake(s["name"])}_singleton :: proc "contextless" () -> {s["type"]} {{\n'
@@ -1142,18 +1158,20 @@ def emit_signal_calls():
     """emit / connect for typed signals: one overload per arity, so each value and the handler take
     the types of the signal's proc type, which the compiler then checks."""
     most = MOST_PARAMS - 1
-    out = ["\n// Emits a signal from `self`'s object. `emit(self, s, values...)` takes typed signal `s` and one\n"
-           "// value per parameter of its proc type, which the compiler checks. `emit(self, name, ..Variant)`\n"
-           "// takes the name the Variant form of `signal` returns, and destroys the Variants.\n"
+    out = ["\n// Emits a signal from `self`'s object: an Odin instance, or an engine object such as a Button.\n"
+           "// `emit(self, s, values...)` takes typed signal `s` and one value per parameter of its proc type,\n"
+           "// which the compiler checks. `emit(self, name, ..Variant)` takes the name the Variant form of\n"
+           "// `signal` returns, and destroys the Variants.\n"
            "emit :: proc{emit_variants, " + ", ".join(f"emit_{n}" for n in range(most + 1)) + "}\n\n"
-           "// Connects typed signal `s` of Odin instance `from` to `f(self, values...)`; the compiler checks\n"
-           "// `f`'s parameters after `self` against `s`'s. The engine drops the connection when `self`'s\n"
-           "// object is freed. `flags` are `Object_ConnectFlags_CONNECT_*` values or'ed together.\n"
+           "// Connects typed signal `s` of `from`, an Odin instance or an engine object, to\n"
+           "// `f(self, values...)`; the compiler checks `f`'s parameters after `self` against `s`'s. The\n"
+           "// engine drops the connection when `self`'s object is freed. `flags` are\n"
+           "// `Object_ConnectFlags_CONNECT_*` values or'ed together.\n"
            "connect :: proc{" + ", ".join(f"connect_{n}" for n in range(most + 1)) + "}\n"]
     for n in range(most + 1):
         types = ", ".join(f"$A{i}" for i in range(n))
         values = "".join(f", a{i}: A{i}" for i in range(n))
-        out.append(f"\n@(private)\nemit_{n} :: proc \"contextless\" (self: ^$T, s: TypedSignal(proc({types})){values}) {{\n")
+        out.append(f"\n@(private)\nemit_{n} :: proc \"contextless\" (self: $S, s: TypedSignal(proc({types})){values}) {{\n")
         if n == 0:
             out.append("\temit_variants(self, s.name)\n}\n")
         else:
@@ -1162,9 +1180,9 @@ def emit_signal_calls():
                 out.append(f"\tvariant_into(&args[{i}], a{i})\n")
             out.append("\temit_variants(self, s.name, ..args[:])\n}\n")
         handler = "".join(f", A{i}" for i in range(n))
-        out.append(f"\n@(private)\nconnect_{n} :: proc(from: ^$F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}), "
+        out.append(f"\n@(private)\nconnect_{n} :: proc(from: $F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}), "
                    "flags := Object_ConnectFlags(0)) -> Error {\n"
-                   "\treturn connect_hook(object_of(from), s.name, self, f, flags)\n}\n")
+                   "\treturn connect_hook(object_from(from), s.name, self, f, flags)\n}\n")
     return "".join(out)
 
 

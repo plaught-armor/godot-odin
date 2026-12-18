@@ -11,3 +11,4 @@ get_buttons        :: godot.button_group_get_buttons
 get_pressed_button :: godot.button_group_get_pressed_button
 is_allow_unpress   :: godot.button_group_is_allow_unpress
 set_allow_unpress  :: godot.button_group_set_allow_unpress
+signal_pressed     :: godot.button_group_signal_pressed

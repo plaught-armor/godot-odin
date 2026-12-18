@@ -100,3 +100,7 @@ set_y_sort_enabled                      :: godot.canvas_item_set_y_sort_enabled
 set_z_as_relative                       :: godot.canvas_item_set_z_as_relative
 set_z_index                             :: godot.canvas_item_set_z_index
 show                                    :: godot.canvas_item_show
+signal_draw                             :: godot.canvas_item_signal_draw
+signal_hidden                           :: godot.canvas_item_signal_hidden
+signal_item_rect_changed                :: godot.canvas_item_signal_item_rect_changed
+signal_visibility_changed               :: godot.canvas_item_signal_visibility_changed

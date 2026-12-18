@@ -253,6 +253,13 @@ set_v_scroll                                      :: godot.text_edit_set_v_scrol
 set_v_scroll_speed                                :: godot.text_edit_set_v_scroll_speed
 set_virtual_keyboard_enabled                      :: godot.text_edit_set_virtual_keyboard_enabled
 set_virtual_keyboard_show_on_focus                :: godot.text_edit_set_virtual_keyboard_show_on_focus
+signal_caret_changed                              :: godot.text_edit_signal_caret_changed
+signal_gutter_added                               :: godot.text_edit_signal_gutter_added
+signal_gutter_clicked                             :: godot.text_edit_signal_gutter_clicked
+signal_gutter_removed                             :: godot.text_edit_signal_gutter_removed
+signal_lines_edited_from                          :: godot.text_edit_signal_lines_edited_from
+signal_text_changed                               :: godot.text_edit_signal_text_changed
+signal_text_set                                   :: godot.text_edit_signal_text_set
 skip_selection_for_next_occurrence                :: godot.text_edit_skip_selection_for_next_occurrence
 start_action                                      :: godot.text_edit_start_action
 swap_lines                                        :: godot.text_edit_swap_lines

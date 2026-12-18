@@ -29,3 +29,4 @@ set_scale                 :: godot.canvas_layer_set_scale
 set_transform             :: godot.canvas_layer_set_transform
 set_visible               :: godot.canvas_layer_set_visible
 show                      :: godot.canvas_layer_show
+signal_visibility_changed :: godot.canvas_layer_signal_visibility_changed

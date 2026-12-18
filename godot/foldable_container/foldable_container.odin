@@ -29,3 +29,4 @@ set_title_alignment             :: godot.foldable_container_set_title_alignment
 set_title_position              :: godot.foldable_container_set_title_position
 set_title_text_direction        :: godot.foldable_container_set_title_text_direction
 set_title_text_overrun_behavior :: godot.foldable_container_set_title_text_overrun_behavior
+signal_folding_changed          :: godot.foldable_container_signal_folding_changed

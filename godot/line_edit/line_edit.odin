@@ -103,4 +103,8 @@ set_text_direction                                :: godot.line_edit_set_text_di
 set_virtual_keyboard_enabled                      :: godot.line_edit_set_virtual_keyboard_enabled
 set_virtual_keyboard_show_on_focus                :: godot.line_edit_set_virtual_keyboard_show_on_focus
 set_virtual_keyboard_type                         :: godot.line_edit_set_virtual_keyboard_type
+signal_editing_toggled                            :: godot.line_edit_signal_editing_toggled
+signal_text_change_rejected                       :: godot.line_edit_signal_text_change_rejected
+signal_text_changed                               :: godot.line_edit_signal_text_changed
+signal_text_submitted                             :: godot.line_edit_signal_text_submitted
 unedit                                            :: godot.line_edit_unedit

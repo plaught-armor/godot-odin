@@ -47,3 +47,10 @@ set_reset_on_save_enabled            :: godot.animation_mixer_set_reset_on_save_
 set_root_motion_local                :: godot.animation_mixer_set_root_motion_local
 set_root_motion_track                :: godot.animation_mixer_set_root_motion_track
 set_root_node                        :: godot.animation_mixer_set_root_node
+signal_animation_finished            :: godot.animation_mixer_signal_animation_finished
+signal_animation_libraries_updated   :: godot.animation_mixer_signal_animation_libraries_updated
+signal_animation_list_changed        :: godot.animation_mixer_signal_animation_list_changed
+signal_animation_started             :: godot.animation_mixer_signal_animation_started
+signal_caches_cleared                :: godot.animation_mixer_signal_caches_cleared
+signal_mixer_applied                 :: godot.animation_mixer_signal_mixer_applied
+signal_mixer_updated                 :: godot.animation_mixer_signal_mixer_updated

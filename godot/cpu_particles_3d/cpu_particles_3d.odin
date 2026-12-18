@@ -97,3 +97,4 @@ set_spread                     :: godot.cpu_particles3d_set_spread
 set_use_fixed_seed             :: godot.cpu_particles3d_set_use_fixed_seed
 set_use_local_coordinates      :: godot.cpu_particles3d_set_use_local_coordinates
 set_visibility_aabb            :: godot.cpu_particles3d_set_visibility_aabb
+signal_finished                :: godot.cpu_particles3d_signal_finished

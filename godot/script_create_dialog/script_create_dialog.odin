@@ -7,4 +7,5 @@ import "../../godot"
 
 ScriptCreateDialog :: godot.ScriptCreateDialog
 
-config :: godot.script_create_dialog_config
+config                :: godot.script_create_dialog_config
+signal_script_created :: godot.script_create_dialog_signal_script_created

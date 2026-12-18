@@ -57,3 +57,7 @@ set_recent_list                :: godot.file_dialog_set_recent_list
 set_root_subfolder             :: godot.file_dialog_set_root_subfolder
 set_show_hidden_files          :: godot.file_dialog_set_show_hidden_files
 set_use_native_dialog          :: godot.file_dialog_set_use_native_dialog
+signal_dir_selected            :: godot.file_dialog_signal_dir_selected
+signal_file_selected           :: godot.file_dialog_signal_file_selected
+signal_filename_filter_changed :: godot.file_dialog_signal_filename_filter_changed
+signal_files_selected          :: godot.file_dialog_signal_files_selected

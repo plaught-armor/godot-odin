@@ -17,3 +17,5 @@ set_scrollable       :: godot.slider_set_scrollable
 set_ticks            :: godot.slider_set_ticks
 set_ticks_on_borders :: godot.slider_set_ticks_on_borders
 set_ticks_position   :: godot.slider_set_ticks_position
+signal_drag_ended    :: godot.slider_signal_drag_ended
+signal_drag_started  :: godot.slider_signal_drag_started

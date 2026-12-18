@@ -43,3 +43,11 @@ set_linear_damp_space_override_mode  :: godot.area2d_set_linear_damp_space_overr
 set_monitorable                      :: godot.area2d_set_monitorable
 set_monitoring                       :: godot.area2d_set_monitoring
 set_priority                         :: godot.area2d_set_priority
+signal_area_entered                  :: godot.area2d_signal_area_entered
+signal_area_exited                   :: godot.area2d_signal_area_exited
+signal_area_shape_entered            :: godot.area2d_signal_area_shape_entered
+signal_area_shape_exited             :: godot.area2d_signal_area_shape_exited
+signal_body_entered                  :: godot.area2d_signal_body_entered
+signal_body_exited                   :: godot.area2d_signal_body_exited
+signal_body_shape_entered            :: godot.area2d_signal_body_shape_entered
+signal_body_shape_exited             :: godot.area2d_signal_body_shape_exited

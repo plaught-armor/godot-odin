@@ -185,6 +185,7 @@ class Bag : RefCounted
   method paths_done() -> int usage=6 flags=33
   method paths_place() -> Nil usage=6 flags=33
   method physics_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
+  method press_button(button: Object class=Button usage=6, on: bool usage=6) -> Nil usage=6 flags=1
   method proc_total() -> int usage=6 flags=33
   method put(d: Dictionary usage=6, key: Nil usage=131078, value: Nil usage=131078) -> bool usage=6 flags=1
   method range_of(n: int usage=6) -> Array usage=6 flags=1
@@ -338,6 +339,7 @@ class Bag : RefCounted
   method vowels(s: String usage=6) -> int usage=6 flags=1
   method voxel_gi_done() -> Nil usage=6 flags=1
   method voxel_gi_place(scenario: RID usage=6, second_scenario: RID usage=6, source: RID usage=6) -> Nil usage=6 flags=1
+  method watch_button(button: Object class=Button usage=6) -> bool usage=6 flags=1
   method weighted(d: Dictionary usage=6) -> int usage=6 flags=1
   method which(s: String usage=6) -> int usage=6 flags=1
   method which_name(name: StringName usage=6) -> int usage=6 flags=1

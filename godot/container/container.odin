@@ -11,3 +11,5 @@ fit_child_in_rect        :: godot.container_fit_child_in_rect
 is_accessibility_region  :: godot.container_is_accessibility_region
 queue_sort               :: godot.container_queue_sort
 set_accessibility_region :: godot.container_set_accessibility_region
+signal_pre_sort_children :: godot.container_signal_pre_sort_children
+signal_sort_children     :: godot.container_signal_sort_children

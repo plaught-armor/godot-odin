@@ -12,3 +12,4 @@ get_future       :: godot.open_xr_future_result_get_future
 get_result_value :: godot.open_xr_future_result_get_result_value
 get_status       :: godot.open_xr_future_result_get_status
 set_result_value :: godot.open_xr_future_result_set_result_value
+signal_completed :: godot.open_xr_future_result_signal_completed

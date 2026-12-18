@@ -70,3 +70,4 @@ set_transform_align_channel_filter :: godot.gpu_particles3d_set_transform_align_
 set_use_fixed_seed                 :: godot.gpu_particles3d_set_use_fixed_seed
 set_use_local_coordinates          :: godot.gpu_particles3d_set_use_local_coordinates
 set_visibility_aabb                :: godot.gpu_particles3d_set_visibility_aabb
+signal_finished                    :: godot.gpu_particles3d_signal_finished

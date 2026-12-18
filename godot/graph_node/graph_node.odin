@@ -49,3 +49,5 @@ set_slot_type_left                 :: godot.graph_node_set_slot_type_left
 set_slot_type_right                :: godot.graph_node_set_slot_type_right
 set_slots_focus_mode               :: godot.graph_node_set_slots_focus_mode
 set_title                          :: godot.graph_node_set_title
+signal_slot_sizes_changed          :: godot.graph_node_signal_slot_sizes_changed
+signal_slot_updated                :: godot.graph_node_signal_slot_updated

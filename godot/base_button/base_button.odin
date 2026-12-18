@@ -31,3 +31,7 @@ set_shortcut                   :: godot.base_button_set_shortcut
 set_shortcut_feedback          :: godot.base_button_set_shortcut_feedback
 set_shortcut_in_tooltip        :: godot.base_button_set_shortcut_in_tooltip
 set_toggle_mode                :: godot.base_button_set_toggle_mode
+signal_button_down             :: godot.base_button_signal_button_down
+signal_button_up               :: godot.base_button_signal_button_up
+signal_pressed                 :: godot.base_button_signal_pressed
+signal_toggled                 :: godot.base_button_signal_toggled

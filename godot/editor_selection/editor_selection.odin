@@ -13,3 +13,4 @@ get_selected_nodes               :: godot.editor_selection_get_selected_nodes
 get_top_selected_nodes           :: godot.editor_selection_get_top_selected_nodes
 get_transformable_selected_nodes :: godot.editor_selection_get_transformable_selected_nodes
 remove_node                      :: godot.editor_selection_remove_node
+signal_selection_changed         :: godot.editor_selection_signal_selection_changed

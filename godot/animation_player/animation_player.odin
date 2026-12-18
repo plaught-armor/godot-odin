@@ -62,4 +62,6 @@ set_root                            :: godot.animation_player_set_root
 set_section                         :: godot.animation_player_set_section
 set_section_with_markers            :: godot.animation_player_set_section_with_markers
 set_speed_scale                     :: godot.animation_player_set_speed_scale
+signal_animation_changed            :: godot.animation_player_signal_animation_changed
+signal_current_animation_changed    :: godot.animation_player_signal_current_animation_changed
 stop                                :: godot.animation_player_stop

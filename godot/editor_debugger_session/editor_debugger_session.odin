@@ -14,4 +14,8 @@ is_debuggable      :: godot.editor_debugger_session_is_debuggable
 remove_session_tab :: godot.editor_debugger_session_remove_session_tab
 send_message       :: godot.editor_debugger_session_send_message
 set_breakpoint     :: godot.editor_debugger_session_set_breakpoint
+signal_breaked     :: godot.editor_debugger_session_signal_breaked
+signal_continued   :: godot.editor_debugger_session_signal_continued
+signal_started     :: godot.editor_debugger_session_signal_started
+signal_stopped     :: godot.editor_debugger_session_signal_stopped
 toggle_profiler    :: godot.editor_debugger_session_toggle_profiler

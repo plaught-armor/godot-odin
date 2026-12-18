@@ -39,3 +39,6 @@ shape_owner_get_transform   :: godot.collision_object3d_shape_owner_get_transfor
 shape_owner_remove_shape    :: godot.collision_object3d_shape_owner_remove_shape
 shape_owner_set_disabled    :: godot.collision_object3d_shape_owner_set_disabled
 shape_owner_set_transform   :: godot.collision_object3d_shape_owner_set_transform
+signal_input_event          :: godot.collision_object3d_signal_input_event
+signal_mouse_entered        :: godot.collision_object3d_signal_mouse_entered
+signal_mouse_exited         :: godot.collision_object3d_signal_mouse_exited

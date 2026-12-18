@@ -69,3 +69,11 @@ set_tab_text_direction        :: godot.tab_bar_set_tab_text_direction
 set_tab_title                 :: godot.tab_bar_set_tab_title
 set_tab_tooltip               :: godot.tab_bar_set_tab_tooltip
 set_tabs_rearrange_group      :: godot.tab_bar_set_tabs_rearrange_group
+signal_active_tab_rearranged  :: godot.tab_bar_signal_active_tab_rearranged
+signal_tab_button_pressed     :: godot.tab_bar_signal_tab_button_pressed
+signal_tab_changed            :: godot.tab_bar_signal_tab_changed
+signal_tab_clicked            :: godot.tab_bar_signal_tab_clicked
+signal_tab_close_pressed      :: godot.tab_bar_signal_tab_close_pressed
+signal_tab_hovered            :: godot.tab_bar_signal_tab_hovered
+signal_tab_rmb_clicked        :: godot.tab_bar_signal_tab_rmb_clicked
+signal_tab_selected           :: godot.tab_bar_signal_tab_selected

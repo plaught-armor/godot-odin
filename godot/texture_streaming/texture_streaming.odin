@@ -17,3 +17,4 @@ get_min_lod_override          :: godot.texture_streaming_get_min_lod_override
 set_max_lod_override          :: godot.texture_streaming_set_max_lod_override
 set_memory_budget_mb_override :: godot.texture_streaming_set_memory_budget_mb_override
 set_min_lod_override          :: godot.texture_streaming_set_min_lod_override
+signal_flush_completed        :: godot.texture_streaming_signal_flush_completed

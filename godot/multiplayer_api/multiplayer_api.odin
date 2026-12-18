@@ -21,3 +21,8 @@ poll                        :: godot.multiplayer_api_poll
 rpc                         :: godot.multiplayer_api_rpc
 set_default_interface       :: godot.multiplayer_api_set_default_interface
 set_multiplayer_peer        :: godot.multiplayer_api_set_multiplayer_peer
+signal_connected_to_server  :: godot.multiplayer_api_signal_connected_to_server
+signal_connection_failed    :: godot.multiplayer_api_signal_connection_failed
+signal_peer_connected       :: godot.multiplayer_api_signal_peer_connected
+signal_peer_disconnected    :: godot.multiplayer_api_signal_peer_disconnected
+signal_server_disconnected  :: godot.multiplayer_api_signal_server_disconnected

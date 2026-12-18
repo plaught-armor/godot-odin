@@ -53,6 +53,8 @@ set_message_translation      :: godot.object_set_message_translation
 set_meta                     :: godot.object_set_meta
 set_script                   :: godot.object_set_script
 set_translation_domain       :: godot.object_set_translation_domain
+signal_property_list_changed :: godot.object_signal_property_list_changed
+signal_script_changed        :: godot.object_signal_script_changed
 to_string                    :: godot.object_to_string
 tr                           :: godot.object_tr
 tr_n                         :: godot.object_tr_n

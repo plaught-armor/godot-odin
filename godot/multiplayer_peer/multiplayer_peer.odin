@@ -24,3 +24,5 @@ set_refuse_new_connections  :: godot.multiplayer_peer_set_refuse_new_connections
 set_target_peer             :: godot.multiplayer_peer_set_target_peer
 set_transfer_channel        :: godot.multiplayer_peer_set_transfer_channel
 set_transfer_mode           :: godot.multiplayer_peer_set_transfer_mode
+signal_peer_connected       :: godot.multiplayer_peer_signal_peer_connected
+signal_peer_disconnected    :: godot.multiplayer_peer_signal_peer_disconnected

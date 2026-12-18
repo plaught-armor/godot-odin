@@ -93,3 +93,9 @@ set_time_horizon_obstacles        :: godot.navigation_agent3d_set_time_horizon_o
 set_use_3d_avoidance              :: godot.navigation_agent3d_set_use_3d_avoidance
 set_velocity                      :: godot.navigation_agent3d_set_velocity
 set_velocity_forced               :: godot.navigation_agent3d_set_velocity_forced
+signal_link_reached               :: godot.navigation_agent3d_signal_link_reached
+signal_navigation_finished        :: godot.navigation_agent3d_signal_navigation_finished
+signal_path_changed               :: godot.navigation_agent3d_signal_path_changed
+signal_target_reached             :: godot.navigation_agent3d_signal_target_reached
+signal_velocity_computed          :: godot.navigation_agent3d_signal_velocity_computed
+signal_waypoint_reached           :: godot.navigation_agent3d_signal_waypoint_reached
