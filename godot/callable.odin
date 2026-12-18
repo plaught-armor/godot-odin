@@ -4,12 +4,16 @@ package godot
 import "base:intrinsics"
 import gde "../gdextension"
 
-// What one Callable made by `callable` carries: the proc, the instance, the bound values, and the
-// count and types of every parameter after the instance.
+// What one Callable made by `callable` or `callable_data` carries: the proc, the instance or the
+// data, the bound values, and the count and types of every parameter after the instance or data.
 @(private)
 Hook :: struct {
-	f:     rawptr,
-	self:  rawptr,
+	f:       rawptr,
+	self:    rawptr,
+	// `callable_data`'s release proc, nil when the caller keeps the data.
+	release: proc(data: rawptr),
+	// `self` is `callable_data`'s data, not an instance.
+	is_data: bool,
 	binds: [MAX_ARGS]Variant,
 	n:     i32,
 	args:  i32,
@@ -37,11 +41,38 @@ callable_proc :: proc(f: $P, binds: ..Variant) -> Callable where intrinsics.type
 	return make_hook(f, false, nil, 0, binds)
 }
 
-// Whether `c` is a Callable this library's `callable` made, and the instance its first form bound,
-// nil for a plain proc. False for any other Callable, a GDScript lambda or another library's.
+// A Callable for `f` that carries `data`, state of the caller's that is not a class instance:
+// `f`'s first parameter is `^D` and gets `data`, and the caller's arguments and `binds` follow,
+// as for `callable`. The binds move in. Destroy the returned Callable with `destroy[.CALLABLE]`
+// once it is connected. No object is behind it, so the engine never drops it on its own.
+//
+// Who owns `data`:
+// - With `release` set, the Callable owns it. The engine shares one Callable among all its copies
+//   (connections, binds, Variants) and frees it when the last copy goes; `release` runs then,
+//   once, with `data`, on the thread that drops that copy; debug builds stop unless that is the
+//   main thread. Free `data` there, and do not touch it after the Callable could be gone. Give each owned `data` to one `callable_data` only: a second
+//   one would release it again.
+// - With `release` nil, the caller owns `data` and keeps it alive as long as any copy of the
+//   Callable can be called: global or static data, or data freed only after every connection
+//   using it is gone.
+callable_data :: proc(data: ^$D, f: $P, release: proc(data: ^D), binds: ..Variant) -> Callable where intrinsics.type_is_proc(P) {
+	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^D, "godot_odin: a data callable's first parameter is the data")
+	assert(data != nil, "godot_odin: a data callable needs data")
+	out := make_hook(f, true, data, 0, binds)
+	h := (^Hook)(gde.callable_custom_get_userdata(&out, library))
+	assert(h != nil, "godot_odin: the engine lost a data callable's hook")
+	h.release = transmute(proc(data: rawptr))release
+	h.is_data = true
+	return out
+}
+
+// Whether `c` is a Callable this library's `callable` or `callable_data` made, and the instance
+// `callable`'s first form bound; nil for a plain proc and for `callable_data`. False for any other
+// Callable, a GDScript lambda or another library's.
 callable_odin_self :: proc "contextless" (c: ^Callable) -> (self: rawptr, ok: bool) {
 	h := (^Hook)(gde.callable_custom_get_userdata(c, library))
 	if h == nil { return nil, false }
+	if h.is_data { return nil, true }
 	return h.self, true
 }
 
@@ -332,6 +363,7 @@ hook_free :: proc "c" (userdata: rawptr) {
 	enter()
 	h := (^Hook)(userdata)
 	for i in 0 ..< h.n { gde.variant_destroy(&h.binds[i]) }
+	if h.release != nil { h.release(h.self) }
 	free(h)
 }
 

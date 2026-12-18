@@ -279,6 +279,9 @@ register_extras :: proc() {
 	godot.method(b, "variant_calls", bag_variant_calls)
 	godot.method(b, "defer", bag_defer, {"n"})
 	godot.method(b, "proc_total", bag_proc_total)
+	godot.method(b, "counter", bag_counter, {"start"})
+	godot.method(b, "counter_last", bag_counter_last)
+	godot.method(b, "counters_released", bag_counters_released)
 	godot.method(b, "loop_startups", bag_loop_startups)
 	godot.method(b, "loop_frames", bag_loop_frames)
 	godot.method(b, "classes_used", bag_classes_used)
@@ -5376,6 +5379,45 @@ bag_classes_used :: proc() -> godot.PackedStringArray {
 // `proc_total`, a static method.
 bag_proc_total :: proc() -> i64 {
 	return proc_total
+}
+
+// What a `counter` Callable carries: a running total of its own, which the Callable owns.
+Counter :: struct {
+	total: i64,
+}
+
+// The total the last `counter` call reached, and how many counters their Callables released.
+counter_last: i64
+counters_released: i64
+
+// A Callable `c` whose `c.call(x)` adds `x` to a total of its own, which starts at `start`. The
+// Callable owns the total and frees it when its last copy goes.
+bag_counter :: proc(self: ^Bag, start: i64) -> godot.Callable {
+	data := new(Counter)
+	data.total = start
+	return callable.data(data, counter_add, counter_release)
+}
+
+// Adds `x` to the counter's total: a proc whose first parameter is the data, for `callable.data`.
+counter_add :: proc(data: ^Counter, x: i64) {
+	data.total += x
+	counter_last = data.total
+}
+
+// Frees a counter once its Callable is gone.
+counter_release :: proc(data: ^Counter) {
+	counters_released += 1
+	free(data)
+}
+
+// `counter_last`, a static method.
+bag_counter_last :: proc() -> i64 {
+	return counter_last
+}
+
+// `counters_released`, a static method.
+bag_counters_released :: proc() -> i64 {
+	return counters_released
 }
 
 // {0: 0, 1: 1, 2: 4...} up to `n - 1`, untyped.

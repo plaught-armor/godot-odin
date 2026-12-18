@@ -841,6 +841,23 @@ func _check_extras() -> int:
 	if b2.get(&"slot_0") != slot_0 + 1 or Bag.proc_total() != ticks + 2 or bump.get_argument_count() != 0 or tick.get_argument_count() != 0:
 		print("FAIL: Bag's no-parameter Callables gave %s and %d, not %d and %d" % [b2.get(&"slot_0"), Bag.proc_total(), slot_0 + 1, ticks + 2])
 		failures += 1
+	# A data Callable carries a total of its own, which it releases once, when its last copy goes.
+	var released: int = Bag.counters_released()
+	var count: Callable = b2.counter(100)
+	var copy: Callable = count
+	count.call(5)
+	copy.call(7)
+	if Bag.counter_last() != 112 or Bag.counters_released() != released or count.get_argument_count() != 1:
+		print("FAIL: Bag.counter reached %d, released %d, not 112 and 0" % [Bag.counter_last(), Bag.counters_released() - released])
+		failures += 1
+	count = Callable()
+	if Bag.counters_released() != released:
+		print("FAIL: Bag.counter released its total while a copy was left")
+		failures += 1
+	copy = Callable()
+	if Bag.counters_released() != released + 1:
+		print("FAIL: Bag.counter released its total %d times, not once" % [Bag.counters_released() - released])
+		failures += 1
 	# A typed call arrives by ptrcall, an untyped one by Variant, which the debug build counts.
 	var calls: int = Bag.variant_calls()
 	var typed_bump: Callable = b2.bumper()

@@ -155,8 +155,31 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `emit(self, signal, ..Variant)` | Emits it from `self`'s object. It destroys the args. |
 | `callable(self, f, binds: ..Variant) -> Callable` | A Callable that calls `f(self, args..., binds...)`, for `connect`. The binds move in. The engine drops the connection when `self`'s object is freed. Destroy the Callable once it is connected. |
 | `callable(f, binds: ..Variant) -> Callable` | The same for a plain proc with no instance. It lives as long as the Callable. |
-| `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable`, and if so the `self` it carries (nil for the plain form). False for any other Callable. |
+| `callable_data(data, f, release, binds: ..Variant) -> Callable` | A Callable that calls `f(data, args..., binds...)`, where `data: ^D` is state of yours that is not a class instance. The binds move in. No object is behind it, so the engine never drops it on its own. See the ownership rules below. Destroy the Callable once it is connected. |
+| `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable` or `callable_data`, and if so the `self` it carries (nil for the plain form and for `callable_data`). False for any other Callable. |
 | `call_deferred(self, f, binds: ..Variant)`, `call_deferred(f, binds: ..Variant)` | Calls `f` once at the end of the frame with `binds` as all its arguments, as GDScript's `call_deferred` does. The binds move in. The instance form is skipped if `self`'s object is freed first. |
+
+Who owns the data of `callable_data`:
+
+- With a `release: proc(data: ^D)`, the Callable owns `data`. Every copy of a Callable (a
+  connection, a bind, a Variant) shares one engine object, which is freed when the last copy goes.
+  `release` runs then, once, with `data`, on the thread that drops that copy; a debug build stops
+  if that is not the main thread. Free `data` in `release`, and do not touch it from elsewhere once
+  the Callable may be gone. Give each owned `data` to one `callable_data` only, or it is released
+  twice.
+- With `release` nil, you own `data`, and it must outlive every copy of the Callable that can
+  still be called: global or static data, or data you free only after every connection that uses
+  it is gone.
+
+```odin
+Counter :: struct { total: i64 }
+
+counter_add :: proc(data: ^Counter, x: i64) { data.total += x }
+counter_release :: proc(data: ^Counter) { free(data) }
+
+data := new(Counter)
+c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5 to data.total
+```
 
 ## Engine virtuals
 
