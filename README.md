@@ -203,6 +203,21 @@ The GPU step is the same shader on both sides, so its time is too. Each side's b
 because the side that runs first pays for the driver's warm-up; with Odin always first, it showed
 0.048 ms against 0.037.
 
+It also runs a save and load check (`saveload/saveload_check.gd`): 100 000 entities with
+positions, velocities, stats, names and a pool, saved and loaded through `godot.save_write` and
+`godot.save_load`, through an Array of Dictionaries with `store_var` (A), and through a Dictionary
+of packed arrays (B). All three load back the same data. On Godot 4.9, best of 3 rounds:
+
+| Format | File | Save | Load |
+|---|---|---|---|
+| Odin `save_write` / `save_load` | 4.77 MB | 1.1 ms | 1.45 ms |
+| A: Array of Dictionaries | 13.55 MB | 38 ms | 68 ms |
+| B: Dictionary of packed arrays | 4.47 MB | 1.84 ms | 1.61 ms |
+
+B is about as fast as Odin and a little smaller, since the Odin stats struct pads 3 bytes per
+entity; Odin also checks every element, the layout and a crc on load, and loads all or nothing.
+See [saveload](docs/api/saveload.md).
+
 ## Another engine version or a custom build
 
 `tools/dump_api.sh /path/to/godot` regenerates the bindings from that binary. See
