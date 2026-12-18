@@ -573,6 +573,10 @@ save_stage :: proc(buf: []u8, e: Save_Entry, b: Save_Block, c: Save_Column, s: ^
 		error("odin: save_load: %s has column %q at version %d, newer than this build's %d", path, b.name, e.version, b.version, loc = loc)
 		return false
 	}
+	if e.version < b.version && c.migrate == nil {
+		error("odin: save_load: %s has column %q at version %d, older than this build's %d, and it has no migrate proc", path, b.name, e.version, b.version, loc = loc)
+		return false
+	}
 	if e.version == b.version && !same {
 		error("odin: save_load: %s has column %q as %q (%d bytes); the table has %q (%d bytes) at the same version: bump its version and give a migrate proc", path, b.name, e.layout, e.elem_size, block_layout(b), b.elem_size, loc = loc)
 		return false
@@ -689,7 +693,7 @@ save_compound_sound :: proc(blocks: []Save_Block, cols: []Save_Column, staged: [
 text_sound :: proc(offsets: []u32, bytes: []u8) -> bool {
 	if len(offsets) == 0 || offsets[0] != 0 || int(offsets[len(offsets) - 1]) != len(bytes) { return false }
 	for i in 1 ..< len(offsets) {
-		if offsets[i] < offsets[i - 1] { return false }
+		if offsets[i] < offsets[i - 1] || int(offsets[i]) > len(bytes) { return false }
 		if !utf8.valid_string(string(bytes[offsets[i - 1]:offsets[i]])) { return false }
 	}
 	return true
