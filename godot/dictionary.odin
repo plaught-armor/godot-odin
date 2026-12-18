@@ -1455,8 +1455,24 @@ check_dict_layout :: proc "contextless" () {
 // String and StringName keys and values, freed in house, must leave the engine's static memory
 // usage where it was before the Dictionary was made. A release engine counts nothing, so there it
 // only runs the free.
+//
+// The count is the whole process's, and the engine's other threads (rendering, audio, resource
+// loading) can allocate or free while a trial runs, so one trial can fail with no leak. A leak
+// leaves its bytes on every trial: the check passes when any of `DICT_FREE_TRIALS` comes out even.
 @(private)
 check_dict_free :: proc "contextless" () -> bool {
+	for _ in 0 ..< DICT_FREE_TRIALS {
+		if check_dict_free_once() { return true }
+	}
+	return false
+}
+
+@(private)
+DICT_FREE_TRIALS :: 8
+
+// One trial of `check_dict_free`.
+@(private)
+check_dict_free_once :: proc "contextless" () -> bool {
 	o := os_singleton()
 	before := os_get_static_memory_usage(o)
 	d := dictionary_new()
@@ -1476,7 +1492,8 @@ check_dict_free :: proc "contextless" () -> bool {
 
 // Whether the DictionaryPrivate of `d`, held by `d` alone, not read-only and never accessed out of
 // its type, is laid out as `dict_made` fills one: a reference count of 1, no read-only proxy, no
-// typed fallback, and the key and value ContainerTypeValidates' `where` naming `key` and `value`. A
+// typed fallback, and before Godot 4.9, the key and value ContainerTypeValidates' `where` naming
+// `key` and `value`. A
 // fresh one also has an empty HashMap of capacity index DICT_MIN_CAPACITY_INDEX with no slot
 // arrays. A `debug` build pads each allocation with its size, so there the size must be
 // dict_private_size too.
