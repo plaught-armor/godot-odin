@@ -460,9 +460,15 @@ class Wired : Node
     get get_seen set set_seen
   property renames: int usage=6
     get get_renames set set_renames
+  property pings: int usage=6
+    get get_pings set set_pings
   method found() -> int usage=6 flags=1
+  method get_pings() -> int usage=6 flags=5
   method get_renames() -> int usage=6 flags=5
   method get_seen() -> int usage=6 flags=5
   method on_body_renamed() -> Nil usage=6 flags=1
+  method ping(n: int usage=6) -> int usage=6 flags=1
+  method rpcs() -> Nil usage=131078 flags=1
+  method set_pings(value: int usage=6) -> Nil usage=6 flags=1
   method set_renames(value: int usage=6) -> Nil usage=6 flags=1
   method set_seen(value: int usage=6) -> Nil usage=6 flags=1

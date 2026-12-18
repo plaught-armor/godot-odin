@@ -299,7 +299,7 @@ class WalkMath
   is_walker(<Walker>) = true
   scratch(3) = 3
   speed_of(<Walker>) = 1.5
-  temp_in_use() = 1547
+  temp_in_use() = 1595
 class Walker
   str "():<Walker#id>"
   property speed: 1.5 then 1.5
@@ -316,9 +316,14 @@ class Wired
   str "<Wired#id>"
   property seen: 0 then 3
   property renames: 0 then 3
+  property pings: 0 then 3
   found() = 0
+  get_pings() = 3
   get_renames() = 3
   get_seen() = 3
   on_body_renamed() = null
+  ping(3) = 6
+  rpcs() = {&"ping": {"rpc_mode": 1, "transfer_mode": 1, "call_local": true, "channel": 1}}
+  set_pings(3) = null
   set_renames(3) = null
   set_seen(3) = null
