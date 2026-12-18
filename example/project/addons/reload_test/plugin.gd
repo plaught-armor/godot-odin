@@ -1,10 +1,11 @@
 @tool
 extends EditorPlugin
 
-# Hot-reloads the example extension under a live Walker and a ready Wired, and checks the Walker
-# keeps its state and its methods, the Wired its onready fields, and that the editor-level
-# ExamplePlugin registers before and after. Reloading needs the editor, and it runs only when the
-# editor is started with --reload-test after --, with --quit-after to end the run:
+# Hot-reloads the example extension RELOADS times in a row under a live Walker and a ready Wired,
+# and checks after the last one that the Walker keeps its state and its methods, the Wired its
+# onready fields, and that the editor-level ExamplePlugin registers before and after. Reloading
+# needs the editor, and it runs only when the editor is started with --reload-test after --, with
+# --quit-after to end the run:
 #   godot --headless -e --path example/project --quit-after 300 -- --reload-test
 # Without --reload-test it reads AbstractShape's icon back once the first file scan is done: the
 # icon the example.gdextension file's [icons] section names, as GDScript's `@icon` names one. Only
@@ -14,6 +15,11 @@ extends EditorPlugin
 
 # Frames to wait once the editor's first file scan is done, so the reload does not cut it short.
 const SETTLE_FRAMES: int = 10
+# Reloads in a row, one a frame. More than one: the library uses initial-exec TLS, so each load
+# takes a block of glibc's static TLS surplus, and a reload that did not give the last one back
+# would run out. One a frame: the engine removes ExamplePlugin from the editor at once on an unload
+# but adds it back deferred, so a second reload in the same frame would find none to remove.
+const RELOADS: int = 3
 # Frames the scan may take before the run fails: --quit-after must stay above this.
 const MAX_FRAMES: int = 200
 const ICON_CLASS: StringName = &"AbstractShape"
@@ -25,6 +31,7 @@ var _registered: bool = false
 var _frames: int = 0
 var _settled: int = 0
 var _reload: bool = false
+var _reloads: int = 0
 
 
 func _ready() -> void:
@@ -60,6 +67,13 @@ func _process(_delta: float) -> void:
 		print(_icon_verdict())
 		set_process(false)
 		return
+	if _reloads < RELOADS:
+		_reloads += 1
+		var status: int = GDExtensionManager.reload_extension("res://example.gdextension")
+		if status != GDExtensionManager.LOAD_STATUS_OK:
+			print("reload: FAIL status %d on reload %d of %d" % [status, _reloads, RELOADS])
+			_finish()
+		return
 	print(_verdict())
 	_finish()
 
@@ -74,15 +88,12 @@ func _icon_verdict() -> String:
 	return "icon: PASS"
 
 
-# Reloads the extension and says whether everything survived it.
+# Says whether everything survived the reloads.
 func _verdict() -> String:
-	var status: int = GDExtensionManager.reload_extension("res://example.gdextension")
 	var moved: float = _walker.walk(Vector3(1, 0, 0), 1.0)
 	var found: int = _wired.found()
 	if not _registered:
 		return "reload: FAIL ExamplePlugin not registered in the editor"
-	if status != GDExtensionManager.LOAD_STATUS_OK:
-		return "reload: FAIL status %d" % status
 	if not ClassDB.class_exists(&"ExamplePlugin"):
 		return "reload: FAIL ExamplePlugin gone after the reload"
 	if not is_equal_approx(_walker.speed, 3.0) or _walker.steps != 2 or not is_equal_approx(moved, 3.0):
