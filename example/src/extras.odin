@@ -293,6 +293,8 @@ register_extras :: proc() {
 	godot.method(b, "find_2d", bag_find_2d, {"root", "path"})
 	godot.method(b, "find_ghost", bag_find_ghost, {"root", "path"})
 	godot.method(b, "ghost_seen", bag_ghost_seen, {"root"})
+	godot.method(b, "scene_paths", bag_scene_paths, {"level", "plus"})
+	godot.method(b, "scene_paths_broken", bag_scene_paths_broken, {"level", "hero"})
 	godot.method(b, "is_jump", bag_is_jump, {"name"})
 	godot.method(b, "texts", bag_texts, {"name", "path"})
 	godot.method(b, "say", bag_say, {"n"})
@@ -1483,6 +1485,41 @@ bag_ghost_seen :: proc(self: ^Bag, root: godot.Node) -> i64 {
 	if godot.get_node(root, godot.intern_path("Sprite"), godot.Node2D) == nil { return -2 }
 	g := godot.get_node(root, godot.intern_path("Sprite/Ghost"), ghost_class)
 	return g.seen if g != nil else -1
+}
+
+// Checks the generated node paths of scenepaths/level.tscn on `level`, an instance of it, or of
+// scenepaths/level_plus.tscn when `plus`: one bit per lookup that found its node, as its class.
+bag_scene_paths :: proc(self: ^Bag, level: godot.Node, plus: bool) -> i64 {
+	bits: i64
+	if !plus {
+		if godot.get_node(level, level_root) == godot.Node2D(level) { bits |= 1 }
+		sprite := godot.get_node(level, level_sprite)
+		panel := godot.get_node(level, level_hud_panel)
+		// Two constants, two cached NodePaths: each finds its own node.
+		if sprite != nil && panel != nil && rawptr(sprite) != rawptr(panel) { bits |= 2 }
+		if godot.get_node(level, level_ghost) != nil { bits |= 4 }
+		if godot.get_node(level, level_hud_panel_3d_view) != nil { bits |= 8 }
+		// The instanced player, then its own constants from its root.
+		if hero := godot.get_node(level, level_hero); hero != nil {
+			if godot.get_node(hero, player_health) != nil { bits |= 16 }
+		}
+	} else {
+		if godot.get_node(level, level_plus_ghost) != nil { bits |= 1 }
+		if godot.get_node(level, level_plus_extra) != nil { bits |= 2 }
+		if godot.get_node(level, level_plus_hud_panel_3d_view) != nil { bits |= 4 }
+	}
+	return bits
+}
+
+// The generated node paths of scenepaths/level.tscn on `level`, an instance whose Sprite is gone
+// and whose "Hud Panel" is a plain Node, and on `hero`, which is no level: how many lookups came
+// back nil, each with an engine error.
+bag_scene_paths_broken :: proc(self: ^Bag, level: godot.Node, hero: godot.Node) -> i64 {
+	missing: i64
+	if godot.get_node(level, level_sprite) == nil { missing += 1 }
+	if godot.get_node(level, level_hud_panel) == nil { missing += 1 }
+	if godot.get_node(hero, level_ghost) == nil { missing += 1 }
+	return missing
 }
 
 // `name` and `path` as Odin text, joined by "|".

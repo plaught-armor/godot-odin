@@ -269,6 +269,19 @@ engine object. Going the other way, `godot.instance_of(obj, c)` gives the struct
 of class `c`, or nil. To check an engine class, `godot.cast_to(obj, godot.InputEventKey)` gives
 the object typed as that class, or nil.
 
+To reach a node of your scene, generate typed paths from the `.tscn` files and pass the scene's
+root:
+
+```sh
+python3 tools/odin_scenegen.py --package game --classes src project src
+```
+
+```odin
+sprite := godot.get_node(godot.object_of(self), player_body_sprite) // a godot.Sprite2D
+```
+
+A path that is not in the scene fails the build. See [Scene paths](api/core.md#scene-paths).
+
 Vararg engine methods, such as `godot.object_call`, `godot.callable_call` and
 `godot.signal_emit`, take their fixed arguments, then `..Variant`.
 
@@ -400,6 +413,8 @@ mismatch:
 |---|---|
 | `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
 | `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
+| `scene golden` | The Scene_Path constants `tools/odin_scenegen.py` generates from the example's scenes with the committed `example/src/gen_scene_*.odin`. Runs even without an engine path. |
+| `scene typo` | A package that uses a mistyped scene path constant must fail to build with `Undeclared name`. Runs even without an engine path. |
 | `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
 | `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
 | `errors-main-4.7 golden`, `errors-trace-4.7 golden`, `errors-guard-4.7 golden`, `errors-growth-4.7 golden`, `errors-panic-4.7 golden` | `example/golden/errors-main-4.7.txt`, `errors-trace-4.7.txt`, `errors-guard-4.7.txt`, `errors-growth-4.7.txt` and `errors-panic-4.7.txt`, one set per engine version: where the errors and warnings that `test.gd`, `golden_trace.gd`, `task_guard_test.gd` and `crash_test.gd` raise on purpose come from, each kind, function and file with a count. One more error, or one from somewhere new, fails. Every other run fails on any error or warning. |
