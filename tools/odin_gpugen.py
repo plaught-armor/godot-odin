@@ -102,7 +102,8 @@ def godot_imports(text, file):
     return names
 
 
-def read_structs(src):
+def read_structs(src, marker="// std430"):
+    """The package name and the structs marked by a `marker` line, by name. podgen shares it."""
     structs = {}
     package = None
     for f in sorted(pathlib.Path(src).glob("*.odin")):
@@ -116,7 +117,7 @@ def read_structs(src):
         imports = godot_imports(text, f)
         i = 0
         while i < len(lines):
-            if lines[i].strip() != "// std430":
+            if lines[i].strip() != marker:
                 i += 1
                 continue
             where = f"{f}:{i + 1}"
@@ -124,12 +125,12 @@ def read_structs(src):
             while i < len(lines) and lines[i].strip() == "":
                 i += 1
             if i == len(lines):
-                raise Fail(f"{where}: // std430 marks nothing")
+                raise Fail(f"{where}: {marker} marks nothing")
             head = lines[i]
             m = re.fullmatch(r"(\w+) :: struct \{", head.rstrip())
             if not m:
                 raise Fail(
-                    f"{f}:{i + 1}: // std430 must mark `Name :: struct {{` alone on its line, with no "
+                    f"{f}:{i + 1}: {marker} must mark `Name :: struct {{` alone on its line, with no "
                     f"#packed, #align, #raw_union, distinct or parameters; found {head.strip()!r}"
                 )
             s = Struct(m.group(1), f, i + 1)

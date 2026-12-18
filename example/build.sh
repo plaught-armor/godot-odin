@@ -105,6 +105,53 @@ if bad_out=$(python3 ../tools/odin_gpugen.py --package gpubad --glsl "$bad/bad.g
 rm -rf "$bad"
 if ! grep -q "Bad.speed: cannot map f64 to std430" <<<"$bad_out"; then printf '%s\n' "$bad_out"; echo "gpu type bad: FAIL wrong error"; exit 1; fi
 echo "gpu type bad: PASS"
+# The save checks regenerated from the example's // pod structs match the committed gen_pod.odin.
+mkdir "$scratch/podgen"
+python3 ../tools/odin_podgen.py --package example --import ../../godot src "$scratch/podgen"
+if ! diff -u src/gen_pod.odin "$scratch/podgen/gen_pod.odin"; then echo "pod golden: FAIL"; exit 1; fi
+echo "pod golden: PASS"
+# A string field fails the tool, naming the field and the column to use instead.
+bad=$(mktemp -d "$(cd .. && pwd)/tmp/podbad.XXXXXX")
+cat >"$bad/bad.odin" <<'ODIN'
+package podbad
+
+// pod
+Bad :: struct {
+	name: string,
+}
+ODIN
+if bad_out=$(python3 ../tools/odin_podgen.py --package podbad "$bad" "$bad" 2>&1); then rm -rf "$bad"; echo "pod string bad: FAIL it ran"; exit 1; fi
+if ! grep -q "Bad.name: cannot save string: text has no fixed size: use a godot.Text_Column" <<<"$bad_out"; then rm -rf "$bad"; printf '%s\n' "$bad_out"; echo "pod string bad: FAIL wrong error"; exit 1; fi
+echo "pod string bad: PASS"
+# A struct Odin pads past its fields fails the build: the u8 after the u32 leaves 3 bytes unnamed.
+cat >"$bad/bad.odin" <<'ODIN'
+package podbad
+
+// pod
+Bad :: struct {
+	id:   u32,
+	flag: u8,
+}
+ODIN
+python3 ../tools/odin_podgen.py --package podbad "$bad" "$bad"
+if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "pod padding bad: FAIL it built"; exit 1; fi
+if ! grep -q "Bad: its fields sum to 5 bytes and Odin pads it past that" <<<"$bad_out"; then rm -rf "$bad"; printf '%s\n' "$bad_out" | head -5; echo "pod padding bad: FAIL wrong error"; exit 1; fi
+echo "pod padding bad: PASS"
+# A field added after the checks were generated fails the build until the tool runs again.
+cat >"$bad/bad.odin" <<'ODIN'
+package podbad
+
+// pod
+Bad :: struct {
+	id:   u32,
+	flag: u8,
+	_:    [3]u8,
+}
+ODIN
+if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "pod stale bad: FAIL it built"; exit 1; fi
+rm -rf "$bad"
+if ! grep -q "Bad: odin_podgen.py read 2 fields: rerun it" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "pod stale bad: FAIL wrong error"; exit 1; fi
+echo "pod stale bad: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
@@ -226,6 +273,12 @@ if [ $# -gt 0 ]; then
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "contextless bounds report: PASS"
+	# Save and load: every refusal the check counts logs one engine error, from the call it refused.
+	saveload=$("$1" --headless --path project -s saveload_test.gd 2>&1) || { printf '%s\n' "$saveload"; echo "saveload: FAIL exit"; exit 1; }
+	leaks saveload "$saveload"
+	errors saveload "$saveload"
+	grep '^saveload:' <<<"$saveload"
+	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
 	# A panic, a write through a null pointer and a stack overflow in an Odin method each reach the
 	# fatal-signal report, with the method's file and line. The panic is logged as an engine error
 	# first. The overflow's report runs on the handler's own stack and folds the recursion into one

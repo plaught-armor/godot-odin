@@ -306,6 +306,7 @@ class Bag : RefCounted
   method report(kind: int usage=6) -> Nil usage=6 flags=33
   method rfind_text(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method same_text(a: String usage=6, b: String usage=6) -> int usage=6 flags=1
+  method saveload_check() -> String usage=6 flags=1
   method say(n: int usage=6) -> Nil usage=6 flags=1
   method scene_paths(level: Object class=Node usage=6, plus: bool usage=6) -> int usage=6 flags=1
   method scene_paths_broken(level: Object class=Node usage=6, hero: Object class=Node usage=6) -> int usage=6 flags=1
