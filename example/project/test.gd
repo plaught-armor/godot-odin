@@ -882,6 +882,26 @@ func _check_extras() -> int:
 	if b2.find_ghost(root, "Sprite/Ghost") != 3 or b2.find_ghost(root, "Sprite") != -1 or b2.find_ghost(root, "Nope") != -1:
 		print("FAIL: Bag.find_ghost gave %d, not 3" % b2.find_ghost(root, "Sprite/Ghost"))
 		failures += 1
+	var level: Node = load("res://scenepaths/level.tscn").instantiate()
+	var plus: Node = load("res://scenepaths/level_plus.tscn").instantiate()
+	if b2.scene_paths(level, false) != 31 or b2.scene_paths(plus, true) != 7:
+		print("FAIL: Bag.scene_paths gave %d and %d, not 31 and 7" % [b2.scene_paths(level, false), b2.scene_paths(plus, true)])
+		failures += 1
+	# The scene changed after the build: Sprite is gone and Hud Panel is a plain Node.
+	var level_sprite: Node = level.get_node("Sprite")
+	level.remove_child(level_sprite)
+	level_sprite.free()
+	var panel: Node = level.get_node("Hud Panel")
+	level.remove_child(panel)
+	panel.free()
+	var stand_in: Node = Node.new()
+	stand_in.name = "Hud Panel"
+	level.add_child(stand_in)
+	if b2.scene_paths_broken(level, level.get_node("Hero")) != 3:
+		print("FAIL: Bag.scene_paths_broken did not miss all 3 changed nodes")
+		failures += 1
+	level.free()
+	plus.free()
 	b2.say(42)
 	var before: int = Bag.proc_total()
 	var add: Callable = b2.adder(10)
