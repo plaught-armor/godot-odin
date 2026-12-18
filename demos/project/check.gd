@@ -15,6 +15,7 @@ var _scenes: PackedStringArray = [
 	"res://flow/flow.tscn",
 	"res://terrain/terrain.tscn",
 	"res://swarm/swarm.tscn",
+	"res://churn/churn.tscn",
 ]
 var _failures: int = 0
 var _scene: int = -1
@@ -29,6 +30,7 @@ func _initialize() -> void:
 	_check_flow()
 	_check_terrain()
 	_check_swarm()
+	_check_churn()
 
 
 func _process(_delta: float) -> bool:
@@ -263,6 +265,49 @@ func _check_swarm() -> void:
 		PhysicsServer3D.free_rid(b)
 	PhysicsServer3D.free_rid(shape)
 	PhysicsServer3D.free_rid(space)
+
+
+## Both backends churn the same projectiles from one seed into a multimesh each: the two buffers
+## the server holds must match, and so must the live, tagged and despawned counts. The pool fills
+## within the run, so a full pool's dropped spawns are checked too.
+func _check_churn() -> void:
+	const CAPACITY: int = 65536
+	const STEPS: int = 120
+	const SPAWNS: int = 1200
+	var meshes: Array[RID] = [
+		RenderingServer.multimesh_create(),
+		RenderingServer.multimesh_create(),
+	]
+	for m: RID in meshes:
+		RenderingServer.multimesh_allocate_data(m, CAPACITY, RenderingServer.MULTIMESH_TRANSFORM_2D, true)
+	var odin: ChurnOdin = ChurnOdin.new()
+	var gd: ChurnSim = ChurnSim.new()
+	odin.setup(CAPACITY, 1280.0, 720.0, SEED, meshes[0])
+	gd.setup(CAPACITY, 1280.0, 720.0, SEED, meshes[1])
+	var full: bool = false
+	var t0: int = Time.get_ticks_usec()
+	for s: int in STEPS:
+		odin.step(1.0 / 60.0, SPAWNS)
+		full = full or odin.live() == CAPACITY
+	var t1: int = Time.get_ticks_usec()
+	for s: int in STEPS:
+		gd.step(1.0 / 60.0, SPAWNS)
+	var t2: int = Time.get_ticks_usec()
+	_same_floats(
+		"churn",
+		RenderingServer.multimesh_get_buffer(meshes[0]),
+		RenderingServer.multimesh_get_buffer(meshes[1]),
+	)
+	var counts: Array[int] = [odin.live(), odin.tagged(), odin.despawned()]
+	if counts != [gd.live(), gd.tagged(), gd.despawned()]:
+		_fail("churn: Odin counts %s, GDScript %s" % [counts, [gd.live(), gd.tagged(), gd.despawned()]])
+	if not full or counts[1] == 0 or counts[2] == 0:
+		_fail("churn: the pool never filled, or nothing was tagged or despawned: %s" % [counts])
+	_report("churn", t1 - t0, t2 - t1)
+	odin = null
+	gd = null
+	for m: RID in meshes:
+		RenderingServer.free_rid(m)
 
 
 ## Counts every error and warning reported while it is installed, from any thread, so that one the
