@@ -559,6 +559,7 @@ register_extras :: proc() {
 
 unload_extras :: proc() {
 	gde.object_destroy(tally)
+	unload_waits()
 }
 
 register_editor :: proc() {

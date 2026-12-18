@@ -133,6 +133,7 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.particle_subemit_fire": "pairs with particle_subemit_place; particle_subemit_render_test.gd checks it",
 	"Bag.particle_subemit_done": "pairs with particle_subemit_place; particle_subemit_render_test.gd checks it",
 	"ExamplePlugin.*": "an editor class",
+	"Sleeper.*": "its waits need signals, frames and the tree; test.gd checks them",
 }
 
 const GROWTH_WARM: int = 2

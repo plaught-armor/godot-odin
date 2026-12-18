@@ -414,6 +414,14 @@ class Hints : RefCounted
   method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
   method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
+class Sleeper : Node
+  method cancel() -> Nil usage=6 flags=1
+  method state(which: int usage=6) -> int usage=6 flags=33
+  method wait_time(seconds: float usage=6) -> Nil usage=6 flags=1
+  method wait_toggled(button: Object usage=6) -> Nil usage=6 flags=1
+  method wait_unload() -> Nil usage=6 flags=33
+  method wait_walker(walker: Object usage=6) -> Nil usage=6 flags=1
+  method waiting() -> bool usage=6 flags=1
 class Swarm : MultiMeshInstance3D
   property count: int hint=1 "1,100000" usage=6
     get get_count set set_count

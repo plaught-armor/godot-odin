@@ -24,7 +24,7 @@ golden() {
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
-	godot/gen_classes.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin \
+	godot/gen_classes.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin godot/gen_await.odin \
 	godot/gen_skipped.txt; do
 	if ! diff -u "../$f" "$scratch/bindgen/$f"; then echo "bindgen golden: FAIL $f"; exit 1; fi
 done
