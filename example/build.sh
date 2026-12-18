@@ -41,6 +41,31 @@ echo "alias golden: PASS"
 python3 ../tools/bench_gen.py "$scratch/benchgen"
 if ! diff -u ../bench/src/gen_replaced.odin "$scratch/benchgen/bench/src/gen_replaced.odin"; then echo "bench golden: FAIL"; exit 1; fi
 echo "bench golden: PASS"
+# The node path constants regenerated from the example's scenes match the committed gen_scene files.
+mkdir "$scratch/scenegen"
+python3 ../tools/odin_scenegen.py --package example --classes src --import ../../godot project "$scratch/scenegen"
+if ! diff -u <(cd src && ls gen_scene_*.odin) <(cd "$scratch/scenegen" && ls gen_scene_*.odin); then echo "scene golden: FAIL file list"; exit 1; fi
+for f in "$scratch"/scenegen/gen_scene_*.odin; do
+	if ! diff -u "src/${f##*/}" "$f"; then echo "scene golden: FAIL ${f##*/}"; exit 1; fi
+done
+echo "scene golden: PASS"
+# A path the scene does not have fails the build: a package two levels below the repo, as src is,
+# with the player scene's constants and one use of a mistyped one.
+bad=$(mktemp -d "$(cd .. && pwd)/tmp/scenebad.XXXXXX")
+sed 's/^package example$/package scenebad/' src/gen_scene_player.odin >"$bad/gen_scene_player.odin"
+cat >"$bad/use.odin" <<'ODIN'
+package scenebad
+
+import "../../godot"
+
+use :: proc(root: godot.Node) -> godot.Label {
+	return godot.get_node(root, player_helth)
+}
+ODIN
+if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "scene typo: FAIL it built"; exit 1; fi
+rm -rf "$bad"
+if ! grep -q "Undeclared name: player_helth" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "scene typo: FAIL wrong error"; exit 1; fi
+echo "scene typo: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so

@@ -296,6 +296,12 @@
 		<method name="ghost_seen">
 			<description>The [code]seen[/code] of the Ghost at the fixed path "Sprite/Ghost", or -1, through an interned NodePath; and whether "Sprite" is a Node2D the same way.</description>
 		</method>
+		<method name="scene_paths">
+			<description>Checks the generated node paths of scenepaths/level.tscn on [code]level[/code], an instance of it, or of scenepaths/level_plus.tscn when [code]plus[/code]: one bit per lookup that found its node, as its class.</description>
+		</method>
+		<method name="scene_paths_broken">
+			<description>The generated node paths of scenepaths/level.tscn on [code]level[/code], an instance whose Sprite is gone and whose "Hud Panel" is a plain Node, and on [code]hero[/code], which is no level: how many lookups came back nil, each with an engine error.</description>
+		</method>
 		<method name="is_jump">
 			<description>Whether [code]name[/code] is "jump", compared against an interned name; and the interned name itself, the same one on every call.</description>
 		</method>
