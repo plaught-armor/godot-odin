@@ -66,6 +66,16 @@ func _initialize() -> void:
 	_report("Odin utf8, short identifier", func() -> float: return b.ident_ns(3, N))
 	_report("Odin intern, short identifier", func() -> float: return b.ident_ns(4, N))
 	_report("Odin intern_path, short path", func() -> float: return b.ident_ns(5, N))
+	var tree: Node2D = Node2D.new()
+	var body: Node2D = Node2D.new()
+	body.name = "Body"
+	tree.add_child(body)
+	var sprite: Sprite2D = Sprite2D.new()
+	sprite.name = "Sprite"
+	body.add_child(sprite)
+	_report("Odin get_node, intern_path + class", func() -> float: return b.scene_path_ns(tree, false, N))
+	_report("Odin get_node, scene path constant", func() -> float: return b.scene_path_ns(tree, true, N))
+	tree.free()
 	_report("Odin intern_text, short identifier", func() -> float: return b.ident_ns(6, N))
 	_report("Odin temp_text in an engine-call scope", func() -> float: return b.ident_ns(7, N))
 	_report("Odin string_length, short String", func() -> float: return b.ident_ns(8, N))
