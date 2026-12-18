@@ -100,6 +100,17 @@
 	<brief_description>One field per inspector hint the [code]hint[/code] tag names, under a category, and a field saved but not shown.</brief_description>
 	<description></description>
 	<methods>
+	</methods>
+	<constants>
+	</constants>
+</class>
+<class name="AbstractShape" inherits="RefCounted">
+	<brief_description>An abstract class, as GDScript's [code]@abstract[/code] makes one: scripts extend it and give [code]_area[/code], and a bare instance is an error one frame after it is made.</brief_description>
+	<description></description>
+	<methods>
+		<method name="area">
+			<description>The script's [code]_area()[/code], or -1 when the script has none.</description>
+		</method>
 		<method name="score">
 			<description>The script's [code]_score(x)[/code], or -1 when the script has none.</description>
 		</method>
@@ -1022,6 +1033,9 @@
 			<description>How many arguments it got: a static vararg method with no other parameters.</description>
 		</method>
 	</methods>
+	<members>
+		<member name="side" type=""></member>
+	</members>
 	<constants>
 	</constants>
 </class>

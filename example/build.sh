@@ -504,6 +504,10 @@ while c.recv(65536): pass
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; exit 1; fi
 	unicode editor "$editor"
 	echo "editor: PASS"
+	# The reload_test addon, run without --reload-test, reads AbstractShape's [icons] icon back.
+	icon=$(grep '^icon: ' <<<"$editor" || true)
+	echo "${icon:-icon: FAIL no verdict}"
+	grep -qx 'icon: PASS\|icon: SKIP no EditorInterface.get_class_icon' <<<"$icon" || exit 1
 	# Hot reload runs only in the editor: the reload_test addon runs it when given --reload-test.
 	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1 || true)
 	clean reload "$run"

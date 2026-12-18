@@ -105,6 +105,14 @@ Options :: struct($T: typeid) {
 	// The class runs only in a running game: in the editor its instances are placeholders, and its
 	// overrides and `notification` stay off, as for a script without `@tool`.
 	runtime:       bool,
+	// The class is abstract, as GDScript's `@abstract` makes one: scripts extend it, and the editor
+	// never offers it in its Create dialog or resource pickers. An instance that ends its first
+	// frame with no script attached logs an engine error naming the class. The engine cannot refuse
+	// the `.new()` itself, since a script that extends the class is made through that same call, so
+	// the error comes one frame later, at the end of the frame the instance was made in. An
+	// instance freed within that frame logs nothing. Not with `T` = `Static`, which is abstract
+	// already.
+	abstract:      bool,
 	// Runs on each new instance once its `T` is set and bound to its object, as `_init` does,
 	// before NOTIFICATION_POSTINITIALIZE. A hot reload gives a live object a fresh `T`, and `init`
 	// runs on that too; the engine sets the saved properties back afterwards.
@@ -467,8 +475,23 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 			enter()
 			c.options.init(self_of(T, h))
 		}
+		if c.options.abstract {
+			context = ctx
+			enter()
+			call_deferred(self_of(T, h), check_abstract)
+		}
 		if notify_postinitialize != 0 { object_notification(Object(object), 0, false) }
 		return object
+	}
+	// Runs at the end of an abstract class's instance's first frame: a script that extends the
+	// class is attached in the same call that made the instance, so none by now means a bare one.
+	// The engine skips it when the object was freed first.
+	check_abstract :: proc(self: ^T) {
+		script := object_get_script(object_of(self))
+		defer gde.variant_destroy(&script)
+		if gde.variant_get_type(&script) != .NIL { return }
+		c := (^Class(T))((^Header)(uintptr(self) - HEADER).class)
+		error("%s is abstract: make an instance of a script that extends it", c.title)
 	}
 	// A hot reload freed the instance of `object` and re-registered the class: give the live object
 	// a fresh `T`. The engine sets the saved properties back afterwards.
@@ -564,9 +587,12 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	info := gde.ClassCreationInfo6 {
 		is_exposed     = 1,
 		is_runtime     = gde.Bool(options.runtime),
+		// Hidden from the editor's Create dialog and pickers; `.new()` still makes one.
+		is_virtual     = gde.Bool(options.abstract),
 		class_userdata = c,
 	}
 	when T == Static {
+		assert(!options.abstract, "godot_odin: a Static class is abstract already")
 		info.is_abstract = 1
 	} else {
 		info.create_instance_func = create
@@ -1216,9 +1242,12 @@ script_virtual :: proc(c: ^Class($T), name: cstring, $P: typeid, args: []cstring
 	#assert(ARGS <= MAX_ARGS && RET <= 1)
 	assert(args == nil || len(args) == ARGS, "godot_odin: one name per parameter")
 	d: Params
-	for i in 0 ..< ARGS {
-		arg_name := args[i] if args != nil else fmt.ctprintf("arg%d", i)
-		gde.string_name_new_with_utf8_chars(&d.names[i], arg_name)
+	// Odin refuses a constant empty range, so a virtual with no parameters skips the loop.
+	when ARGS > 0 {
+		for i in 0 ..< ARGS {
+			arg_name := args[i] if args != nil else fmt.ctprintf("arg%d", i)
+			gde.string_name_new_with_utf8_chars(&d.names[i], arg_name)
+		}
 	}
 	describe_params(P, 1, &d)
 	virtual_name := new(StringName)
@@ -1239,7 +1268,7 @@ script_virtual :: proc(c: ^Class($T), name: cstring, $P: typeid, args: []cstring
 		info.return_value_metadata = variant_meta(R)
 	}
 	gde.classdb_register_extension_class_virtual_method(library, &c.name, &info)
-	for i in 0 ..< ARGS { destroy[.STRING_NAME](&d.names[i]) }
+	when ARGS > 0 { for i in 0 ..< ARGS { destroy[.STRING_NAME](&d.names[i]) } }
 	append(&owned, virtual_name)
 	return virtual_name
 }

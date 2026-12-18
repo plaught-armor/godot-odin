@@ -1,3 +1,10 @@
+class AbstractShape : RefCounted
+  property side: float usage=6
+    get get_side set set_side
+  method _area() -> float usage=6 flags=9
+  method area() -> float usage=6 flags=1
+  method get_side() -> float usage=6 flags=5
+  method set_side(value: float usage=6) -> Nil usage=6 flags=1
 class Bag : RefCounted
   property marks: int class=Bag.Mark hint=6 "Red:1,Green:2,Blue:4" usage=518
     get get_marks set set_marks
