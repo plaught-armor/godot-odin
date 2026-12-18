@@ -66,6 +66,7 @@ is_native_menu                         :: godot.popup_menu_is_native_menu
 is_prefer_native_menu                  :: godot.popup_menu_is_prefer_native_menu
 is_search_bar_enabled                  :: godot.popup_menu_is_search_bar_enabled
 is_search_bar_fuzzy_search_enabled     :: godot.popup_menu_is_search_bar_fuzzy_search_enabled
+is_search_bar_highlights_enabled       :: godot.popup_menu_is_search_bar_highlights_enabled
 is_system_menu                         :: godot.popup_menu_is_system_menu
 remove_item                            :: godot.popup_menu_remove_item
 scroll_to_item                         :: godot.popup_menu_scroll_to_item
@@ -104,6 +105,7 @@ set_prefer_native_menu                 :: godot.popup_menu_set_prefer_native_men
 set_search_bar_enabled                 :: godot.popup_menu_set_search_bar_enabled
 set_search_bar_fuzzy_search_enabled    :: godot.popup_menu_set_search_bar_fuzzy_search_enabled
 set_search_bar_fuzzy_search_max_misses :: godot.popup_menu_set_search_bar_fuzzy_search_max_misses
+set_search_bar_highlights_enabled      :: godot.popup_menu_set_search_bar_highlights_enabled
 set_search_bar_min_item_count          :: godot.popup_menu_set_search_bar_min_item_count
 set_shrink_height                      :: godot.popup_menu_set_shrink_height
 set_shrink_width                       :: godot.popup_menu_set_shrink_width

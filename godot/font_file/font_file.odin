@@ -54,6 +54,7 @@ get_texture_count                      :: godot.font_file_get_texture_count
 get_texture_image                      :: godot.font_file_get_texture_image
 get_texture_offsets                    :: godot.font_file_get_texture_offsets
 get_transform                          :: godot.font_file_get_transform
+get_use_missing_glyph                  :: godot.font_file_get_use_missing_glyph
 get_variation_coordinates              :: godot.font_file_get_variation_coordinates
 is_allow_system_fallback               :: godot.font_file_is_allow_system_fallback
 is_force_autohinter                    :: godot.font_file_is_force_autohinter
@@ -112,4 +113,5 @@ set_subpixel_positioning               :: godot.font_file_set_subpixel_positioni
 set_texture_image                      :: godot.font_file_set_texture_image
 set_texture_offsets                    :: godot.font_file_set_texture_offsets
 set_transform                          :: godot.font_file_set_transform
+set_use_missing_glyph                  :: godot.font_file_set_use_missing_glyph
 set_variation_coordinates              :: godot.font_file_set_variation_coordinates

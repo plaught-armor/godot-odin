@@ -23,8 +23,9 @@ uses `0.0` becomes `+0.0`. Build a negative zero at run time, as the tests do.
 ## Vector2, Vector3 and Vector4
 
 `godot/vector.odin` defines all 140 methods and constructors as plain `f32` arithmetic. Checked
-against Godot 4.7-stable by `_check_replaced_vectors` on signed zeros, units, halves, infinities,
-NaNs, tiny and huge values, unnormalized normals, zero and normal lengths, and 2000 random cases.
+against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_vectors` on signed zeros,
+units, halves, infinities, NaNs, tiny and huge values, unnormalized normals, zero and normal
+lengths, and 2000 random cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -47,9 +48,9 @@ the engine's precision steps (`int64` squares, a `double` square root, `float` d
 follows the x86-64 engine build: NaN or a value outside the `int32` range becomes `-2147483648`.
 Odin's own conversion saturates or wraps instead, so `i_of_double` checks the range first.
 
-Checked against Godot 4.7-stable by `_check_replaced_vectorsi` on zero, `int32` limits, wrapping
-sums, out-of-range `int` scalars, infinite, NaN and out-of-range float sources, and 2000 random
-cases.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_vectorsi` on zero,
+`int32` limits, wrapping sums, out-of-range `int` scalars, infinite, NaN and out-of-range float
+sources, and 2000 random cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -60,9 +61,9 @@ cases.
 ## Color
 
 `godot/color.odin` defines every method and constructor, including those that read or write text
-(`html`, `html_is_valid`, `from_string`, `to_html`, the String constructors) and `from_ok_hsl`.
-They call the same `powf`, `fmodf` and `floorf`. Checked against Godot 4.7-stable by
-`_check_replaced_colors` on signed zeros, values outside 0 to 1 and past `int32` once scaled,
+(`html`, `html_is_valid`, `from_string`, `to_html`, the String constructors) and `from_ok_hsl`. They
+call the same `powf`, `fmodf` and `floorf`. Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev
+by `_check_replaced_colors` on signed zeros, values outside 0 to 1 and past `int32` once scaled,
 infinities, NaNs, the sRGB thresholds, channels half a step from a byte, transparent colors and 2000
 random cases; and by `_check_replaced_color_texts` for the text methods and `from_ok_hsl`, on edge
 codes and names and 500 random Strings and OkHSL inputs.
@@ -124,10 +125,11 @@ constructors (empty, from a Basis, a Quaternion, an axis and angle, three column
 branches and thresholds in the six `get_euler` orders, and the one double step in
 `Quaternion::slerp`. `Vector3.rotated` builds its rotation with the same `b_axis_angle` helper.
 
-Checked against Godot 4.7-stable by `_check_replaced_bases` on the identity, zero and singular
-bases, single-axis rotations that take the `get_euler` shortcuts, gimbal-locked and half-turn
-rotations, scaled and reflected rotations, signed zeros, huge entries, infinities and NaNs, zero,
-parallel and unnormalized vectors, every Euler order and invalid ones, and 1500 random cases.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_bases` on the identity,
+zero and singular bases, single-axis rotations that take the `get_euler` shortcuts, gimbal-locked
+and half-turn rotations, scaled and reflected rotations, signed zeros, huge entries, infinities and
+NaNs, zero, parallel and unnormalized vectors, every Euler order and invalid ones, and 1500 random
+cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -155,11 +157,11 @@ The `Basis.x`, `y` and `z` fields in Odin are rows, as the engine stores them; G
 helpers. The Transform2D fields `x`, `y` and `origin` are the engine's columns; the Transform3D
 basis keeps the engine's rows, as `Basis` does.
 
-Checked against Godot 4.7-stable by `_check_replaced_transforms` on the identity, zero and singular
-bases, exact rotations, skewed, scaled and flipped bases, signed zeros including a determinant of
--0, huge entries, infinities and NaNs in the basis and the origin, columns whose normalized dot
-rounds past 1 and -1 so the acos clamp applies, skews exactly PI apart, targets at or near the
-origin, colinear up vectors, and 1500 random cases of each type.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_transforms` on the
+identity, zero and singular bases, exact rotations, skewed, scaled and flipped bases, signed zeros
+including a determinant of -0, huge entries, infinities and NaNs in the basis and the origin,
+columns whose normalized dot rounds past 1 and -1 so the acos clamp applies, skews exactly PI apart,
+targets at or near the origin, colinear up vectors, and 1500 random cases of each type.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -193,11 +195,11 @@ and `quaternion.h`.
 - The spherical cubic first replaces each quaternion by the rotation of its own basis, then makes
   the engine's sign flips, including the `<= 0` test that applies only after the second flip.
 
-Checked against Godot 4.7-stable by `_check_replaced_quaternions` on the identity, zero,
-unnormalized and opposite quaternions, signed zeros, huge components, infinities and NaNs, `w` a
-float either side of `1 - CMP_EPSILON`, a vector part either side of `CMP_EPSILON`, dots a float
-either side of `slerpni`'s 0.9999 and the shortest arc's `ALMOST_ONE`, parallel and opposite arcs
-along each axis, every Euler order and invalid ones, and 1500 random cases.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_quaternions` on the
+identity, zero, unnormalized and opposite quaternions, signed zeros, huge components, infinities and
+NaNs, `w` a float either side of `1 - CMP_EPSILON`, a vector part either side of `CMP_EPSILON`, dots
+a float either side of `slerpni`'s 0.9999 and the shortest arc's `ALMOST_ONE`, parallel and opposite
+arcs along each axis, every Euler order and invalid ones, and 1500 random cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -237,11 +239,11 @@ prints the engine's warning.
   layout `check_borrow_layout` proves at load, or a nil Variant. This also skips the engine's
   Variant construction and assignment of the result.
 
-Checked against Godot 4.7-stable by `_check_replaced_planes` on zero, unnormalized and axis planes,
-signed zeros, huge and tiny components, infinities and NaNs, collinear and coincident points, a ray
-start and a segment crossing a float either side of `CMP_EPSILON`, `-CMP_EPSILON` and
-`1 + CMP_EPSILON`, denominators a float either side of `is_zero_approx`'s bound, a `has_point`
-tolerance equal to the distance and a float either side, and 1500 random cases.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_planes` on zero,
+unnormalized and axis planes, signed zeros, huge and tiny components, infinities and NaNs, collinear
+and coincident points, a ray start and a segment crossing a float either side of `CMP_EPSILON`,
+`-CMP_EPSILON` and `1 + CMP_EPSILON`, denominators a float either side of `is_zero_approx`'s bound,
+a `has_point` tolerance equal to the distance and a float either side, and 1500 random cases.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -265,11 +267,11 @@ tolerance equal to the distance and a float either side, and 1500 random cases.
 - With math checks on, a negative size prints the engine's error, once for a two-box method,
   whichever box is negative.
 
-Checked against Godot 4.7-stable by `_check_replaced_aabbs` on empty, flat, negative-size,
-signed-zero, huge and tiny, infinite and NaN boxes, touching and nested pairs, every endpoint index
-and ones out of range, segments and rays along each axis from just outside each face, ray directions
-with a component as small as 1e-38, 1500 random cases with points often on a face, and 500 rays
-aimed at a box corner, where the axes' entry distances tie.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_aabbs` on empty, flat,
+negative-size, signed-zero, huge and tiny, infinite and NaN boxes, touching and nested pairs, every
+endpoint index and ones out of range, segments and rays along each axis from just outside each face,
+ray directions with a component as small as 1e-38, 1500 random cases with points often on a face,
+and 500 rays aimed at a box corner, where the axes' entry distances tie.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -295,10 +297,10 @@ aimed at a box corner, where the axes' entry distances tie.
   whichever rect is negative. `intersection` prints it through its intersection test, as the
   engine's does.
 
-Checked against Godot 4.7-stable by `_check_replaced_rect2s` and `_check_replaced_rect2is` on
-empty, flat, negative-size, signed-zero, huge, infinite and NaN rects, `int32` limits that
-overflow, touching and nested pairs, every side and ones out of range, and 1500 random cases for
-each type, with points often on an edge.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_rect2s` and
+`_check_replaced_rect2is` on empty, flat, negative-size, signed-zero, huge, infinite and NaN rects,
+`int32` limits that overflow, touching and nested pairs, every side and ones out of range, and 1500
+random cases for each type, with points often on an edge.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -329,13 +331,13 @@ following `core/math/projection.cpp` and `projection.h`. Results match bit for b
   the engine returns: the matrix as it stood before the frustum was set, or the matrix itself for a
   singular inverse.
 
-Checked against Godot 4.7-stable by `_check_replaced_projections` on the identity, the zero matrix,
-perspective, orthogonal and asymmetric frustums, a permutation that needs every pivot swap,
-matrices singular at each pivot, signed-zero, infinite, NaN and huge entries, refused frustums,
-zero aspects and depth ranges, far planes and sizes that overflow in one order of operations but not
-another, subnormal sizes, every plane and eye and ones out of range, pixel widths beyond a C `int`,
-and 1500 random cases. One random case in five takes most entries from 0, -0, ±1 and ±2, so pivot
-candidates tie in magnitude.
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_projections` on the
+identity, the zero matrix, perspective, orthogonal and asymmetric frustums, a permutation that needs
+every pivot swap, matrices singular at each pivot, signed-zero, infinite, NaN and huge entries,
+refused frustums, zero aspects and depth ranges, far planes and sizes that overflow in one order of
+operations but not another, subnormal sizes, every plane and eye and ones out of range, pixel widths
+beyond a C `int`, and 1500 random cases. One random case in five takes most entries from 0, -0, ±1
+and ±2, so pivot candidates tie in magnitude.
 
 | Method | Engine call | Replacement |
 |---|---|---|
@@ -410,7 +412,7 @@ Deliberate differences:
   there and the process dies.
 - 4.7's `abs` clears the sign of a NaN and 4.8's keeps it; these clear it on both.
 
-Checked against Godot 4.7-stable and a locally built 4.8 by `_check_replaced_utilities` on signed
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_replaced_utilities` on signed
 zeros, NaN, infinities, the domain bounds, huge and subnormal floats, the int64 limits, 400 random
 floats and 101 random ints.
 
@@ -459,7 +461,7 @@ ptrcall path, which drops the call error, so a rejected argument does not fail t
   through the engine's `<` and `>` operators, as the engine's `clamp` does, and a pair the engine
   refuses to compare returns nil.
 
-Checked against Godot 4.7-stable and a locally built 4.8 by `_check_variant_utilities` over ints,
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_variant_utilities` over ints,
 floats with NaN, infinities and signed zeros, every vector type, Colors, Quaternions, Bases,
 Transforms and other Variant types, comparing results by type and by `var_to_bytes`. Six are
 benched; every pair is ahead on both engines, and the vararg `max` gains most.
@@ -496,7 +498,7 @@ benched; every pair is ahead on both engines, and the vararg `max` gains most.
   compares as `hash_compare` does, so a NaN equals a NaN; Callable, Signal and NodePath go through
   the interface's `variant_hash_compare`.
 
-Checked against Godot 4.7-stable and a locally built 4.8 by `_check_variant_utilities`: `typeof`,
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev by `_check_variant_utilities`: `typeof`,
 `is_instance_valid` and `is_same` over every pair of a pool (every Variant type, a live node, a
 RefCounted, a freed object, shared and duplicated containers, NaN heap types, Callables, a Signal,
 NodePaths and RIDs); `type_string` and `error_string` over every value in range and values past 32

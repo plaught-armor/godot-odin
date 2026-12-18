@@ -6140,9 +6140,12 @@ bag_dict_copies_counted :: proc(self: ^Bag, d: godot.Dictionary) -> bool {
 		return 0 if n == nil else (^u32)(n)^
 	}
 	// The key type's class name sits 8 bytes into its ContainerTypeValidate, at byte 56 of the
-	// DictionaryPrivate, and the value type's 8 bytes into the next, at byte 88.
+	// DictionaryPrivate, and the value type's 8 bytes into the next. A ContainerTypeValidate is 32
+	// bytes before Godot 4.9, which dropped its `where`, and 24 bytes from 4.9 on.
 	KEY_NAME :: 64
-	VALUE_NAME :: 96
+	v: gde.GodotVersion2
+	gde.get_godot_version2(&v)
+	VALUE_NAME := KEY_NAME + (uintptr(32) if v.major == 4 && v.minor < 9 else 24)
 	n := count(&d)
 	b := dictionary.new(d)
 	c: godot.Dictionary

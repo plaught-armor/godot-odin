@@ -335,7 +335,7 @@ frame_call :: proc "c" () {
 // (see docs/replaced.md). Raise it, with that page's "Checked against" column, once
 // `example/build.sh` passes on a newer engine.
 @(private) REPLACED_CHECKED_MAJOR :: 4
-@(private) REPLACED_CHECKED_MINOR :: 8
+@(private) REPLACED_CHECKED_MINOR :: 9
 
 // Warns once at load when the engine is newer than the replaced methods were checked against.
 // The replacements still run: a newer engine may have changed a method they mirror.

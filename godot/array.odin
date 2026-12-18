@@ -44,15 +44,30 @@ ARRAY_DATA_OFFSET :: 16
 @(private)
 ARRAY_TYPED_OFFSET :: 32
 
-// Where ArrayPrivate keeps `where`, the name its ContainerTypeValidate gives in its errors: its
-// last field, after the type, the class name and the script. ArrayPrivate ends after it,
-// ARRAY_PRIVATE_SIZE bytes in.
+// Whether the engine's ContainerTypeValidate ends in `where`, the name it gives in its errors,
+// after its type (padded to 8 bytes), class name and script. Godot 4.7 and 4.8 have it; 4.9 dropped
+// it (upstream 6a6fb7b16e), leaving the error text to the caller. `check_array_layout` sets it at
+// load, from the engine version, with `container_size`, `array_private_size` and the Dictionary
+// offsets that follow from it.
 @(private)
-ARRAY_WHERE_OFFSET :: 56
-@(private)
-ARRAY_PRIVATE_SIZE :: 64
+container_where: bool
 
-// True when `array_layout_known` and an ArrayPrivate is ARRAY_PRIVATE_SIZE bytes that
+// The size of a ContainerTypeValidate: CONTAINER_WHERE_OFFSET bytes, plus 8 for `where` when
+// `container_where`.
+@(private)
+container_size: uintptr
+
+// Where ArrayPrivate keeps `where`, when `container_where`: its last field, after the type, the class
+// name and the script.
+@(private)
+ARRAY_WHERE_OFFSET :: ARRAY_TYPED_OFFSET + CONTAINER_WHERE_OFFSET
+
+// The size of an ArrayPrivate, which ends with its ContainerTypeValidate: 64 bytes with `where`,
+// 56 without.
+@(private)
+array_private_size: uintptr
+
+// True when `array_layout_known` and an ArrayPrivate is array_private_size bytes that
 // `array_made` can allocate and fill as memnew(ArrayPrivate) does. `check_array_layout` decides it
 // at load; without it `duplicate` and `slice` call the engine.
 @(private)
@@ -294,9 +309,14 @@ check_array_layout :: proc "contextless" () {
 	array_same_typed_known = array_layout_known && script != nil &&
 		array_stored_type(&ts) == .OBJECT && container_type_names(&ts, ARRAY_TYPED_OFFSET, &node, script)
 	debug := os_is_debug_build(os_singleton())
+	v: gde.GodotVersion2
+	gde.get_godot_version2(&v)
+	container_where = v.major == 4 && v.minor < 9
+	container_size = CONTAINER_WHERE_OFFSET + (8 if container_where else 0)
+	array_private_size = ARRAY_TYPED_OFFSET + container_size
 	array_private_known = array_layout_known && name_layout_known && private_shaped(&e, "container", debug) &&
 		private_shaped(&ti, "TypedArray", debug) && private_shaped(&to, "TypedArray", debug)
-	if array_private_known {
+	if array_private_known && container_where {
 		array_untyped_where = (^rawptr)(uintptr((^rawptr)(&e)^) + ARRAY_WHERE_OFFSET)^
 		array_typed_where = (^rawptr)(uintptr((^rawptr)(&ti)^) + ARRAY_WHERE_OFFSET)^
 	}
@@ -307,16 +327,20 @@ check_array_layout :: proc "contextless" () {
 }
 
 // Whether the ArrayPrivate of `a`, held by `a` alone and not read-only, is laid out as
-// `array_made` fills one: a reference count of 1, no read-only proxy, and `where` naming `named`,
-// as an untyped Array's names "container" and a typed one's "TypedArray". A `debug` build pads
-// each allocation with its size, so there the size must be ARRAY_PRIVATE_SIZE too.
+// `array_made` fills one: a reference count of 1, no read-only proxy, and, when `container_where`,
+// `where` naming `named`, as an untyped Array's names "container" and a typed one's "TypedArray". A
+// `debug` build pads each allocation with its size, so there the size must be `array_private_size`
+// too.
 @(private)
 private_shaped :: proc "contextless" (a: ^Array, named: string, debug: bool) -> bool {
 	p := uintptr((^rawptr)(a)^)
+	if (^u32)(p)^ != 1 || (^rawptr)(p + ARRAY_READ_ONLY_OFFSET)^ != nil { return false }
+	// Memory::alloc_static's padding: the size, then the element count, then the data. Checked
+	// before `where` is read, so a debug engine without it never reads past the allocation.
+	if debug && (^u64)(p - 16)^ != u64(array_private_size) { return false }
+	if !container_where { return true }
 	at := (^cstring)(p + ARRAY_WHERE_OFFSET)^
-	if (^u32)(p)^ != 1 || (^rawptr)(p + ARRAY_READ_ONLY_OFFSET)^ != nil || at == nil || string(at) != named { return false }
-	// Memory::alloc_static's padding: the size, then the element count, then the data.
-	return !debug || (^u64)(p - 16)^ == ARRAY_PRIVATE_SIZE
+	return at != nil && string(at) == named
 }
 
 // How the in-place reads compare and copy a Variant of each type: by its value at byte 8 (as
@@ -1090,12 +1114,12 @@ array_made :: proc "contextless" (a: ^Array) -> (out: Array, ok: bool) {
 	if !array_private_known { return }
 	from := uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET
 	if (^rawptr)(from + 16)^ != nil { return }
-	p := static_alloc(ARRAY_PRIVATE_SIZE)
+	p := static_alloc(uint(array_private_size))
 	if p == nil { return }
 	intrinsics.mem_zero(p, ARRAY_TYPED_OFFSET)
 	(^u32)(p)^ = 1
 	to := uintptr(p) + ARRAY_TYPED_OFFSET
-	intrinsics.mem_copy_non_overlapping(rawptr(to), rawptr(from), ARRAY_PRIVATE_SIZE - ARRAY_TYPED_OFFSET)
+	intrinsics.mem_copy_non_overlapping(rawptr(to), rawptr(from), array_private_size - ARRAY_TYPED_OFFSET)
 	name_ref((^StringName)(to + 8))
 	(^rawptr)(&out)^ = p
 	return out, true
@@ -1127,12 +1151,12 @@ array_typed_where: rawptr
 @(private)
 array_blank :: proc "contextless" (t: gde.VariantType, named: rawptr) -> (out: Array, ok: bool) {
 	if !array_private_known { return }
-	p := static_alloc(ARRAY_PRIVATE_SIZE)
+	p := static_alloc(uint(array_private_size))
 	if p == nil { return }
-	intrinsics.mem_zero(p, ARRAY_PRIVATE_SIZE)
+	intrinsics.mem_zero(p, array_private_size)
 	(^u32)(p)^ = 1
 	(^i32)(uintptr(p) + ARRAY_TYPED_OFFSET)^ = i32(t)
-	(^rawptr)(uintptr(p) + ARRAY_WHERE_OFFSET)^ = named
+	if container_where { (^rawptr)(uintptr(p) + ARRAY_WHERE_OFFSET)^ = named }
 	(^rawptr)(&out)^ = p
 	return out, true
 }

@@ -18,6 +18,7 @@ get_msdf_pixel_range                   :: godot.system_font_get_msdf_pixel_range
 get_msdf_size                          :: godot.system_font_get_msdf_size
 get_oversampling                       :: godot.system_font_get_oversampling
 get_subpixel_positioning               :: godot.system_font_get_subpixel_positioning
+get_use_missing_glyph                  :: godot.system_font_get_use_missing_glyph
 is_allow_system_fallback               :: godot.system_font_is_allow_system_fallback
 is_force_autohinter                    :: godot.system_font_is_force_autohinter
 is_modulate_color_glyphs               :: godot.system_font_is_modulate_color_glyphs
@@ -39,3 +40,4 @@ set_msdf_size                          :: godot.system_font_set_msdf_size
 set_multichannel_signed_distance_field :: godot.system_font_set_multichannel_signed_distance_field
 set_oversampling                       :: godot.system_font_set_oversampling
 set_subpixel_positioning               :: godot.system_font_set_subpixel_positioning
+set_use_missing_glyph                  :: godot.system_font_set_use_missing_glyph

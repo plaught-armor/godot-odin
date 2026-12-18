@@ -75,6 +75,7 @@ font_get_texture_offsets                    :: godot.text_server_font_get_textur
 font_get_transform                          :: godot.text_server_font_get_transform
 font_get_underline_position                 :: godot.text_server_font_get_underline_position
 font_get_underline_thickness                :: godot.text_server_font_get_underline_thickness
+font_get_use_missing_glyph                  :: godot.text_server_font_get_use_missing_glyph
 font_get_used_palette                       :: godot.text_server_font_get_used_palette
 font_get_variation_coordinates              :: godot.text_server_font_get_variation_coordinates
 font_get_weight                             :: godot.text_server_font_get_weight
@@ -136,6 +137,7 @@ font_set_texture_offsets                    :: godot.text_server_font_set_textur
 font_set_transform                          :: godot.text_server_font_set_transform
 font_set_underline_position                 :: godot.text_server_font_set_underline_position
 font_set_underline_thickness                :: godot.text_server_font_set_underline_thickness
+font_set_use_missing_glyph                  :: godot.text_server_font_set_use_missing_glyph
 font_set_used_palette                       :: godot.text_server_font_set_used_palette
 font_set_variation_coordinates              :: godot.text_server_font_set_variation_coordinates
 font_set_weight                             :: godot.text_server_font_set_weight

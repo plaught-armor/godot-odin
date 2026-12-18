@@ -8487,6 +8487,16 @@ audio_stream_playback_resampled_begin_resample :: proc "contextless" (self: Audi
 	if __mb == nil { __mb = method_bind("AudioStreamPlaybackResampled", "begin_resample", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+// Owns a reference: release it.
+audio_stream_playback_synchronized_get_playback :: proc "contextless" (self: AudioStreamPlaybackSynchronized, stream_index: i64) -> AudioStreamPlayback {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("AudioStreamPlaybackSynchronized", "get_playback", 181698536) }
+	__a_stream_index := stream_index
+	__args := [1]gde.ConstTypePtr{&__a_stream_index}
+	__ret: AudioStreamPlayback
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
 audio_stream_player_set_stream :: proc "contextless" (self: AudioStreamPlayer, stream: AudioStream) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AudioStreamPlayer", "set_stream", 2210767741) }
@@ -20494,6 +20504,20 @@ cone_twist_joint3d_get_param :: proc "contextless" (self: ConeTwistJoint3D, para
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+cone_twist_joint3d_get_applied_force :: proc "contextless" (self: ConeTwistJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("ConeTwistJoint3D", "get_applied_force", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+cone_twist_joint3d_get_applied_torque :: proc "contextless" (self: ConeTwistJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("ConeTwistJoint3D", "get_applied_torque", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
 config_file_set_value :: proc "contextless" (self: ConfigFile, section: String, key: String, value: Variant) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ConfigFile", "set_value", 2504492430) }
@@ -25082,6 +25106,13 @@ display_server_clipboard_get :: proc "contextless" (self: DisplayServer) -> Stri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+display_server_clipboard_set_image :: proc "contextless" (self: DisplayServer, image: Image) {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("DisplayServer", "clipboard_set_image", 532598488) }
+	__a_image := rawptr(image)
+	__args := [1]gde.ConstTypePtr{&__a_image}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
 // Owns a reference: release it.
 display_server_clipboard_get_image :: proc "contextless" (self: DisplayServer) -> Image {
 	@(static) __mb: gde.MethodBindPtr
@@ -25277,6 +25308,24 @@ display_server_screen_get_orientation :: proc "contextless" (self: DisplayServer
 	__a_screen := screen
 	__args := [1]gde.ConstTypePtr{&__a_screen}
 	__ret: DisplayServer_ScreenOrientation
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+display_server_screen_get_hinge_state :: proc "contextless" (self: DisplayServer, screen: i64) -> DisplayServer_ScreenHingeStatus {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("DisplayServer", "screen_get_hinge_state", 1798774769) }
+	__a_screen := screen
+	__args := [1]gde.ConstTypePtr{&__a_screen}
+	__ret: DisplayServer_ScreenHingeStatus
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+display_server_screen_get_hinge_angle :: proc "contextless" (self: DisplayServer, screen: i64) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("DisplayServer", "screen_get_hinge_angle", 909105437) }
+	__a_screen := screen
+	__args := [1]gde.ConstTypePtr{&__a_screen}
+	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
@@ -29057,6 +29106,28 @@ editor_interface_inspect_object :: proc "contextless" (self: EditorInterface, ob
 	__a_inspector_only := u8(inspector_only)
 	__args := [3]gde.ConstTypePtr{&__a_object, &__a_for_property, &__a_inspector_only}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+// Owns a reference: release it.
+editor_interface_get_class_icon :: proc "contextless" (self: EditorInterface, class: String, fallback: String) -> Texture2D {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("EditorInterface", "get_class_icon", 483876146) }
+	__a_class := transmute([1]uintptr)class
+	__a_fallback := transmute([1]uintptr)fallback
+	__args := [2]gde.ConstTypePtr{&__a_class, &__a_fallback}
+	__ret: Texture2D
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+// Owns a reference: release it.
+editor_interface_get_object_icon :: proc "contextless" (self: EditorInterface, object: Object, fallback: String) -> Texture2D {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("EditorInterface", "get_object_icon", 3653518355) }
+	__a_object := rawptr(object)
+	__a_fallback := transmute([1]uintptr)fallback
+	__args := [2]gde.ConstTypePtr{&__a_object, &__a_fallback}
+	__ret: Texture2D
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
 }
 editor_interface_edit_resource :: proc "contextless" (self: EditorInterface, resource: Resource) {
 	@(static) __mb: gde.MethodBindPtr
@@ -34893,6 +34964,20 @@ font_file_is_allow_system_fallback :: proc "contextless" (self: FontFile) -> boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+font_file_set_use_missing_glyph :: proc "contextless" (self: FontFile, use_missing_glyph: bool) {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("FontFile", "set_use_missing_glyph", 2586408642) }
+	__a_use_missing_glyph := u8(use_missing_glyph)
+	__args := [1]gde.ConstTypePtr{&__a_use_missing_glyph}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+font_file_get_use_missing_glyph :: proc "contextless" (self: FontFile) -> bool {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("FontFile", "get_use_missing_glyph", 36873697) }
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret != 0
+}
 font_file_set_force_autohinter :: proc "contextless" (self: FontFile, force_autohinter: bool) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("FontFile", "set_force_autohinter", 2586408642) }
@@ -40057,6 +40142,20 @@ generic6_dof_joint3d_clear_angular_target_rotation :: proc "contextless" (self: 
 	if __mb == nil { __mb = method_bind("Generic6DOFJoint3D", "clear_angular_target_rotation", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+generic6_dof_joint3d_get_applied_force :: proc "contextless" (self: Generic6DOFJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("Generic6DOFJoint3D", "get_applied_force", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+generic6_dof_joint3d_get_applied_torque :: proc "contextless" (self: Generic6DOFJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("Generic6DOFJoint3D", "get_applied_torque", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
 geometry2d_is_point_in_circle :: proc "contextless" (self: Geometry2D, point: Vector2, circle_position: Vector2, circle_radius: f64) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Geometry2D", "is_point_in_circle", 2929491703) }
@@ -43182,6 +43281,20 @@ hinge_joint3d_get_flag :: proc "contextless" (self: HingeJoint3D, flag: HingeJoi
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
+}
+hinge_joint3d_get_applied_force :: proc "contextless" (self: HingeJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("HingeJoint3D", "get_applied_force", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+hinge_joint3d_get_applied_torque :: proc "contextless" (self: HingeJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("HingeJoint3D", "get_applied_torque", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
 }
 ik_modifier3d_set_setting_count :: proc "contextless" (self: IKModifier3D, count: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -74706,6 +74819,15 @@ physics_server3d_pin_joint_get_local_b :: proc "contextless" (self: PhysicsServe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+physics_server3d_pin_joint_get_applied_force :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "pin_joint_get_applied_force", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
 physics_server3d_joint_make_hinge :: proc "contextless" (self: PhysicsServer3D, joint: RID, body_A: RID, hinge_A: Transform3D, body_B: RID, hinge_B: Transform3D) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("PhysicsServer3D", "joint_make_hinge", 1684107643) }
@@ -74755,6 +74877,24 @@ physics_server3d_hinge_joint_get_flag :: proc "contextless" (self: PhysicsServer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
+physics_server3d_hinge_joint_get_applied_force :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "hinge_joint_get_applied_force", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+physics_server3d_hinge_joint_get_applied_torque :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "hinge_joint_get_applied_torque", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
 physics_server3d_joint_make_slider :: proc "contextless" (self: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("PhysicsServer3D", "joint_make_slider", 1684107643) }
@@ -74785,6 +74925,24 @@ physics_server3d_slider_joint_get_param :: proc "contextless" (self: PhysicsServ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+physics_server3d_slider_joint_get_applied_force :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "slider_joint_get_applied_force", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+physics_server3d_slider_joint_get_applied_torque :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "slider_joint_get_applied_torque", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
 physics_server3d_joint_make_cone_twist :: proc "contextless" (self: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("PhysicsServer3D", "joint_make_cone_twist", 1684107643) }
@@ -74811,6 +74969,24 @@ physics_server3d_cone_twist_joint_get_param :: proc "contextless" (self: Physics
 	__a_joint := transmute([1]uintptr)joint
 	__a_param := param
 	__args := [2]gde.ConstTypePtr{&__a_joint, &__a_param}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+physics_server3d_cone_twist_joint_get_applied_force :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "cone_twist_joint_get_applied_force", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+physics_server3d_cone_twist_joint_get_applied_torque :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "cone_twist_joint_get_applied_torque", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
@@ -74925,6 +75101,24 @@ physics_server3d_generic_6dof_joint_get_angular_target_rotation :: proc "context
 	__a_joint := transmute([1]uintptr)joint
 	__args := [1]gde.ConstTypePtr{&__a_joint}
 	__ret: Quaternion
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+physics_server3d_generic_6dof_joint_get_applied_force :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "generic_6dof_joint_get_applied_force", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+physics_server3d_generic_6dof_joint_get_applied_torque :: proc "contextless" (self: PhysicsServer3D, joint: RID) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PhysicsServer3D", "generic_6dof_joint_get_applied_torque", 866169185) }
+	__a_joint := transmute([1]uintptr)joint
+	__args := [1]gde.ConstTypePtr{&__a_joint}
+	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
@@ -75778,6 +75972,13 @@ pin_joint3d_get_param :: proc "contextless" (self: PinJoint3D, param: PinJoint3D
 	__args := [1]gde.ConstTypePtr{&__a_param}
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+pin_joint3d_get_applied_force :: proc "contextless" (self: PinJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PinJoint3D", "get_applied_force", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
 placeholder_mesh_set_aabb :: proc "contextless" (self: PlaceholderMesh, aabb: AABB) {
@@ -77091,6 +77292,20 @@ popup_menu_get_search_bar_min_item_count :: proc "contextless" (self: PopupMenu)
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+popup_menu_set_search_bar_highlights_enabled :: proc "contextless" (self: PopupMenu, enabled: bool) {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PopupMenu", "set_search_bar_highlights_enabled", 2586408642) }
+	__a_enabled := u8(enabled)
+	__args := [1]gde.ConstTypePtr{&__a_enabled}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+popup_menu_is_search_bar_highlights_enabled :: proc "contextless" (self: PopupMenu) -> bool {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("PopupMenu", "is_search_bar_highlights_enabled", 36873697) }
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret != 0
 }
 popup_menu_set_search_bar_fuzzy_search_enabled :: proc "contextless" (self: PopupMenu, enabled: bool) {
 	@(static) __mb: gde.MethodBindPtr
@@ -94789,6 +95004,20 @@ slider_joint3d_get_param :: proc "contextless" (self: SliderJoint3D, param: Slid
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+slider_joint3d_get_applied_force :: proc "contextless" (self: SliderJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("SliderJoint3D", "get_applied_force", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+slider_joint3d_get_applied_torque :: proc "contextless" (self: SliderJoint3D) -> f64 {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("SliderJoint3D", "get_applied_torque", 1740695150) }
+	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
 socket_server_is_connection_available :: proc "contextless" (self: SocketServer) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("SocketServer", "is_connection_available", 36873697) }
@@ -98913,6 +99142,20 @@ system_font_set_allow_system_fallback :: proc "contextless" (self: SystemFont, a
 system_font_is_allow_system_fallback :: proc "contextless" (self: SystemFont) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("SystemFont", "is_allow_system_fallback", 36873697) }
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret != 0
+}
+system_font_set_use_missing_glyph :: proc "contextless" (self: SystemFont, use_missing_glyph: bool) {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("SystemFont", "set_use_missing_glyph", 2586408642) }
+	__a_use_missing_glyph := u8(use_missing_glyph)
+	__args := [1]gde.ConstTypePtr{&__a_use_missing_glyph}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+system_font_get_use_missing_glyph :: proc "contextless" (self: SystemFont) -> bool {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("SystemFont", "get_use_missing_glyph", 36873697) }
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
@@ -103463,6 +103706,23 @@ text_server_font_clear_system_fallback_cache :: proc "contextless" (self: TextSe
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("TextServer", "font_clear_system_fallback_cache", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
+}
+text_server_font_set_use_missing_glyph :: proc "contextless" (self: TextServer, font_rid: RID, use_missing_glyph: bool) {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("TextServer", "font_set_use_missing_glyph", 1265174801) }
+	__a_font_rid := transmute([1]uintptr)font_rid
+	__a_use_missing_glyph := u8(use_missing_glyph)
+	__args := [2]gde.ConstTypePtr{&__a_font_rid, &__a_use_missing_glyph}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+text_server_font_get_use_missing_glyph :: proc "contextless" (self: TextServer, font_rid: RID) -> bool {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("TextServer", "font_get_use_missing_glyph", 4155700596) }
+	__a_font_rid := transmute([1]uintptr)font_rid
+	__args := [1]gde.ConstTypePtr{&__a_font_rid}
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret != 0
 }
 text_server_font_set_force_autohinter :: proc "contextless" (self: TextServer, font_rid: RID, force_autohinter: bool) {
 	@(static) __mb: gde.MethodBindPtr
@@ -121498,6 +121758,18 @@ zip_packer_start_file :: proc "contextless" (self: ZIPPacker, path: String, perm
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+zip_packer_open_file :: proc "contextless" (self: ZIPPacker, path: String, zip64: bool, permissions: FileAccess_UnixPermissionFlags, modified_time: i64) -> Error {
+	@(static) __mb: gde.MethodBindPtr
+	if __mb == nil { __mb = method_bind("ZIPPacker", "open_file", 2787318851) }
+	__a_path := transmute([1]uintptr)path
+	__a_zip64 := u8(zip64)
+	__a_permissions := permissions
+	__a_modified_time := modified_time
+	__args := [4]gde.ConstTypePtr{&__a_path, &__a_zip64, &__a_permissions, &__a_modified_time}
+	__ret: Error
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
 zip_packer_write_file :: proc "contextless" (self: ZIPPacker, data: PackedByteArray) -> Error {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ZIPPacker", "write_file", 680677267) }
@@ -121604,6 +121876,11 @@ class_db_singleton :: proc "contextless" () -> ClassDB {
 	if __s == nil { __s = ClassDB(singleton("ClassDB")) }
 	return __s
 }
+gd_extension_manager_singleton :: proc "contextless" () -> GDExtensionManager {
+	@(static) __s: GDExtensionManager
+	if __s == nil { __s = GDExtensionManager(singleton("GDExtensionManager")) }
+	return __s
+}
 text_server_manager_singleton :: proc "contextless" () -> TextServerManager {
 	@(static) __s: TextServerManager
 	if __s == nil { __s = TextServerManager(singleton("TextServerManager")) }
@@ -121682,11 +121959,6 @@ input_map_singleton :: proc "contextless" () -> InputMap {
 engine_debugger_singleton :: proc "contextless" () -> EngineDebugger {
 	@(static) __s: EngineDebugger
 	if __s == nil { __s = EngineDebugger(singleton("EngineDebugger")) }
-	return __s
-}
-gd_extension_manager_singleton :: proc "contextless" () -> GDExtensionManager {
-	@(static) __s: GDExtensionManager
-	if __s == nil { __s = GDExtensionManager(singleton("GDExtensionManager")) }
 	return __s
 }
 resource_uid_singleton :: proc "contextless" () -> ResourceUID {

@@ -156,7 +156,8 @@ tools/odin_bindgen.py).
 
 ## Checks
 
-Checked against Godot 4.7-stable and 4.8, each against the engine's methods called from GDScript:
+Checked against Godot 4.7-stable, 4.8-stable and 4.9-dev, each against the engine's methods called
+from GDScript:
 
 - `_check_replaced_scalars`.
 - `_check_replaced_decodes`: every offset from one before the first byte to one past the last, and
