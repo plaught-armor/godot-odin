@@ -46,7 +46,7 @@ plane_new_from_float_float_float_float :: proc "contextless" (a: f64, b: f64, c:
 // rather than multiplying by its reciprocal, and gives the zero plane for a zero normal.
 plane_normalized :: proc "contextless" (self: ^Plane) -> Plane {
 	p := self^
-	if math_checks && !plane_is_finite_of(p) { gde.print_warning(PLANE_NOT_FINITE, "", #file, #line, 1) }
+	if math_checks && !plane_is_finite_of(p) { raw_warning(PLANE_NOT_FINITE, "", #file, #line, 1) }
 	l := m_sqrt(v_dot(p.normal, p.normal))
 	if l == 0 { return {} }
 	return {p.normal / l, p.d / l}

@@ -1655,7 +1655,7 @@ check_abstract :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, coun
 	script := object_get_script(Object(object))
 	defer gde.variant_destroy(&script)
 	if gde.variant_get_type(&script) != .NIL { return }
-	gde.print_error(check.text, #procedure, #file, #line, 1)
+	raw_error(check.text, #procedure, #file, #line, 1)
 }
 
 @(private)

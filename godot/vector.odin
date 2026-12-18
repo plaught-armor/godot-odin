@@ -91,7 +91,7 @@ import gde "../gdextension"
 
 // Logs the engine's error for a math precondition its debug builds check.
 @(private) math_error :: proc "contextless" (message: cstring) {
-	gde.print_error(message, "", #file, #line, 1)
+	raw_error(message, "", #file, #line, 1)
 }
 
 // Per-component and reducing forms shared by the three vector types. Sums run left to right, as
@@ -134,7 +134,7 @@ import gde "../gdextension"
 	l := v_dot(v, v)
 	if transmute(u32)l - 1 < 0x7f800000 - 1 { return v / m_sqrt(l) }
 	if !v_is_finite(v) {
-		if math_checks { gde.print_warning(MESSAGE, "", #file, #line, 1) }
+		if math_checks { raw_warning(MESSAGE, "", #file, #line, 1) }
 		return {}
 	}
 	if l == 0 { return {} }

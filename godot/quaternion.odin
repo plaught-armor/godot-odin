@@ -203,7 +203,7 @@ import gde "../gdextension"
 		q = {c.x * rs, c.y * rs, c.z * rs, s * 0.5}
 	}
 	if math_checks && !v_is_finite(q) {
-		gde.print_warning("Quaternion cannot be normalized, the elements should be finite.", "", #file, #line, 1)
+		raw_warning("Quaternion cannot be normalized, the elements should be finite.", "", #file, #line, 1)
 	}
 	return q_normalized(q)
 }

@@ -189,7 +189,7 @@ engine_signal :: #force_no_inline proc "contextless" (cache: ^u64, class, signal
 	if intrinsics.atomic_load_explicit(cache, .Acquire) == 0 {
 		made := static_name(signal)
 		if !class_db_class_has_signal(class_db_singleton(), static_name(class), made) {
-			gde.print_error("odin: the engine has no such signal", signal, #file, #line, 1)
+			raw_error("odin: the engine has no such signal", signal, #file, #line, 1)
 		}
 		intern_store(cache, transmute(u64)made)
 	}
@@ -470,6 +470,7 @@ get_node_scene :: #force_inline proc(root: $N, path: Scene_Path($T, $S, $P), loc
 // Logs why a Scene_Path lookup came back empty: no node there, or one of another class.
 @(private, cold)
 scene_path_failed :: proc(root: rawptr, node: Node, scene, path: string, want: typeid, loc: runtime.Source_Code_Location) {
+	if realtime_refused() { return }
 	base := "no base node"
 	if root != nil {
 		file := node_get_scene_file_path(Node(root))
@@ -588,6 +589,43 @@ Call_Thread :: struct {
 	main:       bool,
 	// The context `ctx` points at on any other thread: `ctx` with the record's temp arena.
 	own:        runtime.Context,
+	// True while the thread runs a real-time call (see `audio_mix`). Every log path checks it
+	// before it formats anything: it counts the line in `realtime_errors` and returns.
+	realtime:   bool,
+}
+
+// Log lines refused inside a real-time call, which `audio_realtime_report` reports from main.
+@(private)
+realtime_errors: u64
+
+// True, and the line counted, when this thread is inside a real-time call, where formatting would
+// allocate and the engine's log takes a lock. Every log path in the bindings asks this first.
+@(private)
+realtime_refused :: #force_inline proc "contextless" () -> bool {
+	t := this_call
+	if t == nil || !t.realtime { return false }
+	intrinsics.atomic_add_explicit(&realtime_errors, 1, .Relaxed)
+	return true
+}
+
+// `gde.print_error` and its kin behind the real-time check: every direct engine log call in the
+// bindings goes through these.
+@(private)
+raw_error :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+	if realtime_refused() { return }
+	gde.print_error(description, function, file, line, notify)
+}
+
+@(private)
+raw_warning :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+	if realtime_refused() { return }
+	gde.print_warning(description, function, file, line, notify)
+}
+
+@(private)
+raw_error_with_message :: proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
+	if realtime_refused() { return }
+	gde.print_error_with_message(description, message, function, file, line, notify)
 }
 
 // The main thread's record.
@@ -750,6 +788,7 @@ temp_used :: proc "contextless" () -> i64 {
 // Prints a formatted line to the engine's output, as GDScript's `print` does: stdout and the
 // editor's Output panel. `fmt.println` reaches stdout only.
 print :: proc(format: string, args: ..any) {
+	if realtime_refused() { return }
 	s := string_of(fmt.tprintf(format, ..args))
 	defer destroy[.STRING](&s)
 	v := variant(s)
@@ -761,9 +800,10 @@ print :: proc(format: string, args: ..any) {
 // what the log shows. A `cause`, such as the check that failed, goes beside it, where a Logger
 // and the editor's Errors panel see it.
 warn :: proc(format: string, args: ..any, cause := "", loc := #caller_location) {
+	if realtime_refused() { return }
 	text, function, file := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path)
 	if cause == "" {
-		gde.print_warning(text, function, file, loc.line, 1)
+		raw_warning(text, function, file, loc.line, 1)
 	} else {
 		gde.print_warning_with_message(fmt.ctprintf("%s", cause), text, function, file, loc.line, 1)
 	}
@@ -772,11 +812,12 @@ warn :: proc(format: string, args: ..any, cause := "", loc := #caller_location) 
 // Logs a formatted error in the engine's log and editor, as `push_error` does. `cause` as for
 // `warn`, the way `ERR_FAIL_COND_MSG` keeps the condition beside its message.
 error :: proc(format: string, args: ..any, cause := "", loc := #caller_location) {
+	if realtime_refused() { return }
 	text, function, file := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path)
 	if cause == "" {
-		gde.print_error(text, function, file, loc.line, 1)
+		raw_error(text, function, file, loc.line, 1)
 	} else {
-		gde.print_error_with_message(fmt.ctprintf("%s", cause), text, function, file, loc.line, 1)
+		raw_error_with_message(fmt.ctprintf("%s", cause), text, function, file, loc.line, 1)
 	}
 }
 
@@ -813,6 +854,7 @@ assertion_failure :: proc(prefix, message: string, loc: runtime.Source_Code_Loca
 // "SCRIPT ERROR", and the editor lists it as a script's error. `cause` as for `warn`. For an Odin
 // language or tool that reports errors in the scripts it runs.
 script_error :: proc(file: string, line: int, function: string, format: string, args: ..any, cause := "") {
+	if realtime_refused() { return }
 	text, fn, path := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", function), fmt.ctprintf("%s", file)
 	if cause == "" {
 		gde.print_script_error(text, fn, path, i32(line), 1)
