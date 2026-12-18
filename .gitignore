@@ -1,6 +1,7 @@
 example/project/.godot/
 example/project/bin/
 *.uid
+*.import
 __pycache__/
 bench/project/.godot/
 bench/project/bin/

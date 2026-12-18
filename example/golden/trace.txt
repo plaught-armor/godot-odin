@@ -1,3 +1,14 @@
+class AbstractShape
+  str "<AbstractShape#id>"
+  property side: 0.0 then 1.5
+  area() = -1.0
+  get_side() = 1.5
+  set_side(1.5) = null
+class AbstractSheet
+  str "():<AbstractSheet#id>"
+  property pages: 0 then 3
+  get_pages() = 3
+  set_pages(3) = null
 class Bag
   str "Bag(0, 0, 0, 0)"
   property marks: 0 then 3
@@ -222,7 +233,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 239
+  variant_calls() = 250
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
@@ -310,7 +321,7 @@ class WalkMath
   is_walker(<Walker>) = true
   scratch(3) = 3
   speed_of(<Walker>) = 1.5
-  temp_in_use() = 1603
+  temp_in_use() = 1667
 class Walker
   str "():<Walker#id>"
   property speed: 1.5 then 1.5

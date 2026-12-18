@@ -11,10 +11,23 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 7
+const CHECKS: int = 8
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
+const SQUARE_SHAPE: GDScript = preload("res://square_shape.gd")
+# A saved instance of a script that extends the abstract AbstractSheet.
+const LINED_SHEET: String = "res://lined_sheet.tres"
+const ABSTRACT_TEXT: String = "%s is abstract: make an instance of a script that extends it"
+# The abstract class checks: a script's instance of each abstract class, one loaded, a bare
+# instance of each kept past the first frame, and the errors logged naming the classes, with the
+# step the checks reached.
+var _abstract_log: AbstractLogger
+var _square: AbstractShape
+var _bare_shape: AbstractShape
+var _lined_sheet: AbstractSheet
+var _bare_sheet: AbstractSheet
+var _abstract_step: int = 0
 # A Bag whose `defer` calls run at the end of the first frame, and `proc_total` before them.
 var _deferred: Bag
 var _deferred_from: int = 0
@@ -404,6 +417,7 @@ func _check_extras() -> int:
 	if skeleton_bad != 0:
 		print("FAIL: the bulk bone procs got %d values wrong" % skeleton_bad)
 		failures += 1
+	failures += _start_abstract()
 	var handle_bad: int = Bag.handle_mismatches()
 	if handle_bad != 0:
 		print("FAIL: the handle pool and sets got %d results wrong" % handle_bad)
@@ -7678,6 +7692,8 @@ func _process(_delta: float) -> bool:
 		print("FAIL: a script error above stopped the checks (%d frames)" % _frames)
 		quit(1)
 		return true
+	if _frames == 2:
+		_failures += _check_abstract_kept()
 	if _frames == 1:
 		_add_ticker()
 		_start_timed_wait()
@@ -7711,6 +7727,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: classes_used %s names an extension class" % used)
 		_failures += 1
 	_failures += _check_reports()
+	_failures += _check_abstract_end()
 	_failures += _check_variant_ops()
 	_failures += _check_encodings()
 	OS.remove_logger(_gate)
@@ -7777,6 +7794,111 @@ class ScriptErrorGate:
 		var n: int = _count
 		_lock.unlock()
 		return n
+
+
+# Keeps the errors that name an abstract class, from any thread.
+class AbstractLogger:
+	extends Logger
+	var _lock: Mutex = Mutex.new()
+	var _seen: Array[Array] = []
+
+	func _log_error(
+		function: String,
+		file: String,
+		_line: int,
+		code: String,
+		rationale: String,
+		_editor_notify: bool,
+		error_type: int,
+		_script_backtraces: Array[ScriptBacktrace],
+	) -> void:
+		if not code.contains("abstract"):
+			return
+		_lock.lock()
+		_seen.append([error_type, function, file.get_file(), code, rationale])
+		_lock.unlock()
+
+	func seen() -> Array[Array]:
+		_lock.lock()
+		var out: Array[Array] = _seen.duplicate()
+		_lock.unlock()
+		return out
+
+
+# AbstractShape is abstract, as GDScript's `@abstract` makes a class. A script that extends it
+# works as any other; a bare `.new()` still runs, and its error comes at the end of the frame.
+# The engine still reports the class instantiable and enabled, and, the class being virtual to
+# it, gives no default values for its properties, as for the editor's docs.
+func _start_abstract() -> int:
+	var failures: int = 0
+	_abstract_log = AbstractLogger.new()
+	OS.add_logger(_abstract_log)
+	_square = SQUARE_SHAPE.new()
+	_square.side = 3.0
+	if _square.area() != 9.0 or _square.get_script() != SQUARE_SHAPE:
+		print("FAIL: a script extending AbstractShape gave area %s with script %s" % [_square.area(), _square.get_script()])
+		failures += 1
+	_bare_shape = AbstractShape.new()
+	if _bare_shape.area() != -1.0:
+		print("FAIL: a bare AbstractShape gave area %s, not -1" % _bare_shape.area())
+		failures += 1
+	_lined_sheet = load(LINED_SHEET)
+	if _lined_sheet == null or _lined_sheet.pages != 4 or _lined_sheet.get_script() == null:
+		print("FAIL: the load of %s gave %s" % [LINED_SHEET, _lined_sheet])
+		failures += 1
+	_bare_sheet = AbstractSheet.new()
+	_bare_sheet.pages = 2
+	if not ClassDB.can_instantiate(&"AbstractShape") or not ClassDB.is_class_enabled(&"AbstractShape"):
+		print("FAIL: AbstractShape instantiable %s, enabled %s; both should stay true" % [ClassDB.can_instantiate(&"AbstractShape"), ClassDB.is_class_enabled(&"AbstractShape")])
+		failures += 1
+	var shape_default: Variant = ClassDB.class_get_property_default_value(&"AbstractShape", &"side")
+	var hints_default: Variant = ClassDB.class_get_property_default_value(&"Hints", &"mood")
+	if shape_default != null or hints_default != 0:
+		print("FAIL: default values AbstractShape.side %s, Hints.mood %s; not null and 0" % [shape_default, hints_default])
+		failures += 1
+	_checks_ended += 1
+	return failures
+
+
+# The second frame: the bare AbstractShape and AbstractSheet, kept past the first, gave one error
+# each naming the class, and the scripts' instances, the loaded one too, none. Then an
+# AbstractShape made and dropped within this frame, which must give none.
+func _check_abstract_kept() -> int:
+	var failures: int = 0
+	if _lined_sheet.pages != 4 or _bare_sheet.pages != 2:
+		print("FAIL: the AbstractSheets read %d and %d pages, not 4 and 2" % [_lined_sheet.pages, _bare_sheet.pages])
+		failures += 1
+	var want: Array[Array] = [
+		[Logger.ERROR_TYPE_ERROR, "check_abstract", "class.odin", ABSTRACT_TEXT % "AbstractShape", ""],
+		[Logger.ERROR_TYPE_ERROR, "check_abstract", "class.odin", ABSTRACT_TEXT % "AbstractSheet", ""],
+	]
+	var got: Array[Array] = _abstract_log.seen()
+	_bare_shape = null
+	_bare_sheet = null
+	_lined_sheet = null
+	_make_dropped_shape()
+	_abstract_step = 2
+	if got != want:
+		print("FAIL: after the first frame the abstract errors were %s, not %s" % [got, want])
+		failures += 1
+	return failures
+
+
+# An AbstractShape freed before the end of the frame it was made in.
+func _make_dropped_shape() -> void:
+	var dropped: AbstractShape = AbstractShape.new()
+	dropped.side = 1.0
+
+
+# At the end: the AbstractShape dropped in the second frame gave no error, and the script's
+# instance still works.
+func _check_abstract_end() -> int:
+	OS.remove_logger(_abstract_log)
+	var got: int = _abstract_log.seen().size()
+	if _abstract_step != 2 or got != 2 or _square.area() != 9.0:
+		print("FAIL: the abstract checks reached step %d with %d errors and area %s, not 2, 2 and 9" % [_abstract_step, got, _square.area()])
+		return 1
+	return 0
 
 
 # Bag.report logs one of each kind; each arrives with its type, place, cause and text. A line of

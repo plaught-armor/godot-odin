@@ -325,6 +325,8 @@ plugin_name :: proc(self: ^MyPlugin) -> godot.String {
 
 The opposite case is a class that must not run in the editor, as a script without `@tool`:
 pass `godot.Options(T){runtime = true}` to `class`. In the editor its instances are placeholders.
+A class that only scripts should extend, as GDScript's `@abstract` makes one, takes
+`godot.Options(T){abstract = true}`: see [Options](api/core.md#options).
 
 ## Hot reload and build on save
 

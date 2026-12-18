@@ -212,7 +212,13 @@ func _initialize() -> void:
 	}
 	var classes: PackedStringArray = _extension_classes()
 	if args[0] == "--growth":
-		var code: int = _check_growth(classes)
+		# Each bare AbstractShape or AbstractSheet queues its end-of-frame check, which the engine
+		# holds, and the Callable it carries, until the frame ends; the growth passes all run in
+		# one frame.
+		var grown: PackedStringArray = classes.duplicate()
+		grown.erase("AbstractShape")
+		grown.erase("AbstractSheet")
+		var code: int = _check_growth(grown)
 		tree_root.free()
 		quit(code)
 		return

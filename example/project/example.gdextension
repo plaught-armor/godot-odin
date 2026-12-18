@@ -8,3 +8,7 @@ reloadable = true
 
 linux.debug.x86_64 = "res://bin/libexample.linux.x86_64.so"
 linux.release.x86_64 = "res://bin/libexample.linux.x86_64.so"
+
+[icons]
+
+AbstractShape = "res://icons/abstract_shape.svg"

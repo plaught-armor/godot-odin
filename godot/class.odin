@@ -63,6 +63,8 @@ Class :: struct($T: typeid) {
 	virtuals:     [dynamic]^Virtual,
 	// The RPC config of each method registered with one, set on every instance as it is made.
 	rpcs:         [dynamic]^Rpc_Config,
+	// An abstract class's error for a bare instance (`check_abstract`); nil for any other class.
+	abstract_text: cstring,
 }
 
 // How a method is called over the network, as GDScript's `@rpc` annotation sets it; `method`
@@ -105,6 +107,15 @@ Options :: struct($T: typeid) {
 	// The class runs only in a running game: in the editor its instances are placeholders, and its
 	// overrides and `notification` stay off, as for a script without `@tool`.
 	runtime:       bool,
+	// The class is abstract, as GDScript's `@abstract` makes one: scripts extend it, and the editor
+	// never offers it in its Create dialog or resource pickers. An instance that ends its first
+	// frame with no script attached logs an engine error naming the class. The engine cannot refuse
+	// the `.new()` itself, since a script that extends the class is made through that same call, so
+	// the error comes one frame later, at the end of the frame the instance was made in. An
+	// instance freed within that frame logs nothing. One a threaded resource load makes is checked
+	// on the loader's thread once the resource is loaded. Not with `T` = `Static`, which is
+	// abstract already.
+	abstract:      bool,
 	// Runs on each new instance once its `T` is set and bound to its object, as `_init` does,
 	// before NOTIFICATION_POSTINITIALIZE. A hot reload gives a live object a fresh `T`, and `init`
 	// runs on that too; the engine sets the saved properties back afterwards.
@@ -455,6 +466,10 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	class_slot(T)^ = c
 	class_by_type[T] = c
 	when T != Static { c.ready = ready_of(T, c.title, c.parent, &c.options) }
+	if options.abstract {
+		c.abstract_text = fmt.caprintf("%s is abstract: make an instance of a script that extends it", c.title)
+		abstract_bind()
+	}
 
 	create :: proc "c" (userdata: rawptr, notify_postinitialize: gde.Bool) -> gde.ObjectPtr {
 		c := (^Class(T))(userdata)
@@ -467,6 +482,7 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 			enter()
 			c.options.init(self_of(T, h))
 		}
+		if c.options.abstract { abstract_queue(c.abstract_text, object) }
 		if notify_postinitialize != 0 { object_notification(Object(object), 0, false) }
 		return object
 	}
@@ -564,9 +580,12 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	info := gde.ClassCreationInfo6 {
 		is_exposed     = 1,
 		is_runtime     = gde.Bool(options.runtime),
+		// Hidden from the editor's Create dialog and pickers; `.new()` still makes one.
+		is_virtual     = gde.Bool(options.abstract),
 		class_userdata = c,
 	}
 	when T == Static {
+		assert(!options.abstract, "godot_odin: a Static class is abstract already")
 		info.is_abstract = 1
 	} else {
 		info.create_instance_func = create
@@ -1216,9 +1235,12 @@ script_virtual :: proc(c: ^Class($T), name: cstring, $P: typeid, args: []cstring
 	#assert(ARGS <= MAX_ARGS && RET <= 1)
 	assert(args == nil || len(args) == ARGS, "godot_odin: one name per parameter")
 	d: Params
-	for i in 0 ..< ARGS {
-		arg_name := args[i] if args != nil else fmt.ctprintf("arg%d", i)
-		gde.string_name_new_with_utf8_chars(&d.names[i], arg_name)
+	// Odin refuses a constant empty range, so a virtual with no parameters skips the loop.
+	when ARGS > 0 {
+		for i in 0 ..< ARGS {
+			arg_name := args[i] if args != nil else fmt.ctprintf("arg%d", i)
+			gde.string_name_new_with_utf8_chars(&d.names[i], arg_name)
+		}
 	}
 	describe_params(P, 1, &d)
 	virtual_name := new(StringName)
@@ -1239,7 +1261,7 @@ script_virtual :: proc(c: ^Class($T), name: cstring, $P: typeid, args: []cstring
 		info.return_value_metadata = variant_meta(R)
 	}
 	gde.classdb_register_extension_class_virtual_method(library, &c.name, &info)
-	for i in 0 ..< ARGS { destroy[.STRING_NAME](&d.names[i]) }
+	when ARGS > 0 { for i in 0 ..< ARGS { destroy[.STRING_NAME](&d.names[i]) } }
 	append(&owned, virtual_name)
 	return virtual_name
 }
@@ -1552,4 +1574,77 @@ put_instance :: #force_inline proc "contextless" (object: gde.ObjectPtr, extensi
 	(^rawptr)(uintptr(object) + instance_slot - size_of(rawptr))^ = extension
 	(^rawptr)(uintptr(object) + instance_slot)^ = instance
 	(^rawptr)(uintptr(object) + gdtype_slot)^ = gdtype
+}
+
+// What `check_abstract` and `abstract_queue` call, bound on the main thread as the first abstract
+// class registers: an abstract class's instance can be made, and checked, on a resource loader's
+// thread, where the generated wrappers' bind-on-first-call statics would race.
+@(private)
+abstract_get_script: gde.MethodBindPtr
+@(private)
+abstract_call_deferred: StringName
+
+@(private)
+abstract_bind :: proc "contextless" () {
+	if abstract_get_script != nil { return }
+	abstract_get_script = method_bind("Object", "get_script", 1214101251)
+	abstract_call_deferred = static_name("call_deferred")
+}
+
+// What one abstract instance's check carries: the instance's id and its class's error text.
+@(private)
+Abstract_Check :: struct {
+	id:   u64,
+	text: cstring,
+}
+
+// Queues `check_abstract` for abstract class instance `object`, just made, as `call_deferred` does.
+// It runs on whatever thread made the instance, with no `enter` and no Odin context: a threaded
+// resource load makes it on a loader thread, whose own call queue the loader flushes there once
+// the resource is loaded; any other thread's instance is checked on the main thread at the end of
+// the frame. The engine drops the call when the object is freed first. Calls only the engine's
+// thread-safe allocator, `callable_custom_create2` and Callable `call_deferred`.
+@(private)
+abstract_queue :: proc "contextless" (text: cstring, object: gde.ObjectPtr) {
+	check := (^Abstract_Check)(static_alloc(size_of(Abstract_Check)))
+	if check == nil { fail("odin: out of memory", "abstract_queue") }
+	check^ = {u64(gde.object_get_instance_id(gde.ConstObjectPtr(object))), text}
+	info := gde.CallableCustomInfo2 {
+		callable_userdata = check,
+		token             = library,
+		object_id         = gde.ObjectInstanceID(check.id),
+		call_func         = check_abstract,
+		free_func         = check_abstract_free,
+	}
+	cb: Callable
+	gde.callable_custom_create2(&cb, &info)
+	self := borrowed(.CALLABLE, &cb)
+	ret: Variant
+	err: gde.CallError
+	gde.variant_call(&self, &abstract_call_deferred, nil, 0, &ret, &err)
+	gde.variant_destroy(&ret)
+	destroy[.CALLABLE](&cb)
+}
+
+// An abstract class's instance after its first frame, or after its threaded load: a script that
+// extends the class is attached in the same call that made the instance, so none by now means a
+// bare one. Logs through the engine directly, with no Odin context or temp arena, as it may run
+// on a loader thread.
+@(private)
+check_abstract :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
+	// The engine leaves `err` unset and reads it back: a check makes no call that could fail.
+	err^ = {}
+	check := (^Abstract_Check)(userdata)
+	object := gde.object_get_instance_from_id(gde.ObjectInstanceID(check.id))
+	if object == nil { return }
+	script: Variant
+	gde.object_method_bind_ptrcall(abstract_get_script, object, nil, &script)
+	defer gde.variant_destroy(&script)
+	if gde.variant_get_type(&script) != .NIL { return }
+	gde.print_error(check.text, #procedure, #file, #line, 1)
+}
+
+@(private)
+check_abstract_free :: proc "c" (userdata: rawptr) {
+	static_free(userdata)
 }
