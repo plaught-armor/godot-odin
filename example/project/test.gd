@@ -4192,6 +4192,16 @@ func _put_result(out: PackedFloat32Array, v: Variant) -> void:
 
 
 # The engine's own Vector2, Vector3 and Vector4 methods, in Bag.replaced_vectors' order.
+# Vector2.inverse is new in 4.8, and 4.7 cannot parse a call to it, so the call is in a script
+# loaded only on 4.8 and later. 4.7 gets the method's definition, 1 / x per component, which rounds
+# the same.
+var _vector2_inverse_script: GDScript = load("res://vector2_inverse.gd") if Engine.get_version_info().hex >= 0x040800 else null
+
+
+func _vector2_inverse(v: Vector2) -> Vector2:
+	return _vector2_inverse_script.of(v) if _vector2_inverse_script != null else Vector2(1.0 / v.x, 1.0 / v.y)
+
+
 func _vector_results(a: Vector4, b: Vector4, c: Vector4, d: Vector4, n2: Vector2, n3: Vector3, w: float, x: float, y: float, z: float) -> PackedFloat32Array:
 	var o := PackedFloat32Array()
 	var a2 := Vector2(a.x, a.y)
@@ -4201,7 +4211,7 @@ func _vector_results(a: Vector4, b: Vector4, c: Vector4, d: Vector4, n2: Vector2
 	for v: Variant in [a2.angle(), a2.angle_to(b2), a2.angle_to_point(b2), a2.direction_to(b2),
 			a2.distance_to(b2), a2.distance_squared_to(b2), a2.length(), a2.length_squared(),
 			a2.limit_length(x), a2.normalized(), a2.is_normalized(), a2.is_equal_approx(b2),
-			a2.is_zero_approx(), a2.is_finite(), a2.inverse(), a2.posmod(x), a2.posmodv(b2), a2.project(b2),
+			a2.is_zero_approx(), a2.is_finite(), _vector2_inverse(a2), a2.posmod(x), a2.posmodv(b2), a2.project(b2),
 			a2.lerp(b2, w), _trig(a2.slerp(b2, w)), a2.cubic_interpolate(b2, c2, d2, w),
 			a2.cubic_interpolate_in_time(b2, c2, d2, w, x, y, z), a2.bezier_interpolate(b2, c2, d2, w),
 			a2.bezier_derivative(b2, c2, d2, w), a2.max_axis_index(), a2.min_axis_index(),
