@@ -6,15 +6,15 @@ import gde "../gdextension"
 
 string_new_default :: proc "contextless" () -> (__r: String) {
 	if string_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING, 0)
 	__fn(&__r, nil)
 	return
 }
 string_new_from_string :: proc "contextless" (from: String) -> (__r: String) {
 	if string_layout_known { from := from; return string_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING, 1)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -22,8 +22,8 @@ string_new_from_string :: proc "contextless" (from: String) -> (__r: String) {
 }
 string_new_from_string_name :: proc "contextless" (from: StringName) -> (__r: String) {
 	if string_layout_known && dict_layout_known { from := from; return string_ref(name_text(&from)) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -31,8 +31,8 @@ string_new_from_string_name :: proc "contextless" (from: StringName) -> (__r: St
 }
 string_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: String) {
 	if string_layout_known && dict_layout_known && node_path_layout_known { from := from; return node_path_text(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING, 3) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING, 3)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -41,22 +41,22 @@ string_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: String
 string_new :: proc{string_new_default, string_new_from_string, string_new_from_string_name, string_new_from_node_path}
 string_destroy :: proc "contextless" (self: ^String) {
 	if string_layout_known { string_release(self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.STRING) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .STRING)
 	__fn(self)
 }
 string_length :: proc "contextless" (self: ^String) -> i64 {
 	if string_layout_known { return string_stored_length(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "length", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "length", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_format :: proc "contextless" (self: ^String, values: Variant, placeholder: String) -> String {
 	if out, ok := string_formatted(self, values, placeholder); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "format", 3212199029) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "format", 3212199029)
 	__a_values := transmute([3]uintptr)values
 	__a_placeholder := transmute([1]uintptr)placeholder
 	__args := [2]gde.ConstTypePtr{&__a_values, &__a_placeholder}
@@ -66,8 +66,8 @@ string_format :: proc "contextless" (self: ^String, values: Variant, placeholder
 }
 string_unicode_at :: proc "contextless" (self: ^String, at: i64) -> i64 {
 	if string_layout_known { if c := string_read(self); at >= 0 && at < i64(len(c)) { return i64(u32(c[at])) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "unicode_at", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "unicode_at", 4103005248)
 	__a_at := at
 	__args := [1]gde.ConstTypePtr{&__a_at}
 	__ret: i64
@@ -76,160 +76,160 @@ string_unicode_at :: proc "contextless" (self: ^String, at: i64) -> i64 {
 }
 string_hash :: proc "contextless" (self: ^String) -> i64 {
 	if string_layout_known { return i64(string_djb2(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "hash", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "hash", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_md5_text :: proc "contextless" (self: ^String) -> String {
 	if out, ok := utf8_digest_text(self, .MD5); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "md5_text", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "md5_text", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_sha1_text :: proc "contextless" (self: ^String) -> String {
 	if out, ok := utf8_digest_text(self, .SHA1); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "sha1_text", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "sha1_text", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_sha256_text :: proc "contextless" (self: ^String) -> String {
 	if out, ok := utf8_digest_text(self, .SHA256); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "sha256_text", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "sha256_text", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_md5_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := utf8_digest_buffer(self, .MD5); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "md5_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "md5_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_sha1_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := utf8_digest_buffer(self, .SHA1); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "sha1_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "sha1_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_sha256_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := utf8_digest_buffer(self, .SHA256); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "sha256_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "sha256_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_is_empty :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return string_stored_length(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_absolute_path :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_absolute_path(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_absolute_path", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_absolute_path", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_relative_path :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return !runes_is_absolute_path(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_relative_path", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_relative_path", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_xml_unescape :: proc "contextless" (self: ^String) -> String {
 	if out, ok := xml_unescaped(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "xml_unescape", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "xml_unescape", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_uri_encode :: proc "contextless" (self: ^String) -> String {
 	if out, ok := uri_encoded(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "uri_encode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "uri_encode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_uri_decode :: proc "contextless" (self: ^String) -> String {
 	if out, ok := uri_decoded(self, true); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "uri_decode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "uri_decode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_uri_file_decode :: proc "contextless" (self: ^String) -> String {
 	if out, ok := uri_decoded(self, false); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "uri_file_decode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "uri_file_decode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_is_valid_ascii_identifier :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_ascii_identifier(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_ascii_identifier", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_ascii_identifier", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_unicode_identifier :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_unicode_identifier(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_unicode_identifier", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_unicode_identifier", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_identifier :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_ascii_identifier(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_identifier", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_identifier", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_int :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_int(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_int", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_int", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_float :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_float(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_float", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_float", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_hex_number :: proc "contextless" (self: ^String, with_prefix: bool) -> bool {
 	if string_layout_known { return runes_is_valid_hex_number(string_read(self), with_prefix) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_hex_number", 593672999) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_hex_number", 593672999)
 	__a_with_prefix := u8(with_prefix)
 	__args := [1]gde.ConstTypePtr{&__a_with_prefix}
 	__ret: u8
@@ -238,104 +238,104 @@ string_is_valid_hex_number :: proc "contextless" (self: ^String, with_prefix: bo
 }
 string_is_valid_html_color :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_html_color(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_html_color", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_html_color", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_ip_address :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_ip_address(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_ip_address", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_ip_address", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_is_valid_filename :: proc "contextless" (self: ^String) -> bool {
 	if string_layout_known { return runes_is_valid_filename(string_read(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "is_valid_filename", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "is_valid_filename", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_to_int :: proc "contextless" (self: ^String) -> i64 {
 	if string_layout_known { if v, over := runes_parse_int(string_read(self)); !over { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_int", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_int", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_float :: proc "contextless" (self: ^String) -> f64 {
 	if string_layout_known { if v, clipped := runes_parse_float(string_read(self)); !clipped { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_float", 466405837) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_float", 466405837)
 	__ret: f64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_hex_to_int :: proc "contextless" (self: ^String) -> i64 {
 	if string_layout_known { if v, ok := runes_parse_radix(string_read(self), 4); ok { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "hex_to_int", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "hex_to_int", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_bin_to_int :: proc "contextless" (self: ^String) -> i64 {
 	if string_layout_known { if v, ok := runes_parse_radix(string_read(self), 1); ok { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "bin_to_int", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "bin_to_int", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_ascii_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := ascii_buffered(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_ascii_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_ascii_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_utf8_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := utf8_buffered(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_utf8_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_utf8_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_utf16_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := utf16_buffered(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_utf16_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_utf16_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_utf32_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := utf32_buffered(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_utf32_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_utf32_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_wchar_buffer :: proc "contextless" (self: ^String) -> PackedByteArray {
 	when ODIN_OS != .Windows { if out, ok := utf32_buffered(self); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_wchar_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_wchar_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_to_multibyte_char_buffer :: proc "contextless" (self: ^String, encoding: String) -> PackedByteArray {
 	when ODIN_OS == .Linux { if out, ok := multibyte_buffered(self, encoding); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "to_multibyte_char_buffer", 3055765187) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "to_multibyte_char_buffer", 3055765187)
 	__a_encoding := transmute([1]uintptr)encoding
 	__args := [1]gde.ConstTypePtr{&__a_encoding}
 	__ret: PackedByteArray
@@ -344,16 +344,16 @@ string_to_multibyte_char_buffer :: proc "contextless" (self: ^String, encoding: 
 }
 string_hex_decode :: proc "contextless" (self: ^String) -> PackedByteArray {
 	if out, ok := hex_decoded(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "hex_decode", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "hex_decode", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_num_int64 :: proc "contextless" (number: i64, base: i64, capitalize_hex: bool) -> String {
 	if b := i64(i32(base)); b >= 2 && b <= 36 { return string_of_int(number, b, capitalize_hex) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "num_int64", 2111271071) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "num_int64", 2111271071)
 	__a_number := number
 	__a_base := base
 	__a_capitalize_hex := u8(capitalize_hex)
@@ -364,8 +364,8 @@ string_num_int64 :: proc "contextless" (number: i64, base: i64, capitalize_hex: 
 }
 string_num_uint64 :: proc "contextless" (number: i64, base: i64, capitalize_hex: bool) -> String {
 	if b := i64(i32(base)); b >= 2 && b <= 36 { return string_of_uint(u64(number), b, capitalize_hex) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "num_uint64", 2111271071) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "num_uint64", 2111271071)
 	__a_number := number
 	__a_base := base
 	__a_capitalize_hex := u8(capitalize_hex)
@@ -376,8 +376,8 @@ string_num_uint64 :: proc "contextless" (number: i64, base: i64, capitalize_hex:
 }
 string_chr :: proc "contextless" (code: i64) -> String {
 	if c := u32(code); c != 0 && c <= 0x10ffff && c & 0xfffff800 != 0xd800 { return string_of_runes([]rune{rune(c)}) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "chr", 897497541) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "chr", 897497541)
 	__a_code := code
 	__args := [1]gde.ConstTypePtr{&__a_code}
 	__ret: String
@@ -386,8 +386,8 @@ string_chr :: proc "contextless" (code: i64) -> String {
 }
 string_humanize_size :: proc "contextless" (size: i64) -> String {
 	if out, ok := humanized_size(size); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING, "humanize_size", 897497541) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING, "humanize_size", 897497541)
 	__a_size := size
 	__args := [1]gde.ConstTypePtr{&__a_size}
 	__ret: String
@@ -412,15 +412,15 @@ projection_new :: proc{projection_new_default, projection_new_from_projection, p
 color_new :: proc{color_new_default, color_new_from_color, color_new_from_color_float, color_new_from_float_float_float, color_new_from_float_float_float_float, color_new_from_string, color_new_from_string_float}
 string_name_new_default :: proc "contextless" () -> (__r: StringName) {
 	if name_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING_NAME, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING_NAME, 0)
 	__fn(&__r, nil)
 	return
 }
 string_name_new_from_string_name :: proc "contextless" (from: StringName) -> (__r: StringName) {
 	if name_layout_known { from := from; return name_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING_NAME, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING_NAME, 1)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -428,8 +428,8 @@ string_name_new_from_string_name :: proc "contextless" (from: StringName) -> (__
 }
 string_name_new_from_string :: proc "contextless" (from: String) -> (__r: StringName) {
 	if name_layout_known && string_layout_known { from := from; return name_from_text(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.STRING_NAME, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .STRING_NAME, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -438,14 +438,14 @@ string_name_new_from_string :: proc "contextless" (from: String) -> (__r: String
 string_name_new :: proc{string_name_new_default, string_name_new_from_string_name, string_name_new_from_string}
 string_name_destroy :: proc "contextless" (self: ^StringName) {
 	if name_layout_known && name_release(self) { return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.STRING_NAME) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .STRING_NAME)
 	__fn(self)
 }
 string_name_casecmp_to :: proc "contextless" (self: ^StringName, to: String) -> i64 {
 	if dict_layout_known { return string_casecmp_to(name_text(self), to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "casecmp_to", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "casecmp_to", 2920860731)
 	__a_to := transmute([1]uintptr)to
 	__args := [1]gde.ConstTypePtr{&__a_to}
 	__ret: i64
@@ -454,8 +454,8 @@ string_name_casecmp_to :: proc "contextless" (self: ^StringName, to: String) -> 
 }
 string_name_nocasecmp_to :: proc "contextless" (self: ^StringName, to: String) -> i64 {
 	if dict_layout_known { return string_nocasecmp_to(name_text(self), to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "nocasecmp_to", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "nocasecmp_to", 2920860731)
 	__a_to := transmute([1]uintptr)to
 	__args := [1]gde.ConstTypePtr{&__a_to}
 	__ret: i64
@@ -464,8 +464,8 @@ string_name_nocasecmp_to :: proc "contextless" (self: ^StringName, to: String) -
 }
 string_name_naturalcasecmp_to :: proc "contextless" (self: ^StringName, to: String) -> i64 {
 	if dict_layout_known { return string_naturalcasecmp_to(name_text(self), to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "naturalcasecmp_to", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "naturalcasecmp_to", 2920860731)
 	__a_to := transmute([1]uintptr)to
 	__args := [1]gde.ConstTypePtr{&__a_to}
 	__ret: i64
@@ -474,8 +474,8 @@ string_name_naturalcasecmp_to :: proc "contextless" (self: ^StringName, to: Stri
 }
 string_name_naturalnocasecmp_to :: proc "contextless" (self: ^StringName, to: String) -> i64 {
 	if dict_layout_known { return string_naturalnocasecmp_to(name_text(self), to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "naturalnocasecmp_to", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "naturalnocasecmp_to", 2920860731)
 	__a_to := transmute([1]uintptr)to
 	__args := [1]gde.ConstTypePtr{&__a_to}
 	__ret: i64
@@ -484,8 +484,8 @@ string_name_naturalnocasecmp_to :: proc "contextless" (self: ^StringName, to: St
 }
 string_name_filecasecmp_to :: proc "contextless" (self: ^StringName, to: String) -> i64 {
 	if dict_layout_known { return string_filecasecmp_to(name_text(self), to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "filecasecmp_to", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "filecasecmp_to", 2920860731)
 	__a_to := transmute([1]uintptr)to
 	__args := [1]gde.ConstTypePtr{&__a_to}
 	__ret: i64
@@ -494,8 +494,8 @@ string_name_filecasecmp_to :: proc "contextless" (self: ^StringName, to: String)
 }
 string_name_filenocasecmp_to :: proc "contextless" (self: ^StringName, to: String) -> i64 {
 	if dict_layout_known { return string_filenocasecmp_to(name_text(self), to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "filenocasecmp_to", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "filenocasecmp_to", 2920860731)
 	__a_to := transmute([1]uintptr)to
 	__args := [1]gde.ConstTypePtr{&__a_to}
 	__ret: i64
@@ -504,16 +504,16 @@ string_name_filenocasecmp_to :: proc "contextless" (self: ^StringName, to: Strin
 }
 string_name_length :: proc "contextless" (self: ^StringName) -> i64 {
 	if dict_layout_known { return string_stored_length(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "length", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "length", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_substr :: proc "contextless" (self: ^StringName, from: i64, len: i64) -> String {
 	if dict_layout_known { return string_substr(name_text(self), from, len) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "substr", 787537301) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "substr", 787537301)
 	__a_from := from
 	__a_len := len
 	__args := [2]gde.ConstTypePtr{&__a_from, &__a_len}
@@ -523,8 +523,8 @@ string_name_substr :: proc "contextless" (self: ^StringName, from: i64, len: i64
 }
 string_name_get_slice :: proc "contextless" (self: ^StringName, delimiter: String, slice: i64) -> String {
 	if dict_layout_known { return string_get_slice(name_text(self), delimiter, slice) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_slice", 3535100402) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_slice", 3535100402)
 	__a_delimiter := transmute([1]uintptr)delimiter
 	__a_slice := slice
 	__args := [2]gde.ConstTypePtr{&__a_delimiter, &__a_slice}
@@ -534,8 +534,8 @@ string_name_get_slice :: proc "contextless" (self: ^StringName, delimiter: Strin
 }
 string_name_get_slicec :: proc "contextless" (self: ^StringName, delimiter: i64, slice: i64) -> String {
 	if dict_layout_known { return string_get_slicec(name_text(self), delimiter, slice) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_slicec", 787537301) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_slicec", 787537301)
 	__a_delimiter := delimiter
 	__a_slice := slice
 	__args := [2]gde.ConstTypePtr{&__a_delimiter, &__a_slice}
@@ -545,8 +545,8 @@ string_name_get_slicec :: proc "contextless" (self: ^StringName, delimiter: i64,
 }
 string_name_get_slice_count :: proc "contextless" (self: ^StringName, delimiter: String) -> i64 {
 	if dict_layout_known { return string_get_slice_count(name_text(self), delimiter) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_slice_count", 2920860731) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_slice_count", 2920860731)
 	__a_delimiter := transmute([1]uintptr)delimiter
 	__args := [1]gde.ConstTypePtr{&__a_delimiter}
 	__ret: i64
@@ -555,8 +555,8 @@ string_name_get_slice_count :: proc "contextless" (self: ^StringName, delimiter:
 }
 string_name_find :: proc "contextless" (self: ^StringName, what: String, from: i64) -> i64 {
 	if dict_layout_known { return string_find(name_text(self), what, from) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "find", 1760645412) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "find", 1760645412)
 	__a_what := transmute([1]uintptr)what
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_from}
@@ -566,8 +566,8 @@ string_name_find :: proc "contextless" (self: ^StringName, what: String, from: i
 }
 string_name_findn :: proc "contextless" (self: ^StringName, what: String, from: i64) -> i64 {
 	if dict_layout_known { return string_findn(name_text(self), what, from) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "findn", 1760645412) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "findn", 1760645412)
 	__a_what := transmute([1]uintptr)what
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_from}
@@ -577,8 +577,8 @@ string_name_findn :: proc "contextless" (self: ^StringName, what: String, from: 
 }
 string_name_count :: proc "contextless" (self: ^StringName, what: String, from: i64, to: i64) -> i64 {
 	if dict_layout_known { return string_count(name_text(self), what, from, to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "count", 2343087891) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "count", 2343087891)
 	__a_what := transmute([1]uintptr)what
 	__a_from := from
 	__a_to := to
@@ -589,8 +589,8 @@ string_name_count :: proc "contextless" (self: ^StringName, what: String, from: 
 }
 string_name_countn :: proc "contextless" (self: ^StringName, what: String, from: i64, to: i64) -> i64 {
 	if dict_layout_known { return string_countn(name_text(self), what, from, to) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "countn", 2343087891) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "countn", 2343087891)
 	__a_what := transmute([1]uintptr)what
 	__a_from := from
 	__a_to := to
@@ -601,8 +601,8 @@ string_name_countn :: proc "contextless" (self: ^StringName, what: String, from:
 }
 string_name_rfind :: proc "contextless" (self: ^StringName, what: String, from: i64) -> i64 {
 	if dict_layout_known { return string_rfind(name_text(self), what, from) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "rfind", 1760645412) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "rfind", 1760645412)
 	__a_what := transmute([1]uintptr)what
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_from}
@@ -612,8 +612,8 @@ string_name_rfind :: proc "contextless" (self: ^StringName, what: String, from: 
 }
 string_name_rfindn :: proc "contextless" (self: ^StringName, what: String, from: i64) -> i64 {
 	if dict_layout_known { return string_rfindn(name_text(self), what, from) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "rfindn", 1760645412) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "rfindn", 1760645412)
 	__a_what := transmute([1]uintptr)what
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_from}
@@ -623,8 +623,8 @@ string_name_rfindn :: proc "contextless" (self: ^StringName, what: String, from:
 }
 string_name_match :: proc "contextless" (self: ^StringName, expr: String) -> bool {
 	if dict_layout_known { return string_match(name_text(self), expr) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "match", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "match", 2566493496)
 	__a_expr := transmute([1]uintptr)expr
 	__args := [1]gde.ConstTypePtr{&__a_expr}
 	__ret: u8
@@ -633,8 +633,8 @@ string_name_match :: proc "contextless" (self: ^StringName, expr: String) -> boo
 }
 string_name_matchn :: proc "contextless" (self: ^StringName, expr: String) -> bool {
 	if dict_layout_known { return string_matchn(name_text(self), expr) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "matchn", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "matchn", 2566493496)
 	__a_expr := transmute([1]uintptr)expr
 	__args := [1]gde.ConstTypePtr{&__a_expr}
 	__ret: u8
@@ -643,8 +643,8 @@ string_name_matchn :: proc "contextless" (self: ^StringName, expr: String) -> bo
 }
 string_name_begins_with :: proc "contextless" (self: ^StringName, text: String) -> bool {
 	if dict_layout_known { return string_begins_with(name_text(self), text) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "begins_with", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "begins_with", 2566493496)
 	__a_text := transmute([1]uintptr)text
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	__ret: u8
@@ -653,8 +653,8 @@ string_name_begins_with :: proc "contextless" (self: ^StringName, text: String) 
 }
 string_name_ends_with :: proc "contextless" (self: ^StringName, text: String) -> bool {
 	if dict_layout_known { return string_ends_with(name_text(self), text) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "ends_with", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "ends_with", 2566493496)
 	__a_text := transmute([1]uintptr)text
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	__ret: u8
@@ -663,8 +663,8 @@ string_name_ends_with :: proc "contextless" (self: ^StringName, text: String) ->
 }
 string_name_is_subsequence_of :: proc "contextless" (self: ^StringName, text: String) -> bool {
 	if dict_layout_known { return string_is_subsequence_of(name_text(self), text) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_subsequence_of", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_subsequence_of", 2566493496)
 	__a_text := transmute([1]uintptr)text
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	__ret: u8
@@ -673,8 +673,8 @@ string_name_is_subsequence_of :: proc "contextless" (self: ^StringName, text: St
 }
 string_name_is_subsequence_ofn :: proc "contextless" (self: ^StringName, text: String) -> bool {
 	if dict_layout_known { return string_is_subsequence_ofn(name_text(self), text) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_subsequence_ofn", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_subsequence_ofn", 2566493496)
 	__a_text := transmute([1]uintptr)text
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	__ret: u8
@@ -683,16 +683,16 @@ string_name_is_subsequence_ofn :: proc "contextless" (self: ^StringName, text: S
 }
 string_name_bigrams :: proc "contextless" (self: ^StringName) -> PackedStringArray {
 	if dict_layout_known { return string_bigrams(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "bigrams", 747180633) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "bigrams", 747180633)
 	__ret: PackedStringArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_similarity :: proc "contextless" (self: ^StringName, text: String) -> f64 {
 	if dict_layout_known { return string_similarity(name_text(self), text) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "similarity", 2697460964) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "similarity", 2697460964)
 	__a_text := transmute([1]uintptr)text
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	__ret: f64
@@ -701,8 +701,8 @@ string_name_similarity :: proc "contextless" (self: ^StringName, text: String) -
 }
 string_name_format :: proc "contextless" (self: ^StringName, values: Variant, placeholder: String) -> String {
 	if dict_layout_known { if out, ok := string_formatted(name_text(self), values, placeholder); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "format", 3212199029) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "format", 3212199029)
 	__a_values := transmute([3]uintptr)values
 	__a_placeholder := transmute([1]uintptr)placeholder
 	__args := [2]gde.ConstTypePtr{&__a_values, &__a_placeholder}
@@ -712,8 +712,8 @@ string_name_format :: proc "contextless" (self: ^StringName, values: Variant, pl
 }
 string_name_replace :: proc "contextless" (self: ^StringName, what: String, forwhat: String) -> String {
 	if dict_layout_known { return string_replace(name_text(self), what, forwhat) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "replace", 1340436205) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "replace", 1340436205)
 	__a_what := transmute([1]uintptr)what
 	__a_forwhat := transmute([1]uintptr)forwhat
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_forwhat}
@@ -723,8 +723,8 @@ string_name_replace :: proc "contextless" (self: ^StringName, what: String, forw
 }
 string_name_replacen :: proc "contextless" (self: ^StringName, what: String, forwhat: String) -> String {
 	if dict_layout_known { return string_replacen(name_text(self), what, forwhat) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "replacen", 1340436205) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "replacen", 1340436205)
 	__a_what := transmute([1]uintptr)what
 	__a_forwhat := transmute([1]uintptr)forwhat
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_forwhat}
@@ -734,8 +734,8 @@ string_name_replacen :: proc "contextless" (self: ^StringName, what: String, for
 }
 string_name_replace_char :: proc "contextless" (self: ^StringName, key: i64, with: i64) -> String {
 	if dict_layout_known { return string_replace_char(name_text(self), key, with) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "replace_char", 787537301) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "replace_char", 787537301)
 	__a_key := key
 	__a_with := with
 	__args := [2]gde.ConstTypePtr{&__a_key, &__a_with}
@@ -745,8 +745,8 @@ string_name_replace_char :: proc "contextless" (self: ^StringName, key: i64, wit
 }
 string_name_replace_chars :: proc "contextless" (self: ^StringName, keys: String, with: i64) -> String {
 	if dict_layout_known { return string_replace_chars(name_text(self), keys, with) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "replace_chars", 3535100402) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "replace_chars", 3535100402)
 	__a_keys := transmute([1]uintptr)keys
 	__a_with := with
 	__args := [2]gde.ConstTypePtr{&__a_keys, &__a_with}
@@ -756,8 +756,8 @@ string_name_replace_chars :: proc "contextless" (self: ^StringName, keys: String
 }
 string_name_remove_char :: proc "contextless" (self: ^StringName, what: i64) -> String {
 	if dict_layout_known { return string_remove_char(name_text(self), what) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "remove_char", 2162347432) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "remove_char", 2162347432)
 	__a_what := what
 	__args := [1]gde.ConstTypePtr{&__a_what}
 	__ret: String
@@ -766,8 +766,8 @@ string_name_remove_char :: proc "contextless" (self: ^StringName, what: i64) -> 
 }
 string_name_remove_chars :: proc "contextless" (self: ^StringName, chars: String) -> String {
 	if dict_layout_known { return string_remove_chars(name_text(self), chars) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "remove_chars", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "remove_chars", 3134094431)
 	__a_chars := transmute([1]uintptr)chars
 	__args := [1]gde.ConstTypePtr{&__a_chars}
 	__ret: String
@@ -776,8 +776,8 @@ string_name_remove_chars :: proc "contextless" (self: ^StringName, chars: String
 }
 string_name_repeat :: proc "contextless" (self: ^StringName, count: i64) -> String {
 	if dict_layout_known { return string_repeat(name_text(self), count) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "repeat", 2162347432) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "repeat", 2162347432)
 	__a_count := count
 	__args := [1]gde.ConstTypePtr{&__a_count}
 	__ret: String
@@ -786,16 +786,16 @@ string_name_repeat :: proc "contextless" (self: ^StringName, count: i64) -> Stri
 }
 string_name_reverse :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_reverse(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "reverse", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "reverse", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_insert :: proc "contextless" (self: ^StringName, position: i64, what: String) -> String {
 	if dict_layout_known { return string_insert(name_text(self), position, what) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "insert", 248737229) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "insert", 248737229)
 	__a_position := position
 	__a_what := transmute([1]uintptr)what
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_what}
@@ -805,8 +805,8 @@ string_name_insert :: proc "contextless" (self: ^StringName, position: i64, what
 }
 string_name_erase :: proc "contextless" (self: ^StringName, position: i64, chars: i64) -> String {
 	if dict_layout_known { return string_erase(name_text(self), position, chars) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "erase", 787537301) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "erase", 787537301)
 	__a_position := position
 	__a_chars := chars
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_chars}
@@ -816,48 +816,48 @@ string_name_erase :: proc "contextless" (self: ^StringName, position: i64, chars
 }
 string_name_capitalize :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_capitalize(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "capitalize", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "capitalize", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_camel_case :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_to_camel_case(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_camel_case", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_camel_case", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_pascal_case :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_to_pascal_case(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_pascal_case", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_pascal_case", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_snake_case :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_to_snake_case(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_snake_case", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_snake_case", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_kebab_case :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_to_kebab_case(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_kebab_case", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_kebab_case", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_split :: proc "contextless" (self: ^StringName, delimiter: String, allow_empty: bool, maxsplit: i64) -> PackedStringArray {
 	if dict_layout_known { return string_split(name_text(self), delimiter, allow_empty, maxsplit) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "split", 1252735785) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "split", 1252735785)
 	__a_delimiter := transmute([1]uintptr)delimiter
 	__a_allow_empty := u8(allow_empty)
 	__a_maxsplit := maxsplit
@@ -868,8 +868,8 @@ string_name_split :: proc "contextless" (self: ^StringName, delimiter: String, a
 }
 string_name_rsplit :: proc "contextless" (self: ^StringName, delimiter: String, allow_empty: bool, maxsplit: i64) -> PackedStringArray {
 	if dict_layout_known { return string_rsplit(name_text(self), delimiter, allow_empty, maxsplit) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "rsplit", 1252735785) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "rsplit", 1252735785)
 	__a_delimiter := transmute([1]uintptr)delimiter
 	__a_allow_empty := u8(allow_empty)
 	__a_maxsplit := maxsplit
@@ -880,8 +880,8 @@ string_name_rsplit :: proc "contextless" (self: ^StringName, delimiter: String, 
 }
 string_name_split_floats :: proc "contextless" (self: ^StringName, delimiter: String, allow_empty: bool) -> PackedFloat64Array {
 	if dict_layout_known { return string_split_floats(name_text(self), delimiter, allow_empty) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "split_floats", 2092079095) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "split_floats", 2092079095)
 	__a_delimiter := transmute([1]uintptr)delimiter
 	__a_allow_empty := u8(allow_empty)
 	__args := [2]gde.ConstTypePtr{&__a_delimiter, &__a_allow_empty}
@@ -891,8 +891,8 @@ string_name_split_floats :: proc "contextless" (self: ^StringName, delimiter: St
 }
 string_name_join :: proc "contextless" (self: ^StringName, parts: PackedStringArray) -> String {
 	if dict_layout_known { return string_join(name_text(self), parts) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "join", 3595973238) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "join", 3595973238)
 	__a_parts := transmute([2]uintptr)parts
 	__args := [1]gde.ConstTypePtr{&__a_parts}
 	__ret: String
@@ -901,24 +901,24 @@ string_name_join :: proc "contextless" (self: ^StringName, parts: PackedStringAr
 }
 string_name_to_upper :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_to_upper(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_upper", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_upper", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_lower :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_to_lower(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_lower", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_lower", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_left :: proc "contextless" (self: ^StringName, length: i64) -> String {
 	if dict_layout_known { return string_left(name_text(self), length) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "left", 2162347432) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "left", 2162347432)
 	__a_length := length
 	__args := [1]gde.ConstTypePtr{&__a_length}
 	__ret: String
@@ -927,8 +927,8 @@ string_name_left :: proc "contextless" (self: ^StringName, length: i64) -> Strin
 }
 string_name_right :: proc "contextless" (self: ^StringName, length: i64) -> String {
 	if dict_layout_known { return string_right(name_text(self), length) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "right", 2162347432) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "right", 2162347432)
 	__a_length := length
 	__args := [1]gde.ConstTypePtr{&__a_length}
 	__ret: String
@@ -937,8 +937,8 @@ string_name_right :: proc "contextless" (self: ^StringName, length: i64) -> Stri
 }
 string_name_strip_edges :: proc "contextless" (self: ^StringName, left: bool, right: bool) -> String {
 	if dict_layout_known { return string_strip_edges(name_text(self), left, right) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "strip_edges", 907855311) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "strip_edges", 907855311)
 	__a_left := u8(left)
 	__a_right := u8(right)
 	__args := [2]gde.ConstTypePtr{&__a_left, &__a_right}
@@ -948,16 +948,16 @@ string_name_strip_edges :: proc "contextless" (self: ^StringName, left: bool, ri
 }
 string_name_strip_escapes :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_strip_escapes(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "strip_escapes", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "strip_escapes", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_lstrip :: proc "contextless" (self: ^StringName, chars: String) -> String {
 	if dict_layout_known { return string_lstrip(name_text(self), chars) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "lstrip", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "lstrip", 3134094431)
 	__a_chars := transmute([1]uintptr)chars
 	__args := [1]gde.ConstTypePtr{&__a_chars}
 	__ret: String
@@ -966,8 +966,8 @@ string_name_lstrip :: proc "contextless" (self: ^StringName, chars: String) -> S
 }
 string_name_rstrip :: proc "contextless" (self: ^StringName, chars: String) -> String {
 	if dict_layout_known { return string_rstrip(name_text(self), chars) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "rstrip", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "rstrip", 3134094431)
 	__a_chars := transmute([1]uintptr)chars
 	__args := [1]gde.ConstTypePtr{&__a_chars}
 	__ret: String
@@ -976,24 +976,24 @@ string_name_rstrip :: proc "contextless" (self: ^StringName, chars: String) -> S
 }
 string_name_get_extension :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_get_extension(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_extension", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_extension", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_get_basename :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_get_basename(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_basename", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_basename", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_path_join :: proc "contextless" (self: ^StringName, path: String) -> String {
 	if dict_layout_known { return string_path_join(name_text(self), path) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "path_join", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "path_join", 3134094431)
 	__a_path := transmute([1]uintptr)path
 	__args := [1]gde.ConstTypePtr{&__a_path}
 	__ret: String
@@ -1002,8 +1002,8 @@ string_name_path_join :: proc "contextless" (self: ^StringName, path: String) ->
 }
 string_name_unicode_at :: proc "contextless" (self: ^StringName, at: i64) -> i64 {
 	if dict_layout_known { if c := string_read(name_text(self)); at >= 0 && at < i64(len(c)) { return i64(u32(c[at])) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "unicode_at", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "unicode_at", 4103005248)
 	__a_at := at
 	__args := [1]gde.ConstTypePtr{&__a_at}
 	__ret: i64
@@ -1012,8 +1012,8 @@ string_name_unicode_at :: proc "contextless" (self: ^StringName, at: i64) -> i64
 }
 string_name_indent :: proc "contextless" (self: ^StringName, prefix: String) -> String {
 	if dict_layout_known { return string_indent(name_text(self), prefix) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "indent", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "indent", 3134094431)
 	__a_prefix := transmute([1]uintptr)prefix
 	__args := [1]gde.ConstTypePtr{&__a_prefix}
 	__ret: String
@@ -1022,72 +1022,72 @@ string_name_indent :: proc "contextless" (self: ^StringName, prefix: String) -> 
 }
 string_name_dedent :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_dedent(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "dedent", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "dedent", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_md5_text :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := utf8_digest_text(name_text(self), .MD5); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "md5_text", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "md5_text", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_sha1_text :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := utf8_digest_text(name_text(self), .SHA1); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha1_text", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "sha1_text", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_sha256_text :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := utf8_digest_text(name_text(self), .SHA256); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha256_text", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "sha256_text", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_md5_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := utf8_digest_buffer(name_text(self), .MD5); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "md5_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "md5_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_sha1_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := utf8_digest_buffer(name_text(self), .SHA1); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha1_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "sha1_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_sha256_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := utf8_digest_buffer(name_text(self), .SHA256); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "sha256_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "sha256_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_is_empty :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return string_stored_length(name_text(self)) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_contains :: proc "contextless" (self: ^StringName, what: String) -> bool {
 	if dict_layout_known { return string_contains(name_text(self), what) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "contains", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "contains", 2566493496)
 	__a_what := transmute([1]uintptr)what
 	__args := [1]gde.ConstTypePtr{&__a_what}
 	__ret: u8
@@ -1096,8 +1096,8 @@ string_name_contains :: proc "contextless" (self: ^StringName, what: String) -> 
 }
 string_name_containsn :: proc "contextless" (self: ^StringName, what: String) -> bool {
 	if dict_layout_known { return string_containsn(name_text(self), what) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "containsn", 2566493496) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "containsn", 2566493496)
 	__a_what := transmute([1]uintptr)what
 	__args := [1]gde.ConstTypePtr{&__a_what}
 	__ret: u8
@@ -1106,48 +1106,48 @@ string_name_containsn :: proc "contextless" (self: ^StringName, what: String) ->
 }
 string_name_is_absolute_path :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_absolute_path(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_absolute_path", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_absolute_path", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_relative_path :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return !runes_is_absolute_path(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_relative_path", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_relative_path", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_simplify_path :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_simplify_path(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "simplify_path", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "simplify_path", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_get_base_dir :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_get_base_dir(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_base_dir", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_base_dir", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_get_file :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_get_file(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "get_file", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "get_file", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_xml_escape :: proc "contextless" (self: ^StringName, escape_quotes: bool) -> String {
 	if dict_layout_known { return string_xml_escape(name_text(self), escape_quotes) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "xml_escape", 3429816538) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "xml_escape", 3429816538)
 	__a_escape_quotes := u8(escape_quotes)
 	__args := [1]gde.ConstTypePtr{&__a_escape_quotes}
 	__ret: String
@@ -1156,120 +1156,120 @@ string_name_xml_escape :: proc "contextless" (self: ^StringName, escape_quotes: 
 }
 string_name_xml_unescape :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := xml_unescaped(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "xml_unescape", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "xml_unescape", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_uri_encode :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := uri_encoded(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "uri_encode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "uri_encode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_uri_decode :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := uri_decoded(name_text(self), true); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "uri_decode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "uri_decode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_uri_file_decode :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { if out, ok := uri_decoded(name_text(self), false); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "uri_file_decode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "uri_file_decode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_c_escape :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_c_escape(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "c_escape", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "c_escape", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_c_unescape :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_c_unescape(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "c_unescape", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "c_unescape", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_json_escape :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_json_escape(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "json_escape", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "json_escape", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_validate_node_name :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_validate_node_name(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "validate_node_name", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "validate_node_name", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_validate_filename :: proc "contextless" (self: ^StringName) -> String {
 	if dict_layout_known { return string_validate_filename(name_text(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "validate_filename", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "validate_filename", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_is_valid_ascii_identifier :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_ascii_identifier(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_ascii_identifier", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_ascii_identifier", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_unicode_identifier :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_unicode_identifier(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_unicode_identifier", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_unicode_identifier", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_identifier :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_ascii_identifier(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_identifier", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_identifier", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_int :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_int(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_int", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_int", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_float :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_float(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_float", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_float", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_hex_number :: proc "contextless" (self: ^StringName, with_prefix: bool) -> bool {
 	if dict_layout_known { return runes_is_valid_hex_number(string_read(name_text(self)), with_prefix) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_hex_number", 593672999) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_hex_number", 593672999)
 	__a_with_prefix := u8(with_prefix)
 	__args := [1]gde.ConstTypePtr{&__a_with_prefix}
 	__ret: u8
@@ -1278,64 +1278,64 @@ string_name_is_valid_hex_number :: proc "contextless" (self: ^StringName, with_p
 }
 string_name_is_valid_html_color :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_html_color(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_html_color", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_html_color", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_ip_address :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_ip_address(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_ip_address", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_ip_address", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_is_valid_filename :: proc "contextless" (self: ^StringName) -> bool {
 	if dict_layout_known { return runes_is_valid_filename(string_read(name_text(self))) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "is_valid_filename", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "is_valid_filename", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 string_name_to_int :: proc "contextless" (self: ^StringName) -> i64 {
 	if dict_layout_known { if v, over := runes_parse_int(string_read(name_text(self))); !over { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_int", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_int", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_float :: proc "contextless" (self: ^StringName) -> f64 {
 	if dict_layout_known { if v, clipped := runes_parse_float(string_read(name_text(self))); !clipped { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_float", 466405837) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_float", 466405837)
 	__ret: f64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_hex_to_int :: proc "contextless" (self: ^StringName) -> i64 {
 	if dict_layout_known { if v, ok := runes_parse_radix(string_read(name_text(self)), 4); ok { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "hex_to_int", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "hex_to_int", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_bin_to_int :: proc "contextless" (self: ^StringName) -> i64 {
 	if dict_layout_known { if v, ok := runes_parse_radix(string_read(name_text(self)), 1); ok { return v } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "bin_to_int", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "bin_to_int", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_lpad :: proc "contextless" (self: ^StringName, min_length: i64, character: String) -> String {
 	if dict_layout_known { return string_lpad(name_text(self), min_length, character) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "lpad", 248737229) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "lpad", 248737229)
 	__a_min_length := min_length
 	__a_character := transmute([1]uintptr)character
 	__args := [2]gde.ConstTypePtr{&__a_min_length, &__a_character}
@@ -1345,8 +1345,8 @@ string_name_lpad :: proc "contextless" (self: ^StringName, min_length: i64, char
 }
 string_name_rpad :: proc "contextless" (self: ^StringName, min_length: i64, character: String) -> String {
 	if dict_layout_known { return string_rpad(name_text(self), min_length, character) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "rpad", 248737229) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "rpad", 248737229)
 	__a_min_length := min_length
 	__a_character := transmute([1]uintptr)character
 	__args := [2]gde.ConstTypePtr{&__a_min_length, &__a_character}
@@ -1356,8 +1356,8 @@ string_name_rpad :: proc "contextless" (self: ^StringName, min_length: i64, char
 }
 string_name_pad_decimals :: proc "contextless" (self: ^StringName, digits: i64) -> String {
 	if dict_layout_known { return string_pad_decimals(name_text(self), digits) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "pad_decimals", 2162347432) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "pad_decimals", 2162347432)
 	__a_digits := digits
 	__args := [1]gde.ConstTypePtr{&__a_digits}
 	__ret: String
@@ -1366,8 +1366,8 @@ string_name_pad_decimals :: proc "contextless" (self: ^StringName, digits: i64) 
 }
 string_name_pad_zeros :: proc "contextless" (self: ^StringName, digits: i64) -> String {
 	if dict_layout_known { return string_pad_zeros(name_text(self), digits) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "pad_zeros", 2162347432) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "pad_zeros", 2162347432)
 	__a_digits := digits
 	__args := [1]gde.ConstTypePtr{&__a_digits}
 	__ret: String
@@ -1376,8 +1376,8 @@ string_name_pad_zeros :: proc "contextless" (self: ^StringName, digits: i64) -> 
 }
 string_name_trim_prefix :: proc "contextless" (self: ^StringName, prefix: String) -> String {
 	if dict_layout_known { return string_trim_prefix(name_text(self), prefix) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "trim_prefix", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "trim_prefix", 3134094431)
 	__a_prefix := transmute([1]uintptr)prefix
 	__args := [1]gde.ConstTypePtr{&__a_prefix}
 	__ret: String
@@ -1386,8 +1386,8 @@ string_name_trim_prefix :: proc "contextless" (self: ^StringName, prefix: String
 }
 string_name_trim_suffix :: proc "contextless" (self: ^StringName, suffix: String) -> String {
 	if dict_layout_known { return string_trim_suffix(name_text(self), suffix) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "trim_suffix", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "trim_suffix", 3134094431)
 	__a_suffix := transmute([1]uintptr)suffix
 	__args := [1]gde.ConstTypePtr{&__a_suffix}
 	__ret: String
@@ -1396,48 +1396,48 @@ string_name_trim_suffix :: proc "contextless" (self: ^StringName, suffix: String
 }
 string_name_to_ascii_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := ascii_buffered(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_ascii_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_ascii_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_utf8_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := utf8_buffered(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_utf8_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_utf8_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_utf16_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := utf16_buffered(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_utf16_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_utf16_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_utf32_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := utf32_buffered(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_utf32_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_utf32_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_wchar_buffer :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	when ODIN_OS != .Windows { if dict_layout_known { if out, ok := utf32_buffered(name_text(self)); ok { return out } } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_wchar_buffer", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_wchar_buffer", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_to_multibyte_char_buffer :: proc "contextless" (self: ^StringName, encoding: String) -> PackedByteArray {
 	when ODIN_OS == .Linux { if dict_layout_known { if out, ok := multibyte_buffered(name_text(self), encoding); ok { return out } } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "to_multibyte_char_buffer", 3055765187) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "to_multibyte_char_buffer", 3055765187)
 	__a_encoding := transmute([1]uintptr)encoding
 	__args := [1]gde.ConstTypePtr{&__a_encoding}
 	__ret: PackedByteArray
@@ -1446,31 +1446,31 @@ string_name_to_multibyte_char_buffer :: proc "contextless" (self: ^StringName, e
 }
 string_name_hex_decode :: proc "contextless" (self: ^StringName) -> PackedByteArray {
 	if dict_layout_known { if out, ok := hex_decoded(name_text(self)); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "hex_decode", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "hex_decode", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 string_name_hash :: proc "contextless" (self: ^StringName) -> i64 {
 	if dict_layout_known { return i64(name_stored_hash(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.STRING_NAME, "hash", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .STRING_NAME, "hash", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_new_default :: proc "contextless" () -> (__r: NodePath) {
 	if node_path_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.NODE_PATH, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .NODE_PATH, 0)
 	__fn(&__r, nil)
 	return
 }
 node_path_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: NodePath) {
 	if node_path_layout_known { from := from; return node_path_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.NODE_PATH, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .NODE_PATH, 1)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -1478,8 +1478,8 @@ node_path_new_from_node_path :: proc "contextless" (from: NodePath) -> (__r: Nod
 }
 node_path_new_from_string :: proc "contextless" (from: String) -> (__r: NodePath) {
 	if node_path_layout_known && string_layout_known { from := from; if p, ok := node_path_parsed(&from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.NODE_PATH, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .NODE_PATH, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -1488,30 +1488,30 @@ node_path_new_from_string :: proc "contextless" (from: String) -> (__r: NodePath
 node_path_new :: proc{node_path_new_default, node_path_new_from_node_path, node_path_new_from_string}
 node_path_destroy :: proc "contextless" (self: ^NodePath) {
 	if node_path_layout_known { node_path_release(self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.NODE_PATH) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .NODE_PATH)
 	__fn(self)
 }
 node_path_is_absolute :: proc "contextless" (self: ^NodePath) -> bool {
 	if node_path_layout_known { return node_path_stored_absolute(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "is_absolute", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "is_absolute", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 node_path_get_name_count :: proc "contextless" (self: ^NodePath) -> i64 {
 	if node_path_layout_known { return node_path_stored_name_count(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_name_count", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_name_count", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_get_name :: proc "contextless" (self: ^NodePath, idx: i64) -> StringName {
 	if node_path_layout_known { if n := node_path_stored_name(self, NODE_PATH_NAMES_OFFSET, idx); n != nil { return name_ref(n) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_name", 2948586938) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_name", 2948586938)
 	__a_idx := idx
 	__args := [1]gde.ConstTypePtr{&__a_idx}
 	__ret: StringName
@@ -1520,24 +1520,24 @@ node_path_get_name :: proc "contextless" (self: ^NodePath, idx: i64) -> StringNa
 }
 node_path_get_subname_count :: proc "contextless" (self: ^NodePath) -> i64 {
 	if node_path_layout_known { return node_path_stored_subname_count(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_subname_count", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_subname_count", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_hash :: proc "contextless" (self: ^NodePath) -> i64 {
 	if node_path_layout_known { if h, ok := node_path_full_hash(self); ok { return i64(h) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "hash", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "hash", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_get_subname :: proc "contextless" (self: ^NodePath, idx: i64) -> StringName {
 	if node_path_layout_known { if n := node_path_stored_name(self, NODE_PATH_SUBNAMES_OFFSET, idx); n != nil { return name_ref(n) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_subname", 2948586938) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_subname", 2948586938)
 	__a_idx := idx
 	__args := [1]gde.ConstTypePtr{&__a_idx}
 	__ret: StringName
@@ -1546,24 +1546,24 @@ node_path_get_subname :: proc "contextless" (self: ^NodePath, idx: i64) -> Strin
 }
 node_path_get_concatenated_names :: proc "contextless" (self: ^NodePath) -> StringName {
 	if node_path_layout_known { if n := node_path_stored_concat(self, NODE_PATH_CONCAT_NAMES_OFFSET); n != nil { return name_ref(n) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_concatenated_names", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_concatenated_names", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_get_concatenated_subnames :: proc "contextless" (self: ^NodePath) -> StringName {
 	if node_path_layout_known { if n := node_path_stored_concat(self, NODE_PATH_CONCAT_SUBNAMES_OFFSET); n != nil { return name_ref(n) } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_concatenated_subnames", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_concatenated_subnames", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_slice :: proc "contextless" (self: ^NodePath, begin: i64, end: i64) -> NodePath {
 	if out, ok := node_path_sliced(self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "slice", 421628484) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "slice", 421628484)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -1573,38 +1573,38 @@ node_path_slice :: proc "contextless" (self: ^NodePath, begin: i64, end: i64) ->
 }
 node_path_get_as_property_path :: proc "contextless" (self: ^NodePath) -> NodePath {
 	if out, ok := node_path_as_property_path(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "get_as_property_path", 1598598043) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "get_as_property_path", 1598598043)
 	__ret: NodePath
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 node_path_is_empty :: proc "contextless" (self: ^NodePath) -> bool {
 	if node_path_layout_known { return (^rawptr)(self)^ == nil }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.NODE_PATH, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .NODE_PATH, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 rid_new :: proc{rid_new_default, rid_new_from_rid}
 callable_new_default :: proc "contextless" () -> (__r: Callable) {
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.CALLABLE, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .CALLABLE, 0)
 	__fn(&__r, nil)
 	return
 }
 callable_new_from_callable :: proc "contextless" (from: Callable) -> (__r: Callable) {
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.CALLABLE, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .CALLABLE, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
 	return
 }
 callable_new_from_object_string_name :: proc "contextless" (object: Object, method: StringName) -> (__r: Callable) {
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.CALLABLE, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .CALLABLE, 2)
 	__a_object := rawptr(object)
 	__a_method := transmute([1]uintptr)method
 	__args := [2]gde.ConstTypePtr{&__a_object, &__a_method}
@@ -1613,14 +1613,14 @@ callable_new_from_object_string_name :: proc "contextless" (object: Object, meth
 }
 callable_new :: proc{callable_new_default, callable_new_from_callable, callable_new_from_object_string_name}
 callable_destroy :: proc "contextless" (self: ^Callable) {
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.CALLABLE) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .CALLABLE)
 	__fn(self)
 }
 callable_create :: proc "contextless" (variant: Variant, method: StringName) -> Callable {
 	if callable_create_known { if c, ok := callable_stored_create(variant, method); ok { return c } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "create", 1709381114) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "create", 1709381114)
 	__a_variant := transmute([3]uintptr)variant
 	__a_method := transmute([1]uintptr)method
 	__args := [2]gde.ConstTypePtr{&__a_variant, &__a_method}
@@ -1629,8 +1629,8 @@ callable_create :: proc "contextless" (variant: Variant, method: StringName) -> 
 	return __ret
 }
 callable_callv :: proc "contextless" (self: ^Callable, arguments: Array) -> Variant {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "callv", 413578926) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "callv", 413578926)
 	__a_arguments := transmute([1]uintptr)arguments
 	__args := [1]gde.ConstTypePtr{&__a_arguments}
 	__ret: Variant
@@ -1639,84 +1639,84 @@ callable_callv :: proc "contextless" (self: ^Callable, arguments: Array) -> Vari
 }
 callable_is_null :: proc "contextless" (self: ^Callable) -> bool {
 	if callable_layout_known { return callable_stored_is_null(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "is_null", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "is_null", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 callable_is_custom :: proc "contextless" (self: ^Callable) -> bool {
 	if callable_layout_known { return callable_stored_is_custom(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "is_custom", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "is_custom", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 callable_is_standard :: proc "contextless" (self: ^Callable) -> bool {
 	if callable_layout_known { return callable_stored_is_standard(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "is_standard", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "is_standard", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 callable_is_valid :: proc "contextless" (self: ^Callable) -> bool {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "is_valid", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "is_valid", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 callable_get_object :: proc "contextless" (self: ^Callable) -> Object {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_object", 4008621732) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_object", 4008621732)
 	__ret: Object
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_get_object_id :: proc "contextless" (self: ^Callable) -> i64 {
 	if callable_layout_known { if id, ok := callable_stored_object_id(self); ok { return id } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_object_id", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_object_id", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_get_method :: proc "contextless" (self: ^Callable) -> StringName {
 	if callable_layout_known && name_layout_known { if name, ok := callable_stored_method(self); ok { return name } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_method", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_method", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_get_argument_count :: proc "contextless" (self: ^Callable) -> i64 {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_argument_count", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_argument_count", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_get_bound_arguments_count :: proc "contextless" (self: ^Callable) -> i64 {
 	if callable_layout_known { if n, ok := callable_stored_no_arguments(self); ok { return n } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_bound_arguments_count", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_bound_arguments_count", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_get_bound_arguments :: proc "contextless" (self: ^Callable) -> Array {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_bound_arguments", 4144163970) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_bound_arguments", 4144163970)
 	__ret: Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_get_unbound_arguments_count :: proc "contextless" (self: ^Callable) -> i64 {
 	if callable_layout_known { if n, ok := callable_stored_no_arguments(self); ok { return n } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "get_unbound_arguments_count", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "get_unbound_arguments_count", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
@@ -1724,15 +1724,15 @@ callable_get_unbound_arguments_count :: proc "contextless" (self: ^Callable) -> 
 @(enable_target_feature = HASH_TUNING)
 callable_hash :: proc "contextless" (self: ^Callable) -> i64 {
 	if callable_hash_known { if h, ok := callable_stored_hash(self); ok { return h } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "hash", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "hash", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 callable_bindv :: proc "contextless" (self: ^Callable, arguments: Array) -> Callable {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "bindv", 3564560322) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "bindv", 3564560322)
 	__a_arguments := transmute([1]uintptr)arguments
 	__args := [1]gde.ConstTypePtr{&__a_arguments}
 	__ret: Callable
@@ -1740,8 +1740,8 @@ callable_bindv :: proc "contextless" (self: ^Callable, arguments: Array) -> Call
 	return __ret
 }
 callable_unbind :: proc "contextless" (self: ^Callable, argcount: i64) -> Callable {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.CALLABLE, "unbind", 755001590) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .CALLABLE, "unbind", 755001590)
 	__a_argcount := argcount
 	__args := [1]gde.ConstTypePtr{&__a_argcount}
 	__ret: Callable
@@ -1750,8 +1750,7 @@ callable_unbind :: proc "contextless" (self: ^Callable, argcount: i64) -> Callab
 }
 // Owns what it answers: destroy it.
 callable_call :: proc "contextless" (self: ^Callable, rest: ..Variant) -> Variant {
-	@(static) __name: StringName
-	if __name == {} { __name = static_name("call") }
+	__name := intern("call")
 	__self := borrowed(.CALLABLE, self)
 	__ret: Variant
 	__err: gde.CallError
@@ -1762,8 +1761,7 @@ callable_call :: proc "contextless" (self: ^Callable, rest: ..Variant) -> Varian
 	return __ret
 }
 callable_call_deferred :: proc "contextless" (self: ^Callable, rest: ..Variant) {
-	@(static) __name: StringName
-	if __name == {} { __name = static_name("call_deferred") }
+	__name := intern("call_deferred")
 	__self := borrowed(.CALLABLE, self)
 	__ret: Variant
 	__err: gde.CallError
@@ -1774,8 +1772,7 @@ callable_call_deferred :: proc "contextless" (self: ^Callable, rest: ..Variant) 
 	gde.variant_destroy(&__ret)
 }
 callable_rpc :: proc "contextless" (self: ^Callable, rest: ..Variant) {
-	@(static) __name: StringName
-	if __name == {} { __name = static_name("rpc") }
+	__name := intern("rpc")
 	__self := borrowed(.CALLABLE, self)
 	__ret: Variant
 	__err: gde.CallError
@@ -1786,8 +1783,7 @@ callable_rpc :: proc "contextless" (self: ^Callable, rest: ..Variant) {
 	gde.variant_destroy(&__ret)
 }
 callable_rpc_id :: proc "contextless" (self: ^Callable, peer_id: i64, rest: ..Variant) {
-	@(static) __name: StringName
-	if __name == {} { __name = static_name("rpc_id") }
+	__name := intern("rpc_id")
 	__self := borrowed(.CALLABLE, self)
 	__ret: Variant
 	__err: gde.CallError
@@ -1802,8 +1798,7 @@ callable_rpc_id :: proc "contextless" (self: ^Callable, peer_id: i64, rest: ..Va
 }
 // Owns what it answers: destroy it.
 callable_bind :: proc "contextless" (self: ^Callable, rest: ..Variant) -> Callable {
-	@(static) __name: StringName
-	if __name == {} { __name = static_name("bind") }
+	__name := intern("bind")
 	__self := borrowed(.CALLABLE, self)
 	__ret: Variant
 	__err: gde.CallError
@@ -1817,22 +1812,22 @@ callable_bind :: proc "contextless" (self: ^Callable, rest: ..Variant) -> Callab
 	return __out
 }
 signal_new_default :: proc "contextless" () -> (__r: Signal) {
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.SIGNAL, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .SIGNAL, 0)
 	__fn(&__r, nil)
 	return
 }
 signal_new_from_signal :: proc "contextless" (from: Signal) -> (__r: Signal) {
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.SIGNAL, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .SIGNAL, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
 	return
 }
 signal_new_from_object_string_name :: proc "contextless" (object: Object, signal: StringName) -> (__r: Signal) {
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.SIGNAL, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .SIGNAL, 2)
 	__a_object := rawptr(object)
 	__a_signal := transmute([1]uintptr)signal
 	__args := [2]gde.ConstTypePtr{&__a_object, &__a_signal}
@@ -1841,44 +1836,44 @@ signal_new_from_object_string_name :: proc "contextless" (object: Object, signal
 }
 signal_new :: proc{signal_new_default, signal_new_from_signal, signal_new_from_object_string_name}
 signal_destroy :: proc "contextless" (self: ^Signal) {
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.SIGNAL) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .SIGNAL)
 	__fn(self)
 }
 signal_is_null :: proc "contextless" (self: ^Signal) -> bool {
 	if callable_layout_known { return signal_stored_is_null(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "is_null", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "is_null", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 signal_get_object :: proc "contextless" (self: ^Signal) -> Object {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "get_object", 4008621732) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "get_object", 4008621732)
 	__ret: Object
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 signal_get_object_id :: proc "contextless" (self: ^Signal) -> i64 {
 	if callable_layout_known { return signal_stored_object_id(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "get_object_id", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "get_object_id", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 signal_get_name :: proc "contextless" (self: ^Signal) -> StringName {
 	if callable_layout_known && name_layout_known { return signal_stored_name(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "get_name", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "get_name", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 signal_connect :: proc "contextless" (self: ^Signal, callable: Callable, flags: i64) -> i64 {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "connect", 979702392) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "connect", 979702392)
 	__a_callable := transmute([2]uintptr)callable
 	__a_flags := flags
 	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_flags}
@@ -1887,15 +1882,15 @@ signal_connect :: proc "contextless" (self: ^Signal, callable: Callable, flags: 
 	return __ret
 }
 signal_disconnect :: proc "contextless" (self: ^Signal, callable: Callable) {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "disconnect", 3470848906) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "disconnect", 3470848906)
 	__a_callable := transmute([2]uintptr)callable
 	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__fn(self, &__args[0], nil, 1)
 }
 signal_is_connected :: proc "contextless" (self: ^Signal, callable: Callable) -> bool {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "is_connected", 4129521963) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "is_connected", 4129521963)
 	__a_callable := transmute([2]uintptr)callable
 	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: u8
@@ -1903,22 +1898,21 @@ signal_is_connected :: proc "contextless" (self: ^Signal, callable: Callable) ->
 	return __ret != 0
 }
 signal_get_connections :: proc "contextless" (self: ^Signal) -> Array {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "get_connections", 4144163970) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "get_connections", 4144163970)
 	__ret: Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 signal_has_connections :: proc "contextless" (self: ^Signal) -> bool {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.SIGNAL, "has_connections", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .SIGNAL, "has_connections", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 signal_emit :: proc "contextless" (self: ^Signal, rest: ..Variant) {
-	@(static) __name: StringName
-	if __name == {} { __name = static_name("emit") }
+	__name := intern("emit")
 	__self := borrowed(.SIGNAL, self)
 	__ret: Variant
 	__err: gde.CallError
@@ -1930,15 +1924,15 @@ signal_emit :: proc "contextless" (self: ^Signal, rest: ..Variant) {
 }
 dictionary_new_default :: proc "contextless" () -> (__r: Dictionary) {
 	if dict_private_known { if d, ok := dict_untyped(); ok { return d } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.DICTIONARY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .DICTIONARY, 0)
 	__fn(&__r, nil)
 	return
 }
 dictionary_new_from_dictionary :: proc "contextless" (from: Dictionary) -> (__r: Dictionary) {
 	if dict_private_known { from := from; if d, ok := dict_ref(&from); ok { return d } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.DICTIONARY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .DICTIONARY, 1)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -1946,8 +1940,8 @@ dictionary_new_from_dictionary :: proc "contextless" (from: Dictionary) -> (__r:
 }
 dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant :: proc "contextless" (base: Dictionary, key_type: i64, key_class_name: StringName, key_script: Variant, value_type: i64, value_class_name: StringName, value_script: Variant) -> (__r: Dictionary) {
 	if dict_private_known { base, key_class_name, key_script, value_class_name, value_script := base, key_class_name, key_script, value_class_name, value_script; if d, ok := dict_typed(&base, key_type, &key_class_name, &key_script, value_type, &value_class_name, &value_script); ok { return d } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.DICTIONARY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .DICTIONARY, 2)
 	__a_base := transmute([1]uintptr)base
 	__a_key_type := key_type
 	__a_key_class_name := transmute([1]uintptr)key_class_name
@@ -1963,50 +1957,50 @@ dictionary_new :: proc{dictionary_new_default, dictionary_new_from_dictionary, d
 dictionary_destroy :: proc "contextless" (self: ^Dictionary) {
 	defer self^ = {}
 	if dict_private_known && dict_stored_destroy(self) { return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.DICTIONARY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .DICTIONARY)
 	__fn(self)
 }
 dictionary_size :: proc "contextless" (self: ^Dictionary) -> i64 {
 	if dict_layout_known { return dict_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_is_empty :: proc "contextless" (self: ^Dictionary) -> bool {
 	if dict_layout_known { return dict_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 dictionary_clear :: proc "contextless" (self: ^Dictionary) {
 	if dict_stored_clear(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 dictionary_assign :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) {
 	if dict_stored_assign(self, dictionary) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "assign", 3642266950) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "assign", 3642266950)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__fn(self, &__args[0], nil, 1)
 }
 dictionary_sort :: proc "contextless" (self: ^Dictionary) {
 	if dict_stored_sort(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 dictionary_merge :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary, overwrite: bool) {
 	if dict_stored_merge(self, dictionary, overwrite) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "merge", 2079548978) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "merge", 2079548978)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__a_overwrite := u8(overwrite)
 	__args := [2]gde.ConstTypePtr{&__a_dictionary, &__a_overwrite}
@@ -2014,8 +2008,8 @@ dictionary_merge :: proc "contextless" (self: ^Dictionary, dictionary: Dictionar
 }
 dictionary_merged :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary, overwrite: bool) -> Dictionary {
 	if out, ok := dict_stored_merged(self, dictionary, overwrite); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "merged", 2271165639) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "merged", 2271165639)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__a_overwrite := u8(overwrite)
 	__args := [2]gde.ConstTypePtr{&__a_dictionary, &__a_overwrite}
@@ -2025,8 +2019,8 @@ dictionary_merged :: proc "contextless" (self: ^Dictionary, dictionary: Dictiona
 }
 dictionary_has :: proc "contextless" (self: ^Dictionary, key: Variant) -> bool {
 	if r, ok := dict_stored_has(self, key); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "has", 3680194679) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "has", 3680194679)
 	__a_key := transmute([3]uintptr)key
 	__args := [1]gde.ConstTypePtr{&__a_key}
 	__ret: u8
@@ -2035,8 +2029,8 @@ dictionary_has :: proc "contextless" (self: ^Dictionary, key: Variant) -> bool {
 }
 dictionary_has_all :: proc "contextless" (self: ^Dictionary, keys: Array) -> bool {
 	if r, ok := dict_stored_has_all(self, keys); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "has_all", 2988181878) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "has_all", 2988181878)
 	__a_keys := transmute([1]uintptr)keys
 	__args := [1]gde.ConstTypePtr{&__a_keys}
 	__ret: u8
@@ -2045,8 +2039,8 @@ dictionary_has_all :: proc "contextless" (self: ^Dictionary, keys: Array) -> boo
 }
 dictionary_find_key :: proc "contextless" (self: ^Dictionary, value: Variant) -> Variant {
 	if k, ok := dict_stored_find_key(self, value); ok { return k }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "find_key", 1988825835) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "find_key", 1988825835)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: Variant
@@ -2055,8 +2049,8 @@ dictionary_find_key :: proc "contextless" (self: ^Dictionary, value: Variant) ->
 }
 dictionary_erase :: proc "contextless" (self: ^Dictionary, key: Variant) -> bool {
 	if r, ok := dict_stored_erase(self, key); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "erase", 1776646889) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "erase", 1776646889)
 	__a_key := transmute([3]uintptr)key
 	__args := [1]gde.ConstTypePtr{&__a_key}
 	__ret: u8
@@ -2065,32 +2059,32 @@ dictionary_erase :: proc "contextless" (self: ^Dictionary, key: Variant) -> bool
 }
 dictionary_hash :: proc "contextless" (self: ^Dictionary) -> i64 {
 	if r, ok := dict_stored_hash(self); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "hash", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "hash", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_keys :: proc "contextless" (self: ^Dictionary) -> Array {
 	if a, ok := dict_stored_list(self, false); ok { return a }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "keys", 4144163970) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "keys", 4144163970)
 	__ret: Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_values :: proc "contextless" (self: ^Dictionary) -> Array {
 	if a, ok := dict_stored_list(self, true); ok { return a }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "values", 4144163970) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "values", 4144163970)
 	__ret: Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_duplicate :: proc "contextless" (self: ^Dictionary, deep: bool) -> Dictionary {
 	if out, ok := dict_stored_duplicate(self, deep); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "duplicate", 830099069) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "duplicate", 830099069)
 	__a_deep := u8(deep)
 	__args := [1]gde.ConstTypePtr{&__a_deep}
 	__ret: Dictionary
@@ -2099,8 +2093,8 @@ dictionary_duplicate :: proc "contextless" (self: ^Dictionary, deep: bool) -> Di
 }
 dictionary_duplicate_deep :: proc "contextless" (self: ^Dictionary, deep_subresources_mode: i64) -> Dictionary {
 	if out, ok := dict_stored_duplicate(self, true); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "duplicate_deep", 2160600714) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "duplicate_deep", 2160600714)
 	__a_deep_subresources_mode := deep_subresources_mode
 	__args := [1]gde.ConstTypePtr{&__a_deep_subresources_mode}
 	__ret: Dictionary
@@ -2109,8 +2103,8 @@ dictionary_duplicate_deep :: proc "contextless" (self: ^Dictionary, deep_subreso
 }
 dictionary_get :: proc "contextless" (self: ^Dictionary, key: Variant, default: Variant) -> Variant {
 	if v, ok := dict_stored_get(self, key, default); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get", 2205440559) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get", 2205440559)
 	__a_key := transmute([3]uintptr)key
 	__a_default := transmute([3]uintptr)default
 	__args := [2]gde.ConstTypePtr{&__a_key, &__a_default}
@@ -2120,8 +2114,8 @@ dictionary_get :: proc "contextless" (self: ^Dictionary, key: Variant, default: 
 }
 dictionary_get_or_add :: proc "contextless" (self: ^Dictionary, key: Variant, default: Variant) -> Variant {
 	if v, ok := dict_stored_get_or_add(self, key, default); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_or_add", 1052551076) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_or_add", 1052551076)
 	__a_key := transmute([3]uintptr)key
 	__a_default := transmute([3]uintptr)default
 	__args := [2]gde.ConstTypePtr{&__a_key, &__a_default}
@@ -2131,8 +2125,8 @@ dictionary_get_or_add :: proc "contextless" (self: ^Dictionary, key: Variant, de
 }
 dictionary_set :: proc "contextless" (self: ^Dictionary, key: Variant, value: Variant) -> bool {
 	if dict_stored_set(self, key, value) { return true }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "set", 2175348267) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "set", 2175348267)
 	__a_key := transmute([3]uintptr)key
 	__a_value := transmute([3]uintptr)value
 	__args := [2]gde.ConstTypePtr{&__a_key, &__a_value}
@@ -2142,32 +2136,32 @@ dictionary_set :: proc "contextless" (self: ^Dictionary, key: Variant, value: Va
 }
 dictionary_is_typed :: proc "contextless" (self: ^Dictionary) -> bool {
 	if dict_layout_known { return dict_key_type(self) != .NIL || dict_value_type(self) != .NIL }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_typed", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_typed", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 dictionary_is_typed_key :: proc "contextless" (self: ^Dictionary) -> bool {
 	if dict_layout_known { return dict_key_type(self) != .NIL }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_typed_key", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_typed_key", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 dictionary_is_typed_value :: proc "contextless" (self: ^Dictionary) -> bool {
 	if dict_layout_known { return dict_value_type(self) != .NIL }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_typed_value", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_typed_value", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 dictionary_is_same_typed :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) -> bool {
 	if dict_same_typed_known { return dict_same_typed(self, dictionary, DICT_KEY_TYPE_OFFSET) && dict_same_typed(self, dictionary, dict_value_type_offset) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_same_typed", 3471775634) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_same_typed", 3471775634)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: u8
@@ -2176,8 +2170,8 @@ dictionary_is_same_typed :: proc "contextless" (self: ^Dictionary, dictionary: D
 }
 dictionary_is_same_typed_key :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) -> bool {
 	if dict_same_typed_known { return dict_same_typed(self, dictionary, DICT_KEY_TYPE_OFFSET) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_same_typed_key", 3471775634) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_same_typed_key", 3471775634)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: u8
@@ -2186,8 +2180,8 @@ dictionary_is_same_typed_key :: proc "contextless" (self: ^Dictionary, dictionar
 }
 dictionary_is_same_typed_value :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary) -> bool {
 	if dict_same_typed_known { return dict_same_typed(self, dictionary, dict_value_type_offset) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_same_typed_value", 3471775634) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_same_typed_value", 3471775634)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: u8
@@ -2196,70 +2190,70 @@ dictionary_is_same_typed_value :: proc "contextless" (self: ^Dictionary, diction
 }
 dictionary_get_typed_key_builtin :: proc "contextless" (self: ^Dictionary) -> i64 {
 	if dict_layout_known { return i64(dict_key_type(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_key_builtin", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_typed_key_builtin", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_get_typed_value_builtin :: proc "contextless" (self: ^Dictionary) -> i64 {
 	if dict_layout_known { return i64(dict_value_type(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_builtin", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_typed_value_builtin", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_get_typed_key_class_name :: proc "contextless" (self: ^Dictionary) -> StringName {
 	if r, ok := dict_stored_typed_class_name(self, DICT_KEY_TYPE_OFFSET); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_key_class_name", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_typed_key_class_name", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_get_typed_value_class_name :: proc "contextless" (self: ^Dictionary) -> StringName {
 	if r, ok := dict_stored_typed_class_name(self, dict_value_type_offset); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_class_name", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_typed_value_class_name", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_get_typed_key_script :: proc "contextless" (self: ^Dictionary) -> Variant {
 	if r, ok := dict_stored_typed_script(self, DICT_KEY_TYPE_OFFSET); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_key_script", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_typed_key_script", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_get_typed_value_script :: proc "contextless" (self: ^Dictionary) -> Variant {
 	if r, ok := dict_stored_typed_script(self, dict_value_type_offset); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "get_typed_value_script", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "get_typed_value_script", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 dictionary_make_read_only :: proc "contextless" (self: ^Dictionary) {
 	if dict_stored_make_read_only(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "make_read_only", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "make_read_only", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 dictionary_is_read_only :: proc "contextless" (self: ^Dictionary) -> bool {
 	if dict_layout_known { return dict_read_only(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "is_read_only", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "is_read_only", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 dictionary_recursive_equal :: proc "contextless" (self: ^Dictionary, dictionary: Dictionary, recursion_count: i64) -> bool {
 	if r, ok := dict_stored_equal(self, dictionary, recursion_count); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.DICTIONARY, "recursive_equal", 1404404751) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .DICTIONARY, "recursive_equal", 1404404751)
 	__a_dictionary := transmute([1]uintptr)dictionary
 	__a_recursion_count := recursion_count
 	__args := [2]gde.ConstTypePtr{&__a_dictionary, &__a_recursion_count}
@@ -2269,15 +2263,15 @@ dictionary_recursive_equal :: proc "contextless" (self: ^Dictionary, dictionary:
 }
 array_new_default :: proc "contextless" () -> (__r: Array) {
 	if array_private_known { if a, ok := array_untyped(); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 array_new_from_array :: proc "contextless" (from: Array) -> (__r: Array) {
 	if array_private_known { from := from; if a, ok := array_ref(&from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 1)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2285,8 +2279,8 @@ array_new_from_array :: proc "contextless" (from: Array) -> (__r: Array) {
 }
 array_new_from_array_int_string_name_variant :: proc "contextless" (base: Array, type_: i64, class_name: StringName, script: Variant) -> (__r: Array) {
 	if array_private_known { base, class_name, script := base, class_name, script; if a, ok := array_typed(&base, type_, &class_name, &script); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 2)
 	__a_base := transmute([1]uintptr)base
 	__a_type_ := type_
 	__a_class_name := transmute([1]uintptr)class_name
@@ -2297,8 +2291,8 @@ array_new_from_array_int_string_name_variant :: proc "contextless" (base: Array,
 }
 array_new_from_packed_byte_array :: proc "contextless" (from: PackedByteArray) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(u8, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 3) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 3)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2306,8 +2300,8 @@ array_new_from_packed_byte_array :: proc "contextless" (from: PackedByteArray) -
 }
 array_new_from_packed_int32_array :: proc "contextless" (from: PackedInt32Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(i32, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 4) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 4)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2315,8 +2309,8 @@ array_new_from_packed_int32_array :: proc "contextless" (from: PackedInt32Array)
 }
 array_new_from_packed_int64_array :: proc "contextless" (from: PackedInt64Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(i64, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 5) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 5)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2324,8 +2318,8 @@ array_new_from_packed_int64_array :: proc "contextless" (from: PackedInt64Array)
 }
 array_new_from_packed_float32_array :: proc "contextless" (from: PackedFloat32Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(f32, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 6) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 6)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2333,8 +2327,8 @@ array_new_from_packed_float32_array :: proc "contextless" (from: PackedFloat32Ar
 }
 array_new_from_packed_float64_array :: proc "contextless" (from: PackedFloat64Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(f64, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 7) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 7)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2342,8 +2336,8 @@ array_new_from_packed_float64_array :: proc "contextless" (from: PackedFloat64Ar
 }
 array_new_from_packed_string_array :: proc "contextless" (from: PackedStringArray) -> (__r: Array) {
 	if packed_layout_known && string_layout_known { from := from; if a, ok := array_from_packed(String, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 8) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 8)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2351,8 +2345,8 @@ array_new_from_packed_string_array :: proc "contextless" (from: PackedStringArra
 }
 array_new_from_packed_vector2_array :: proc "contextless" (from: PackedVector2Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(Vector2, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 9) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 9)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2360,8 +2354,8 @@ array_new_from_packed_vector2_array :: proc "contextless" (from: PackedVector2Ar
 }
 array_new_from_packed_vector3_array :: proc "contextless" (from: PackedVector3Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(Vector3, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 10) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 10)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2369,8 +2363,8 @@ array_new_from_packed_vector3_array :: proc "contextless" (from: PackedVector3Ar
 }
 array_new_from_packed_color_array :: proc "contextless" (from: PackedColorArray) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(Color, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 11) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 11)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2378,8 +2372,8 @@ array_new_from_packed_color_array :: proc "contextless" (from: PackedColorArray)
 }
 array_new_from_packed_vector4_array :: proc "contextless" (from: PackedVector4Array) -> (__r: Array) {
 	if packed_layout_known { from := from; if a, ok := array_from_packed(Vector4, &from); ok { return a } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.ARRAY, 12) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .ARRAY, 12)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2389,52 +2383,52 @@ array_new :: proc{array_new_default, array_new_from_array, array_new_from_array_
 array_destroy :: proc "contextless" (self: ^Array) {
 	defer self^ = {}
 	if array_private_known && array_stored_destroy(self) { return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .ARRAY)
 	__fn(self)
 }
 array_size :: proc "contextless" (self: ^Array) -> i64 {
 	if array_layout_known { return array_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_is_empty :: proc "contextless" (self: ^Array) -> bool {
 	if array_layout_known { return array_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 array_clear :: proc "contextless" (self: ^Array) {
 	if array_stored_clear(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 array_hash :: proc "contextless" (self: ^Array) -> i64 {
 	if r, ok := array_stored_hash(self); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "hash", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "hash", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_assign :: proc "contextless" (self: ^Array, array: Array) {
 	if array_stored_assign(self, array) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "assign", 2307260970) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "assign", 2307260970)
 	__a_array := transmute([1]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 array_get :: proc "contextless" (self: ^Array, index: i64) -> Variant {
 	if v, ok := array_stored_get(self, index); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "get", 708700221) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "get", 708700221)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__ret: Variant
@@ -2443,8 +2437,8 @@ array_get :: proc "contextless" (self: ^Array, index: i64) -> Variant {
 }
 array_set :: proc "contextless" (self: ^Array, index: i64, value: Variant) {
 	if array_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "set", 3798478031) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "set", 3798478031)
 	__a_index := index
 	__a_value := transmute([3]uintptr)value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -2452,40 +2446,40 @@ array_set :: proc "contextless" (self: ^Array, index: i64, value: Variant) {
 }
 array_push_back :: proc "contextless" (self: ^Array, value: Variant) {
 	if array_stored_push_back(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "push_back", 3316032543) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "push_back", 3316032543)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 array_push_front :: proc "contextless" (self: ^Array, value: Variant) {
 	if array_stored_insert(self, 0, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "push_front", 3316032543) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "push_front", 3316032543)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 array_append :: proc "contextless" (self: ^Array, value: Variant) {
 	if array_stored_push_back(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "append", 3316032543) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "append", 3316032543)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 array_append_array :: proc "contextless" (self: ^Array, array: Array) {
 	if array_stored_append_array(self, array) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "append_array", 2307260970) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "append_array", 2307260970)
 	__a_array := transmute([1]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 array_resize :: proc "contextless" (self: ^Array, size: i64) -> i64 {
 	if array_stored_resize(self, size) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "resize", 848867239)
 	__a_size := size
 	__args := [1]gde.ConstTypePtr{&__a_size}
 	__ret: i64
@@ -2494,8 +2488,8 @@ array_resize :: proc "contextless" (self: ^Array, size: i64) -> i64 {
 }
 array_insert :: proc "contextless" (self: ^Array, position: i64, value: Variant) -> i64 {
 	if array_stored_insert(self, position, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "insert", 3176316662) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "insert", 3176316662)
 	__a_position := position
 	__a_value := transmute([3]uintptr)value
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_value}
@@ -2505,56 +2499,56 @@ array_insert :: proc "contextless" (self: ^Array, position: i64, value: Variant)
 }
 array_remove_at :: proc "contextless" (self: ^Array, position: i64) {
 	if array_stored_remove_at(self, position) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "remove_at", 2823966027)
 	__a_position := position
 	__args := [1]gde.ConstTypePtr{&__a_position}
 	__fn(self, &__args[0], nil, 1)
 }
 array_fill :: proc "contextless" (self: ^Array, value: Variant) {
 	if array_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "fill", 3316032543) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "fill", 3316032543)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 array_erase :: proc "contextless" (self: ^Array, value: Variant) {
 	if array_stored_erase(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "erase", 3316032543) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "erase", 3316032543)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 array_front :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_front(self); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "front", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "front", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_back :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_back(self); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "back", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "back", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_pick_random :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_pick_random(self); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "pick_random", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "pick_random", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_find :: proc "contextless" (self: ^Array, what: Variant, from: i64) -> i64 {
 	if r, ok := array_stored_find(self, what, from); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "find", 2336346817) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "find", 2336346817)
 	__a_what := transmute([3]uintptr)what
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_from}
@@ -2563,8 +2557,8 @@ array_find :: proc "contextless" (self: ^Array, what: Variant, from: i64) -> i64
 	return __ret
 }
 array_find_custom :: proc "contextless" (self: ^Array, callable: Callable, from: i64) -> i64 {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "find_custom", 2145562546) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "find_custom", 2145562546)
 	__a_callable := transmute([2]uintptr)callable
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_from}
@@ -2574,8 +2568,8 @@ array_find_custom :: proc "contextless" (self: ^Array, callable: Callable, from:
 }
 array_rfind :: proc "contextless" (self: ^Array, what: Variant, from: i64) -> i64 {
 	if r, ok := array_stored_rfind(self, what, from); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "rfind", 2336346817) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "rfind", 2336346817)
 	__a_what := transmute([3]uintptr)what
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_what, &__a_from}
@@ -2584,8 +2578,8 @@ array_rfind :: proc "contextless" (self: ^Array, what: Variant, from: i64) -> i6
 	return __ret
 }
 array_rfind_custom :: proc "contextless" (self: ^Array, callable: Callable, from: i64) -> i64 {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "rfind_custom", 2145562546) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "rfind_custom", 2145562546)
 	__a_callable := transmute([2]uintptr)callable
 	__a_from := from
 	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_from}
@@ -2595,8 +2589,8 @@ array_rfind_custom :: proc "contextless" (self: ^Array, callable: Callable, from
 }
 array_count :: proc "contextless" (self: ^Array, value: Variant) -> i64 {
 	if r, ok := array_stored_count(self, value); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "count", 1481661226) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "count", 1481661226)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: i64
@@ -2605,8 +2599,8 @@ array_count :: proc "contextless" (self: ^Array, value: Variant) -> i64 {
 }
 array_has :: proc "contextless" (self: ^Array, value: Variant) -> bool {
 	if r, ok := array_stored_has(self, value); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "has", 3680194679) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "has", 3680194679)
 	__a_value := transmute([3]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -2615,24 +2609,24 @@ array_has :: proc "contextless" (self: ^Array, value: Variant) -> bool {
 }
 array_pop_back :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_pop_at(self, -1); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "pop_back", 1321915136) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "pop_back", 1321915136)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_pop_front :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_pop_at(self, 0); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "pop_front", 1321915136) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "pop_front", 1321915136)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_pop_at :: proc "contextless" (self: ^Array, position: i64) -> Variant {
 	if v, ok := array_stored_pop_at(self, position); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "pop_at", 3518259424) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "pop_at", 3518259424)
 	__a_position := position
 	__args := [1]gde.ConstTypePtr{&__a_position}
 	__ret: Variant
@@ -2641,26 +2635,26 @@ array_pop_at :: proc "contextless" (self: ^Array, position: i64) -> Variant {
 }
 array_sort :: proc "contextless" (self: ^Array) {
 	if array_stored_sort(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 array_sort_custom :: proc "contextless" (self: ^Array, func: Callable) {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "sort_custom", 3470848906) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "sort_custom", 3470848906)
 	__a_func := transmute([2]uintptr)func
 	__args := [1]gde.ConstTypePtr{&__a_func}
 	__fn(self, &__args[0], nil, 1)
 }
 array_shuffle :: proc "contextless" (self: ^Array) {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "shuffle", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "shuffle", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 array_bsearch :: proc "contextless" (self: ^Array, value: Variant, before: bool) -> i64 {
 	if r, ok := array_stored_bsearch(self, value, before); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "bsearch", 3372222236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "bsearch", 3372222236)
 	__a_value := transmute([3]uintptr)value
 	__a_before := u8(before)
 	__args := [2]gde.ConstTypePtr{&__a_value, &__a_before}
@@ -2669,8 +2663,8 @@ array_bsearch :: proc "contextless" (self: ^Array, value: Variant, before: bool)
 	return __ret
 }
 array_bsearch_custom :: proc "contextless" (self: ^Array, value: Variant, func: Callable, before: bool) -> i64 {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "bsearch_custom", 161317131) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "bsearch_custom", 161317131)
 	__a_value := transmute([3]uintptr)value
 	__a_func := transmute([2]uintptr)func
 	__a_before := u8(before)
@@ -2681,14 +2675,14 @@ array_bsearch_custom :: proc "contextless" (self: ^Array, value: Variant, func: 
 }
 array_reverse :: proc "contextless" (self: ^Array) {
 	if array_stored_reverse(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 array_duplicate :: proc "contextless" (self: ^Array, deep: bool) -> Array {
 	if out, ok := array_stored_duplicate(self, deep); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "duplicate", 636440122) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "duplicate", 636440122)
 	__a_deep := u8(deep)
 	__args := [1]gde.ConstTypePtr{&__a_deep}
 	__ret: Array
@@ -2697,8 +2691,8 @@ array_duplicate :: proc "contextless" (self: ^Array, deep: bool) -> Array {
 }
 array_duplicate_deep :: proc "contextless" (self: ^Array, deep_subresources_mode: i64) -> Array {
 	if out, ok := array_stored_duplicate(self, true); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "duplicate_deep", 1949240801) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "duplicate_deep", 1949240801)
 	__a_deep_subresources_mode := deep_subresources_mode
 	__args := [1]gde.ConstTypePtr{&__a_deep_subresources_mode}
 	__ret: Array
@@ -2707,8 +2701,8 @@ array_duplicate_deep :: proc "contextless" (self: ^Array, deep_subresources_mode
 }
 array_slice :: proc "contextless" (self: ^Array, begin: i64, end: i64, step: i64, deep: bool) -> Array {
 	if out, ok := array_stored_slice(self, begin, end, step, deep); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "slice", 1393718243) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "slice", 1393718243)
 	__a_begin := begin
 	__a_end := end
 	__a_step := step
@@ -2719,8 +2713,8 @@ array_slice :: proc "contextless" (self: ^Array, begin: i64, end: i64, step: i64
 	return __ret
 }
 array_filter :: proc "contextless" (self: ^Array, callable: Callable) -> Array {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "filter", 4075186556) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "filter", 4075186556)
 	__a_callable := transmute([2]uintptr)callable
 	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: Array
@@ -2728,8 +2722,8 @@ array_filter :: proc "contextless" (self: ^Array, callable: Callable) -> Array {
 	return __ret
 }
 array_map :: proc "contextless" (self: ^Array, callable: Callable) -> Array {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "map", 4075186556) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "map", 4075186556)
 	__a_callable := transmute([2]uintptr)callable
 	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: Array
@@ -2737,8 +2731,8 @@ array_map :: proc "contextless" (self: ^Array, callable: Callable) -> Array {
 	return __ret
 }
 array_reduce :: proc "contextless" (self: ^Array, callable: Callable, accum: Variant) -> Variant {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "reduce", 4272450342) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "reduce", 4272450342)
 	__a_callable := transmute([2]uintptr)callable
 	__a_accum := transmute([3]uintptr)accum
 	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_accum}
@@ -2747,8 +2741,8 @@ array_reduce :: proc "contextless" (self: ^Array, callable: Callable, accum: Var
 	return __ret
 }
 array_any :: proc "contextless" (self: ^Array, callable: Callable) -> bool {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "any", 4129521963) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "any", 4129521963)
 	__a_callable := transmute([2]uintptr)callable
 	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: u8
@@ -2756,8 +2750,8 @@ array_any :: proc "contextless" (self: ^Array, callable: Callable) -> bool {
 	return __ret != 0
 }
 array_all :: proc "contextless" (self: ^Array, callable: Callable) -> bool {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "all", 4129521963) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "all", 4129521963)
 	__a_callable := transmute([2]uintptr)callable
 	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: u8
@@ -2766,32 +2760,32 @@ array_all :: proc "contextless" (self: ^Array, callable: Callable) -> bool {
 }
 array_max :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_extreme(self, true); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "max", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "max", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_min :: proc "contextless" (self: ^Array) -> Variant {
 	if v, ok := array_stored_extreme(self, false); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "min", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "min", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_is_typed :: proc "contextless" (self: ^Array) -> bool {
 	if array_layout_known { return array_stored_type(self) != .NIL }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "is_typed", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "is_typed", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 array_is_same_typed :: proc "contextless" (self: ^Array, array: Array) -> bool {
 	if array_same_typed_known { return array_stored_same_typed(self, array) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "is_same_typed", 2988181878) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "is_same_typed", 2988181878)
 	__a_array := transmute([1]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__ret: u8
@@ -2800,53 +2794,53 @@ array_is_same_typed :: proc "contextless" (self: ^Array, array: Array) -> bool {
 }
 array_get_typed_builtin :: proc "contextless" (self: ^Array) -> i64 {
 	if array_layout_known { return i64(array_stored_type(self)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "get_typed_builtin", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "get_typed_builtin", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_get_typed_class_name :: proc "contextless" (self: ^Array) -> StringName {
 	if r, ok := array_stored_typed_class_name(self); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "get_typed_class_name", 1825232092) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "get_typed_class_name", 1825232092)
 	__ret: StringName
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_get_typed_script :: proc "contextless" (self: ^Array) -> Variant {
 	if r, ok := array_stored_typed_script(self); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "get_typed_script", 1460142086) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "get_typed_script", 1460142086)
 	__ret: Variant
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 array_make_read_only :: proc "contextless" (self: ^Array) {
 	if array_stored_make_read_only(self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "make_read_only", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "make_read_only", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 array_is_read_only :: proc "contextless" (self: ^Array) -> bool {
 	if array_layout_known { return array_stored_read_only(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.ARRAY, "is_read_only", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .ARRAY, "is_read_only", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_byte_array_new_default :: proc "contextless" () -> (__r: PackedByteArray) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_BYTE_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_BYTE_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_byte_array_new_from_packed_byte_array :: proc "contextless" (from: PackedByteArray) -> (__r: PackedByteArray) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_BYTE_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_BYTE_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2854,8 +2848,8 @@ packed_byte_array_new_from_packed_byte_array :: proc "contextless" (from: Packed
 }
 packed_byte_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedByteArray) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), u8, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_BYTE_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_BYTE_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -2864,14 +2858,14 @@ packed_byte_array_new_from_array :: proc "contextless" (from: Array) -> (__r: Pa
 packed_byte_array_new :: proc{packed_byte_array_new_default, packed_byte_array_new_from_packed_byte_array, packed_byte_array_new_from_array}
 packed_byte_array_destroy :: proc "contextless" (self: ^PackedByteArray) {
 	if packed_layout_known { packed_stored_clear(u8, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_BYTE_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_BYTE_ARRAY)
 	__fn(self)
 }
 packed_byte_array_set :: proc "contextless" (self: ^PackedByteArray, index: i64, value: i64) {
 	if packed_layout_known && packed_stored_set(self, index, u8(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "set", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "set", 3638975848)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -2879,24 +2873,24 @@ packed_byte_array_set :: proc "contextless" (self: ^PackedByteArray, index: i64,
 }
 packed_byte_array_size :: proc "contextless" (self: ^PackedByteArray) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_is_empty :: proc "contextless" (self: ^PackedByteArray) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_byte_array_push_back :: proc "contextless" (self: ^PackedByteArray, value: i64) -> bool {
 	if packed_layout_known && packed_stored_push(self, u8(value)) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "push_back", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "push_back", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -2905,8 +2899,8 @@ packed_byte_array_push_back :: proc "contextless" (self: ^PackedByteArray, value
 }
 packed_byte_array_append :: proc "contextless" (self: ^PackedByteArray, value: i64) -> bool {
 	if packed_layout_known && packed_stored_push(self, u8(value)) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "append", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "append", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -2915,24 +2909,24 @@ packed_byte_array_append :: proc "contextless" (self: ^PackedByteArray, value: i
 }
 packed_byte_array_append_array :: proc "contextless" (self: ^PackedByteArray, array: PackedByteArray) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(u8, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "append_array", 791097111) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "append_array", 791097111)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_byte_array_remove_at :: proc "contextless" (self: ^PackedByteArray, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(u8, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_byte_array_insert :: proc "contextless" (self: ^PackedByteArray, at_index: i64, value: i64) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, u8(value)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "insert", 1487112728) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "insert", 1487112728)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -2942,16 +2936,16 @@ packed_byte_array_insert :: proc "contextless" (self: ^PackedByteArray, at_index
 }
 packed_byte_array_fill :: proc "contextless" (self: ^PackedByteArray, value: i64) {
 	if packed_layout_known && packed_stored_fill(self, u8(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "fill", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "fill", 2823966027)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_byte_array_resize :: proc "contextless" (self: ^PackedByteArray, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, u8(0)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -2960,20 +2954,20 @@ packed_byte_array_resize :: proc "contextless" (self: ^PackedByteArray, new_size
 }
 packed_byte_array_clear :: proc "contextless" (self: ^PackedByteArray) {
 	if packed_layout_known { packed_stored_clear(u8, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_byte_array_reverse :: proc "contextless" (self: ^PackedByteArray) {
 	if packed_layout_known && packed_stored_reverse(u8, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_byte_array_slice :: proc "contextless" (self: ^PackedByteArray, begin: i64, end: i64) -> PackedByteArray {
 	if out, ok := packed_sliced(PackedByteArray, u8, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "slice", 2278869132) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "slice", 2278869132)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -2983,22 +2977,22 @@ packed_byte_array_slice :: proc "contextless" (self: ^PackedByteArray, begin: i6
 }
 packed_byte_array_sort :: proc "contextless" (self: ^PackedByteArray) {
 	if packed_layout_known && packed_stored_sort(u8, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_byte_array_duplicate :: proc "contextless" (self: ^PackedByteArray) -> PackedByteArray {
 	if packed_layout_known { return packed_stored_duplicate(PackedByteArray, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "duplicate", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "duplicate", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_erase :: proc "contextless" (self: ^PackedByteArray, value: i64) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, u8(value)); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "erase", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "erase", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3007,48 +3001,48 @@ packed_byte_array_erase :: proc "contextless" (self: ^PackedByteArray, value: i6
 }
 packed_byte_array_get_string_from_ascii :: proc "contextless" (self: ^PackedByteArray) -> String {
 	if out, ok := bytes_ascii_text(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_ascii", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "get_string_from_ascii", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_get_string_from_utf8 :: proc "contextless" (self: ^PackedByteArray) -> String {
 	if out, ok := bytes_utf8_text(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_utf8", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "get_string_from_utf8", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_get_string_from_utf16 :: proc "contextless" (self: ^PackedByteArray) -> String {
 	if out, ok := bytes_utf16_text(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_utf16", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "get_string_from_utf16", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_get_string_from_utf32 :: proc "contextless" (self: ^PackedByteArray) -> String {
 	if out, ok := bytes_utf32_text(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_utf32", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "get_string_from_utf32", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_get_string_from_wchar :: proc "contextless" (self: ^PackedByteArray) -> String {
 	when ODIN_OS != .Windows { if out, ok := bytes_utf32_text(self); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_wchar", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "get_string_from_wchar", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_get_string_from_multibyte_char :: proc "contextless" (self: ^PackedByteArray, encoding: String) -> String {
 	when ODIN_OS == .Linux { if out, ok := bytes_multibyte_text(self, encoding); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "get_string_from_multibyte_char", 3134094431) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "get_string_from_multibyte_char", 3134094431)
 	__a_encoding := transmute([1]uintptr)encoding
 	__args := [1]gde.ConstTypePtr{&__a_encoding}
 	__ret: String
@@ -3057,15 +3051,15 @@ packed_byte_array_get_string_from_multibyte_char :: proc "contextless" (self: ^P
 }
 packed_byte_array_hex_encode :: proc "contextless" (self: ^PackedByteArray) -> String {
 	if out, ok := bytes_hex_text(self); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "hex_encode", 3942272618) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "hex_encode", 3942272618)
 	__ret: String
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_compress :: proc "contextless" (self: ^PackedByteArray, compression_mode: i64) -> PackedByteArray {
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "compress", 1845905913) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "compress", 1845905913)
 	__a_compression_mode := compression_mode
 	__args := [1]gde.ConstTypePtr{&__a_compression_mode}
 	__ret: PackedByteArray
@@ -3074,8 +3068,8 @@ packed_byte_array_compress :: proc "contextless" (self: ^PackedByteArray, compre
 }
 packed_byte_array_decompress :: proc "contextless" (self: ^PackedByteArray, buffer_size: i64, compression_mode: i64) -> PackedByteArray {
 	if packed_layout_known { if out, ok := packed_decompressed(self, buffer_size, compression_mode); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decompress", 2278869132) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decompress", 2278869132)
 	__a_buffer_size := buffer_size
 	__a_compression_mode := compression_mode
 	__args := [2]gde.ConstTypePtr{&__a_buffer_size, &__a_compression_mode}
@@ -3085,8 +3079,8 @@ packed_byte_array_decompress :: proc "contextless" (self: ^PackedByteArray, buff
 }
 packed_byte_array_decompress_dynamic :: proc "contextless" (self: ^PackedByteArray, max_output_size: i64, compression_mode: i64) -> PackedByteArray {
 	if packed_layout_known { if out, ok := packed_decompressed_dynamic(self, max_output_size, compression_mode); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decompress_dynamic", 2278869132) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decompress_dynamic", 2278869132)
 	__a_max_output_size := max_output_size
 	__a_compression_mode := compression_mode
 	__args := [2]gde.ConstTypePtr{&__a_max_output_size, &__a_compression_mode}
@@ -3096,8 +3090,8 @@ packed_byte_array_decompress_dynamic :: proc "contextless" (self: ^PackedByteArr
 }
 packed_byte_array_decode_u8 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(u8, self, byte_offset); ok { return i64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_u8", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_u8", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3106,8 +3100,8 @@ packed_byte_array_decode_u8 :: proc "contextless" (self: ^PackedByteArray, byte_
 }
 packed_byte_array_decode_s8 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(i8, self, byte_offset); ok { return i64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_s8", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_s8", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3116,8 +3110,8 @@ packed_byte_array_decode_s8 :: proc "contextless" (self: ^PackedByteArray, byte_
 }
 packed_byte_array_decode_u16 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(u16, self, byte_offset); ok { return i64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_u16", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_u16", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3126,8 +3120,8 @@ packed_byte_array_decode_u16 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_s16 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(i16, self, byte_offset); ok { return i64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_s16", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_s16", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3136,8 +3130,8 @@ packed_byte_array_decode_s16 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_u32 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(u32, self, byte_offset); ok { return i64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_u32", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_u32", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3146,8 +3140,8 @@ packed_byte_array_decode_u32 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_s32 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(i32, self, byte_offset); ok { return i64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_s32", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_s32", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3156,8 +3150,8 @@ packed_byte_array_decode_s32 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_u64 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(i64, self, byte_offset); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_u64", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_u64", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3166,8 +3160,8 @@ packed_byte_array_decode_u64 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_s64 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> i64 {
 	if v, ok := packed_decode(i64, self, byte_offset); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_s64", 4103005248) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_s64", 4103005248)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: i64
@@ -3176,8 +3170,8 @@ packed_byte_array_decode_s64 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_half :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> f64 {
 	if v, ok := packed_decode(u16, self, byte_offset); ok { return f64(half_to_float(v)) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_half", 1401583798) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_half", 1401583798)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: f64
@@ -3186,8 +3180,8 @@ packed_byte_array_decode_half :: proc "contextless" (self: ^PackedByteArray, byt
 }
 packed_byte_array_decode_float :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> f64 {
 	if v, ok := packed_decode(f32, self, byte_offset); ok { return f64(v) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_float", 1401583798) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_float", 1401583798)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: f64
@@ -3196,8 +3190,8 @@ packed_byte_array_decode_float :: proc "contextless" (self: ^PackedByteArray, by
 }
 packed_byte_array_decode_double :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64) -> f64 {
 	if v, ok := packed_decode(f64, self, byte_offset); ok { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_double", 1401583798) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_double", 1401583798)
 	__a_byte_offset := byte_offset
 	__args := [1]gde.ConstTypePtr{&__a_byte_offset}
 	__ret: f64
@@ -3206,8 +3200,8 @@ packed_byte_array_decode_double :: proc "contextless" (self: ^PackedByteArray, b
 }
 packed_byte_array_has_encoded_var :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, allow_objects: bool) -> bool {
 	if packed_decode_var_size(self, byte_offset) > 0 { return true }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "has_encoded_var", 2914632957) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "has_encoded_var", 2914632957)
 	__a_byte_offset := byte_offset
 	__a_allow_objects := u8(allow_objects)
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_allow_objects}
@@ -3217,8 +3211,8 @@ packed_byte_array_has_encoded_var :: proc "contextless" (self: ^PackedByteArray,
 }
 packed_byte_array_decode_var :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, allow_objects: bool) -> Variant {
 	if v, n := packed_decode_var(self, byte_offset); n > 0 { return v }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_var", 1740420038) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_var", 1740420038)
 	__a_byte_offset := byte_offset
 	__a_allow_objects := u8(allow_objects)
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_allow_objects}
@@ -3228,8 +3222,8 @@ packed_byte_array_decode_var :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_decode_var_size :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, allow_objects: bool) -> i64 {
 	if n := packed_decode_var_size(self, byte_offset); n > 0 { return n }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "decode_var_size", 954237325) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "decode_var_size", 954237325)
 	__a_byte_offset := byte_offset
 	__a_allow_objects := u8(allow_objects)
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_allow_objects}
@@ -3239,72 +3233,72 @@ packed_byte_array_decode_var_size :: proc "contextless" (self: ^PackedByteArray,
 }
 packed_byte_array_to_int32_array :: proc "contextless" (self: ^PackedByteArray) -> PackedInt32Array {
 	if packed_layout_known { out: PackedInt32Array; if packed_recast(u8, i32, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_int32_array", 3158844420) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_int32_array", 3158844420)
 	__ret: PackedInt32Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_int64_array :: proc "contextless" (self: ^PackedByteArray) -> PackedInt64Array {
 	if packed_layout_known { out: PackedInt64Array; if packed_recast(u8, i64, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_int64_array", 1961294120) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_int64_array", 1961294120)
 	__ret: PackedInt64Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_float32_array :: proc "contextless" (self: ^PackedByteArray) -> PackedFloat32Array {
 	if packed_layout_known { out: PackedFloat32Array; if packed_recast(u8, f32, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_float32_array", 3575107827) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_float32_array", 3575107827)
 	__ret: PackedFloat32Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_float64_array :: proc "contextless" (self: ^PackedByteArray) -> PackedFloat64Array {
 	if packed_layout_known { out: PackedFloat64Array; if packed_recast(u8, f64, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_float64_array", 1627308337) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_float64_array", 1627308337)
 	__ret: PackedFloat64Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_vector2_array :: proc "contextless" (self: ^PackedByteArray) -> PackedVector2Array {
 	if packed_layout_known { out: PackedVector2Array; if packed_recast(u8, Vector2, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_vector2_array", 1660374357) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_vector2_array", 1660374357)
 	__ret: PackedVector2Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_vector3_array :: proc "contextless" (self: ^PackedByteArray) -> PackedVector3Array {
 	if packed_layout_known { out: PackedVector3Array; if packed_recast(u8, Vector3, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_vector3_array", 4171207452) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_vector3_array", 4171207452)
 	__ret: PackedVector3Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_vector4_array :: proc "contextless" (self: ^PackedByteArray) -> PackedVector4Array {
 	if packed_layout_known { out: PackedVector4Array; if packed_recast(u8, Vector4, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_vector4_array", 146203628) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_vector4_array", 146203628)
 	__ret: PackedVector4Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_to_color_array :: proc "contextless" (self: ^PackedByteArray) -> PackedColorArray {
 	if packed_layout_known { out: PackedColorArray; if packed_recast(u8, Color, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "to_color_array", 3072026941) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "to_color_array", 3072026941)
 	__ret: PackedColorArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_byte_array_bswap16 :: proc "contextless" (self: ^PackedByteArray, offset: i64, count: i64) {
 	if packed_bswap(u16, self, offset, count) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "bswap16", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "bswap16", 3638975848)
 	__a_offset := offset
 	__a_count := count
 	__args := [2]gde.ConstTypePtr{&__a_offset, &__a_count}
@@ -3312,8 +3306,8 @@ packed_byte_array_bswap16 :: proc "contextless" (self: ^PackedByteArray, offset:
 }
 packed_byte_array_bswap32 :: proc "contextless" (self: ^PackedByteArray, offset: i64, count: i64) {
 	if packed_bswap(u32, self, offset, count) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "bswap32", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "bswap32", 3638975848)
 	__a_offset := offset
 	__a_count := count
 	__args := [2]gde.ConstTypePtr{&__a_offset, &__a_count}
@@ -3321,8 +3315,8 @@ packed_byte_array_bswap32 :: proc "contextless" (self: ^PackedByteArray, offset:
 }
 packed_byte_array_bswap64 :: proc "contextless" (self: ^PackedByteArray, offset: i64, count: i64) {
 	if packed_bswap(u64, self, offset, count) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "bswap64", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "bswap64", 3638975848)
 	__a_offset := offset
 	__a_count := count
 	__args := [2]gde.ConstTypePtr{&__a_offset, &__a_count}
@@ -3330,8 +3324,8 @@ packed_byte_array_bswap64 :: proc "contextless" (self: ^PackedByteArray, offset:
 }
 packed_byte_array_encode_u8 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, u8(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_u8", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_u8", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3339,8 +3333,8 @@ packed_byte_array_encode_u8 :: proc "contextless" (self: ^PackedByteArray, byte_
 }
 packed_byte_array_encode_s8 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, u8(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_s8", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_s8", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3348,8 +3342,8 @@ packed_byte_array_encode_s8 :: proc "contextless" (self: ^PackedByteArray, byte_
 }
 packed_byte_array_encode_u16 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, u16(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_u16", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_u16", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3357,8 +3351,8 @@ packed_byte_array_encode_u16 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_encode_s16 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, u16(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_s16", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_s16", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3366,8 +3360,8 @@ packed_byte_array_encode_s16 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_encode_u32 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, u32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_u32", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_u32", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3375,8 +3369,8 @@ packed_byte_array_encode_u32 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_encode_s32 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, u32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_s32", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_s32", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3384,8 +3378,8 @@ packed_byte_array_encode_s32 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_encode_u64 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_u64", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_u64", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3393,8 +3387,8 @@ packed_byte_array_encode_u64 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_encode_s64 :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: i64) {
 	if packed_encode(self, byte_offset, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_s64", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_s64", 3638975848)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3402,8 +3396,8 @@ packed_byte_array_encode_s64 :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_byte_array_encode_half :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: f64) {
 	if packed_encode(self, byte_offset, float_to_half(f32(value))) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_half", 1113000516) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_half", 1113000516)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3411,8 +3405,8 @@ packed_byte_array_encode_half :: proc "contextless" (self: ^PackedByteArray, byt
 }
 packed_byte_array_encode_float :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: f64) {
 	if packed_encode(self, byte_offset, f32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_float", 1113000516) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_float", 1113000516)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3420,8 +3414,8 @@ packed_byte_array_encode_float :: proc "contextless" (self: ^PackedByteArray, by
 }
 packed_byte_array_encode_double :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: f64) {
 	if packed_encode(self, byte_offset, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_double", 1113000516) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_double", 1113000516)
 	__a_byte_offset := byte_offset
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_byte_offset, &__a_value}
@@ -3430,8 +3424,8 @@ packed_byte_array_encode_double :: proc "contextless" (self: ^PackedByteArray, b
 packed_byte_array_encode_var :: proc "contextless" (self: ^PackedByteArray, byte_offset: i64, value: Variant, allow_objects: bool) -> i64 {
 	__v := variant_reload(value)
 	if r, ok := packed_encode_var(self, byte_offset, (^Variant)(&__v)); ok { return r }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_BYTE_ARRAY, "encode_var", 2604460497) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_BYTE_ARRAY, "encode_var", 2604460497)
 	__a_byte_offset := byte_offset
 	__a_value := transmute([3]uintptr)value
 	__a_allow_objects := u8(allow_objects)
@@ -3442,15 +3436,15 @@ packed_byte_array_encode_var :: proc "contextless" (self: ^PackedByteArray, byte
 }
 packed_int32_array_new_default :: proc "contextless" () -> (__r: PackedInt32Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT32_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_INT32_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_int32_array_new_from_packed_int32_array :: proc "contextless" (from: PackedInt32Array) -> (__r: PackedInt32Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT32_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_INT32_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3458,8 +3452,8 @@ packed_int32_array_new_from_packed_int32_array :: proc "contextless" (from: Pack
 }
 packed_int32_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedInt32Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), i32, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT32_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_INT32_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3468,14 +3462,14 @@ packed_int32_array_new_from_array :: proc "contextless" (from: Array) -> (__r: P
 packed_int32_array_new :: proc{packed_int32_array_new_default, packed_int32_array_new_from_packed_int32_array, packed_int32_array_new_from_array}
 packed_int32_array_destroy :: proc "contextless" (self: ^PackedInt32Array) {
 	if packed_layout_known { packed_stored_clear(i32, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_INT32_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_INT32_ARRAY)
 	__fn(self)
 }
 packed_int32_array_set :: proc "contextless" (self: ^PackedInt32Array, index: i64, value: i64) {
 	if packed_layout_known && packed_stored_set(self, index, i32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "set", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "set", 3638975848)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -3483,24 +3477,24 @@ packed_int32_array_set :: proc "contextless" (self: ^PackedInt32Array, index: i6
 }
 packed_int32_array_size :: proc "contextless" (self: ^PackedInt32Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_int32_array_is_empty :: proc "contextless" (self: ^PackedInt32Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_int32_array_push_back :: proc "contextless" (self: ^PackedInt32Array, value: i64) -> bool {
 	if packed_layout_known && packed_stored_push(self, i32(value)) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "push_back", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "push_back", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3509,8 +3503,8 @@ packed_int32_array_push_back :: proc "contextless" (self: ^PackedInt32Array, val
 }
 packed_int32_array_append :: proc "contextless" (self: ^PackedInt32Array, value: i64) -> bool {
 	if packed_layout_known && packed_stored_push(self, i32(value)) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "append", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "append", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3519,24 +3513,24 @@ packed_int32_array_append :: proc "contextless" (self: ^PackedInt32Array, value:
 }
 packed_int32_array_append_array :: proc "contextless" (self: ^PackedInt32Array, array: PackedInt32Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(i32, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "append_array", 1087733270) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "append_array", 1087733270)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int32_array_remove_at :: proc "contextless" (self: ^PackedInt32Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(i32, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int32_array_insert :: proc "contextless" (self: ^PackedInt32Array, at_index: i64, value: i64) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, i32(value)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "insert", 1487112728) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "insert", 1487112728)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -3546,16 +3540,16 @@ packed_int32_array_insert :: proc "contextless" (self: ^PackedInt32Array, at_ind
 }
 packed_int32_array_fill :: proc "contextless" (self: ^PackedInt32Array, value: i64) {
 	if packed_layout_known && packed_stored_fill(self, i32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "fill", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "fill", 2823966027)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int32_array_resize :: proc "contextless" (self: ^PackedInt32Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, i32(0)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -3564,20 +3558,20 @@ packed_int32_array_resize :: proc "contextless" (self: ^PackedInt32Array, new_si
 }
 packed_int32_array_clear :: proc "contextless" (self: ^PackedInt32Array) {
 	if packed_layout_known { packed_stored_clear(i32, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_int32_array_reverse :: proc "contextless" (self: ^PackedInt32Array) {
 	if packed_layout_known && packed_stored_reverse(i32, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_int32_array_slice :: proc "contextless" (self: ^PackedInt32Array, begin: i64, end: i64) -> PackedInt32Array {
 	if out, ok := packed_sliced(PackedInt32Array, i32, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "slice", 1216021098) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "slice", 1216021098)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -3587,30 +3581,30 @@ packed_int32_array_slice :: proc "contextless" (self: ^PackedInt32Array, begin: 
 }
 packed_int32_array_to_byte_array :: proc "contextless" (self: ^PackedInt32Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(i32, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_int32_array_sort :: proc "contextless" (self: ^PackedInt32Array) {
 	if packed_layout_known && packed_stored_sort(i32, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_int32_array_duplicate :: proc "contextless" (self: ^PackedInt32Array) -> PackedInt32Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedInt32Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "duplicate", 3158844420) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "duplicate", 3158844420)
 	__ret: PackedInt32Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_int32_array_erase :: proc "contextless" (self: ^PackedInt32Array, value: i64) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, i32(value)); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT32_ARRAY, "erase", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT32_ARRAY, "erase", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3619,15 +3613,15 @@ packed_int32_array_erase :: proc "contextless" (self: ^PackedInt32Array, value: 
 }
 packed_int64_array_new_default :: proc "contextless" () -> (__r: PackedInt64Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_INT64_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_int64_array_new_from_packed_int64_array :: proc "contextless" (from: PackedInt64Array) -> (__r: PackedInt64Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_INT64_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3635,8 +3629,8 @@ packed_int64_array_new_from_packed_int64_array :: proc "contextless" (from: Pack
 }
 packed_int64_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedInt64Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), i64, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_INT64_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_INT64_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3645,14 +3639,14 @@ packed_int64_array_new_from_array :: proc "contextless" (from: Array) -> (__r: P
 packed_int64_array_new :: proc{packed_int64_array_new_default, packed_int64_array_new_from_packed_int64_array, packed_int64_array_new_from_array}
 packed_int64_array_destroy :: proc "contextless" (self: ^PackedInt64Array) {
 	if packed_layout_known { packed_stored_clear(i64, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_INT64_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_INT64_ARRAY)
 	__fn(self)
 }
 packed_int64_array_set :: proc "contextless" (self: ^PackedInt64Array, index: i64, value: i64) {
 	if packed_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "set", 3638975848) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "set", 3638975848)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -3660,24 +3654,24 @@ packed_int64_array_set :: proc "contextless" (self: ^PackedInt64Array, index: i6
 }
 packed_int64_array_size :: proc "contextless" (self: ^PackedInt64Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_int64_array_is_empty :: proc "contextless" (self: ^PackedInt64Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_int64_array_push_back :: proc "contextless" (self: ^PackedInt64Array, value: i64) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "push_back", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "push_back", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3686,8 +3680,8 @@ packed_int64_array_push_back :: proc "contextless" (self: ^PackedInt64Array, val
 }
 packed_int64_array_append :: proc "contextless" (self: ^PackedInt64Array, value: i64) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "append", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "append", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3696,24 +3690,24 @@ packed_int64_array_append :: proc "contextless" (self: ^PackedInt64Array, value:
 }
 packed_int64_array_append_array :: proc "contextless" (self: ^PackedInt64Array, array: PackedInt64Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(i64, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "append_array", 2090311302) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "append_array", 2090311302)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int64_array_remove_at :: proc "contextless" (self: ^PackedInt64Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(i64, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int64_array_insert :: proc "contextless" (self: ^PackedInt64Array, at_index: i64, value: i64) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "insert", 1487112728) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "insert", 1487112728)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -3723,16 +3717,16 @@ packed_int64_array_insert :: proc "contextless" (self: ^PackedInt64Array, at_ind
 }
 packed_int64_array_fill :: proc "contextless" (self: ^PackedInt64Array, value: i64) {
 	if packed_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "fill", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "fill", 2823966027)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_int64_array_resize :: proc "contextless" (self: ^PackedInt64Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, i64(0)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -3741,20 +3735,20 @@ packed_int64_array_resize :: proc "contextless" (self: ^PackedInt64Array, new_si
 }
 packed_int64_array_clear :: proc "contextless" (self: ^PackedInt64Array) {
 	if packed_layout_known { packed_stored_clear(i64, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_int64_array_reverse :: proc "contextless" (self: ^PackedInt64Array) {
 	if packed_layout_known && packed_stored_reverse(i64, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_int64_array_slice :: proc "contextless" (self: ^PackedInt64Array, begin: i64, end: i64) -> PackedInt64Array {
 	if out, ok := packed_sliced(PackedInt64Array, i64, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "slice", 1726550804) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "slice", 1726550804)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -3764,30 +3758,30 @@ packed_int64_array_slice :: proc "contextless" (self: ^PackedInt64Array, begin: 
 }
 packed_int64_array_to_byte_array :: proc "contextless" (self: ^PackedInt64Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(i64, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_int64_array_sort :: proc "contextless" (self: ^PackedInt64Array) {
 	if packed_layout_known && packed_stored_sort(i64, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_int64_array_duplicate :: proc "contextless" (self: ^PackedInt64Array) -> PackedInt64Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedInt64Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "duplicate", 1961294120) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "duplicate", 1961294120)
 	__ret: PackedInt64Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_int64_array_erase :: proc "contextless" (self: ^PackedInt64Array, value: i64) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_INT64_ARRAY, "erase", 694024632) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_INT64_ARRAY, "erase", 694024632)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3796,15 +3790,15 @@ packed_int64_array_erase :: proc "contextless" (self: ^PackedInt64Array, value: 
 }
 packed_float32_array_new_default :: proc "contextless" () -> (__r: PackedFloat32Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT32_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_FLOAT32_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_float32_array_new_from_packed_float32_array :: proc "contextless" (from: PackedFloat32Array) -> (__r: PackedFloat32Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT32_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_FLOAT32_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3812,8 +3806,8 @@ packed_float32_array_new_from_packed_float32_array :: proc "contextless" (from: 
 }
 packed_float32_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedFloat32Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), f32, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT32_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_FLOAT32_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3822,14 +3816,14 @@ packed_float32_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 packed_float32_array_new :: proc{packed_float32_array_new_default, packed_float32_array_new_from_packed_float32_array, packed_float32_array_new_from_array}
 packed_float32_array_destroy :: proc "contextless" (self: ^PackedFloat32Array) {
 	if packed_layout_known { packed_stored_clear(f32, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_FLOAT32_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_FLOAT32_ARRAY)
 	__fn(self)
 }
 packed_float32_array_set :: proc "contextless" (self: ^PackedFloat32Array, index: i64, value: f64) {
 	if packed_layout_known && packed_stored_set(self, index, f32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "set", 1113000516) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "set", 1113000516)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -3837,24 +3831,24 @@ packed_float32_array_set :: proc "contextless" (self: ^PackedFloat32Array, index
 }
 packed_float32_array_size :: proc "contextless" (self: ^PackedFloat32Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_float32_array_is_empty :: proc "contextless" (self: ^PackedFloat32Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_float32_array_push_back :: proc "contextless" (self: ^PackedFloat32Array, value: f64) -> bool {
 	if packed_layout_known && packed_stored_push(self, f32(value)) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "push_back", 4094791666) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "push_back", 4094791666)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3863,8 +3857,8 @@ packed_float32_array_push_back :: proc "contextless" (self: ^PackedFloat32Array,
 }
 packed_float32_array_append :: proc "contextless" (self: ^PackedFloat32Array, value: f64) -> bool {
 	if packed_layout_known && packed_stored_push(self, f32(value)) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "append", 4094791666) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "append", 4094791666)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3873,24 +3867,24 @@ packed_float32_array_append :: proc "contextless" (self: ^PackedFloat32Array, va
 }
 packed_float32_array_append_array :: proc "contextless" (self: ^PackedFloat32Array, array: PackedFloat32Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(f32, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "append_array", 2981316639) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "append_array", 2981316639)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float32_array_remove_at :: proc "contextless" (self: ^PackedFloat32Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(f32, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float32_array_insert :: proc "contextless" (self: ^PackedFloat32Array, at_index: i64, value: f64) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, f32(value)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "insert", 1379903876) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "insert", 1379903876)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -3900,16 +3894,16 @@ packed_float32_array_insert :: proc "contextless" (self: ^PackedFloat32Array, at
 }
 packed_float32_array_fill :: proc "contextless" (self: ^PackedFloat32Array, value: f64) {
 	if packed_layout_known && packed_stored_fill(self, f32(value)) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "fill", 833936903) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "fill", 833936903)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float32_array_resize :: proc "contextless" (self: ^PackedFloat32Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, f32(0)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -3918,20 +3912,20 @@ packed_float32_array_resize :: proc "contextless" (self: ^PackedFloat32Array, ne
 }
 packed_float32_array_clear :: proc "contextless" (self: ^PackedFloat32Array) {
 	if packed_layout_known { packed_stored_clear(f32, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_float32_array_reverse :: proc "contextless" (self: ^PackedFloat32Array) {
 	if packed_layout_known && packed_stored_reverse(f32, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_float32_array_slice :: proc "contextless" (self: ^PackedFloat32Array, begin: i64, end: i64) -> PackedFloat32Array {
 	if out, ok := packed_sliced(PackedFloat32Array, f32, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "slice", 1418229160) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "slice", 1418229160)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -3941,30 +3935,30 @@ packed_float32_array_slice :: proc "contextless" (self: ^PackedFloat32Array, beg
 }
 packed_float32_array_to_byte_array :: proc "contextless" (self: ^PackedFloat32Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(f32, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_float32_array_sort :: proc "contextless" (self: ^PackedFloat32Array) {
 	if packed_layout_known && packed_stored_sort(f32, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_float32_array_duplicate :: proc "contextless" (self: ^PackedFloat32Array) -> PackedFloat32Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedFloat32Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "duplicate", 3575107827) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "duplicate", 3575107827)
 	__ret: PackedFloat32Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_float32_array_erase :: proc "contextless" (self: ^PackedFloat32Array, value: f64) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, f32(value)); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT32_ARRAY, "erase", 4094791666) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT32_ARRAY, "erase", 4094791666)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -3973,15 +3967,15 @@ packed_float32_array_erase :: proc "contextless" (self: ^PackedFloat32Array, val
 }
 packed_float64_array_new_default :: proc "contextless" () -> (__r: PackedFloat64Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT64_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_FLOAT64_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_float64_array_new_from_packed_float64_array :: proc "contextless" (from: PackedFloat64Array) -> (__r: PackedFloat64Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT64_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_FLOAT64_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3989,8 +3983,8 @@ packed_float64_array_new_from_packed_float64_array :: proc "contextless" (from: 
 }
 packed_float64_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedFloat64Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), f64, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_FLOAT64_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_FLOAT64_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -3999,14 +3993,14 @@ packed_float64_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 packed_float64_array_new :: proc{packed_float64_array_new_default, packed_float64_array_new_from_packed_float64_array, packed_float64_array_new_from_array}
 packed_float64_array_destroy :: proc "contextless" (self: ^PackedFloat64Array) {
 	if packed_layout_known { packed_stored_clear(f64, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_FLOAT64_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_FLOAT64_ARRAY)
 	__fn(self)
 }
 packed_float64_array_set :: proc "contextless" (self: ^PackedFloat64Array, index: i64, value: f64) {
 	if packed_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "set", 1113000516) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "set", 1113000516)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -4014,24 +4008,24 @@ packed_float64_array_set :: proc "contextless" (self: ^PackedFloat64Array, index
 }
 packed_float64_array_size :: proc "contextless" (self: ^PackedFloat64Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_float64_array_is_empty :: proc "contextless" (self: ^PackedFloat64Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_float64_array_push_back :: proc "contextless" (self: ^PackedFloat64Array, value: f64) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "push_back", 4094791666) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "push_back", 4094791666)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4040,8 +4034,8 @@ packed_float64_array_push_back :: proc "contextless" (self: ^PackedFloat64Array,
 }
 packed_float64_array_append :: proc "contextless" (self: ^PackedFloat64Array, value: f64) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "append", 4094791666) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "append", 4094791666)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4050,24 +4044,24 @@ packed_float64_array_append :: proc "contextless" (self: ^PackedFloat64Array, va
 }
 packed_float64_array_append_array :: proc "contextless" (self: ^PackedFloat64Array, array: PackedFloat64Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(f64, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "append_array", 792078629) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "append_array", 792078629)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float64_array_remove_at :: proc "contextless" (self: ^PackedFloat64Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(f64, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float64_array_insert :: proc "contextless" (self: ^PackedFloat64Array, at_index: i64, value: f64) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "insert", 1379903876) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "insert", 1379903876)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -4077,16 +4071,16 @@ packed_float64_array_insert :: proc "contextless" (self: ^PackedFloat64Array, at
 }
 packed_float64_array_fill :: proc "contextless" (self: ^PackedFloat64Array, value: f64) {
 	if packed_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "fill", 833936903) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "fill", 833936903)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_float64_array_resize :: proc "contextless" (self: ^PackedFloat64Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, f64(0)) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -4095,20 +4089,20 @@ packed_float64_array_resize :: proc "contextless" (self: ^PackedFloat64Array, ne
 }
 packed_float64_array_clear :: proc "contextless" (self: ^PackedFloat64Array) {
 	if packed_layout_known { packed_stored_clear(f64, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_float64_array_reverse :: proc "contextless" (self: ^PackedFloat64Array) {
 	if packed_layout_known && packed_stored_reverse(f64, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_float64_array_slice :: proc "contextless" (self: ^PackedFloat64Array, begin: i64, end: i64) -> PackedFloat64Array {
 	if out, ok := packed_sliced(PackedFloat64Array, f64, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "slice", 2192974324) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "slice", 2192974324)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -4118,30 +4112,30 @@ packed_float64_array_slice :: proc "contextless" (self: ^PackedFloat64Array, beg
 }
 packed_float64_array_to_byte_array :: proc "contextless" (self: ^PackedFloat64Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(f64, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_float64_array_sort :: proc "contextless" (self: ^PackedFloat64Array) {
 	if packed_layout_known && packed_stored_sort(f64, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_float64_array_duplicate :: proc "contextless" (self: ^PackedFloat64Array) -> PackedFloat64Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedFloat64Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "duplicate", 1627308337) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "duplicate", 1627308337)
 	__ret: PackedFloat64Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_float64_array_erase :: proc "contextless" (self: ^PackedFloat64Array, value: f64) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_FLOAT64_ARRAY, "erase", 4094791666) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_FLOAT64_ARRAY, "erase", 4094791666)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4150,15 +4144,15 @@ packed_float64_array_erase :: proc "contextless" (self: ^PackedFloat64Array, val
 }
 packed_string_array_new_default :: proc "contextless" () -> (__r: PackedStringArray) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_STRING_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_STRING_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_string_array_new_from_packed_string_array :: proc "contextless" (from: PackedStringArray) -> (__r: PackedStringArray) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_STRING_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_STRING_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4166,8 +4160,8 @@ packed_string_array_new_from_packed_string_array :: proc "contextless" (from: Pa
 }
 packed_string_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedStringArray) {
 	if packed_layout_known && string_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), String, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_STRING_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_STRING_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4176,14 +4170,14 @@ packed_string_array_new_from_array :: proc "contextless" (from: Array) -> (__r: 
 packed_string_array_new :: proc{packed_string_array_new_default, packed_string_array_new_from_packed_string_array, packed_string_array_new_from_array}
 packed_string_array_destroy :: proc "contextless" (self: ^PackedStringArray) {
 	if packed_layout_known && string_layout_known { packed_stored_clear(String, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_STRING_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_STRING_ARRAY)
 	__fn(self)
 }
 packed_string_array_set :: proc "contextless" (self: ^PackedStringArray, index: i64, value: String) {
 	if packed_layout_known && string_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "set", 725585539) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "set", 725585539)
 	__a_index := index
 	__a_value := transmute([1]uintptr)value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -4191,24 +4185,24 @@ packed_string_array_set :: proc "contextless" (self: ^PackedStringArray, index: 
 }
 packed_string_array_size :: proc "contextless" (self: ^PackedStringArray) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_string_array_is_empty :: proc "contextless" (self: ^PackedStringArray) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_string_array_push_back :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool {
 	if packed_layout_known && string_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "push_back", 816187996) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "push_back", 816187996)
 	__a_value := transmute([1]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4217,8 +4211,8 @@ packed_string_array_push_back :: proc "contextless" (self: ^PackedStringArray, v
 }
 packed_string_array_append :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool {
 	if packed_layout_known && string_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "append", 816187996) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "append", 816187996)
 	__a_value := transmute([1]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4227,24 +4221,24 @@ packed_string_array_append :: proc "contextless" (self: ^PackedStringArray, valu
 }
 packed_string_array_append_array :: proc "contextless" (self: ^PackedStringArray, array: PackedStringArray) {
 	if packed_layout_known && string_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(String, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "append_array", 1120103966) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "append_array", 1120103966)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_string_array_remove_at :: proc "contextless" (self: ^PackedStringArray, index: i64) {
 	if packed_layout_known && string_layout_known && packed_stored_remove_at(String, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_string_array_insert :: proc "contextless" (self: ^PackedStringArray, at_index: i64, value: String) -> i64 {
 	if packed_layout_known && string_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "insert", 2432393153) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "insert", 2432393153)
 	__a_at_index := at_index
 	__a_value := transmute([1]uintptr)value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -4254,16 +4248,16 @@ packed_string_array_insert :: proc "contextless" (self: ^PackedStringArray, at_i
 }
 packed_string_array_fill :: proc "contextless" (self: ^PackedStringArray, value: String) {
 	if packed_layout_known && string_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "fill", 3174917410) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "fill", 3174917410)
 	__a_value := transmute([1]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_string_array_resize :: proc "contextless" (self: ^PackedStringArray, new_size: i64) -> i64 {
 	if packed_layout_known && string_layout_known && packed_stored_resize(self, new_size, String{}) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -4272,20 +4266,20 @@ packed_string_array_resize :: proc "contextless" (self: ^PackedStringArray, new_
 }
 packed_string_array_clear :: proc "contextless" (self: ^PackedStringArray) {
 	if packed_layout_known && string_layout_known { packed_stored_clear(String, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_string_array_reverse :: proc "contextless" (self: ^PackedStringArray) {
 	if packed_layout_known && packed_stored_reverse(String, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_string_array_slice :: proc "contextless" (self: ^PackedStringArray, begin: i64, end: i64) -> PackedStringArray {
 	if out, ok := packed_sliced(PackedStringArray, String, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "slice", 2094601407) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "slice", 2094601407)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -4295,30 +4289,30 @@ packed_string_array_slice :: proc "contextless" (self: ^PackedStringArray, begin
 }
 packed_string_array_to_byte_array :: proc "contextless" (self: ^PackedStringArray) -> PackedByteArray {
 	if packed_layout_known { if out, ok := strings_utf8_buffered(self); ok { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_string_array_sort :: proc "contextless" (self: ^PackedStringArray) {
 	if packed_layout_known && packed_stored_sort(String, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_string_array_duplicate :: proc "contextless" (self: ^PackedStringArray) -> PackedStringArray {
 	if packed_layout_known { return packed_stored_duplicate(PackedStringArray, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "duplicate", 747180633) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "duplicate", 747180633)
 	__ret: PackedStringArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_string_array_erase :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool {
 	if packed_layout_known && string_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_STRING_ARRAY, "erase", 816187996) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_STRING_ARRAY, "erase", 816187996)
 	__a_value := transmute([1]uintptr)value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4327,15 +4321,15 @@ packed_string_array_erase :: proc "contextless" (self: ^PackedStringArray, value
 }
 packed_vector2_array_new_default :: proc "contextless" () -> (__r: PackedVector2Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR2_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR2_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_vector2_array_new_from_packed_vector2_array :: proc "contextless" (from: PackedVector2Array) -> (__r: PackedVector2Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR2_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR2_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4343,8 +4337,8 @@ packed_vector2_array_new_from_packed_vector2_array :: proc "contextless" (from: 
 }
 packed_vector2_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedVector2Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Vector2, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR2_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR2_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4353,14 +4347,14 @@ packed_vector2_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 packed_vector2_array_new :: proc{packed_vector2_array_new_default, packed_vector2_array_new_from_packed_vector2_array, packed_vector2_array_new_from_array}
 packed_vector2_array_destroy :: proc "contextless" (self: ^PackedVector2Array) {
 	if packed_layout_known { packed_stored_clear(Vector2, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_VECTOR2_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_VECTOR2_ARRAY)
 	__fn(self)
 }
 packed_vector2_array_set :: proc "contextless" (self: ^PackedVector2Array, index: i64, value: Vector2) {
 	if packed_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "set", 635767250) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "set", 635767250)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -4368,24 +4362,24 @@ packed_vector2_array_set :: proc "contextless" (self: ^PackedVector2Array, index
 }
 packed_vector2_array_size :: proc "contextless" (self: ^PackedVector2Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector2_array_is_empty :: proc "contextless" (self: ^PackedVector2Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_vector2_array_push_back :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "push_back", 4188891560) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "push_back", 4188891560)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4394,8 +4388,8 @@ packed_vector2_array_push_back :: proc "contextless" (self: ^PackedVector2Array,
 }
 packed_vector2_array_append :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "append", 4188891560) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "append", 4188891560)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4404,24 +4398,24 @@ packed_vector2_array_append :: proc "contextless" (self: ^PackedVector2Array, va
 }
 packed_vector2_array_append_array :: proc "contextless" (self: ^PackedVector2Array, array: PackedVector2Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(Vector2, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "append_array", 3887534835) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "append_array", 3887534835)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector2_array_remove_at :: proc "contextless" (self: ^PackedVector2Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(Vector2, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector2_array_insert :: proc "contextless" (self: ^PackedVector2Array, at_index: i64, value: Vector2) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "insert", 2225629369) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "insert", 2225629369)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -4431,16 +4425,16 @@ packed_vector2_array_insert :: proc "contextless" (self: ^PackedVector2Array, at
 }
 packed_vector2_array_fill :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) {
 	if packed_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "fill", 3790411178) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "fill", 3790411178)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector2_array_resize :: proc "contextless" (self: ^PackedVector2Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, Vector2{}) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -4449,20 +4443,20 @@ packed_vector2_array_resize :: proc "contextless" (self: ^PackedVector2Array, ne
 }
 packed_vector2_array_clear :: proc "contextless" (self: ^PackedVector2Array) {
 	if packed_layout_known { packed_stored_clear(Vector2, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector2_array_reverse :: proc "contextless" (self: ^PackedVector2Array) {
 	if packed_layout_known && packed_stored_reverse(Vector2, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector2_array_slice :: proc "contextless" (self: ^PackedVector2Array, begin: i64, end: i64) -> PackedVector2Array {
 	if out, ok := packed_sliced(PackedVector2Array, Vector2, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "slice", 3864005350) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "slice", 3864005350)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -4472,30 +4466,30 @@ packed_vector2_array_slice :: proc "contextless" (self: ^PackedVector2Array, beg
 }
 packed_vector2_array_to_byte_array :: proc "contextless" (self: ^PackedVector2Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(Vector2, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector2_array_sort :: proc "contextless" (self: ^PackedVector2Array) {
 	if packed_layout_known && packed_stored_sort(Vector2, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector2_array_duplicate :: proc "contextless" (self: ^PackedVector2Array) -> PackedVector2Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedVector2Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "duplicate", 1660374357) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "duplicate", 1660374357)
 	__ret: PackedVector2Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector2_array_erase :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR2_ARRAY, "erase", 4188891560) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR2_ARRAY, "erase", 4188891560)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4504,15 +4498,15 @@ packed_vector2_array_erase :: proc "contextless" (self: ^PackedVector2Array, val
 }
 packed_vector3_array_new_default :: proc "contextless" () -> (__r: PackedVector3Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR3_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR3_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_vector3_array_new_from_packed_vector3_array :: proc "contextless" (from: PackedVector3Array) -> (__r: PackedVector3Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR3_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR3_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4520,8 +4514,8 @@ packed_vector3_array_new_from_packed_vector3_array :: proc "contextless" (from: 
 }
 packed_vector3_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedVector3Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Vector3, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR3_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR3_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4530,14 +4524,14 @@ packed_vector3_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 packed_vector3_array_new :: proc{packed_vector3_array_new_default, packed_vector3_array_new_from_packed_vector3_array, packed_vector3_array_new_from_array}
 packed_vector3_array_destroy :: proc "contextless" (self: ^PackedVector3Array) {
 	if packed_layout_known { packed_stored_clear(Vector3, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_VECTOR3_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_VECTOR3_ARRAY)
 	__fn(self)
 }
 packed_vector3_array_set :: proc "contextless" (self: ^PackedVector3Array, index: i64, value: Vector3) {
 	if packed_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "set", 3975343409) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "set", 3975343409)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -4545,24 +4539,24 @@ packed_vector3_array_set :: proc "contextless" (self: ^PackedVector3Array, index
 }
 packed_vector3_array_size :: proc "contextless" (self: ^PackedVector3Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector3_array_is_empty :: proc "contextless" (self: ^PackedVector3Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_vector3_array_push_back :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "push_back", 3295363524) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "push_back", 3295363524)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4571,8 +4565,8 @@ packed_vector3_array_push_back :: proc "contextless" (self: ^PackedVector3Array,
 }
 packed_vector3_array_append :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "append", 3295363524) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "append", 3295363524)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4581,24 +4575,24 @@ packed_vector3_array_append :: proc "contextless" (self: ^PackedVector3Array, va
 }
 packed_vector3_array_append_array :: proc "contextless" (self: ^PackedVector3Array, array: PackedVector3Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(Vector3, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "append_array", 203538016) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "append_array", 203538016)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector3_array_remove_at :: proc "contextless" (self: ^PackedVector3Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(Vector3, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector3_array_insert :: proc "contextless" (self: ^PackedVector3Array, at_index: i64, value: Vector3) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "insert", 3892262309) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "insert", 3892262309)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -4608,16 +4602,16 @@ packed_vector3_array_insert :: proc "contextless" (self: ^PackedVector3Array, at
 }
 packed_vector3_array_fill :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) {
 	if packed_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "fill", 3726392409) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "fill", 3726392409)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector3_array_resize :: proc "contextless" (self: ^PackedVector3Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, Vector3{}) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -4626,20 +4620,20 @@ packed_vector3_array_resize :: proc "contextless" (self: ^PackedVector3Array, ne
 }
 packed_vector3_array_clear :: proc "contextless" (self: ^PackedVector3Array) {
 	if packed_layout_known { packed_stored_clear(Vector3, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector3_array_reverse :: proc "contextless" (self: ^PackedVector3Array) {
 	if packed_layout_known && packed_stored_reverse(Vector3, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector3_array_slice :: proc "contextless" (self: ^PackedVector3Array, begin: i64, end: i64) -> PackedVector3Array {
 	if out, ok := packed_sliced(PackedVector3Array, Vector3, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "slice", 2086131305) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "slice", 2086131305)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -4649,30 +4643,30 @@ packed_vector3_array_slice :: proc "contextless" (self: ^PackedVector3Array, beg
 }
 packed_vector3_array_to_byte_array :: proc "contextless" (self: ^PackedVector3Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(Vector3, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector3_array_sort :: proc "contextless" (self: ^PackedVector3Array) {
 	if packed_layout_known && packed_stored_sort(Vector3, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector3_array_duplicate :: proc "contextless" (self: ^PackedVector3Array) -> PackedVector3Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedVector3Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "duplicate", 4171207452) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "duplicate", 4171207452)
 	__ret: PackedVector3Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector3_array_erase :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR3_ARRAY, "erase", 3295363524) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR3_ARRAY, "erase", 3295363524)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4681,15 +4675,15 @@ packed_vector3_array_erase :: proc "contextless" (self: ^PackedVector3Array, val
 }
 packed_color_array_new_default :: proc "contextless" () -> (__r: PackedColorArray) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_COLOR_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_COLOR_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_color_array_new_from_packed_color_array :: proc "contextless" (from: PackedColorArray) -> (__r: PackedColorArray) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_COLOR_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_COLOR_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4697,8 +4691,8 @@ packed_color_array_new_from_packed_color_array :: proc "contextless" (from: Pack
 }
 packed_color_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedColorArray) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Color, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_COLOR_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_COLOR_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4707,14 +4701,14 @@ packed_color_array_new_from_array :: proc "contextless" (from: Array) -> (__r: P
 packed_color_array_new :: proc{packed_color_array_new_default, packed_color_array_new_from_packed_color_array, packed_color_array_new_from_array}
 packed_color_array_destroy :: proc "contextless" (self: ^PackedColorArray) {
 	if packed_layout_known { packed_stored_clear(Color, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_COLOR_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_COLOR_ARRAY)
 	__fn(self)
 }
 packed_color_array_set :: proc "contextless" (self: ^PackedColorArray, index: i64, value: Color) {
 	if packed_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "set", 1444096570) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "set", 1444096570)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -4722,24 +4716,24 @@ packed_color_array_set :: proc "contextless" (self: ^PackedColorArray, index: i6
 }
 packed_color_array_size :: proc "contextless" (self: ^PackedColorArray) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_color_array_is_empty :: proc "contextless" (self: ^PackedColorArray) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_color_array_push_back :: proc "contextless" (self: ^PackedColorArray, value: Color) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "push_back", 1007858200) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "push_back", 1007858200)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4748,8 +4742,8 @@ packed_color_array_push_back :: proc "contextless" (self: ^PackedColorArray, val
 }
 packed_color_array_append :: proc "contextless" (self: ^PackedColorArray, value: Color) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "append", 1007858200) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "append", 1007858200)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4758,24 +4752,24 @@ packed_color_array_append :: proc "contextless" (self: ^PackedColorArray, value:
 }
 packed_color_array_append_array :: proc "contextless" (self: ^PackedColorArray, array: PackedColorArray) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(Color, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "append_array", 798822497) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "append_array", 798822497)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_color_array_remove_at :: proc "contextless" (self: ^PackedColorArray, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(Color, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_color_array_insert :: proc "contextless" (self: ^PackedColorArray, at_index: i64, value: Color) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "insert", 785289703) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "insert", 785289703)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -4785,16 +4779,16 @@ packed_color_array_insert :: proc "contextless" (self: ^PackedColorArray, at_ind
 }
 packed_color_array_fill :: proc "contextless" (self: ^PackedColorArray, value: Color) {
 	if packed_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "fill", 3730314301) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "fill", 3730314301)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_color_array_resize :: proc "contextless" (self: ^PackedColorArray, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, Color{0, 0, 0, 1}) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -4803,20 +4797,20 @@ packed_color_array_resize :: proc "contextless" (self: ^PackedColorArray, new_si
 }
 packed_color_array_clear :: proc "contextless" (self: ^PackedColorArray) {
 	if packed_layout_known { packed_stored_clear(Color, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_color_array_reverse :: proc "contextless" (self: ^PackedColorArray) {
 	if packed_layout_known && packed_stored_reverse(Color, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_color_array_slice :: proc "contextless" (self: ^PackedColorArray, begin: i64, end: i64) -> PackedColorArray {
 	if out, ok := packed_sliced(PackedColorArray, Color, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "slice", 2451797139) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "slice", 2451797139)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -4826,30 +4820,30 @@ packed_color_array_slice :: proc "contextless" (self: ^PackedColorArray, begin: 
 }
 packed_color_array_to_byte_array :: proc "contextless" (self: ^PackedColorArray) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(Color, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_color_array_sort :: proc "contextless" (self: ^PackedColorArray) {
 	if packed_layout_known && packed_stored_sort(Color, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_color_array_duplicate :: proc "contextless" (self: ^PackedColorArray) -> PackedColorArray {
 	if packed_layout_known { return packed_stored_duplicate(PackedColorArray, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "duplicate", 3072026941) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "duplicate", 3072026941)
 	__ret: PackedColorArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_color_array_erase :: proc "contextless" (self: ^PackedColorArray, value: Color) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_COLOR_ARRAY, "erase", 1007858200) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_COLOR_ARRAY, "erase", 1007858200)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4858,15 +4852,15 @@ packed_color_array_erase :: proc "contextless" (self: ^PackedColorArray, value: 
 }
 packed_vector4_array_new_default :: proc "contextless" () -> (__r: PackedVector4Array) {
 	if packed_layout_known { return }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR4_ARRAY, 0) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR4_ARRAY, 0)
 	__fn(&__r, nil)
 	return
 }
 packed_vector4_array_new_from_packed_vector4_array :: proc "contextless" (from: PackedVector4Array) -> (__r: PackedVector4Array) {
 	if packed_layout_known { from := from; return packed_ref(&from) }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR4_ARRAY, 1) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR4_ARRAY, 1)
 	__a_from := transmute([2]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4874,8 +4868,8 @@ packed_vector4_array_new_from_packed_vector4_array :: proc "contextless" (from: 
 }
 packed_vector4_array_new_from_array :: proc "contextless" (from: Array) -> (__r: PackedVector4Array) {
 	if packed_layout_known && array_layout_known { from := from; if p, ok := packed_from_array(type_of(__r), Vector4, &from); ok { return p } }
-	@(static) __fn: gde.PtrConstructor
-	if __fn == nil { __fn = gde.variant_get_ptr_constructor(.PACKED_VECTOR4_ARRAY, 2) }
+	@(static) __fn_word: gde.PtrConstructor
+	__fn := ptr_constructor_once(&__fn_word, .PACKED_VECTOR4_ARRAY, 2)
 	__a_from := transmute([1]uintptr)from
 	__args := [1]gde.ConstTypePtr{&__a_from}
 	__fn(&__r, &__args[0])
@@ -4884,14 +4878,14 @@ packed_vector4_array_new_from_array :: proc "contextless" (from: Array) -> (__r:
 packed_vector4_array_new :: proc{packed_vector4_array_new_default, packed_vector4_array_new_from_packed_vector4_array, packed_vector4_array_new_from_array}
 packed_vector4_array_destroy :: proc "contextless" (self: ^PackedVector4Array) {
 	if packed_layout_known { packed_stored_clear(Vector4, self); return }
-	@(static) __fn: gde.PtrDestructor
-	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.PACKED_VECTOR4_ARRAY) }
+	@(static) __fn_word: gde.PtrDestructor
+	__fn := ptr_destructor_once(&__fn_word, .PACKED_VECTOR4_ARRAY)
 	__fn(self)
 }
 packed_vector4_array_set :: proc "contextless" (self: ^PackedVector4Array, index: i64, value: Vector4) {
 	if packed_layout_known && packed_stored_set(self, index, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "set", 1350366223) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "set", 1350366223)
 	__a_index := index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_value}
@@ -4899,24 +4893,24 @@ packed_vector4_array_set :: proc "contextless" (self: ^PackedVector4Array, index
 }
 packed_vector4_array_size :: proc "contextless" (self: ^PackedVector4Array) -> i64 {
 	if packed_layout_known { return packed_stored_size(self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "size", 3173160232) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "size", 3173160232)
 	__ret: i64
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector4_array_is_empty :: proc "contextless" (self: ^PackedVector4Array) -> bool {
 	if packed_layout_known { return packed_stored_size(self) == 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "is_empty", 3918633141) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "is_empty", 3918633141)
 	__ret: u8
 	__fn(self, nil, &__ret, 0)
 	return __ret != 0
 }
 packed_vector4_array_push_back :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "push_back", 3289167688) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "push_back", 3289167688)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4925,8 +4919,8 @@ packed_vector4_array_push_back :: proc "contextless" (self: ^PackedVector4Array,
 }
 packed_vector4_array_append :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) -> bool {
 	if packed_layout_known && packed_stored_push(self, value) { return false }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "append", 3289167688) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "append", 3289167688)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8
@@ -4935,24 +4929,24 @@ packed_vector4_array_append :: proc "contextless" (self: ^PackedVector4Array, va
 }
 packed_vector4_array_append_array :: proc "contextless" (self: ^PackedVector4Array, array: PackedVector4Array) {
 	if packed_layout_known { other := transmute([2]rawptr)array; if packed_stored_append(Vector4, self, other[PACKED_DATA_WORD]) { return } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "append_array", 537428395) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "append_array", 537428395)
 	__a_array := transmute([2]uintptr)array
 	__args := [1]gde.ConstTypePtr{&__a_array}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector4_array_remove_at :: proc "contextless" (self: ^PackedVector4Array, index: i64) {
 	if packed_layout_known && packed_stored_remove_at(Vector4, self, index) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "remove_at", 2823966027) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "remove_at", 2823966027)
 	__a_index := index
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector4_array_insert :: proc "contextless" (self: ^PackedVector4Array, at_index: i64, value: Vector4) -> i64 {
 	if packed_layout_known && packed_stored_insert(self, at_index, value) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "insert", 11085009) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "insert", 11085009)
 	__a_at_index := at_index
 	__a_value := value
 	__args := [2]gde.ConstTypePtr{&__a_at_index, &__a_value}
@@ -4962,16 +4956,16 @@ packed_vector4_array_insert :: proc "contextless" (self: ^PackedVector4Array, at
 }
 packed_vector4_array_fill :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) {
 	if packed_layout_known && packed_stored_fill(self, value) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "fill", 3761353134) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "fill", 3761353134)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__fn(self, &__args[0], nil, 1)
 }
 packed_vector4_array_resize :: proc "contextless" (self: ^PackedVector4Array, new_size: i64) -> i64 {
 	if packed_layout_known && packed_stored_resize(self, new_size, Vector4{}) { return 0 }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "resize", 848867239) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "resize", 848867239)
 	__a_new_size := new_size
 	__args := [1]gde.ConstTypePtr{&__a_new_size}
 	__ret: i64
@@ -4980,20 +4974,20 @@ packed_vector4_array_resize :: proc "contextless" (self: ^PackedVector4Array, ne
 }
 packed_vector4_array_clear :: proc "contextless" (self: ^PackedVector4Array) {
 	if packed_layout_known { packed_stored_clear(Vector4, self); return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "clear", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "clear", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector4_array_reverse :: proc "contextless" (self: ^PackedVector4Array) {
 	if packed_layout_known && packed_stored_reverse(Vector4, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "reverse", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "reverse", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector4_array_slice :: proc "contextless" (self: ^PackedVector4Array, begin: i64, end: i64) -> PackedVector4Array {
 	if out, ok := packed_sliced(PackedVector4Array, Vector4, self, begin, end); ok { return out }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "slice", 2942803855) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "slice", 2942803855)
 	__a_begin := begin
 	__a_end := end
 	__args := [2]gde.ConstTypePtr{&__a_begin, &__a_end}
@@ -5003,30 +4997,30 @@ packed_vector4_array_slice :: proc "contextless" (self: ^PackedVector4Array, beg
 }
 packed_vector4_array_to_byte_array :: proc "contextless" (self: ^PackedVector4Array) -> PackedByteArray {
 	if packed_layout_known { out: PackedByteArray; if packed_recast(Vector4, u8, self, &out) { return out } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "to_byte_array", 247621236) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "to_byte_array", 247621236)
 	__ret: PackedByteArray
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector4_array_sort :: proc "contextless" (self: ^PackedVector4Array) {
 	if packed_layout_known && packed_stored_sort(Vector4, self) { return }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "sort", 3218959716) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "sort", 3218959716)
 	__fn(self, nil, nil, 0)
 }
 packed_vector4_array_duplicate :: proc "contextless" (self: ^PackedVector4Array) -> PackedVector4Array {
 	if packed_layout_known { return packed_stored_duplicate(PackedVector4Array, self) }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "duplicate", 146203628) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "duplicate", 146203628)
 	__ret: PackedVector4Array
 	__fn(self, nil, &__ret, 0)
 	return __ret
 }
 packed_vector4_array_erase :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) -> bool {
 	if packed_layout_known { if found, done := packed_stored_erase(self, value); done { return found } }
-	@(static) __fn: gde.PtrBuiltInMethod
-	if __fn == nil { __fn = builtin_method(.PACKED_VECTOR4_ARRAY, "erase", 3289167688) }
+	@(static) __fn_word: gde.PtrBuiltInMethod
+	__fn := builtin_method_once(&__fn_word, .PACKED_VECTOR4_ARRAY, "erase", 3289167688)
 	__a_value := value
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	__ret: u8

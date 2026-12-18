@@ -160,7 +160,7 @@ agent_call_2d :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count
 
 @(private)
 agent_slot_free :: proc "c" (userdata: rawptr) {
-	context = ctx
+	context = here()
 	free((^Agent_Slot)(userdata))
 }
 

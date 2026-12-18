@@ -268,6 +268,7 @@ register_extras :: proc() {
 	godot.method(b, "skeleton_mismatches_2d", bag_skeleton_mismatches_2d, {"skeleton"})
 	godot.method(b, "server_skeleton_mismatches", bag_server_skeleton_mismatches)
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
+	godot.method(b, "threaded_sum", bag_threaded_sum, {"rounds", "parts", "threaded"})
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
 	godot.method(b, "misuse_bounds", bag_misuse_bounds, {"i"})
@@ -1287,6 +1288,52 @@ bag_worker_temp_freed :: proc(self: ^Bag) -> bool {
 		if k > runtime.DEFAULT_ARENA_GROWING_MINIMUM_BLOCK_SIZE { return false }
 	}
 	return true
+}
+
+// One sum over `parts` runs of `rounds` rounds each, the runs in a WorkerThreadPool group when
+// `threaded`, else one after another on this thread: each round makes a Bag and a Tally, sets and
+// reads the Bag's fields through the engine, formats its text in temp memory, calls `Tally.bump`,
+// then frees both. A threaded sum that differs from the other is a race.
+bag_threaded_sum :: proc(rounds, parts: i64, threaded: bool) -> i64 {
+	job := Thread_Job{rounds = int(rounds), sums = make([]i64, int(parts), context.temp_allocator)}
+	if threaded {
+		godot.wait_group(godot.run_group(thread_round, &job, int(parts)))
+	} else {
+		for i in 0 ..< int(parts) { thread_round(&job, i) }
+	}
+	sum: i64
+	for x in job.sums { sum += x }
+	return sum
+}
+
+Thread_Job :: struct {
+	rounds: int,
+	// Per run of `thread_round`: its sum.
+	sums:   []i64,
+}
+
+thread_round :: proc(job: ^Thread_Job, i: int) {
+	sum: i64
+	for r in 0 ..< job.rounds {
+		b := godot.make_instance(Bag)
+		o := godot.object_of(b)
+		Object.set(o, godot.intern("level"), godot.variant(i64((i * 31 + r) % 256)))
+		Object.set(o, godot.intern("note"), godot.variant(i64(i * 1000 + r)))
+		Object.set(o, slot_names[1], godot.variant(i64(r)))
+		for name in ([3]godot.StringName{godot.intern("level"), godot.intern("note"), slot_names[1]}) {
+			v := Object.get(o, name)
+			sum += godot.variant_int(&v)
+			gde.variant_destroy(&v)
+		}
+		sum += i64(len(bag_to_string(b)))
+		t := godot.make_instance(Tally)
+		v := Object.call(godot.object_of(t), bump_name)
+		sum += godot.variant_int(&v)
+		gde.variant_destroy(&v)
+		gde.object_destroy(gde.ObjectPtr(godot.object_of(t)))
+		godot.release(o)
+	}
+	job.sums[i] = sum
 }
 
 Temp_Job :: struct {
@@ -5561,10 +5608,15 @@ bag_weighted :: proc(self: ^Bag, d: godot.Dictionary) -> i64 {
 	return sum
 }
 
-// Calls `ExampleTally.bump` from a worker task, which tasks must not do. A debug build stops the
+// Starts a coroutine from a worker task, which only the main thread may do. Every build stops the
 // process there, as example/build.sh checks; it does not return.
 bag_misuse_task :: proc(self: ^Bag) {
-	godot.wait_task(godot.run_task(bump_from_task, &tally))
+	godot.wait_task(godot.run_task(start_from_task, &tally))
+}
+
+start_from_task :: proc(t: ^gde.ObjectPtr) {
+	run :: proc(data: rawptr) {}
+	godot.coroutine_start(run, t)
 }
 
 // Element `i` of a three-element array, past whose end a bounds check stops the debug build, as

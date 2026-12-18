@@ -225,6 +225,7 @@ class Bag
   text_ends("Ab, cd ef", "Ab, cd ef") = 15
   text_size("Ab, cd ef") = 9
   texts(&"jump", NodePath("Body")) = "jump|Body"
+  threaded_sum(3, 3, true) = 9450
   ticker() = Callable() -> null
   total(PackedInt64Array(1, -2, 3)) = 2
   typed_bump(Array(1, 2, 3)) = false
@@ -233,7 +234,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 250
+  variant_calls() = 296
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true

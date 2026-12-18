@@ -147,11 +147,16 @@ class_slot :: proc "contextless" ($T: typeid) -> ^rawptr {
 instance_raw :: proc "contextless" (obj: rawptr, c: rawptr) -> rawptr {
 	if obj == nil || c == nil { return nil }
 	h: ^Header
-	if instance_slot != 0 {
+	// Written once, from 0 to its final value, and read for that value alone: relaxed is enough.
+	slot := intrinsics.atomic_load_explicit(&instance_slot, .Relaxed)
+	// The class's record, which its first instance after the probe stores. Before that, every
+	// instance of the class was made off the main thread ahead of the probe and carries an instance
+	// binding too.
+	ext := slot != 0 ? intrinsics.atomic_load_explicit((^rawptr)(c), .Relaxed) : nil
+	if ext != nil {
 		// The class record beside the instance is this class's only when the object is one.
-		ext := (^rawptr)(c)^
-		if ext == nil || (^rawptr)(uintptr(obj) + instance_slot - size_of(rawptr))^ != ext { return nil }
-		h = (^^Header)(uintptr(obj) + instance_slot)^
+		if (^rawptr)(uintptr(obj) + slot - size_of(rawptr))^ != ext { return nil }
+		h = (^^Header)(uintptr(obj) + slot)^
 	} else {
 		h = (^Header)(gde.object_get_instance_binding(gde.ObjectPtr(obj), library, nil))
 	}
@@ -815,7 +820,8 @@ store_object :: proc(f: ^Field, p: rawptr, obj: rawptr) {
 // `obj` with one more reference when it is RefCounted, for returning an engine object that is kept:
 // a method's return hands its caller one reference.
 share_object :: proc "contextless" (obj: $T) -> T where intrinsics.type_base_type(T) == rawptr {
-	context = runtime.default_context()
+	// The cast takes no temp, so this thread's context with no mark.
+	context = here()
 	if rc := counted_object(rawptr(obj)); rc != nil { ref_counted_reference(rc) }
 	return obj
 }
@@ -823,7 +829,8 @@ share_object :: proc "contextless" (obj: $T) -> T where intrinsics.type_base_typ
 // Native code's write to an object field of a record at `slot`: holds a reference to `obj` when it is
 // RefCounted and releases the one the field held, as a script's assignment does. Null clears.
 hold :: proc "contextless" (slot: ^$T, obj: T) where intrinsics.type_base_type(T) == rawptr {
-	context = runtime.default_context()
+	// The casts take no temp, so this thread's context with no mark.
+	context = here()
 	if obj == slot^ { return }
 	if rc := counted_object(rawptr(obj)); rc != nil { ref_counted_reference(rc) }
 	old := slot^
@@ -853,8 +860,8 @@ field_get_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 		(^f64)(ret)^ = read_float(p, f.size)
 	case .OBJECT:
 		// The slot is a Ref or a Variant's object, either unreferenced on destroy.
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		obj := (^rawptr)(p)^
 		if f.counted && counted_object(obj) != nil {
 			gde.ref_set_object(ret, gde.ObjectPtr(obj))
@@ -874,7 +881,7 @@ field_get_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 
 @(private)
 field_get_call :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-	when ODIN_DEBUG { variant_calls += 1 }
+	when ODIN_DEBUG { intrinsics.atomic_add_explicit(&variant_calls, 1, .Relaxed) }
 	if count != 0 {
 		err.error = .ERROR_TOO_MANY_ARGUMENTS
 		err.expected = 0
@@ -910,8 +917,8 @@ field_set_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 	case .FLOAT:
 		write_float(p, f.size, (^f64)(a)^)
 	case .OBJECT:
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		store_object(f, p, (^rawptr)(a)^)
 	case .DICTIONARY:
 		// As a typed Array: assign converts the entries or refuses and leaves the field.
@@ -959,7 +966,7 @@ MOST_VALUE :: 64
 
 @(private)
 field_set_call :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-	when ODIN_DEBUG { variant_calls += 1 }
+	when ODIN_DEBUG { intrinsics.atomic_add_explicit(&variant_calls, 1, .Relaxed) }
 	f := (^Field)(userdata)
 	// A bool, int or float of the field's own type needs no conversion, context or temp memory.
 	if count == 1 && variant_tag(args[0]) == f.type && field_set_scalar(f, field_at(instance, f), args[0]) {
@@ -989,8 +996,8 @@ field_set_scalar :: #force_inline proc "contextless" (f: ^Field, p: rawptr, v: g
 // Every other set: converts the argument, checks object classes and copies builtins.
 @(private = "file")
 field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, err: ^gde.CallError) {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	if count != 1 {
 		err.error = .ERROR_TOO_MANY_ARGUMENTS if count > 1 else .ERROR_TOO_FEW_ARGUMENTS
 		err.expected = 1

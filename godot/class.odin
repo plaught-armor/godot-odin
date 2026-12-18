@@ -27,7 +27,9 @@ _ :: fmt
 // The library handle the engine gave `entry`.
 library: gde.ClassLibraryPtr
 
-// The context every call from the engine runs in: methods, notifications and callables may allocate.
+// The context every call from the engine runs in on the main thread: methods, notifications and
+// callables may allocate. Any other thread's calls run in a copy with that thread's own temp
+// allocator; `here` gives the calling thread's.
 ctx: runtime.Context
 
 // Calls that entered a registered method or struct field through the Variant path since load,
@@ -113,8 +115,8 @@ Options :: struct($T: typeid) {
 	// the `.new()` itself, since a script that extends the class is made through that same call, so
 	// the error comes one frame later, at the end of the frame the instance was made in. An
 	// instance freed within that frame logs nothing. One a threaded resource load makes is checked
-	// on the loader's thread once the resource is loaded. Not with `T` = `Static`, which is
-	// abstract already.
+	// on the loader's thread once the resource is loaded, and one a worker task makes, on the main
+	// thread at the end of the frame. Not with `T` = `Static`, which is abstract already.
 	abstract:      bool,
 	// Runs on each new instance once its `T` is set and bound to its object, as `_init` does,
 	// before NOTIFICATION_POSTINITIALIZE. A hot reload gives a live object a fresh `T`, and `init`
@@ -123,7 +125,7 @@ Options :: struct($T: typeid) {
 	// Runs once on each instance, just before its `T` is released and its memory freed: when the
 	// object is deleted, after NOTIFICATION_PREDELETE, and when a hot reload frees the old `T`. The
 	// object is still whole, and the `T` still holds its fields. Both hooks run on the thread that
-	// makes or frees the object, and debug builds stop unless that is the main thread.
+	// makes or frees the object, which may be any thread.
 	destroy:       proc(self: ^T),
 	// Reads property `name`, one `property_list` names, as `Object._get` does. False for a name it
 	// does not own, and the engine goes on to the class's registered properties.
@@ -265,12 +267,12 @@ entry :: proc "contextless" (
 	docs: string = "",
 	editor: proc() = nil,
 ) -> gde.Bool {
+	// The one context built from scratch: no thread has a record yet, and this one becomes main's.
 	context = runtime.default_context()
 	context.assertion_failure_proc = assertion_failure
 	context.logger = {engine_logger, nil, .Debug, {}}
 	ctx = context
-	temp_arena = &(^runtime.Default_Temp_Allocator)(ctx.temp_allocator.data).arena
-	on_main_thread = true
+	join_main_thread()
 	gde.load_interface(get_proc_address)
 	library = lib
 	on_register = register
@@ -290,14 +292,14 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 			gde.editor_help_load_xml_from_utf8_chars_and_len(cstring(raw_data(class_docs)), gde.Int(len(class_docs)))
 		}
 		if on_editor == nil { return }
-		context = ctx
+		context = here()
 		registering_editor = true
 		on_editor()
 		registering_editor = false
 		return
 	}
 	if level != .INITIALIZATION_SCENE { return }
-	context = ctx
+	context = here()
 	crash_report_install()
 	load_variants()
 	crash_file_install()
@@ -342,8 +344,8 @@ classes_used_into :: proc(out: ^PackedStringArray) {
 
 @(private)
 report_classes_used :: proc "c" (out: gde.TypePtr) {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	classes_used_into((^PackedStringArray)(out))
 }
 
@@ -370,22 +372,22 @@ main_loop_register :: proc "contextless" () {
 
 @(private)
 startup_call :: proc "c" () {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	on_startup()
 }
 
 @(private)
 shutdown_call :: proc "c" () {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	on_shutdown()
 }
 
 @(private)
 frame_call :: proc "c" () {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	if crash_watching { crash_watch() }
 	if on_frame != nil { on_frame() }
 }
@@ -410,7 +412,7 @@ check_replaced_version :: proc() {
 
 @(private)
 deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
-	context = ctx
+	context = here()
 	if level == .INITIALIZATION_EDITOR {
 		for i := len(plugins) - 1; i >= 0; i -= 1 { gde.editor_remove_plugin(plugins[i]) }
 		clear(&plugins)
@@ -468,7 +470,6 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	when T != Static { c.ready = ready_of(T, c.title, c.parent, &c.options) }
 	if options.abstract {
 		c.abstract_text = fmt.caprintf("%s is abstract: make an instance of a script that extends it", c.title)
-		abstract_bind()
 	}
 
 	create :: proc "c" (userdata: rawptr, notify_postinitialize: gde.Bool) -> gde.ObjectPtr {
@@ -478,8 +479,8 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		h := attach(c, object)
 		apply_rpcs(c.rpcs[:], object)
 		if c.options.init != nil {
-			context = ctx
-			enter()
+			mark := enter()
+			context = call_context(mark)
 			c.options.init(self_of(T, h))
 		}
 		if c.options.abstract { abstract_queue(c.abstract_text, object) }
@@ -489,18 +490,19 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	// A hot reload freed the instance of `object` and re-registered the class: give the live object
 	// a fresh `T`. The engine sets the saved properties back afterwards.
 	recreate :: proc "c" (userdata: rawptr, object: gde.ObjectPtr) -> gde.ClassInstancePtr {
+		main_only("hot reload")
 		c := (^Class(T))(userdata)
 		instance := attach(c, object)
 		// The node kept its configs; set them again, since the reloaded class may change them.
 		apply_rpcs(c.rpcs[:], object)
 		if c.options.init != nil {
-			context = ctx
-			enter()
+			mark := enter()
+			context = call_context(mark)
 			c.options.init(self_of(T, instance))
 		}
 		// A node already ready gets no second POST_ENTER_TREE: wire the fresh `T` now.
 		if c.ready != nil && node_is_node_ready(Node(object)) {
-			context = ctx
+			context = here()
 			ready(c.ready, Object(object), self_of(T, instance))
 		}
 		return instance
@@ -517,26 +519,41 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 			intrinsics.mem_zero(self, size_of(T))
 		}
 		if l.counted {
-			context = ctx
-			enter()
+			mark := enter()
+			context = call_context(mark)
 			fields_init(l, self)
 		}
-		if c.gdtype != nil {
-			put_instance(object, c.extension, h, c.gdtype)
+		// Acquire, paired with the release store below: a set `gdtype` comes with `extension` and
+		// the slots stored before it.
+		if gdtype := intrinsics.atomic_load_explicit(&c.gdtype, .Acquire); gdtype != nil {
+			put_instance(object, intrinsics.atomic_load_explicit(&c.extension, .Relaxed), h, gdtype)
 			return h
 		}
-		context = ctx
-		enter()
-		before: [SCAN_WORDS]rawptr
-		if !slot_checked { before = ([^][SCAN_WORDS]rawptr)(object)[0] }
-		gde.object_set_instance(object, &c.name, h)
-		if !slot_checked { find_instance_slot(object, h, &before) }
-		if instance_slot == 0 {
+		mark := enter()
+		context = call_context(mark)
+		checked := intrinsics.atomic_load_explicit(&slot_checked, .Acquire)
+		if !checked && !on_main_thread() {
+			// Only the main thread probes. Until it has, an instance made elsewhere carries both
+			// records, so it reads back whichever way the probe decides.
+			gde.object_set_instance(object, &c.name, h)
 			gde.object_set_instance_binding(object, library, h, &no_binding)
 			return h
 		}
-		c.extension = (^rawptr)(uintptr(object) + instance_slot - size_of(rawptr))^
-		if gdtype_slot != 0 { c.gdtype = (^rawptr)(uintptr(object) + gdtype_slot)^ }
+		before: [SCAN_WORDS]rawptr
+		if !checked { before = ([^][SCAN_WORDS]rawptr)(object)[0] }
+		gde.object_set_instance(object, &c.name, h)
+		if !checked { find_instance_slot(object, h, &before) }
+		slot := intrinsics.atomic_load_explicit(&instance_slot, .Relaxed)
+		if slot == 0 {
+			gde.object_set_instance_binding(object, library, h, &no_binding)
+			return h
+		}
+		// `extension` first, then `gdtype` with release: a thread that sees `gdtype` set sees
+		// `extension` too. Every instance of the class stores the same two words.
+		intrinsics.atomic_store_explicit(&c.extension, (^rawptr)(uintptr(object) + slot - size_of(rawptr))^, .Relaxed)
+		if gs := intrinsics.atomic_load_explicit(&gdtype_slot, .Relaxed); gs != 0 {
+			intrinsics.atomic_store_explicit(&c.gdtype, (^rawptr)(uintptr(object) + gs)^, .Release)
+		}
 		return h
 	}
 	// The engine frees each instance once, from the object's deletion or a hot reload, and forgets
@@ -544,21 +561,21 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	free :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr) {
 		c := (^Class(T))(userdata)
 		if c.options.destroy != nil {
-			context = ctx
-			enter()
+			mark := enter()
+			context = call_context(mark)
 			c.options.destroy(self_of(T, instance))
 		}
 		l := &c.layout
 		if l.counted {
-			context = ctx
-			enter()
+			mark := enter()
+			context = call_context(mark)
 			fields_release(l, rawptr(uintptr(instance) + HEADER))
 		}
 		static_free(instance)
 	}
 	notify :: proc "c" (instance: gde.ClassInstancePtr, what: i32, reversed: gde.Bool) {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		h := (^Header)(instance)
 		c := (^Class(T))(h.class)
 		if c.ready != nil && what == NOTIFICATION_POST_ENTER_TREE && !node_is_node_ready(Node(h.object)) {
@@ -626,8 +643,8 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 		}
 		o := options_of(T, instance)
 		if o.get == nil { return 0 }
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		v, ok := o.get(self_of(T, instance), want)
 		if !ok { return 0 }
 		// The engine's `ret` holds null, which needs no destroy.
@@ -648,20 +665,20 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 		}
 		o := options_of(T, instance)
 		if o.set == nil { return 0 }
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		return gde.Bool(o.set(self_of(T, instance), want, (^Variant)(value)))
 	}
 	list :: proc "c" (instance: gde.ClassInstancePtr, count: [^]u32) -> ^gde.PropertyInfo {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		props := make([dynamic]Property, context.temp_allocator)
 		options_of(T, instance).property_list(self_of(T, instance), &props)
 		count[0] = u32(len(props))
 		return property_infos(props[:])
 	}
 	free_list :: proc "c" (instance: gde.ClassInstancePtr, list: ^gde.PropertyInfo, count: u32) {
-		context = ctx
+		context = here()
 		free_property_infos(list, int(count))
 	}
 	// The fields are not known yet (`fields` comes after `class`), so every class takes the hooks;
@@ -679,27 +696,27 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 @(private)
 hook_inspector :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 	can_revert :: proc "c" (instance: gde.ClassInstancePtr, name: gde.ConstStringNamePtr) -> gde.Bool {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		return gde.Bool(options_of(T, instance).can_revert(self_of(T, instance), (^StringName)(name)^))
 	}
 	get_revert :: proc "c" (instance: gde.ClassInstancePtr, name: gde.ConstStringNamePtr, ret: gde.VariantPtr) -> gde.Bool {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		v, ok := options_of(T, instance).get_revert(self_of(T, instance), (^StringName)(name)^)
 		if !ok { return 0 }
 		(^Variant)(ret)^ = v
 		return 1
 	}
 	validate :: proc "c" (instance: gde.ClassInstancePtr, info: ^gde.PropertyInfo) -> gde.Bool {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		options_of(T, instance).validate(self_of(T, instance), info)
 		return 1
 	}
 	to_string :: proc "c" (instance: gde.ClassInstancePtr, valid: ^gde.Bool, out: gde.StringPtr) {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		text := options_of(T, instance).to_string(self_of(T, instance))
 		// The engine's `out` is an empty String, which needs no destroy.
 		gde.string_new_with_utf8_chars_and_len(out, cstring(raw_data(text)), gde.Int(len(text)))
@@ -765,8 +782,8 @@ override :: proc(c: ^Class($T), name: cstring, hash: u32, $f: $P) where intrinsi
 	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^T)
 	RET :: intrinsics.type_proc_return_count(P)
 	call :: proc "c" (instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		c := Call{self = self_of(T, instance), slots = args}
 		when RET == 1 {
 			R :: intrinsics.type_proc_return_type(P, 0)
@@ -799,7 +816,7 @@ make_instance :: proc "contextless" ($T: typeid) -> ^T {
 // `self` with one more reference when it is RefCounted, for returning an instance that is kept.
 share :: proc "contextless" (self: ^$T) -> ^T {
 	if self == nil { return nil }
-	context = ctx
+	context = here()
 	if rc := counted_object(rawptr(object_of(self))); rc != nil { ref_counted_reference(rc) }
 	return self
 }
@@ -899,8 +916,8 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	assert(rpc.mode == .NONE || SELF, "godot_odin: an RPC is an instance method, whose first parameter is ^T")
 
 	ptrcall :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		c := Call{self = self_of(T, instance) if SELF else nil, slots = args}
 		when RET == 1 {
 			R :: intrinsics.type_proc_return_type(P, 0)
@@ -910,9 +927,9 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 		}
 	}
 	call :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-		context = ctx
-		enter()
-		when ODIN_DEBUG { variant_calls += 1 }
+		mark := enter()
+		context = call_context(mark)
+		when ODIN_DEBUG { intrinsics.atomic_add_explicit(&variant_calls, 1, .Relaxed) }
 		m := (^Method)(userdata)
 		// fill_args writes `filled` for every parameter and `made[i]` only where it sets `built[i]`,
 		// so only `built` needs zeroing.
@@ -929,9 +946,9 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	// `call` for a method no argument of which can need a new value built: none is an Array or a
 	// packed array, so each argument is passed as it came or not at all.
 	call_plain :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-		context = ctx
-		enter()
-		when ODIN_DEBUG { variant_calls += 1 }
+		mark := enter()
+		context = call_context(mark)
+		when ODIN_DEBUG { intrinsics.atomic_add_explicit(&variant_calls, 1, .Relaxed) }
 		m := (^Method)(userdata)
 		filled: [MAX_ARGS + 1]gde.ConstVariantPtr = ---
 		if !fill_args(m, args, count, &filled[0], nil, nil, err, true) { return }
@@ -941,9 +958,9 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	// `call` for a vararg method: the arguments past `m.count` go to the `[]Variant` parameter as
 	// shallow copies in the temp arena, which the engine's own Variants keep alive for the call.
 	call_vararg :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-		context = ctx
-		enter()
-		when ODIN_DEBUG { variant_calls += 1 }
+		mark := enter()
+		context = call_context(mark)
+		when ODIN_DEBUG { intrinsics.atomic_add_explicit(&variant_calls, 1, .Relaxed) }
 		m := (^Method)(userdata)
 		filled: [MAX_ARGS + 1]gde.ConstVariantPtr = ---
 		made: [MAX_ARGS + 1]Variant = ---
@@ -1280,7 +1297,7 @@ call_script :: proc "contextless" (self: ^$T, name: ^StringName, args: ..Variant
 	err: gde.CallError
 	gde.object_call_script_method(object, name, &at[0], gde.Int(len(args)), &ret, &err)
 	if err.error != .OK {
-		context = ctx
+		context = here()
 		error("call_script: the script's override failed (call error %v)", err.error, loc = loc)
 	}
 	return ret, true
@@ -1289,6 +1306,7 @@ call_script :: proc "contextless" (self: ^$T, name: ^StringName, args: ..Variant
 // Gives class `c` to the editor as a plugin; `c` must extend EditorPlugin. Call it from `entry`'s
 // `editor` proc, after `class`. It leaves the editor before the class unregisters.
 editor_plugin :: proc(c: ^Class($T)) {
+	main_only("editor_plugin")
 	assert(registering_editor, "godot_odin: editor_plugin runs in entry's editor proc")
 	gde.editor_add_plugin(&c.name)
 	append(&plugins, &c.name)
@@ -1477,7 +1495,7 @@ put_return :: #force_inline proc "contextless" (ret: gde.VariantPtr, value: $A) 
 		variant_into((^Variant)(ret), value)
 		when intrinsics.type_is_pointer(A) && intrinsics.type_base_type(A) != rawptr {
 			if value != nil {
-				context = ctx
+				context = here()
 				release(counted_object(rawptr(object_of(value))))
 			}
 		} else when intrinsics.type_base_type(A) == rawptr {
@@ -1495,7 +1513,7 @@ put_return :: #force_inline proc "contextless" (ret: gde.VariantPtr, value: $A) 
 
 @(private)
 counted_engine_object :: proc "contextless" (obj: rawptr) -> RefCounted {
-	context = ctx
+	context = here()
 	return counted_object(obj)
 }
 
@@ -1530,7 +1548,6 @@ SCAN_WORDS :: 27
 // An editor build skips the type record by design. Any other layout it cannot prove is an engine
 // whose Object no longer matches the one measured, so it logs an error and every instance takes
 // the slower path: an instance binding, or the engine's `object_set_instance`.
-@(private)
 find_instance_slot :: proc(object: gde.ObjectPtr, instance: rawptr, before: ^[SCAN_WORDS]rawptr) {
 	slot_checked = true
 	words := ([^]rawptr)(object)
@@ -1547,7 +1564,7 @@ find_instance_slot :: proc(object: gde.ObjectPtr, instance: rawptr, before: ^[SC
 		error("godot_odin: instance not found in the first 16 words of an Object; using instance bindings", cause = "instance slot not proven")
 		return
 	}
-	instance_slot = uintptr(found * size_of(rawptr))
+	intrinsics.atomic_store_explicit(&instance_slot, uintptr(found * size_of(rawptr)), .Relaxed)
 	editor := string_of("editor")
 	defer destroy[.STRING](&editor)
 	if os_has_feature(os_singleton(), editor) { return }
@@ -1564,31 +1581,18 @@ find_instance_slot :: proc(object: gde.ObjectPtr, instance: rawptr, before: ^[SC
 		error("godot_odin: object_set_instance set no type record in the first %d bytes of an Object; using the engine's call", SCAN_WORDS * size_of(rawptr), cause = "type record slot not proven")
 		return
 	}
-	gdtype_slot = uintptr(other * size_of(rawptr))
+	intrinsics.atomic_store_explicit(&gdtype_slot, uintptr(other * size_of(rawptr)), .Relaxed)
 }
 
 // Does what `object_set_instance` does to `object` once its class is known: points it at the class
 // record `extension`, the instance and the type record `gdtype`.
 @(private)
 put_instance :: #force_inline proc "contextless" (object: gde.ObjectPtr, extension, instance, gdtype: rawptr) {
-	(^rawptr)(uintptr(object) + instance_slot - size_of(rawptr))^ = extension
-	(^rawptr)(uintptr(object) + instance_slot)^ = instance
-	(^rawptr)(uintptr(object) + gdtype_slot)^ = gdtype
-}
-
-// What `check_abstract` and `abstract_queue` call, bound on the main thread as the first abstract
-// class registers: an abstract class's instance can be made, and checked, on a resource loader's
-// thread, where the generated wrappers' bind-on-first-call statics would race.
-@(private)
-abstract_get_script: gde.MethodBindPtr
-@(private)
-abstract_call_deferred: StringName
-
-@(private)
-abstract_bind :: proc "contextless" () {
-	if abstract_get_script != nil { return }
-	abstract_get_script = method_bind("Object", "get_script", 1214101251)
-	abstract_call_deferred = static_name("call_deferred")
+	// The class's `gdtype`, loaded with acquire, is set only after the slots were.
+	slot := intrinsics.atomic_load_explicit(&instance_slot, .Relaxed)
+	(^rawptr)(uintptr(object) + slot - size_of(rawptr))^ = extension
+	(^rawptr)(uintptr(object) + slot)^ = instance
+	(^rawptr)(uintptr(object) + intrinsics.atomic_load_explicit(&gdtype_slot, .Relaxed))^ = gdtype
 }
 
 // What one abstract instance's check carries: the instance's id and its class's error text.
@@ -1603,7 +1607,8 @@ Abstract_Check :: struct {
 // resource load makes it on a loader thread, whose own call queue the loader flushes there once
 // the resource is loaded; any other thread's instance is checked on the main thread at the end of
 // the frame. The engine drops the call when the object is freed first. Calls only the engine's
-// thread-safe allocator, `callable_custom_create2` and Callable `call_deferred`.
+// thread-safe allocator, `callable_custom_create2` and Callable `call_deferred`, whose name is
+// interned as any thread may come first.
 @(private)
 abstract_queue :: proc "contextless" (text: cstring, object: gde.ObjectPtr) {
 	check := (^Abstract_Check)(static_alloc(size_of(Abstract_Check)))
@@ -1621,7 +1626,8 @@ abstract_queue :: proc "contextless" (text: cstring, object: gde.ObjectPtr) {
 	self := borrowed(.CALLABLE, &cb)
 	ret: Variant
 	err: gde.CallError
-	gde.variant_call(&self, &abstract_call_deferred, nil, 0, &ret, &err)
+	name := intern("call_deferred")
+	gde.variant_call(&self, &name, nil, 0, &ret, &err)
 	gde.variant_destroy(&ret)
 	destroy[.CALLABLE](&cb)
 }
@@ -1637,8 +1643,7 @@ check_abstract :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, coun
 	check := (^Abstract_Check)(userdata)
 	object := gde.object_get_instance_from_id(gde.ObjectInstanceID(check.id))
 	if object == nil { return }
-	script: Variant
-	gde.object_method_bind_ptrcall(abstract_get_script, object, nil, &script)
+	script := object_get_script(Object(object))
 	defer gde.variant_destroy(&script)
 	if gde.variant_get_type(&script) != .NIL { return }
 	gde.print_error(check.text, #procedure, #file, #line, 1)

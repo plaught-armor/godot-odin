@@ -29,7 +29,8 @@ VAR_TEXT_STACK_KEYS :: 32
 // `var_to_str(variable)`, which the caller destroys.
 variant_utility_var_to_str :: proc "contextless" (variable: Variant) -> String {
 	v := variable
-	context = runtime.default_context()
+	mark := enter()
+	context = call_context(mark)
 	t: Text = ---
 	t.at, t.cap, t.heap = 0, TEXT_STACK, nil
 	if var_text(&t, &v, 0) { return text_string(&t) }
@@ -40,8 +41,8 @@ variant_utility_var_to_str :: proc "contextless" (variable: Variant) -> String {
 // var_to_str through the engine.
 @(cold)
 engine_var_to_str :: proc "contextless" (v: ^Variant) -> (out: String) {
-	@(static) fn: gde.PtrUtilityFunction
-	if fn == nil { fn = utility_function("var_to_str", 866625479) }
+	@(static) fn_word: gde.PtrUtilityFunction
+	fn := utility_function_once(&fn_word, "var_to_str", 866625479)
 	args := [1]gde.ConstTypePtr{v}
 	fn(&out, &args[0], 1)
 	return

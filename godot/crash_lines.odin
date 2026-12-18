@@ -196,7 +196,7 @@ crash_lines_load :: proc(path: cstring) {
 
 // Frees the tables.
 crash_lines_free :: proc "contextless" () {
-	context = ctx
+	context = here()
 	delete(crash_rows)
 	delete(crash_line_files)
 	delete(crash_syms)

@@ -59,8 +59,8 @@ variant_utility_var_to_bytes_with_objects :: proc "contextless" (variable: Varia
 // var_to_bytes or var_to_bytes_with_objects, `name`, through the engine. Both share their hash.
 @(cold)
 engine_var_to_bytes :: proc "contextless" (v: ^Variant, $name: cstring) -> (out: PackedByteArray) {
-	@(static) fn: gde.PtrUtilityFunction
-	if fn == nil { fn = utility_function(name, 2947269930) }
+	@(static) fn_word: gde.PtrUtilityFunction
+	fn := utility_function_once(&fn_word, name, 2947269930)
 	args := [1]gde.ConstTypePtr{v}
 	fn(&out, &args[0], 1)
 	return
@@ -367,8 +367,8 @@ variant_utility_bytes_to_var_with_objects :: proc "contextless" (bytes: PackedBy
 // bytes_to_var or bytes_to_var_with_objects, `name`, through the engine. Both share their hash.
 @(cold)
 engine_bytes_to_var :: proc "contextless" (b: ^PackedByteArray, $name: cstring) -> (out: Variant) {
-	@(static) fn: gde.PtrUtilityFunction
-	if fn == nil { fn = utility_function(name, 4249819452) }
+	@(static) fn_word: gde.PtrUtilityFunction
+	fn := utility_function_once(&fn_word, name, 4249819452)
 	args := [1]gde.ConstTypePtr{b}
 	fn(&out, &args[0], 1)
 	return
@@ -588,7 +588,6 @@ unbytes_node_path :: proc "contextless" (r: ^Bytes_In, out: ^Variant) -> bool {
 // what the engine must decode: a type out of range or bad text, where it fails, and a script in
 // full, which it loads.
 unbytes_container :: proc "contextless" (r: ^Bytes_In, kind: u32, full: bool) -> (t: gde.VariantType, class: StringName, ok: bool) {
-	@(static) as_id: StringName
 	switch Container_Kind(kind) {
 	case .NONE:
 		return .NIL, {}, true
@@ -607,7 +606,7 @@ unbytes_container :: proc "contextless" (r: ^Bytes_In, kind: u32, full: bool) ->
 		string_release(&s)
 		if full { return }
 	}
-	if as_id == {} { as_id = static_name("EncodedObjectAsID") }
+	as_id := intern("EncodedObjectAsID")
 	return .OBJECT, name_ref(&as_id), true
 }
 

@@ -179,7 +179,7 @@ def emit_builtins(names, class_proc_names):
 
 
 def class_procs():
-    """Maps each engine class to its (proc name, method name) pairs, by the method_bind line. A
+    """Maps each engine class to its (proc name, method name) pairs, by the method_bind_once line. A
     signal's proc, by its engine_signal line, gives the pair (proc name, signal_<name>)."""
     by_class = {}
     current = None
@@ -190,7 +190,7 @@ def class_procs():
             continue
         if current is None:
             continue
-        bind = re.search(r'method_bind\("(\w+)", "(\w+)"', line)
+        bind = re.search(r'method_bind_once\(&__mb_word, "(\w+)", "(\w+)"', line)
         signal = re.search(r'engine_signal\(&__sn, "(\w+)", "(\w+)"', line)
         if bind or signal:
             klass, method = (bind or signal).groups()

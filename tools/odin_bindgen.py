@@ -37,6 +37,16 @@ ODIN_KEYWORDS = {
 }
 
 
+def lazy_word(var, type, helper, args):
+    """The lines that look an engine word up on a wrapper's first call and keep it in a static.
+
+    Any thread may make that first call, so the static is read and written with relaxed atomics
+    (plain movs on x86). Relaxed is enough: every thread finds the same value, the value owns
+    nothing, and the engine published what it points to before it handed the word over. Two
+    threads racing on the first call both look it up and both store the same word. The helpers
+    sit in godot/core.odin."""
+    return f"\t@(static) {var}_word: {type}\n\t{var} := {helper}(&{var}_word, {args})\n"
+
 def ident(name):
     return name + "_" if name in ODIN_KEYWORDS else name
 
@@ -894,8 +904,7 @@ class Api:
         else:
             body += f"\tdefer gde.variant_destroy(&__ret)\n\treturn from_variant({ret}, &__ret)\n"
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
-        head = (f"\t@(static) __mb: gde.MethodBindPtr\n"
-                f"\tif __mb == nil {{ __mb = method_bind(\"{cls}\", \"{m['name']}\", {m['hash']}) }}\n")
+        head = lazy_word("__mb", "gde.MethodBindPtr", "method_bind_once", f"\"{cls}\", \"{m['name']}\", {m['hash']}")
         owns = "// Owns the Variant it answers: destroy it.\n" if ret == "Variant" else ""
         return f"{owns}{sig} {{\n{head}{body}}}\n"
 
@@ -914,8 +923,7 @@ class Api:
         if not m.get("is_static"):
             params.insert(0, f"self: {cls}")
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
-        head = (f"\t@(static) __mb: gde.MethodBindPtr\n"
-                f"\tif __mb == nil {{ __mb = method_bind(\"{cls}\", \"{m['name']}\", {m['hash']}) }}\n")
+        head = lazy_word("__mb", "gde.MethodBindPtr", "method_bind_once", f"\"{cls}\", \"{m['name']}\", {m['hash']}")
         # The engine returns a counted object as a Ref written into the slot, which holds a reference.
         owns = "// Owns a reference: release it.\n" if self.classes.get(ret, {}).get("is_refcounted") else ""
         return f"{owns}{sig} {{\n{head}{body}}}\n"
@@ -932,8 +940,7 @@ class Api:
         params = self.vararg_params(m.get("arguments", []))
         params.insert(0, f"self: ^{bname}")
         call = "gde.variant_call(&__self, &__name, {args}, gde.Int({count}), &__ret, &__err)"
-        body = (f"\t@(static) __name: StringName\n"
-                f"\tif __name == {{}} {{ __name = static_name(\"{m['name']}\") }}\n"
+        body = (f"\t__name := intern(\"{m['name']}\")\n"
                 f"\t__self := borrowed(.{snake(bname).upper()}, self)\n\t__ret: Variant\n\t__err: gde.CallError\n")
         body += self.vararg_body(m.get("arguments", []), f"{bname}.{m['name']}", call)
         if not ret:
@@ -965,8 +972,7 @@ class Api:
             params.insert(0, f"self: ^{bname}")
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
         vt = VARIANT_TYPE[bname]
-        head = (f"\t@(static) __fn: gde.PtrBuiltInMethod\n"
-                f"\tif __fn == nil {{ __fn = builtin_method(.{vt}, \"{m['name']}\", {m['hash']}) }}\n")
+        head = lazy_word("__fn", "gde.PtrBuiltInMethod", "builtin_method_once", f".{vt}, \"{m['name']}\", {m['hash']}")
         tuned = "@(enable_target_feature = HASH_TUNING)\n" if (bname, m["name"]) in HASH_TUNED else ""
         return f"{tuned}{sig} {{\n{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
 
@@ -992,8 +998,7 @@ class Api:
             out.append(
                 f'{name} :: proc "contextless" ({", ".join(params)}) -> (__r: {bname}) {{\n'
                 f"{LIFETIME_IN_PLACE.get(name, '')}"
-                f"\t@(static) __fn: gde.PtrConstructor\n"
-                f"\tif __fn == nil {{ __fn = gde.variant_get_ptr_constructor(.{vt}, {ctor['index']}) }}\n"
+                + lazy_word("__fn", "gde.PtrConstructor", "ptr_constructor_once", f".{vt}, {ctor['index']}") +
                 f"{body}\t__fn(&__r, {'&__args[0]' if n else 'nil'})\n\treturn\n}}\n")
         if names:
             # One short name for every constructor; Odin picks the member by the argument types.
@@ -1002,8 +1007,7 @@ class Api:
             out.append(
                 f'{snake(bname)}_destroy :: proc "contextless" (self: ^{bname}) {{\n'
                 f"{LIFETIME_IN_PLACE.get(snake(bname) + '_destroy', '')}"
-                f"\t@(static) __fn: gde.PtrDestructor\n"
-                f"\tif __fn == nil {{ __fn = gde.variant_get_ptr_destructor(.{vt}) }}\n"
+                + lazy_word("__fn", "gde.PtrDestructor", "ptr_destructor_once", f".{vt}") +
                 f"\t__fn(self)\n}}\n")
         return "".join(out)
 
@@ -1042,8 +1046,7 @@ class Api:
         ret = self.odin_type(f["return_type"]) if "return_type" in f else ""
         arguments = f.get("arguments", [])
         fixed = len(arguments)
-        head = (f"\t@(static) __fn: gde.PtrUtilityFunction\n"
-                f"\tif __fn == nil {{ __fn = utility_function(\"{f['name']}\", {f['hash']}) }}\n")
+        head = lazy_word("__fn", "gde.PtrUtilityFunction", "utility_function_once", f"\"{f['name']}\", {f['hash']}")
         if f["name"] in UTILITY_IN_HOUSE:
             # The parameters as generated, forwarded to godot/utility.odin's in-house port.
             params = self.args_and_ptrs(arguments)[0]
@@ -1107,9 +1110,8 @@ class Api:
         for s in self.data["singletons"]:
             out.append(
                 f'{snake(s["name"])}_singleton :: proc "contextless" () -> {s["type"]} {{\n'
-                f"\t@(static) __s: {s['type']}\n"
-                f"\tif __s == nil {{ __s = {s['type']}(singleton(\"{s['name']}\")) }}\n"
-                f"\treturn __s\n}}\n")
+                + lazy_word("__s", "gde.ObjectPtr", "singleton_once", f"\"{s['name']}\"") +
+                f"\treturn {s['type']}(__s)\n}}\n")
         return "".join(out)
 
 # The scalar utility functions godot/utility.odin computes in house, as `scalar_<name>`.

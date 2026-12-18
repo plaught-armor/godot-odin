@@ -276,7 +276,7 @@ from_slot :: #force_inline proc "contextless" ($A: typeid, p: gde.ConstTypePtr) 
 		if p == nil { return nil }
 		return A(instance_raw((^rawptr)(p)^, class_slot(intrinsics.type_elem_type(A))^))
 	} else when A == string {
-		context = ctx
+		context = here()
 		return utf8((^String)(p)^, context.temp_allocator)
 	} else { return (^A)(p)^ }
 }
@@ -288,7 +288,7 @@ object_to_slot :: proc "contextless" (p: gde.TypePtr, obj: rawptr) {
 		(^rawptr)(p)^ = nil
 		return
 	}
-	context = ctx
+	context = here()
 	if rc := counted_object(obj); rc != nil {
 		gde.ref_set_object(p, gde.ObjectPtr(obj))
 		ref_counted_unreference(rc)
@@ -370,7 +370,7 @@ from_variant :: proc "contextless" ($A: typeid, v: gde.ConstVariantPtr) -> A {
 		}
 	} else when A == Variant { return (^Variant)(v)^ }
 	else when A == string {
-		context = ctx
+		context = here()
 		return utf8((^String)(internal[.STRING](auto_cast v))^, context.temp_allocator)
 	} else { return (^A)(internal[variant_type(A)](auto_cast v))^ }
 }
