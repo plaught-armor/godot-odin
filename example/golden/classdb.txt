@@ -439,6 +439,10 @@ class Ticker : Node
 class WalkMath : Object (not instantiable)
   method apply(f: Callable usage=6, x: float usage=6) -> float usage=6 flags=33
   method call_float(target: Object usage=6, method: StringName usage=6, x: float usage=6) -> float usage=6 flags=33
+  method co_cancel() -> Nil usage=6 flags=33
+  method co_count(n: int usage=6) -> Nil usage=6 flags=33
+  method co_resume() -> bool usage=6 flags=33
+  method co_state(which: int usage=6) -> int usage=6 flags=33
   method distance(speed: float usage=6, time: float usage=6) -> float usage=6 flags=33
   method is_walker(obj: Object usage=6) -> bool usage=6 flags=33
   method scratch(bytes: int usage=6) -> int usage=6 flags=33

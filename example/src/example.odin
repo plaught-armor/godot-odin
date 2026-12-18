@@ -61,6 +61,10 @@ register :: proc() {
 	godot.method(m, "speed_of", speed_of, {"walker"})
 	godot.method(m, "scratch", scratch, {"bytes"})
 	godot.method(m, "temp_in_use", temp_in_use)
+	godot.method(m, "co_count", co_count, {"n"})
+	godot.method(m, "co_resume", co_resume)
+	godot.method(m, "co_cancel", co_cancel)
+	godot.method(m, "co_state", co_state, {"which"})
 
 	register_extras()
 	register_swarm()
@@ -102,6 +106,48 @@ scratch :: proc(bytes: i64) -> i64 {
 // Bytes of temp memory held now, between calls.
 temp_in_use :: proc() -> i64 {
 	return godot.temp_used()
+}
+
+// The coroutine lane: one coroutine at a time, counting steps, suspended between them.
+co: ^godot.Coroutine
+co_steps, co_finished, co_cancelled, co_lost: i64
+
+// Starts a coroutine that takes `n` steps, suspending after each, and checks that a local made
+// before each suspend is intact after it. Runs it to its first suspend.
+co_count :: proc(n: i64) {
+	run :: proc(data: rawptr) {
+		n := i64(uintptr(data))
+		for i in 0 ..< n {
+			square := i * i
+			co_steps += 1
+			if !godot.coroutine_suspend() {
+				co_cancelled += 1
+				return
+			}
+			if square != i * i { co_lost += 1 }
+		}
+		co_finished += 1
+	}
+	co = godot.coroutine_start(run, rawptr(uintptr(n)))
+}
+
+// Resumes the coroutine for one step. Answers whether it is still suspended.
+co_resume :: proc() -> bool {
+	if co == nil { return false }
+	if !godot.coroutine_resume(co) { co = nil }
+	return co != nil
+}
+
+co_cancel :: proc() {
+	if co != nil { godot.coroutine_cancel(co) }
+	co = nil
+}
+
+// By `which`: 0 steps taken, 1 finished runs, 2 cancelled runs, 3 locals lost, 4 stacks mapped
+// since load.
+co_state :: proc(which: i64) -> i64 {
+	state := [5]i64{co_steps, co_finished, co_cancelled, co_lost, i64(godot.coroutine_stacks)}
+	return state[which] if which >= 0 && which < len(state) else -1
 }
 
 ticker_ready :: proc(self: ^Ticker) {
