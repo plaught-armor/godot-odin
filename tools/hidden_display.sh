@@ -12,7 +12,9 @@ trap 'rm -rf "$dir"' EXIT
 {
 	echo '#!/usr/bin/env bash'
 	# kwin's own output goes to its log; the command writes to this script's stdout and stderr.
-	printf 'exec >/proc/%d/fd/1 2>/proc/%d/fd/2\n' "$$" "$$"
+	# Opened to append: each open of /proc/PID/fd/N is a new file description, so with plain `>`
+	# and a file behind both, stdout and stderr would each start at offset 0 and overwrite each other.
+	printf 'exec >>/proc/%d/fd/1 2>>/proc/%d/fd/2\n' "$$" "$$"
 	printf 'cd %q || exit 1\n' "$PWD"
 	printf '%q ' "$@"
 	printf '\necho $? > %q\n' "$dir/status"
