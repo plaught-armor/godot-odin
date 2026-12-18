@@ -157,13 +157,14 @@ handle_set_destroy :: proc(s: ^Handle_Set, allocator := context.allocator) {
 }
 
 // Adds `h`; false when it is there already, is the zero handle, or names no slot of the set's
-// capacity. A handle of the same slot already there, stale since `h` is newer, is replaced in
-// place.
+// capacity. A handle of the same slot already there is replaced in place when `h` is newer, so a
+// stale member gives way to the slot's new entity; when `h` is the older one, it is stale itself
+// and answers false, leaving the member in place. Newer is by generation, across its wrap.
 handle_set_insert :: proc "contextless" (s: ^Handle_Set, h: Handle) -> bool {
 	if h.gen == 0 || int(h.index) >= len(s.at) { return false }
 	at := s.at[h.index]
 	if at != 0 {
-		if s.items[at - 1] == h { return false }
+		if i32(h.gen - s.items[at - 1].gen) <= 0 { return false }
 		s.items[at - 1] = h
 		return true
 	}
