@@ -212,7 +212,9 @@ What each call does:
 - **`godot.method(c, name, proc, args, defaults)`** registers a method. If the proc's first
   parameter is `^Walker`, it is an instance method; otherwise it is static. The parameter and
   return types come from the signature. The proc must be a compile-time constant, a named proc
-  or a proc literal, so each method gets its own entry points that call it directly.
+  or a proc literal, so each method gets its own entry points that call it directly. An
+  `rpc = {mode = .ANY_PEER}` argument makes it callable over the network, as `@rpc` does. See
+  [Methods and properties](api/core.md#methods-and-properties).
 - **`godot.signal` / `godot.emit`** register a signal and emit it. The signal's proc type gives its
   parameter names and types, and the compiler checks each `emit` against them. `godot.connect`
   connects an Odin handler to it with the same check.

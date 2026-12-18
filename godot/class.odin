@@ -61,6 +61,42 @@ Class :: struct($T: typeid) {
 	layout:       Layout,
 	// Engine virtuals this class overrides, which `override` adds.
 	virtuals:     [dynamic]^Virtual,
+	// The RPC config of each method registered with one, set on every instance as it is made.
+	rpcs:         [dynamic]^Rpc_Config,
+}
+
+// How a method is called over the network, as GDScript's `@rpc` annotation sets it; `method`
+// takes one. The zero value is no RPC. With `mode` set, the other fields default as `@rpc` does:
+// reliable, not called on the caller too, on channel 0.
+RPC :: struct {
+	mode:       RPC_Mode,
+	transfer:   RPC_Transfer,
+	// The caller runs the method too, as `@rpc("call_local")` does.
+	call_local: bool,
+	channel:    i32,
+}
+
+// Who may call an RPC: only the node's multiplayer authority, or any peer.
+RPC_Mode :: enum u8 {
+	NONE,
+	AUTHORITY,
+	ANY_PEER,
+}
+
+// How an RPC's packets travel, as `MultiplayerPeer.TransferMode` names them. RELIABLE is first so
+// that it is the default, as it is for `@rpc`.
+RPC_Transfer :: enum u8 {
+	RELIABLE,
+	UNRELIABLE,
+	UNRELIABLE_ORDERED,
+}
+
+// One method's RPC config as `Node.rpc_config` takes it, made once when the method registers and
+// destroyed at unload.
+@(private)
+Rpc_Config :: struct {
+	method: StringName,
+	config: Variant,
 }
 
 // What a class does beyond its fields and methods, given to `class`. Every hook is optional, and the
@@ -161,6 +197,9 @@ registering_editor: bool
 // Names that live until unload: class, parent, signal and argument class names.
 @(private)
 owned: [dynamic]^StringName
+// Every class's RPC configs, destroyed at unload.
+@(private)
+owned_rpcs: [dynamic]^Rpc_Config
 @(private)
 on_register: proc()
 @(private)
@@ -371,6 +410,11 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	for name in owned { destroy[.STRING_NAME](name) }
 	for path in owned_paths { destroy[.NODE_PATH](path) }
 	clear(&owned_paths)
+	for r in owned_rpcs {
+		destroy[.STRING_NAME](&r.method)
+		gde.variant_destroy(&r.config)
+	}
+	clear(&owned_rpcs)
 	name_cache_close()
 	crash_report_uninstall()
 }
@@ -407,6 +451,7 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		// A RefCounted object returns holding the one reference its caller takes over.
 		object := gde.classdb_construct_object3(&c.parent)
 		attach(c, object)
+		apply_rpcs(c.rpcs[:], object)
 		if notify_postinitialize != 0 { object_notification(Object(object), 0, false) }
 		return object
 	}
@@ -415,6 +460,8 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	recreate :: proc "c" (userdata: rawptr, object: gde.ObjectPtr) -> gde.ClassInstancePtr {
 		c := (^Class(T))(userdata)
 		instance := attach(c, object)
+		// The node kept its configs; set them again, since the reloaded class may change them.
+		apply_rpcs(c.rpcs[:], object)
 		// A node already ready gets no second POST_ENTER_TREE: wire the fresh `T` now.
 		if c.ready != nil && node_is_node_ready(Node(object)) {
 			context = ctx
@@ -720,6 +767,55 @@ self_of :: #force_inline proc "contextless" ($T: typeid, instance: gde.ClassInst
 	return (^T)(uintptr(instance) + HEADER)
 }
 
+// Sets each RPC config on the node `object`, as a script's `@rpc` methods are set on its node.
+// The engine reads a node's configs when it first sends or takes an RPC for it, so they are set
+// as the instance is made, before anything can call one.
+@(private)
+apply_rpcs :: proc "contextless" (rpcs: []^Rpc_Config, object: gde.ObjectPtr) {
+	for r in rpcs { node_rpc_config(Node(object), r.method, r.config) }
+}
+
+// Builds the config `rpc` stands for, keyed as `Node.rpc_config` reads it, and keeps it for
+// every instance of `c`, which must extend Node.
+@(private)
+add_rpc :: proc(c: ^Class($T), name: cstring, rpc: RPC) {
+	assert(class_db_is_parent_class(class_db_singleton(), c.parent, intern("Node")), "godot_odin: an RPC method needs a class that extends Node")
+	assert(rpc.channel >= 0, "godot_odin: an RPC channel is 0 or more")
+	modes := [RPC_Mode]MultiplayerAPI_RPCMode {
+		.NONE      = .RPC_MODE_DISABLED,
+		.AUTHORITY = .RPC_MODE_AUTHORITY,
+		.ANY_PEER  = .RPC_MODE_ANY_PEER,
+	}
+	transfers := [RPC_Transfer]MultiplayerPeer_TransferMode {
+		.RELIABLE           = .TRANSFER_MODE_RELIABLE,
+		.UNRELIABLE         = .TRANSFER_MODE_UNRELIABLE,
+		.UNRELIABLE_ORDERED = .TRANSFER_MODE_UNRELIABLE_ORDERED,
+	}
+	d := dictionary_new_default()
+	entries := [4]struct {
+		key:   string,
+		value: Variant,
+	} {
+		{"rpc_mode", variant(i64(modes[rpc.mode]))},
+		{"transfer_mode", variant(i64(transfers[rpc.transfer]))},
+		{"call_local", variant(rpc.call_local)},
+		{"channel", variant(i64(rpc.channel))},
+	}
+	for &e in entries {
+		key := variant(e.key)
+		set := dictionary_set(&d, key, e.value)
+		assert(set, "godot_odin: the engine refused an RPC config entry")
+		gde.variant_destroy(&key)
+		gde.variant_destroy(&e.value)
+	}
+	r := new(Rpc_Config)
+	gde.string_name_new_with_utf8_chars(&r.method, name)
+	r.config = variant(d)
+	destroy[.DICTIONARY](&d)
+	append(&c.rpcs, r)
+	append(&owned_rpcs, r)
+}
+
 // Registers `f` as method `name`. A proc whose first parameter is `^T` is an instance method and
 // gets the instance's `self`; any other proc is static. Parameters and the return cross as
 // `variant_type` maps them; counted ones (strings, arrays) are borrowed for the call. `args` names
@@ -727,7 +823,9 @@ self_of :: #force_inline proc "contextless" ($T: typeid, instance: gde.ClassInst
 // Variant) when a Variant call leaves them out. A last parameter of type `[]Variant` makes the
 // method vararg: it takes the arguments past the others, borrowed for the call (`variant_copy` one
 // to keep it), and `args` and `defaults` cover only the others. A vararg method has no ptrcall.
-method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defaults: []any = nil) where intrinsics.type_is_proc(P) {
+// `rpc` with a mode makes an instance method of a Node class callable over the network, as
+// GDScript's `@rpc` does: every instance gets the config as it is made.
+method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defaults: []any = nil, rpc: RPC = {}) where intrinsics.type_is_proc(P) {
 	N :: intrinsics.type_proc_parameter_count(P)
 	PT :: ^T
 	when N > 0 { SELF :: intrinsics.type_proc_parameter_type(P, 0) == PT } else { SELF :: false }
@@ -739,6 +837,7 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	#assert(RET <= 1, "godot_odin: a method returns one value at most")
 	assert(args == nil || len(args) == ARGS, "godot_odin: one name per parameter")
 	assert(len(defaults) <= ARGS, "godot_odin: more defaults than parameters")
+	assert(rpc.mode == .NONE || SELF, "godot_odin: an RPC is an instance method, whose first parameter is ^T")
 
 	ptrcall :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
 		context = ctx
@@ -869,6 +968,7 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	gde.classdb_register_extension_class_method(library, &c.name, &info)
 	destroy[.STRING_NAME](&method_name)
 	for i in 0 ..< int(m.count) { destroy[.STRING_NAME](&d.names[i]) }
+	if rpc.mode != .NONE { add_rpc(c, name, rpc) }
 }
 
 // What registering a method tells the engine about its parameters, filled by `describe_params`.
