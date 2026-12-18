@@ -14,18 +14,30 @@ registered classes.
 - **Engine:** Godot **4.7** or later. The core uses interface functions that 4.7 added
   (`classdb_construct_object3`, `classdb_register_extension_class6`, `variant_get_type_by_name`),
   so 4.6 and older will not load it. The bindings in `godot/gen_*` are generated from
-  **4.7.2-stable**.
+  **4.8-stable**; the example's tests pass on 4.7 and 4.8.
+- **Compiler:** Odin **dev-2026-12**. Older releases fail to build the core: it uses the
+  `core:simd/x86` carry-less multiply, the `strconv` float flags and the pointer variants of
+  `runtime.Type_Info` that dev-2026-12 brought.
 - **Build configuration:** `float_64` (single-precision `real_t`, 64-bit pointers), the default
   engine build. A double-precision build needs a change to `CONFIG` in `tools/odin_bindgen.py`.
 - **Platforms:** developed and tested on Linux x86_64. CI also builds the core and the example on
   Windows and macOS, but no one has loaded the library in Godot there.
 - **Coverage:** every class, builtin and utility method in the API is bound. Anything the bindgen
-  cannot bind goes in `godot/gen_skipped.txt`, which is empty for 4.7.
+  cannot bind goes in `godot/gen_skipped.txt`, which is empty for 4.8.
 - **Known engine issue:** in Godot 4.7, the first `--import` of a project with no
   `.godot/extension_list.cfg` crashes at the end of the scan if any GDExtension registers an
   exposed class (a godot-cpp extension crashes there too). The import still writes the file and
   later runs are clean, so `example/build.sh` and `bench/build.sh` import once and ignore its exit
   status.
+
+### Versions
+
+Each tag names the Odin release it builds with and the engine its bindings come from.
+
+| Tag | Odin | Bindings from | Loads on |
+|---|---|---|---|
+| v0.2.0 | dev-2026-12 | 4.8-stable | 4.7 or later |
+| v0.1.0 | dev-2026-10 | 4.7.2-stable | 4.7 or later |
 
 ## Layout
 

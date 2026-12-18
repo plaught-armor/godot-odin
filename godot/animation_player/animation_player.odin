@@ -31,6 +31,7 @@ get_speed_scale                     :: godot.animation_player_get_speed_scale
 has_section                         :: godot.animation_player_has_section
 is_animation_active                 :: godot.animation_player_is_animation_active
 is_auto_capture                     :: godot.animation_player_is_auto_capture
+is_clear_cache_on_stop_enabled      :: godot.animation_player_is_clear_cache_on_stop_enabled
 is_movie_quit_on_finish_enabled     :: godot.animation_player_is_movie_quit_on_finish_enabled
 is_playing                          :: godot.animation_player_is_playing
 pause                               :: godot.animation_player_pause
@@ -51,6 +52,7 @@ set_auto_capture_ease_type          :: godot.animation_player_set_auto_capture_e
 set_auto_capture_transition_type    :: godot.animation_player_set_auto_capture_transition_type
 set_autoplay                        :: godot.animation_player_set_autoplay
 set_blend_time                      :: godot.animation_player_set_blend_time
+set_clear_cache_on_stop_enabled     :: godot.animation_player_set_clear_cache_on_stop_enabled
 set_current_animation               :: godot.animation_player_set_current_animation
 set_default_blend_time              :: godot.animation_player_set_default_blend_time
 set_method_call_mode                :: godot.animation_player_set_method_call_mode

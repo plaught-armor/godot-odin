@@ -20,6 +20,7 @@ get_next_frame_time                            :: godot.open_xrapi_extension_get
 get_openxr_version                             :: godot.open_xrapi_extension_get_openxr_version
 get_play_space                                 :: godot.open_xrapi_extension_get_play_space
 get_predicted_display_time                     :: godot.open_xrapi_extension_get_predicted_display_time
+get_primary_view_count                         :: godot.open_xrapi_extension_get_primary_view_count
 get_projection_layer                           :: godot.open_xrapi_extension_get_projection_layer
 get_render_state_z_far                         :: godot.open_xrapi_extension_get_render_state_z_far
 get_render_state_z_near                        :: godot.open_xrapi_extension_get_render_state_z_near

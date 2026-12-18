@@ -7,8 +7,10 @@ import "../../godot"
 
 BoxContainer :: godot.BoxContainer
 
-add_spacer    :: godot.box_container_add_spacer
-get_alignment :: godot.box_container_get_alignment
-is_vertical   :: godot.box_container_is_vertical
-set_alignment :: godot.box_container_set_alignment
-set_vertical  :: godot.box_container_set_vertical
+add_spacer       :: godot.box_container_add_spacer
+get_alignment    :: godot.box_container_get_alignment
+is_reverse_sort  :: godot.box_container_is_reverse_sort
+is_vertical      :: godot.box_container_is_vertical
+set_alignment    :: godot.box_container_set_alignment
+set_reverse_sort :: godot.box_container_set_reverse_sort
+set_vertical     :: godot.box_container_set_vertical

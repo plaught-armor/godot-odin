@@ -19,6 +19,7 @@ is_pressed                     :: godot.base_button_is_pressed
 is_shortcut_feedback           :: godot.base_button_is_shortcut_feedback
 is_shortcut_in_tooltip_enabled :: godot.base_button_is_shortcut_in_tooltip_enabled
 is_toggle_mode                 :: godot.base_button_is_toggle_mode
+press                          :: godot.base_button_press
 set_action_mode                :: godot.base_button_set_action_mode
 set_button_group               :: godot.base_button_set_button_group
 set_button_mask                :: godot.base_button_set_button_mask

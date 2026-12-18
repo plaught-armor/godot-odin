@@ -14,6 +14,8 @@ get_foldable_group              :: godot.foldable_container_get_foldable_group
 get_language                    :: godot.foldable_container_get_language
 get_title                       :: godot.foldable_container_get_title
 get_title_alignment             :: godot.foldable_container_get_title_alignment
+get_title_bar_control           :: godot.foldable_container_get_title_bar_control
+get_title_bar_control_count     :: godot.foldable_container_get_title_bar_control_count
 get_title_position              :: godot.foldable_container_get_title_position
 get_title_text_direction        :: godot.foldable_container_get_title_text_direction
 get_title_text_overrun_behavior :: godot.foldable_container_get_title_text_overrun_behavior

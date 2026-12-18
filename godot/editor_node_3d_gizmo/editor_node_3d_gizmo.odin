@@ -17,6 +17,7 @@ clear                   :: godot.editor_node3d_gizmo_clear
 get_node_3d             :: godot.editor_node3d_gizmo_get_node_3d
 get_plugin              :: godot.editor_node3d_gizmo_get_plugin
 get_subgizmo_selection  :: godot.editor_node3d_gizmo_get_subgizmo_selection
+is_selected             :: godot.editor_node3d_gizmo_is_selected
 is_subgizmo_selected    :: godot.editor_node3d_gizmo_is_subgizmo_selected
 set_hidden              :: godot.editor_node3d_gizmo_set_hidden
 set_node_3d             :: godot.editor_node3d_gizmo_set_node_3d

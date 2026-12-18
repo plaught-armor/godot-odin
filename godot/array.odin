@@ -1420,7 +1420,11 @@ array_lifetimes :: proc "contextless" () {
 		}
 	}
 	destroy[.ARRAY] = proc "c" (p: gde.TypePtr) {
-		if !array_stored_destroy((^Array)(p)) { engine_array_destroy(p) }
+		if array_stored_destroy((^Array)(p)) { return }
+		engine_array_destroy(p)
+		// The engine's destructor may leave its pointer behind (4.8 drops that store); nil it
+		// as `array_stored_destroy` does, so a destroyed Array reads as empty on every engine.
+		(^Array)(p)^ = {}
 	}
 }
 

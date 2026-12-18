@@ -14,10 +14,12 @@ get_fallback_base_scale :: godot.theme_db_get_fallback_base_scale
 get_fallback_font       :: godot.theme_db_get_fallback_font
 get_fallback_font_size  :: godot.theme_db_get_fallback_font_size
 get_fallback_icon       :: godot.theme_db_get_fallback_icon
+get_fallback_sound      :: godot.theme_db_get_fallback_sound
 get_fallback_stylebox   :: godot.theme_db_get_fallback_stylebox
 get_project_theme       :: godot.theme_db_get_project_theme
 set_fallback_base_scale :: godot.theme_db_set_fallback_base_scale
 set_fallback_font       :: godot.theme_db_set_fallback_font
 set_fallback_font_size  :: godot.theme_db_set_fallback_font_size
 set_fallback_icon       :: godot.theme_db_set_fallback_icon
+set_fallback_sound      :: godot.theme_db_set_fallback_sound
 set_fallback_stylebox   :: godot.theme_db_set_fallback_stylebox

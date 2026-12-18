@@ -8,6 +8,7 @@ import "../../godot"
 OpenXRInterface :: godot.OpenXRInterface
 
 get_action_sets                      :: godot.open_xr_interface_get_action_sets
+get_active_view_configuration        :: godot.open_xr_interface_get_active_view_configuration
 get_available_display_refresh_rates  :: godot.open_xr_interface_get_available_display_refresh_rates
 get_display_refresh_rate             :: godot.open_xr_interface_get_display_refresh_rate
 get_foveation_dynamic                :: godot.open_xr_interface_get_foveation_dynamic
@@ -21,6 +22,7 @@ get_hand_joint_radius                :: godot.open_xr_interface_get_hand_joint_r
 get_hand_joint_rotation              :: godot.open_xr_interface_get_hand_joint_rotation
 get_hand_tracking_source             :: godot.open_xr_interface_get_hand_tracking_source
 get_motion_range                     :: godot.open_xr_interface_get_motion_range
+get_recommended_target_size          :: godot.open_xr_interface_get_recommended_target_size
 get_render_target_size_multiplier    :: godot.open_xr_interface_get_render_target_size_multiplier
 get_session_state                    :: godot.open_xr_interface_get_session_state
 get_vrs_min_radius                   :: godot.open_xr_interface_get_vrs_min_radius

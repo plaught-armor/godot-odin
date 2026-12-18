@@ -22,6 +22,7 @@ get_generate_probes           :: godot.lightmap_gi_get_generate_probes
 get_light_data                :: godot.lightmap_gi_get_light_data
 get_max_texture_size          :: godot.lightmap_gi_get_max_texture_size
 get_shadowmask_mode           :: godot.lightmap_gi_get_shadowmask_mode
+get_specular_intensity        :: godot.lightmap_gi_get_specular_intensity
 get_supersampling_factor      :: godot.lightmap_gi_get_supersampling_factor
 get_texel_scale               :: godot.lightmap_gi_get_texel_scale
 is_directional                :: godot.lightmap_gi_is_directional
@@ -46,6 +47,7 @@ set_interior                  :: godot.lightmap_gi_set_interior
 set_light_data                :: godot.lightmap_gi_set_light_data
 set_max_texture_size          :: godot.lightmap_gi_set_max_texture_size
 set_shadowmask_mode           :: godot.lightmap_gi_set_shadowmask_mode
+set_specular_intensity        :: godot.lightmap_gi_set_specular_intensity
 set_supersampling_enabled     :: godot.lightmap_gi_set_supersampling_enabled
 set_supersampling_factor      :: godot.lightmap_gi_set_supersampling_factor
 set_texel_scale               :: godot.lightmap_gi_set_texel_scale

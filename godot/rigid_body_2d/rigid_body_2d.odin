@@ -35,6 +35,8 @@ get_linear_velocity                     :: godot.rigid_body2d_get_linear_velocit
 get_mass                                :: godot.rigid_body2d_get_mass
 get_max_contacts_reported               :: godot.rigid_body2d_get_max_contacts_reported
 get_physics_material_override           :: godot.rigid_body2d_get_physics_material_override
+get_velocity_at_local_position          :: godot.rigid_body2d_get_velocity_at_local_position
+get_velocity_at_position                :: godot.rigid_body2d_get_velocity_at_position
 is_able_to_sleep                        :: godot.rigid_body2d_is_able_to_sleep
 is_contact_monitor_enabled              :: godot.rigid_body2d_is_contact_monitor_enabled
 is_freeze_enabled                       :: godot.rigid_body2d_is_freeze_enabled

@@ -14,3 +14,4 @@ get_shader_uniform_list       :: godot.shader_get_shader_uniform_list
 inspect_native_shader_code    :: godot.shader_inspect_native_shader_code
 set_code                      :: godot.shader_set_code
 set_default_texture_parameter :: godot.shader_set_default_texture_parameter
+set_include_path              :: godot.shader_set_include_path

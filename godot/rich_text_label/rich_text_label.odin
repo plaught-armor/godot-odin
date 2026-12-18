@@ -28,11 +28,15 @@ get_line_height                           :: godot.rich_text_label_get_line_heig
 get_line_offset                           :: godot.rich_text_label_get_line_offset
 get_line_range                            :: godot.rich_text_label_get_line_range
 get_line_width                            :: godot.rich_text_label_get_line_width
+get_maximum_font_size                     :: godot.rich_text_label_get_maximum_font_size
 get_menu                                  :: godot.rich_text_label_get_menu
+get_minimum_font_size                     :: godot.rich_text_label_get_minimum_font_size
 get_paragraph_count                       :: godot.rich_text_label_get_paragraph_count
 get_paragraph_offset                      :: godot.rich_text_label_get_paragraph_offset
 get_parsed_text                           :: godot.rich_text_label_get_parsed_text
 get_progress_bar_delay                    :: godot.rich_text_label_get_progress_bar_delay
+get_rendered_font_size                    :: godot.rich_text_label_get_rendered_font_size
+get_resource_access_flags                 :: godot.rich_text_label_get_resource_access_flags
 get_selected_text                         :: godot.rich_text_label_get_selected_text
 get_selection_from                        :: godot.rich_text_label_get_selection_from
 get_selection_line_offset                 :: godot.rich_text_label_get_selection_line_offset
@@ -63,6 +67,7 @@ is_hint_underlined                        :: godot.rich_text_label_is_hint_under
 is_menu_visible                           :: godot.rich_text_label_is_menu_visible
 is_meta_underlined                        :: godot.rich_text_label_is_meta_underlined
 is_ready                                  :: godot.rich_text_label_is_ready
+is_resize_font_to_fit_enabled             :: godot.rich_text_label_is_resize_font_to_fit_enabled
 is_scroll_active                          :: godot.rich_text_label_is_scroll_active
 is_scroll_following                       :: godot.rich_text_label_is_scroll_following
 is_scroll_following_visible_characters    :: godot.rich_text_label_is_scroll_following_visible_characters
@@ -123,8 +128,12 @@ set_hint_underline                        :: godot.rich_text_label_set_hint_unde
 set_horizontal_alignment                  :: godot.rich_text_label_set_horizontal_alignment
 set_justification_flags                   :: godot.rich_text_label_set_justification_flags
 set_language                              :: godot.rich_text_label_set_language
+set_maximum_font_size                     :: godot.rich_text_label_set_maximum_font_size
 set_meta_underline                        :: godot.rich_text_label_set_meta_underline
+set_minimum_font_size                     :: godot.rich_text_label_set_minimum_font_size
 set_progress_bar_delay                    :: godot.rich_text_label_set_progress_bar_delay
+set_resize_font_to_fit                    :: godot.rich_text_label_set_resize_font_to_fit
+set_resource_access_flags                 :: godot.rich_text_label_set_resource_access_flags
 set_scroll_active                         :: godot.rich_text_label_set_scroll_active
 set_scroll_follow                         :: godot.rich_text_label_set_scroll_follow
 set_scroll_follow_visible_characters      :: godot.rich_text_label_set_scroll_follow_visible_characters

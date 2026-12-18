@@ -1961,6 +1961,7 @@ dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant :
 }
 dictionary_new :: proc{dictionary_new_default, dictionary_new_from_dictionary, dictionary_new_from_dictionary_int_string_name_variant_int_string_name_variant}
 dictionary_destroy :: proc "contextless" (self: ^Dictionary) {
+	defer self^ = {}
 	if dict_private_known && dict_stored_destroy(self) { return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.DICTIONARY) }
@@ -2386,6 +2387,7 @@ array_new_from_packed_vector4_array :: proc "contextless" (from: PackedVector4Ar
 }
 array_new :: proc{array_new_default, array_new_from_array, array_new_from_array_int_string_name_variant, array_new_from_packed_byte_array, array_new_from_packed_int32_array, array_new_from_packed_int64_array, array_new_from_packed_float32_array, array_new_from_packed_float64_array, array_new_from_packed_string_array, array_new_from_packed_vector2_array, array_new_from_packed_vector3_array, array_new_from_packed_color_array, array_new_from_packed_vector4_array}
 array_destroy :: proc "contextless" (self: ^Array) {
+	defer self^ = {}
 	if array_private_known && array_stored_destroy(self) { return }
 	@(static) __fn: gde.PtrDestructor
 	if __fn == nil { __fn = gde.variant_get_ptr_destructor(.ARRAY) }
@@ -2560,12 +2562,12 @@ array_find :: proc "contextless" (self: ^Array, what: Variant, from: i64) -> i64
 	__fn(self, &__args[0], &__ret, 2)
 	return __ret
 }
-array_find_custom :: proc "contextless" (self: ^Array, method: Callable, from: i64) -> i64 {
+array_find_custom :: proc "contextless" (self: ^Array, callable: Callable, from: i64) -> i64 {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "find_custom", 2145562546) }
-	__a_method := transmute([2]uintptr)method
+	__a_callable := transmute([2]uintptr)callable
 	__a_from := from
-	__args := [2]gde.ConstTypePtr{&__a_method, &__a_from}
+	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_from}
 	__ret: i64
 	__fn(self, &__args[0], &__ret, 2)
 	return __ret
@@ -2581,12 +2583,12 @@ array_rfind :: proc "contextless" (self: ^Array, what: Variant, from: i64) -> i6
 	__fn(self, &__args[0], &__ret, 2)
 	return __ret
 }
-array_rfind_custom :: proc "contextless" (self: ^Array, method: Callable, from: i64) -> i64 {
+array_rfind_custom :: proc "contextless" (self: ^Array, callable: Callable, from: i64) -> i64 {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "rfind_custom", 2145562546) }
-	__a_method := transmute([2]uintptr)method
+	__a_callable := transmute([2]uintptr)callable
 	__a_from := from
-	__args := [2]gde.ConstTypePtr{&__a_method, &__a_from}
+	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_from}
 	__ret: i64
 	__fn(self, &__args[0], &__ret, 2)
 	return __ret
@@ -2716,48 +2718,48 @@ array_slice :: proc "contextless" (self: ^Array, begin: i64, end: i64, step: i64
 	__fn(self, &__args[0], &__ret, 4)
 	return __ret
 }
-array_filter :: proc "contextless" (self: ^Array, method: Callable) -> Array {
+array_filter :: proc "contextless" (self: ^Array, callable: Callable) -> Array {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "filter", 4075186556) }
-	__a_method := transmute([2]uintptr)method
-	__args := [1]gde.ConstTypePtr{&__a_method}
+	__a_callable := transmute([2]uintptr)callable
+	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: Array
 	__fn(self, &__args[0], &__ret, 1)
 	return __ret
 }
-array_map :: proc "contextless" (self: ^Array, method: Callable) -> Array {
+array_map :: proc "contextless" (self: ^Array, callable: Callable) -> Array {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "map", 4075186556) }
-	__a_method := transmute([2]uintptr)method
-	__args := [1]gde.ConstTypePtr{&__a_method}
+	__a_callable := transmute([2]uintptr)callable
+	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: Array
 	__fn(self, &__args[0], &__ret, 1)
 	return __ret
 }
-array_reduce :: proc "contextless" (self: ^Array, method: Callable, accum: Variant) -> Variant {
+array_reduce :: proc "contextless" (self: ^Array, callable: Callable, accum: Variant) -> Variant {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "reduce", 4272450342) }
-	__a_method := transmute([2]uintptr)method
+	__a_callable := transmute([2]uintptr)callable
 	__a_accum := transmute([3]uintptr)accum
-	__args := [2]gde.ConstTypePtr{&__a_method, &__a_accum}
+	__args := [2]gde.ConstTypePtr{&__a_callable, &__a_accum}
 	__ret: Variant
 	__fn(self, &__args[0], &__ret, 2)
 	return __ret
 }
-array_any :: proc "contextless" (self: ^Array, method: Callable) -> bool {
+array_any :: proc "contextless" (self: ^Array, callable: Callable) -> bool {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "any", 4129521963) }
-	__a_method := transmute([2]uintptr)method
-	__args := [1]gde.ConstTypePtr{&__a_method}
+	__a_callable := transmute([2]uintptr)callable
+	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: u8
 	__fn(self, &__args[0], &__ret, 1)
 	return __ret != 0
 }
-array_all :: proc "contextless" (self: ^Array, method: Callable) -> bool {
+array_all :: proc "contextless" (self: ^Array, callable: Callable) -> bool {
 	@(static) __fn: gde.PtrBuiltInMethod
 	if __fn == nil { __fn = builtin_method(.ARRAY, "all", 4129521963) }
-	__a_method := transmute([2]uintptr)method
-	__args := [1]gde.ConstTypePtr{&__a_method}
+	__a_callable := transmute([2]uintptr)callable
+	__args := [1]gde.ConstTypePtr{&__a_callable}
 	__ret: u8
 	__fn(self, &__args[0], &__ret, 1)
 	return __ret != 0

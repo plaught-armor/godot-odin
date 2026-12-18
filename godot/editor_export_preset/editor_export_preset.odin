@@ -32,3 +32,4 @@ has                          :: godot.editor_export_preset_has
 has_export_file              :: godot.editor_export_preset_has_export_file
 is_dedicated_server          :: godot.editor_export_preset_is_dedicated_server
 is_runnable                  :: godot.editor_export_preset_is_runnable
+resolve_encryption_key       :: godot.editor_export_preset_resolve_encryption_key

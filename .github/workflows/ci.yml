@@ -8,8 +8,8 @@ on:
   pull_request:
 
 env:
-  ODIN_RELEASE: dev-2026-10
-  GODOT_VERSION: 4.7-stable
+  ODIN_RELEASE: dev-2026-12
+  GODOT_VERSION: 4.8-stable
 
 jobs:
   build:

@@ -39,6 +39,7 @@ is_limitation_symmetry                :: godot.look_at_modifier3d_is_limitation_
 is_relative                           :: godot.look_at_modifier3d_is_relative
 is_target_within_limitation           :: godot.look_at_modifier3d_is_target_within_limitation
 is_using_angle_limitation             :: godot.look_at_modifier3d_is_using_angle_limitation
+is_using_rest_for_limitation          :: godot.look_at_modifier3d_is_using_rest_for_limitation
 is_using_secondary_rotation           :: godot.look_at_modifier3d_is_using_secondary_rotation
 set_bone                              :: godot.look_at_modifier3d_set_bone
 set_bone_name                         :: godot.look_at_modifier3d_set_bone_name
@@ -69,4 +70,5 @@ set_symmetry_limitation               :: godot.look_at_modifier3d_set_symmetry_l
 set_target_node                       :: godot.look_at_modifier3d_set_target_node
 set_transition_type                   :: godot.look_at_modifier3d_set_transition_type
 set_use_angle_limitation              :: godot.look_at_modifier3d_set_use_angle_limitation
+set_use_rest_for_limitation           :: godot.look_at_modifier3d_set_use_rest_for_limitation
 set_use_secondary_rotation            :: godot.look_at_modifier3d_set_use_secondary_rotation

@@ -946,7 +946,11 @@ dict_lifetimes :: proc "contextless" () {
 		}
 	}
 	destroy[.DICTIONARY] = proc "c" (p: gde.TypePtr) {
-		if !dict_stored_destroy((^Dictionary)(p)) { engine_dict_destroy(p) }
+		if dict_stored_destroy((^Dictionary)(p)) { return }
+		engine_dict_destroy(p)
+		// The engine's destructor may leave its pointer behind (4.8 drops that store); nil it
+		// as `dict_stored_destroy` does, so a destroyed Dictionary reads as empty on every engine.
+		(^Dictionary)(p)^ = {}
 	}
 }
 

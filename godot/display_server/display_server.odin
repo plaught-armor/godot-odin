@@ -170,6 +170,7 @@ has_additional_outputs                            :: godot.display_server_has_ad
 has_feature                                       :: godot.display_server_has_feature
 has_hardware_keyboard                             :: godot.display_server_has_hardware_keyboard
 help_set_search_callbacks                         :: godot.display_server_help_set_search_callbacks
+hide_toast_notification                           :: godot.display_server_hide_toast_notification
 ime_get_selection                                 :: godot.display_server_ime_get_selection
 ime_get_text                                      :: godot.display_server_ime_get_text
 is_dark_mode                                      :: godot.display_server_is_dark_mode
@@ -207,6 +208,7 @@ screen_get_usable_rect                            :: godot.display_server_screen
 screen_is_kept_on                                 :: godot.display_server_screen_is_kept_on
 screen_set_keep_on                                :: godot.display_server_screen_set_keep_on
 screen_set_orientation                            :: godot.display_server_screen_set_orientation
+send_toast_notification                           :: godot.display_server_send_toast_notification
 set_hardware_keyboard_connection_change_callback  :: godot.display_server_set_hardware_keyboard_connection_change_callback
 set_icon                                          :: godot.display_server_set_icon
 set_native_icon                                   :: godot.display_server_set_native_icon
@@ -277,6 +279,7 @@ window_set_hdr_output_reference_luminance         :: godot.display_server_window
 window_set_icon                                   :: godot.display_server_window_set_icon
 window_set_ime_active                             :: godot.display_server_window_set_ime_active
 window_set_ime_position                           :: godot.display_server_window_set_ime_position
+window_set_ime_rect                               :: godot.display_server_window_set_ime_rect
 window_set_input_event_callback                   :: godot.display_server_window_set_input_event_callback
 window_set_input_text_callback                    :: godot.display_server_window_set_input_text_callback
 window_set_max_size                               :: godot.display_server_window_set_max_size

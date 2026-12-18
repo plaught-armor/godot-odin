@@ -146,6 +146,7 @@ free_rid                                    :: godot.text_server_free_rid
 get_features                                :: godot.text_server_get_features
 get_hex_code_box_size                       :: godot.text_server_get_hex_code_box_size
 get_name                                    :: godot.text_server_get_name
+get_short_name                              :: godot.text_server_get_short_name
 get_support_data                            :: godot.text_server_get_support_data
 get_support_data_filename                   :: godot.text_server_get_support_data_filename
 get_support_data_info                       :: godot.text_server_get_support_data_info

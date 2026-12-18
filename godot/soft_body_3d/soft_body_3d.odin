@@ -23,6 +23,7 @@ get_drag_coefficient            :: godot.soft_body3d_get_drag_coefficient
 get_linear_stiffness            :: godot.soft_body3d_get_linear_stiffness
 get_parent_collision_ignore     :: godot.soft_body3d_get_parent_collision_ignore
 get_physics_rid                 :: godot.soft_body3d_get_physics_rid
+get_point_count                 :: godot.soft_body3d_get_point_count
 get_point_transform             :: godot.soft_body3d_get_point_transform
 get_pressure_coefficient        :: godot.soft_body3d_get_pressure_coefficient
 get_shrinking_factor            :: godot.soft_body3d_get_shrinking_factor

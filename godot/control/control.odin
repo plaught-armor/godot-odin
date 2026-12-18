@@ -15,6 +15,7 @@ add_theme_constant_override          :: godot.control_add_theme_constant_overrid
 add_theme_font_override              :: godot.control_add_theme_font_override
 add_theme_font_size_override         :: godot.control_add_theme_font_size_override
 add_theme_icon_override              :: godot.control_add_theme_icon_override
+add_theme_sound_override             :: godot.control_add_theme_sound_override
 add_theme_stylebox_override          :: godot.control_add_theme_stylebox_override
 begin_bulk_theme_override            :: godot.control_begin_bulk_theme_override
 end_bulk_theme_override              :: godot.control_end_bulk_theme_override
@@ -85,6 +86,7 @@ get_theme_default_font_size          :: godot.control_get_theme_default_font_siz
 get_theme_font                       :: godot.control_get_theme_font
 get_theme_font_size                  :: godot.control_get_theme_font_size
 get_theme_icon                       :: godot.control_get_theme_icon
+get_theme_sound                      :: godot.control_get_theme_sound
 get_theme_stylebox                   :: godot.control_get_theme_stylebox
 get_theme_type_variation             :: godot.control_get_theme_type_variation
 get_tooltip                          :: godot.control_get_tooltip
@@ -106,6 +108,8 @@ has_theme_font_size                  :: godot.control_has_theme_font_size
 has_theme_font_size_override         :: godot.control_has_theme_font_size_override
 has_theme_icon                       :: godot.control_has_theme_icon
 has_theme_icon_override              :: godot.control_has_theme_icon_override
+has_theme_sound                      :: godot.control_has_theme_sound
+has_theme_sound_override             :: godot.control_has_theme_sound_override
 has_theme_stylebox                   :: godot.control_has_theme_stylebox
 has_theme_stylebox_override          :: godot.control_has_theme_stylebox_override
 is_auto_translating                  :: godot.control_is_auto_translating
@@ -117,12 +121,14 @@ is_localizing_numeral_system         :: godot.control_is_localizing_numeral_syst
 is_offset_transform_enabled          :: godot.control_is_offset_transform_enabled
 is_offset_transform_visual_only      :: godot.control_is_offset_transform_visual_only
 is_propagating_maximum_size          :: godot.control_is_propagating_maximum_size
+play_theme_sound                     :: godot.control_play_theme_sound
 release_focus                        :: godot.control_release_focus
 remove_theme_color_override          :: godot.control_remove_theme_color_override
 remove_theme_constant_override       :: godot.control_remove_theme_constant_override
 remove_theme_font_override           :: godot.control_remove_theme_font_override
 remove_theme_font_size_override      :: godot.control_remove_theme_font_size_override
 remove_theme_icon_override           :: godot.control_remove_theme_icon_override
+remove_theme_sound_override          :: godot.control_remove_theme_sound_override
 remove_theme_stylebox_override       :: godot.control_remove_theme_stylebox_override
 reset_size                           :: godot.control_reset_size
 set_accessibility_controls_nodes     :: godot.control_set_accessibility_controls_nodes

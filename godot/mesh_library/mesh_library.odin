@@ -10,6 +10,7 @@ MeshLibrary :: godot.MeshLibrary
 clear                              :: godot.mesh_library_clear
 create_item                        :: godot.mesh_library_create_item
 find_item_by_name                  :: godot.mesh_library_find_item_by_name
+get_item_category                  :: godot.mesh_library_get_item_category
 get_item_count                     :: godot.mesh_library_get_item_count
 get_item_list                      :: godot.mesh_library_get_item_list
 get_item_mesh                      :: godot.mesh_library_get_item_mesh
@@ -23,6 +24,7 @@ get_item_preview                   :: godot.mesh_library_get_item_preview
 get_item_shapes                    :: godot.mesh_library_get_item_shapes
 get_last_unused_item_id            :: godot.mesh_library_get_last_unused_item_id
 remove_item                        :: godot.mesh_library_remove_item
+set_item_category                  :: godot.mesh_library_set_item_category
 set_item_mesh                      :: godot.mesh_library_set_item_mesh
 set_item_mesh_cast_shadow          :: godot.mesh_library_set_item_mesh_cast_shadow
 set_item_mesh_transform            :: godot.mesh_library_set_item_mesh_transform

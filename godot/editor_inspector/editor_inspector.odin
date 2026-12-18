@@ -13,5 +13,7 @@ edit                        :: godot.editor_inspector_edit
 expand_all_folding          :: godot.editor_inspector_expand_all_folding
 expand_revertable           :: godot.editor_inspector_expand_revertable
 get_edited_object           :: godot.editor_inspector_get_edited_object
+get_property_clipboard      :: godot.editor_inspector_get_property_clipboard
 get_selected_path           :: godot.editor_inspector_get_selected_path
 instantiate_property_editor :: godot.editor_inspector_instantiate_property_editor
+set_property_clipboard      :: godot.editor_inspector_set_property_clipboard

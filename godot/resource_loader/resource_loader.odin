@@ -14,6 +14,7 @@ exists                             :: godot.resource_loader_exists
 get_cached_ref                     :: godot.resource_loader_get_cached_ref
 get_dependencies                   :: godot.resource_loader_get_dependencies
 get_recognized_extensions_for_type :: godot.resource_loader_get_recognized_extensions_for_type
+get_resource_type                  :: godot.resource_loader_get_resource_type
 get_resource_uid                   :: godot.resource_loader_get_resource_uid
 has_cached                         :: godot.resource_loader_has_cached
 list_directory                     :: godot.resource_loader_list_directory

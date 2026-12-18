@@ -100,8 +100,10 @@ convex_polygon_shape_create                    :: godot.physics_server3d_convex_
 custom_shape_create                            :: godot.physics_server3d_custom_shape_create
 cylinder_shape_create                          :: godot.physics_server3d_cylinder_shape_create
 free_rid                                       :: godot.physics_server3d_free_rid
+generic_6dof_joint_get_angular_target_rotation :: godot.physics_server3d_generic_6dof_joint_get_angular_target_rotation
 generic_6dof_joint_get_flag                    :: godot.physics_server3d_generic_6dof_joint_get_flag
 generic_6dof_joint_get_param                   :: godot.physics_server3d_generic_6dof_joint_get_param
+generic_6dof_joint_set_angular_target_rotation :: godot.physics_server3d_generic_6dof_joint_set_angular_target_rotation
 generic_6dof_joint_set_flag                    :: godot.physics_server3d_generic_6dof_joint_set_flag
 generic_6dof_joint_set_param                   :: godot.physics_server3d_generic_6dof_joint_set_param
 get_process_info                               :: godot.physics_server3d_get_process_info
