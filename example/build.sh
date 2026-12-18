@@ -61,10 +61,11 @@ clean() {
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
 }
 # render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run and
-# its exit status in $status.
+# its exit status in $status. It runs with tools/nosbrk.c preloaded, which keeps the engine's
+# bundled SDL from sharing the brk heap with glibc malloc: see that file for the engine bug.
 render() {
 	status=0
-	run=$("$1" --path project --rendering-method "$method" -s "$2" 2>&1) || status=$?
+	run=$(LD_PRELOAD="$nosbrk${LD_PRELOAD:+:$LD_PRELOAD}" "$1" --path project --rendering-method "$method" -s "$2" 2>&1) || status=$?
 }
 # no_verdict NAME: stops the run on a render test that printed no verdict. A test that dies or is
 # cut short says nothing of why in its verdict line, so this keeps all it printed and how it ended
@@ -106,6 +107,8 @@ errors() {
 }
 if [ $# -gt 0 ]; then
 	engine=$("$1" --version | cut -d. -f1,2)
+	nosbrk="$scratch/libnosbrk.so"
+	cc -O2 -shared -fPIC -Wall -Werror -o "$nosbrk" ../tools/nosbrk.c
 	status=0
 	out=$(../tools/import_project.sh "$1" project 2>&1) || status=$?
 	if [ "$status" -ne 0 ]; then printf '%s\n' "$out" >&2; echo "import: FAIL exit $status"; exit 1; fi
