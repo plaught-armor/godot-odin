@@ -111,7 +111,8 @@ Options :: struct($T: typeid) {
 	init:          proc(self: ^T),
 	// Runs once on each instance, just before its `T` is released and its memory freed: when the
 	// object is deleted, after NOTIFICATION_PREDELETE, and when a hot reload frees the old `T`. The
-	// object is still whole, and the `T` still holds its fields.
+	// object is still whole, and the `T` still holds its fields. Both hooks run on the thread that
+	// makes or frees the object, and debug builds stop unless that is the main thread.
 	destroy:       proc(self: ^T),
 	// Reads property `name`, one `property_list` names, as `Object._get` does. False for a name it
 	// does not own, and the engine goes on to the class's registered properties.
