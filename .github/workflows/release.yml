@@ -1,0 +1,30 @@
+# Attaches the drop-in addon to the GitHub release of each pushed version tag, creating the
+# release if the tag has none.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  addon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pack the addon
+        shell: bash
+        run: tools/package_addon.sh "godot-odin-addon-${GITHUB_REF_NAME}.zip"
+      - name: Attach it to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="godot-odin-addon-${GITHUB_REF_NAME}.zip"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --generate-notes
+          fi

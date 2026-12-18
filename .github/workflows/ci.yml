@@ -43,7 +43,7 @@ jobs:
         shell: bash
     steps:
       - name: Install tools
-        run: pacman -Syu --noconfirm --needed git base-devel clang curl unzip python gdb fontconfig
+        run: pacman -Syu --noconfirm --needed git base-devel clang curl zip unzip python gdb fontconfig
       - uses: actions/checkout@v7
       - uses: laytan/setup-odin@v2
         with:
@@ -58,3 +58,5 @@ jobs:
         run: |
           getconf GNU_LIBC_VERSION
           example/build.sh "$GODOT"
+      - name: Test the addon
+        run: tools/test_addon.sh "$GODOT"
