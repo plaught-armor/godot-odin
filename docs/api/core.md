@@ -23,6 +23,20 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | `Class(T)` | The registered class. Pass it to everything below. |
 | `MAX_ARGS` | 13, the most parameters a method or signal takes. |
 
+### Class icons
+
+An `[icons]` section in the `.gdextension` file stands in for GDScript's `@icon`. Each line names
+a class and the image the editor shows for it, as a `res://` path:
+
+```ini
+[icons]
+
+AbstractShape = "res://icons/abstract_shape.svg"
+```
+
+The editor loads the image when it first shows the class, in the Scene dock, the Create dialog
+or the inspector. A path it cannot load gives a stand-in icon, with no error in the log.
+
 ## Options
 
 `Options(T)` is a struct of optional hooks. The engine calls into Odin only for the hooks you set.
@@ -30,6 +44,7 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | Field | GDScript equivalent | Use |
 |---|---|---|
 | `runtime: bool` | a script without `@tool` | The class runs only in a game. In the editor its instances are placeholders. |
+| `abstract: bool` | `@abstract` | Scripts extend the class, and the editor never offers it in its Create dialog or resource pickers. An instance that ends its first frame with no script attached logs an engine error naming the class. The engine cannot refuse the `.new()` itself, because a script's instance is made through that same call, so the error comes one frame later; an instance freed within the frame it was made in logs nothing. `ClassDB.can_instantiate` stays true, and `ClassDB.class_get_property_default_value` gives null for the class's properties. Not with `Static`, which is abstract already. |
 | `init: proc(self)` | `_init` | Runs on each new instance once its struct is set and bound to its object, before `NOTIFICATION_POSTINITIALIZE`. A hot reload gives each live object a fresh struct and runs `init` on it, and then the engine sets the saved properties back. |
 | `destroy: proc(self)` | `NOTIFICATION_PREDELETE` | Runs once on each instance, just before its fields are released and its memory is freed: when the object is deleted, after `NOTIFICATION_PREDELETE`, and when a hot reload frees the old struct. The object is still whole. Free here what `init` made. Both run on the thread that makes or frees the object; a debug build stops if that is not the main thread, so a scene instantiated on a worker cannot use them. |
 | `get: proc(self, name: StringName) -> (Variant, bool)` | `_get` | Reads a property that is not a field. Returns false for a name it does not own. |
