@@ -1030,6 +1030,12 @@
 		<method name="rpcs">
 			<description>The RPC configs the node holds, one per RPC method, which [code]ping[/code] registered.</description>
 		</method>
+		<method name="made">
+			<description>How many Wired instances have been made so far.</description>
+		</method>
+		<method name="gone">
+			<description>How many Wired instances have been freed so far.</description>
+		</method>
 		<method name="typed_ghosts">
 			<description>[code]g[/code], [code]n[/code] times, in a new Array[Ghost]: a typed Array of a registered class.</description>
 		</method>

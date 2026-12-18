@@ -204,7 +204,7 @@ What each call does:
 - **`godot.class(T, name, parent)`** registers `name` as a subclass of the engine class `parent`.
   The struct starts zeroed, or as the `fields` template sets it. An optional fourth argument
   receives the object's notifications. A fifth, `godot.Options(T){...}`, sets the extra hooks:
-  dynamic properties, revert values, `_to_string` and runtime-only. See the
+  `init` and `destroy`, dynamic properties, revert values, `_to_string` and runtime-only. See the
   [API outline](api/core.md#options).
 - **`godot.fields(c, &template)`** makes every struct field a property, with a `get_<field>` and
   `set_<field>` method each, in field order. Tags change how a field shows. See

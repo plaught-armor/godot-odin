@@ -183,7 +183,13 @@ func _check_typed_hints() -> int:
 # request_ready runs them again.
 func _check_wired() -> int:
 	var failures: int = 0
+	var made: int = Wired.made()
+	var gone: int = Wired.gone()
 	var w: Wired = Wired.new()
+	if Wired.made() != made + 1 or Wired.gone() != gone:
+		print("FAIL: making a Wired ran init %d and destroy %d times, not 1 and 0"
+				% [Wired.made() - made, Wired.gone() - gone])
+		failures += 1
 	var body: Node3D = Node3D.new()
 	body.name = &"Body"
 	w.add_child(body)
@@ -205,6 +211,10 @@ func _check_wired() -> int:
 		print("FAIL: renaming Body reached Wired %d times, not once" % w.renames)
 		failures += 1
 	w.free()
+	if Wired.made() != made + 1 or Wired.gone() != gone + 1:
+		print("FAIL: freeing a Wired ran init %d and destroy %d times in all, not 1 and 1"
+				% [Wired.made() - made, Wired.gone() - gone])
+		failures += 1
 	return failures
 
 

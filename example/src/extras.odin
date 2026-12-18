@@ -147,6 +147,28 @@ Wired :: struct {
 	pings:   i64,
 }
 
+// How many Wired instances `init` and `destroy` have seen, so a test can check each runs once.
+wired_inits: i64
+wired_destroys: i64
+
+wired_init :: proc(self: ^Wired) {
+	wired_inits += 1
+}
+
+wired_destroy :: proc(self: ^Wired) {
+	wired_destroys += 1
+}
+
+// How many Wired instances have been made so far.
+wired_made :: proc() -> i64 {
+	return wired_inits
+}
+
+// How many Wired instances have been freed so far.
+wired_gone :: proc() -> i64 {
+	return wired_destroys
+}
+
 wired_notification :: proc(self: ^Wired, what: i64) {
 	NOTIFICATION_READY :: 13
 	if what != NOTIFICATION_READY { return }
@@ -509,6 +531,8 @@ register_extras :: proc() {
 	ghost_class = godot.class(Ghost, "Ghost", "Node", nil, godot.Options(Ghost){runtime = true})
 	godot.fields(ghost_class)
 	w := godot.class(Wired, "Wired", "Node", wired_notification, godot.Options(Wired){
+		init     = wired_init,
+		destroy  = wired_destroy,
 		groups   = {"wired"},
 		connects = {{from = "Body", signal = "renamed", method = "on_body_renamed"}},
 	})
@@ -517,6 +541,8 @@ register_extras :: proc() {
 	godot.method(w, "found", wired_found)
 	godot.method(w, "ping", wired_ping, {"n"}, rpc = {mode = .ANY_PEER, transfer = .UNRELIABLE_ORDERED, call_local = true, channel = 1})
 	godot.method(w, "rpcs", wired_rpcs)
+	godot.method(w, "made", wired_made)
+	godot.method(w, "gone", wired_gone)
 	// Bag methods that take or make Ghosts register after Ghost.
 	godot.method(b, "typed_ghosts", bag_typed_ghosts, {"g", "n"})
 	godot.method(b, "ghost_total", bag_ghost_total, {"xs"})
