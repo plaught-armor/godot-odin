@@ -54,11 +54,27 @@ NOTIFICATION_POST_ENTER_TREE the first time the node enters the tree, and again 
 
 | Proc | Use |
 |---|---|
-| `method(c, name, f, args = nil, defaults = nil)` | Registers `f`, a compile-time constant proc (a named proc or a proc literal). If its first parameter is `^T`, it is an instance method; otherwise it is static. `args` names the parameters after `self`. `defaults` fills the last ones (bool, integer, float, string or a Variant) when a Variant call leaves them out. A last parameter `rest: []Variant` makes the method vararg: it gets the arguments past the others, borrowed for the call (`variant_copy` one to keep it), and has no ptrcall. |
+| `method(c, name, f, args = nil, defaults = nil, rpc = {})` | Registers `f`, a compile-time constant proc (a named proc or a proc literal). If its first parameter is `^T`, it is an instance method; otherwise it is static. `args` names the parameters after `self`. `defaults` fills the last ones (bool, integer, float, string or a Variant) when a Variant call leaves them out. A last parameter `rest: []Variant` makes the method vararg: it gets the arguments past the others, borrowed for the call (`variant_copy` one to keep it), and has no ptrcall. `rpc` with a mode makes the method an RPC, as `@rpc` does in GDScript (see below). |
 | `property(c, name, get, set, hint = .PROPERTY_HINT_NONE, hint_string = "", usage = DEFAULT)` | A property from a getter and a setter, registered as the methods `get_<name>` and `set_<name>`. Its type is the getter's return type. |
 | `property_indexed(c, base, names, get, set, hint, hint_string, usage)` | One property per entry of `names`, such as `{"tint_r", "tint_g", "tint_b"}`, all served by `get(self, index: i64) -> V` and `set(self, index: i64, value: V)`, registered as `get_<base>` and `set_<base>`. The engine passes the name's position in `names` as `index`. |
 | `variant_calls` | How many calls entered a registered method, or a struct field's getter or setter, through the Variant path since load. Debug builds count them; release builds leave it at 0. A test reads it to check that a typed call site takes ptrcall. |
 | `library_path() -> String` | The absolute path of this library's file, to find data shipped beside it. You destroy it, or return it. |
+
+An `RPC` given to `method` makes the method callable over the network with `rpc` and `rpc_id`, as
+the `@rpc` annotation does in GDScript. Only an instance method of a class that extends Node can be
+an RPC; anything else fails at registration. Each instance gets the config from `Node.rpc_config` as
+it is made, before the engine can send or take an RPC for it, and again after a hot reload.
+
+| `RPC` field | `@rpc` equivalent | Use |
+|---|---|---|
+| `mode: RPC_Mode` | `"authority"`, `"any_peer"` | `.AUTHORITY` lets only the node's multiplayer authority call it; `.ANY_PEER` lets any peer. `.NONE`, the zero value, makes no RPC. |
+| `transfer: RPC_Transfer` | `"reliable"`, `"unreliable"`, `"unreliable_ordered"` | `.RELIABLE`, the zero value, `.UNRELIABLE` or `.UNRELIABLE_ORDERED`. |
+| `call_local: bool` | `"call_local"` | The caller runs the method too. False by default, as `"call_remote"`. |
+| `channel: i32` | the channel number | The transfer channel, 0 by default. It cannot be negative. |
+
+```odin
+godot.method(c, "ping", ping, {"n"}, rpc = {mode = .ANY_PEER, transfer = .UNRELIABLE_ORDERED, call_local = true, channel = 1})
+```
 
 Ownership across a registered method:
 

@@ -144,6 +144,7 @@ Wired :: struct {
 	// What was found when NOTIFICATION_READY came: 1 for body, 2 for inner.
 	seen:    i64,
 	renames: i64,
+	pings:   i64,
 }
 
 wired_notification :: proc(self: ^Wired, what: i64) {
@@ -159,6 +160,18 @@ wired_found :: proc(self: ^Wired) -> i64 {
 
 wired_on_body_renamed :: proc(self: ^Wired) {
 	self.renames += 1
+}
+
+// An RPC: any peer may send it, unreliable but in order on channel 1, and it runs on the caller
+// too. Returns the pings so far.
+wired_ping :: proc(self: ^Wired, n: i64) -> i64 {
+	self.pings += n
+	return self.pings
+}
+
+// The RPC configs the node holds, one per RPC method, which `ping` registered.
+wired_rpcs :: proc(self: ^Wired) -> godot.Variant {
+	return node.get_node_rpc_config(godot.Node(godot.object_of(self)))
 }
 
 // The editor plugin the extension adds to the editor.
@@ -502,6 +515,8 @@ register_extras :: proc() {
 	godot.fields(w)
 	godot.method(w, "on_body_renamed", wired_on_body_renamed)
 	godot.method(w, "found", wired_found)
+	godot.method(w, "ping", wired_ping, {"n"}, rpc = {mode = .ANY_PEER, transfer = .UNRELIABLE_ORDERED, call_local = true, channel = 1})
+	godot.method(w, "rpcs", wired_rpcs)
 	// Bag methods that take or make Ghosts register after Ghost.
 	godot.method(b, "typed_ghosts", bag_typed_ghosts, {"g", "n"})
 	godot.method(b, "ghost_total", bag_ghost_total, {"xs"})
