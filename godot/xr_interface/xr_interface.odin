@@ -9,6 +9,8 @@ XRInterface :: godot.XRInterface
 
 get_anchor_detection_is_enabled       :: godot.xr_interface_get_anchor_detection_is_enabled
 get_camera_feed_id                    :: godot.xr_interface_get_camera_feed_id
+get_camera_offsets                    :: godot.xr_interface_get_camera_offsets
+get_camera_projections                :: godot.xr_interface_get_camera_projections
 get_capabilities                      :: godot.xr_interface_get_capabilities
 get_environment_blend_mode            :: godot.xr_interface_get_environment_blend_mode
 get_name                              :: godot.xr_interface_get_name

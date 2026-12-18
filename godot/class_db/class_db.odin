@@ -38,4 +38,5 @@ get_parent_class                 :: godot.class_db_get_parent_class
 instantiate                      :: godot.class_db_instantiate
 is_class_enabled                 :: godot.class_db_is_class_enabled
 is_class_enum_bitfield           :: godot.class_db_is_class_enum_bitfield
+is_class_exposed                 :: godot.class_db_is_class_exposed
 is_parent_class                  :: godot.class_db_is_parent_class

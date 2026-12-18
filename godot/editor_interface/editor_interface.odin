@@ -19,6 +19,7 @@ get_command_palette              :: godot.editor_interface_get_command_palette
 get_current_directory            :: godot.editor_interface_get_current_directory
 get_current_feature_profile      :: godot.editor_interface_get_current_feature_profile
 get_current_path                 :: godot.editor_interface_get_current_path
+get_dock_by_name                 :: godot.editor_interface_get_dock_by_name
 get_edited_scene_root            :: godot.editor_interface_get_edited_scene_root
 get_editor_language              :: godot.editor_interface_get_editor_language
 get_editor_main_screen           :: godot.editor_interface_get_editor_main_screen
@@ -40,12 +41,14 @@ get_open_scenes                  :: godot.editor_interface_get_open_scenes
 get_playing_scene                :: godot.editor_interface_get_playing_scene
 get_resource_filesystem          :: godot.editor_interface_get_resource_filesystem
 get_resource_previewer           :: godot.editor_interface_get_resource_previewer
+get_scene_paint_2d               :: godot.editor_interface_get_scene_paint_2d
 get_script_editor                :: godot.editor_interface_get_script_editor
 get_selected_paths               :: godot.editor_interface_get_selected_paths
 get_selection                    :: godot.editor_interface_get_selection
 get_unsaved_scenes               :: godot.editor_interface_get_unsaved_scenes
 inspect_object                   :: godot.editor_interface_inspect_object
 is_distraction_free_mode_enabled :: godot.editor_interface_is_distraction_free_mode_enabled
+is_exiting                       :: godot.editor_interface_is_exiting
 is_movie_maker_enabled           :: godot.editor_interface_is_movie_maker_enabled
 is_multi_window_enabled          :: godot.editor_interface_is_multi_window_enabled
 is_node_3d_snap_enabled          :: godot.editor_interface_is_node_3d_snap_enabled

@@ -33,6 +33,7 @@ get_tab_language              :: godot.tab_bar_get_tab_language
 get_tab_metadata              :: godot.tab_bar_get_tab_metadata
 get_tab_offset                :: godot.tab_bar_get_tab_offset
 get_tab_rect                  :: godot.tab_bar_get_tab_rect
+get_tab_sizing                :: godot.tab_bar_get_tab_sizing
 get_tab_text_direction        :: godot.tab_bar_get_tab_text_direction
 get_tab_title                 :: godot.tab_bar_get_tab_title
 get_tab_tooltip               :: godot.tab_bar_get_tab_tooltip
@@ -63,6 +64,7 @@ set_tab_icon                  :: godot.tab_bar_set_tab_icon
 set_tab_icon_max_width        :: godot.tab_bar_set_tab_icon_max_width
 set_tab_language              :: godot.tab_bar_set_tab_language
 set_tab_metadata              :: godot.tab_bar_set_tab_metadata
+set_tab_sizing                :: godot.tab_bar_set_tab_sizing
 set_tab_text_direction        :: godot.tab_bar_set_tab_text_direction
 set_tab_title                 :: godot.tab_bar_set_tab_title
 set_tab_tooltip               :: godot.tab_bar_set_tab_tooltip

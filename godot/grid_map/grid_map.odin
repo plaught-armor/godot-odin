@@ -26,6 +26,8 @@ get_collision_mask                 :: godot.grid_map_get_collision_mask
 get_collision_mask_value           :: godot.grid_map_get_collision_mask_value
 get_collision_priority             :: godot.grid_map_get_collision_priority
 get_collision_visibility_mode      :: godot.grid_map_get_collision_visibility_mode
+get_debug_octant_color             :: godot.grid_map_get_debug_octant_color
+get_debug_show_octants             :: godot.grid_map_get_debug_show_octants
 get_mesh_library                   :: godot.grid_map_get_mesh_library
 get_meshes                         :: godot.grid_map_get_meshes
 get_navigation_map                 :: godot.grid_map_get_navigation_map
@@ -59,6 +61,8 @@ set_collision_mask                 :: godot.grid_map_set_collision_mask
 set_collision_mask_value           :: godot.grid_map_set_collision_mask_value
 set_collision_priority             :: godot.grid_map_set_collision_priority
 set_collision_visibility_mode      :: godot.grid_map_set_collision_visibility_mode
+set_debug_octant_color             :: godot.grid_map_set_debug_octant_color
+set_debug_show_octants             :: godot.grid_map_set_debug_show_octants
 set_mesh_library                   :: godot.grid_map_set_mesh_library
 set_navigation_map                 :: godot.grid_map_set_navigation_map
 set_octant_size                    :: godot.grid_map_set_octant_size

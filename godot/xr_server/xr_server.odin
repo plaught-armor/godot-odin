@@ -14,6 +14,8 @@ add_tracker                 :: godot.xr_server_add_tracker
 center_on_hmd               :: godot.xr_server_center_on_hmd
 clear_reference_frame       :: godot.xr_server_clear_reference_frame
 find_interface              :: godot.xr_server_find_interface
+get_camera_offsets          :: godot.xr_server_get_camera_offsets
+get_camera_projections      :: godot.xr_server_get_camera_projections
 get_hmd_transform           :: godot.xr_server_get_hmd_transform
 get_interface               :: godot.xr_server_get_interface
 get_interface_count         :: godot.xr_server_get_interface_count

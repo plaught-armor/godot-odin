@@ -236,6 +236,9 @@ override_control_get_accessibility_container_name :: proc(c: ^Class($T), $f: pro
 override_control_gui_input :: proc(c: ^Class($T), $f: proc(self: ^T, event: InputEvent)) {
 	override(c, "_gui_input", 3754044979, f)
 }
+override_editor_context_menu_plugin_get_menu_options :: proc(c: ^Class($T), $f: proc(self: ^T, data: TypedDictionary(StringName, Variant))) {
+	override(c, "_get_menu_options", 4155329257, f)
+}
 override_editor_context_menu_plugin_popup_menu :: proc(c: ^Class($T), $f: proc(self: ^T, paths: PackedStringArray)) {
 	override(c, "_popup_menu", 4015028928, f)
 }
@@ -257,14 +260,17 @@ override_editor_debugger_plugin_breakpoints_cleared_in_tree :: proc(c: ^Class($T
 override_editor_debugger_plugin_breakpoint_set_in_tree :: proc(c: ^Class($T), $f: proc(self: ^T, script: Script, line: i64, enabled: bool)) {
 	override(c, "_breakpoint_set_in_tree", 2338735218, f)
 }
-override_editor_dock_update_layout :: proc(c: ^Class($T), $f: proc(self: ^T, layout: i64)) {
-	override(c, "_update_layout", 1286410249, f)
+override_editor_dock_update_layout_and_slot :: proc(c: ^Class($T), $f: proc(self: ^T, layout: i64, slot: i64)) {
+	override(c, "_update_layout_and_slot", 3937882851, f)
 }
 override_editor_dock_save_layout_to_config :: proc(c: ^Class($T), $f: proc(self: ^T, config: ConfigFile, section: String)) {
 	override(c, "_save_layout_to_config", 3076455711, f)
 }
 override_editor_dock_load_layout_from_config :: proc(c: ^Class($T), $f: proc(self: ^T, config: ConfigFile, section: String)) {
 	override(c, "_load_layout_from_config", 2838822993, f)
+}
+override_editor_dock_update_layout :: proc(c: ^Class($T), $f: proc(self: ^T, layout: i64)) {
+	override(c, "_update_layout", 1286410249, f)
 }
 override_editor_export_platform_extension_get_preset_features :: proc(c: ^Class($T), $f: proc(self: ^T, preset: EditorExportPreset) -> PackedStringArray) {
 	override(c, "_get_preset_features", 1387456631, f)
@@ -1214,8 +1220,14 @@ override_open_xr_extension_wrapper_set_projection_layer_and_get_next_pointer :: 
 override_open_xr_extension_wrapper_set_view_locate_info_and_get_next_pointer :: proc(c: ^Class($T), $f: proc(self: ^T, next_pointer: rawptr) -> i64) {
 	override(c, "_set_view_locate_info_and_get_next_pointer", 3744713108, f)
 }
+override_open_xr_extension_wrapper_set_spatial_container_views_locate_info_and_get_next_pointer :: proc(c: ^Class($T), $f: proc(self: ^T, spatial_container: RID, next_pointer: rawptr) -> i64) {
+	override(c, "_set_spatial_container_views_locate_info_and_get_next_pointer", 2722015314, f)
+}
 override_open_xr_extension_wrapper_set_reference_space_create_info_and_get_next_pointer :: proc(c: ^Class($T), $f: proc(self: ^T, reference_space_type: i64, next_pointer: rawptr) -> i64) {
 	override(c, "_set_reference_space_create_info_and_get_next_pointer", 50157827, f)
+}
+override_open_xr_extension_wrapper_set_spatial_container_create_info_and_get_next_pointer :: proc(c: ^Class($T), $f: proc(self: ^T, spatial_container: RID, next_pointer: rawptr) -> i64) {
+	override(c, "_set_spatial_container_create_info_and_get_next_pointer", 2722015314, f)
 }
 override_open_xr_extension_wrapper_prepare_view_configuration :: proc(c: ^Class($T), $f: proc(self: ^T, view_count: i64)) {
 	override(c, "_prepare_view_configuration", 1286410249, f)
@@ -1315,6 +1327,12 @@ override_open_xr_extension_wrapper_on_viewport_composition_layer_destroyed :: pr
 }
 override_open_xr_extension_wrapper_set_android_surface_swapchain_create_info_and_get_next_pointer :: proc(c: ^Class($T), $f: proc(self: ^T, property_values: Dictionary, next_pointer: rawptr) -> i64) {
 	override(c, "_set_android_surface_swapchain_create_info_and_get_next_pointer", 3726637545, f)
+}
+override_open_xr_extension_wrapper_get_camera_projections :: proc(c: ^Class($T), $f: proc(self: ^T, tracker_name: StringName, aspect: f64, z_near: f64, z_far: f64) -> TypedArray(Projection)) {
+	override(c, "_get_camera_projections", 2969235509, f)
+}
+override_open_xr_extension_wrapper_get_camera_offsets :: proc(c: ^Class($T), $f: proc(self: ^T, tracker_name: StringName) -> TypedArray(Transform3D)) {
+	override(c, "_get_camera_offsets", 689397652, f)
 }
 override_open_xr_spatial_capability_configuration_base_header_has_valid_configuration :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
 	override(c, "_has_valid_configuration", 36873697, f)
@@ -2633,6 +2651,12 @@ override_physics_server3d_extension_generic_6dof_joint_set_flag :: proc(c: ^Clas
 override_physics_server3d_extension_generic_6dof_joint_get_flag :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, axis: Vector3_Axis, flag: PhysicsServer3D_G6DOFJointAxisFlag) -> bool) {
 	override(c, "_generic_6dof_joint_get_flag", 4158090196, f)
 }
+override_physics_server3d_extension_generic_6dof_joint_set_angular_target_rotation :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID, target_rotation: Quaternion)) {
+	override(c, "_generic_6dof_joint_set_angular_target_rotation", 514574805, f)
+}
+override_physics_server3d_extension_generic_6dof_joint_get_angular_target_rotation :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> Quaternion) {
+	override(c, "_generic_6dof_joint_get_angular_target_rotation", 3909263396, f)
+}
 override_physics_server3d_extension_joint_get_type :: proc(c: ^Class($T), $f: proc(self: ^T, joint: RID) -> PhysicsServer3D_JointType) {
 	override(c, "_joint_get_type", 4290791900, f)
 }
@@ -2972,6 +2996,9 @@ override_script_language_extension_create_script :: proc(c: ^Class($T), $f: proc
 override_script_language_extension_has_named_classes :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
 	override(c, "_has_named_classes", 36873697, f)
 }
+override_script_language_extension_get_recognized_extensions :: proc(c: ^Class($T), $f: proc(self: ^T) -> PackedStringArray) {
+	override(c, "_get_recognized_extensions", 1139954409, f)
+}
 override_script_language_extension_supports_builtin_mode :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
 	override(c, "_supports_builtin_mode", 36873697, f)
 }
@@ -3064,9 +3091,6 @@ override_script_language_extension_reload_scripts :: proc(c: ^Class($T), $f: pro
 }
 override_script_language_extension_reload_tool_script :: proc(c: ^Class($T), $f: proc(self: ^T, script: Script, soft_reload: bool)) {
 	override(c, "_reload_tool_script", 1957307671, f)
-}
-override_script_language_extension_get_recognized_extensions :: proc(c: ^Class($T), $f: proc(self: ^T) -> PackedStringArray) {
-	override(c, "_get_recognized_extensions", 1139954409, f)
 }
 override_script_language_extension_get_public_functions :: proc(c: ^Class($T), $f: proc(self: ^T) -> TypedArray(Dictionary)) {
 	override(c, "_get_public_functions", 3995934104, f)
@@ -3185,6 +3209,9 @@ override_text_server_extension_has_feature :: proc(c: ^Class($T), $f: proc(self:
 override_text_server_extension_get_name :: proc(c: ^Class($T), $f: proc(self: ^T) -> String) {
 	override(c, "_get_name", 201670096, f)
 }
+override_text_server_extension_get_short_name :: proc(c: ^Class($T), $f: proc(self: ^T) -> String) {
+	override(c, "_get_short_name", 201670096, f)
+}
 override_text_server_extension_get_features :: proc(c: ^Class($T), $f: proc(self: ^T) -> i64) {
 	override(c, "_get_features", 3905245786, f)
 }
@@ -3232,6 +3259,9 @@ override_text_server_extension_font_set_data :: proc(c: ^Class($T), $f: proc(sel
 }
 override_text_server_extension_font_set_data_ptr :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, data_ptr: rawptr, data_size: i64)) {
 	override(c, "_font_set_data_ptr", 4288446313, f)
+}
+override_text_server_extension_font_validate :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> bool) {
+	override(c, "_font_validate", 4155700596, f)
 }
 override_text_server_extension_font_set_face_index :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, face_index: i64)) {
 	override(c, "_font_set_face_index", 3411492887, f)
@@ -4255,6 +4285,12 @@ override_xr_interface_extension_get_view_count :: proc(c: ^Class($T), $f: proc(s
 }
 override_xr_interface_extension_get_camera_transform :: proc(c: ^Class($T), $f: proc(self: ^T) -> Transform3D) {
 	override(c, "_get_camera_transform", 4183770049, f)
+}
+override_xr_interface_extension_get_camera_projections :: proc(c: ^Class($T), $f: proc(self: ^T, tracker_name: StringName, aspect: f64, z_near: f64, z_far: f64) -> TypedArray(Projection)) {
+	override(c, "_get_camera_projections", 2969235509, f)
+}
+override_xr_interface_extension_get_camera_offsets :: proc(c: ^Class($T), $f: proc(self: ^T, tracker_name: StringName) -> TypedArray(Transform3D)) {
+	override(c, "_get_camera_offsets", 689397652, f)
 }
 override_xr_interface_extension_get_transform_for_view :: proc(c: ^Class($T), $f: proc(self: ^T, view: i64, cam_transform: Transform3D) -> Transform3D) {
 	override(c, "_get_transform_for_view", 518934792, f)

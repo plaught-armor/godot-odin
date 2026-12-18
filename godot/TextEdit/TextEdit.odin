@@ -158,6 +158,7 @@ is_multiple_carets_enabled                        :: godot.text_edit_is_multiple
 is_overtype_mode_enabled                          :: godot.text_edit_is_overtype_mode_enabled
 is_scroll_past_end_of_file_enabled                :: godot.text_edit_is_scroll_past_end_of_file_enabled
 is_selecting_enabled                              :: godot.text_edit_is_selecting_enabled
+is_selection_handle_enabled                       :: godot.text_edit_is_selection_handle_enabled
 is_shortcut_keys_enabled                          :: godot.text_edit_is_shortcut_keys_enabled
 is_smooth_scroll_enabled                          :: godot.text_edit_is_smooth_scroll_enabled
 is_virtual_keyboard_enabled                       :: godot.text_edit_is_virtual_keyboard_enabled
@@ -232,6 +233,7 @@ set_scroll_past_end_of_file_enabled               :: godot.text_edit_set_scroll_
 set_search_flags                                  :: godot.text_edit_set_search_flags
 set_search_text                                   :: godot.text_edit_set_search_text
 set_selecting_enabled                             :: godot.text_edit_set_selecting_enabled
+set_selection_handle_enabled                      :: godot.text_edit_set_selection_handle_enabled
 set_selection_mode                                :: godot.text_edit_set_selection_mode
 set_selection_origin_column                       :: godot.text_edit_set_selection_origin_column
 set_selection_origin_line                         :: godot.text_edit_set_selection_origin_line

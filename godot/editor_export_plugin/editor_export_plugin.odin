@@ -14,6 +14,7 @@ add_apple_embedded_platform_framework          :: godot.editor_export_plugin_add
 add_apple_embedded_platform_linker_flags       :: godot.editor_export_plugin_add_apple_embedded_platform_linker_flags
 add_apple_embedded_platform_plist_content      :: godot.editor_export_plugin_add_apple_embedded_platform_plist_content
 add_apple_embedded_platform_project_static_lib :: godot.editor_export_plugin_add_apple_embedded_platform_project_static_lib
+add_apple_embedded_platform_spm_package        :: godot.editor_export_plugin_add_apple_embedded_platform_spm_package
 add_file                                       :: godot.editor_export_plugin_add_file
 add_ios_bundle_file                            :: godot.editor_export_plugin_add_ios_bundle_file
 add_ios_cpp_code                               :: godot.editor_export_plugin_add_ios_cpp_code

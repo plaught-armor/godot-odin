@@ -31,6 +31,7 @@ get_bone_pose_position                    :: godot.skeleton3d_get_bone_pose_posi
 get_bone_pose_rotation                    :: godot.skeleton3d_get_bone_pose_rotation
 get_bone_pose_scale                       :: godot.skeleton3d_get_bone_pose_scale
 get_bone_rest                             :: godot.skeleton3d_get_bone_rest
+get_bone_skin_scale                       :: godot.skeleton3d_get_bone_skin_scale
 get_concatenated_bone_names               :: godot.skeleton3d_get_concatenated_bone_names
 get_modifier_callback_mode_process        :: godot.skeleton3d_get_modifier_callback_mode_process
 get_motion_scale                          :: godot.skeleton3d_get_motion_scale
@@ -59,6 +60,7 @@ set_bone_pose_position                    :: godot.skeleton3d_set_bone_pose_posi
 set_bone_pose_rotation                    :: godot.skeleton3d_set_bone_pose_rotation
 set_bone_pose_scale                       :: godot.skeleton3d_set_bone_pose_scale
 set_bone_rest                             :: godot.skeleton3d_set_bone_rest
+set_bone_skin_scale                       :: godot.skeleton3d_set_bone_skin_scale
 set_modifier_callback_mode_process        :: godot.skeleton3d_set_modifier_callback_mode_process
 set_motion_scale                          :: godot.skeleton3d_set_motion_scale
 set_show_rest_only                        :: godot.skeleton3d_set_show_rest_only

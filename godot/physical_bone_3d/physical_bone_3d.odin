@@ -18,6 +18,7 @@ get_bounce                 :: godot.physical_bone3d_get_bounce
 get_friction               :: godot.physical_bone3d_get_friction
 get_gravity_scale          :: godot.physical_bone3d_get_gravity_scale
 get_joint_offset           :: godot.physical_bone3d_get_joint_offset
+get_joint_rid              :: godot.physical_bone3d_get_joint_rid
 get_joint_rotation         :: godot.physical_bone3d_get_joint_rotation
 get_joint_type             :: godot.physical_bone3d_get_joint_type
 get_linear_damp            :: godot.physical_bone3d_get_linear_damp

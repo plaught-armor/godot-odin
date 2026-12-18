@@ -19,7 +19,10 @@ get_line_count                            :: godot.label_get_line_count
 get_line_height                           :: godot.label_get_line_height
 get_lines_skipped                         :: godot.label_get_lines_skipped
 get_max_lines_visible                     :: godot.label_get_max_lines_visible
+get_maximum_font_size                     :: godot.label_get_maximum_font_size
+get_minimum_font_size                     :: godot.label_get_minimum_font_size
 get_paragraph_separator                   :: godot.label_get_paragraph_separator
+get_rendered_font_size                    :: godot.label_get_rendered_font_size
 get_structured_text_bidi_override         :: godot.label_get_structured_text_bidi_override
 get_structured_text_bidi_override_options :: godot.label_get_structured_text_bidi_override_options
 get_tab_stops                             :: godot.label_get_tab_stops
@@ -33,6 +36,7 @@ get_visible_characters_behavior           :: godot.label_get_visible_characters_
 get_visible_line_count                    :: godot.label_get_visible_line_count
 get_visible_ratio                         :: godot.label_get_visible_ratio
 is_clipping_text                          :: godot.label_is_clipping_text
+is_resize_font_to_fit_enabled             :: godot.label_is_resize_font_to_fit_enabled
 is_uppercase                              :: godot.label_is_uppercase
 set_autowrap_mode                         :: godot.label_set_autowrap_mode
 set_autowrap_trim_flags                   :: godot.label_set_autowrap_trim_flags
@@ -44,7 +48,10 @@ set_label_settings                        :: godot.label_set_label_settings
 set_language                              :: godot.label_set_language
 set_lines_skipped                         :: godot.label_set_lines_skipped
 set_max_lines_visible                     :: godot.label_set_max_lines_visible
+set_maximum_font_size                     :: godot.label_set_maximum_font_size
+set_minimum_font_size                     :: godot.label_set_minimum_font_size
 set_paragraph_separator                   :: godot.label_set_paragraph_separator
+set_resize_font_to_fit                    :: godot.label_set_resize_font_to_fit
 set_structured_text_bidi_override         :: godot.label_set_structured_text_bidi_override
 set_structured_text_bidi_override_options :: godot.label_set_structured_text_bidi_override_options
 set_tab_stops                             :: godot.label_set_tab_stops

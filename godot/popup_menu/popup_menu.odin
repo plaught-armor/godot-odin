@@ -58,6 +58,7 @@ is_hide_on_state_item_selection        :: godot.popup_menu_is_hide_on_state_item
 is_item_checkable                      :: godot.popup_menu_is_item_checkable
 is_item_checked                        :: godot.popup_menu_is_item_checked
 is_item_disabled                       :: godot.popup_menu_is_item_disabled
+is_item_indeterminate                  :: godot.popup_menu_is_item_indeterminate
 is_item_radio_checkable                :: godot.popup_menu_is_item_radio_checkable
 is_item_separator                      :: godot.popup_menu_is_item_separator
 is_item_shortcut_disabled              :: godot.popup_menu_is_item_shortcut_disabled
@@ -86,6 +87,7 @@ set_item_icon_max_width                :: godot.popup_menu_set_item_icon_max_wid
 set_item_icon_modulate                 :: godot.popup_menu_set_item_icon_modulate
 set_item_id                            :: godot.popup_menu_set_item_id
 set_item_indent                        :: godot.popup_menu_set_item_indent
+set_item_indeterminate                 :: godot.popup_menu_set_item_indeterminate
 set_item_index                         :: godot.popup_menu_set_item_index
 set_item_language                      :: godot.popup_menu_set_item_language
 set_item_metadata                      :: godot.popup_menu_set_item_metadata

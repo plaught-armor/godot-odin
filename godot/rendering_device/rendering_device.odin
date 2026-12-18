@@ -127,6 +127,7 @@ texture_get_data                         :: godot.rendering_device_texture_get_d
 texture_get_data_async                   :: godot.rendering_device_texture_get_data_async
 texture_get_format                       :: godot.rendering_device_texture_get_format
 texture_get_native_handle                :: godot.rendering_device_texture_get_native_handle
+texture_get_nearest_supported_samples    :: godot.rendering_device_texture_get_nearest_supported_samples
 texture_is_discardable                   :: godot.rendering_device_texture_is_discardable
 texture_is_format_supported_for_usage    :: godot.rendering_device_texture_is_format_supported_for_usage
 texture_is_shared                        :: godot.rendering_device_texture_is_shared

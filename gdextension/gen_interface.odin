@@ -686,7 +686,7 @@ script_instance_create3: proc "c" (p_info: ^ScriptInstanceInfo3, p_instance_data
 placeholder_script_instance_create: proc "c" (p_language: ObjectPtr, p_script: ObjectPtr, p_owner: ObjectPtr) -> ScriptInstancePtr
 placeholder_script_instance_update: proc "c" (p_placeholder: ScriptInstancePtr, p_properties: ConstTypePtr, p_values: ConstTypePtr)
 object_get_script_instance: proc "c" (p_object: ConstObjectPtr, p_language: ObjectPtr) -> ScriptInstanceDataPtr
-object_set_script_instance: proc "c" (p_object: ObjectPtr, p_script_instance: ScriptInstanceDataPtr)
+object_set_script_instance: proc "c" (p_object: ObjectPtr, p_script_instance: ScriptInstancePtr)
 callable_custom_create: proc "c" (r_callable: UninitializedTypePtr, p_callable_custom_info: ^CallableCustomInfo)
 callable_custom_create2: proc "c" (r_callable: UninitializedTypePtr, p_callable_custom_info: ^CallableCustomInfo2)
 callable_custom_get_userdata: proc "c" (p_callable: ConstTypePtr, p_token: rawptr) -> rawptr

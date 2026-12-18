@@ -39,6 +39,7 @@ get_main_thread_id                      :: godot.os_get_main_thread_id
 get_memory_info                         :: godot.os_get_memory_info
 get_model_name                          :: godot.os_get_model_name
 get_name                                :: godot.os_get_name
+get_preferred_locales                   :: godot.os_get_preferred_locales
 get_process_exit_code                   :: godot.os_get_process_exit_code
 get_process_id                          :: godot.os_get_process_id
 get_processor_count                     :: godot.os_get_processor_count

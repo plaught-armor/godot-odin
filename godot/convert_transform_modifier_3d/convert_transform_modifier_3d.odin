@@ -16,12 +16,14 @@ get_reference_range_max      :: godot.convert_transform_modifier3d_get_reference
 get_reference_range_min      :: godot.convert_transform_modifier3d_get_reference_range_min
 get_reference_transform_mode :: godot.convert_transform_modifier3d_get_reference_transform_mode
 is_additive                  :: godot.convert_transform_modifier3d_is_additive
+is_global                    :: godot.convert_transform_modifier3d_is_global
 is_relative                  :: godot.convert_transform_modifier3d_is_relative
 set_additive                 :: godot.convert_transform_modifier3d_set_additive
 set_apply_axis               :: godot.convert_transform_modifier3d_set_apply_axis
 set_apply_range_max          :: godot.convert_transform_modifier3d_set_apply_range_max
 set_apply_range_min          :: godot.convert_transform_modifier3d_set_apply_range_min
 set_apply_transform_mode     :: godot.convert_transform_modifier3d_set_apply_transform_mode
+set_global                   :: godot.convert_transform_modifier3d_set_global
 set_reference_axis           :: godot.convert_transform_modifier3d_set_reference_axis
 set_reference_range_max      :: godot.convert_transform_modifier3d_set_reference_range_max
 set_reference_range_min      :: godot.convert_transform_modifier3d_set_reference_range_min

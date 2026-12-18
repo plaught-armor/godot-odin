@@ -28,6 +28,7 @@ camera_set_orthogonal                                     :: godot.rendering_ser
 camera_set_perspective                                    :: godot.rendering_server_camera_set_perspective
 camera_set_transform                                      :: godot.rendering_server_camera_set_transform
 camera_set_use_vertical_aspect                            :: godot.rendering_server_camera_set_use_vertical_aspect
+camera_set_xr_projections                                 :: godot.rendering_server_camera_set_xr_projections
 canvas_create                                             :: godot.rendering_server_canvas_create
 canvas_item_add_animation_slice                           :: godot.rendering_server_canvas_item_add_animation_slice
 canvas_item_add_circle                                    :: godot.rendering_server_canvas_item_add_circle
@@ -253,6 +254,7 @@ light_directional_set_shadow_mode                         :: godot.rendering_ser
 light_directional_set_sky_mode                            :: godot.rendering_server_light_directional_set_sky_mode
 light_omni_set_shadow_mode                                :: godot.rendering_server_light_omni_set_shadow_mode
 light_projectors_set_filter                               :: godot.rendering_server_light_projectors_set_filter
+light_set_allow_contact_shadows                           :: godot.rendering_server_light_set_allow_contact_shadows
 light_set_bake_mode                                       :: godot.rendering_server_light_set_bake_mode
 light_set_color                                           :: godot.rendering_server_light_set_color
 light_set_cull_mask                                       :: godot.rendering_server_light_set_cull_mask
@@ -298,6 +300,7 @@ mesh_set_blend_shape_mode                                 :: godot.rendering_ser
 mesh_set_custom_aabb                                      :: godot.rendering_server_mesh_set_custom_aabb
 mesh_set_shadow_mesh                                      :: godot.rendering_server_mesh_set_shadow_mesh
 mesh_surface_get_arrays                                   :: godot.rendering_server_mesh_surface_get_arrays
+mesh_surface_get_attribute_buffer_rd_rid                  :: godot.rendering_server_mesh_surface_get_attribute_buffer_rd_rid
 mesh_surface_get_blend_shape_arrays                       :: godot.rendering_server_mesh_surface_get_blend_shape_arrays
 mesh_surface_get_format_attribute_stride                  :: godot.rendering_server_mesh_surface_get_format_attribute_stride
 mesh_surface_get_format_index_stride                      :: godot.rendering_server_mesh_surface_get_format_index_stride
@@ -305,7 +308,10 @@ mesh_surface_get_format_normal_tangent_stride             :: godot.rendering_ser
 mesh_surface_get_format_offset                            :: godot.rendering_server_mesh_surface_get_format_offset
 mesh_surface_get_format_skin_stride                       :: godot.rendering_server_mesh_surface_get_format_skin_stride
 mesh_surface_get_format_vertex_stride                     :: godot.rendering_server_mesh_surface_get_format_vertex_stride
+mesh_surface_get_index_buffer_rd_rid                      :: godot.rendering_server_mesh_surface_get_index_buffer_rd_rid
 mesh_surface_get_material                                 :: godot.rendering_server_mesh_surface_get_material
+mesh_surface_get_skin_buffer_rd_rid                       :: godot.rendering_server_mesh_surface_get_skin_buffer_rd_rid
+mesh_surface_get_vertex_buffer_rd_rid                     :: godot.rendering_server_mesh_surface_get_vertex_buffer_rd_rid
 mesh_surface_remove                                       :: godot.rendering_server_mesh_surface_remove
 mesh_surface_set_material                                 :: godot.rendering_server_mesh_surface_set_material
 mesh_surface_update_attribute_region                      :: godot.rendering_server_mesh_surface_update_attribute_region
@@ -468,6 +474,7 @@ texture_proxy_create                                      :: godot.rendering_ser
 texture_proxy_update                                      :: godot.rendering_server_texture_proxy_update
 texture_rd_create                                         :: godot.rendering_server_texture_rd_create
 texture_replace                                           :: godot.rendering_server_texture_replace
+texture_replace_compatible                                :: godot.rendering_server_texture_replace_compatible
 texture_set_force_redraw_if_visible                       :: godot.rendering_server_texture_set_force_redraw_if_visible
 texture_set_path                                          :: godot.rendering_server_texture_set_path
 texture_set_size_override                                 :: godot.rendering_server_texture_set_size_override

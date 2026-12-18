@@ -27,6 +27,7 @@ get_tab_icon_max_width           :: godot.tab_container_get_tab_icon_max_width
 get_tab_idx_at_point             :: godot.tab_container_get_tab_idx_at_point
 get_tab_idx_from_control         :: godot.tab_container_get_tab_idx_from_control
 get_tab_metadata                 :: godot.tab_container_get_tab_metadata
+get_tab_sizing                   :: godot.tab_container_get_tab_sizing
 get_tab_title                    :: godot.tab_container_get_tab_title
 get_tab_tooltip                  :: godot.tab_container_get_tab_tooltip
 get_tabs_position                :: godot.tab_container_get_tabs_position
@@ -52,6 +53,7 @@ set_tab_hidden                   :: godot.tab_container_set_tab_hidden
 set_tab_icon                     :: godot.tab_container_set_tab_icon
 set_tab_icon_max_width           :: godot.tab_container_set_tab_icon_max_width
 set_tab_metadata                 :: godot.tab_container_set_tab_metadata
+set_tab_sizing                   :: godot.tab_container_set_tab_sizing
 set_tab_title                    :: godot.tab_container_set_tab_title
 set_tab_tooltip                  :: godot.tab_container_set_tab_tooltip
 set_tabs_position                :: godot.tab_container_set_tabs_position

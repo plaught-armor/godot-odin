@@ -444,7 +444,8 @@ PropertyHint :: enum i64 {
 	PROPERTY_HINT_GROUP_ENABLE = 42,
 	PROPERTY_HINT_INPUT_NAME = 43,
 	PROPERTY_HINT_FILE_PATH = 44,
-	PROPERTY_HINT_MAX = 45,
+	PROPERTY_HINT_AUDIO_BUS = 45,
+	PROPERTY_HINT_MAX = 46,
 }
 PropertyUsageFlags :: distinct i64
 PropertyUsageFlags_PROPERTY_USAGE_NONE :: PropertyUsageFlags(0)
@@ -863,6 +864,8 @@ Animation_InterpolationType :: enum i64 {
 	INTERPOLATION_CUBIC = 2,
 	INTERPOLATION_LINEAR_ANGLE = 3,
 	INTERPOLATION_CUBIC_ANGLE = 4,
+	INTERPOLATION_MAKIMA = 5,
+	INTERPOLATION_MAKIMA_ANGLE = 6,
 }
 Animation_UpdateMode :: enum i64 {
 	UPDATE_CONTINUOUS = 0,
@@ -942,6 +945,10 @@ AnimationNodeBlendSpace2D_SyncMode :: enum i64 {
 }
 AnimationNodeBlendTree :: distinct rawptr
 AnimationNodeExtension :: distinct rawptr
+AnimationNodeObserver :: distinct rawptr
+AnimationNodeObserverBlendSpace :: distinct rawptr
+AnimationNodeObserverOneShot :: distinct rawptr
+AnimationNodeObserverTransition :: distinct rawptr
 AnimationNodeOneShot :: distinct rawptr
 AnimationNodeOneShot_OneShotRequest :: enum i64 {
 	ONE_SHOT_REQUEST_NONE = 0,
@@ -1279,7 +1286,8 @@ BaseMaterial3D_Feature :: enum i64 {
 	FEATURE_REFRACTION = 10,
 	FEATURE_DETAIL = 11,
 	FEATURE_BENT_NORMAL_MAPPING = 12,
-	FEATURE_MAX = 13,
+	FEATURE_PARTICLES_ANIMATION = 13,
+	FEATURE_MAX = 14,
 }
 BaseMaterial3D_BlendMode :: enum i64 {
 	BLEND_MODE_MIX = 0,
@@ -1397,6 +1405,7 @@ BlitMaterial_BlendMode :: enum i64 {
 	BLEND_MODE_SUB = 2,
 	BLEND_MODE_MUL = 3,
 	BLEND_MODE_DISABLED = 4,
+	BLEND_MODE_PREMULTIPLIED_ALPHA = 5,
 }
 Bone2D :: distinct rawptr
 BoneAttachment3D :: distinct rawptr
@@ -1406,6 +1415,7 @@ BoneConstraint3D_ReferenceType :: enum i64 {
 	REFERENCE_TYPE_NODE = 1,
 }
 BoneMap :: distinct rawptr
+BoneSpaceAdjuster3D :: distinct rawptr
 BoneTwistDisperser3D :: distinct rawptr
 BoneTwistDisperser3D_DisperseMode :: enum i64 {
 	DISPERSE_MODE_EVEN = 0,
@@ -1816,6 +1826,7 @@ Control_SizeFlags_SIZE_EXPAND :: Control_SizeFlags(2)
 Control_SizeFlags_SIZE_EXPAND_FILL :: Control_SizeFlags(3)
 Control_SizeFlags_SIZE_SHRINK_CENTER :: Control_SizeFlags(4)
 Control_SizeFlags_SIZE_SHRINK_END :: Control_SizeFlags(8)
+Control_SizeFlags_SIZE_MAXIMIZE :: Control_SizeFlags(16)
 Control_MouseFilter :: enum i64 {
 	MOUSE_FILTER_STOP = 0,
 	MOUSE_FILTER_PASS = 1,
@@ -1946,6 +1957,7 @@ DisplayServer_Feature :: enum i64 {
 	FEATURE_ACCESSIBILITY_SCREEN_READER = 34,
 	FEATURE_HDR_OUTPUT = 35,
 	FEATURE_PIP_MODE = 36,
+	FEATURE_EMBEDDED = 37,
 }
 DisplayServer_AccessibilityRole :: enum i64 {
 	ROLE_UNKNOWN = 0,
@@ -2074,6 +2086,11 @@ DisplayServer_ScreenOrientation :: enum i64 {
 	SCREEN_SENSOR_PORTRAIT = 5,
 	SCREEN_SENSOR = 6,
 }
+DisplayServer_SensorOrientation :: enum i64 {
+	SENSOR_ORIENTATION_UNDEFINED = 0,
+	SENSOR_ORIENTATION_PORTRAIT = 1,
+	SENSOR_ORIENTATION_LANDSCAPE = 2,
+}
 DisplayServer_VirtualKeyboardType :: enum i64 {
 	KEYBOARD_TYPE_DEFAULT = 0,
 	KEYBOARD_TYPE_MULTILINE = 1,
@@ -2163,6 +2180,11 @@ DisplayServer_WindowResizeEdge :: enum i64 {
 	WINDOW_EDGE_BOTTOM = 6,
 	WINDOW_EDGE_BOTTOM_RIGHT = 7,
 	WINDOW_EDGE_MAX = 8,
+}
+DisplayServer_NotificationStatus :: enum i64 {
+	NOTIFICATION_ACTIVATED = 0,
+	NOTIFICATION_DISMISSED = 1,
+	NOTIFICATION_FAILED = 2,
 }
 DisplayServer_VSyncMode :: enum i64 {
 	VSYNC_DISABLED = 0,
@@ -2263,6 +2285,7 @@ EditorDock_DockLayout :: distinct i64
 EditorDock_DockLayout_DOCK_LAYOUT_VERTICAL :: EditorDock_DockLayout(1)
 EditorDock_DockLayout_DOCK_LAYOUT_HORIZONTAL :: EditorDock_DockLayout(2)
 EditorDock_DockLayout_DOCK_LAYOUT_FLOATING :: EditorDock_DockLayout(4)
+EditorDock_DockLayout_DOCK_LAYOUT_MAIN_SCREEN :: EditorDock_DockLayout(8)
 EditorDock_DockLayout_DOCK_LAYOUT_ALL :: EditorDock_DockLayout(7)
 EditorDock_DockSlot :: enum i64 {
 	DOCK_SLOT_NONE = -1,
@@ -2277,7 +2300,8 @@ EditorDock_DockSlot :: enum i64 {
 	DOCK_SLOT_BOTTOM = 8,
 	DOCK_SLOT_BOTTOM_L = 9,
 	DOCK_SLOT_BOTTOM_R = 10,
-	DOCK_SLOT_MAX = 11,
+	DOCK_SLOT_MAIN_SCREEN = 11,
+	DOCK_SLOT_MAX = 12,
 }
 EditorExportPlatform :: distinct rawptr
 EditorExportPlatform_ExportMessageType :: enum i64 {
@@ -2597,6 +2621,9 @@ FileDialog_Customization :: enum i64 {
 	CUSTOMIZATION_LAYOUT = 6,
 	CUSTOMIZATION_OVERWRITE_WARNING = 7,
 	CUSTOMIZATION_DELETE = 8,
+	CUSTOMIZATION_NAVIGATION_BUTTONS = 9,
+	CUSTOMIZATION_DRIVE_SELECTOR = 10,
+	CUSTOMIZATION_FILTERS = 11,
 }
 FileSystemDock :: distinct rawptr
 FlowContainer :: distinct rawptr
@@ -2623,6 +2650,8 @@ Font :: distinct rawptr
 FontFile :: distinct rawptr
 FontVariation :: distinct rawptr
 FramebufferCacheRD :: distinct rawptr
+FuzzySearch :: distinct rawptr
+FuzzySearchMatch :: distinct rawptr
 GDExtension :: distinct rawptr
 GDExtension_InitializationLevel :: enum i64 {
 	INITIALIZATION_LEVEL_CORE = 0,
@@ -2812,13 +2841,16 @@ Generic6DOFJoint3D_Param :: enum i64 {
 	PARAM_ANGULAR_SPRING_STIFFNESS = 19,
 	PARAM_ANGULAR_SPRING_DAMPING = 20,
 	PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT = 21,
-	PARAM_MAX = 22,
+	PARAM_LINEAR_DRIVE_FORCE_LIMIT = 22,
+	PARAM_ANGULAR_DRIVE_TORQUE_LIMIT = 23,
+	PARAM_MAX = 24,
 }
 Generic6DOFJoint3D_Flag :: enum i64 {
 	FLAG_ENABLE_LINEAR_LIMIT = 0,
 	FLAG_ENABLE_ANGULAR_LIMIT = 1,
 	FLAG_ENABLE_LINEAR_SPRING = 3,
 	FLAG_ENABLE_ANGULAR_SPRING = 2,
+	FLAG_ENABLE_ANGULAR_MOTOR = 4,
 	FLAG_ENABLE_MOTOR = 4,
 	FLAG_ENABLE_LINEAR_MOTOR = 5,
 	FLAG_MAX = 6,
@@ -3112,7 +3144,9 @@ Image_Format :: enum i64 {
 	FORMAT_RG16I = 44,
 	FORMAT_RGB16I = 45,
 	FORMAT_RGBA16I = 46,
-	FORMAT_MAX = 47,
+	FORMAT_ASTC_6x6 = 47,
+	FORMAT_ASTC_6x6_HDR = 48,
+	FORMAT_MAX = 49,
 }
 Image_Interpolation :: enum i64 {
 	INTERPOLATE_NEAREST = 0,
@@ -3146,6 +3180,13 @@ Image_CompressSource :: enum i64 {
 	COMPRESS_SOURCE_GENERIC = 0,
 	COMPRESS_SOURCE_SRGB = 1,
 	COMPRESS_SOURCE_NORMAL = 2,
+}
+Image_CompressProfile :: enum i64 {
+	COMPRESS_PROFILE_AUTOMATIC = 0,
+	COMPRESS_PROFILE_MAX_QUALITY = 1,
+	COMPRESS_PROFILE_COMPRESSED = 2,
+	COMPRESS_PROFILE_MAX_COMPRESSION = 3,
+	COMPRESS_PROFILE_MAX = 4,
 }
 Image_ASTCFormat :: enum i64 {
 	ASTC_FORMAT_4x4 = 0,
@@ -3300,7 +3341,8 @@ Light3D_Param :: enum i64 {
 	PARAM_SHADOW_BLUR = 18,
 	PARAM_TRANSMITTANCE_BIAS = 19,
 	PARAM_INTENSITY = 20,
-	PARAM_MAX = 21,
+	PARAM_CONTACT_SHADOW_BLUR = 21,
+	PARAM_MAX = 22,
 }
 Light3D_BakeMode :: enum i64 {
 	BAKE_DISABLED = 0,
@@ -3335,6 +3377,7 @@ LightmapGI_BakeError :: enum i64 {
 	BAKE_ERROR_TEXTURE_SIZE_TOO_SMALL = 9,
 	BAKE_ERROR_LIGHTMAP_TOO_SMALL = 10,
 	BAKE_ERROR_ATLAS_TOO_SMALL = 11,
+	BAKE_ERROR_TEXTURE_EXCEEDS_DEVICE_LIMIT = 12,
 }
 LightmapGI_EnvironmentMode :: enum i64 {
 	ENVIRONMENT_MODE_DISABLED = 0,
@@ -3367,6 +3410,23 @@ Line2D_LineTextureMode :: enum i64 {
 	LINE_TEXTURE_NONE = 0,
 	LINE_TEXTURE_TILE = 1,
 	LINE_TEXTURE_STRETCH = 2,
+}
+LineBase3D :: distinct rawptr
+LineBase3D_MeshAlignment :: enum i64 {
+	MESH_ALIGNMENT_LOCAL = 0,
+	MESH_ALIGNMENT_BILLBOARD = 1,
+	MESH_ALIGNMENT_MAX = 2,
+}
+LineBase3D_TilingMode :: enum i64 {
+	TILING_MODE_STRETCH = 0,
+	TILING_MODE_TILE = 1,
+	TILING_MAX = 2,
+}
+LineBase3D_MaterialMode :: enum i64 {
+	MATERIAL_MODE_MIX = 0,
+	MATERIAL_MODE_ADD = 1,
+	MATERIAL_MODE_CUSTOM = 2,
+	MATERIAL_MODE_MAX = 3,
 }
 LineEdit :: distinct rawptr
 LineEdit_MenuItems :: enum i64 {
@@ -3508,6 +3568,7 @@ Mesh_ArrayFormat_ARRAY_FLAG_USE_DYNAMIC_UPDATE :: Mesh_ArrayFormat(67108864)
 Mesh_ArrayFormat_ARRAY_FLAG_USE_8_BONE_WEIGHTS :: Mesh_ArrayFormat(134217728)
 Mesh_ArrayFormat_ARRAY_FLAG_USES_EMPTY_VERTEX_ARRAY :: Mesh_ArrayFormat(268435456)
 Mesh_ArrayFormat_ARRAY_FLAG_COMPRESS_ATTRIBUTES :: Mesh_ArrayFormat(536870912)
+Mesh_ArrayFormat_ARRAY_FLAG_USE_STORAGE_BUFFER :: Mesh_ArrayFormat(1073741824)
 Mesh_BlendShapeMode :: enum i64 {
 	BLEND_SHAPE_MODE_NORMALIZED = 0,
 	BLEND_SHAPE_MODE_RELATIVE = 1,
@@ -3867,6 +3928,7 @@ OpenXRCompositionLayerQuad :: distinct rawptr
 OpenXRDpadBindingModifier :: distinct rawptr
 OpenXRExtensionWrapper :: distinct rawptr
 OpenXRExtensionWrapperExtension :: distinct rawptr
+OpenXRFoveatedInsetViewport :: distinct rawptr
 OpenXRFrameSynthesisExtension :: distinct rawptr
 OpenXRFutureExtension :: distinct rawptr
 OpenXRFutureResult :: distinct rawptr
@@ -3915,6 +3977,13 @@ OpenXRInterface_SessionState :: enum i64 {
 	SESSION_STATE_STOPPING = 6,
 	SESSION_STATE_LOSS_PENDING = 7,
 	SESSION_STATE_EXITING = 8,
+}
+OpenXRInterface_ViewConfiguration :: enum i64 {
+	VIEW_CONFIGURATION_MONO = 0,
+	VIEW_CONFIGURATION_STEREO = 1,
+	VIEW_CONFIGURATION_STEREO_WITH_INSET = 2,
+	VIEW_CONFIGURATION_UNSET = 254,
+	VIEW_CONFIGURATION_UNKNOWN = 255,
 }
 OpenXRInterface_Hand :: enum i64 {
 	HAND_LEFT = 0,
@@ -4065,6 +4134,13 @@ OpenXRSpatialComponentPlaneSemanticLabelList_PlaneSemanticLabel :: enum i64 {
 	PLANE_SEMANTIC_LABEL_TABLE = 5,
 }
 OpenXRSpatialComponentPolygon2DList :: distinct rawptr
+OpenXRSpatialContainerExtension :: distinct rawptr
+OpenXRSpatialContainerSelfRenderingExtension :: distinct rawptr
+OpenXRSpatialContainerState :: distinct rawptr
+OpenXRSpatialContainerState_BoundsMode :: enum i64 {
+	BOUNDS_MODE_BOUNDED = 0,
+	BOUNDS_MODE_IMMERSIVE = 1,
+}
 OpenXRSpatialContextPersistenceConfig :: distinct rawptr
 OpenXRSpatialEntityExtension :: distinct rawptr
 OpenXRSpatialEntityExtension_Capability :: enum i64 {
@@ -4088,6 +4164,14 @@ OpenXRSpatialEntityExtension_ComponentType :: enum i64 {
 	COMPONENT_TYPE_ANCHOR = 1000762000,
 	COMPONENT_TYPE_PERSISTENCE = 1000763000,
 }
+OpenXRSpatialEntityExtension_TrackingState :: enum i64 {
+	TRACKING_UNSUPPORTED_CAPABILITY = -3,
+	TRACKING_NO_PERMISSION = -2,
+	TRACKING_SETUP_FAILED = -1,
+	TRACKING_NOT_ACTIVE = 0,
+	TRACKING_SETTING_UP = 1,
+	TRACKING_ENABLED = 2,
+}
 OpenXRSpatialEntityTracker :: distinct rawptr
 OpenXRSpatialEntityTracker_EntityTrackingState :: enum i64 {
 	ENTITY_TRACKING_STATE_STOPPED = 1,
@@ -4095,6 +4179,11 @@ OpenXRSpatialEntityTracker_EntityTrackingState :: enum i64 {
 	ENTITY_TRACKING_STATE_TRACKING = 3,
 }
 OpenXRSpatialMarkerTrackingCapability :: distinct rawptr
+OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags :: distinct i64
+OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags_MARKER_QR_CODE :: OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags(1)
+OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags_MARKER_MICRO_QR_CODE :: OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags(2)
+OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags_MARKER_ARUCO :: OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags(4)
+OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags_MARKER_APRIL_TAG :: OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags(8)
 OpenXRSpatialPlaneTrackingCapability :: distinct rawptr
 OpenXRSpatialQueryResultData :: distinct rawptr
 OpenXRStructureBase :: distinct rawptr
@@ -4157,7 +4246,8 @@ ParticleProcessMaterial_ParticleFlags :: enum i64 {
 	PARTICLE_FLAG_DISABLE_Z = 2,
 	PARTICLE_FLAG_DAMPING_AS_FRICTION = 3,
 	PARTICLE_FLAG_INHERIT_EMITTER_SCALE = 4,
-	PARTICLE_FLAG_MAX = 5,
+	PARTICLE_FLAG_PRESERVE_COLOR = 5,
+	PARTICLE_FLAG_MAX = 6,
 }
 ParticleProcessMaterial_EmissionShape :: enum i64 {
 	EMISSION_SHAPE_POINT = 0,
@@ -4255,7 +4345,8 @@ Performance_Monitor :: enum i64 {
 	NAVIGATION_3D_EDGE_CONNECTION_COUNT = 56,
 	NAVIGATION_3D_EDGE_FREE_COUNT = 57,
 	NAVIGATION_3D_OBSTACLE_COUNT = 58,
-	MONITOR_MAX = 59,
+	RENDER_STREAMING_TEXTURE_MEM_USED = 59,
+	MONITOR_MAX = 60,
 }
 Performance_MonitorType :: enum i64 {
 	MONITOR_TYPE_QUANTITY = 0,
@@ -4281,6 +4372,10 @@ PhysicalBoneSimulator3D :: distinct rawptr
 PhysicalSkyMaterial :: distinct rawptr
 PhysicsBody2D :: distinct rawptr
 PhysicsBody3D :: distinct rawptr
+PhysicsCastMotionResult2D :: distinct rawptr
+PhysicsCastMotionResult3D :: distinct rawptr
+PhysicsCollideShapeResult2D :: distinct rawptr
+PhysicsCollideShapeResult3D :: distinct rawptr
 PhysicsDirectBodyState2D :: distinct rawptr
 PhysicsDirectBodyState2DExtension :: distinct rawptr
 PhysicsDirectBodyState3D :: distinct rawptr
@@ -4289,6 +4384,14 @@ PhysicsDirectSpaceState2D :: distinct rawptr
 PhysicsDirectSpaceState2DExtension :: distinct rawptr
 PhysicsDirectSpaceState3D :: distinct rawptr
 PhysicsDirectSpaceState3DExtension :: distinct rawptr
+PhysicsGetRestInfoResult2D :: distinct rawptr
+PhysicsGetRestInfoResult3D :: distinct rawptr
+PhysicsIntersectPointResult2D :: distinct rawptr
+PhysicsIntersectPointResult3D :: distinct rawptr
+PhysicsIntersectRayResult2D :: distinct rawptr
+PhysicsIntersectRayResult3D :: distinct rawptr
+PhysicsIntersectShapeResult2D :: distinct rawptr
+PhysicsIntersectShapeResult3D :: distinct rawptr
 PhysicsMaterial :: distinct rawptr
 PhysicsPointQueryParameters2D :: distinct rawptr
 PhysicsPointQueryParameters3D :: distinct rawptr
@@ -4491,13 +4594,16 @@ PhysicsServer3D_G6DOFJointAxisParam :: enum i64 {
 	G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS = 19,
 	G6DOF_JOINT_ANGULAR_SPRING_DAMPING = 20,
 	G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT = 21,
-	G6DOF_JOINT_MAX = 22,
+	G6DOF_JOINT_LINEAR_DRIVE_FORCE_LIMIT = 22,
+	G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT = 23,
+	G6DOF_JOINT_MAX = 24,
 }
 PhysicsServer3D_G6DOFJointAxisFlag :: enum i64 {
 	G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT = 0,
 	G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT = 1,
 	G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING = 2,
 	G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING = 3,
+	G6DOF_JOINT_FLAG_ENABLE_ANGULAR_MOTOR = 4,
 	G6DOF_JOINT_FLAG_ENABLE_MOTOR = 4,
 	G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR = 5,
 	G6DOF_JOINT_FLAG_MAX = 6,
@@ -5034,6 +5140,7 @@ RenderingDevice_TextureSliceType :: enum i64 {
 	TEXTURE_SLICE_2D = 0,
 	TEXTURE_SLICE_CUBEMAP = 1,
 	TEXTURE_SLICE_3D = 2,
+	TEXTURE_SLICE_2D_ARRAY = 3,
 }
 RenderingDevice_SamplerFilter :: enum i64 {
 	SAMPLER_FILTER_NEAREST = 0,
@@ -5260,6 +5367,7 @@ RenderingDevice_Features :: enum i64 {
 	SUPPORTS_RAY_QUERY = 11,
 	SUPPORTS_RAYTRACING_PIPELINE = 12,
 	SUPPORTS_HDR_OUTPUT = 13,
+	SUPPORTS_RASTERIZATION_RATE_MAP = 14,
 }
 RenderingDevice_Limit :: enum i64 {
 	LIMIT_MAX_BOUND_UNIFORM_SETS = 0,
@@ -5439,6 +5547,7 @@ RenderingServer_ArrayFormat_ARRAY_FLAG_USE_DYNAMIC_UPDATE :: RenderingServer_Arr
 RenderingServer_ArrayFormat_ARRAY_FLAG_USE_8_BONE_WEIGHTS :: RenderingServer_ArrayFormat(134217728)
 RenderingServer_ArrayFormat_ARRAY_FLAG_USES_EMPTY_VERTEX_ARRAY :: RenderingServer_ArrayFormat(268435456)
 RenderingServer_ArrayFormat_ARRAY_FLAG_COMPRESS_ATTRIBUTES :: RenderingServer_ArrayFormat(536870912)
+RenderingServer_ArrayFormat_ARRAY_FLAG_USE_STORAGE_BUFFER :: RenderingServer_ArrayFormat(1073741824)
 RenderingServer_ArrayFormat_ARRAY_FLAG_FORMAT_VERSION_BASE :: RenderingServer_ArrayFormat(35)
 RenderingServer_ArrayFormat_ARRAY_FLAG_FORMAT_VERSION_SHIFT :: RenderingServer_ArrayFormat(35)
 RenderingServer_ArrayFormat_ARRAY_FLAG_FORMAT_VERSION_1 :: RenderingServer_ArrayFormat(0)
@@ -5501,7 +5610,8 @@ RenderingServer_LightParam :: enum i64 {
 	LIGHT_PARAM_SHADOW_BLUR = 18,
 	LIGHT_PARAM_TRANSMITTANCE_BIAS = 19,
 	LIGHT_PARAM_INTENSITY = 20,
-	LIGHT_PARAM_MAX = 21,
+	LIGHT_PARAM_CONTACT_SHADOW_BLUR = 21,
+	LIGHT_PARAM_MAX = 22,
 }
 RenderingServer_LightBakeMode :: enum i64 {
 	LIGHT_BAKE_DISABLED = 0,
@@ -6052,6 +6162,7 @@ ResourceImporterOggVorbis :: distinct rawptr
 ResourceImporterSVG :: distinct rawptr
 ResourceImporterScene :: distinct rawptr
 ResourceImporterShaderFile :: distinct rawptr
+ResourceImporterStreamedTexture :: distinct rawptr
 ResourceImporterTexture :: distinct rawptr
 ResourceImporterTextureAtlas :: distinct rawptr
 ResourceImporterWAV :: distinct rawptr
@@ -6119,6 +6230,12 @@ RichTextLabel_ImageUpdateMask_UPDATE_REGION :: RichTextLabel_ImageUpdateMask(16)
 RichTextLabel_ImageUpdateMask_UPDATE_PAD :: RichTextLabel_ImageUpdateMask(32)
 RichTextLabel_ImageUpdateMask_UPDATE_TOOLTIP :: RichTextLabel_ImageUpdateMask(64)
 RichTextLabel_ImageUpdateMask_UPDATE_WIDTH_UNIT :: RichTextLabel_ImageUpdateMask(128)
+RichTextLabel_ResourceAccessFlag :: distinct i64
+RichTextLabel_ResourceAccessFlag_RESOURCE_ACCESS_RESOURCES :: RichTextLabel_ResourceAccessFlag(1)
+RichTextLabel_ResourceAccessFlag_RESOURCE_ACCESS_USERDATA :: RichTextLabel_ResourceAccessFlag(2)
+RichTextLabel_ResourceAccessFlag_RESOURCE_ACCESS_FILESYSTEM :: RichTextLabel_ResourceAccessFlag(4)
+RichTextLabel_ResourceAccessFlag_RESOURCE_ACCESS_PIPE :: RichTextLabel_ResourceAccessFlag(8)
+RichTextLabel_ResourceAccessFlag_RESOURCE_ACCESS_NETWORK :: RichTextLabel_ResourceAccessFlag(16)
 RichTextLabel_ImageUnit :: enum i64 {
 	IMAGE_UNIT_PIXEL = 0,
 	IMAGE_UNIT_PERCENT = 1,
@@ -6157,6 +6274,7 @@ RigidBody3D_DampMode :: enum i64 {
 }
 RootMotionView :: distinct rawptr
 SceneMultiplayer :: distinct rawptr
+ScenePaint2DEditor :: distinct rawptr
 SceneReplicationConfig :: distinct rawptr
 SceneReplicationConfig_ReplicationMode :: enum i64 {
 	REPLICATION_MODE_NEVER = 0,
@@ -6242,6 +6360,12 @@ ScrollContainer_ScrollHintMode :: enum i64 {
 	SCROLL_HINT_MODE_ALL = 1,
 	SCROLL_HINT_MODE_TOP_AND_LEFT = 2,
 	SCROLL_HINT_MODE_BOTTOM_AND_RIGHT = 3,
+	SCROLL_HINT_MODE_TOP_AND_BOTTOM = 4,
+	SCROLL_HINT_MODE_LEFT_AND_RIGHT = 5,
+	SCROLL_HINT_MODE_TOP = 6,
+	SCROLL_HINT_MODE_BOTTOM = 7,
+	SCROLL_HINT_MODE_LEFT = 8,
+	SCROLL_HINT_MODE_RIGHT = 9,
 }
 SegmentShape2D :: distinct rawptr
 Semaphore :: distinct rawptr
@@ -6454,6 +6578,7 @@ StreamPeerTLS_Status :: enum i64 {
 	STATUS_ERROR_HOSTNAME_MISMATCH = 4,
 }
 StreamPeerUDS :: distinct rawptr
+StreamedTexture2D :: distinct rawptr
 StyleBox :: distinct rawptr
 StyleBoxEmpty :: distinct rawptr
 StyleBoxFlat :: distinct rawptr
@@ -6505,6 +6630,13 @@ TabBar_AlignmentMode :: enum i64 {
 	ALIGNMENT_CENTER = 1,
 	ALIGNMENT_RIGHT = 2,
 	ALIGNMENT_MAX = 3,
+}
+TabBar_SizingMode :: enum i64 {
+	TAB_SIZING_FIT_CONTENT = 0,
+	TAB_SIZING_UNIFORM = 1,
+	TAB_SIZING_JUSTIFY = 2,
+	TAB_SIZING_EXPAND = 3,
+	TAB_SIZING_MAX = 4,
 }
 TabBar_CloseButtonDisplayPolicy :: enum i64 {
 	CLOSE_BUTTON_SHOW_NEVER = 0,
@@ -6796,6 +6928,7 @@ TextureRect_StretchMode :: enum i64 {
 	STRETCH_KEEP_ASPECT_CENTERED = 5,
 	STRETCH_KEEP_ASPECT_COVERED = 6,
 }
+TextureStreaming :: distinct rawptr
 Theme :: distinct rawptr
 Theme_DataType :: enum i64 {
 	DATA_TYPE_COLOR = 0,
@@ -6804,7 +6937,8 @@ Theme_DataType :: enum i64 {
 	DATA_TYPE_FONT_SIZE = 3,
 	DATA_TYPE_ICON = 4,
 	DATA_TYPE_STYLEBOX = 5,
-	DATA_TYPE_MAX = 6,
+	DATA_TYPE_SOUND = 6,
+	DATA_TYPE_MAX = 7,
 }
 ThemeDB :: distinct rawptr
 Thread :: distinct rawptr
@@ -6911,6 +7045,12 @@ TouchScreenButton :: distinct rawptr
 TouchScreenButton_VisibilityMode :: enum i64 {
 	VISIBILITY_ALWAYS = 0,
 	VISIBILITY_TOUCHSCREEN_ONLY = 1,
+}
+Trail3D :: distinct rawptr
+Trail3D_LimitMode :: enum i64 {
+	LIMIT_MODE_LIFETIME = 0,
+	LIMIT_MODE_MAX_LENGTH = 1,
+	LIMIT_MODE_MAX = 2,
 }
 Translation :: distinct rawptr
 TranslationDomain :: distinct rawptr
@@ -7221,6 +7361,7 @@ VisualShader_VaryingType :: enum i64 {
 	VARYING_TYPE_TRANSFORM = 7,
 	VARYING_TYPE_MAX = 8,
 }
+VisualShaderGroup :: distinct rawptr
 VisualShaderNode :: distinct rawptr
 VisualShaderNode_PortType :: enum i64 {
 	PORT_TYPE_SCALAR = 0,
@@ -7409,7 +7550,10 @@ VisualShaderNodeFloatParameter_Hint :: enum i64 {
 VisualShaderNodeFrame :: distinct rawptr
 VisualShaderNodeFresnel :: distinct rawptr
 VisualShaderNodeGlobalExpression :: distinct rawptr
+VisualShaderNodeGroup :: distinct rawptr
 VisualShaderNodeGroupBase :: distinct rawptr
+VisualShaderNodeGroupInput :: distinct rawptr
+VisualShaderNodeGroupOutput :: distinct rawptr
 VisualShaderNodeIf :: distinct rawptr
 VisualShaderNodeInput :: distinct rawptr
 VisualShaderNodeIntConstant :: distinct rawptr
@@ -8258,6 +8402,7 @@ XRInterface_VRSTextureFormat :: enum i64 {
 	XR_VRS_TEXTURE_FORMAT_UNIFIED = 0,
 	XR_VRS_TEXTURE_FORMAT_FRAGMENT_SHADING_RATE = 1,
 	XR_VRS_TEXTURE_FORMAT_FRAGMENT_DENSITY_MAP = 2,
+	XR_VRS_TEXTURE_FORMAT_RASTERIZATION_RATE_MAP = 3,
 }
 XRInterfaceExtension :: distinct rawptr
 XRNode3D :: distinct rawptr
@@ -8277,7 +8422,7 @@ XRPositionalTracker_TrackerHand :: enum i64 {
 }
 XRServer :: distinct rawptr
 XRServer_TrackerType :: enum i64 {
-	TRACKER_HEAD = 1,
+	TRACKER_CAMERA = 1,
 	TRACKER_CONTROLLER = 2,
 	TRACKER_BASESTATION = 4,
 	TRACKER_ANCHOR = 8,
@@ -8287,6 +8432,7 @@ XRServer_TrackerType :: enum i64 {
 	TRACKER_ANY_KNOWN = 127,
 	TRACKER_UNKNOWN = 128,
 	TRACKER_ANY = 255,
+	TRACKER_HEAD = 1,
 }
 XRServer_RotationMode :: enum i64 {
 	RESET_FULL_ROTATION = 0,

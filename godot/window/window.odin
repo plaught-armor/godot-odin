@@ -12,6 +12,7 @@ add_theme_constant_override      :: godot.window_add_theme_constant_override
 add_theme_font_override          :: godot.window_add_theme_font_override
 add_theme_font_size_override     :: godot.window_add_theme_font_size_override
 add_theme_icon_override          :: godot.window_add_theme_icon_override
+add_theme_sound_override         :: godot.window_add_theme_sound_override
 add_theme_stylebox_override      :: godot.window_add_theme_stylebox_override
 begin_bulk_theme_override        :: godot.window_begin_bulk_theme_override
 can_draw                         :: godot.window_can_draw
@@ -51,6 +52,7 @@ get_theme_default_font_size      :: godot.window_get_theme_default_font_size
 get_theme_font                   :: godot.window_get_theme_font
 get_theme_font_size              :: godot.window_get_theme_font_size
 get_theme_icon                   :: godot.window_get_theme_icon
+get_theme_sound                  :: godot.window_get_theme_sound
 get_theme_stylebox               :: godot.window_get_theme_stylebox
 get_theme_type_variation         :: godot.window_get_theme_type_variation
 get_title                        :: godot.window_get_title
@@ -67,12 +69,15 @@ has_theme_font_size              :: godot.window_has_theme_font_size
 has_theme_font_size_override     :: godot.window_has_theme_font_size_override
 has_theme_icon                   :: godot.window_has_theme_icon
 has_theme_icon_override          :: godot.window_has_theme_icon_override
+has_theme_sound                  :: godot.window_has_theme_sound
+has_theme_sound_override         :: godot.window_has_theme_sound_override
 has_theme_stylebox               :: godot.window_has_theme_stylebox
 has_theme_stylebox_override      :: godot.window_has_theme_stylebox_override
 hide                             :: godot.window_hide
 is_auto_translating              :: godot.window_is_auto_translating
 is_embedded                      :: godot.window_is_embedded
 is_exclusive                     :: godot.window_is_exclusive
+is_fullscreen_shortcut_enabled   :: godot.window_is_fullscreen_shortcut_enabled
 is_hdr_output_requested          :: godot.window_is_hdr_output_requested
 is_layout_rtl                    :: godot.window_is_layout_rtl
 is_maximize_allowed              :: godot.window_is_maximize_allowed
@@ -98,6 +103,7 @@ remove_theme_constant_override   :: godot.window_remove_theme_constant_override
 remove_theme_font_override       :: godot.window_remove_theme_font_override
 remove_theme_font_size_override  :: godot.window_remove_theme_font_size_override
 remove_theme_icon_override       :: godot.window_remove_theme_icon_override
+remove_theme_sound_override      :: godot.window_remove_theme_sound_override
 remove_theme_stylebox_override   :: godot.window_remove_theme_stylebox_override
 request_attention                :: godot.window_request_attention
 reset_size                       :: godot.window_reset_size
@@ -113,9 +119,11 @@ set_current_screen               :: godot.window_set_current_screen
 set_exclusive                    :: godot.window_set_exclusive
 set_flag                         :: godot.window_set_flag
 set_force_native                 :: godot.window_set_force_native
+set_fullscreen_shortcut_enabled  :: godot.window_set_fullscreen_shortcut_enabled
 set_hdr_output_requested         :: godot.window_set_hdr_output_requested
 set_ime_active                   :: godot.window_set_ime_active
 set_ime_position                 :: godot.window_set_ime_position
+set_ime_rect                     :: godot.window_set_ime_rect
 set_initial_position             :: godot.window_set_initial_position
 set_keep_title_visible           :: godot.window_set_keep_title_visible
 set_layout_direction             :: godot.window_set_layout_direction

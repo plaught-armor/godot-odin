@@ -50,6 +50,7 @@ is_item_checkable            :: godot.native_menu_is_item_checkable
 is_item_checked              :: godot.native_menu_is_item_checked
 is_item_disabled             :: godot.native_menu_is_item_disabled
 is_item_hidden               :: godot.native_menu_is_item_hidden
+is_item_indeterminate        :: godot.native_menu_is_item_indeterminate
 is_item_radio_checkable      :: godot.native_menu_is_item_radio_checkable
 is_opened                    :: godot.native_menu_is_opened
 is_system_menu               :: godot.native_menu_is_system_menu
@@ -65,6 +66,7 @@ set_item_hidden              :: godot.native_menu_set_item_hidden
 set_item_hover_callbacks     :: godot.native_menu_set_item_hover_callbacks
 set_item_icon                :: godot.native_menu_set_item_icon
 set_item_indentation_level   :: godot.native_menu_set_item_indentation_level
+set_item_indeterminate       :: godot.native_menu_set_item_indeterminate
 set_item_index               :: godot.native_menu_set_item_index
 set_item_key_callback        :: godot.native_menu_set_item_key_callback
 set_item_max_states          :: godot.native_menu_set_item_max_states
