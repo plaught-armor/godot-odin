@@ -164,7 +164,7 @@ In every demo: Tab switches Odin/GDScript, R resets, Esc goes back to the menu (
 | Procedural terrain | Fractal Perlin noise, normals and colours for up to 262 000 vertices | Right mouse drag orbits, wheel zooms, sliders rebuild, M morphs every frame |
 | Rigid body swarm | Thousands of physics server bodies with no node each, their transforms read through direct states and sent as one MultiMesh buffer each tick, blended by physics interpolation. Only that sync is timed: the physics step is the engine's on both sides | Up/Down double/halve the bodies |
 | Spawn churn | Thousands of short-lived projectiles spawned and despawned every frame: a handle pool over dense columns with swap-remove, a handle set for the ones a sweeping zone tagged, drawn as one MultiMesh batch. GDScript keeps packed arrays with an id to row Dictionary and a Dictionary for the tagged set | Up/Down double/halve the spawn rate |
-| Endless terrain | Worker threads: chunks of 65 by 65 vertices built as Odin class instances inside `run_task` tasks (GDScript: `WorkerThreadPool.add_task` with a Mutex-guarded done list), streamed in around a camera on a fixed flight and attached as bare RenderingServer instances, at most twice the pool's threads in flight. Neighbouring chunks share their edges exactly | Up/Down double/halve the flight speed |
+| Endless terrain | Worker threads: chunks of 65 by 65 vertices built as Odin class instances inside `run_task` tasks (GDScript: `WorkerThreadPool.add_task` with a Mutex-guarded done list), streamed in around a camera on a fixed flight and attached as bare RenderingServer instances, at most 8 a frame, nearest first, with at most twice the pool's threads in flight. Neighbouring chunks share their edges exactly | Up/Down double/halve the flight speed |
 
 What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for bit on both sides):
 
@@ -176,15 +176,16 @@ What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for b
 | Terrain | 256 by 256 vertices, 6 octaves | 4.14 ms | 340 ms | 82x |
 | Swarm | 10 000 bodies, 60 syncs | 5.69 ms | 198 ms | 35x |
 | Spawn churn | 1200 spawns per step on a pool of 65 536, 120 steps | 46.6 ms | 2197 ms | 47x |
-| Endless terrain | 64 chunks of 65 by 65 vertices, 6 octaves, on the worker pool | 7.16 ms | 740 ms | 103x |
+| Endless terrain | 64 chunks of 65 by 65 vertices, 6 octaves, on the worker pool | 7.14 ms | 739 ms | 104x |
 
-The chunk row runs both backends on 16 worker threads; Odin on one thread takes 21.6 ms. The same
+The chunk row runs both backends on 16 worker threads; Odin on one thread takes 21.4 ms. The same
 build also flies each stream for 120 frames held to 60 a second and keeps the slowest main-thread
-frame: 6.65 ms on Odin, 8.03 ms on GDScript. That run is headless, on the dummy renderer, where
-uploading a chunk's mesh still costs the engine about 0.2 ms on either side. Odin's slowest frames
-are its first, each attaching the 32 chunks that finished since the last. GDScript's chunks arrive
-a few at a time, so most of its frames attach fewer; its slowest frame ranged from 1.0 to 8.0 ms
-over runs on Godot 4.7, 4.8 and 4.9.
+frame: 2.39 ms on Odin, 1.27 ms on GDScript. Each stream attaches at most 8 finished chunks a
+frame, nearest first, and keeps the rest for later frames, so the slowest frame is mostly the
+engine uploading meshes: about 0.25 ms a chunk, on either side, even headless on the dummy renderer
+this run uses. Odin finishes chunks faster than it may attach them, so its first frames each
+attach the full 8; GDScript's chunks arrive a few at a time. Over Godot 4.7, 4.8 and 4.9 the slowest
+frame ranged from 1.7 to 2.4 ms on Odin and 0.6 to 1.3 ms on GDScript.
 
 ## Another engine version or a custom build
 

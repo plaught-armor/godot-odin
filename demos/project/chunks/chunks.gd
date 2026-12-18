@@ -99,8 +99,10 @@ func _process(delta: float) -> void:
 		_odin_backend,
 		used,
 		(
-			"%d chunks/s    %d in flight (cap %d)    worst frame %.1f ms    speed %sx"
-			% [_shown_rate, in_flight, _cap, _shown_worst, _speed]
+			(
+				"%d chunks/s    %d in flight (cap %d)    %d attaches a frame    worst frame %.1f ms    speed %sx"
+				% [_shown_rate, in_flight, _cap, ChunkStreamGd.ATTACH_BUDGET, _shown_worst, _speed]
+			)
 		),
 	)
 

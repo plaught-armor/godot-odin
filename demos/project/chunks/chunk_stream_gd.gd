@@ -2,15 +2,19 @@ class_name ChunkStreamGd
 extends RefCounted
 ## ChunkStreamOdin (demos/src/chunks.odin) in GDScript: streams chunks around a moving point, built
 ## by ChunkSim on the WorkerThreadPool. Each task puts its slot and chunk on a Mutex-guarded done
-## list; `update` takes them off on the main thread, attaches the chunks in range as bare
-## RenderingServer instances, frees what fell out of range and queues the nearest missing chunks,
-## at most `cap` in flight. Every task queued is waited for, by `update` or `reset`.
+## list; `update` takes them off on the main thread into the slots, frees what fell out of range,
+## attaches at most ATTACH_BUDGET of the built chunks, nearest first, as bare RenderingServer
+## instances and queues the nearest missing chunks, at most `cap` in flight. Every task queued is waited for, by `update` or `reset`.
 
 ## The most slots a stream holds: attached, built and queued chunks together.
 const SLOTS: int = 512
 const MAX_RADIUS: int = 9
+## The most chunks a stream attaches in one update, as ChunkStreamOdin's CHUNK_ATTACH_BUDGET.
+const ATTACH_BUDGET: int = 8
 const SLOT_FREE: int = 0
 const SLOT_QUEUED: int = 1
+## Built, and its task waited for: waiting its turn to attach.
+const SLOT_BUILT: int = 2
 const SLOT_ATTACHED: int = 3
 
 ## Stream tasks queued and not yet waited for, across every stream. Touched on the main thread only.
@@ -120,13 +124,22 @@ func update(x: float, z: float) -> void:
 		in_flight -= 1
 		built += 1
 		_chunk[s] = chunks[d]
-		if _out_of_range(_coord[s], cx, cz, keep):
-			_free_slot(s)
-		else:
-			_attach(s)
+		_state[s] = SLOT_BUILT
 	for s: int in SLOTS:
-		if _state[s] == SLOT_ATTACHED and _out_of_range(_coord[s], cx, cz, keep):
+		var state: int = _state[s]
+		if (
+			(state == SLOT_BUILT or state == SLOT_ATTACHED)
+			and _out_of_range(_coord[s], cx, cz, keep)
+		):
 			_free_slot(s)
+	var budget: int = ATTACH_BUDGET
+	for o: Vector2i in _offsets:
+		if budget == 0:
+			break
+		var s: int = _lookup.get(Vector2i(cx + o.x, cz + o.y), -1)
+		if s >= 0 and _state[s] == SLOT_BUILT:
+			_attach(s)
+			budget -= 1
 	for o: Vector2i in _offsets:
 		if in_flight >= _cap or _free_count == 0:
 			break
