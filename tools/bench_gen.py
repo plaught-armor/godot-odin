@@ -3,7 +3,11 @@
 the bindings replace (odin_bindgen's REPLACED and REPLACED_TYPES) that bench/project/bench.gd has
 no hand-written "Engine T.m call" row for.
 
-    tools/bench_gen.py            # from the repository root
+    tools/bench_gen.py            # rewrites bench/src/gen_replaced.odin in place
+    tools/bench_gen.py out/       # writes out/bench/src/gen_replaced.odin instead
+
+example/build.sh writes into a scratch directory this way and compares the result with the
+committed file, so a change to the API dump or the bindings that leaves it stale shows as a diff.
 
 Each pair calls the method on the same sample value with the same arguments, once through the
 engine's ptrcall and once through the Odin proc; bench.gd lists them from `replaced_count`. Calls
@@ -16,6 +20,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT
 sys.path.insert(0, str(ROOT / "tools"))
 import odin_bindgen as bg  # noqa: E402
 
@@ -288,7 +293,9 @@ def main():
         "Replaced_Bench :: struct {\n\tengine: string,\n\todin:   string,\n\trun:    proc(engine: bool, n: i64) -> f64,\n}\n\n"
         "replaced_benches := [?]Replaced_Bench {\n" + "\n".join(rows) + "\n}\n\n"
     )
-    (ROOT / "bench/src/gen_replaced.odin").write_text(head + body)
+    out = OUT / "bench/src/gen_replaced.odin"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(head + body)
     print(f"bench_gen: {len(procs)} pairs", file=sys.stderr)
     if skipped:
         print("bench_gen: no pair for " + " ".join(skipped), file=sys.stderr)
