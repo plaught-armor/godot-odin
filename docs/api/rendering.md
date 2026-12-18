@@ -2,6 +2,8 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
+For compute shaders and GPU storage buffers on a RenderingDevice, see [compute](compute.md).
+
 Every proc here works over slices. Where a proc takes several slices, their lengths must match; the
 procs assert it.
 

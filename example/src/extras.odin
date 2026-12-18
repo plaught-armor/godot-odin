@@ -411,6 +411,7 @@ register_extras :: proc() {
 	godot.method(b, "multimesh_done", bag_multimesh_done)
 	godot.method(b, "canvas_place", bag_canvas_place, {"canvas"})
 	godot.method(b, "canvas_done", bag_canvas_done)
+	godot.method(b, "compute_check", bag_compute_check, {"rd"})
 	godot.method(b, "light_place", bag_light_place, {"scenario"})
 	godot.method(b, "light_done", bag_light_done)
 	godot.method(b, "canvas_light_place", bag_canvas_light_place, {"canvas", "texture"})

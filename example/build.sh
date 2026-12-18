@@ -66,6 +66,45 @@ if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "
 rm -rf "$bad"
 if ! grep -q "Undeclared name: player_helth" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "scene typo: FAIL wrong error"; exit 1; fi
 echo "scene typo: PASS"
+# The std430 checks and GLSL struct regenerated from the example's // std430 structs match the
+# committed gen_gpu.odin and compute_probe.glslinc.
+mkdir "$scratch/gpugen"
+python3 ../tools/odin_gpugen.py --package example --import ../../godot --glsl "$scratch/gpugen/compute_probe.glslinc" src "$scratch/gpugen"
+for f in src/gen_gpu.odin project/compute_probe.glslinc; do
+	if ! diff -u "$f" "$scratch/gpugen/${f##*/}"; then echo "gpu golden: FAIL ${f##*/}"; exit 1; fi
+done
+echo "gpu golden: PASS"
+# A struct Odin lays out apart from std430 fails the build, naming the field: a 2-vector after one
+# scalar, at byte 4 in Odin and 8 in std430.
+bad=$(mktemp -d "$(cd .. && pwd)/tmp/gpubad.XXXXXX")
+cat >"$bad/bad.odin" <<'ODIN'
+package gpubad
+
+import "../../godot"
+
+// std430
+Bad :: struct {
+	id: u32,
+	uv: godot.Vector2,
+}
+ODIN
+python3 ../tools/odin_gpugen.py --package gpubad --glsl "$bad/bad.glslinc" "$bad" "$bad"
+if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "gpu layout bad: FAIL it built"; exit 1; fi
+if ! grep -q "Bad.uv: std430 puts it at byte 8" <<<"$bad_out"; then rm -rf "$bad"; printf '%s\n' "$bad_out" | head -5; echo "gpu layout bad: FAIL wrong error"; exit 1; fi
+echo "gpu layout bad: PASS"
+# A field type std430 has no match for fails the tool, naming the field.
+cat >"$bad/bad.odin" <<'ODIN'
+package gpubad
+
+// std430
+Bad :: struct {
+	speed: f64,
+}
+ODIN
+if bad_out=$(python3 ../tools/odin_gpugen.py --package gpubad --glsl "$bad/bad.glslinc" "$bad" "$bad" 2>&1); then rm -rf "$bad"; echo "gpu type bad: FAIL it ran"; exit 1; fi
+rm -rf "$bad"
+if ! grep -q "Bad.speed: cannot map f64 to std430" <<<"$bad_out"; then printf '%s\n' "$bad_out"; echo "gpu type bad: FAIL wrong error"; exit 1; fi
+echo "gpu type bad: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
@@ -291,6 +330,22 @@ while c.recv(65536): pass
 			[ -n "$verdict" ] || no_verdict "$method skeleton render"
 			echo "$method $verdict"
 			grep -qx 'skeleton render: PASS' <<<"$verdict" || exit 1
+			# The compute round trip leaks one buffer on purpose, which unload reports: the errors
+			# golden holds that report. Compatibility has no RenderingDevice, so no leak and no errors.
+			render "$1" compute_render_test.gd
+			verdict=$(grep '^compute render:\|^FAIL' <<<"$run" || true)
+			[ -n "$verdict" ] || no_verdict "$method compute render"
+			echo "$method $verdict"
+			if [ "$method" = gl_compatibility ]; then
+				clean "$method compute render" "$run"
+				grep -qx 'compute render: SKIP no RenderingDevice (gl_compatibility)' <<<"$verdict" || exit 1
+			else
+				leaks "$method compute render" "$run"
+				unicode "$method compute render" "$run"
+				errors compute "$run"
+				grep '^compute data alignment:' <<<"$run" | sed "s/^/$method /"
+				grep -qx 'compute render: PASS' <<<"$verdict" || exit 1
+			fi
 			render "$1" light_render_test.gd
 			clean "$method light render" "$run"
 			verdict=$(grep '^light render:\|^FAIL' <<<"$run" || true)
