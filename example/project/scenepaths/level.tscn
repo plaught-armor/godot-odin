@@ -1,0 +1,20 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenepaths/player.tscn" id="1_hero"]
+
+[node name="Level" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+
+[node name="Ghost" type="Ghost" parent="Sprite"]
+unique_name_in_owner = true
+
+[node name="Hud Panel" type="Control" parent="."]
+
+[node name="3D.view" type="Node3D" parent="Hud Panel"]
+
+[node name="Hero" parent="." instance=ExtResource("1_hero")]
+position = Vector2(4, 8)
+
+[node name="Health" parent="Hero/Body" index="0"]
+text = "[hurt]"

@@ -435,7 +435,56 @@ cast_to :: proc(obj: $O, $T: typeid) -> T where intrinsics.type_base_type(O) == 
 // it as that class, or a registered class `c` to get its struct; either is nil when there is no
 // node there or it is not of that class. `node` is any engine Node, or `object_of(self)`. The path
 // is Odin text, parsed on each call (about 130 ns), or a NodePath such as `intern_path("Body")`.
-get_node :: proc{get_node_as, get_node_instance, get_node_path_as, get_node_path_instance}
+// Given a Scene_Path constant instead, it needs no class: see `get_node_scene`.
+get_node :: proc{get_node_as, get_node_instance, get_node_path_as, get_node_path_instance, get_node_scene}
+
+// A node path checked when the build runs: tools/odin_scenegen.py writes one constant of this
+// type per node of a scene, such as
+//
+//	player_body_sprite :: godot.Scene_Path(godot.Sprite2D, "res://player.tscn", "Body/Sprite"){}
+//
+// so a path that is not in the scene is a name the build cannot find. `T` is the node's engine
+// class, or ^S for a registered class whose struct is S; `scene` is the scene's file and `text`
+// the path from the scene's root. The value holds nothing: the type is the whole constant.
+Scene_Path :: struct($T: typeid, $scene: string, $text: string) {}
+
+// The node `path` names, from `root`, the root of an instance of `path`'s scene (a %Name path
+// resolves only from a node of the same owner), as `T`. Its NodePath is made on the first call
+// and kept, as `intern_path` keeps it, so a call costs what `get_node` with `intern_path` does.
+// When the scene changed since the build and the node is gone or of another class, it logs an
+// engine error naming the scene, the path and the base's own scene, and returns nil.
+@(private)
+get_node_scene :: #force_inline proc(root: $N, path: Scene_Path($T, $S, $P), loc := #caller_location) -> T where intrinsics.type_base_type(N) == rawptr {
+	node := node_at_path(rawptr(root), intern_path(P))
+	// An engine class is a distinct rawptr, which type_is_pointer also accepts: test it first.
+	when intrinsics.type_base_type(T) == rawptr {
+		out := cast_to(node, T)
+	} else {
+		#assert(intrinsics.type_is_pointer(T))
+		out := T(instance_raw(rawptr(node), class_slot(intrinsics.type_elem_type(T))^))
+	}
+	if out == nil { scene_path_failed(rawptr(root), node, S, P, typeid_of(T), loc) }
+	return out
+}
+
+// Logs why a Scene_Path lookup came back empty: no node there, or one of another class.
+@(private, cold)
+scene_path_failed :: proc(root: rawptr, node: Node, scene, path: string, want: typeid, loc: runtime.Source_Code_Location) {
+	base := "no base node"
+	if root != nil {
+		file := node_get_scene_file_path(Node(root))
+		defer destroy[.STRING](&file)
+		base = utf8_string(file, context.temp_allocator)
+		base = base == "" ? "base is no scene's root" : fmt.tprintf("base is %s", base)
+	}
+	found := "no node"
+	if node != nil {
+		class := object_get_class(Object(node))
+		defer destroy[.STRING](&class)
+		found = fmt.tprintf("found %s", utf8_string(class, context.temp_allocator))
+	}
+	error("odin: %s has no %v at %s (%s; %s)", scene, want, path, found, base, loc = loc)
+}
 
 @(private)
 get_node_as :: proc(node: $N, path: string, $T: typeid) -> T where intrinsics.type_base_type(N) == rawptr, intrinsics.type_base_type(T) == rawptr {

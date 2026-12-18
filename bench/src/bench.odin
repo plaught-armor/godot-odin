@@ -272,6 +272,7 @@ register :: proc() {
 	godot.method(c, "area_free", area_free)
 	godot.method(c, "callable_call_ns", callable_call_ns, {"f", "n"})
 	godot.method(c, "ident_ns", ident_ns, {"kind", "n"})
+	godot.method(c, "scene_path_ns", scene_path_ns, {"root", "scene", "n"})
 	godot.method(c, "vector_ns", vector_ns, {"kind", "n"})
 	godot.method(c, "vectori_ns", vectori_ns, {"kind", "n"})
 	godot.method(c, "color_ns", color_ns, {"kind", "n"})
@@ -1373,6 +1374,30 @@ vector_ns :: proc(self: ^Bench, kind: Vector_Op, n: i64) -> f64 {
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
+	return ns
+}
+
+// The constant `scene_path_ns` reaches, as tools/odin_scenegen.py writes one, for the tree bench.gd builds.
+@(private = "file")
+bench_sprite :: godot.Scene_Path(godot.Sprite2D, "res://bench.tscn", "Body/Sprite"){}
+
+// get_node of the Sprite2D at Body/Sprite under `root`, `n` times: through a scene path constant when
+// `scene` is set, else through intern_path and a class argument, the path the constant must match.
+scene_path_ns :: proc(self: ^Bench, root: godot.Node, scene: bool, n: i64) -> f64 {
+	assert(root != nil)
+	sum: i64
+	start := time.tick_now()
+	if scene {
+		for _ in 0 ..< n {
+			sum += i64(uintptr(godot.get_node(root, bench_sprite)))
+		}
+	} else {
+		for _ in 0 ..< n {
+			sum += i64(uintptr(godot.get_node(root, godot.intern_path("Body/Sprite"), godot.Sprite2D)))
+		}
+	}
+	ns := f64(time.duration_nanoseconds(time.tick_since(start))) / f64(n)
+	self.total += sum
 	return ns
 }
 
