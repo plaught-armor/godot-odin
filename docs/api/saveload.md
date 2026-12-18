@@ -91,7 +91,7 @@ a save and load, so handle columns keep pointing at the same entities.
 
 `save_load(path, cols, max_bytes, allocator)` refuses a file over `max_bytes` (256 MiB by default)
 before it reads it. It then checks, in order: the header, the checksum over everything after it,
-the directory and each block's bounds and alignment, then each table column against its entry,
+the directory (at most `SAVE_MAX_COLUMNS`, 4096, blocks, a cap `save_write` keeps too; a pool is 4 blocks and a text column 2) and each block's bounds and alignment, then each table column against its entry,
 then every element: bools are 0 or 1, enums hold one of their values, padding is zero, text
 offsets rise from 0 to the byte count and the text is UTF-8, and a pool is one adds and removes
 could reach. Only when every check passes does it put the new columns in place, taking their

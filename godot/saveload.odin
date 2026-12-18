@@ -19,6 +19,7 @@ package godot
 import "base:intrinsics"
 import "base:runtime"
 import "core:mem"
+import "core:slice"
 import "core:strings"
 import "core:unicode/utf8"
 
@@ -27,6 +28,10 @@ import "core:unicode/utf8"
 SAVE_FORMAT_VERSION :: u32(1)
 SAVE_DEFAULT_MAX_BYTES :: 256 * 1024 * 1024
 SAVE_NAME_MAX :: 255
+// The most blocks one file may hold. A pool is 4 blocks and a text column 2, so this leaves room
+// for large tables; save_write refuses past it and save_load refuses a directory that claims more,
+// before it reads one entry.
+SAVE_MAX_COLUMNS :: 4096
 
 @(private) SAVE_MAGIC :: "ODSV"
 @(private) SAVE_HEADER_BYTES :: 32
@@ -284,6 +289,10 @@ get_u64 :: #force_inline proc "contextless" (buf: []u8, at: int) -> u64 { return
 save_write :: proc(path: string, cols: []Save_Column, loc := #caller_location) -> bool {
 	blocks, ok := save_blocks(cols, loc)
 	if !ok { return false }
+	if len(blocks) > SAVE_MAX_COLUMNS {
+		error("odin: save_write: the table has %d blocks; a file holds at most %d", len(blocks), SAVE_MAX_COLUMNS, loc = loc)
+		return false
+	}
 	layouts := make([]string, len(blocks), context.temp_allocator)
 	dir_bytes := 0
 	for b, i in blocks {
@@ -435,6 +444,10 @@ save_read_directory :: proc(buf: []u8, path: string, loc: runtime.Source_Code_Lo
 		return
 	}
 	count := int(get_u32(buf, 8))
+	if count > SAVE_MAX_COLUMNS {
+		error("odin: save_load: %s has %d blocks; a file holds at most %d", path, count, SAVE_MAX_COLUMNS, loc = loc)
+		return
+	}
 	dir_end := SAVE_HEADER_BYTES + int(get_u32(buf, 28))
 	if dir_end > size || count > (dir_end - SAVE_HEADER_BYTES) / SAVE_ENTRY_FIXED {
 		error("odin: save_load: %s has a directory that does not fit", path, loc = loc)
@@ -482,36 +495,28 @@ save_read_entry :: proc(dir: []u8, at: ^int, e: ^Save_Entry) -> bool {
 // Blocks inside the file, after the directory, aligned, not overlapping; names unique and set.
 @(private)
 save_blocks_sound :: proc(entries: []Save_Entry, dir_end, size: int, path: string, loc: runtime.Source_Code_Location) -> bool {
-	order := make([]int, len(entries), context.temp_allocator)
-	for &o, i in order { o = i }
-	// Insertion sort by offset: directories are short and come sorted from save_write.
-	for i in 1 ..< len(order) {
-		j := i
-		for j > 0 && entries[order[j - 1]].offset > entries[order[j]].offset {
-			order[j - 1], order[j] = order[j], order[j - 1]
-			j -= 1
-		}
-	}
+	order := make([]Save_Entry, len(entries), context.temp_allocator)
+	copy(order, entries)
+	slice.sort_by(order, proc(a, b: Save_Entry) -> bool { return a.offset < b.offset })
 	end := dir_end
-	for i in order {
-		e := entries[i]
+	for e in order {
 		if e.offset % SAVE_BLOCK_ALIGN != 0 || e.offset < end || e.bytes > size - e.offset {
 			error("odin: save_load: %s has column %q out of place", path, e.name, loc = loc)
 			return false
 		}
 		end = e.offset + e.bytes
 	}
-	for e, i in entries {
+	seen := make(map[string]struct{}, len(entries), context.temp_allocator)
+	for e in entries {
 		if len(e.name) == 0 {
 			error("odin: save_load: %s has a column with no name", path, loc = loc)
 			return false
 		}
-		for o in entries[:i] {
-			if o.name == e.name {
-				error("odin: save_load: %s names column %q twice", path, e.name, loc = loc)
-				return false
-			}
+		if e.name in seen {
+			error("odin: save_load: %s names column %q twice", path, e.name, loc = loc)
+			return false
 		}
+		seen[e.name] = {}
 	}
 	return true
 }

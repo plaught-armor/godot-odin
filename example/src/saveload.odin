@@ -8,6 +8,7 @@ import "base:runtime"
 import "core:fmt"
 import "core:hash"
 import "core:mem"
+import "core:time"
 import "../../godot"
 import "../../godot/DirAccess"
 import "../../godot/FileAccess"
@@ -314,9 +315,62 @@ bag_saveload_check :: proc(self: ^Bag) -> godot.String {
 	save_bad_data(&run)
 	save_safe_write(&run)
 	save_fuzz(&run)
+	save_column_cap(&run)
 	save_remove(SAVE_PATH)
 	if run.fail != "" { return godot.string_of(run.fail) }
 	return godot.string_of(fmt.tprintf("PASS %d", run.refusals))
+}
+
+// A file of `n` minimal blocks: each one byte wide, empty, named "cNNNN", at the first aligned
+// offset after the directory, with a correct crc. Only the count and the cost of checking it vary.
+save_minimal_file :: proc(n: int) -> []u8 {
+	put :: proc(buf: []u8, at: int, v: u64, n: int) {
+		for k in 0 ..< n { buf[at + k] = u8(v >> uint(8 * k)) }
+	}
+	entry := 2 + 5 + 2 + 2 + 4 + 4 + 8 + 8 + 8 // name "cNNNN", layout "u8"
+	dir_end := 32 + n * entry
+	size := (dir_end + 15) &~ 15
+	buf := make([]u8, size)
+	copy(buf, "ODSV")
+	put(buf, 4, 1, 4)
+	put(buf, 8, u64(n), 4)
+	put(buf, 16, u64(size), 8)
+	put(buf, 28, u64(n * entry), 4)
+	at := 32
+	for i in 0 ..< n {
+		put(buf, at, 5, 2)
+		copy(buf[at + 2:], fmt.tprintf("c%04d", i))
+		put(buf, at + 7, 2, 2)
+		copy(buf[at + 9:], "u8")
+		put(buf, at + 11, 1, 4)           // version
+		put(buf, at + 15, 1, 4)           // element size
+		put(buf, at + 19, 0, 8)           // count
+		put(buf, at + 27, u64(size), 8)   // offset
+		put(buf, at + 35, 0, 8)           // bytes
+		at += entry
+	}
+	put(buf, 24, u64(hash.crc32(buf[32:])), 4)
+	return buf
+}
+
+// A directory past godot.SAVE_MAX_COLUMNS is refused, and one at it, of minimal blocks, is checked
+// fast: the directory checks are not quadratic in its count.
+save_column_cap :: proc(run: ^Save_Run) {
+	if run.fail != "" { return }
+	a := save_world_make(61)
+	defer save_world_free(&a)
+	ta := save_world_table(&a)
+	for n in ([?]int{godot.SAVE_MAX_COLUMNS + 1, godot.SAVE_MAX_COLUMNS}) {
+		file := save_minimal_file(n)
+		ok := save_file_write(SAVE_PATH, file)
+		delete(file)
+		if !ok { run.fail = "FAIL: cannot write a minimal file"; return }
+		start := time.tick_now()
+		save_expect_refusal(run, fmt.tprintf("%d minimal blocks", n), SAVE_PATH, &a, ta[:])
+		if took := time.tick_since(start); took > 250 * time.Millisecond {
+			run.fail = fmt.tprintf("FAIL: %d minimal blocks took %v to check", n, took)
+		}
+	}
 }
 
 save_remove :: proc(path: string) {
