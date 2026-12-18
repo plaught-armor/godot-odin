@@ -58,374 +58,375 @@ replaced_benches := [?]Replaced_Bench {
 	{"Vector2.is_equal_approx", "vector2_is_equal_approx", rb_11},
 	{"Vector2.is_zero_approx", "vector2_is_zero_approx", rb_12},
 	{"Vector2.is_finite", "vector2_is_finite", rb_13},
-	{"Vector2.posmod", "vector2_posmod", rb_14},
-	{"Vector2.posmodv", "vector2_posmodv", rb_15},
-	{"Vector2.project", "vector2_project", rb_16},
-	{"Vector2.lerp", "vector2_lerp", rb_17},
-	{"Vector2.slerp", "vector2_slerp", rb_18},
-	{"Vector2.cubic_interpolate", "vector2_cubic_interpolate", rb_19},
-	{"Vector2.cubic_interpolate_in_time", "vector2_cubic_interpolate_in_time", rb_20},
-	{"Vector2.bezier_interpolate", "vector2_bezier_interpolate", rb_21},
-	{"Vector2.bezier_derivative", "vector2_bezier_derivative", rb_22},
-	{"Vector2.max_axis_index", "vector2_max_axis_index", rb_23},
-	{"Vector2.min_axis_index", "vector2_min_axis_index", rb_24},
-	{"Vector2.move_toward", "vector2_move_toward", rb_25},
-	{"Vector2.rotated", "vector2_rotated", rb_26},
-	{"Vector2.orthogonal", "vector2_orthogonal", rb_27},
-	{"Vector2.floor", "vector2_floor", rb_28},
-	{"Vector2.ceil", "vector2_ceil", rb_29},
-	{"Vector2.round", "vector2_round", rb_30},
-	{"Vector2.aspect", "vector2_aspect", rb_31},
-	{"Vector2.dot", "vector2_dot", rb_32},
-	{"Vector2.slide", "vector2_slide", rb_33},
-	{"Vector2.bounce", "vector2_bounce", rb_34},
-	{"Vector2.reflect", "vector2_reflect", rb_35},
-	{"Vector2.cross", "vector2_cross", rb_36},
-	{"Vector2.abs", "vector2_abs", rb_37},
-	{"Vector2.sign", "vector2_sign", rb_38},
-	{"Vector2.clamp", "vector2_clamp", rb_39},
-	{"Vector2.clampf", "vector2_clampf", rb_40},
-	{"Vector2.snapped", "vector2_snapped", rb_41},
-	{"Vector2.snappedf", "vector2_snappedf", rb_42},
-	{"Vector2.min", "vector2_min", rb_43},
-	{"Vector2.minf", "vector2_minf", rb_44},
-	{"Vector2.max", "vector2_max", rb_45},
-	{"Vector2.maxf", "vector2_maxf", rb_46},
-	{"Vector2.from_angle", "vector2_from_angle", rb_47},
-	{"Vector2i.aspect", "vector2i_aspect", rb_48},
-	{"Vector2i.max_axis_index", "vector2i_max_axis_index", rb_49},
-	{"Vector2i.min_axis_index", "vector2i_min_axis_index", rb_50},
-	{"Vector2i.distance_to", "vector2i_distance_to", rb_51},
-	{"Vector2i.distance_squared_to", "vector2i_distance_squared_to", rb_52},
-	{"Vector2i.length", "vector2i_length", rb_53},
-	{"Vector2i.length_squared", "vector2i_length_squared", rb_54},
-	{"Vector2i.sign", "vector2i_sign", rb_55},
-	{"Vector2i.abs", "vector2i_abs", rb_56},
-	{"Vector2i.clamp", "vector2i_clamp", rb_57},
-	{"Vector2i.clampi", "vector2i_clampi", rb_58},
-	{"Vector2i.snapped", "vector2i_snapped", rb_59},
-	{"Vector2i.snappedi", "vector2i_snappedi", rb_60},
-	{"Vector2i.min", "vector2i_min", rb_61},
-	{"Vector2i.mini", "vector2i_mini", rb_62},
-	{"Vector2i.max", "vector2i_max", rb_63},
-	{"Vector2i.maxi", "vector2i_maxi", rb_64},
-	{"Rect2.get_center", "rect2_get_center", rb_65},
-	{"Rect2.get_area", "rect2_get_area", rb_66},
-	{"Rect2.has_area", "rect2_has_area", rb_67},
-	{"Rect2.is_equal_approx", "rect2_is_equal_approx", rb_68},
-	{"Rect2.is_finite", "rect2_is_finite", rb_69},
-	{"Rect2.intersects", "rect2_intersects", rb_70},
-	{"Rect2.encloses", "rect2_encloses", rb_71},
-	{"Rect2.expand", "rect2_expand", rb_72},
-	{"Rect2.get_support", "rect2_get_support", rb_73},
-	{"Rect2.grow", "rect2_grow", rb_74},
-	{"Rect2.grow_side", "rect2_grow_side", rb_75},
-	{"Rect2.grow_individual", "rect2_grow_individual", rb_76},
-	{"Rect2.abs", "rect2_abs", rb_77},
-	{"Rect2i.get_center", "rect2i_get_center", rb_78},
-	{"Rect2i.get_area", "rect2i_get_area", rb_79},
-	{"Rect2i.has_area", "rect2i_has_area", rb_80},
-	{"Rect2i.has_point", "rect2i_has_point", rb_81},
-	{"Rect2i.intersects", "rect2i_intersects", rb_82},
-	{"Rect2i.encloses", "rect2i_encloses", rb_83},
-	{"Rect2i.merge", "rect2i_merge", rb_84},
-	{"Rect2i.expand", "rect2i_expand", rb_85},
-	{"Rect2i.grow", "rect2i_grow", rb_86},
-	{"Rect2i.grow_side", "rect2i_grow_side", rb_87},
-	{"Rect2i.grow_individual", "rect2i_grow_individual", rb_88},
-	{"Rect2i.abs", "rect2i_abs", rb_89},
-	{"Vector3.min_axis_index", "vector3_min_axis_index", rb_90},
-	{"Vector3.max_axis_index", "vector3_max_axis_index", rb_91},
-	{"Vector3.angle_to", "vector3_angle_to", rb_92},
-	{"Vector3.signed_angle_to", "vector3_signed_angle_to", rb_93},
-	{"Vector3.direction_to", "vector3_direction_to", rb_94},
-	{"Vector3.distance_to", "vector3_distance_to", rb_95},
-	{"Vector3.distance_squared_to", "vector3_distance_squared_to", rb_96},
-	{"Vector3.length_squared", "vector3_length_squared", rb_97},
-	{"Vector3.limit_length", "vector3_limit_length", rb_98},
-	{"Vector3.is_normalized", "vector3_is_normalized", rb_99},
-	{"Vector3.is_equal_approx", "vector3_is_equal_approx", rb_100},
-	{"Vector3.is_zero_approx", "vector3_is_zero_approx", rb_101},
-	{"Vector3.is_finite", "vector3_is_finite", rb_102},
-	{"Vector3.inverse", "vector3_inverse", rb_103},
-	{"Vector3.clamp", "vector3_clamp", rb_104},
-	{"Vector3.clampf", "vector3_clampf", rb_105},
-	{"Vector3.snapped", "vector3_snapped", rb_106},
-	{"Vector3.snappedf", "vector3_snappedf", rb_107},
-	{"Vector3.rotated", "vector3_rotated", rb_108},
-	{"Vector3.slerp", "vector3_slerp", rb_109},
-	{"Vector3.cubic_interpolate", "vector3_cubic_interpolate", rb_110},
-	{"Vector3.cubic_interpolate_in_time", "vector3_cubic_interpolate_in_time", rb_111},
-	{"Vector3.bezier_interpolate", "vector3_bezier_interpolate", rb_112},
-	{"Vector3.bezier_derivative", "vector3_bezier_derivative", rb_113},
-	{"Vector3.move_toward", "vector3_move_toward", rb_114},
-	{"Vector3.cross", "vector3_cross", rb_115},
-	{"Vector3.outer", "vector3_outer", rb_116},
-	{"Vector3.abs", "vector3_abs", rb_117},
-	{"Vector3.floor", "vector3_floor", rb_118},
-	{"Vector3.ceil", "vector3_ceil", rb_119},
-	{"Vector3.round", "vector3_round", rb_120},
-	{"Vector3.posmod", "vector3_posmod", rb_121},
-	{"Vector3.posmodv", "vector3_posmodv", rb_122},
-	{"Vector3.project", "vector3_project", rb_123},
-	{"Vector3.slide", "vector3_slide", rb_124},
-	{"Vector3.bounce", "vector3_bounce", rb_125},
-	{"Vector3.reflect", "vector3_reflect", rb_126},
-	{"Vector3.sign", "vector3_sign", rb_127},
-	{"Vector3.octahedron_encode", "vector3_octahedron_encode", rb_128},
-	{"Vector3.min", "vector3_min", rb_129},
-	{"Vector3.minf", "vector3_minf", rb_130},
-	{"Vector3.max", "vector3_max", rb_131},
-	{"Vector3.maxf", "vector3_maxf", rb_132},
-	{"Vector3.octahedron_decode", "vector3_octahedron_decode", rb_133},
-	{"Vector3i.min_axis_index", "vector3i_min_axis_index", rb_134},
-	{"Vector3i.max_axis_index", "vector3i_max_axis_index", rb_135},
-	{"Vector3i.distance_to", "vector3i_distance_to", rb_136},
-	{"Vector3i.length_squared", "vector3i_length_squared", rb_137},
-	{"Vector3i.sign", "vector3i_sign", rb_138},
-	{"Vector3i.abs", "vector3i_abs", rb_139},
-	{"Vector3i.clamp", "vector3i_clamp", rb_140},
-	{"Vector3i.clampi", "vector3i_clampi", rb_141},
-	{"Vector3i.snappedi", "vector3i_snappedi", rb_142},
-	{"Vector3i.min", "vector3i_min", rb_143},
-	{"Vector3i.mini", "vector3i_mini", rb_144},
-	{"Vector3i.max", "vector3i_max", rb_145},
-	{"Vector3i.maxi", "vector3i_maxi", rb_146},
-	{"Transform2D.inverse", "transform2d_inverse", rb_147},
-	{"Transform2D.get_rotation", "transform2d_get_rotation", rb_148},
-	{"Transform2D.get_origin", "transform2d_get_origin", rb_149},
-	{"Transform2D.get_scale", "transform2d_get_scale", rb_150},
-	{"Transform2D.get_skew", "transform2d_get_skew", rb_151},
-	{"Transform2D.orthonormalized", "transform2d_orthonormalized", rb_152},
-	{"Transform2D.rotated", "transform2d_rotated", rb_153},
-	{"Transform2D.rotated_local", "transform2d_rotated_local", rb_154},
-	{"Transform2D.scaled", "transform2d_scaled", rb_155},
-	{"Transform2D.scaled_local", "transform2d_scaled_local", rb_156},
-	{"Transform2D.translated", "transform2d_translated", rb_157},
-	{"Transform2D.translated_local", "transform2d_translated_local", rb_158},
-	{"Transform2D.determinant", "transform2d_determinant", rb_159},
-	{"Transform2D.basis_xform", "transform2d_basis_xform", rb_160},
-	{"Transform2D.basis_xform_inv", "transform2d_basis_xform_inv", rb_161},
-	{"Transform2D.is_conformal", "transform2d_is_conformal", rb_162},
-	{"Transform2D.is_equal_approx", "transform2d_is_equal_approx", rb_163},
-	{"Transform2D.is_finite", "transform2d_is_finite", rb_164},
-	{"Transform2D.looking_at", "transform2d_looking_at", rb_165},
-	{"Vector4.min_axis_index", "vector4_min_axis_index", rb_166},
-	{"Vector4.max_axis_index", "vector4_max_axis_index", rb_167},
-	{"Vector4.length", "vector4_length", rb_168},
-	{"Vector4.length_squared", "vector4_length_squared", rb_169},
-	{"Vector4.abs", "vector4_abs", rb_170},
-	{"Vector4.sign", "vector4_sign", rb_171},
-	{"Vector4.floor", "vector4_floor", rb_172},
-	{"Vector4.ceil", "vector4_ceil", rb_173},
-	{"Vector4.round", "vector4_round", rb_174},
-	{"Vector4.lerp", "vector4_lerp", rb_175},
-	{"Vector4.cubic_interpolate", "vector4_cubic_interpolate", rb_176},
-	{"Vector4.cubic_interpolate_in_time", "vector4_cubic_interpolate_in_time", rb_177},
-	{"Vector4.posmod", "vector4_posmod", rb_178},
-	{"Vector4.posmodv", "vector4_posmodv", rb_179},
-	{"Vector4.snapped", "vector4_snapped", rb_180},
-	{"Vector4.snappedf", "vector4_snappedf", rb_181},
-	{"Vector4.clamp", "vector4_clamp", rb_182},
-	{"Vector4.clampf", "vector4_clampf", rb_183},
-	{"Vector4.normalized", "vector4_normalized", rb_184},
-	{"Vector4.is_normalized", "vector4_is_normalized", rb_185},
-	{"Vector4.direction_to", "vector4_direction_to", rb_186},
-	{"Vector4.distance_to", "vector4_distance_to", rb_187},
-	{"Vector4.distance_squared_to", "vector4_distance_squared_to", rb_188},
-	{"Vector4.dot", "vector4_dot", rb_189},
-	{"Vector4.inverse", "vector4_inverse", rb_190},
-	{"Vector4.is_equal_approx", "vector4_is_equal_approx", rb_191},
-	{"Vector4.is_zero_approx", "vector4_is_zero_approx", rb_192},
-	{"Vector4.is_finite", "vector4_is_finite", rb_193},
-	{"Vector4.min", "vector4_min", rb_194},
-	{"Vector4.minf", "vector4_minf", rb_195},
-	{"Vector4.max", "vector4_max", rb_196},
-	{"Vector4.maxf", "vector4_maxf", rb_197},
-	{"Vector4i.min_axis_index", "vector4i_min_axis_index", rb_198},
-	{"Vector4i.max_axis_index", "vector4i_max_axis_index", rb_199},
-	{"Vector4i.length", "vector4i_length", rb_200},
-	{"Vector4i.length_squared", "vector4i_length_squared", rb_201},
-	{"Vector4i.sign", "vector4i_sign", rb_202},
-	{"Vector4i.abs", "vector4i_abs", rb_203},
-	{"Vector4i.clamp", "vector4i_clamp", rb_204},
-	{"Vector4i.clampi", "vector4i_clampi", rb_205},
-	{"Vector4i.snapped", "vector4i_snapped", rb_206},
-	{"Vector4i.snappedi", "vector4i_snappedi", rb_207},
-	{"Vector4i.min", "vector4i_min", rb_208},
-	{"Vector4i.mini", "vector4i_mini", rb_209},
-	{"Vector4i.max", "vector4i_max", rb_210},
-	{"Vector4i.maxi", "vector4i_maxi", rb_211},
-	{"Vector4i.distance_to", "vector4i_distance_to", rb_212},
-	{"Vector4i.distance_squared_to", "vector4i_distance_squared_to", rb_213},
-	{"Plane.get_center", "plane_get_center", rb_214},
-	{"Plane.is_equal_approx", "plane_is_equal_approx", rb_215},
-	{"Plane.is_finite", "plane_is_finite", rb_216},
-	{"Plane.is_point_over", "plane_is_point_over", rb_217},
-	{"Plane.has_point", "plane_has_point", rb_218},
-	{"Plane.project", "plane_project", rb_219},
-	{"Plane.intersects_segment", "plane_intersects_segment", rb_220},
-	{"Quaternion.length", "quaternion_length", rb_221},
-	{"Quaternion.length_squared", "quaternion_length_squared", rb_222},
-	{"Quaternion.normalized", "quaternion_normalized", rb_223},
-	{"Quaternion.is_normalized", "quaternion_is_normalized", rb_224},
-	{"Quaternion.is_equal_approx", "quaternion_is_equal_approx", rb_225},
-	{"Quaternion.is_finite", "quaternion_is_finite", rb_226},
-	{"Quaternion.angle_to", "quaternion_angle_to", rb_227},
-	{"Quaternion.dot", "quaternion_dot", rb_228},
-	{"Quaternion.slerpni", "quaternion_slerpni", rb_229},
-	{"Quaternion.from_euler", "quaternion_from_euler", rb_230},
-	{"Quaternion.get_axis", "quaternion_get_axis", rb_231},
-	{"Quaternion.get_angle", "quaternion_get_angle", rb_232},
-	{"AABB.abs", "aabb_abs", rb_233},
-	{"AABB.get_center", "aabb_get_center", rb_234},
-	{"AABB.get_volume", "aabb_get_volume", rb_235},
-	{"AABB.has_volume", "aabb_has_volume", rb_236},
-	{"AABB.has_surface", "aabb_has_surface", rb_237},
-	{"AABB.has_point", "aabb_has_point", rb_238},
-	{"AABB.is_equal_approx", "aabb_is_equal_approx", rb_239},
-	{"AABB.is_finite", "aabb_is_finite", rb_240},
-	{"AABB.encloses", "aabb_encloses", rb_241},
-	{"AABB.intersection", "aabb_intersection", rb_242},
-	{"AABB.expand", "aabb_expand", rb_243},
-	{"AABB.grow", "aabb_grow", rb_244},
-	{"AABB.get_support", "aabb_get_support", rb_245},
-	{"AABB.get_longest_axis", "aabb_get_longest_axis", rb_246},
-	{"AABB.get_longest_axis_index", "aabb_get_longest_axis_index", rb_247},
-	{"AABB.get_longest_axis_size", "aabb_get_longest_axis_size", rb_248},
-	{"AABB.get_shortest_axis", "aabb_get_shortest_axis", rb_249},
-	{"AABB.get_shortest_axis_index", "aabb_get_shortest_axis_index", rb_250},
-	{"AABB.get_shortest_axis_size", "aabb_get_shortest_axis_size", rb_251},
-	{"AABB.get_endpoint", "aabb_get_endpoint", rb_252},
-	{"AABB.intersects_segment", "aabb_intersects_segment", rb_253},
-	{"Basis.transposed", "basis_transposed", rb_254},
-	{"Basis.orthonormalized", "basis_orthonormalized", rb_255},
-	{"Basis.determinant", "basis_determinant", rb_256},
-	{"Basis.scaled", "basis_scaled", rb_257},
-	{"Basis.scaled_local", "basis_scaled_local", rb_258},
-	{"Basis.get_scale", "basis_get_scale", rb_259},
-	{"Basis.tdotx", "basis_tdotx", rb_260},
-	{"Basis.tdoty", "basis_tdoty", rb_261},
-	{"Basis.tdotz", "basis_tdotz", rb_262},
-	{"Basis.is_conformal", "basis_is_conformal", rb_263},
-	{"Basis.is_equal_approx", "basis_is_equal_approx", rb_264},
-	{"Basis.is_finite", "basis_is_finite", rb_265},
-	{"Basis.is_orthonormal", "basis_is_orthonormal", rb_266},
-	{"Basis.get_rotation_quaternion", "basis_get_rotation_quaternion", rb_267},
-	{"Basis.looking_at", "basis_looking_at", rb_268},
-	{"Basis.from_scale", "basis_from_scale", rb_269},
-	{"Basis.from_euler", "basis_from_euler", rb_270},
-	{"Transform3D.inverse", "transform3d_inverse", rb_271},
-	{"Transform3D.orthonormalized", "transform3d_orthonormalized", rb_272},
-	{"Transform3D.rotated", "transform3d_rotated", rb_273},
-	{"Transform3D.rotated_local", "transform3d_rotated_local", rb_274},
-	{"Transform3D.scaled", "transform3d_scaled", rb_275},
-	{"Transform3D.scaled_local", "transform3d_scaled_local", rb_276},
-	{"Transform3D.translated", "transform3d_translated", rb_277},
-	{"Transform3D.translated_local", "transform3d_translated_local", rb_278},
-	{"Transform3D.looking_at", "transform3d_looking_at", rb_279},
-	{"Transform3D.is_equal_approx", "transform3d_is_equal_approx", rb_280},
-	{"Transform3D.is_finite", "transform3d_is_finite", rb_281},
-	{"Projection.create_depth_correction", "projection_create_depth_correction", rb_282},
-	{"Projection.create_light_atlas_rect", "projection_create_light_atlas_rect", rb_283},
-	{"Projection.create_perspective_hmd", "projection_create_perspective_hmd", rb_284},
-	{"Projection.create_for_hmd", "projection_create_for_hmd", rb_285},
-	{"Projection.create_orthogonal", "projection_create_orthogonal", rb_286},
-	{"Projection.create_orthogonal_aspect", "projection_create_orthogonal_aspect", rb_287},
-	{"Projection.create_frustum", "projection_create_frustum", rb_288},
-	{"Projection.create_frustum_aspect", "projection_create_frustum_aspect", rb_289},
-	{"Projection.create_fit_aabb", "projection_create_fit_aabb", rb_290},
-	{"Projection.perspective_znear_adjusted", "projection_perspective_znear_adjusted", rb_291},
-	{"Projection.flipped_y", "projection_flipped_y", rb_292},
-	{"Projection.jitter_offseted", "projection_jitter_offseted", rb_293},
-	{"Projection.get_fovy", "projection_get_fovy", rb_294},
-	{"Projection.get_z_far", "projection_get_z_far", rb_295},
-	{"Projection.get_z_near", "projection_get_z_near", rb_296},
-	{"Projection.get_aspect", "projection_get_aspect", rb_297},
-	{"Projection.get_fov", "projection_get_fov", rb_298},
-	{"Projection.is_orthogonal", "projection_is_orthogonal", rb_299},
-	{"Projection.get_viewport_half_extents", "projection_get_viewport_half_extents", rb_300},
-	{"Projection.get_far_plane_half_extents", "projection_get_far_plane_half_extents", rb_301},
-	{"Projection.get_pixels_per_meter", "projection_get_pixels_per_meter", rb_302},
-	{"Projection.get_lod_multiplier", "projection_get_lod_multiplier", rb_303},
-	{"Color.to_argb32", "color_to_argb32", rb_304},
-	{"Color.to_abgr32", "color_to_abgr32", rb_305},
-	{"Color.to_argb64", "color_to_argb64", rb_306},
-	{"Color.to_abgr64", "color_to_abgr64", rb_307},
-	{"Color.to_rgba64", "color_to_rgba64", rb_308},
-	{"Color.clamp", "color_clamp", rb_309},
-	{"Color.inverted", "color_inverted", rb_310},
-	{"Color.lightened", "color_lightened", rb_311},
-	{"Color.darkened", "color_darkened", rb_312},
-	{"Color.blend", "color_blend", rb_313},
-	{"Color.get_luminance", "color_get_luminance", rb_314},
-	{"Color.srgb_to_linear", "color_srgb_to_linear", rb_315},
-	{"Color.is_equal_approx", "color_is_equal_approx", rb_316},
-	{"Color.hex", "color_hex", rb_317},
-	{"Color.hex64", "color_hex64", rb_318},
-	{"Color.html", "color_html", rb_319},
-	{"Color.html_is_valid", "color_html_is_valid", rb_320},
-	{"Color.from_rgbe9995", "color_from_rgbe9995", rb_321},
-	{"Color.from_rgba8", "color_from_rgba8", rb_322},
-	{"RID.is_valid", "rid_is_valid", rb_323},
-	{"RID.get_id", "rid_get_id", rb_324},
-	{"PackedByteArray.get", "packed_byte_array_get", rb_325},
-	{"PackedByteArray.has", "packed_byte_array_has", rb_326},
-	{"PackedByteArray.bsearch", "packed_byte_array_bsearch", rb_327},
-	{"PackedByteArray.find", "packed_byte_array_find", rb_328},
-	{"PackedByteArray.rfind", "packed_byte_array_rfind", rb_329},
-	{"PackedByteArray.count", "packed_byte_array_count", rb_330},
-	{"PackedInt32Array.get", "packed_int32_array_get", rb_331},
-	{"PackedInt32Array.has", "packed_int32_array_has", rb_332},
-	{"PackedInt32Array.bsearch", "packed_int32_array_bsearch", rb_333},
-	{"PackedInt32Array.find", "packed_int32_array_find", rb_334},
-	{"PackedInt32Array.rfind", "packed_int32_array_rfind", rb_335},
-	{"PackedInt32Array.count", "packed_int32_array_count", rb_336},
-	{"PackedInt64Array.has", "packed_int64_array_has", rb_337},
-	{"PackedInt64Array.bsearch", "packed_int64_array_bsearch", rb_338},
-	{"PackedInt64Array.rfind", "packed_int64_array_rfind", rb_339},
-	{"PackedInt64Array.count", "packed_int64_array_count", rb_340},
-	{"PackedFloat32Array.get", "packed_float32_array_get", rb_341},
-	{"PackedFloat32Array.has", "packed_float32_array_has", rb_342},
-	{"PackedFloat32Array.bsearch", "packed_float32_array_bsearch", rb_343},
-	{"PackedFloat32Array.find", "packed_float32_array_find", rb_344},
-	{"PackedFloat32Array.rfind", "packed_float32_array_rfind", rb_345},
-	{"PackedFloat32Array.count", "packed_float32_array_count", rb_346},
-	{"PackedFloat64Array.get", "packed_float64_array_get", rb_347},
-	{"PackedFloat64Array.has", "packed_float64_array_has", rb_348},
-	{"PackedFloat64Array.bsearch", "packed_float64_array_bsearch", rb_349},
-	{"PackedFloat64Array.find", "packed_float64_array_find", rb_350},
-	{"PackedFloat64Array.rfind", "packed_float64_array_rfind", rb_351},
-	{"PackedFloat64Array.count", "packed_float64_array_count", rb_352},
-	{"PackedStringArray.get", "packed_string_array_get", rb_353},
-	{"PackedStringArray.has", "packed_string_array_has", rb_354},
-	{"PackedStringArray.bsearch", "packed_string_array_bsearch", rb_355},
-	{"PackedStringArray.rfind", "packed_string_array_rfind", rb_356},
-	{"PackedStringArray.count", "packed_string_array_count", rb_357},
-	{"PackedVector2Array.get", "packed_vector2_array_get", rb_358},
-	{"PackedVector2Array.has", "packed_vector2_array_has", rb_359},
-	{"PackedVector2Array.bsearch", "packed_vector2_array_bsearch", rb_360},
-	{"PackedVector2Array.find", "packed_vector2_array_find", rb_361},
-	{"PackedVector2Array.rfind", "packed_vector2_array_rfind", rb_362},
-	{"PackedVector2Array.count", "packed_vector2_array_count", rb_363},
-	{"PackedVector3Array.get", "packed_vector3_array_get", rb_364},
-	{"PackedVector3Array.has", "packed_vector3_array_has", rb_365},
-	{"PackedVector3Array.bsearch", "packed_vector3_array_bsearch", rb_366},
-	{"PackedVector3Array.find", "packed_vector3_array_find", rb_367},
-	{"PackedVector3Array.rfind", "packed_vector3_array_rfind", rb_368},
-	{"PackedVector3Array.count", "packed_vector3_array_count", rb_369},
-	{"PackedColorArray.get", "packed_color_array_get", rb_370},
-	{"PackedColorArray.has", "packed_color_array_has", rb_371},
-	{"PackedColorArray.bsearch", "packed_color_array_bsearch", rb_372},
-	{"PackedColorArray.find", "packed_color_array_find", rb_373},
-	{"PackedColorArray.rfind", "packed_color_array_rfind", rb_374},
-	{"PackedColorArray.count", "packed_color_array_count", rb_375},
-	{"PackedVector4Array.get", "packed_vector4_array_get", rb_376},
-	{"PackedVector4Array.has", "packed_vector4_array_has", rb_377},
-	{"PackedVector4Array.bsearch", "packed_vector4_array_bsearch", rb_378},
-	{"PackedVector4Array.find", "packed_vector4_array_find", rb_379},
-	{"PackedVector4Array.rfind", "packed_vector4_array_rfind", rb_380},
-	{"PackedVector4Array.count", "packed_vector4_array_count", rb_381},
+	{"Vector2.inverse", "vector2_inverse", rb_14},
+	{"Vector2.posmod", "vector2_posmod", rb_15},
+	{"Vector2.posmodv", "vector2_posmodv", rb_16},
+	{"Vector2.project", "vector2_project", rb_17},
+	{"Vector2.lerp", "vector2_lerp", rb_18},
+	{"Vector2.slerp", "vector2_slerp", rb_19},
+	{"Vector2.cubic_interpolate", "vector2_cubic_interpolate", rb_20},
+	{"Vector2.cubic_interpolate_in_time", "vector2_cubic_interpolate_in_time", rb_21},
+	{"Vector2.bezier_interpolate", "vector2_bezier_interpolate", rb_22},
+	{"Vector2.bezier_derivative", "vector2_bezier_derivative", rb_23},
+	{"Vector2.max_axis_index", "vector2_max_axis_index", rb_24},
+	{"Vector2.min_axis_index", "vector2_min_axis_index", rb_25},
+	{"Vector2.move_toward", "vector2_move_toward", rb_26},
+	{"Vector2.rotated", "vector2_rotated", rb_27},
+	{"Vector2.orthogonal", "vector2_orthogonal", rb_28},
+	{"Vector2.floor", "vector2_floor", rb_29},
+	{"Vector2.ceil", "vector2_ceil", rb_30},
+	{"Vector2.round", "vector2_round", rb_31},
+	{"Vector2.aspect", "vector2_aspect", rb_32},
+	{"Vector2.dot", "vector2_dot", rb_33},
+	{"Vector2.slide", "vector2_slide", rb_34},
+	{"Vector2.bounce", "vector2_bounce", rb_35},
+	{"Vector2.reflect", "vector2_reflect", rb_36},
+	{"Vector2.cross", "vector2_cross", rb_37},
+	{"Vector2.abs", "vector2_abs", rb_38},
+	{"Vector2.sign", "vector2_sign", rb_39},
+	{"Vector2.clamp", "vector2_clamp", rb_40},
+	{"Vector2.clampf", "vector2_clampf", rb_41},
+	{"Vector2.snapped", "vector2_snapped", rb_42},
+	{"Vector2.snappedf", "vector2_snappedf", rb_43},
+	{"Vector2.min", "vector2_min", rb_44},
+	{"Vector2.minf", "vector2_minf", rb_45},
+	{"Vector2.max", "vector2_max", rb_46},
+	{"Vector2.maxf", "vector2_maxf", rb_47},
+	{"Vector2.from_angle", "vector2_from_angle", rb_48},
+	{"Vector2i.aspect", "vector2i_aspect", rb_49},
+	{"Vector2i.max_axis_index", "vector2i_max_axis_index", rb_50},
+	{"Vector2i.min_axis_index", "vector2i_min_axis_index", rb_51},
+	{"Vector2i.distance_to", "vector2i_distance_to", rb_52},
+	{"Vector2i.distance_squared_to", "vector2i_distance_squared_to", rb_53},
+	{"Vector2i.length", "vector2i_length", rb_54},
+	{"Vector2i.length_squared", "vector2i_length_squared", rb_55},
+	{"Vector2i.sign", "vector2i_sign", rb_56},
+	{"Vector2i.abs", "vector2i_abs", rb_57},
+	{"Vector2i.clamp", "vector2i_clamp", rb_58},
+	{"Vector2i.clampi", "vector2i_clampi", rb_59},
+	{"Vector2i.snapped", "vector2i_snapped", rb_60},
+	{"Vector2i.snappedi", "vector2i_snappedi", rb_61},
+	{"Vector2i.min", "vector2i_min", rb_62},
+	{"Vector2i.mini", "vector2i_mini", rb_63},
+	{"Vector2i.max", "vector2i_max", rb_64},
+	{"Vector2i.maxi", "vector2i_maxi", rb_65},
+	{"Rect2.get_center", "rect2_get_center", rb_66},
+	{"Rect2.get_area", "rect2_get_area", rb_67},
+	{"Rect2.has_area", "rect2_has_area", rb_68},
+	{"Rect2.is_equal_approx", "rect2_is_equal_approx", rb_69},
+	{"Rect2.is_finite", "rect2_is_finite", rb_70},
+	{"Rect2.intersects", "rect2_intersects", rb_71},
+	{"Rect2.encloses", "rect2_encloses", rb_72},
+	{"Rect2.expand", "rect2_expand", rb_73},
+	{"Rect2.get_support", "rect2_get_support", rb_74},
+	{"Rect2.grow", "rect2_grow", rb_75},
+	{"Rect2.grow_side", "rect2_grow_side", rb_76},
+	{"Rect2.grow_individual", "rect2_grow_individual", rb_77},
+	{"Rect2.abs", "rect2_abs", rb_78},
+	{"Rect2i.get_center", "rect2i_get_center", rb_79},
+	{"Rect2i.get_area", "rect2i_get_area", rb_80},
+	{"Rect2i.has_area", "rect2i_has_area", rb_81},
+	{"Rect2i.has_point", "rect2i_has_point", rb_82},
+	{"Rect2i.intersects", "rect2i_intersects", rb_83},
+	{"Rect2i.encloses", "rect2i_encloses", rb_84},
+	{"Rect2i.merge", "rect2i_merge", rb_85},
+	{"Rect2i.expand", "rect2i_expand", rb_86},
+	{"Rect2i.grow", "rect2i_grow", rb_87},
+	{"Rect2i.grow_side", "rect2i_grow_side", rb_88},
+	{"Rect2i.grow_individual", "rect2i_grow_individual", rb_89},
+	{"Rect2i.abs", "rect2i_abs", rb_90},
+	{"Vector3.min_axis_index", "vector3_min_axis_index", rb_91},
+	{"Vector3.max_axis_index", "vector3_max_axis_index", rb_92},
+	{"Vector3.angle_to", "vector3_angle_to", rb_93},
+	{"Vector3.signed_angle_to", "vector3_signed_angle_to", rb_94},
+	{"Vector3.direction_to", "vector3_direction_to", rb_95},
+	{"Vector3.distance_to", "vector3_distance_to", rb_96},
+	{"Vector3.distance_squared_to", "vector3_distance_squared_to", rb_97},
+	{"Vector3.length_squared", "vector3_length_squared", rb_98},
+	{"Vector3.limit_length", "vector3_limit_length", rb_99},
+	{"Vector3.is_normalized", "vector3_is_normalized", rb_100},
+	{"Vector3.is_equal_approx", "vector3_is_equal_approx", rb_101},
+	{"Vector3.is_zero_approx", "vector3_is_zero_approx", rb_102},
+	{"Vector3.is_finite", "vector3_is_finite", rb_103},
+	{"Vector3.inverse", "vector3_inverse", rb_104},
+	{"Vector3.clamp", "vector3_clamp", rb_105},
+	{"Vector3.clampf", "vector3_clampf", rb_106},
+	{"Vector3.snapped", "vector3_snapped", rb_107},
+	{"Vector3.snappedf", "vector3_snappedf", rb_108},
+	{"Vector3.rotated", "vector3_rotated", rb_109},
+	{"Vector3.slerp", "vector3_slerp", rb_110},
+	{"Vector3.cubic_interpolate", "vector3_cubic_interpolate", rb_111},
+	{"Vector3.cubic_interpolate_in_time", "vector3_cubic_interpolate_in_time", rb_112},
+	{"Vector3.bezier_interpolate", "vector3_bezier_interpolate", rb_113},
+	{"Vector3.bezier_derivative", "vector3_bezier_derivative", rb_114},
+	{"Vector3.move_toward", "vector3_move_toward", rb_115},
+	{"Vector3.cross", "vector3_cross", rb_116},
+	{"Vector3.outer", "vector3_outer", rb_117},
+	{"Vector3.abs", "vector3_abs", rb_118},
+	{"Vector3.floor", "vector3_floor", rb_119},
+	{"Vector3.ceil", "vector3_ceil", rb_120},
+	{"Vector3.round", "vector3_round", rb_121},
+	{"Vector3.posmod", "vector3_posmod", rb_122},
+	{"Vector3.posmodv", "vector3_posmodv", rb_123},
+	{"Vector3.project", "vector3_project", rb_124},
+	{"Vector3.slide", "vector3_slide", rb_125},
+	{"Vector3.bounce", "vector3_bounce", rb_126},
+	{"Vector3.reflect", "vector3_reflect", rb_127},
+	{"Vector3.sign", "vector3_sign", rb_128},
+	{"Vector3.octahedron_encode", "vector3_octahedron_encode", rb_129},
+	{"Vector3.min", "vector3_min", rb_130},
+	{"Vector3.minf", "vector3_minf", rb_131},
+	{"Vector3.max", "vector3_max", rb_132},
+	{"Vector3.maxf", "vector3_maxf", rb_133},
+	{"Vector3.octahedron_decode", "vector3_octahedron_decode", rb_134},
+	{"Vector3i.min_axis_index", "vector3i_min_axis_index", rb_135},
+	{"Vector3i.max_axis_index", "vector3i_max_axis_index", rb_136},
+	{"Vector3i.distance_to", "vector3i_distance_to", rb_137},
+	{"Vector3i.length_squared", "vector3i_length_squared", rb_138},
+	{"Vector3i.sign", "vector3i_sign", rb_139},
+	{"Vector3i.abs", "vector3i_abs", rb_140},
+	{"Vector3i.clamp", "vector3i_clamp", rb_141},
+	{"Vector3i.clampi", "vector3i_clampi", rb_142},
+	{"Vector3i.snappedi", "vector3i_snappedi", rb_143},
+	{"Vector3i.min", "vector3i_min", rb_144},
+	{"Vector3i.mini", "vector3i_mini", rb_145},
+	{"Vector3i.max", "vector3i_max", rb_146},
+	{"Vector3i.maxi", "vector3i_maxi", rb_147},
+	{"Transform2D.inverse", "transform2d_inverse", rb_148},
+	{"Transform2D.get_rotation", "transform2d_get_rotation", rb_149},
+	{"Transform2D.get_origin", "transform2d_get_origin", rb_150},
+	{"Transform2D.get_scale", "transform2d_get_scale", rb_151},
+	{"Transform2D.get_skew", "transform2d_get_skew", rb_152},
+	{"Transform2D.orthonormalized", "transform2d_orthonormalized", rb_153},
+	{"Transform2D.rotated", "transform2d_rotated", rb_154},
+	{"Transform2D.rotated_local", "transform2d_rotated_local", rb_155},
+	{"Transform2D.scaled", "transform2d_scaled", rb_156},
+	{"Transform2D.scaled_local", "transform2d_scaled_local", rb_157},
+	{"Transform2D.translated", "transform2d_translated", rb_158},
+	{"Transform2D.translated_local", "transform2d_translated_local", rb_159},
+	{"Transform2D.determinant", "transform2d_determinant", rb_160},
+	{"Transform2D.basis_xform", "transform2d_basis_xform", rb_161},
+	{"Transform2D.basis_xform_inv", "transform2d_basis_xform_inv", rb_162},
+	{"Transform2D.is_conformal", "transform2d_is_conformal", rb_163},
+	{"Transform2D.is_equal_approx", "transform2d_is_equal_approx", rb_164},
+	{"Transform2D.is_finite", "transform2d_is_finite", rb_165},
+	{"Transform2D.looking_at", "transform2d_looking_at", rb_166},
+	{"Vector4.min_axis_index", "vector4_min_axis_index", rb_167},
+	{"Vector4.max_axis_index", "vector4_max_axis_index", rb_168},
+	{"Vector4.length", "vector4_length", rb_169},
+	{"Vector4.length_squared", "vector4_length_squared", rb_170},
+	{"Vector4.abs", "vector4_abs", rb_171},
+	{"Vector4.sign", "vector4_sign", rb_172},
+	{"Vector4.floor", "vector4_floor", rb_173},
+	{"Vector4.ceil", "vector4_ceil", rb_174},
+	{"Vector4.round", "vector4_round", rb_175},
+	{"Vector4.lerp", "vector4_lerp", rb_176},
+	{"Vector4.cubic_interpolate", "vector4_cubic_interpolate", rb_177},
+	{"Vector4.cubic_interpolate_in_time", "vector4_cubic_interpolate_in_time", rb_178},
+	{"Vector4.posmod", "vector4_posmod", rb_179},
+	{"Vector4.posmodv", "vector4_posmodv", rb_180},
+	{"Vector4.snapped", "vector4_snapped", rb_181},
+	{"Vector4.snappedf", "vector4_snappedf", rb_182},
+	{"Vector4.clamp", "vector4_clamp", rb_183},
+	{"Vector4.clampf", "vector4_clampf", rb_184},
+	{"Vector4.normalized", "vector4_normalized", rb_185},
+	{"Vector4.is_normalized", "vector4_is_normalized", rb_186},
+	{"Vector4.direction_to", "vector4_direction_to", rb_187},
+	{"Vector4.distance_to", "vector4_distance_to", rb_188},
+	{"Vector4.distance_squared_to", "vector4_distance_squared_to", rb_189},
+	{"Vector4.dot", "vector4_dot", rb_190},
+	{"Vector4.inverse", "vector4_inverse", rb_191},
+	{"Vector4.is_equal_approx", "vector4_is_equal_approx", rb_192},
+	{"Vector4.is_zero_approx", "vector4_is_zero_approx", rb_193},
+	{"Vector4.is_finite", "vector4_is_finite", rb_194},
+	{"Vector4.min", "vector4_min", rb_195},
+	{"Vector4.minf", "vector4_minf", rb_196},
+	{"Vector4.max", "vector4_max", rb_197},
+	{"Vector4.maxf", "vector4_maxf", rb_198},
+	{"Vector4i.min_axis_index", "vector4i_min_axis_index", rb_199},
+	{"Vector4i.max_axis_index", "vector4i_max_axis_index", rb_200},
+	{"Vector4i.length", "vector4i_length", rb_201},
+	{"Vector4i.length_squared", "vector4i_length_squared", rb_202},
+	{"Vector4i.sign", "vector4i_sign", rb_203},
+	{"Vector4i.abs", "vector4i_abs", rb_204},
+	{"Vector4i.clamp", "vector4i_clamp", rb_205},
+	{"Vector4i.clampi", "vector4i_clampi", rb_206},
+	{"Vector4i.snapped", "vector4i_snapped", rb_207},
+	{"Vector4i.snappedi", "vector4i_snappedi", rb_208},
+	{"Vector4i.min", "vector4i_min", rb_209},
+	{"Vector4i.mini", "vector4i_mini", rb_210},
+	{"Vector4i.max", "vector4i_max", rb_211},
+	{"Vector4i.maxi", "vector4i_maxi", rb_212},
+	{"Vector4i.distance_to", "vector4i_distance_to", rb_213},
+	{"Vector4i.distance_squared_to", "vector4i_distance_squared_to", rb_214},
+	{"Plane.get_center", "plane_get_center", rb_215},
+	{"Plane.is_equal_approx", "plane_is_equal_approx", rb_216},
+	{"Plane.is_finite", "plane_is_finite", rb_217},
+	{"Plane.is_point_over", "plane_is_point_over", rb_218},
+	{"Plane.has_point", "plane_has_point", rb_219},
+	{"Plane.project", "plane_project", rb_220},
+	{"Plane.intersects_segment", "plane_intersects_segment", rb_221},
+	{"Quaternion.length", "quaternion_length", rb_222},
+	{"Quaternion.length_squared", "quaternion_length_squared", rb_223},
+	{"Quaternion.normalized", "quaternion_normalized", rb_224},
+	{"Quaternion.is_normalized", "quaternion_is_normalized", rb_225},
+	{"Quaternion.is_equal_approx", "quaternion_is_equal_approx", rb_226},
+	{"Quaternion.is_finite", "quaternion_is_finite", rb_227},
+	{"Quaternion.angle_to", "quaternion_angle_to", rb_228},
+	{"Quaternion.dot", "quaternion_dot", rb_229},
+	{"Quaternion.slerpni", "quaternion_slerpni", rb_230},
+	{"Quaternion.from_euler", "quaternion_from_euler", rb_231},
+	{"Quaternion.get_axis", "quaternion_get_axis", rb_232},
+	{"Quaternion.get_angle", "quaternion_get_angle", rb_233},
+	{"AABB.abs", "aabb_abs", rb_234},
+	{"AABB.get_center", "aabb_get_center", rb_235},
+	{"AABB.get_volume", "aabb_get_volume", rb_236},
+	{"AABB.has_volume", "aabb_has_volume", rb_237},
+	{"AABB.has_surface", "aabb_has_surface", rb_238},
+	{"AABB.has_point", "aabb_has_point", rb_239},
+	{"AABB.is_equal_approx", "aabb_is_equal_approx", rb_240},
+	{"AABB.is_finite", "aabb_is_finite", rb_241},
+	{"AABB.encloses", "aabb_encloses", rb_242},
+	{"AABB.intersection", "aabb_intersection", rb_243},
+	{"AABB.expand", "aabb_expand", rb_244},
+	{"AABB.grow", "aabb_grow", rb_245},
+	{"AABB.get_support", "aabb_get_support", rb_246},
+	{"AABB.get_longest_axis", "aabb_get_longest_axis", rb_247},
+	{"AABB.get_longest_axis_index", "aabb_get_longest_axis_index", rb_248},
+	{"AABB.get_longest_axis_size", "aabb_get_longest_axis_size", rb_249},
+	{"AABB.get_shortest_axis", "aabb_get_shortest_axis", rb_250},
+	{"AABB.get_shortest_axis_index", "aabb_get_shortest_axis_index", rb_251},
+	{"AABB.get_shortest_axis_size", "aabb_get_shortest_axis_size", rb_252},
+	{"AABB.get_endpoint", "aabb_get_endpoint", rb_253},
+	{"AABB.intersects_segment", "aabb_intersects_segment", rb_254},
+	{"Basis.transposed", "basis_transposed", rb_255},
+	{"Basis.orthonormalized", "basis_orthonormalized", rb_256},
+	{"Basis.determinant", "basis_determinant", rb_257},
+	{"Basis.scaled", "basis_scaled", rb_258},
+	{"Basis.scaled_local", "basis_scaled_local", rb_259},
+	{"Basis.get_scale", "basis_get_scale", rb_260},
+	{"Basis.tdotx", "basis_tdotx", rb_261},
+	{"Basis.tdoty", "basis_tdoty", rb_262},
+	{"Basis.tdotz", "basis_tdotz", rb_263},
+	{"Basis.is_conformal", "basis_is_conformal", rb_264},
+	{"Basis.is_equal_approx", "basis_is_equal_approx", rb_265},
+	{"Basis.is_finite", "basis_is_finite", rb_266},
+	{"Basis.is_orthonormal", "basis_is_orthonormal", rb_267},
+	{"Basis.get_rotation_quaternion", "basis_get_rotation_quaternion", rb_268},
+	{"Basis.looking_at", "basis_looking_at", rb_269},
+	{"Basis.from_scale", "basis_from_scale", rb_270},
+	{"Basis.from_euler", "basis_from_euler", rb_271},
+	{"Transform3D.inverse", "transform3d_inverse", rb_272},
+	{"Transform3D.orthonormalized", "transform3d_orthonormalized", rb_273},
+	{"Transform3D.rotated", "transform3d_rotated", rb_274},
+	{"Transform3D.rotated_local", "transform3d_rotated_local", rb_275},
+	{"Transform3D.scaled", "transform3d_scaled", rb_276},
+	{"Transform3D.scaled_local", "transform3d_scaled_local", rb_277},
+	{"Transform3D.translated", "transform3d_translated", rb_278},
+	{"Transform3D.translated_local", "transform3d_translated_local", rb_279},
+	{"Transform3D.looking_at", "transform3d_looking_at", rb_280},
+	{"Transform3D.is_equal_approx", "transform3d_is_equal_approx", rb_281},
+	{"Transform3D.is_finite", "transform3d_is_finite", rb_282},
+	{"Projection.create_depth_correction", "projection_create_depth_correction", rb_283},
+	{"Projection.create_light_atlas_rect", "projection_create_light_atlas_rect", rb_284},
+	{"Projection.create_perspective_hmd", "projection_create_perspective_hmd", rb_285},
+	{"Projection.create_for_hmd", "projection_create_for_hmd", rb_286},
+	{"Projection.create_orthogonal", "projection_create_orthogonal", rb_287},
+	{"Projection.create_orthogonal_aspect", "projection_create_orthogonal_aspect", rb_288},
+	{"Projection.create_frustum", "projection_create_frustum", rb_289},
+	{"Projection.create_frustum_aspect", "projection_create_frustum_aspect", rb_290},
+	{"Projection.create_fit_aabb", "projection_create_fit_aabb", rb_291},
+	{"Projection.perspective_znear_adjusted", "projection_perspective_znear_adjusted", rb_292},
+	{"Projection.flipped_y", "projection_flipped_y", rb_293},
+	{"Projection.jitter_offseted", "projection_jitter_offseted", rb_294},
+	{"Projection.get_fovy", "projection_get_fovy", rb_295},
+	{"Projection.get_z_far", "projection_get_z_far", rb_296},
+	{"Projection.get_z_near", "projection_get_z_near", rb_297},
+	{"Projection.get_aspect", "projection_get_aspect", rb_298},
+	{"Projection.get_fov", "projection_get_fov", rb_299},
+	{"Projection.is_orthogonal", "projection_is_orthogonal", rb_300},
+	{"Projection.get_viewport_half_extents", "projection_get_viewport_half_extents", rb_301},
+	{"Projection.get_far_plane_half_extents", "projection_get_far_plane_half_extents", rb_302},
+	{"Projection.get_pixels_per_meter", "projection_get_pixels_per_meter", rb_303},
+	{"Projection.get_lod_multiplier", "projection_get_lod_multiplier", rb_304},
+	{"Color.to_argb32", "color_to_argb32", rb_305},
+	{"Color.to_abgr32", "color_to_abgr32", rb_306},
+	{"Color.to_argb64", "color_to_argb64", rb_307},
+	{"Color.to_abgr64", "color_to_abgr64", rb_308},
+	{"Color.to_rgba64", "color_to_rgba64", rb_309},
+	{"Color.clamp", "color_clamp", rb_310},
+	{"Color.inverted", "color_inverted", rb_311},
+	{"Color.lightened", "color_lightened", rb_312},
+	{"Color.darkened", "color_darkened", rb_313},
+	{"Color.blend", "color_blend", rb_314},
+	{"Color.get_luminance", "color_get_luminance", rb_315},
+	{"Color.srgb_to_linear", "color_srgb_to_linear", rb_316},
+	{"Color.is_equal_approx", "color_is_equal_approx", rb_317},
+	{"Color.hex", "color_hex", rb_318},
+	{"Color.hex64", "color_hex64", rb_319},
+	{"Color.html", "color_html", rb_320},
+	{"Color.html_is_valid", "color_html_is_valid", rb_321},
+	{"Color.from_rgbe9995", "color_from_rgbe9995", rb_322},
+	{"Color.from_rgba8", "color_from_rgba8", rb_323},
+	{"RID.is_valid", "rid_is_valid", rb_324},
+	{"RID.get_id", "rid_get_id", rb_325},
+	{"PackedByteArray.get", "packed_byte_array_get", rb_326},
+	{"PackedByteArray.has", "packed_byte_array_has", rb_327},
+	{"PackedByteArray.bsearch", "packed_byte_array_bsearch", rb_328},
+	{"PackedByteArray.find", "packed_byte_array_find", rb_329},
+	{"PackedByteArray.rfind", "packed_byte_array_rfind", rb_330},
+	{"PackedByteArray.count", "packed_byte_array_count", rb_331},
+	{"PackedInt32Array.get", "packed_int32_array_get", rb_332},
+	{"PackedInt32Array.has", "packed_int32_array_has", rb_333},
+	{"PackedInt32Array.bsearch", "packed_int32_array_bsearch", rb_334},
+	{"PackedInt32Array.find", "packed_int32_array_find", rb_335},
+	{"PackedInt32Array.rfind", "packed_int32_array_rfind", rb_336},
+	{"PackedInt32Array.count", "packed_int32_array_count", rb_337},
+	{"PackedInt64Array.has", "packed_int64_array_has", rb_338},
+	{"PackedInt64Array.bsearch", "packed_int64_array_bsearch", rb_339},
+	{"PackedInt64Array.rfind", "packed_int64_array_rfind", rb_340},
+	{"PackedInt64Array.count", "packed_int64_array_count", rb_341},
+	{"PackedFloat32Array.get", "packed_float32_array_get", rb_342},
+	{"PackedFloat32Array.has", "packed_float32_array_has", rb_343},
+	{"PackedFloat32Array.bsearch", "packed_float32_array_bsearch", rb_344},
+	{"PackedFloat32Array.find", "packed_float32_array_find", rb_345},
+	{"PackedFloat32Array.rfind", "packed_float32_array_rfind", rb_346},
+	{"PackedFloat32Array.count", "packed_float32_array_count", rb_347},
+	{"PackedFloat64Array.get", "packed_float64_array_get", rb_348},
+	{"PackedFloat64Array.has", "packed_float64_array_has", rb_349},
+	{"PackedFloat64Array.bsearch", "packed_float64_array_bsearch", rb_350},
+	{"PackedFloat64Array.find", "packed_float64_array_find", rb_351},
+	{"PackedFloat64Array.rfind", "packed_float64_array_rfind", rb_352},
+	{"PackedFloat64Array.count", "packed_float64_array_count", rb_353},
+	{"PackedStringArray.get", "packed_string_array_get", rb_354},
+	{"PackedStringArray.has", "packed_string_array_has", rb_355},
+	{"PackedStringArray.bsearch", "packed_string_array_bsearch", rb_356},
+	{"PackedStringArray.rfind", "packed_string_array_rfind", rb_357},
+	{"PackedStringArray.count", "packed_string_array_count", rb_358},
+	{"PackedVector2Array.get", "packed_vector2_array_get", rb_359},
+	{"PackedVector2Array.has", "packed_vector2_array_has", rb_360},
+	{"PackedVector2Array.bsearch", "packed_vector2_array_bsearch", rb_361},
+	{"PackedVector2Array.find", "packed_vector2_array_find", rb_362},
+	{"PackedVector2Array.rfind", "packed_vector2_array_rfind", rb_363},
+	{"PackedVector2Array.count", "packed_vector2_array_count", rb_364},
+	{"PackedVector3Array.get", "packed_vector3_array_get", rb_365},
+	{"PackedVector3Array.has", "packed_vector3_array_has", rb_366},
+	{"PackedVector3Array.bsearch", "packed_vector3_array_bsearch", rb_367},
+	{"PackedVector3Array.find", "packed_vector3_array_find", rb_368},
+	{"PackedVector3Array.rfind", "packed_vector3_array_rfind", rb_369},
+	{"PackedVector3Array.count", "packed_vector3_array_count", rb_370},
+	{"PackedColorArray.get", "packed_color_array_get", rb_371},
+	{"PackedColorArray.has", "packed_color_array_has", rb_372},
+	{"PackedColorArray.bsearch", "packed_color_array_bsearch", rb_373},
+	{"PackedColorArray.find", "packed_color_array_find", rb_374},
+	{"PackedColorArray.rfind", "packed_color_array_rfind", rb_375},
+	{"PackedColorArray.count", "packed_color_array_count", rb_376},
+	{"PackedVector4Array.get", "packed_vector4_array_get", rb_377},
+	{"PackedVector4Array.has", "packed_vector4_array_has", rb_378},
+	{"PackedVector4Array.bsearch", "packed_vector4_array_bsearch", rb_379},
+	{"PackedVector4Array.find", "packed_vector4_array_find", rb_380},
+	{"PackedVector4Array.rfind", "packed_vector4_array_rfind", rb_381},
+	{"PackedVector4Array.count", "packed_vector4_array_count", rb_382},
 }
 
 @(private = "file")
@@ -796,6 +797,30 @@ rb_13 :: proc(engine: bool, n: i64) -> f64 {
 rb_14 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
+	sink: godot.Vector2
+	start: time.Tick
+	if engine {
+		fn := godot.builtin_method(.VECTOR2, "inverse", 2428350749)
+		start = time.tick_now()
+		for _ in 0 ..< n {
+			r: godot.Vector2
+			fn(intrinsics.volatile_load(&ref), nil, &r, 0)
+			intrinsics.volatile_store(&sink, r)
+		}
+	} else {
+		start = time.tick_now()
+		for _ in 0 ..< n {
+			r := Vector2.inverse(intrinsics.volatile_load(&ref))
+			intrinsics.volatile_store(&sink, r)
+		}
+	}
+	return f64(time.tick_since(start)) / f64(n)
+}
+
+@(private = "file")
+rb_15 :: proc(engine: bool, n: i64) -> f64 {
+	self_v := godot.Vector2{1.5, -2.25}
+	ref := &self_v
 	a0: f64 = f64(0.75)
 	a0 = intrinsics.volatile_load(&a0)
 	p0 := &a0
@@ -821,7 +846,7 @@ rb_14 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_15 :: proc(engine: bool, n: i64) -> f64 {
+rb_16 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.75, 0.75}
@@ -849,7 +874,7 @@ rb_15 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_16 :: proc(engine: bool, n: i64) -> f64 {
+rb_17 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -877,7 +902,7 @@ rb_16 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_17 :: proc(engine: bool, n: i64) -> f64 {
+rb_18 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -908,7 +933,7 @@ rb_17 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_18 :: proc(engine: bool, n: i64) -> f64 {
+rb_19 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -939,7 +964,7 @@ rb_18 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_19 :: proc(engine: bool, n: i64) -> f64 {
+rb_20 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -976,7 +1001,7 @@ rb_19 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_20 :: proc(engine: bool, n: i64) -> f64 {
+rb_21 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1022,7 +1047,7 @@ rb_20 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_21 :: proc(engine: bool, n: i64) -> f64 {
+rb_22 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1059,7 +1084,7 @@ rb_21 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_22 :: proc(engine: bool, n: i64) -> f64 {
+rb_23 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1096,7 +1121,7 @@ rb_22 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_23 :: proc(engine: bool, n: i64) -> f64 {
+rb_24 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: i64
@@ -1120,7 +1145,7 @@ rb_23 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_24 :: proc(engine: bool, n: i64) -> f64 {
+rb_25 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: i64
@@ -1144,7 +1169,7 @@ rb_24 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_25 :: proc(engine: bool, n: i64) -> f64 {
+rb_26 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1175,7 +1200,7 @@ rb_25 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_26 :: proc(engine: bool, n: i64) -> f64 {
+rb_27 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: f64 = f64(0.7)
@@ -1203,7 +1228,7 @@ rb_26 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_27 :: proc(engine: bool, n: i64) -> f64 {
+rb_28 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: godot.Vector2
@@ -1227,7 +1252,7 @@ rb_27 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_28 :: proc(engine: bool, n: i64) -> f64 {
+rb_29 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: godot.Vector2
@@ -1251,7 +1276,7 @@ rb_28 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_29 :: proc(engine: bool, n: i64) -> f64 {
+rb_30 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: godot.Vector2
@@ -1275,7 +1300,7 @@ rb_29 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_30 :: proc(engine: bool, n: i64) -> f64 {
+rb_31 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: godot.Vector2
@@ -1299,7 +1324,7 @@ rb_30 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_31 :: proc(engine: bool, n: i64) -> f64 {
+rb_32 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: f64
@@ -1323,7 +1348,7 @@ rb_31 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_32 :: proc(engine: bool, n: i64) -> f64 {
+rb_33 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1351,7 +1376,7 @@ rb_32 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_33 :: proc(engine: bool, n: i64) -> f64 {
+rb_34 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1379,7 +1404,7 @@ rb_33 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_34 :: proc(engine: bool, n: i64) -> f64 {
+rb_35 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1407,7 +1432,7 @@ rb_34 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_35 :: proc(engine: bool, n: i64) -> f64 {
+rb_36 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1435,7 +1460,7 @@ rb_35 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_36 :: proc(engine: bool, n: i64) -> f64 {
+rb_37 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1463,7 +1488,7 @@ rb_36 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_37 :: proc(engine: bool, n: i64) -> f64 {
+rb_38 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: godot.Vector2
@@ -1487,7 +1512,7 @@ rb_37 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_38 :: proc(engine: bool, n: i64) -> f64 {
+rb_39 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	sink: godot.Vector2
@@ -1511,7 +1536,7 @@ rb_38 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_39 :: proc(engine: bool, n: i64) -> f64 {
+rb_40 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{-0.5, -0.5}
@@ -1542,7 +1567,7 @@ rb_39 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_40 :: proc(engine: bool, n: i64) -> f64 {
+rb_41 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: f64 = f64(-0.5)
@@ -1573,7 +1598,7 @@ rb_40 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_41 :: proc(engine: bool, n: i64) -> f64 {
+rb_42 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.25, 0.25}
@@ -1601,7 +1626,7 @@ rb_41 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_42 :: proc(engine: bool, n: i64) -> f64 {
+rb_43 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: f64 = f64(0.25)
@@ -1629,7 +1654,7 @@ rb_42 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_43 :: proc(engine: bool, n: i64) -> f64 {
+rb_44 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1657,7 +1682,7 @@ rb_43 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_44 :: proc(engine: bool, n: i64) -> f64 {
+rb_45 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -1685,7 +1710,7 @@ rb_44 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_45 :: proc(engine: bool, n: i64) -> f64 {
+rb_46 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -1713,7 +1738,7 @@ rb_45 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_46 :: proc(engine: bool, n: i64) -> f64 {
+rb_47 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2{1.5, -2.25}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -1741,7 +1766,7 @@ rb_46 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_47 :: proc(engine: bool, n: i64) -> f64 {
+rb_48 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(0.7)
 	a0 = intrinsics.volatile_load(&a0)
@@ -1768,7 +1793,7 @@ rb_47 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_48 :: proc(engine: bool, n: i64) -> f64 {
+rb_49 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: f64
@@ -1792,7 +1817,7 @@ rb_48 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_49 :: proc(engine: bool, n: i64) -> f64 {
+rb_50 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: i64
@@ -1816,7 +1841,7 @@ rb_49 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_50 :: proc(engine: bool, n: i64) -> f64 {
+rb_51 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: i64
@@ -1840,7 +1865,7 @@ rb_50 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_51 :: proc(engine: bool, n: i64) -> f64 {
+rb_52 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 3}
@@ -1868,7 +1893,7 @@ rb_51 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_52 :: proc(engine: bool, n: i64) -> f64 {
+rb_53 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 3}
@@ -1896,7 +1921,7 @@ rb_52 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_53 :: proc(engine: bool, n: i64) -> f64 {
+rb_54 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: f64
@@ -1920,7 +1945,7 @@ rb_53 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_54 :: proc(engine: bool, n: i64) -> f64 {
+rb_55 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: i64
@@ -1944,7 +1969,7 @@ rb_54 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_55 :: proc(engine: bool, n: i64) -> f64 {
+rb_56 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: godot.Vector2i
@@ -1968,7 +1993,7 @@ rb_55 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_56 :: proc(engine: bool, n: i64) -> f64 {
+rb_57 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	sink: godot.Vector2i
@@ -1992,7 +2017,7 @@ rb_56 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_57 :: proc(engine: bool, n: i64) -> f64 {
+rb_58 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{-2, -2}
@@ -2023,7 +2048,7 @@ rb_57 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_58 :: proc(engine: bool, n: i64) -> f64 {
+rb_59 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: i64 = i64(-2)
@@ -2054,7 +2079,7 @@ rb_58 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_59 :: proc(engine: bool, n: i64) -> f64 {
+rb_60 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 2}
@@ -2082,7 +2107,7 @@ rb_59 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_60 :: proc(engine: bool, n: i64) -> f64 {
+rb_61 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: i64 = i64(2)
@@ -2110,7 +2135,7 @@ rb_60 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_61 :: proc(engine: bool, n: i64) -> f64 {
+rb_62 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 3}
@@ -2138,7 +2163,7 @@ rb_61 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_62 :: proc(engine: bool, n: i64) -> f64 {
+rb_63 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -2166,7 +2191,7 @@ rb_62 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_63 :: proc(engine: bool, n: i64) -> f64 {
+rb_64 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 3}
@@ -2194,7 +2219,7 @@ rb_63 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_64 :: proc(engine: bool, n: i64) -> f64 {
+rb_65 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector2i{7, -3}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -2222,7 +2247,7 @@ rb_64 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_65 :: proc(engine: bool, n: i64) -> f64 {
+rb_66 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: godot.Vector2
@@ -2246,7 +2271,7 @@ rb_65 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_66 :: proc(engine: bool, n: i64) -> f64 {
+rb_67 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: f64
@@ -2270,7 +2295,7 @@ rb_66 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_67 :: proc(engine: bool, n: i64) -> f64 {
+rb_68 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: bool
@@ -2294,7 +2319,7 @@ rb_67 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_68 :: proc(engine: bool, n: i64) -> f64 {
+rb_69 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Rect2 = godot.Rect2{{3, 4}, {8, 6}}
@@ -2322,7 +2347,7 @@ rb_68 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_69 :: proc(engine: bool, n: i64) -> f64 {
+rb_70 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: bool
@@ -2346,7 +2371,7 @@ rb_69 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_70 :: proc(engine: bool, n: i64) -> f64 {
+rb_71 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Rect2 = godot.Rect2{{3, 4}, {8, 6}}
@@ -2377,7 +2402,7 @@ rb_70 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_71 :: proc(engine: bool, n: i64) -> f64 {
+rb_72 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Rect2 = godot.Rect2{{3, 4}, {8, 6}}
@@ -2405,7 +2430,7 @@ rb_71 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_72 :: proc(engine: bool, n: i64) -> f64 {
+rb_73 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -2433,7 +2458,7 @@ rb_72 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_73 :: proc(engine: bool, n: i64) -> f64 {
+rb_74 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -2461,7 +2486,7 @@ rb_73 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_74 :: proc(engine: bool, n: i64) -> f64 {
+rb_75 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -2489,7 +2514,7 @@ rb_74 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_75 :: proc(engine: bool, n: i64) -> f64 {
+rb_76 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -2520,7 +2545,7 @@ rb_75 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_76 :: proc(engine: bool, n: i64) -> f64 {
+rb_77 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: f64 = f64(-1)
@@ -2557,7 +2582,7 @@ rb_76 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_77 :: proc(engine: bool, n: i64) -> f64 {
+rb_78 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: godot.Rect2
@@ -2581,7 +2606,7 @@ rb_77 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_78 :: proc(engine: bool, n: i64) -> f64 {
+rb_79 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: godot.Vector2i
@@ -2605,7 +2630,7 @@ rb_78 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_79 :: proc(engine: bool, n: i64) -> f64 {
+rb_80 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: i64
@@ -2629,7 +2654,7 @@ rb_79 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_80 :: proc(engine: bool, n: i64) -> f64 {
+rb_81 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: bool
@@ -2653,7 +2678,7 @@ rb_80 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_81 :: proc(engine: bool, n: i64) -> f64 {
+rb_82 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 3}
@@ -2681,7 +2706,7 @@ rb_81 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_82 :: proc(engine: bool, n: i64) -> f64 {
+rb_83 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Rect2i = godot.Rect2i{{3, 4}, {8, 6}}
@@ -2709,7 +2734,7 @@ rb_82 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_83 :: proc(engine: bool, n: i64) -> f64 {
+rb_84 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Rect2i = godot.Rect2i{{3, 4}, {8, 6}}
@@ -2737,7 +2762,7 @@ rb_83 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_84 :: proc(engine: bool, n: i64) -> f64 {
+rb_85 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Rect2i = godot.Rect2i{{3, 4}, {8, 6}}
@@ -2765,7 +2790,7 @@ rb_84 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_85 :: proc(engine: bool, n: i64) -> f64 {
+rb_86 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: godot.Vector2i = godot.Vector2i{2, 3}
@@ -2793,7 +2818,7 @@ rb_85 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_86 :: proc(engine: bool, n: i64) -> f64 {
+rb_87 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -2821,7 +2846,7 @@ rb_86 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_87 :: proc(engine: bool, n: i64) -> f64 {
+rb_88 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -2852,7 +2877,7 @@ rb_87 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_88 :: proc(engine: bool, n: i64) -> f64 {
+rb_89 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -2889,7 +2914,7 @@ rb_88 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_89 :: proc(engine: bool, n: i64) -> f64 {
+rb_90 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Rect2i{{1, 2}, {8, 6}}
 	ref := &self_v
 	sink: godot.Rect2i
@@ -2913,7 +2938,7 @@ rb_89 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_90 :: proc(engine: bool, n: i64) -> f64 {
+rb_91 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: i64
@@ -2937,7 +2962,7 @@ rb_90 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_91 :: proc(engine: bool, n: i64) -> f64 {
+rb_92 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: i64
@@ -2961,7 +2986,7 @@ rb_91 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_92 :: proc(engine: bool, n: i64) -> f64 {
+rb_93 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -2989,7 +3014,7 @@ rb_92 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_93 :: proc(engine: bool, n: i64) -> f64 {
+rb_94 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3020,7 +3045,7 @@ rb_93 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_94 :: proc(engine: bool, n: i64) -> f64 {
+rb_95 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3048,7 +3073,7 @@ rb_94 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_95 :: proc(engine: bool, n: i64) -> f64 {
+rb_96 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3076,7 +3101,7 @@ rb_95 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_96 :: proc(engine: bool, n: i64) -> f64 {
+rb_97 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3104,7 +3129,7 @@ rb_96 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_97 :: proc(engine: bool, n: i64) -> f64 {
+rb_98 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: f64
@@ -3128,7 +3153,7 @@ rb_97 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_98 :: proc(engine: bool, n: i64) -> f64 {
+rb_99 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: f64 = f64(1.0)
@@ -3156,7 +3181,7 @@ rb_98 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_99 :: proc(engine: bool, n: i64) -> f64 {
+rb_100 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: bool
@@ -3180,7 +3205,7 @@ rb_99 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_100 :: proc(engine: bool, n: i64) -> f64 {
+rb_101 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3208,7 +3233,7 @@ rb_100 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_101 :: proc(engine: bool, n: i64) -> f64 {
+rb_102 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: bool
@@ -3232,7 +3257,7 @@ rb_101 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_102 :: proc(engine: bool, n: i64) -> f64 {
+rb_103 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: bool
@@ -3256,7 +3281,7 @@ rb_102 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_103 :: proc(engine: bool, n: i64) -> f64 {
+rb_104 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector3
@@ -3280,7 +3305,7 @@ rb_103 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_104 :: proc(engine: bool, n: i64) -> f64 {
+rb_105 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{-0.5, -0.5, -0.5}
@@ -3311,7 +3336,7 @@ rb_104 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_105 :: proc(engine: bool, n: i64) -> f64 {
+rb_106 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: f64 = f64(-0.5)
@@ -3342,7 +3367,7 @@ rb_105 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_106 :: proc(engine: bool, n: i64) -> f64 {
+rb_107 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.25, 0.25, 0.25}
@@ -3370,7 +3395,7 @@ rb_106 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_107 :: proc(engine: bool, n: i64) -> f64 {
+rb_108 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: f64 = f64(0.25)
@@ -3398,7 +3423,7 @@ rb_107 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_108 :: proc(engine: bool, n: i64) -> f64 {
+rb_109 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3429,7 +3454,7 @@ rb_108 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_109 :: proc(engine: bool, n: i64) -> f64 {
+rb_110 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3460,7 +3485,7 @@ rb_109 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_110 :: proc(engine: bool, n: i64) -> f64 {
+rb_111 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3497,7 +3522,7 @@ rb_110 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_111 :: proc(engine: bool, n: i64) -> f64 {
+rb_112 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3543,7 +3568,7 @@ rb_111 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_112 :: proc(engine: bool, n: i64) -> f64 {
+rb_113 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3580,7 +3605,7 @@ rb_112 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_113 :: proc(engine: bool, n: i64) -> f64 {
+rb_114 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3617,7 +3642,7 @@ rb_113 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_114 :: proc(engine: bool, n: i64) -> f64 {
+rb_115 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3648,7 +3673,7 @@ rb_114 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_115 :: proc(engine: bool, n: i64) -> f64 {
+rb_116 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3676,7 +3701,7 @@ rb_115 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_116 :: proc(engine: bool, n: i64) -> f64 {
+rb_117 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3704,7 +3729,7 @@ rb_116 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_117 :: proc(engine: bool, n: i64) -> f64 {
+rb_118 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector3
@@ -3728,7 +3753,7 @@ rb_117 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_118 :: proc(engine: bool, n: i64) -> f64 {
+rb_119 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector3
@@ -3752,7 +3777,7 @@ rb_118 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_119 :: proc(engine: bool, n: i64) -> f64 {
+rb_120 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector3
@@ -3776,7 +3801,7 @@ rb_119 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_120 :: proc(engine: bool, n: i64) -> f64 {
+rb_121 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector3
@@ -3800,7 +3825,7 @@ rb_120 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_121 :: proc(engine: bool, n: i64) -> f64 {
+rb_122 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: f64 = f64(0.75)
@@ -3828,7 +3853,7 @@ rb_121 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_122 :: proc(engine: bool, n: i64) -> f64 {
+rb_123 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.75, 0.75, 0.75}
@@ -3856,7 +3881,7 @@ rb_122 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_123 :: proc(engine: bool, n: i64) -> f64 {
+rb_124 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3884,7 +3909,7 @@ rb_123 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_124 :: proc(engine: bool, n: i64) -> f64 {
+rb_125 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3912,7 +3937,7 @@ rb_124 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_125 :: proc(engine: bool, n: i64) -> f64 {
+rb_126 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3940,7 +3965,7 @@ rb_125 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_126 :: proc(engine: bool, n: i64) -> f64 {
+rb_127 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -3968,7 +3993,7 @@ rb_126 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_127 :: proc(engine: bool, n: i64) -> f64 {
+rb_128 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector3
@@ -3992,7 +4017,7 @@ rb_127 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_128 :: proc(engine: bool, n: i64) -> f64 {
+rb_129 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	sink: godot.Vector2
@@ -4016,7 +4041,7 @@ rb_128 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_129 :: proc(engine: bool, n: i64) -> f64 {
+rb_130 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -4044,7 +4069,7 @@ rb_129 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_130 :: proc(engine: bool, n: i64) -> f64 {
+rb_131 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -4072,7 +4097,7 @@ rb_130 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_131 :: proc(engine: bool, n: i64) -> f64 {
+rb_132 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -4100,7 +4125,7 @@ rb_131 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_132 :: proc(engine: bool, n: i64) -> f64 {
+rb_133 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3{0.3, -1.2, 2.0}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -4128,7 +4153,7 @@ rb_132 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_133 :: proc(engine: bool, n: i64) -> f64 {
+rb_134 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.Vector2
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
 	a0 = intrinsics.volatile_load(&a0)
@@ -4155,7 +4180,7 @@ rb_133 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_134 :: proc(engine: bool, n: i64) -> f64 {
+rb_135 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	sink: i64
@@ -4179,7 +4204,7 @@ rb_134 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_135 :: proc(engine: bool, n: i64) -> f64 {
+rb_136 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	sink: i64
@@ -4203,7 +4228,7 @@ rb_135 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_136 :: proc(engine: bool, n: i64) -> f64 {
+rb_137 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: godot.Vector3i = godot.Vector3i{2, 3, 4}
@@ -4231,7 +4256,7 @@ rb_136 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_137 :: proc(engine: bool, n: i64) -> f64 {
+rb_138 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	sink: i64
@@ -4255,7 +4280,7 @@ rb_137 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_138 :: proc(engine: bool, n: i64) -> f64 {
+rb_139 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	sink: godot.Vector3i
@@ -4279,7 +4304,7 @@ rb_138 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_139 :: proc(engine: bool, n: i64) -> f64 {
+rb_140 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	sink: godot.Vector3i
@@ -4303,7 +4328,7 @@ rb_139 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_140 :: proc(engine: bool, n: i64) -> f64 {
+rb_141 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: godot.Vector3i = godot.Vector3i{-2, -2, -2}
@@ -4334,7 +4359,7 @@ rb_140 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_141 :: proc(engine: bool, n: i64) -> f64 {
+rb_142 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: i64 = i64(-2)
@@ -4365,7 +4390,7 @@ rb_141 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_142 :: proc(engine: bool, n: i64) -> f64 {
+rb_143 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: i64 = i64(2)
@@ -4393,7 +4418,7 @@ rb_142 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_143 :: proc(engine: bool, n: i64) -> f64 {
+rb_144 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: godot.Vector3i = godot.Vector3i{2, 3, 4}
@@ -4421,7 +4446,7 @@ rb_143 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_144 :: proc(engine: bool, n: i64) -> f64 {
+rb_145 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -4449,7 +4474,7 @@ rb_144 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_145 :: proc(engine: bool, n: i64) -> f64 {
+rb_146 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: godot.Vector3i = godot.Vector3i{2, 3, 4}
@@ -4477,7 +4502,7 @@ rb_145 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_146 :: proc(engine: bool, n: i64) -> f64 {
+rb_147 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector3i{7, -3, 5}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -4505,7 +4530,7 @@ rb_146 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_147 :: proc(engine: bool, n: i64) -> f64 {
+rb_148 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: godot.Transform2D
@@ -4529,7 +4554,7 @@ rb_147 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_148 :: proc(engine: bool, n: i64) -> f64 {
+rb_149 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: f64
@@ -4553,7 +4578,7 @@ rb_148 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_149 :: proc(engine: bool, n: i64) -> f64 {
+rb_150 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: godot.Vector2
@@ -4577,7 +4602,7 @@ rb_149 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_150 :: proc(engine: bool, n: i64) -> f64 {
+rb_151 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: godot.Vector2
@@ -4601,7 +4626,7 @@ rb_150 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_151 :: proc(engine: bool, n: i64) -> f64 {
+rb_152 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: f64
@@ -4625,7 +4650,7 @@ rb_151 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_152 :: proc(engine: bool, n: i64) -> f64 {
+rb_153 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: godot.Transform2D
@@ -4649,7 +4674,7 @@ rb_152 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_153 :: proc(engine: bool, n: i64) -> f64 {
+rb_154 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: f64 = f64(0.7)
@@ -4677,7 +4702,7 @@ rb_153 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_154 :: proc(engine: bool, n: i64) -> f64 {
+rb_155 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: f64 = f64(0.7)
@@ -4705,7 +4730,7 @@ rb_154 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_155 :: proc(engine: bool, n: i64) -> f64 {
+rb_156 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -4733,7 +4758,7 @@ rb_155 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_156 :: proc(engine: bool, n: i64) -> f64 {
+rb_157 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -4761,7 +4786,7 @@ rb_156 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_157 :: proc(engine: bool, n: i64) -> f64 {
+rb_158 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -4789,7 +4814,7 @@ rb_157 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_158 :: proc(engine: bool, n: i64) -> f64 {
+rb_159 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -4817,7 +4842,7 @@ rb_158 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_159 :: proc(engine: bool, n: i64) -> f64 {
+rb_160 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: f64
@@ -4841,7 +4866,7 @@ rb_159 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_160 :: proc(engine: bool, n: i64) -> f64 {
+rb_161 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -4869,7 +4894,7 @@ rb_160 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_161 :: proc(engine: bool, n: i64) -> f64 {
+rb_162 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -4897,7 +4922,7 @@ rb_161 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_162 :: proc(engine: bool, n: i64) -> f64 {
+rb_163 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: bool
@@ -4921,7 +4946,7 @@ rb_162 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_163 :: proc(engine: bool, n: i64) -> f64 {
+rb_164 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Transform2D = godot.Transform2D{{0.6, 0.8}, {-0.8, 0.6}, {1, 2}}
@@ -4949,7 +4974,7 @@ rb_163 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_164 :: proc(engine: bool, n: i64) -> f64 {
+rb_165 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	sink: bool
@@ -4973,7 +4998,7 @@ rb_164 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_165 :: proc(engine: bool, n: i64) -> f64 {
+rb_166 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, 4}}
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -5001,7 +5026,7 @@ rb_165 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_166 :: proc(engine: bool, n: i64) -> f64 {
+rb_167 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: i64
@@ -5025,7 +5050,7 @@ rb_166 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_167 :: proc(engine: bool, n: i64) -> f64 {
+rb_168 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: i64
@@ -5049,7 +5074,7 @@ rb_167 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_168 :: proc(engine: bool, n: i64) -> f64 {
+rb_169 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: f64
@@ -5073,7 +5098,7 @@ rb_168 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_169 :: proc(engine: bool, n: i64) -> f64 {
+rb_170 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: f64
@@ -5097,7 +5122,7 @@ rb_169 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_170 :: proc(engine: bool, n: i64) -> f64 {
+rb_171 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5121,7 +5146,7 @@ rb_170 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_171 :: proc(engine: bool, n: i64) -> f64 {
+rb_172 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5145,7 +5170,7 @@ rb_171 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_172 :: proc(engine: bool, n: i64) -> f64 {
+rb_173 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5169,7 +5194,7 @@ rb_172 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_173 :: proc(engine: bool, n: i64) -> f64 {
+rb_174 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5193,7 +5218,7 @@ rb_173 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_174 :: proc(engine: bool, n: i64) -> f64 {
+rb_175 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5217,7 +5242,7 @@ rb_174 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_175 :: proc(engine: bool, n: i64) -> f64 {
+rb_176 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5248,7 +5273,7 @@ rb_175 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_176 :: proc(engine: bool, n: i64) -> f64 {
+rb_177 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5285,7 +5310,7 @@ rb_176 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_177 :: proc(engine: bool, n: i64) -> f64 {
+rb_178 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5331,7 +5356,7 @@ rb_177 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_178 :: proc(engine: bool, n: i64) -> f64 {
+rb_179 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: f64 = f64(0.75)
@@ -5359,7 +5384,7 @@ rb_178 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_179 :: proc(engine: bool, n: i64) -> f64 {
+rb_180 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.75, 0.75, 0.75, 0.75}
@@ -5387,7 +5412,7 @@ rb_179 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_180 :: proc(engine: bool, n: i64) -> f64 {
+rb_181 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.25, 0.25, 0.25, 0.25}
@@ -5415,7 +5440,7 @@ rb_180 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_181 :: proc(engine: bool, n: i64) -> f64 {
+rb_182 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: f64 = f64(0.25)
@@ -5443,7 +5468,7 @@ rb_181 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_182 :: proc(engine: bool, n: i64) -> f64 {
+rb_183 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{-0.5, -0.5, -0.5, -0.5}
@@ -5474,7 +5499,7 @@ rb_182 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_183 :: proc(engine: bool, n: i64) -> f64 {
+rb_184 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: f64 = f64(-0.5)
@@ -5505,7 +5530,7 @@ rb_183 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_184 :: proc(engine: bool, n: i64) -> f64 {
+rb_185 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5529,7 +5554,7 @@ rb_184 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_185 :: proc(engine: bool, n: i64) -> f64 {
+rb_186 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: bool
@@ -5553,7 +5578,7 @@ rb_185 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_186 :: proc(engine: bool, n: i64) -> f64 {
+rb_187 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5581,7 +5606,7 @@ rb_186 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_187 :: proc(engine: bool, n: i64) -> f64 {
+rb_188 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5609,7 +5634,7 @@ rb_187 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_188 :: proc(engine: bool, n: i64) -> f64 {
+rb_189 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5637,7 +5662,7 @@ rb_188 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_189 :: proc(engine: bool, n: i64) -> f64 {
+rb_190 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5665,7 +5690,7 @@ rb_189 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_190 :: proc(engine: bool, n: i64) -> f64 {
+rb_191 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: godot.Vector4
@@ -5689,7 +5714,7 @@ rb_190 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_191 :: proc(engine: bool, n: i64) -> f64 {
+rb_192 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5717,7 +5742,7 @@ rb_191 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_192 :: proc(engine: bool, n: i64) -> f64 {
+rb_193 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: bool
@@ -5741,7 +5766,7 @@ rb_192 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_193 :: proc(engine: bool, n: i64) -> f64 {
+rb_194 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	sink: bool
@@ -5765,7 +5790,7 @@ rb_193 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_194 :: proc(engine: bool, n: i64) -> f64 {
+rb_195 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5793,7 +5818,7 @@ rb_194 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_195 :: proc(engine: bool, n: i64) -> f64 {
+rb_196 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -5821,7 +5846,7 @@ rb_195 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_196 :: proc(engine: bool, n: i64) -> f64 {
+rb_197 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{0.5, 0.5, 0.5, 0.5}
@@ -5849,7 +5874,7 @@ rb_196 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_197 :: proc(engine: bool, n: i64) -> f64 {
+rb_198 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4{0.3, -1.2, 2.0, 0.7}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -5877,7 +5902,7 @@ rb_197 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_198 :: proc(engine: bool, n: i64) -> f64 {
+rb_199 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	sink: i64
@@ -5901,7 +5926,7 @@ rb_198 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_199 :: proc(engine: bool, n: i64) -> f64 {
+rb_200 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	sink: i64
@@ -5925,7 +5950,7 @@ rb_199 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_200 :: proc(engine: bool, n: i64) -> f64 {
+rb_201 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	sink: f64
@@ -5949,7 +5974,7 @@ rb_200 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_201 :: proc(engine: bool, n: i64) -> f64 {
+rb_202 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	sink: i64
@@ -5973,7 +5998,7 @@ rb_201 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_202 :: proc(engine: bool, n: i64) -> f64 {
+rb_203 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	sink: godot.Vector4i
@@ -5997,7 +6022,7 @@ rb_202 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_203 :: proc(engine: bool, n: i64) -> f64 {
+rb_204 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	sink: godot.Vector4i
@@ -6021,7 +6046,7 @@ rb_203 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_204 :: proc(engine: bool, n: i64) -> f64 {
+rb_205 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: godot.Vector4i = godot.Vector4i{-2, -2, -2, -2}
@@ -6052,7 +6077,7 @@ rb_204 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_205 :: proc(engine: bool, n: i64) -> f64 {
+rb_206 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: i64 = i64(-2)
@@ -6083,7 +6108,7 @@ rb_205 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_206 :: proc(engine: bool, n: i64) -> f64 {
+rb_207 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: godot.Vector4i = godot.Vector4i{2, 2, 2, 2}
@@ -6111,7 +6136,7 @@ rb_206 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_207 :: proc(engine: bool, n: i64) -> f64 {
+rb_208 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: i64 = i64(2)
@@ -6139,7 +6164,7 @@ rb_207 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_208 :: proc(engine: bool, n: i64) -> f64 {
+rb_209 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: godot.Vector4i = godot.Vector4i{2, 3, 4, 5}
@@ -6167,7 +6192,7 @@ rb_208 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_209 :: proc(engine: bool, n: i64) -> f64 {
+rb_210 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -6195,7 +6220,7 @@ rb_209 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_210 :: proc(engine: bool, n: i64) -> f64 {
+rb_211 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: godot.Vector4i = godot.Vector4i{2, 3, 4, 5}
@@ -6223,7 +6248,7 @@ rb_210 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_211 :: proc(engine: bool, n: i64) -> f64 {
+rb_212 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: i64 = i64(1)
@@ -6251,7 +6276,7 @@ rb_211 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_212 :: proc(engine: bool, n: i64) -> f64 {
+rb_213 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: godot.Vector4i = godot.Vector4i{2, 3, 4, 5}
@@ -6279,7 +6304,7 @@ rb_212 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_213 :: proc(engine: bool, n: i64) -> f64 {
+rb_214 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Vector4i{7, -3, 5, 2}
 	ref := &self_v
 	a0: godot.Vector4i = godot.Vector4i{2, 3, 4, 5}
@@ -6307,7 +6332,7 @@ rb_213 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_214 :: proc(engine: bool, n: i64) -> f64 {
+rb_215 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	sink: godot.Vector3
@@ -6331,7 +6356,7 @@ rb_214 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_215 :: proc(engine: bool, n: i64) -> f64 {
+rb_216 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	a0: godot.Plane = godot.Plane{{0, 1, 0}, -0.5}
@@ -6359,7 +6384,7 @@ rb_215 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_216 :: proc(engine: bool, n: i64) -> f64 {
+rb_217 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	sink: bool
@@ -6383,7 +6408,7 @@ rb_216 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_217 :: proc(engine: bool, n: i64) -> f64 {
+rb_218 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -6411,7 +6436,7 @@ rb_217 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_218 :: proc(engine: bool, n: i64) -> f64 {
+rb_219 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -6442,7 +6467,7 @@ rb_218 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_219 :: proc(engine: bool, n: i64) -> f64 {
+rb_220 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -6470,7 +6495,7 @@ rb_219 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_220 :: proc(engine: bool, n: i64) -> f64 {
+rb_221 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -6502,7 +6527,7 @@ rb_220 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_221 :: proc(engine: bool, n: i64) -> f64 {
+rb_222 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: f64
@@ -6526,7 +6551,7 @@ rb_221 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_222 :: proc(engine: bool, n: i64) -> f64 {
+rb_223 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: f64
@@ -6550,7 +6575,7 @@ rb_222 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_223 :: proc(engine: bool, n: i64) -> f64 {
+rb_224 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: godot.Quaternion
@@ -6574,7 +6599,7 @@ rb_223 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_224 :: proc(engine: bool, n: i64) -> f64 {
+rb_225 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: bool
@@ -6598,7 +6623,7 @@ rb_224 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_225 :: proc(engine: bool, n: i64) -> f64 {
+rb_226 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	a0: godot.Quaternion = godot.Quaternion{0.5, -0.5, 0.5, 0.5}
@@ -6626,7 +6651,7 @@ rb_225 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_226 :: proc(engine: bool, n: i64) -> f64 {
+rb_227 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: bool
@@ -6650,7 +6675,7 @@ rb_226 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_227 :: proc(engine: bool, n: i64) -> f64 {
+rb_228 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	a0: godot.Quaternion = godot.Quaternion{0.5, -0.5, 0.5, 0.5}
@@ -6678,7 +6703,7 @@ rb_227 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_228 :: proc(engine: bool, n: i64) -> f64 {
+rb_229 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	a0: godot.Quaternion = godot.Quaternion{0.5, -0.5, 0.5, 0.5}
@@ -6706,7 +6731,7 @@ rb_228 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_229 :: proc(engine: bool, n: i64) -> f64 {
+rb_230 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	a0: godot.Quaternion = godot.Quaternion{0.5, -0.5, 0.5, 0.5}
@@ -6737,7 +6762,7 @@ rb_229 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_230 :: proc(engine: bool, n: i64) -> f64 {
+rb_231 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.Vector3
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
 	a0 = intrinsics.volatile_load(&a0)
@@ -6764,7 +6789,7 @@ rb_230 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_231 :: proc(engine: bool, n: i64) -> f64 {
+rb_232 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: godot.Vector3
@@ -6788,7 +6813,7 @@ rb_231 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_232 :: proc(engine: bool, n: i64) -> f64 {
+rb_233 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Quaternion{0.5, 0.5, 0.5, 0.5}
 	ref := &self_v
 	sink: f64
@@ -6812,7 +6837,7 @@ rb_232 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_233 :: proc(engine: bool, n: i64) -> f64 {
+rb_234 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: godot.AABB
@@ -6836,7 +6861,7 @@ rb_233 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_234 :: proc(engine: bool, n: i64) -> f64 {
+rb_235 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: godot.Vector3
@@ -6860,7 +6885,7 @@ rb_234 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_235 :: proc(engine: bool, n: i64) -> f64 {
+rb_236 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: f64
@@ -6884,7 +6909,7 @@ rb_235 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_236 :: proc(engine: bool, n: i64) -> f64 {
+rb_237 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: bool
@@ -6908,7 +6933,7 @@ rb_236 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_237 :: proc(engine: bool, n: i64) -> f64 {
+rb_238 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: bool
@@ -6932,7 +6957,7 @@ rb_237 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_238 :: proc(engine: bool, n: i64) -> f64 {
+rb_239 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -6960,7 +6985,7 @@ rb_238 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_239 :: proc(engine: bool, n: i64) -> f64 {
+rb_240 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.AABB = godot.AABB{{0, 0, 0}, {2, 2, 2}}
@@ -6988,7 +7013,7 @@ rb_239 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_240 :: proc(engine: bool, n: i64) -> f64 {
+rb_241 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: bool
@@ -7012,7 +7037,7 @@ rb_240 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_241 :: proc(engine: bool, n: i64) -> f64 {
+rb_242 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.AABB = godot.AABB{{0, 0, 0}, {2, 2, 2}}
@@ -7040,7 +7065,7 @@ rb_241 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_242 :: proc(engine: bool, n: i64) -> f64 {
+rb_243 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.AABB = godot.AABB{{0, 0, 0}, {2, 2, 2}}
@@ -7068,7 +7093,7 @@ rb_242 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_243 :: proc(engine: bool, n: i64) -> f64 {
+rb_244 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7096,7 +7121,7 @@ rb_243 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_244 :: proc(engine: bool, n: i64) -> f64 {
+rb_245 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: f64 = f64(0.5)
@@ -7124,7 +7149,7 @@ rb_244 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_245 :: proc(engine: bool, n: i64) -> f64 {
+rb_246 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7152,7 +7177,7 @@ rb_245 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_246 :: proc(engine: bool, n: i64) -> f64 {
+rb_247 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: godot.Vector3
@@ -7176,7 +7201,7 @@ rb_246 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_247 :: proc(engine: bool, n: i64) -> f64 {
+rb_248 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: i64
@@ -7200,7 +7225,7 @@ rb_247 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_248 :: proc(engine: bool, n: i64) -> f64 {
+rb_249 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: f64
@@ -7224,7 +7249,7 @@ rb_248 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_249 :: proc(engine: bool, n: i64) -> f64 {
+rb_250 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: godot.Vector3
@@ -7248,7 +7273,7 @@ rb_249 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_250 :: proc(engine: bool, n: i64) -> f64 {
+rb_251 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: i64
@@ -7272,7 +7297,7 @@ rb_250 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_251 :: proc(engine: bool, n: i64) -> f64 {
+rb_252 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	sink: f64
@@ -7296,7 +7321,7 @@ rb_251 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_252 :: proc(engine: bool, n: i64) -> f64 {
+rb_253 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: i64 = i64(3)
@@ -7324,7 +7349,7 @@ rb_252 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_253 :: proc(engine: bool, n: i64) -> f64 {
+rb_254 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.AABB{{-1, -2, -3}, {4, 5, 6}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{-5, -5, -5}
@@ -7356,7 +7381,7 @@ rb_253 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_254 :: proc(engine: bool, n: i64) -> f64 {
+rb_255 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: godot.Basis
@@ -7380,7 +7405,7 @@ rb_254 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_255 :: proc(engine: bool, n: i64) -> f64 {
+rb_256 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: godot.Basis
@@ -7404,7 +7429,7 @@ rb_255 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_256 :: proc(engine: bool, n: i64) -> f64 {
+rb_257 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: f64
@@ -7428,7 +7453,7 @@ rb_256 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_257 :: proc(engine: bool, n: i64) -> f64 {
+rb_258 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7456,7 +7481,7 @@ rb_257 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_258 :: proc(engine: bool, n: i64) -> f64 {
+rb_259 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7484,7 +7509,7 @@ rb_258 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_259 :: proc(engine: bool, n: i64) -> f64 {
+rb_260 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: godot.Vector3
@@ -7508,7 +7533,7 @@ rb_259 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_260 :: proc(engine: bool, n: i64) -> f64 {
+rb_261 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7536,7 +7561,7 @@ rb_260 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_261 :: proc(engine: bool, n: i64) -> f64 {
+rb_262 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7564,7 +7589,7 @@ rb_261 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_262 :: proc(engine: bool, n: i64) -> f64 {
+rb_263 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7592,7 +7617,7 @@ rb_262 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_263 :: proc(engine: bool, n: i64) -> f64 {
+rb_264 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: bool
@@ -7616,7 +7641,7 @@ rb_263 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_264 :: proc(engine: bool, n: i64) -> f64 {
+rb_265 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	a0: godot.Basis = godot.Basis{{1, 0, 0}, {0, 0.8, -0.6}, {0, 0.6, 0.8}}
@@ -7644,7 +7669,7 @@ rb_264 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_265 :: proc(engine: bool, n: i64) -> f64 {
+rb_266 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: bool
@@ -7668,7 +7693,7 @@ rb_265 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_266 :: proc(engine: bool, n: i64) -> f64 {
+rb_267 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: bool
@@ -7692,7 +7717,7 @@ rb_266 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_267 :: proc(engine: bool, n: i64) -> f64 {
+rb_268 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Basis{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}
 	ref := &self_v
 	sink: godot.Quaternion
@@ -7716,7 +7741,7 @@ rb_267 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_268 :: proc(engine: bool, n: i64) -> f64 {
+rb_269 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.Vector3
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
 	a0 = intrinsics.volatile_load(&a0)
@@ -7749,7 +7774,7 @@ rb_268 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_269 :: proc(engine: bool, n: i64) -> f64 {
+rb_270 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.Vector3
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
 	a0 = intrinsics.volatile_load(&a0)
@@ -7776,7 +7801,7 @@ rb_269 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_270 :: proc(engine: bool, n: i64) -> f64 {
+rb_271 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.Vector3
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
 	a0 = intrinsics.volatile_load(&a0)
@@ -7806,7 +7831,7 @@ rb_270 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_271 :: proc(engine: bool, n: i64) -> f64 {
+rb_272 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	sink: godot.Transform3D
@@ -7830,7 +7855,7 @@ rb_271 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_272 :: proc(engine: bool, n: i64) -> f64 {
+rb_273 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	sink: godot.Transform3D
@@ -7854,7 +7879,7 @@ rb_272 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_273 :: proc(engine: bool, n: i64) -> f64 {
+rb_274 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7885,7 +7910,7 @@ rb_273 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_274 :: proc(engine: bool, n: i64) -> f64 {
+rb_275 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7916,7 +7941,7 @@ rb_274 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_275 :: proc(engine: bool, n: i64) -> f64 {
+rb_276 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7944,7 +7969,7 @@ rb_275 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_276 :: proc(engine: bool, n: i64) -> f64 {
+rb_277 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -7972,7 +7997,7 @@ rb_276 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_277 :: proc(engine: bool, n: i64) -> f64 {
+rb_278 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -8000,7 +8025,7 @@ rb_277 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_278 :: proc(engine: bool, n: i64) -> f64 {
+rb_279 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -8028,7 +8053,7 @@ rb_278 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_279 :: proc(engine: bool, n: i64) -> f64 {
+rb_280 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{0.48, 0.6, 0.64}
@@ -8062,7 +8087,7 @@ rb_279 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_280 :: proc(engine: bool, n: i64) -> f64 {
+rb_281 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	a0: godot.Transform3D = godot.Transform3D{{{1, 0, 0}, {0, 0.8, -0.6}, {0, 0.6, 0.8}}, {3, 2, 1}}
@@ -8090,7 +8115,7 @@ rb_280 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_281 :: proc(engine: bool, n: i64) -> f64 {
+rb_282 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Transform3D{{{0.8, -0.6, 0}, {0.6, 0.8, 0}, {0, 0, 1}}, {1, 2, 3}}
 	ref := &self_v
 	sink: bool
@@ -8114,7 +8139,7 @@ rb_281 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_282 :: proc(engine: bool, n: i64) -> f64 {
+rb_283 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^bool
 	a0: bool = false
 	a0 = intrinsics.volatile_load(&a0)
@@ -8141,7 +8166,7 @@ rb_282 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_283 :: proc(engine: bool, n: i64) -> f64 {
+rb_284 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.Rect2
 	a0: godot.Rect2 = godot.Rect2{{3, 4}, {8, 6}}
 	a0 = intrinsics.volatile_load(&a0)
@@ -8168,7 +8193,7 @@ rb_283 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_284 :: proc(engine: bool, n: i64) -> f64 {
+rb_285 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(60)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8216,7 +8241,7 @@ rb_284 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_285 :: proc(engine: bool, n: i64) -> f64 {
+rb_286 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^i64
 	a0: i64 = i64(1)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8264,7 +8289,7 @@ rb_285 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_286 :: proc(engine: bool, n: i64) -> f64 {
+rb_287 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(-1)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8306,7 +8331,7 @@ rb_286 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_287 :: proc(engine: bool, n: i64) -> f64 {
+rb_288 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(2)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8345,7 +8370,7 @@ rb_287 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_288 :: proc(engine: bool, n: i64) -> f64 {
+rb_289 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(-1)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8387,7 +8412,7 @@ rb_288 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_289 :: proc(engine: bool, n: i64) -> f64 {
+rb_290 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(2)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8429,7 +8454,7 @@ rb_289 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_290 :: proc(engine: bool, n: i64) -> f64 {
+rb_291 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.AABB
 	a0: godot.AABB = godot.AABB{{0, 0, 0}, {2, 2, 2}}
 	a0 = intrinsics.volatile_load(&a0)
@@ -8456,7 +8481,7 @@ rb_290 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_291 :: proc(engine: bool, n: i64) -> f64 {
+rb_292 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	a0: f64 = f64(0.2)
@@ -8484,7 +8509,7 @@ rb_291 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_292 :: proc(engine: bool, n: i64) -> f64 {
+rb_293 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: godot.Projection
@@ -8508,7 +8533,7 @@ rb_292 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_293 :: proc(engine: bool, n: i64) -> f64 {
+rb_294 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
@@ -8536,7 +8561,7 @@ rb_293 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_294 :: proc(engine: bool, n: i64) -> f64 {
+rb_295 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^f64
 	a0: f64 = f64(60)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8566,7 +8591,7 @@ rb_294 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_295 :: proc(engine: bool, n: i64) -> f64 {
+rb_296 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
@@ -8590,7 +8615,7 @@ rb_295 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_296 :: proc(engine: bool, n: i64) -> f64 {
+rb_297 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
@@ -8614,7 +8639,7 @@ rb_296 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_297 :: proc(engine: bool, n: i64) -> f64 {
+rb_298 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
@@ -8638,7 +8663,7 @@ rb_297 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_298 :: proc(engine: bool, n: i64) -> f64 {
+rb_299 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
@@ -8662,7 +8687,7 @@ rb_298 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_299 :: proc(engine: bool, n: i64) -> f64 {
+rb_300 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: bool
@@ -8686,7 +8711,7 @@ rb_299 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_300 :: proc(engine: bool, n: i64) -> f64 {
+rb_301 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: godot.Vector2
@@ -8710,7 +8735,7 @@ rb_300 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_301 :: proc(engine: bool, n: i64) -> f64 {
+rb_302 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: godot.Vector2
@@ -8734,7 +8759,7 @@ rb_301 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_302 :: proc(engine: bool, n: i64) -> f64 {
+rb_303 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	a0: i64 = i64(1920)
@@ -8762,7 +8787,7 @@ rb_302 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_303 :: proc(engine: bool, n: i64) -> f64 {
+rb_304 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
@@ -8786,7 +8811,7 @@ rb_303 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_304 :: proc(engine: bool, n: i64) -> f64 {
+rb_305 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: i64
@@ -8810,7 +8835,7 @@ rb_304 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_305 :: proc(engine: bool, n: i64) -> f64 {
+rb_306 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: i64
@@ -8834,7 +8859,7 @@ rb_305 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_306 :: proc(engine: bool, n: i64) -> f64 {
+rb_307 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: i64
@@ -8858,7 +8883,7 @@ rb_306 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_307 :: proc(engine: bool, n: i64) -> f64 {
+rb_308 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: i64
@@ -8882,7 +8907,7 @@ rb_307 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_308 :: proc(engine: bool, n: i64) -> f64 {
+rb_309 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: i64
@@ -8906,7 +8931,7 @@ rb_308 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_309 :: proc(engine: bool, n: i64) -> f64 {
+rb_310 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	a0: godot.Color = godot.Color{0, 0, 0, 0}
@@ -8937,7 +8962,7 @@ rb_309 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_310 :: proc(engine: bool, n: i64) -> f64 {
+rb_311 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: godot.Color
@@ -8961,7 +8986,7 @@ rb_310 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_311 :: proc(engine: bool, n: i64) -> f64 {
+rb_312 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -8989,7 +9014,7 @@ rb_311 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_312 :: proc(engine: bool, n: i64) -> f64 {
+rb_313 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	a0: f64 = f64(0.35)
@@ -9017,7 +9042,7 @@ rb_312 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_313 :: proc(engine: bool, n: i64) -> f64 {
+rb_314 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	a0: godot.Color = godot.Color{0.9, 0.1, 0.3, 1}
@@ -9045,7 +9070,7 @@ rb_313 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_314 :: proc(engine: bool, n: i64) -> f64 {
+rb_315 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: f64
@@ -9069,7 +9094,7 @@ rb_314 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_315 :: proc(engine: bool, n: i64) -> f64 {
+rb_316 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	sink: godot.Color
@@ -9093,7 +9118,7 @@ rb_315 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_316 :: proc(engine: bool, n: i64) -> f64 {
+rb_317 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := godot.Color{0.2, 0.4, 0.6, 0.8}
 	ref := &self_v
 	a0: godot.Color = godot.Color{0.9, 0.1, 0.3, 1}
@@ -9121,7 +9146,7 @@ rb_316 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_317 :: proc(engine: bool, n: i64) -> f64 {
+rb_318 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^i64
 	a0: i64 = i64(862362060)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9148,7 +9173,7 @@ rb_317 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_318 :: proc(engine: bool, n: i64) -> f64 {
+rb_319 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^i64
 	a0: i64 = i64(862362060)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9175,7 +9200,7 @@ rb_318 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_319 :: proc(engine: bool, n: i64) -> f64 {
+rb_320 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.String
 	a0: godot.String = String.of("#336699cc")
 	defer String.destroy(&a0)
@@ -9203,7 +9228,7 @@ rb_319 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_320 :: proc(engine: bool, n: i64) -> f64 {
+rb_321 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^godot.String
 	a0: godot.String = String.of("#336699cc")
 	defer String.destroy(&a0)
@@ -9231,7 +9256,7 @@ rb_320 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_321 :: proc(engine: bool, n: i64) -> f64 {
+rb_322 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^i64
 	a0: i64 = i64(305419896)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9258,7 +9283,7 @@ rb_321 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_322 :: proc(engine: bool, n: i64) -> f64 {
+rb_323 :: proc(engine: bool, n: i64) -> f64 {
 	ref: ^i64
 	a0: i64 = i64(51)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9294,7 +9319,7 @@ rb_322 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_323 :: proc(engine: bool, n: i64) -> f64 {
+rb_324 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := transmute(godot.RID)i64(42)
 	ref := &self_v
 	sink: bool
@@ -9318,7 +9343,7 @@ rb_323 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_324 :: proc(engine: bool, n: i64) -> f64 {
+rb_325 :: proc(engine: bool, n: i64) -> f64 {
 	self_v := transmute(godot.RID)i64(42)
 	ref := &self_v
 	sink: i64
@@ -9342,7 +9367,7 @@ rb_324 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_325 :: proc(engine: bool, n: i64) -> f64 {
+rb_326 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9373,7 +9398,7 @@ rb_325 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_326 :: proc(engine: bool, n: i64) -> f64 {
+rb_327 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9404,7 +9429,7 @@ rb_326 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_327 :: proc(engine: bool, n: i64) -> f64 {
+rb_328 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9438,7 +9463,7 @@ rb_327 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_328 :: proc(engine: bool, n: i64) -> f64 {
+rb_329 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9472,7 +9497,7 @@ rb_328 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_329 :: proc(engine: bool, n: i64) -> f64 {
+rb_330 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9506,7 +9531,7 @@ rb_329 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_330 :: proc(engine: bool, n: i64) -> f64 {
+rb_331 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9537,7 +9562,7 @@ rb_330 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_331 :: proc(engine: bool, n: i64) -> f64 {
+rb_332 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9568,7 +9593,7 @@ rb_331 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_332 :: proc(engine: bool, n: i64) -> f64 {
+rb_333 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9599,7 +9624,7 @@ rb_332 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_333 :: proc(engine: bool, n: i64) -> f64 {
+rb_334 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9633,7 +9658,7 @@ rb_333 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_334 :: proc(engine: bool, n: i64) -> f64 {
+rb_335 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9667,7 +9692,7 @@ rb_334 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_335 :: proc(engine: bool, n: i64) -> f64 {
+rb_336 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9701,7 +9726,7 @@ rb_335 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_336 :: proc(engine: bool, n: i64) -> f64 {
+rb_337 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9732,7 +9757,7 @@ rb_336 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_337 :: proc(engine: bool, n: i64) -> f64 {
+rb_338 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9763,7 +9788,7 @@ rb_337 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_338 :: proc(engine: bool, n: i64) -> f64 {
+rb_339 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9797,7 +9822,7 @@ rb_338 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_339 :: proc(engine: bool, n: i64) -> f64 {
+rb_340 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9831,7 +9856,7 @@ rb_339 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_340 :: proc(engine: bool, n: i64) -> f64 {
+rb_341 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
@@ -9862,7 +9887,7 @@ rb_340 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_341 :: proc(engine: bool, n: i64) -> f64 {
+rb_342 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -9893,7 +9918,7 @@ rb_341 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_342 :: proc(engine: bool, n: i64) -> f64 {
+rb_343 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -9924,7 +9949,7 @@ rb_342 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_343 :: proc(engine: bool, n: i64) -> f64 {
+rb_344 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -9958,7 +9983,7 @@ rb_343 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_344 :: proc(engine: bool, n: i64) -> f64 {
+rb_345 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -9992,7 +10017,7 @@ rb_344 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_345 :: proc(engine: bool, n: i64) -> f64 {
+rb_346 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10026,7 +10051,7 @@ rb_345 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_346 :: proc(engine: bool, n: i64) -> f64 {
+rb_347 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10057,7 +10082,7 @@ rb_346 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_347 :: proc(engine: bool, n: i64) -> f64 {
+rb_348 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10088,7 +10113,7 @@ rb_347 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_348 :: proc(engine: bool, n: i64) -> f64 {
+rb_349 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10119,7 +10144,7 @@ rb_348 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_349 :: proc(engine: bool, n: i64) -> f64 {
+rb_350 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10153,7 +10178,7 @@ rb_349 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_350 :: proc(engine: bool, n: i64) -> f64 {
+rb_351 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10187,7 +10212,7 @@ rb_350 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_351 :: proc(engine: bool, n: i64) -> f64 {
+rb_352 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10221,7 +10246,7 @@ rb_351 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_352 :: proc(engine: bool, n: i64) -> f64 {
+rb_353 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
@@ -10252,7 +10277,7 @@ rb_352 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_353 :: proc(engine: bool, n: i64) -> f64 {
+rb_354 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
@@ -10286,7 +10311,7 @@ rb_353 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_354 :: proc(engine: bool, n: i64) -> f64 {
+rb_355 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
@@ -10319,7 +10344,7 @@ rb_354 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_355 :: proc(engine: bool, n: i64) -> f64 {
+rb_356 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
@@ -10355,7 +10380,7 @@ rb_355 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_356 :: proc(engine: bool, n: i64) -> f64 {
+rb_357 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
@@ -10391,7 +10416,7 @@ rb_356 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_357 :: proc(engine: bool, n: i64) -> f64 {
+rb_358 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
@@ -10424,7 +10449,7 @@ rb_357 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_358 :: proc(engine: bool, n: i64) -> f64 {
+rb_359 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
@@ -10455,7 +10480,7 @@ rb_358 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_359 :: proc(engine: bool, n: i64) -> f64 {
+rb_360 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
@@ -10486,7 +10511,7 @@ rb_359 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_360 :: proc(engine: bool, n: i64) -> f64 {
+rb_361 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
@@ -10520,7 +10545,7 @@ rb_360 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_361 :: proc(engine: bool, n: i64) -> f64 {
+rb_362 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
@@ -10554,7 +10579,7 @@ rb_361 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_362 :: proc(engine: bool, n: i64) -> f64 {
+rb_363 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
@@ -10588,7 +10613,7 @@ rb_362 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_363 :: proc(engine: bool, n: i64) -> f64 {
+rb_364 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
@@ -10619,7 +10644,7 @@ rb_363 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_364 :: proc(engine: bool, n: i64) -> f64 {
+rb_365 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
@@ -10650,7 +10675,7 @@ rb_364 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_365 :: proc(engine: bool, n: i64) -> f64 {
+rb_366 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
@@ -10681,7 +10706,7 @@ rb_365 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_366 :: proc(engine: bool, n: i64) -> f64 {
+rb_367 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
@@ -10715,7 +10740,7 @@ rb_366 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_367 :: proc(engine: bool, n: i64) -> f64 {
+rb_368 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
@@ -10749,7 +10774,7 @@ rb_367 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_368 :: proc(engine: bool, n: i64) -> f64 {
+rb_369 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
@@ -10783,7 +10808,7 @@ rb_368 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_369 :: proc(engine: bool, n: i64) -> f64 {
+rb_370 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
@@ -10814,7 +10839,7 @@ rb_369 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_370 :: proc(engine: bool, n: i64) -> f64 {
+rb_371 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
@@ -10845,7 +10870,7 @@ rb_370 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_371 :: proc(engine: bool, n: i64) -> f64 {
+rb_372 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
@@ -10876,7 +10901,7 @@ rb_371 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_372 :: proc(engine: bool, n: i64) -> f64 {
+rb_373 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
@@ -10910,7 +10935,7 @@ rb_372 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_373 :: proc(engine: bool, n: i64) -> f64 {
+rb_374 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
@@ -10944,7 +10969,7 @@ rb_373 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_374 :: proc(engine: bool, n: i64) -> f64 {
+rb_375 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
@@ -10978,7 +11003,7 @@ rb_374 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_375 :: proc(engine: bool, n: i64) -> f64 {
+rb_376 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
@@ -11009,7 +11034,7 @@ rb_375 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_376 :: proc(engine: bool, n: i64) -> f64 {
+rb_377 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
@@ -11040,7 +11065,7 @@ rb_376 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_377 :: proc(engine: bool, n: i64) -> f64 {
+rb_378 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
@@ -11071,7 +11096,7 @@ rb_377 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_378 :: proc(engine: bool, n: i64) -> f64 {
+rb_379 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
@@ -11105,7 +11130,7 @@ rb_378 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_379 :: proc(engine: bool, n: i64) -> f64 {
+rb_380 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
@@ -11139,7 +11164,7 @@ rb_379 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_380 :: proc(engine: bool, n: i64) -> f64 {
+rb_381 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
@@ -11173,7 +11198,7 @@ rb_380 :: proc(engine: bool, n: i64) -> f64 {
 }
 
 @(private = "file")
-rb_381 :: proc(engine: bool, n: i64) -> f64 {
+rb_382 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
