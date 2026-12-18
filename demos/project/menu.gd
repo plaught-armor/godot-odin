@@ -18,6 +18,9 @@ var _demos: PackedStringArray = [
 	"Rigid body swarm",
 	"res://swarm/swarm.tscn",
 	"Thousands of physics bodies with no node each, drawn as one MultiMesh, synced every tick.",
+	"Spawn churn",
+	"res://churn/churn.tscn",
+	"Thousands of short-lived projectiles spawned and despawned every frame: handles, dense columns, a tag set.",
 ]
 
 

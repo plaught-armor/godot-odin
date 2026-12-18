@@ -163,6 +163,7 @@ In every demo: Tab switches Odin/GDScript, R resets, Esc goes back to the menu (
 | Pathfinding swarm | Dijkstra over 37 000 cells with a heap, rebuilt while the target moves | Hold left mouse to drag the target, Up/Down double/halve the units |
 | Procedural terrain | Fractal Perlin noise, normals and colours for up to 262 000 vertices | Right mouse drag orbits, wheel zooms, sliders rebuild, M morphs every frame |
 | Rigid body swarm | Thousands of physics server bodies with no node each, their transforms read through direct states and sent as one MultiMesh buffer each tick, blended by physics interpolation. Only that sync is timed: the physics step is the engine's on both sides | Up/Down double/halve the bodies |
+| Spawn churn | Thousands of short-lived projectiles spawned and despawned every frame: a handle pool over dense columns with swap-remove, a handle set for the ones a sweeping zone tagged, drawn as one MultiMesh batch. GDScript keeps packed arrays with an id to row Dictionary and a Dictionary for the tagged set | Up/Down double/halve the spawn rate |
 
 What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for bit on both sides):
 
@@ -173,6 +174,7 @@ What `demos/build.sh` measured here (`-o:aggressive`, output identical bit for b
 | Pathfinding | 4000 units, 120 steps | 18.8 ms | 1699 ms | 90x |
 | Terrain | 256 by 256 vertices, 6 octaves | 4.14 ms | 340 ms | 82x |
 | Swarm | 10 000 bodies, 60 syncs | 5.69 ms | 198 ms | 35x |
+| Spawn churn | 1200 spawns per step on a pool of 65 536, 120 steps | 46.6 ms | 2197 ms | 47x |
 
 ## Another engine version or a custom build
 

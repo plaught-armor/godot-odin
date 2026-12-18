@@ -242,6 +242,7 @@ register_extras :: proc() {
 	godot.method(b, "joints_done_2d", bag_joints_done_2d)
 	godot.method(b, "paths_place", bag_paths_place)
 	godot.method(b, "paths_done", bag_paths_done)
+	godot.method(b, "handle_mismatches", bag_handle_mismatches)
 	godot.method(b, "agents_place", bag_agents_place)
 	godot.method(b, "agents_done", bag_agents_done)
 	godot.method(b, "instance_mismatches", bag_instance_mismatches, {"mesh", "scenario"})
@@ -8386,4 +8387,220 @@ bag_canvas_particles_stop :: proc(self: ^Bag) {
 
 bag_canvas_particles_done :: proc(self: ^Bag) {
 	godot.canvas_particles_free(canvas_particle_test_systems[:], canvas_particle_test_items[:])
+}
+
+// How many results the handle pool and handle sets got wrong: about 20 000 random adds and
+// removes on a pool of 64, from a fixed seed, against a plain model of the live entities, then a
+// full pool, the zero handle and out-of-range slots, and a forced generation wrap. 0 when all match.
+bag_handle_mismatches :: proc() -> (bad: i64) {
+	bad += handle_churn_mismatches()
+	bad += handle_edge_mismatches()
+	bad += handle_wrap_mismatches()
+	return
+}
+
+@(private = "file")
+HANDLE_TEST_CAP :: 64
+
+@(private = "file")
+HANDLE_TEST_OPS :: 20000
+
+// The model of the churn test: the live entities' handles, payloads and whether the tagged set
+// holds them, in no order, and the last removed handles.
+@(private = "file")
+Handle_Model :: struct {
+	handles:  [HANDLE_TEST_CAP]godot.Handle,
+	payloads: [HANDLE_TEST_CAP]u32,
+	tagged:   [HANDLE_TEST_CAP]bool,
+	n:        int,
+	removed:  [HANDLE_TEST_CAP]godot.Handle, // a ring of the last removed handles
+	removals: int,
+	stale:    int, // removed handles the tagged set still holds
+}
+
+// Two columns, moved by `column_move` on each removal, each row holding a function of its
+// entity's payload.
+@(private = "file")
+Handle_Columns :: struct {
+	ids:    []u32,
+	halves: []f64,
+}
+
+@(private = "file")
+handle_churn_mismatches :: proc() -> (bad: i64) {
+	pool := godot.handle_pool_make(HANDLE_TEST_CAP)
+	defer godot.handle_pool_destroy(&pool)
+	tags := godot.handle_set_make(HANDLE_TEST_CAP)
+	defer godot.handle_set_destroy(&tags)
+	cols := Handle_Columns{make([]u32, HANDLE_TEST_CAP), make([]f64, HANDLE_TEST_CAP)}
+	defer { delete(cols.ids); delete(cols.halves) }
+	m: Handle_Model
+	rng := u32(20261218)
+	next_id := u32(1)
+	for op in 0 ..< HANDLE_TEST_OPS {
+		r := handle_test_random(&rng)
+		// Phases of 500 ops lean to adds, then to removes, so the pool fills and drains.
+		adding := r % 10 < (7 if (op / 500) % 2 == 0 else 3)
+		if adding || m.n == 0 {
+			bad += handle_churn_add(&pool, &tags, cols, &m, next_id, r & 0x100 != 0)
+			next_id += 1
+		} else {
+			bad += handle_churn_remove(&pool, &tags, cols, &m, int(r >> 8) % m.n, r & 0x200 != 0)
+		}
+		bad += handle_model_mismatches(&pool, cols, &m)
+		if op % 1000 == 999 { bad += handle_tags_mismatches(&pool, &tags, &m) }
+	}
+	return
+}
+
+@(private = "file")
+handle_test_random :: proc "contextless" (s: ^u32) -> u32 {
+	x := s^
+	x ~= x << 13
+	x ~= x >> 17
+	x ~= x << 5
+	s^ = x
+	return x
+}
+
+// Adds entity `id`, tagged when `tag`; on a full pool, checks the add fails and changes nothing.
+@(private = "file")
+handle_churn_add :: proc(pool: ^godot.Handle_Pool, tags: ^godot.Handle_Set, cols: Handle_Columns, m: ^Handle_Model, id: u32, tag: bool) -> (bad: i64) {
+	count, head := pool.count, pool.free_head
+	h, row, ok := godot.handle_pool_add(pool)
+	if m.n == HANDLE_TEST_CAP {
+		if ok || pool.count != count || pool.free_head != head { bad += 1 }
+		return
+	}
+	if !ok || row != pool.count - 1 || h.gen == 0 { return bad + 1 }
+	cols.ids[row] = id
+	cols.halves[row] = f64(id) * 0.5
+	// A stale handle of the same slot, left for the prune, is replaced in place.
+	if tag && tags.at[h.index] != 0 { m.stale -= 1 }
+	if tag && !godot.handle_set_insert(tags, h) { bad += 1 }
+	// A second insert of the same handle is refused.
+	if tag && godot.handle_set_insert(tags, h) { bad += 1 }
+	m.handles[m.n], m.payloads[m.n], m.tagged[m.n] = h, id, tag
+	m.n += 1
+	return
+}
+
+// Removes the model's entity `k`, first from the tagged set when `untag`, else leaving it there
+// stale for the next prune.
+@(private = "file")
+handle_churn_remove :: proc(pool: ^godot.Handle_Pool, tags: ^godot.Handle_Set, cols: Handle_Columns, m: ^Handle_Model, k: int, untag: bool) -> (bad: i64) {
+	h := m.handles[k]
+	if m.tagged[k] {
+		if untag {
+			if !godot.handle_set_remove(tags, h) || godot.handle_set_has(tags, h) { bad += 1 }
+		} else {
+			m.stale += 1
+		}
+	} else if godot.handle_set_remove(tags, h) {
+		bad += 1
+	}
+	row, _ := godot.handle_pool_dense(pool, h)
+	to, from, ok := godot.handle_pool_remove(pool, h)
+	if !ok || to != row || from != pool.count { return bad + 1 }
+	godot.column_move(cols.ids, to, from)
+	godot.column_move(cols.halves, to, from)
+	// A second removal of the same handle is refused.
+	if _, _, again := godot.handle_pool_remove(pool, h); again { bad += 1 }
+	last := m.n - 1
+	m.handles[k], m.payloads[k], m.tagged[k] = m.handles[last], m.payloads[last], m.tagged[last]
+	m.n = last
+	m.removed[m.removals % HANDLE_TEST_CAP] = h
+	m.removals += 1
+	return
+}
+
+// Checks the count, that every live handle resolves to the row of its payload in both columns and
+// is that row's handle, and that every recently removed handle resolves to nothing.
+@(private = "file")
+handle_model_mismatches :: proc(pool: ^godot.Handle_Pool, cols: Handle_Columns, m: ^Handle_Model) -> (bad: i64) {
+	if pool.count != m.n { bad += 1 }
+	for k in 0 ..< m.n {
+		row, ok := godot.handle_pool_dense(pool, m.handles[k])
+		if !ok { bad += 1; continue }
+		id := m.payloads[k]
+		if cols.ids[row] != id || cols.halves[row] != f64(id) * 0.5 { bad += 1 }
+		if godot.handle_pool_handle(pool, row) != m.handles[k] { bad += 1 }
+	}
+	for k in 0 ..< min(m.removals, HANDLE_TEST_CAP) {
+		if godot.handle_pool_live(pool, m.removed[k]) { bad += 1 }
+	}
+	return
+}
+
+// Prunes the tagged set, checks it dropped exactly the stale handles, then checks it holds
+// exactly the tagged live entities, packed.
+@(private = "file")
+handle_tags_mismatches :: proc(pool: ^godot.Handle_Pool, tags: ^godot.Handle_Set, m: ^Handle_Model) -> (bad: i64) {
+	if godot.handle_set_prune(tags, pool) != m.stale { bad += 1 }
+	m.stale = 0
+	tagged := 0
+	for k in 0 ..< m.n {
+		if !m.tagged[k] { continue }
+		tagged += 1
+		if !godot.handle_set_has(tags, m.handles[k]) { bad += 1 }
+	}
+	items := godot.handle_set_items(tags)
+	if len(items) != tagged { bad += 1 }
+	for h in items {
+		if !godot.handle_pool_live(pool, h) { bad += 1 }
+	}
+	return
+}
+
+// A full pool, a pool of no capacity, the zero handle, slots past the capacity, and a set's
+// handle replaced by a newer one of the same slot.
+@(private = "file")
+handle_edge_mismatches :: proc() -> (bad: i64) {
+	pool := godot.handle_pool_make(4)
+	defer godot.handle_pool_destroy(&pool)
+	first: godot.Handle
+	for i in 0 ..< 4 {
+		h, row, ok := godot.handle_pool_add(&pool)
+		if !ok || row != i { bad += 1 }
+		if i == 0 { first = h }
+	}
+	if _, _, ok := godot.handle_pool_add(&pool); ok || pool.count != 4 { bad += 1 }
+	none := godot.handle_pool_make(0)
+	if _, _, ok := godot.handle_pool_add(&none); ok { bad += 1 }
+	godot.handle_pool_destroy(&none)
+	zero, past := godot.Handle{}, godot.Handle{index = 4, gen = 1}
+	if godot.handle_pool_live(&pool, zero) || godot.handle_pool_live(&pool, past) { bad += 1 }
+	if _, _, ok := godot.handle_pool_remove(&pool, zero); ok { bad += 1 }
+	if _, _, ok := godot.handle_pool_remove(&pool, past); ok || pool.count != 4 { bad += 1 }
+	set := godot.handle_set_make(4)
+	defer godot.handle_set_destroy(&set)
+	if godot.handle_set_insert(&set, zero) || godot.handle_set_insert(&set, past) || godot.handle_set_has(&set, past) { bad += 1 }
+	if !godot.handle_set_insert(&set, first) { bad += 1 }
+	godot.handle_pool_remove(&pool, first)
+	newer, _, ok := godot.handle_pool_add(&pool)
+	if !ok || newer.index != first.index || newer.gen == first.gen { bad += 1 }
+	if !godot.handle_set_insert(&set, newer) || set.count != 1 { bad += 1 }
+	if godot.handle_set_has(&set, first) || !godot.handle_set_has(&set, newer) { bad += 1 }
+	if godot.handle_set_remove(&set, first) || !godot.handle_set_remove(&set, newer) || set.count != 0 { bad += 1 }
+	return
+}
+
+// Slot 0's generation set just under the top: two removals wrap it past 0 to 1, and every handle
+// it gave before stays stale.
+@(private = "file")
+handle_wrap_mismatches :: proc() -> (bad: i64) {
+	pool := godot.handle_pool_make(2)
+	defer godot.handle_pool_destroy(&pool)
+	pool.gens[0] = max(u32) - 1
+	old: [2]godot.Handle
+	for i in 0 ..< 2 {
+		h, _, ok := godot.handle_pool_add(&pool)
+		if !ok || h.index != 0 || h.gen != max(u32) - 1 + u32(i) { bad += 1 }
+		old[i] = h
+		if _, _, removed := godot.handle_pool_remove(&pool, h); !removed { bad += 1 }
+	}
+	h, _, ok := godot.handle_pool_add(&pool)
+	if !ok || h.index != 0 || h.gen != 1 { bad += 1 }
+	if godot.handle_pool_live(&pool, old[0]) || godot.handle_pool_live(&pool, old[1]) || !godot.handle_pool_live(&pool, h) { bad += 1 }
+	return
 }
