@@ -7087,6 +7087,13 @@ bag_paths_place :: proc() {
 	NavigationServer2D.region_set_navigation_polygon(ns2, f.region_2d, f.polygon)
 	NavigationServer3D.region_set_map(ns3, f.region_3d, f.map_3d)
 	NavigationServer2D.region_set_map(ns2, f.region_2d, f.map_2d)
+	// Synchronous syncs, at the end of each physics frame: the default background syncs of map
+	// and region land whenever their threads finish, so a loaded machine could read the map at
+	// AREA_DONE_TICK before the region's L had reached it.
+	NavigationServer3D.map_set_use_async_iterations(ns3, f.map_3d, false)
+	NavigationServer2D.map_set_use_async_iterations(ns2, f.map_2d, false)
+	NavigationServer3D.region_set_use_async_iterations(ns3, f.region_3d, false)
+	NavigationServer2D.region_set_use_async_iterations(ns2, f.region_2d, false)
 }
 
 // How many of the 3D paths differ from the engine's own `map_get_path`, or from the L's shape:
@@ -7124,7 +7131,7 @@ path_mismatches_3d :: proc(m: godot.RID) -> (bad: i64) {
 		for k in 1 ..< len(ps) { length += path_gap(ps[k], ps[k - 1]) }
 		if o.count != want_count[i] || o.total != o.count || !path_same(ours, ps) { bad += 1 }
 		if abs(o.length - length) > 1e-3 || cut[i].length != o.length { bad += 1 }
-		if i < 2 && path_gap(ours[1], {10, 0, 10}) > 1e-3 { bad += 1 }
+		if i < 2 && (o.count < 2 || path_gap(ours[1], {10, 0, 10}) > 1e-3) { bad += 1 }
 	}
 	return
 }
@@ -7159,7 +7166,7 @@ path_mismatches_2d :: proc(m: godot.RID) -> (bad: i64) {
 		for k in 1 ..< len(ps) { length += path_gap(ps[k], ps[k - 1]) }
 		if o.count != want_count[i] || o.total != o.count || !path_same(ours, ps) { bad += 1 }
 		if abs(o.length - length) > 1e-3 || cut[i].length != o.length { bad += 1 }
-		if i < 2 && path_gap(ours[1], {10, 10}) > 1e-3 { bad += 1 }
+		if i < 2 && (o.count < 2 || path_gap(ours[1], {10, 10}) > 1e-3) { bad += 1 }
 	}
 	return
 }
@@ -7170,6 +7177,8 @@ bag_paths_done :: proc() -> i64 {
 	bad := path_mismatches_3d(f.map_3d) + path_mismatches_2d(f.map_2d)
 	ns3 := NavigationServer3D.singleton()
 	ns2 := NavigationServer2D.singleton()
+	if NavigationServer3D.region_get_iteration_id(ns3, f.region_3d) == 0 { bad += 1 }
+	if NavigationServer2D.region_get_iteration_id(ns2, f.region_2d) == 0 { bad += 1 }
 	NavigationServer3D.free_rid(ns3, f.region_3d)
 	NavigationServer2D.free_rid(ns2, f.region_2d)
 	NavigationServer3D.free_rid(ns3, f.map_3d)
