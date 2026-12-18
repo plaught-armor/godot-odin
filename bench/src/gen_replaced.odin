@@ -810,7 +810,7 @@ rb_14 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := godot.vector2_inverse(intrinsics.volatile_load(&ref))
+			r := Vector2.inverse(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}

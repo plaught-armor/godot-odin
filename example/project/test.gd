@@ -4166,7 +4166,7 @@ func _check_sine_cosine(b2: Bag) -> int:
 
 
 # Where Bag.replaced_vectors puts Vector2.from_angle(x).
-const FROM_ANGLE_SLOT: int = 78
+const FROM_ANGLE_SLOT: int = 80
 
 
 # Appends `v` to `out` as floats, as Bag.replaced_vectors does: a vector by component, a Basis row
@@ -4201,7 +4201,7 @@ func _vector_results(a: Vector4, b: Vector4, c: Vector4, d: Vector4, n2: Vector2
 	for v: Variant in [a2.angle(), a2.angle_to(b2), a2.angle_to_point(b2), a2.direction_to(b2),
 			a2.distance_to(b2), a2.distance_squared_to(b2), a2.length(), a2.length_squared(),
 			a2.limit_length(x), a2.normalized(), a2.is_normalized(), a2.is_equal_approx(b2),
-			a2.is_zero_approx(), a2.is_finite(), a2.posmod(x), a2.posmodv(b2), a2.project(b2),
+			a2.is_zero_approx(), a2.is_finite(), a2.inverse(), a2.posmod(x), a2.posmodv(b2), a2.project(b2),
 			a2.lerp(b2, w), _trig(a2.slerp(b2, w)), a2.cubic_interpolate(b2, c2, d2, w),
 			a2.cubic_interpolate_in_time(b2, c2, d2, w, x, y, z), a2.bezier_interpolate(b2, c2, d2, w),
 			a2.bezier_derivative(b2, c2, d2, w), a2.max_axis_index(), a2.min_axis_index(),
