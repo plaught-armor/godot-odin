@@ -64,3 +64,4 @@ set_trail_sections             :: godot.gpu_particles2d_set_trail_sections
 set_use_fixed_seed             :: godot.gpu_particles2d_set_use_fixed_seed
 set_use_local_coordinates      :: godot.gpu_particles2d_set_use_local_coordinates
 set_visibility_rect            :: godot.gpu_particles2d_set_visibility_rect
+signal_finished                :: godot.gpu_particles2d_signal_finished

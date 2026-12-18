@@ -33,3 +33,5 @@ set_region_filter_clip_enabled :: godot.sprite2d_set_region_filter_clip_enabled
 set_region_rect                :: godot.sprite2d_set_region_rect
 set_texture                    :: godot.sprite2d_set_texture
 set_vframes                    :: godot.sprite2d_set_vframes
+signal_frame_changed           :: godot.sprite2d_signal_frame_changed
+signal_texture_changed         :: godot.sprite2d_signal_texture_changed

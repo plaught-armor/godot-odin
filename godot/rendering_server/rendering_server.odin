@@ -434,6 +434,8 @@ shader_get_parameter_default                              :: godot.rendering_ser
 shader_set_code                                           :: godot.rendering_server_shader_set_code
 shader_set_default_texture_parameter                      :: godot.rendering_server_shader_set_default_texture_parameter
 shader_set_path_hint                                      :: godot.rendering_server_shader_set_path_hint
+signal_frame_post_draw                                    :: godot.rendering_server_signal_frame_post_draw
+signal_frame_pre_draw                                     :: godot.rendering_server_signal_frame_pre_draw
 skeleton_allocate_data                                    :: godot.rendering_server_skeleton_allocate_data
 skeleton_bone_get_transform                               :: godot.rendering_server_skeleton_bone_get_transform
 skeleton_bone_get_transform_2d                            :: godot.rendering_server_skeleton_bone_get_transform_2d

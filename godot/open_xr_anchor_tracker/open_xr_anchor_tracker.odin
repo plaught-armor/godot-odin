@@ -7,6 +7,7 @@ import "../../godot"
 
 OpenXRAnchorTracker :: godot.OpenXRAnchorTracker
 
-get_uuid :: godot.open_xr_anchor_tracker_get_uuid
-has_uuid :: godot.open_xr_anchor_tracker_has_uuid
-set_uuid :: godot.open_xr_anchor_tracker_set_uuid
+get_uuid            :: godot.open_xr_anchor_tracker_get_uuid
+has_uuid            :: godot.open_xr_anchor_tracker_has_uuid
+set_uuid            :: godot.open_xr_anchor_tracker_set_uuid
+signal_uuid_changed :: godot.open_xr_anchor_tracker_signal_uuid_changed

@@ -21,5 +21,6 @@ set_one_shot               :: godot.timer_set_one_shot
 set_paused                 :: godot.timer_set_paused
 set_timer_process_callback :: godot.timer_set_timer_process_callback
 set_wait_time              :: godot.timer_set_wait_time
+signal_timeout             :: godot.timer_signal_timeout
 start                      :: godot.timer_start
 stop                       :: godot.timer_stop

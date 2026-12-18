@@ -34,3 +34,4 @@ set_max_redirects             :: godot.http_request_set_max_redirects
 set_timeout                   :: godot.http_request_set_timeout
 set_tls_options               :: godot.http_request_set_tls_options
 set_use_threads               :: godot.http_request_set_use_threads
+signal_request_completed      :: godot.http_request_signal_request_completed

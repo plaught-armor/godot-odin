@@ -51,3 +51,5 @@ set_search_bar_fuzzy_search_enabled    :: godot.option_button_set_search_bar_fuz
 set_search_bar_fuzzy_search_max_misses :: godot.option_button_set_search_bar_fuzzy_search_max_misses
 set_search_bar_min_item_count          :: godot.option_button_set_search_bar_min_item_count
 show_popup                             :: godot.option_button_show_popup
+signal_item_focused                    :: godot.option_button_signal_item_focused
+signal_item_selected                   :: godot.option_button_signal_item_selected

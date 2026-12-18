@@ -15,3 +15,4 @@ set_advance_expression_base_node :: godot.animation_tree_set_advance_expression_
 set_animation_player             :: godot.animation_tree_set_animation_player
 set_process_callback             :: godot.animation_tree_set_process_callback
 set_tree_root                    :: godot.animation_tree_set_tree_root
+signal_animation_player_changed  :: godot.animation_tree_signal_animation_player_changed

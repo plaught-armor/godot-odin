@@ -23,3 +23,8 @@ set_hide_slider                :: godot.editor_spin_slider_set_hide_slider
 set_label                      :: godot.editor_spin_slider_set_label
 set_read_only                  :: godot.editor_spin_slider_set_read_only
 set_suffix                     :: godot.editor_spin_slider_set_suffix
+signal_grabbed                 :: godot.editor_spin_slider_signal_grabbed
+signal_ungrabbed               :: godot.editor_spin_slider_signal_ungrabbed
+signal_updown_pressed          :: godot.editor_spin_slider_signal_updown_pressed
+signal_value_focus_entered     :: godot.editor_spin_slider_signal_value_focus_entered
+signal_value_focus_exited      :: godot.editor_spin_slider_signal_value_focus_exited

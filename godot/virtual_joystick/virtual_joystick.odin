@@ -29,3 +29,8 @@ set_joystick_mode        :: godot.virtual_joystick_set_joystick_mode
 set_joystick_size        :: godot.virtual_joystick_set_joystick_size
 set_tip_size             :: godot.virtual_joystick_set_tip_size
 set_visibility_mode      :: godot.virtual_joystick_set_visibility_mode
+signal_flick_canceled    :: godot.virtual_joystick_signal_flick_canceled
+signal_flicked           :: godot.virtual_joystick_signal_flicked
+signal_pressed           :: godot.virtual_joystick_signal_pressed
+signal_released          :: godot.virtual_joystick_signal_released
+signal_tapped            :: godot.virtual_joystick_signal_tapped

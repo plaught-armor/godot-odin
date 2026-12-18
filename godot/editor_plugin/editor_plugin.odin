@@ -57,4 +57,10 @@ remove_undo_redo_inspector_hook_callback  :: godot.editor_plugin_remove_undo_red
 set_dock_tab_icon                         :: godot.editor_plugin_set_dock_tab_icon
 set_force_draw_over_forwarding_enabled    :: godot.editor_plugin_set_force_draw_over_forwarding_enabled
 set_input_event_forwarding_always_enabled :: godot.editor_plugin_set_input_event_forwarding_always_enabled
+signal_main_screen_changed                :: godot.editor_plugin_signal_main_screen_changed
+signal_project_settings_changed           :: godot.editor_plugin_signal_project_settings_changed
+signal_resource_saved                     :: godot.editor_plugin_signal_resource_saved
+signal_scene_changed                      :: godot.editor_plugin_signal_scene_changed
+signal_scene_closed                       :: godot.editor_plugin_signal_scene_closed
+signal_scene_saved                        :: godot.editor_plugin_signal_scene_saved
 update_overlays                           :: godot.editor_plugin_update_overlays

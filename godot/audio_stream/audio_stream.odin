@@ -7,9 +7,10 @@ import "../../godot"
 
 AudioStream :: godot.AudioStream
 
-can_be_sampled       :: godot.audio_stream_can_be_sampled
-generate_sample      :: godot.audio_stream_generate_sample
-get_length           :: godot.audio_stream_get_length
-instantiate_playback :: godot.audio_stream_instantiate_playback
-is_meta_stream       :: godot.audio_stream_is_meta_stream
-is_monophonic        :: godot.audio_stream_is_monophonic
+can_be_sampled                :: godot.audio_stream_can_be_sampled
+generate_sample               :: godot.audio_stream_generate_sample
+get_length                    :: godot.audio_stream_get_length
+instantiate_playback          :: godot.audio_stream_instantiate_playback
+is_meta_stream                :: godot.audio_stream_is_meta_stream
+is_monophonic                 :: godot.audio_stream_is_monophonic
+signal_parameter_list_changed :: godot.audio_stream_signal_parameter_list_changed

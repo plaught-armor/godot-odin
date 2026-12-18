@@ -115,6 +115,11 @@ set_string_delimiters                 :: godot.code_edit_set_string_delimiters
 set_symbol_lookup_on_click_enabled    :: godot.code_edit_set_symbol_lookup_on_click_enabled
 set_symbol_lookup_word_as_valid       :: godot.code_edit_set_symbol_lookup_word_as_valid
 set_symbol_tooltip_on_hover_enabled   :: godot.code_edit_set_symbol_tooltip_on_hover_enabled
+signal_breakpoint_toggled             :: godot.code_edit_signal_breakpoint_toggled
+signal_code_completion_requested      :: godot.code_edit_signal_code_completion_requested
+signal_symbol_hovered                 :: godot.code_edit_signal_symbol_hovered
+signal_symbol_lookup                  :: godot.code_edit_signal_symbol_lookup
+signal_symbol_validate                :: godot.code_edit_signal_symbol_validate
 toggle_foldable_line                  :: godot.code_edit_toggle_foldable_line
 toggle_foldable_lines_at_carets       :: godot.code_edit_toggle_foldable_lines_at_carets
 unfold_all_lines                      :: godot.code_edit_unfold_all_lines

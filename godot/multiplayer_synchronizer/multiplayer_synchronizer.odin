@@ -23,4 +23,7 @@ set_root_path              :: godot.multiplayer_synchronizer_set_root_path
 set_visibility_for         :: godot.multiplayer_synchronizer_set_visibility_for
 set_visibility_public      :: godot.multiplayer_synchronizer_set_visibility_public
 set_visibility_update_mode :: godot.multiplayer_synchronizer_set_visibility_update_mode
+signal_delta_synchronized  :: godot.multiplayer_synchronizer_signal_delta_synchronized
+signal_synchronized        :: godot.multiplayer_synchronizer_signal_synchronized
+signal_visibility_changed  :: godot.multiplayer_synchronizer_signal_visibility_changed
 update_visibility          :: godot.multiplayer_synchronizer_update_visibility

@@ -83,6 +83,7 @@ class Bag
   part_is("Ab, cd ef", "Ab, cd ef", "Ab, cd ef") = PackedInt64Array(0, 0)
   path_copies_counted(PackedStringArray("Ab", "c d", "12")) = true
   pathed("Ab, cd ef") = NodePath("Ab, cd ef")
+  press_button(<Button>, true) = null
   proc_total() = 6
   put({"a": 1, "b": 2, 7: 7}, 7, 7) = true
   range_of(3) = Array(0, 1, 2)
@@ -219,11 +220,12 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 236
+  variant_calls() = 237
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
   vowels("Ab, cd ef") = 1
+  watch_button(<Button>) = true
   weighted({"a": 1, "b": 2}) = 0
   which("Ab, cd ef") = -1
   which_name(&"jump") = 0
@@ -302,7 +304,7 @@ class WalkMath
   is_walker(<Walker>) = true
   scratch(3) = 3
   speed_of(<Walker>) = 1.5
-  temp_in_use() = 1595
+  temp_in_use() = 1603
 class Walker
   str "():<Walker#id>"
   property speed: 1.5 then 1.5

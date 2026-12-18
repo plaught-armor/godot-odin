@@ -43,3 +43,8 @@ shape_owner_set_one_way_collision           :: godot.collision_object2d_shape_ow
 shape_owner_set_one_way_collision_direction :: godot.collision_object2d_shape_owner_set_one_way_collision_direction
 shape_owner_set_one_way_collision_margin    :: godot.collision_object2d_shape_owner_set_one_way_collision_margin
 shape_owner_set_transform                   :: godot.collision_object2d_shape_owner_set_transform
+signal_input_event                          :: godot.collision_object2d_signal_input_event
+signal_mouse_entered                        :: godot.collision_object2d_signal_mouse_entered
+signal_mouse_exited                         :: godot.collision_object2d_signal_mouse_exited
+signal_mouse_shape_entered                  :: godot.collision_object2d_signal_mouse_shape_entered
+signal_mouse_shape_exited                   :: godot.collision_object2d_signal_mouse_shape_exited

@@ -7,5 +7,6 @@ import "../../godot"
 
 SceneTreeTimer :: godot.SceneTreeTimer
 
-get_time_left :: godot.scene_tree_timer_get_time_left
-set_time_left :: godot.scene_tree_timer_set_time_left
+get_time_left  :: godot.scene_tree_timer_get_time_left
+set_time_left  :: godot.scene_tree_timer_set_time_left
+signal_timeout :: godot.scene_tree_timer_signal_timeout

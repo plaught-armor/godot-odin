@@ -32,6 +32,7 @@ set_anchor_detection_is_enabled       :: godot.xr_interface_set_anchor_detection
 set_environment_blend_mode            :: godot.xr_interface_set_environment_blend_mode
 set_play_area_mode                    :: godot.xr_interface_set_play_area_mode
 set_primary                           :: godot.xr_interface_set_primary
+signal_play_area_changed              :: godot.xr_interface_signal_play_area_changed
 start_passthrough                     :: godot.xr_interface_start_passthrough
 stop_passthrough                      :: godot.xr_interface_stop_passthrough
 supports_play_area_mode               :: godot.xr_interface_supports_play_area_mode

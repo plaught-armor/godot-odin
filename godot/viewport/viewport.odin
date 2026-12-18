@@ -135,5 +135,7 @@ set_vrs_texture                             :: godot.viewport_set_vrs_texture
 set_vrs_update_mode                         :: godot.viewport_set_vrs_update_mode
 set_world_2d                                :: godot.viewport_set_world_2d
 set_world_3d                                :: godot.viewport_set_world_3d
+signal_gui_focus_changed                    :: godot.viewport_signal_gui_focus_changed
+signal_size_changed                         :: godot.viewport_signal_size_changed
 update_mouse_cursor_state                   :: godot.viewport_update_mouse_cursor_state
 warp_mouse                                  :: godot.viewport_warp_mouse

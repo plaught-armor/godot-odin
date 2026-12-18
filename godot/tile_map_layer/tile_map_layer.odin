@@ -61,4 +61,5 @@ set_tile_set                    :: godot.tile_map_layer_set_tile_set
 set_use_kinematic_bodies        :: godot.tile_map_layer_set_use_kinematic_bodies
 set_x_draw_order_reversed       :: godot.tile_map_layer_set_x_draw_order_reversed
 set_y_sort_origin               :: godot.tile_map_layer_set_y_sort_origin
+signal_changed                  :: godot.tile_map_layer_signal_changed
 update_internals                :: godot.tile_map_layer_update_internals

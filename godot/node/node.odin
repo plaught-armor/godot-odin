@@ -127,4 +127,15 @@ set_scene_instance_load_placeholder :: godot.node_set_scene_instance_load_placeh
 set_thread_safe                     :: godot.node_set_thread_safe
 set_translation_domain_inherited    :: godot.node_set_translation_domain_inherited
 set_unique_name_in_owner            :: godot.node_set_unique_name_in_owner
+signal_child_entered_tree           :: godot.node_signal_child_entered_tree
+signal_child_exiting_tree           :: godot.node_signal_child_exiting_tree
+signal_child_order_changed          :: godot.node_signal_child_order_changed
+signal_editor_description_changed   :: godot.node_signal_editor_description_changed
+signal_editor_state_changed         :: godot.node_signal_editor_state_changed
+signal_ready                        :: godot.node_signal_ready
+signal_renamed                      :: godot.node_signal_renamed
+signal_replacing_by                 :: godot.node_signal_replacing_by
+signal_tree_entered                 :: godot.node_signal_tree_entered
+signal_tree_exited                  :: godot.node_signal_tree_exited
+signal_tree_exiting                 :: godot.node_signal_tree_exiting
 update_configuration_warnings       :: godot.node_update_configuration_warnings

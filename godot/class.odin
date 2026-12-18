@@ -784,6 +784,18 @@ share :: proc "contextless" (self: ^$T) -> ^T {
 	return self
 }
 
+// The engine object behind `from`: an Odin instance's `self`, or an engine object such as a Button
+// as it is. What `emit` and `connect` take as a signal's source.
+@(private)
+object_from :: #force_inline proc "contextless" (from: $S) -> Object {
+	when intrinsics.type_is_pointer(S) && intrinsics.type_base_type(S) != rawptr {
+		return object_of(from)
+	} else {
+		#assert(intrinsics.type_base_type(S) == rawptr, "godot_odin: a signal's source is an Odin instance or an engine object")
+		return Object(rawptr(from))
+	}
+}
+
 // The `T` behind `obj` when it is an instance of class `c`, else nil.
 instance_of :: proc "contextless" (obj: $O, c: ^Class($T)) -> ^T where intrinsics.type_base_type(O) == rawptr {
 	return (^T)(instance_raw(rawptr(obj), c))
@@ -1160,10 +1172,11 @@ signal_args :: proc(c: ^Class($T), name: cstring, args: ..Arg) -> ^StringName {
 	return signal_name
 }
 
-// Emits `signal` from `self`'s object with `args`, which it destroys. A Variant call: per emission,
-// not per tick. The typed forms of `emit` end here.
+// Emits `signal` from `self`'s object with `args`, which it destroys. `self` is an Odin instance or
+// an engine object, such as a Button. A Variant call: per emission, not per tick. The typed forms
+// of `emit` end here.
 @(private)
-emit_variants :: proc "contextless" (self: ^$T, signal: ^StringName, args: ..Variant) {
+emit_variants :: proc "contextless" (self: $S, signal: ^StringName, args: ..Variant) {
 	MOST :: 31
 	if len(args) > MOST { fail("odin: too many arguments", "emit") }
 	n := len(args)
@@ -1173,7 +1186,7 @@ emit_variants :: proc "contextless" (self: ^$T, signal: ^StringName, args: ..Var
 	for i in 0 ..< n { at[i + 1] = &args[i] }
 	ret: Variant
 	err: gde.CallError
-	gde.object_method_bind_call(emit_bind, rawptr(object_of(self)), &at[0], gde.Int(n + 1), &ret, &err)
+	gde.object_method_bind_call(emit_bind, rawptr(object_from(self)), &at[0], gde.Int(n + 1), &ret, &err)
 	gde.variant_destroy(&ret)
 	gde.variant_destroy(&name)
 	for i in 0 ..< len(args) { gde.variant_destroy(&args[i]) }

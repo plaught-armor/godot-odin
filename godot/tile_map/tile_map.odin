@@ -67,4 +67,5 @@ set_navigation_visibility_mode  :: godot.tile_map_set_navigation_visibility_mode
 set_pattern                     :: godot.tile_map_set_pattern
 set_rendering_quadrant_size     :: godot.tile_map_set_rendering_quadrant_size
 set_tileset                     :: godot.tile_map_set_tileset
+signal_changed                  :: godot.tile_map_signal_changed
 update_internals                :: godot.tile_map_update_internals

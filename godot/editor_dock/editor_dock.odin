@@ -36,3 +36,5 @@ set_layout_key          :: godot.editor_dock_set_layout_key
 set_title               :: godot.editor_dock_set_title
 set_title_color         :: godot.editor_dock_set_title_color
 set_transient           :: godot.editor_dock_set_transient
+signal_closed           :: godot.editor_dock_signal_closed
+signal_opened           :: godot.editor_dock_signal_opened

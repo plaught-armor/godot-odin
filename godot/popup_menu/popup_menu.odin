@@ -111,5 +111,9 @@ set_shrink_height                      :: godot.popup_menu_set_shrink_height
 set_shrink_width                       :: godot.popup_menu_set_shrink_width
 set_submenu_popup_delay                :: godot.popup_menu_set_submenu_popup_delay
 set_system_menu                        :: godot.popup_menu_set_system_menu
+signal_id_focused                      :: godot.popup_menu_signal_id_focused
+signal_id_pressed                      :: godot.popup_menu_signal_id_pressed
+signal_index_pressed                   :: godot.popup_menu_signal_index_pressed
+signal_menu_changed                    :: godot.popup_menu_signal_menu_changed
 toggle_item_checked                    :: godot.popup_menu_toggle_item_checked
 toggle_item_multistate                 :: godot.popup_menu_toggle_item_multistate

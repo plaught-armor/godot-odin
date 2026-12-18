@@ -60,3 +60,10 @@ set_tabs_position                :: godot.tab_container_set_tabs_position
 set_tabs_rearrange_group         :: godot.tab_container_set_tabs_rearrange_group
 set_tabs_visible                 :: godot.tab_container_set_tabs_visible
 set_use_hidden_tabs_for_min_size :: godot.tab_container_set_use_hidden_tabs_for_min_size
+signal_active_tab_rearranged     :: godot.tab_container_signal_active_tab_rearranged
+signal_pre_popup_pressed         :: godot.tab_container_signal_pre_popup_pressed
+signal_tab_button_pressed        :: godot.tab_container_signal_tab_button_pressed
+signal_tab_changed               :: godot.tab_container_signal_tab_changed
+signal_tab_clicked               :: godot.tab_container_signal_tab_clicked
+signal_tab_hovered               :: godot.tab_container_signal_tab_hovered
+signal_tab_selected              :: godot.tab_container_signal_tab_selected

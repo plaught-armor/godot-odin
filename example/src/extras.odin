@@ -6,6 +6,7 @@ package example
 import "../../godot"
 import "../../godot/aabb"
 import "../../godot/array"
+import "../../godot/base_button"
 import "../../godot/basis"
 import "../../godot/callable"
 import "../../godot/color"
@@ -264,6 +265,8 @@ register_extras :: proc() {
 	godot.method(b, "typed_bump", bag_typed_bump, {"xs"})
 	godot.method(b, "typed_shout", bag_typed_shout, {"xs"})
 	godot.method(b, "follow", bag_follow, {"walker"})
+	godot.method(b, "watch_button", bag_watch_button, {"button"})
+	godot.method(b, "press_button", bag_press_button, {"button", "on"})
 	godot.method(b, "named", bag_named, {"s"})
 	godot.method(b, "pathed", bag_pathed, {"s"})
 	godot.method(b, "find_2d", bag_find_2d, {"root", "path"})
@@ -5305,6 +5308,39 @@ bag_follow :: proc(self: ^Bag, walker: ^Walker) -> bool {
 	a := godot.connect(walker, arrived, self, bag_on_arrived)
 	m := godot.connect(walker, moved, self, bag_on_moved)
 	return a == .OK && m == .OK
+}
+
+// Connects engine signals of `button` to this bag: BaseButton's `pressed`, which carries nothing and
+// adds 1 to slot 0; `toggled`, whose `toggled_on` sets slot 1 to 1 or -1; and Node's
+// `child_entered_tree`, whose node's instance id goes in slot 2. Answers whether all three connected.
+bag_watch_button :: proc(self: ^Bag, button: godot.Button) -> bool {
+	if button == nil { return false }
+	p := godot.connect(button, base_button.signal_pressed(), self, bag_on_pressed)
+	t := godot.connect(button, base_button.signal_toggled(), self, bag_on_toggled)
+	c := godot.connect(button, node.signal_child_entered_tree(), self, bag_on_child_entered)
+	return p == .OK && t == .OK && c == .OK
+}
+
+// Emits `button`'s engine signals `pressed` and then `toggled` with `on`, from Odin.
+bag_press_button :: proc(self: ^Bag, button: godot.Button, on: bool) {
+	if button == nil { return }
+	godot.emit(button, base_button.signal_pressed())
+	godot.emit(button, base_button.signal_toggled(), on)
+}
+
+// Adds 1 to slot 0, for BaseButton's `pressed`.
+bag_on_pressed :: proc(self: ^Bag) {
+	self.slots[0] += 1
+}
+
+// Sets slot 1 to 1 when `toggled_on`, else to -1, for BaseButton's `toggled`.
+bag_on_toggled :: proc(self: ^Bag, toggled_on: bool) {
+	self.slots[1] = 1 if toggled_on else -1
+}
+
+// Keeps the instance id of the node that entered the tree in slot 2, for Node's `child_entered_tree`.
+bag_on_child_entered :: proc(self: ^Bag, entered: godot.Node) {
+	self.slots[2] = i64(object.get_instance_id(godot.Object(entered)))
 }
 
 // Keeps the step count `arrived` carries in slot 1.

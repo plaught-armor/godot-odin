@@ -64,4 +64,10 @@ set_bone_skin_scale                       :: godot.skeleton3d_set_bone_skin_scal
 set_modifier_callback_mode_process        :: godot.skeleton3d_set_modifier_callback_mode_process
 set_motion_scale                          :: godot.skeleton3d_set_motion_scale
 set_show_rest_only                        :: godot.skeleton3d_set_show_rest_only
+signal_bone_enabled_changed               :: godot.skeleton3d_signal_bone_enabled_changed
+signal_bone_list_changed                  :: godot.skeleton3d_signal_bone_list_changed
+signal_pose_updated                       :: godot.skeleton3d_signal_pose_updated
+signal_rest_updated                       :: godot.skeleton3d_signal_rest_updated
+signal_show_rest_only_changed             :: godot.skeleton3d_signal_show_rest_only_changed
+signal_skeleton_updated                   :: godot.skeleton3d_signal_skeleton_updated
 unparent_bone_and_rest                    :: godot.skeleton3d_unparent_bone_and_rest

@@ -30,3 +30,4 @@ set_initial_value                             :: godot.project_settings_set_init
 set_order                                     :: godot.project_settings_set_order
 set_restart_if_changed                        :: godot.project_settings_set_restart_if_changed
 set_setting                                   :: godot.project_settings_set_setting
+signal_settings_changed                       :: godot.project_settings_signal_settings_changed

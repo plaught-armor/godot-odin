@@ -7,5 +7,6 @@ import "../../godot"
 
 OpenXRBindingModifierEditor :: godot.OpenXRBindingModifierEditor
 
-get_binding_modifier :: godot.open_xr_binding_modifier_editor_get_binding_modifier
-setup                :: godot.open_xr_binding_modifier_editor_setup
+get_binding_modifier            :: godot.open_xr_binding_modifier_editor_get_binding_modifier
+setup                           :: godot.open_xr_binding_modifier_editor_setup
+signal_binding_modifier_removed :: godot.open_xr_binding_modifier_editor_signal_binding_modifier_removed

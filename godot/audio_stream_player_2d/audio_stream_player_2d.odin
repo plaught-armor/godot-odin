@@ -40,4 +40,5 @@ set_stream            :: godot.audio_stream_player2d_set_stream
 set_stream_paused     :: godot.audio_stream_player2d_set_stream_paused
 set_volume_db         :: godot.audio_stream_player2d_set_volume_db
 set_volume_linear     :: godot.audio_stream_player2d_set_volume_linear
+signal_finished       :: godot.audio_stream_player2d_signal_finished
 stop                  :: godot.audio_stream_player2d_stop

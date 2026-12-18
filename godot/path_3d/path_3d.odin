@@ -7,7 +7,9 @@ import "../../godot"
 
 Path3D :: godot.Path3D
 
-get_curve              :: godot.path3d_get_curve
-get_debug_custom_color :: godot.path3d_get_debug_custom_color
-set_curve              :: godot.path3d_set_curve
-set_debug_custom_color :: godot.path3d_set_debug_custom_color
+get_curve                  :: godot.path3d_get_curve
+get_debug_custom_color     :: godot.path3d_get_debug_custom_color
+set_curve                  :: godot.path3d_set_curve
+set_debug_custom_color     :: godot.path3d_set_debug_custom_color
+signal_curve_changed       :: godot.path3d_signal_curve_changed
+signal_debug_color_changed :: godot.path3d_signal_debug_color_changed

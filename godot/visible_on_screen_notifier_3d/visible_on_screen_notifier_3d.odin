@@ -7,5 +7,7 @@ import "../../godot"
 
 VisibleOnScreenNotifier3D :: godot.VisibleOnScreenNotifier3D
 
-is_on_screen :: godot.visible_on_screen_notifier3d_is_on_screen
-set_aabb     :: godot.visible_on_screen_notifier3d_set_aabb
+is_on_screen          :: godot.visible_on_screen_notifier3d_is_on_screen
+set_aabb              :: godot.visible_on_screen_notifier3d_set_aabb
+signal_screen_entered :: godot.visible_on_screen_notifier3d_signal_screen_entered
+signal_screen_exited  :: godot.visible_on_screen_notifier3d_signal_screen_exited

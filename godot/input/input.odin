@@ -88,6 +88,7 @@ set_magnetometer                                :: godot.input_set_magnetometer
 set_mouse_mode                                  :: godot.input_set_mouse_mode
 set_use_accumulated_input                       :: godot.input_set_use_accumulated_input
 should_ignore_device                            :: godot.input_should_ignore_device
+signal_joy_connection_changed                   :: godot.input_signal_joy_connection_changed
 start_joy_motion_sensors_calibration            :: godot.input_start_joy_motion_sensors_calibration
 start_joy_vibration                             :: godot.input_start_joy_vibration
 stop_joy_motion_sensors_calibration             :: godot.input_stop_joy_motion_sensors_calibration

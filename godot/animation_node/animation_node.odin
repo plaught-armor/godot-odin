@@ -24,3 +24,7 @@ set_filter_enabled                        :: godot.animation_node_set_filter_ena
 set_filter_path                           :: godot.animation_node_set_filter_path
 set_input_name                            :: godot.animation_node_set_input_name
 set_parameter                             :: godot.animation_node_set_parameter
+signal_animation_node_removed             :: godot.animation_node_signal_animation_node_removed
+signal_animation_node_renamed             :: godot.animation_node_signal_animation_node_renamed
+signal_node_updated                       :: godot.animation_node_signal_node_updated
+signal_tree_changed                       :: godot.animation_node_signal_tree_changed

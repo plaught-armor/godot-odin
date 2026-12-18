@@ -34,3 +34,5 @@ set_tile_scroll_hint             :: godot.scroll_container_set_tile_scroll_hint
 set_v_scroll                     :: godot.scroll_container_set_v_scroll
 set_vertical_custom_step         :: godot.scroll_container_set_vertical_custom_step
 set_vertical_scroll_mode         :: godot.scroll_container_set_vertical_scroll_mode
+signal_scroll_ended              :: godot.scroll_container_signal_scroll_ended
+signal_scroll_started            :: godot.scroll_container_signal_scroll_started

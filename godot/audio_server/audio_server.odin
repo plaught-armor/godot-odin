@@ -64,5 +64,7 @@ set_input_device                      :: godot.audio_server_set_input_device
 set_input_device_active               :: godot.audio_server_set_input_device_active
 set_output_device                     :: godot.audio_server_set_output_device
 set_playback_speed_scale              :: godot.audio_server_set_playback_speed_scale
+signal_bus_layout_changed             :: godot.audio_server_signal_bus_layout_changed
+signal_bus_renamed                    :: godot.audio_server_signal_bus_renamed
 swap_bus_effects                      :: godot.audio_server_swap_bus_effects
 unlock                                :: godot.audio_server_unlock

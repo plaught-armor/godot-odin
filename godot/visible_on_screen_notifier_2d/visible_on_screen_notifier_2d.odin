@@ -7,8 +7,10 @@ import "../../godot"
 
 VisibleOnScreenNotifier2D :: godot.VisibleOnScreenNotifier2D
 
-get_rect        :: godot.visible_on_screen_notifier2d_get_rect
-is_on_screen    :: godot.visible_on_screen_notifier2d_is_on_screen
-is_showing_rect :: godot.visible_on_screen_notifier2d_is_showing_rect
-set_rect        :: godot.visible_on_screen_notifier2d_set_rect
-set_show_rect   :: godot.visible_on_screen_notifier2d_set_show_rect
+get_rect              :: godot.visible_on_screen_notifier2d_get_rect
+is_on_screen          :: godot.visible_on_screen_notifier2d_is_on_screen
+is_showing_rect       :: godot.visible_on_screen_notifier2d_is_showing_rect
+set_rect              :: godot.visible_on_screen_notifier2d_set_rect
+set_show_rect         :: godot.visible_on_screen_notifier2d_set_show_rect
+signal_screen_entered :: godot.visible_on_screen_notifier2d_signal_screen_entered
+signal_screen_exited  :: godot.visible_on_screen_notifier2d_signal_screen_exited

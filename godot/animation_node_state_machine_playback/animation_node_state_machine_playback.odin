@@ -18,6 +18,8 @@ get_fading_position           :: godot.animation_node_state_machine_playback_get
 get_travel_path               :: godot.animation_node_state_machine_playback_get_travel_path
 is_playing                    :: godot.animation_node_state_machine_playback_is_playing
 next                          :: godot.animation_node_state_machine_playback_next
+signal_state_finished         :: godot.animation_node_state_machine_playback_signal_state_finished
+signal_state_started          :: godot.animation_node_state_machine_playback_signal_state_started
 start                         :: godot.animation_node_state_machine_playback_start
 stop                          :: godot.animation_node_state_machine_playback_stop
 travel                        :: godot.animation_node_state_machine_playback_travel

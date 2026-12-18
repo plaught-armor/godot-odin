@@ -824,6 +824,18 @@ accept_dialog_get_ok_button_text :: proc "contextless" (self: AcceptDialog) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+accept_dialog_signal_confirmed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AcceptDialog", "confirmed")}
+}
+accept_dialog_signal_canceled :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AcceptDialog", "canceled")}
+}
+accept_dialog_signal_custom_action :: proc "contextless" () -> TypedSignal(proc(action: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AcceptDialog", "custom_action")}
+}
 accessibility_server_is_supported :: proc "contextless" (self: AccessibilityServer) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AccessibilityServer", "is_supported", 36873697) }
@@ -1751,6 +1763,26 @@ animated_sprite2d_get_playing_speed :: proc "contextless" (self: AnimatedSprite2
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+animated_sprite2d_signal_sprite_frames_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite2D", "sprite_frames_changed")}
+}
+animated_sprite2d_signal_animation_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite2D", "animation_changed")}
+}
+animated_sprite2d_signal_frame_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite2D", "frame_changed")}
+}
+animated_sprite2d_signal_animation_looped :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite2D", "animation_looped")}
+}
+animated_sprite2d_signal_animation_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite2D", "animation_finished")}
+}
 animated_sprite3d_set_sprite_frames :: proc "contextless" (self: AnimatedSprite3D, sprite_frames: SpriteFrames) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimatedSprite3D", "set_sprite_frames", 905781144) }
@@ -1883,6 +1915,26 @@ animated_sprite3d_get_playing_speed :: proc "contextless" (self: AnimatedSprite3
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+animated_sprite3d_signal_sprite_frames_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite3D", "sprite_frames_changed")}
+}
+animated_sprite3d_signal_animation_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite3D", "animation_changed")}
+}
+animated_sprite3d_signal_frame_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite3D", "frame_changed")}
+}
+animated_sprite3d_signal_animation_looped :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite3D", "animation_looped")}
+}
+animated_sprite3d_signal_animation_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimatedSprite3D", "animation_finished")}
 }
 animated_texture_set_frames :: proc "contextless" (self: AnimatedTexture, frames: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -2821,6 +2873,22 @@ animation_library_get_animation_list_size :: proc "contextless" (self: Animation
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+animation_library_signal_animation_added :: proc "contextless" () -> TypedSignal(proc(anim_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationLibrary", "animation_added")}
+}
+animation_library_signal_animation_removed :: proc "contextless" () -> TypedSignal(proc(anim_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationLibrary", "animation_removed")}
+}
+animation_library_signal_animation_renamed :: proc "contextless" () -> TypedSignal(proc(old_name: StringName, new_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationLibrary", "animation_renamed")}
+}
+animation_library_signal_animation_changed :: proc "contextless" () -> TypedSignal(proc(anim_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationLibrary", "animation_changed")}
+}
 animation_mixer_add_animation_library :: proc "contextless" (self: AnimationMixer, name: StringName, library: AnimationLibrary) -> Error {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimationMixer", "add_animation_library", 618909818) }
@@ -3120,6 +3188,34 @@ animation_mixer_find_animation_library :: proc "contextless" (self: AnimationMix
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+animation_mixer_signal_animation_list_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "animation_list_changed")}
+}
+animation_mixer_signal_animation_libraries_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "animation_libraries_updated")}
+}
+animation_mixer_signal_animation_finished :: proc "contextless" () -> TypedSignal(proc(anim_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "animation_finished")}
+}
+animation_mixer_signal_animation_started :: proc "contextless" () -> TypedSignal(proc(anim_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "animation_started")}
+}
+animation_mixer_signal_caches_cleared :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "caches_cleared")}
+}
+animation_mixer_signal_mixer_applied :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "mixer_applied")}
+}
+animation_mixer_signal_mixer_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationMixer", "mixer_updated")}
+}
 animation_node_add_input :: proc "contextless" (self: AnimationNode, name: String) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimationNode", "add_input", 2323990056) }
@@ -3278,6 +3374,22 @@ animation_node_get_parameter :: proc "contextless" (self: AnimationNode, name: S
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+animation_node_signal_tree_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNode", "tree_changed")}
+}
+animation_node_signal_node_updated :: proc "contextless" () -> TypedSignal(proc(object_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNode", "node_updated")}
+}
+animation_node_signal_animation_node_renamed :: proc "contextless" () -> TypedSignal(proc(object_id: i64, old_name: String, new_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNode", "animation_node_renamed")}
+}
+animation_node_signal_animation_node_removed :: proc "contextless" () -> TypedSignal(proc(object_id: i64, node_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNode", "animation_node_removed")}
 }
 animation_node_animation_set_animation :: proc "contextless" (self: AnimationNodeAnimation, name: StringName) {
 	@(static) __mb: gde.MethodBindPtr
@@ -3863,6 +3975,10 @@ animation_node_blend_space2d_get_cyclic_length :: proc "contextless" (self: Anim
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+animation_node_blend_space2d_signal_triangles_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeBlendSpace2D", "triangles_updated")}
+}
 animation_node_blend_tree_add_node :: proc "contextless" (self: AnimationNodeBlendTree, name: StringName, node: AnimationNode, position: Vector2) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimationNodeBlendTree", "add_node", 1980270704) }
@@ -3961,6 +4077,10 @@ animation_node_blend_tree_get_graph_offset :: proc "contextless" (self: Animatio
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+animation_node_blend_tree_signal_node_changed :: proc "contextless" () -> TypedSignal(proc(node_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeBlendTree", "node_changed")}
+}
 animation_node_extension_is_looping :: proc "contextless" (node_info: PackedFloat32Array) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimationNodeExtension", "is_looping", 2035584311) }
@@ -3979,6 +4099,34 @@ animation_node_extension_get_remaining_time :: proc "contextless" (node_info: Pa
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
+}
+animation_node_observer_blend_space_signal_closest_point_changed :: proc "contextless" () -> TypedSignal(proc(closest_point_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverBlendSpace", "closest_point_changed")}
+}
+animation_node_observer_one_shot_signal_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverOneShot", "started")}
+}
+animation_node_observer_one_shot_signal_fade_in_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverOneShot", "fade_in_finished")}
+}
+animation_node_observer_one_shot_signal_fade_out_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverOneShot", "fade_out_started")}
+}
+animation_node_observer_one_shot_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverOneShot", "finished")}
+}
+animation_node_observer_transition_signal_state_started :: proc "contextless" () -> TypedSignal(proc(state: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverTransition", "state_started")}
+}
+animation_node_observer_transition_signal_state_finished :: proc "contextless" () -> TypedSignal(proc(state: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeObserverTransition", "state_finished")}
 }
 animation_node_one_shot_set_fadein_time :: proc "contextless" (self: AnimationNodeOneShot, time: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -4427,6 +4575,14 @@ animation_node_state_machine_playback_get_travel_path :: proc "contextless" (sel
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+animation_node_state_machine_playback_signal_state_started :: proc "contextless" () -> TypedSignal(proc(state: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeStateMachinePlayback", "state_started")}
+}
+animation_node_state_machine_playback_signal_state_finished :: proc "contextless" () -> TypedSignal(proc(state: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeStateMachinePlayback", "state_finished")}
+}
 animation_node_state_machine_transition_set_switch_mode :: proc "contextless" (self: AnimationNodeStateMachineTransition, mode: AnimationNodeStateMachineTransition_SwitchMode) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimationNodeStateMachineTransition", "set_switch_mode", 2074906633) }
@@ -4553,6 +4709,10 @@ animation_node_state_machine_transition_get_advance_expression :: proc "contextl
 	__ret: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+animation_node_state_machine_transition_signal_advance_condition_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationNodeStateMachineTransition", "advance_condition_changed")}
 }
 animation_node_sync_set_use_sync :: proc "contextless" (self: AnimationNodeSync, enable: bool) {
 	@(static) __mb: gde.MethodBindPtr
@@ -5107,6 +5267,14 @@ animation_player_get_root :: proc "contextless" (self: AnimationPlayer) -> NodeP
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+animation_player_signal_current_animation_changed :: proc "contextless" () -> TypedSignal(proc(anim_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationPlayer", "current_animation_changed")}
+}
+animation_player_signal_animation_changed :: proc "contextless" () -> TypedSignal(proc(old_name: StringName, new_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationPlayer", "animation_changed")}
+}
 animation_tree_set_tree_root :: proc "contextless" (self: AnimationTree, animation_node: AnimationRootNode) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AnimationTree", "set_tree_root", 2581683800) }
@@ -5163,6 +5331,10 @@ animation_tree_get_process_callback :: proc "contextless" (self: AnimationTree) 
 	__ret: AnimationTree_AnimationProcessCallback
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+animation_tree_signal_animation_player_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AnimationTree", "animation_player_changed")}
 }
 area2d_set_gravity_space_override_mode :: proc "contextless" (self: Area2D, space_override_mode: Area2D_SpaceOverride) {
 	@(static) __mb: gde.MethodBindPtr
@@ -5419,6 +5591,38 @@ area2d_is_overriding_audio_bus :: proc "contextless" (self: Area2D) -> bool {
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+area2d_signal_body_shape_entered :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node2D, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "body_shape_entered")}
+}
+area2d_signal_body_shape_exited :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node2D, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "body_shape_exited")}
+}
+area2d_signal_body_entered :: proc "contextless" () -> TypedSignal(proc(body: Node2D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "body_entered")}
+}
+area2d_signal_body_exited :: proc "contextless" () -> TypedSignal(proc(body: Node2D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "body_exited")}
+}
+area2d_signal_area_shape_entered :: proc "contextless" () -> TypedSignal(proc(area_rid: RID, area: Area2D, area_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "area_shape_entered")}
+}
+area2d_signal_area_shape_exited :: proc "contextless" () -> TypedSignal(proc(area_rid: RID, area: Area2D, area_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "area_shape_exited")}
+}
+area2d_signal_area_entered :: proc "contextless" () -> TypedSignal(proc(area: Area2D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "area_entered")}
+}
+area2d_signal_area_exited :: proc "contextless" () -> TypedSignal(proc(area: Area2D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area2D", "area_exited")}
 }
 area3d_set_gravity_space_override_mode :: proc "contextless" (self: Area3D, space_override_mode: Area3D_SpaceOverride) {
 	@(static) __mb: gde.MethodBindPtr
@@ -5773,6 +5977,38 @@ area3d_get_reverb_uniformity :: proc "contextless" (self: Area3D) -> f64 {
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+area3d_signal_body_shape_entered :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node3D, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "body_shape_entered")}
+}
+area3d_signal_body_shape_exited :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node3D, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "body_shape_exited")}
+}
+area3d_signal_body_entered :: proc "contextless" () -> TypedSignal(proc(body: Node3D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "body_entered")}
+}
+area3d_signal_body_exited :: proc "contextless" () -> TypedSignal(proc(body: Node3D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "body_exited")}
+}
+area3d_signal_area_shape_entered :: proc "contextless" () -> TypedSignal(proc(area_rid: RID, area: Area3D, area_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "area_shape_entered")}
+}
+area3d_signal_area_shape_exited :: proc "contextless" () -> TypedSignal(proc(area_rid: RID, area: Area3D, area_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "area_shape_exited")}
+}
+area3d_signal_area_entered :: proc "contextless" () -> TypedSignal(proc(area: Area3D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "area_entered")}
+}
+area3d_signal_area_exited :: proc "contextless" () -> TypedSignal(proc(area: Area3D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Area3D", "area_exited")}
 }
 area_light3d_set_area_texture :: proc "contextless" (self: AreaLight3D, texture: Texture2D) {
 	@(static) __mb: gde.MethodBindPtr
@@ -7788,6 +8024,14 @@ audio_server_register_stream_as_sample :: proc "contextless" (self: AudioServer,
 	__args := [1]gde.ConstTypePtr{&__a_stream}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+audio_server_signal_bus_layout_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AudioServer", "bus_layout_changed")}
+}
+audio_server_signal_bus_renamed :: proc "contextless" () -> TypedSignal(proc(bus_index: i64, old_name: StringName, new_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AudioServer", "bus_renamed")}
+}
 audio_stream_get_length :: proc "contextless" (self: AudioStream) -> f64 {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AudioStream", "get_length", 1740695150) }
@@ -7831,6 +8075,10 @@ audio_stream_is_meta_stream :: proc "contextless" (self: AudioStream) -> bool {
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+audio_stream_signal_parameter_list_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AudioStream", "parameter_list_changed")}
 }
 audio_stream_generator_set_mix_rate :: proc "contextless" (self: AudioStreamGenerator, hz: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -8693,6 +8941,10 @@ audio_stream_player_get_playback_type :: proc "contextless" (self: AudioStreamPl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+audio_stream_player_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AudioStreamPlayer", "finished")}
+}
 audio_stream_player2d_set_stream :: proc "contextless" (self: AudioStreamPlayer2D, stream: AudioStream) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("AudioStreamPlayer2D", "set_stream", 2210767741) }
@@ -8930,6 +9182,10 @@ audio_stream_player2d_get_playback_type :: proc "contextless" (self: AudioStream
 	__ret: AudioServer_PlaybackType
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+audio_stream_player2d_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AudioStreamPlayer2D", "finished")}
 }
 audio_stream_player3d_set_stream :: proc "contextless" (self: AudioStreamPlayer3D, stream: AudioStream) {
 	@(static) __mb: gde.MethodBindPtr
@@ -9280,6 +9536,10 @@ audio_stream_player3d_get_playback_type :: proc "contextless" (self: AudioStream
 	__ret: AudioServer_PlaybackType
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+audio_stream_player3d_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "AudioStreamPlayer3D", "finished")}
 }
 audio_stream_playlist_set_stream_count :: proc "contextless" (self: AudioStreamPlaylist, stream_count: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -9902,6 +10162,22 @@ base_button_get_button_group :: proc "contextless" (self: BaseButton) -> ButtonG
 	__ret: ButtonGroup
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+base_button_signal_pressed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "BaseButton", "pressed")}
+}
+base_button_signal_button_up :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "BaseButton", "button_up")}
+}
+base_button_signal_button_down :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "BaseButton", "button_down")}
+}
+base_button_signal_toggled :: proc "contextless" () -> TypedSignal(proc(toggled_on: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "BaseButton", "toggled")}
 }
 base_material3d_set_albedo :: proc "contextless" (self: BaseMaterial3D, albedo: Color) {
 	@(static) __mb: gde.MethodBindPtr
@@ -11447,6 +11723,14 @@ bone_map_find_profile_bone_name :: proc "contextless" (self: BoneMap, skeleton_b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+bone_map_signal_bone_map_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "BoneMap", "bone_map_updated")}
+}
+bone_map_signal_profile_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "BoneMap", "profile_updated")}
+}
 bone_space_adjuster3d_set_use_bone_skin_scale_for_all_bones :: proc "contextless" (self: BoneSpaceAdjuster3D, enabled: bool) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("BoneSpaceAdjuster3D", "set_use_bone_skin_scale_for_all_bones", 2586408642) }
@@ -12181,6 +12465,10 @@ button_group_is_allow_unpress :: proc "contextless" (self: ButtonGroup) -> bool 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+button_group_signal_pressed :: proc "contextless" () -> TypedSignal(proc(button: BaseButton)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ButtonGroup", "pressed")}
+}
 cpu_particles2d_set_emitting :: proc "contextless" (self: CPUParticles2D, emitting: bool) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("CPUParticles2D", "set_emitting", 2586408642) }
@@ -12738,6 +13026,10 @@ cpu_particles2d_convert_from_particles :: proc "contextless" (self: CPUParticles
 	__a_particles := rawptr(particles)
 	__args := [1]gde.ConstTypePtr{&__a_particles}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+cpu_particles2d_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CPUParticles2D", "finished")}
 }
 cpu_particles3d_set_emitting :: proc "contextless" (self: CPUParticles3D, emitting: bool) {
 	@(static) __mb: gde.MethodBindPtr
@@ -13388,6 +13680,10 @@ cpu_particles3d_convert_from_particles :: proc "contextless" (self: CPUParticles
 	__a_particles := rawptr(particles)
 	__args := [1]gde.ConstTypePtr{&__a_particles}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+cpu_particles3d_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CPUParticles3D", "finished")}
 }
 csg_box3d_set_size :: proc "contextless" (self: CSGBox3D, size: Vector3) {
 	@(static) __mb: gde.MethodBindPtr
@@ -15314,6 +15610,14 @@ camera_feed_set_format :: proc "contextless" (self: CameraFeed, index: i64, para
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
+camera_feed_signal_frame_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CameraFeed", "frame_changed")}
+}
+camera_feed_signal_format_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CameraFeed", "format_changed")}
+}
 camera_server_set_monitoring_feeds :: proc "contextless" (self: CameraServer, is_monitoring_feeds: bool) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("CameraServer", "set_monitoring_feeds", 2586408642) }
@@ -15365,6 +15669,18 @@ camera_server_remove_feed :: proc "contextless" (self: CameraServer, feed: Camer
 	__a_feed := rawptr(feed)
 	__args := [1]gde.ConstTypePtr{&__a_feed}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+camera_server_signal_camera_feed_added :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CameraServer", "camera_feed_added")}
+}
+camera_server_signal_camera_feed_removed :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CameraServer", "camera_feed_removed")}
+}
+camera_server_signal_camera_feeds_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CameraServer", "camera_feeds_updated")}
 }
 camera_texture_set_camera_feed_id :: proc "contextless" (self: CameraTexture, feed_id: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -16250,6 +16566,22 @@ canvas_item_get_oversampling_with_scale :: proc "contextless" (self: CanvasItem)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+canvas_item_signal_draw :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CanvasItem", "draw")}
+}
+canvas_item_signal_visibility_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CanvasItem", "visibility_changed")}
+}
+canvas_item_signal_hidden :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CanvasItem", "hidden")}
+}
+canvas_item_signal_item_rect_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CanvasItem", "item_rect_changed")}
+}
 canvas_item_material_set_blend_mode :: proc "contextless" (self: CanvasItemMaterial, blend_mode: CanvasItemMaterial_BlendMode) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("CanvasItemMaterial", "set_blend_mode", 1786054936) }
@@ -16483,6 +16815,10 @@ canvas_layer_get_canvas :: proc "contextless" (self: CanvasLayer) -> RID {
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+canvas_layer_signal_visibility_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CanvasLayer", "visibility_changed")}
 }
 canvas_modulate_set_color :: proc "contextless" (self: CanvasModulate, color: Color) {
 	@(static) __mb: gde.MethodBindPtr
@@ -18921,6 +19257,26 @@ code_edit_duplicate_lines :: proc "contextless" (self: CodeEdit) {
 	if __mb == nil { __mb = method_bind("CodeEdit", "duplicate_lines", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+code_edit_signal_breakpoint_toggled :: proc "contextless" () -> TypedSignal(proc(line: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CodeEdit", "breakpoint_toggled")}
+}
+code_edit_signal_code_completion_requested :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CodeEdit", "code_completion_requested")}
+}
+code_edit_signal_symbol_lookup :: proc "contextless" () -> TypedSignal(proc(symbol: String, line: i64, column: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CodeEdit", "symbol_lookup")}
+}
+code_edit_signal_symbol_validate :: proc "contextless" () -> TypedSignal(proc(symbol: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CodeEdit", "symbol_validate")}
+}
+code_edit_signal_symbol_hovered :: proc "contextless" () -> TypedSignal(proc(symbol: String, line: i64, column: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CodeEdit", "symbol_hovered")}
+}
 code_highlighter_add_keyword_color :: proc "contextless" (self: CodeHighlighter, keyword: String, color: Color) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("CodeHighlighter", "add_keyword_color", 1636512886) }
@@ -19416,6 +19772,26 @@ collision_object2d_shape_find_owner :: proc "contextless" (self: CollisionObject
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+collision_object2d_signal_input_event :: proc "contextless" () -> TypedSignal(proc(viewport: Node, event: InputEvent, shape_idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject2D", "input_event")}
+}
+collision_object2d_signal_mouse_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject2D", "mouse_entered")}
+}
+collision_object2d_signal_mouse_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject2D", "mouse_exited")}
+}
+collision_object2d_signal_mouse_shape_entered :: proc "contextless" () -> TypedSignal(proc(shape_idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject2D", "mouse_shape_entered")}
+}
+collision_object2d_signal_mouse_shape_exited :: proc "contextless" () -> TypedSignal(proc(shape_idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject2D", "mouse_shape_exited")}
+}
 collision_object3d_set_collision_layer :: proc "contextless" (self: CollisionObject3D, layer: i64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("CollisionObject3D", "set_collision_layer", 1286410249) }
@@ -19668,6 +20044,18 @@ collision_object3d_shape_find_owner :: proc "contextless" (self: CollisionObject
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+collision_object3d_signal_input_event :: proc "contextless" () -> TypedSignal(proc(camera: Node, event: InputEvent, event_position: Vector3, normal: Vector3, shape_idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject3D", "input_event")}
+}
+collision_object3d_signal_mouse_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject3D", "mouse_entered")}
+}
+collision_object3d_signal_mouse_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "CollisionObject3D", "mouse_exited")}
 }
 collision_polygon2d_set_polygon :: proc "contextless" (self: CollisionPolygon2D, polygon: PackedVector2Array) {
 	@(static) __mb: gde.MethodBindPtr
@@ -20215,6 +20603,18 @@ color_picker_get_picker_shape :: proc "contextless" (self: ColorPicker) -> Color
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+color_picker_signal_color_changed :: proc "contextless" () -> TypedSignal(proc(color: Color)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ColorPicker", "color_changed")}
+}
+color_picker_signal_preset_added :: proc "contextless" () -> TypedSignal(proc(color: Color)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ColorPicker", "preset_added")}
+}
+color_picker_signal_preset_removed :: proc "contextless" () -> TypedSignal(proc(color: Color)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ColorPicker", "preset_removed")}
+}
 color_picker_button_set_pick_color :: proc "contextless" (self: ColorPickerButton, color: Color) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ColorPickerButton", "set_pick_color", 2920490490) }
@@ -20270,6 +20670,18 @@ color_picker_button_is_editing_intensity :: proc "contextless" (self: ColorPicke
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+color_picker_button_signal_color_changed :: proc "contextless" () -> TypedSignal(proc(color: Color)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ColorPickerButton", "color_changed")}
+}
+color_picker_button_signal_popup_closed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ColorPickerButton", "popup_closed")}
+}
+color_picker_button_signal_picker_created :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ColorPickerButton", "picker_created")}
 }
 color_rect_set_color :: proc "contextless" (self: ColorRect, color: Color) {
 	@(static) __mb: gde.MethodBindPtr
@@ -20714,6 +21126,14 @@ container_is_accessibility_region :: proc "contextless" (self: Container) -> boo
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+container_signal_pre_sort_children :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Container", "pre_sort_children")}
+}
+container_signal_sort_children :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Container", "sort_children")}
 }
 control_accept_event :: proc "contextless" (self: Control) {
 	@(static) __mb: gde.MethodBindPtr
@@ -22106,6 +22526,46 @@ control_is_localizing_numeral_system :: proc "contextless" (self: Control) -> bo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+control_signal_resized :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "resized")}
+}
+control_signal_gui_input :: proc "contextless" () -> TypedSignal(proc(event: InputEvent)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "gui_input")}
+}
+control_signal_mouse_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "mouse_entered")}
+}
+control_signal_mouse_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "mouse_exited")}
+}
+control_signal_focus_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "focus_entered")}
+}
+control_signal_focus_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "focus_exited")}
+}
+control_signal_size_flags_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "size_flags_changed")}
+}
+control_signal_maximum_size_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "maximum_size_changed")}
+}
+control_signal_minimum_size_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "minimum_size_changed")}
+}
+control_signal_theme_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Control", "theme_changed")}
+}
 convert_transform_modifier3d_set_apply_transform_mode :: proc "contextless" (self: ConvertTransformModifier3D, index: i64, transform_mode: ConvertTransformModifier3D_TransformMode) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ConvertTransformModifier3D", "set_apply_transform_mode", 1386463405) }
@@ -22986,6 +23446,14 @@ curve_set_bake_resolution :: proc "contextless" (self: Curve, resolution: i64) {
 	__a_resolution := resolution
 	__args := [1]gde.ConstTypePtr{&__a_resolution}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+curve_signal_range_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Curve", "range_changed")}
+}
+curve_signal_domain_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Curve", "domain_changed")}
 }
 curve2d_get_point_count :: proc "contextless" (self: Curve2D) -> i64 {
 	@(static) __mb: gde.MethodBindPtr
@@ -26923,6 +27391,10 @@ display_server_pip_mode_set_auto_enter_on_background :: proc "contextless" (self
 	__args := [2]gde.ConstTypePtr{&__a_auto_enter_on_background, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+display_server_signal_orientation_changed :: proc "contextless" () -> TypedSignal(proc(orientation: DisplayServer_SensorOrientation)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "DisplayServer", "orientation_changed")}
+}
 drawable_texture2d_set_format :: proc "contextless" (self: DrawableTexture2D, format: DrawableTexture2D_DrawableFormat) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("DrawableTexture2D", "set_format", 2875673594) }
@@ -27456,6 +27928,22 @@ editor_debugger_session_set_breakpoint :: proc "contextless" (self: EditorDebugg
 	__args := [3]gde.ConstTypePtr{&__a_path, &__a_line, &__a_enabled}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+editor_debugger_session_signal_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorDebuggerSession", "started")}
+}
+editor_debugger_session_signal_stopped :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorDebuggerSession", "stopped")}
+}
+editor_debugger_session_signal_breaked :: proc "contextless" () -> TypedSignal(proc(can_debug: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorDebuggerSession", "breaked")}
+}
+editor_debugger_session_signal_continued :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorDebuggerSession", "continued")}
+}
 editor_dock_open :: proc "contextless" (self: EditorDock) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("EditorDock", "open", 3218959716) }
@@ -27654,6 +28142,14 @@ editor_dock_get_available_layouts :: proc "contextless" (self: EditorDock) -> Ed
 	__ret: EditorDock_DockLayout
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+editor_dock_signal_opened :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorDock", "opened")}
+}
+editor_dock_signal_closed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorDock", "closed")}
 }
 editor_export_platform_get_os_name :: proc "contextless" (self: EditorExportPlatform) -> String {
 	@(static) __mb: gde.MethodBindPtr
@@ -28505,6 +29001,30 @@ editor_file_system_reimport_files :: proc "contextless" (self: EditorFileSystem,
 	__args := [1]gde.ConstTypePtr{&__a_files}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+editor_file_system_signal_filesystem_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorFileSystem", "filesystem_changed")}
+}
+editor_file_system_signal_script_classes_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorFileSystem", "script_classes_updated")}
+}
+editor_file_system_signal_sources_changed :: proc "contextless" () -> TypedSignal(proc(exist: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorFileSystem", "sources_changed")}
+}
+editor_file_system_signal_resources_reimporting :: proc "contextless" () -> TypedSignal(proc(resources: PackedStringArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorFileSystem", "resources_reimporting")}
+}
+editor_file_system_signal_resources_reimported :: proc "contextless" () -> TypedSignal(proc(resources: PackedStringArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorFileSystem", "resources_reimported")}
+}
+editor_file_system_signal_resources_reload :: proc "contextless" () -> TypedSignal(proc(resources: PackedStringArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorFileSystem", "resources_reload")}
+}
 editor_file_system_directory_get_subdir_count :: proc "contextless" (self: EditorFileSystemDirectory) -> i64 {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("EditorFileSystemDirectory", "get_subdir_count", 3905245786) }
@@ -28706,6 +29226,42 @@ editor_inspector_get_property_clipboard :: proc "contextless" () -> Variant {
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, nil, nil, &__ret)
 	return __ret
+}
+editor_inspector_signal_property_selected :: proc "contextless" () -> TypedSignal(proc(property: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "property_selected")}
+}
+editor_inspector_signal_property_keyed :: proc "contextless" () -> TypedSignal(proc(property: String, value: Variant, advance: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "property_keyed")}
+}
+editor_inspector_signal_property_deleted :: proc "contextless" () -> TypedSignal(proc(property: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "property_deleted")}
+}
+editor_inspector_signal_resource_selected :: proc "contextless" () -> TypedSignal(proc(resource: Resource, path: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "resource_selected")}
+}
+editor_inspector_signal_object_id_selected :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "object_id_selected")}
+}
+editor_inspector_signal_property_edited :: proc "contextless" () -> TypedSignal(proc(property: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "property_edited")}
+}
+editor_inspector_signal_property_toggled :: proc "contextless" () -> TypedSignal(proc(property: String, checked: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "property_toggled")}
+}
+editor_inspector_signal_edited_object_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "edited_object_changed")}
+}
+editor_inspector_signal_restart_requested :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorInspector", "restart_requested")}
 }
 editor_inspector_plugin_add_custom_control :: proc "contextless" (self: EditorInspectorPlugin, control: Control) {
 	@(static) __mb: gde.MethodBindPtr
@@ -29872,6 +30428,30 @@ editor_plugin_get_plugin_version :: proc "contextless" (self: EditorPlugin) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+editor_plugin_signal_scene_changed :: proc "contextless" () -> TypedSignal(proc(scene_root: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorPlugin", "scene_changed")}
+}
+editor_plugin_signal_scene_closed :: proc "contextless" () -> TypedSignal(proc(filepath: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorPlugin", "scene_closed")}
+}
+editor_plugin_signal_main_screen_changed :: proc "contextless" () -> TypedSignal(proc(screen_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorPlugin", "main_screen_changed")}
+}
+editor_plugin_signal_resource_saved :: proc "contextless" () -> TypedSignal(proc(resource: Resource)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorPlugin", "resource_saved")}
+}
+editor_plugin_signal_scene_saved :: proc "contextless" () -> TypedSignal(proc(filepath: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorPlugin", "scene_saved")}
+}
+editor_plugin_signal_project_settings_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorPlugin", "project_settings_changed")}
+}
 editor_property_set_label :: proc "contextless" (self: EditorProperty, text: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("EditorProperty", "set_label", 83702148) }
@@ -30117,6 +30697,58 @@ editor_property_emit_changed :: proc "contextless" (self: EditorProperty, proper
 	__args := [4]gde.ConstTypePtr{&__a_property, &__a_value, &__a_field, &__a_changing}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+editor_property_signal_property_changed :: proc "contextless" () -> TypedSignal(proc(property: StringName, value: Variant, field: StringName, changing: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_changed")}
+}
+editor_property_signal_multiple_properties_changed :: proc "contextless" () -> TypedSignal(proc(properties: PackedStringArray, value: Array)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "multiple_properties_changed")}
+}
+editor_property_signal_property_keyed :: proc "contextless" () -> TypedSignal(proc(property: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_keyed")}
+}
+editor_property_signal_property_deleted :: proc "contextless" () -> TypedSignal(proc(property: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_deleted")}
+}
+editor_property_signal_property_keyed_with_value :: proc "contextless" () -> TypedSignal(proc(property: StringName, value: Variant)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_keyed_with_value")}
+}
+editor_property_signal_property_checked :: proc "contextless" () -> TypedSignal(proc(property: StringName, checked: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_checked")}
+}
+editor_property_signal_property_overridden :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_overridden")}
+}
+editor_property_signal_property_favorited :: proc "contextless" () -> TypedSignal(proc(property: StringName, favorited: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_favorited")}
+}
+editor_property_signal_property_pinned :: proc "contextless" () -> TypedSignal(proc(property: StringName, pinned: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_pinned")}
+}
+editor_property_signal_property_can_revert_changed :: proc "contextless" () -> TypedSignal(proc(property: StringName, can_revert: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "property_can_revert_changed")}
+}
+editor_property_signal_resource_selected :: proc "contextless" () -> TypedSignal(proc(path: String, resource: Resource)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "resource_selected")}
+}
+editor_property_signal_object_id_selected :: proc "contextless" () -> TypedSignal(proc(property: StringName, id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "object_id_selected")}
+}
+editor_property_signal_selected :: proc "contextless" () -> TypedSignal(proc(path: String, focusable_idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorProperty", "selected")}
+}
 editor_resource_picker_set_base_type :: proc "contextless" (self: EditorResourcePicker, base_type: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("EditorResourcePicker", "set_base_type", 83702148) }
@@ -30188,6 +30820,14 @@ editor_resource_picker_is_editable :: proc "contextless" (self: EditorResourcePi
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+editor_resource_picker_signal_resource_selected :: proc "contextless" () -> TypedSignal(proc(resource: Resource, inspect: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorResourcePicker", "resource_selected")}
+}
+editor_resource_picker_signal_resource_changed :: proc "contextless" () -> TypedSignal(proc(resource: Resource)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorResourcePicker", "resource_changed")}
+}
 editor_resource_preview_queue_resource_preview :: proc "contextless" (self: EditorResourcePreview, path: String, receiver: Object, receiver_func: StringName, userdata: Variant) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("EditorResourcePreview", "queue_resource_preview", 233177534) }
@@ -30228,6 +30868,10 @@ editor_resource_preview_check_for_invalidation :: proc "contextless" (self: Edit
 	__a_path := transmute([1]uintptr)path
 	__args := [1]gde.ConstTypePtr{&__a_path}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+editor_resource_preview_signal_preview_invalidated :: proc "contextless" () -> TypedSignal(proc(path: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorResourcePreview", "preview_invalidated")}
 }
 editor_resource_preview_generator_request_draw_and_wait :: proc "contextless" (self: EditorResourcePreviewGenerator, viewport: RID) {
 	@(static) __mb: gde.MethodBindPtr
@@ -30374,6 +31018,10 @@ editor_selection_get_transformable_selected_nodes :: proc "contextless" (self: E
 	__ret: TypedArray(Node)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+editor_selection_signal_selection_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSelection", "selection_changed")}
 }
 editor_settings_has_setting :: proc "contextless" (self: EditorSettings, name: String) -> bool {
 	@(static) __mb: gde.MethodBindPtr
@@ -30554,6 +31202,10 @@ editor_settings_mark_setting_changed :: proc "contextless" (self: EditorSettings
 	__args := [1]gde.ConstTypePtr{&__a_setting}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+editor_settings_signal_settings_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSettings", "settings_changed")}
+}
 editor_spin_slider_set_label :: proc "contextless" (self: EditorSpinSlider, label: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("EditorSpinSlider", "set_label", 83702148) }
@@ -30665,6 +31317,26 @@ editor_spin_slider_is_deferred_drag_mode_enabled :: proc "contextless" (self: Ed
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+editor_spin_slider_signal_grabbed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSpinSlider", "grabbed")}
+}
+editor_spin_slider_signal_ungrabbed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSpinSlider", "ungrabbed")}
+}
+editor_spin_slider_signal_updown_pressed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSpinSlider", "updown_pressed")}
+}
+editor_spin_slider_signal_value_focus_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSpinSlider", "value_focus_entered")}
+}
+editor_spin_slider_signal_value_focus_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorSpinSlider", "value_focus_exited")}
 }
 editor_toaster_push_toast :: proc "contextless" (self: EditorToaster, message: String, severity: EditorToaster_Severity, tooltip: String) {
 	@(static) __mb: gde.MethodBindPtr
@@ -30796,6 +31468,14 @@ editor_undo_redo_manager_clear_history :: proc "contextless" (self: EditorUndoRe
 	__a_increase_version := u8(increase_version)
 	__args := [2]gde.ConstTypePtr{&__a_id, &__a_increase_version}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+editor_undo_redo_manager_signal_history_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorUndoRedoManager", "history_changed")}
+}
+editor_undo_redo_manager_signal_version_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "EditorUndoRedoManager", "version_changed")}
 }
 editor_vcs_interface_create_diff_line :: proc "contextless" (self: EditorVCSInterface, new_line_no: i64, old_line_no: i64, content: String, status: String) -> Dictionary {
 	@(static) __mb: gde.MethodBindPtr
@@ -34002,6 +34682,22 @@ file_dialog_is_mode_overriding_title :: proc "contextless" (self: FileDialog) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+file_dialog_signal_file_selected :: proc "contextless" () -> TypedSignal(proc(path: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileDialog", "file_selected")}
+}
+file_dialog_signal_files_selected :: proc "contextless" () -> TypedSignal(proc(paths: PackedStringArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileDialog", "files_selected")}
+}
+file_dialog_signal_dir_selected :: proc "contextless" () -> TypedSignal(proc(dir: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileDialog", "dir_selected")}
+}
+file_dialog_signal_filename_filter_changed :: proc "contextless" () -> TypedSignal(proc(filter: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileDialog", "filename_filter_changed")}
+}
 file_system_dock_navigate_to_path :: proc "contextless" (self: FileSystemDock, path: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("FileSystemDock", "navigate_to_path", 83702148) }
@@ -34022,6 +34718,46 @@ file_system_dock_remove_resource_tooltip_plugin :: proc "contextless" (self: Fil
 	__a_plugin := rawptr(plugin)
 	__args := [1]gde.ConstTypePtr{&__a_plugin}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+file_system_dock_signal_inherit :: proc "contextless" () -> TypedSignal(proc(file: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "inherit")}
+}
+file_system_dock_signal_instantiate :: proc "contextless" () -> TypedSignal(proc(files: PackedStringArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "instantiate")}
+}
+file_system_dock_signal_resource_removed :: proc "contextless" () -> TypedSignal(proc(resource: Resource)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "resource_removed")}
+}
+file_system_dock_signal_file_removed :: proc "contextless" () -> TypedSignal(proc(file: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "file_removed")}
+}
+file_system_dock_signal_folder_removed :: proc "contextless" () -> TypedSignal(proc(folder: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "folder_removed")}
+}
+file_system_dock_signal_files_moved :: proc "contextless" () -> TypedSignal(proc(old_file: String, new_file: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "files_moved")}
+}
+file_system_dock_signal_folder_moved :: proc "contextless" () -> TypedSignal(proc(old_folder: String, new_folder: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "folder_moved")}
+}
+file_system_dock_signal_folder_color_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "folder_color_changed")}
+}
+file_system_dock_signal_selection_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "selection_changed")}
+}
+file_system_dock_signal_display_mode_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FileSystemDock", "display_mode_changed")}
 }
 flow_container_get_line_count :: proc "contextless" (self: FlowContainer) -> i64 {
 	@(static) __mb: gde.MethodBindPtr
@@ -34367,6 +35103,10 @@ foldable_container_remove_title_bar_control :: proc "contextless" (self: Foldabl
 	__args := [1]gde.ConstTypePtr{&__a_control}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+foldable_container_signal_folding_changed :: proc "contextless" () -> TypedSignal(proc(is_folded: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FoldableContainer", "folding_changed")}
+}
 foldable_group_get_expanded_container :: proc "contextless" (self: FoldableGroup) -> FoldableContainer {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("FoldableGroup", "get_expanded_container", 1427441056) }
@@ -34394,6 +35134,10 @@ foldable_group_is_allow_folding_all :: proc "contextless" (self: FoldableGroup) 
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+foldable_group_signal_expanded :: proc "contextless" () -> TypedSignal(proc(container: FoldableContainer)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "FoldableGroup", "expanded")}
 }
 font_set_fallbacks :: proc "contextless" (self: Font, fallbacks: TypedArray(Font)) {
 	@(static) __mb: gde.MethodBindPtr
@@ -36067,6 +36811,18 @@ gd_extension_manager_get_extension :: proc "contextless" (self: GDExtensionManag
 	__ret: GDExtension
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+gd_extension_manager_signal_extensions_reloaded :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GDExtensionManager", "extensions_reloaded")}
+}
+gd_extension_manager_signal_extension_loaded :: proc "contextless" () -> TypedSignal(proc(extension: GDExtension)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GDExtensionManager", "extension_loaded")}
+}
+gd_extension_manager_signal_extension_unloading :: proc "contextless" () -> TypedSignal(proc(extension: GDExtension)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GDExtensionManager", "extension_unloading")}
 }
 // Owns the Variant it answers: destroy it.
 gd_script_new :: proc "contextless" (self: GDScript, rest: ..Variant) -> Variant {
@@ -39232,6 +39988,10 @@ gpu_particles2d_get_seed :: proc "contextless" (self: GPUParticles2D) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+gpu_particles2d_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GPUParticles2D", "finished")}
+}
 gpu_particles3d_set_emitting :: proc "contextless" (self: GPUParticles3D, emitting: bool) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("GPUParticles3D", "set_emitting", 2586408642) }
@@ -39683,6 +40443,10 @@ gpu_particles3d_request_particles_process :: proc "contextless" (self: GPUPartic
 	__a_process_time_residual := process_time_residual
 	__args := [2]gde.ConstTypePtr{&__a_process_time, &__a_process_time_residual}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+gpu_particles3d_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GPUParticles3D", "finished")}
 }
 gpu_particles_attractor3d_set_cull_mask :: proc "contextless" (self: GPUParticlesAttractor3D, mask: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -41680,6 +42444,82 @@ graph_edit_set_selected :: proc "contextless" (self: GraphEdit, node: Node) {
 	__args := [1]gde.ConstTypePtr{&__a_node}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+graph_edit_signal_connection_request :: proc "contextless" () -> TypedSignal(proc(from_node: StringName, from_port: i64, to_node: StringName, to_port: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "connection_request")}
+}
+graph_edit_signal_disconnection_request :: proc "contextless" () -> TypedSignal(proc(from_node: StringName, from_port: i64, to_node: StringName, to_port: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "disconnection_request")}
+}
+graph_edit_signal_connection_to_empty :: proc "contextless" () -> TypedSignal(proc(from_node: StringName, from_port: i64, release_position: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "connection_to_empty")}
+}
+graph_edit_signal_connection_from_empty :: proc "contextless" () -> TypedSignal(proc(to_node: StringName, to_port: i64, release_position: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "connection_from_empty")}
+}
+graph_edit_signal_connection_drag_started :: proc "contextless" () -> TypedSignal(proc(from_node: StringName, from_port: i64, is_output: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "connection_drag_started")}
+}
+graph_edit_signal_connection_drag_ended :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "connection_drag_ended")}
+}
+graph_edit_signal_copy_nodes_request :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "copy_nodes_request")}
+}
+graph_edit_signal_cut_nodes_request :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "cut_nodes_request")}
+}
+graph_edit_signal_paste_nodes_request :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "paste_nodes_request")}
+}
+graph_edit_signal_duplicate_nodes_request :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "duplicate_nodes_request")}
+}
+graph_edit_signal_delete_nodes_request :: proc "contextless" () -> TypedSignal(proc(nodes: TypedArray(StringName))) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "delete_nodes_request")}
+}
+graph_edit_signal_node_selected :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "node_selected")}
+}
+graph_edit_signal_node_deselected :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "node_deselected")}
+}
+graph_edit_signal_frame_rect_changed :: proc "contextless" () -> TypedSignal(proc(frame: GraphFrame, new_rect: Rect2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "frame_rect_changed")}
+}
+graph_edit_signal_popup_request :: proc "contextless" () -> TypedSignal(proc(at_position: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "popup_request")}
+}
+graph_edit_signal_begin_node_move :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "begin_node_move")}
+}
+graph_edit_signal_end_node_move :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "end_node_move")}
+}
+graph_edit_signal_graph_elements_linked_to_frame_request :: proc "contextless" () -> TypedSignal(proc(elements: Array, frame: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "graph_elements_linked_to_frame_request")}
+}
+graph_edit_signal_scroll_offset_changed :: proc "contextless" () -> TypedSignal(proc(offset: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphEdit", "scroll_offset_changed")}
+}
 graph_element_set_resizable :: proc "contextless" (self: GraphElement, resizable: bool) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("GraphElement", "set_resizable", 2586408642) }
@@ -41763,6 +42603,38 @@ graph_element_get_position_offset :: proc "contextless" (self: GraphElement) -> 
 	__ret: Vector2
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+graph_element_signal_node_selected :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "node_selected")}
+}
+graph_element_signal_node_deselected :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "node_deselected")}
+}
+graph_element_signal_raise_request :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "raise_request")}
+}
+graph_element_signal_delete_request :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "delete_request")}
+}
+graph_element_signal_resize_request :: proc "contextless" () -> TypedSignal(proc(new_size: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "resize_request")}
+}
+graph_element_signal_resize_end :: proc "contextless" () -> TypedSignal(proc(new_size: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "resize_end")}
+}
+graph_element_signal_dragged :: proc "contextless" () -> TypedSignal(proc(from: Vector2, to: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "dragged")}
+}
+graph_element_signal_position_offset_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphElement", "position_offset_changed")}
 }
 graph_frame_set_title :: proc "contextless" (self: GraphFrame, title: String) {
 	@(static) __mb: gde.MethodBindPtr
@@ -41854,6 +42726,10 @@ graph_frame_get_tint_color :: proc "contextless" (self: GraphFrame) -> Color {
 	__ret: Color
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+graph_frame_signal_autoshrink_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphFrame", "autoshrink_changed")}
 }
 graph_node_set_title :: proc "contextless" (self: GraphNode, title: String) {
 	@(static) __mb: gde.MethodBindPtr
@@ -42206,6 +43082,14 @@ graph_node_get_output_port_slot :: proc "contextless" (self: GraphNode, port_idx
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+graph_node_signal_slot_updated :: proc "contextless" () -> TypedSignal(proc(slot_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphNode", "slot_updated")}
+}
+graph_node_signal_slot_sizes_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GraphNode", "slot_sizes_changed")}
 }
 grid_container_set_columns :: proc "contextless" (self: GridContainer, columns: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -42678,6 +43562,14 @@ grid_map_get_debug_octant_color :: proc "contextless" (self: GridMap) -> Color {
 	__ret: Color
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+grid_map_signal_cell_size_changed :: proc "contextless" () -> TypedSignal(proc(cell_size: Vector3)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GridMap", "cell_size_changed")}
+}
+grid_map_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "GridMap", "changed")}
 }
 grid_map_editor_plugin_get_current_grid_map :: proc "contextless" (self: GridMapEditorPlugin) -> GridMap {
 	@(static) __mb: gde.MethodBindPtr
@@ -43157,6 +44049,10 @@ http_request_set_https_proxy :: proc "contextless" (self: HTTPRequest, host: Str
 	__a_port := port
 	__args := [2]gde.ConstTypePtr{&__a_host, &__a_port}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+http_request_signal_request_completed :: proc "contextless" () -> TypedSignal(proc(result: i64, response_code: i64, headers: PackedStringArray, body: PackedByteArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "HTTPRequest", "request_completed")}
 }
 hashing_context_start :: proc "contextless" (self: HashingContext, type_: HashingContext_HashType) -> Error {
 	@(static) __mb: gde.MethodBindPtr
@@ -45267,6 +46163,10 @@ input_is_emulating_touch_from_mouse :: proc "contextless" (self: Input) -> bool 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+input_signal_joy_connection_changed :: proc "contextless" () -> TypedSignal(proc(device: i64, connected: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Input", "joy_connection_changed")}
+}
 input_event_set_device :: proc "contextless" (self: InputEvent, device: i64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("InputEvent", "set_device", 1286410249) }
@@ -46413,6 +47313,10 @@ input_map_load_from_project_settings :: proc "contextless" (self: InputMap) {
 	if __mb == nil { __mb = method_bind("InputMap", "load_from_project_settings", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+input_map_signal_project_settings_loaded :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "InputMap", "project_settings_loaded")}
+}
 instance_placeholder_get_stored_values :: proc "contextless" (self: InstancePlaceholder, with_order: bool) -> Dictionary {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("InstancePlaceholder", "get_stored_values", 2230153369) }
@@ -47088,6 +47992,26 @@ item_list_force_update_list_size :: proc "contextless" (self: ItemList) {
 	if __mb == nil { __mb = method_bind("ItemList", "force_update_list_size", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+item_list_signal_item_selected :: proc "contextless" () -> TypedSignal(proc(index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ItemList", "item_selected")}
+}
+item_list_signal_empty_clicked :: proc "contextless" () -> TypedSignal(proc(at_position: Vector2, mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ItemList", "empty_clicked")}
+}
+item_list_signal_item_clicked :: proc "contextless" () -> TypedSignal(proc(index: i64, at_position: Vector2, mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ItemList", "item_clicked")}
+}
+item_list_signal_multi_selected :: proc "contextless" () -> TypedSignal(proc(index: i64, selected: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ItemList", "multi_selected")}
+}
+item_list_signal_item_activated :: proc "contextless" () -> TypedSignal(proc(index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ItemList", "item_activated")}
+}
 iterate_ik3d_set_max_iterations :: proc "contextless" (self: IterateIK3D, max_iterations: i64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("IterateIK3D", "set_max_iterations", 1286410249) }
@@ -47637,6 +48561,10 @@ java_script_bridge_force_fs_sync :: proc "contextless" (self: JavaScriptBridge) 
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("JavaScriptBridge", "force_fs_sync", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
+}
+java_script_bridge_signal_pwa_update_available :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "JavaScriptBridge", "pwa_update_available")}
 }
 joint2d_set_node_a :: proc "contextless" (self: Joint2D, node: NodePath) {
 	@(static) __mb: gde.MethodBindPtr
@@ -51067,6 +51995,22 @@ line_edit_is_select_all_on_focus :: proc "contextless" (self: LineEdit) -> bool 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+line_edit_signal_text_changed :: proc "contextless" () -> TypedSignal(proc(new_text: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "LineEdit", "text_changed")}
+}
+line_edit_signal_text_change_rejected :: proc "contextless" () -> TypedSignal(proc(rejected_substring: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "LineEdit", "text_change_rejected")}
+}
+line_edit_signal_text_submitted :: proc "contextless" () -> TypedSignal(proc(new_text: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "LineEdit", "text_submitted")}
+}
+line_edit_signal_editing_toggled :: proc "contextless" () -> TypedSignal(proc(toggled_on: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "LineEdit", "editing_toggled")}
+}
 link_button_set_text :: proc "contextless" (self: LinkButton, text: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("LinkButton", "set_text", 83702148) }
@@ -51648,6 +52592,10 @@ look_at_modifier3d_is_target_within_limitation :: proc "contextless" (self: Look
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+main_loop_signal_on_request_permissions_result :: proc "contextless" () -> TypedSignal(proc(permission: String, granted: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MainLoop", "on_request_permissions_result")}
+}
 marker2d_set_gizmo_extents :: proc "contextless" (self: Marker2D, extents: f64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Marker2D", "set_gizmo_extents", 373806689) }
@@ -52002,6 +52950,10 @@ menu_button_get_item_count :: proc "contextless" (self: MenuButton) -> i64 {
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+menu_button_signal_about_to_popup :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MenuButton", "about_to_popup")}
 }
 mesh_set_lightmap_size_hint :: proc "contextless" (self: Mesh, size: Vector2i) {
 	@(static) __mb: gde.MethodBindPtr
@@ -52651,6 +53603,10 @@ mesh_instance2d_get_texture :: proc "contextless" (self: MeshInstance2D) -> Text
 	__ret: Texture2D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+mesh_instance2d_signal_texture_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MeshInstance2D", "texture_changed")}
 }
 mesh_instance3d_set_mesh :: proc "contextless" (self: MeshInstance3D, mesh: Mesh) {
 	@(static) __mb: gde.MethodBindPtr
@@ -53624,6 +54580,10 @@ multi_mesh_instance2d_get_texture :: proc "contextless" (self: MultiMeshInstance
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+multi_mesh_instance2d_signal_texture_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiMeshInstance2D", "texture_changed")}
+}
 multi_mesh_instance3d_set_multimesh :: proc "contextless" (self: MultiMeshInstance3D, multimesh: MultiMesh) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("MultiMeshInstance3D", "set_multimesh", 2246127404) }
@@ -53750,6 +54710,26 @@ multiplayer_api_create_default_interface :: proc "contextless" () -> Multiplayer
 	gde.object_method_bind_ptrcall(__mb, nil, nil, &__ret)
 	return __ret
 }
+multiplayer_api_signal_peer_connected :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerAPI", "peer_connected")}
+}
+multiplayer_api_signal_peer_disconnected :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerAPI", "peer_disconnected")}
+}
+multiplayer_api_signal_connected_to_server :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerAPI", "connected_to_server")}
+}
+multiplayer_api_signal_connection_failed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerAPI", "connection_failed")}
+}
+multiplayer_api_signal_server_disconnected :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerAPI", "server_disconnected")}
+}
 multiplayer_peer_set_transfer_channel :: proc "contextless" (self: MultiplayerPeer, channel: i64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("MultiplayerPeer", "set_transfer_channel", 1286410249) }
@@ -53866,6 +54846,14 @@ multiplayer_peer_is_server_relay_supported :: proc "contextless" (self: Multipla
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+multiplayer_peer_signal_peer_connected :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerPeer", "peer_connected")}
+}
+multiplayer_peer_signal_peer_disconnected :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerPeer", "peer_disconnected")}
+}
 multiplayer_spawner_add_spawnable_scene :: proc "contextless" (self: MultiplayerSpawner, path: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("MultiplayerSpawner", "add_spawnable_scene", 83702148) }
@@ -53944,6 +54932,14 @@ multiplayer_spawner_set_spawn_function :: proc "contextless" (self: MultiplayerS
 	__a_spawn_function := transmute([2]uintptr)spawn_function
 	__args := [1]gde.ConstTypePtr{&__a_spawn_function}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+multiplayer_spawner_signal_despawned :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerSpawner", "despawned")}
+}
+multiplayer_spawner_signal_spawned :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerSpawner", "spawned")}
 }
 multiplayer_synchronizer_set_root_path :: proc "contextless" (self: MultiplayerSynchronizer, path: NodePath) {
 	@(static) __mb: gde.MethodBindPtr
@@ -54067,6 +55063,18 @@ multiplayer_synchronizer_get_visibility_for :: proc "contextless" (self: Multipl
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
+}
+multiplayer_synchronizer_signal_synchronized :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerSynchronizer", "synchronized")}
+}
+multiplayer_synchronizer_signal_delta_synchronized :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerSynchronizer", "delta_synchronized")}
+}
+multiplayer_synchronizer_signal_visibility_changed :: proc "contextless" () -> TypedSignal(proc(for_peer: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "MultiplayerSynchronizer", "visibility_changed")}
 }
 mutex_lock :: proc "contextless" (self: Mutex) {
 	@(static) __mb: gde.MethodBindPtr
@@ -55356,6 +56364,30 @@ navigation_agent2d_get_debug_path_custom_line_width :: proc "contextless" (self:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+navigation_agent2d_signal_path_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent2D", "path_changed")}
+}
+navigation_agent2d_signal_target_reached :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent2D", "target_reached")}
+}
+navigation_agent2d_signal_waypoint_reached :: proc "contextless" () -> TypedSignal(proc(details: Dictionary)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent2D", "waypoint_reached")}
+}
+navigation_agent2d_signal_link_reached :: proc "contextless" () -> TypedSignal(proc(details: Dictionary)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent2D", "link_reached")}
+}
+navigation_agent2d_signal_navigation_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent2D", "navigation_finished")}
+}
+navigation_agent2d_signal_velocity_computed :: proc "contextless" () -> TypedSignal(proc(safe_velocity: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent2D", "velocity_computed")}
+}
 navigation_agent3d_get_rid :: proc "contextless" (self: NavigationAgent3D) -> RID {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("NavigationAgent3D", "get_rid", 2944877500) }
@@ -55967,6 +56999,30 @@ navigation_agent3d_get_debug_path_custom_point_size :: proc "contextless" (self:
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+navigation_agent3d_signal_path_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent3D", "path_changed")}
+}
+navigation_agent3d_signal_target_reached :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent3D", "target_reached")}
+}
+navigation_agent3d_signal_waypoint_reached :: proc "contextless" () -> TypedSignal(proc(details: Dictionary)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent3D", "waypoint_reached")}
+}
+navigation_agent3d_signal_link_reached :: proc "contextless" () -> TypedSignal(proc(details: Dictionary)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent3D", "link_reached")}
+}
+navigation_agent3d_signal_navigation_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent3D", "navigation_finished")}
+}
+navigation_agent3d_signal_velocity_computed :: proc "contextless" () -> TypedSignal(proc(safe_velocity: Vector3)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationAgent3D", "velocity_computed")}
 }
 navigation_link2d_get_rid :: proc "contextless" (self: NavigationLink2D) -> RID {
 	@(static) __mb: gde.MethodBindPtr
@@ -58250,6 +59306,14 @@ navigation_region2d_get_bounds :: proc "contextless" (self: NavigationRegion2D) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+navigation_region2d_signal_navigation_polygon_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationRegion2D", "navigation_polygon_changed")}
+}
+navigation_region2d_signal_bake_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationRegion2D", "bake_finished")}
+}
 navigation_region3d_get_rid :: proc "contextless" (self: NavigationRegion3D) -> RID {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("NavigationRegion3D", "get_rid", 2944877500) }
@@ -58400,6 +59464,14 @@ navigation_region3d_get_bounds :: proc "contextless" (self: NavigationRegion3D) 
 	__ret: AABB
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+navigation_region3d_signal_navigation_mesh_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationRegion3D", "navigation_mesh_changed")}
+}
+navigation_region3d_signal_bake_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationRegion3D", "bake_finished")}
 }
 navigation_server2d_get_maps :: proc "contextless" (self: NavigationServer2D) -> TypedArray(RID) {
 	@(static) __mb: gde.MethodBindPtr
@@ -59574,6 +60646,18 @@ navigation_server2d_get_process_info :: proc "contextless" (self: NavigationServ
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+navigation_server2d_signal_map_changed :: proc "contextless" () -> TypedSignal(proc(map_: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationServer2D", "map_changed")}
+}
+navigation_server2d_signal_navigation_debug_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationServer2D", "navigation_debug_changed")}
+}
+navigation_server2d_signal_avoidance_debug_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationServer2D", "avoidance_debug_changed")}
 }
 navigation_server2d_manager_register_server :: proc "contextless" (self: NavigationServer2DManager, name: String, create_callback: Callable) {
 	@(static) __mb: gde.MethodBindPtr
@@ -60919,6 +62003,18 @@ navigation_server3d_get_process_info :: proc "contextless" (self: NavigationServ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+navigation_server3d_signal_map_changed :: proc "contextless" () -> TypedSignal(proc(map_: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationServer3D", "map_changed")}
+}
+navigation_server3d_signal_navigation_debug_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationServer3D", "navigation_debug_changed")}
+}
+navigation_server3d_signal_avoidance_debug_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NavigationServer3D", "avoidance_debug_changed")}
+}
 navigation_server3d_manager_register_server :: proc "contextless" (self: NavigationServer3DManager, name: String, create_callback: Callable) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("NavigationServer3DManager", "register_server", 2137474292) }
@@ -61022,6 +62118,10 @@ nine_patch_rect_get_v_axis_stretch_mode :: proc "contextless" (self: NinePatchRe
 	__ret: NinePatchRect_AxisStretchMode
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+nine_patch_rect_signal_texture_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "NinePatchRect", "texture_changed")}
 }
 node_print_orphan_nodes :: proc "contextless" () {
 	@(static) __mb: gde.MethodBindPtr
@@ -61954,6 +63054,50 @@ node_notify_thread_safe :: proc "contextless" (self: Node, what: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_what}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+node_signal_ready :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "ready")}
+}
+node_signal_renamed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "renamed")}
+}
+node_signal_tree_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "tree_entered")}
+}
+node_signal_tree_exiting :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "tree_exiting")}
+}
+node_signal_tree_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "tree_exited")}
+}
+node_signal_child_entered_tree :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "child_entered_tree")}
+}
+node_signal_child_exiting_tree :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "child_exiting_tree")}
+}
+node_signal_child_order_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "child_order_changed")}
+}
+node_signal_replacing_by :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "replacing_by")}
+}
+node_signal_editor_description_changed :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "editor_description_changed")}
+}
+node_signal_editor_state_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node", "editor_state_changed")}
+}
 node2d_set_position :: proc "contextless" (self: Node2D, position: Vector2) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Node2D", "set_position", 743155724) }
@@ -62690,6 +63834,10 @@ node3d_to_global :: proc "contextless" (self: Node3D, local_point: Vector3) -> V
 	__ret: Vector3
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+node3d_signal_visibility_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Node3D", "visibility_changed")}
 }
 noise_get_noise_1d :: proc "contextless" (self: Noise, x: f64) -> f64 {
 	@(static) __mb: gde.MethodBindPtr
@@ -64128,6 +65276,14 @@ object_cancel_free :: proc "contextless" (self: Object) {
 	if __mb == nil { __mb = method_bind("Object", "cancel_free", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+object_signal_script_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Object", "script_changed")}
+}
+object_signal_property_list_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Object", "property_list_changed")}
+}
 occluder3d_get_vertices :: proc "contextless" (self: Occluder3D) -> PackedVector3Array {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Occluder3D", "get_vertices", 497664490) }
@@ -65001,6 +66157,10 @@ open_xr_anchor_tracker_get_uuid :: proc "contextless" (self: OpenXRAnchorTracker
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+open_xr_anchor_tracker_signal_uuid_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRAnchorTracker", "uuid_changed")}
+}
 open_xr_android_thread_settings_extension_set_application_thread_type :: proc "contextless" (self: OpenXRAndroidThreadSettingsExtension, thread_type: OpenXRAndroidThreadSettingsExtension_ThreadType, thread_id: i64) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRAndroidThreadSettingsExtension", "set_application_thread_type", 1558751158) }
@@ -65026,6 +66186,10 @@ open_xr_binding_modifier_editor_setup :: proc "contextless" (self: OpenXRBinding
 	__a_binding_modifier := rawptr(binding_modifier)
 	__args := [2]gde.ConstTypePtr{&__a_action_map, &__a_binding_modifier}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+open_xr_binding_modifier_editor_signal_binding_modifier_removed :: proc "contextless" () -> TypedSignal(proc(binding_modifier_editor: Object)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRBindingModifierEditor", "binding_modifier_removed")}
 }
 open_xr_composition_layer_set_layer_viewport :: proc "contextless" (self: OpenXRCompositionLayer, viewport: SubViewport) {
 	@(static) __mb: gde.MethodBindPtr
@@ -65712,6 +66876,10 @@ open_xr_future_result_get_result_value :: proc "contextless" (self: OpenXRFuture
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+open_xr_future_result_signal_completed :: proc "contextless" () -> TypedSignal(proc(result: OpenXRFutureResult)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRFutureResult", "completed")}
+}
 open_xr_hand_set_hand :: proc "contextless" (self: OpenXRHand, hand: OpenXRHand_Hands) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRHand", "set_hand", 1849328560) }
@@ -66350,6 +67518,54 @@ open_xr_interface_set_gpu_level :: proc "contextless" (self: OpenXRInterface, le
 	__args := [1]gde.ConstTypePtr{&__a_level}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+open_xr_interface_signal_session_begun :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "session_begun")}
+}
+open_xr_interface_signal_session_stopping :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "session_stopping")}
+}
+open_xr_interface_signal_session_synchronized :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "session_synchronized")}
+}
+open_xr_interface_signal_session_focussed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "session_focussed")}
+}
+open_xr_interface_signal_session_visible :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "session_visible")}
+}
+open_xr_interface_signal_session_loss_pending :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "session_loss_pending")}
+}
+open_xr_interface_signal_instance_exiting :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "instance_exiting")}
+}
+open_xr_interface_signal_pose_recentered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "pose_recentered")}
+}
+open_xr_interface_signal_refresh_rate_changed :: proc "contextless" () -> TypedSignal(proc(refresh_rate: f64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "refresh_rate_changed")}
+}
+open_xr_interface_signal_cpu_level_changed :: proc "contextless" () -> TypedSignal(proc(sub_domain: i64, from_level: i64, to_level: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "cpu_level_changed")}
+}
+open_xr_interface_signal_gpu_level_changed :: proc "contextless" () -> TypedSignal(proc(sub_domain: i64, from_level: i64, to_level: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "gpu_level_changed")}
+}
+open_xr_interface_signal_user_presence_changed :: proc "contextless" () -> TypedSignal(proc(is_user_present: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRInterface", "user_presence_changed")}
+}
 open_xr_marker_tracker_set_bounds_size :: proc "contextless" (self: OpenXRMarkerTracker, bounds_size: Vector2) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRMarkerTracker", "set_bounds_size", 743155724) }
@@ -66501,6 +67717,10 @@ open_xr_plane_tracker_get_shape :: proc "contextless" (self: OpenXRPlaneTracker,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+open_xr_plane_tracker_signal_mesh_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRPlaneTracker", "mesh_changed")}
+}
 open_xr_render_model_get_top_level_path :: proc "contextless" (self: OpenXRRenderModel) -> String {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRRenderModel", "get_top_level_path", 201670096) }
@@ -66521,6 +67741,10 @@ open_xr_render_model_set_render_model :: proc "contextless" (self: OpenXRRenderM
 	__a_render_model := transmute([1]uintptr)render_model
 	__args := [1]gde.ConstTypePtr{&__a_render_model}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+open_xr_render_model_signal_render_model_top_level_path_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRRenderModel", "render_model_top_level_path_changed")}
 }
 open_xr_render_model_extension_is_active :: proc "contextless" (self: OpenXRRenderModelExtension) -> bool {
 	@(static) __mb: gde.MethodBindPtr
@@ -66636,6 +67860,18 @@ open_xr_render_model_extension_render_model_get_animatable_node_transform :: pro
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+open_xr_render_model_extension_signal_render_model_added :: proc "contextless" () -> TypedSignal(proc(render_model: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRRenderModelExtension", "render_model_added")}
+}
+open_xr_render_model_extension_signal_render_model_removed :: proc "contextless" () -> TypedSignal(proc(render_model: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRRenderModelExtension", "render_model_removed")}
+}
+open_xr_render_model_extension_signal_render_model_top_level_path_changed :: proc "contextless" () -> TypedSignal(proc(render_model: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRRenderModelExtension", "render_model_top_level_path_changed")}
+}
 open_xr_render_model_manager_get_tracker :: proc "contextless" (self: OpenXRRenderModelManager) -> OpenXRRenderModelManager_RenderModelTracker {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRRenderModelManager", "get_tracker", 2456466356) }
@@ -66663,6 +67899,14 @@ open_xr_render_model_manager_set_make_local_to_pose :: proc "contextless" (self:
 	__a_make_local_to_pose := transmute([1]uintptr)make_local_to_pose
 	__args := [1]gde.ConstTypePtr{&__a_make_local_to_pose}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+open_xr_render_model_manager_signal_render_model_added :: proc "contextless" () -> TypedSignal(proc(render_model: OpenXRRenderModel)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRRenderModelManager", "render_model_added")}
+}
+open_xr_render_model_manager_signal_render_model_removed :: proc "contextless" () -> TypedSignal(proc(render_model: OpenXRRenderModel)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRRenderModelManager", "render_model_removed")}
 }
 open_xr_spatial_anchor_capability_is_spatial_anchor_supported :: proc "contextless" (self: OpenXRSpatialAnchorCapability) -> bool {
 	@(static) __mb: gde.MethodBindPtr
@@ -67149,6 +68393,30 @@ open_xr_spatial_container_extension_request_spatial_container_visible :: proc "c
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
+open_xr_spatial_container_extension_signal_spatial_container_bounds_changed :: proc "contextless" () -> TypedSignal(proc(spatial_container_rid: RID, spatial_container_infinite_bounds: bool, spatial_container_bounds_mode: i64, spatial_container_bounds: Vector3)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialContainerExtension", "spatial_container_bounds_changed")}
+}
+open_xr_spatial_container_extension_signal_spatial_container_bounds_mode_request_denied :: proc "contextless" () -> TypedSignal(proc(spatial_container_rid: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialContainerExtension", "spatial_container_bounds_mode_request_denied")}
+}
+open_xr_spatial_container_extension_signal_spatial_container_closed :: proc "contextless" () -> TypedSignal(proc(spatial_container_rid: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialContainerExtension", "spatial_container_closed")}
+}
+open_xr_spatial_container_extension_signal_spatial_container_interactable_changed :: proc "contextless" () -> TypedSignal(proc(spatial_container_rid: RID, spatial_container_interactable: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialContainerExtension", "spatial_container_interactable_changed")}
+}
+open_xr_spatial_container_extension_signal_spatial_container_visible_changed :: proc "contextless" () -> TypedSignal(proc(spatial_container_rid: RID, spatial_container_visible: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialContainerExtension", "spatial_container_visible_changed")}
+}
+open_xr_spatial_container_extension_signal_spatial_container_visible_request_denied :: proc "contextless" () -> TypedSignal(proc(spatial_container_rid: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialContainerExtension", "spatial_container_visible_request_denied")}
+}
 open_xr_spatial_container_self_rendering_extension_is_enabled :: proc "contextless" (self: OpenXRSpatialContainerSelfRenderingExtension) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRSpatialContainerSelfRenderingExtension", "is_enabled", 36873697) }
@@ -67454,6 +68722,10 @@ open_xr_spatial_entity_extension_free_spatial_entity :: proc "contextless" (self
 	__args := [1]gde.ConstTypePtr{&__a_entity}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+open_xr_spatial_entity_extension_signal_spatial_discovery_recommended :: proc "contextless" () -> TypedSignal(proc(spatial_context: RID)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialEntityExtension", "spatial_discovery_recommended")}
+}
 open_xr_spatial_entity_tracker_set_spatial_context :: proc "contextless" (self: OpenXRSpatialEntityTracker, spatial_context: RID) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("OpenXRSpatialEntityTracker", "set_spatial_context", 2722037293) }
@@ -67517,6 +68789,14 @@ open_xr_spatial_entity_tracker_remove_next :: proc "contextless" (self: OpenXRSp
 	__a_next := rawptr(next)
 	__args := [1]gde.ConstTypePtr{&__a_next}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+open_xr_spatial_entity_tracker_signal_next_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialEntityTracker", "next_changed")}
+}
+open_xr_spatial_entity_tracker_signal_spatial_tracking_state_changed :: proc "contextless" () -> TypedSignal(proc(spatial_tracking_state: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OpenXRSpatialEntityTracker", "spatial_tracking_state_changed")}
 }
 open_xr_spatial_marker_tracking_capability_is_qrcode_supported :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability) -> bool {
 	@(static) __mb: gde.MethodBindPtr
@@ -68034,6 +69314,14 @@ option_button_set_disable_shortcuts :: proc "contextless" (self: OptionButton, d
 	__a_disabled := u8(disabled)
 	__args := [1]gde.ConstTypePtr{&__a_disabled}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+option_button_signal_item_selected :: proc "contextless" () -> TypedSignal(proc(index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OptionButton", "item_selected")}
+}
+option_button_signal_item_focused :: proc "contextless" () -> TypedSignal(proc(index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "OptionButton", "item_focused")}
 }
 pck_packer_pck_start :: proc "contextless" (self: PCKPacker, pck_path: String, alignment: i64, key: String, encrypt_directory: bool) -> Error {
 	@(static) __mb: gde.MethodBindPtr
@@ -69528,6 +70816,10 @@ particle_process_material_get_rotation_velocity_3d_curve :: proc "contextless" (
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+particle_process_material_signal_emission_shape_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ParticleProcessMaterial", "emission_shape_changed")}
+}
 path2d_set_curve :: proc "contextless" (self: Path2D, curve: Curve2D) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Path2D", "set_curve", 659985499) }
@@ -69571,6 +70863,14 @@ path3d_get_debug_custom_color :: proc "contextless" (self: Path3D) -> Color {
 	__ret: Color
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+path3d_signal_curve_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Path3D", "curve_changed")}
+}
+path3d_signal_debug_color_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Path3D", "debug_color_changed")}
 }
 path_follow2d_set_progress :: proc "contextless" (self: PathFollow2D, progress: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -76499,6 +77799,10 @@ polygon_path_finder_get_bounds :: proc "contextless" (self: PolygonPathFinder) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+popup_signal_popup_hide :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Popup", "popup_hide")}
+}
 popup_menu_activate_item_by_event :: proc "contextless" (self: PopupMenu, event: InputEvent, for_global_only: bool) -> bool {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("PopupMenu", "activate_item_by_event", 3716412023) }
@@ -77363,6 +78667,22 @@ popup_menu_get_shrink_width :: proc "contextless" (self: PopupMenu) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+popup_menu_signal_id_pressed :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "PopupMenu", "id_pressed")}
+}
+popup_menu_signal_id_focused :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "PopupMenu", "id_focused")}
+}
+popup_menu_signal_index_pressed :: proc "contextless" () -> TypedSignal(proc(index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "PopupMenu", "index_pressed")}
+}
+popup_menu_signal_menu_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "PopupMenu", "menu_changed")}
+}
 portable_compressed_texture2d_create_from_image :: proc "contextless" (self: PortableCompressedTexture2D, image: Image, compression_mode: PortableCompressedTexture2D_CompressionMode, normal_map: bool, lossy_quality: f64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("PortableCompressedTexture2D", "create_from_image", 3679243433) }
@@ -78012,6 +79332,10 @@ project_settings_check_changed_settings_in_group :: proc "contextless" (self: Pr
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
+}
+project_settings_signal_settings_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ProjectSettings", "settings_changed")}
 }
 // Owns a reference: release it.
 property_tweener_from :: proc "contextless" (self: PropertyTweener, value: Variant) -> PropertyTweener {
@@ -80190,6 +81514,14 @@ range_unshare :: proc "contextless" (self: Range) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Range", "unshare", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
+}
+range_signal_value_changed :: proc "contextless" () -> TypedSignal(proc(value: f64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Range", "value_changed")}
+}
+range_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Range", "changed")}
 }
 ray_cast2d_set_enabled :: proc "contextless" (self: RayCast2D, enabled: bool) {
 	@(static) __mb: gde.MethodBindPtr
@@ -87649,6 +88981,14 @@ rendering_server_has_feature :: proc "contextless" (self: RenderingServer, featu
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
+rendering_server_signal_frame_pre_draw :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RenderingServer", "frame_pre_draw")}
+}
+rendering_server_signal_frame_post_draw :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RenderingServer", "frame_post_draw")}
+}
 resource_set_path :: proc "contextless" (self: Resource, path: String) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Resource", "set_path", 83702148) }
@@ -87807,6 +89147,14 @@ resource_copy_from_resource :: proc "contextless" (self: Resource, resource: Res
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+resource_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Resource", "changed")}
+}
+resource_signal_setup_local_to_scene_requested :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Resource", "setup_local_to_scene_requested")}
 }
 // Owns a reference: release it.
 resource_importer_ogg_vorbis_load_from_buffer :: proc "contextless" (stream_data: PackedByteArray) -> AudioStreamOggVorbis {
@@ -89430,6 +90778,22 @@ rich_text_label_set_resource_access_flags :: proc "contextless" (self: RichTextL
 	__args := [1]gde.ConstTypePtr{&__a_flags}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+rich_text_label_signal_meta_clicked :: proc "contextless" () -> TypedSignal(proc(meta: Variant)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RichTextLabel", "meta_clicked")}
+}
+rich_text_label_signal_meta_hover_started :: proc "contextless" () -> TypedSignal(proc(meta: Variant)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RichTextLabel", "meta_hover_started")}
+}
+rich_text_label_signal_meta_hover_ended :: proc "contextless" () -> TypedSignal(proc(meta: Variant)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RichTextLabel", "meta_hover_ended")}
+}
+rich_text_label_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RichTextLabel", "finished")}
+}
 rigid_body2d_set_mass :: proc "contextless" (self: RigidBody2D, mass: f64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("RigidBody2D", "set_mass", 373806689) }
@@ -89857,6 +91221,26 @@ rigid_body2d_get_colliding_bodies :: proc "contextless" (self: RigidBody2D) -> T
 	__ret: TypedArray(Node2D)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+rigid_body2d_signal_body_shape_entered :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody2D", "body_shape_entered")}
+}
+rigid_body2d_signal_body_shape_exited :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody2D", "body_shape_exited")}
+}
+rigid_body2d_signal_body_entered :: proc "contextless" () -> TypedSignal(proc(body: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody2D", "body_entered")}
+}
+rigid_body2d_signal_body_exited :: proc "contextless" () -> TypedSignal(proc(body: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody2D", "body_exited")}
+}
+rigid_body2d_signal_sleeping_state_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody2D", "sleeping_state_changed")}
 }
 rigid_body3d_set_mass :: proc "contextless" (self: RigidBody3D, mass: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -90293,6 +91677,26 @@ rigid_body3d_get_colliding_bodies :: proc "contextless" (self: RigidBody3D) -> T
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+rigid_body3d_signal_body_shape_entered :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody3D", "body_shape_entered")}
+}
+rigid_body3d_signal_body_shape_exited :: proc "contextless" () -> TypedSignal(proc(body_rid: RID, body: Node, body_shape_index: i64, local_shape_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody3D", "body_shape_exited")}
+}
+rigid_body3d_signal_body_entered :: proc "contextless" () -> TypedSignal(proc(body: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody3D", "body_entered")}
+}
+rigid_body3d_signal_body_exited :: proc "contextless" () -> TypedSignal(proc(body: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody3D", "body_exited")}
+}
+rigid_body3d_signal_sleeping_state_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "RigidBody3D", "sleeping_state_changed")}
+}
 root_motion_view_set_animation_path :: proc "contextless" (self: RootMotionView, path: NodePath) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("RootMotionView", "set_animation_path", 1348162250) }
@@ -90525,6 +91929,18 @@ scene_multiplayer_set_max_delta_packet_size :: proc "contextless" (self: SceneMu
 	__args := [1]gde.ConstTypePtr{&__a_size}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+scene_multiplayer_signal_peer_authenticating :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneMultiplayer", "peer_authenticating")}
+}
+scene_multiplayer_signal_peer_authentication_failed :: proc "contextless" () -> TypedSignal(proc(id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneMultiplayer", "peer_authentication_failed")}
+}
+scene_multiplayer_signal_peer_packet :: proc "contextless" () -> TypedSignal(proc(id: i64, packet: PackedByteArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneMultiplayer", "peer_packet")}
+}
 scene_paint2d_editor_register_scene_provider :: proc "contextless" (self: ScenePaint2DEditor, control: Control, callback: Callable) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ScenePaint2DEditor", "register_scene_provider", 2575427985) }
@@ -90553,6 +91969,10 @@ scene_paint2d_editor_get_painted_scene :: proc "contextless" (self: ScenePaint2D
 	__ret: Node2D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+scene_paint2d_editor_signal_scene_painted :: proc "contextless" () -> TypedSignal(proc(node: Node2D)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScenePaint2DEditor", "scene_painted")}
 }
 scene_replication_config_get_properties :: proc "contextless" (self: SceneReplicationConfig) -> TypedArray(NodePath) {
 	@(static) __mb: gde.MethodBindPtr
@@ -91249,6 +92669,42 @@ scene_tree_is_multiplayer_poll_enabled :: proc "contextless" (self: SceneTree) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+scene_tree_signal_tree_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "tree_changed")}
+}
+scene_tree_signal_scene_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "scene_changed")}
+}
+scene_tree_signal_tree_process_mode_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "tree_process_mode_changed")}
+}
+scene_tree_signal_node_added :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "node_added")}
+}
+scene_tree_signal_node_removed :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "node_removed")}
+}
+scene_tree_signal_node_renamed :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "node_renamed")}
+}
+scene_tree_signal_node_configuration_warning_changed :: proc "contextless" () -> TypedSignal(proc(node: Node)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "node_configuration_warning_changed")}
+}
+scene_tree_signal_process_frame :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "process_frame")}
+}
+scene_tree_signal_physics_frame :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTree", "physics_frame")}
+}
 scene_tree_timer_set_time_left :: proc "contextless" (self: SceneTreeTimer, time: f64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("SceneTreeTimer", "set_time_left", 373806689) }
@@ -91262,6 +92718,10 @@ scene_tree_timer_get_time_left :: proc "contextless" (self: SceneTreeTimer) -> f
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+scene_tree_timer_signal_timeout :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SceneTreeTimer", "timeout")}
 }
 script_can_instantiate :: proc "contextless" (self: Script) -> bool {
 	@(static) __mb: gde.MethodBindPtr
@@ -91558,6 +93018,10 @@ script_create_dialog_config :: proc "contextless" (self: ScriptCreateDialog, inh
 	__args := [4]gde.ConstTypePtr{&__a_inherits, &__a_path, &__a_built_in_enabled, &__a_load_enabled}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+script_create_dialog_signal_script_created :: proc "contextless" () -> TypedSignal(proc(script: Script)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptCreateDialog", "script_created")}
+}
 script_editor_get_current_editor :: proc "contextless" (self: ScriptEditor) -> ScriptEditorBase {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ScriptEditor", "get_current_editor", 1906266726) }
@@ -91670,6 +93134,14 @@ script_editor_close_file :: proc "contextless" (self: ScriptEditor, path: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+script_editor_signal_editor_script_changed :: proc "contextless" () -> TypedSignal(proc(script: Script)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditor", "editor_script_changed")}
+}
+script_editor_signal_script_close :: proc "contextless" () -> TypedSignal(proc(script: Script)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditor", "script_close")}
+}
 script_editor_base_add_syntax_highlighter :: proc "contextless" (self: ScriptEditorBase, highlighter: EditorSyntaxHighlighter) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ScriptEditorBase", "add_syntax_highlighter", 1092774468) }
@@ -91684,6 +93156,46 @@ script_editor_base_get_base_editor :: proc "contextless" (self: ScriptEditorBase
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+script_editor_base_signal_name_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "name_changed")}
+}
+script_editor_base_signal_request_help :: proc "contextless" () -> TypedSignal(proc(topic: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "request_help")}
+}
+script_editor_base_signal_request_open_script_at_line :: proc "contextless" () -> TypedSignal(proc(script: Object, line: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "request_open_script_at_line")}
+}
+script_editor_base_signal_go_to_help :: proc "contextless" () -> TypedSignal(proc(what: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "go_to_help")}
+}
+script_editor_base_signal_go_to_method :: proc "contextless" () -> TypedSignal(proc(script: Object, method: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "go_to_method")}
+}
+script_editor_base_signal_request_save_history :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "request_save_history")}
+}
+script_editor_base_signal_request_save_previous_state :: proc "contextless" () -> TypedSignal(proc(state: Dictionary)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "request_save_previous_state")}
+}
+script_editor_base_signal_edited_script_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "edited_script_changed")}
+}
+script_editor_base_signal_search_in_files_requested :: proc "contextless" () -> TypedSignal(proc(text: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "search_in_files_requested")}
+}
+script_editor_base_signal_replace_in_files_requested :: proc "contextless" () -> TypedSignal(proc(text: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScriptEditorBase", "replace_in_files_requested")}
+}
 scroll_bar_set_custom_step :: proc "contextless" (self: ScrollBar, step: f64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ScrollBar", "set_custom_step", 373806689) }
@@ -91697,6 +93209,10 @@ scroll_bar_get_custom_step :: proc "contextless" (self: ScrollBar) -> f64 {
 	__ret: f64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+scroll_bar_signal_scrolling :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScrollBar", "scrolling")}
 }
 scroll_container_set_h_scroll :: proc "contextless" (self: ScrollContainer, value: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -91886,6 +93402,14 @@ scroll_container_get_draw_focus_border :: proc "contextless" (self: ScrollContai
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+scroll_container_signal_scroll_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScrollContainer", "scroll_started")}
+}
+scroll_container_signal_scroll_ended :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ScrollContainer", "scroll_ended")}
 }
 segment_shape2d_set_a :: proc "contextless" (self: SegmentShape2D, a: Vector2) {
 	@(static) __mb: gde.MethodBindPtr
@@ -92883,6 +94407,10 @@ skeleton2d_get_bone_local_pose_override :: proc "contextless" (self: Skeleton2D,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+skeleton2d_signal_bone_setup_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton2D", "bone_setup_changed")}
+}
 skeleton3d_add_bone :: proc "contextless" (self: Skeleton3D, name: String) -> i64 {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Skeleton3D", "add_bone", 1597066294) }
@@ -93338,6 +94866,30 @@ skeleton3d_physical_bones_remove_collision_exception :: proc "contextless" (self
 	__a_exception := transmute([1]uintptr)exception
 	__args := [1]gde.ConstTypePtr{&__a_exception}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+skeleton3d_signal_rest_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton3D", "rest_updated")}
+}
+skeleton3d_signal_pose_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton3D", "pose_updated")}
+}
+skeleton3d_signal_skeleton_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton3D", "skeleton_updated")}
+}
+skeleton3d_signal_bone_enabled_changed :: proc "contextless" () -> TypedSignal(proc(bone_idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton3D", "bone_enabled_changed")}
+}
+skeleton3d_signal_bone_list_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton3D", "bone_list_changed")}
+}
+skeleton3d_signal_show_rest_only_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Skeleton3D", "show_rest_only_changed")}
 }
 skeleton_ik3d_set_root_bone :: proc "contextless" (self: SkeletonIK3D, root_bone: StringName) {
 	@(static) __mb: gde.MethodBindPtr
@@ -94537,6 +96089,10 @@ skeleton_modifier3d_get_influence :: proc "contextless" (self: SkeletonModifier3
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+skeleton_modifier3d_signal_modification_processed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SkeletonModifier3D", "modification_processed")}
+}
 skeleton_profile_set_root_bone :: proc "contextless" (self: SkeletonProfile, bone_name: StringName) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("SkeletonProfile", "set_root_bone", 3304788590) }
@@ -94773,6 +96329,10 @@ skeleton_profile_set_required :: proc "contextless" (self: SkeletonProfile, bone
 	__args := [2]gde.ConstTypePtr{&__a_bone_idx, &__a_required}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+skeleton_profile_signal_profile_updated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SkeletonProfile", "profile_updated")}
+}
 skin_set_bind_count :: proc "contextless" (self: Skin, bind_count: i64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Skin", "set_bind_count", 1286410249) }
@@ -94986,6 +96546,14 @@ slider_is_scrollable :: proc "contextless" (self: Slider) -> bool {
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+slider_signal_drag_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Slider", "drag_started")}
+}
+slider_signal_drag_ended :: proc "contextless" () -> TypedSignal(proc(value_changed: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Slider", "drag_ended")}
 }
 slider_joint3d_set_param :: proc "contextless" (self: SliderJoint3D, param: SliderJoint3D_Param, value: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -95860,6 +97428,18 @@ split_container_get_split_offset :: proc "contextless" (self: SplitContainer) ->
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+split_container_signal_dragged :: proc "contextless" () -> TypedSignal(proc(offset: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SplitContainer", "dragged")}
+}
+split_container_signal_drag_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SplitContainer", "drag_started")}
+}
+split_container_signal_drag_ended :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "SplitContainer", "drag_ended")}
 }
 spring_arm3d_get_hit_length :: proc "contextless" (self: SpringArm3D) -> f64 {
 	@(static) __mb: gde.MethodBindPtr
@@ -96990,6 +98570,14 @@ sprite2d_get_rect :: proc "contextless" (self: Sprite2D) -> Rect2 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+sprite2d_signal_frame_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Sprite2D", "frame_changed")}
+}
+sprite2d_signal_texture_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Sprite2D", "texture_changed")}
+}
 sprite3d_set_texture :: proc "contextless" (self: Sprite3D, texture: Texture2D) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Sprite3D", "set_texture", 4051416890) }
@@ -97088,6 +98676,14 @@ sprite3d_get_hframes :: proc "contextless" (self: Sprite3D) -> i64 {
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+sprite3d_signal_frame_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Sprite3D", "frame_changed")}
+}
+sprite3d_signal_texture_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Sprite3D", "texture_changed")}
 }
 sprite_base3d_set_centered :: proc "contextless" (self: SpriteBase3D, centered: bool) {
 	@(static) __mb: gde.MethodBindPtr
@@ -97647,6 +99243,10 @@ status_indicator_get_rect :: proc "contextless" (self: StatusIndicator) -> Rect2
 	__ret: Rect2
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+status_indicator_signal_pressed :: proc "contextless" () -> TypedSignal(proc(mouse_button: i64, mouse_position: Vector2i)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "StatusIndicator", "pressed")}
 }
 stream_peer_put_data :: proc "contextless" (self: StreamPeer, data: PackedByteArray) -> Error {
 	@(static) __mb: gde.MethodBindPtr
@@ -99900,6 +101500,38 @@ tab_bar_clear_tabs :: proc "contextless" (self: TabBar) {
 	if __mb == nil { __mb = method_bind("TabBar", "clear_tabs", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
+tab_bar_signal_tab_selected :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_selected")}
+}
+tab_bar_signal_tab_changed :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_changed")}
+}
+tab_bar_signal_tab_clicked :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_clicked")}
+}
+tab_bar_signal_tab_rmb_clicked :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_rmb_clicked")}
+}
+tab_bar_signal_tab_close_pressed :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_close_pressed")}
+}
+tab_bar_signal_tab_button_pressed :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_button_pressed")}
+}
+tab_bar_signal_tab_hovered :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "tab_hovered")}
+}
+tab_bar_signal_active_tab_rearranged :: proc "contextless" () -> TypedSignal(proc(idx_to: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabBar", "active_tab_rearranged")}
+}
 tab_container_get_tab_count :: proc "contextless" (self: TabContainer) -> i64 {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("TabContainer", "get_tab_count", 3905245786) }
@@ -100302,6 +101934,34 @@ tab_container_get_deselect_enabled :: proc "contextless" (self: TabContainer) ->
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+tab_container_signal_active_tab_rearranged :: proc "contextless" () -> TypedSignal(proc(idx_to: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "active_tab_rearranged")}
+}
+tab_container_signal_tab_changed :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "tab_changed")}
+}
+tab_container_signal_tab_clicked :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "tab_clicked")}
+}
+tab_container_signal_tab_hovered :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "tab_hovered")}
+}
+tab_container_signal_tab_selected :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "tab_selected")}
+}
+tab_container_signal_tab_button_pressed :: proc "contextless" () -> TypedSignal(proc(tab: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "tab_button_pressed")}
+}
+tab_container_signal_pre_popup_pressed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TabContainer", "pre_popup_pressed")}
 }
 text_edit_has_ime_text :: proc "contextless" (self: TextEdit) -> bool {
 	@(static) __mb: gde.MethodBindPtr
@@ -102224,6 +103884,34 @@ text_edit_get_selection_column :: proc "contextless" (self: TextEdit, caret_inde
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+text_edit_signal_text_set :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "text_set")}
+}
+text_edit_signal_text_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "text_changed")}
+}
+text_edit_signal_lines_edited_from :: proc "contextless" () -> TypedSignal(proc(from_line: i64, to_line: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "lines_edited_from")}
+}
+text_edit_signal_caret_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "caret_changed")}
+}
+text_edit_signal_gutter_clicked :: proc "contextless" () -> TypedSignal(proc(line: i64, gutter: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "gutter_clicked")}
+}
+text_edit_signal_gutter_added :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "gutter_added")}
+}
+text_edit_signal_gutter_removed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextEdit", "gutter_removed")}
 }
 text_line_clear :: proc "contextless" (self: TextLine) {
 	@(static) __mb: gde.MethodBindPtr
@@ -105646,6 +107334,14 @@ text_server_manager_get_primary_interface :: proc "contextless" (self: TextServe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+text_server_manager_signal_interface_added :: proc "contextless" () -> TypedSignal(proc(interface_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextServerManager", "interface_added")}
+}
+text_server_manager_signal_interface_removed :: proc "contextless" () -> TypedSignal(proc(interface_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextServerManager", "interface_removed")}
+}
 texture2d_get_format :: proc "contextless" (self: Texture2D) -> Image_Format {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Texture2D", "get_format", 3847873762) }
@@ -106354,6 +108050,10 @@ texture_streaming_flush_texture_streaming :: proc "contextless" (self: TextureSt
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("TextureStreaming", "flush_texture_streaming", 3218959716) }
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
+}
+texture_streaming_signal_flush_completed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TextureStreaming", "flush_completed")}
 }
 theme_set_icon :: proc "contextless" (self: Theme, name: StringName, theme_type: StringName, texture: Texture2D) {
 	@(static) __mb: gde.MethodBindPtr
@@ -107115,6 +108815,10 @@ theme_db_get_fallback_sound :: proc "contextless" (self: ThemeDB) -> AudioStream
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+theme_db_signal_fallback_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "ThemeDB", "fallback_changed")}
+}
 thread_start :: proc "contextless" (self: Thread, callable: Callable, priority: Thread_Priority) -> Error {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("Thread", "start", 1327203254) }
@@ -107610,6 +109314,10 @@ tile_data_get_custom_data_by_layer_id :: proc "contextless" (self: TileData, lay
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
+}
+tile_data_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TileData", "changed")}
 }
 tile_map_set_navigation_map :: proc "contextless" (self: TileMap, layer: i64, map_: RID) {
 	@(static) __mb: gde.MethodBindPtr
@@ -108132,6 +109840,10 @@ tile_map_get_neighbor_cell :: proc "contextless" (self: TileMap, coords: Vector2
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
+tile_map_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TileMap", "changed")}
+}
 tile_map_layer_set_cell :: proc "contextless" (self: TileMapLayer, coords: Vector2i, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("TileMapLayer", "set_cell", 2428518503) }
@@ -108557,6 +110269,10 @@ tile_map_layer_get_navigation_visibility_mode :: proc "contextless" (self: TileM
 	__ret: TileMapLayer_DebugVisibilityMode
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+tile_map_layer_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TileMapLayer", "changed")}
 }
 tile_map_pattern_set_cell :: proc "contextless" (self: TileMapPattern, coords: Vector2i, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -110164,6 +111880,10 @@ timer_get_timer_process_callback :: proc "contextless" (self: Timer) -> Timer_Ti
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+timer_signal_timeout :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Timer", "timeout")}
+}
 torus_mesh_set_inner_radius :: proc "contextless" (self: TorusMesh, radius: f64) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("TorusMesh", "set_inner_radius", 373806689) }
@@ -110356,6 +112076,14 @@ touch_screen_button_is_pressed :: proc "contextless" (self: TouchScreenButton) -
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+touch_screen_button_signal_pressed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TouchScreenButton", "pressed")}
+}
+touch_screen_button_signal_released :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "TouchScreenButton", "released")}
 }
 trail3d_set_width :: proc "contextless" (self: Trail3D, width: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -111758,6 +113486,66 @@ tree_is_auto_tooltip_enabled :: proc "contextless" (self: Tree) -> bool {
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+tree_signal_item_selected :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "item_selected")}
+}
+tree_signal_cell_selected :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "cell_selected")}
+}
+tree_signal_multi_selected :: proc "contextless" () -> TypedSignal(proc(item: TreeItem, column: i64, selected: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "multi_selected")}
+}
+tree_signal_item_mouse_selected :: proc "contextless" () -> TypedSignal(proc(mouse_position: Vector2, mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "item_mouse_selected")}
+}
+tree_signal_empty_clicked :: proc "contextless" () -> TypedSignal(proc(click_position: Vector2, mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "empty_clicked")}
+}
+tree_signal_item_edited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "item_edited")}
+}
+tree_signal_custom_item_clicked :: proc "contextless" () -> TypedSignal(proc(mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "custom_item_clicked")}
+}
+tree_signal_item_icon_double_clicked :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "item_icon_double_clicked")}
+}
+tree_signal_item_collapsed :: proc "contextless" () -> TypedSignal(proc(item: TreeItem)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "item_collapsed")}
+}
+tree_signal_check_propagated_to_item :: proc "contextless" () -> TypedSignal(proc(item: TreeItem, column: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "check_propagated_to_item")}
+}
+tree_signal_button_clicked :: proc "contextless" () -> TypedSignal(proc(item: TreeItem, column: i64, id: i64, mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "button_clicked")}
+}
+tree_signal_custom_popup_edited :: proc "contextless" () -> TypedSignal(proc(arrow_clicked: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "custom_popup_edited")}
+}
+tree_signal_item_activated :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "item_activated")}
+}
+tree_signal_column_title_clicked :: proc "contextless" () -> TypedSignal(proc(column: i64, mouse_button_index: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "column_title_clicked")}
+}
+tree_signal_nothing_selected :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tree", "nothing_selected")}
 }
 tree_item_set_cell_mode :: proc "contextless" (self: TreeItem, column: i64, mode: TreeItem_TreeCellMode) {
 	@(static) __mb: gde.MethodBindPtr
@@ -113206,6 +114994,22 @@ tween_interpolate_value :: proc "contextless" (initial_value: Variant, delta_val
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
+tween_signal_step_finished :: proc "contextless" () -> TypedSignal(proc(idx: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tween", "step_finished")}
+}
+tween_signal_loop_finished :: proc "contextless" () -> TypedSignal(proc(loop_count: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tween", "loop_finished")}
+}
+tween_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tween", "finished")}
+}
+tweener_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Tweener", "finished")}
+}
 two_bone_ik3d_set_target_node :: proc "contextless" (self: TwoBoneIK3D, index: i64, target_node: NodePath) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("TwoBoneIK3D", "set_target_node", 2761262315) }
@@ -113947,6 +115751,10 @@ undo_redo_undo :: proc "contextless" (self: UndoRedo) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+undo_redo_signal_version_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "UndoRedo", "version_changed")}
+}
 uniform_set_cache_rd_get_cache :: proc "contextless" (shader: RID, set: i64, uniforms: TypedArray(RDUniform)) -> RID {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("UniformSetCacheRD", "get_cache", 658571723) }
@@ -114470,6 +116278,10 @@ video_stream_player_get_video_texture :: proc "contextless" (self: VideoStreamPl
 	__ret: Texture2D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+video_stream_player_signal_finished :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VideoStreamPlayer", "finished")}
 }
 viewport_set_world_2d :: proc "contextless" (self: Viewport, world_2d: World2D) {
 	@(static) __mb: gde.MethodBindPtr
@@ -115386,6 +117198,14 @@ viewport_get_vrs_texture :: proc "contextless" (self: Viewport) -> Texture2D {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+viewport_signal_size_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Viewport", "size_changed")}
+}
+viewport_signal_gui_focus_changed :: proc "contextless" () -> TypedSignal(proc(node: Control)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Viewport", "gui_focus_changed")}
+}
 viewport_texture_set_viewport_path_in_scene :: proc "contextless" (self: ViewportTexture, path: NodePath) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("ViewportTexture", "set_viewport_path_in_scene", 1348162250) }
@@ -115554,6 +117374,26 @@ virtual_joystick_get_visibility_mode :: proc "contextless" (self: VirtualJoystic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+virtual_joystick_signal_pressed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VirtualJoystick", "pressed")}
+}
+virtual_joystick_signal_tapped :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VirtualJoystick", "tapped")}
+}
+virtual_joystick_signal_released :: proc "contextless" () -> TypedSignal(proc(input_vector: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VirtualJoystick", "released")}
+}
+virtual_joystick_signal_flicked :: proc "contextless" () -> TypedSignal(proc(input_vector: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VirtualJoystick", "flicked")}
+}
+virtual_joystick_signal_flick_canceled :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VirtualJoystick", "flick_canceled")}
+}
 visible_on_screen_enabler2d_set_enable_mode :: proc "contextless" (self: VisibleOnScreenEnabler2D, mode: VisibleOnScreenEnabler2D_EnableMode) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("VisibleOnScreenEnabler2D", "set_enable_mode", 2961788752) }
@@ -115645,6 +117485,14 @@ visible_on_screen_notifier2d_is_on_screen :: proc "contextless" (self: VisibleOn
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+visible_on_screen_notifier2d_signal_screen_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VisibleOnScreenNotifier2D", "screen_entered")}
+}
+visible_on_screen_notifier2d_signal_screen_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VisibleOnScreenNotifier2D", "screen_exited")}
+}
 visible_on_screen_notifier3d_set_aabb :: proc "contextless" (self: VisibleOnScreenNotifier3D, rect: AABB) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("VisibleOnScreenNotifier3D", "set_aabb", 259215842) }
@@ -115658,6 +117506,14 @@ visible_on_screen_notifier3d_is_on_screen :: proc "contextless" (self: VisibleOn
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
+}
+visible_on_screen_notifier3d_signal_screen_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VisibleOnScreenNotifier3D", "screen_entered")}
+}
+visible_on_screen_notifier3d_signal_screen_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VisibleOnScreenNotifier3D", "screen_exited")}
 }
 visual_instance3d_set_base :: proc "contextless" (self: VisualInstance3D, base: RID) {
 	@(static) __mb: gde.MethodBindPtr
@@ -117090,6 +118946,10 @@ visual_shader_node_input_get_input_real_name :: proc "contextless" (self: Visual
 	__ret: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+visual_shader_node_input_signal_input_type_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "VisualShaderNodeInput", "input_type_changed")}
 }
 visual_shader_node_int_constant_set_constant :: proc "contextless" (self: VisualShaderNodeIntConstant, constant: i64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -118537,6 +120397,18 @@ web_rtc_peer_connection_get_signaling_state :: proc "contextless" (self: WebRTCP
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+web_rtc_peer_connection_signal_session_description_created :: proc "contextless" () -> TypedSignal(proc(type_: String, sdp: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebRTCPeerConnection", "session_description_created")}
+}
+web_rtc_peer_connection_signal_ice_candidate_created :: proc "contextless" () -> TypedSignal(proc(media: String, index: i64, name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebRTCPeerConnection", "ice_candidate_created")}
+}
+web_rtc_peer_connection_signal_data_channel_received :: proc "contextless" () -> TypedSignal(proc(channel: WebRTCDataChannel)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebRTCPeerConnection", "data_channel_received")}
+}
 web_socket_multiplayer_peer_create_client :: proc "contextless" (self: WebSocketMultiplayerPeer, url: String, tls_client_options: TLSOptions) -> Error {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("WebSocketMultiplayerPeer", "create_client", 1966198364) }
@@ -119021,6 +120893,58 @@ web_xr_interface_get_available_display_refresh_rates :: proc "contextless" (self
 	__ret: Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+web_xr_interface_signal_session_supported :: proc "contextless" () -> TypedSignal(proc(session_mode: String, supported: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "session_supported")}
+}
+web_xr_interface_signal_session_started :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "session_started")}
+}
+web_xr_interface_signal_session_ended :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "session_ended")}
+}
+web_xr_interface_signal_session_failed :: proc "contextless" () -> TypedSignal(proc(message: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "session_failed")}
+}
+web_xr_interface_signal_selectstart :: proc "contextless" () -> TypedSignal(proc(input_source_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "selectstart")}
+}
+web_xr_interface_signal_select :: proc "contextless" () -> TypedSignal(proc(input_source_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "select")}
+}
+web_xr_interface_signal_selectend :: proc "contextless" () -> TypedSignal(proc(input_source_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "selectend")}
+}
+web_xr_interface_signal_squeezestart :: proc "contextless" () -> TypedSignal(proc(input_source_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "squeezestart")}
+}
+web_xr_interface_signal_squeeze :: proc "contextless" () -> TypedSignal(proc(input_source_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "squeeze")}
+}
+web_xr_interface_signal_squeezeend :: proc "contextless" () -> TypedSignal(proc(input_source_id: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "squeezeend")}
+}
+web_xr_interface_signal_visibility_state_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "visibility_state_changed")}
+}
+web_xr_interface_signal_reference_space_reset :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "reference_space_reset")}
+}
+web_xr_interface_signal_display_refresh_rate_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "WebXRInterface", "display_refresh_rate_changed")}
 }
 window_set_title :: proc "contextless" (self: Window, title: String) {
 	@(static) __mb: gde.MethodBindPtr
@@ -120066,6 +121990,74 @@ window_popup_exclusive_centered_clamped :: proc "contextless" (self: Window, fro
 	__args := [3]gde.ConstTypePtr{&__a_from_node, &__a_minsize, &__a_fallback_ratio}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+window_signal_window_input :: proc "contextless" () -> TypedSignal(proc(event: InputEvent)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "window_input")}
+}
+window_signal_nonclient_window_input :: proc "contextless" () -> TypedSignal(proc(event: InputEvent)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "nonclient_window_input")}
+}
+window_signal_files_dropped :: proc "contextless" () -> TypedSignal(proc(files: PackedStringArray)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "files_dropped")}
+}
+window_signal_mouse_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "mouse_entered")}
+}
+window_signal_mouse_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "mouse_exited")}
+}
+window_signal_focus_entered :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "focus_entered")}
+}
+window_signal_focus_exited :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "focus_exited")}
+}
+window_signal_close_requested :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "close_requested")}
+}
+window_signal_go_back_requested :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "go_back_requested")}
+}
+window_signal_visibility_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "visibility_changed")}
+}
+window_signal_about_to_popup :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "about_to_popup")}
+}
+window_signal_theme_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "theme_changed")}
+}
+window_signal_dpi_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "dpi_changed")}
+}
+window_signal_titlebar_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "titlebar_changed")}
+}
+window_signal_title_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "title_changed")}
+}
+window_signal_output_max_linear_value_changed :: proc "contextless" () -> TypedSignal(proc(output_max_linear_value: f64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "output_max_linear_value_changed")}
+}
+window_signal_hinge_status_changed :: proc "contextless" () -> TypedSignal(proc(status: i64, angle: f64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "Window", "hinge_status_changed")}
+}
 worker_thread_pool_add_task :: proc "contextless" (self: WorkerThreadPool, action: Callable, high_priority: bool, description: String) -> i64 {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("WorkerThreadPool", "add_task", 3745067146) }
@@ -120677,6 +122669,26 @@ xr_controller3d_get_tracker_hand :: proc "contextless" (self: XRController3D) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+xr_controller3d_signal_button_pressed :: proc "contextless" () -> TypedSignal(proc(action_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRController3D", "button_pressed")}
+}
+xr_controller3d_signal_button_released :: proc "contextless" () -> TypedSignal(proc(action_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRController3D", "button_released")}
+}
+xr_controller3d_signal_input_float_changed :: proc "contextless" () -> TypedSignal(proc(action_name: String, value: f64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRController3D", "input_float_changed")}
+}
+xr_controller3d_signal_input_vector2_changed :: proc "contextless" () -> TypedSignal(proc(action_name: String, value: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRController3D", "input_vector2_changed")}
+}
+xr_controller3d_signal_profile_changed :: proc "contextless" () -> TypedSignal(proc(role: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRController3D", "profile_changed")}
+}
 xr_face_modifier3d_set_face_tracker :: proc "contextless" (self: XRFaceModifier3D, tracker_name: StringName) {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("XRFaceModifier3D", "set_face_tracker", 3304788590) }
@@ -121109,6 +123121,10 @@ xr_interface_get_environment_blend_mode :: proc "contextless" (self: XRInterface
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+xr_interface_signal_play_area_changed :: proc "contextless" () -> TypedSignal(proc(mode: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRInterface", "play_area_changed")}
+}
 xr_interface_extension_get_color_texture :: proc "contextless" (self: XRInterfaceExtension) -> RID {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("XRInterfaceExtension", "get_color_texture", 529393457) }
@@ -121230,6 +123246,10 @@ xr_node3d_trigger_haptic_pulse :: proc "contextless" (self: XRNode3D, action_nam
 	__a_delay_sec := delay_sec
 	__args := [5]gde.ConstTypePtr{&__a_action_name, &__a_frequency, &__a_amplitude, &__a_duration_sec, &__a_delay_sec}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+xr_node3d_signal_tracking_changed :: proc "contextless" () -> TypedSignal(proc(tracking: bool)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRNode3D", "tracking_changed")}
 }
 xr_origin3d_set_world_scale :: proc "contextless" (self: XROrigin3D, world_scale: f64) {
 	@(static) __mb: gde.MethodBindPtr
@@ -121432,6 +123452,34 @@ xr_positional_tracker_set_input :: proc "contextless" (self: XRPositionalTracker
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+xr_positional_tracker_signal_pose_changed :: proc "contextless" () -> TypedSignal(proc(pose: XRPose)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "pose_changed")}
+}
+xr_positional_tracker_signal_pose_lost_tracking :: proc "contextless" () -> TypedSignal(proc(pose: XRPose)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "pose_lost_tracking")}
+}
+xr_positional_tracker_signal_button_pressed :: proc "contextless" () -> TypedSignal(proc(action_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "button_pressed")}
+}
+xr_positional_tracker_signal_button_released :: proc "contextless" () -> TypedSignal(proc(action_name: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "button_released")}
+}
+xr_positional_tracker_signal_input_float_changed :: proc "contextless" () -> TypedSignal(proc(action_name: String, value: f64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "input_float_changed")}
+}
+xr_positional_tracker_signal_input_vector2_changed :: proc "contextless" () -> TypedSignal(proc(action_name: String, vector: Vector2)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "input_vector2_changed")}
+}
+xr_positional_tracker_signal_profile_changed :: proc "contextless" () -> TypedSignal(proc(role: String)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRPositionalTracker", "profile_changed")}
+}
 xr_server_get_world_scale :: proc "contextless" (self: XRServer) -> f64 {
 	@(static) __mb: gde.MethodBindPtr
 	if __mb == nil { __mb = method_bind("XRServer", "get_world_scale", 1740695150) }
@@ -121617,6 +123665,34 @@ xr_server_set_primary_interface :: proc "contextless" (self: XRServer, interface
 	__a_interface := rawptr(interface)
 	__args := [1]gde.ConstTypePtr{&__a_interface}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+xr_server_signal_reference_frame_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "reference_frame_changed")}
+}
+xr_server_signal_interface_added :: proc "contextless" () -> TypedSignal(proc(interface_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "interface_added")}
+}
+xr_server_signal_interface_removed :: proc "contextless" () -> TypedSignal(proc(interface_name: StringName)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "interface_removed")}
+}
+xr_server_signal_tracker_added :: proc "contextless" () -> TypedSignal(proc(tracker_name: StringName, type_: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "tracker_added")}
+}
+xr_server_signal_tracker_updated :: proc "contextless" () -> TypedSignal(proc(tracker_name: StringName, type_: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "tracker_updated")}
+}
+xr_server_signal_tracker_removed :: proc "contextless" () -> TypedSignal(proc(tracker_name: StringName, type_: i64)) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "tracker_removed")}
+}
+xr_server_signal_world_origin_changed :: proc "contextless" () -> TypedSignal(proc()) {
+	@(static) __sn: u64
+	return {engine_signal(&__sn, "XRServer", "world_origin_changed")}
 }
 xr_tracker_get_tracker_type :: proc "contextless" (self: XRTracker) -> XRServer_TrackerType {
 	@(static) __mb: gde.MethodBindPtr

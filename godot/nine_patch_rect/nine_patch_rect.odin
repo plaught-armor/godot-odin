@@ -19,3 +19,4 @@ set_patch_margin        :: godot.nine_patch_rect_set_patch_margin
 set_region_rect         :: godot.nine_patch_rect_set_region_rect
 set_texture             :: godot.nine_patch_rect_set_texture
 set_v_axis_stretch_mode :: godot.nine_patch_rect_set_v_axis_stretch_mode
+signal_texture_changed  :: godot.nine_patch_rect_signal_texture_changed

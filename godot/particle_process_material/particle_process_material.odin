@@ -123,3 +123,4 @@ set_use_scale_3d                    :: godot.particle_process_material_set_use_s
 set_using_rotation_velocity_3d      :: godot.particle_process_material_set_using_rotation_velocity_3d
 set_velocity_limit_curve            :: godot.particle_process_material_set_velocity_limit_curve
 set_velocity_pivot                  :: godot.particle_process_material_set_velocity_pivot
+signal_emission_shape_changed       :: godot.particle_process_material_signal_emission_shape_changed

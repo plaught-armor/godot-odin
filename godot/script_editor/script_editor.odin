@@ -21,5 +21,7 @@ open_script_create_dialog     :: godot.script_editor_open_script_create_dialog
 register_syntax_highlighter   :: godot.script_editor_register_syntax_highlighter
 reload_open_files             :: godot.script_editor_reload_open_files
 save_all_scripts              :: godot.script_editor_save_all_scripts
+signal_editor_script_changed  :: godot.script_editor_signal_editor_script_changed
+signal_script_close           :: godot.script_editor_signal_script_close
 unregister_syntax_highlighter :: godot.script_editor_unregister_syntax_highlighter
 update_docs_from_script       :: godot.script_editor_update_docs_from_script

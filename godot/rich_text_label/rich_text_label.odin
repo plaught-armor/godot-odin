@@ -153,4 +153,8 @@ set_vertical_alignment                    :: godot.rich_text_label_set_vertical_
 set_visible_characters                    :: godot.rich_text_label_set_visible_characters
 set_visible_characters_behavior           :: godot.rich_text_label_set_visible_characters_behavior
 set_visible_ratio                         :: godot.rich_text_label_set_visible_ratio
+signal_finished                           :: godot.rich_text_label_signal_finished
+signal_meta_clicked                       :: godot.rich_text_label_signal_meta_clicked
+signal_meta_hover_ended                   :: godot.rich_text_label_signal_meta_hover_ended
+signal_meta_hover_started                 :: godot.rich_text_label_signal_meta_hover_started
 update_image                              :: godot.rich_text_label_update_image

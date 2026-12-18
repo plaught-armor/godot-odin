@@ -84,3 +84,4 @@ set_spread                     :: godot.cpu_particles2d_set_spread
 set_texture                    :: godot.cpu_particles2d_set_texture
 set_use_fixed_seed             :: godot.cpu_particles2d_set_use_fixed_seed
 set_use_local_coordinates      :: godot.cpu_particles2d_set_use_local_coordinates
+signal_finished                :: godot.cpu_particles2d_signal_finished

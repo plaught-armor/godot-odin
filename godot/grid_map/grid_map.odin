@@ -67,3 +67,5 @@ set_mesh_library                   :: godot.grid_map_set_mesh_library
 set_navigation_map                 :: godot.grid_map_set_navigation_map
 set_octant_size                    :: godot.grid_map_set_octant_size
 set_physics_material               :: godot.grid_map_set_physics_material
+signal_cell_size_changed           :: godot.grid_map_signal_cell_size_changed
+signal_changed                     :: godot.grid_map_signal_changed

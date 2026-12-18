@@ -140,6 +140,7 @@ it cannot read.
 | Vectors and `Color` are `distinct [N]T` arrays, so arithmetic and swizzles work on them directly | `v := godot.Vector3{1, 2, 3}; v.xy * 2`, `c.rgb` |
 | Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child, false, .INTERNAL_MODE_DISABLED)` |
 | Singletons are `<class>_singleton()` | `godot.engine_singleton()` |
+| A class's own signals are `<class>_signal_<name>()`, a `TypedSignal` for `emit` and `connect` | `godot.base_button_signal_pressed()` |
 | Builtin methods are `<type>_<method>(&self, ...)` | `godot.callable_call(&f, arg)` |
 | Builtin constructors are `<type>_new(...)`, an overload group that picks the constructor by the argument types. Each member keeps its own name too: `<type>_new_default()` takes no arguments, `<type>_new_from_<types>(...)` the rest | `godot.transform3d_new(x, y, z, origin)` calls `godot.transform3d_new_from_vector3_vector3_vector3_vector3` |
 | Typed Arrays and Dictionaries are `TypedArray(T)` and `TypedDictionary(K, V)`; one whose element is not bound is a plain `Array` or `Dictionary` | `godot.node_get_children(node, false) -> TypedArray(Node)` |
@@ -165,6 +166,7 @@ is a compile-time alias of the long proc, so a call costs the same. The packages
 | The type itself is aliased under its own name | `vector3.Vector3`, `node.Node` |
 | A builtin's constructor group is `new` | `basis.new(axis, angle)` is `godot.basis_new(axis, angle)` |
 | A singleton is `singleton`; a static class method keeps its own name | `physics_server_3d.singleton()`, `physics_ray_query_parameters_3d.create(from, to)` |
+| A signal is `signal_<name>`, under the class that declares it | `base_button.signal_toggled()`, `node.signal_tree_exited()` |
 | A method named like an Odin keyword takes a trailing underscore | `array.map_(&a, f)` |
 | A class package holds only that class's own methods, not inherited ones | `node_3d.get_position(n)`, but `node.get_name(godot.Node(n))` |
 
@@ -173,7 +175,7 @@ imports `node` cannot call `node.f` on a parameter called `node`; rename the par
 
 `tools/odin_aliasgen.py` writes every package from the committed `godot/*.odin`. Run it after
 `tools/odin_bindgen.py`; the `alias golden` check in `example/build.sh` fails when a package is
-stale. Classes with no bound methods get no package.
+stale. Classes with no bound methods and no signals get no package.
 
 ## Type mapping
 

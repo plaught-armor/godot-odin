@@ -23,3 +23,4 @@ set_fallback_font_size  :: godot.theme_db_set_fallback_font_size
 set_fallback_icon       :: godot.theme_db_set_fallback_icon
 set_fallback_sound      :: godot.theme_db_set_fallback_sound
 set_fallback_stylebox   :: godot.theme_db_set_fallback_stylebox
+signal_fallback_changed :: godot.theme_db_signal_fallback_changed

@@ -26,3 +26,5 @@ set_shape_visible       :: godot.touch_screen_button_set_shape_visible
 set_texture_normal      :: godot.touch_screen_button_set_texture_normal
 set_texture_pressed     :: godot.touch_screen_button_set_texture_pressed
 set_visibility_mode     :: godot.touch_screen_button_set_visibility_mode
+signal_pressed          :: godot.touch_screen_button_signal_pressed
+signal_released         :: godot.touch_screen_button_signal_released

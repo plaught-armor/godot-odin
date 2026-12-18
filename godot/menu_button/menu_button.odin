@@ -14,3 +14,4 @@ set_disable_shortcuts :: godot.menu_button_set_disable_shortcuts
 set_item_count        :: godot.menu_button_set_item_count
 set_switch_on_hover   :: godot.menu_button_set_switch_on_hover
 show_popup            :: godot.menu_button_show_popup
+signal_about_to_popup :: godot.menu_button_signal_about_to_popup

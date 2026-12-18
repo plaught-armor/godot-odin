@@ -34,3 +34,6 @@ set_split_offset                         :: godot.split_container_set_split_offs
 set_split_offsets                        :: godot.split_container_set_split_offsets
 set_touch_dragger_enabled                :: godot.split_container_set_touch_dragger_enabled
 set_vertical                             :: godot.split_container_set_vertical
+signal_drag_ended                        :: godot.split_container_signal_drag_ended
+signal_drag_started                      :: godot.split_container_signal_drag_started
+signal_dragged                           :: godot.split_container_signal_dragged

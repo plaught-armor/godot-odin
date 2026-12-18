@@ -28,6 +28,9 @@ set_pause_mode         :: godot.tween_set_pause_mode
 set_process_mode       :: godot.tween_set_process_mode
 set_speed_scale        :: godot.tween_set_speed_scale
 set_trans              :: godot.tween_set_trans
+signal_finished        :: godot.tween_signal_finished
+signal_loop_finished   :: godot.tween_signal_loop_finished
+signal_step_finished   :: godot.tween_signal_step_finished
 stop                   :: godot.tween_stop
 tween_await            :: godot.tween_tween_await
 tween_callback         :: godot.tween_tween_callback

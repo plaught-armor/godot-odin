@@ -73,6 +73,7 @@ set_transform                           :: godot.node3d_set_transform
 set_visibility_parent                   :: godot.node3d_set_visibility_parent
 set_visible                             :: godot.node3d_set_visible
 show                                    :: godot.node3d_show
+signal_visibility_changed               :: godot.node3d_signal_visibility_changed
 to_global                               :: godot.node3d_to_global
 to_local                                :: godot.node3d_to_local
 translate                               :: godot.node3d_translate

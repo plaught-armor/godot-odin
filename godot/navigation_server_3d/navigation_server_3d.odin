@@ -160,6 +160,9 @@ region_set_use_async_iterations      :: godot.navigation_server3d_region_set_use
 region_set_use_edge_connections      :: godot.navigation_server3d_region_set_use_edge_connections
 set_active                           :: godot.navigation_server3d_set_active
 set_debug_enabled                    :: godot.navigation_server3d_set_debug_enabled
+signal_avoidance_debug_changed       :: godot.navigation_server3d_signal_avoidance_debug_changed
+signal_map_changed                   :: godot.navigation_server3d_signal_map_changed
+signal_navigation_debug_changed      :: godot.navigation_server3d_signal_navigation_debug_changed
 simplify_path                        :: godot.navigation_server3d_simplify_path
 source_geometry_parser_create        :: godot.navigation_server3d_source_geometry_parser_create
 source_geometry_parser_set_callback  :: godot.navigation_server3d_source_geometry_parser_set_callback

@@ -39,3 +39,5 @@ set_point_offset        :: godot.curve_set_point_offset
 set_point_right_mode    :: godot.curve_set_point_right_mode
 set_point_right_tangent :: godot.curve_set_point_right_tangent
 set_point_value         :: godot.curve_set_point_value
+signal_domain_changed   :: godot.curve_signal_domain_changed
+signal_range_changed    :: godot.curve_signal_range_changed

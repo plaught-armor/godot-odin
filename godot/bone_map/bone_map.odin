@@ -7,8 +7,10 @@ import "../../godot"
 
 BoneMap :: godot.BoneMap
 
-find_profile_bone_name :: godot.bone_map_find_profile_bone_name
-get_profile            :: godot.bone_map_get_profile
-get_skeleton_bone_name :: godot.bone_map_get_skeleton_bone_name
-set_profile            :: godot.bone_map_set_profile
-set_skeleton_bone_name :: godot.bone_map_set_skeleton_bone_name
+find_profile_bone_name  :: godot.bone_map_find_profile_bone_name
+get_profile             :: godot.bone_map_get_profile
+get_skeleton_bone_name  :: godot.bone_map_get_skeleton_bone_name
+set_profile             :: godot.bone_map_set_profile
+set_skeleton_bone_name  :: godot.bone_map_set_skeleton_bone_name
+signal_bone_map_updated :: godot.bone_map_signal_bone_map_updated
+signal_profile_updated  :: godot.bone_map_signal_profile_updated
