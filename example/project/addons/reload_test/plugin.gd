@@ -6,6 +6,9 @@ extends EditorPlugin
 # ExamplePlugin registers before and after. Reloading needs the editor, and it runs only when the
 # editor is started with --reload-test after --, with --quit-after to end the run:
 #   godot --headless -e --path example/project --quit-after 300 -- --reload-test
+# Without --reload-test it reads AbstractShape's icon back once the first file scan is done: the
+# icon the example.gdextension file's [icons] section names, as GDScript's `@icon` names one. Only
+# engines whose EditorInterface has get_class_icon can read it back.
 # An editor plugin rather than a -s script: with -e, a -s SceneTree replaces the one the editor
 # made, which is never freed, so every such run leaks the whole tree.
 
@@ -13,17 +16,20 @@ extends EditorPlugin
 const SETTLE_FRAMES: int = 10
 # Frames the scan may take before the run fails: --quit-after must stay above this.
 const MAX_FRAMES: int = 200
+const ICON_CLASS: StringName = &"AbstractShape"
+const ICON_PATH: String = "res://icons/abstract_shape.svg"
 
 var _walker: Object
 var _wired: Node
 var _registered: bool = false
 var _frames: int = 0
 var _settled: int = 0
+var _reload: bool = false
 
 
 func _ready() -> void:
-	if not OS.get_cmdline_user_args().has("--reload-test"):
-		set_process(false)
+	_reload = OS.get_cmdline_user_args().has("--reload-test")
+	if not _reload:
 		return
 	_registered = ClassDB.class_exists(&"ExamplePlugin")
 	_walker = ClassDB.instantiate("Walker")
@@ -50,8 +56,22 @@ func _process(_delta: float) -> void:
 	_settled += 1
 	if _settled < SETTLE_FRAMES:
 		return
+	if not _reload:
+		print(_icon_verdict())
+		set_process(false)
+		return
 	print(_verdict())
 	_finish()
+
+
+# Whether the editor shows AbstractShape with the icon [icons] gives it.
+func _icon_verdict() -> String:
+	if not EditorInterface.has_method(&"get_class_icon"):
+		return "icon: SKIP no EditorInterface.get_class_icon"
+	var icon: Texture2D = EditorInterface.call(&"get_class_icon", ICON_CLASS)
+	if icon == null or icon.resource_path != ICON_PATH:
+		return "icon: FAIL %s shows %s, not %s" % [ICON_CLASS, icon.resource_path if icon != null else "no icon", ICON_PATH]
+	return "icon: PASS"
 
 
 # Reloads the extension and says whether everything survived it.

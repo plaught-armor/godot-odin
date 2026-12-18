@@ -105,6 +105,7 @@ Bag :: struct {
 slot_names: [SLOTS]godot.StringName
 note_name: godot.StringName
 score_virtual: ^godot.StringName
+area_virtual: ^godot.StringName
 tally: gde.ObjectPtr
 bump_name: godot.StringName
 
@@ -120,6 +121,18 @@ Ghost :: struct {
 
 // The registered Ghost class, for `get_node` to find Ghost structs.
 ghost_class: ^godot.Class(Ghost)
+
+// An abstract class, as GDScript's `@abstract` makes one: scripts extend it and give `_area`, and a
+// bare instance is an error one frame after it is made.
+Abstract_Shape :: struct {
+	side: f64,
+}
+
+// An abstract Resource, for a threaded load of a saved instance of a script that extends it: the
+// loader makes the instance, and checks it, on its own thread.
+Abstract_Sheet :: struct {
+	pages: i64,
+}
 
 // One field per inspector hint the `hint` tag names, under a category, and a field saved but not shown.
 Hints :: struct {
@@ -217,6 +230,11 @@ register_extras :: proc() {
 	godot.enumerate_flags(b, "Mark", Mark)
 	godot.fields(b)
 	godot.fields(godot.class(Hints, "Hints", "RefCounted"))
+	shape := godot.class(Abstract_Shape, "AbstractShape", "RefCounted", nil, godot.Options(Abstract_Shape){abstract = true})
+	godot.fields(shape)
+	area_virtual = godot.script_virtual(shape, "_area", proc(self: ^Abstract_Shape) -> f64)
+	godot.method(shape, "area", shape_area)
+	godot.fields(godot.class(Abstract_Sheet, "AbstractSheet", "Resource", nil, godot.Options(Abstract_Sheet){abstract = true}))
 	godot.method(b, "score", bag_score, {"x"})
 	godot.method(b, "has_marks", bag_has_marks, {"marks"})
 	godot.method(b, "total", bag_total, {"xs"})
@@ -633,6 +651,14 @@ bag_score :: proc(self: ^Bag, x: i64) -> i64 {
 	defer gde.variant_destroy(&ret)
 	if !found { return -1 }
 	return godot.variant_int(&ret)
+}
+
+// The script's `_area()`, or -1 when the script has none.
+shape_area :: proc(self: ^Abstract_Shape) -> f64 {
+	ret, found := godot.call_script(self, area_virtual)
+	defer gde.variant_destroy(&ret)
+	if !found { return -1 }
+	return godot.variant_float(&ret)
 }
 
 // Whether the bag carries every flag in `marks`.
