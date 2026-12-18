@@ -176,7 +176,7 @@ area_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: gd
 
 @(private)
 area_slot_free :: proc "c" (userdata: rawptr) {
-	context = ctx
+	context = here()
 	free((^Area_Slot)(userdata))
 }
 

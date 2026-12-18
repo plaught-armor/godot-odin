@@ -1,1 +1,1 @@
-      1 ERROR call_plain (godot/class.odin)
+      1 ERROR coroutine_start (godot/core.odin)

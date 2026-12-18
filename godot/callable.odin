@@ -49,8 +49,7 @@ callable_proc :: proc(f: $P, binds: ..Variant) -> Callable where intrinsics.type
 // Who owns `data`:
 // - With `release` set, the Callable owns it. The engine shares one Callable among all its copies
 //   (connections, binds, Variants) and frees it when the last copy goes; `release` runs then,
-//   once, with `data`, on the thread that drops that copy; debug builds stop unless that is the
-//   main thread. Free `data` there, and do not touch it after the Callable could be gone. Give each owned `data` to one `callable_data` only: a second
+//   once, with `data`, on the thread that drops that copy, which may be any thread. Free `data` there, and do not touch it after the Callable could be gone. Give each owned `data` to one `callable_data` only: a second
 //   one would release it again.
 // - With `release` nil, the caller owns `data` and keeps it alive as long as any copy of the
 //   Callable can be called: global or static data, or data freed only after every connection
@@ -109,8 +108,8 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 	assert(len(binds) <= N, "godot_odin: more binds than parameters")
 
 	call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-		context = ctx
-		enter()
+		mark := enter()
+		context = call_context(mark)
 		h := (^Hook)(userdata)
 		want := i32(N) - h.n
 		if i32(count) != want {
@@ -359,8 +358,8 @@ check_callable_layout :: proc "contextless" () {
 
 @(private)
 hook_free :: proc "c" (userdata: rawptr) {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	h := (^Hook)(userdata)
 	for i in 0 ..< h.n { gde.variant_destroy(&h.binds[i]) }
 	if h.release != nil { h.release(h.self) }

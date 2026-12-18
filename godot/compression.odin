@@ -37,12 +37,12 @@ packed_decompressed :: proc "contextless" (self: ^PackedByteArray, buffer_size, 
 			n := fastlz_decoded(src, tmp[:])
 			if n < int(buffer_size) { return {}, false }
 			copy(packed_storage(u8, &out, int(buffer_size))[:buffer_size], tmp[:buffer_size])
-			when ODIN_DEBUG { decompressed_in_house += 1 }
+			when ODIN_DEBUG { intrinsics.atomic_add_explicit(&decompressed_in_house, 1, .Relaxed) }
 			return out, true
 		}
 		o := inflate_out_fixed(int(buffer_size))
 		n := fastlz_decoded(src, o.data[:o.cap])
-		when ODIN_DEBUG { decompressed_in_house += 1 }
+		when ODIN_DEBUG { intrinsics.atomic_add_explicit(&decompressed_in_house, 1, .Relaxed) }
 		return inflate_out_finish(&o, n), true
 	case COMPRESSION_DEFLATE, COMPRESSION_GZIP:
 		o := inflate_out_fixed(int(buffer_size))
@@ -51,7 +51,7 @@ packed_decompressed :: proc "contextless" (self: ^PackedByteArray, buffer_size, 
 			inflate_out_free(&o)
 			return {}, false
 		}
-		when ODIN_DEBUG { decompressed_in_house += 1 }
+		when ODIN_DEBUG { intrinsics.atomic_add_explicit(&decompressed_in_house, 1, .Relaxed) }
 		return inflate_out_finish(&o, n), true
 	}
 	return {}, false
@@ -73,7 +73,7 @@ packed_decompressed_dynamic :: proc "contextless" (self: ^PackedByteArray, max_o
 		inflate_out_free(&o)
 		return {}, false
 	}
-	when ODIN_DEBUG { decompressed_in_house += 1 }
+	when ODIN_DEBUG { intrinsics.atomic_add_explicit(&decompressed_in_house, 1, .Relaxed) }
 	return inflate_out_finish(&o, n), true
 }
 

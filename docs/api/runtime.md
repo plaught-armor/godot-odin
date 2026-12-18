@@ -17,11 +17,11 @@ What `f` may do:
   rolled back when `f` returns. Once a thread's outermost call returns, its temp arena is emptied,
   down to one 4 MiB block, or to none after a call that needed more, so a large task does not keep
   its memory.
-- It does not run `enter`. So `f` must not call Odin class callbacks, nor engine calls the engine
-  does not allow off the main thread, and must not touch what the main thread is changing.
-- A debug build stops with `godot_odin: a run_task or run_group proc called into an Odin class` when
-  a task does, directly or through an engine call that reaches one. A release build does not check,
-  and the call races the main thread's temp memory.
+- It may make, call and free Odin class instances, as GDScript may from a task, along with engine
+  calls the engine allows off the main thread. It must not touch what the main thread is changing.
+- Coroutines and `await`, hot reload, editor plugins and the `ready` wiring stay on the main
+  thread: a task that reaches one stops the process, in every build, with an engine error such as
+  `odin: a coroutine started off the main thread`.
 
 Queueing and waiting cost the same as the engine's own `add_task` with a Callable, about 4 µs for
 one task and 23 ns per group call; `f` itself runs as plain Odin, with no Variant or Callable in
@@ -48,6 +48,11 @@ pass is bound by memory, not by the threads.
 |---|---|
 | `enter()` / `leave(mark)` | Marks and rolls back the temp arena. Every engine call into Odin already does this. Call them yourself only from your own `proc "c"` callbacks, after `context = ...`. |
 | `temp_used() -> i64` | Bytes the temp arena holds now, for tests that check a call frees its temp. |
+
+Each thread's `context.temp_allocator` is that thread's own arena, not the runtime's global one.
+`runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD` and `runtime.default_temp_allocator_temp_begin` mark
+only the global arena, so inside a call they do nothing: temps are freed when the call returns.
+Use `enter`/`leave` for a mark of your own.
 
 ## Coroutines and waits
 

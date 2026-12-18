@@ -299,8 +299,12 @@ that rolls the temp arena back when the call returns. So `fmt.tprintf` and
 `context.temp_allocator` are safe inside any method, override or hook, with no cleanup. Don't
 keep temp memory past the call.
 
-**Threads.** The core assumes the engine's main thread. Debug builds assert each call arrives on
-it.
+**Threads.** Odin classes work from any thread GDScript classes do: a worker task, a threaded
+resource load, a `Thread`. Instances can be made, set up, freed and called there, with their
+fields, `_get`/`_set` hooks and `init`/`destroy`. Each thread has its own context and temp arena.
+What stays on the main thread, in every build: coroutines and `await`, hot reload, editor plugins,
+and the `ready` wiring (`@onready` fields, connections and groups). Off the main thread these stop
+the process with an engine error naming the call.
 
 ## Editor-only classes
 

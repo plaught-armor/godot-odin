@@ -144,8 +144,13 @@ string_equal :: proc "contextless" (a, b: ^String) -> bool {
 		if n != string_stored_length(b) { return false }
 		return runes_equal((^[^]rune)(a)^, (^[^]rune)(b)^, int(n))
 	}
-	@(static) eq: gde.PtrOperatorEvaluator
-	if eq == nil { eq = gde.variant_get_ptr_operator_evaluator(.EQUAL, .STRING, .STRING) }
+	// The same word whichever thread looks it up first, owning nothing: relaxed is enough.
+	@(static) cache: gde.PtrOperatorEvaluator
+	eq := intrinsics.atomic_load_explicit(&cache, .Relaxed)
+	if eq == nil {
+		eq = gde.variant_get_ptr_operator_evaluator(.EQUAL, .STRING, .STRING)
+		intrinsics.atomic_store_explicit(&cache, eq, .Relaxed)
+	}
 	r: u8
 	eq(a, b, &r)
 	return r != 0
@@ -1347,7 +1352,8 @@ humanized_size :: proc "contextless" (size: i64) -> (out: String, ok: bool) {
 		at := digits_text(&buf, n, 10, false)
 		k = copy(chars[:], buf[at:])
 	} else {
-		context = runtime.default_context()
+		mark := enter()
+		context = call_context(mark)
 		bytes: [400]byte
 		text := float_text(bytes[:], f64(n) / f64(div), -1)
 		whole := n / div
@@ -2317,7 +2323,8 @@ utf8_put :: #force_inline proc "contextless" (w: [^]u8, u: u32) -> int {
 @(private)
 utf8_digest :: proc "contextless" (self: ^String, $H: Text_Hash) -> (digest: [TEXT_HASH_SIZE[H]]u8, ok: bool) {
 	when H == .SHA256 {
-		context = runtime.default_context()
+		// Only for sha2's contextful procs, which take no temp: this thread's context with no mark.
+		context = here()
 		ctx: sha2.Context_256
 		sha2.init_256(&ctx)
 	} else when H == .MD5 {
@@ -3190,7 +3197,8 @@ string_of_uint :: proc "contextless" (number: u64, base: i64 = 10, capitalize_he
 // The engine's `String.num`, with `decimals` read as the engine's 32-bit int.
 // Owns what it answers: destroy it.
 string_num :: proc "contextless" (number: f64, decimals: i64) -> String {
-	context = runtime.default_context()
+	mark := enter()
+	context = call_context(mark)
 	return string_of_float(number, i64(i32(decimals)))
 }
 
@@ -4286,15 +4294,16 @@ typed_class :: proc "contextless" ($T: typeid) -> ^StringName {
 		runtime.assert_contextless(c != nil, "godot_odin: a class must register before a typed Array of it")
 		return &c.name
 	}
-	@(static) name: StringName
-	@(static) known: bool
+	// The name as its one word, stored once by `intern_store`: threads may race to the first call.
+	@(static) cache: u64
 	when intrinsics.type_base_type(T) == rawptr {
-		if !known {
-			name_of_type(&name, type_info_of(T))
-			known = true
+		if intrinsics.atomic_load_explicit(&cache, .Acquire) == 0 {
+			made: StringName
+			name_of_type(&made, type_info_of(T))
+			if _, stored := intern_store(&cache, transmute(u64)made); !stored { destroy[.STRING_NAME](&made) }
 		}
 	}
-	return &name
+	return (^StringName)(&cache)
 }
 
 // `out` set to the name of the named type `info`, an engine class's.
