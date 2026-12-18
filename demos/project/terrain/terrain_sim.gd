@@ -68,19 +68,26 @@ func _fill_heights(n: int, octaves: int, frequency: float, height: float) -> voi
 		for i: int in n:
 			var x: float = float(i) / float(n - 1) * frequency
 			var z: float = float(j) / float(n - 1) * frequency
-			var total: float = 0.0
-			var amp: float = 1.0
-			var f: float = 1.0
-			var norm: float = 0.0
-			for o: int in octaves:
-				total += _perlin(x * f, z * f) * amp
-				norm += amp
-				amp *= 0.5
-				f *= 2.0
-			_heights[j * n + i] = total / norm * height
+			_heights[j * n + i] = _fractal(x, z, octaves) * height
 
 
-## Perlin noise at (`x`, `y`), both at least 0.
+## `octaves` layers of Perlin noise at (`x`, `z`), each at twice the frequency and half the weight of
+## the last, scaled back to about -1 ..< 1.
+func _fractal(x: float, z: float, octaves: int) -> float:
+	var total: float = 0.0
+	var amp: float = 1.0
+	var f: float = 1.0
+	var norm: float = 0.0
+	for o: int in octaves:
+		total += _perlin(x * f, z * f) * amp
+		norm += amp
+		amp *= 0.5
+		f *= 2.0
+	return total / norm
+
+
+## Perlin noise at (`x`, `y`). The cell index is floored before it wraps, so negative coordinates
+## work too.
 func _perlin(x: float, y: float) -> float:
 	var fx: float = floorf(x)
 	var fy: float = floorf(y)
@@ -121,35 +128,53 @@ func _surface(n: int, height: float) -> void:
 				maxf(h, 0.0),
 				(float(j) - mid) * spacing,
 			)
-			var left: float = maxf(_heights[j * n + maxi(i - 1, 0)], 0.0)
-			var right: float = maxf(_heights[j * n + mini(i + 1, n - 1)], 0.0)
-			var up: float = maxf(_heights[maxi(j - 1, 0) * n + i], 0.0)
-			var down: float = maxf(_heights[mini(j + 1, n - 1) * n + i], 0.0)
-			var nx: float = left - right
-			var nz: float = up - down
-			var ny: float = 2.0 * spacing
-			var l: float = sqrt(nx * nx + ny * ny + nz * nz)
-			normals[k] = Vector3(nx / l, ny / l, nz / l)
-			var t: float = h / height if height > 0.0 else 0.0
-			var band: int = 0
-			while t >= _band_top[band]:
-				band += 1
-			colors[k] = _band_color[band]
+			normals[k] = _normal(
+				_heights[j * n + maxi(i - 1, 0)],
+				_heights[j * n + mini(i + 1, n - 1)],
+				_heights[maxi(j - 1, 0) * n + i],
+				_heights[mini(j + 1, n - 1) * n + i],
+				spacing,
+			)
+			colors[k] = _band(h / height if height > 0.0 else 0.0)
 
 
-## Two triangles per grid square.
+## The unit normal of a vertex whose neighbours on the grid, `spacing` apart, stand at these
+## heights; water, below 0, counts as flat at 0.
+func _normal(left: float, right: float, up: float, down: float, spacing: float) -> Vector3:
+	var nx: float = maxf(left, 0.0) - maxf(right, 0.0)
+	var nz: float = maxf(up, 0.0) - maxf(down, 0.0)
+	var ny: float = 2.0 * spacing
+	var l: float = sqrt(nx * nx + ny * ny + nz * nz)
+	return Vector3(nx / l, ny / l, nz / l)
+
+
+## The colour of the band height fraction `t` falls in.
+func _band(t: float) -> Color:
+	var band: int = 0
+	while t >= _band_top[band]:
+		band += 1
+	return _band_color[band]
+
+
 func _fill_indices(n: int) -> void:
-	indices.resize((n - 1) * (n - 1) * 6)
+	indices = _grid_indices(n)
+	_index_size = n
+
+
+## Two triangles per square of an `n` by `n` grid of vertices.
+func _grid_indices(n: int) -> PackedInt32Array:
+	var idx: PackedInt32Array = []
+	idx.resize((n - 1) * (n - 1) * 6)
 	var o: int = 0
 	for j: int in n - 1:
 		for i: int in n - 1:
 			var a: int = j * n + i
 			var c: int = a + n
-			indices[o] = a
-			indices[o + 1] = a + 1
-			indices[o + 2] = c
-			indices[o + 3] = a + 1
-			indices[o + 4] = c + 1
-			indices[o + 5] = c
+			idx[o] = a
+			idx[o + 1] = a + 1
+			idx[o + 2] = c
+			idx[o + 3] = a + 1
+			idx[o + 4] = c + 1
+			idx[o + 5] = c
 			o += 6
-	_index_size = n
+	return idx
