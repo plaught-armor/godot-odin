@@ -30,6 +30,7 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.scene_paths": "needs the scenepaths scenes; test.gd runs it",
 	"Bag.scene_paths_broken": "logs errors on purpose; test.gd runs it",
 	"Bag.defer": "runs after this script quits",
+	"Bag.saveload_check": "logs 1500 errors on purpose and writes user:// files; saveload_test.gd runs it",
 	"Bag.parallel_sum": "worker threads; test.gd checks it",
 	"Bag.parallel_visits": "worker threads; test.gd checks it",
 	"Bag.replaced_array_picks": "draws from the global generator, which the engine seeds at random; test.gd checks it",
