@@ -84,6 +84,7 @@ class Bag : RefCounted
   method ghost_seen(root: Object class=Node usage=6) -> int usage=6 flags=1
   method ghost_total(xs: Array usage=6) -> int usage=6 flags=1
   method greet(name: String usage=6) -> String usage=6 flags=1
+  method handle_mismatches() -> int usage=6 flags=33
   method has_marks(marks: int class=Bag.Mark usage=518) -> bool usage=6 flags=1
   method has_text(s: String usage=6, part: String usage=6) -> bool usage=6 flags=1
   method instance_mismatches(mesh: RID usage=6, scenario: RID usage=6) -> int usage=6 flags=1

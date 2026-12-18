@@ -404,6 +404,10 @@ func _check_extras() -> int:
 	if skeleton_bad != 0:
 		print("FAIL: the bulk bone procs got %d values wrong" % skeleton_bad)
 		failures += 1
+	var handle_bad: int = Bag.handle_mismatches()
+	if handle_bad != 0:
+		print("FAIL: the handle pool and sets got %d results wrong" % handle_bad)
+		failures += 1
 	if b2.parallel_sum(100000) != 4999950000 or b2.parallel_sum(0) != 0:
 		print("FAIL: Bag.parallel_sum gave %d, not 4999950000" % b2.parallel_sum(100000))
 		failures += 1

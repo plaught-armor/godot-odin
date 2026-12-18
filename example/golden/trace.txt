@@ -55,6 +55,7 @@ class Bag
   ghost_seen(<Node>) = -2
   ghost_total(Array(1, 2, 3)) = -1
   greet("Ab, cd ef") = "hi, Ab, cd ef (9 bytes)"
+  handle_mismatches() = 0
   has_marks(3) = true
   has_text("Ab, cd ef", "Ab, cd ef") = true
   instance_mismatches(RID(), RID()) = 46
@@ -221,7 +222,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 238
+  variant_calls() = 239
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
