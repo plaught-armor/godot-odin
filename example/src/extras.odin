@@ -8581,6 +8581,8 @@ handle_edge_mismatches :: proc() -> (bad: i64) {
 	if !ok || newer.index != first.index || newer.gen == first.gen { bad += 1 }
 	if !godot.handle_set_insert(&set, newer) || set.count != 1 { bad += 1 }
 	if godot.handle_set_has(&set, first) || !godot.handle_set_has(&set, newer) { bad += 1 }
+	// The stale handle, inserted after the newer one, must not push the live member out.
+	if godot.handle_set_insert(&set, first) || !godot.handle_set_has(&set, newer) || set.count != 1 { bad += 1 }
 	if godot.handle_set_remove(&set, first) || !godot.handle_set_remove(&set, newer) || set.count != 0 { bad += 1 }
 	return
 }
@@ -8602,5 +8604,11 @@ handle_wrap_mismatches :: proc() -> (bad: i64) {
 	h, _, ok := godot.handle_pool_add(&pool)
 	if !ok || h.index != 0 || h.gen != 1 { bad += 1 }
 	if godot.handle_pool_live(&pool, old[0]) || godot.handle_pool_live(&pool, old[1]) || !godot.handle_pool_live(&pool, h) { bad += 1 }
+	// Across the wrap, generation 1 is newer than max - 1: it replaces that stale member, and the
+	// stale one cannot come back in over it.
+	set := godot.handle_set_make(2)
+	defer godot.handle_set_destroy(&set)
+	if !godot.handle_set_insert(&set, old[0]) || !godot.handle_set_insert(&set, h) || !godot.handle_set_has(&set, h) { bad += 1 }
+	if godot.handle_set_insert(&set, old[1]) || set.count != 1 { bad += 1 }
 	return
 }
