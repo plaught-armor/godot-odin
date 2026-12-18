@@ -239,27 +239,27 @@ utility_pingpong :: proc "contextless" (value: f64, length: f64) -> f64 {
 	return scalar_pingpong(value, length)
 }
 utility_randomize :: proc "contextless" () {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("randomize", 1691721052) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "randomize", 1691721052)
 	__fn(nil, nil, 0)
 }
 utility_randi :: proc "contextless" () -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("randi", 701202648) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "randi", 701202648)
 	__ret: i64
 	__fn(&__ret, nil, 0)
 	return __ret
 }
 utility_randf :: proc "contextless" () -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("randf", 2086227845) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "randf", 2086227845)
 	__ret: f64
 	__fn(&__ret, nil, 0)
 	return __ret
 }
 utility_randi_range :: proc "contextless" (from: i64, to: i64) -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("randi_range", 3133453818) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "randi_range", 3133453818)
 	__a_from := from
 	__a_to := to
 	__args := [2]gde.ConstTypePtr{&__a_from, &__a_to}
@@ -268,8 +268,8 @@ utility_randi_range :: proc "contextless" (from: i64, to: i64) -> i64 {
 	return __ret
 }
 utility_randf_range :: proc "contextless" (from: f64, to: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("randf_range", 92296394) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "randf_range", 92296394)
 	__a_from := from
 	__a_to := to
 	__args := [2]gde.ConstTypePtr{&__a_from, &__a_to}
@@ -278,8 +278,8 @@ utility_randf_range :: proc "contextless" (from: f64, to: f64) -> f64 {
 	return __ret
 }
 utility_randfn :: proc "contextless" (mean: f64, deviation: f64) -> f64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("randfn", 92296394) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "randfn", 92296394)
 	__a_mean := mean
 	__a_deviation := deviation
 	__args := [2]gde.ConstTypePtr{&__a_mean, &__a_deviation}
@@ -288,15 +288,15 @@ utility_randfn :: proc "contextless" (mean: f64, deviation: f64) -> f64 {
 	return __ret
 }
 utility_seed :: proc "contextless" (base: i64) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("seed", 382931173) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "seed", 382931173)
 	__a_base := base
 	__args := [1]gde.ConstTypePtr{&__a_base}
 	__fn(nil, &__args[0], 1)
 }
 utility_rand_from_seed :: proc "contextless" (seed: i64) -> PackedInt64Array {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("rand_from_seed", 1391063685) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "rand_from_seed", 1391063685)
 	__a_seed := seed
 	__args := [1]gde.ConstTypePtr{&__a_seed}
 	__ret: PackedInt64Array
@@ -304,8 +304,8 @@ utility_rand_from_seed :: proc "contextless" (seed: i64) -> PackedInt64Array {
 	return __ret
 }
 utility_weakref :: proc "contextless" (obj: Variant) -> Variant {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("weakref", 4776452) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "weakref", 4776452)
 	__a_obj := transmute([3]uintptr)obj
 	__args := [1]gde.ConstTypePtr{&__a_obj}
 	__ret: Variant
@@ -328,8 +328,8 @@ utility_type_string :: proc "contextless" (type_: i64) -> String {
 	return variant_utility_type_string(type_)
 }
 utility_print :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("print", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "print", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -338,8 +338,8 @@ utility_print :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_print_rich :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("print_rich", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "print_rich", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -348,8 +348,8 @@ utility_print_rich :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_printerr :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("printerr", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "printerr", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -358,8 +358,8 @@ utility_printerr :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_printt :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("printt", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "printt", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -368,8 +368,8 @@ utility_printt :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_prints :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("prints", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "prints", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -378,8 +378,8 @@ utility_prints :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_printraw :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("printraw", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "printraw", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -388,8 +388,8 @@ utility_printraw :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_print_verbose :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("print_verbose", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "print_verbose", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -398,8 +398,8 @@ utility_print_verbose :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_push_error :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("push_error", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "push_error", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -408,8 +408,8 @@ utility_push_error :: proc "contextless" (arg1: Variant, rest: ..Variant) {
 	__fn(nil, &__args[0], i32(1 + len(rest)))
 }
 utility_push_warning :: proc "contextless" (arg1: Variant, rest: ..Variant) {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("push_warning", 2648703342) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "push_warning", 2648703342)
 	__a_arg1 := transmute([3]uintptr)arg1
 	__args: [32]gde.ConstTypePtr
 	__args[0] = &__a_arg1
@@ -448,8 +448,8 @@ utility_is_instance_valid :: proc "contextless" (instance: Variant) -> bool {
 	return variant_utility_is_instance_valid(instance)
 }
 utility_rid_allocate_id :: proc "contextless" () -> i64 {
-	@(static) __fn: gde.PtrUtilityFunction
-	if __fn == nil { __fn = utility_function("rid_allocate_id", 701202648) }
+	@(static) __fn_word: gde.PtrUtilityFunction
+	__fn := utility_function_once(&__fn_word, "rid_allocate_id", 701202648)
 	__ret: i64
 	__fn(&__ret, nil, 0)
 	return __ret

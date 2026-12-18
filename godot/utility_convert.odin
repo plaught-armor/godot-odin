@@ -32,8 +32,8 @@ variant_utility_type_convert :: proc "contextless" (variant: Variant, type_: i64
 // type_convert through the engine.
 @(cold)
 engine_type_convert :: proc "contextless" (v: ^Variant, type_: i64) -> (out: Variant) {
-	@(static) fn: gde.PtrUtilityFunction
-	if fn == nil { fn = utility_function("type_convert", 2453062746) }
+	@(static) fn_word: gde.PtrUtilityFunction
+	fn := utility_function_once(&fn_word, "type_convert", 2453062746)
 	t := type_
 	args := [2]gde.ConstTypePtr{v, &t}
 	fn(&out, &args[0], 2)

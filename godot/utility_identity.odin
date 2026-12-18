@@ -79,8 +79,8 @@ type_name_string :: proc "contextless" (t: i32) -> ^String {
 // type_string of `type_` out of range, through the engine, which logs its error.
 @(cold)
 engine_type_string :: proc "contextless" (type_: i64) -> (out: String) {
-	@(static) fn: gde.PtrUtilityFunction
-	if fn == nil { fn = utility_function("type_string", 942708242) }
+	@(static) fn_word: gde.PtrUtilityFunction
+	fn := utility_function_once(&fn_word, "type_string", 942708242)
 	t := type_
 	args := [1]gde.ConstTypePtr{&t}
 	fn(&out, &args[0], 1)

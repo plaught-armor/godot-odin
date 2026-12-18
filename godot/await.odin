@@ -90,7 +90,7 @@ await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Vari
 	}
 	// An owner already gone would never drop the connection: the engine ties it to a live object only.
 	if c.owner != 0 && !is_live(c.owner) { return false }
-	context = ctx
+	context = here()
 	w := new(Waiter)
 	w.co, w.out, w.n = c, raw_data(out), i32(len(out))
 	for t, i in types { w.types[i] = t }
@@ -149,8 +149,8 @@ waiter_disconnect :: proc "contextless" (from_id: u64, name: ^StringName, w: ^Wa
 // release after the emission answers the wait false.
 @(private)
 await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	w := (^Waiter)(userdata)
 	if i32(count) != w.n {
 		err.error = .ERROR_TOO_MANY_ARGUMENTS if i32(count) > w.n else .ERROR_TOO_FEW_ARGUMENTS
@@ -179,8 +179,8 @@ await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: g
 // last case the coroutine still waits, and resumes here to answer false.
 @(private)
 await_release :: proc "c" (userdata: rawptr) {
-	context = ctx
-	enter()
+	mark := enter()
+	context = call_context(mark)
 	w := (^Waiter)(userdata)
 	if co := w.co; co != nil {
 		w.co = nil

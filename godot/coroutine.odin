@@ -74,7 +74,7 @@ coroutine_stacks: int
 @(private)
 coroutine_main :: proc "contextless" () -> ! {
 	c := coroutine_running
-	context = ctx
+	context = here()
 	c.run(c.data)
 	c.done = true
 	// Off the live list and onto the free one. Its stack stays in use until the switch below
@@ -95,7 +95,7 @@ coroutine_take :: proc "contextless" () -> ^Coroutine {
 	if c != nil {
 		coroutine_pool = c.next
 	} else {
-		context = ctx
+		context = here()
 		mem := posix.mmap(nil, COROUTINE_STACK, {.READ, .WRITE}, {.PRIVATE, .ANONYMOUS})
 		if mem == posix.MAP_FAILED { fail("odin: no memory for a coroutine's stack", "coroutine_start") }
 		if posix.mprotect(mem, COROUTINE_GUARD, {}) != .OK {
@@ -130,7 +130,7 @@ coroutine_start :: proc "contextless" (run: proc(data: rawptr), data: rawptr) ->
 // waits end, answering false, when that object is freed.
 @(private)
 coroutine_begin :: proc "contextless" (run: proc(data: rawptr), data: rawptr, owner: u64) -> ^Coroutine {
-	if !on_main_thread { fail("odin: a coroutine started off the main thread", "coroutine_start") }
+	if !on_main_thread() { fail("odin: a coroutine started off the main thread", "coroutine_start") }
 	c := coroutine_take()
 	c.run, c.data, c.owner = run, data, owner
 	c.next = coroutine_live
@@ -142,14 +142,14 @@ coroutine_begin :: proc "contextless" (run: proc(data: rawptr), data: rawptr, ow
 // Continues `c` from where it suspended, until it suspends again or returns. Answers true while it
 // is suspended, false once it has returned. Main thread only.
 coroutine_resume :: proc "contextless" (c: ^Coroutine) -> bool {
-	if !on_main_thread { fail("odin: a coroutine resumed off the main thread", "coroutine_resume") }
+	if !on_main_thread() { fail("odin: a coroutine resumed off the main thread", "coroutine_resume") }
 	if c.done { fail("odin: a finished coroutine was resumed", "coroutine_resume") }
 	// Running, itself or further out: its saved place is stale until it suspends.
 	if c.active { fail("odin: a coroutine was resumed while it runs", "coroutine_resume") }
 	outer := coroutine_running
 	coroutine_running = c
 	c.active = true
-	c.depth = temp_arena.temp_count
+	c.depth = this_call.arena.temp_count
 	switch_stack(&c.back, c.sp)
 	c.active = false
 	coroutine_running = outer
@@ -162,8 +162,9 @@ coroutine_resume :: proc "contextless" (c: ^Coroutine) -> bool {
 coroutine_suspend :: proc "contextless" () -> bool {
 	c := coroutine_running
 	if c == nil { fail("odin: a wait outside a coroutine; start one with `start`", "coroutine_suspend") }
+	if !on_main_thread() { fail("odin: a coroutine waited off the main thread", "coroutine_suspend") }
 	if c.cancelled { return false }
-	if temp_arena.temp_count != c.depth {
+	if this_call.arena.temp_count != c.depth {
 		fail("odin: a coroutine waited inside a call the engine made into Odin; wait only in the coroutine's own code", "coroutine_suspend")
 	}
 	switch_stack(&c.sp, c.back)
@@ -185,7 +186,7 @@ coroutine_cancel :: proc "contextless" (c: ^Coroutine) {
 // cancel runs it to its end.
 @(private)
 coroutine_close :: proc "contextless" () {
-	context = ctx
+	context = here()
 	for c := coroutine_live; c != nil; c = coroutine_live {
 		coroutine_cancel(c)
 		if !c.done { fail("odin: a coroutine did not finish when cancelled at unload", "coroutine_close") }

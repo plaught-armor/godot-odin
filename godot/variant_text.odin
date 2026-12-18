@@ -365,7 +365,8 @@ variant_text :: proc "contextless" (v: ^Variant) -> String {
 		gde.variant_stringify(v, &out)
 		return out
 	}
-	context = runtime.default_context()
+	mark := enter()
+	context = call_context(mark)
 	t: Text = ---
 	t.at, t.cap, t.heap = 0, TEXT_STACK, nil
 	text_variant(&t, v, 0)
@@ -376,7 +377,8 @@ variant_text :: proc "contextless" (v: ^Variant) -> String {
 variant_utility_str :: proc "contextless" (arg1: Variant, rest: ..Variant) -> String {
 	first := arg1
 	if len(rest) == 0 { return variant_text(&first) }
-	context = runtime.default_context()
+	mark := enter()
+	context = call_context(mark)
 	t: Text = ---
 	t.at, t.cap, t.heap = 0, TEXT_STACK, nil
 	text_variant(&t, &first, 0)

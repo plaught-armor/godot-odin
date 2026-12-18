@@ -10,24 +10,18 @@ import gde "../gdextension"
 //
 // `f` runs off the main thread, in a context of its own: the core's allocator, and the worker
 // thread's own temp allocator, rolled back when `f` returns and emptied, down to at most one
-// default block, once the thread's outermost call has returned. It must not touch what the main thread
-// is changing, and every engine call it makes must be one the engine allows off the main thread.
+// default block, once the thread's outermost call has returned. It may make, call and free Odin
+// class instances, as a GDScript task may; coroutines, hot reload, editor plugins and the `ready`
+// wiring stop the process off the main thread. It must not touch what the main thread is changing,
+// and every engine call it makes must be one the engine allows off the main thread.
 // `data` must outlive the task: wait for it before freeing `data` or unloading.
 run_task :: proc($f: $P, data: ^$D, high_priority := false, description := "") -> i64 where intrinsics.type_is_proc(P) {
 	run :: proc "c" (userdata: rawptr) {
-		// The core's context, with this worker thread's own temp arena in place of the main
-		// thread's that `ctx` holds, marked before the call and rolled back after it.
-		context = ctx
-		t := worker_temp()
-		context.temp_allocator.data = t
-		temp := runtime.arena_temp_begin(&t.arena)
-		// Saved and restored: a worker waiting on another task may run it on this thread.
-		when ODIN_DEBUG {
-			was := in_task
-			in_task = true
-		}
+		// This thread's context, with its own temp arena, marked before the call and rolled
+		// back after it.
+		context = here()
+		temp := runtime.arena_temp_begin(&this_call.arena)
 		f((^D)(userdata))
-		when ODIN_DEBUG { in_task = was }
 		worker_done(temp)
 	}
 	return add_task(run, data, high_priority, description)
@@ -39,19 +33,11 @@ run_task :: proc($f: $P, data: ^$D, high_priority := false, description := "") -
 // give it work in chunks rather than one tiny step each.
 run_group :: proc($f: $P, data: ^$D, count: int, tasks := -1, high_priority := false, description := "") -> i64 where intrinsics.type_is_proc(P) {
 	run :: proc "c" (userdata: rawptr, i: u32) {
-		// The core's context, with this worker thread's own temp arena in place of the main
-		// thread's that `ctx` holds, marked before the call and rolled back after it.
-		context = ctx
-		t := worker_temp()
-		context.temp_allocator.data = t
-		temp := runtime.arena_temp_begin(&t.arena)
-		// Saved and restored: a worker waiting on another task may run it on this thread.
-		when ODIN_DEBUG {
-			was := in_task
-			in_task = true
-		}
+		// This thread's context, with its own temp arena, marked before the call and rolled
+		// back after it.
+		context = here()
+		temp := runtime.arena_temp_begin(&this_call.arena)
 		f((^D)(userdata), int(i))
-		when ODIN_DEBUG { in_task = was }
 		worker_done(temp)
 	}
 	assert(count >= 0 && count <= int(max(i32)), "godot_odin: run_group count out of range")
@@ -74,12 +60,7 @@ parallel_for :: proc($f: $P, data: ^$D, count, chunk: int, tasks := -1, high_pri
 	if chunks == 0 { return }
 	c := Chunks{data = data, count = count, chunk = chunk}
 	if chunks == 1 {
-		when ODIN_DEBUG {
-			was := in_task
-			in_task = true
-		}
 		run(&c, 0)
-		when ODIN_DEBUG { in_task = was }
 		return
 	}
 	wait_group(run_group(run, &c, chunks, tasks, high_priority, description))
@@ -102,23 +83,24 @@ wait_group :: proc "contextless" (id: i64) {
 	worker_thread_pool_wait_for_group_task_completion(worker_thread_pool_singleton(), id)
 }
 
-// This thread's own temp allocator data, which a worker call's context points at.
-@(private)
-worker_temp :: #force_inline proc "contextless" () -> ^runtime.Default_Temp_Allocator {
-	return &runtime.global_default_temp_allocator_data
-}
-
-// Rolls this thread's temp arena back to `temp`, the mark taken before a worker call. The arena
-// keeps its first block across rollbacks, with the bytes the first call took still marked used, so
-// once the outermost call on the thread has returned the arena is emptied: down to one block of the
-// default size, or to none when a call needed a bigger one, so one large task does not hold its
-// memory for the life of the thread. A call that runs inside another, on a thread that waits, or on
+// Rolls this thread's temp arena back to `temp`, the mark taken before a worker call, dropping the
+// `temp_text` Strings the call made. Once the outermost call on the thread has returned the arena
+// is emptied, as `empty_arena` does. A call that runs inside another, on a thread that waits, or on
 // the main thread inside an engine call, leaves the outer marks alone.
 @(private)
 worker_done :: proc(temp: runtime.Arena_Temp) {
+	t := this_call
+	if len(t.texts) > 0 { drop_temp_texts(t, temp.arena.temp_count) }
 	runtime.arena_temp_end(temp)
-	a := temp.arena
-	if a.temp_count != 0 { return }
+	if temp.arena.temp_count == 0 { empty_arena(temp.arena) }
+}
+
+// Empties arena `a`, which no call has marked: down to one block of the default size, with the
+// bytes the first call took still marked used, or to none when a call needed a bigger one, so one
+// large call does not hold its memory for the life of the thread.
+@(private)
+empty_arena :: proc "contextless" (a: ^runtime.Arena) {
+	context = here()
 	if a.total_capacity > runtime.DEFAULT_ARENA_GROWING_MINIMUM_BLOCK_SIZE {
 		runtime.arena_destroy(a)
 	} else {
