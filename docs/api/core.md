@@ -232,9 +232,58 @@ c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5
 | `get_node(node, "Path", T) -> T` | The node at the path, as engine class `T`. Nil if there is no node there or it is not a `T`. Pass `object_of(self)` from your own Node class. |
 | `get_node(node, "Path", c) -> ^T` | The same for a registered class `c`: the struct behind the node, or nil. |
 | `get_node(node, path: NodePath, T or c)` | Either form with a NodePath, such as `intern_path("Body/Sprite")`, which skips parsing the path on each call. |
+| `get_node(root, scene_path) -> T` | The node a `Scene_Path` constant from `tools/odin_scenegen.py` names, typed from the scene: an engine class, or `^T` for a registered class. `root` is the root of an instance of that scene. On a missing node or one of another class it logs an engine error and returns nil. See [Scene paths](#scene-paths). |
 | `load(path, T) -> T` | The resource at `path` (`"res://..."` or `"user://..."`), as engine class `T`, through the resource cache. Nil, and the engine logs an error, if nothing loads there; nil if what loads is not a `T`. RefCounted: `release`. |
 | `load(path, c) -> ^T` | The same for a resource of registered class `c`. Release it with `release(object_of(r))`. |
 | `cast_to(obj, T) -> T` | `obj` as engine class `T` if it is one, else nil. Engine classes only. Use `instance_of` for yours. |
 | `share_object(obj) -> T` | `obj` with one more reference, for returning an engine object you keep. |
 | `release(obj)` | Drops one reference, and frees the object if that was the last. |
 | `is_live(id: u64) -> bool` | Whether the object with that instance id still exists. |
+
+## Scene paths
+
+`tools/odin_scenegen.py` reads a project's `.tscn` files and writes one Scene_Path constant per
+node, so a path is checked when the extension builds:
+
+```sh
+python3 tools/odin_scenegen.py --package game --classes src project src
+```
+
+That writes `src/gen_scene_<stem>.odin` for each scene, in package `game`; rerun it after
+editing a scene. For `res://player.tscn` with a root Node2D, a Sprite2D at `Body/Sprite` and a
+Label `Health` marked unique (`%Health`):
+
+```odin
+player_root        :: godot.Scene_Path(godot.Node2D, "res://player.tscn", "."){}
+player_body_sprite :: godot.Scene_Path(godot.Sprite2D, "res://player.tscn", "Body/Sprite"){}
+player_health      :: godot.Scene_Path(godot.Label, "res://player.tscn", "%Health"){}
+```
+
+```odin
+sprite := godot.get_node(godot.object_of(self), player_body_sprite) // a godot.Sprite2D
+```
+
+- A mistyped or deleted path is a name the build cannot find (`Undeclared name`).
+- The type comes from the node's `type=`. A node of a class your extension registers (found as
+  `godot.class(Struct, "Name", ...)` in the `--classes` folder) gives `^Struct`. A node with only a
+  GDScript script on it keeps its engine `type=`: the generator does not read scripts.
+- Pass the root of an instance of that scene, such as `object_of(self)` from the class on the
+  scene's root. Paths are relative to it, and `%Name` resolves only among the nodes that instance
+  owns.
+- An instanced subscene's node takes the class of that scene's root. The nodes inside it are not
+  listed: reach them with the subscene's own constants, from the subscene's root:
+  `hero := godot.get_node(root, level_hero)`, then `godot.get_node(hero, player_health)`.
+- An inherited scene (made with New Inherited Scene) lists its base scene's nodes, then its own.
+- Constants are `<stem>_<path>` in snake case. Spaces, dots and other marks become `_`; a stem
+  that starts with a digit gets `scene_` in front, and an Odin keyword gets `_` after it.
+- Each constant's NodePath is interned once, on first use, as `intern_path` does, from whatever
+  thread gets there first. A lookup costs the same as `get_node(node, intern_path(path), T)`.
+- The scene can still change after the build, or the wrong root can be passed. Then the lookup
+  logs an engine error naming the scene, the path, what it found and the base node's own scene,
+  and returns nil:
+  `odin: res://player.tscn has no Sprite2D at Body/Sprite (no node; base is res://level.tscn)`.
+
+The generator stops with an error, naming the scene and node, rather than guess: an unknown
+section, attribute or escape, a class it cannot map, a duplicate node, two names that mangle to
+the same constant, or two scenes with the same stem in different folders. Scenes under `.godot/`
+and `addons/` are skipped. `example/project/scenepaths/` holds the scenes the example's test uses.
