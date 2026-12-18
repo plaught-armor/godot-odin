@@ -156,19 +156,25 @@ func _band(t: float) -> Color:
 	return _band_color[band]
 
 
-## Two triangles per grid square.
 func _fill_indices(n: int) -> void:
-	indices.resize((n - 1) * (n - 1) * 6)
+	indices = _grid_indices(n)
+	_index_size = n
+
+
+## Two triangles per square of an `n` by `n` grid of vertices.
+func _grid_indices(n: int) -> PackedInt32Array:
+	var idx: PackedInt32Array = []
+	idx.resize((n - 1) * (n - 1) * 6)
 	var o: int = 0
 	for j: int in n - 1:
 		for i: int in n - 1:
 			var a: int = j * n + i
 			var c: int = a + n
-			indices[o] = a
-			indices[o + 1] = a + 1
-			indices[o + 2] = c
-			indices[o + 3] = a + 1
-			indices[o + 4] = c + 1
-			indices[o + 5] = c
+			idx[o] = a
+			idx[o + 1] = a + 1
+			idx[o + 2] = c
+			idx[o + 3] = a + 1
+			idx[o + 4] = c + 1
+			idx[o + 5] = c
 			o += 6
-	_index_size = n
+	return idx
