@@ -7,8 +7,8 @@
 # The golden checks compare what the bindings generate and what the example registers and
 # returns with the committed copies: the gen_ files, golden/classdb.txt and golden/trace.txt. The
 # errors goldens, one per engine version, hold where the errors test.gd, golden_trace.gd,
-# task_guard_test.gd and bounds_test.gd raise on purpose come from; every other run fails on any
-# error or warning.
+# task_guard_test.gd, bounds_test.gd and crash_test.gd raise on purpose come from; every other
+# run fails on any error or warning.
 set -euo pipefail
 cd "$(dirname "$0")"
 update=0
@@ -138,6 +138,38 @@ if [ $# -gt 0 ]; then
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "contextless bounds report: PASS"
+	# A panic, a write through a null pointer and a stack overflow in an Odin method each reach the
+	# fatal-signal report, with the method's file and line. The panic is logged as an engine error
+	# first. The overflow's report runs on the handler's own stack and folds the recursion into one
+	# line; the engine's handler, which has no stack of its own, prints nothing after it.
+	crash=$("$1" --headless --path project -s crash_test.gd -- panic 2>&1 || true)
+	errors panic "$crash"
+	if ! grep -q '^ERROR: panic: crash_test panic' <<<"$crash" ||
+		! grep -q '^ *at: bag_misuse_panic (.*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q '^0x[0-9a-f]*: example::bag_misuse_panic at .*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q 'handle_crash: Program crashed with signal 4' <<<"$crash"; then
+		echo "panic report: FAIL"; exit 1
+	fi
+	echo "panic report: PASS"
+	crash=$("$1" --headless --path project -s crash_test.gd -- null 2>&1 || true)
+	clean "null crash" "$crash"
+	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||
+		! grep -q '^0x[0-9a-f]*: example::bag_misuse_null at .*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q 'handle_crash: Program crashed with signal 11' <<<"$crash"; then
+		echo "null report: FAIL"; exit 1
+	fi
+	echo "null report: PASS"
+	crash=$("$1" --headless --path project -s crash_test.gd -- overflow 2>&1 || true)
+	clean "overflow crash" "$crash"
+	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||
+		! grep -q '^0x[0-9a-f]*: example::\[extras.odin\]::overflow_frame at .*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q '^odin: the frame above repeats [0-9]* more times$' <<<"$crash" ||
+		[ "$(grep -c 'overflow_frame at' <<<"$crash")" -gt 2 ]; then
+		echo "overflow report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "overflow report: PASS"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
 	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
@@ -384,6 +416,13 @@ while c.recv(65536): pass
 	leaks "trace golden" "$run"
 	errors trace "$run"
 	golden trace "$scratch/trace.txt"
+	# The same calls, pass after pass: a leak that grows each call fails, though exit frees it.
+	run=$("$1" --headless --path project -s golden_trace.gd -- --growth 2>&1) || { echo "growth: FAIL run"; grep '^growth' <<<"$run"; exit 1; }
+	leaks growth "$run"
+	errors growth "$run"
+	verdict=$(grep '^growth: ' <<<"$run" || true)
+	echo "${verdict:-growth: FAIL no verdict}"
+	grep -q '^growth: PASS' <<<"$verdict" || exit 1
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
 	# It shows the crash report the game above left, as its one error, and renames the file.
 	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)

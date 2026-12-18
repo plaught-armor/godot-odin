@@ -394,7 +394,15 @@ mismatch:
 | `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
 | `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
 | `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
-| `errors-main-4.7 golden`, `errors-trace-4.7 golden`, `errors-guard-4.7 golden` | `example/golden/errors-main-4.7.txt`, `errors-trace-4.7.txt` and `errors-guard-4.7.txt`, one set per engine version: where the errors and warnings that `test.gd`, `golden_trace.gd` and `task_guard_test.gd` raise on purpose come from, each kind, function and file with a count. One more error, or one from somewhere new, fails. Every other run fails on any error or warning. |
+| `errors-main-4.7 golden`, `errors-trace-4.7 golden`, `errors-guard-4.7 golden`, `errors-growth-4.7 golden`, `errors-panic-4.7 golden` | `example/golden/errors-main-4.7.txt`, `errors-trace-4.7.txt`, `errors-guard-4.7.txt`, `errors-growth-4.7.txt` and `errors-panic-4.7.txt`, one set per engine version: where the errors and warnings that `test.gd`, `golden_trace.gd`, `task_guard_test.gd` and `crash_test.gd` raise on purpose come from, each kind, function and file with a count. One more error, or one from somewhere new, fails. Every other run fails on any error or warning. |
+
+Two checks need no golden file. `growth` runs the trace's calls twice to fill the caches, then
+three more times, and fails if the live object, resource or node count changes or the engine's
+static memory grows at all over those three passes. So a String or array that one method leaks
+on every call fails, even though it is freed at exit. `panic report`, `null report` and
+`overflow report` run `example/project/crash_test.gd`, which panics, writes through a null
+pointer, or overflows the stack in an Odin method. Each check passes when the fatal-signal report
+names that method's file and line.
 
 After a change that is meant to alter one of them, check the diff, then rewrite the golden files
 with `example/build.sh --update /path/to/godot`, once with each engine version for the errors
