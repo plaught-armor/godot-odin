@@ -174,6 +174,17 @@ if [ $# -gt 0 ]; then
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "overflow report: PASS"
+	# The same on a coroutine's stack, which faults on the guard page below it.
+	crash=$("$1" --headless --path project -s crash_test.gd -- co_overflow 2>&1 || true)
+	clean "coroutine overflow crash" "$crash"
+	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||
+		! grep -q '^0x[0-9a-f]*: example::\[extras.odin\]::overflow_frame at .*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q '^odin: the frame above repeats [0-9]* more times$' <<<"$crash"; then
+		echo "coroutine overflow report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "coroutine overflow report: PASS"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
 	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
