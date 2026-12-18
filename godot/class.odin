@@ -105,6 +105,14 @@ Options :: struct($T: typeid) {
 	// The class runs only in a running game: in the editor its instances are placeholders, and its
 	// overrides and `notification` stay off, as for a script without `@tool`.
 	runtime:       bool,
+	// Runs on each new instance once its `T` is set and bound to its object, as `_init` does,
+	// before NOTIFICATION_POSTINITIALIZE. A hot reload gives a live object a fresh `T`, and `init`
+	// runs on that too; the engine sets the saved properties back afterwards.
+	init:          proc(self: ^T),
+	// Runs once on each instance, just before its `T` is released and its memory freed: when the
+	// object is deleted, after NOTIFICATION_PREDELETE, and when a hot reload frees the old `T`. The
+	// object is still whole, and the `T` still holds its fields.
+	destroy:       proc(self: ^T),
 	// Reads property `name`, one `property_list` names, as `Object._get` does. False for a name it
 	// does not own, and the engine goes on to the class's registered properties.
 	get:           proc(self: ^T, name: StringName) -> (Variant, bool),
@@ -450,8 +458,13 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		c := (^Class(T))(userdata)
 		// A RefCounted object returns holding the one reference its caller takes over.
 		object := gde.classdb_construct_object3(&c.parent)
-		attach(c, object)
+		h := attach(c, object)
 		apply_rpcs(c.rpcs[:], object)
+		if c.options.init != nil {
+			context = ctx
+			enter()
+			c.options.init(self_of(T, h))
+		}
 		if notify_postinitialize != 0 { object_notification(Object(object), 0, false) }
 		return object
 	}
@@ -462,6 +475,11 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		instance := attach(c, object)
 		// The node kept its configs; set them again, since the reloaded class may change them.
 		apply_rpcs(c.rpcs[:], object)
+		if c.options.init != nil {
+			context = ctx
+			enter()
+			c.options.init(self_of(T, instance))
+		}
 		// A node already ready gets no second POST_ENTER_TREE: wire the fresh `T` now.
 		if c.ready != nil && node_is_node_ready(Node(object)) {
 			context = ctx
@@ -503,8 +521,16 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		if gdtype_slot != 0 { c.gdtype = (^rawptr)(uintptr(object) + gdtype_slot)^ }
 		return h
 	}
+	// The engine frees each instance once, from the object's deletion or a hot reload, and forgets
+	// it after; `destroy` runs only here, so it runs once.
 	free :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr) {
-		l := &(^Class(T))(userdata).layout
+		c := (^Class(T))(userdata)
+		if c.options.destroy != nil {
+			context = ctx
+			enter()
+			c.options.destroy(self_of(T, instance))
+		}
+		l := &c.layout
 		if l.counted {
 			context = ctx
 			enter()
