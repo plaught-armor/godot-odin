@@ -23,6 +23,15 @@ registered classes.
 
 ## Quick start
 
+The quickest route is the editor addon. Download `godot-odin-addon-<tag>.zip` from the
+[latest release](https://github.com/plaught-armor/godot-odin/releases/latest), unzip it in your
+project folder, and enable "Godot Odin" under Project Settings, Plugins. It needs `odin` on your
+`PATH`. In a project with no `src/` folder and no `.gdextension`, the plugin writes a starter
+extension there, builds it and loads it. After that it rebuilds and reloads the extension whenever
+a file under `src/` changes.
+
+Without the addon, put this repo beside your sources and write the entry point yourself:
+
 ```odin
 package my_ext
 
@@ -115,8 +124,10 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 | `tools/dump_api.sh` | Dumps `api/` from a Godot binary, then runs the bindgen. |
 | `tools/odin_docgen.py` | Turns a package's comments into class reference XML for the editor's help. |
 | `tools/import_project.sh` | Imports a project headless, writing `.godot/extension_list.cfg` first to avoid an engine crash. |
+| `tools/package_addon.sh` | Packs `addons/godot_odin/` with the bindings into the release zip: `tools/package_addon.sh OUT.zip`. |
+| `tools/test_addon.sh` | Tests the packed addon end to end in a fresh project: `tools/test_addon.sh /path/to/godot`. |
 | `example/` | A minimal extension, a project that loads it, and a test. |
-| `addons/odin_build/` | An editor plugin that rebuilds and reloads the extension when its Odin sources change. |
+| `addons/godot_odin/` | An editor plugin that rebuilds and reloads the extension when its Odin sources change, and a starter extension it writes into a new project. |
 | `bench/` | Timing loops for the call paths the core owns. `bench/build.sh /path/to/godot` runs them. |
 | `demos/` | In-game demos, each one algorithm written in Odin and in GDScript, switchable at runtime. |
 

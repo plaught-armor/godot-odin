@@ -5,6 +5,7 @@ save and shows its own help pages. `example/` is the same thing finished, so kee
 this guide.
 
 - [What you need](#what-you-need)
+- [Install the addon](#install-the-addon)
 - [Set up a project](#set-up-a-project)
 - [The entry point](#the-entry-point)
 - [Build and load it](#build-and-load-it)
@@ -28,10 +29,47 @@ this guide.
   not been loaded in Godot there, so treat them as untested. Elsewhere, change the library name and the
   `[libraries]` keys below to match your platform.
 
+## Install the addon
+
+The quickest route is the editor addon, which carries the bindings and a starter extension:
+
+1. Download `godot-odin-addon-<tag>.zip` from the
+   [latest release](https://github.com/plaught-armor/godot-odin/releases/latest).
+2. Unzip it in your Godot project's folder. It holds a single folder, `addons/godot_odin/`.
+3. Enable "Godot Odin" under Project Settings, Plugins. It needs `odin` on your `PATH`.
+
+In a project with no `src/` folder and no `.gdextension`, the plugin copies the starter into `src/extension.odin` and
+builds it into `bin/`. After the first good build it writes `extension.gdextension` beside
+`project.godot` and the editor loads it, so the starter's `Counter` node is ready to add to a
+scene. The build's output goes to the Output panel.
+
+```
+project/
+├── project.godot
+├── extension.gdextension    written after the first good build
+├── addons/godot_odin/       the plugin, the starter, and the bindings
+│   ├── gdextension/
+│   └── godot/
+├── src/                     your extension's Odin package
+│   └── extension.odin
+└── bin/                     the built library
+```
+
+The starter imports the bindings from the addon:
+
+```odin
+import gde "../addons/godot_odin/gdextension"
+import "../addons/godot_odin/godot"
+```
+
+From here, edit `src/extension.odin`. The plugin rebuilds and reloads it on save, as
+[Build on save](#hot-reload-and-build-on-save) describes. The next two sections explain what the
+starter already does, the entry point and the `.gdextension` file, for a project set up by hand.
+
 ## Set up a project
 
-Put this repo beside your extension's sources, as a copy or a git submodule. Then add a Godot
-project to hold the built library:
+To set a project up by hand instead, put this repo beside your extension's sources, as a copy or
+a git submodule. Then add a Godot project to hold the built library:
 
 ```
 my_game/
@@ -292,21 +330,29 @@ pass `godot.Options(T){runtime = true}` to `class`. In the editor its instances 
 library whenever the file changes. Live instances get a fresh struct, and the engine sets their
 saved properties back. Fields with `godot:"-"` start over as zero, since the engine never saw them.
 
-**Build on save.** `addons/odin_build/` is an editor plugin that rebuilds the library when its
-sources change:
-
-1. Copy `addons/odin_build/` into your project's `addons/` folder.
-2. Enable it under Project Settings, Plugins.
-3. Set its three settings under Project Settings, General, `odin_build`:
+**Build on save.** `addons/godot_odin/` is an editor plugin that rebuilds the library when its
+sources change. [Install the addon](#install-the-addon) covers getting it; in a project set up by
+hand, copy `addons/godot_odin/` from this repo into the project's `addons/` folder and enable
+"Godot Odin" under Project Settings, Plugins. Its three settings sit under Project Settings,
+General, `godot_odin`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `odin_build/watch_dir` | `src` | The Odin sources to watch, relative to the project or absolute. |
-| `odin_build/command` | `odin build src -build-mode:shared -out:bin/libextension.so` | The build, run by the shell in the project folder. |
-| `odin_build/extension` | empty | The `.gdextension` to reload after a good build. Empty reloads none. |
+| `godot_odin/watch_dir` | `src` | The Odin sources to watch, relative to the project or absolute. |
+| `godot_odin/command` | `odin build src -build-mode:shared -out:bin/libextension.linux.x86_64.so` | The build, run by the shell in the project folder. |
+| `godot_odin/extension` | `res://extension.gdextension` | The `.gdextension` to load after the first good build and reload after every later one. Empty loads none. |
 
 When a `.odin` file changes, the plugin runs the command on a worker thread, prints the output
-in the Output panel and, if the build succeeds, reloads the extension.
+in the Output panel and, if the build succeeds, loads or reloads the extension. A change that
+arrives during a build starts another build once it ends.
+
+If the plugin starts with its three settings at their defaults, no `src/` folder and no
+`.gdextension` anywhere outside `addons/`, it copies the starter extension from `addons/godot_odin/template/` into it and builds it. It writes
+`extension.gdextension` only after that build succeeds, so the editor never meets a
+`.gdextension` whose library is missing, then rescans the project. The rescan loads the extension
+and records it in `.godot/extension_list.cfg`, which the game reads at startup. A project set up
+by hand already has its `.gdextension`, so it never gets the starter; point the three settings at
+its sources (`../src` in the layout above), build command and `.gdextension`.
 
 ## Help pages from comments
 
