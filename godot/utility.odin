@@ -114,7 +114,7 @@ scalar_posmod :: #force_inline proc "contextless" (x, y: i64) -> i64 {
 
 // The error Math::posmod's ERR_FAIL_COND_V_MSG logs for a zero divisor.
 @(cold) posmod_by_zero_error :: proc "contextless" () {
-	gde.print_error_with_message("Condition \"p_y == 0\" is true. Returning: 0",
+	raw_error_with_message("Condition \"p_y == 0\" is true. Returning: 0",
 		"Division by zero in posmod is undefined. Returning 0 as fallback.", "posmod", #file, #line, 1)
 }
 

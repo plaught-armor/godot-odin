@@ -296,7 +296,7 @@ basis_looking_at :: proc "contextless" (target: Vector3, up: Vector3, use_model_
 	if !use_model_front { v_z = -v_z }
 	v_x := v3_cross(up, v_z)
 	if !(v_dot(v_x, v_x) >= NOT_ZERO) && v_all(v_x, m_is_zero_approx) {
-		gde.print_warning("Target and up vectors are colinear. This is not advised as it may cause unwanted rotation around local Z axis.", "", #file, #line, 1)
+		raw_warning("Target and up vectors are colinear. This is not advised as it may cause unwanted rotation around local Z axis.", "", #file, #line, 1)
 		// Vector3::get_any_perpendicular, whose zero check a zero `up` reaches on a release engine.
 		v_x = v3_any_perpendicular(up)
 	}

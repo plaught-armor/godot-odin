@@ -162,7 +162,7 @@ report_unproven :: proc "contextless" () {
 	failed := false
 	for c in checks {
 		if c.known { continue }
-		gde.print_error("godot_odin: layout check failed at load", c.what, #file, #line, 1)
+		raw_error("godot_odin: layout check failed at load", c.what, #file, #line, 1)
 		failed = true
 	}
 	if failed { fail("godot_odin: this engine build's layout differs from the one the bindings read in place", "load") }

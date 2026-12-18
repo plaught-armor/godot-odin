@@ -214,7 +214,7 @@ color_from_rgba8 :: proc "contextless" (r8: i64, g8: i64, b8: i64, a8: i64) -> C
 		}
 	}
 	buf[k], buf[k + 1] = '.', 0
-	gde.print_error(cstring(buf), "", #file, #line, 1)
+	raw_error(cstring(buf), "", #file, #line, 1)
 	static_free(buf)
 }
 

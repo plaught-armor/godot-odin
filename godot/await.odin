@@ -63,7 +63,7 @@ wait_seconds :: proc "contextless" (self: $S, seconds: f64) -> bool {
 	node := object_from(self)
 	tree := node_get_tree(Node(node)) if node != nil else nil
 	if tree == nil {
-		gde.print_error("odin: wait_seconds needs a node in the scene tree", "wait_seconds", #file, #line, 1)
+		raw_error("odin: wait_seconds needs a node in the scene tree", "wait_seconds", #file, #line, 1)
 		return false
 	}
 	timer := scene_tree_create_timer(tree, seconds, true, false, false)
@@ -85,7 +85,7 @@ await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Vari
 	if c == nil { fail("odin: a wait outside a coroutine; start one with `start`", "await") }
 	if c.cancelled { return false }
 	if from == nil {
-		gde.print_error("odin: await on a null object", "await", #file, #line, 1)
+		raw_error("odin: await on a null object", "await", #file, #line, 1)
 		return false
 	}
 	// An owner already gone would never drop the connection: the engine ties it to a live object only.

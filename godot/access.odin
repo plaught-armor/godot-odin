@@ -1519,7 +1519,7 @@ erase_error :: proc "contextless" (before: string, value: i64, after: string) {
 	k += decimal_into(buf[k:], value)
 	k += copy(buf[k:len(buf) - 1], after)
 	buf[k] = 0
-	gde.print_error(cstring(&buf[0]), "", #file, #line, 1)
+	raw_error(cstring(&buf[0]), "", #file, #line, 1)
 }
 
 // `self` with each `key` character replaced by `with`: the engine's `replace_char`, which takes
@@ -1917,7 +1917,7 @@ split_floats_in :: proc "contextless" (chars: []rune, n: Rune_Needle, allow_empt
 			if out != nil {
 				clipped: bool
 				out[k], clipped = runes_parse_float(chars[from:end])
-				if clipped { gde.print_warning("Exponent too high", "", #file, #line, 1) }
+				if clipped { raw_warning("Exponent too high", "", #file, #line, 1) }
 			}
 			k += 1
 		}

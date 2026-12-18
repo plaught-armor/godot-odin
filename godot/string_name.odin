@@ -223,5 +223,5 @@ name_cache_close :: proc "contextless" () {
 		for &slot in slots { name_slot_release(&slot) }
 		return
 	}
-	gde.print_error("godot_odin: the StringName cache stayed locked at unload", "name_cache_close", #file, #line, 1)
+	raw_error("godot_odin: the StringName cache stayed locked at unload", "name_cache_close", #file, #line, 1)
 }
