@@ -54,6 +54,13 @@ Each thread's `context.temp_allocator` is that thread's own arena, not the runti
 only the global arena, so inside a call they do nothing: temps are freed when the call returns.
 Use `enter`/`leave` for a mark of your own.
 
+Static TLS: Odin extensions use initial-exec TLS, so the library's whole thread-local block must
+fit in the small static TLS surplus glibc keeps for libraries loaded after start, about 1.6 KiB,
+shared with every other such library in the process. The Odin runtime's random state alone is
+1040 bytes; the bindings add 16. A library whose block does not fit fails to load with `cannot
+allocate memory in static TLS block`. Keep large per-thread data behind a thread-local pointer,
+as the bindings do.
+
 ## Coroutines and waits
 
 Linux amd64 only. A coroutine runs an Odin proc on a stack of its own, so it can stop in the
