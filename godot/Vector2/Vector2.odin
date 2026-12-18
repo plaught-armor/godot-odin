@@ -30,6 +30,7 @@ distance_to               :: godot.vector2_distance_to
 dot                       :: godot.vector2_dot
 floor                     :: godot.vector2_floor
 from_angle                :: godot.vector2_from_angle
+inverse                   :: godot.vector2_inverse
 is_equal_approx           :: godot.vector2_is_equal_approx
 is_finite                 :: godot.vector2_is_finite
 is_normalized             :: godot.vector2_is_normalized

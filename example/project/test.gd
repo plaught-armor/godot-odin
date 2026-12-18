@@ -4084,6 +4084,9 @@ func _check_replaced_random(b2: Bag) -> int:
 # Slot ranges, as (first, end, ulps) triples, of the results built last that depend on a sine or
 # cosine, each with the TRIG_ULPS-style bound it is held to.
 var _trig_spans: PackedInt32Array = PackedInt32Array()
+# Where _vector_results, and so Bag.replaced_vectors, put Vector2.from_angle(x): set by each
+# _vector_results call, so an edit to the list ahead of it moves the slot with it.
+var _from_angle_slot: int = -1
 # How far a marked result may sit from the engine's, in units in the last place of its largest
 # component. The differences measured stay within four.
 const TRIG_ULPS: float = 16.0
@@ -4149,6 +4152,9 @@ func _first_mismatch(got: PackedInt64Array, want: PackedInt64Array) -> int:
 # for these angles: every magnitude from 2^-30 to 2^40, and the angles near multiples of PI / 2.
 func _check_sine_cosine(b2: Bag) -> int:
 	var failures := 0
+	_vector_results(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector2.RIGHT, Vector3.BACK, 0.0, 0.0, 0.0, 0.0)
+	_trig_spans.clear()
+	var slot := _from_angle_slot
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261114
 	for round: int in 4000:
@@ -4159,14 +4165,10 @@ func _check_sine_cosine(b2: Bag) -> int:
 		var want := _float_bits(PackedFloat32Array([cos(x), sin(x)]))
 		var got: PackedFloat32Array = b2.replaced_vectors(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO,
 			Vector2.RIGHT, Vector3.BACK, 0.0, x, 0.0, 0.0)
-		if _float_bits(got.slice(FROM_ANGLE_SLOT, FROM_ANGLE_SLOT + 2)) != want:
+		if _float_bits(got.slice(slot, slot + 2)) != want:
 			failures += 1
-			print("FAIL: cosine and sine of %s are %s, not (%s, %s)" % [x, got.slice(FROM_ANGLE_SLOT, FROM_ANGLE_SLOT + 2), cos(x), sin(x)])
+			print("FAIL: cosine and sine of %s are %s, not (%s, %s)" % [x, got.slice(slot, slot + 2), cos(x), sin(x)])
 	return failures
-
-
-# Where Bag.replaced_vectors puts Vector2.from_angle(x).
-const FROM_ANGLE_SLOT: int = 78
 
 
 # Appends `v` to `out` as floats, as Bag.replaced_vectors does: a vector by component, a Basis row
@@ -4192,6 +4194,16 @@ func _put_result(out: PackedFloat32Array, v: Variant) -> void:
 
 
 # The engine's own Vector2, Vector3 and Vector4 methods, in Bag.replaced_vectors' order.
+# Vector2.inverse is new in 4.8, and 4.7 cannot parse a call to it, so the call is in a script
+# loaded only on 4.8 and later. 4.7 gets the method's definition, 1 / x per component, which rounds
+# the same.
+var _vector2_inverse_script: GDScript = load("res://vector2_inverse.gd") if Engine.get_version_info().hex >= 0x040800 else null
+
+
+func _vector2_inverse(v: Vector2) -> Vector2:
+	return _vector2_inverse_script.of(v) if _vector2_inverse_script != null else Vector2(1.0 / v.x, 1.0 / v.y)
+
+
 func _vector_results(a: Vector4, b: Vector4, c: Vector4, d: Vector4, n2: Vector2, n3: Vector3, w: float, x: float, y: float, z: float) -> PackedFloat32Array:
 	var o := PackedFloat32Array()
 	var a2 := Vector2(a.x, a.y)
@@ -4201,15 +4213,17 @@ func _vector_results(a: Vector4, b: Vector4, c: Vector4, d: Vector4, n2: Vector2
 	for v: Variant in [a2.angle(), a2.angle_to(b2), a2.angle_to_point(b2), a2.direction_to(b2),
 			a2.distance_to(b2), a2.distance_squared_to(b2), a2.length(), a2.length_squared(),
 			a2.limit_length(x), a2.normalized(), a2.is_normalized(), a2.is_equal_approx(b2),
-			a2.is_zero_approx(), a2.is_finite(), a2.posmod(x), a2.posmodv(b2), a2.project(b2),
+			a2.is_zero_approx(), a2.is_finite(), _vector2_inverse(a2), a2.posmod(x), a2.posmodv(b2), a2.project(b2),
 			a2.lerp(b2, w), _trig(a2.slerp(b2, w)), a2.cubic_interpolate(b2, c2, d2, w),
 			a2.cubic_interpolate_in_time(b2, c2, d2, w, x, y, z), a2.bezier_interpolate(b2, c2, d2, w),
 			a2.bezier_derivative(b2, c2, d2, w), a2.max_axis_index(), a2.min_axis_index(),
 			a2.move_toward(b2, x), _trig(a2.rotated(x)), a2.orthogonal(), a2.floor(), a2.ceil(), a2.round(),
 			a2.aspect(), a2.dot(b2), a2.slide(n2), a2.bounce(n2), a2.reflect(n2), a2.cross(b2), a2.abs(),
 			a2.sign(), a2.clamp(b2, c2), a2.clampf(y, z), a2.snapped(b2), a2.snappedf(x), a2.min(b2),
-			a2.minf(x), a2.max(b2), a2.maxf(x), _trig(Vector2.from_angle(x)), Vector2(x, y),
-			Vector2(Vector2i(int(x), int(y)))]:
+			a2.minf(x), a2.max(b2), a2.maxf(x)]:
+		_put_result(o, v)
+	_from_angle_slot = o.size()
+	for v: Variant in [_trig(Vector2.from_angle(x)), Vector2(x, y), Vector2(Vector2i(int(x), int(y)))]:
 		_put_result(o, v)
 	var a3 := Vector3(a.x, a.y, a.z)
 	var b3 := Vector3(b.x, b.y, b.z)

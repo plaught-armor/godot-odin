@@ -2019,6 +2019,7 @@ bag_replaced_vectors :: proc(self: ^Bag, a, b, c, d: godot.Vector4, n2: godot.Ve
 	put_result(&o, Vector2.is_equal_approx(&a2, b2))
 	put_result(&o, Vector2.is_zero_approx(&a2))
 	put_result(&o, Vector2.is_finite(&a2))
+	put_result(&o, Vector2.inverse(&a2))
 	put_result(&o, Vector2.posmod(&a2, x))
 	put_result(&o, Vector2.posmodv(&a2, b2))
 	put_result(&o, Vector2.project(&a2, b2))
