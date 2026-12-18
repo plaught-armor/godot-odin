@@ -466,6 +466,8 @@ class Wired : Node
   method get_pings() -> int usage=6 flags=5
   method get_renames() -> int usage=6 flags=5
   method get_seen() -> int usage=6 flags=5
+  method gone() -> int usage=6 flags=33
+  method made() -> int usage=6 flags=33
   method on_body_renamed() -> Nil usage=6 flags=1
   method ping(n: int usage=6) -> int usage=6 flags=1
   method rpcs() -> Nil usage=131078 flags=1

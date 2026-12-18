@@ -31,7 +31,7 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 |---|---|---|
 | `runtime: bool` | a script without `@tool` | The class runs only in a game. In the editor its instances are placeholders. |
 | `init: proc(self)` | `_init` | Runs on each new instance once its struct is set and bound to its object, before `NOTIFICATION_POSTINITIALIZE`. A hot reload gives each live object a fresh struct and runs `init` on it, and then the engine sets the saved properties back. |
-| `destroy: proc(self)` | `NOTIFICATION_PREDELETE` | Runs once on each instance, just before its fields are released and its memory is freed: when the object is deleted, after `NOTIFICATION_PREDELETE`, and when a hot reload frees the old struct. The object is still whole. Free here what `init` made. |
+| `destroy: proc(self)` | `NOTIFICATION_PREDELETE` | Runs once on each instance, just before its fields are released and its memory is freed: when the object is deleted, after `NOTIFICATION_PREDELETE`, and when a hot reload frees the old struct. The object is still whole. Free here what `init` made. Both run on the thread that makes or frees the object; a debug build stops if that is not the main thread, so a scene instantiated on a worker cannot use them. |
 | `get: proc(self, name: StringName) -> (Variant, bool)` | `_get` | Reads a property that is not a field. Returns false for a name it does not own. |
 | `set: proc(self, name: StringName, value: ^Variant) -> bool` | `_set` | Writes one. `value` is borrowed. |
 | `property_list: proc(self, list: ^[dynamic]Property)` | `_get_property_list` | Appends the properties `get` and `set` serve. |

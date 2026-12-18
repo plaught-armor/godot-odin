@@ -321,6 +321,8 @@ class Wired
   get_pings() = 3
   get_renames() = 3
   get_seen() = 3
+  gone() = 0
+  made() = 1
   on_body_renamed() = null
   ping(3) = 6
   rpcs() = {&"ping": {"rpc_mode": 1, "transfer_mode": 1, "call_local": true, "channel": 1}}
