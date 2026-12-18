@@ -401,12 +401,19 @@ func _check_chunks() -> void:
 	scripted.clear()
 	by_coord.clear()
 	var scenario: RID = get_root().get_world_3d().scenario
+	if odin.attach_budget() != ChunkStreamGd.ATTACH_BUDGET:
+		_fail(
+			(
+				"chunks: attach budgets differ, odin %d, gdscript %d"
+				% [odin.attach_budget(), ChunkStreamGd.ATTACH_BUDGET]
+			)
+		)
 	var odin_worst: int = _fly(odin, scenario, cap)
 	var gd_worst: int = _fly(gd, scenario, cap)
 	print(
 		(
-			"chunks   worst frame of %d, odin %.2f ms, gdscript %.2f ms"
-			% [FLIGHT, odin_worst / 1000.0, gd_worst / 1000.0]
+			"chunks   worst frame of %d, %d attaches a frame at most, odin %.2f ms, gdscript %.2f ms"
+			% [FLIGHT, ChunkStreamGd.ATTACH_BUDGET, odin_worst / 1000.0, gd_worst / 1000.0]
 		)
 	)
 

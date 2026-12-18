@@ -30,13 +30,18 @@ CHUNK_SLOTS :: 512
 // The largest view radius, in chunks, whose circle, one chunk wider for eviction, fits the slots
 // with room for a full queue.
 CHUNK_MAX_RADIUS :: 9
+// The most chunks a stream attaches in one update, nearest first: each costs the engine a mesh
+// upload, so a frame never pays for more than this many.
+CHUNK_ATTACH_BUDGET :: 8
 
 // The slot states. A worker moves a slot from QUEUED to BUILT; the main thread makes every other
-// move.
+// move. READY is a built slot whose task the main thread has waited for, waiting its turn to
+// attach.
 SLOT_FREE :: u32(0)
 SLOT_QUEUED :: u32(1)
 SLOT_BUILT :: u32(2)
 SLOT_ATTACHED :: u32(3)
+SLOT_READY :: u32(4)
 
 // Mesh.ArrayType slots of a surface's arrays.
 ARRAY_VERTEX :: 0
@@ -97,6 +102,7 @@ register_chunks :: proc() {
 	godot.method(s, "build_set", stream_build_set, {"coords", "threaded"})
 	godot.method(s, "live_chunks", stream_live_chunks)
 	godot.method(s, "pending_tasks", stream_pending_tasks)
+	godot.method(s, "attach_budget", stream_attach_budget)
 }
 
 chunk_notification :: proc(self: ^Terrain_Chunk, what: i64) {
@@ -187,8 +193,11 @@ offset_before :: proc "contextless" (a, b: godot.Vector2i) -> bool {
 	return a.x < b.x
 }
 
-// One frame of streaming around world point (`x`, `z`): attaches the chunks that finished
-// building, frees those beyond one chunk past the radius and queues the nearest missing ones.
+// One frame of streaming around world point (`x`, `z`): takes in the chunks that finished
+// building, frees those beyond one chunk past the radius, attaches at most CHUNK_ATTACH_BUDGET of
+// the built ones, nearest first, and queues the nearest missing ones. Every slot in use holds a
+// distinct coordinate: READY and ATTACHED ones lie within one chunk past the radius, so with at
+// most `cap` queued the slots `setup` sizes for still hold them all.
 stream_update :: proc(self: ^Chunk_Stream, x, z: f64) {
 	cx := i32(math.floor(x / CHUNK_CELLS))
 	cz := i32(math.floor(z / CHUNK_CELLS))
@@ -200,14 +209,20 @@ stream_update :: proc(self: ^Chunk_Stream, x, z: f64) {
 			intrinsics.atomic_sub(&pending_tasks, 1)
 			self.in_flight -= 1
 			self.built += 1
-			if out_of_range(self.coord[s], cx, cz, keep) {
-				slot_free(self, s)
-			} else {
-				slot_attach(self, s)
-			}
-		} else if state == SLOT_ATTACHED && out_of_range(self.coord[s], cx, cz, keep) {
+			intrinsics.atomic_store_explicit(&self.state[s], SLOT_READY, .Relaxed)
+			state = SLOT_READY
+		}
+		if (state == SLOT_READY || state == SLOT_ATTACHED) && out_of_range(self.coord[s], cx, cz, keep) {
 			slot_free(self, s)
 		}
+	}
+	budget := CHUNK_ATTACH_BUDGET
+	for o in self.offsets {
+		if budget == 0 { break }
+		s, found := self.lookup[{cx + o.x, cz + o.y}]
+		if !found || intrinsics.atomic_load_explicit(&self.state[s], .Relaxed) != SLOT_READY { continue }
+		slot_attach(self, int(s))
+		budget -= 1
 	}
 	for o in self.offsets {
 		if int(self.in_flight) >= self.cap || self.free_count == 0 { break }
@@ -351,4 +366,9 @@ stream_live_chunks :: proc(self: ^Chunk_Stream) -> i64 {
 
 stream_pending_tasks :: proc(self: ^Chunk_Stream) -> i64 {
 	return intrinsics.atomic_load(&pending_tasks)
+}
+
+// CHUNK_ATTACH_BUDGET, for the scene and the check.
+stream_attach_budget :: proc(self: ^Chunk_Stream) -> i64 {
+	return CHUNK_ATTACH_BUDGET
 }
