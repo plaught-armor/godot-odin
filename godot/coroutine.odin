@@ -2,7 +2,7 @@
 // Coroutines: an Odin proc that runs on a stack of its own, so it can stop in the middle, as a
 // GDScript function stops at `await`, and go on later from the same line with its locals intact.
 // This file is the core: start, suspend, resume, cancel, and the pool of stacks. The waits built
-// on it (a signal, a timer) suspend here and resume from the engine's callback.
+// on it, in await.odin (a signal, a timer), suspend here and resume from the engine's callback.
 //
 // One rule makes this safe: a coroutine suspends only at the depth it was resumed at. If it called
 // into the engine and the engine called back into Odin, that callback cannot suspend, because the
@@ -49,6 +49,7 @@ Coroutine :: struct {
 	base:      rawptr,           // the mapping, guard page first
 	run:       proc(data: rawptr),
 	data:      rawptr,
+	owner:     u64,              // instance id of the object `start` ran it for, 0 for none (see await.odin)
 	depth:     uint,             // the temp arena's mark count at the last resume (see the file comment)
 	active:    bool,             // between a resume and the suspend or return that ends it
 	cancelled: bool,             // set by `coroutine_cancel`: waits return false at once from then on
@@ -122,9 +123,16 @@ coroutine_take :: proc "contextless" () -> ^Coroutine {
 // returns, and the call that started or resumed the coroutine returns while it is suspended. Keep
 // what must survive a wait in memory of the coroutine's own, its locals or `data`.
 coroutine_start :: proc "contextless" (run: proc(data: rawptr), data: rawptr) -> ^Coroutine {
+	return coroutine_begin(run, data, 0)
+}
+
+// `coroutine_start` for a coroutine owned by the object with instance id `owner`, 0 for none: its
+// waits end, answering false, when that object is freed.
+@(private)
+coroutine_begin :: proc "contextless" (run: proc(data: rawptr), data: rawptr, owner: u64) -> ^Coroutine {
 	if !on_main_thread { fail("odin: a coroutine started off the main thread", "coroutine_start") }
 	c := coroutine_take()
-	c.run, c.data = run, data
+	c.run, c.data, c.owner = run, data, owner
 	c.next = coroutine_live
 	if coroutine_live != nil { coroutine_live.prev = c }
 	coroutine_live = c
