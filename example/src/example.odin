@@ -68,6 +68,7 @@ register :: proc() {
 
 	register_extras()
 	register_swarm()
+	register_waits()
 }
 
 // Moves the walker along `direction` (normalised by the caller) for `time` seconds at its speed,
