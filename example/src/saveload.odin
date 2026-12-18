@@ -302,6 +302,11 @@ save_expect_write :: proc(run: ^Save_Run, what: string, path: string, cols: []go
 	if !godot.save_write(path, cols) { run.fail = fmt.tprintf("FAIL: %s: save_write refused", what) }
 }
 
+// Saves and loads the test world through godot.save_write and godot.save_load: round trips into
+// an empty world and a full one, missing, optional and unknown columns, version migrates and
+// refusals, damaged values, a blocked safe write, pool ranges, and 2000 fuzzed files. Each refusal
+// logs one error on purpose: the errors golden holds them. Returns "PASS N" with N the refusals,
+// or what failed.
 bag_saveload_check :: proc(self: ^Bag) -> godot.String {
 	run: Save_Run
 	save_round_trip(&run)
