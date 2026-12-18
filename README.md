@@ -1,3 +1,12 @@
+<p align="center"><img src="docs/assets/banner.png" alt="godot-odin: Godot × Odin. Write Godot games in Odin"></p>
+
+<p align="center">
+  <a href="https://github.com/plaught-armor/godot-odin/actions/workflows/ci.yml"><img src="https://github.com/plaught-armor/godot-odin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="https://odin-lang.org"><img src="https://img.shields.io/badge/Odin-dev--2026--12-1e6ec8" alt="Odin dev-2026-12"></a>
+  <a href="https://godotengine.org"><img src="https://img.shields.io/badge/Godot-4.7%2B-478cbf" alt="Godot 4.7+"></a>
+</p>
+
 # godot-odin: Godot 4 bindings for the Odin programming language
 
 Godot 4 GDExtension bindings for [Odin](https://odin-lang.org), with no C or C++ shim. Write Godot
@@ -11,6 +20,56 @@ hand-written core turns plain Odin structs and procs into engine classes.
 
 They run in a shipping-bound Godot game whose simulation layer is about 14k lines of Odin across 80
 registered classes.
+
+## Quick start
+
+```odin
+package my_ext
+
+import gde "../godot-odin/gdextension"
+import "../godot-odin/godot"
+
+@(export, link_name = "my_ext_init")
+my_ext_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
+	return godot.entry(gpa, lib, init, register)
+}
+
+Walker :: struct {
+	speed: f64 `range:"0,10,0.1"`,
+	steps: i64,
+}
+
+register :: proc() {
+	c := godot.class(Walker, "Walker", "Resource")
+	godot.fields(c, &Walker{speed = 1.5})              // struct fields become properties
+	godot.method(c, "walk", walk, {"time"}, {1.0})    // arg names, then defaults
+}
+
+walk :: proc(self: ^Walker, time: f64) -> f64 {
+	self.steps += 1
+	return self.speed * time
+}
+```
+
+```sh
+odin build my_ext -build-mode:shared -out:bin/libmy_ext.linux.x86_64.so
+```
+
+Point a `.gdextension` file at the library, and `Walker` is an engine class GDScript can use.
+[Getting started](docs/getting-started.md) walks through the whole setup.
+
+## Features
+
+- Classes from plain structs, methods from typed procs, properties from struct fields with tags
+  for hints, groups, typed arrays and typed dictionaries.
+- Typed GDScript calls reach the proc by ptrcall with no Variant boxing.
+- Engine virtual overrides, checked against the virtual's signature at compile time.
+- Enums, bitfields (`bit_set`), constants, signals, Callables from Odin procs.
+- Class hooks: dynamic properties, revert values, property validation, `_to_string`,
+  runtime-only classes.
+- Virtuals that scripts override, engine singletons, editor plugins.
+- Hot reload, a build-on-save editor plugin, and editor help pages from your comments.
+- Errors and warnings logged with the Odin file and line.
 
 ## Status
 
@@ -61,43 +120,6 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 | `bench/` | Timing loops for the call paths the core owns. `bench/build.sh /path/to/godot` runs them. |
 | `demos/` | In-game demos, each one algorithm written in Odin and in GDScript, switchable at runtime. |
 
-## Quick start
-
-```odin
-package my_ext
-
-import gde "../godot-odin/gdextension"
-import "../godot-odin/godot"
-
-@(export, link_name = "my_ext_init")
-my_ext_init :: proc "c" (gpa: gde.InterfaceGetProcAddress, lib: gde.ClassLibraryPtr, init: ^gde.Initialization) -> gde.Bool {
-	return godot.entry(gpa, lib, init, register)
-}
-
-Walker :: struct {
-	speed: f64 `range:"0,10,0.1"`,
-	steps: i64,
-}
-
-register :: proc() {
-	c := godot.class(Walker, "Walker", "Resource")
-	godot.fields(c, &Walker{speed = 1.5})              // struct fields become properties
-	godot.method(c, "walk", walk, {"time"}, {1.0})    // arg names, then defaults
-}
-
-walk :: proc(self: ^Walker, time: f64) -> f64 {
-	self.steps += 1
-	return self.speed * time
-}
-```
-
-```sh
-odin build my_ext -build-mode:shared -out:bin/libmy_ext.linux.x86_64.so
-```
-
-Point a `.gdextension` file at the library, and `Walker` is an engine class GDScript can use.
-[Getting started](docs/getting-started.md) walks through the whole setup.
-
 ## Docs
 
 | Doc | For |
@@ -105,19 +127,6 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
 | [Getting started](docs/getting-started.md) | Setting up a project, the entry point, building, your first class, ownership rules, editor classes, hot reload, build on save, help pages, troubleshooting. |
 | [API outline](docs/api.md) | Every public proc grouped by job across [docs/api/](docs/api/), field tags, and how Odin types map to engine types. |
 | [How the core works](docs/internals.md) | The call paths and what they cost, the generated files, temp memory, unload order. |
-
-## Features
-
-- Classes from plain structs, methods from typed procs, properties from struct fields with tags
-  for hints, groups, typed arrays and typed dictionaries.
-- Typed GDScript calls reach the proc by ptrcall with no Variant boxing.
-- Engine virtual overrides, checked against the virtual's signature at compile time.
-- Enums, bitfields (`bit_set`), constants, signals, Callables from Odin procs.
-- Class hooks: dynamic properties, revert values, property validation, `_to_string`,
-  runtime-only classes.
-- Virtuals that scripts override, engine singletons, editor plugins.
-- Hot reload, a build-on-save editor plugin, and editor help pages from your comments.
-- Errors and warnings logged with the Odin file and line.
 
 ## Demos
 
@@ -166,7 +175,7 @@ runtime.
 
 MIT. See `LICENSE`.
 
-The repository's social preview image uses the Godot logo by Andrea Calabró, licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the Odin logo from the
+The banner above and the repository's social preview image use the Godot logo by Andrea Calabró,
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the Odin logo from the
 [Odin project](https://github.com/odin-lang/Odin). godot-odin is a community project, not affiliated
 with or endorsed by the Godot Engine or Odin projects.
