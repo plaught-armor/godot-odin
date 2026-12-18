@@ -175,6 +175,9 @@
 		<method name="paths_done">
 			<description>Counts the paths that differ, then frees the maps, regions and meshes.</description>
 		</method>
+		<method name="handle_mismatches">
+			<description>How many results the handle pool and handle sets got wrong: about 20 000 random adds and removes on a pool of 64, from a fixed seed, against a plain model of the live entities, then a full pool, the zero handle and out-of-range slots, and a forced generation wrap. 0 when all match.</description>
+		</method>
 		<method name="agents_place">
 			<description>Makes the two maps, active, each with its three agents, given the velocities they want. Free with [code]agents_done[/code].</description>
 		</method>

@@ -1,4 +1,4 @@
-// Five demos that each run in Odin and, line for line, in GDScript (`project/*/sim.gd`), so
+// Six demos that each run in Odin and, line for line, in GDScript (`project/*/sim.gd`), so
 // a scene can switch between them and show what the same work costs in each. Every class is a
 // RefCounted the scene steps once a frame, or once a physics tick, and reads results back from.
 package demos
@@ -22,6 +22,7 @@ register :: proc() {
 	register_flow()
 	register_terrain()
 	register_swarm()
+	register_churn()
 }
 
 // Object's NOTIFICATION_PREDELETE: the object is about to be freed.

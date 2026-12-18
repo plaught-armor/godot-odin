@@ -1,4 +1,4 @@
-# Threads, errors and generated bindings
+# Threads, handles, errors and generated bindings
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
@@ -85,6 +85,65 @@ What a coroutine may hold across a wait:
 
 Each coroutine has a 1 MiB stack with a guard page below it. An overflow stops the process with a
 crash report. Stacks are pooled: a coroutine that ends gives its stack to the next.
+
+## Handles and sets
+
+`godot/handles.odin` keeps entities as dense columns behind handles that detect a stale reference,
+and holds membership (alive, poisoned, selected) as presence in a set instead of a bool column.
+
+A `Handle_Pool` keeps the live entities packed in rows `0 ..< count`. You keep your own columns,
+one fixed slice of the pool's capacity each, so a per-tick loop runs over `0 ..< pool.count` with
+no holes and no checks. A removal moves the last row into the freed one, and you apply that same
+move to every column:
+
+```odin
+pool := godot.handle_pool_make(4096)
+positions := make([]godot.Vector2, 4096)
+lifetimes := make([]f64, 4096)
+
+h, row, ok := godot.handle_pool_add(&pool)
+if ok { positions[row], lifetimes[row] = spawn_at, 2 }
+
+for i in 0 ..< pool.count { lifetimes[i] -= delta }
+
+if to, from, ok := godot.handle_pool_remove(&pool, h); ok {
+	godot.column_move(positions, to, from)
+	godot.column_move(lifetimes, to, from)
+}
+```
+
+A handle is its slot and that slot's generation, which each removal bumps. A handle kept after
+its entity was removed, in an event or in another entity's column, then resolves to nothing,
+not to the entity that reuses the slot. The zero `Handle` never resolves.
+
+| Proc | Use |
+|---|---|
+| `handle_pool_make(cap) -> Handle_Pool` / `handle_pool_destroy(&p)` | A pool for `cap` entities, and its release. The capacity is fixed: the pool never grows, so your columns are never reallocated under a loop. |
+| `handle_pool_add(&p) -> (h, dense, ok)` | Adds an entity. `dense` is its row, `count - 1`, for you to write in each column. A full pool answers ok = false and changes nothing; it logs nothing. |
+| `handle_pool_remove(&p, h) -> (to, from, ok)` | Removes `h`'s entity: the last row `from` moves into its row `to`. Apply `column_move(col, to, from)` to every column. `to == from` when the removed row was the last. A stale or zero handle answers ok = false. |
+| `handle_pool_dense(&p, h) -> (dense, ok)` / `handle_pool_live(&p, h) -> bool` | `h`'s row, or false for a stale or zero handle, or one past the capacity. |
+| `handle_pool_handle(&p, dense) -> Handle` | The live handle of a row, for keeping in an event, a save or another column. The row must be in `0 ..< count`. |
+| `handle_pool_cap(&p) -> int` | The capacity, the length every column needs. |
+| `column_move(col, to, from)` | `col[to] = col[from]`, the move `handle_pool_remove` asks of each column. |
+| `handle_set_make(cap) -> Handle_Set` / `handle_set_destroy(&s)` | A set for handles of a pool of capacity `cap`, and its release. |
+| `handle_set_insert(&s, h) -> bool` | Adds `h`. False when it is there already, or when it is the zero handle. A stale handle of the same slot is replaced in place. |
+| `handle_set_remove(&s, h) -> bool` | Removes `h`, moving the last item into its place. False when `h` is not there. |
+| `handle_set_has(&s, h) -> bool` | Whether `h` itself, generation included, is in the set. |
+| `handle_set_items(&s) -> []Handle` | The members, packed, for a pass that reads only them. |
+| `handle_set_prune(&s, &p) -> int` | Drops every handle the pool no longer has live, and answers how many. |
+
+A set does not see the pool's removals. Remove a handle from every set before
+`handle_pool_remove`, or call `handle_set_prune` after. Until then `handle_set_items` can yield a
+stale handle, and `handle_pool_dense` rejects it.
+
+Every proc but make and destroy is contextless and allocates nothing. They assert only on a broken
+precondition, such as a row out of range in `handle_pool_handle`. A stale handle is a normal answer,
+not an error.
+
+`Bag.handle_mismatches` in test.gd runs 20 000 random adds and removes on a pool of 64 against a
+plain model. It also checks a full pool, the zero handle, slots past the capacity, and a forced
+generation wrap, which skips 0. The Spawn churn demo (`demos/src/churn.odin`) draws its
+projectiles from a pool and tints a tagged set's members.
 
 ## Errors
 
