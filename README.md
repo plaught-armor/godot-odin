@@ -165,3 +165,8 @@ runtime.
 ## License
 
 MIT. See `LICENSE`.
+
+The repository's social preview image uses the Godot logo by Andrea Calabró, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the Odin logo from the
+[Odin project](https://github.com/odin-lang/Odin). godot-odin is a community project, not affiliated
+with or endorsed by the Godot Engine or Odin projects.
