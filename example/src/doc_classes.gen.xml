@@ -1130,7 +1130,7 @@
 			<description>By [code]which[/code]: 0 waits that came, 1 waits that answered false, 2 [code]arrived[/code]'s steps, 3 [code]moved[/code]'s steps, 4 [code]moved[/code]'s x in thousandths, 5 the last toggle (1 on, 0 off).</description>
 		</method>
 		<method name="wait_unload">
-			<description>Starts a coroutine, owned by no object, that waits for ProjectSettings' settings_changed, which nothing emits: it is still waiting at unload, where the cancel answers it false. The wait must have taken its connection off by then; an error says it has not.</description>
+			<description>Starts a coroutine, owned by no object, that waits for the [code]timeout[/code] of a Timer outside the tree, which never comes: it is still waiting at unload, where the cancel answers it false, before [code]unload_waits[/code] frees the Timer. The wait must have taken its connection off by then; an error says it has not.</description>
 		</method>
 	</methods>
 	<constants>
