@@ -255,6 +255,7 @@ vector2_is_normalized :: proc "contextless" (self: ^Vector2) -> bool { return v_
 vector2_is_equal_approx :: proc "contextless" (self: ^Vector2, to: Vector2) -> bool { return m_is_equal_approx(self.x, to.x) && m_is_equal_approx(self.y, to.y) }
 vector2_is_zero_approx :: proc "contextless" (self: ^Vector2) -> bool { return v_all(self^, m_is_zero_approx) }
 vector2_is_finite :: proc "contextless" (self: ^Vector2) -> bool { return v_is_finite(self^) }
+vector2_inverse :: proc "contextless" (self: ^Vector2) -> Vector2 { return v_inverse(self^) }
 vector2_posmod :: proc "contextless" (self: ^Vector2, mod: f64) -> Vector2 { return v_posmod(self^, f32(mod)) }
 vector2_posmodv :: proc "contextless" (self: ^Vector2, modv: Vector2) -> Vector2 { return v_map2(self^, modv, m_fposmod) }
 vector2_project :: proc "contextless" (self: ^Vector2, b: Vector2) -> Vector2 { return v_project(self^, b) }

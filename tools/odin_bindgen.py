@@ -571,6 +571,21 @@ for _n, _e in PACKED_ELEMENTS.items():
 # godot/quaternion.odin Quaternion, godot/color.odin Color and godot/rid.odin RID.
 REPLACED_TYPES = {"Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Vector4i", "Transform2D", "Transform3D", "Quaternion", "Plane", "AABB", "Rect2", "Rect2i", "Projection", "Color", "RID"}
 
+def check_replaced(api):
+    """Exits when a builtin method the bindings replace has no hand-written proc in godot/*.odin
+    under its generated name: an API dump that adds a method to a replaced type would otherwise
+    leave it with no binding at all."""
+    names = set()
+    for path in (ROOT / "godot").glob("*.odin"):
+        if not path.name.startswith("gen_"):
+            names.update(re.findall(r"^(\w+) ::", path.read_text(), re.M))
+    missing = [f"{snake(b['name'])}_{m['name']}" for b in api["builtin_classes"] for m in b.get("methods", [])
+               if ((b["name"], m["name"]) in REPLACED or b["name"] in REPLACED_TYPES)
+               and f"{snake(b['name'])}_{m['name']}" not in names]
+    if missing:
+        sys.exit("odin_bindgen: replaced methods with no hand-written proc: " + " ".join(missing))
+
+
 class Interface:
     """The C interface: types, then one proc variable per interface function and a loader."""
 
@@ -1195,9 +1210,11 @@ def write(path, text):
 
 
 def main():
+    data = json.loads((API / "extension_api.json").read_text())
+    check_replaced(data)
     interface = json.loads((API / "gdextension_interface.json").read_text())
     write(NATIVE / "gdextension" / "gen_interface.odin", Interface(interface).emit())
-    api = Api(json.loads((API / "extension_api.json").read_text()))
+    api = Api(data)
     write(NATIVE / "godot" / "gen_types.odin", api.emit_types())
     write(NATIVE / "godot" / "gen_builtins.odin", api.emit_builtin_procs())
     write(NATIVE / "godot" / "gen_classes.odin", api.emit_class_procs())

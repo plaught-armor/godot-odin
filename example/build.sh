@@ -37,6 +37,10 @@ for d in $(alias_dirs ../godot); do
 	if ! diff -ru "../godot/$d" "$scratch/aliasgen/godot/$d"; then echo "alias golden: FAIL $d"; exit 1; fi
 done
 echo "alias golden: PASS"
+# The bench pairs regenerated from the committed API dump and bindings match the committed ones.
+python3 ../tools/bench_gen.py "$scratch/benchgen"
+if ! diff -u ../bench/src/gen_replaced.odin "$scratch/benchgen/bench/src/gen_replaced.odin"; then echo "bench golden: FAIL"; exit 1; fi
+echo "bench golden: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
