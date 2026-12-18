@@ -73,6 +73,7 @@ compute_probe_shaded :: proc(p: Gpu_Probe, i: int) -> (q: Gpu_Probe) {
 // makes one buffer and frees its RID past gpu_buffer_free, so unload reports it: the errors golden
 // holds that report. It prints the least alignment PackedByteArray data had. Returns "PASS" or what failed.
 bag_compute_check :: proc(self: ^Bag, rd: godot.RenderingDevice) -> godot.String {
+	if rd == nil { return godot.string_of("FAIL: no RenderingDevice") }
 	result := compute_run(rd)
 	return godot.string_of(result)
 }

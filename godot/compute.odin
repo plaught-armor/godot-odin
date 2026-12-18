@@ -9,6 +9,7 @@
 package godot
 
 import "base:intrinsics"
+import "base:runtime"
 
 // Proof that `T` passed `tools/odin_gpugen.py`'s std430 checks: only its generated code makes one,
 // as `particle_std430 :: godot.Std430(Particle){}`. It holds nothing.
@@ -67,6 +68,7 @@ gpu_buffer_make :: proc(rd: RenderingDevice, layout: Std430($T), xs: []T, loc :=
 // Writes `xs` over elements `first ..< first + len(xs)` of `buf`. Logs an engine error and returns
 // false when the range is outside the buffer or the device refuses.
 gpu_buffer_update :: proc(rd: RenderingDevice, buf: Gpu_Buffer($T), first: int, xs: []T, loc := #caller_location) -> bool {
+	if !gpu_has(rd, "gpu_buffer_update", loc) { return false }
 	if first < 0 || first + len(xs) > buf.count {
 		error("odin: gpu_buffer_update of %v writes %d ..< %d, past its %d elements", typeid_of(T), first, first + len(xs), buf.count, loc = loc)
 		return false
@@ -84,6 +86,7 @@ gpu_buffer_update :: proc(rd: RenderingDevice, buf: Gpu_Buffer($T), first: int, 
 // Reads elements `first ..< first + len(out)` of `buf` into `out`, in one copy. Logs an engine
 // error and returns false when the range is outside the buffer or the device returns too little.
 gpu_buffer_read :: proc(rd: RenderingDevice, buf: Gpu_Buffer($T), out: []T, first := 0, loc := #caller_location) -> bool {
+	if !gpu_has(rd, "gpu_buffer_read", loc) { return false }
 	if first < 0 || first + len(out) > buf.count {
 		error("odin: gpu_buffer_read of %v reads %d ..< %d, past its %d elements", typeid_of(T), first, first + len(out), buf.count, loc = loc)
 		return false
@@ -106,6 +109,7 @@ gpu_buffer_read :: proc(rd: RenderingDevice, buf: Gpu_Buffer($T), out: []T, firs
 // it logs an engine error and returns nil.
 gpu_buffer_view :: proc(rd: RenderingDevice, buf: Gpu_Buffer($T), loc := #caller_location) -> (view: []T, bytes: PackedByteArray) {
 	#assert(align_of(T) <= PACKED_BYTES_ALIGN, "gpu_buffer_view: the engine aligns PackedByteArray data to 16 bytes only; use gpu_buffer_read")
+	if !gpu_has(rd, "gpu_buffer_view", loc) { return }
 	bytes = rendering_device_buffer_get_data(rd, buf.rid, 0, i64(buf.count * size_of(T)))
 	got := packed_read_byte(&bytes)
 	if len(got) != buf.count * size_of(T) || uintptr(raw_data(got)) % align_of(T) != 0 {
@@ -116,8 +120,8 @@ gpu_buffer_view :: proc(rd: RenderingDevice, buf: Gpu_Buffer($T), loc := #caller
 }
 
 // Frees `buf`'s RID and clears it. A buffer with no RID is left alone.
-gpu_buffer_free :: proc(rd: RenderingDevice, buf: ^Gpu_Buffer($T)) {
-	if buf.rid == {} { return }
+gpu_buffer_free :: proc(rd: RenderingDevice, buf: ^Gpu_Buffer($T), loc := #caller_location) {
+	if buf.rid == {} || !gpu_has(rd, "gpu_buffer_free", loc) { return }
 	rendering_device_free_rid(rd, buf.rid)
 	intrinsics.atomic_sub(&gpu_live, 1)
 	buf^ = {}
@@ -128,6 +132,7 @@ gpu_buffer_free :: proc(rd: RenderingDevice, buf: ^Gpu_Buffer($T)) {
 // message and returns a shader with no RID. Free with `gpu_shader_free`; that also frees every
 // pipeline and uniform set made from it.
 gpu_shader_load :: proc(rd: RenderingDevice, path: string, loc := #caller_location) -> (shader: Gpu_Shader) {
+	if !gpu_has(rd, "gpu_shader_load", loc) { return }
 	file := load(path, RDShaderFile)
 	if file == nil {
 		error("odin: gpu_shader_load found no RDShaderFile at %s", path, loc = loc)
@@ -159,8 +164,8 @@ gpu_shader_load :: proc(rd: RenderingDevice, path: string, loc := #caller_locati
 }
 
 // Frees `shader`'s RID, with the pipelines and uniform sets made from it, and clears it.
-gpu_shader_free :: proc(rd: RenderingDevice, shader: ^Gpu_Shader) {
-	if shader.rid == {} { return }
+gpu_shader_free :: proc(rd: RenderingDevice, shader: ^Gpu_Shader, loc := #caller_location) {
+	if shader.rid == {} || !gpu_has(rd, "gpu_shader_free", loc) { return }
 	rendering_device_free_rid(rd, shader.rid)
 	intrinsics.atomic_sub(&gpu_live, 1)
 	shader^ = {}
@@ -170,6 +175,7 @@ gpu_shader_free :: proc(rd: RenderingDevice, shader: ^Gpu_Shader) {
 // bindings 0, 1, ... in order. The engine frees it with the first of its shader or buffers to be
 // freed, so it needs no free of its own. On failure it logs an engine error and returns no RID.
 gpu_storage_set :: proc(rd: RenderingDevice, shader: Gpu_Shader, set: int, buffers: []RID, loc := #caller_location) -> RID {
+	if !gpu_has(rd, "gpu_storage_set", loc) { return {} }
 	uniforms := make([]RDUniform, len(buffers), context.temp_allocator)
 	for b, i in buffers {
 		uniforms[i] = construct(RDUniform)
@@ -183,6 +189,13 @@ gpu_storage_set :: proc(rd: RenderingDevice, shader: Gpu_Shader, set: int, buffe
 	rid := rendering_device_uniform_set_create(rd, list, shader.rid, i64(set))
 	if rid == {} { error("odin: gpu_storage_set of %d buffers for set %d failed", len(buffers), set, loc = loc) }
 	return rid
+}
+
+// Whether `rd` is a device, with an engine error naming `name` when it is nil.
+@(private)
+gpu_has :: proc(rd: RenderingDevice, name: string, loc: runtime.Source_Code_Location) -> bool {
+	if rd == nil { error("odin: %s needs a RenderingDevice, not nil", name, loc = loc) }
+	return rd != nil
 }
 
 // Logs the buffers and shaders still live at unload.

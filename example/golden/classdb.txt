@@ -59,6 +59,7 @@ class Bag : RefCounted
   method canvas_place(canvas: RID usage=6) -> Nil usage=6 flags=1
   method classes_used() -> PackedStringArray usage=6 flags=33
   method colors() -> PackedStringArray usage=6 flags=1
+  method compute_check(rd: Object class=RenderingDevice usage=6) -> String usage=6 flags=1
   method count() -> int usage=6 flags=49
   method count_text(s: String usage=6, part: String usage=6, from: int usage=6, to: int usage=6) -> int usage=6 flags=1
   method counter(start: int usage=6) -> Callable usage=6 flags=1
