@@ -11,7 +11,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 5
+const CHECKS: int = 6
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -84,6 +84,7 @@ func _initialize() -> void:
 		failures += 1
 	failures += _check_instances(w)
 	failures += _check_temp()
+	failures += _check_coroutines()
 	failures += _check_untyped()
 	failures += _check_bag()
 	failures += _check_extras()
@@ -7579,6 +7580,41 @@ func _check_temp() -> int:
 			return 1
 	_checks_ended += 1
 	return 0
+
+
+# Coroutines on stacks of their own: locals survive a suspend, a resume from a deeper GDScript
+# frame continues the same run, finished stacks are reused, and cancel ends a run at its wait. One
+# run is left suspended, for unload to cancel.
+func _check_coroutines() -> int:
+	var failures: int = 0
+	WalkMath.co_count(3)
+	var steps: Array[int] = [WalkMath.co_state(0)]
+	steps.append(WalkMath.co_resume() as int)
+	steps.append(_co_resume_deeper(4) as int)
+	steps.append(WalkMath.co_resume() as int)
+	steps.append(WalkMath.co_state(0))
+	if steps != [1, 1, 1, 0, 3] or WalkMath.co_state(1) != 1 or WalkMath.co_state(3) != 0:
+		print("FAIL: coroutine run %s, %d finished, %d locals lost" % [steps, WalkMath.co_state(1), WalkMath.co_state(3)])
+		failures += 1
+	var stacks: int = WalkMath.co_state(4)
+	for i: int in 1000:
+		WalkMath.co_count(1)
+		WalkMath.co_resume()
+	if WalkMath.co_state(1) != 1001 or WalkMath.co_state(4) != stacks or stacks != 1:
+		print("FAIL: 1000 coroutine runs finished %d and mapped %d stacks past %d" % [WalkMath.co_state(1) - 1, WalkMath.co_state(4) - stacks, stacks])
+		failures += 1
+	WalkMath.co_count(5)
+	WalkMath.co_cancel()
+	if WalkMath.co_state(2) != 1 or WalkMath.co_state(1) != 1001 or WalkMath.co_resume():
+		print("FAIL: a cancelled coroutine: %d cancelled, %d finished" % [WalkMath.co_state(2), WalkMath.co_state(1)])
+		failures += 1
+	WalkMath.co_count(5)
+	_checks_ended += 1
+	return failures
+
+
+func _co_resume_deeper(depth: int) -> bool:
+	return WalkMath.co_resume() if depth == 0 else _co_resume_deeper(depth - 1)
 
 
 # Called from Odin through Object.call.

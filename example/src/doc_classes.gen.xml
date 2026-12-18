@@ -53,6 +53,18 @@
 		<method name="temp_in_use">
 			<description>Bytes of temp memory held now, between calls.</description>
 		</method>
+		<method name="co_count">
+			<description>Starts a coroutine that takes [code]n[/code] steps, suspending after each, and checks that a local made before each suspend is intact after it. Runs it to its first suspend.</description>
+		</method>
+		<method name="co_resume">
+			<description>Resumes the coroutine for one step. Answers whether it is still suspended.</description>
+		</method>
+		<method name="co_cancel">
+			<description></description>
+		</method>
+		<method name="co_state">
+			<description>By [code]which[/code]: 0 steps taken, 1 finished runs, 2 cancelled runs, 3 locals lost, 4 stacks mapped since load.</description>
+		</method>
 	</methods>
 	<constants>
 	</constants>
