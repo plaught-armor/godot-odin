@@ -109,7 +109,7 @@ for _p in PACKED:
 
 ODIN_TYPE = {"float": "f64", "int": "i64", "bool": "bool"}
 
-# `name :: godot.long_name` lines of the alias packages godot/<pkg>/<pkg>.odin.
+# `name :: godot.long_name` lines of the alias packages godot/<Type>/<Type>.odin.
 ALIAS_LINE = re.compile(r"^(\w+)\s+:: godot\.(\w+)$", re.M)
 CALL = re.compile(r"\bgodot\.(\w+)\(")
 

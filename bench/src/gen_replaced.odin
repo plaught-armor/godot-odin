@@ -6,34 +6,34 @@ import "base:intrinsics"
 import "core:time"
 import gde "../../gdextension"
 import "../../godot"
-import "../../godot/aabb"
-import "../../godot/basis"
-import "../../godot/color"
-import "../../godot/packed_byte_array"
-import "../../godot/packed_color_array"
-import "../../godot/packed_float32_array"
-import "../../godot/packed_float64_array"
-import "../../godot/packed_int32_array"
-import "../../godot/packed_int64_array"
-import "../../godot/packed_string_array"
-import "../../godot/packed_vector2_array"
-import "../../godot/packed_vector3_array"
-import "../../godot/packed_vector4_array"
-import "../../godot/plane"
-import "../../godot/projection"
-import "../../godot/quaternion"
-import "../../godot/rect2"
-import "../../godot/rect2i"
-import "../../godot/rid"
+import "../../godot/AABB"
+import "../../godot/Basis"
+import "../../godot/Color"
+import "../../godot/PackedByteArray"
+import "../../godot/PackedColorArray"
+import "../../godot/PackedFloat32Array"
+import "../../godot/PackedFloat64Array"
+import "../../godot/PackedInt32Array"
+import "../../godot/PackedInt64Array"
+import "../../godot/PackedStringArray"
+import "../../godot/PackedVector2Array"
+import "../../godot/PackedVector3Array"
+import "../../godot/PackedVector4Array"
+import "../../godot/Plane"
+import "../../godot/Projection"
+import "../../godot/Quaternion"
+import "../../godot/Rect2"
+import "../../godot/Rect2i"
+import "../../godot/RID"
 import "../../godot/String"
-import "../../godot/transform2d"
-import "../../godot/transform3d"
-import "../../godot/vector2"
-import "../../godot/vector2i"
-import "../../godot/vector3"
-import "../../godot/vector3i"
-import "../../godot/vector4"
-import "../../godot/vector4i"
+import "../../godot/Transform2D"
+import "../../godot/Transform3D"
+import "../../godot/Vector2"
+import "../../godot/Vector2i"
+import "../../godot/Vector3"
+import "../../godot/Vector3i"
+import "../../godot/Vector4"
+import "../../godot/Vector4i"
 
 // A replaced method, as the engine names it and as the bindings do, and the proc that times
 // `n` rounds of it through the engine's ptrcall or through the Odin proc.
@@ -445,7 +445,7 @@ rb_0 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.angle(intrinsics.volatile_load(&ref))
+			r := Vector2.angle(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -473,7 +473,7 @@ rb_1 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -501,7 +501,7 @@ rb_2 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.angle_to_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.angle_to_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -529,7 +529,7 @@ rb_3 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.direction_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.direction_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -557,7 +557,7 @@ rb_4 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -585,7 +585,7 @@ rb_5 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -609,7 +609,7 @@ rb_6 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.length(intrinsics.volatile_load(&ref))
+			r := Vector2.length(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -633,7 +633,7 @@ rb_7 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.length_squared(intrinsics.volatile_load(&ref))
+			r := Vector2.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -661,7 +661,7 @@ rb_8 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.limit_length(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.limit_length(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -685,7 +685,7 @@ rb_9 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.normalized(intrinsics.volatile_load(&ref))
+			r := Vector2.normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -709,7 +709,7 @@ rb_10 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.is_normalized(intrinsics.volatile_load(&ref))
+			r := Vector2.is_normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -737,7 +737,7 @@ rb_11 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -761,7 +761,7 @@ rb_12 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.is_zero_approx(intrinsics.volatile_load(&ref))
+			r := Vector2.is_zero_approx(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -785,7 +785,7 @@ rb_13 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.is_finite(intrinsics.volatile_load(&ref))
+			r := Vector2.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -813,7 +813,7 @@ rb_14 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.posmod(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.posmod(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -841,7 +841,7 @@ rb_15 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.posmodv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.posmodv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -869,7 +869,7 @@ rb_16 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.project(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.project(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -900,7 +900,7 @@ rb_17 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.lerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2.lerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -931,7 +931,7 @@ rb_18 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.slerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2.slerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -968,7 +968,7 @@ rb_19 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.cubic_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector2.cubic_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1014,7 +1014,7 @@ rb_20 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.cubic_interpolate_in_time(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^)
+			r := Vector2.cubic_interpolate_in_time(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1051,7 +1051,7 @@ rb_21 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.bezier_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector2.bezier_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1088,7 +1088,7 @@ rb_22 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.bezier_derivative(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector2.bezier_derivative(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1112,7 +1112,7 @@ rb_23 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.max_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector2.max_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1136,7 +1136,7 @@ rb_24 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.min_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector2.min_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1167,7 +1167,7 @@ rb_25 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.move_toward(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2.move_toward(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1195,7 +1195,7 @@ rb_26 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1219,7 +1219,7 @@ rb_27 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.orthogonal(intrinsics.volatile_load(&ref))
+			r := Vector2.orthogonal(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1243,7 +1243,7 @@ rb_28 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.floor(intrinsics.volatile_load(&ref))
+			r := Vector2.floor(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1267,7 +1267,7 @@ rb_29 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.ceil(intrinsics.volatile_load(&ref))
+			r := Vector2.ceil(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1291,7 +1291,7 @@ rb_30 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.round(intrinsics.volatile_load(&ref))
+			r := Vector2.round(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1315,7 +1315,7 @@ rb_31 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.aspect(intrinsics.volatile_load(&ref))
+			r := Vector2.aspect(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1343,7 +1343,7 @@ rb_32 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.dot(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.dot(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1371,7 +1371,7 @@ rb_33 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.slide(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.slide(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1399,7 +1399,7 @@ rb_34 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.bounce(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.bounce(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1427,7 +1427,7 @@ rb_35 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.reflect(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.reflect(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1455,7 +1455,7 @@ rb_36 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.cross(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.cross(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1479,7 +1479,7 @@ rb_37 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.abs(intrinsics.volatile_load(&ref))
+			r := Vector2.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1503,7 +1503,7 @@ rb_38 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.sign(intrinsics.volatile_load(&ref))
+			r := Vector2.sign(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1534,7 +1534,7 @@ rb_39 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1565,7 +1565,7 @@ rb_40 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.clampf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2.clampf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1593,7 +1593,7 @@ rb_41 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1621,7 +1621,7 @@ rb_42 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.snappedf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.snappedf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1649,7 +1649,7 @@ rb_43 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1677,7 +1677,7 @@ rb_44 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.minf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.minf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1705,7 +1705,7 @@ rb_45 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1733,7 +1733,7 @@ rb_46 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.maxf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2.maxf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1760,7 +1760,7 @@ rb_47 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2.from_angle(intrinsics.volatile_load(&ref)^)
+			r := Vector2.from_angle(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1784,7 +1784,7 @@ rb_48 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.aspect(intrinsics.volatile_load(&ref))
+			r := Vector2i.aspect(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1808,7 +1808,7 @@ rb_49 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.max_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector2i.max_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1832,7 +1832,7 @@ rb_50 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.min_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector2i.min_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1860,7 +1860,7 @@ rb_51 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1888,7 +1888,7 @@ rb_52 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1912,7 +1912,7 @@ rb_53 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.length(intrinsics.volatile_load(&ref))
+			r := Vector2i.length(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1936,7 +1936,7 @@ rb_54 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.length_squared(intrinsics.volatile_load(&ref))
+			r := Vector2i.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1960,7 +1960,7 @@ rb_55 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.sign(intrinsics.volatile_load(&ref))
+			r := Vector2i.sign(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -1984,7 +1984,7 @@ rb_56 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.abs(intrinsics.volatile_load(&ref))
+			r := Vector2i.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2015,7 +2015,7 @@ rb_57 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2i.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2046,7 +2046,7 @@ rb_58 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.clampi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector2i.clampi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2074,7 +2074,7 @@ rb_59 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2102,7 +2102,7 @@ rb_60 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.snappedi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.snappedi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2130,7 +2130,7 @@ rb_61 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2158,7 +2158,7 @@ rb_62 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.mini(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.mini(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2186,7 +2186,7 @@ rb_63 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2214,7 +2214,7 @@ rb_64 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector2i.maxi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector2i.maxi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2238,7 +2238,7 @@ rb_65 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.get_center(intrinsics.volatile_load(&ref))
+			r := Rect2.get_center(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2262,7 +2262,7 @@ rb_66 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.get_area(intrinsics.volatile_load(&ref))
+			r := Rect2.get_area(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2286,7 +2286,7 @@ rb_67 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.has_area(intrinsics.volatile_load(&ref))
+			r := Rect2.has_area(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2314,7 +2314,7 @@ rb_68 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2338,7 +2338,7 @@ rb_69 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.is_finite(intrinsics.volatile_load(&ref))
+			r := Rect2.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2369,7 +2369,7 @@ rb_70 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.intersects(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Rect2.intersects(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2397,7 +2397,7 @@ rb_71 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.encloses(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2.encloses(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2425,7 +2425,7 @@ rb_72 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.expand(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2.expand(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2453,7 +2453,7 @@ rb_73 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.get_support(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2.get_support(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2481,7 +2481,7 @@ rb_74 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.grow(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2.grow(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2512,7 +2512,7 @@ rb_75 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.grow_side(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Rect2.grow_side(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2549,7 +2549,7 @@ rb_76 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.grow_individual(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Rect2.grow_individual(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2573,7 +2573,7 @@ rb_77 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2.abs(intrinsics.volatile_load(&ref))
+			r := Rect2.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2597,7 +2597,7 @@ rb_78 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.get_center(intrinsics.volatile_load(&ref))
+			r := Rect2i.get_center(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2621,7 +2621,7 @@ rb_79 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.get_area(intrinsics.volatile_load(&ref))
+			r := Rect2i.get_area(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2645,7 +2645,7 @@ rb_80 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.has_area(intrinsics.volatile_load(&ref))
+			r := Rect2i.has_area(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2673,7 +2673,7 @@ rb_81 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.has_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2i.has_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2701,7 +2701,7 @@ rb_82 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.intersects(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2i.intersects(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2729,7 +2729,7 @@ rb_83 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.encloses(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2i.encloses(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2757,7 +2757,7 @@ rb_84 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.merge(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2i.merge(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2785,7 +2785,7 @@ rb_85 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.expand(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2i.expand(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2813,7 +2813,7 @@ rb_86 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.grow(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Rect2i.grow(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2844,7 +2844,7 @@ rb_87 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.grow_side(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Rect2i.grow_side(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2881,7 +2881,7 @@ rb_88 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.grow_individual(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Rect2i.grow_individual(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2905,7 +2905,7 @@ rb_89 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rect2i.abs(intrinsics.volatile_load(&ref))
+			r := Rect2i.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2929,7 +2929,7 @@ rb_90 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.min_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector3.min_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2953,7 +2953,7 @@ rb_91 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.max_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector3.max_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -2981,7 +2981,7 @@ rb_92 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3012,7 +3012,7 @@ rb_93 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.signed_angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3.signed_angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3040,7 +3040,7 @@ rb_94 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.direction_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.direction_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3068,7 +3068,7 @@ rb_95 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3096,7 +3096,7 @@ rb_96 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3120,7 +3120,7 @@ rb_97 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.length_squared(intrinsics.volatile_load(&ref))
+			r := Vector3.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3148,7 +3148,7 @@ rb_98 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.limit_length(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.limit_length(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3172,7 +3172,7 @@ rb_99 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.is_normalized(intrinsics.volatile_load(&ref))
+			r := Vector3.is_normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3200,7 +3200,7 @@ rb_100 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3224,7 +3224,7 @@ rb_101 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.is_zero_approx(intrinsics.volatile_load(&ref))
+			r := Vector3.is_zero_approx(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3248,7 +3248,7 @@ rb_102 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.is_finite(intrinsics.volatile_load(&ref))
+			r := Vector3.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3272,7 +3272,7 @@ rb_103 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.inverse(intrinsics.volatile_load(&ref))
+			r := Vector3.inverse(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3303,7 +3303,7 @@ rb_104 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3334,7 +3334,7 @@ rb_105 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.clampf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3.clampf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3362,7 +3362,7 @@ rb_106 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3390,7 +3390,7 @@ rb_107 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.snappedf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.snappedf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3421,7 +3421,7 @@ rb_108 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3452,7 +3452,7 @@ rb_109 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.slerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3.slerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3489,7 +3489,7 @@ rb_110 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.cubic_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector3.cubic_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3535,7 +3535,7 @@ rb_111 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.cubic_interpolate_in_time(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^)
+			r := Vector3.cubic_interpolate_in_time(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3572,7 +3572,7 @@ rb_112 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.bezier_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector3.bezier_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3609,7 +3609,7 @@ rb_113 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.bezier_derivative(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector3.bezier_derivative(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3640,7 +3640,7 @@ rb_114 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.move_toward(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3.move_toward(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3668,7 +3668,7 @@ rb_115 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.cross(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.cross(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3696,7 +3696,7 @@ rb_116 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.outer(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.outer(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3720,7 +3720,7 @@ rb_117 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.abs(intrinsics.volatile_load(&ref))
+			r := Vector3.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3744,7 +3744,7 @@ rb_118 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.floor(intrinsics.volatile_load(&ref))
+			r := Vector3.floor(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3768,7 +3768,7 @@ rb_119 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.ceil(intrinsics.volatile_load(&ref))
+			r := Vector3.ceil(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3792,7 +3792,7 @@ rb_120 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.round(intrinsics.volatile_load(&ref))
+			r := Vector3.round(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3820,7 +3820,7 @@ rb_121 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.posmod(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.posmod(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3848,7 +3848,7 @@ rb_122 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.posmodv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.posmodv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3876,7 +3876,7 @@ rb_123 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.project(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.project(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3904,7 +3904,7 @@ rb_124 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.slide(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.slide(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3932,7 +3932,7 @@ rb_125 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.bounce(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.bounce(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3960,7 +3960,7 @@ rb_126 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.reflect(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.reflect(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -3984,7 +3984,7 @@ rb_127 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.sign(intrinsics.volatile_load(&ref))
+			r := Vector3.sign(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4008,7 +4008,7 @@ rb_128 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.octahedron_encode(intrinsics.volatile_load(&ref))
+			r := Vector3.octahedron_encode(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4036,7 +4036,7 @@ rb_129 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4064,7 +4064,7 @@ rb_130 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.minf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.minf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4092,7 +4092,7 @@ rb_131 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4120,7 +4120,7 @@ rb_132 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.maxf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3.maxf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4147,7 +4147,7 @@ rb_133 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3.octahedron_decode(intrinsics.volatile_load(&ref)^)
+			r := Vector3.octahedron_decode(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4171,7 +4171,7 @@ rb_134 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.min_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector3i.min_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4195,7 +4195,7 @@ rb_135 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.max_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector3i.max_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4223,7 +4223,7 @@ rb_136 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3i.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4247,7 +4247,7 @@ rb_137 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.length_squared(intrinsics.volatile_load(&ref))
+			r := Vector3i.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4271,7 +4271,7 @@ rb_138 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.sign(intrinsics.volatile_load(&ref))
+			r := Vector3i.sign(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4295,7 +4295,7 @@ rb_139 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.abs(intrinsics.volatile_load(&ref))
+			r := Vector3i.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4326,7 +4326,7 @@ rb_140 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3i.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4357,7 +4357,7 @@ rb_141 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.clampi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector3i.clampi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4385,7 +4385,7 @@ rb_142 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.snappedi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3i.snappedi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4413,7 +4413,7 @@ rb_143 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3i.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4441,7 +4441,7 @@ rb_144 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.mini(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3i.mini(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4469,7 +4469,7 @@ rb_145 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3i.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4497,7 +4497,7 @@ rb_146 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector3i.maxi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector3i.maxi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4521,7 +4521,7 @@ rb_147 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.inverse(intrinsics.volatile_load(&ref))
+			r := Transform2D.inverse(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4545,7 +4545,7 @@ rb_148 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.get_rotation(intrinsics.volatile_load(&ref))
+			r := Transform2D.get_rotation(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4569,7 +4569,7 @@ rb_149 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.get_origin(intrinsics.volatile_load(&ref))
+			r := Transform2D.get_origin(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4593,7 +4593,7 @@ rb_150 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.get_scale(intrinsics.volatile_load(&ref))
+			r := Transform2D.get_scale(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4617,7 +4617,7 @@ rb_151 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.get_skew(intrinsics.volatile_load(&ref))
+			r := Transform2D.get_skew(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4641,7 +4641,7 @@ rb_152 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.orthonormalized(intrinsics.volatile_load(&ref))
+			r := Transform2D.orthonormalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4669,7 +4669,7 @@ rb_153 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4697,7 +4697,7 @@ rb_154 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.rotated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.rotated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4725,7 +4725,7 @@ rb_155 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.scaled(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.scaled(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4753,7 +4753,7 @@ rb_156 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.scaled_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.scaled_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4781,7 +4781,7 @@ rb_157 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.translated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.translated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4809,7 +4809,7 @@ rb_158 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.translated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.translated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4833,7 +4833,7 @@ rb_159 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.determinant(intrinsics.volatile_load(&ref))
+			r := Transform2D.determinant(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4861,7 +4861,7 @@ rb_160 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.basis_xform(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.basis_xform(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4889,7 +4889,7 @@ rb_161 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.basis_xform_inv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.basis_xform_inv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4913,7 +4913,7 @@ rb_162 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.is_conformal(intrinsics.volatile_load(&ref))
+			r := Transform2D.is_conformal(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4941,7 +4941,7 @@ rb_163 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4965,7 +4965,7 @@ rb_164 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.is_finite(intrinsics.volatile_load(&ref))
+			r := Transform2D.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -4993,7 +4993,7 @@ rb_165 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform2d.looking_at(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform2D.looking_at(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5017,7 +5017,7 @@ rb_166 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.min_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector4.min_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5041,7 +5041,7 @@ rb_167 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.max_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector4.max_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5065,7 +5065,7 @@ rb_168 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.length(intrinsics.volatile_load(&ref))
+			r := Vector4.length(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5089,7 +5089,7 @@ rb_169 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.length_squared(intrinsics.volatile_load(&ref))
+			r := Vector4.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5113,7 +5113,7 @@ rb_170 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.abs(intrinsics.volatile_load(&ref))
+			r := Vector4.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5137,7 +5137,7 @@ rb_171 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.sign(intrinsics.volatile_load(&ref))
+			r := Vector4.sign(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5161,7 +5161,7 @@ rb_172 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.floor(intrinsics.volatile_load(&ref))
+			r := Vector4.floor(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5185,7 +5185,7 @@ rb_173 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.ceil(intrinsics.volatile_load(&ref))
+			r := Vector4.ceil(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5209,7 +5209,7 @@ rb_174 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.round(intrinsics.volatile_load(&ref))
+			r := Vector4.round(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5240,7 +5240,7 @@ rb_175 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.lerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector4.lerp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5277,7 +5277,7 @@ rb_176 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.cubic_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Vector4.cubic_interpolate(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5323,7 +5323,7 @@ rb_177 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.cubic_interpolate_in_time(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^)
+			r := Vector4.cubic_interpolate_in_time(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5351,7 +5351,7 @@ rb_178 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.posmod(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.posmod(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5379,7 +5379,7 @@ rb_179 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.posmodv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.posmodv(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5407,7 +5407,7 @@ rb_180 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5435,7 +5435,7 @@ rb_181 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.snappedf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.snappedf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5466,7 +5466,7 @@ rb_182 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector4.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5497,7 +5497,7 @@ rb_183 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.clampf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector4.clampf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5521,7 +5521,7 @@ rb_184 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.normalized(intrinsics.volatile_load(&ref))
+			r := Vector4.normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5545,7 +5545,7 @@ rb_185 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.is_normalized(intrinsics.volatile_load(&ref))
+			r := Vector4.is_normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5573,7 +5573,7 @@ rb_186 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.direction_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.direction_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5601,7 +5601,7 @@ rb_187 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5629,7 +5629,7 @@ rb_188 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5657,7 +5657,7 @@ rb_189 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.dot(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.dot(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5681,7 +5681,7 @@ rb_190 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.inverse(intrinsics.volatile_load(&ref))
+			r := Vector4.inverse(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5709,7 +5709,7 @@ rb_191 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5733,7 +5733,7 @@ rb_192 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.is_zero_approx(intrinsics.volatile_load(&ref))
+			r := Vector4.is_zero_approx(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5757,7 +5757,7 @@ rb_193 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.is_finite(intrinsics.volatile_load(&ref))
+			r := Vector4.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5785,7 +5785,7 @@ rb_194 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5813,7 +5813,7 @@ rb_195 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.minf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.minf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5841,7 +5841,7 @@ rb_196 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5869,7 +5869,7 @@ rb_197 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4.maxf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4.maxf(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5893,7 +5893,7 @@ rb_198 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.min_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector4i.min_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5917,7 +5917,7 @@ rb_199 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.max_axis_index(intrinsics.volatile_load(&ref))
+			r := Vector4i.max_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5941,7 +5941,7 @@ rb_200 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.length(intrinsics.volatile_load(&ref))
+			r := Vector4i.length(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5965,7 +5965,7 @@ rb_201 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.length_squared(intrinsics.volatile_load(&ref))
+			r := Vector4i.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -5989,7 +5989,7 @@ rb_202 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.sign(intrinsics.volatile_load(&ref))
+			r := Vector4i.sign(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6013,7 +6013,7 @@ rb_203 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.abs(intrinsics.volatile_load(&ref))
+			r := Vector4i.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6044,7 +6044,7 @@ rb_204 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector4i.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6075,7 +6075,7 @@ rb_205 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.clampi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Vector4i.clampi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6103,7 +6103,7 @@ rb_206 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.snapped(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6131,7 +6131,7 @@ rb_207 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.snappedi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.snappedi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6159,7 +6159,7 @@ rb_208 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.min(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6187,7 +6187,7 @@ rb_209 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.mini(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.mini(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6215,7 +6215,7 @@ rb_210 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.max(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6243,7 +6243,7 @@ rb_211 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.maxi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.maxi(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6271,7 +6271,7 @@ rb_212 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.distance_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6299,7 +6299,7 @@ rb_213 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := vector4i.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Vector4i.distance_squared_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6323,7 +6323,7 @@ rb_214 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.get_center(intrinsics.volatile_load(&ref))
+			r := Plane.get_center(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6351,7 +6351,7 @@ rb_215 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Plane.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6375,7 +6375,7 @@ rb_216 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.is_finite(intrinsics.volatile_load(&ref))
+			r := Plane.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6403,7 +6403,7 @@ rb_217 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.is_point_over(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Plane.is_point_over(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6434,7 +6434,7 @@ rb_218 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.has_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Plane.has_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6462,7 +6462,7 @@ rb_219 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.project(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Plane.project(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6494,7 +6494,7 @@ rb_220 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := plane.intersects_segment(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Plane.intersects_segment(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6518,7 +6518,7 @@ rb_221 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.length(intrinsics.volatile_load(&ref))
+			r := Quaternion.length(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6542,7 +6542,7 @@ rb_222 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.length_squared(intrinsics.volatile_load(&ref))
+			r := Quaternion.length_squared(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6566,7 +6566,7 @@ rb_223 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.normalized(intrinsics.volatile_load(&ref))
+			r := Quaternion.normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6590,7 +6590,7 @@ rb_224 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.is_normalized(intrinsics.volatile_load(&ref))
+			r := Quaternion.is_normalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6618,7 +6618,7 @@ rb_225 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Quaternion.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6642,7 +6642,7 @@ rb_226 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.is_finite(intrinsics.volatile_load(&ref))
+			r := Quaternion.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6670,7 +6670,7 @@ rb_227 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Quaternion.angle_to(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6698,7 +6698,7 @@ rb_228 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.dot(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Quaternion.dot(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6729,7 +6729,7 @@ rb_229 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.slerpni(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Quaternion.slerpni(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6756,7 +6756,7 @@ rb_230 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.from_euler(intrinsics.volatile_load(&ref)^)
+			r := Quaternion.from_euler(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6780,7 +6780,7 @@ rb_231 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.get_axis(intrinsics.volatile_load(&ref))
+			r := Quaternion.get_axis(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6804,7 +6804,7 @@ rb_232 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := quaternion.get_angle(intrinsics.volatile_load(&ref))
+			r := Quaternion.get_angle(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6828,7 +6828,7 @@ rb_233 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.abs(intrinsics.volatile_load(&ref))
+			r := AABB.abs(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6852,7 +6852,7 @@ rb_234 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_center(intrinsics.volatile_load(&ref))
+			r := AABB.get_center(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6876,7 +6876,7 @@ rb_235 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_volume(intrinsics.volatile_load(&ref))
+			r := AABB.get_volume(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6900,7 +6900,7 @@ rb_236 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.has_volume(intrinsics.volatile_load(&ref))
+			r := AABB.has_volume(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6924,7 +6924,7 @@ rb_237 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.has_surface(intrinsics.volatile_load(&ref))
+			r := AABB.has_surface(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6952,7 +6952,7 @@ rb_238 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.has_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.has_point(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -6980,7 +6980,7 @@ rb_239 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7004,7 +7004,7 @@ rb_240 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.is_finite(intrinsics.volatile_load(&ref))
+			r := AABB.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7032,7 +7032,7 @@ rb_241 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.encloses(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.encloses(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7060,7 +7060,7 @@ rb_242 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.intersection(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.intersection(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7088,7 +7088,7 @@ rb_243 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.expand(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.expand(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7116,7 +7116,7 @@ rb_244 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.grow(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.grow(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7144,7 +7144,7 @@ rb_245 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_support(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.get_support(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7168,7 +7168,7 @@ rb_246 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_longest_axis(intrinsics.volatile_load(&ref))
+			r := AABB.get_longest_axis(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7192,7 +7192,7 @@ rb_247 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_longest_axis_index(intrinsics.volatile_load(&ref))
+			r := AABB.get_longest_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7216,7 +7216,7 @@ rb_248 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_longest_axis_size(intrinsics.volatile_load(&ref))
+			r := AABB.get_longest_axis_size(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7240,7 +7240,7 @@ rb_249 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_shortest_axis(intrinsics.volatile_load(&ref))
+			r := AABB.get_shortest_axis(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7264,7 +7264,7 @@ rb_250 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_shortest_axis_index(intrinsics.volatile_load(&ref))
+			r := AABB.get_shortest_axis_index(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7288,7 +7288,7 @@ rb_251 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_shortest_axis_size(intrinsics.volatile_load(&ref))
+			r := AABB.get_shortest_axis_size(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7316,7 +7316,7 @@ rb_252 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.get_endpoint(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := AABB.get_endpoint(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7348,7 +7348,7 @@ rb_253 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := aabb.intersects_segment(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := AABB.intersects_segment(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7372,7 +7372,7 @@ rb_254 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.transposed(intrinsics.volatile_load(&ref))
+			r := Basis.transposed(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7396,7 +7396,7 @@ rb_255 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.orthonormalized(intrinsics.volatile_load(&ref))
+			r := Basis.orthonormalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7420,7 +7420,7 @@ rb_256 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.determinant(intrinsics.volatile_load(&ref))
+			r := Basis.determinant(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7448,7 +7448,7 @@ rb_257 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.scaled(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Basis.scaled(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7476,7 +7476,7 @@ rb_258 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.scaled_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Basis.scaled_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7500,7 +7500,7 @@ rb_259 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.get_scale(intrinsics.volatile_load(&ref))
+			r := Basis.get_scale(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7528,7 +7528,7 @@ rb_260 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.tdotx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Basis.tdotx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7556,7 +7556,7 @@ rb_261 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.tdoty(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Basis.tdoty(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7584,7 +7584,7 @@ rb_262 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.tdotz(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Basis.tdotz(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7608,7 +7608,7 @@ rb_263 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.is_conformal(intrinsics.volatile_load(&ref))
+			r := Basis.is_conformal(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7636,7 +7636,7 @@ rb_264 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Basis.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7660,7 +7660,7 @@ rb_265 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.is_finite(intrinsics.volatile_load(&ref))
+			r := Basis.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7684,7 +7684,7 @@ rb_266 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.is_orthonormal(intrinsics.volatile_load(&ref))
+			r := Basis.is_orthonormal(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7708,7 +7708,7 @@ rb_267 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.get_rotation_quaternion(intrinsics.volatile_load(&ref))
+			r := Basis.get_rotation_quaternion(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7741,7 +7741,7 @@ rb_268 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.looking_at(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^)
+			r := Basis.looking_at(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7768,7 +7768,7 @@ rb_269 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.from_scale(intrinsics.volatile_load(&ref)^)
+			r := Basis.from_scale(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7798,7 +7798,7 @@ rb_270 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := basis.from_euler(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^)
+			r := Basis.from_euler(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7822,7 +7822,7 @@ rb_271 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.inverse(intrinsics.volatile_load(&ref))
+			r := Transform3D.inverse(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7846,7 +7846,7 @@ rb_272 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.orthonormalized(intrinsics.volatile_load(&ref))
+			r := Transform3D.orthonormalized(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7877,7 +7877,7 @@ rb_273 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Transform3D.rotated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7908,7 +7908,7 @@ rb_274 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.rotated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Transform3D.rotated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7936,7 +7936,7 @@ rb_275 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.scaled(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform3D.scaled(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7964,7 +7964,7 @@ rb_276 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.scaled_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform3D.scaled_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -7992,7 +7992,7 @@ rb_277 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.translated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform3D.translated(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8020,7 +8020,7 @@ rb_278 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.translated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform3D.translated_local(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8054,7 +8054,7 @@ rb_279 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.looking_at(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^)
+			r := Transform3D.looking_at(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8082,7 +8082,7 @@ rb_280 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Transform3D.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8106,7 +8106,7 @@ rb_281 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := transform3d.is_finite(intrinsics.volatile_load(&ref))
+			r := Transform3D.is_finite(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8133,7 +8133,7 @@ rb_282 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_depth_correction(intrinsics.volatile_load(&ref)^)
+			r := Projection.create_depth_correction(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8160,7 +8160,7 @@ rb_283 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_light_atlas_rect(intrinsics.volatile_load(&ref)^)
+			r := Projection.create_light_atlas_rect(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8208,7 +8208,7 @@ rb_284 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_perspective_hmd(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^, intrinsics.volatile_load(&p7)^)
+			r := Projection.create_perspective_hmd(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^, intrinsics.volatile_load(&p7)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8256,7 +8256,7 @@ rb_285 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_for_hmd(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^, intrinsics.volatile_load(&p7)^)
+			r := Projection.create_for_hmd(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^, intrinsics.volatile_load(&p6)^, intrinsics.volatile_load(&p7)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8298,7 +8298,7 @@ rb_286 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_orthogonal(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^)
+			r := Projection.create_orthogonal(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8337,7 +8337,7 @@ rb_287 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_orthogonal_aspect(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^)
+			r := Projection.create_orthogonal_aspect(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8379,7 +8379,7 @@ rb_288 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_frustum(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^)
+			r := Projection.create_frustum(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8421,7 +8421,7 @@ rb_289 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_frustum_aspect(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^)
+			r := Projection.create_frustum_aspect(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^, intrinsics.volatile_load(&p4)^, intrinsics.volatile_load(&p5)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8448,7 +8448,7 @@ rb_290 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.create_fit_aabb(intrinsics.volatile_load(&ref)^)
+			r := Projection.create_fit_aabb(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8457,7 +8457,7 @@ rb_290 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_291 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	a0: f64 = f64(0.2)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8476,7 +8476,7 @@ rb_291 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.perspective_znear_adjusted(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Projection.perspective_znear_adjusted(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8485,7 +8485,7 @@ rb_291 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_292 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: godot.Projection
 	start: time.Tick
@@ -8500,7 +8500,7 @@ rb_292 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.flipped_y(intrinsics.volatile_load(&ref))
+			r := Projection.flipped_y(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8509,7 +8509,7 @@ rb_292 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_293 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{0.6, 0.8}
 	a0 = intrinsics.volatile_load(&a0)
@@ -8528,7 +8528,7 @@ rb_293 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.jitter_offseted(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Projection.jitter_offseted(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8558,7 +8558,7 @@ rb_294 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_fovy(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^)
+			r := Projection.get_fovy(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8567,7 +8567,7 @@ rb_294 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_295 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
 	start: time.Tick
@@ -8582,7 +8582,7 @@ rb_295 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_z_far(intrinsics.volatile_load(&ref))
+			r := Projection.get_z_far(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8591,7 +8591,7 @@ rb_295 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_296 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
 	start: time.Tick
@@ -8606,7 +8606,7 @@ rb_296 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_z_near(intrinsics.volatile_load(&ref))
+			r := Projection.get_z_near(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8615,7 +8615,7 @@ rb_296 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_297 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
 	start: time.Tick
@@ -8630,7 +8630,7 @@ rb_297 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_aspect(intrinsics.volatile_load(&ref))
+			r := Projection.get_aspect(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8639,7 +8639,7 @@ rb_297 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_298 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
 	start: time.Tick
@@ -8654,7 +8654,7 @@ rb_298 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_fov(intrinsics.volatile_load(&ref))
+			r := Projection.get_fov(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8663,7 +8663,7 @@ rb_298 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_299 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: bool
 	start: time.Tick
@@ -8678,7 +8678,7 @@ rb_299 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.is_orthogonal(intrinsics.volatile_load(&ref))
+			r := Projection.is_orthogonal(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8687,7 +8687,7 @@ rb_299 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_300 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: godot.Vector2
 	start: time.Tick
@@ -8702,7 +8702,7 @@ rb_300 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_viewport_half_extents(intrinsics.volatile_load(&ref))
+			r := Projection.get_viewport_half_extents(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8711,7 +8711,7 @@ rb_300 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_301 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: godot.Vector2
 	start: time.Tick
@@ -8726,7 +8726,7 @@ rb_301 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_far_plane_half_extents(intrinsics.volatile_load(&ref))
+			r := Projection.get_far_plane_half_extents(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8735,7 +8735,7 @@ rb_301 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_302 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	a0: i64 = i64(1920)
 	a0 = intrinsics.volatile_load(&a0)
@@ -8754,7 +8754,7 @@ rb_302 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_pixels_per_meter(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Projection.get_pixels_per_meter(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8763,7 +8763,7 @@ rb_302 :: proc(engine: bool, n: i64) -> f64 {
 
 @(private = "file")
 rb_303 :: proc(engine: bool, n: i64) -> f64 {
-	self_v := projection.create_perspective(60, 1.5, 0.1, 100, false)
+	self_v := Projection.create_perspective(60, 1.5, 0.1, 100, false)
 	ref := &self_v
 	sink: f64
 	start: time.Tick
@@ -8778,7 +8778,7 @@ rb_303 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := projection.get_lod_multiplier(intrinsics.volatile_load(&ref))
+			r := Projection.get_lod_multiplier(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8802,7 +8802,7 @@ rb_304 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.to_argb32(intrinsics.volatile_load(&ref))
+			r := Color.to_argb32(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8826,7 +8826,7 @@ rb_305 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.to_abgr32(intrinsics.volatile_load(&ref))
+			r := Color.to_abgr32(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8850,7 +8850,7 @@ rb_306 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.to_argb64(intrinsics.volatile_load(&ref))
+			r := Color.to_argb64(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8874,7 +8874,7 @@ rb_307 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.to_abgr64(intrinsics.volatile_load(&ref))
+			r := Color.to_abgr64(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8898,7 +8898,7 @@ rb_308 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.to_rgba64(intrinsics.volatile_load(&ref))
+			r := Color.to_rgba64(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8929,7 +8929,7 @@ rb_309 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := Color.clamp(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8953,7 +8953,7 @@ rb_310 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.inverted(intrinsics.volatile_load(&ref))
+			r := Color.inverted(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -8981,7 +8981,7 @@ rb_311 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.lightened(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Color.lightened(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9009,7 +9009,7 @@ rb_312 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.darkened(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Color.darkened(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9037,7 +9037,7 @@ rb_313 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.blend(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Color.blend(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9061,7 +9061,7 @@ rb_314 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.get_luminance(intrinsics.volatile_load(&ref))
+			r := Color.get_luminance(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9085,7 +9085,7 @@ rb_315 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.srgb_to_linear(intrinsics.volatile_load(&ref))
+			r := Color.srgb_to_linear(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9113,7 +9113,7 @@ rb_316 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := Color.is_equal_approx(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9140,7 +9140,7 @@ rb_317 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.hex(intrinsics.volatile_load(&ref)^)
+			r := Color.hex(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9167,7 +9167,7 @@ rb_318 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.hex64(intrinsics.volatile_load(&ref)^)
+			r := Color.hex64(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9195,7 +9195,7 @@ rb_319 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.html(intrinsics.volatile_load(&ref)^)
+			r := Color.html(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9223,7 +9223,7 @@ rb_320 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.html_is_valid(intrinsics.volatile_load(&ref)^)
+			r := Color.html_is_valid(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9250,7 +9250,7 @@ rb_321 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.from_rgbe9995(intrinsics.volatile_load(&ref)^)
+			r := Color.from_rgbe9995(intrinsics.volatile_load(&ref)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9286,7 +9286,7 @@ rb_322 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := color.from_rgba8(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
+			r := Color.from_rgba8(intrinsics.volatile_load(&ref)^, intrinsics.volatile_load(&p1)^, intrinsics.volatile_load(&p2)^, intrinsics.volatile_load(&p3)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9310,7 +9310,7 @@ rb_323 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rid.is_valid(intrinsics.volatile_load(&ref))
+			r := RID.is_valid(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9334,7 +9334,7 @@ rb_324 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := rid.get_id(intrinsics.volatile_load(&ref))
+			r := RID.get_id(intrinsics.volatile_load(&ref))
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9346,7 +9346,7 @@ rb_325 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_byte_array.destroy(&self_v)
+	defer PackedByteArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9365,7 +9365,7 @@ rb_325 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_byte_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedByteArray.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9377,7 +9377,7 @@ rb_326 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_byte_array.destroy(&self_v)
+	defer PackedByteArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9396,7 +9396,7 @@ rb_326 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_byte_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedByteArray.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9408,7 +9408,7 @@ rb_327 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_byte_array.destroy(&self_v)
+	defer PackedByteArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9430,7 +9430,7 @@ rb_327 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_byte_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedByteArray.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9442,7 +9442,7 @@ rb_328 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_byte_array.destroy(&self_v)
+	defer PackedByteArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9464,7 +9464,7 @@ rb_328 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_byte_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedByteArray.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9476,7 +9476,7 @@ rb_329 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_byte_array.destroy(&self_v)
+	defer PackedByteArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9498,7 +9498,7 @@ rb_329 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_byte_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedByteArray.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9510,7 +9510,7 @@ rb_330 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]u8
 	for i in 0 ..< 64 { src[i] = u8(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_byte_array.destroy(&self_v)
+	defer PackedByteArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9529,7 +9529,7 @@ rb_330 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_byte_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedByteArray.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9541,7 +9541,7 @@ rb_331 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int32_array.destroy(&self_v)
+	defer PackedInt32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9560,7 +9560,7 @@ rb_331 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int32_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedInt32Array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9572,7 +9572,7 @@ rb_332 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int32_array.destroy(&self_v)
+	defer PackedInt32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9591,7 +9591,7 @@ rb_332 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int32_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedInt32Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9603,7 +9603,7 @@ rb_333 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int32_array.destroy(&self_v)
+	defer PackedInt32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9625,7 +9625,7 @@ rb_333 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int32_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedInt32Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9637,7 +9637,7 @@ rb_334 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int32_array.destroy(&self_v)
+	defer PackedInt32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9659,7 +9659,7 @@ rb_334 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int32_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedInt32Array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9671,7 +9671,7 @@ rb_335 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int32_array.destroy(&self_v)
+	defer PackedInt32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9693,7 +9693,7 @@ rb_335 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int32_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedInt32Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9705,7 +9705,7 @@ rb_336 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i32
 	for i in 0 ..< 64 { src[i] = i32(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int32_array.destroy(&self_v)
+	defer PackedInt32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9724,7 +9724,7 @@ rb_336 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int32_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedInt32Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9736,7 +9736,7 @@ rb_337 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int64_array.destroy(&self_v)
+	defer PackedInt64Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9755,7 +9755,7 @@ rb_337 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int64_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedInt64Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9767,7 +9767,7 @@ rb_338 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int64_array.destroy(&self_v)
+	defer PackedInt64Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9789,7 +9789,7 @@ rb_338 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int64_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedInt64Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9801,7 +9801,7 @@ rb_339 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int64_array.destroy(&self_v)
+	defer PackedInt64Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9823,7 +9823,7 @@ rb_339 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int64_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedInt64Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9835,7 +9835,7 @@ rb_340 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]i64
 	for i in 0 ..< 64 { src[i] = i64(i * 3) }
 	self_v := godot.packed_of(src[:])
-	defer packed_int64_array.destroy(&self_v)
+	defer PackedInt64Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(120)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9854,7 +9854,7 @@ rb_340 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_int64_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedInt64Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9866,7 +9866,7 @@ rb_341 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float32_array.destroy(&self_v)
+	defer PackedFloat32Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9885,7 +9885,7 @@ rb_341 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float32_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedFloat32Array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9897,7 +9897,7 @@ rb_342 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float32_array.destroy(&self_v)
+	defer PackedFloat32Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9916,7 +9916,7 @@ rb_342 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float32_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedFloat32Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9928,7 +9928,7 @@ rb_343 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float32_array.destroy(&self_v)
+	defer PackedFloat32Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9950,7 +9950,7 @@ rb_343 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float32_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedFloat32Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9962,7 +9962,7 @@ rb_344 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float32_array.destroy(&self_v)
+	defer PackedFloat32Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -9984,7 +9984,7 @@ rb_344 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float32_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedFloat32Array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -9996,7 +9996,7 @@ rb_345 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float32_array.destroy(&self_v)
+	defer PackedFloat32Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10018,7 +10018,7 @@ rb_345 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float32_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedFloat32Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10030,7 +10030,7 @@ rb_346 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f32
 	for i in 0 ..< 64 { src[i] = f32(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float32_array.destroy(&self_v)
+	defer PackedFloat32Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10049,7 +10049,7 @@ rb_346 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float32_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedFloat32Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10061,7 +10061,7 @@ rb_347 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float64_array.destroy(&self_v)
+	defer PackedFloat64Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10080,7 +10080,7 @@ rb_347 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float64_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedFloat64Array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10092,7 +10092,7 @@ rb_348 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float64_array.destroy(&self_v)
+	defer PackedFloat64Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10111,7 +10111,7 @@ rb_348 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float64_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedFloat64Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10123,7 +10123,7 @@ rb_349 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float64_array.destroy(&self_v)
+	defer PackedFloat64Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10145,7 +10145,7 @@ rb_349 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float64_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedFloat64Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10157,7 +10157,7 @@ rb_350 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float64_array.destroy(&self_v)
+	defer PackedFloat64Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10179,7 +10179,7 @@ rb_350 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float64_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedFloat64Array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10191,7 +10191,7 @@ rb_351 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float64_array.destroy(&self_v)
+	defer PackedFloat64Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10213,7 +10213,7 @@ rb_351 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float64_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedFloat64Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10225,7 +10225,7 @@ rb_352 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]f64
 	for i in 0 ..< 64 { src[i] = f64(i) * 0.5 }
 	self_v := godot.packed_of(src[:])
-	defer packed_float64_array.destroy(&self_v)
+	defer PackedFloat64Array.destroy(&self_v)
 	ref := &self_v
 	a0: f64 = f64(20.0)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10244,7 +10244,7 @@ rb_352 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_float64_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedFloat64Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10256,7 +10256,7 @@ rb_353 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
-	defer packed_string_array.destroy(&self_v)
+	defer PackedStringArray.destroy(&self_v)
 	defer for &s in src { String.destroy(&s) }
 	ref := &self_v
 	a0: i64 = i64(40)
@@ -10277,7 +10277,7 @@ rb_353 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_string_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedStringArray.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 			String.destroy(&r)
 		}
@@ -10290,7 +10290,7 @@ rb_354 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
-	defer packed_string_array.destroy(&self_v)
+	defer PackedStringArray.destroy(&self_v)
 	defer for &s in src { String.destroy(&s) }
 	ref := &self_v
 	a0: godot.String = String.of("fa")
@@ -10311,7 +10311,7 @@ rb_354 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_string_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedStringArray.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10323,7 +10323,7 @@ rb_355 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
-	defer packed_string_array.destroy(&self_v)
+	defer PackedStringArray.destroy(&self_v)
 	defer for &s in src { String.destroy(&s) }
 	ref := &self_v
 	a0: godot.String = String.of("fa")
@@ -10347,7 +10347,7 @@ rb_355 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_string_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedStringArray.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10359,7 +10359,7 @@ rb_356 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
-	defer packed_string_array.destroy(&self_v)
+	defer PackedStringArray.destroy(&self_v)
 	defer for &s in src { String.destroy(&s) }
 	ref := &self_v
 	a0: godot.String = String.of("fa")
@@ -10383,7 +10383,7 @@ rb_356 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_string_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedStringArray.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10395,7 +10395,7 @@ rb_357 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.String
 	for i in 0 ..< 64 { src[i] = String.of(string([]u8{u8('a' + i / 8), u8('a' + i % 8)})) }
 	self_v := godot.packed_of(src[:])
-	defer packed_string_array.destroy(&self_v)
+	defer PackedStringArray.destroy(&self_v)
 	defer for &s in src { String.destroy(&s) }
 	ref := &self_v
 	a0: godot.String = String.of("fa")
@@ -10416,7 +10416,7 @@ rb_357 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_string_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedStringArray.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10428,7 +10428,7 @@ rb_358 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector2_array.destroy(&self_v)
+	defer PackedVector2Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10447,7 +10447,7 @@ rb_358 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector2_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector2Array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10459,7 +10459,7 @@ rb_359 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector2_array.destroy(&self_v)
+	defer PackedVector2Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{40, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10478,7 +10478,7 @@ rb_359 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector2_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector2Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10490,7 +10490,7 @@ rb_360 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector2_array.destroy(&self_v)
+	defer PackedVector2Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{40, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10512,7 +10512,7 @@ rb_360 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector2_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector2Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10524,7 +10524,7 @@ rb_361 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector2_array.destroy(&self_v)
+	defer PackedVector2Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{40, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10546,7 +10546,7 @@ rb_361 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector2_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector2Array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10558,7 +10558,7 @@ rb_362 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector2_array.destroy(&self_v)
+	defer PackedVector2Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{40, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10580,7 +10580,7 @@ rb_362 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector2_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector2Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10592,7 +10592,7 @@ rb_363 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector2
 	for i in 0 ..< 64 { src[i] = godot.Vector2{f32(i), 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector2_array.destroy(&self_v)
+	defer PackedVector2Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector2 = godot.Vector2{40, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10611,7 +10611,7 @@ rb_363 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector2_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector2Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10623,7 +10623,7 @@ rb_364 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector3_array.destroy(&self_v)
+	defer PackedVector3Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10642,7 +10642,7 @@ rb_364 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector3_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector3Array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10654,7 +10654,7 @@ rb_365 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector3_array.destroy(&self_v)
+	defer PackedVector3Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{40, 1, 2}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10673,7 +10673,7 @@ rb_365 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector3_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector3Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10685,7 +10685,7 @@ rb_366 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector3_array.destroy(&self_v)
+	defer PackedVector3Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{40, 1, 2}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10707,7 +10707,7 @@ rb_366 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector3_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector3Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10719,7 +10719,7 @@ rb_367 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector3_array.destroy(&self_v)
+	defer PackedVector3Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{40, 1, 2}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10741,7 +10741,7 @@ rb_367 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector3_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector3Array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10753,7 +10753,7 @@ rb_368 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector3_array.destroy(&self_v)
+	defer PackedVector3Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{40, 1, 2}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10775,7 +10775,7 @@ rb_368 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector3_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector3Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10787,7 +10787,7 @@ rb_369 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector3
 	for i in 0 ..< 64 { src[i] = godot.Vector3{f32(i), 1, 2} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector3_array.destroy(&self_v)
+	defer PackedVector3Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector3 = godot.Vector3{40, 1, 2}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10806,7 +10806,7 @@ rb_369 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector3_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector3Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10818,7 +10818,7 @@ rb_370 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_color_array.destroy(&self_v)
+	defer PackedColorArray.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -10837,7 +10837,7 @@ rb_370 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_color_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedColorArray.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10849,7 +10849,7 @@ rb_371 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_color_array.destroy(&self_v)
+	defer PackedColorArray.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Color = godot.Color{40, 0.5, 0.25, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10868,7 +10868,7 @@ rb_371 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_color_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedColorArray.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10880,7 +10880,7 @@ rb_372 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_color_array.destroy(&self_v)
+	defer PackedColorArray.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Color = godot.Color{40, 0.5, 0.25, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10902,7 +10902,7 @@ rb_372 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_color_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedColorArray.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10914,7 +10914,7 @@ rb_373 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_color_array.destroy(&self_v)
+	defer PackedColorArray.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Color = godot.Color{40, 0.5, 0.25, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10936,7 +10936,7 @@ rb_373 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_color_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedColorArray.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10948,7 +10948,7 @@ rb_374 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_color_array.destroy(&self_v)
+	defer PackedColorArray.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Color = godot.Color{40, 0.5, 0.25, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -10970,7 +10970,7 @@ rb_374 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_color_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedColorArray.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -10982,7 +10982,7 @@ rb_375 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Color
 	for i in 0 ..< 64 { src[i] = godot.Color{f32(i), 0.5, 0.25, 1} }
 	self_v := godot.packed_of(src[:])
-	defer packed_color_array.destroy(&self_v)
+	defer PackedColorArray.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Color = godot.Color{40, 0.5, 0.25, 1}
 	a0 = intrinsics.volatile_load(&a0)
@@ -11001,7 +11001,7 @@ rb_375 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_color_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedColorArray.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -11013,7 +11013,7 @@ rb_376 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector4_array.destroy(&self_v)
+	defer PackedVector4Array.destroy(&self_v)
 	ref := &self_v
 	a0: i64 = i64(40)
 	a0 = intrinsics.volatile_load(&a0)
@@ -11032,7 +11032,7 @@ rb_376 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector4_array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector4Array.get(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -11044,7 +11044,7 @@ rb_377 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector4_array.destroy(&self_v)
+	defer PackedVector4Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{40, 1, 2, 3}
 	a0 = intrinsics.volatile_load(&a0)
@@ -11063,7 +11063,7 @@ rb_377 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector4_array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector4Array.has(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -11075,7 +11075,7 @@ rb_378 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector4_array.destroy(&self_v)
+	defer PackedVector4Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{40, 1, 2, 3}
 	a0 = intrinsics.volatile_load(&a0)
@@ -11097,7 +11097,7 @@ rb_378 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector4_array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector4Array.bsearch(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -11109,7 +11109,7 @@ rb_379 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector4_array.destroy(&self_v)
+	defer PackedVector4Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{40, 1, 2, 3}
 	a0 = intrinsics.volatile_load(&a0)
@@ -11131,7 +11131,7 @@ rb_379 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector4_array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector4Array.find(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -11143,7 +11143,7 @@ rb_380 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector4_array.destroy(&self_v)
+	defer PackedVector4Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{40, 1, 2, 3}
 	a0 = intrinsics.volatile_load(&a0)
@@ -11165,7 +11165,7 @@ rb_380 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector4_array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
+			r := PackedVector4Array.rfind(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^, intrinsics.volatile_load(&p1)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}
@@ -11177,7 +11177,7 @@ rb_381 :: proc(engine: bool, n: i64) -> f64 {
 	src: [64]godot.Vector4
 	for i in 0 ..< 64 { src[i] = godot.Vector4{f32(i), 1, 2, 3} }
 	self_v := godot.packed_of(src[:])
-	defer packed_vector4_array.destroy(&self_v)
+	defer PackedVector4Array.destroy(&self_v)
 	ref := &self_v
 	a0: godot.Vector4 = godot.Vector4{40, 1, 2, 3}
 	a0 = intrinsics.volatile_load(&a0)
@@ -11196,7 +11196,7 @@ rb_381 :: proc(engine: bool, n: i64) -> f64 {
 	} else {
 		start = time.tick_now()
 		for _ in 0 ..< n {
-			r := packed_vector4_array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
+			r := PackedVector4Array.count(intrinsics.volatile_load(&ref), intrinsics.volatile_load(&p0)^)
 			intrinsics.volatile_store(&sink, r)
 		}
 	}

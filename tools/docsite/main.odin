@@ -24,7 +24,7 @@ SCRIPT :: #load("search.js", string)
 Page :: struct {
 	pkg:     doc.Pkg_Index,
 	file:    doc.File_Index,
-	url:     string, // from the site root, e.g. "godot/node/index.html"
+	url:     string, // from the site root, e.g. "godot/Node/index.html"
 	title:   string,
 	entries: [dynamic]Entry,
 }
@@ -103,7 +103,7 @@ str :: proc(s: ^Site, x: doc.String) -> string {
 	return doc.from_string(s.base, x)
 }
 
-// The package's path from the repo root, e.g. "godot/node", or "" for one outside the repo.
+// The package's path from the repo root, e.g. "godot/Node", or "" for one outside the repo.
 pkg_rel :: proc(s: ^Site, p: doc.Pkg_Index) -> string {
 	full := str(s, s.pkgs[p].fullpath)
 	if !strings.has_prefix(full, s.root) {
