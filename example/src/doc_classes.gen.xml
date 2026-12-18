@@ -111,6 +111,17 @@
 		<method name="area">
 			<description>The script's [code]_area()[/code], or -1 when the script has none.</description>
 		</method>
+	</methods>
+	<members>
+		<member name="side" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
+<class name="AbstractSheet" inherits="Resource">
+	<brief_description>An abstract Resource, for a threaded load of a saved instance of a script that extends it: the loader makes the instance, and checks it, on its own thread.</brief_description>
+	<description></description>
+	<methods>
 		<method name="score">
 			<description>The script's [code]_score(x)[/code], or -1 when the script has none.</description>
 		</method>
@@ -1033,9 +1044,6 @@
 			<description>How many arguments it got: a static vararg method with no other parameters.</description>
 		</method>
 	</methods>
-	<members>
-		<member name="side" type=""></member>
-	</members>
 	<constants>
 	</constants>
 </class>

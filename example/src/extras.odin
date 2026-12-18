@@ -128,6 +128,12 @@ Abstract_Shape :: struct {
 	side: f64,
 }
 
+// An abstract Resource, for a threaded load of a saved instance of a script that extends it: the
+// loader makes the instance, and checks it, on its own thread.
+Abstract_Sheet :: struct {
+	pages: i64,
+}
+
 // One field per inspector hint the `hint` tag names, under a category, and a field saved but not shown.
 Hints :: struct {
 	notes:  godot.String `category:"Text" hint:"multiline"`,
@@ -228,6 +234,7 @@ register_extras :: proc() {
 	godot.fields(shape)
 	area_virtual = godot.script_virtual(shape, "_area", proc(self: ^Abstract_Shape) -> f64)
 	godot.method(shape, "area", shape_area)
+	godot.fields(godot.class(Abstract_Sheet, "AbstractSheet", "Resource", nil, godot.Options(Abstract_Sheet){abstract = true}))
 	godot.method(b, "score", bag_score, {"x"})
 	godot.method(b, "has_marks", bag_has_marks, {"marks"})
 	godot.method(b, "total", bag_total, {"xs"})
