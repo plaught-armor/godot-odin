@@ -187,6 +187,22 @@ this run uses. Odin finishes chunks faster than it may attach them, so its first
 attach the full 8; GDScript's chunks arrive a few at a time. Over Godot 4.7, 4.8 and 4.9 the slowest
 frame ranged from 1.7 to 2.4 ms on Odin and 0.6 to 1.3 ms on GDScript.
 
+`demos/build.sh` also runs a compute check, with no scene of its own: 65 536 particles stepped by
+one compute shader for 120 frames, under forward_plus and mobile (`compute/compute_render.gd`;
+headless and gl_compatibility have no RenderingDevice). Odin uploads and reads back its
+std430-checked `[]Particle` as is; GDScript packs and decodes the same bytes field by field. Both
+read back the same bytes. On Godot 4.9, forward_plus:
+
+| Step | Odin | GDScript | Ratio |
+|---|---|---|---|
+| Pack and upload | 2.2 to 4.9 ms | 87 ms | 18 to 40x |
+| Dispatch and wait, per frame, best of 6 rounds | 0.036 ms | 0.036 ms | 1x |
+| Read back and unpack | 0.4 to 0.9 ms | 8.3 to 9.4 ms | 9 to 20x |
+
+The GPU step is the same shader on both sides, so its time is too. Each side's best round counts
+because the side that runs first pays for the driver's warm-up; with Odin always first, it showed
+0.048 ms against 0.037.
+
 ## Another engine version or a custom build
 
 `tools/dump_api.sh /path/to/godot` regenerates the bindings from that binary. See

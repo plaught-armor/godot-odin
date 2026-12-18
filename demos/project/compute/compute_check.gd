@@ -7,6 +7,9 @@ extends RefCounted
 
 const COUNT: int = 65536
 const FRAMES: int = 120
+## FRAMES runs in this many rounds, the side that goes first alternating, and the per-frame time
+## is each side's best round: the first dispatches pay for the driver's warm-up.
+const ROUNDS: int = 6
 const DELTA: float = 1.0 / 60.0
 
 
@@ -25,9 +28,15 @@ static func run(seed: int) -> int:
 	gd.setup(rd, COUNT, seed)
 	t.append(Time.get_ticks_usec())
 	var first: PackedByteArray = odin.bytes()
-	odin.step(FRAMES, DELTA)
-	t.append(Time.get_ticks_usec())
-	gd.step(FRAMES, DELTA)
+	var best: Array[int] = [1 << 62, 1 << 62]
+	for r: int in ROUNDS:
+		for side: int in [r % 2, 1 - r % 2]:
+			var at: int = Time.get_ticks_usec()
+			if side == 0:
+				odin.step(FRAMES / ROUNDS, DELTA)
+			else:
+				gd.step(FRAMES / ROUNDS, DELTA)
+			best[side] = mini(best[side], Time.get_ticks_usec() - at)
 	t.append(Time.get_ticks_usec())
 	odin.read()
 	t.append(Time.get_ticks_usec())
@@ -49,7 +58,7 @@ static func run(seed: int) -> int:
 	gd.clear()
 	rd.free()
 	print("compute: %d particles, pack+upload Odin %.2f ms, GDScript %.2f ms" % [COUNT, (t[1] - t[0]) / 1000.0, (t[2] - t[1]) / 1000.0])
-	print("compute: per frame, dispatch and wait, Odin %.3f ms, GDScript %.3f ms" % [(t[3] - t[2]) / 1000.0 / FRAMES, (t[4] - t[3]) / 1000.0 / FRAMES])
-	print("compute: readback+unpack Odin %.2f ms, GDScript %.2f ms" % [(t[5] - t[4]) / 1000.0, (t[6] - t[5]) / 1000.0])
+	print("compute: per frame, dispatch and wait, best of %d rounds, Odin %.3f ms, GDScript %.3f ms" % [ROUNDS, best[0] * ROUNDS / 1000.0 / FRAMES, best[1] * ROUNDS / 1000.0 / FRAMES])
+	print("compute: readback+unpack Odin %.2f ms, GDScript %.2f ms" % [(t[4] - t[3]) / 1000.0, (t[5] - t[4]) / 1000.0])
 	print("compute: PASS" if failures == 0 else "compute: FAIL")
 	return failures
