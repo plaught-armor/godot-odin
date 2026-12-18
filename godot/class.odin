@@ -427,6 +427,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	for i := len(singletons) - 1; i >= 0; i -= 1 { engine_unregister_singleton(engine, singletons[i]^) }
 	coroutine_close()
 	if on_unload != nil { on_unload() }
+	gpu_close()
 	for i := len(registered) - 1; i >= 0; i -= 1 {
 		gde.classdb_unregister_extension_class(library, registered[i])
 	}
