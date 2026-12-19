@@ -1,17 +1,16 @@
 #+build !linux
 package transport
 
-// io_uring is Linux's: elsewhere .Uring opens as .Udp, with the error the Linux backend logs for a
-// kernel without it.
+// io_uring is Linux's, and so is the .Udp backend a Linux kernel without io_uring falls back to:
+// elsewhere .Uring fails to open with an error.
 
 @(private)
 Uring :: struct {}
 
 @(private)
 uring_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
-	logf(t.log, .Error, "wire: io_uring setup step Setup failed (no io_uring on this OS); the transport uses the .Udp backend")
-	t.backend = .Udp
-	return udp_open(t, cfg, nrx)
+	logf(t.log, .Error, "wire: the .Uring backend is Linux only; the transport did not open")
+	return false
 }
 
 @(private) uring_close :: proc(t: ^Transport) {}

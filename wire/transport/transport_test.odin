@@ -1,3 +1,4 @@
+#+build linux
 package transport
 
 import "core:testing"

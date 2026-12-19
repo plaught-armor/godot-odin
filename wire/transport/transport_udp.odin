@@ -1,3 +1,4 @@
+#+build linux
 package transport
 
 import "core:mem"
@@ -238,16 +239,6 @@ udp_send_fault: struct {
 gso_refused :: proc(t: ^Transport) {
 	logf(t.log, .Warning, "wire: the kernel refused a GSO send (EIO); sending without UDP_SEGMENT")
 	t.udp.gso = false
-}
-
-// Counts sent (the datagrams that left) out of n tried.
-@(private)
-tx_count :: proc(t: ^Transport, sent: []Datagram, n: int) {
-	bytes := 0
-	for d in sent { bytes += d.len }
-	t.stats.tx_datagrams += len(sent)
-	t.stats.tx_bytes += bytes
-	t.stats.tx_dropped += n - len(sent)
 }
 
 // Fills one msghdr per datagram, or per GSO run to one address, in u.smsg; u.scount[j] is the
