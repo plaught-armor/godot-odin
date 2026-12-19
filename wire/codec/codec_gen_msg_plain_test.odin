@@ -102,6 +102,17 @@ plainmsg_mput_Test_Item :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^
 
 @(private = "file")
 plainmsg_mget_Test_Item :: #force_inline proc(r: ^bits.Reader, m: ^Test_Item, a: ^Msg_Arena) -> Fault {
+	if p := r.pos; (p + 10) >> 3 + 8 <= len(r.buf) {
+		w0 := mwin(r.buf, p)
+		k0, b0 := mfield(w0, 0, 2, 0, 3)
+		k1, b1 := mfield(w0, 2, 8, 0, 201)
+		if !(b0 | b1) {
+			m.team = auto_cast (i64(k0) + 0)
+			m.amount = auto_cast (i64(k1) + -100)
+			r.pos = p + 10
+			return .None
+		}
+	}
 	v15, ok15 := mget_int(r, 0, 3, 2, 0)
 	if !ok15 { return .Range }
 	m.team = auto_cast v15

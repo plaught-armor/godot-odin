@@ -53,6 +53,17 @@ msg_mput_Bench_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out
 
 @(private = "file")
 msg_mget_Bench_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
+	if p := r.pos; (p + 18) >> 3 + 8 <= len(r.buf) {
+		w0 := codec.mwin(r.buf, p)
+		k0, b0 := codec.mfield(w0, 0, 12, 2015, 4096)
+		k1, b1 := codec.mfield(w0, 12, 6, 48, 64)
+		{
+			m.item = auto_cast (i64(k0) + 0)
+			m.qty = auto_cast (i64(k1) + 1)
+			r.pos = p + 18
+			return .None
+		}
+	}
 	v3, ok3 := codec.mget_int(r, 0, 4096, 12, 2015)
 	if !ok3 { return .Range }
 	m.item = auto_cast v3
@@ -73,6 +84,26 @@ msg_mput_Bench_Entity :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, 
 
 @(private = "file")
 msg_mget_Bench_Entity :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Entity, a: ^codec.Msg_Arena) -> codec.Fault {
+	if p := r.pos; (p + 77) >> 3 + 8 <= len(r.buf) {
+		w0 := codec.mwin(r.buf, p)
+		k0, b0 := codec.mfield(w0, 0, 14, 8389, 10001)
+		k1, b1 := codec.mfield(w0, 14, 1, 1, 2)
+		k2, b2 := codec.mfield(w0, 15, 2, 1, 3)
+		k3, b3 := codec.mfield(w0, 17, 20, 476215, 819201)
+		k4, b4 := codec.mfield(w0, 37, 20, 476215, 819201)
+		w1 := codec.mwin(r.buf, p + 57)
+		k5, b5 := codec.mfield(w1, 0, 20, 476215, 819201)
+		if !(b0 | b2 | b3 | b4 | b5) {
+			m.hp = codec.dequant_f32(k0, 0.0, 0.1)
+			(^u8)(&m.alive)^ = u8(k1)
+			m.team = auto_cast (i64(k2) + 0)
+			m.pos[0] = codec.dequant_f32(k3, -4096.0, 0.01)
+			m.pos[1] = codec.dequant_f32(k4, -4096.0, 0.01)
+			m.pos[2] = codec.dequant_f32(k5, -4096.0, 0.01)
+			r.pos = p + 77
+			return .None
+		}
+	}
 	if !codec.mget_f32(r, ([^]f32)(&m.hp), 1, 0.0, 0.1, 10001, 14, 8389, 0.0) { return .Range }
 	(^u8)(&m.alive)^ = u8(codec.mget_bits(r, 1, 1))
 	v11, ok11 := codec.mget_int(r, 0, 3, 2, 1)

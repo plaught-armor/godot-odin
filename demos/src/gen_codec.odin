@@ -110,6 +110,17 @@ netsync_mput_Netsync_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.M
 
 @(private = "file")
 netsync_mget_Netsync_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Netsync_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
+	if p := r.pos; (p + 18) >> 3 + 8 <= len(r.buf) {
+		w0 := codec.mwin(r.buf, p)
+		k0, b0 := codec.mfield(w0, 0, 12, 913, 4096)
+		k1, b1 := codec.mfield(w0, 12, 6, 39, 64)
+		{
+			m.item = auto_cast (i64(k0) + 0)
+			m.qty = auto_cast (i64(k1) + 1)
+			r.pos = p + 18
+			return .None
+		}
+	}
 	v3, ok3 := codec.mget_int(r, 0, 4096, 12, 913)
 	if !ok3 { return .Range }
 	m.item = auto_cast v3

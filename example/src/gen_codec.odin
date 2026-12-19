@@ -135,6 +135,17 @@ net_mput_Net_Buy :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^N
 
 @(private = "file")
 net_mget_Net_Buy :: #force_inline proc(r: ^bits.Reader, m: ^Net_Buy, a: ^codec.Msg_Arena) -> codec.Fault {
+	if p := r.pos; (p + 17) >> 3 + 8 <= len(r.buf) {
+		w0 := codec.mwin(r.buf, p)
+		k0, b0 := codec.mfield(w0, 0, 7, 0, 99)
+		k1, b1 := codec.mfield(w0, 7, 10, 991, 1000)
+		if !(b0 | b1) {
+			m.count = auto_cast (i64(k0) + 1)
+			m.item = auto_cast (i64(k1) + 0)
+			r.pos = p + 17
+			return .None
+		}
+	}
 	v3, ok3 := codec.mget_int(r, 1, 99, 7, 0)
 	if !ok3 { return .Range }
 	m.count = auto_cast v3

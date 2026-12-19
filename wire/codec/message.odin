@@ -344,6 +344,27 @@ mget_bits :: #force_inline proc "contextless" (r: ^bits.Reader, $BITS: uint, $OF
 	return bits.get(r, BITS) ~ OFF
 }
 
+// The fixed-width struct fast path. When a struct is only ranged f32s, ints and raw bits, the
+// generated get checks once that eight bytes stay readable past its last bit, reads windows of 57
+// bits at most with mwin, and takes each field out with mfield's constant shifts. The range checks
+// are ORed and branch once; on any failure the struct is read again field by field, which refuses
+// exactly what it always did.
+
+// The 57 or more bits from bit p on. The caller has checked that p >> 3 + 8 <= len(buf).
+mwin :: #force_inline proc "contextless" (buf: []u8, p: int) -> u64 #no_bounds_check {
+	return u64(intrinsics.unaligned_load((^u64le)(&buf[p >> 3]))) >> uint(p & 7)
+}
+
+// The field at SHIFT in a window, offset back like abs_dec; bad when it is past STEPS.
+mfield :: #force_inline proc "contextless" (w: u64, $SHIFT, $BITS: uint, $OFF: u32, $STEPS: u64) -> (k: u32, bad: bool) {
+	v := u32((w >> SHIFT) & ((u64(1) << BITS) - 1))
+	when STEPS & (STEPS - 1) == 0 {
+		return v ~ OFF, false
+	} else {
+		return (v - OFF if v >= OFF else u32(u64(v) + STEPS - u64(OFF))), u64(v) >= STEPS
+	}
+}
+
 // A unit quaternion in smallest-three: the index (2 bits, xor IOFF), then three components of BITS
 // each (xor OFF). Off unit length by more than 1e-3 squared is normalized (clamped); zero or
 // non-finite is refused.

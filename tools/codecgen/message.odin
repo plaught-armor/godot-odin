@@ -449,6 +449,94 @@ emit_get :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 	}
 }
 
+// The wire-ordered fields of a struct.
+wire_fields :: proc(s: ^Msg_Struct) -> []Msg_Field {
+	out := make([]Msg_Field, len(s.fields), context.temp_allocator)
+	for i in 0 ..< len(s.fields) {
+		fi := -1
+		for o, j in s.order { if o == i { fi = j } }
+		out[i] = s.fields[fi]
+	}
+	return out
+}
+
+// A struct of ranged f32s (with no norm bound), ints and raw bits, two lanes or more, gets a fast
+// path in front of its field-by-field get: one end check, 57-bit windows with constant shifts, the
+// range checks ORed into one branch. On a failed check it falls through to the field-by-field get,
+// which reads from the same position and refuses exactly the same inputs.
+emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) {
+	fs := wire_fields(s)
+	total, lanes := 0, 0
+	for f in fs {
+		nd := f.node
+		if nd.kind != .Scalar { return }
+		sc := &nd.sc
+		switch sc.form {
+		case .F32:
+			if sc.norm > 0 { return }
+		case .Int, .Bits:
+		case .Quat:
+			return
+		}
+		if sc.bits > 32 { return }
+		total += sc.n * sc.bits
+		lanes += sc.n
+	}
+	if lanes < 2 { return }
+	WIN :: 57
+	fmt.sbprintfln(b, "\tif p := r.pos; (p + %d) >> 3 + 8 <= len(r.buf) {{", total)
+	base, at, win, k := 0, 0, -1, 0
+	bads := make([dynamic]string, context.temp_allocator)
+	for f in fs {
+		sc := &f.node.sc
+		steps := sc.steps if sc.form != .Bits else u64(1) << uint(sc.bits)
+		for _ in 0 ..< sc.n {
+			if win < 0 || at + sc.bits > WIN {
+				win += 1
+				base += at
+				at = 0
+				if base == 0 {
+					fmt.sbprintfln(b, "\t\tw%d := %smwin(r.buf, p)", win, W)
+				} else {
+					fmt.sbprintfln(b, "\t\tw%d := %smwin(r.buf, p + %d)", win, W, base)
+				}
+			}
+			fmt.sbprintfln(b, "\t\tk%d, b%d := %smfield(w%d, %d, %d, %d, %d)", k, k, W, win, at, sc.bits, f.node.off, steps)
+			if steps & (steps - 1) != 0 { append(&bads, fmt.tprintf("b%d", k)) }
+			at += sc.bits
+			k += 1
+		}
+	}
+	if len(bads) > 0 {
+		fmt.sbprintfln(b, "\t\tif !(%s) {{", strings.join(bads[:], " | ", context.temp_allocator))
+	} else {
+		fmt.sbprintln(b, "\t\t{")
+	}
+	k = 0
+	for f in fs {
+		sc := &f.node.sc
+		x := fmt.tprintf("m.%s", f.name)
+		switch sc.form {
+		case .F32:
+			if sc.n == 1 {
+				fmt.sbprintfln(b, "\t\t\t%s = %sdequant_f32(k%d, %s, %s)", x, W, k, flt(sc.min), flt(sc.q))
+			} else {
+				for c in 0 ..< sc.n {
+					fmt.sbprintfln(b, "\t\t\t%s[%d] = %sdequant_f32(k%d, %s, %s)", x, c, W, k + c, flt(sc.min), flt(sc.q))
+				}
+			}
+		case .Int:
+			fmt.sbprintfln(b, "\t\t\t%s = auto_cast (i64(k%d) + %d)", x, k, sc.imin)
+		case .Bits:
+			fmt.sbprintfln(b, "\t\t\t(^%s)(&%s)^ = %s(k%d)", sc.bits_type, x, sc.bits_type, k)
+		case .Quat:
+		}
+		k += sc.n
+	}
+	fmt.sbprintfln(b, "\t\t\tr.pos = p + %d", total)
+	fmt.sbprintln(b, "\t\t\treturn .None\n\t\t}\n\t}")
+}
+
 // The #asserts that a message struct is still the one the file was generated from.
 emit_msg_asserts :: proc(b: ^strings.Builder, m: ^Msgs) {
 	for s in m.list {
@@ -531,6 +619,7 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 		}
 		fmt.sbprintln(b, "\treturn true\n}\n")
 		fmt.sbprintfln(b, "@(private = \"file\")\n%smget_%s :: #force_inline proc(r: ^%sReader, m: ^%s, a: ^%sMsg_Arena) -> %sFault {{", prefix, s.name, B, s.name, W, W)
+		emit_get_fast(b, m, W, s)
 		for i in 0 ..< len(s.fields) {
 			fi := -1
 			for o, j in s.order { if o == i { fi = j } }
