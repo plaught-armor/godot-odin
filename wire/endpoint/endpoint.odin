@@ -152,6 +152,17 @@ HELLO_BUCKETS :: 4096
 HANDSHAKE_FIRST_NS :: 250_000_000
 HANDSHAKE_GIVE_UP_NS :: 5_000_000_000
 KEEPALIVE_NS :: 1_000_000_000
+// Rekey (see the top comment): a receiver asks once its key's failed tags reach rekey_at; a
+// sender moves on at most once per REKEY_MIN_NS per direction, and a receiver opens a new switch
+// window at most as often. A window whose next key never verifies closes after
+// max(4 RTT, REKEY_WAIT_NS); the old key stays REKEY_STRAGGLE_NS after the next one verifies.
+REKEY_MIN_NS :: 1_000_000_000
+REKEY_WAIT_NS :: 250_000_000
+REKEY_STRAGGLE_NS :: 1_000_000_000
+// Test-only: failed tags before a rekey request, 0 for the real value (half of
+// crypto.session_fail_limit). Any build but odin test refuses another value.
+WIRE_REKEY_AT :: #config(WIRE_REKEY_AT, 0)
+#assert(WIRE_REKEY_AT == 0 || ODIN_TEST, "wire: WIRE_REKEY_AT is for tests only")
 TIMEOUT_NS :: 10_000_000_000
 PENDING_TIMEOUT_NS :: HANDSHAKE_GIVE_UP_NS // server: a welcome no data packet answered
 COOKIE_EPOCH_NS :: 4_000_000_000
@@ -301,6 +312,16 @@ Stats :: struct {
 	migrations:       int, // server: a connection moved to a new address
 	migrations_reverted: int, // server: moved back on a packet from the old address
 	integrity_closed: int, // connections closed at crypto.session_fail_limit failed tags
+	// rekey (receiver: asks, switches, times out; sender: answers)
+	rekey_requests:   int, // requests sent, resends included
+	rekeys:           int, // receive keys switched (committed)
+	rekeys_tx:        int, // send keys moved on at a request
+	rekey_dup:        int, // requests for a key already moved on: no-op
+	rekey_refused:    int, // requests inside REKEY_MIN_NS of the last move: dropped, resent later
+	rekey_timeouts:   int, // windows closed with the next key never verified
+	rekey_trials:     int, // second tag checks: a packet tried under both keys
+	rekey_stale:      int, // packets below the switch seq after the old key was dropped
+	control_bad:      int, // packets dropped for a malformed control frame
 }
 
 @(private)
@@ -338,8 +359,35 @@ Conn :: struct {
 	probation:    bool,
 	probe_rx:     int,
 	probe_tx:     int,
-	auth_fails:   u64,
+	auth_fails:   u64, // failed tags under the current receive key
+	rk:           Rekey,
 	cs:           Chan_Set,
+}
+
+// One connection's rekey state; see the top comment. state stays .None outside a switch, the
+// only field the per-packet path reads then.
+@(private)
+Rekey_State :: enum u8 {
+	None,
+	Asked, // the next receive key is derived, a request is out, nothing verified under it yet
+	Live, // the next key verified at hi; the old one opens what lies below hi until it drops
+	Settling, // the old key is gone; seqs below hi are refused untried until they leave the window
+}
+
+@(private)
+Rekey :: struct {
+	state:      Rekey_State,
+	lo:         u64, // highest seq verified under the old key since the window opened
+	hi:         u64, // lowest seq verified under the next key; max(u64) before one
+	fails_next: u64, // failed tags under the next key: kept across windows that time out, since
+	                 // the next key stays the same until a commit
+	window_ns:  i64, // when the last window opened (the receiver's rate limit)
+	live_ns:    i64, // when the next key first verified
+	settle_ns:  i64, // when the old key dropped
+	ask_ns:     i64, // next request (re)send
+	tx_ns:      i64, // sender: the last time the send key moved on
+	windows:    u32, // windows opened
+	moved:      u32, // send keys moved on
 }
 
 @(private)
@@ -776,6 +824,7 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 			}
 			reasm_expire(e, &c.cs)
 			chan_resend(e, i)
+			if c.rk.state != .None && c.state == .Connected { rekey_tick(e, i) }
 			if c.state == .Connected && (c.cs.ack_due || now_ns - c.last_send_ns >= KEEPALIVE_NS) {
 				if pkt_begin(e, i, .Data) { pkt_end(e) }
 			}
@@ -798,6 +847,7 @@ send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64
 	e.now = now_ns
 	ci := conn_of(e, h)
 	if ci < 0 { return .Not_Connected }
+	when ODIN_DEBUG { assert(channel != int(CONTROL_CHANNEL), "wire: send: channel 0xFF is wire's own (CONTROL_CHANNEL)") }
 	if channel < 0 || channel >= len(e.cfg.channels) { return .Bad_Channel }
 	if len(data) > MAX_MESSAGE { return .Too_Big }
 	return chan_send(e, ci, channel, data)
@@ -876,12 +926,14 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	body := p[hl:len(p) - tl]
 	switch e.cfg.security {
 	case .Encrypted:
-		e.stats.tag_checks += 1
-		if !crypto.session_open(&c.sess, seq, p[:hl], body, p[len(p) - tl:], body) {
-			e.stats.auth_failed += 1
-			c.auth_fails += 1
-			if c.auth_fails >= crypto.session_fail_limit(&c.sess) { integrity_close(e, ci) }
-			return
+		if c.rk.state != .None {
+			if !rekey_open(e, ci, seq, p[:hl], body, p[len(p) - tl:]) { return }
+		} else {
+			e.stats.tag_checks += 1
+			if !crypto.session_open(&c.sess, seq, p[:hl], body, p[len(p) - tl:], body) {
+				open_failed(e, ci, true, false)
+				return
+			}
 		}
 	case .Plaintext:
 	}
@@ -934,6 +986,139 @@ addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
 	c.addr, c.probation, c.probe_rx, c.probe_tx = to, true, n, 0
 	addr_insert(e, ci)
 	e.stats.migrations += 1
+}
+
+// A packet whose tag failed under every key it was tried under: one failed packet, charged to
+// each key tried (each try is a forgery attempt on that key). A key at its cipher's limit closes
+// the connection; the current key at rekey_at asks for a rekey.
+@(private)
+open_failed :: proc(e: ^Endpoint, ci: int, cur, next: bool) {
+	c := &e.conns[ci]
+	e.stats.auth_failed += 1
+	limit := crypto.session_fail_limit(&c.sess)
+	if cur { c.auth_fails += 1 }
+	if next { c.rk.fails_next += 1 }
+	if c.auth_fails >= limit || c.rk.fails_next >= limit { integrity_close(e, ci); return }
+	if c.rk.state == .None && c.auth_fails >= rekey_at(&c.sess) { rekey_ask(e, ci) }
+}
+
+// Failed tags under one key before the receiver asks for the next: half the limit.
+@(private)
+rekey_at :: #force_inline proc "contextless" (s: ^crypto.Session) -> u64 {
+	when WIRE_REKEY_AT != 0 { return WIRE_REKEY_AT }
+	return crypto.session_fail_limit(s) / 2
+}
+
+// Opens a switch window on connection ci (receiver): derive the next receive key and send the
+// request from the next poll. At most once per REKEY_MIN_NS, and REKEY_MIN_NS after the last
+// switch's next key first verified: that was after the sender moved, so the sender's own limit
+// (rekey_answer) never refuses a request this sends.
+@(private)
+rekey_ask :: proc(e: ^Endpoint, ci: int) {
+	c := &e.conns[ci]
+	if c.state != .Connected { return }
+	if c.rk.windows > 0 && (e.now - c.rk.window_ns < REKEY_MIN_NS || e.now - c.rk.live_ns < REKEY_MIN_NS) { return }
+	crypto.session_rekey_rx_begin(&c.sess)
+	c.rk.state, c.rk.lo, c.rk.hi = .Asked, c.sess.rx.top, max(u64)
+	c.rk.window_ns, c.rk.ask_ns = e.now, e.now
+	c.rk.windows += 1
+}
+
+// The tag check while a switch is on. The sender moves on at one seq S, so every packet below S
+// is under the old key and every one from S up under the next: S lies in (lo, hi]. A seq at or
+// below lo is tried under the old key only, one at or above hi under the next only, one between
+// under both, old first. A packet under the next key that fails the old one counts nothing.
+@(private)
+rekey_open :: proc(e: ^Endpoint, ci: int, seq: u64, aad, body, tag: []u8) -> bool {
+	c := &e.conns[ci]
+	rk := &c.rk
+	if rk.state == .Settling {
+		if seq < rk.hi { e.stats.rekey_stale += 1; return false }
+		e.stats.tag_checks += 1
+		if crypto.session_open(&c.sess, seq, aad, body, tag, body) { return true }
+		open_failed(e, ci, true, false)
+		return false
+	}
+	cur, next := seq < rk.hi, seq > rk.lo
+	if cur && next {
+		// Tag 16's AEADs zero the destination when a tag fails: keep the ciphertext for the
+		// second try.
+		e.stats.rekey_trials += 1
+		copy(e.scratch, body)
+	}
+	if cur {
+		e.stats.tag_checks += 1
+		if crypto.session_open(&c.sess, seq, aad, body, tag, body) {
+			rk.lo = max(rk.lo, seq)
+			return true
+		}
+		if next { copy(body, e.scratch[:len(body)]) }
+	}
+	if next {
+		e.stats.tag_checks += 1
+		if crypto.session_open_next(&c.sess, seq, aad, body, tag, body) {
+			if rk.state == .Asked { rk.state, rk.live_ns = .Live, e.now }
+			rk.hi = min(rk.hi, seq)
+			return true
+		}
+	}
+	open_failed(e, ci, cur, next)
+	return false
+}
+
+// The receiver's timers, from poll while a switch is on: resend the request, time the window
+// out, drop the old key, leave Settling.
+@(private)
+rekey_tick :: proc(e: ^Endpoint, ci: int) {
+	c := &e.conns[ci]
+	rk := &c.rk
+	switch rk.state {
+	case .None:
+	case .Asked:
+		if e.now - rk.window_ns >= max(4 * c.cs.srtt_ns, REKEY_WAIT_NS) {
+			transport.logf(e.t.log, .Warning, "wire: connection %x asked for a rekey after %d failed tags and saw no packet under the next key; it keeps the current one", c.id, c.auth_fails)
+			crypto.session_rekey_rx_drop(&c.sess)
+			rk.state = .None
+			e.stats.rekey_timeouts += 1
+			return
+		}
+		if e.now >= rk.ask_ns {
+			req: [CONTROL_BYTES]u8
+			req[0] = CONTROL_REKEY
+			endian.unchecked_put_u32le(req[1:], c.sess.rx_epoch)
+			gen := c.gen
+			if pkt_frame(e, ci, CONTROL_CHANNEL, 0, req[:], 0, 1, false) != .Ok || c.gen != gen { return }
+			rk.ask_ns = e.now + c.cs.srtt_ns * 5 / 4 + 10_000_000
+			e.stats.rekey_requests += 1
+		}
+	case .Live:
+		if e.now - rk.live_ns >= REKEY_STRAGGLE_NS || c.sess.rx.top - rk.hi >= crypto.REPLAY_BITS {
+			crypto.session_rekey_rx_commit(&c.sess)
+			c.auth_fails, rk.fails_next = rk.fails_next, 0
+			rk.state, rk.settle_ns = .Settling, e.now
+			e.stats.rekeys += 1
+		}
+	case .Settling:
+		// A packet older than this is late anyway; one still below hi fails as junk would.
+		if c.sess.rx.top - rk.hi >= crypto.REPLAY_BITS || e.now - rk.settle_ns >= REKEY_STRAGGLE_NS { rk.state = .None }
+	}
+}
+
+// The sender's answer to a rekey request for epoch (checked by chan_receive: the current send
+// epoch, or the one before). The current one moves the send key on unless it moved within
+// REKEY_MIN_NS; either way a packet goes out at the next poll, so the receiver sees the key it
+// now needs.
+@(private)
+rekey_answer :: proc(e: ^Endpoint, ci: int, epoch: u32) {
+	c := &e.conns[ci]
+	if e.cfg.security != .Encrypted { return }
+	if epoch != c.sess.tx_epoch { e.stats.rekey_dup += 1; c.cs.ack_due = true; return }
+	if c.rk.moved > 0 && e.now - c.rk.tx_ns < REKEY_MIN_NS { e.stats.rekey_refused += 1; return }
+	crypto.session_rekey_tx(&c.sess)
+	c.rk.tx_ns = e.now
+	c.rk.moved += 1
+	c.cs.ack_due = true
+	e.stats.rekeys_tx += 1
 }
 
 // Closes connection ci at its cipher's failed-tag limit: past it a forged 8-byte tag is no longer
