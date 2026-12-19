@@ -79,7 +79,8 @@ Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 //            the previous tick's block, the value a NaN or Inf field falls back to. With write_back
 //            it then dequantizes into the game's fields, so the server simulates what clients see.
 //   diff     ORs into masks[id] a bit per field whose lanes differ between cur and base (base nil:
-//            against zero, which is what a spawn is coded against).
+//            against zero, which is what a spawn is coded against). ids nil: sets masks[i] for every one
+//            of the max_n slots, in one fused pass; absent slots must be zero in cur and base.
 //   put      writes, lane by lane in wire order, the values of s_ids (absolute) and c_ids (coded
 //            against base) whose field bit is set in masks[id].
 //   get      the mirror of put, in place: blk holds the baseline's values for c_ids and zero for
@@ -406,7 +407,8 @@ check_quat :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, 
 	return true
 }
 
-// ORs BIT into masks[id] when any of the field's LANES lanes differ from base (nil: zero).
+// ORs BIT into masks[id] when any of the field's LANES lanes differ from base (nil: zero). The
+// generated diff runs its own fused pass for ids nil.
 diff_field :: #force_inline proc "contextless" (cur, base: []$T, ids: []u32, masks: []u64, max_n: int, $LANES: int, $BIT: u64) {
 	if base == nil {
 		for id in ids {
@@ -462,7 +464,12 @@ lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE:
 }
 
 // Writes one lane: the values of s_ids absolute, then those of c_ids in the lane's code.
-lane_put :: #force_inline proc "contextless" (w: ^Bit_Writer, cur, base: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
+lane_put :: #force_inline proc "contextless" (out: ^Bit_Writer, cur, base: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
+	// A local copy, so the writer's fields stay in registers: a store into its buffer could alias
+	// them through the pointer.
+	lw := out^
+	w := &lw
+	defer out^ = lw
 	for id in s_ids {
 		if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
 	}

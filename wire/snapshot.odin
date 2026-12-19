@@ -361,29 +361,31 @@ encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writ
 	kd := &s.codec.kinds[k]
 	sc := &s.scratch[k]
 	n := s.max_n[k]
-	ns, nd, nx := 0, 0, 0
-	if base == nil {
-		ns = id_list(cur.present, sc.s)
-	} else {
-		for wi in 0 ..< len(cur.present) {
-			cw, bw := cur.present[wi], base.present[wi]
-			id0 := u32(wi << 6)
-			for m := cw &~ bw; m != 0; m &= m - 1 { sc.s[ns] = id0 + u32(intrinsics.count_trailing_zeros(m)); ns += 1 }
-			for m := bw &~ cw; m != 0; m &= m - 1 { sc.d[nd] = id0 + u32(intrinsics.count_trailing_zeros(m)); nd += 1 }
-			for m := cw & bw; m != 0; m &= m - 1 { sc.c[nx] = id0 + u32(intrinsics.count_trailing_zeros(m)); nx += 1 }
+	// One pass over every slot: absent slots are zero, so against base it gives the changed fields
+	// of C and, as base is zero there, the nonzero fields of S. D's masks are garbage, cleared.
+	kd.diff(cur.blk, base.blk if base != nil else nil, n, nil, sc.masks)
+	ns, nd, nc := 0, 0, 0
+	for wi in 0 ..< len(cur.present) {
+		cw := cur.present[wi]
+		bw := base.present[wi] if base != nil else 0
+		id0 := u32(wi << 6)
+		// The slots of this word whose masks are nonzero, in a pass that vectorizes, so C costs a
+		// step per changed entity, not per present one.
+		changed: u64
+		ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
+		#no_bounds_check for mask, b in ms { changed |= u64(mask != 0) << uint(b) }
+		for m := cw &~ bw; m != 0; m &= m - 1 { sc.s[ns] = id0 + u32(intrinsics.count_trailing_zeros(m)); ns += 1 }
+		for m := bw &~ cw; m != 0; m &= m - 1 {
+			id := id0 + u32(intrinsics.count_trailing_zeros(m))
+			sc.masks[id] = 0
+			sc.d[nd] = id
+			nd += 1
+		}
+		for m := cw & bw & changed; m != 0; m &= m - 1 {
+			sc.c[nc] = id0 + u32(intrinsics.count_trailing_zeros(m))
+			nc += 1
 		}
 	}
-	nc := 0
-	if nx > 0 {
-		kd.diff(cur.blk, base.blk, n, sc.c[:nx], sc.masks)
-		for id in sc.c[:nx] {
-			if sc.masks[id] != 0 {
-				sc.c[nc] = id
-				nc += 1
-			}
-		}
-	}
-	if ns > 0 { kd.diff(cur.blk, nil, n, sc.s[:ns], sc.masks) }
 	if ns + nd + nc == 0 {
 		bits_put(w, 0, 1)
 		return
@@ -395,18 +397,20 @@ encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writ
 	ids_put(w, m, sc.d[:nd], s.bits, sc.d)
 	ids_put(w, m, sc.c[:nc], s.bits, sc.c)
 	prev: u64
+	lw := w^ // in registers: see lane_put
 	for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
 		for id in list {
 			mask := sc.masks[id]
 			if mask == prev {
-				bits_put(w, 1, 1)
+				bits_put(&lw, 1, 1)
 				continue
 			}
-			bits_put(w, 0, 1)
-			mask_put(w, mask, kd.fields)
+			bits_put(&lw, 0, 1)
+			mask_put(&lw, mask, kd.fields)
 			prev = mask
 		}
 	}
+	w^ = lw
 	kd.put(w, cur.blk, base.blk if base != nil else nil, n, sc.s[:ns], sc.c[:nc], sc.masks)
 	for id in sc.s[:ns] { sc.masks[id] = 0 }
 	for id in sc.c[:nc] { sc.masks[id] = 0 }

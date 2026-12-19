@@ -212,7 +212,17 @@ id_unmap :: #force_inline proc "contextless" (m: Id_Map, w: u32) -> u32 {
 }
 
 // ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)].
-ids_put :: proc "contextless" (w: ^Bit_Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+ids_put :: proc "contextless" (out: ^Bit_Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+	// A local copy keeps the writer in registers (see lane_put).
+	lw := out^
+	w := &lw
+	defer out^ = lw
+	if len(ids) == 0 {
+		// The common empty set, without the passes over scratch: form 0, gamma(1).
+		bits_put(w, 0, 1)
+		gamma_put(w, 1)
+		return
+	}
 	words := (1 << m.bits + 63) / 64
 	for id in ids {
 		v := id_map(m, id)

@@ -697,6 +697,43 @@ emit_kind :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind) {
 
 	// diff
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sdiff :: proc \"contextless\" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {{", p)
+	// ids nil: every slot, in chunks of 64. Each chunk's masks are built in the narrowest type
+	// that holds F bits, so the pass runs wide, then widened into masks.
+	fmt.sbprintln(b, "\tif ids == nil {")
+	for &f, j in k.fields {
+		fmt.sbprintfln(b, "\t\tc%d := raw_data(%s)", j, region(W, &f, "cur"))
+	}
+	for &f, j in k.fields {
+		fmt.sbprintfln(b, "\t\tb%d := raw_data(%s) if base != nil else nil", j, region(W, &f, "base"))
+	}
+	nf := len(k.fields)
+	mt := "u8" if nf <= 8 else "u16" if nf <= 16 else "u32" if nf <= 32 else "u64"
+	fmt.sbprintfln(b, "\t\tm: [64]%s", mt)
+	fmt.sbprintln(b, "\t\tfor at := 0; at < max_n; at += 64 {")
+	fmt.sbprintln(b, "\t\t\tnb := min(64, max_n - at)")
+	for pass in 0 ..< 2 {
+		fmt.sbprintln(b, "\t\t\tif base == nil {" if pass == 0 else "\t\t\t} else {")
+		fmt.sbprintln(b, "\t\t\t\t#no_bounds_check for j in 0 ..< nb {")
+		fmt.sbprintln(b, "\t\t\t\t\ti := at + j")
+		fmt.sbprint(b, "\t\t\t\t\tm[j] = ")
+		for &f, j in k.fields {
+			if j > 0 { fmt.sbprint(b, " | ") }
+			fmt.sbprintf(b, "%s(", mt)
+			for l in 0 ..< f.n {
+				if l > 0 { fmt.sbprint(b, " | ") }
+				at := fmt.tprintf("%d * max_n + i", l) if l > 0 else "i"
+				if pass == 0 { fmt.sbprintf(b, "c%d[%s]", j, at) } else { fmt.sbprintf(b, "(c%d[%s] ~ b%d[%s])", j, at, j, at) }
+			}
+			fmt.sbprintf(b, " != 0) << %d", f.bit)
+		}
+		fmt.sbprintln(b, "")
+		fmt.sbprintln(b, "\t\t\t\t}")
+	}
+	fmt.sbprintln(b, "\t\t\t}")
+	fmt.sbprintln(b, "\t\t\t#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }")
+	fmt.sbprintln(b, "\t\t}")
+	fmt.sbprintln(b, "\t\treturn")
+	fmt.sbprintln(b, "\t}")
 	for &f in k.fields {
 		fmt.sbprintfln(b, "\t%sdiff_field(%s, %s, ids, masks, max_n, %d, 0x%x)", W, region(W, &f, "cur"), region(W, &f, "base"), f.n, u64(1) << uint(f.bit))
 	}

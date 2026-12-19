@@ -73,6 +73,45 @@ test_test_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 
 @(private = "file")
 test_test_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	if ids == nil {
+		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
+		c1 := raw_data(lane_region(u16, cur, 20, 4, max_n))
+		c2 := raw_data(lane_region(u16, cur, 28, 3, max_n))
+		c3 := raw_data(lane_region(u16, cur, 34, 1, max_n))
+		c4 := raw_data(lane_region(u8, cur, 38, 1, max_n))
+		c5 := raw_data(lane_region(u8, cur, 39, 1, max_n))
+		c6 := raw_data(lane_region(u8, cur, 40, 1, max_n))
+		c7 := raw_data(lane_region(u32, cur, 12, 1, max_n))
+		c8 := raw_data(lane_region(u32, cur, 16, 1, max_n))
+		c9 := raw_data(lane_region(u16, cur, 36, 1, max_n))
+		b0 := raw_data(lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
+		b1 := raw_data(lane_region(u16, base, 20, 4, max_n)) if base != nil else nil
+		b2 := raw_data(lane_region(u16, base, 28, 3, max_n)) if base != nil else nil
+		b3 := raw_data(lane_region(u16, base, 34, 1, max_n)) if base != nil else nil
+		b4 := raw_data(lane_region(u8, base, 38, 1, max_n)) if base != nil else nil
+		b5 := raw_data(lane_region(u8, base, 39, 1, max_n)) if base != nil else nil
+		b6 := raw_data(lane_region(u8, base, 40, 1, max_n)) if base != nil else nil
+		b7 := raw_data(lane_region(u32, base, 12, 1, max_n)) if base != nil else nil
+		b8 := raw_data(lane_region(u32, base, 16, 1, max_n)) if base != nil else nil
+		b9 := raw_data(lane_region(u16, base, 36, 1, max_n)) if base != nil else nil
+		m: [64]u16
+		for at := 0; at < max_n; at += 64 {
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u16(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0 | u16(c1[i] | c1[1 * max_n + i] | c1[2 * max_n + i] | c1[3 * max_n + i] != 0) << 4 | u16(c2[i] | c2[1 * max_n + i] | c2[2 * max_n + i] != 0) << 7 | u16(c3[i] != 0) << 1 | u16(c4[i] != 0) << 6 | u16(c5[i] != 0) << 8 | u16(c6[i] != 0) << 3 | u16(c7[i] != 0) << 9 | u16(c8[i] != 0) << 2 | u16(c9[i] != 0) << 5
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u16((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0 | u16((c1[i] ~ b1[i]) | (c1[1 * max_n + i] ~ b1[1 * max_n + i]) | (c1[2 * max_n + i] ~ b1[2 * max_n + i]) | (c1[3 * max_n + i] ~ b1[3 * max_n + i]) != 0) << 4 | u16((c2[i] ~ b2[i]) | (c2[1 * max_n + i] ~ b2[1 * max_n + i]) | (c2[2 * max_n + i] ~ b2[2 * max_n + i]) != 0) << 7 | u16((c3[i] ~ b3[i]) != 0) << 1 | u16((c4[i] ~ b4[i]) != 0) << 6 | u16((c5[i] ~ b5[i]) != 0) << 8 | u16((c6[i] ~ b6[i]) != 0) << 3 | u16((c7[i] ~ b7[i]) != 0) << 9 | u16((c8[i] ~ b8[i]) != 0) << 2 | u16((c9[i] ~ b9[i]) != 0) << 5
+				}
+			}
+			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
+		}
+		return
+	}
 	diff_field(lane_region(u32, cur, 0, 3, max_n), lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
 	diff_field(lane_region(u16, cur, 20, 4, max_n), lane_region(u16, base, 20, 4, max_n), ids, masks, max_n, 4, 0x10)
 	diff_field(lane_region(u16, cur, 28, 3, max_n), lane_region(u16, base, 28, 3, max_n), ids, masks, max_n, 3, 0x80)
@@ -163,6 +202,33 @@ test_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 
 @(private = "file")
 test_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	if ids == nil {
+		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
+		c1 := raw_data(lane_region(u16, cur, 12, 1, max_n))
+		c2 := raw_data(lane_region(u8, cur, 14, 1, max_n))
+		c3 := raw_data(lane_region(u8, cur, 15, 1, max_n))
+		b0 := raw_data(lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
+		b1 := raw_data(lane_region(u16, base, 12, 1, max_n)) if base != nil else nil
+		b2 := raw_data(lane_region(u8, base, 14, 1, max_n)) if base != nil else nil
+		b3 := raw_data(lane_region(u8, base, 15, 1, max_n)) if base != nil else nil
+		m: [64]u8
+		for at := 0; at < max_n; at += 64 {
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 2 | u8(c2[i] != 0) << 3 | u8(c3[i] != 0) << 1
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 2 | u8((c2[i] ~ b2[i]) != 0) << 3 | u8((c3[i] ~ b3[i]) != 0) << 1
+				}
+			}
+			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
+		}
+		return
+	}
 	diff_field(lane_region(u32, cur, 0, 3, max_n), lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
 	diff_field(lane_region(u16, cur, 12, 1, max_n), lane_region(u16, base, 12, 1, max_n), ids, masks, max_n, 1, 0x4)
 	diff_field(lane_region(u8, cur, 14, 1, max_n), lane_region(u8, base, 14, 1, max_n), ids, masks, max_n, 1, 0x8)
@@ -221,6 +287,35 @@ test_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u3
 
 @(private = "file")
 test_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	if ids == nil {
+		c0 := raw_data(lane_region(u8, cur, 4, 2, max_n))
+		c1 := raw_data(lane_region(u16, cur, 0, 1, max_n))
+		c2 := raw_data(lane_region(u8, cur, 6, 1, max_n))
+		c3 := raw_data(lane_region(u16, cur, 2, 1, max_n))
+		c4 := raw_data(lane_region(u8, cur, 7, 1, max_n))
+		b0 := raw_data(lane_region(u8, base, 4, 2, max_n)) if base != nil else nil
+		b1 := raw_data(lane_region(u16, base, 0, 1, max_n)) if base != nil else nil
+		b2 := raw_data(lane_region(u8, base, 6, 1, max_n)) if base != nil else nil
+		b3 := raw_data(lane_region(u16, base, 2, 1, max_n)) if base != nil else nil
+		b4 := raw_data(lane_region(u8, base, 7, 1, max_n)) if base != nil else nil
+		m: [64]u8
+		for at := 0; at < max_n; at += 64 {
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] != 0) << 1 | u8(c1[i] != 0) << 3 | u8(c2[i] != 0) << 0 | u8(c3[i] != 0) << 4 | u8(c4[i] != 0) << 2
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) != 0) << 1 | u8((c1[i] ~ b1[i]) != 0) << 3 | u8((c2[i] ~ b2[i]) != 0) << 0 | u8((c3[i] ~ b3[i]) != 0) << 4 | u8((c4[i] ~ b4[i]) != 0) << 2
+				}
+			}
+			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
+		}
+		return
+	}
 	diff_field(lane_region(u8, cur, 4, 2, max_n), lane_region(u8, base, 4, 2, max_n), ids, masks, max_n, 2, 0x2)
 	diff_field(lane_region(u16, cur, 0, 1, max_n), lane_region(u16, base, 0, 1, max_n), ids, masks, max_n, 1, 0x8)
 	diff_field(lane_region(u8, cur, 6, 1, max_n), lane_region(u8, base, 6, 1, max_n), ids, masks, max_n, 1, 0x1)
