@@ -279,6 +279,12 @@ if [ $# -gt 0 ]; then
 	errors saveload "$saveload"
 	grep '^saveload:' <<<"$saveload"
 	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
+	# Netsync: the link sim, the fuzz and an ENet loopback over 127.0.0.1. No engine errors.
+	netsync=$("$1" --headless --path project -s netsync_test.gd 2>&1) || { printf '%s\n' "$netsync"; echo "netsync: FAIL exit"; exit 1; }
+	leaks netsync "$netsync"
+	errors netsync "$netsync"
+	grep '^netsync:' <<<"$netsync"
+	grep -q '^netsync: PASS' <<<"$netsync" || exit 1
 	# An Odin class whose parent is an extension class is refused: one engine error names both, for a
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.
