@@ -674,9 +674,39 @@ main_call: Call_Thread
 @(private, thread_local)
 this_call: ^Call_Thread
 
-// This thread's record, made on its first call.
+// The main thread's thread pointer, `%fs:0`, saved by `initialize`, which the engine calls on the
+// main thread, again on each hot reload. 0 until then, and no thread's pointer is 0.
+@(private)
+main_tp: uintptr
+
+// This thread's thread pointer: on Linux amd64 `%fs:0`, the thread control block's pointer to
+// itself, one `mov` with no `__tls_get_addr` call. 0 elsewhere, which never matches `main_tp`.
+@(private)
+thread_pointer :: #force_inline proc "contextless" () -> uintptr {
+	when ODIN_OS == .Linux && ODIN_ARCH == .amd64 {
+		return read_fs0()
+	} else {
+		return 0
+	}
+}
+
+when ODIN_OS == .Linux && ODIN_ARCH == .amd64 {
+	@(private)
+	read_fs0 :: asm() -> (p: uintptr) [
+		p = %rax,
+	] {
+		mov p, [%fs:0]
+	}
+}
+
+// This thread's record, made on its first call. The main thread skips the thread-local read: a
+// match with `main_tp` means the main thread, since live threads have distinct control blocks and
+// the main thread outlives the library, so no other thread can reuse its block while it is loaded.
 @(private)
 this_thread :: #force_inline proc "contextless" () -> ^Call_Thread {
+	when ODIN_OS == .Linux && ODIN_ARCH == .amd64 {
+		if thread_pointer() == main_tp { return &main_call }
+	}
 	t := this_call
 	if t == nil { t = join_thread() }
 	return t
