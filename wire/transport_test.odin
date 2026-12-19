@@ -1,0 +1,147 @@
+package wire
+
+import "core:testing"
+
+@(private = "file")
+fill :: proc(d: ^Datagram, n, seq: int, to: Addr) {
+	d.len, d.addr = n, to
+	for i in 0 ..< n { d.buf[i] = u8(seq * 31 + i) }
+}
+
+@(private = "file")
+same :: proc(d: Datagram, n, seq: int) -> bool {
+	if d.len != n { return false }
+	for i in 0 ..< n { if d.buf[i] != u8(seq * 31 + i) { return false } }
+	return true
+}
+
+@(test)
+test_ring_round_trip :: proc(t: ^testing.T) {
+	link: Ring_Link
+	testing.expect(t, ring_link_init(&link, 16, MTU_DEFAULT, context.allocator))
+	defer ring_link_destroy(&link, context.allocator)
+	a, b: Transport
+	testing.expect(t, transport_open(&a, {backend = .Ring, link = &link, side = 0, tx_slots = 8}, context.allocator))
+	testing.expect(t, transport_open(&b, {backend = .Ring, link = &link, side = 1, rx_slots = 8}, context.allocator))
+	defer { transport_close(&a); transport_close(&b) }
+	seq, got := 0, 0
+	for round in 0 ..< 1000 {
+		tx := tx_begin(&a, 5)
+		testing.expect_value(t, len(tx), 5)
+		for &d, i in tx { fill(&d, 100 + (round + i) % 900, seq + i, {}) }
+		testing.expect_value(t, send_batch(&a, 5, 0), 5)
+		rx := recv_batch(&b, 0)
+		testing.expect_value(t, len(rx), 5)
+		for d, i in rx {
+			if !same(d, 100 + (round + i) % 900, seq + i) { testing.fail_now(t, "ring payload differs") }
+			got += 1
+		}
+		recv_done(&b)
+		seq += 5
+	}
+	testing.expect_value(t, got, 5000)
+	testing.expect_value(t, a.stats.tx_dropped, 0)
+}
+
+@(test)
+test_ring_full :: proc(t: ^testing.T) {
+	link: Ring_Link
+	testing.expect(t, ring_link_init(&link, 8, 256, context.allocator))
+	defer ring_link_destroy(&link, context.allocator)
+	a, b: Transport
+	testing.expect(t, transport_open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, tx_slots = 16}, context.allocator))
+	testing.expect(t, transport_open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1}, context.allocator))
+	defer { transport_close(&a); transport_close(&b) }
+	// Eight slots in the direction: a ninth send finds no slot until the receiver hands some back.
+	tx := tx_begin(&a, 16)
+	testing.expect_value(t, len(tx), 8)
+	for &d, i in tx { fill(&d, 10, i, {}) }
+	testing.expect_value(t, send_batch(&a, 8, 0), 8)
+	testing.expect_value(t, len(tx_begin(&a, 16)), 0)
+	testing.expect_value(t, len(recv_batch(&b, 0)), 8)
+	recv_done(&b)
+	testing.expect_value(t, len(tx_begin(&a, 16)), 8)
+}
+
+@(private = "file")
+udp_pair :: proc(t: ^testing.T, a, b: ^Transport, gso, gro: bool) -> bool {
+	lo := addr4(127, 0, 0, 1, 0)
+	ok1 := transport_open(a, {backend = .Udp, bind = lo, gso = gso, tx_slots = 128}, context.allocator)
+	ok2 := transport_open(b, {backend = .Udp, bind = lo, gro = gro, rx_slots = 128}, context.allocator)
+	testing.expect(t, ok1 && ok2)
+	return ok1 && ok2
+}
+
+@(private = "file")
+udp_case :: proc(t: ^testing.T, gso, gro: bool) {
+	a, b: Transport
+	if !udp_pair(t, &a, &b, gso, gro) { return }
+	defer { transport_close(&a); transport_close(&b) }
+	to := transport_local(&b)
+	testing.expect(t, to.port != 0)
+	// 3 batches of 100: runs of equal sizes with shorter ends, so GSO groups split as the rule says.
+	sizes := [?]int{1200, 1200, 1200, 700, 1200, 1200, 300, 1200, 64, 64}
+	seq := 0
+	for _ in 0 ..< 3 {
+		tx := tx_begin(&a, 100)
+		for &d, i in tx { fill(&d, sizes[i % len(sizes)], seq + i, to) }
+		testing.expect_value(t, send_batch(&a, 100, 0), 100)
+		seq += 100
+	}
+	got := 0
+	for spin := 0; got < 300 && spin < 100000; spin += 1 {
+		for d in recv_batch(&b, 0) {
+			if !same(d, sizes[got % len(sizes)], got) {
+				testing.expectf(t, false, "udp datagram %d: len %d want %d, first %d want %d", got, d.len, sizes[got % len(sizes)], d.buf[0], u8(got * 31))
+				return
+			}
+			got += 1
+		}
+		recv_done(&b)
+	}
+	testing.expect_value(t, got, 300)
+	testing.expect_value(t, b.stats.rx_truncated, 0)
+	if gso { testing.expect(t, a.udp.gso && a.stats.gso_batches > 0) }
+	if gro { testing.expect(t, b.udp.gro) }
+}
+
+@(test) test_udp_plain :: proc(t: ^testing.T) { udp_case(t, false, false) }
+@(test) test_udp_gso_gro :: proc(t: ^testing.T) { udp_case(t, true, true) }
+
+@(test)
+test_conditioner :: proc(t: ^testing.T) {
+	run :: proc(t: ^testing.T, seed: u64) -> (delivered: int, early: bool) {
+		link: Ring_Link
+		ring_link_init(&link, 1024, 256, context.allocator)
+		defer ring_link_destroy(&link, context.allocator)
+		a, b: Transport
+		cond := Conditioner_Config{enabled = true, loss_permille = 200, dup_permille = 50, latency_ns = 5_000_000, jitter_ns = 2_000_000, seed = seed}
+		transport_open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, cond = cond}, context.allocator)
+		transport_open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1, rx_slots = 1024}, context.allocator)
+		defer { transport_close(&a); transport_close(&b) }
+		now: i64 = 0
+		for step in 0 ..< 200 {
+			tx := tx_begin(&a, 50)
+			for &d, i in tx { fill(&d, 32, step * 50 + i, {}) }
+			send_batch(&a, 50, now)
+			now += 1_000_000
+			recv_batch(&a, now) // runs the due deliveries
+			if step < 4 && len(recv_batch(&b, now)) > 0 { early = true }
+			delivered += len(recv_batch(&b, now))
+			recv_done(&b)
+		}
+		for _ in 0 ..< 10 {
+			now += 1_000_000
+			recv_batch(&a, now)
+			delivered += len(recv_batch(&b, now))
+			recv_done(&b)
+		}
+		return
+	}
+	d1, early := run(t, 7)
+	d2, _ := run(t, 7)
+	testing.expect_value(t, d1, d2) // one seed, one run
+	testing.expect(t, !early) // nothing arrives before the latency
+	// 10000 sent, 20% lost, 5% of the rest doubled: about 8400.
+	testing.expect(t, d1 > 8100 && d1 < 8700)
+}
