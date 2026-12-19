@@ -76,6 +76,7 @@ Msg_Out :: struct {
 	log:   transport.Log_Proc,
 	send:  Msg_Send_Proc,
 	user:  rawptr,
+	staged: u64, // messages that did not surely fit and were encoded into big, then copied
 }
 
 // Per receiver.
@@ -100,38 +101,64 @@ msg_arena_reset :: #force_inline proc "contextless" (a: ^Msg_Arena) {
 msg_put :: proc(o: ^Msg_Out, m: rawptr) -> bool {
 	// A batch holds at most MSG_BATCH_MAX messages: decode refuses more (Fault.Length).
 	if o.count == MSG_BATCH_MAX && !msg_flush(o) { return false }
-	for attempt in 0 ..< 2 {
-		mark := o.w
-		bits.put(&o.w, 1, 1)
-		if !o.cd.msgs.put(o, m) {
-			o.w = mark
-			o.lg.refused += 1
-			return false
-		}
-		if !o.w.over && bits.written(&o.w) + 1 <= MSG_BATCH_BYTES * 8 {
-			o.count += 1
-			return true
-		}
-		o.w = mark
-		if o.count == 0 || attempt == 1 { break }
-		if !msg_flush(o) { return false }
+	return o.cd.msgs.put(o, m)
+}
+
+// The writer a generated put encodes one message into, its flag bit already written. BOUND is the
+// most bits the message can take, the flag and id included. When that surely fits the open batch
+// it is a copy of the batch's writer; otherwise the scratch buffer's (staged), and msg_end copies
+// the bits it took into place, so no message is encoded twice.
+msg_begin :: #force_inline proc "contextless" (o: ^Msg_Out, $BOUND: int) -> (w: bits.Writer, staged: bool) {
+	if bits.written(&o.w) + BOUND + 1 <= MSG_BATCH_BYTES * 8 {
+		w = o.w
+	} else {
+		w, staged = bits.writer(o.big), true
 	}
-	// Alone and still too large for a batch: its own batch, from the scratch buffer.
-	w := bits.writer(o.big)
-	saved := o.w
-	o.w = w
-	bits.put(&o.w, 1, 1)
-	ok := o.cd.msgs.put(o, m)
-	bits.put(&o.w, 0, 1)
-	n, fit := bits.finish(&o.w)
-	o.w = saved
-	if !ok { o.lg.refused += 1; return false }
-	if !fit || n > MSG_MAX_BYTES {
+	bits.put(&w, 1, 1)
+	return
+}
+
+// Ends a generated put: keeps the message unless ok is false (refused, counted).
+msg_end :: #force_inline proc(o: ^Msg_Out, w: bits.Writer, staged, ok: bool) -> bool {
+	if !ok {
 		o.lg.refused += 1
-		transport.logf(o.log, .Error, "wire: message refused: %d bytes, past MSG_MAX_BYTES", n)
 		return false
 	}
-	return o.send(o.user, o.big[:n])
+	if staged { return msg_stage(o, w) }
+	o.w = w
+	o.count += 1
+	return true
+}
+
+// A staged message: onto the open batch if it fits, else onto a new one, else alone, as its own
+// batch straight from the scratch buffer.
+@(private = "file")
+msg_stage :: proc(o: ^Msg_Out, w: bits.Writer) -> bool {
+	w := w
+	o.staged += 1
+	n := bits.written(&w)
+	_, fit := bits.finish(&w)
+	// Alone it is its own batch: the 0 bit that ends it falls in the zeroed rest of the last byte,
+	// or a byte of its own.
+	size := n / 8 + 1
+	if !fit || size > MSG_MAX_BYTES {
+		o.lg.refused += 1
+		transport.logf(o.log, .Error, "wire: message refused: %d bytes, past MSG_MAX_BYTES", size)
+		return false
+	}
+	if bits.written(&o.w) + n + 1 <= MSG_BATCH_BYTES * 8 {
+		bits.append(&o.w, o.big, n)
+		o.count += 1
+		return true
+	}
+	if !msg_flush(o) { return false }
+	if n + 1 <= MSG_BATCH_BYTES * 8 {
+		bits.append(&o.w, o.big, n)
+		o.count = 1
+		return true
+	}
+	if n % 8 == 0 { o.big[n / 8] = 0 }
+	return o.send(o.user, o.big[:size])
 }
 
 // Sends the open batch, if any.
@@ -222,7 +249,9 @@ abs_enc :: #force_inline proc "contextless" (k: u32, $OFF: u32, $STEPS: u64) -> 
 	when STEPS & (STEPS - 1) == 0 {
 		return k ~ OFF
 	} else {
-		return u32((u64(k) + u64(OFF)) % STEPS)
+		// k and OFF are below STEPS, so one subtract is the mod.
+		s := u64(k) + u64(OFF)
+		return u32(s - STEPS if s >= STEPS else s)
 	}
 }
 
@@ -232,12 +261,12 @@ abs_dec :: #force_inline proc "contextless" (v: u32, $OFF: u32, $STEPS: u64) -> 
 		return v ~ OFF, true
 	} else {
 		if u64(v) >= STEPS { return 0, false }
-		return u32((u64(v) + STEPS - u64(OFF)) % STEPS), true
+		return (v - OFF if v >= OFF else u32(u64(v) + STEPS - u64(OFF))), true
 	}
 }
 
-mput_tag :: #force_inline proc "contextless" (o: ^Msg_Out, v: u32, $BITS: uint) {
-	bits.put(&o.w, v, BITS)
+mput_tag :: #force_inline proc "contextless" (w: ^bits.Writer, v: u32, $BITS: uint) {
+	bits.put(w, v, BITS)
 }
 
 mget_tag :: #force_inline proc "contextless" (r: ^bits.Reader, $BITS: uint) -> u32 {
@@ -245,7 +274,7 @@ mget_tag :: #force_inline proc "contextless" (r: ^bits.Reader, $BITS: uint) -> u
 }
 
 // N ranged f32 lanes at x. LIMIT > 0 is a norm<= bound on the vector.
-mput_f32 :: #force_inline proc(o: ^Msg_Out, x: [^]f32, $N: int, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $BITS: uint, $OFF: u32, $WRAP: bool, $LIMIT: f64, leaf: int) -> bool {
+mput_f32 :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, x: [^]f32, $N: int, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $BITS: uint, $OFF: u32, $WRAP: bool, $LIMIT: f64, leaf: int) -> bool {
 	k: [N]u32
 	for c in 0 ..< N {
 		if !is_finite(x[c]) { return msg_refused(o, leaf, "is NaN or Inf") }
@@ -272,7 +301,7 @@ mput_f32 :: #force_inline proc(o: ^Msg_Out, x: [^]f32, $N: int, $MIN, $Q, $INV_Q
 			}
 		}
 	}
-	for c in 0 ..< N { bits.put(&o.w, abs_enc(k[c], OFF, STEPS), BITS) }
+	for c in 0 ..< N { bits.put(w, abs_enc(k[c], OFF, STEPS), BITS) }
 	return true
 }
 
@@ -292,13 +321,13 @@ mget_f32 :: #force_inline proc "contextless" (r: ^bits.Reader, x: [^]f32, $N: in
 }
 
 // A ranged integer or an enum's index: v - MIN, clamped into STEPS.
-mput_int :: #force_inline proc(o: ^Msg_Out, v: i64, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32, leaf: int) {
+mput_int :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, v: i64, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32, leaf: int) {
 	d := i128(v) - i128(MIN)
 	if d < 0 || d > i128(STEPS - 1) {
 		msg_clamped(o, leaf, f64(v))
 		d = clamp(d, 0, i128(STEPS - 1))
 	}
-	bits.put(&o.w, abs_enc(u32(d), OFF, STEPS), BITS)
+	bits.put(w, abs_enc(u32(d), OFF, STEPS), BITS)
 }
 
 mget_int :: #force_inline proc "contextless" (r: ^bits.Reader, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32) -> (i64, bool) {
@@ -307,8 +336,8 @@ mget_int :: #force_inline proc "contextless" (r: ^bits.Reader, $MIN: i64, $STEPS
 }
 
 // Raw bits (a bool, an untagged integer, a bit_set, a raw f32): the bits in VALID, xor OFF.
-mput_bits :: #force_inline proc "contextless" (o: ^Msg_Out, v: u32, $VALID: u64, $BITS: uint, $OFF: u32, leaf: int) {
-	bits.put(&o.w, (v & u32(VALID)) ~ OFF, BITS)
+mput_bits :: #force_inline proc "contextless" (w: ^bits.Writer, v: u32, $VALID: u64, $BITS: uint, $OFF: u32, leaf: int) {
+	bits.put(w, (v & u32(VALID)) ~ OFF, BITS)
 }
 
 mget_bits :: #force_inline proc "contextless" (r: ^bits.Reader, $BITS: uint, $OFF: u32) -> u32 {
@@ -318,7 +347,7 @@ mget_bits :: #force_inline proc "contextless" (r: ^bits.Reader, $BITS: uint, $OF
 // A unit quaternion in smallest-three: the index (2 bits, xor IOFF), then three components of BITS
 // each (xor OFF). Off unit length by more than 1e-3 squared is normalized (clamped); zero or
 // non-finite is refused.
-mput_quat :: #force_inline proc(o: ^Msg_Out, x: [^]f32, $BITS: uint, $OFF: u32, $IOFF: u32, leaf: int) -> bool {
+mput_quat :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, x: [^]f32, $BITS: uint, $OFF: u32, $IOFF: u32, leaf: int) -> bool {
 	q := [4]f32{x[0], x[1], x[2], x[3]}
 	n2 := q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
 	if !is_finite(n2) || n2 < 1e-12 { return msg_refused(o, leaf, "is a zero, NaN or Inf quaternion") }
@@ -327,8 +356,8 @@ mput_quat :: #force_inline proc(o: ^Msg_Out, x: [^]f32, $BITS: uint, $OFF: u32, 
 		q /= math.sqrt(n2)
 	}
 	index, c := bits.quat_pack(q, BITS)
-	bits.put(&o.w, index ~ IOFF, 2)
-	for j in 0 ..< 3 { bits.put(&o.w, c[j] ~ OFF, BITS) }
+	bits.put(w, index ~ IOFF, 2)
+	for j in 0 ..< 3 { bits.put(w, c[j] ~ OFF, BITS) }
 	return true
 }
 
@@ -343,12 +372,12 @@ mget_quat :: #force_inline proc "contextless" (r: ^bits.Reader, x: [^]f32, $BITS
 }
 
 @(private = "file")
-put_raw :: #force_inline proc "contextless" (o: ^Msg_Out, b: []u8) {
+put_raw :: #force_inline proc "contextless" (w: ^bits.Writer, b: []u8) {
 	i := 0
 	for ; i + 4 <= len(b); i += 4 {
-		bits.put(&o.w, u32(intrinsics.unaligned_load((^u32le)(&b[i]))), 32)
+		bits.put(w, u32(intrinsics.unaligned_load((^u32le)(&b[i]))), 32)
 	}
-	for ; i < len(b); i += 1 { bits.put(&o.w, u32(b[i]), 8) }
+	for ; i < len(b); i += 1 { bits.put(w, u32(b[i]), 8) }
 }
 
 @(private = "file")
@@ -360,25 +389,25 @@ get_raw :: #force_inline proc "contextless" (r: ^bits.Reader, b: []u8) {
 	for ; i < len(b); i += 1 { b[i] = u8(bits.get(r, 8)) }
 }
 
-mput_str :: #force_inline proc(o: ^Msg_Out, s: string, $MAX: int, $LBITS: uint, leaf: int) -> bool {
+mput_str :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, s: string, $MAX: int, $LBITS: uint, leaf: int) -> bool {
 	if len(s) > MAX { return msg_refused(o, leaf, "is longer than its max=") }
 	if !utf8.valid_string(s) { return msg_refused(o, leaf, "is not valid UTF-8") }
-	bits.put(&o.w, u32(len(s)), LBITS)
-	put_raw(o, transmute([]u8)s)
+	bits.put(w, u32(len(s)), LBITS)
+	put_raw(w, transmute([]u8)s)
 	return true
 }
 
-mput_bytes :: #force_inline proc(o: ^Msg_Out, s: []u8, $MAX: int, $LBITS: uint, leaf: int) -> bool {
+mput_bytes :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, s: []u8, $MAX: int, $LBITS: uint, leaf: int) -> bool {
 	if len(s) > MAX { return msg_refused(o, leaf, "is longer than its max=") }
-	bits.put(&o.w, u32(len(s)), LBITS)
-	put_raw(o, s)
+	bits.put(w, u32(len(s)), LBITS)
+	put_raw(w, s)
 	return true
 }
 
 // A slice's length; the generated code puts its entries.
-mput_len :: #force_inline proc(o: ^Msg_Out, n: int, $MAX: int, $LBITS: uint, leaf: int) -> bool {
+mput_len :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, n: int, $MAX: int, $LBITS: uint, leaf: int) -> bool {
 	if n > MAX { return msg_refused(o, leaf, "has more entries than its max=") }
-	bits.put(&o.w, u32(n), LBITS)
+	bits.put(w, u32(n), LBITS)
 	return true
 }
 

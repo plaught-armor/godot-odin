@@ -253,14 +253,15 @@ quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS
 		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
 		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
 		if t >= f64(STEPS) { t = 0 } // rounding of the line above
-		return u32(t), false
+		return u32(i64(t)), false
 	} else {
 		// floor(t) < 0 exactly when t < 0, and floor(t) > STEPS - 1 when t >= STEPS; in between
 		// t >= 0, where the truncating convert is floor. math.floor is a call on baseline x86-64.
 		t := (f64(x) - MIN) * INV_Q + 0.5
 		if t < 0 { return 0, true }
 		if t >= f64(STEPS) { return u32(STEPS - 1), true }
-		return u32(t), false
+		// Through i64: t < 2^32, so it is exact, and one convert, where f64 to u32 takes two.
+		return u32(i64(t)), false
 	}
 }
 

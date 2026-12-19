@@ -164,3 +164,46 @@ id_inverse :: proc(mul: u32, bits: uint) -> u32 {
 	for _ in 0 ..< 5 { x *= 2 - mul * x }
 	return x & ((1 << bits) - 1)
 }
+
+// append matches putting the same bits one value at a time, at every offset the writer can hold,
+// on the fast path and near the end of the buffer, where it takes the slow one.
+@(test)
+test_bits_append :: proc(t: ^testing.T) {
+	r := rand.create(3)
+	g := rand.default_random_generator(&r)
+	for round in 0 ..< 400 {
+		// The bits to append, from their own writer.
+		src_buf: [96 + 8]u8
+		sw := writer(src_buf[:96])
+		vals: [64]u32
+		widths: [64]uint
+		count := 1 + int(rand.uint32(g) % 24)
+		for i in 0 ..< count {
+			widths[i] = uint(1 + rand.uint32(g) % 32)
+			vals[i] = rand.uint32(g) & u32((u64(1) << widths[i]) - 1)
+			put(&sw, vals[i], widths[i])
+		}
+		n := written(&sw)
+		finish(&sw)
+		lead := uint(rand.uint32(g) % 40)
+		lead_v := rand.uint32(g) & u32((u64(1) << (lead & 31)) - 1)
+		// A tight buffer on odd rounds, so the slow path runs too.
+		size := 128 if round % 2 == 0 else (int(lead) + n + 7) / 8 + 1
+		a_buf, b_buf: [128]u8
+		a, b := writer(a_buf[:size]), writer(b_buf[:size])
+		put(&a, lead_v, lead & 31)
+		put(&b, lead_v, lead & 31)
+		if lead >= 32 {
+			put(&a, 0x5a & u32((u64(1) << (lead - 31)) - 1), lead - 31)
+			put(&b, 0x5a & u32((u64(1) << (lead - 31)) - 1), lead - 31)
+		}
+		append(&a, src_buf[:], n)
+		for i in 0 ..< count { put(&b, vals[i], widths[i]) }
+		testing.expectf(t, written(&a) == written(&b), "round %d: %d bits, want %d", round, written(&a), written(&b))
+		put(&a, 0x3, 2)
+		put(&b, 0x3, 2)
+		an, _ := finish(&a)
+		bn, _ := finish(&b)
+		testing.expectf(t, an == bn && string(a_buf[:an]) == string(b_buf[:bn]), "round %d: bytes differ", round)
+	}
+}

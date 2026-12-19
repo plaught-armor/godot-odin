@@ -56,16 +56,16 @@ PLAINMSG_MSG_MAX_ARENA :: max(PLAINMSG_MSG_ARENA_Test_Purchase, PLAINMSG_MSG_ARE
 PLAINMSG_MSG_ARENA :: max(PLAINMSG_MSG_MAX_ARENA, MSG_BATCH_BYTES + MSG_BATCH_BYTES)
 
 @(private = "file")
-plainmsg_mput_Test_Purchase :: proc(o: ^Msg_Out, m: ^Test_Purchase) -> bool {
-	mput_int(o, i64(m.item), 0, 1000, 10, 0, 0)
-	mput_int(o, i64(m.count), 1, 99, 7, 0, 1)
-	if !mput_f32(o, ([^]f32)(&m.price), 1, 0.0, 0.01, 100.0, 1000001, 20, 0, false, 0.0, 2) { return false }
-	if !mput_str(o, m.sku, 32, 6, 3) { return false }
+plainmsg_mput_Test_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Purchase) -> bool {
+	mput_int(w, o, i64(m.item), 0, 1000, 10, 0, 0)
+	mput_int(w, o, i64(m.count), 1, 99, 7, 0, 1)
+	if !mput_f32(w, o, ([^]f32)(&m.price), 1, 0.0, 0.01, 100.0, 1000001, 20, 0, false, 0.0, 2) { return false }
+	if !mput_str(w, o, m.sku, 32, 6, 3) { return false }
 	return true
 }
 
 @(private = "file")
-plainmsg_mget_Test_Purchase :: proc(r: ^bits.Reader, m: ^Test_Purchase, a: ^Msg_Arena) -> Fault {
+plainmsg_mget_Test_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Test_Purchase, a: ^Msg_Arena) -> Fault {
 	v5, ok5 := mget_int(r, 0, 1000, 10, 0)
 	if !ok5 { return .Range }
 	m.item = auto_cast v5
@@ -78,14 +78,14 @@ plainmsg_mget_Test_Purchase :: proc(r: ^bits.Reader, m: ^Test_Purchase, a: ^Msg_
 }
 
 @(private = "file")
-plainmsg_mput_Test_Chat :: proc(o: ^Msg_Out, m: ^Test_Chat) -> bool {
-	if !mput_str(o, m.text, 200, 8, 4) { return false }
-	mput_int(o, i64(m.team), 0, 3, 2, 0, 5)
+plainmsg_mput_Test_Chat :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Chat) -> bool {
+	if !mput_str(w, o, m.text, 200, 8, 4) { return false }
+	mput_int(w, o, i64(m.team), 0, 3, 2, 0, 5)
 	return true
 }
 
 @(private = "file")
-plainmsg_mget_Test_Chat :: proc(r: ^bits.Reader, m: ^Test_Chat, a: ^Msg_Arena) -> Fault {
+plainmsg_mget_Test_Chat :: #force_inline proc(r: ^bits.Reader, m: ^Test_Chat, a: ^Msg_Arena) -> Fault {
 	if f11 := mget_str(r, a, &m.text, 200, 8); f11 != .None { return f11 }
 	v12, ok12 := mget_int(r, 0, 3, 2, 0)
 	if !ok12 { return .Range }
@@ -94,14 +94,14 @@ plainmsg_mget_Test_Chat :: proc(r: ^bits.Reader, m: ^Test_Chat, a: ^Msg_Arena) -
 }
 
 @(private = "file")
-plainmsg_mput_Test_Item :: proc(o: ^Msg_Out, m: ^Test_Item) -> bool {
-	mput_int(o, i64(m.team), 0, 3, 2, 0, 7)
-	mput_int(o, i64(m.amount), -100, 201, 8, 0, 8)
+plainmsg_mput_Test_Item :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Item) -> bool {
+	mput_int(w, o, i64(m.team), 0, 3, 2, 0, 7)
+	mput_int(w, o, i64(m.amount), -100, 201, 8, 0, 8)
 	return true
 }
 
 @(private = "file")
-plainmsg_mget_Test_Item :: proc(r: ^bits.Reader, m: ^Test_Item, a: ^Msg_Arena) -> Fault {
+plainmsg_mget_Test_Item :: #force_inline proc(r: ^bits.Reader, m: ^Test_Item, a: ^Msg_Arena) -> Fault {
 	v15, ok15 := mget_int(r, 0, 3, 2, 0)
 	if !ok15 { return .Range }
 	m.team = auto_cast v15
@@ -112,13 +112,13 @@ plainmsg_mget_Test_Item :: proc(r: ^bits.Reader, m: ^Test_Item, a: ^Msg_Arena) -
 }
 
 @(private = "file")
-plainmsg_mput_Test_Id :: proc(o: ^Msg_Out, m: ^Test_Id) -> bool {
-	mput_int(o, i64(m.id), 0, 4096, 12, 0, 10)
+plainmsg_mput_Test_Id :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Id) -> bool {
+	mput_int(w, o, i64(m.id), 0, 4096, 12, 0, 10)
 	return true
 }
 
 @(private = "file")
-plainmsg_mget_Test_Id :: proc(r: ^bits.Reader, m: ^Test_Id, a: ^Msg_Arena) -> Fault {
+plainmsg_mget_Test_Id :: #force_inline proc(r: ^bits.Reader, m: ^Test_Id, a: ^Msg_Arena) -> Fault {
 	v18, ok18 := mget_int(r, 0, 4096, 12, 0)
 	if !ok18 { return .Range }
 	m.id = auto_cast v18
@@ -126,30 +126,30 @@ plainmsg_mget_Test_Id :: proc(r: ^bits.Reader, m: ^Test_Id, a: ^Msg_Arena) -> Fa
 }
 
 @(private = "file")
-plainmsg_mput_Test_Wrap :: proc(o: ^Msg_Out, m: ^Test_Wrap) -> bool {
+plainmsg_mput_Test_Wrap :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Wrap) -> bool {
 	switch &v19 in m.p {
 	case Test_Item:
-		mput_tag(o, 0, 2)
-		if !plainmsg_mput_Test_Item(o, &v19) { return false }
+		mput_tag(w, 0, 2)
+		if !plainmsg_mput_Test_Item(w, o, &v19) { return false }
 	case Test_Chat:
-		mput_tag(o, 1, 2)
-		if !plainmsg_mput_Test_Chat(o, &v19) { return false }
+		mput_tag(w, 1, 2)
+		if !plainmsg_mput_Test_Chat(w, o, &v19) { return false }
 	case:
-		mput_tag(o, 2, 2)
+		mput_tag(w, 2, 2)
 	}
 	switch &v22 in m.s {
 	case Test_Item:
-		mput_tag(o, 0, 1)
-		if !plainmsg_mput_Test_Item(o, &v22) { return false }
+		mput_tag(w, 0, 1)
+		if !plainmsg_mput_Test_Item(w, o, &v22) { return false }
 	case Test_Id:
-		mput_tag(o, 1, 1)
-		if !plainmsg_mput_Test_Id(o, &v22) { return false }
+		mput_tag(w, 1, 1)
+		if !plainmsg_mput_Test_Id(w, o, &v22) { return false }
 	}
 	return true
 }
 
 @(private = "file")
-plainmsg_mget_Test_Wrap :: proc(r: ^bits.Reader, m: ^Test_Wrap, a: ^Msg_Arena) -> Fault {
+plainmsg_mget_Test_Wrap :: #force_inline proc(r: ^bits.Reader, m: ^Test_Wrap, a: ^Msg_Arena) -> Fault {
 	switch mget_tag(r, 2) {
 	case 0:
 		v25: Test_Item
@@ -181,35 +181,43 @@ plainmsg_mget_Test_Wrap :: proc(r: ^bits.Reader, m: ^Test_Wrap, a: ^Msg_Arena) -
 
 @(private = "file")
 plainmsg_msg_put_any :: proc(o: ^Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
 	switch &v in (^Plainmsg_Msg)(msg)^ {
 	case Test_Purchase:
-		mput_tag(o, 0, 2)
-		return plainmsg_mput_Test_Purchase(o, &v)
+		w, staged = msg_begin(o, 302)
+		mput_tag(&w, 0, 2)
+		ok = plainmsg_mput_Test_Purchase(&w, o, &v)
 	case Test_Chat:
-		mput_tag(o, 1, 2)
-		return plainmsg_mput_Test_Chat(o, &v)
+		w, staged = msg_begin(o, 1613)
+		mput_tag(&w, 1, 2)
+		ok = plainmsg_mput_Test_Chat(&w, o, &v)
 	case Test_Wrap:
-		mput_tag(o, 2, 2)
-		return plainmsg_mput_Test_Wrap(o, &v)
+		w, staged = msg_begin(o, 1628)
+		mput_tag(&w, 2, 2)
+		ok = plainmsg_mput_Test_Wrap(&w, o, &v)
 	}
-	return false
+	return msg_end(o, w, staged, ok)
 }
 
 @(private = "file")
-plainmsg_msg_get_any :: proc(r: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault {
+plainmsg_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault {
+	r := rp^
+	f := Fault.Id
 	o := (^Plainmsg_Msg)(out)
-	switch mget_tag(r, 2) {
+	switch mget_tag(&r, 2) {
 	case 0:
 		o^ = Test_Purchase{}
-		return plainmsg_mget_Test_Purchase(r, &o^.(Test_Purchase), a)
+		f = plainmsg_mget_Test_Purchase(&r, &o^.(Test_Purchase), a)
 	case 1:
 		o^ = Test_Chat{}
-		return plainmsg_mget_Test_Chat(r, &o^.(Test_Chat), a)
+		f = plainmsg_mget_Test_Chat(&r, &o^.(Test_Chat), a)
 	case 2:
 		o^ = Test_Wrap{}
-		return plainmsg_mget_Test_Wrap(r, &o^.(Test_Wrap), a)
+		f = plainmsg_mget_Test_Wrap(&r, &o^.(Test_Wrap), a)
 	}
-	return .Id
+	rp^ = r
+	return f
 }
 
 @(private = "file")

@@ -36,16 +36,16 @@ ONE_MSG_MAX_ARENA :: ONE_MSG_ARENA_Test_Purchase
 ONE_MSG_ARENA :: max(ONE_MSG_MAX_ARENA, MSG_BATCH_BYTES)
 
 @(private = "file")
-one_mput_Test_Purchase :: proc(o: ^Msg_Out, m: ^Test_Purchase) -> bool {
-	if !mput_str(o, m.sku, 32, 6, 3) { return false }
-	mput_int(o, i64(m.item), 0, 1000, 10, 136, 0)
-	mput_int(o, i64(m.count), 1, 99, 7, 40, 1)
-	if !mput_f32(o, ([^]f32)(&m.price), 1, 0.0, 0.01, 100.0, 1000001, 20, 231533, false, 0.0, 2) { return false }
+one_mput_Test_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Purchase) -> bool {
+	if !mput_str(w, o, m.sku, 32, 6, 3) { return false }
+	mput_int(w, o, i64(m.item), 0, 1000, 10, 136, 0)
+	mput_int(w, o, i64(m.count), 1, 99, 7, 40, 1)
+	if !mput_f32(w, o, ([^]f32)(&m.price), 1, 0.0, 0.01, 100.0, 1000001, 20, 231533, false, 0.0, 2) { return false }
 	return true
 }
 
 @(private = "file")
-one_mget_Test_Purchase :: proc(r: ^bits.Reader, m: ^Test_Purchase, a: ^Msg_Arena) -> Fault {
+one_mget_Test_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Test_Purchase, a: ^Msg_Arena) -> Fault {
 	if f5 := mget_str(r, a, &m.sku, 32, 6); f5 != .None { return f5 }
 	v6, ok6 := mget_int(r, 0, 1000, 10, 136)
 	if !ok6 { return .Range }
@@ -59,25 +59,31 @@ one_mget_Test_Purchase :: proc(r: ^bits.Reader, m: ^Test_Purchase, a: ^Msg_Arena
 
 @(private = "file")
 one_msg_put_any :: proc(o: ^Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
 	switch &v in (^One_Msg)(msg)^ {
 	case Test_Purchase:
-		mput_tag(o, 0, 0)
-		return one_mput_Test_Purchase(o, &v)
+		w, staged = msg_begin(o, 300)
+		mput_tag(&w, 0, 0)
+		ok = one_mput_Test_Purchase(&w, o, &v)
 	case:
-		return msg_refuse_nil(o, -1)
+		ok = msg_refuse_nil(o, -1)
 	}
-	return false
+	return msg_end(o, w, staged, ok)
 }
 
 @(private = "file")
-one_msg_get_any :: proc(r: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault {
+one_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault {
+	r := rp^
+	f := Fault.Id
 	o := (^One_Msg)(out)
-	switch mget_tag(r, 0) {
+	switch mget_tag(&r, 0) {
 	case 0:
 		o^ = Test_Purchase{}
-		return one_mget_Test_Purchase(r, &o^.(Test_Purchase), a)
+		f = one_mget_Test_Purchase(&r, &o^.(Test_Purchase), a)
 	}
-	return .Id
+	rp^ = r
+	return f
 }
 
 @(private = "file")

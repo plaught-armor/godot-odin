@@ -354,22 +354,22 @@ emit_put :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 	case .Scalar:
 		switch f.form {
 		case .F32:
-			fmt.sbprintfln(b, "%sif !%smput_f32(o, ([^]f32)(&%s), %d, %s, %s, %s, %d, %d, %d, %s, %s, %d) {{ return false }}", ind, W, x, f.n, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.bits, nd.off, flag(f.wrap), flt(f.norm), nd.leaf)
+			fmt.sbprintfln(b, "%sif !%smput_f32(w, o, ([^]f32)(&%s), %d, %s, %s, %s, %d, %d, %d, %s, %s, %d) {{ return false }}", ind, W, x, f.n, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.bits, nd.off, flag(f.wrap), flt(f.norm), nd.leaf)
 		case .Int:
-			fmt.sbprintfln(b, "%s%smput_int(o, i64(%s), %d, %d, %d, %d, %d)", ind, W, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
+			fmt.sbprintfln(b, "%s%smput_int(w, o, i64(%s), %d, %d, %d, %d, %d)", ind, W, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
 		case .Bits:
 			_, _, is_int := int_size(f.src_type)
 			v := fmt.tprintf("%s(%s)", f.bits_type, x) if is_int else fmt.tprintf("transmute(%s)%s", f.bits_type, x)
-			fmt.sbprintfln(b, "%s%smput_bits(o, u32(%s), 0x%x, %d, %d, %d)", ind, W, v, f.valid, f.bits, nd.off, nd.leaf)
+			fmt.sbprintfln(b, "%s%smput_bits(w, u32(%s), 0x%x, %d, %d, %d)", ind, W, v, f.valid, f.bits, nd.off, nd.leaf)
 		case .Quat:
-			fmt.sbprintfln(b, "%sif !%smput_quat(o, ([^]f32)(&%s), %d, %d, %d, %d) {{ return false }}", ind, W, x, f.bits, nd.off, nd.idx_off, nd.leaf)
+			fmt.sbprintfln(b, "%sif !%smput_quat(w, o, ([^]f32)(&%s), %d, %d, %d, %d) {{ return false }}", ind, W, x, f.bits, nd.off, nd.idx_off, nd.leaf)
 		}
 	case .String:
-		fmt.sbprintfln(b, "%sif !%smput_str(o, %s, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
+		fmt.sbprintfln(b, "%sif !%smput_str(w, o, %s, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
 	case .Bytes:
-		fmt.sbprintfln(b, "%sif !%smput_bytes(o, %s, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
+		fmt.sbprintfln(b, "%sif !%smput_bytes(w, o, %s, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
 	case .Slice:
-		fmt.sbprintfln(b, "%sif !%smput_len(o, len(%s), %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
+		fmt.sbprintfln(b, "%sif !%smput_len(w, o, len(%s), %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
 		fmt.sbprintfln(b, "%sfor &e%d in %s {{", ind, t, x)
 		emit_put(b, m, W, B, prefix, fmt.tprintf("e%d", t), nd.elem, fmt.tprintf("%s\t", ind))
 		fmt.sbprintfln(b, "%s}}", ind)
@@ -378,18 +378,18 @@ emit_put :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 		emit_put(b, m, W, B, prefix, fmt.tprintf("e%d", t), nd.elem, fmt.tprintf("%s\t", ind))
 		fmt.sbprintfln(b, "%s}}", ind)
 	case .Struct:
-		fmt.sbprintfln(b, "%sif !%smput_%s(o, &%s) {{ return false }}", ind, prefix, nd.strukt.name, x)
+		fmt.sbprintfln(b, "%sif !%smput_%s(w, o, &%s) {{ return false }}", ind, prefix, nd.strukt.name, x)
 	case .Union:
 		fmt.sbprintfln(b, "%sswitch &v%d in %s {{", ind, t, x)
 		for vn, i in nd.variants {
 			fmt.sbprintfln(b, "%scase %s:", ind, nd.vtext[i])
-			fmt.sbprintfln(b, "%s\t%smput_tag(o, %d, %d)", ind, W, nd.tags[i], nd.tag_bits)
+			fmt.sbprintfln(b, "%s\t%smput_tag(w, %d, %d)", ind, W, nd.tags[i], nd.tag_bits)
 			emit_put(b, m, W, B, prefix, fmt.tprintf("v%d", t), vn, fmt.tprintf("%s\t", ind))
 		}
 		if !nd.no_nil {
 			fmt.sbprintfln(b, "%scase:", ind)
 			if nd.nil_ok {
-				fmt.sbprintfln(b, "%s\t%smput_tag(o, %d, %d)", ind, W, nd.nil_tag, nd.tag_bits)
+				fmt.sbprintfln(b, "%s\t%smput_tag(w, %d, %d)", ind, W, nd.nil_tag, nd.tag_bits)
 			} else {
 				fmt.sbprintfln(b, "%s\treturn %smsg_refuse_nil(o, %d)", ind, W, nd.leaf)
 			}
@@ -522,7 +522,7 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 	fmt.sbprintfln(b, "%sMSG_ARENA :: max(%sMSG_MAX_ARENA, %s)\n", UP, UP, strings.join(terms[:], " + ") if len(terms) > 0 else "0")
 
 	for s in m.list {
-		fmt.sbprintfln(b, "@(private = \"file\")\n%smput_%s :: proc(o: ^%sMsg_Out, m: ^%s) -> bool {{", prefix, s.name, W, s.name)
+		fmt.sbprintfln(b, "@(private = \"file\")\n%smput_%s :: #force_inline proc(w: ^%sWriter, o: ^%sMsg_Out, m: ^%s) -> bool {{", prefix, s.name, B, W, s.name)
 		for i in 0 ..< len(s.fields) {
 			fi := -1
 			for o, j in s.order { if o == i { fi = j } }
@@ -530,7 +530,7 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 			emit_put(b, m, W, B, prefix, fmt.tprintf("m.%s", f.name), f.node, "\t")
 		}
 		fmt.sbprintln(b, "\treturn true\n}\n")
-		fmt.sbprintfln(b, "@(private = \"file\")\n%smget_%s :: proc(r: ^%sReader, m: ^%s, a: ^%sMsg_Arena) -> %sFault {{", prefix, s.name, B, s.name, W, W)
+		fmt.sbprintfln(b, "@(private = \"file\")\n%smget_%s :: #force_inline proc(r: ^%sReader, m: ^%s, a: ^%sMsg_Arena) -> %sFault {{", prefix, s.name, B, s.name, W, W)
 		for i in 0 ..< len(s.fields) {
 			fi := -1
 			for o, j in s.order { if o == i { fi = j } }
@@ -540,24 +540,29 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 		fmt.sbprintln(b, "\treturn .None\n}\n")
 	}
 
+	// The writer and reader are copied to locals for the whole message: through o or r, every store
+	// into the packet or the message might alias them, and they would go to memory on each field.
 	fmt.sbprintfln(b, "@(private = \"file\")\n%smsg_put_any :: proc(o: ^%sMsg_Out, msg: rawptr) -> bool {{", prefix, W)
+	fmt.sbprintfln(b, "\tw: %sWriter\n\tstaged, ok: bool", B)
 	fmt.sbprintfln(b, "\tswitch &v in (^%s)(msg)^ {{", T)
 	for s, i in m.top {
 		fmt.sbprintfln(b, "\tcase %s:", s.name)
-		fmt.sbprintfln(b, "\t\t%smput_tag(o, %d, %d)", W, m.ids[i], m.id_bits)
-		fmt.sbprintfln(b, "\t\treturn %smput_%s(o, &v)", prefix, s.name)
+		// The bound: the flag bit, the id and the most bits the fields take.
+		fmt.sbprintfln(b, "\t\tw, staged = %smsg_begin(o, %d)", W, 1 + m.id_bits + int(s.max_bits))
+		fmt.sbprintfln(b, "\t\t%smput_tag(&w, %d, %d)", W, m.ids[i], m.id_bits)
+		fmt.sbprintfln(b, "\t\tok = %smput_%s(&w, o, &v)", prefix, s.name)
 	}
-	if len(m.top) == 1 { fmt.sbprintfln(b, "\tcase:\n\t\treturn %smsg_refuse_nil(o, -1)", W) }
-	fmt.sbprintln(b, "\t}\n\treturn false\n}\n")
-	fmt.sbprintfln(b, "@(private = \"file\")\n%smsg_get_any :: proc(r: ^%sReader, out: rawptr, a: ^%sMsg_Arena) -> %sFault {{", prefix, B, W, W)
-	fmt.sbprintfln(b, "\to := (^%s)(out)", T)
-	fmt.sbprintfln(b, "\tswitch %smget_tag(r, %d) {{", W, m.id_bits)
+	if len(m.top) == 1 { fmt.sbprintfln(b, "\tcase:\n\t\tok = %smsg_refuse_nil(o, -1)", W) }
+	fmt.sbprintfln(b, "\t}}\n\treturn %smsg_end(o, w, staged, ok)\n}}\n", W)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%smsg_get_any :: proc(rp: ^%sReader, out: rawptr, a: ^%sMsg_Arena) -> %sFault {{", prefix, B, W, W)
+	fmt.sbprintfln(b, "\tr := rp^\n\tf := %sFault.Id\n\to := (^%s)(out)", W, T)
+	fmt.sbprintfln(b, "\tswitch %smget_tag(&r, %d) {{", W, m.id_bits)
 	for s, i in m.top {
 		fmt.sbprintfln(b, "\tcase %d:", m.ids[i])
 		fmt.sbprintfln(b, "\t\to^ = %s{{}}", s.name)
-		fmt.sbprintfln(b, "\t\treturn %smget_%s(r, &o^.(%s), a)", prefix, s.name, s.name)
+		fmt.sbprintfln(b, "\t\tf = %smget_%s(&r, &o^.(%s), a)", prefix, s.name, s.name)
 	}
-	fmt.sbprintln(b, "\t}\n\treturn .Id\n}\n")
+	fmt.sbprintln(b, "\t}\n\trp^ = r\n\treturn f\n}\n")
 
 	fmt.sbprintfln(b, "@(private = \"file\")\n%smsg_leaves := [?]string{{", prefix)
 	for l in m.leaves { fmt.sbprintfln(b, "\t%q,", l) }

@@ -39,7 +39,7 @@ reader :: #force_inline proc "contextless" (buf: []u8) -> Reader {
 
 // put writes the low n bits of v, n <= 32. Bits of v above n must be zero.
 put :: #force_inline proc "contextless" (w: ^Writer, v: u32, n: uint) {
-	w.acc |= u64(v) << w.n
+	w.acc |= u64(v) << (w.n & 31) // n < 32 between calls; the mask drops the shift-past-64 check
 	w.n += n
 	if w.n >= 32 {
 		if w.at + 4 <= len(w.buf) {
@@ -51,6 +51,44 @@ put :: #force_inline proc "contextless" (w: ^Writer, v: u32, n: uint) {
 		w.acc >>= 32
 		w.n -= 32
 	}
+}
+
+// append writes the first n bits of src, as another writer stored them (finish included). src
+// holds at least 3 bytes past them, so the last word reads whole.
+append :: proc "contextless" (w: ^Writer, src: []u8, n: int) #no_bounds_check {
+	if n <= 0 { return }
+	total := int(w.n) + n
+	words := (total + 63) / 64
+	nw := (n + 63) / 64
+	if w.at + words * 8 > len(w.buf) || nw * 8 > len(src) {
+		// Near the end of either buffer: 32 bits at a time, through put's checks.
+		i := 0
+		for ; i + 32 <= n; i += 32 {
+			put(w, u32(intrinsics.unaligned_load((^u32le)(&src[i / 8]))), 32)
+		}
+		if rest := uint(n - i); rest > 0 {
+			v := u32(intrinsics.unaligned_load((^u32le)(&src[i / 8])))
+			put(w, v & u32((u64(1) << rest) - 1), rest)
+		}
+		return
+	}
+	// 64 bits a store: each word of src shifted up by the bits held, the bits shifted out carried
+	// into the next. The bits held go first.
+	sh := w.n & 31
+	dst := ([^]u8)(raw_data(w.buf))[w.at:]
+	carry := w.acc & ((u64(1) << sh) - 1)
+	for k in 0 ..< nw {
+		s := u64(intrinsics.unaligned_load((^u64le)(&src[k * 8])))
+		if k == nw - 1 && n % 64 != 0 { s &= (u64(1) << uint(n % 64)) - 1 }
+		intrinsics.unaligned_store((^u64le)(&dst[k * 8]), u64le(carry | s << sh))
+		carry = s >> (64 - sh) if sh > 0 else 0
+	}
+	if words > nw { intrinsics.unaligned_store((^u64le)(&dst[nw * 8]), u64le(carry)) }
+	// Back to the writer's form: whole u32 words stored, the rest held.
+	w.at += total / 32 * 4
+	w.n = uint(total % 32)
+	w.acc = 0
+	if w.n > 0 { w.acc = u64(intrinsics.unaligned_load((^u32le)(&w.buf[w.at]))) & ((u64(1) << w.n) - 1) }
 }
 
 // written is the number of bits written so far.
@@ -86,6 +124,13 @@ peek :: #force_inline proc "contextless" (r: ^Reader) -> u64 {
 
 // get reads n bits, n <= 32.
 get :: #force_inline proc "contextless" (r: ^Reader, n: uint) -> u32 {
+	// Eight whole bytes from pos's byte hold at least 57 bits past pos: one branch covers the read
+	// and the end check.
+	if byte := r.pos >> 3; byte + 8 <= len(r.buf) {
+		v := u64(intrinsics.unaligned_load((^u64le)(&r.buf[byte]))) >> uint(r.pos & 7)
+		r.pos += int(n)
+		return u32(v & ((u64(1) << n) - 1))
+	}
 	if r.pos + int(n) > r.end {
 		r.bad = true
 		r.pos = r.end

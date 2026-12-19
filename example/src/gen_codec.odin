@@ -127,14 +127,14 @@ NET_MSG_MAX_ARENA :: NET_MSG_ARENA_Net_Say
 NET_MSG_ARENA :: max(NET_MSG_MAX_ARENA, codec.MSG_BATCH_BYTES)
 
 @(private = "file")
-net_mput_Net_Buy :: proc(o: ^codec.Msg_Out, m: ^Net_Buy) -> bool {
-	codec.mput_int(o, i64(m.count), 1, 99, 7, 0, 1)
-	codec.mput_int(o, i64(m.item), 0, 1000, 10, 991, 0)
+net_mput_Net_Buy :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Net_Buy) -> bool {
+	codec.mput_int(w, o, i64(m.count), 1, 99, 7, 0, 1)
+	codec.mput_int(w, o, i64(m.item), 0, 1000, 10, 991, 0)
 	return true
 }
 
 @(private = "file")
-net_mget_Net_Buy :: proc(r: ^bits.Reader, m: ^Net_Buy, a: ^codec.Msg_Arena) -> codec.Fault {
+net_mget_Net_Buy :: #force_inline proc(r: ^bits.Reader, m: ^Net_Buy, a: ^codec.Msg_Arena) -> codec.Fault {
 	v3, ok3 := codec.mget_int(r, 1, 99, 7, 0)
 	if !ok3 { return .Range }
 	m.count = auto_cast v3
@@ -145,42 +145,49 @@ net_mget_Net_Buy :: proc(r: ^bits.Reader, m: ^Net_Buy, a: ^codec.Msg_Arena) -> c
 }
 
 @(private = "file")
-net_mput_Net_Say :: proc(o: ^codec.Msg_Out, m: ^Net_Say) -> bool {
-	if !codec.mput_str(o, m.text, 120, 7, 2) { return false }
+net_mput_Net_Say :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Net_Say) -> bool {
+	if !codec.mput_str(w, o, m.text, 120, 7, 2) { return false }
 	return true
 }
 
 @(private = "file")
-net_mget_Net_Say :: proc(r: ^bits.Reader, m: ^Net_Say, a: ^codec.Msg_Arena) -> codec.Fault {
+net_mget_Net_Say :: #force_inline proc(r: ^bits.Reader, m: ^Net_Say, a: ^codec.Msg_Arena) -> codec.Fault {
 	if f6 := codec.mget_str(r, a, &m.text, 120, 7); f6 != .None { return f6 }
 	return .None
 }
 
 @(private = "file")
 net_msg_put_any :: proc(o: ^codec.Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
 	switch &v in (^Net_Msg)(msg)^ {
 	case Net_Buy:
-		codec.mput_tag(o, 1, 1)
-		return net_mput_Net_Buy(o, &v)
+		w, staged = codec.msg_begin(o, 19)
+		codec.mput_tag(&w, 1, 1)
+		ok = net_mput_Net_Buy(&w, o, &v)
 	case Net_Say:
-		codec.mput_tag(o, 0, 1)
-		return net_mput_Net_Say(o, &v)
+		w, staged = codec.msg_begin(o, 969)
+		codec.mput_tag(&w, 0, 1)
+		ok = net_mput_Net_Say(&w, o, &v)
 	}
-	return false
+	return codec.msg_end(o, w, staged, ok)
 }
 
 @(private = "file")
-net_msg_get_any :: proc(r: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+net_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+	r := rp^
+	f := codec.Fault.Id
 	o := (^Net_Msg)(out)
-	switch codec.mget_tag(r, 1) {
+	switch codec.mget_tag(&r, 1) {
 	case 1:
 		o^ = Net_Buy{}
-		return net_mget_Net_Buy(r, &o^.(Net_Buy), a)
+		f = net_mget_Net_Buy(&r, &o^.(Net_Buy), a)
 	case 0:
 		o^ = Net_Say{}
-		return net_mget_Net_Say(r, &o^.(Net_Say), a)
+		f = net_mget_Net_Say(&r, &o^.(Net_Say), a)
 	}
-	return .Id
+	rp^ = r
+	return f
 }
 
 @(private = "file")

@@ -102,14 +102,14 @@ NETSYNC_MSG_MAX_ARENA :: NETSYNC_MSG_ARENA_Netsync_Chat
 NETSYNC_MSG_ARENA :: max(NETSYNC_MSG_MAX_ARENA, codec.MSG_BATCH_BYTES)
 
 @(private = "file")
-netsync_mput_Netsync_Purchase :: proc(o: ^codec.Msg_Out, m: ^Netsync_Purchase) -> bool {
-	codec.mput_int(o, i64(m.item), 0, 4096, 12, 913, 0)
-	codec.mput_int(o, i64(m.qty), 1, 64, 6, 39, 1)
+netsync_mput_Netsync_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Netsync_Purchase) -> bool {
+	codec.mput_int(w, o, i64(m.item), 0, 4096, 12, 913, 0)
+	codec.mput_int(w, o, i64(m.qty), 1, 64, 6, 39, 1)
 	return true
 }
 
 @(private = "file")
-netsync_mget_Netsync_Purchase :: proc(r: ^bits.Reader, m: ^Netsync_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
+netsync_mget_Netsync_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Netsync_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
 	v3, ok3 := codec.mget_int(r, 0, 4096, 12, 913)
 	if !ok3 { return .Range }
 	m.item = auto_cast v3
@@ -120,14 +120,14 @@ netsync_mget_Netsync_Purchase :: proc(r: ^bits.Reader, m: ^Netsync_Purchase, a: 
 }
 
 @(private = "file")
-netsync_mput_Netsync_Chat :: proc(o: ^codec.Msg_Out, m: ^Netsync_Chat) -> bool {
-	codec.mput_int(o, i64(m.channel), 0, 3, 2, 1, 3)
-	if !codec.mput_str(o, m.text, 200, 8, 2) { return false }
+netsync_mput_Netsync_Chat :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Netsync_Chat) -> bool {
+	codec.mput_int(w, o, i64(m.channel), 0, 3, 2, 1, 3)
+	if !codec.mput_str(w, o, m.text, 200, 8, 2) { return false }
 	return true
 }
 
 @(private = "file")
-netsync_mget_Netsync_Chat :: proc(r: ^bits.Reader, m: ^Netsync_Chat, a: ^codec.Msg_Arena) -> codec.Fault {
+netsync_mget_Netsync_Chat :: #force_inline proc(r: ^bits.Reader, m: ^Netsync_Chat, a: ^codec.Msg_Arena) -> codec.Fault {
 	v7, ok7 := codec.mget_int(r, 0, 3, 2, 1)
 	if !ok7 { return .Range }
 	m.channel = auto_cast v7
@@ -137,29 +137,36 @@ netsync_mget_Netsync_Chat :: proc(r: ^bits.Reader, m: ^Netsync_Chat, a: ^codec.M
 
 @(private = "file")
 netsync_msg_put_any :: proc(o: ^codec.Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
 	switch &v in (^Netsync_Msg)(msg)^ {
 	case Netsync_Purchase:
-		codec.mput_tag(o, 1, 1)
-		return netsync_mput_Netsync_Purchase(o, &v)
+		w, staged = codec.msg_begin(o, 20)
+		codec.mput_tag(&w, 1, 1)
+		ok = netsync_mput_Netsync_Purchase(&w, o, &v)
 	case Netsync_Chat:
-		codec.mput_tag(o, 0, 1)
-		return netsync_mput_Netsync_Chat(o, &v)
+		w, staged = codec.msg_begin(o, 1612)
+		codec.mput_tag(&w, 0, 1)
+		ok = netsync_mput_Netsync_Chat(&w, o, &v)
 	}
-	return false
+	return codec.msg_end(o, w, staged, ok)
 }
 
 @(private = "file")
-netsync_msg_get_any :: proc(r: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+netsync_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+	r := rp^
+	f := codec.Fault.Id
 	o := (^Netsync_Msg)(out)
-	switch codec.mget_tag(r, 1) {
+	switch codec.mget_tag(&r, 1) {
 	case 1:
 		o^ = Netsync_Purchase{}
-		return netsync_mget_Netsync_Purchase(r, &o^.(Netsync_Purchase), a)
+		f = netsync_mget_Netsync_Purchase(&r, &o^.(Netsync_Purchase), a)
 	case 0:
 		o^ = Netsync_Chat{}
-		return netsync_mget_Netsync_Chat(r, &o^.(Netsync_Chat), a)
+		f = netsync_mget_Netsync_Chat(&r, &o^.(Netsync_Chat), a)
 	}
-	return .Id
+	rp^ = r
+	return f
 }
 
 @(private = "file")

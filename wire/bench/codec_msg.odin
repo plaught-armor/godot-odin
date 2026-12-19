@@ -45,14 +45,14 @@ MSG_MSG_MAX_ARENA :: MSG_MSG_ARENA_Bench_World
 MSG_MSG_ARENA :: max(MSG_MSG_MAX_ARENA, (codec.MSG_BATCH_BYTES * 8 / 77) * size_of(Bench_Entity) + (codec.MSG_BATCH_BYTES * 8 / 7) * (align_of(Bench_Entity) - 1))
 
 @(private = "file")
-msg_mput_Bench_Purchase :: proc(o: ^codec.Msg_Out, m: ^Bench_Purchase) -> bool {
-	codec.mput_int(o, i64(m.item), 0, 4096, 12, 2015, 0)
-	codec.mput_int(o, i64(m.qty), 1, 64, 6, 48, 1)
+msg_mput_Bench_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Bench_Purchase) -> bool {
+	codec.mput_int(w, o, i64(m.item), 0, 4096, 12, 2015, 0)
+	codec.mput_int(w, o, i64(m.qty), 1, 64, 6, 48, 1)
 	return true
 }
 
 @(private = "file")
-msg_mget_Bench_Purchase :: proc(r: ^bits.Reader, m: ^Bench_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
+msg_mget_Bench_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
 	v3, ok3 := codec.mget_int(r, 0, 4096, 12, 2015)
 	if !ok3 { return .Range }
 	m.item = auto_cast v3
@@ -63,16 +63,16 @@ msg_mget_Bench_Purchase :: proc(r: ^bits.Reader, m: ^Bench_Purchase, a: ^codec.M
 }
 
 @(private = "file")
-msg_mput_Bench_Entity :: proc(o: ^codec.Msg_Out, m: ^Bench_Entity) -> bool {
-	if !codec.mput_f32(o, ([^]f32)(&m.hp), 1, 0.0, 0.1, 10.0, 10001, 14, 8389, false, 0.0, 4) { return false }
-	codec.mput_bits(o, u32(transmute(u8)m.alive), 0x1, 1, 1, 6)
-	codec.mput_int(o, i64(m.team), 0, 3, 2, 1, 5)
-	if !codec.mput_f32(o, ([^]f32)(&m.pos), 3, -4096.0, 0.01, 100.0, 819201, 20, 476215, false, 0.0, 3) { return false }
+msg_mput_Bench_Entity :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Bench_Entity) -> bool {
+	if !codec.mput_f32(w, o, ([^]f32)(&m.hp), 1, 0.0, 0.1, 10.0, 10001, 14, 8389, false, 0.0, 4) { return false }
+	codec.mput_bits(w, u32(transmute(u8)m.alive), 0x1, 1, 1, 6)
+	codec.mput_int(w, o, i64(m.team), 0, 3, 2, 1, 5)
+	if !codec.mput_f32(w, o, ([^]f32)(&m.pos), 3, -4096.0, 0.01, 100.0, 819201, 20, 476215, false, 0.0, 3) { return false }
 	return true
 }
 
 @(private = "file")
-msg_mget_Bench_Entity :: proc(r: ^bits.Reader, m: ^Bench_Entity, a: ^codec.Msg_Arena) -> codec.Fault {
+msg_mget_Bench_Entity :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Entity, a: ^codec.Msg_Arena) -> codec.Fault {
 	if !codec.mget_f32(r, ([^]f32)(&m.hp), 1, 0.0, 0.1, 10001, 14, 8389, 0.0) { return .Range }
 	(^u8)(&m.alive)^ = u8(codec.mget_bits(r, 1, 1))
 	v11, ok11 := codec.mget_int(r, 0, 3, 2, 1)
@@ -83,16 +83,16 @@ msg_mget_Bench_Entity :: proc(r: ^bits.Reader, m: ^Bench_Entity, a: ^codec.Msg_A
 }
 
 @(private = "file")
-msg_mput_Bench_World :: proc(o: ^codec.Msg_Out, m: ^Bench_World) -> bool {
-	if !codec.mput_len(o, len(m.ents), 64, 7, 2) { return false }
+msg_mput_Bench_World :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Bench_World) -> bool {
+	if !codec.mput_len(w, o, len(m.ents), 64, 7, 2) { return false }
 	for &e13 in m.ents {
-		if !msg_mput_Bench_Entity(o, &e13) { return false }
+		if !msg_mput_Bench_Entity(w, o, &e13) { return false }
 	}
 	return true
 }
 
 @(private = "file")
-msg_mget_Bench_World :: proc(r: ^bits.Reader, m: ^Bench_World, a: ^codec.Msg_Arena) -> codec.Fault {
+msg_mget_Bench_World :: #force_inline proc(r: ^bits.Reader, m: ^Bench_World, a: ^codec.Msg_Arena) -> codec.Fault {
 	if f15 := codec.mget_slice(r, a, &m.ents, 64, 7, 77); f15 != .None { return f15 }
 	for &e15 in m.ents {
 		if f16 := msg_mget_Bench_Entity(r, &e15, a); f16 != .None { return f16 }
@@ -102,29 +102,36 @@ msg_mget_Bench_World :: proc(r: ^bits.Reader, m: ^Bench_World, a: ^codec.Msg_Are
 
 @(private = "file")
 msg_msg_put_any :: proc(o: ^codec.Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
 	switch &v in (^Msg_Msg)(msg)^ {
 	case Bench_Purchase:
-		codec.mput_tag(o, 0, 1)
-		return msg_mput_Bench_Purchase(o, &v)
+		w, staged = codec.msg_begin(o, 20)
+		codec.mput_tag(&w, 0, 1)
+		ok = msg_mput_Bench_Purchase(&w, o, &v)
 	case Bench_World:
-		codec.mput_tag(o, 1, 1)
-		return msg_mput_Bench_World(o, &v)
+		w, staged = codec.msg_begin(o, 4937)
+		codec.mput_tag(&w, 1, 1)
+		ok = msg_mput_Bench_World(&w, o, &v)
 	}
-	return false
+	return codec.msg_end(o, w, staged, ok)
 }
 
 @(private = "file")
-msg_msg_get_any :: proc(r: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+msg_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+	r := rp^
+	f := codec.Fault.Id
 	o := (^Msg_Msg)(out)
-	switch codec.mget_tag(r, 1) {
+	switch codec.mget_tag(&r, 1) {
 	case 0:
 		o^ = Bench_Purchase{}
-		return msg_mget_Bench_Purchase(r, &o^.(Bench_Purchase), a)
+		f = msg_mget_Bench_Purchase(&r, &o^.(Bench_Purchase), a)
 	case 1:
 		o^ = Bench_World{}
-		return msg_mget_Bench_World(r, &o^.(Bench_World), a)
+		f = msg_mget_Bench_World(&r, &o^.(Bench_World), a)
 	}
-	return .Id
+	rp^ = r
+	return f
 }
 
 @(private = "file")
