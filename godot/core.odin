@@ -609,21 +609,22 @@ realtime_refused :: #force_inline proc "contextless" () -> bool {
 }
 
 // `gde.print_error` and its kin behind the real-time check: every direct engine log call in the
-// bindings goes through these.
-@(private)
-raw_error :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+// bindings goes through these. Cold and never inlined, so the thread-local read stays off the
+// hot path of the math procs that guard with them.
+@(private, cold)
+raw_error :: #force_no_inline proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
 	gde.print_error(description, function, file, line, notify)
 }
 
-@(private)
-raw_warning :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+@(private, cold)
+raw_warning :: #force_no_inline proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
 	gde.print_warning(description, function, file, line, notify)
 }
 
-@(private)
-raw_error_with_message :: proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
+@(private, cold)
+raw_error_with_message :: #force_no_inline proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
 	gde.print_error_with_message(description, message, function, file, line, notify)
 }
