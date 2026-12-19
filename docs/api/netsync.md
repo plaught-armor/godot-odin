@@ -352,22 +352,24 @@ packing per tick, not the moves (4.9-dev, one run):
 
 | Entities | Approach | Bytes per tick | KB/s at 30 Hz | Sync µs per tick |
 |---|---|---|---|---|
-| 256 | A MultiplayerSynchronizer | 899 | 27.0 | 69.4 |
-| 256 | B GDScript | 479 | 14.4 | 23.4 |
-| 256 | C UDP, encrypted | 250 | 7.5 | 14.6 |
-| 256 | C UDP, plaintext | 217 | 6.5 | 13.3 |
-| 256 | D ring, encrypted | 250 | 7.5 | 7.4 |
-| 256 | D ring, plaintext | 217 | 6.5 | 6.3 |
-| 1024 | A MultiplayerSynchronizer | 2758 | 82.7 | 227.7 |
-| 1024 | B GDScript | 2624 | 78.7 | 60.3 |
-| 1024 | C UDP, encrypted | 592 | 17.8 | 28.9 |
-| 1024 | C UDP, plaintext | 559 | 16.8 | 27.6 |
-| 1024 | D ring, encrypted | 592 | 17.8 | 21.5 |
-| 1024 | D ring, plaintext | 559 | 16.8 | 20.3 |
+| 256 | A MultiplayerSynchronizer | 895 | 26.8 | 67.3 |
+| 256 | B GDScript | 479 | 14.4 | 22.3 |
+| 256 | C UDP, encrypted | 195 | 5.9 | 14.4 |
+| 256 | C UDP, plaintext | 181 | 5.4 | 13.0 |
+| 256 | D ring, encrypted | 195 | 5.9 | 7.1 |
+| 256 | D ring, plaintext | 179 | 5.4 | 6.2 |
+| 1024 | A MultiplayerSynchronizer | 2291 | 68.7 | 187.1 |
+| 1024 | B GDScript | 2624 | 78.7 | 61.2 |
+| 1024 | C UDP, encrypted | 537 | 16.1 | 28.7 |
+| 1024 | C UDP, plaintext | 522 | 15.7 | 27.6 |
+| 1024 | D ring, encrypted | 537 | 16.1 | 21.5 |
+| 1024 | D ring, plaintext | 520 | 15.6 | 20.4 |
 
-The generated codec halves C's bytes at 256 entities and cuts them to about a third at 1024,
-against stage 1's bit-exact rows (524 and 1688 bytes encrypted). Sync time rose: 14.6 against 11.8
-µs at 256 encrypted over UDP, 28.9 against 20.0 at 1024: the codec quantizes every field on
+The generated codec and the short header cut C's bytes to 37% of stage 1's bit-exact rows at 256
+entities and to about a third at 1024 (524 and 1688 bytes encrypted). The header and the 8-byte
+tag alone took 55 bytes a tick off the encrypted rows (250 and 592 bytes before), and 36 to 39 off
+plaintext. Sync time rose: 14.4 against 11.8 µs at 256 encrypted over UDP, 28.7 against 20.0 at
+1024: the codec quantizes every field on
 capture and checks every field on apply, where stage 1 compared and copied bytes.
 
 Stage 1, bit-exact rows over `wire`, from the same check:
@@ -394,7 +396,7 @@ Before the move to `wire`, C ran over a raw `ENetConnection`. That baseline, fro
 | 1024 | B GDScript | 2624 | 60.9 |
 | 1024 | C over ENet | 1554 | 17.2 |
 
-With the codec, C puts 42 to 64% fewer bytes on the wire than it did over ENet; the encryption
+With the codec, C puts 54 to 66% fewer bytes on the wire than it did over ENet; the encryption
 tag accounts for the gap between plaintext and encrypted, and encrypted UDP is the only one of
 them that authenticates the server and hides the packets.
 
