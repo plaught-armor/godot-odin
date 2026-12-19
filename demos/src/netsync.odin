@@ -12,7 +12,7 @@ import "wire:codec"
 
 // Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server's entity positions
 // sent through godot/Netsync and package wire's generated codec to a spectator client, as deltas
-// against the client's last acked tick (the ack rides the client's input packet): C over UDP sockets on 127.0.0.1, D over wire's in-process Ring link, each encrypted
+// against the client's last acked tick (the ack rides the client's input packet): C over UDP sockets on 127.0.0.1 received through io_uring (.Uring), D over wire's in-process Ring link, each encrypted
 // and plaintext. The check runs the same moves through a MultiplayerSynchronizer per entity (A)
 // and through GDScript packing deltas into a PackedByteArray over ENet (B), and compares bytes on
 // the wire and sync time per tick.
@@ -210,7 +210,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 		self.opened += {.Link}
 		cfg.transport.backend, cfg.transport.link = .Ring, &self.link
 	} else {
-		cfg.transport.backend, cfg.transport.bind = .Udp, transport.addr4(127, 0, 0, 1, 0)
+		cfg.transport.backend, cfg.transport.bind = .Uring, transport.addr4(127, 0, 0, 1, 0)
 	}
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, netsync_server_events

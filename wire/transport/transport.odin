@@ -12,19 +12,22 @@ import "core:mem"
 //          and for tests: no socket, and no copy, as the sender writes into the slot the receiver
 //          reads.
 //
-// A later io_uring backend is one more enum value: buffers already come from pools the transport
-// owns, which is what registered buffers need.
+//   .Uring the .Udp socket, received through one io_uring multishot RECVMSG over a provided
+//          buffer ring (transport_uring_linux.odin); sends are the .Udp backend's sendmmsg. Linux
+//          6.1 or later; any setup step it cannot take logs an error and the transport opens as
+//          .Udp on the same socket.
 //
 // The conditioner (conditioner.odin), when configured, sits on send for either backend: it drops,
 // delays, jitters and duplicates datagrams from a seeded generator. It copies, so the Ring backend
 // is no longer copy-free with it on.
 //
 // No clock is read here: every call that can move time takes now_ns. One transport is used from
-// one thread.
+// one thread; for .Uring it must be the thread that opened it (the ring is bound to it).
 
 Backend :: enum u8 {
 	Udp,
 	Ring,
+	Uring,
 }
 
 MTU_DEFAULT :: 1200
@@ -94,7 +97,20 @@ Stats :: struct {
 	gro_batches:  int, // received buffers the kernel had coalesced
 	cond_dropped: int, // lost by the conditioner, or its queue full
 	cond_duped:   int,
+	rx_rearms:    int, // .Uring: multishot receives armed again after the kernel ended one
+	rx_nobufs:    int, // .Uring: multishot receives the kernel ended with every buffer held (ENOBUFS)
+	rx_malformed: [Rx_Malformed]int, // .Uring: receive completions dropped, by cause
 }
+
+// Why a receive completion was dropped as malformed.
+Rx_Malformed :: enum u8 {
+	Short, // res outside the buffer, or too small for the recvmsg header
+	Buffer, // no buffer id, or one out of range
+	Name, // the address longer than its area, or too short for its family
+	Family, // neither AF_INET nor AF_INET6
+	Control, // control data longer than its area, cut short, or a message past its end
+}
+
 
 Transport :: struct {
 	backend:   Backend,
@@ -107,6 +123,7 @@ Transport :: struct {
 	rx_n:      int,
 	udp:       Udp,
 	ring:      Ring_End,
+	uring:     Uring,
 	cond:      Conditioner,
 	stats:     Stats,
 }
@@ -130,6 +147,7 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	switch t.backend {
 	case .Udp:  ok = udp_open(t, cfg, nrx)
 	case .Ring: ok = ring_open(t, cfg, nrx)
+	case .Uring: ok = uring_open(t, cfg, nrx)
 	}
 	if !ok { close(t) }
 	return ok
@@ -139,6 +157,7 @@ close :: proc(t: ^Transport) {
 	switch t.backend {
 	case .Udp:  udp_close(t)
 	case .Ring: ring_close(t)
+	case .Uring: uring_close(t)
 	}
 	cond_destroy(&t.cond, t.allocator)
 	delete(t.tx, t.allocator)
@@ -171,13 +190,17 @@ recv_batch :: proc(t: ^Transport, now_ns: i64) -> []Datagram {
 	switch t.backend {
 	case .Udp:  t.rx_n = udp_recv(t)
 	case .Ring: t.rx_n = ring_recv(t)
+	case .Uring: t.rx_n = uring_recv(t)
 	}
 	return t.rx[:t.rx_n]
 }
 
 // Hands the buffers of the last recv_batch back.
 recv_done :: proc(t: ^Transport) {
-	if t.backend == .Ring { ring_recv_done(t) }
+	#partial switch t.backend {
+	case .Ring:  ring_recv_done(t)
+	case .Uring: uring_recv_done(t)
+	}
 	t.rx_n = 0
 }
 
@@ -186,6 +209,12 @@ backend_send :: proc(t: ^Transport, k: int) -> int {
 	switch t.backend {
 	case .Udp:  return udp_send(t, t.tx[:k])
 	case .Ring: return ring_send(t, t.tx[:k] if t.cond.enabled else t.ring.held[:k])
+	case .Uring:
+		if !thread_ok(t) {
+			tx_count(t, nil, k)
+			return 0
+		}
+		return udp_send(t, t.tx[:k])
 	}
 	return 0
 }
@@ -194,4 +223,23 @@ logf :: proc(log: Log_Proc, level: Log_Level, format: string, args: ..any) {
 	if log == nil { return }
 	buf: [512]u8
 	log(level, fmt.bprintf(buf[:], format, ..args))
+}
+
+// What kernel_queue reads. queued and limit are in the kernel's own accounting: each datagram
+// costs its buffer's truesize (several hundred bytes over its payload), and limit is twice the
+// SO_RCVBUF asked for. A datagram that arrives with queued past limit is dropped and counted.
+Kernel_Queue :: struct {
+	drops:  int, // datagrams dropped since the socket opened, its queue full
+	queued: int, // bytes queued
+	limit:  int, // the queue's limit in bytes
+}
+
+// Counts sent (the datagrams that left) out of n tried.
+@(private)
+tx_count :: proc(t: ^Transport, sent: []Datagram, n: int) {
+	bytes := 0
+	for d in sent { bytes += d.len }
+	t.stats.tx_datagrams += len(sent)
+	t.stats.tx_bytes += bytes
+	t.stats.tx_dropped += n - len(sent)
 }

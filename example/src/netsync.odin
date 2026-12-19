@@ -1,9 +1,10 @@
 // Tests for godot/Netsync over package wire: a server and a client Endpoint on wire's in-process
 // Ring backend, with its conditioner losing, duplicating and reordering datagrams; entities
 // spawning and despawning; a late joiner at 50% loss; a 100k-case fuzz of mutated packets against a
-// client of the generated codec (src/gen_codec.odin); one-off messages echoed at 20% loss; and
-// real UDP on 127.0.0.1 in both security modes. The client is a spectator: its input packets carry
-// only its acks.
+// client of the generated codec (src/gen_codec.odin); one-off messages echoed at 20% loss, on the
+// Ring and over io_uring sockets through the conditioner with 300 ms of jitter; message edges over
+// io_uring (a full batch, a max-length message, refused batches); and real UDP on 127.0.0.1 in
+// both security modes. The client is a spectator: its input packets carry only its acks.
 // wire's own tests cover its transport, handshake, channels and snapshot cases, bad acks among
 // them. Bag.netsync_check runs these.
 package example
@@ -181,7 +182,8 @@ Net_Sim :: struct {
 	client:  Netsync.Client,
 	se, ce:  endpoint.Endpoint,
 	link:    transport.Ring_Link,
-	udp:     bool,
+	sockets: bool, // real sockets on 127.0.0.1, not the Ring link
+	jitter:  i64, // the conditioner's jitter, ns
 	hist:    Net_History,
 	world:   Net_Lcg,
 	now:     i64,
@@ -224,13 +226,15 @@ net_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Even
 	if net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw) { s.matched += 1 } else { s.bad += 1 }
 }
 
-// Opens both sides; the client does not connect yet. loss and dup are per mille, on both ends of
-// the Ring link; reorder adds up to 3 ticks of jitter that reorders datagrams. udp: real sockets
-// on 127.0.0.1 and no conditioner.
-net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: endpoint.Security, loss, dup: int, reorder: bool, udp := false) -> bool {
+// Opens both sides; the client does not connect yet. loss and dup are per mille, on both ends;
+// reorder adds up to 3 ticks of jitter that reorders datagrams, or jitter_ns when it is 0 or more.
+// backend .Udp or .Uring: real sockets on 127.0.0.1, with the conditioner only when it has
+// something to do; .Ring: the Ring link, always through the conditioner.
+net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: endpoint.Security, loss, dup: int, reorder: bool, backend := transport.Backend.Ring, jitter_ns := i64(-1)) -> bool {
 	s.world = {seed ~ 0x9e3779b97f4a7c15}
 	s.now = 1_000_000_000
-	s.udp = udp
+	s.sockets = backend != .Ring
+	s.jitter = jitter_ns if jitter_ns >= 0 else (3 * NET_TICK_NS if reorder else 0)
 	s.codec = net_codec(Netsync.engine_log) or_return
 	net_world_init(&s.sw, NET_MAX_ENTITIES)
 	net_world_init(&s.cw, NET_MAX_ENTITIES)
@@ -254,28 +258,30 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: endpoint.Security, loss, 
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, net_server_events
 	ccfg.role, ccfg.server_public, ccfg.on_event = .Client, kp.public, net_client_events
-	if udp {
-		scfg.transport.backend, ccfg.transport.backend = .Udp, .Udp
+	cond := transport.Conditioner_Config {
+		enabled       = !s.sockets || loss > 0 || dup > 0 || s.jitter > 0,
+		loss_permille = loss,
+		dup_permille  = dup,
+		jitter_ns     = s.jitter,
+		seed          = seed,
+	}
+	scfg.transport.backend, scfg.transport.cond = backend, cond
+	cond.seed = seed ~ 0xabcdef
+	ccfg.transport.backend, ccfg.transport.cond = backend, cond
+	if s.sockets {
 		scfg.transport.bind, ccfg.transport.bind = transport.addr4(127, 0, 0, 1, 0), transport.addr4(127, 0, 0, 1, 0)
 	} else {
 		transport.ring_link_init(&s.link, 1024, transport.MTU_DEFAULT, context.allocator) or_return
 		s.opened += {.Link}
-		cond := transport.Conditioner_Config {
-			enabled       = true,
-			loss_permille = loss,
-			dup_permille  = dup,
-			jitter_ns     = 3 * NET_TICK_NS if reorder else 0,
-			seed          = seed,
-		}
-		scfg.transport.backend, scfg.transport.link, scfg.transport.side, scfg.transport.cond = .Ring, &s.link, 0, cond
-		cond.seed = seed ~ 0xabcdef
-		ccfg.transport.backend, ccfg.transport.link, ccfg.transport.side, ccfg.transport.cond = .Ring, &s.link, 1, cond
+		scfg.transport.link, scfg.transport.side = &s.link, 0
+		ccfg.transport.link, ccfg.transport.side = &s.link, 1
 	}
 	endpoint.open(&s.se, scfg, context.allocator) or_return
 	s.opened += {.Server}
 	endpoint.open(&s.ce, ccfg, context.allocator) or_return
 	s.opened += {.Client}
-	return true
+	// No silent fallback: a socket case runs on the backend it names.
+	return s.se.t.backend == backend && s.ce.t.backend == backend
 }
 
 net_sim_close :: proc(s: ^Net_Sim) {
@@ -296,7 +302,7 @@ net_sim_close :: proc(s: ^Net_Sim) {
 }
 
 net_sim_connect :: proc(s: ^Net_Sim) -> bool {
-	to := transport.addr4(127, 0, 0, 1, transport.local(&s.se.t).port) if s.udp else transport.Addr{}
+	to := transport.addr4(127, 0, 0, 1, transport.local(&s.se.t).port) if s.sockets else transport.Addr{}
 	return endpoint.connect(&s.ce, to, nil, s.now)
 }
 
@@ -328,13 +334,13 @@ net_sim_tick :: proc(s: ^Net_Sim, n, moving: int) {
 	}
 }
 
-// Turns loss off, runs `ticks` more ticks, and drains: the client must end on the server's newest
-// tick.
+// Turns loss off, runs `ticks` more ticks, and drains past the jitter: the client must end on the
+// server's newest tick.
 net_sim_converged :: proc(s: ^Net_Sim, ticks, n, moving: int) -> bool {
 	transport.conditioner_set_rates(&s.se.t, 0, 0)
 	transport.conditioner_set_rates(&s.ce.t, 0, 0)
 	for _ in 0 ..< ticks { net_sim_tick(s, n, moving) }
-	for _ in 0 ..< 8 {
+	for _ in 0 ..< 8 + int(s.jitter / NET_TICK_NS) {
 		s.now += NET_TICK_NS
 		net_sim_pump(s)
 	}
@@ -644,7 +650,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 NET_UDP_TICKS :: 120
 
 // A server and a client Endpoint on 127.0.0.1 UDP: NET_UDP_TICKS ticks of 256 entities, 10%
-// moving, each sent, applied and acked over real sockets. Reports wire bytes per tick, the
+// moving, each sent, applied and acked over real sockets, received through io_uring (.Uring). Reports wire bytes per tick, the
 // client's receive time per tick, and the share of it in Netsync.client_event (check, apply,
 // ack) against the rest of the endpoint's poll (syscalls, decryption, channels).
 net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
@@ -652,7 +658,7 @@ net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 	s := new(Net_Sim)
 	defer free(s)
 	defer net_sim_close(s)
-	if !net_sim_open(s, 6, security, 0, 0, false, udp = true) { return fmt.tprintf("%s: open refused", name), false }
+	if !net_sim_open(s, 6, security, 0, 0, false, backend = .Uring) { return fmt.tprintf("%s: open refused", name), false }
 	s.now = time.tick_now()._nsec
 	if !net_sim_connect(s) { return fmt.tprintf("%s: connect refused", name), false }
 	for _ in 0 ..< 500 {
@@ -740,14 +746,18 @@ net_msgs_in_order :: proc(list: []Net_Msg) -> bool {
 
 // At 20% loss, 5% duplication and reordering, the client sends NET_MSGS messages, a few a tick
 // and once 60 in one tick (several batches), and the server echoes each: both sides get every
-// one, once and in order. Then a batch no codec makes (empty) is refused and counted on the
-// connection, and nothing reaches the inbox.
-net_case_messages :: proc() -> (string, bool) {
+// one, once and in order, the snapshots converge and every ack the server takes is sound. Then a
+// batch no codec makes (empty) is refused and counted on the connection, and nothing reaches the
+// inbox. On the Ring with up to 3 ticks of jitter, and over io_uring sockets with 300 ms of it.
+net_case_messages :: proc() -> (string, bool) { return net_case_messages_on("messages", .Ring, -1) }
+net_case_messages_uring :: proc() -> (string, bool) { return net_case_messages_on("messages uring 300 ms jitter", .Uring, 300_000_000) }
+
+net_case_messages_on :: proc(name: string, backend: transport.Backend, jitter_ns: i64) -> (string, bool) {
 	s := new(Net_Sim)
 	defer free(s)
 	defer net_sim_close(s)
-	if !net_sim_open(s, 7, .Encrypted, 200, 50, true) { return "messages: open refused", false }
-	if _, ok := net_sim_join(s, 64, 4, 200); !ok { return "messages: no connection", false }
+	if !net_sim_open(s, 7, .Encrypted, 200, 50, true, backend, jitter_ns) { return fmt.tprintf("%s: open refused", name), false }
+	if _, ok := net_sim_join(s, 64, 4, 200); !ok { return fmt.tprintf("%s: no connection", name), false }
 	sent := 0
 	for t := 0; sent < NET_MSGS; t += 1 {
 		for _ in 0 ..< (60 if t == 40 else 1 + t % 5) {
@@ -765,8 +775,13 @@ net_case_messages :: proc() -> (string, bool) {
 	// The link still reorders, so the batch takes a few ticks.
 	bogus := endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_MSG, []u8{0}, s.now)
 	for t := 0; t < 60 && mc.refused == 0; t += 1 { net_sim_tick(s, 64, 4) }
+	v := s.server.snap.stats
 	ok :=
 		converged &&
+		s.se.t.stats.cond_dropped > 0 &&
+		s.se.t.stats.cond_duped > 0 &&
+		v.acks > 0 &&
+		v.bad_acks == 0 &&
 		bogus == .Ok &&
 		s.bad == 0 &&
 		heard_s == NET_MSGS &&
@@ -782,7 +797,8 @@ net_case_messages :: proc() -> (string, bool) {
 		s.client.msgs.refused == 0 &&
 		s.client.msgs.stats.messages == NET_MSGS
 	line := fmt.tprintf(
-		"messages %s (sent %d, server got %d in %d batches, client got %d in %d batches, refused %d)",
+		"%s %s (sent %d, server got %d in %d batches, client got %d in %d batches, refused %d; snapshots converged %v, acks %d, bad acks %d; conditioner dropped %d, duplicated %d)",
+		name,
 		"ok" if ok else "FAIL",
 		sent,
 		heard_s,
@@ -790,6 +806,94 @@ net_case_messages :: proc() -> (string, bool) {
 		heard_c,
 		s.client.msgs.stats.batches,
 		mc.refused,
+		converged,
+		v.acks,
+		v.bad_acks,
+		s.se.t.stats.cond_dropped + s.ce.t.stats.cond_dropped,
+		s.se.t.stats.cond_duped + s.ce.t.stats.cond_duped,
+	)
+	return line, ok
+}
+
+// Message edges end to end over io_uring sockets: 256 tiny messages in one tick go as one full
+// batch; a message at its type's max length arrives intact; the server echoes each, in order.
+// Batches no codec makes, one empty and one at endpoint.MAX_MESSAGE bytes, are refused and
+// counted with nothing reaching the inbox, one byte more is refused by the endpoint, and the
+// connection still carries a message after.
+net_case_message_edges :: proc() -> (string, bool) {
+	name :: "message edges uring"
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 8, .Encrypted, 0, 0, false, .Uring) { return fmt.tprintf("%s: open refused", name), false }
+	if _, ok := net_sim_join(s, 64, 4, 200); !ok { return fmt.tprintf("%s: no connection", name), false }
+	mc := &s.server.msgs[s.server.live[0].index]
+	b0 := mc.stats.batches
+	want: [dynamic]Net_Msg
+	defer delete(want)
+	for i in 0 ..< codec.MSG_BATCH_MAX {
+		m: Net_Msg = Net_Buy{item = u16(i * 7 % 1000), count = u8(1 + i % 99)}
+		append(&want, m)
+		if !Netsync.client_msg(&s.client, &s.ce, &m, s.now) { s.bad += 1 }
+	}
+	net_sim_tick(s, 64, 4)
+	one_batch := mc.stats.batches - b0 == 1
+	// 40 three-byte runes: the 120 bytes Net_Say's max= allows.
+	long := strings.repeat("€", 40, context.temp_allocator)
+	say: Net_Msg = Net_Say{text = long}
+	append(&want, say)
+	if !Netsync.client_msg(&s.client, &s.ce, &say, s.now) { s.bad += 1 }
+	for _ in 0 ..< 4 { net_sim_tick(s, 64, 4) }
+	heard_s, heard_c := len(s.heard_s), len(s.heard_c)
+	big := make([]u8, endpoint.MAX_MESSAGE + 1)
+	defer delete(big)
+	empty := endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_MSG, big[:1], s.now)
+	full := endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_MSG, big[:endpoint.MAX_MESSAGE], s.now)
+	over := endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_MSG, big, s.now)
+	for t := 0; t < 60 && mc.refused < 2; t += 1 { net_sim_tick(s, 64, 4) }
+	after: Net_Msg = Net_Buy{item = 999, count = 99}
+	append(&want, after)
+	if !Netsync.client_msg(&s.client, &s.ce, &after, s.now) { s.bad += 1 }
+	for _ in 0 ..< 4 { net_sim_tick(s, 64, 4) }
+	same :: proc(got, want: []Net_Msg) -> bool {
+		if len(got) != len(want) { return false }
+		for m, i in got {
+			switch w in want[i] {
+			case Net_Buy:
+				if v, is_buy := m.(Net_Buy); !is_buy || v != w { return false }
+			case Net_Say:
+				if v, is_say := m.(Net_Say); !is_say || v.text != w.text { return false }
+			}
+		}
+		return true
+	}
+	ok :=
+		s.bad == 0 &&
+		one_batch &&
+		heard_s == len(want) - 1 &&
+		heard_c == len(want) - 1 &&
+		empty == .Ok &&
+		full == .Ok &&
+		over == .Too_Big &&
+		mc.refused == 2 &&
+		mc.stats.faults[.Length] == 2 &&
+		mc.dropped == 0 &&
+		same(s.heard_s[:], want[:]) &&
+		same(s.heard_c[:], want[:]) &&
+		s.client.msgs.refused == 0 &&
+		s.client.connected &&
+		s.server.is_live[0]
+	line := fmt.tprintf(
+		"%s %s (%d tiny in one batch %v, %d-byte say, server got %d, client got %d, refused %d, %v past MAX_MESSAGE)",
+		name,
+		"ok" if ok else "FAIL",
+		codec.MSG_BATCH_MAX,
+		one_batch,
+		len(long),
+		len(s.heard_s),
+		len(s.heard_c),
+		mc.refused,
+		over,
 	)
 	return line, ok
 }
@@ -802,6 +906,8 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_late_joiner,
 		net_case_fuzz,
 		net_case_messages,
+		net_case_messages_uring,
+		net_case_message_edges,
 		net_case_udp_encrypted,
 		net_case_udp_plaintext,
 	}

@@ -95,7 +95,7 @@ cfg := endpoint.Config {
 	user       = game,
 }
 cfg.transport.log = Netsync.engine_log
-cfg.transport.backend, cfg.transport.bind = .Udp, transport.addr4(0, 0, 0, 0, 7777)
+cfg.transport.backend, cfg.transport.bind = .Uring, transport.addr4(0, 0, 0, 0, 7777)
 cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and server_public
 endpoint.open(&ep, cfg)
 ```
@@ -106,6 +106,36 @@ key can forge a valid hello from a spoofed address, so a pending slot emits no `
 and expires after 5 s. Once half of `max_conns` are pending, a hello must echo a cookie first,
 which a spoofer cannot do. With no slot free, a hello takes the oldest pending slot, never a
 confirmed one.
+
+### Transport backends
+
+`cfg.transport.backend` picks how datagrams move:
+
+- `.Udp`: a non-blocking UDP socket, sent with `sendmmsg` and received with `recvmmsg`, with GSO
+  and GRO when the kernel has them.
+- `.Uring`: the same socket, received through io_uring: one multishot `RECVMSG` over a provided
+  buffer ring, so a receive costs no syscall while completions are waiting. Sends are `.Udp`'s
+  `sendmmsg`. It needs Linux 6.1 (`SINGLE_ISSUER` and `DEFER_TASKRUN`) and the kernel's
+  `RECVMSG` and `ASYNC_CANCEL` opcodes, checked by probe. If any setup step fails, `open` logs an
+  error naming the step and the errno and opens as `.Udp` on the same socket. An error once
+  open (a completion the backend cannot account for) does the same, after the multishot is
+  cancelled and drained. Both socket backends are Linux only: elsewhere `open` logs an error and
+  returns false.
+- `.Ring`: an in-process pair of rings, no socket, for a host who also plays and for tests.
+
+On Linux, `.Uring` is the backend to open sockets with; the example and the demos do. `.Udp` stays
+as its fallback and for kernels before 6.1.
+
+The endpoint tests run on the Ring by default. `odin test wire/endpoint
+-define:WIRE_TEST_BACKEND=Udp` (or `=Uring`) runs them over loopback sockets instead, which adds the
+worst-case tests in `endpoint_worst_test.odin`: a junk flood, the spoofed failed-tag attack, a ring
+fault under load and io_uring unavailable at open. Tests that need the Ring skip there.
+
+**A `.Uring` transport belongs to the thread that opened it.** The ring is bound to that thread:
+the kernel posts completions only when it enters the ring. Open, poll and close the endpoint on
+one thread; a game that runs its network off the main thread opens the endpoint on that thread.
+A call from another thread panics under `-debug` and, in a release build, logs one error and
+does nothing.
 
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
 client whose hash differs, and both sides log an error naming both hashes. The codec's hash
@@ -193,6 +223,23 @@ connection closes after 2^26 failed tags, which keeps the forgery odds over its 
 2^26 × 2^7 / 2^64 = 2^-31. Closing at the limit is what holds that bound. `.Auto` picks AES only
 on a CPU with AES-NI and PCLMULQDQ, so on such a CPU an Auto connection at tag 8 has the 2^26
 limit; pin `.ChaCha` or set `tag = 16` for the larger one.
+
+Spoofed packets count toward the limit too, and that turns it into a way to close a connection.
+A forgery needs only the connection id, which every long-form header carries in the clear. Anyone
+who sees a connection's packets can send long-form packets naming it, from any address and ahead
+of its seqs, and the migration path takes each one to the tag check, where it fails and counts.
+The attack closes the connection with `.Integrity_Limit`; it never gets a packet accepted.
+Measured on one core over loopback (`test_worst_fail_limit` in `wire/endpoint`, `-o:speed`, both
+socket backends alike), a server checks about 430,000 such forgeries a second with AES and 357,000
+with ChaCha. At that rate an attacker on the path closes an AES tag-8 connection in about 2.6
+minutes (2^26) and a ChaCha one in about 3.3 hours (2^32); `tag = 16` gives AES the 2^32 limit too,
+about 2.8 hours. An attacker off the path must guess the 32-bit id first: a wrong id lands in
+`unknown_conn` and costs no tag check. Where an on-path attacker is a concern, pin `.ChaCha` or set
+`tag = 16`, and watch `auth_failed`: a connection that is meant to be quiet and climbs fast is
+under attack.
+
+A fix is coming: instead of closing at the limit, the endpoint will rekey the direction under
+attack (Noise `REKEY`) and reset its count, so spoofed packets can no longer close a connection.
 
 `tag` and `header` change how a packet parses, so both sides must set them the same. The hello
 carries them and the prologue binds them; a server refuses a client whose settings differ with
@@ -332,6 +379,7 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 | `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
+| `Config.rx_slots` | 64 | datagrams one `recv_batch` takes; for `.Uring`, rounded up to a power of two, the buffers in its ring |
 | `endpoint.FRAG_BYTES` | 1151 | message bytes one data packet carries |
 
 ## Ticks
@@ -360,6 +408,7 @@ game's `#soa` slices are `max_n` slots from the start.
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
 | All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
 | UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
+| io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
@@ -367,8 +416,21 @@ game's `#soa` slices are `max_n` slots from the start.
 
 At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's four channels, two of them
 reliable) a connection costs about 334 KiB, so 64 connections cost about 20.9 MiB. With GRO on, the default 64 receive
-slots cost 4 MiB, against 75 KiB without it. The kernel's own socket buffers come on top:
-`sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`.
+slots cost 4 MiB, against 75 KiB without it. `.Uring` at the default 64 slots and 1200-byte MTU
+costs 64 × 1344 = 84 KiB of pool. The kernel's own socket buffers come on top:
+`sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`. Past the cap the
+transport tries `SO_RCVBUFFORCE` (it needs `CAP_NET_ADMIN`), and a `sock_buf` set in the
+config that the kernel still caps logs a warning with the size granted. `transport.kernel_queue`
+reads the queue as the kernel counts it: its drops, the bytes queued and the limit.
+
+A server that drains once a tick must queue a whole tick of arrivals while it sleeps. The kernel
+charges each queued datagram its truesize, not its payload: 960 bytes for a 100-byte datagram on
+loopback here. Its limit is twice `sock_buf`. So the `sock_buf` that drops nothing is
+
+    sock_buf = arrivals per second × tick length × truesize × 1.25 / 2
+
+with 25% headroom. 1024 clients at 30 datagrams a second each at 60 Hz need 1024 × 30 / 60 × 960 ×
+1.25 / 2 = 300 KiB, under the default.
 
 ## Loss
 
@@ -540,11 +602,117 @@ is slower. The raw-float rows do no checks and send floats whole. A Purchase is 
 way: the codec's cost there is its framing and id bits, and it is 1.5 bytes smaller. A World
 message is about half a batch, so about half of them run past a batch's end and split it in place.
 
+`.Uring` against `.Udp`, from one run (`wire/bench`'s transport, endpoint and uring rows), so the
+two columns compare; the tables above come from an earlier, faster run of the same machine:
+
+| Mode | `.Udp` | `.Uring` |
+|---|---|---|
+| Transport, k datagrams/s | 454 | 441 |
+| Transport with GSO and GRO, k datagrams/s | 5445 | 5419 |
+| Endpoint, ChaCha20-Poly1305, k messages/s | 206 | 206 |
+| Endpoint with GSO and GRO, ChaCha20-Poly1305, k messages/s | 360 | 352 |
+| Endpoint, ChaCha20-Poly1305 tag 8, k messages/s | 193 | 201 |
+
+Those rows pair one sender with one receiver on loopback, so the send side's syscalls dominate and
+the backends land within run-to-run noise. The receive gate (`wire/bench uring`) measures what the
+backend changes: two servers, one `.Udp` and one under test, take the same traffic from `n`
+`.Udp` clients in alternating rounds, and each round times only the server's drain and its reply
+`send_batch`. Medians of 5 runs, in ns a datagram:
+
+| n | rx_slots | Server | Receive | Send | Drops | Rearms |
+|---|---|---|---|---|---|---|
+| 64 | 64 | `.Udp` against `.Udp` | 320.9 / 316.9 (-1.3%) | 2084.9 / 2076.1 (-0.4%) | 0 | 0 |
+| 64 | 64 | `.Udp` against `.Uring` | 307.9 / 268.7 (-12.7%) | 2061.2 / 2089.1 (+1.4%) | 0 | 7805 |
+| 256 | 64 | `.Udp` against `.Udp` | 327.6 / 331.9 (+1.3%) | 2033.1 / 2030.7 (-0.1%) | 0 | 0 |
+| 256 | 64 | `.Udp` against `.Uring` | 299.4 / 247.1 (-17.5%) | 1858.2 / 1852.4 (-0.3%) | 0 | 19995 |
+| 1024 | 64 | `.Udp` against `.Udp` | 307.7 / 307.2 (-0.1%) | 1940.1 / 1941.9 (+0.1%) | 0 | 0 |
+| 1024 | 64 | `.Udp` against `.Uring` | 314.4 / 262.9 (-16.4%) | 2045.5 / 2046.5 (+0.1%) | 0 | 79995 |
+| 1024 | 256 | `.Udp` against `.Uring` | 328.2 / 278.9 (-15.0%) | 2082.9 / 2086.7 (+0.2%) | 0 | 19995 |
+| 1024 | 1024 | `.Udp` against `.Uring` | 355.1 / 313.2 (-11.8%) | 1958.9 / 2001.2 (+2.2%) | 0 | 0 |
+
+The `.Udp` against `.Udp` rows are the noise floor: the second server runs up to about 2% off the
+first, either way. The bench fails if `.Uring` receives slower than `.Udp` or drops more at any
+`n` with the default 64 slots; the send column is reported only, since both backends send through
+the same `sendmmsg`. A rearm is the multishot receive ending when the provided buffers run out
+(`nobufs`) and being submitted again. Even with the rearms, 64 slots receive faster than the
+`recvmmsg` they replace. 1024 slots end the rearms but spend 1.3 MiB of pool and show no stable
+gain over 64: their receive p99 against `.Udp` has ranged from 17% worse to 7.4% better across
+four runs, so 64 stays the default.
+
+Each row also reports the tail of its rounds' ns a datagram, pooled over the 5 runs; each run takes at least
+1000 rounds (`100000 / n`, so 1562 at `n` 64), so a p99 never rests on a handful. With the
+default 64 slots, at every `n`, the gate holds `.Uring`'s receive p99 to no more than `.Udp`'s plus
+an allowance: the gap between the two servers' pooled p99 in the `.Udp` against `.Udp` row at
+the same `n`, or 3% of `.Udp`'s p99, whichever is larger. A sleep of 30 µs on every 64th `.Uring`
+receive, added for the check and removed, trips all three gated rows (receive p99 up 42 to 241%)
+while the medians still pass. The send tail and the rows
+with more slots are reported only. The bench runs every row, prints each failed gate at the end,
+and exits nonzero if any failed:
+
+| n | rx_slots | Receive p99 | Allowance | Receive p99.9 | Receive max | Send p99 | Send p99.9 | Send max |
+|---|---|---|---|---|---|---|---|---|
+| 64 | 64 | 402.3 / 363.0 | +12.1 | 3679.0 / 6358.7 | 8731.1 / 19130.9 | 5194.4 / 5479.7 | 12580.6 / 18057.1 | 30572.7 / 28489.0 |
+| 256 | 64 | 396.0 / 352.8 | +16.3 | 750.8 / 630.3 | 2506.9 / 4344.8 | 2457.3 / 2422.6 | 4496.9 / 3576.9 | 9069.7 / 8753.9 |
+| 1024 | 64 | 479.0 / 417.7 | +14.4 | 710.6 / 631.9 | 2358.8 / 872.2 | 2765.7 / 2788.7 | 3435.3 / 4108.1 | 5961.7 / 7447.5 |
+| 1024 | 256 | 519.6 / 469.4 | report | 656.7 / 605.6 | 2203.8 / 961.9 | 2853.5 / 2876.0 | 3661.8 / 3743.8 | 5352.7 / 7039.9 |
+| 1024 | 1024 | 645.3 / 633.8 | report | 986.5 / 945.6 | 1579.2 / 2159.3 | 3530.8 / 3559.6 | 4408.3 / 4708.9 | 5080.4 / 6210.1 |
+
+Each cell is `.Udp` / `.Uring`. With 64 slots `.Uring`'s receive p99 is lower at every `n`, by 9.8
+to 12.8%; its send p99 sits within 5.5% of `.Udp`'s, as the `.Udp` against `.Udp` rows do (+5.6% at
+`n` 64). The p99.9 and max columns rest on a handful of rounds and swing either way from run to
+run, so they are reported only. The largest outliers, the 19 µs receive and 30 µs send maxima at
+`n` 64, are single rounds preempted on a desktop host and land on either backend.
+
+Zero-copy send (`IORING_OP_SEND_ZC` on the same ring) was measured against `sendmmsg` and dropped:
+on loopback it ran 27 to 32% slower, at 2468 and 2582 ns a 1200-byte datagram against 1856 to
+1996, and 411 and 428 ns a datagram in a 64 KiB GSO batch against 314 to 336. Each send completes
+twice (the result, then the buffer's release), and loopback copies the payload anyway, so the
+notification is pure cost there.
+
+The flood gate (`wire/bench flood`) sends more than a server can take: 1024 `.Udp` clients
+split over 4 threads for 1 s, or one client sending datagrams back to back, into one server with
+64 slots. After the load it drains the queue (the recovery time, to its last datagram), then every
+client sends one datagram, and all must arrive. On every row the datagrams lost match the kernel's
+drop count exactly. The bench runs every row, prints each failed gate at the end and exits nonzero
+if any failed. Medians of 3 runs, each cell `.Udp` / `.Uring`:
+
+| Load | Sent | Received | Drops | Drain, ns a datagram | Recovery, ms | Gate |
+|---|---|---|---|---|---|---|
+| Continuous, full rate | 2027520 / 1968128 | 100% / 100% | 0 / 0 | 416.7 / 406.6 | 1.31 / 1.50 | drops |
+| 60 Hz, full rate | 1943552 / 1945600 | 84.1% / 57.2% | 309227 / 833135 | 381.0 / 316.6 | 4.39 / 3.47 | drain |
+| 60 Hz, full rate, `sock_buf` asked for a tick | 1828864 / 1898496 | 79.8% / 57.8% | 369386 / 800519 | 392.4 / 325.7 | 4.74 / 3.28 | report |
+| 60 Hz, paced, every sender's tick at once | 424784 / 423408 | 98.8% / 99.7% | 3233 / 202 | 359.2 / 296.8 | 2.11 / 1.90 | report |
+| 60 Hz, paced in 1 ms steps | 419408 / 419408 | 100% / 100% | 0 / 0 | 323.8 / 297.7 | 1.72 / 1.94 | no drops |
+| One source burst, 65536 | 65536 / 65536 | 99.2% / 99.3% | 502 / 437 | 400.5 / 290.5 | 1.55 / 1.44 | drain |
+| One source burst, sized to the queue | 6990 / 6990 | 100% / 100% | 0 / 0 | 1420.0 / 1000.0 | 3.78 / 2.96 | no drops |
+
+The continuous row gates on `.Uring` dropping no more than `.Udp`. At 60 Hz the server empties
+the queue each tick, then sleeps to the next one, and its drops reward the slower drainer. With
+arrivals at r_a and draining at r_d, a tick that starts with Q0 queued drains for Q0 / (r_d - r_a)
+and takes Q0 × r_d / (r_d - r_a) datagrams. A faster drain empties the queue sooner and sleeps
+longer, so more of the tick's arrivals overflow the socket buffer while it sleeps. That row's drops
+are reported only; it gates on the drain, and `.Uring` drains 17% faster. The 65536-datagram burst
+is the same case: one tick of its arrivals, about 8100, barely fits the 8738 the queue holds, so
+it too gates on the drain and reports the drops.
+
+The full-rate sized row asks `sock_buf` for one tick of arrivals plus 25% by the formula under
+Memory, at the rate the row before measured (1.94 M datagrams a second, far past any real
+server's): 39 MB of queue. This host's `net.core.rmem_max` is 4 MiB, so the kernel grants an
+8 MiB queue and the row is a synthetic overload, reported with the cap. The paced rows turn the
+formula around: they send at the rate whose tick plus 25% fits the queue the kernel granted
+(419430 datagrams a second, 1747 a tick from each of 4 senders). Metered out in 1 ms steps, the
+steady arrivals of many clients in free phase that the formula models, both backends drop nothing,
+and that row is gated. When every sender instead sends its tick at once, all in phase, two bursts
+can land between drains and both backends drop; that row is reported only. The sized burst is
+shrunk until the granted queue holds it with 25% to spare (6990 datagrams), and both backends must
+drop nothing. The drain time counts every receive call, the empty polls between ticks included,
+a fixed cost that 6990 datagrams spread thin.
+
 ## Roadmap
 
 1. Done: `wire` (UDP and ring transports, Noise endpoint, channels, snapshot) and `godot/Netsync`.
 2. Done: the generated codec (`tools/codecgen`): quantization, bit packing, id-based spawns and despawns, inputs with the ack, and a per-build shuffle of the packet layout.
-3. An io_uring transport.
+3. Done: the io_uring transport (`.Uring`).
 4. Replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Client prediction and reconciliation.
 6. Server-side validation of client input, and bot detection that flags players rather than banning them.

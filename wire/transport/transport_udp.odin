@@ -1,3 +1,4 @@
+#+build linux
 package transport
 
 import "core:mem"
@@ -39,7 +40,9 @@ Udp :: struct {
 	riov:   []linux.IO_Vec,
 	rctrl:  []u8,
 	rmem:   []u8,
-	rslot:  int,
+	rslot:  int, // bytes one receive may fill
+	rstride: int, // bytes between receive buffers in rmem
+	rpool:  []u8, // the allocation rmem lies in (rmem itself, or the Uring backend's buffer pool)
 }
 
 @(private) CTRL_SEND :: 24 // CMSG_SPACE(2): one u16 segment size
@@ -61,6 +64,22 @@ local :: proc(t: ^Transport) -> Addr {
 	return t.udp.local
 }
 
+// The socket's receive queue as the kernel counts it (SO_MEMINFO), on .Udp and .Uring; all zero on
+// the Ring. ok is false when the kernel refuses. One system call: read it for stats, not every tick.
+kernel_queue :: proc(t: ^Transport) -> (q: Kernel_Queue, ok: bool) {
+	if !t.udp.opened { return {}, true }
+	SO_MEMINFO :: 55
+	SK_MEMINFO_VARS :: 9
+	SK_MEMINFO_RMEM_ALLOC :: 0
+	SK_MEMINFO_RCVBUF :: 1
+	SK_MEMINFO_DROPS :: 8
+	v: [SK_MEMINFO_VARS]u32
+	n := i32(size_of(v))
+	ret := linux.syscall(linux.SYS_getsockopt, t.udp.fd, uintptr(linux.SOL_SOCKET), uintptr(SO_MEMINFO), &v, &n)
+	if ret != 0 || n != size_of(v) { return {}, false }
+	return {drops = int(v[SK_MEMINFO_DROPS]), queued = int(v[SK_MEMINFO_RMEM_ALLOC]), limit = int(v[SK_MEMINFO_RCVBUF])}, true
+}
+
 // core:sys/linux getsockopt_sock takes ^$T with T a pointer and passes size_of(T), so it cannot
 // read an int option; this reads one with the raw syscall. -1 when the kernel refuses.
 @(private = "file")
@@ -72,6 +91,13 @@ sock_int :: proc(fd: linux.Fd, opt: linux.Socket_Option) -> int {
 
 @(private)
 udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
+	return udp_socket_open(t, cfg) && udp_tx_alloc(t) && udp_rx_alloc(t, nrx, nil, 0, 0)
+}
+
+// The socket, bound and non-blocking, with its buffer sizes and the GSO and GRO probes. Shared by
+// the Udp and Uring backends.
+@(private)
+udp_socket_open :: proc(t: ^Transport, cfg: Config) -> bool {
 	u := &t.udp
 	address: net.Address = net.IP4_Address{cfg.bind.ip[0], cfg.bind.ip[1], cfg.bind.ip[2], cfg.bind.ip[3]}
 	if cfg.bind.v6 { address = transmute(net.IP6_Address)cfg.bind.ip }
@@ -91,6 +117,19 @@ udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 	linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.SNDBUF, &want)
 	u.rcvbuf = sock_int(u.fd, .RCVBUF)
 	u.sndbuf = sock_int(u.fd, .SNDBUF)
+	// Past net.core.rmem_max (wmem_max) the kernel grants less, without an error. The FORCE
+	// options go past it with CAP_NET_ADMIN; without it they fail and the capped size stays.
+	if u.rcvbuf < 2 * int(want) {
+		linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.RCVBUFFORCE, &want)
+		u.rcvbuf = sock_int(u.fd, .RCVBUF)
+	}
+	if u.sndbuf < 2 * int(want) {
+		linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.SNDBUFFORCE, &want)
+		u.sndbuf = sock_int(u.fd, .SNDBUF)
+	}
+	if cfg.sock_buf > 0 && u.rcvbuf < 2 * int(want) {
+		logf(t.log, .Warning, "wire: asked for a %d-byte socket receive buffer, the kernel granted %d (net.core.rmem_max caps it; raising it past needs CAP_NET_ADMIN)", want, u.rcvbuf / 2)
+	}
 	if cfg.gso {
 		zero: i32 = 0
 		if linux.setsockopt(u.fd, linux.SOL_UDP, linux.Socket_UDP_Option.SEGMENT, &zero) == .NONE {
@@ -107,8 +146,15 @@ udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 			logf(t.log, .Warning, "wire: the kernel has no UDP_GRO; receiving one datagram per buffer")
 		}
 	}
-	ntx := len(t.tx)
 	u.rslot = GRO_SLOT_BYTES if u.gro else t.mtu
+	return true
+}
+
+// The sendmmsg arrays, one entry per tx slot. The Uring backend builds the same msghdrs.
+@(private)
+udp_tx_alloc :: proc(t: ^Transport) -> bool {
+	u := &t.udp
+	ntx := len(t.tx)
 	e: mem.Allocator_Error
 	a := t.allocator
 	if u.smsg, e = make([]linux.MMsg_Hdr, ntx, a); e != nil { return false }
@@ -116,14 +162,35 @@ udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 	if u.siov, e = make([]linux.IO_Vec, ntx, a); e != nil { return false }
 	if u.sctrl, e = make([]u8, ntx * CTRL_SEND, a); e != nil { return false }
 	if u.scount, e = make([]int, ntx, a); e != nil { return false }
+	return true
+}
+
+// The recvmmsg arrays for nrx buffers. pool nil allocates rmem (nrx * rslot bytes); otherwise the
+// buffers are in pool from byte off, stride bytes apart, each taking rslot bytes (the Uring
+// backend's buffer pool, once the kernel can no longer write to it), and this backend frees pool at
+// close. Allocates t.rx if it is too small.
+@(private)
+udp_rx_alloc :: proc(t: ^Transport, nrx: int, pool: []u8, off, stride: int) -> bool {
+	u := &t.udp
+	e: mem.Allocator_Error
+	a := t.allocator
 	if u.rmsg, e = make([]linux.MMsg_Hdr, nrx, a); e != nil { return false }
 	if u.rname, e = make([]linux.Sock_Addr_Any, nrx, a); e != nil { return false }
 	if u.riov, e = make([]linux.IO_Vec, nrx, a); e != nil { return false }
 	if u.rctrl, e = make([]u8, nrx * CTRL_RECV, a); e != nil { return false }
-	if u.rmem, e = make([]u8, nrx * u.rslot, a); e != nil { return false }
+	if pool == nil {
+		if u.rmem, e = make([]u8, nrx * u.rslot, a); e != nil { return false }
+		u.rstride, u.rpool = u.rslot, u.rmem
+	} else {
+		assert(stride >= u.rslot && len(pool) >= off + (nrx - 1) * stride + u.rslot)
+		u.rmem, u.rstride, u.rpool = pool[off:], stride, pool
+	}
 	views := nrx * (GSO_MAX_SEGMENTS if u.gro else 1)
-	if t.rx, e = make([]Datagram, views, a); e != nil { return false }
-	for j in 0 ..< nrx { u.riov[j] = {base = raw_data(u.rmem[j * u.rslot:]), len = uint(u.rslot)} }
+	if len(t.rx) < views {
+		delete(t.rx, a)
+		if t.rx, e = make([]Datagram, views, a); e != nil { return false }
+	}
+	for j in 0 ..< nrx { u.riov[j] = {base = raw_data(u.rmem[j * u.rstride:]), len = uint(u.rslot)} }
 	return true
 }
 
@@ -133,12 +200,66 @@ udp_close :: proc(t: ^Transport) {
 	if u.opened { net.close(u.sock) }
 	a := t.allocator
 	delete(u.smsg, a); delete(u.sname, a); delete(u.siov, a); delete(u.sctrl, a); delete(u.scount, a)
-	delete(u.rmsg, a); delete(u.rname, a); delete(u.riov, a); delete(u.rctrl, a); delete(u.rmem, a)
+	delete(u.rmsg, a); delete(u.rname, a); delete(u.riov, a); delete(u.rctrl, a)
+	delete(u.rpool, a)
 	u^ = {}
 }
 
 @(private)
 udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
+	u := &t.udp
+	m := udp_build(t, dgs)
+	sent, done := 0, 0
+	for done < m {
+		vlen := m - done
+		r: int
+		if udp_send_fault.errno != .NONE && udp_send_fault.after == 0 {
+			r = -int(udp_send_fault.errno)
+			udp_send_fault = {}
+		} else {
+			if udp_send_fault.errno != .NONE {
+				vlen = min(vlen, udp_send_fault.after)
+				udp_send_fault.after = 0
+			}
+			r = linux.syscall(linux.SYS_sendmmsg, uintptr(u.fd), &u.smsg[done], uintptr(vlen), uintptr(MSG_DONTWAIT))
+		}
+		t.stats.tx_calls += 1
+		if r < 0 {
+			if linux.Errno(-r) == .EIO && u.gso && u.scount[done] > 1 {
+				gso_refused(t)
+				tx_count(t, dgs[:sent], len(dgs[:sent]))
+				return sent + udp_send(t, dgs[sent:])
+			}
+			break // EAGAIN (the socket buffer is full) or a refused address: the rest is lost
+		}
+		for k in done ..< done + r { sent += u.scount[k] }
+		done += r
+	}
+	tx_count(t, dgs[:sent], len(dgs))
+	return sent
+}
+
+// Tests only: makes a send fail as a full socket buffer would, which loopback cannot do (it frees
+// the sender's buffer space as it delivers). The next sendmmsg carries at most `after` entries, and
+// the call after it fails with errno, without a system call; with after 0 the next call fails.
+// Disarms once it fires. Per thread, so tests running alongside never see it.
+@(private, thread_local)
+udp_send_fault: struct {
+	errno: linux.Errno,
+	after: int,
+}
+
+// A GSO send the kernel refused (EIO): GSO goes off for good.
+@(private)
+gso_refused :: proc(t: ^Transport) {
+	logf(t.log, .Warning, "wire: the kernel refused a GSO send (EIO); sending without UDP_SEGMENT")
+	t.udp.gso = false
+}
+
+// Fills one msghdr per datagram, or per GSO run to one address, in u.smsg; u.scount[j] is the
+// datagrams entry j carries. Returns the entries.
+@(private)
+udp_build :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	u := &t.udp
 	m, i := 0, 0
 	for i < len(dgs) {
@@ -172,31 +293,7 @@ udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 		u.scount[m] = i - start
 		m += 1
 	}
-	sent, done := 0, 0
-	for done < m {
-		r := linux.syscall(linux.SYS_sendmmsg, uintptr(u.fd), &u.smsg[done], uintptr(m - done), uintptr(MSG_DONTWAIT))
-		t.stats.tx_calls += 1
-		if r < 0 {
-			if linux.Errno(-r) == .EIO && u.gso && u.scount[done] > 1 {
-				logf(t.log, .Warning, "wire: the kernel refused a GSO send (EIO); sending without UDP_SEGMENT")
-				u.gso = false
-				before := 0
-				for d in dgs[:sent] { before += d.len }
-				t.stats.tx_datagrams += sent
-				t.stats.tx_bytes += before
-				return sent + udp_send(t, dgs[sent:])
-			}
-			break // EAGAIN (the socket buffer is full) or a refused address: the rest is lost
-		}
-		for k in done ..< done + r { sent += u.scount[k] }
-		done += r
-	}
-	bytes := 0
-	for d in dgs[:sent] { bytes += d.len }
-	t.stats.tx_datagrams += sent
-	t.stats.tx_bytes += bytes
-	t.stats.tx_dropped += len(dgs) - sent
-	return sent
+	return m
 }
 
 @(private)
@@ -218,27 +315,44 @@ udp_recv :: proc(t: ^Transport) -> int {
 		h := &u.rmsg[j]
 		if .TRUNC in h.hdr.flags { t.stats.rx_truncated += 1; continue }
 		size := int(h.len)
-		buf := u.rmem[j * u.rslot:][:size]
+		buf := u.rmem[j * u.rstride:][:size]
 		addr := addr_of_sockaddr(&u.rname[j])
-		seg := size
-		ctrl := h.hdr.control
-		for off := 0; off + size_of(Cmsg) <= len(ctrl); {
-			c := (^Cmsg)(&ctrl[off])
-			if c.len < size_of(Cmsg) { break }
-			if c.level == SOL_UDP && c.type == UDP_GRO && int(c.len) >= size_of(Cmsg) + 4 {
-				seg = int((^i32)(&ctrl[off + size_of(Cmsg)])^)
-			}
-			off += (int(c.len) + 7) &~ 7
+		seg, _ := cmsg_gro(h.hdr.control) // the kernel set its length
+		n = rx_split(t, buf, addr, seg, n)
+	}
+	return n
+}
+
+// The UDP_GRO segment size in a received control buffer, 0 if there is none. ok is false when a
+// control message runs past the buffer or is shorter than its header.
+@(private)
+cmsg_gro :: proc "contextless" (ctrl: []u8) -> (seg: int, ok: bool) {
+	for off := 0; off + size_of(Cmsg) <= len(ctrl); {
+		c := (^Cmsg)(&ctrl[off])
+		if c.len < size_of(Cmsg) || u64(len(ctrl) - off) < c.len { return 0, false }
+		if c.level == SOL_UDP && c.type == UDP_GRO && int(c.len) >= size_of(Cmsg) + 4 {
+			seg = int((^i32)(&ctrl[off + size_of(Cmsg)])^)
 		}
-		if seg <= 0 || seg > size { seg = size }
-		if seg < size { t.stats.gro_batches += 1 }
-		for off := 0; off < size && n < len(t.rx); off += seg {
-			l := min(seg, size - off)
-			t.rx[n] = {buf = buf[off:][:l], len = l, addr = addr, slot = -1}
-			t.stats.rx_datagrams += 1
-			t.stats.rx_bytes += l
-			n += 1
-		}
+		off += (int(c.len) + 7) &~ 7
+	}
+	return seg, true
+}
+
+// Appends the datagrams of one received buffer to t.rx from index n, cut at seg bytes (a GRO
+// buffer) or whole; returns the new count.
+@(private)
+rx_split :: proc(t: ^Transport, buf: []u8, addr: Addr, seg: int, n: int) -> int {
+	n := n
+	size := len(buf)
+	seg := seg
+	if seg <= 0 || seg > size { seg = size }
+	if seg < size { t.stats.gro_batches += 1 }
+	for off := 0; off < size && n < len(t.rx); off += seg {
+		l := min(seg, size - off)
+		t.rx[n] = {buf = buf[off:][:l], len = l, addr = addr, slot = -1}
+		t.stats.rx_datagrams += 1
+		t.stats.rx_bytes += l
+		n += 1
 	}
 	return n
 }

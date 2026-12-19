@@ -5,7 +5,9 @@
 package wire_bench
 
 import "core:fmt"
+import "core:math"
 import "core:os"
+import "core:slice"
 import "core:time"
 import "../transport"
 import "../crypto"
@@ -55,7 +57,7 @@ bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool
 		transport.close(&a)
 		transport.close(&b)
 	}
-	to := transport.local(&b) if backend == .Udp else transport.Addr{}
+	to := transport.Addr{} if backend == .Ring else transport.local(&b)
 	transport_run(&a, &b, to, 20_000) // warm-up
 	got, took := transport_run(&a, &b, to, TOTAL)
 	s := time.duration_seconds(took)
@@ -268,11 +270,37 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES)
 
 main :: proc() {
 	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
-	// profiling them.
+	// profiling them, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
+	// (flood.odin). Every row runs even when a gate before it failed; the failures are printed
+	// together at the end, and any fails the run.
 	arg := os.args[1] if len(os.args) >= 2 else ""
-	if arg != "snapshot" && arg != "messages" { bench_io() }
-	if arg != "messages" { bench_codec() }
-	if !bench_messages() { os.exit(1) }
+	switch arg {
+	case "uring": bench_uring()
+	case "flood": bench_flood()
+	case:
+		if arg != "snapshot" && arg != "messages" { bench_io() }
+		if arg == "" {
+			bench_uring()
+			bench_flood()
+		}
+		if arg != "messages" { bench_codec() }
+		if !bench_messages() { gate_fail("message bench: its FAIL lines are above") }
+	}
+	if len(gate_failures) > 0 {
+		fmt.eprintfln("%d gate(s) failed:", len(gate_failures))
+		for f in gate_failures { fmt.eprintfln("  %s", f) }
+		os.exit(1)
+	}
+}
+
+// Every gate that failed this run, printed together at its end.
+gate_failures: [dynamic]string
+
+// Records a failed gate and prints it where it happened; the run goes on.
+gate_fail :: proc(format: string, args: ..any) {
+	msg := fmt.aprintf(format, ..args)
+	fmt.eprintfln("FAIL: %s", msg)
+	append(&gate_failures, msg)
 }
 
 bench_io :: proc() {
@@ -287,12 +315,17 @@ bench_io :: proc() {
 	bench_transport("udp gro", .Udp, false, true)
 	bench_transport("udp gso gro", .Udp, true, true)
 	bench_transport("ring", .Ring, false, false)
+	bench_transport("uring", .Uring, false, false)
+	bench_transport("uring gso gro", .Uring, true, true)
 	bench_endpoint("udp encrypted", .Udp, .Encrypted)
 	bench_endpoint("udp plaintext", .Udp, .Plaintext)
 	bench_endpoint("udp gso gro encrypted", .Udp, .Encrypted, true)
 	bench_endpoint("udp gso gro plaintext", .Udp, .Plaintext, true)
 	bench_endpoint("ring encrypted", .Ring, .Encrypted)
 	bench_endpoint("ring plaintext", .Ring, .Plaintext)
+	bench_endpoint("uring encrypted", .Uring, .Encrypted)
+	bench_endpoint("uring gso gro encrypted", .Uring, .Encrypted, true)
+	bench_endpoint("uring encrypted tag8", .Uring, .Encrypted, tag = crypto.SHORT_TAG_BYTES)
 	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES)
 	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES)
 	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES)
@@ -309,15 +342,258 @@ bench_codec :: proc() {
 	stage1 := [3]f64{5.38, 4.50, 4.31}
 	on, ok_on := on_codec()
 	off, ok_off := off_codec()
-	if !ok_on || !ok_off { os.exit(1) }
-	slow := false
+	if !ok_on || !ok_off {
+		gate_fail("snapshot: the codec did not build")
+		return
+	}
 	for n, i in ([3]int{256, 1024, 3000}) {
 		bench_snapshot(n, &off, "off")
 		enc := bench_snapshot(n, &on, "on")
-		if enc < 0 || enc > stage1[i] {
-			fmt.eprintfln("FAIL: snapshot %d delta encode %.2f ns/entity, stage 1 %.2f", n, enc, stage1[i])
-			slow = true
+		if enc < 0 || enc > stage1[i] { gate_fail("snapshot %d delta encode %.2f ns/entity, stage 1 %.2f", n, enc, stage1[i]) }
+	}
+}
+
+// The .Uring gate: one server transport, .Udp or .Uring, facing n .Udp clients on loopback.
+// Receive: each client sends one URING_RX_BYTES datagram a round, then the server drains them;
+// only the drain is timed. Send: the server sends one DGRAM-byte datagram to each client a round,
+// in send_batch calls of BATCH; only the sends are timed, and the clients drain after. Loopback
+// delivers inside sendmsg, so every datagram of a round is queued before its drain starts.
+// Only receive is gated (.Uring sends are the Udp backend's sendmmsg, so the tx columns are
+// report-only). Each n also gets an A/A row, two .Udp servers, which shows the noise floor: with
+// identical code the second server has measured up to about 1-2% off the first, mostly slower.
+// Tails: each row also prints p99, p99.9 and max over the rounds' ns per datagram. The gate rows
+// hold .Uring's rx p99 to no more than .Udp's plus an allowance: the larger of the A/A row's
+// p99 gap over its pooled rounds at the same n, and URING_TAIL_FLOOR of .Udp's p99. Each run takes
+// at least URING_MIN_ROUNDS rounds, so a p99 never rests on a handful of them. The tx tail is
+// reported only, as the tx median is.
+URING_RX_BYTES :: 100
+URING_RUNS :: 5 // interleaved runs per row, of which the median is reported
+URING_TARGET :: 100_000 // datagrams per direction per run
+URING_MIN_ROUNDS :: 1000 // rounds per run at the least, for a p99 over enough of them
+URING_IDLE :: 8 // empty polls in a row that end a drain
+URING_TAIL_FLOOR :: 0.03 // the least rx p99 allowance, a share of .Udp's p99
+
+Uring_Row :: struct {
+	rx_ns, tx_ns: f64, // server nanoseconds per datagram received, per datagram sent
+	drops:        int, // datagrams the clients sent that the server never got
+	tx_short:     int, // datagrams the server's send_batch did not take
+	nobufs:       int, // the server's rx_nobufs
+	rearms:       int, // the server's rx_rearms
+	rx_tail:      Tail, // over the rounds' ns per datagram received
+	tx_tail:      Tail, // over the rounds' ns per datagram sent
+}
+
+// Tail percentiles over rounds. A batch receive hands datagrams over together, so the sample is a
+// round's time over its datagrams, one per round: the tail is the slow rounds, not slow datagrams.
+Tail :: struct {
+	p99, p999, max: f64,
+	samples:        int,
+}
+
+// The tail of samples; sorts them.
+tail_of :: proc(samples: []f64) -> Tail {
+	if len(samples) == 0 { return {} }
+	slice.sort(samples)
+	at :: proc(s: []f64, p: f64) -> f64 { return s[min(len(s) - 1, int(math.ceil(p * f64(len(s)))) - 1)] }
+	return {p99 = at(samples, 0.99), p999 = at(samples, 0.999), max = samples[len(samples) - 1], samples = len(samples)}
+}
+
+// Opens n .Udp clients, each with small buffers so a thousand of them stay cheap.
+uring_clients :: proc(n: int) -> ([]transport.Transport, bool) {
+	cs := make([]transport.Transport, n)
+	lo := transport.addr4(127, 0, 0, 1, 0)
+	for &c, i in cs {
+		cfg := transport.Config{backend = .Udp, bind = lo, tx_slots = 1, rx_slots = 4, sock_buf = 64 << 10}
+		if !transport.open(&c, cfg, context.allocator) {
+			uring_clients_close(cs[:i])
+			return nil, false
 		}
 	}
-	if slow { os.exit(1) }
+	return cs, true
+}
+
+uring_clients_close :: proc(cs: []transport.Transport) {
+	for &c in cs { transport.close(&c) }
+	delete(cs)
+}
+
+// One run against a fresh pair of servers, a .Udp one at [0] and a `second` one at [1]. Rounds
+// alternate between them, and which goes first flips each round, so drift in clock speed or cache
+// state lands on both. Refuses when a server did not open as its backend (open logged why), so a
+// fallback never passes for a .Uring number.
+uring_run :: proc(cs: []transport.Transport, rx_slots: int, second: transport.Backend, samples: ^[2][2][dynamic]f64 = nil) -> (rows: [2]Uring_Row, ok: bool) {
+	backends := [2]transport.Backend{.Udp, second}
+	ss: [2]transport.Transport
+	opened := 0
+	defer for k in 0 ..< opened { transport.close(&ss[k]) }
+	for k in 0 ..< 2 {
+		cfg := transport.Config{backend = backends[k], bind = transport.addr4(127, 0, 0, 1, 0), rx_slots = rx_slots, tx_slots = BATCH}
+		if !transport.open(&ss[k], cfg, context.allocator) { return }
+		opened += 1
+		if ss[k].backend != backends[k] { return }
+	}
+	n := len(cs)
+	rounds := max(URING_TARGET / n, URING_MIN_ROUNDS)
+	took: [2][2]time.Duration // [server][rx, tx]
+	got, sent: [2]int
+	for r in 0 ..< 2 * rounds {
+		k := (r + r / 2) % 2 // 0 1 1 0 0 1 1 0: each server first in half the pairs
+		s := &ss[k]
+		to := transport.addr4(127, 0, 0, 1, transport.local(s).port)
+		want := 0
+		for &c in cs {
+			tx := transport.tx_begin(&c, 1)
+			tx[0].len, tx[0].addr = URING_RX_BYTES, to
+			tx[0].buf[0] = u8(r)
+			want += transport.send_batch(&c, 1, 0)
+		}
+		have := 0
+		start := time.tick_now()
+		for idle := 0; have < want && idle < URING_IDLE; {
+			got_now := len(transport.recv_batch(s, 0))
+			transport.recv_done(s)
+			have += got_now
+			idle = 0 if got_now > 0 else idle + 1
+		}
+		rx_took := time.tick_since(start)
+		took[k][0] += rx_took
+		if samples != nil && have > 0 { append(&samples[k][0], f64(time.duration_nanoseconds(rx_took)) / f64(have)) }
+		got[k] += have
+		rows[k].drops += want - have
+		start = time.tick_now()
+		for i := 0; i < n; i += BATCH {
+			tx := transport.tx_begin(s, min(BATCH, n - i))
+			for &d, j in tx {
+				d.len, d.addr = DGRAM, transport.local(&cs[i + j])
+				d.buf[0] = u8(r)
+			}
+			sent_now := transport.send_batch(s, len(tx), 0)
+			sent[k] += sent_now
+			rows[k].tx_short += len(tx) - sent_now
+		}
+		tx_took := time.tick_since(start)
+		took[k][1] += tx_took
+		if samples != nil { append(&samples[k][1], f64(time.duration_nanoseconds(tx_took)) / f64(n)) }
+		for &c in cs {
+			_ = transport.recv_batch(&c, 0)
+			transport.recv_done(&c)
+		}
+	}
+	for k in 0 ..< 2 {
+		rows[k].rx_ns = f64(time.duration_nanoseconds(took[k][0])) / f64(max(got[k], 1))
+		rows[k].tx_ns = f64(time.duration_nanoseconds(took[k][1])) / f64(max(sent[k], 1))
+		rows[k].nobufs, rows[k].rearms = ss[k].stats.rx_nobufs, ss[k].stats.rx_rearms
+	}
+	return rows, true
+}
+
+// One warm-up run, then URING_RUNS runs. Times are medians; the counts are summed over the runs.
+uring_median :: proc(cs: []transport.Transport, rx_slots: int, second: transport.Backend) -> (udp, ur: Uring_Row, ok: bool) {
+	uring_run(cs, rx_slots, second) or_return
+	times: [2][2][URING_RUNS]f64 // [backend][rx, tx][run]
+	samples: [2][2][dynamic]f64 // [backend][rx, tx], every round of every run
+	defer for b in 0 ..< 2 { for d in 0 ..< 2 { delete(samples[b][d]) } }
+	sums: [2]Uring_Row
+	for run in 0 ..< URING_RUNS {
+		rows := uring_run(cs, rx_slots, second, &samples) or_return
+		for b in 0 ..< 2 {
+			times[b][0][run], times[b][1][run] = rows[b].rx_ns, rows[b].tx_ns
+			sums[b].drops += rows[b].drops
+			sums[b].tx_short += rows[b].tx_short
+			sums[b].nobufs += rows[b].nobufs
+			sums[b].rearms += rows[b].rearms
+		}
+	}
+	for b in 0 ..< 2 {
+		for d in 0 ..< 2 { slice.sort(times[b][d][:]) }
+		sums[b].rx_ns, sums[b].tx_ns = times[b][0][URING_RUNS / 2], times[b][1][URING_RUNS / 2]
+		sums[b].rx_tail, sums[b].tx_tail = tail_of(samples[b][0][:]), tail_of(samples[b][1][:])
+	}
+	return sums[0], sums[1], true
+}
+
+// How a row is judged: the A/A rows are the noise floor, the gate rows (.Uring at the default
+// 64 slots) pass or fail, and the rx_slots sweep is reported only.
+Uring_Judge :: enum { Floor, Gate, Report }
+
+// Prints one row; true when the second server receives no slower than the .Udp one, drops no more,
+// and its rx p99 is within allow of .Udp's. The tx columns are reported, not judged.
+uring_row :: proc(label: string, n, rx_slots: int, udp, ur: Uring_Row, judge: Uring_Judge, allow: f64 = 0) -> bool {
+	tail_ok := ur.rx_tail.p99 <= udp.rx_tail.p99 + allow
+	pass := ur.rx_ns <= udp.rx_ns && ur.drops <= udp.drops && tail_ok
+	verdict := [Uring_Judge]string{.Floor = "noise floor", .Gate = "pass" if pass else "FAIL", .Report = "report"}
+	fmt.printfln(
+		"%-9s n %4d rx_slots %4d  rx ns %6.1f %6.1f (%+5.1f%%)  tx ns %6.1f %6.1f (%+5.1f%%, report)  drops %d/%d  tx short %d/%d  nobufs %d  rearms %d  %s",
+		label,
+		n,
+		rx_slots,
+		udp.rx_ns,
+		ur.rx_ns,
+		(ur.rx_ns / udp.rx_ns - 1) * 100,
+		udp.tx_ns,
+		ur.tx_ns,
+		(ur.tx_ns / udp.tx_ns - 1) * 100,
+		udp.drops,
+		ur.drops,
+		udp.tx_short,
+		ur.tx_short,
+		ur.nobufs,
+		ur.rearms,
+		verdict[judge],
+	)
+	tails := [2][2]Tail{{udp.rx_tail, ur.rx_tail}, {udp.tx_tail, ur.tx_tail}}
+	for d in 0 ..< 2 {
+		a, b := tails[d][0], tails[d][1]
+		how := verdict[judge]
+		if judge == .Gate { how = fmt.tprintf("allowed +%.1f, %s", allow, "pass" if tail_ok else "FAIL") if d == 0 else "report" }
+		fmt.printfln(
+			"          %s tail over %d/%d rounds  p99 %7.1f %7.1f (%+5.1f%%, %s)  p99.9 %7.1f %7.1f  max %8.1f %8.1f",
+			"rx" if d == 0 else "tx",
+			a.samples,
+			b.samples,
+			a.p99,
+			b.p99,
+			(b.p99 / a.p99 - 1) * 100,
+			how,
+			a.p999,
+			b.p999,
+			a.max,
+			b.max,
+		)
+	}
+	return pass
+}
+
+// The gate rows (udp/uring at rx_slots 64, n 64, 256 and 1024) must all pass; the A/A rows
+// (udp/udp) are the noise floor, and the rx_slots sweep at n 1024 is reported only.
+bench_uring :: proc() {
+	for n in ([?]int{64, 256, 1024}) {
+		cs, ok := uring_clients(n)
+		if !ok {
+			gate_fail("uring n %d: client open refused", n)
+			continue
+		}
+		defer uring_clients_close(cs)
+		a, b, ran := uring_median(cs, 64, .Udp)
+		if !ran {
+			gate_fail("uring n %d: server open refused", n)
+			continue
+		}
+		uring_row("udp/udp", n, 64, a, b, .Floor)
+		gap := abs(b.rx_tail.p99 - a.rx_tail.p99) // the A/A row's pooled rx p99 gap: the tail noise floor at this n
+		sweep := [?]int{64, 256, 1024} if n == 1024 else [?]int{64, 0, 0}
+		for rx_slots in sweep {
+			if rx_slots == 0 { continue }
+			udp, ur, swept := uring_median(cs, rx_slots, .Uring)
+			if !swept {
+				gate_fail("uring n %d rx_slots %d: server open refused or fell back", n, rx_slots)
+				continue
+			}
+			allow := max(gap, URING_TAIL_FLOOR * udp.rx_tail.p99)
+			judge := Uring_Judge.Gate if rx_slots == 64 else .Report
+			if !uring_row("udp/uring", n, rx_slots, udp, ur, judge, allow) && judge == .Gate {
+				gate_fail("uring n %d: rx %.1f/%.1f ns, drops %d/%d, rx p99 %.1f/%.1f (allowed +%.1f)", n, udp.rx_ns, ur.rx_ns, udp.drops, ur.drops, udp.rx_tail.p99, ur.rx_tail.p99, allow)
+			}
+		}
+	}
 }
