@@ -7,6 +7,7 @@ import "../../godot/Netsync"
 import wire "wire:."
 import "wire:transport"
 import "wire:crypto"
+import "wire:endpoint"
 
 // Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server's entity positions
 // sent through godot/Netsync and package wire's generated codec to a spectator client, as deltas
@@ -30,8 +31,8 @@ NetsyncOdin :: struct {
 	codec:       wire.Codec `godot:"-"`,
 	server:      Netsync.Server `godot:"-"`,
 	client:      Netsync.Client `godot:"-"`,
-	se:          wire.Endpoint `godot:"-"`,
-	ce:          wire.Endpoint `godot:"-"`,
+	se:          endpoint.Endpoint `godot:"-"`,
+	ce:          endpoint.Endpoint `godot:"-"`,
 	link:        transport.Ring_Link `godot:"-"`,
 	ring:        bool `godot:"-"`,
 	opened:      bit_set[Netsync_Opened] `godot:"-"`,
@@ -65,8 +66,8 @@ netsync_notification :: proc(self: ^NetsyncOdin, what: i64) {
 
 netsync_free :: proc(self: ^NetsyncOdin) {
 	now := time.tick_now()._nsec
-	if .Client in self.opened { wire.endpoint_close(&self.ce, now) }
-	if .Server in self.opened { wire.endpoint_close(&self.se, now) }
+	if .Client in self.opened { endpoint.close(&self.ce, now) }
+	if .Server in self.opened { endpoint.close(&self.se, now) }
 	if .Link in self.opened { transport.ring_link_destroy(&self.link, context.allocator) }
 	if .Sides in self.opened {
 		Netsync.server_destroy(&self.server)
@@ -77,21 +78,21 @@ netsync_free :: proc(self: ^NetsyncOdin) {
 	self^ = {}
 }
 
-netsync_server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+netsync_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	Netsync.server_event(&(^NetsyncOdin)(user).server, ev)
 }
 
-netsync_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+netsync_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	Netsync.client_event(&(^NetsyncOdin)(user).client, ev)
 }
 
 // Both endpoints poll and flush, the client first.
 netsync_pump :: proc(self: ^NetsyncOdin) {
 	now := time.tick_now()._nsec
-	wire.endpoint_poll(&self.ce, now)
-	wire.endpoint_flush(&self.ce, now)
-	wire.endpoint_poll(&self.se, now)
-	wire.endpoint_flush(&self.se, now)
+	endpoint.poll(&self.ce, now)
+	endpoint.flush(&self.ce, now)
+	endpoint.poll(&self.se, now)
+	endpoint.flush(&self.se, now)
 }
 
 // `count` entities on a 32-wide grid, and a connected server and client, over the Ring link or
@@ -127,7 +128,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 		godot.error("odin: NetsyncOdin.setup: no keypair")
 		return false
 	}
-	cfg := wire.Endpoint_Config {
+	cfg := endpoint.Config {
 		security   = .Encrypted if encrypted else .Plaintext,
 		build_hash = self.codec.build_hash,
 		channels   = Netsync.CHANNELS[:],
@@ -148,12 +149,12 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, netsync_server_events
 	ccfg.role, ccfg.server_public, ccfg.on_event, ccfg.transport.side = .Client, kp.public, netsync_client_events, 1
-	if !wire.endpoint_open(&self.se, scfg, context.allocator) { return false }
+	if !endpoint.open(&self.se, scfg, context.allocator) { return false }
 	self.opened += {.Server}
-	if !wire.endpoint_open(&self.ce, ccfg, context.allocator) { return false }
+	if !endpoint.open(&self.ce, ccfg, context.allocator) { return false }
 	self.opened += {.Client}
 	to := transport.Addr{} if ring else transport.addr4(127, 0, 0, 1, transport.local(&self.se.t).port)
-	if !wire.endpoint_connect(&self.ce, to, nil, time.tick_now()._nsec) { return false }
+	if !endpoint.connect(&self.ce, to, nil, time.tick_now()._nsec) { return false }
 	for _ in 0 ..< 500 {
 		netsync_pump(self)
 		if self.client.connected && self.server.is_live[0] { break }
@@ -181,17 +182,17 @@ netsync_step :: proc(self: ^NetsyncOdin, moving: i64) {
 	defer self.sync += time.tick_since(start)
 	now := start._nsec
 	if !Netsync.server_tick(&self.server, &self.se, now) { return }
-	wire.endpoint_flush(&self.se, now)
+	endpoint.flush(&self.se, now)
 	// Loopback UDP is not instant: the client polls until the tick lands, at most 10k times.
 	for spin := 0; spin < 10_000 && self.client.snap.newest != self.server.snap.tick; spin += 1 {
-		wire.endpoint_poll(&self.ce, time.tick_now()._nsec)
+		endpoint.poll(&self.ce, time.tick_now()._nsec)
 	}
 	now = time.tick_now()._nsec
 	// The client's tick packet: a spectator's, with the ack of the tick it applied.
 	self.tick += 1
 	Netsync.client_send_input(&self.client, &self.ce, nil, self.tick, now)
-	wire.endpoint_flush(&self.ce, now)
-	wire.endpoint_poll(&self.se, now)
+	endpoint.flush(&self.ce, now)
+	endpoint.poll(&self.se, now)
 }
 
 // Waits up to 500 ms for the client to reach the server's newest tick. Whether its positions then

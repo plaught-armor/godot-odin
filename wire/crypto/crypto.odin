@@ -1,7 +1,7 @@
 package wire_crypto
 
 // Crypto: a Noise NK handshake, then an AEAD per packet with the packet's explicit 64-bit sequence
-// number as the nonce. Two cipher suites (Endpoint_Config.cipher):
+// number as the nonce. Two cipher suites (endpoint.Config.cipher):
 //
 //   .ChaCha   Noise_NK_25519_ChaChaPoly_BLAKE2s, ChaCha20-Poly1305 per packet
 //   .AES_GCM  Noise_NK_25519_AESGCM_BLAKE2s, AES-256-GCM per packet

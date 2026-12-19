@@ -7,7 +7,7 @@
 //
 // The game's state and input structs carry wire tags, and tools/codecgen makes their codec (see
 // wire/codec.odin): server and client pass the same codec, and its build_hash as the endpoints'
-// Endpoint_Config.build_hash, so a peer built from another schema or seed is refused at hello.
+// endpoint.Config.build_hash, so a peer built from another schema or seed is refused at hello.
 // What this package adds to wire: wire's messages logged as engine errors and warnings, and the
 // frame loop that ties a wire snapshot and the inputs to an endpoint's channels. Full snapshots
 // ride CHANNEL_FULL (reliable), so a late joiner gets one at any loss rate; deltas ride
@@ -21,14 +21,15 @@ import "core:mem"
 import "../../godot"
 import wire "wire:."
 import "wire:transport"
+import "wire:endpoint"
 
 CHANNEL_FULL :: 0
 CHANNEL_DELTA :: 1
 CHANNEL_INPUT :: 2
 
 // The channels an endpoint that carries a snapshot opens, first in its list: pass CHANNELS[:] as
-// Endpoint_Config.channels, or start a longer list with these three.
-CHANNELS := [3]wire.Channel_Kind{CHANNEL_FULL = .Reliable, CHANNEL_DELTA = .Sequenced, CHANNEL_INPUT = .Unreliable}
+// endpoint.Config.channels, or start a longer list with these three.
+CHANNELS := [3]endpoint.Channel_Kind{CHANNEL_FULL = .Reliable, CHANNEL_DELTA = .Sequenced, CHANNEL_INPUT = .Unreliable}
 
 // wire's messages as engine errors, warnings and prints.
 engine_log :: proc(level: transport.Log_Level, msg: string) {
@@ -43,15 +44,15 @@ Server :: struct {
 	snap:      wire.Snap_Server,
 	peers:     []wire.Snap_Peer, // by connection index
 	inputs:    []wire.Input_Server, // by connection index
-	live:      []wire.Conn_Handle,
+	live:      []endpoint.Conn_Handle,
 	is_live:   []bool,
 	allocator: mem.Allocator,
-	dropped:   int, // snapshots endpoint_send refused (a full window or table)
+	dropped:   int, // snapshots endpoint.send refused (a full window or table)
 }
 
 // codec is the generated codec; max_n and src are as wire.snap_server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
-// endpoint's Endpoint_Config.max_conns (0 for 64).
+// endpoint.Config.max_conns (0 for 64).
 server_init :: proc(s: ^Server, codec: ^wire.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator) -> bool {
 	s^ = {allocator = allocator}
 	n := max_conns if max_conns > 0 else 64
@@ -59,7 +60,7 @@ server_init :: proc(s: ^Server, codec: ^wire.Codec, max_n: []int, src: []rawptr,
 	err1, err2, err3, err4: mem.Allocator_Error
 	s.peers, err1 = make([]wire.Snap_Peer, n, allocator)
 	s.inputs, err2 = make([]wire.Input_Server, n, allocator)
-	s.live, err3 = make([]wire.Conn_Handle, n, allocator)
+	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
 	s.is_live, err4 = make([]bool, n, allocator)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 		server_destroy(s)
@@ -88,7 +89,7 @@ server_destroy :: proc(s: ^Server) {
 // Takes the server endpoint's event: connections come and go, input packets file their inputs
 // and move the client's baseline. Returns true when the event was an input packet, which the game
 // does not see.
-server_event :: proc(s: ^Server, ev: wire.Event) -> bool {
+server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 	i := int(ev.conn.index)
 	if i >= len(s.peers) { return false }
 	#partial switch ev.kind {
@@ -111,7 +112,7 @@ server_event :: proc(s: ^Server, ev: wire.Event) -> bool {
 // Writes conn's input for tick into the game's input structs (dst, one pointer per --input
 // struct, in codecgen's order). With none for tick the last one repeats and fresh is false; for a
 // connection that is gone, or before its first input, dst is left as it is.
-server_input :: proc(s: ^Server, conn: wire.Conn_Handle, tick: u32, dst: []rawptr) -> (fresh: bool) {
+server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []rawptr) -> (fresh: bool) {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return false }
 	return wire.inputs_for(&s.inputs[i], tick, dst)
@@ -119,12 +120,12 @@ server_input :: proc(s: ^Server, conn: wire.Conn_Handle, tick: u32, dst: []rawpt
 
 // Captures the game's state as the next tick (s.snap.tick) and queues it for every connected
 // client. False when the capture was refused (logged).
-server_tick :: proc(s: ^Server, e: ^wire.Endpoint, now_ns: i64) -> bool {
+server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	if !wire.snap_server_capture(&s.snap) { return false }
 	for live, i in s.is_live {
 		if !live { continue }
 		pkt, full := wire.snap_server_encode(&s.snap, &s.peers[i])
-		if wire.endpoint_send(e, s.live[i], CHANNEL_FULL if full else CHANNEL_DELTA, pkt, now_ns) != .Ok {
+		if endpoint.send(e, s.live[i], CHANNEL_FULL if full else CHANNEL_DELTA, pkt, now_ns) != .Ok {
 			// The client acks no tick it never got, so the next tick is against the same baseline.
 			s.dropped += 1
 		}
@@ -135,7 +136,7 @@ server_tick :: proc(s: ^Server, e: ^wire.Endpoint, now_ns: i64) -> bool {
 Client :: struct {
 	snap:      wire.Snap_Client,
 	input:     wire.Input_Client,
-	conn:      wire.Conn_Handle,
+	conn:      endpoint.Conn_Handle,
 	connected: bool,
 }
 
@@ -160,7 +161,7 @@ client_destroy :: proc(c: ^Client) {
 // Takes the client endpoint's event: a snapshot is checked and applied to the game's state; its
 // ack goes out with the next client_send_input. Returns true when the event was a snapshot, which
 // the game does not see; applied says whether the state changed.
-client_event :: proc(c: ^Client, ev: wire.Event) -> (taken, applied: bool) {
+client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 	#partial switch ev.kind {
 	case .Connected:
 		c.conn, c.connected = ev.conn, true
@@ -178,9 +179,9 @@ client_event :: proc(c: ^Client, ev: wire.Event) -> (taken, applied: bool) {
 // server_input), captured as tick and written back quantized, so the client predicts with the
 // values the server sees; nil for a spectator, which sends only the ack. False when not
 // connected, or the capture or the send was refused.
-client_send_input :: proc(c: ^Client, e: ^wire.Endpoint, src: []rawptr, tick: u32, now_ns: i64) -> bool {
+client_send_input :: proc(c: ^Client, e: ^endpoint.Endpoint, src: []rawptr, tick: u32, now_ns: i64) -> bool {
 	if !c.connected { return false }
 	if src != nil && !wire.input_client_capture(&c.input, tick, src) { return false }
 	pkt := wire.input_client_encode(&c.input, wire.snap_client_ack(&c.snap))
-	return wire.endpoint_send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok
+	return endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok
 }

@@ -10,6 +10,7 @@ import "core:time"
 import wire ".."
 import "../transport"
 import "../crypto"
+import "../endpoint"
 
 DGRAM :: 1200
 BATCH :: 64
@@ -71,20 +72,20 @@ bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool
 }
 
 Pair :: struct {
-	se, ce:    wire.Endpoint,
+	se, ce:    endpoint.Endpoint,
 	link:      transport.Ring_Link,
-	conn:      wire.Conn_Handle,
+	conn:      endpoint.Conn_Handle,
 	live:      bool,
 	connected: bool,
 	got:       int,
 }
 
-pair_server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+pair_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	p := (^Pair)(user)
 	if ev.kind == .Connected { p.conn, p.live = ev.conn, true }
 }
 
-pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+pair_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	p := (^Pair)(user)
 	#partial switch ev.kind {
 	case .Connected: p.connected = true
@@ -92,14 +93,14 @@ pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: transport.Backend, security: wire.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha) {
+bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpoint.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
 	defer free(p)
-	channels := [1]wire.Channel_Kind{.Unreliable}
+	channels := [1]endpoint.Channel_Kind{.Unreliable}
 	kp, _ := crypto.keypair_generate()
-	cfg := wire.Endpoint_Config {
+	cfg := endpoint.Config {
 		security   = security,
 		cipher     = cipher,
 		build_hash = 1,
@@ -120,18 +121,18 @@ bench_endpoint :: proc(name: string, backend: transport.Backend, security: wire.
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, pair_server_events
 	ccfg.role, ccfg.server_public, ccfg.on_event, ccfg.transport.side = .Client, kp.public, pair_client_events, 1
-	if !wire.endpoint_open(&p.se, scfg, context.allocator) { return }
-	defer wire.endpoint_close(&p.se, time.tick_now()._nsec)
-	if !wire.endpoint_open(&p.ce, ccfg, context.allocator) { return }
-	defer wire.endpoint_close(&p.ce, time.tick_now()._nsec)
+	if !endpoint.open(&p.se, scfg, context.allocator) { return }
+	defer endpoint.close(&p.se, time.tick_now()._nsec)
+	if !endpoint.open(&p.ce, ccfg, context.allocator) { return }
+	defer endpoint.close(&p.ce, time.tick_now()._nsec)
 	to := transport.Addr{} if backend == .Ring else transport.addr4(127, 0, 0, 1, transport.local(&p.se.t).port)
-	wire.endpoint_connect(&p.ce, to, nil, time.tick_now()._nsec)
+	endpoint.connect(&p.ce, to, nil, time.tick_now()._nsec)
 	for _ in 0 ..< 1000 {
 		now := time.tick_now()._nsec
-		wire.endpoint_poll(&p.ce, now)
-		wire.endpoint_flush(&p.ce, now)
-		wire.endpoint_poll(&p.se, now)
-		wire.endpoint_flush(&p.se, now)
+		endpoint.poll(&p.ce, now)
+		endpoint.flush(&p.ce, now)
+		endpoint.poll(&p.se, now)
+		endpoint.flush(&p.se, now)
 		if p.live && p.connected { break }
 		time.sleep(time.Millisecond)
 	}
@@ -145,11 +146,11 @@ bench_endpoint :: proc(name: string, backend: transport.Backend, security: wire.
 	for sent := 0; sent < TOTAL; sent += 32 {
 		now := time.tick_now()._nsec
 		for _ in 0 ..< 32 {
-			if wire.endpoint_send(&p.se, p.conn, 0, msg[:], now) != .Ok { refused += 1 }
+			if endpoint.send(&p.se, p.conn, 0, msg[:], now) != .Ok { refused += 1 }
 		}
-		wire.endpoint_flush(&p.se, now)
+		endpoint.flush(&p.se, now)
 		want := sent + 32 - refused
-		for spin := 0; p.got < want && spin < 100_000; spin += 1 { wire.endpoint_poll(&p.ce, now) }
+		for spin := 0; p.got < want && spin < 100_000; spin += 1 { endpoint.poll(&p.ce, now) }
 	}
 	s := time.duration_seconds(time.tick_since(start))
 	fmt.printfln(

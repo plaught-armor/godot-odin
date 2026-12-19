@@ -6,6 +6,7 @@ import "core:mem"
 import "core:slice"
 import "core:testing"
 import "transport"
+import "endpoint"
 
 @(private = "file")
 SHIPS :: 300
@@ -491,7 +492,7 @@ snap_fragmented :: proc(t: ^testing.T) {
 	for id in 0 ..< u32(SHIPS) { if id_has(w.server.ids[0].present, id) { w.ships[id].pos = -w.ships[id].pos } }
 	snap_server_capture(&w.server)
 	pkt, _ = snap_server_encode(&w.server, &w.peer)
-	testing.expectf(t, len(pkt) > FRAG_BYTES, "%d B", len(pkt))
+	testing.expectf(t, len(pkt) > endpoint.FRAG_BYTES, "%d B", len(pkt))
 	testing.expect_value(t, w.server.stats.fragmented, 1)
 	testing.expect_value(t, snap_client_apply(&w.client, pkt), Snap_Refusal.None)
 	testing.expect(t, world_check(t, &w))
@@ -525,7 +526,7 @@ snap_id_reuse_delay :: proc(t: ^testing.T) {
 	testing.expect_value(t, id, 7)
 }
 
-// Init refuses a max_n whose largest packet could pass MAX_MESSAGE, and a missing slice.
+// Init refuses a max_n whose largest packet could pass endpoint.MAX_MESSAGE, and a missing slice.
 @(test)
 snap_init_refusals :: proc(t: ^testing.T) {
 	c, _ := test_codec()

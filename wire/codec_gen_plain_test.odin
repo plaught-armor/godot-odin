@@ -7,7 +7,7 @@ import "core:reflect"
 import "bits"
 import "transport"
 
-// The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
+// The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
 PLAIN_BUILD_HASH :: u64(0xf092df8b8cd55345)
 

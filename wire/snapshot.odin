@@ -18,8 +18,8 @@ package wire
 // that, spawn fails, logged.
 //
 // Memory is fixed at init: SNAP_RING snapshots of every kind's max_n slots on both sides (one more
-// on the client to build into), one MAX_MESSAGE packet buffer on the server, and id lists and
-// masks per kind. Init refuses a codec whose largest packet at max_n could pass MAX_MESSAGE,
+// on the client to build into), one endpoint.MAX_MESSAGE packet buffer on the server, and id lists and
+// masks per kind. Init refuses a codec whose largest packet at max_n could pass endpoint.MAX_MESSAGE,
 // naming the numbers. Absent slots are zero in every snapshot.
 //
 // Ticks: the first captured tick is 1; 0 means none. A u32 tick wraps after 2^32 ticks, about 2.2
@@ -44,7 +44,7 @@ package wire
 //
 // Over an Endpoint: full snapshots go on a .Reliable channel, so a late joiner gets one at any
 // loss rate; deltas on a .Sequenced one, so a lost delta is replaced by the next, still against an
-// acked baseline. A delta over one datagram (FRAG_BYTES) is sent fragmented and counted in
+// acked baseline. A delta over one datagram (endpoint.FRAG_BYTES) is sent fragmented and counted in
 // fragmented; it is never refused.
 //
 // A packet from the network that fails a check changes nothing and is counted in Snap_Stats; it
@@ -55,6 +55,7 @@ import "core:mem"
 import "core:slice"
 import "bits"
 import "transport"
+import "endpoint"
 
 SNAP_RING :: 64
 SNAP_BACK_BITS :: 6
@@ -64,7 +65,7 @@ Snap_Stats :: struct {
 	captured:    int, // server ticks captured
 	fulls:       int, // full snapshots encoded
 	deltas:      int, // deltas encoded
-	fragmented:  int, // deltas over FRAG_BYTES, sent fragmented
+	fragmented:  int, // deltas over endpoint.FRAG_BYTES, sent fragmented
 	bytes_out:   int, // snapshot bytes encoded
 	acks:        int, // acks taken
 	bad_acks:    int, // acks refused: a future tick, or one the ring should hold and lacks
@@ -127,7 +128,7 @@ Snap_Server :: struct {
 	ids:          []Id_Set,
 	capture:      []Capture_Stats, // per kind
 	write_back:   bool,
-	out:          []u8, // MAX_MESSAGE
+	out:          []u8, // endpoint.MAX_MESSAGE
 }
 
 // The server's state for one client.
@@ -179,8 +180,8 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 			return false
 		}
 	}
-	if b := snap_max_bits(codec, max_n); (b + 7) / 8 > MAX_MESSAGE {
-		transport.logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, MAX_MESSAGE)
+	if b := snap_max_bits(codec, max_n); (b + 7) / 8 > endpoint.MAX_MESSAGE {
+		transport.logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, endpoint.MAX_MESSAGE)
 		return false
 	}
 	snaps: [SNAP_RING + 1]^Snap
@@ -257,7 +258,7 @@ snap_server_init :: proc(s: ^Snap_Server, codec: ^Codec, max_n: []int, src: []ra
 	err1, err2, err3: mem.Allocator_Error
 	s.ids, err1 = make([]Id_Set, nk, allocator)
 	s.capture, err2 = make([]Capture_Stats, nk, allocator)
-	s.out, err3 = make([]u8, MAX_MESSAGE, allocator)
+	s.out, err3 = make([]u8, endpoint.MAX_MESSAGE, allocator)
 	ok := err1 == nil && err2 == nil && err3 == nil
 	for k in 0 ..< nk {
 		if !ok { break }
@@ -353,7 +354,7 @@ snap_server_encode :: proc(s: ^Snap_Server, p: ^Snap_Peer) -> (pkt: []u8, full: 
 		s.stats.fulls += 1
 	} else {
 		s.stats.deltas += 1
-		if n > FRAG_BYTES { s.stats.fragmented += 1 }
+		if n > endpoint.FRAG_BYTES { s.stats.fragmented += 1 }
 	}
 	return s.out[:n], base == nil
 }
@@ -492,7 +493,7 @@ snap_client_present :: proc "contextless" (c: ^Snap_Client, kind: int) -> []u64 
 // despawns. A refused packet changes nothing.
 snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
 	c.stats.bytes_in += len(pkt)
-	if len(pkt) > MAX_MESSAGE {
+	if len(pkt) > endpoint.MAX_MESSAGE {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated] += 1
 		return .Malformed

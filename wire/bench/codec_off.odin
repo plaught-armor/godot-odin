@@ -8,7 +8,7 @@ import "../bits"
 import wire "../."
 import "../transport"
 
-// The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
+// The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
 OFF_BUILD_HASH :: u64(0x124dbc88a2d7a5f0)
 

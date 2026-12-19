@@ -17,6 +17,7 @@ import "../../godot/Netsync"
 import wire "wire:."
 import "wire:transport"
 import "wire:crypto"
+import "wire:endpoint"
 
 Net_Kind :: enum u8 {
 	Walker,
@@ -167,7 +168,7 @@ Net_Sim :: struct {
 	sw, cw:  Net_World,
 	server:  Netsync.Server,
 	client:  Netsync.Client,
-	se, ce:  wire.Endpoint,
+	se, ce:  endpoint.Endpoint,
 	link:    transport.Ring_Link,
 	udp:     bool,
 	hist:    Net_History,
@@ -179,12 +180,12 @@ Net_Sim :: struct {
 	opened:  bit_set[Net_Opened],
 }
 
-net_server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+net_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	s := (^Net_Sim)(user)
 	Netsync.server_event(&s.server, ev)
 }
 
-net_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+net_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	s := (^Net_Sim)(user)
 	start := time.tick_now()
 	_, applied := Netsync.client_event(&s.client, ev)
@@ -196,7 +197,7 @@ net_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 // Opens both sides; the client does not connect yet. loss and dup are per mille, on both ends of
 // the Ring link; reorder adds up to 3 ticks of jitter that reorders datagrams. udp: real sockets
 // on 127.0.0.1 and no conditioner.
-net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup: int, reorder: bool, udp := false) -> bool {
+net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: endpoint.Security, loss, dup: int, reorder: bool, udp := false) -> bool {
 	s.world = {seed ~ 0x9e3779b97f4a7c15}
 	s.now = 1_000_000_000
 	s.udp = udp
@@ -212,7 +213,7 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup:
 	s.opened += {.Sides}
 	kp, ok := crypto.keypair_generate()
 	ok or_return
-	cfg := wire.Endpoint_Config {
+	cfg := endpoint.Config {
 		security   = security,
 		build_hash = s.codec.build_hash,
 		channels   = Netsync.CHANNELS[:],
@@ -240,16 +241,16 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup:
 		cond.seed = seed ~ 0xabcdef
 		ccfg.transport.backend, ccfg.transport.link, ccfg.transport.side, ccfg.transport.cond = .Ring, &s.link, 1, cond
 	}
-	wire.endpoint_open(&s.se, scfg, context.allocator) or_return
+	endpoint.open(&s.se, scfg, context.allocator) or_return
 	s.opened += {.Server}
-	wire.endpoint_open(&s.ce, ccfg, context.allocator) or_return
+	endpoint.open(&s.ce, ccfg, context.allocator) or_return
 	s.opened += {.Client}
 	return true
 }
 
 net_sim_close :: proc(s: ^Net_Sim) {
-	if .Client in s.opened { wire.endpoint_close(&s.ce, s.now) }
-	if .Server in s.opened { wire.endpoint_close(&s.se, s.now) }
+	if .Client in s.opened { endpoint.close(&s.ce, s.now) }
+	if .Server in s.opened { endpoint.close(&s.se, s.now) }
 	if .Link in s.opened { transport.ring_link_destroy(&s.link, context.allocator) }
 	if .Sides in s.opened {
 		Netsync.server_destroy(&s.server)
@@ -264,17 +265,17 @@ net_sim_close :: proc(s: ^Net_Sim) {
 
 net_sim_connect :: proc(s: ^Net_Sim) -> bool {
 	to := transport.addr4(127, 0, 0, 1, transport.local(&s.se.t).port) if s.udp else transport.Addr{}
-	return wire.endpoint_connect(&s.ce, to, nil, s.now)
+	return endpoint.connect(&s.ce, to, nil, s.now)
 }
 
 // The client, a spectator, polls, sends its ack and flushes; then the server polls and flushes,
 // at s.now.
 net_sim_pump :: proc(s: ^Net_Sim) {
-	wire.endpoint_poll(&s.ce, s.now)
+	endpoint.poll(&s.ce, s.now)
 	Netsync.client_send_input(&s.client, &s.ce, nil, s.client.snap.newest, s.now)
-	wire.endpoint_flush(&s.ce, s.now)
-	wire.endpoint_poll(&s.se, s.now)
-	wire.endpoint_flush(&s.se, s.now)
+	endpoint.flush(&s.ce, s.now)
+	endpoint.poll(&s.se, s.now)
+	endpoint.flush(&s.se, s.now)
 }
 
 // One server tick: the world steps, the server captures and sends, then both sides poll four
@@ -285,7 +286,7 @@ net_sim_tick :: proc(s: ^Net_Sim, n, moving: int) {
 		return
 	}
 	net_history_record(&s.hist, s.server.snap.tick, &s.sw)
-	wire.endpoint_flush(&s.se, s.now)
+	endpoint.flush(&s.se, s.now)
 	for _ in 0 ..< 4 {
 		s.now += NET_TICK_NS / 4
 		net_sim_pump(s)
@@ -611,7 +612,7 @@ NET_UDP_TICKS :: 120
 // moving, each sent, applied and acked over real sockets. Reports wire bytes per tick, the
 // client's receive time per tick, and the share of it in Netsync.client_event (check, apply,
 // ack) against the rest of the endpoint's poll (syscalls, decryption, channels).
-net_case_udp :: proc(security: wire.Security) -> (string, bool) {
+net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 	name := "udp encrypted" if security == .Encrypted else "udp plaintext"
 	s := new(Net_Sim)
 	defer free(s)
@@ -633,23 +634,23 @@ net_case_udp :: proc(security: wire.Security) -> (string, bool) {
 		s.now = time.tick_now()._nsec
 		if !net_world_step(&s.server.snap, &s.sw, &s.world, 256, 10) || !Netsync.server_tick(&s.server, &s.se, s.now) { s.bad += 1 }
 		net_history_record(&s.hist, s.server.snap.tick, &s.sw)
-		wire.endpoint_flush(&s.se, s.now)
+		endpoint.flush(&s.se, s.now)
 		for spin := 0; spin < 100_000 && s.client.snap.newest != s.server.snap.tick; spin += 1 {
 			start := time.tick_now()
 			s.now = start._nsec
-			wire.endpoint_poll(&s.ce, s.now)
+			endpoint.poll(&s.ce, s.now)
 			poll += time.tick_since(start)
 		}
 		Netsync.client_send_input(&s.client, &s.ce, nil, s.client.snap.newest, s.now)
-		wire.endpoint_flush(&s.ce, s.now)
-		wire.endpoint_poll(&s.se, s.now)
+		endpoint.flush(&s.ce, s.now)
+		endpoint.poll(&s.se, s.now)
 	}
 	// The acks of the last ticks.
 	for _ in 0 ..< 20 {
 		if s.server.snap.stats.acks >= NET_UDP_TICKS { break }
 		time.sleep(100 * time.Microsecond)
 		s.now = time.tick_now()._nsec
-		wire.endpoint_poll(&s.se, s.now)
+		endpoint.poll(&s.se, s.now)
 	}
 	c, v := s.client.snap.stats, s.server.snap.stats
 	bytes := s.se.t.stats.tx_bytes + s.ce.t.stats.tx_bytes - bytes0

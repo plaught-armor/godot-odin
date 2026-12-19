@@ -590,7 +590,7 @@ emit :: proc(pkg, prefix, root: string, seed: u64, shuffle: bool, kinds: []Kind,
 		if o.dir == "." { fmt.sbprintfln(&b, "import %s \"%s.\"", o.name, root) } else { fmt.sbprintfln(&b, "import \"%s%s\"", root, o.dir) }
 	}
 	fmt.sbprintln(&b)
-	fmt.sbprintln(&b, "// The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other")
+	fmt.sbprintln(&b, "// The schema and the seed together: endpoint.Config.build_hash, so a peer built from other")
 	fmt.sbprintln(&b, "// structs, tags or seed is refused at hello.")
 	fmt.sbprintfln(&b, "%sBUILD_HASH :: u64(0x%016x)\n", strings.to_upper(prefix), build)
 

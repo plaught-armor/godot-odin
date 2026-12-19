@@ -1,4 +1,4 @@
-package wire
+package endpoint
 
 // Endpoint: connections over one transport. A server takes many clients; a client has one
 // connection, to one server.
@@ -9,9 +9,9 @@ package wire
 // Time comes in: every proc that can send or time out takes now_ns, a monotonic clock in
 // nanoseconds the caller reads once per tick. wire never reads a clock.
 //
-// Security (Endpoint_Config.security, fixed at open):
+// Security (Config.security, fixed at open):
 //   .Encrypted  (default) Noise NK handshake, then an AEAD on every packet: ChaCha20-Poly1305 or
-//               AES-256-GCM (Endpoint_Config.cipher; see crypto.odin for how .Auto picks).
+//               AES-256-GCM (Config.cipher; see crypto.odin for how .Auto picks).
 //   .Plaintext  the same packets, checks, limits, cookie path and replay window, with the AEAD
 //               step skipped. It gives NO protection: anyone on the path can read every packet,
 //               inject packets and take over the connection. Use it only in process (the Ring
@@ -20,22 +20,22 @@ package wire
 // on-path rewrite of it breaks the handshake. Both sides must be set the same: a server refuses
 // a hello in the other mode, and a client never offers or accepts the other mode. A mismatch
 // fails the connection with a logged error on both sides (the server logs the first one and
-// counts the rest in Endpoint_Stats.refused_mode, so a flood cannot fill the log).
+// counts the rest in Stats.refused_mode, so a flood cannot fill the log).
 //
-// Build hash (Endpoint_Config.build_hash): a 64-bit hash of the protocol and build, chosen by the
+// Build hash (Config.build_hash): a 64-bit hash of the protocol and build, chosen by the
 // game. The hello carries it, and in .Encrypted it is mixed into the Noise prologue next to the
 // mode. A server refuses a client whose hash differs, and both sides log an error naming both
-// hashes (the server only the first time; Endpoint_Stats.refused_build counts them all).
+// hashes (the server only the first time; Stats.refused_build counts them all).
 //
-// crypto.Cipher (Endpoint_Config.cipher, .Encrypted only): the hello carries the client's offer in byte 3
+// crypto.Cipher (Config.cipher, .Encrypted only): the hello carries the client's offer in byte 3
 // and the prologue binds it. A server refuses an offer it does not take (Refuse_Reason
-// .Cipher_Mismatch, naming the cipher it would take; Endpoint_Stats.refused_cipher counts them; a pinned
+// .Cipher_Mismatch, naming the cipher it would take; Stats.refused_cipher counts them; a pinned
 // server logs the first); an .Auto client retries once with the named cipher, a pinned one fails. The
 // welcome echoes the cipher, and the client drops a welcome whose echo is not its offer before
 // it touches the handshake. In .Plaintext the cipher setting is ignored: byte 3 is 0, and a
-// server drops a Plaintext hello with any other value (Endpoint_Stats.bad_cipher).
+// server drops a Plaintext hello with any other value (Stats.bad_cipher).
 //
-// A packet of any other WIRE_VERSION is dropped before it is read (Endpoint_Stats.bad_version).
+// A packet of any other WIRE_VERSION is dropped before it is read (Stats.bad_version).
 // A peer built from another codec is refused at hello by its build hash.
 //
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
@@ -55,7 +55,7 @@ package wire
 //
 // Before anything is decrypted a packet must pass, in order: length, version, type, connection
 // id, source address (it must match the connection's), and the replay window. A failure only
-// bumps a counter in Endpoint_Stats; nothing is logged per packet.
+// bumps a counter in Stats; nothing is logged per packet.
 //
 // Handshake: the client sends its hello at once, then again after 250 ms, doubling the gap, and
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
@@ -80,8 +80,8 @@ import "core:crypto/siphash"
 import "core:encoding/endian"
 import "core:mem"
 import "core:sync"
-import "transport"
-import "crypto"
+import "../transport"
+import "../crypto"
 
 WIRE_VERSION :: 2
 HELLO_BYTES :: transport.MTU_DEFAULT
@@ -162,7 +162,7 @@ Event :: struct {
 
 Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
 
-Endpoint_Config :: struct {
+Config :: struct {
 	role:            Role,
 	security:        Security,
 	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
@@ -183,7 +183,7 @@ Endpoint_Config :: struct {
 	user:            rawptr,
 }
 
-Endpoint_Stats :: struct {
+Stats :: struct {
 	// dropped before decrypt
 	short:            int,
 	bad_version:      int,
@@ -269,7 +269,7 @@ Open_Packet :: struct {
 }
 
 Endpoint :: struct {
-	cfg:        Endpoint_Config,
+	cfg:        Config,
 	t:          transport.Transport,
 	conns:      []Conn,
 	ids:        Id_Table, // connection id -> conn index
@@ -296,7 +296,7 @@ Endpoint :: struct {
 	build_logged: bool,
 	cipher_logged: bool,
 	allocator:  mem.Allocator,
-	stats:      Endpoint_Stats,
+	stats:      Stats,
 }
 
 @(private)
@@ -319,7 +319,7 @@ auto_cipher_logged: bool
 
 // Open / close ---------------------------------------------------------------------------------
 
-endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocator) -> bool {
+open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	e^ = {}
 	e.allocator = allocator
 	e.thread = sync.current_thread_id()
@@ -335,12 +335,12 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 	log := c.transport.log
 	if len(c.channels) > MAX_CHANNELS || len(c.prologue) > MAX_PROLOGUE || c.chunks_per_conn > 65535 ||
 	   c.sent_packets & (c.sent_packets - 1) != 0 || c.sent_packets < 64 {
-		transport.logf(log, .Error, "wire: endpoint_open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
+		transport.logf(log, .Error, "wire: endpoint.open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
 			len(c.channels), MAX_CHANNELS, len(c.prologue), MAX_PROLOGUE, c.chunks_per_conn, c.sent_packets)
 		return false
 	}
 	if c.transport.mtu != 0 && c.transport.mtu < transport.MTU_DEFAULT {
-		transport.logf(log, .Error, "wire: endpoint_open: mtu %d is under %d", c.transport.mtu, transport.MTU_DEFAULT)
+		transport.logf(log, .Error, "wire: endpoint.open: mtu %d is under %d", c.transport.mtu, transport.MTU_DEFAULT)
 		return false
 	}
 	if c.security == .Encrypted {
@@ -371,7 +371,7 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
 	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) }
 	if !ok {
-		transport.logf(log, .Error, "wire: endpoint_open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
+		transport.logf(log, .Error, "wire: endpoint.open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
 		endpoint_free(e)
 		return false
 	}
@@ -386,7 +386,7 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 }
 
 // Says goodbye to every connection, sends what is queued, and frees everything.
-endpoint_close :: proc(e: ^Endpoint, now_ns: i64) {
+close :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
 	for &c, i in e.conns {
@@ -460,7 +460,7 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 }
 
 // Ends a connection from our side: DISCONNECT_COPIES disconnect packets, then free.
-endpoint_disconnect :: proc(e: ^Endpoint, h: Conn_Handle, now_ns: i64) {
+disconnect :: proc(e: ^Endpoint, h: Conn_Handle, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
 	ci := conn_of(e, h)
@@ -479,21 +479,21 @@ send_disconnect :: proc(e: ^Endpoint, ci: int, why: Disconnect_Reason) {
 	}
 }
 
-endpoint_conn_count :: proc(e: ^Endpoint) -> int {
+conn_count :: proc(e: ^Endpoint) -> int {
 	n := 0
 	for c in e.conns { if c.state == .Connected { n += 1 } }
 	return n
 }
 
 // The connected peer's address, or false.
-endpoint_conn_addr :: proc(e: ^Endpoint, h: Conn_Handle) -> (transport.Addr, bool) {
+conn_addr :: proc(e: ^Endpoint, h: Conn_Handle) -> (transport.Addr, bool) {
 	ci := conn_of(e, h)
 	if ci < 0 { return {}, false }
 	return e.conns[ci].addr, true
 }
 
 // Smoothed round trip time, from acked reliable packets.
-endpoint_rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
+rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 	ci := conn_of(e, h)
 	if ci < 0 { return 0 }
 	return e.conns[ci].cs.srtt_ns
@@ -501,7 +501,7 @@ endpoint_rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 
 // Client: start connecting. payload (at most MAX_HELLO_PAYLOAD bytes) reaches the server in its
 // Connected event. A Connected, Refused or Connect_Failed event follows from a later poll.
-endpoint_connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64) -> bool {
+connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64) -> bool {
 	check_thread(e)
 	e.now = now_ns
 	c := &e.conns[0]
@@ -516,7 +516,7 @@ endpoint_connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, no
 	c.payload_len = copy(c.payload[:], payload)
 	mem.zero_slice(e.hello)
 	if !hello_build(e) {
-		transport.logf(e.t.log, .Error, "wire: endpoint_connect: bad server public key")
+		transport.logf(e.t.log, .Error, "wire: endpoint.connect: bad server public key")
 		conn_free(e, 0)
 		return false
 	}
@@ -562,7 +562,7 @@ conn_cipher :: proc(e: ^Endpoint, h: Conn_Handle) -> crypto.Cipher {
 }
 
 // Client: the one connection's handle once connected.
-endpoint_server :: proc(e: ^Endpoint) -> (Conn_Handle, bool) {
+server :: proc(e: ^Endpoint) -> (Conn_Handle, bool) {
 	if len(e.conns) == 0 || e.conns[0].state != .Connected { return {}, false }
 	return handle_of(e, 0), true
 }
@@ -571,7 +571,7 @@ endpoint_server :: proc(e: ^Endpoint) -> (Conn_Handle, bool) {
 
 // Receives everything waiting, runs timers and resends, and sends what is queued. Events arrive
 // through cfg.on_event during the call.
-endpoint_poll :: proc(e: ^Endpoint, now_ns: i64) {
+poll :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
 	for _ in 0 ..< 64 {
@@ -615,7 +615,7 @@ endpoint_poll :: proc(e: ^Endpoint, now_ns: i64) {
 }
 
 // Sends what is queued without waiting for the next poll.
-endpoint_flush :: proc(e: ^Endpoint, now_ns: i64) {
+flush :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
 	tx_flush(e)
@@ -623,7 +623,7 @@ endpoint_flush :: proc(e: ^Endpoint, now_ns: i64) {
 
 // Queues a message. Unreliable and sequenced messages go out at the next flush or poll and are
 // never stored; reliable ones are stored until acked.
-endpoint_send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64) -> Send_Result {
+send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64) -> Send_Result {
 	check_thread(e)
 	e.now = now_ns
 	ci := conn_of(e, h)
