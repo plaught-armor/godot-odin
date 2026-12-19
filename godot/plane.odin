@@ -8,7 +8,6 @@ package godot
 // Variant holding the Vector3 found, or a nil Variant when there is none, as the engine's binds
 // do. tools/odin_bindgen.py leaves these names out of godot/gen_builtins.odin.
 
-import gde "../gdextension"
 
 @(private) PLANE_NOT_FINITE :: "Plane cannot be normalized, the distance and the normal should be finite."
 

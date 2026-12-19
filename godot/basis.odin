@@ -17,7 +17,6 @@ package godot
 
 import "core:c/libc"
 import "core:math"
-import gde "../gdextension"
 
 @(private) Basis_Rows :: [3]Vector3
 

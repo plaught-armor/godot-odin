@@ -100,9 +100,13 @@ ring_reset_sides :: proc "contextless" (r: ^Spsc_Ring($T, $N)) {
 	intrinsics.atomic_store_explicit(&r.consumer, 0, .Relaxed)
 }
 
+// The calling thread's id. Not generic, so the sync import is used even where no ring is made.
+@(private)
+ring_thread_id :: proc "contextless" () -> int { return sync.current_thread_id() }
+
 @(private)
 ring_check_side :: proc "contextless" (r: ^Spsc_Ring($T, $N), side: ^int) {
-	id := sync.current_thread_id()
+	id := ring_thread_id()
 	seen := intrinsics.atomic_load_explicit(side, .Relaxed)
 	if seen == id { return }
 	if seen == 0 {

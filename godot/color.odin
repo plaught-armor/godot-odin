@@ -11,7 +11,6 @@ package godot
 
 import "base:intrinsics"
 import "core:c/libc"
-import gde "../gdextension"
 
 // A float truncated to int32 as the engine's x86-64 build converts it: toward zero, and the
 // lowest int32 for NaN, infinities and anything out of range.
