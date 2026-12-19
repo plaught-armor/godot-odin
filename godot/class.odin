@@ -287,6 +287,7 @@ entry :: proc "contextless" (
 
 @(private)
 initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
+	main_tp = thread_pointer()
 	if level == .INITIALIZATION_EDITOR {
 		if class_docs != "" && gde.editor_help_load_xml_from_utf8_chars_and_len != nil {
 			gde.editor_help_load_xml_from_utf8_chars_and_len(cstring(raw_data(class_docs)), gde.Int(len(class_docs)))
