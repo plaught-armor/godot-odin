@@ -6,6 +6,7 @@ import "../../godot"
 import "../../godot/Netsync"
 import wire "wire:."
 import "wire:transport"
+import "wire:crypto"
 
 // Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server's entity positions
 // sent through godot/Netsync and package wire's generated codec to a spectator client, as deltas
@@ -121,7 +122,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 		}
 		self.server_ents[i].pos = {f32(i % 32), 0, f32(i / 32)}
 	}
-	kp, ok := wire.keypair_generate()
+	kp, ok := crypto.keypair_generate()
 	if !ok {
 		godot.error("odin: NetsyncOdin.setup: no keypair")
 		return false

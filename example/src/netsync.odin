@@ -16,6 +16,7 @@ import "../../godot"
 import "../../godot/Netsync"
 import wire "wire:."
 import "wire:transport"
+import "wire:crypto"
 
 Net_Kind :: enum u8 {
 	Walker,
@@ -209,7 +210,7 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup:
 		return false
 	}
 	s.opened += {.Sides}
-	kp, ok := wire.keypair_generate()
+	kp, ok := crypto.keypair_generate()
 	ok or_return
 	cfg := wire.Endpoint_Config {
 		security   = security,

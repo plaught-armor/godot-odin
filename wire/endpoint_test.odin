@@ -8,6 +8,7 @@ import "core:strings"
 import "core:testing"
 import "core:time"
 import "transport"
+import "crypto"
 
 @(private = "file")
 Msg :: struct {
@@ -96,14 +97,14 @@ Pair :: struct {
 	s, c:   Endpoint,
 	rs, rc: Rec,
 	now:    i64,
-	kp:     Keypair,
+	kp:     crypto.Keypair,
 }
 
 @(private = "file")
 pair_open :: proc(p: ^Pair, scfg, ccfg: Endpoint_Config) -> bool {
 	transport.ring_link_init(&p.link, 512, transport.MTU_DEFAULT, context.allocator) or_return
 	ok: bool
-	p.kp, ok = keypair_generate()
+	p.kp, ok = crypto.keypair_generate()
 	ok or_return
 	p.now = 1_000_000_000
 	s, c := scfg, ccfg
@@ -462,7 +463,7 @@ test_endpoint_spoof_flood :: proc(t: ^testing.T) {
 	replies, reply_bytes, sent_bytes := 0, 0, 0
 	for i in 0 ..< 20_000 {
 		for &b in buf { b = u8(rand.uint32(rand.default_random_generator(&r))) }
-		buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(Cipher.ChaCha)
+		buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(crypto.Cipher.ChaCha)
 		endian_put_u64(buf[32:], 0)
 		buf[28], buf[29] = 32, 0
 		n := HELLO_BYTES if i % 5 != 0 else 600
@@ -677,7 +678,7 @@ test_endpoint_pending_eviction :: proc(t: ^testing.T) {
 	{
 		hello := make([]u8, HELLO_BYTES)
 		defer delete(hello)
-		hello[0], hello[1], hello[2], hello[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(Cipher.ChaCha)
+		hello[0], hello[1], hello[2], hello[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(crypto.Cipher.ChaCha)
 		endian_put_u64(hello[4:], 77)
 		hello[28] = 64
 		d := transport.Datagram{buf = hello, len = len(hello)}
@@ -726,13 +727,13 @@ test_endpoint_forged_welcome :: proc(t: ^testing.T) {
 	pair_close(&p)
 }
 
-// Cipher tests ----------------------------------------------------------------------------------
+// crypto.Cipher tests ----------------------------------------------------------------------------------
 
 // A pinned server refuses the other pinned cipher, both ways: Refused with Cipher_Mismatch, both
 // sides count it and log it.
 @(test)
 test_endpoint_cipher_mismatch :: proc(t: ^testing.T) {
-	for pins in ([?][2]Cipher{{.ChaCha, .AES_GCM}, {.AES_GCM, .ChaCha}}) {
+	for pins in ([?][2]crypto.Cipher{{.ChaCha, .AES_GCM}, {.AES_GCM, .ChaCha}}) {
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:], cipher = pins[0]}, {channels = CHANS[:], cipher = pins[1]}))
 		testing.expect(t, !connect(t, &p))
@@ -741,7 +742,7 @@ test_endpoint_cipher_mismatch :: proc(t: ^testing.T) {
 		testing.expect_value(t, p.s.stats.refused_cipher, 1)
 		testing.expect_value(t, p.c.stats.refused_cipher, 1)
 		testing.expect_value(t, endpoint_conn_count(&p.s), 0)
-		testing.expect(t, logs_have("refused a client offering", cipher_name(pins[1]), cipher_name(pins[0])))
+		testing.expect(t, logs_have("refused a client offering", crypto.cipher_name(pins[1]), crypto.cipher_name(pins[0])))
 		testing.expect(t, logs_have("the server takes only", "pinned"))
 		testing.expect_value(t, nlogged, 2)
 		pair_close(&p)
@@ -752,8 +753,8 @@ test_endpoint_cipher_mismatch :: proc(t: ^testing.T) {
 // ChaCha (what an Auto client without AES-NI offers).
 @(test)
 test_endpoint_cipher_auto_agree :: proc(t: ^testing.T) {
-	want, _ := cipher_resolve(.Auto, aes_hw())
-	for pin in ([?]Cipher{.Auto, .ChaCha}) {
+	want, _ := crypto.cipher_resolve(.Auto, crypto.aes_hw())
+	for pin in ([?]crypto.Cipher{.Auto, .ChaCha}) {
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:], cipher = pin}))
 		testing.expect(t, connect(t, &p))
@@ -771,20 +772,20 @@ test_endpoint_cipher_auto_agree :: proc(t: ^testing.T) {
 // and names ChaCha: an Auto client retries once and connects on ChaCha; a pinned AES client fails.
 @(test)
 test_endpoint_cipher_no_hw_server :: proc(t: ^testing.T) {
-	for pin in ([?]Cipher{.Auto, .AES_GCM}) {
+	for pin in ([?]crypto.Cipher{.Auto, .AES_GCM}) {
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:], cipher = pin}))
-		p.s.offer, p.s.takes = cipher_resolve(.Auto, false)
-		p.c.offer, _ = cipher_resolve(pin, true)
-		testing.expect_value(t, p.c.offer, Cipher.AES_GCM)
+		p.s.offer, p.s.takes = crypto.cipher_resolve(.Auto, false)
+		p.c.offer, _ = crypto.cipher_resolve(pin, true)
+		testing.expect_value(t, p.c.offer, crypto.Cipher.AES_GCM)
 		ok := connect(t, &p)
 		testing.expect_value(t, p.s.stats.refused_cipher, 1)
 		testing.expect_value(t, p.c.stats.refused_cipher, 1)
 		if pin == .Auto {
 			testing.expect(t, ok)
 			h, _ := endpoint_server(&p.c)
-			testing.expect_value(t, conn_cipher(&p.c, h), Cipher.ChaCha)
-			testing.expect_value(t, conn_cipher(&p.s, p.rs.conn), Cipher.ChaCha)
+			testing.expect_value(t, conn_cipher(&p.c, h), crypto.Cipher.ChaCha)
+			testing.expect_value(t, conn_cipher(&p.s, p.rs.conn), crypto.Cipher.ChaCha)
 			testing.expect(t, logs_have("retrying once with ChaCha20-Poly1305"))
 			testing.expect_value(t, nlogged, 0) // the server is Auto: no error; the retry is Info
 		} else {
@@ -839,10 +840,10 @@ test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 		p.c.offer = .AES_GCM
 		testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
-		forge_refuse(&p, u8(Cipher.ChaCha))
-		testing.expect_value(t, p.c.conns[0].cipher, Cipher.ChaCha)
+		forge_refuse(&p, u8(crypto.Cipher.ChaCha))
+		testing.expect_value(t, p.c.conns[0].cipher, crypto.Cipher.ChaCha)
 		testing.expect(t, p.c.conns[0].retried)
-		forge_refuse(&p, u8(Cipher.AES_GCM)) // not followed: the client fails rather than loop
+		forge_refuse(&p, u8(crypto.Cipher.AES_GCM)) // not followed: the client fails rather than loop
 		testing.expect_value(t, rec_count(&p.rc, .Refused), 1)
 		testing.expect(t, logs_have("already retried once"))
 		pair_close(&p)
@@ -856,12 +857,12 @@ test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
 test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
-	p.s.offer, p.s.takes = cipher_resolve(.Auto, true)
+	p.s.offer, p.s.takes = crypto.cipher_resolve(.Auto, true)
 	p.c.offer = .AES_GCM
 	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
-	hello[3] = u8(Cipher.ChaCha)
+	hello[3] = u8(crypto.Cipher.ChaCha)
 	d := transport.Datagram{buf = hello, len = len(hello)}
 	p.s.now = p.now
 	packet_in(&p.s, &d)
@@ -870,7 +871,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	// a welcome echoing the wrong cipher
 	saved := p.c.conns[0].hs
 	w: [WELCOME_MAX]u8
-	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(Cipher.ChaCha)
+	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(crypto.Cipher.ChaCha)
 	endian_put_u64(w[4:], p.c.conns[0].client_id)
 	dw := transport.Datagram{buf = w[:], len = len(w)}
 	packet_in(&p.c, &dw)
@@ -883,7 +884,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	}
 	h, ok := endpoint_server(&p.c)
 	testing.expect(t, ok)
-	testing.expect_value(t, conn_cipher(&p.c, h), Cipher.AES_GCM)
+	testing.expect_value(t, conn_cipher(&p.c, h), crypto.Cipher.AES_GCM)
 	testing.expect_value(t, nlogged, 0)
 	pair_close(&p)
 }
@@ -899,7 +900,7 @@ test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 	testing.expect_value(t, p.c.hello[3], 0)
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
-	hello[3] = u8(Cipher.ChaCha)
+	hello[3] = u8(crypto.Cipher.ChaCha)
 	d := transport.Datagram{buf = hello, len = len(hello)}
 	p.s.now = p.now
 	packet_in(&p.s, &d)
@@ -911,7 +912,7 @@ test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 	}
 	h, ok := endpoint_server(&p.c)
 	testing.expect(t, ok)
-	testing.expect_value(t, conn_cipher(&p.c, h), Cipher.Auto)
+	testing.expect_value(t, conn_cipher(&p.c, h), crypto.Cipher.Auto)
 	testing.expect_value(t, nlogged, 0)
 	pair_close(&p)
 }
@@ -920,7 +921,7 @@ test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 // fails its tag, nothing crashes, the replay window does not move, and the connection still works.
 @(test)
 test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
-	for cipher in ([?]Cipher{.ChaCha, .AES_GCM}) {
+	for cipher in ([?]crypto.Cipher{.ChaCha, .AES_GCM}) {
 		p: Pair
 		cfg := Endpoint_Config{channels = CHANS[:], cipher = cipher}
 		testing.expect(t, pair_open(&p, cfg, cfg))
@@ -934,7 +935,7 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 		N :: 20_000
 		top := c.cs.rx_top
 		for _ in 0 ..< N {
-			n := DATA_HEADER + ACK_BYTES + TAG_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - TAG_BYTES))
+			n := DATA_HEADER + ACK_BYTES + crypto.TAG_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - crypto.TAG_BYTES))
 			for &b in buf[:n] { b = u8(rand.uint32(g)) }
 			buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Data), u8(Security.Encrypted), 0
 			endian_put_u64(buf[4:], c.id)

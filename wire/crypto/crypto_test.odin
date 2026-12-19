@@ -1,9 +1,9 @@
-package wire
+package wire_crypto
 
 import "core:crypto/aead"
 import "core:mem"
 import "core:testing"
-import "transport"
+import "../transport"
 
 @(private = "file")
 PROLOGUE := [?]u8{'w', 'i', 'r', 'e', 1}

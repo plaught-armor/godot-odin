@@ -9,6 +9,7 @@ import "core:os"
 import "core:time"
 import wire ".."
 import "../transport"
+import "../crypto"
 
 DGRAM :: 1200
 BATCH :: 64
@@ -91,13 +92,13 @@ pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: transport.Backend, security: wire.Security, gso_gro := false, cipher := wire.Cipher.ChaCha) {
+bench_endpoint :: proc(name: string, backend: transport.Backend, security: wire.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
 	defer free(p)
 	channels := [1]wire.Channel_Kind{.Unreliable}
-	kp, _ := wire.keypair_generate()
+	kp, _ := crypto.keypair_generate()
 	cfg := wire.Endpoint_Config {
 		security   = security,
 		cipher     = cipher,
@@ -237,26 +238,26 @@ bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
 
 // bench_seal times session_seal alone, one packet body of n bytes under each cipher, after a
 // real handshake so the context is the one an endpoint uses.
-bench_seal :: proc(cipher: wire.Cipher, n: int) {
+bench_seal :: proc(cipher: crypto.Cipher, n: int) {
 	ROUNDS :: 200_000
-	kp, _ := wire.keypair_generate()
-	hc, hs: wire.Handshake
+	kp, _ := crypto.keypair_generate()
+	hc, hs: crypto.Handshake
 	m1buf, m2buf, pbuf: [256]u8
 	prologue := [?]u8{'b', 'e', 'n', 'c', 'h'}
-	cli, srv: wire.Session
-	m1, _ := wire.handshake_client_begin(&hc, cipher, kp.public, prologue[:], nil, m1buf[:])
-	_, ok := wire.handshake_server_read(&hs, cipher, &kp, prologue[:], m1, pbuf[:])
-	m2, _ := wire.handshake_server_finish(&hs, nil, m2buf[:], &srv)
-	_, ok2 := wire.handshake_client_finish(&hc, m2, pbuf[:], &cli)
+	cli, srv: crypto.Session
+	m1, _ := crypto.handshake_client_begin(&hc, cipher, kp.public, prologue[:], nil, m1buf[:])
+	_, ok := crypto.handshake_server_read(&hs, cipher, &kp, prologue[:], m1, pbuf[:])
+	m2, _ := crypto.handshake_server_finish(&hs, nil, m2buf[:], &srv)
+	_, ok2 := crypto.handshake_client_finish(&hc, m2, pbuf[:], &cli)
 	if !ok || !ok2 { fmt.eprintln("bench_seal: handshake failed"); return }
-	defer wire.session_destroy(&cli)
-	defer wire.session_destroy(&srv)
+	defer crypto.session_destroy(&cli)
+	defer crypto.session_destroy(&srv)
 	buf: [1200]u8
-	tag: [wire.TAG_BYTES]u8
+	tag: [crypto.TAG_BYTES]u8
 	aad: [20]u8
 	start := time.tick_now()
 	for i in 0 ..< ROUNDS {
-		wire.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:])
+		crypto.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:])
 	}
 	ns := f64(time.duration_nanoseconds(time.tick_since(start))) / ROUNDS
 	fmt.printfln("seal %-8v %5d B  %7.0f ns/packet", cipher, n, ns)

@@ -27,7 +27,7 @@ package wire
 // mode. A server refuses a client whose hash differs, and both sides log an error naming both
 // hashes (the server only the first time; Endpoint_Stats.refused_build counts them all).
 //
-// Cipher (Endpoint_Config.cipher, .Encrypted only): the hello carries the client's offer in byte 3
+// crypto.Cipher (Endpoint_Config.cipher, .Encrypted only): the hello carries the client's offer in byte 3
 // and the prologue binds it. A server refuses an offer it does not take (Refuse_Reason
 // .Cipher_Mismatch, naming the cipher it would take; Endpoint_Stats.refused_cipher counts them; a pinned
 // server logs the first); an .Auto client retries once with the named cipher, a pinned one fails. The
@@ -81,6 +81,7 @@ import "core:encoding/endian"
 import "core:mem"
 import "core:sync"
 import "transport"
+import "crypto"
 
 WIRE_VERSION :: 2
 HELLO_BYTES :: transport.MTU_DEFAULT
@@ -89,9 +90,9 @@ COOKIE_BYTES :: 16
 COOKIE_PACKET :: 12 + COOKIE_BYTES
 REFUSE_PACKET :: 21
 WELCOME_HEADER :: 12
-WELCOME_MAX :: WELCOME_HEADER + HANDSHAKE_OVERHEAD + 8
+WELCOME_MAX :: WELCOME_HEADER + crypto.HANDSHAKE_OVERHEAD + 8
 DATA_HEADER :: 20
-MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - HANDSHAKE_OVERHEAD
+MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - crypto.HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
 PROLOGUE_FIXED :: 15 // "wire", version, mode, cipher, build hash
 PROLOGUE_CIPHER :: 6
@@ -164,11 +165,11 @@ Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
 Endpoint_Config :: struct {
 	role:            Role,
 	security:        Security,
-	cipher:          Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
+	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
 	build_hash:      u64, // protocol and build; both sides must match
 	transport:       transport.Config,
-	keypair:         Keypair, // server, .Encrypted
-	server_public:   Key, // client, .Encrypted
+	keypair:         crypto.Keypair, // server, .Encrypted
+	server_public:   crypto.Key, // client, .Encrypted
 	prologue:        []u8, // the game's own bytes, mixed into the handshake; at most MAX_PROLOGUE
 	channels:        []Channel_Kind, // the same list on both sides
 	max_conns:       int, // server; 0 for 64
@@ -235,11 +236,11 @@ Conn :: struct {
 	id:           u64,
 	client_id:    u64,
 	addr:         transport.Addr,
-	sess:         Session,
-	hs:           Handshake,
+	sess:         crypto.Session,
+	hs:           crypto.Handshake,
 	last_recv_ns: i64,
 	last_send_ns: i64,
-	cipher:       Cipher, // .Encrypted: client: the offer; server: the one taken
+	cipher:       crypto.Cipher, // .Encrypted: client: the offer; server: the one taken
 	retried:      bool, // client: the hello was rebuilt once for a cipher refuse
 	start_ns:     i64, // client: first hello; server: the welcome
 	next_ns:      i64, // client: next hello resend
@@ -289,8 +290,8 @@ Endpoint :: struct {
 	npending:   int, // server: conns in .Pending
 	now:        i64,
 	thread:     int,
-	offer:      Cipher, // .Encrypted: what a client offers, and what a server names in a refuse
-	takes:      bit_set[Cipher], // server, .Encrypted: offers it accepts
+	offer:      crypto.Cipher, // .Encrypted: what a client offers, and what a server names in a refuse
+	takes:      bit_set[crypto.Cipher], // server, .Encrypted: offers it accepts
 	mode_logged: bool,
 	build_logged: bool,
 	cipher_logged: bool,
@@ -309,7 +310,7 @@ check_thread :: #force_inline proc "contextless" (e: ^Endpoint) {
 
 @(private)
 tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
-	return TAG_BYTES if e.cfg.security == .Encrypted else 0
+	return crypto.TAG_BYTES if e.cfg.security == .Encrypted else 0
 }
 
 // Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
@@ -343,11 +344,11 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 		return false
 	}
 	if c.security == .Encrypted {
-		hw := aes_hw()
-		e.offer, e.takes = cipher_resolve(c.cipher, hw)
+		hw := crypto.aes_hw()
+		e.offer, e.takes = crypto.cipher_resolve(c.cipher, hw)
 		if c.cipher == .Auto && !sync.atomic_exchange(&auto_cipher_logged, true) {
 			if c.role == .Client {
-				transport.logf(log, .Info, "wire: cipher Auto offers %s (%s)", cipher_name(e.offer), "AES-NI and PCLMULQDQ present" if hw else "no AES-NI or PCLMULQDQ")
+				transport.logf(log, .Info, "wire: cipher Auto offers %s (%s)", crypto.cipher_name(e.offer), "AES-NI and PCLMULQDQ present" if hw else "no AES-NI or PCLMULQDQ")
 			} else {
 				transport.logf(log, .Info, "wire: cipher Auto takes %s", "AES-256-GCM and ChaCha20-Poly1305" if hw else "only ChaCha20-Poly1305 (no AES-NI or PCLMULQDQ)")
 			}
@@ -377,9 +378,9 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 	for &conn, i in e.conns { chan_init(&conn.cs, c.channels, c.chunks_per_conn, c.sent_packets, e.block[i * per:][:per]) }
 	for &b in e.buckets { b.tokens = f64(c.hello_burst) }
 	e.global.tokens = f64(c.global_burst)
-	random_bytes(e.bucket_key[:])
-	random_bytes(e.cookie_key[:])
-	random_bytes(e.hello_key[:])
+	crypto.random_bytes(e.bucket_key[:])
+	crypto.random_bytes(e.cookie_key[:])
+	crypto.random_bytes(e.hello_key[:])
 	e.op.ci = -1
 	return true
 }
@@ -449,8 +450,8 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
 		e.npending -= 1
 	}
-	session_destroy(&c.sess)
-	handshake_reset(&c.hs)
+	crypto.session_destroy(&c.sess)
+	crypto.handshake_reset(&c.hs)
 	chan_reset(&c.cs)
 	gen := c.gen + 1
 	cs := c.cs
@@ -507,7 +508,7 @@ endpoint_connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, no
 	if e.cfg.role != .Client || c.state != .Free || len(payload) > MAX_HELLO_PAYLOAD { return false }
 	id: [8]u8
 	for c.client_id == 0 {
-		random_bytes(id[:])
+		crypto.random_bytes(id[:])
 		c.client_id = endian.unchecked_get_u64le(id[:])
 	}
 	c.addr = server
@@ -540,9 +541,9 @@ hello_build :: proc(e: ^Endpoint) -> bool {
 	case .Encrypted:
 		h[3] = u8(c.cipher)
 		e.prologue[PROLOGUE_CIPHER] = u8(c.cipher)
-		handshake_reset(&c.hs)
+		crypto.handshake_reset(&c.hs)
 		ok: bool
-		body, ok = handshake_client_begin(&c.hs, c.cipher, e.cfg.server_public, e.prologue[:e.prolen], payload, h[HELLO_HEADER:])
+		body, ok = crypto.handshake_client_begin(&c.hs, c.cipher, e.cfg.server_public, e.prologue[:e.prolen], payload, h[HELLO_HEADER:])
 		if !ok { return false }
 	case .Plaintext:
 		body = h[HELLO_HEADER:][:len(payload)]
@@ -554,7 +555,7 @@ hello_build :: proc(e: ^Endpoint) -> bool {
 }
 
 // conn_cipher is the cipher a connection seals with (.Auto, meaning none, in .Plaintext).
-conn_cipher :: proc(e: ^Endpoint, h: Conn_Handle) -> Cipher {
+conn_cipher :: proc(e: ^Endpoint, h: Conn_Handle) -> crypto.Cipher {
 	ci := conn_of(e, h)
 	if ci < 0 { return .Auto }
 	return e.conns[ci].cipher
@@ -668,17 +669,17 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	if ci < 0 { e.stats.unknown_conn += 1; return }
 	c := &e.conns[ci]
 	if c.addr != from { e.stats.wrong_addr += 1; return }
-	if !replay_check(&c.sess.rx, seq) { e.stats.replayed += 1; return }
+	if !crypto.replay_check(&c.sess.rx, seq) { e.stats.replayed += 1; return }
 	body := p[DATA_HEADER:len(p) - tl]
 	switch e.cfg.security {
 	case .Encrypted:
-		if !session_open(&c.sess, seq, p[:DATA_HEADER], body, p[len(p) - tl:], body) {
+		if !crypto.session_open(&c.sess, seq, p[:DATA_HEADER], body, p[len(p) - tl:], body) {
 			e.stats.auth_failed += 1
 			return
 		}
 	case .Plaintext:
 	}
-	replay_mark(&c.sess.rx, seq)
+	crypto.replay_mark(&c.sess.rx, seq)
 	e.stats.rx_packets += 1
 	c.last_recv_ns = e.now
 	if c.state == .Pending {
@@ -730,7 +731,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		send_refuse(e, from, client_id, .Mode_Mismatch)
 		return
 	}
-	offer := Cipher(p[3])
+	offer := crypto.Cipher(p[3])
 	switch e.cfg.security {
 	case .Encrypted:
 		if offer != .ChaCha && offer != .AES_GCM { e.stats.bad_cipher += 1; return }
@@ -752,7 +753,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		// only a pinned server's refusal is logged.
 		if e.cfg.cipher != .Auto && !e.cipher_logged {
 			e.cipher_logged = true
-			transport.logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", cipher_name(offer), cipher_name(e.offer))
+			transport.logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", crypto.cipher_name(offer), crypto.cipher_name(e.offer))
 		}
 		send_refuse(e, from, client_id, .Cipher_Mismatch)
 		return
@@ -776,13 +777,13 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		return
 	}
 	// Message 1 is read into a local state first, so a hello that fails evicts nobody.
-	hs: Handshake
+	hs: crypto.Handshake
 	payload := body
 	switch e.cfg.security {
 	case .Encrypted:
 		ok: bool
 		e.prologue[PROLOGUE_CIPHER] = u8(offer)
-		payload, ok = handshake_server_read(&hs, offer, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
+		payload, ok = crypto.handshake_server_read(&hs, offer, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
 		if !ok { e.stats.handshake_failed += 1; return }
 	case .Plaintext:
 	}
@@ -798,12 +799,12 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	id: u64
 	for tries := 0; ; tries += 1 {
 		b: [8]u8
-		random_bytes(b[:])
+		crypto.random_bytes(b[:])
 		id = endian.unchecked_get_u64le(b[:])
 		if id != 0 && id_table_find(&e.ids, id) < 0 { break }
 		e.stats.conn_id_rerolls += 1
 		if tries == CONN_ID_TRIES {
-			handshake_reset(&c.hs)
+			crypto.handshake_reset(&c.hs)
 			transport.logf(e.t.log, .Error, "wire: no free connection id after %d tries; the entropy source looks broken", CONN_ID_TRIES)
 			return
 		}
@@ -815,13 +816,13 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	endian.unchecked_put_u64le(idb[:], id)
 	switch e.cfg.security {
 	case .Encrypted:
-		m, ok := handshake_server_finish(&c.hs, idb[:], w[WELCOME_HEADER:], &c.sess)
+		m, ok := crypto.handshake_server_finish(&c.hs, idb[:], w[WELCOME_HEADER:], &c.sess)
 		if !ok { e.stats.handshake_failed += 1; return }
 		c.welcome_len = WELCOME_HEADER + len(m)
 	case .Plaintext:
 		copy(w[WELCOME_HEADER:], idb[:])
 		c.welcome_len = WELCOME_HEADER + 8
-		replay_init(&c.sess.rx)
+		crypto.replay_init(&c.sess.rx)
 		c.sess.ready = true
 	}
 	c.state, c.id, c.client_id, c.addr = .Pending, id, client_id, from
@@ -850,18 +851,18 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		#partial switch why {
 		case .Cipher_Mismatch:
 			// Unauthenticated: a forgery can at most move an .Auto client to the other cipher, once.
-			named := Cipher(p[20]) if len(p) >= REFUSE_PACKET else .Auto
+			named := crypto.Cipher(p[20]) if len(p) >= REFUSE_PACKET else .Auto
 			if e.cfg.security != .Encrypted || (named != .ChaCha && named != .AES_GCM) || named == c.cipher {
 				e.stats.refuse_ignored += 1
 				return
 			}
 			e.stats.refused_cipher += 1
 			if e.cfg.cipher == .Auto && !c.retried {
-				transport.logf(e.t.log, .Info, "wire: the server does not take %s; retrying once with %s", cipher_name(c.cipher), cipher_name(named))
+				transport.logf(e.t.log, .Info, "wire: the server does not take %s; retrying once with %s", crypto.cipher_name(c.cipher), crypto.cipher_name(named))
 				c.retried = true
 				c.cipher = named
 				if !hello_build(e) {
-					transport.logf(e.t.log, .Error, "wire: rebuilding the hello for %s failed", cipher_name(named))
+					transport.logf(e.t.log, .Error, "wire: rebuilding the hello for %s failed", crypto.cipher_name(named))
 					conn_free(e, 0)
 					emit(e, {kind = .Connect_Failed})
 					return
@@ -869,7 +870,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 				c.next_ns, c.gap_ns = e.now, HANDSHAKE_FIRST_NS // the next poll sends it
 				return
 			}
-			transport.logf(e.t.log, .Error, "wire: the server takes only %s; this client offered %s%s", cipher_name(named), cipher_name(c.cipher), " and already retried once" if c.retried else " and is pinned to it")
+			transport.logf(e.t.log, .Error, "wire: the server takes only %s; this client offered %s%s", crypto.cipher_name(named), crypto.cipher_name(c.cipher), " and already retried once" if c.retried else " and is pinned to it")
 		case .Mode_Mismatch:
 			transport.logf(e.t.log, .Error, "wire: the server refused this client's security mode (%v)", e.cfg.security)
 		case .Build_Mismatch:
@@ -893,12 +894,12 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		switch e.cfg.security {
 		case .Encrypted:
 			ok: bool
-			idb, ok = handshake_client_finish(&c.hs, p[WELCOME_HEADER:], e.scratch, &c.sess)
+			idb, ok = crypto.handshake_client_finish(&c.hs, p[WELCOME_HEADER:], e.scratch, &c.sess)
 			if !ok || len(idb) != 8 { e.stats.handshake_failed += 1; return }
 		case .Plaintext:
 			if len(p) < WELCOME_HEADER + 8 { e.stats.short += 1; return }
 			idb = p[WELCOME_HEADER:][:8]
-			replay_init(&c.sess.rx)
+			crypto.replay_init(&c.sess.rx)
 			c.sess.ready = true
 		}
 		c.id = endian.unchecked_get_u64le(idb)
@@ -1014,9 +1015,9 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 		pkt_end(e)
 	}
 	c := &e.conns[ci]
-	seq, ok := session_next_seq(&c.sess)
+	seq, ok := crypto.session_next_seq(&c.sess)
 	if !ok {
-		transport.logf(e.t.log, .Error, "wire: connection %x sent %d packets, the most one key may seal; closing it (stage 1 has no rekey)", c.id, SEQ_LIMIT)
+		transport.logf(e.t.log, .Error, "wire: connection %x sent %d packets, the most one key may seal; closing it (stage 1 has no rekey)", c.id, crypto.SEQ_LIMIT)
 		h := handle_of(e, ci)
 		conn_free(e, ci)
 		emit(e, {kind = .Disconnected, conn = h})
@@ -1058,8 +1059,8 @@ pkt_end :: proc(e: ^Endpoint) {
 	switch e.cfg.security {
 	case .Encrypted:
 		body := b[DATA_HEADER:op.len]
-		session_seal(&c.sess, op.seq, b[:DATA_HEADER], body, body, b[op.len:][:TAG_BYTES])
-		op.len += TAG_BYTES
+		crypto.session_seal(&c.sess, op.seq, b[:DATA_HEADER], body, body, b[op.len:][:crypto.TAG_BYTES])
+		op.len += crypto.TAG_BYTES
 	case .Plaintext:
 	}
 	op.d.len, op.d.addr = op.len, c.addr
