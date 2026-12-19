@@ -6,41 +6,45 @@ import "../../godot"
 import "../../godot/Netsync"
 import wire "wire:."
 
-// Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server column of positions
-// sent through godot/Netsync and package wire to a client, as deltas against the client's last
-// acked tick: C over UDP sockets on 127.0.0.1, D over wire's in-process Ring link, each encrypted
+// Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server's entity positions
+// sent through godot/Netsync and package wire's generated codec to a spectator client, as deltas
+// against the client's last acked tick (the ack rides the client's input packet): C over UDP sockets on 127.0.0.1, D over wire's in-process Ring link, each encrypted
 // and plaintext. The check runs the same moves through a MultiplayerSynchronizer per entity (A)
 // and through GDScript packing deltas into a PackedByteArray over ENet (B), and compares bytes on
 // the wire and sync time per tick.
+// The synced entity: one position, quantized to 0.01 in +-4096. The demo's moves are whole
+// units, which the codec carries exactly. demos/src/gen_codec.odin is its codec (tools/codecgen;
+// demos/build.sh checks it is current).
+Netsync_Ent :: struct {
+	pos: godot.Vector3 `wire:"min=-4096,max=4096,q=0.01"`,
+}
+
 NetsyncOdin :: struct {
-	server_pos:    [dynamic]godot.Vector3 `godot:"-"`,
-	client_pos:    [dynamic]godot.Vector3 `godot:"-"`,
-	server_cols:   [1]Netsync.Pod_Column `godot:"-"`,
-	client_cols:   [1]Netsync.Pod_Column `godot:"-"`,
-	server_schema: Netsync.Schema `godot:"-"`,
-	client_schema: Netsync.Schema `godot:"-"`,
-	server:        Netsync.Server `godot:"-"`,
-	client:        Netsync.Client `godot:"-"`,
-	se:            wire.Endpoint `godot:"-"`,
-	ce:            wire.Endpoint `godot:"-"`,
-	link:          wire.Ring_Link `godot:"-"`,
-	ring:          bool `godot:"-"`,
-	opened:        bit_set[Netsync_Opened] `godot:"-"`,
-	connected:     bool `godot:"-"`,
-	rng:           u32 `godot:"-"`,
-	sync:          time.Duration `godot:"-"`,
-	bytes0:        int `godot:"-"`,
+	server_ents: #soa[]Netsync_Ent `godot:"-"`,
+	client_ents: #soa[]Netsync_Ent `godot:"-"`,
+	server_ptrs: [1]rawptr `godot:"-"`,
+	client_ptrs: [1]rawptr `godot:"-"`,
+	max_n:       [1]int `godot:"-"`,
+	codec:       wire.Codec `godot:"-"`,
+	server:      Netsync.Server `godot:"-"`,
+	client:      Netsync.Client `godot:"-"`,
+	se:          wire.Endpoint `godot:"-"`,
+	ce:          wire.Endpoint `godot:"-"`,
+	link:        wire.Ring_Link `godot:"-"`,
+	ring:        bool `godot:"-"`,
+	opened:      bit_set[Netsync_Opened] `godot:"-"`,
+	rng:         u32 `godot:"-"`,
+	tick:        u32 `godot:"-"`,
+	sync:        time.Duration `godot:"-"`,
+	bytes0:      int `godot:"-"`,
 }
 
 Netsync_Opened :: enum u8 {
-	Schemas,
 	Sides,
 	Link,
 	Server,
 	Client,
 }
-
-NETSYNC_BUILD :: u64(0x64656d6f6e657431) // "demonet1"
 
 register_netsync :: proc() {
 	c := godot.class(NetsyncOdin, "NetsyncOdin", "RefCounted", netsync_notification)
@@ -66,12 +70,8 @@ netsync_free :: proc(self: ^NetsyncOdin) {
 		Netsync.server_destroy(&self.server)
 		Netsync.client_destroy(&self.client)
 	}
-	if .Schemas in self.opened {
-		Netsync.schema_destroy(&self.server_schema)
-		Netsync.schema_destroy(&self.client_schema)
-	}
-	delete(self.server_pos)
-	delete(self.client_pos)
+	delete(self.server_ents)
+	delete(self.client_ents)
 	self^ = {}
 }
 
@@ -80,9 +80,7 @@ netsync_server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 }
 
 netsync_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
-	self := (^NetsyncOdin)(user)
-	if ev.kind == .Connected { self.connected = true }
-	Netsync.client_event(&self.client, e, ev, time.tick_now()._nsec)
+	Netsync.client_event(&(^NetsyncOdin)(user).client, ev)
 }
 
 // Both endpoints poll and flush, the client first.
@@ -101,19 +99,26 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	netsync_free(self)
 	self.rng = u32(seed) | 1
 	self.ring = ring
-	resize(&self.server_pos, int(count))
-	for &p, i in self.server_pos { p = {f32(i % 32), 0, f32(i / 32)} }
-	self.server_cols = {Netsync.column("pos", &self.server_pos, godot.pod_vector3)}
-	self.client_cols = {Netsync.column("pos", &self.client_pos, godot.pod_vector3)}
-	self.opened += {.Schemas}
-	if !Netsync.schema_init(&self.server_schema, self.server_cols[:]) ||
-	   !Netsync.schema_init(&self.client_schema, self.client_cols[:]) {
+	n := int(count)
+	self.server_ents = make(#soa[]Netsync_Ent, n)
+	self.client_ents = make(#soa[]Netsync_Ent, n)
+	self.server_ptrs, self.client_ptrs, self.max_n = {&self.server_ents}, {&self.client_ents}, {n}
+	codec, cok := netsync_codec(Netsync.engine_log)
+	if !cok { return false }
+	self.codec = codec
+	self.opened += {.Sides}
+	if !Netsync.server_init(&self.server, &self.codec, self.max_n[:], self.server_ptrs[:], 1) ||
+	   !Netsync.client_init(&self.client, &self.codec, self.max_n[:], self.client_ptrs[:]) {
 		return false
 	}
-	self.opened += {.Sides}
-	if !Netsync.server_init(&self.server, &self.server_schema, int(count), 1) ||
-	   !Netsync.client_init(&self.client, &self.client_schema, int(count)) {
-		return false
+	// Ids come in order from a fresh server: entity i is id i on both sides.
+	for i in 0 ..< n {
+		id, sok := wire.snap_server_spawn(&self.server.snap, 0)
+		if !sok || int(id) != i {
+			godot.error("odin: NetsyncOdin.setup: spawn %d gave id %d (ok %v)", i, id, sok)
+			return false
+		}
+		self.server_ents[i].pos = {f32(i % 32), 0, f32(i / 32)}
 	}
 	kp, ok := wire.keypair_generate()
 	if !ok {
@@ -122,7 +127,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	}
 	cfg := wire.Endpoint_Config {
 		security   = .Encrypted if encrypted else .Plaintext,
-		build_hash = NETSYNC_BUILD,
+		build_hash = self.codec.build_hash,
 		channels   = Netsync.CHANNELS[:],
 		max_conns  = 1,
 		user       = self,
@@ -149,10 +154,10 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	if !wire.endpoint_connect(&self.ce, to, nil, time.tick_now()._nsec) { return false }
 	for _ in 0 ..< 500 {
 		netsync_pump(self)
-		if self.connected && self.server.is_live[0] { break }
+		if self.client.connected && self.server.is_live[0] { break }
 		time.sleep(time.Millisecond)
 	}
-	if !self.connected || !self.server.is_live[0] {
+	if !self.client.connected || !self.server.is_live[0] {
 		godot.error("odin: NetsyncOdin.setup: no connection in 500 ms")
 		return false
 	}
@@ -165,7 +170,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 // server's receive of the ack. Only the sync is timed.
 netsync_step :: proc(self: ^NetsyncOdin, moving: i64) {
 	if .Client not_in self.opened { return }
-	for &p in self.server_pos {
+	for &p in self.server_ents.pos[:len(self.server_ents)] {
 		r := next_random(&self.rng)
 		if i64(r % 100) >= moving { continue }
 		p += {f32((r >> 8) % 7) - 3, 0, f32((r >> 16) % 7) - 3}
@@ -180,6 +185,9 @@ netsync_step :: proc(self: ^NetsyncOdin, moving: i64) {
 		wire.endpoint_poll(&self.ce, time.tick_now()._nsec)
 	}
 	now = time.tick_now()._nsec
+	// The client's tick packet: a spectator's, with the ack of the tick it applied.
+	self.tick += 1
+	Netsync.client_send_input(&self.client, &self.ce, nil, self.tick, now)
 	wire.endpoint_flush(&self.ce, now)
 	wire.endpoint_poll(&self.se, now)
 }
@@ -193,11 +201,12 @@ netsync_finish :: proc(self: ^NetsyncOdin) -> bool {
 		time.sleep(time.Millisecond)
 		netsync_pump(self)
 	}
-	return self.client.snap.newest == self.server.snap.tick && len(self.client_pos) == len(self.server_pos) &&
-		mem.compare(mem.slice_to_bytes(self.client_pos[:]), mem.slice_to_bytes(self.server_pos[:])) == 0
+	n := len(self.server_ents)
+	return self.client.snap.newest == self.server.snap.tick && len(self.client_ents) == n &&
+		mem.compare(mem.slice_to_bytes(self.client_ents.pos[:n]), mem.slice_to_bytes(self.server_ents.pos[:n])) == 0
 }
 
-netsync_positions :: proc(self: ^NetsyncOdin) -> godot.PackedVector3Array { return godot.packed_of_vector3(self.client_pos[:]) }
+netsync_positions :: proc(self: ^NetsyncOdin) -> godot.PackedVector3Array { return godot.packed_of_vector3(self.client_ents.pos[:len(self.client_ents)]) }
 netsync_sync_usec :: proc(self: ^NetsyncOdin) -> i64 { return i64(time.duration_microseconds(self.sync)) }
 // Datagram bytes both endpoints sent since the connection, wire's headers, acks and tags
 // included, IP and UDP headers not.

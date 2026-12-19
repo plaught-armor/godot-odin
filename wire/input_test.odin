@@ -214,3 +214,35 @@ input_fuzz :: proc(t: ^testing.T) {
 	testing.expect_value(t, wrong, 0)
 	testing.expectf(t, accepted > 0 && sv.stats.malformed > 0, "accepted %d, %v", accepted, sv.stats)
 }
+
+// A codec with no input kind (a game whose clients only watch) still carries the ack: the
+// packet is the spectator's; capture refuses, logged, and a packet with inputs is refused.
+@(test)
+input_no_kind :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	full := c
+	c.input = {}
+	@(static) logged: int
+	logged = 0
+	cl: Input_Client
+	sv: Input_Server
+	testing.expect(t, input_client_init(&cl, &c, context.allocator, proc(level: Log_Level, msg: string) { logged += 1 }))
+	testing.expect(t, input_server_init(&sv, &c, context.allocator))
+	defer input_client_destroy(&cl)
+	defer input_server_destroy(&sv)
+	p: Pair
+	testing.expect(t, !input_client_capture(&cl, 1, {&p.move, &p.aim}))
+	testing.expect_value(t, logged, 1)
+	ack, ok := input_server_take(&sv, input_client_encode(&cl, 12), 3)
+	testing.expect(t, ok)
+	testing.expect_value(t, ack, 12)
+	testing.expect(t, !inputs_for(&sv, 3, {&p.move, &p.aim}))
+	// A packet with an input, from a client whose codec has the kind.
+	fc: Input_Client
+	testing.expect(t, input_client_init(&fc, &full, context.allocator))
+	defer input_client_destroy(&fc)
+	testing.expect(t, input_client_capture(&fc, 1, {&p.move, &p.aim}))
+	_, ok = input_server_take(&sv, input_client_encode(&fc, 1), 3)
+	testing.expect(t, !ok)
+	testing.expect_value(t, sv.stats.faults[.Range], 1)
+}

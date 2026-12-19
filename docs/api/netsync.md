@@ -4,17 +4,15 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 
 Two packages do the work. `wire/` is plain Odin with no Godot in it: a transport (Linux UDP with
 `sendmmsg`/`recvmmsg`, GSO and GRO, or an in-process ring), an endpoint with Noise handshakes,
-channels and fragments, and the snapshot codec. `godot/Netsync` is the Godot side: columns
-described by a `godot.Pod`, wire's log messages turned into engine errors, and the frame loop that
-ties a snapshot to an endpoint's channels.
+channels and fragments, and the snapshot and input sync. `tools/codecgen` writes the codec, the
+procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
+log messages turned into engine errors, and the frame loop that ties snapshots and inputs to an
+endpoint's channels.
 
-Once a tick the server captures its columns into a ring. For each client it encodes a delta
+Once a tick the server captures its entities into a ring. For each client it encodes a delta
 against the newest tick that client acked. Each client checks a whole packet before it changes
-anything, then applies it and acks. A column is a `[dynamic]` of pod elements, described the same
-way as for [save and load](saveload.md#pod-structs).
-
-Stage 1 is bit-exact: an element goes on the wire when any of its bytes differ from the baseline's,
-and the client ends up with the server's bytes. Quantization (fewer bits per float) comes in stage 2.
+anything, then applies it. Once a tick each client sends an input packet, which carries its
+inputs and the ack of its newest snapshot; a spectator sends one with only the ack.
 
 ## Building
 
@@ -25,45 +23,67 @@ nothing new. A project that does builds with the `wire` collection:
 odin build src -build-mode:dynamic -collection:wire=<godot-odin>/wire ...
 ```
 
-`odin test wire -o:speed` runs wire's own tests. The example's `build.sh` runs them before the suite.
+`odin test wire -o:speed` runs wire's own tests. The example's `build.sh` runs them before the
+suite, and checks that every committed codec is the one codecgen makes now.
 
-## Columns and schemas
+## State, inputs and the codec
+
+Each kind of synced entity is a struct; its fields carry `wire:"..."` tags that say how they are
+quantized. Inputs are structs too, one row a client tick.
 
 ```odin
-import "<godot-odin>/godot/Netsync" // next to the godot import
-import wire "wire:."
-
-cols := []Netsync.Pod_Column{
-	Netsync.column("pos", &pos, godot.pod_vector3),
-	Netsync.column("units", &units, unit_pod), // from tools/odin_podgen.py
+Unit :: struct {
+	pos:   godot.Vector3 `wire:"min=-4096,max=4096,q=0.01"`, // 1 cm steps
+	yaw:   f32 `wire:"min=0,max=6.2831855,q=0.01,wrap"`,
+	hp:    u16 `wire:"min=0,max=1000"`,
+	team:  Team, // an enum: sent as its index
+	alive: bool,
 }
-schema: Netsync.Schema
-ok := Netsync.schema_init(&schema, cols)
-defer Netsync.schema_destroy(&schema)
+
+Move :: struct {
+	dir:  godot.Vector2 `wire:"min=-1,max=1,q=0.01,norm<=1"`,
+	jump: bool,
+}
 ```
 
-`schema_init` checks the columns: each name is unique and non-empty, each layout parses, and there
-are at most `wire.SNAP_MAX_COLUMNS`. It hashes names and layouts into the schema hash, which every
-packet and ack carries. A client whose schema differs refuses every packet, and the server refuses
-its acks. A client builds its own schema from its own columns, in the same order.
+```sh
+odin run <godot-odin>/tools/codecgen -- src --out src/gen_codec.odin --package game \
+    --prefix game_ --state Unit --input Move
+```
 
-The client checks every bool, enum and padding byte the pod describes before it applies a packet,
-so a packet can never write a bool that is not 0 or 1, or an enum value the type lacks.
+`tools/codecgen/main.odin` lists every tag. The generated file holds `game_codec`, which returns
+the `wire.Codec`, and `GAME_BUILD_HASH`, which goes in `Endpoint_Config.build_hash` (also as
+`codec.build_hash`). Its `#assert`s fail the build when a synced struct changes and the file was
+not made again. A server and a client with a different codec are refused at hello, both sides
+logging both hashes, so packets carry no schema of their own.
 
-Every column has the same entity count n, the length of its `[dynamic]`. When n grows, the
-elements past the baseline's count are always sent. When n shrinks, the client drops the trailing
-elements.
+A value outside its tag's range is clamped when the server captures it, logged once per field
+and counted in `Capture_Stats.clamped`; a NaN or Inf sends the field's last value instead. The server
+writes every captured value back, quantized, so it simulates with exactly the values the clients
+see. Enums must have implicit values 0, 1, 2, and so on.
+
+The seed. By default codecgen seeds from a hash of `git rev-parse HEAD`, and the seed permutes
+kinds, fields and lanes and picks each lane's offset and xor mask, so the packet layout changes
+every release. **This is obfuscation, not security:** it makes a packet sniffer for one build
+useless on the next, but anyone with the client binary can read the layout back. Encryption is
+what protects the traffic. Pass `--seed` for a file that stays the same across commits (the
+example and demos do, for their goldens); `--no-shuffle` keeps declared order.
+
+The game keeps each kind in a `#soa[]` slice of `max_n` id slots. The server spawns and despawns
+through `wire.snap_server_spawn` and `wire.snap_server_despawn` and keeps an entity's values at
+its id; a client sees the same ids. A released id is reused no sooner than `SNAP_RING` ticks
+later, so `max_n` must cover the live entities plus those released in the last `SNAP_RING` ticks.
 
 ## Endpoints
 
-One `wire.Endpoint` per side carries the snapshot. Pass `Netsync.CHANNELS[:]` as its channels, or
-start a longer list with those two: `CHANNEL_FULL` (0, `.Reliable`) and `CHANNEL_DELTA` (1,
-`.Sequenced`).
+One `wire.Endpoint` per side carries the snapshots and inputs. Pass `Netsync.CHANNELS[:]` as its
+channels, or start a longer list with those three: `CHANNEL_FULL` (0, `.Reliable`),
+`CHANNEL_DELTA` (1, `.Sequenced`) and `CHANNEL_INPUT` (2, `.Unreliable`).
 
 ```odin
 cfg := wire.Endpoint_Config {
 	security   = .Encrypted,
-	build_hash = GAME_BUILD, // a u64 the game picks: its protocol and build
+	build_hash = codec.build_hash, // GAME_BUILD_HASH
 	channels   = Netsync.CHANNELS[:],
 	max_conns  = 64,
 	on_event   = server_events,
@@ -83,8 +103,9 @@ which a spoofer cannot do. With no slot free, a hello takes the oldest pending s
 confirmed one.
 
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
-client whose hash differs, and both sides log an error naming both hashes. Bump it whenever the
-schema, the channel list or anything else on the wire changes.
+client whose hash differs, and both sides log an error naming both hashes. The codec's hash
+changes with every synced struct, tag and seed; a game that changes its channel list or anything
+else on the wire mixes that into the hash it passes.
 
 `security` is one of two modes, and both sides must pick the same one:
 
@@ -131,71 +152,88 @@ handshake still authenticates the server. Pin `.AES_GCM` on both sides to rule i
 The welcome echoes the cipher. A client drops a welcome whose echo differs from its offer, counts
 it in `bad_cipher`, and keeps waiting for the real one.
 
-### Compatibility
-
-Wire version 2 added the cipher byte (header byte 3). A version 1 peer is refused for its version
-and logged on both sides; neither side tries to read its packets.
-
 ## A tick
 
-Server: route events to `server_event`, then call `server_tick` once a tick and flush.
+Server: route events to `server_event`, read each client's input with `server_input`, call
+`server_tick` once a tick, and flush.
 
 ```odin
+codec, ok := game_codec(Netsync.engine_log)
+units := make(#soa[]Unit, MAX_UNITS)
+max_n := [1]int{MAX_UNITS}
+src := [1]rawptr{&units} // one ^#soa[]Kind per --state struct, in codecgen's order
 server: Netsync.Server
-Netsync.server_init(&server, &schema, max_entities, max_conns)
+Netsync.server_init(&server, &codec, max_n[:], src[:], max_conns)
 defer Netsync.server_destroy(&server)
 
 server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
-	if Netsync.server_event(&game(user).server, ev) { return } // connects, disconnects, acks
-	// the game's own events
+	if Netsync.server_event(&game(user).server, ev) { return } // input packets
+	// the game's own events, connects and disconnects among them
 }
 
 // each tick
 wire.endpoint_poll(&endpoint, now_ns)
+for conn in players {
+	move: Move
+	dst := [1]rawptr{&move} // one pointer per --input struct
+	Netsync.server_input(&server, conn, tick, dst[:]) // the input conn captured as tick; false: the last one repeats
+}
+// simulate; spawn and despawn through wire.snap_server_spawn and snap_server_despawn
 Netsync.server_tick(&server, &endpoint, now_ns) // capture, then a full or a delta to each client
 wire.endpoint_flush(&endpoint, now_ns)
 ```
 
-Client: route events to `client_event`, which applies a snapshot and sends the ack.
+Client: route events to `client_event`, which applies snapshots, and send an input packet once a
+tick with `client_send_input`; it carries the ack of the newest snapshot applied.
 
 ```odin
 client: Netsync.Client
-Netsync.client_init(&client, &schema, max_entities)
+dst := [1]rawptr{&units} // the client's own #soa slices, max_n slots each
+Netsync.client_init(&client, &codec, max_n[:], dst[:])
 defer Netsync.client_destroy(&client)
 
 client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
-	taken, applied := Netsync.client_event(&game(user).client, e, ev, now())
+	taken, applied := Netsync.client_event(&game(user).client, ev)
 	if taken { return }
 	// the game's own events
 }
+
+// each tick, after polling
+src := [1]rawptr{&move} // nil for a spectator: the packet carries only the ack
+Netsync.client_send_input(&client, &endpoint, src[:], tick, now_ns)
+wire.endpoint_flush(&endpoint, now_ns)
 ```
 
-One `Server` or `Client` per endpoint, on the endpoint's thread. `wire.Snap_Stats`, on both sides,
-counts captures, fulls, deltas, acks, refusals and bytes. A packet that fails a check changes
-nothing and is counted, with no engine error: bad input comes from the network, it is not a bug.
-Bad calls from the game (columns of different lengths, too many entities) are logged.
+After an applied snapshot, `wire.snap_client_present(&client.snap, kind)` is the presence bitset
+by id, and `client.snap.events[kind]` lists the ids that spawned and despawned. The client writes
+its captured input back quantized, so it predicts with the values the server will see.
+
+One `Server` or `Client` per endpoint, on the endpoint's thread. `wire.Snap_Stats` and
+`wire.Input_Stats` count captures, fulls, deltas, acks, refusals and bytes. A packet that fails a
+check changes nothing and is counted, with no engine error: bad input comes from the network, it
+is not a bug. Bad calls from the game (a value out of range, no free id) are logged.
 
 ## Wire format
 
-All little-endian.
+Snapshots and inputs are bit streams, packed by the codec; the endpoint's encryption seals each
+datagram. The full layout is at the top of `wire/snapshot.odin` and `wire/input.odin`.
 
-| Part | Bytes | Fields |
-|---|---|---|
-| Header | 24 | u16 magic `NS`, u8 version 1, u8 flags (bit 0 full), u32 tick, u32 baseline tick (0 in a full snapshot), u32 schema hash, u32 entity count n, u16 column count, u16 zero |
-| Each column | | u16 column index, in increasing order. A delta adds a changed mask of ceil(n / 8) bytes (bit i of byte i / 8; bits past n zero), then the changed elements in order. A full snapshot holds all n. |
-| Ack | 12 | u16 magic `NA`, u8 version 1, u8 zero, u32 the newest tick applied (0 for none), u32 schema hash |
+| Packet | Fields |
+|---|---|
+| Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets, a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
+| Input | ack 32 bits, newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
-A delta leaves out every column that has no change. The endpoint's packet format (hello, refuse,
-data packets, fragments) is described at the top of `wire/endpoint.odin` and `wire/channel.odin`.
+A delta leaves out every kind and every field that has no change. The endpoint's packet format
+(hello, refuse, data packets, fragments) is described at the top of `wire/endpoint.odin` and
+`wire/channel.odin`.
 
 ## Constants
 
 | Name | Value | Meaning |
 |---|---|---|
-| `wire.SNAP_RING` | 32 | ticks kept on both sides; the oldest baseline a delta can use |
-| `wire.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a schema whose full snapshot of `max_entities` would not fit |
-| `wire.SNAP_HEADER` | 24 | |
-| `wire.SNAP_ACK_BYTES` | 12 | |
+| `wire.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
+| `wire.INPUT_RING` | 64 | input ticks the server keeps per client |
+| `wire.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
 | `wire.MTU_DEFAULT` | 1200 | the largest datagram |
 | `wire.FRAG_BYTES` | 1140 | message bytes one data packet carries |
 
@@ -212,21 +250,23 @@ while that tick is still in the ring. A bogus ack (for a tick the client never g
 as soon as one of the client's real acks arrives: the client drops what it cannot decode and keeps
 acking its own newest tick. The server refuses and counts an ack for a tick its ring does not
 hold. With no baseline it sends a full snapshot, then deltas against that snapshot until an ack
-arrives. If the snapshot leaves the ring unacked, it sends another full one.
+arrives. If the snapshot leaves the ring unacked, it sends another full one. Acks ride on the
+input packets, so a client sends one every tick, a spectator too.
 
 ## Memory
 
 All memory is allocated when the endpoint and the snapshot open. Nothing grows afterward, except
-the client's column `[dynamic]`s, which grow to the entity count.
+nothing: the game's `#soa` slices are `max_n` slots from the start.
 
 | Part | Bytes |
 |---|---|
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
 | All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
 | UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
-| Snapshot ring | `SNAP_RING × max_entities × row bytes` on each side, plus one `MAX_MESSAGE` buffer on the server |
+| Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
+| Inputs | `INPUT_RING × input slot bytes` per connection on the server |
 
-At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's two channels) a connection
+At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's three channels) a connection
 costs about 259 KiB, so 64 connections cost about 16.2 MiB. With GRO on, the default 64 receive
 slots cost 4 MiB, against 75 KiB without it. The kernel's own socket buffers come on top:
 `sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`.
@@ -236,9 +276,9 @@ slots cost 4 MiB, against 75 KiB without it. The kernel's own socket buffers com
 The example suite's conditioner drops, duplicates and delays each datagram on its own, so a
 message of k fragments survives loss p with probability (1 - p)^k. Under heavy loss, deltas grow
 as the acked baseline ages, which gives them more fragments, and fewer of them arrive. For 512
-entities at 50% loss, a late joiner joins on its first full snapshot, 31 ticks after it connects.
-It then applies 11 of 300 ticks, because fulls keep it current and few deltas get through. It
-still converges. Quantization in stage 2 shrinks deltas, which is what helps here.
+entities at 50% loss, a late joiner joins on its first full snapshot, 34 ticks after it connects.
+It then applies 131 of 300 ticks: quantized deltas are small enough to fit few fragments, where
+stage 1's bit-exact deltas let only 11 of 300 through. It converges once the loss stops.
 
 The handshake retries from 250 ms and gives up after 5 s, so it may not finish at 50% loss. The
 late-joiner test connects with loss off, then turns it on.

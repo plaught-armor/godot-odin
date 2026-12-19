@@ -175,6 +175,9 @@ for entry in "${codecs[@]}"; do
 	"$scratch/codecgen" "${args[0]}" --out "$out" "${args[@]:1}" >/dev/null
 	if ! diff -u "../wire/$file" "$out"; then echo "codec golden $file: FAIL rerun tools/codecgen"; exit 1; fi
 done
+# example's own netsync codec, from Net_Unit in src/netsync.odin.
+"$scratch/codecgen" src --out "$scratch/codec/example_gen_codec.odin" --package example --prefix net_ --state Net_Unit --seed 0x6e65 >/dev/null
+if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then echo "codec golden src/gen_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
 # A codec whose struct changed does not build: a copy of the bench with a field added to Bench_Unit
 # fails on the generated file's #assert. The copy sits in wire/ so its import of ".." still works.

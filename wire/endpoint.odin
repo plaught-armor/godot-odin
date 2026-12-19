@@ -35,9 +35,8 @@ package wire
 // it touches the handshake. In .Plaintext the cipher setting is ignored: byte 3 is 0, and a
 // server drops a Plaintext hello with any other value (Endpoint_Stats.bad_cipher).
 //
-// Compatibility: this is wire version 2 (version 1 had no cipher byte). A packet of any other
-// version is dropped before it is read (Endpoint_Stats.bad_version), so a version 1 peer is never
-// misread; it never connects, and its connect fails after HANDSHAKE_GIVE_UP_NS.
+// A packet of any other WIRE_VERSION is dropped before it is read (Endpoint_Stats.bad_version).
+// A peer built from another codec is refused at hello by its build hash.
 //
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
 //

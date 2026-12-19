@@ -14,7 +14,9 @@ package wire
 //   absolute: F mask bits (the fields not at their zero step), then the kind's put of a spawn.
 //   Each later one is a delta against the one before it: 1 bit for "the same", else 0, its
 //   nonzero F-bit mask, and the kind's put of a change. Zero bits up to the byte.
-//   A spectator, which has no inputs, sends count 0 and newest 0 each tick, to carry its ack.
+//   A spectator, which has no inputs, sends count 0 and newest 0 each tick, to carry its ack. A
+//   codec with no input kind (codecgen run without --input) still makes and takes these packets;
+//   only capture refuses, logged, and a packet with inputs is refused as .Range.
 //
 // The server checks a whole packet before it takes anything; a packet that fails a check is
 // dropped whole, counted, never logged (the next packet carries its inputs again). It then files
@@ -71,19 +73,9 @@ input_max_bytes :: proc "contextless" (codec: ^Codec) -> int {
 	return (67 + INPUT_COPIES * (1 + kd.fields + kd.full_bits + 7 * lanes) + 7) / 8
 }
 
-@(private)
-input_check :: proc(codec: ^Codec, log: Log_Proc, who: string) -> bool {
-	if codec.input.fields == 0 {
-		logf(log, .Error, "wire: %s: the codec has no input kind: run tools/codecgen with --input", who)
-		return false
-	}
-	return true
-}
-
 // redundancy is how many of the last ticks each packet carries, 1 to INPUT_COPIES.
 input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: Log_Proc = nil, redundancy := 4) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator, redundancy = redundancy}
-	if !input_check(codec, log, "input_client_init") { return false }
 	if redundancy < 1 || redundancy > INPUT_COPIES {
 		logf(log, .Error, "wire: input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)
 		return false
@@ -114,6 +106,10 @@ input_row :: #force_inline proc "contextless" (blks: []u8, row: int, i: int) -> 
 // codecgen) as tick, writing the quantized values back. A tick not after the newest is refused,
 // logged; one that skips ticks starts the redundant copies over.
 input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool {
+	if c.codec.input.fields == 0 {
+		logf(c.log, .Error, "wire: input_client_capture: the codec has no input kind: run tools/codecgen with --input")
+		return false
+	}
 	if tick == 0 || tick <= c.newest {
 		logf(c.log, .Error, "wire: input_client_capture: tick %d, not past the newest %d", tick, c.newest)
 		return false
@@ -168,7 +164,6 @@ input_client_encode :: proc(c: ^Input_Client, ack: u32) -> []u8 {
 
 input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Allocator, log: Log_Proc = nil) -> bool {
 	s^ = {codec = codec, allocator = allocator}
-	if !input_check(codec, log, "input_server_init") { return false }
 	err: mem.Allocator_Error
 	row := codec.input.row
 	s.store, err = make([]u8, (INPUT_RING + INPUT_COPIES + 1) * row, allocator)
@@ -181,6 +176,11 @@ input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Alloca
 	s.decoded = s.store[INPUT_RING * row:][:INPUT_COPIES * row]
 	s.last = s.store[(INPUT_RING + INPUT_COPIES) * row:][:row]
 	return true
+}
+
+// Forgets every input and the stats, for a new client on the same state: allocates nothing.
+input_server_reset :: proc "contextless" (s: ^Input_Server) {
+	s.ticks, s.given, s.have_last, s.stats = {}, 0, false, {}
 }
 
 input_server_destroy :: proc(s: ^Input_Server) {
@@ -201,7 +201,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, o
 	fault := Codec_Fault.None
 	if r.bad {
 		fault = .Truncated
-	} else if (n == 0) != (newest == 0) || u32(n) > newest {
+	} else if (n == 0) != (newest == 0) || u32(n) > newest || (n > 0 && kd.fields == 0) {
 		fault = .Range
 	}
 	ids := [1]u32{0}
@@ -267,7 +267,7 @@ inputs_for :: proc(s: ^Input_Server, tick: u32, dst: []rawptr) -> (fresh: bool) 
 		s.stats.missing += 1
 	}
 	s.given = max(s.given, tick)
-	if s.have_last {
+	if s.have_last && s.codec.input.fields > 0 {
 		ids := [1]u32{0}
 		s.codec.input.apply(dst, s.last, 1, ids[:], nil)
 	}
