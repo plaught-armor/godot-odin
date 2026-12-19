@@ -279,6 +279,14 @@ if [ $# -gt 0 ]; then
 	errors saveload "$saveload"
 	grep '^saveload:' <<<"$saveload"
 	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
+	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
+	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
+	# report then logs one engine error per count that grew.
+	audio=$("$1" --headless --audio-driver Dummy --path project -s audio_test.gd 2>&1) || { printf '%s\n' "$audio"; echo "audio: FAIL exit"; exit 1; }
+	leaks audio "$audio"
+	errors audio "$audio"
+	grep '^audio:' <<<"$audio"
+	grep -q '^audio: PASS' <<<"$audio" || exit 1
 	# A panic, a write through a null pointer and a stack overflow in an Odin method each reach the
 	# fatal-signal report, with the method's file and line. The panic is logged as an engine error
 	# first. The overflow's report runs on the handler's own stack and folds the recursion into one
