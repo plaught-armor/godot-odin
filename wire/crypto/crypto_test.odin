@@ -1,6 +1,13 @@
 package wire_crypto
 
 import "core:crypto/aead"
+import "core:crypto/aes"
+import "core:crypto/chacha20"
+import "core:crypto/noise"
+import "core:crypto/poly1305"
+import "core:crypto/siphash"
+import "core:encoding/endian"
+import "core:encoding/hex"
 import "core:mem"
 import "core:testing"
 import "../transport"
@@ -33,8 +40,9 @@ seal_one :: proc(s: ^Session, seq: u64, msg: string, out: []u8) -> int {
 	h := out[:8]
 	for i in 0 ..< 8 { h[i] = u8(seq >> (8 * uint(i))) }
 	n := len(msg)
-	session_seal(s, seq, h, transmute([]u8)msg, out[8:8 + n], out[8 + n:8 + n + TAG_BYTES])
-	return 8 + n + TAG_BYTES
+	tl := session_tag_bytes(s)
+	session_seal(s, seq, h, transmute([]u8)msg, out[8:8 + n], out[8 + n:8 + n + tl])
+	return 8 + n + tl
 }
 
 @(private = "file")
@@ -42,7 +50,7 @@ open_one :: proc(s: ^Session, pkt: []u8, dst: []u8) -> bool {
 	seq: u64
 	for i in 0 ..< 8 { seq |= u64(pkt[i]) << (8 * uint(i)) }
 	if !replay_check(&s.rx, seq) { return false }
-	n := len(pkt) - 8 - TAG_BYTES
+	n := len(pkt) - 8 - session_tag_bytes(s)
 	if !session_open(s, seq, pkt[:8], pkt[8:8 + n], pkt[8 + n:], dst[:n]) { return false }
 	replay_mark(&s.rx, seq)
 	return true
@@ -50,11 +58,13 @@ open_one :: proc(s: ^Session, pkt: []u8, dst: []u8) -> bool {
 
 @(test)
 test_crypto_handshake_and_packets :: proc(t: ^testing.T) {
-	for cipher in ([?]Cipher{.ChaCha, .AES_GCM}) { handshake_and_packets(t, cipher) }
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		for tag in ([?]int{TAG_BYTES, SHORT_TAG_BYTES}) { handshake_and_packets(t, cipher, tag) }
+	}
 }
 
 @(private = "file")
-handshake_and_packets :: proc(t: ^testing.T, cipher: Cipher) {
+handshake_and_packets :: proc(t: ^testing.T, cipher: Cipher, tag: int) {
 	kp, ok := keypair_generate()
 	testing.expect(t, ok)
 	pub, ok2 := public_key_of(kp.private)
@@ -62,7 +72,9 @@ handshake_and_packets :: proc(t: ^testing.T, cipher: Cipher) {
 	cli, srv: Session
 	if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
 	defer { session_destroy(&cli); session_destroy(&srv) }
-	testing.expect_value(t, aead.algorithm(session_seal_ctx(&cli)), aead.Algorithm.AES_GCM_256 if cipher == .AES_GCM else .CHACHA20POLY1305)
+	session_set_tag(&cli, cipher, tag)
+	session_set_tag(&srv, cipher, tag)
+	testing.expect_value(t, aead.algorithm(session_seal_ctx(&cli)), aead.Algorithm.AES_GCM_256 if cipher == .AES else .CHACHA20POLY1305)
 	pkt, out: [128]u8
 	// both ways
 	for i in 0 ..< 100 {
@@ -84,7 +96,9 @@ handshake_and_packets :: proc(t: ^testing.T, cipher: Cipher) {
 		seq, _ = session_next_seq(&cli)
 		n = seal_one(&cli, seq, "mine", pkt[:])
 		pkt[at] ~= 0x40
+		out[0] = 0xa5
 		testing.expect(t, !open_one(&srv, pkt[:n], out[:]))
+		if tag == SHORT_TAG_BYTES { testing.expect_value(t, out[0], 0xa5) } // nothing decrypted
 		pkt[at] ~= 0x40
 		testing.expect(t, open_one(&srv, pkt[:n], out[:]))
 		testing.expect(t, !open_one(&srv, pkt[:n], out[:])) // replay
@@ -113,12 +127,12 @@ test_crypto_wrong_key :: proc(t: ^testing.T) {
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 	// a server reading with the other suite fails, both ways: the protocol name is hashed in
-	m1, _ = handshake_client_begin(&hc, .AES_GCM, kp.public, PROLOGUE[:], nil, m1buf[:])
+	m1, _ = handshake_client_begin(&hc, .AES, kp.public, PROLOGUE[:], nil, m1buf[:])
 	_, ok = handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1, pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 	m1, _ = handshake_client_begin(&hc, .ChaCha, kp.public, PROLOGUE[:], nil, m1buf[:])
-	_, ok = handshake_server_read(&hs, .AES_GCM, &kp, PROLOGUE[:], m1, pbuf[:])
+	_, ok = handshake_server_read(&hs, .AES, &kp, PROLOGUE[:], m1, pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 }
@@ -126,41 +140,45 @@ test_crypto_wrong_key :: proc(t: ^testing.T) {
 // Sealing and opening allocate nothing, with either cipher.
 @(test)
 test_crypto_no_alloc :: proc(t: ^testing.T) {
-	for cipher in ([?]Cipher{.ChaCha, .AES_GCM}) {
-		kp, _ := keypair_generate()
-		cli, srv: Session
-		if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
-		track: mem.Tracking_Allocator
-		mem.tracking_allocator_init(&track, context.allocator)
-		{
-			context.allocator = mem.tracking_allocator(&track)
-			context.temp_allocator = mem.tracking_allocator(&track)
-			pkt, out: [transport.MTU_DEFAULT]u8
-			msg := string(out[:1100])
-			for _ in 0 ..< 1000 {
-				seq, _ := session_next_seq(&cli)
-				n := seal_one(&cli, seq, msg, pkt[:])
-				testing.expect(t, open_one(&srv, pkt[:n], out[:]))
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		for tag in ([?]int{TAG_BYTES, SHORT_TAG_BYTES}) {
+			kp, _ := keypair_generate()
+			cli, srv: Session
+			if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
+			session_set_tag(&cli, cipher, tag)
+			session_set_tag(&srv, cipher, tag)
+			track: mem.Tracking_Allocator
+			mem.tracking_allocator_init(&track, context.allocator)
+			{
+				context.allocator = mem.tracking_allocator(&track)
+				context.temp_allocator = mem.tracking_allocator(&track)
+				pkt, out: [transport.MTU_DEFAULT]u8
+				msg := string(out[:1100])
+				for _ in 0 ..< 1000 {
+					seq, _ := session_next_seq(&cli)
+					n := seal_one(&cli, seq, msg, pkt[:])
+					testing.expect(t, open_one(&srv, pkt[:n], out[:]))
+				}
 			}
+			testing.expect_value(t, track.total_allocation_count, 0)
+			mem.tracking_allocator_destroy(&track)
+			session_destroy(&cli)
+			session_destroy(&srv)
 		}
-		testing.expect_value(t, track.total_allocation_count, 0)
-		mem.tracking_allocator_destroy(&track)
-		session_destroy(&cli)
-		session_destroy(&srv)
 	}
 }
 
 @(test)
 test_crypto_cipher_resolve :: proc(t: ^testing.T) {
 	o, k := cipher_resolve(.Auto, true)
-	testing.expect(t, o == .AES_GCM && k == {.ChaCha, .AES_GCM})
+	testing.expect(t, o == .AES && k == {.ChaCha, .AES})
 	o, k = cipher_resolve(.Auto, false)
 	testing.expect(t, o == .ChaCha && k == {.ChaCha})
-	o, k = cipher_resolve(.AES_GCM, false)
-	testing.expect(t, o == .AES_GCM && k == {.AES_GCM})
+	o, k = cipher_resolve(.AES, false)
+	testing.expect(t, o == .AES && k == {.AES})
 	o, k = cipher_resolve(.ChaCha, true)
 	testing.expect(t, o == .ChaCha && k == {.ChaCha})
-	testing.expect(t, noise_protocol(.AES_GCM) == "Noise_NK_25519_AESGCM_BLAKE2s")
+	testing.expect(t, noise_protocol(.AES) == "Noise_NK_25519_AESGCM_BLAKE2s")
 	testing.expect(t, noise_protocol(.ChaCha) == "Noise_NK_25519_ChaChaPoly_BLAKE2s")
 }
 
@@ -236,4 +254,125 @@ test_crypto_seq_limit :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	_, ok = session_next_seq(&s)
 	testing.expect(t, !ok)
+}
+
+// Tag 8 data keys are Noise REKEY of each direction's key (§4.2, §11.3): sealing with noise's own
+// rekeyed cipher state must match an AEAD keyed with our derived key. The two directions differ,
+// and each side's tx key is the other's rx key.
+@(test)
+test_crypto_short_keys :: proc(t: ^testing.T) {
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		kp, _ := keypair_generate()
+		cli, srv: Session
+		if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
+		session_set_tag(&cli, cipher, SHORT_TAG_BYTES)
+		session_set_tag(&srv, cipher, SHORT_TAG_BYTES)
+		testing.expect(t, cli.tx_key != cli.rx_key)
+		testing.expect(t, cli.tx_key == srv.rx_key && cli.rx_key == srv.tx_key)
+		for seal_dir in ([?]bool{true, false}) {
+			cs := cli.cs
+			testing.expect_value(t, noise.cipherstates_rekey(&cs, seal_dir), noise.Status.Ok)
+			ctx := &cs.c1_i_to_r.ctx if seal_dir else &cs.c2_r_to_i.ctx
+			key := cli.tx_key if seal_dir else cli.rx_key
+			msg := "rekey check"
+			iv := test_nonce(5)
+			a, b: [11]u8
+			ta, tb: [TAG_BYTES]u8
+			aead.seal_ctx(ctx, a[:], ta[:], iv[:], nil, transmute([]u8)msg)
+			aead.seal_oneshot(aead.algorithm(ctx), b[:], tb[:], key[:], iv[:], nil, transmute([]u8)msg)
+			testing.expect(t, a == b && ta == tb)
+			aead.reset(&cs.c1_i_to_r.ctx)
+			aead.reset(&cs.c2_r_to_i.ctx)
+		}
+		session_destroy(&cli)
+		session_destroy(&srv)
+	}
+}
+
+// The suites' 96-bit nonce: 0^4 || le64(seq).
+@(private = "file")
+test_nonce :: proc(seq: u64) -> (iv: [12]u8) {
+	endian.unchecked_put_u64le(iv[4:], seq)
+	return
+}
+
+// Tag 8 rebuilt from the definition in crypto.odin, independently of its code.
+@(private = "file")
+short_reference :: proc(cipher: Cipher, key: ^Key, seq: u64, aad, pt, ct: []u8, tag: ^[8]u8) {
+	keys: [48]u8
+	if cipher == .ChaCha {
+		// The RFC 8439 AEAD gives the ciphertext and the Poly1305 tag directly; the SipHash key
+		// is bytes 32..47 of ChaCha20 block 0.
+		iv := test_nonce(seq)
+		poly: [16]u8
+		aead.seal_oneshot(.CHACHA20POLY1305, ct, poly[:], key[:], iv[:], aad, pt)
+		c: chacha20.Context
+		chacha20.init(&c, key[:], iv[:])
+		chacha20.keystream_bytes(&c, keys[:])
+		chacha20.reset(&c)
+		siphash.sum_bytes_to_buffer_2_4(poly[:], keys[32:48], tag[:])
+		return
+	}
+	iv: [16]u8
+	endian.unchecked_put_u64be(iv[:], seq)
+	stream: [48 + 256]u8
+	c: aes.Context_CTR
+	aes.init_ctr(&c, key[:], iv[:])
+	aes.keystream_bytes_ctr(&c, stream[:48 + len(pt)])
+	aes.reset_ctr(&c)
+	for i in 0 ..< len(pt) { ct[i] = pt[i] ~ stream[48 + i] }
+	buf: [512]u8
+	n := 0
+	copy(buf[n:], aad); n += (len(aad) + 15) / 16 * 16
+	copy(buf[n:], ct[:len(pt)]); n += (len(pt) + 15) / 16 * 16
+	endian.unchecked_put_u64le(buf[n:], u64(len(aad))); n += 8
+	endian.unchecked_put_u64le(buf[n:], u64(len(pt))); n += 8
+	poly: [16]u8
+	poly1305.sum(poly[:], buf[:n], stream[:32])
+	siphash.sum_bytes_to_buffer_2_4(poly[:], stream[32:48], tag[:])
+}
+
+@(test)
+test_crypto_short_construction :: proc(t: ^testing.T) {
+	key: Key
+	for i in 0 ..< KEY_BYTES { key[i] = u8(i) }
+	aad := [?]u8{0xc1, 0x22, 0x33}
+	pt: [200]u8
+	for i in 0 ..< len(pt) { pt[i] = u8(i * 7) }
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key, rx_key = key}
+		for n in ([?]int{0, 1, 15, 16, 17, 64, 200}) {
+			for seq in ([?]u64{1, 2, 1 << 40 + 3}) {
+				ct, want_ct, out: [200]u8
+				tag, want: [8]u8
+				session_seal(&s, seq, aad[:], pt[:n], ct[:n], tag[:])
+				short_reference(cipher, &key, seq, aad[:], pt[:n], want_ct[:n], &want)
+				testing.expectf(t, ct == want_ct && tag == want, "%v n=%d seq=%d", cipher, n, seq)
+				testing.expect(t, session_open(&s, seq, aad[:], ct[:n], tag[:], out[:n]))
+				testing.expect(t, string(out[:n]) == string(pt[:n]))
+				testing.expect(t, !session_open(&s, seq + 1, aad[:], ct[:n], tag[:], out[:n]))
+			}
+		}
+	}
+}
+
+// Fixed vectors: key 00..1f, seq 1, aad c1 22 33, plaintext "hello wire".
+@(test)
+test_crypto_short_vectors :: proc(t: ^testing.T) {
+	key: Key
+	for i in 0 ..< KEY_BYTES { key[i] = u8(i) }
+	aad := [?]u8{0xc1, 0x22, 0x33}
+	msg := "hello wire"
+	want := [Cipher]string{
+		.Auto   = "",
+		.ChaCha = "f7329f33da0ad8715bd30b5e3e1525a45e1c",
+		.AES    = "8386c29790c3cda5d12a83bfc9c60fa4d6ea",
+	}
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key}
+		out: [10 + 8]u8
+		session_seal(&s, 1, aad[:], transmute([]u8)msg, out[:10], out[10:])
+		got := string(hex.encode(out[:], context.temp_allocator))
+		testing.expectf(t, got == want[cipher], "%v: %s", cipher, got)
+	}
 }

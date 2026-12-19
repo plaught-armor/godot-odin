@@ -273,7 +273,7 @@ main :: proc() {
 bench_io :: proc() {
 	for n in ([?]int{64, 256, 1200}) {
 		bench_seal(.ChaCha, n)
-		bench_seal(.AES_GCM, n)
+		bench_seal(.AES, n)
 	}
 	bench_transport("udp", .Udp, false, false)
 	bench_transport("udp gso", .Udp, true, false)
@@ -286,9 +286,9 @@ bench_io :: proc() {
 	bench_endpoint("udp gso gro plaintext", .Udp, .Plaintext, true)
 	bench_endpoint("ring encrypted", .Ring, .Encrypted)
 	bench_endpoint("ring plaintext", .Ring, .Plaintext)
-	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES_GCM)
-	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES_GCM)
-	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES_GCM)
+	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES)
+	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES)
+	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES)
 }
 
 bench_codec :: proc() {

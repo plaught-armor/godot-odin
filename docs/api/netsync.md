@@ -129,7 +129,7 @@ else on the wire mixes that into the hash it passes.
 
 - `.ChaCha` is ChaCha20-Poly1305 (Noise_NK_25519_ChaChaPoly_BLAKE2s). It runs at the same speed on
   every CPU.
-- `.AES_GCM` is AES-256-GCM (Noise_NK_25519_AESGCM_BLAKE2s). It is 2.2 to 2.7 times faster to seal
+- `.AES` is AES-256-GCM (Noise_NK_25519_AESGCM_BLAKE2s). It is 2.2 to 2.7 times faster to seal
   on a CPU with AES-NI and PCLMULQDQ, and far slower without them, because software AES is slow and
   must run in constant time.
 - `.Auto`, the default, offers AES-256-GCM when this CPU has the hardware and ChaCha20-Poly1305
@@ -151,7 +151,7 @@ cipher it offered, and counts it in `refuse_ignored`.
 
 A refuse is not authenticated, so a forged one can move an `.Auto` client from AES-256-GCM to
 ChaCha20-Poly1305. That costs speed only, not security: both ciphers are full-strength, and the
-handshake still authenticates the server. Pin `.AES_GCM` on both sides to rule it out.
+handshake still authenticates the server. Pin `.AES` on both sides to rule it out.
 
 The welcome echoes the cipher. A client drops a welcome whose echo differs from its offer, counts
 it in `bad_cipher`, and keeps waiting for the real one.

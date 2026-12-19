@@ -736,7 +736,7 @@ test_endpoint_forged_welcome :: proc(t: ^testing.T) {
 // sides count it and log it.
 @(test)
 test_endpoint_cipher_mismatch :: proc(t: ^testing.T) {
-	for pins in ([?][2]crypto.Cipher{{.ChaCha, .AES_GCM}, {.AES_GCM, .ChaCha}}) {
+	for pins in ([?][2]crypto.Cipher{{.ChaCha, .AES}, {.AES, .ChaCha}}) {
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:], cipher = pins[0]}, {channels = CHANS[:], cipher = pins[1]}))
 		testing.expect(t, !pair_connect(t, &p))
@@ -775,12 +775,12 @@ test_endpoint_cipher_auto_agree :: proc(t: ^testing.T) {
 // and names ChaCha: an Auto client retries once and connects on ChaCha; a pinned AES client fails.
 @(test)
 test_endpoint_cipher_no_hw_server :: proc(t: ^testing.T) {
-	for pin in ([?]crypto.Cipher{.Auto, .AES_GCM}) {
+	for pin in ([?]crypto.Cipher{.Auto, .AES}) {
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:], cipher = pin}))
 		p.s.offer, p.s.takes = crypto.cipher_resolve(.Auto, false)
 		p.c.offer, _ = crypto.cipher_resolve(pin, true)
-		testing.expect_value(t, p.c.offer, crypto.Cipher.AES_GCM)
+		testing.expect_value(t, p.c.offer, crypto.Cipher.AES)
 		ok := pair_connect(t, &p)
 		testing.expect_value(t, p.s.stats.refused_cipher, 1)
 		testing.expect_value(t, p.c.stats.refused_cipher, 1)
@@ -841,12 +841,12 @@ test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
 		// A forged refuse naming the other cipher: the Auto client moves to it (speed only).
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
-		p.c.offer = .AES_GCM
+		p.c.offer = .AES
 		testing.expect(t, connect(&p.c, {}, nil, p.now))
 		forge_refuse(&p, u8(crypto.Cipher.ChaCha))
 		testing.expect_value(t, p.c.conns[0].cipher, crypto.Cipher.ChaCha)
 		testing.expect(t, p.c.conns[0].retried)
-		forge_refuse(&p, u8(crypto.Cipher.AES_GCM)) // not followed: the client fails rather than loop
+		forge_refuse(&p, u8(crypto.Cipher.AES)) // not followed: the client fails rather than loop
 		testing.expect_value(t, rec_count(&p.rc, .Refused), 1)
 		testing.expect(t, logs_have("already retried once"))
 		pair_close(&p)
@@ -861,7 +861,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	p.s.offer, p.s.takes = crypto.cipher_resolve(.Auto, true)
-	p.c.offer = .AES_GCM
+	p.c.offer = .AES
 	testing.expect(t, connect(&p.c, {}, nil, p.now))
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
@@ -887,7 +887,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	}
 	h, ok := server(&p.c)
 	testing.expect(t, ok)
-	testing.expect_value(t, conn_cipher(&p.c, h), crypto.Cipher.AES_GCM)
+	testing.expect_value(t, conn_cipher(&p.c, h), crypto.Cipher.AES)
 	testing.expect_value(t, nlogged, 0)
 	pair_close(&p)
 }
@@ -897,7 +897,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 @(test)
 test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 	p: Pair
-	cfg := Config{security = .Plaintext, channels = CHANS[:], cipher = .AES_GCM}
+	cfg := Config{security = .Plaintext, channels = CHANS[:], cipher = .AES}
 	testing.expect(t, pair_open(&p, cfg, cfg))
 	testing.expect(t, connect(&p.c, {}, nil, p.now))
 	testing.expect_value(t, p.c.hello[3], 0)
@@ -924,7 +924,7 @@ test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 // fails its tag, nothing crashes, the replay window does not move, and the connection still works.
 @(test)
 test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
-	for cipher in ([?]crypto.Cipher{.ChaCha, .AES_GCM}) {
+	for cipher in ([?]crypto.Cipher{.ChaCha, .AES}) {
 		p: Pair
 		cfg := Config{channels = CHANS[:], cipher = cipher}
 		testing.expect(t, pair_open(&p, cfg, cfg))

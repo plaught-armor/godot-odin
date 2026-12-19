@@ -165,7 +165,7 @@ Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
 Config :: struct {
 	role:            Role,
 	security:        Security,
-	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
+	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES; see crypto.odin
 	build_hash:      u64, // protocol and build; both sides must match
 	transport:       transport.Config,
 	keypair:         crypto.Keypair, // server, .Encrypted
@@ -734,7 +734,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	offer := crypto.Cipher(p[3])
 	switch e.cfg.security {
 	case .Encrypted:
-		if offer != .ChaCha && offer != .AES_GCM { e.stats.bad_cipher += 1; return }
+		if offer != .ChaCha && offer != .AES { e.stats.bad_cipher += 1; return }
 	case .Plaintext:
 		if p[3] != 0 { e.stats.bad_cipher += 1; return }
 	}
@@ -852,7 +852,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		case .Cipher_Mismatch:
 			// Unauthenticated: a forgery can at most move an .Auto client to the other cipher, once.
 			named := crypto.Cipher(p[20]) if len(p) >= REFUSE_PACKET else .Auto
-			if e.cfg.security != .Encrypted || (named != .ChaCha && named != .AES_GCM) || named == c.cipher {
+			if e.cfg.security != .Encrypted || (named != .ChaCha && named != .AES) || named == c.cipher {
 				e.stats.refuse_ignored += 1
 				return
 			}

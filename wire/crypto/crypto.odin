@@ -1,17 +1,19 @@
 package wire_crypto
 
-// Crypto: a Noise NK handshake, then an AEAD per packet with the packet's explicit 64-bit sequence
-// number as the nonce. Two cipher suites (endpoint.Config.cipher):
+// Crypto: a Noise NK handshake, then an authenticated cipher per packet with the packet's 64-bit
+// sequence number as the nonce. Two cipher suites (endpoint.Config.cipher):
 //
-//   .ChaCha   Noise_NK_25519_ChaChaPoly_BLAKE2s, ChaCha20-Poly1305 per packet
-//   .AES_GCM  Noise_NK_25519_AESGCM_BLAKE2s, AES-256-GCM per packet
+//   .ChaCha   Noise_NK_25519_ChaChaPoly_BLAKE2s; per packet ChaCha20-Poly1305 (tag 16) or
+//             ChaCha20 with Poly1305 then SipHash (tag 8)
+//   .AES      Noise_NK_25519_AESGCM_BLAKE2s; per packet AES-256-GCM (tag 16) or AES-256-CTR with
+//             Poly1305 then SipHash (tag 8)
 //   .Auto     a client offers AES-256-GCM when its CPU has AES-NI and PCLMULQDQ, else ChaCha;
 //             a server takes the client's offer, but AES-256-GCM only when its own CPU has both.
 //
 // Auto chooses by hardware because core's software AES is constant-time but slow: a server that
 // took a pinned AES-GCM offer without the instructions would run it on every packet, a cheap way
 // for any client to drain its CPU. Such a server refuses the offer and names ChaCha in the refuse;
-// an Auto client then retries once with ChaCha. A pinned client fails instead. A pinned AES_GCM
+// an Auto client then retries once with ChaCha. A pinned client fails instead. A pinned AES
 // still works on a CPU without AES-NI, only slowly.
 //
 // The cipher is bound twice: its byte is in the prologue, and the protocol name (which noise
@@ -39,12 +41,35 @@ package wire_crypto
 // There is no rekey in stage 1. At SEQ_LIMIT packets in one direction the connection closes with
 // a logged error; at 1 million packets a second that takes 36000 years.
 //
-// Sealing and opening use the AEAD context noise keyed at split (Cipher_State.ctx), with
-// aead.seal_ctx / aead.open_ctx, so the per-packet path allocates nothing.
+// Tag length (session_set_tag, from endpoint.Config.tag):
+//
+//   16  the suite's AEAD as is: ChaCha20-Poly1305 or AES-256-GCM, using the context noise keyed
+//       at split (Cipher_State.ctx) through aead.seal_ctx / aead.open_ctx.
+//   8   a composition of core:crypto pieces, the same for both ciphers:
+//         data key   per direction, REKEY of that direction's noise key (Noise rev 34, §4.2 and
+//                    §11.3): the first 32 bytes of ENCRYPT(k, 2^64 - 1, empty ad, 32 zero bytes).
+//                    The noise key then seals nothing else.
+//         stream     ChaCha20 with iv 0^4 || le64(seq) (RFC 8439 §2.6): block 0 is the one-time
+//                    keys, the payload starts at block 1 (RFC 8439 §2.8). AES-256-CTR with iv
+//                    be64(seq) || be64(0): blocks 0 and 1 are the Poly1305 key, block 2 the
+//                    SipHash key, the payload starts at block 3.
+//         one-time   Poly1305 key: keystream bytes 0..31. SipHash key: bytes 32..47.
+//         MAC        Poly1305 over aad, zero pad to 16, ciphertext, zero pad to 16, le64(len aad),
+//                    le64(len ciphertext) (the RFC 8439 §2.8 layout), then SipHash-2-4 of that
+//                    16-byte result: the 8-byte tag.
+//       Poly1305 cut to 8 bytes has no useful proven bound (Bernstein's per-target bound times
+//       2^64 targets is about 2^-33 at 1200 bytes). Through SipHash, a forgery needs a full
+//       Poly1305 collision or a SipHash guess: at most 2^-64 + 2^-96 per try. The tag is checked
+//       in constant time before anything is decrypted.
+//
+// The per-packet path allocates nothing.
 
 import "core:crypto"
 import "core:crypto/aead"
 import "core:crypto/aes"
+import "core:crypto/chacha20"
+import "core:crypto/poly1305"
+import "core:crypto/siphash"
 import "core:crypto/ecdh"
 import "core:crypto/noise"
 import "core:encoding/endian"
@@ -55,13 +80,13 @@ import "core:mem"
 Cipher :: enum u8 {
 	Auto,
 	ChaCha,
-	AES_GCM,
+	AES,
 }
 
 @(private)
 noise_protocol :: proc "contextless" (c: Cipher) -> string {
 	#partial switch c {
-	case .AES_GCM: return "Noise_NK_25519_AESGCM_BLAKE2s"
+	case .AES: return "Noise_NK_25519_AESGCM_BLAKE2s"
 	}
 	return "Noise_NK_25519_ChaChaPoly_BLAKE2s"
 }
@@ -70,7 +95,7 @@ cipher_name :: proc "contextless" (c: Cipher) -> string {
 	switch c {
 	case .Auto:    return "none"
 	case .ChaCha:  return "ChaCha20-Poly1305"
-	case .AES_GCM: return "AES-256-GCM"
+	case .AES: return "AES-256-GCM"
 	}
 	return "unknown"
 }
@@ -93,15 +118,20 @@ aes_hw :: proc "contextless" () -> bool {
 cipher_resolve :: proc "contextless" (c: Cipher, hw: bool) -> (offer: Cipher, takes: bit_set[Cipher]) {
 	switch c {
 	case .Auto:
-		if hw { return .AES_GCM, {.ChaCha, .AES_GCM} }
+		if hw { return .AES, {.ChaCha, .AES} }
 		return .ChaCha, {.ChaCha}
-	case .ChaCha, .AES_GCM:
+	case .ChaCha, .AES:
 		return c, {c}
 	}
 	return .ChaCha, {.ChaCha}
 }
 KEY_BYTES :: 32
-TAG_BYTES :: 16
+TAG_BYTES :: 16 // the AEADs' tag; also the most a tag may be
+SHORT_TAG_BYTES :: 8
+// The most bytes one tag-8 packet seals. AES-CTR counts in the low 64 bits of its iv from 0, so
+// a packet must stay far below 2^64 blocks; the 3 key blocks come first.
+MAX_SEAL_BYTES :: 65535
+#assert(3 + (MAX_SEAL_BYTES + 15) / 16 < 1 << 32)
 SEQ_LIMIT :: u64(1) << 60
 REPLAY_BITS :: 1024
 // Handshake message sizes: an ephemeral key, then the payload sealed under the handshake key.
@@ -184,6 +214,10 @@ Session :: struct {
 	tx_seq: u64, // last sequence number sealed
 	rx:     Replay,
 	ready:  bool,
+	cipher: Cipher, // .ChaCha or .AES, set by session_set_tag
+	tag:    int, // SHORT_TAG_BYTES for the composition; anything else (0 before session_set_tag) the AEAD
+	tx_key: Key, // tag 8: the data keys
+	rx_key: Key,
 }
 
 session_seal_ctx :: #force_inline proc "contextless" (s: ^Session) -> ^aead.Context {
@@ -211,22 +245,134 @@ session_next_seq :: proc "contextless" (s: ^Session) -> (seq: u64, ok: bool) {
 	return s.tx_seq, true
 }
 
-// session_seal encrypts pt into dst (len(pt) bytes) and writes the tag into tag, authenticating
-// aad (the clear header, which carries seq). dst may alias pt.
-session_seal :: proc(s: ^Session, seq: u64, aad, pt, dst, tag: []u8) {
-	iv := nonce(seq)
-	aead.seal_ctx(session_seal_ctx(s), dst, tag, iv[:], aad, pt)
+// session_set_tag picks the tag length for a keyed session, cipher being the suite the
+// handshake used. Tag 8 derives the two data keys, each from its own direction's noise key.
+session_set_tag :: proc(s: ^Session, cipher: Cipher, tag: int) {
+	ensure((tag == TAG_BYTES || tag == SHORT_TAG_BYTES) && (cipher == .ChaCha || cipher == .AES), "wire: session_set_tag: bad tag or cipher")
+	s.cipher, s.tag = cipher, tag
+	if tag != SHORT_TAG_BYTES { return }
+	derive_key(session_seal_ctx(s), &s.tx_key)
+	derive_key(session_open_ctx(s), &s.rx_key)
 }
 
-// session_open decrypts ct into dst and verifies tag. It does not touch the replay window: the
-// caller runs replay_check before and replay_mark after a true result.
+// session_tag_bytes is the length of every tag the session seals and opens.
+session_tag_bytes :: #force_inline proc "contextless" (s: ^Session) -> int {
+	return SHORT_TAG_BYTES if s.tag == SHORT_TAG_BYTES else TAG_BYTES
+}
+
+// REKEY(k) of Noise rev 34, §4.2 (the default definition) and §11.3: the first 32 bytes of
+// ENCRYPT(k, maxnonce, zerolen, zeros), maxnonce = 2^64 - 1. Its iv is 0^4 || 0xff^8 in both
+// suites' nonce layouts (ChaChaPoly little-endian, AESGCM big-endian), so this is exactly what
+// core:crypto/noise cipherstate_rekey computes. No data packet uses that nonce: seq < SEQ_LIMIT.
+@(private)
+derive_key :: proc(ctx: ^aead.Context, k: ^Key) {
+	zeros: [KEY_BYTES]u8
+	tag: [TAG_BYTES]u8
+	iv := nonce(max(u64))
+	aead.seal_ctx(ctx, k[:], tag[:], iv[:], nil, zeros[:])
+	mem.zero_explicit(&tag, size_of(tag))
+}
+
+// The cipher stream of one tag-8 packet, and its one-time keys.
+@(private)
+Stream :: struct {
+	ch:   chacha20.Context,
+	ac:   aes.Context_CTR,
+	keys: [64]u8, // 0..31 the Poly1305 key, 32..47 the SipHash key
+	aes:  bool,
+}
+
+@(private)
+stream_init :: proc(st: ^Stream, cipher: Cipher, key: ^Key, seq: u64) {
+	st.aes = cipher == .AES
+	if st.aes {
+		// AES-256-CTR, iv be64(seq) || be64(0): blocks 0 and 1 the Poly1305 key, block 2 the
+		// SipHash key; the payload starts at block 3.
+		iv: [aes.CTR_IV_SIZE]u8
+		endian.unchecked_put_u64be(iv[:], seq)
+		aes.init_ctr(&st.ac, key[:], iv[:])
+		aes.keystream_bytes_ctr(&st.ac, st.keys[:48])
+	} else {
+		// ChaCha20, iv 0^4 || le64(seq): block 0 (all 64 bytes, so the stream sits at block 1)
+		// gives the keys, as RFC 8439 §2.6; the payload starts at block 1, as §2.8.
+		iv := nonce(seq)
+		chacha20.init(&st.ch, key[:], iv[:])
+		chacha20.keystream_bytes(&st.ch, st.keys[:])
+	}
+}
+
+@(private)
+stream_xor :: proc(st: ^Stream, dst, src: []u8) {
+	if st.aes { aes.xor_bytes_ctr(&st.ac, dst, src) } else { chacha20.xor_bytes(&st.ch, dst, src) }
+}
+
+@(private)
+stream_reset :: proc(st: ^Stream) {
+	if st.aes { aes.reset_ctr(&st.ac) } else { chacha20.reset(&st.ch) }
+	mem.zero_explicit(&st.keys, size_of(st.keys))
+}
+
+// short_mac writes the 8-byte tag of (aad, ct) under the stream's one-time keys, and returns the
+// 16-byte Poly1305 result it came from (for the known-answer tests).
+@(private)
+short_mac :: proc(st: ^Stream, aad, ct: []u8, tag: []u8) -> (poly: [16]u8) {
+	pc: poly1305.Context
+	poly1305.init(&pc, st.keys[:32])
+	pad: [16]u8
+	poly1305.update(&pc, aad)
+	if len(aad) % 16 != 0 { poly1305.update(&pc, pad[:16 - len(aad) % 16]) }
+	poly1305.update(&pc, ct)
+	if len(ct) % 16 != 0 { poly1305.update(&pc, pad[:16 - len(ct) % 16]) }
+	lens: [16]u8
+	endian.unchecked_put_u64le(lens[0:], u64(len(aad)))
+	endian.unchecked_put_u64le(lens[8:], u64(len(ct)))
+	poly1305.update(&pc, lens[:])
+	poly1305.final(&pc, poly[:])
+	siphash.sum_bytes_to_buffer_2_4(poly[:], st.keys[32:48], tag)
+	return
+}
+
+// session_seal encrypts pt into dst (len(pt) bytes) and writes the tag (s.tag bytes) into tag,
+// authenticating aad (the clear header). dst may alias pt.
+session_seal :: proc(s: ^Session, seq: u64, aad, pt, dst, tag: []u8) {
+	if s.tag != SHORT_TAG_BYTES {
+		iv := nonce(seq)
+		aead.seal_ctx(session_seal_ctx(s), dst, tag, iv[:], aad, pt)
+		return
+	}
+	ensure(len(pt) <= MAX_SEAL_BYTES && len(tag) == SHORT_TAG_BYTES, "wire: session_seal: bad lengths")
+	st: Stream
+	stream_init(&st, s.cipher, &s.tx_key, seq)
+	stream_xor(&st, dst[:len(pt)], pt)
+	poly := short_mac(&st, aad, dst[:len(pt)], tag)
+	mem.zero_explicit(&poly, size_of(poly))
+	stream_reset(&st)
+}
+
+// session_open verifies tag and only then decrypts ct into dst. A false result leaves dst and
+// the session as they were. It does not touch the replay window: the caller runs replay_check
+// before and replay_mark after a true result.
 session_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
-	iv := nonce(seq)
-	return aead.open_ctx(session_open_ctx(s), dst, iv[:], aad, ct, tag)
+	if s.tag != SHORT_TAG_BYTES {
+		iv := nonce(seq)
+		return aead.open_ctx(session_open_ctx(s), dst, iv[:], aad, ct, tag)
+	}
+	if len(ct) > MAX_SEAL_BYTES || len(tag) != SHORT_TAG_BYTES { return false }
+	st: Stream
+	defer stream_reset(&st)
+	stream_init(&st, s.cipher, &s.rx_key, seq)
+	want: [SHORT_TAG_BYTES]u8
+	poly := short_mac(&st, aad, ct, want[:])
+	mem.zero_explicit(&poly, size_of(poly))
+	if crypto.compare_constant_time(want[:], tag) != 1 { return false }
+	stream_xor(&st, dst[:len(ct)], ct)
+	return true
 }
 
 session_destroy :: proc(s: ^Session) {
 	noise.cipherstates_reset(&s.cs)
+	mem.zero_explicit(&s.tx_key, size_of(Key))
+	mem.zero_explicit(&s.rx_key, size_of(Key))
 	s^ = {}
 }
 
