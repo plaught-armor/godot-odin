@@ -230,15 +230,28 @@ Session :: struct {
 	ready:  bool,
 	cipher: Cipher, // .ChaCha or .AES, set by session_set_tag
 	tag:    int, // SHORT_TAG_BYTES for the composition; anything else (0 before session_set_tag) the AEAD
-	tx_key: Key, // tag 8: the data keys
-	rx_key: Key,
-	// AES tag 8, all keyed once from the data keys: GCM to seal; to open, ECB for the hash key
-	// H and E(K, J0), CTR to decrypt, and whether GHASH runs on PCLMULQDQ.
+	tx_key: Key, // tag 8: the data key to seal
+	rk:     Rx_Key, // the key to open
+	// AES tag 8: GCM to seal, keyed from tx_key, and whether GHASH runs on PCLMULQDQ.
 	gcm_tx:   aes.Context_GCM,
-	ecb_rx:   aes.Context_ECB,
-	ctr_rx:   aes.Context_CTR,
-	h_rx:     [16]u8,
 	ghash_hw: bool,
+	// Rekey: how many times each direction's key has moved on (see the top comment).
+	tx_epoch: u32,
+	rx_epoch: u32,
+	// While the endpoint switches the open direction: the next key, REKEY of rk's. Cold.
+	next:       Rx_Key,
+	next_ctx:   aead.Context, // tag 16: the AEAD under the next noise key
+	next_ready: bool,
+}
+
+// Rx_Key is one key to open with. Tag 16 opens with an AEAD context (the noise one, or
+// Session.next_ctx); the rest is tag 8's: the data key, and for AES, all keyed once from it, ECB
+// for the hash key H and E(K, J0), CTR to decrypt.
+Rx_Key :: struct {
+	key: Key,
+	ecb: aes.Context_ECB,
+	ctr: aes.Context_CTR,
+	h:   [16]u8,
 }
 
 session_seal_ctx :: #force_inline proc "contextless" (s: ^Session) -> ^aead.Context {
@@ -273,7 +286,7 @@ session_set_tag :: proc(s: ^Session, cipher: Cipher, tag: int) {
 	s.cipher, s.tag = cipher, tag
 	if tag != SHORT_TAG_BYTES { return }
 	derive_key(session_seal_ctx(s), &s.tx_key)
-	derive_key(session_open_ctx(s), &s.rx_key)
+	derive_key(session_open_ctx(s), &s.rk.key)
 	if cipher == .AES { gcm8_init(s) }
 }
 
@@ -281,13 +294,80 @@ session_set_tag :: proc(s: ^Session, cipher: Cipher, tag: int) {
 @(private)
 gcm8_init :: proc(s: ^Session) {
 	aes.init_gcm(&s.gcm_tx, s.tx_key[:])
-	iv: [aes.CTR_IV_SIZE]u8
-	aes.init_ctr(&s.ctr_rx, s.rx_key[:], iv[:])
-	aes.init_ecb(&s.ecb_rx, s.rx_key[:])
-	zero: [16]u8
-	aes.encrypt_ecb(&s.ecb_rx, s.h_rx[:], zero[:])
+	rx_key_init(&s.rk)
 	// The same pick core's GCM makes: hardware GHASH with hardware AES.
 	s.ghash_hw = aes_hw.HAS_GHASH && aes.is_hardware_accelerated()
+}
+
+// rx_key_init keys the AES tag-8 open contexts from k.key: CTR, ECB, and H = E(K, 0^128).
+@(private)
+rx_key_init :: proc(k: ^Rx_Key) {
+	iv: [aes.CTR_IV_SIZE]u8
+	aes.init_ctr(&k.ctr, k.key[:], iv[:])
+	aes.init_ecb(&k.ecb, k.key[:])
+	zero: [16]u8
+	aes.encrypt_ecb(&k.ecb, k.h[:], zero[:])
+}
+
+@(private)
+rx_key_reset :: proc(k: ^Rx_Key) {
+	mem.zero_explicit(&k.key, size_of(Key))
+	aes.reset_ctr(&k.ctr)
+	aes.reset_ecb(&k.ecb)
+	mem.zero_explicit(&k.h, size_of(k.h))
+}
+
+// session_rekey_tx moves the seal direction to its next key: Noise REKEY of the noise key
+// (cipherstates_rekey), then for tag 8 the data key again from it. Every packet sealed after this
+// uses the new key. The peer follows with session_rekey_rx_begin and session_rekey_rx_commit.
+session_rekey_tx :: proc(s: ^Session) {
+	ensure(noise.cipherstates_rekey(&s.cs, true) == .Ok, "wire: session_rekey_tx: no key")
+	s.tx_epoch += 1
+	if s.tag != SHORT_TAG_BYTES { return }
+	derive_key(session_seal_ctx(s), &s.tx_key)
+	if s.cipher == .AES {
+		aes.reset_gcm(&s.gcm_tx)
+		aes.init_gcm(&s.gcm_tx, s.tx_key[:])
+	}
+}
+
+// session_rekey_rx_begin derives the open direction's next key into s.next, the key the peer's
+// session_rekey_tx moves to, and leaves the current one as it is: session_open_next opens with
+// it. The noise state does not change until session_rekey_rx_commit.
+session_rekey_rx_begin :: proc(s: ^Session) {
+	if s.next_ready { return }
+	// The next noise key, REKEY(k), as an AEAD context: the tag-16 key, and tag 8's source.
+	nk: Key
+	derive_key(session_open_ctx(s), &nk)
+	aead.init(&s.next_ctx, aead.algorithm(session_open_ctx(s)), nk[:])
+	mem.zero_explicit(&nk, size_of(nk))
+	if s.tag == SHORT_TAG_BYTES {
+		derive_key(&s.next_ctx, &s.next.key)
+		aead.reset(&s.next_ctx)
+		if s.cipher == .AES { rx_key_init(&s.next) }
+	}
+	s.next_ready = true
+}
+
+// session_rekey_rx_commit makes the next key the only one: the noise state takes the same REKEY
+// session_rekey_rx_begin computed, and the next key's state is wiped.
+session_rekey_rx_commit :: proc(s: ^Session) {
+	ensure(s.next_ready, "wire: session_rekey_rx_commit: no next key")
+	ensure(noise.cipherstates_rekey(&s.cs, false) == .Ok, "wire: session_rekey_rx_commit: no key")
+	s.rx_epoch += 1
+	if s.tag == SHORT_TAG_BYTES {
+		s.rk.key = s.next.key
+		if s.cipher == .AES { rx_key_init(&s.rk) }
+	}
+	session_rekey_rx_drop(s)
+}
+
+// session_rekey_rx_drop wipes the next key and keeps the current one.
+session_rekey_rx_drop :: proc(s: ^Session) {
+	if !s.next_ready { return }
+	if s.tag != SHORT_TAG_BYTES { aead.reset(&s.next_ctx) }
+	rx_key_reset(&s.next)
+	s.next_ready = false
 }
 
 // session_fail_limit is how many failed tags the session takes before the endpoint closes it.
@@ -384,15 +464,26 @@ session_seal :: proc(s: ^Session, seq: u64, aad, pt, dst, tag: []u8) {
 // the session as they were. It does not touch the replay window: the caller runs replay_check
 // before and replay_mark after a true result.
 session_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
+	return open_with(s, session_open_ctx(s), &s.rk, seq, aad, ct, tag, dst)
+}
+
+// session_open_next is session_open under the next key (session_rekey_rx_begin first).
+session_open_next :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
+	ensure(s.next_ready, "wire: session_open_next: no next key")
+	return open_with(s, &s.next_ctx, &s.next, seq, aad, ct, tag, dst)
+}
+
+@(private)
+open_with :: #force_inline proc(s: ^Session, ctx: ^aead.Context, k: ^Rx_Key, seq: u64, aad, ct, tag, dst: []u8) -> bool {
 	if s.tag != SHORT_TAG_BYTES {
 		iv := nonce(seq)
-		return aead.open_ctx(session_open_ctx(s), dst, iv[:], aad, ct, tag)
+		return aead.open_ctx(ctx, dst, iv[:], aad, ct, tag)
 	}
 	if len(ct) > MAX_SEAL_BYTES || len(tag) != SHORT_TAG_BYTES { return false }
-	if s.cipher == .AES { return gcm8_open(s, seq, aad, ct, tag, dst) }
+	if s.cipher == .AES { return gcm8_open(s, k, seq, aad, ct, tag, dst) }
 	st: Stream
 	defer stream_reset(&st)
-	stream_init(&st, &s.rx_key, seq)
+	stream_init(&st, &k.key, seq)
 	want: [SHORT_TAG_BYTES]u8
 	poly := short_mac(&st, aad, ct, want[:])
 	mem.zero_explicit(&poly, size_of(poly))
@@ -402,11 +493,11 @@ session_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
 }
 
 @(private)
-ghash :: #force_inline proc "contextless" (s: ^Session, acc: ^[16]u8, data: []u8) {
+ghash :: #force_inline proc "contextless" (s: ^Session, h: ^[16]u8, acc: ^[16]u8, data: []u8) {
 	when aes_hw.HAS_GHASH {
-		if s.ghash_hw { aes_hw.ghash(acc[:], s.h_rx[:], data); return }
+		if s.ghash_hw { aes_hw.ghash(acc[:], h[:], data); return }
 	}
-	ct64.ghash(acc[:], s.h_rx[:], data)
+	ct64.ghash(acc[:], h[:], data)
 }
 
 // gcm8_open checks a truncated AES-GCM tag before it decrypts. core's open_gcm takes only a
@@ -420,25 +511,25 @@ ghash :: #force_inline proc "contextless" (s: ^Session, acc: ^[16]u8, data: []u8
 // again, so this sets its counter fields directly. The known-answer tests (Python's
 // cryptography, and core's own AES-GCM) fail if core ever changes what those fields mean.
 @(private)
-gcm8_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
+gcm8_open :: proc(s: ^Session, k: ^Rx_Key, seq: u64, aad, ct, tag, dst: []u8) -> bool {
 	iv := nonce(seq)
 	acc, j0, ek: [16]u8
-	ghash(s, &acc, aad)
-	ghash(s, &acc, ct)
+	ghash(s, &k.h, &acc, aad)
+	ghash(s, &k.h, &acc, ct)
 	lens: [16]u8
 	endian.unchecked_put_u64be(lens[0:], u64(len(aad)) * 8)
 	endian.unchecked_put_u64be(lens[8:], u64(len(ct)) * 8)
-	ghash(s, &acc, lens[:])
+	ghash(s, &k.h, &acc, lens[:])
 	copy(j0[:], iv[:])
 	j0[15] = 1
-	aes.encrypt_ecb(&s.ecb_rx, ek[:], j0[:])
+	aes.encrypt_ecb(&k.ecb, ek[:], j0[:])
 	for i in 0 ..< SHORT_TAG_BYTES { acc[i] ~= ek[i] }
 	ok := crypto.compare_constant_time(acc[:SHORT_TAG_BYTES], tag) == 1
 	if ok {
-		s.ctr_rx._ctr_hi = endian.unchecked_get_u64be(j0[0:])
-		s.ctr_rx._ctr_lo = endian.unchecked_get_u64be(j0[8:]) + 1
-		s.ctr_rx._off = aes.BLOCK_SIZE
-		aes.xor_bytes_ctr(&s.ctr_rx, dst[:len(ct)], ct)
+		k.ctr._ctr_hi = endian.unchecked_get_u64be(j0[0:])
+		k.ctr._ctr_lo = endian.unchecked_get_u64be(j0[8:]) + 1
+		k.ctr._off = aes.BLOCK_SIZE
+		aes.xor_bytes_ctr(&k.ctr, dst[:len(ct)], ct)
 	}
 	mem.zero_explicit(&acc, size_of(acc))
 	mem.zero_explicit(&ek, size_of(ek))
@@ -448,11 +539,9 @@ gcm8_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
 session_destroy :: proc(s: ^Session) {
 	noise.cipherstates_reset(&s.cs)
 	mem.zero_explicit(&s.tx_key, size_of(Key))
-	mem.zero_explicit(&s.rx_key, size_of(Key))
 	aes.reset_gcm(&s.gcm_tx)
-	aes.reset_ctr(&s.ctr_rx)
-	aes.reset_ecb(&s.ecb_rx)
-	mem.zero_explicit(&s.h_rx, size_of(s.h_rx))
+	rx_key_reset(&s.rk)
+	session_rekey_rx_drop(s)
 	s^ = {}
 }
 
