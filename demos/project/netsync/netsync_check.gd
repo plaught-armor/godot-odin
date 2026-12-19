@@ -5,7 +5,7 @@ extends RefCounted
 ## its position replicated on change. B is GDScript packing each tick's changed positions into a
 ## PackedByteArray, sent reliable over ENet, against the tick before. C and D are NetsyncOdin,
 ## godot/Netsync's deltas against the client's last acked tick over package wire: C on UDP sockets
-## on 127.0.0.1, D on wire's in-process Ring link, each encrypted and plaintext. Every client must
+## on 127.0.0.1 received through io_uring, D on wire's in-process Ring link, each encrypted and plaintext. Every client must
 ## end equal to the server, bit for bit, and all of them to each other. Prints, per entity count, the bytes both hosts put on the wire
 ## per tick and at 30 Hz, and the sync time per tick: polling and packing, not the moves.
 ## Then C and D carry one-off messages on the same connection: MSG_TICKS idle ticks, the client

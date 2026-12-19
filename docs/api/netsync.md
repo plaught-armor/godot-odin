@@ -95,7 +95,7 @@ cfg := endpoint.Config {
 	user       = game,
 }
 cfg.transport.log = Netsync.engine_log
-cfg.transport.backend, cfg.transport.bind = .Udp, transport.addr4(0, 0, 0, 0, 7777)
+cfg.transport.backend, cfg.transport.bind = .Uring, transport.addr4(0, 0, 0, 0, 7777)
 cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and server_public
 endpoint.open(&ep, cfg)
 ```
@@ -122,6 +122,9 @@ confirmed one.
   cancelled and drained. Both socket backends are Linux only: elsewhere `open` logs an error and
   returns false.
 - `.Ring`: an in-process pair of rings, no socket, for a host who also plays and for tests.
+
+On Linux, `.Uring` is the backend to open sockets with; the example and the demos do. `.Udp` stays
+as its fallback and for kernels before 6.1.
 
 The endpoint tests run on the Ring by default. `odin test wire/endpoint
 -define:WIRE_TEST_BACKEND=Udp` (or `=Uring`) runs them over loopback sockets instead, which adds the

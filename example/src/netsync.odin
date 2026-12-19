@@ -650,7 +650,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 NET_UDP_TICKS :: 120
 
 // A server and a client Endpoint on 127.0.0.1 UDP: NET_UDP_TICKS ticks of 256 entities, 10%
-// moving, each sent, applied and acked over real sockets. Reports wire bytes per tick, the
+// moving, each sent, applied and acked over real sockets, received through io_uring (.Uring). Reports wire bytes per tick, the
 // client's receive time per tick, and the share of it in Netsync.client_event (check, apply,
 // ack) against the rest of the endpoint's poll (syscalls, decryption, channels).
 net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
@@ -658,7 +658,7 @@ net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 	s := new(Net_Sim)
 	defer free(s)
 	defer net_sim_close(s)
-	if !net_sim_open(s, 6, security, 0, 0, false, backend = .Udp) { return fmt.tprintf("%s: open refused", name), false }
+	if !net_sim_open(s, 6, security, 0, 0, false, backend = .Uring) { return fmt.tprintf("%s: open refused", name), false }
 	s.now = time.tick_now()._nsec
 	if !net_sim_connect(s) { return fmt.tprintf("%s: connect refused", name), false }
 	for _ in 0 ..< 500 {
