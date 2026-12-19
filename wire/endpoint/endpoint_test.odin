@@ -92,6 +92,13 @@ logs_have :: proc(parts: ..string) -> bool {
 	return false
 }
 
+// The backend the Pair runs on: -define:WIRE_TEST_BACKEND=Udp or =Uring runs the suite over
+// loopback sockets. Tests that need the Ring (its FIFO short form, a forged address) skip there.
+WIRE_TEST_BACKEND :: #config(WIRE_TEST_BACKEND, "Ring")
+#assert(WIRE_TEST_BACKEND == "Ring" || WIRE_TEST_BACKEND == "Udp" || WIRE_TEST_BACKEND == "Uring")
+@(private = "file")
+TEST_BACKEND :: transport.Backend.Udp when WIRE_TEST_BACKEND == "Udp" else transport.Backend.Uring when WIRE_TEST_BACKEND == "Uring" else transport.Backend.Ring
+
 @(private = "file")
 Pair :: struct {
 	link:   transport.Ring_Link,
@@ -110,8 +117,14 @@ pair_open :: proc(p: ^Pair, scfg, ccfg: Config) -> bool {
 	p.now = 1_000_000_000
 	s, c := scfg, ccfg
 	s.role, c.role = .Server, .Client
-	s.transport.backend, s.transport.link, s.transport.side = .Ring, &p.link, 0
-	c.transport.backend, c.transport.link, c.transport.side = .Ring, &p.link, 1
+	if TEST_BACKEND == .Ring {
+		s.transport.backend, s.transport.link, s.transport.side = .Ring, &p.link, 0
+		c.transport.backend, c.transport.link, c.transport.side = .Ring, &p.link, 1
+	} else {
+		lo := transport.addr4(127, 0, 0, 1, 0)
+		s.transport.backend, s.transport.bind = TEST_BACKEND, lo
+		c.transport.backend, c.transport.bind = TEST_BACKEND, lo
+	}
 	s.transport.log, c.transport.log = test_log, test_log
 	if s.keypair == {} { s.keypair = p.kp }
 	if c.server_public == {} { c.server_public = p.kp.public }
@@ -119,7 +132,13 @@ pair_open :: proc(p: ^Pair, scfg, ccfg: Config) -> bool {
 	c.on_event, c.user = record, &p.rc
 	open(&p.s, s, context.allocator) or_return
 	open(&p.c, c, context.allocator) or_return
-	return true
+	return p.s.t.backend == TEST_BACKEND && p.c.t.backend == TEST_BACKEND // no fallback
+}
+
+// The server's address for connect: the zero Addr on the Ring.
+@(private = "file")
+srv :: proc(p: ^Pair) -> transport.Addr {
+	return {} if TEST_BACKEND == .Ring else transport.local(&p.s.t)
 }
 
 @(private = "file")
@@ -143,7 +162,7 @@ step :: proc(p: ^Pair, n: int, dt: i64 = 1_000_000) {
 
 @(private = "file")
 pair_connect :: proc(t: ^testing.T, p: ^Pair, payload: []u8 = nil) -> bool {
-	if !connect(&p.c, {}, payload, p.now) { return false }
+	if !connect(&p.c, srv(p), payload, p.now) { return false }
 	for _ in 0 ..< 100 {
 		step(p, 1)
 		if _, ok := server(&p.c); ok && conn_count(&p.s) == 1 { return true }
@@ -349,7 +368,7 @@ test_endpoint_timeouts :: proc(t: ^testing.T) {
 	cfg := Config{channels = CHANS[:]}
 	testing.expect(t, pair_open(&p, cfg, cfg))
 	// No server polling: the client gives up after HANDSHAKE_GIVE_UP_NS.
-	testing.expect(t, connect(&p.c, {}, nil, p.now))
+	testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 	for _ in 0 ..< 600 {
 		p.now += 10_000_000
 		poll(&p.c, p.now)
@@ -429,7 +448,7 @@ test_endpoint_codec_seed_refused :: proc(t: ^testing.T) {
 test_endpoint_hello_rewrite :: proc(t: ^testing.T) {
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:], build_hash = 5}, {channels = CHANS[:], build_hash = 6}))
-	testing.expect(t, connect(&p.c, {}, nil, p.now))
+	testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
 	d := transport.Datagram{buf = hello, len = len(hello)}
@@ -505,6 +524,7 @@ test_endpoint_spoof_flood :: proc(t: ^testing.T) {
 
 @(test)
 test_endpoint_replay_and_spoof :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	testing.expect(t, pair_connect(t, &p))
@@ -716,7 +736,7 @@ test_endpoint_pending_eviction :: proc(t: ^testing.T) {
 test_endpoint_forged_welcome :: proc(t: ^testing.T) {
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
-	testing.expect(t, connect(&p.c, {}, nil, p.now))
+	testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 	w: [WELCOME_MAX]u8
 	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(p.c.conns[0].cipher)
 	endian_put_u64(w[4:], p.c.conns[0].client_id)
@@ -821,10 +841,11 @@ forge_refuse :: proc(p: ^Pair, named: u8) {
 // Either way the real welcome connects.
 @(test)
 test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	{
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
-		testing.expect(t, connect(&p.c, {}, nil, p.now))
+		testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 		offer := p.c.conns[0].cipher
 		forge_refuse(&p, 0)
 		forge_refuse(&p, 9)
@@ -847,7 +868,7 @@ test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
 		p: Pair
 		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 		p.c.offer = .AES
-		testing.expect(t, connect(&p.c, {}, nil, p.now))
+		testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 		forge_refuse(&p, u8(crypto.Cipher.ChaCha))
 		testing.expect_value(t, p.c.conns[0].cipher, crypto.Cipher.ChaCha)
 		testing.expect(t, p.c.conns[0].retried)
@@ -863,11 +884,12 @@ test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
 // the handshake is touched, and the real welcome still connects.
 @(test)
 test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	p.s.offer, p.s.takes = crypto.cipher_resolve(.Auto, true)
 	p.c.offer = .AES
-	testing.expect(t, connect(&p.c, {}, nil, p.now))
+	testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
 	hello[3] = u8(crypto.Cipher.ChaCha)
@@ -904,7 +926,7 @@ test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 	p: Pair
 	cfg := Config{security = .Plaintext, channels = CHANS[:], cipher = .AES}
 	testing.expect(t, pair_open(&p, cfg, cfg))
-	testing.expect(t, connect(&p.c, {}, nil, p.now))
+	testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
 	testing.expect_value(t, p.c.hello[3], 0)
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
@@ -1016,6 +1038,7 @@ server_addr_of :: proc(p: ^Pair) -> transport.Addr {
 
 @(test)
 test_endpoint_migration :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	defer pair_close(&p)
@@ -1101,6 +1124,7 @@ test_endpoint_migration :: proc(t: ^testing.T) {
 // next packet from home moves it back.
 @(test)
 test_endpoint_migration_replay_first :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	defer pair_close(&p)
@@ -1187,6 +1211,7 @@ test_endpoint_config_mismatch :: proc(t: ^testing.T) {
 // Every tag and header setting carries messages, with the forms the settings ask for.
 @(test)
 test_endpoint_tag_and_header :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	for tag in ([?]int{8, 16}) {
 		for hdr in Header {
 			p: Pair
@@ -1214,6 +1239,7 @@ test_endpoint_tag_and_header :: proc(t: ^testing.T) {
 // one tag check each, and the connection still works.
 @(test)
 test_endpoint_short_forgery :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	p: Pair
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	defer pair_close(&p)
@@ -1241,6 +1267,7 @@ test_endpoint_short_forgery :: proc(t: ^testing.T) {
 // Each cipher closes at its own limit: 2^32 failed tags for ChaCha, 2^26 for AES-GCM cut to 8.
 @(test)
 test_endpoint_integrity_limit :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	limits := [?]struct{cipher: crypto.Cipher, limit: u64, name: string}{
 		{.ChaCha, crypto.CHACHA_8_FAIL_LIMIT, "ChaCha20-Poly1305"},
 		{.AES, crypto.AES_GCM_8_FAIL_LIMIT, "AES-256-GCM"},
@@ -1279,6 +1306,7 @@ test_endpoint_integrity_limit :: proc(t: ^testing.T) {
 // reordered by far more than SHORT_BEHIND; one more than the replay window behind is dropped.
 @(test)
 test_endpoint_plaintext_forms :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	{
 		p: Pair
 		cfg := Config{channels = CHANS[:], security = .Plaintext}
@@ -1331,6 +1359,7 @@ test_endpoint_plaintext_forms :: proc(t: ^testing.T) {
 // own seq, every message arrives once, and each duplicate is counted as a replay.
 @(test)
 test_endpoint_plaintext_reorder_fuzz :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
 	p: Pair
 	cfg := Config{channels = CHANS[:], security = .Plaintext}
 	cfg.transport.cond = {enabled = true}
