@@ -35,6 +35,8 @@ const THREAD_ROUNDS: int = 200
 const THREAD_PARTS: int = 16
 var _thread_lock: Mutex = Mutex.new()
 var _thread_sums: Array[int] = []
+# The rounds whose Bag.on_main_thread disagreed with the thread they ran on.
+var _thread_records_wrong: int = 0
 # A Bag whose `defer` calls run at the end of the first frame, and `proc_total` before them.
 var _deferred: Bag
 var _deferred_from: int = 0
@@ -7916,6 +7918,12 @@ func _check_threads() -> int:
 	if want.has(0) or _thread_sums != want:
 		print("FAIL: the WorkerThreadPool rounds gave %s, not %s" % [_thread_sums, want])
 		failures += 1
+	if not Bag.on_main_thread():
+		print("FAIL: Bag.on_main_thread said false on the main thread")
+		failures += 1
+	if _thread_records_wrong != 0:
+		print("FAIL: %d WorkerThreadPool rounds took the wrong thread record" % _thread_records_wrong)
+		failures += 1
 	_checks_ended += 1
 	return failures
 
@@ -7933,7 +7941,10 @@ func _thread_round(i: int) -> void:
 		var t: Tally = Tally.new()
 		sum += t.bump()
 		t.free()
+	var on_main: bool = OS.get_thread_caller_id() == OS.get_main_thread_id()
 	_thread_lock.lock()
+	if Bag.on_main_thread() != on_main:
+		_thread_records_wrong += 1
 	_thread_sums[i] = sum
 	_thread_lock.unlock()
 

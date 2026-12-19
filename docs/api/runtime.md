@@ -62,10 +62,13 @@ library in the process then fails to load with `cannot allocate memory in static
 bindings use the default model, general dynamic, for their one thread-local, a pointer to the
 thread's record, so their block lives in dynamic TLS and any number of Odin extensions load
 together; `example/build.sh` checks that no initial-exec relocation remains. Keep per-thread data
-behind such a pointer too. The price is one `__tls_get_addr` call per call from the engine, about
-+1 ns: `enter` reads the pointer once and the rest of the call reaches the record through the
-mark. The TLSDESC dialect would remove most of it, served from static TLS while there is room and
-from dynamic TLS after, once the Odin compiler can emit it; it has no option for it now.
+behind such a pointer too. The price is one `__tls_get_addr` call per call from the engine off
+the main thread, about +1 ns: `enter` reads the pointer once and the rest of the call reaches the
+record through the mark. The main thread skips it on Linux amd64: `initialize` saves its thread
+pointer (`%fs:0`), and a call whose thread pointer matches takes the main record directly. Live
+threads have distinct thread pointers and the main thread outlives the library, so a match is the
+main thread. The TLSDESC dialect would remove the rest, served from static TLS while there is room
+and from dynamic TLS after, once the Odin compiler can emit it; it has no option for it now.
 
 ## Coroutines and waits
 
