@@ -2,13 +2,13 @@ package transport
 
 import "core:testing"
 
-@(private = "file")
+@(private)
 fill :: proc(d: ^Datagram, n, seq: int, to: Addr) {
 	d.len, d.addr = n, to
 	for i in 0 ..< n { d.buf[i] = u8(seq * 31 + i) }
 }
 
-@(private = "file")
+@(private)
 same :: proc(d: Datagram, n, seq: int) -> bool {
 	if d.len != n { return false }
 	for i in 0 ..< n { if d.buf[i] != u8(seq * 31 + i) { return false } }
@@ -65,19 +65,21 @@ test_ring_full :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(tx_begin(&a, 16)), 8)
 }
 
-@(private = "file")
-udp_pair :: proc(t: ^testing.T, a, b: ^Transport, gso, gro: bool) -> bool {
+@(private)
+udp_pair :: proc(t: ^testing.T, a, b: ^Transport, gso, gro: bool, ba, bb: Backend, log: Log_Proc = nil, rx_slots := 128) -> bool {
 	lo := addr4(127, 0, 0, 1, 0)
-	ok1 := open(a, {backend = .Udp, bind = lo, gso = gso, tx_slots = 128}, context.allocator)
-	ok2 := open(b, {backend = .Udp, bind = lo, gro = gro, rx_slots = 128}, context.allocator)
+	ok1 := open(a, {backend = ba, bind = lo, gso = gso, tx_slots = 128, log = log}, context.allocator)
+	ok2 := open(b, {backend = bb, bind = lo, gro = gro, rx_slots = rx_slots, log = log}, context.allocator)
 	testing.expect(t, ok1 && ok2)
 	return ok1 && ok2
 }
 
-@(private = "file")
-udp_case :: proc(t: ^testing.T, gso, gro: bool) {
+// a sends 300 datagrams in 3 batches to b, which checks each in order. a is the sender (ba), b the
+// receiver (bb).
+@(private)
+udp_case :: proc(t: ^testing.T, gso, gro: bool, ba: Backend = .Udp, bb: Backend = .Udp, log: Log_Proc = nil) {
 	a, b: Transport
-	if !udp_pair(t, &a, &b, gso, gro) { return }
+	if !udp_pair(t, &a, &b, gso, gro, ba, bb, log) { return }
 	defer { close(&a); close(&b) }
 	to := local(&b)
 	testing.expect(t, to.port != 0)

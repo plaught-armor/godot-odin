@@ -41,7 +41,7 @@ Udp :: struct {
 	rmem:   []u8,
 	rslot:  int, // bytes one receive may fill
 	rstride: int, // bytes between receive buffers in rmem
-	rown:   bool, // rmem is this backend's own (not the Uring backend's buffer pool)
+	rpool:  []u8, // the allocation rmem lies in (rmem itself, or the Uring backend's buffer pool)
 }
 
 @(private) CTRL_SEND :: 24 // CMSG_SPACE(2): one u16 segment size
@@ -74,7 +74,7 @@ sock_int :: proc(fd: linux.Fd, opt: linux.Socket_Option) -> int {
 
 @(private)
 udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
-	return udp_socket_open(t, cfg) && udp_tx_alloc(t) && udp_rx_alloc(t, nrx, nil, 0)
+	return udp_socket_open(t, cfg) && udp_tx_alloc(t) && udp_rx_alloc(t, nrx, nil, 0, 0)
 }
 
 // The socket, bound and non-blocking, with its buffer sizes and the GSO and GRO probes. Shared by
@@ -136,10 +136,11 @@ udp_tx_alloc :: proc(t: ^Transport) -> bool {
 }
 
 // The recvmmsg arrays for nrx buffers. pool nil allocates rmem (nrx * rslot bytes); otherwise the
-// buffers are pool's, stride bytes apart, each taking rslot bytes (the Uring backend's buffer pool,
-// once the kernel can no longer write to it). Allocates t.rx if it is too small.
+// buffers are in pool from byte off, stride bytes apart, each taking rslot bytes (the Uring
+// backend's buffer pool, once the kernel can no longer write to it), and this backend frees pool at
+// close. Allocates t.rx if it is too small.
 @(private)
-udp_rx_alloc :: proc(t: ^Transport, nrx: int, pool: []u8, stride: int) -> bool {
+udp_rx_alloc :: proc(t: ^Transport, nrx: int, pool: []u8, off, stride: int) -> bool {
 	u := &t.udp
 	e: mem.Allocator_Error
 	a := t.allocator
@@ -149,10 +150,10 @@ udp_rx_alloc :: proc(t: ^Transport, nrx: int, pool: []u8, stride: int) -> bool {
 	if u.rctrl, e = make([]u8, nrx * CTRL_RECV, a); e != nil { return false }
 	if pool == nil {
 		if u.rmem, e = make([]u8, nrx * u.rslot, a); e != nil { return false }
-		u.rstride, u.rown = u.rslot, true
+		u.rstride, u.rpool = u.rslot, u.rmem
 	} else {
-		assert(stride >= u.rslot && len(pool) >= nrx * stride)
-		u.rmem, u.rstride, u.rown = pool, stride, false
+		assert(stride >= u.rslot && len(pool) >= off + (nrx - 1) * stride + u.rslot)
+		u.rmem, u.rstride, u.rpool = pool[off:], stride, pool
 	}
 	views := nrx * (GSO_MAX_SEGMENTS if u.gro else 1)
 	if len(t.rx) < views {
@@ -170,7 +171,7 @@ udp_close :: proc(t: ^Transport) {
 	a := t.allocator
 	delete(u.smsg, a); delete(u.sname, a); delete(u.siov, a); delete(u.sctrl, a); delete(u.scount, a)
 	delete(u.rmsg, a); delete(u.rname, a); delete(u.riov, a); delete(u.rctrl, a)
-	if u.rown { delete(u.rmem, a) }
+	delete(u.rpool, a)
 	u^ = {}
 }
 
@@ -275,25 +276,42 @@ udp_recv :: proc(t: ^Transport) -> int {
 		size := int(h.len)
 		buf := u.rmem[j * u.rstride:][:size]
 		addr := addr_of_sockaddr(&u.rname[j])
-		seg := size
-		ctrl := h.hdr.control
-		for off := 0; off + size_of(Cmsg) <= len(ctrl); {
-			c := (^Cmsg)(&ctrl[off])
-			if c.len < size_of(Cmsg) { break }
-			if c.level == SOL_UDP && c.type == UDP_GRO && int(c.len) >= size_of(Cmsg) + 4 {
-				seg = int((^i32)(&ctrl[off + size_of(Cmsg)])^)
-			}
-			off += (int(c.len) + 7) &~ 7
+		seg, _ := cmsg_gro(h.hdr.control) // the kernel set its length
+		n = rx_split(t, buf, addr, seg, n)
+	}
+	return n
+}
+
+// The UDP_GRO segment size in a received control buffer, 0 if there is none. ok is false when a
+// control message runs past the buffer or is shorter than its header.
+@(private)
+cmsg_gro :: proc "contextless" (ctrl: []u8) -> (seg: int, ok: bool) {
+	for off := 0; off + size_of(Cmsg) <= len(ctrl); {
+		c := (^Cmsg)(&ctrl[off])
+		if c.len < size_of(Cmsg) || u64(len(ctrl) - off) < c.len { return 0, false }
+		if c.level == SOL_UDP && c.type == UDP_GRO && int(c.len) >= size_of(Cmsg) + 4 {
+			seg = int((^i32)(&ctrl[off + size_of(Cmsg)])^)
 		}
-		if seg <= 0 || seg > size { seg = size }
-		if seg < size { t.stats.gro_batches += 1 }
-		for off := 0; off < size && n < len(t.rx); off += seg {
-			l := min(seg, size - off)
-			t.rx[n] = {buf = buf[off:][:l], len = l, addr = addr, slot = -1}
-			t.stats.rx_datagrams += 1
-			t.stats.rx_bytes += l
-			n += 1
-		}
+		off += (int(c.len) + 7) &~ 7
+	}
+	return seg, true
+}
+
+// Appends the datagrams of one received buffer to t.rx from index n, cut at seg bytes (a GRO
+// buffer) or whole; returns the new count.
+@(private)
+rx_split :: proc(t: ^Transport, buf: []u8, addr: Addr, seg: int, n: int) -> int {
+	n := n
+	size := len(buf)
+	seg := seg
+	if seg <= 0 || seg > size { seg = size }
+	if seg < size { t.stats.gro_batches += 1 }
+	for off := 0; off < size && n < len(t.rx); off += seg {
+		l := min(seg, size - off)
+		t.rx[n] = {buf = buf[off:][:l], len = l, addr = addr, slot = -1}
+		t.stats.rx_datagrams += 1
+		t.stats.rx_bytes += l
+		n += 1
 	}
 	return n
 }

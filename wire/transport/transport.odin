@@ -25,6 +25,7 @@ import "core:mem"
 Backend :: enum u8 {
 	Udp,
 	Ring,
+	Uring,
 }
 
 MTU_DEFAULT :: 1200
@@ -94,7 +95,20 @@ Stats :: struct {
 	gro_batches:  int, // received buffers the kernel had coalesced
 	cond_dropped: int, // lost by the conditioner, or its queue full
 	cond_duped:   int,
+	rx_rearms:    int, // .Uring: multishot receives armed again after the kernel ended one
+	rx_nobufs:    int, // .Uring: multishot receives the kernel ended with every buffer held (ENOBUFS)
+	rx_malformed: [Rx_Malformed]int, // .Uring: receive completions dropped, by cause
 }
+
+// Why a receive completion was dropped as malformed.
+Rx_Malformed :: enum u8 {
+	Short, // res outside the buffer, or too small for the recvmsg header
+	Buffer, // no buffer id, or one out of range
+	Name, // the address longer than its area, or too short for its family
+	Family, // neither AF_INET nor AF_INET6
+	Control, // control data longer than its area, cut short, or a message past its end
+}
+
 
 Transport :: struct {
 	backend:   Backend,
@@ -107,6 +121,7 @@ Transport :: struct {
 	rx_n:      int,
 	udp:       Udp,
 	ring:      Ring_End,
+	uring:     Uring,
 	cond:      Conditioner,
 	stats:     Stats,
 }
@@ -130,6 +145,7 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	switch t.backend {
 	case .Udp:  ok = udp_open(t, cfg, nrx)
 	case .Ring: ok = ring_open(t, cfg, nrx)
+	case .Uring: ok = uring_open(t, cfg, nrx)
 	}
 	if !ok { close(t) }
 	return ok
@@ -139,6 +155,7 @@ close :: proc(t: ^Transport) {
 	switch t.backend {
 	case .Udp:  udp_close(t)
 	case .Ring: ring_close(t)
+	case .Uring: uring_close(t)
 	}
 	cond_destroy(&t.cond, t.allocator)
 	delete(t.tx, t.allocator)
@@ -171,13 +188,17 @@ recv_batch :: proc(t: ^Transport, now_ns: i64) -> []Datagram {
 	switch t.backend {
 	case .Udp:  t.rx_n = udp_recv(t)
 	case .Ring: t.rx_n = ring_recv(t)
+	case .Uring: t.rx_n = uring_recv(t)
 	}
 	return t.rx[:t.rx_n]
 }
 
 // Hands the buffers of the last recv_batch back.
 recv_done :: proc(t: ^Transport) {
-	if t.backend == .Ring { ring_recv_done(t) }
+	#partial switch t.backend {
+	case .Ring:  ring_recv_done(t)
+	case .Uring: uring_recv_done(t)
+	}
 	t.rx_n = 0
 }
 
@@ -186,6 +207,7 @@ backend_send :: proc(t: ^Transport, k: int) -> int {
 	switch t.backend {
 	case .Udp:  return udp_send(t, t.tx[:k])
 	case .Ring: return ring_send(t, t.tx[:k] if t.cond.enabled else t.ring.held[:k])
+	case .Uring: return uring_send(t, t.tx[:k])
 	}
 	return 0
 }
