@@ -4,7 +4,7 @@ package example
 import "base:intrinsics"
 import "../../godot"
 
-// Net_Unit, netsync.odin:23: 8 bytes.
+// Net_Unit, netsync.odin:25: 8 bytes.
 net_unit_pod :: godot.Pod(Net_Unit){layout = "Net_Unit{hp:f32@0;kind:Net_Kind=u8(0,2,3)@4;alive:bool@5;_:[2]u8@6}/8"}
 #assert(intrinsics.type_struct_field_count(Net_Unit) == 4, "Net_Unit: odin_podgen.py read 4 fields: rerun it")
 #assert(size_of(Net_Unit) == 8, "Net_Unit: its fields sum to 8 bytes and Odin pads it past that: add padding fields such as _: [3]u8 where Odin aligns")
@@ -50,7 +50,7 @@ save_unit_v1_pod :: godot.Pod(Save_Unit_V1){layout = "Save_Unit_V1{pos:Vector3@0
 #assert(offset_of(Save_Unit_V1, hp) == 12, "Save_Unit_V1.hp: its fields before sum to 12 bytes and Odin aligns it past that: add a padding field before it")
 #assert(size_of(intrinsics.type_field_type(Save_Unit_V1, "hp")) == 4, "Save_Unit_V1.hp: odin_podgen.py read f32 as 4 bytes: rerun it")
 
-// enum Net_Kind, netsync.odin:16.
+// enum Net_Kind, netsync.odin:18.
 #assert(size_of(Net_Kind) == 1, "Net_Kind: odin_podgen.py read it as enum u8: rerun it")
 #assert(len(Net_Kind) == 3, "Net_Kind: odin_podgen.py read 3 values: rerun it")
 #assert(int(Net_Kind.Walker) == 0, "Net_Kind.Walker: odin_podgen.py read it as 0: rerun it")
