@@ -23,6 +23,14 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | `Class(T)` | The registered class. Pass it to everything below. |
 | `MAX_ARGS` | 13, the most parameters a method or signal takes. |
 
+`parent` must be an engine class. An Odin class cannot extend another Odin class of the same
+library: the parent's instance would be built under the child's and then replaced, leaking one
+instance per object. Such a registration is refused with an engine error that names both classes,
+and the class is not registered; methods, properties and signals added to it afterwards fail in
+the engine. Use composition instead: give the child the parent's engine parent, embed the shared
+struct in the child's struct, and call the shared procs from the child's `notification` and
+`ready`.
+
 ### Class icons
 
 An `[icons]` section in the `.gdextension` file stands in for GDScript's `@icon`. Each line names

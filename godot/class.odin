@@ -454,23 +454,36 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 // Registers class `name` extending the engine class `parent`. Each instance carries a `T`, zeroed
 // or as `fields` sets it, freed with the object; `notification` receives the object's notifications.
 // `options`, when given, sets the class's other hooks (`Options`). `T` = `Static` registers an
-// abstract class for static methods only.
+// abstract class for static methods only. `parent` is an engine class: one this library registers
+// is refused with an engine error, and the class is not registered (see `class_options`).
 class :: proc {
 	class_plain,
 	class_options,
 }
 
 @(private)
-class_plain :: proc($T: typeid, name, parent: cstring, notification: proc(self: ^T, what: i64) = nil) -> ^Class(T) {
-	return class_options(T, name, parent, notification, Options(T){})
+class_plain :: proc($T: typeid, name, parent: cstring, notification: proc(self: ^T, what: i64) = nil, loc := #caller_location) -> ^Class(T) {
+	return class_options(T, name, parent, notification, Options(T){}, loc)
 }
 
 @(private)
-class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self: ^T, what: i64), options: Options(T)) -> ^Class(T) {
+class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self: ^T, what: i64), options: Options(T), loc := #caller_location) -> ^Class(T) {
 	#assert(align_of(T) <= HEADER)
 	c := new(Class(T))
 	gde.string_name_new_with_utf8_chars(&c.name, name)
 	gde.string_name_new_with_utf8_chars(&c.parent, parent)
+	// An Odin parent would construct its own instance under the child's, which the child's then
+	// replaces: one leaked instance per object, and the parent's notifications lost. Refused, and
+	// never registered with the engine; a registration made on `c` after this fails in the engine.
+	for r in registered {
+		if !same_name(r^, c.parent) { continue }
+		error(
+			"godot_odin: class %s refused: its parent %s is an Odin class of this library, and an Odin class cannot extend another. Use composition: extend %s's engine parent, embed %s's struct in %s's, and call %s's procs from %s's notification and ready",
+			name, parent, parent, parent, name, parent, name, loc = loc,
+		)
+		append(&owned, &c.name, &c.parent)
+		return c
+	}
 	c.title = string(name)
 	c.notification = notification
 	c.options = options

@@ -151,6 +151,7 @@ class Bag : RefCounted
   method misuse_bounds_contextless(i: int usage=6) -> int usage=6 flags=1
   method misuse_co_overflow(depth: int usage=6) -> int usage=6 flags=1
   method misuse_null(at: int usage=6) -> Nil usage=6 flags=1
+  method misuse_odin_parent() -> Nil usage=6 flags=1
   method misuse_overflow(depth: int usage=6) -> int usage=6 flags=1
   method misuse_panic(what: String usage=6) -> Nil usage=6 flags=1
   method misuse_task() -> Nil usage=6 flags=1
