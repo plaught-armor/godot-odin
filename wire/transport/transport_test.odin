@@ -15,6 +15,8 @@ same :: proc(d: Datagram, n, seq: int) -> bool {
 	return true
 }
 
+// Order is checked datagram by datagram: the Ring is FIFO, which the endpoint's 1-byte Plaintext
+// short form relies on (endpoint.Header_Form).
 @(test)
 test_ring_round_trip :: proc(t: ^testing.T) {
 	link: Ring_Link

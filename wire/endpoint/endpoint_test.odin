@@ -965,3 +965,403 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 		pair_close(&p)
 	}
 }
+
+// Header forms, migration, toggles ---------------------------------------------------------------
+
+// Sends one unreliable message from the client and takes the packet off the server's transport
+// before the server sees it. long forces the long form through the migration timer.
+@(private = "file")
+capture :: proc(p: ^Pair, long: bool) -> []u8 {
+	h, _ := server(&p.c)
+	c := &p.c.conns[0]
+	c.last_long_ns = p.now - 10_000_000_000 if long else p.now
+	c.last_recv_ns = p.now
+	buf: [8]u8
+	endian.unchecked_put_u64le(buf[:], u64(c.sess.tx_seq))
+	send(&p.c, h, 1, buf[:], p.now)
+	flush(&p.c, p.now)
+	rx := transport.recv_batch(&p.s.t, p.now)
+	if len(rx) != 1 { return nil }
+	pkt := slice.clone(rx[0].buf[:rx[0].len])
+	transport.recv_done(&p.s.t)
+	return pkt
+}
+
+// Feeds a copy of pkt to the server as if it came from addr.
+@(private = "file")
+deliver :: proc(p: ^Pair, pkt: []u8, addr: transport.Addr) {
+	b := slice.clone(pkt)
+	defer delete(b)
+	d := transport.Datagram{buf = b, len = len(b), addr = addr}
+	p.s.now = p.now
+	packet_in(&p.s, &d)
+}
+
+// Ack traffic both ways, so the client has a peer_top and may use the short form.
+@(private = "file")
+warm :: proc(p: ^Pair) {
+	h, _ := server(&p.c)
+	for _ in 0 ..< 4 {
+		send(&p.c, h, 0, transmute([]u8)string("warm"), p.now)
+		send(&p.s, p.rs.conn, 0, transmute([]u8)string("warm"), p.now)
+		step(p, 3)
+	}
+}
+
+@(private = "file")
+server_addr_of :: proc(p: ^Pair) -> transport.Addr {
+	a, _ := conn_addr(&p.s, p.rs.conn)
+	return a
+}
+
+@(test)
+test_endpoint_migration :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	defer pair_close(&p)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	home := transport.Addr{}
+	moved := transport.Addr{port = 9}
+	msgs := len(p.rs.msgs)
+	// A short form from a new address names no connection there.
+	ps := capture(&p, false)
+	defer delete(ps)
+	testing.expect_value(t, ps[0] & HDR_LONG, 0)
+	deliver(&p, ps, moved)
+	testing.expect_value(t, p.s.stats.unknown_addr, 1)
+	deliver(&p, ps, home)
+	// A replayed long form from a new address does not migrate, and costs no tag check.
+	pl := capture(&p, true)
+	defer delete(pl)
+	testing.expect(t, pl[0] & HDR_LONG != 0)
+	deliver(&p, pl, home)
+	checks := p.s.stats.tag_checks
+	deliver(&p, pl, moved)
+	testing.expect_value(t, p.s.stats.replayed, 1)
+	testing.expect_value(t, p.s.stats.tag_checks, checks)
+	// A junk tag from a new address: one tag check, no migration.
+	pj := capture(&p, true)
+	defer delete(pj)
+	pj[len(pj) - 1] ~= 1
+	deliver(&p, pj, moved)
+	testing.expect_value(t, p.s.stats.auth_failed, 1)
+	pj[len(pj) - 1] ~= 1
+	deliver(&p, pj, home)
+	// An older seq from a new address, unseen but behind the top: no migration.
+	po := capture(&p, true)
+	defer delete(po)
+	pn := capture(&p, true)
+	defer delete(pn)
+	deliver(&p, pn, home)
+	deliver(&p, po, moved)
+	testing.expect_value(t, p.s.stats.wrong_addr, 1)
+	deliver(&p, po, home)
+	testing.expect_value(t, p.s.stats.migrations, 0)
+	testing.expect_value(t, len(p.rs.msgs), msgs + 5)
+	// A newer long form with a good tag migrates, on probation.
+	pm := capture(&p, true)
+	defer delete(pm)
+	deliver(&p, pm, moved)
+	testing.expect_value(t, p.s.stats.migrations, 1)
+	testing.expect_value(t, server_addr_of(&p), moved)
+	ci := conn_of(&p.s, p.rs.conn)
+	testing.expect(t, p.s.conns[ci].probation)
+	// The unconfirmed address gets at most MIGRATE_AMPLIFY times what it sent; the rest goes home.
+	data: [64]u8
+	to_moved, to_home := 0, 0
+	for _ in 0 ..< 8 {
+		send(&p.s, p.rs.conn, 1, data[:], p.now)
+		pkt_end(&p.s)
+		d := &p.s.txb[p.s.txn - 1]
+		if d.addr == moved { to_moved += d.len } else if d.addr == home { to_home += d.len }
+	}
+	tx_flush(&p.s)
+	testing.expect(t, to_moved > 0 && to_home > 0)
+	testing.expect(t, to_moved <= MIGRATE_AMPLIFY * len(pm))
+	for rx := transport.recv_batch(&p.c.t, p.now); len(rx) > 0; rx = transport.recv_batch(&p.c.t, p.now) { transport.recv_done(&p.c.t) }
+	// A second packet from the new address confirms it: the short form works there, not at home.
+	pc := capture(&p, false)
+	defer delete(pc)
+	deliver(&p, pc, moved)
+	testing.expect(t, !p.s.conns[ci].probation)
+	pz := capture(&p, false)
+	defer delete(pz)
+	deliver(&p, pz, home)
+	testing.expect_value(t, p.s.stats.unknown_addr, 2)
+	deliver(&p, pz, moved)
+	testing.expect_value(t, len(p.rs.msgs), msgs + 8)
+	st := p.s.stats
+	testing.expect_value(t, st.tag_checks - st.auth_failed, st.rx_packets)
+	testing.expect_value(t, nlogged, 0)
+}
+
+// An on-path attacker relays a genuine packet from its own address before the real one arrives.
+// The connection moves to the attacker on probation, the real copy is a replay, and the client's
+// next packet from home moves it back.
+@(test)
+test_endpoint_migration_replay_first :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	defer pair_close(&p)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	home := transport.Addr{}
+	attacker := transport.Addr{port = 66}
+	msgs := len(p.rs.msgs)
+	pl := capture(&p, true)
+	defer delete(pl)
+	deliver(&p, pl, attacker)
+	testing.expect_value(t, p.s.stats.migrations, 1)
+	deliver(&p, pl, home)
+	testing.expect_value(t, p.s.stats.replayed, 1)
+	ps := capture(&p, false)
+	defer delete(ps)
+	deliver(&p, ps, home)
+	testing.expect_value(t, p.s.stats.migrations_reverted, 1)
+	testing.expect_value(t, server_addr_of(&p), home)
+	ci := conn_of(&p.s, p.rs.conn)
+	testing.expect(t, !p.s.conns[ci].probation)
+	// The attacker's address no longer routes.
+	pa := capture(&p, false)
+	defer delete(pa)
+	deliver(&p, pa, attacker)
+	testing.expect_value(t, p.s.stats.unknown_addr, 1)
+	deliver(&p, pa, home)
+	testing.expect_value(t, len(p.rs.msgs), msgs + 3)
+	testing.expect_value(t, nlogged, 0)
+}
+
+@(test)
+test_endpoint_migration_off :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:], migrate_ms = -1}, {channels = CHANS[:], migrate_ms = -1}))
+	defer pair_close(&p)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	// The client's timers are off: a quiet second still sends the short form.
+	p.now += 2_000_000_000
+	pl := capture(&p, true)
+	defer delete(pl)
+	testing.expect_value(t, pl[0] & HDR_LONG, 0)
+	// The server does not follow a long form to a new address.
+	p.c.conns[0].cs.peer_top = 0 // the next packet goes out long
+	pm := capture(&p, false)
+	defer delete(pm)
+	testing.expect(t, pm[0] & HDR_LONG != 0)
+	deliver(&p, pm, {port = 9})
+	testing.expect_value(t, p.s.stats.wrong_addr, 1)
+	testing.expect_value(t, p.s.stats.migrations, 0)
+}
+
+@(test)
+test_endpoint_config_mismatch :: proc(t: ^testing.T) {
+	cases := [?][2]Config{
+		{{channels = CHANS[:], tag = 8}, {channels = CHANS[:], tag = 16}},
+		{{channels = CHANS[:], tag = 16}, {channels = CHANS[:], tag = 8}},
+		{{channels = CHANS[:], header = .Long}, {channels = CHANS[:]}},
+		{{channels = CHANS[:]}, {channels = CHANS[:], header = .Long}},
+	}
+	for c in cases {
+		p: Pair
+		testing.expect(t, pair_open(&p, c[0], c[1]))
+		testing.expect(t, !pair_connect(t, &p))
+		testing.expect_value(t, p.rc.refuse, Refuse_Reason.Config_Mismatch)
+		testing.expect_value(t, p.s.stats.refused_config, 1)
+		testing.expect(t, logs_have("refused a client whose tag and header"))
+		testing.expect(t, logs_have("refused this client's tag and header"))
+		testing.expect_value(t, nlogged, 2)
+		pair_close(&p)
+	}
+	// Bad values fail at open.
+	e: Endpoint
+	for c in ([?]Config{{tag = 12}, {migrate_ms = -2}, {header = Header(5)}}) {
+		cfg := c
+		cfg.channels, cfg.transport.log = CHANS[:], test_log
+		testing.expect(t, !open(&e, cfg, context.allocator))
+	}
+	testing.expect_value(t, nlogged, 3)
+	logs_reset()
+}
+
+// Every tag and header setting carries messages, with the forms the settings ask for.
+@(test)
+test_endpoint_tag_and_header :: proc(t: ^testing.T) {
+	for tag in ([?]int{8, 16}) {
+		for hdr in Header {
+			p: Pair
+			cfg := Config{channels = CHANS[:], tag = tag, header = hdr}
+			testing.expect(t, pair_open(&p, cfg, cfg))
+			testing.expect(t, pair_connect(t, &p))
+			warm(&p)
+			testing.expect_value(t, crypto.session_tag_bytes(&p.c.conns[0].sess), tag)
+			pk := capture(&p, false)
+			testing.expect_value(t, pk[0] & HDR_LONG != 0, hdr == .Long)
+			hl := LONG_HEADER if hdr == .Long else SHORT_HEADER
+			// header, ack, an unreliable frame of 8 bytes, the tag
+			testing.expect_value(t, len(pk), hl + ACK_BYTES + FRAME_HEADER + 8 + tag)
+			msgs := len(p.rs.msgs)
+			deliver(&p, pk, {})
+			testing.expect_value(t, len(p.rs.msgs), msgs + 1)
+			delete(pk)
+			testing.expect_value(t, nlogged, 0)
+			pair_close(&p)
+		}
+	}
+}
+
+// Forged short packets at every seq position and around the window: each is dropped, at most
+// one tag check each, and the connection still works.
+@(test)
+test_endpoint_short_forgery :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	defer pair_close(&p)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	r := rand.create(7)
+	gen := rand.default_random_generator(&r)
+	pk: [SHORT_HEADER + ACK_BYTES + 12 + crypto.SHORT_TAG_BYTES]u8
+	st := p.s.stats
+	for bits in 0 ..< 32 {
+		for &b in pk { b = u8(rand.uint32(gen)) }
+		pk[0] = DATA_MARK | u8(bits)
+		deliver(&p, pk[:], {})
+	}
+	testing.expect_value(t, p.s.stats.rx_packets, st.rx_packets)
+	testing.expect_value(t, p.s.stats.tag_checks - p.s.stats.auth_failed, st.tag_checks - st.auth_failed)
+	testing.expect(t, p.s.stats.tag_checks - st.tag_checks <= 32)
+	msgs := len(p.rs.msgs)
+	pg := capture(&p, false)
+	defer delete(pg)
+	deliver(&p, pg, {})
+	testing.expect_value(t, len(p.rs.msgs), msgs + 1)
+}
+
+@(test)
+test_endpoint_integrity_limit :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	defer pair_close(&p)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	ci := conn_of(&p.s, p.rs.conn)
+	p.s.conns[ci].auth_fails = INTEGRITY_LIMIT - 2
+	for _ in 0 ..< 2 {
+		pk := capture(&p, false)
+		pk[len(pk) - 1] ~= 1
+		deliver(&p, pk, {})
+		delete(pk)
+	}
+	testing.expect_value(t, p.s.stats.integrity_closed, 1)
+	testing.expect_value(t, rec_count(&p.rs, .Disconnected), 1)
+	testing.expect_value(t, conn_count(&p.s), 0)
+	testing.expect(t, logs_have("failed tag checks"))
+	testing.expect_value(t, nlogged, 1)
+	tx_flush(&p.s)
+	step(&p, 3)
+	testing.expect_value(t, rec_count(&p.rc, .Disconnected), 1)
+	logs_reset()
+}
+
+// Plaintext picks its short form by link: 1 byte on the FIFO Ring, 2 bytes where packets can
+// reorder (here the Ring with the conditioner, as on UDP). The 2-byte form places a packet
+// reordered by far more than SHORT_BEHIND; one more than the replay window behind is dropped.
+@(test)
+test_endpoint_plaintext_forms :: proc(t: ^testing.T) {
+	{
+		p: Pair
+		cfg := Config{channels = CHANS[:], security = .Plaintext}
+		testing.expect(t, pair_open(&p, cfg, cfg))
+		testing.expect_value(t, p.s.form, Header_Form.Short)
+		pair_close(&p)
+	}
+	p: Pair
+	cfg := Config{channels = CHANS[:], security = .Plaintext}
+	cfg.transport.cond = {enabled = true}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	defer pair_close(&p)
+	testing.expect_value(t, p.s.form, Header_Form.Wide)
+	testing.expect_value(t, p.c.form, Header_Form.Wide)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	pkts: [40][]u8
+	for &x in pkts { x = capture(&p, false) }
+	defer for x in pkts { delete(x) }
+	testing.expect_value(t, len(pkts[0]), WIDE_HEADER + ACK_BYTES + FRAME_HEADER + 8)
+	// Newest first, then the rest in order: each is up to 39 behind the top.
+	msgs := len(p.rs.msgs)
+	deliver(&p, pkts[39], {})
+	for x in pkts[:39] { deliver(&p, x, {}) }
+	testing.expect_value(t, len(p.rs.msgs), msgs + 40)
+	for i in 0 ..< 40 {
+		m := p.rs.msgs[msgs + i]
+		x := pkts[39 if i == 0 else i - 1]
+		want := endian.unchecked_get_u64le(x[len(x) - 8:])
+		testing.expect_value(t, endian.unchecked_get_u64le(m.data), want)
+	}
+	testing.expect_value(t, p.s.stats.bad_seq, 0)
+	// One packet held back while 1100 newer ones arrive: past the replay window, dropped.
+	old := capture(&p, false)
+	defer delete(old)
+	for _ in 0 ..< 1100 {
+		x := capture(&p, false)
+		deliver(&p, x, {})
+		delete(x)
+	}
+	replayed := p.s.stats.replayed
+	msgs = len(p.rs.msgs)
+	deliver(&p, old, {})
+	testing.expect_value(t, p.s.stats.replayed, replayed + 1)
+	testing.expect_value(t, len(p.rs.msgs), msgs)
+	testing.expect_value(t, nlogged, 0)
+}
+
+// Plaintext over a reordering link: genuine packets shuffled and duplicated. Each is placed at its
+// own seq, every message arrives once, and each duplicate is counted as a replay.
+@(test)
+test_endpoint_plaintext_reorder_fuzz :: proc(t: ^testing.T) {
+	p: Pair
+	cfg := Config{channels = CHANS[:], security = .Plaintext}
+	cfg.transport.cond = {enabled = true}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	defer pair_close(&p)
+	testing.expect(t, pair_connect(t, &p))
+	warm(&p)
+	r := rand.create(11)
+	gen := rand.default_random_generator(&r)
+	N :: 2000
+	pkts := make([][]u8, N)
+	defer { for x in pkts { delete(x) }; delete(pkts) }
+	for &x in pkts { x = capture(&p, false) }
+	order := make([dynamic]int, 0, 2 * N)
+	defer delete(order)
+	dups := 0
+	for i in 0 ..< N {
+		append(&order, i)
+		if rand.uint32(gen) % 4 == 0 { append(&order, i); dups += 1 }
+	}
+	// Shuffle within blocks of 400, so nothing lands near the replay window's edge.
+	for b := 0; b < len(order); b += 400 {
+		blk := order[b:min(b + 400, len(order))]
+		for i := len(blk) - 1; i > 0; i -= 1 {
+			j := int(rand.uint32(gen) % u32(i + 1))
+			blk[i], blk[j] = blk[j], blk[i]
+		}
+	}
+	st := p.s.stats
+	msgs := len(p.rs.msgs)
+	for i in order { deliver(&p, pkts[i], {}) }
+	testing.expect_value(t, len(p.rs.msgs) - msgs, N)
+	testing.expect_value(t, p.s.stats.replayed - st.replayed, dups)
+	testing.expect_value(t, p.s.stats.bad_seq, st.bad_seq)
+	seen := make([]bool, N)
+	defer delete(seen)
+	first := endian.unchecked_get_u64le(pkts[0][len(pkts[0]) - 8:])
+	for m in p.rs.msgs[msgs:] {
+		k := int(endian.unchecked_get_u64le(m.data) - first)
+		if k < 0 || k >= N || seen[k] { testing.fail_now(t, "a message arrived twice or at the wrong seq") }
+		seen[k] = true
+	}
+	testing.expect_value(t, nlogged, 0)
+}
