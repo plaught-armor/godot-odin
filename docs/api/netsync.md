@@ -75,6 +75,13 @@ cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and s
 wire.endpoint_open(&endpoint, cfg)
 ```
 
+A server holds a welcomed connection as pending until the first authenticated data packet from
+the client, which the client sends as soon as it reads the welcome. Anyone with the server's public
+key can forge a valid hello from a spoofed address, so a pending slot emits no `Connected` event
+and expires after 5 s. Once half of `max_conns` are pending, a hello must echo a cookie first,
+which a spoofer cannot do. With no slot free, a hello takes the oldest pending slot, never a
+confirmed one.
+
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
 client whose hash differs, and both sides log an error naming both hashes. Bump it whenever the
 schema, the channel list or anything else on the wire changes.
@@ -177,7 +184,7 @@ the client's column `[dynamic]`s, which grow to the entity count.
 | Part | Bytes |
 |---|---|
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
-| All connections | that, plus 64, times `max_conns` |
+| All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
 | UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | Snapshot ring | `SNAP_RING × max_entities × row bytes` on each side, plus one `MAX_MESSAGE` buffer on the server |
 
