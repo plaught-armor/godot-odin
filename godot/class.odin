@@ -454,8 +454,9 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 // Registers class `name` extending the engine class `parent`. Each instance carries a `T`, zeroed
 // or as `fields` sets it, freed with the object; `notification` receives the object's notifications.
 // `options`, when given, sets the class's other hooks (`Options`). `T` = `Static` registers an
-// abstract class for static methods only. `parent` is an engine class: one this library registers
-// is refused with an engine error, and the class is not registered (see `class_options`).
+// abstract class for static methods only. `parent` is an engine class: an extension class, this
+// library's or another's, is refused with an engine error, and the class is not registered (see
+// `class_options`).
 class :: proc {
 	class_plain,
 	class_options,
@@ -472,14 +473,22 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	c := new(Class(T))
 	gde.string_name_new_with_utf8_chars(&c.name, name)
 	gde.string_name_new_with_utf8_chars(&c.parent, parent)
-	// An Odin parent would construct its own instance under the child's, which the child's then
-	// replaces: one leaked instance per object, and the parent's notifications lost. Refused, and
-	// never registered with the engine; a registration made on `c` after this fails in the engine.
+	// An extension parent would construct its own instance under the child's, which the child's
+	// then replaces: one leaked instance per object, and the parent's notifications lost. Refused,
+	// and never registered with the engine; a registration made on `c` after this fails in the
+	// engine. This library's classes are named as such; any other extension class, from another
+	// library in Odin or C++, the engine reports by its API type.
+	ours := false
 	for r in registered {
-		if !same_name(r^, c.parent) { continue }
+		if same_name(r^, c.parent) { ours = true; break }
+	}
+	// The API type is asked of a class that exists only: the engine logs an error for any other.
+	db := class_db_singleton()
+	api := class_db_class_get_api_type(db, c.parent) if class_db_class_exists(db, c.parent) else .API_NONE
+	if ours || api == .API_EXTENSION || api == .API_EDITOR_EXTENSION {
 		error(
-			"godot_odin: class %s refused: its parent %s is an Odin class of this library, and an Odin class cannot extend another. Use composition: extend %s's engine parent, embed %s's struct in %s's, and call %s's procs from %s's notification and ready",
-			name, parent, parent, parent, name, parent, name, loc = loc,
+			"godot_odin: class %s refused: its parent %s is %s, and an Odin class cannot extend another extension class. Use composition: extend %s's engine parent, embed %s's struct in %s's, and call %s's procs from %s's notification and ready",
+			name, parent, "an Odin class of this library" if ours else "an extension class of another library", parent, parent, name, parent, name, loc = loc,
 		)
 		append(&owned, &c.name, &c.parent)
 		return c
@@ -639,6 +648,14 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		hook_inspector(&info, options)
 	}
 	gde.classdb_register_extension_class6(library, &c.name, &c.parent, &info)
+	// The engine refuses a parent it does not know, an Odin class registered later included, with
+	// its own error. The class then is not kept: unload would unregister a class the engine lacks.
+	if !class_db_class_exists(class_db_singleton(), c.name) {
+		class_slot(T)^ = nil
+		delete_key(&class_by_type, T)
+		append(&owned, &c.name, &c.parent)
+		return c
+	}
 	append(&registered, &c.name)
 	append(&parents, &c.parent)
 	append(&owned, &c.name, &c.parent)
