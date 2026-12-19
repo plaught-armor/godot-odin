@@ -434,6 +434,34 @@ msg_batches :: proc(t: ^testing.T) {
 	testing.expect(t, !msg_flush(&r.o))
 }
 
+// Small messages fill a batch by count before bytes: each batch stops at MSG_BATCH_MAX and decodes.
+@(test)
+msg_batch_count :: proc(t: ^testing.T) {
+	c := codec_of(t, msg_codec)
+	r := rig_make(c)
+	defer rig_free(r)
+	N :: 3 * MSG_BATCH_MAX + 1
+	for i in 0 ..< N { testing.expect(t, msg_msg_put(&r.o, Test_Chat{team = Test_Team(i % 3)})) }
+	testing.expect(t, msg_flush(&r.o))
+	testing.expect_value(t, len(r.sink.batches), 4)
+	ar := arena_make(MSG_MSG_ARENA)
+	defer delete(ar.mem)
+	out: [MSG_BATCH_MAX]Msg_Msg
+	next := 0
+	for bt in r.sink.batches {
+		ar.a.used = 0
+		st: Msg_Stats
+		n, f := msg_msg_decode(&c, bt, out[:], &ar.a, &st)
+		testing.expect_value(t, f, Fault.None)
+		for m in out[:n] {
+			v, is_chat := m.(Test_Chat)
+			testing.expect(t, is_chat && v.team == Test_Team(next % 3) && v.text == "")
+			next += 1
+		}
+	}
+	testing.expect_value(t, next, N)
+}
+
 // Encode clamps out-of-range numbers (logged once per field) and refuses what decode would refuse.
 @(test)
 msg_encode_refuses :: proc(t: ^testing.T) {

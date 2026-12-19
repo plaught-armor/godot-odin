@@ -98,6 +98,8 @@ msg_arena_reset :: #force_inline proc "contextless" (a: ^Msg_Arena) {
 // Queues one message (a pointer to the generated Msg union). A batch that it would overflow is sent
 // first. False when the message was refused (logged) or a send failed.
 msg_put :: proc(o: ^Msg_Out, m: rawptr) -> bool {
+	// A batch holds at most MSG_BATCH_MAX messages: decode refuses more (Fault.Length).
+	if o.count == MSG_BATCH_MAX && !msg_flush(o) { return false }
 	for attempt in 0 ..< 2 {
 		mark := o.w
 		bits.put(&o.w, 1, 1)
