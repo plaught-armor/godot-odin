@@ -1,0 +1,197 @@
+package wire
+
+import "core:fmt"
+import "core:mem"
+
+// The datagram layer under every endpoint: a backend chosen by an enum, behind tx_begin /
+// send_batch / recv_batch / recv_done / transport_close, each a switch on the backend.
+//
+//   .Udp   a non-blocking UDP socket from core:net, sent and received in batches with sendmmsg
+//          and recvmmsg, with UDP_SEGMENT (GSO) and UDP_GRO when the kernel has them.
+//   .Ring  an in-process pair of SPSC rings over a shared slot pool, for a host who also plays
+//          and for tests: no socket, and no copy, as the sender writes into the slot the receiver
+//          reads.
+//
+// A later io_uring backend is one more enum value: buffers already come from pools the transport
+// owns, which is what registered buffers need.
+//
+// The conditioner (conditioner.odin), when configured, sits on send for either backend: it drops,
+// delays, jitters and duplicates datagrams from a seeded generator. It copies, so the Ring backend
+// is no longer copy-free with it on.
+//
+// No clock is read here: every call that can move time takes now_ns. One transport is used from
+// one thread.
+
+Backend :: enum u8 {
+	Udp,
+	Ring,
+}
+
+MTU_DEFAULT :: 1200
+MTU_MAX :: 1472 // the largest UDP payload in a 1500-byte IPv4 frame
+GSO_MAX_SEGMENTS :: 64 // UDP_MAX_SEGMENTS in the kernel
+GSO_MAX_BYTES :: 65000 // under the 64 KiB IP datagram, with headers
+SOCK_BUF_DEFAULT :: 4 << 20 // a 30 Hz server tick to 64 clients fits several times over
+GRO_SLOT_BYTES :: 65536
+
+// An IPv4 or IPv6 address and port. For the Ring backend the address is the zero value.
+Addr :: struct {
+	ip:   [16]u8, // IPv4 in the first 4 bytes
+	port: u16,
+	v6:   bool,
+}
+
+addr4 :: proc "contextless" (a, b, c, d: u8, port: u16) -> Addr {
+	return {ip = {0 = a, 1 = b, 2 = c, 3 = d}, port = port}
+}
+
+// One datagram: `buf` is the whole slot, `len` the bytes in use.
+Datagram :: struct {
+	buf:  []u8,
+	len:  int,
+	addr: Addr,
+	slot: i32, // the Ring pool slot this buffer is, or -1
+}
+
+Log_Level :: enum u8 {
+	Warning,
+	Error,
+}
+
+// Where wire's few messages go: a fallback taken at open, a bound reached. Malformed packets are
+// counted in stats, never logged. nil drops the messages.
+Log_Proc :: #type proc(level: Log_Level, msg: string)
+
+Transport_Config :: struct {
+	backend:  Backend,
+	mtu:      int, // largest datagram, 0 for MTU_DEFAULT
+	tx_slots: int, // datagrams one send_batch can take, 0 for 64
+	rx_slots: int, // datagrams (or GRO buffers) one recv_batch can take, 0 for 64
+	// .Udp
+	bind:     Addr,
+	gso:      bool, // use UDP_SEGMENT when the kernel has it
+	gro:      bool, // use UDP_GRO when the kernel has it: each rx slot is then GRO_SLOT_BYTES
+	sock_buf: int, // SO_RCVBUF and SO_SNDBUF to ask for, 0 for SOCK_BUF_DEFAULT; the kernel caps it at net.core.rmem_max / wmem_max
+	// .Ring
+	link:     ^Ring_Link,
+	side:     int, // 0 or 1
+	// either
+	cond:     Conditioner_Config,
+	log:      Log_Proc,
+}
+
+Transport_Stats :: struct {
+	tx_datagrams: int,
+	tx_bytes:     int,
+	tx_dropped:   int, // refused by the kernel or a full ring
+	tx_calls:     int, // sendmmsg calls, or ring batches
+	gso_batches:  int, // sendmmsg entries that carried more than one segment
+	rx_datagrams: int,
+	rx_bytes:     int,
+	rx_truncated: int,
+	rx_calls:     int,
+	gro_batches:  int, // received buffers the kernel had coalesced
+	cond_dropped: int, // lost by the conditioner, or its queue full
+	cond_duped:   int,
+}
+
+Transport :: struct {
+	backend:   Backend,
+	mtu:       int,
+	log:       Log_Proc,
+	allocator: mem.Allocator,
+	tx:        []Datagram, // this transport's own tx buffers (Udp, or Ring with the conditioner)
+	tx_mem:    []u8,
+	rx:        []Datagram, // views returned by recv_batch
+	rx_n:      int,
+	udp:       Udp,
+	ring:      Ring_End,
+	cond:      Conditioner,
+	stats:     Transport_Stats,
+}
+
+transport_open :: proc(t: ^Transport, cfg: Transport_Config, allocator: mem.Allocator) -> bool {
+	t^ = {}
+	t.backend, t.log, t.allocator = cfg.backend, cfg.log, allocator
+	t.mtu = cfg.mtu if cfg.mtu > 0 else MTU_DEFAULT
+	if t.mtu < 64 || t.mtu > MTU_MAX {
+		logf(t.log, .Error, "wire: transport_open: mtu %d, not 64 to %d", t.mtu, MTU_MAX)
+		return false
+	}
+	ntx := cfg.tx_slots if cfg.tx_slots > 0 else 64
+	nrx := cfg.rx_slots if cfg.rx_slots > 0 else 64
+	err: mem.Allocator_Error
+	if t.tx, err = make([]Datagram, ntx, allocator); err != nil { return false }
+	if t.tx_mem, err = make([]u8, ntx * t.mtu, allocator); err != nil { return false }
+	for &d, i in t.tx { d = {buf = t.tx_mem[i * t.mtu:][:t.mtu], slot = -1} }
+	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, allocator) { return false }
+	ok := false
+	switch t.backend {
+	case .Udp:  ok = udp_open(t, cfg, nrx)
+	case .Ring: ok = ring_open(t, cfg, nrx)
+	}
+	if !ok { transport_close(t) }
+	return ok
+}
+
+transport_close :: proc(t: ^Transport) {
+	switch t.backend {
+	case .Udp:  udp_close(t)
+	case .Ring: ring_close(t)
+	}
+	cond_destroy(&t.cond, t.allocator)
+	delete(t.tx, t.allocator)
+	delete(t.tx_mem, t.allocator)
+	delete(t.rx, t.allocator)
+	t.tx, t.tx_mem, t.rx = nil, nil, nil
+}
+
+// Up to `n` writable datagrams, each with a buffer of mtu bytes: fill buf, len and addr, then send
+// a prefix of them with send_batch. The slots are the transport's until send_batch.
+tx_begin :: proc(t: ^Transport, n: int) -> []Datagram {
+	if t.backend == .Ring && !t.cond.enabled { return ring_tx_begin(t, n) }
+	return t.tx[:min(n, len(t.tx))]
+}
+
+// Sends the first `k` datagrams of the last tx_begin. Returns how many left (or, with the
+// conditioner, were queued); the rest are dropped and counted.
+send_batch :: proc(t: ^Transport, k: int, now_ns: i64) -> int {
+	if t.cond.enabled {
+		queued := cond_push(&t.cond, t.tx[:k], now_ns, &t.stats)
+		cond_flush(t, now_ns)
+		return queued
+	}
+	return backend_send(t, k)
+}
+
+// The datagrams that arrived, valid until recv_done. Runs a conditioner's due deliveries first.
+recv_batch :: proc(t: ^Transport, now_ns: i64) -> []Datagram {
+	if t.cond.enabled { cond_flush(t, now_ns) }
+	switch t.backend {
+	case .Udp:  t.rx_n = udp_recv(t)
+	case .Ring: t.rx_n = ring_recv(t)
+	}
+	return t.rx[:t.rx_n]
+}
+
+// Hands the buffers of the last recv_batch back.
+recv_done :: proc(t: ^Transport) {
+	if t.backend == .Ring { ring_recv_done(t) }
+	t.rx_n = 0
+}
+
+@(private)
+backend_send :: proc(t: ^Transport, k: int) -> int {
+	switch t.backend {
+	case .Udp:  return udp_send(t, t.tx[:k])
+	case .Ring: return ring_send(t, t.tx[:k] if t.cond.enabled else t.ring.held[:k])
+	}
+	return 0
+}
+
+@(private)
+logf :: proc(log: Log_Proc, level: Log_Level, format: string, args: ..any) {
+	if log == nil { return }
+	buf: [512]u8
+	log(level, fmt.bprintf(buf[:], format, ..args))
+}
