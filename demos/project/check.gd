@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_check_chunks()
 	_failures += ComputeCheck.run(SEED)
 	_failures += SaveloadCheck.run(SEED)
+	_failures += SynthCheck.run(SEED)
 
 
 func _process(_delta: float) -> bool:

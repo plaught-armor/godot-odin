@@ -279,6 +279,14 @@ if [ $# -gt 0 ]; then
 	errors saveload "$saveload"
 	grep '^saveload:' <<<"$saveload"
 	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
+	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
+	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
+	# report then logs one engine error per count that grew.
+	audio=$("$1" --headless --audio-driver Dummy --path project -s audio_test.gd 2>&1) || { printf '%s\n' "$audio"; echo "audio: FAIL exit"; exit 1; }
+	leaks audio "$audio"
+	errors audio "$audio"
+	grep '^audio:' <<<"$audio"
+	grep -q '^audio: PASS' <<<"$audio" || exit 1
 	# A panic, a write through a null pointer and a stack overflow in an Odin method each reach the
 	# fatal-signal report, with the method's file and line. The panic is logged as an engine error
 	# first. The overflow's report runs on the handler's own stack and folds the recursion into one
@@ -292,6 +300,20 @@ if [ $# -gt 0 ]; then
 		echo "panic report: FAIL"; exit 1
 	fi
 	echo "panic report: PASS"
+	# The same panic inside a real-time `_mix` on the audio thread: the scope refuses log lines, but
+	# the panic is logged before the process stops. The engine's crash handler then notifies the root
+	# from the audio thread, which logs one engine error of its own.
+	crash=$("$1" --headless --audio-driver Dummy --path project -s crash_test.gd -- mix_panic 2>&1 || true)
+	errors mix_panic "$crash"
+	if ! grep -q '^ERROR: panic: deliberate panic inside a mix' <<<"$crash" ||
+		! grep -q '^ *at: tone_mix (.*/audio.odin:[0-9]' <<<"$crash" ||
+		! grep -q '^0x[0-9a-f]*: example::tone_mix at .*/audio.odin:[0-9]' <<<"$crash" ||
+		! grep -q 'handle_crash: Program crashed with signal 4' <<<"$crash"; then
+		echo "mix panic report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "mix panic report: PASS"
 	crash=$("$1" --headless --path project -s crash_test.gd -- null 2>&1 || true)
 	clean "null crash" "$crash"
 	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||

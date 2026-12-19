@@ -1424,7 +1424,7 @@ packed_index_error :: proc "contextless" (index, n: i64) {
 	k += decimal_into(buf[k:], n)
 	k += copy(buf[k:], ").")
 	buf[k] = 0
-	gde.print_error(cstring(&buf[0]), "", #file, #line, 1)
+	raw_error(cstring(&buf[0]), "", #file, #line, 1)
 }
 
 // Writes `v` in decimal at the start of `buf`, which holds 20 bytes or more, and returns the count.
