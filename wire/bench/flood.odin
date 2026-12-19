@@ -275,7 +275,7 @@ bench_flood :: proc() {
 		case .Sized:
 			need = int(rate * time.duration_seconds(l.tick) * f64(truesize) * 1.25)
 			sock_buf = (need + 1) / 2 // the kernel doubles it for its own overhead
-			fmt.printfln("flood %-26s arrivals %.0f/s, truesize %d B: one tick plus 25%% is %d B, sock_buf %d", l.name, rate, truesize, need, sock_buf)
+			fmt.printfln("flood %-30s arrivals %.0f/s, truesize %d B: one tick plus 25%% is %d B, sock_buf %d", l.name, rate, truesize, need, sock_buf)
 		case .Burst_Sized:
 			quota = int(f64(granted) / (f64(truesize) * 1.25))
 			sock_buf = granted / 2
@@ -283,7 +283,7 @@ bench_flood :: proc() {
 				gate_fail("flood %s: no buffer granted to size the burst to", l.name)
 				continue load
 			}
-			fmt.printfln("flood %-26s %d B granted, truesize %d B: a %d-datagram burst leaves the queue 25%% to spare", l.name, granted, truesize, quota)
+			fmt.printfln("flood %-30s %d B granted, truesize %d B: a %d-datagram burst leaves the queue 25%% to spare", l.name, granted, truesize, quota)
 		case .Clumped, .Paced:
 			pace = .Clumped if l.gate == .Clumped else .Even
 			paced := f64(granted) / (time.duration_seconds(l.tick) * f64(truesize) * 1.25)
@@ -293,7 +293,7 @@ bench_flood :: proc() {
 				gate_fail("flood %s: no buffer granted to pace to", l.name)
 				continue load
 			}
-			fmt.printfln("flood %-26s %d B granted, truesize %d B: one tick plus 25%% fits %.0f arrivals/s, %d a tick from each of %d senders", l.name, granted, truesize, paced, per_tick, len(l.groups))
+			fmt.printfln("flood %-30s %d B granted, truesize %d B: one tick plus 25%% fits %.0f arrivals/s, %d a tick from each of %d senders", l.name, granted, truesize, paced, per_tick, len(l.groups))
 		}
 		runs: [2][FLOOD_RUNS]Flood_Row
 		backends := [2]transport.Backend{.Udp, .Uring}
@@ -330,7 +330,7 @@ bench_flood :: proc() {
 			verdict := ""
 			if b == 1 { verdict = "  report" if (l.gate == .Sized || l.gate == .Clumped) && row_pass else "  pass" if row_pass else "  FAIL" }
 			fmt.printfln(
-				"flood %-26s %-5v sent %8d in %4d ms, received %8d (%5.1f%%), drops %8d (kernel's count matches: %v), drain %6.1f ns/datagram, nobufs %6d, rcvbuf %8d B, recovery %7.2f ms, steady state %s%s",
+				"flood %-30s %-5v sent %8d in %4d ms, received %8d (%5.1f%%), drops %8d (kernel's count matches: %v), drain %6.1f ns/datagram, nobufs %6d, rcvbuf %8d B, recovery %7.2f ms, steady state %s%s",
 				l.name,
 				backends[b],
 				m[b].sent,
@@ -348,7 +348,7 @@ bench_flood :: proc() {
 			)
 		}
 		if capped {
-			fmt.printfln("flood %-26s the kernel granted %d B of the %d B asked: net.core.rmem_max caps it, and SO_RCVBUFFORCE needs CAP_NET_ADMIN", l.name, min(m[0].limit, m[1].limit), need)
+			fmt.printfln("flood %-30s the kernel granted %d B of the %d B asked: net.core.rmem_max caps it, and SO_RCVBUFFORCE needs CAP_NET_ADMIN", l.name, min(m[0].limit, m[1].limit), need)
 		}
 		if !row_pass {
 			gate_fail("flood %s: drops %d/%d, drain %.1f/%.1f ns, kernel's count matches %v, steady state %v/%v", l.name, m[0].drops, m[1].drops, f64(m[0].drain_ns) / 1000, f64(m[1].drain_ns) / 1000, exact, m[0].steady_ok, m[1].steady_ok)

@@ -621,43 +621,47 @@ backend changes: two servers, one `.Udp` and one under test, take the same traff
 
 | n | rx_slots | Server | Receive | Send | Drops | Rearms |
 |---|---|---|---|---|---|---|
-| 64 | 64 | `.Udp` against `.Udp` | 306.3 / 303.8 (-0.8%) | 1881.9 / 1903.2 (+1.1%) | 0 | 0 |
-| 64 | 64 | `.Udp` against `.Uring` | 303.6 / 253.1 (-16.6%) | 1899.1 / 1902.8 (+0.2%) | 0 | 7805 |
-| 256 | 64 | `.Udp` against `.Udp` | 344.1 / 345.2 (+0.3%) | 2232.1 / 2234.9 (+0.1%) | 0 | 0 |
-| 256 | 64 | `.Udp` against `.Uring` | 334.2 / 292.8 (-12.4%) | 2169.3 / 2164.1 (-0.2%) | 0 | 7795 |
-| 1024 | 64 | `.Udp` against `.Udp` | 409.3 / 401.1 (-2.0%) | 2656.0 / 2671.0 (+0.6%) | 0 | 0 |
-| 1024 | 64 | `.Udp` against `.Uring` | 416.0 / 361.9 (-13.0%) | 2701.9 / 2702.6 (+0.0%) | 0 | 7755 |
-| 1024 | 256 | `.Udp` against `.Uring` | 403.1 / 364.3 (-9.6%) | 2626.0 / 2633.7 (+0.3%) | 0 | 1935 |
-| 1024 | 1024 | `.Udp` against `.Uring` | 474.7 / 431.9 (-9.0%) | 2698.1 / 2747.9 (+1.8%) | 0 | 0 |
+| 64 | 64 | `.Udp` against `.Udp` | 320.9 / 316.9 (-1.3%) | 2084.9 / 2076.1 (-0.4%) | 0 | 0 |
+| 64 | 64 | `.Udp` against `.Uring` | 307.9 / 268.7 (-12.7%) | 2061.2 / 2089.1 (+1.4%) | 0 | 7805 |
+| 256 | 64 | `.Udp` against `.Udp` | 327.6 / 331.9 (+1.3%) | 2033.1 / 2030.7 (-0.1%) | 0 | 0 |
+| 256 | 64 | `.Udp` against `.Uring` | 299.4 / 247.1 (-17.5%) | 1858.2 / 1852.4 (-0.3%) | 0 | 19995 |
+| 1024 | 64 | `.Udp` against `.Udp` | 307.7 / 307.2 (-0.1%) | 1940.1 / 1941.9 (+0.1%) | 0 | 0 |
+| 1024 | 64 | `.Udp` against `.Uring` | 314.4 / 262.9 (-16.4%) | 2045.5 / 2046.5 (+0.1%) | 0 | 79995 |
+| 1024 | 256 | `.Udp` against `.Uring` | 328.2 / 278.9 (-15.0%) | 2082.9 / 2086.7 (+0.2%) | 0 | 19995 |
+| 1024 | 1024 | `.Udp` against `.Uring` | 355.1 / 313.2 (-11.8%) | 1958.9 / 2001.2 (+2.2%) | 0 | 0 |
 
 The `.Udp` against `.Udp` rows are the noise floor: the second server runs up to about 2% off the
 first, either way. The bench fails if `.Uring` receives slower than `.Udp` or drops more at any
 `n` with the default 64 slots; the send column is reported only, since both backends send through
 the same `sendmmsg`. A rearm is the multishot receive ending when the provided buffers run out
-(`nobufs`) and being submitted again. Even with the rearms, 64 slots receive faster than the `recvmmsg` they
-replace, and faster than 1024 slots, which end the rearms but spend 1.3 MiB of pool, so 64 stays
-the default.
+(`nobufs`) and being submitted again. Even with the rearms, 64 slots receive faster than the
+`recvmmsg` they replace. 1024 slots end the rearms but spend 1.3 MiB of pool and show no stable
+gain over 64: their receive p99 against `.Udp` has ranged from 17% worse to 7.4% better across
+four runs, so 64 stays the default.
 
-Each row also reports the tail of its rounds' ns a datagram, pooled over the 5 runs. With the
+Each row also reports the tail of its rounds' ns a datagram, pooled over the 5 runs; each run takes at least
+1000 rounds (`100000 / n`, so 1562 at `n` 64), so a p99 never rests on a handful. With the
 default 64 slots, at every `n`, the gate holds `.Uring`'s receive p99 to no more than `.Udp`'s plus
-an allowance: the widest gap between the two servers' p99 in any one run of the `.Udp` against
-`.Udp` row at the same `n`, or 3% of `.Udp`'s p99, whichever is larger. The send tail and the rows
+an allowance: the gap between the two servers' pooled p99 in the `.Udp` against `.Udp` row at
+the same `n`, or 3% of `.Udp`'s p99, whichever is larger. A sleep of 30 µs on every 64th `.Uring`
+receive, added for the check and removed, trips all three gated rows (receive p99 up 42 to 241%)
+while the medians still pass. The send tail and the rows
 with more slots are reported only. The bench runs every row, prints each failed gate at the end,
 and exits nonzero if any failed:
 
-| n | rx_slots | Receive p99 | Receive p99.9 | Receive max | Send p99 | Send p99.9 | Send max |
-|---|---|---|---|---|---|---|---|
-| 64 | 64 | 448.6 / 413.4 | 1343.1 / 1048.4 | 8405.9 / 18365.0 | 3121.1 / 3068.7 | 11412.3 / 15795.3 | 28550.9 / 27502.1 |
-| 256 | 64 | 532.3 / 489.2 | 1738.6 / 690.1 | 1953.2 / 717.4 | 3043.5 / 3038.3 | 4671.7 / 6177.1 | 6336.1 / 6557.2 |
-| 1024 | 64 | 784.9 / 663.2 | 1009.8 / 1723.3 | 1009.8 / 1723.3 | 3771.3 / 3817.0 | 4169.6 / 4048.5 | 4169.6 / 4048.5 |
-| 1024 | 256 | 884.2 / 759.0 | 1521.8 / 1153.3 | 1521.8 / 1153.3 | 4108.3 / 3986.4 | 4947.9 / 5593.1 | 4947.9 / 5593.1 |
-| 1024 | 1024 | 861.8 / 866.1 | 1057.2 / 1034.3 | 1057.2 / 1034.3 | 3563.1 / 3401.9 | 4039.4 / 3640.7 | 4039.4 / 3640.7 |
+| n | rx_slots | Receive p99 | Allowance | Receive p99.9 | Receive max | Send p99 | Send p99.9 | Send max |
+|---|---|---|---|---|---|---|---|---|
+| 64 | 64 | 402.3 / 363.0 | +12.1 | 3679.0 / 6358.7 | 8731.1 / 19130.9 | 5194.4 / 5479.7 | 12580.6 / 18057.1 | 30572.7 / 28489.0 |
+| 256 | 64 | 396.0 / 352.8 | +16.3 | 750.8 / 630.3 | 2506.9 / 4344.8 | 2457.3 / 2422.6 | 4496.9 / 3576.9 | 9069.7 / 8753.9 |
+| 1024 | 64 | 479.0 / 417.7 | +14.4 | 710.6 / 631.9 | 2358.8 / 872.2 | 2765.7 / 2788.7 | 3435.3 / 4108.1 | 5961.7 / 7447.5 |
+| 1024 | 256 | 519.6 / 469.4 | report | 656.7 / 605.6 | 2203.8 / 961.9 | 2853.5 / 2876.0 | 3661.8 / 3743.8 | 5352.7 / 7039.9 |
+| 1024 | 1024 | 645.3 / 633.8 | report | 986.5 / 945.6 | 1579.2 / 2159.3 | 3530.8 / 3559.6 | 4408.3 / 4708.9 | 5080.4 / 6210.1 |
 
-Each cell is `.Udp` / `.Uring`. `.Uring`'s receive p99 is lower at every `n` with 64 slots, by 7.8
-to 15.5%; its send p99 sits within 1.7% of `.Udp`'s. The p99.9 and max columns rest on a handful of
-rounds (at `n` 1024 they are the same round) and swing either way from run to run, so they are
-reported only. The largest outliers, the 18 µs receive and 28 µs send maxima at `n` 64, are single
-rounds preempted on a desktop host and land on either backend.
+Each cell is `.Udp` / `.Uring`. With 64 slots `.Uring`'s receive p99 is lower at every `n`, by 9.8
+to 12.8%; its send p99 sits within 5.5% of `.Udp`'s, as the `.Udp` against `.Udp` rows do (+5.6% at
+`n` 64). The p99.9 and max columns rest on a handful of rounds and swing either way from run to
+run, so they are reported only. The largest outliers, the 19 µs receive and 30 µs send maxima at
+`n` 64, are single rounds preempted on a desktop host and land on either backend.
 
 Zero-copy send (`IORING_OP_SEND_ZC` on the same ring) was measured against `sendmmsg` and dropped:
 on loopback it ran 27 to 32% slower, at 2468 and 2582 ns a 1200-byte datagram against 1856 to
@@ -666,34 +670,43 @@ twice (the result, then the buffer's release), and loopback copies the payload a
 notification is pure cost there.
 
 The flood gate (`wire/bench flood`) sends more than a server can take: 1024 `.Udp` clients
-split over 4 threads for 1 s at full rate, or one client sending 65536 datagrams back to back,
-into one server with 64 slots. After the load it drains the queue (the recovery time, to its
-last datagram), then every client sends one datagram, and all must arrive. On every row the
-datagrams lost match the kernel's drop count exactly. Medians of 3 runs:
+split over 4 threads for 1 s, or one client sending datagrams back to back, into one server with
+64 slots. After the load it drains the queue (the recovery time, to its last datagram), then every
+client sends one datagram, and all must arrive. On every row the datagrams lost match the kernel's
+drop count exactly. The bench runs every row, prints each failed gate at the end and exits nonzero
+if any failed. Medians of 3 runs, each cell `.Udp` / `.Uring`:
 
-| Load | Server | Sent | Received | Drops | Drain, ns a datagram | Recovery, ms |
+| Load | Sent | Received | Drops | Drain, ns a datagram | Recovery, ms | Gate |
 |---|---|---|---|---|---|---|
-| Continuous | `.Udp` | 1751040 | 100% | 0 | 474.0 | 2.19 |
-| Continuous | `.Uring` | 1699840 | 100% | 0 | 462.8 | 1.74 |
-| 60 Hz, drained until empty | `.Udp` | 1652736 | 80.9% | 312839 | 417.0 | 4.96 |
-| 60 Hz, drained until empty | `.Uring` | 1644544 | 66.2% | 557794 | 376.4 | 4.36 |
-| 60 Hz, `sock_buf` for a tick | `.Udp` | 1654784 | 81.2% | 308651 | 415.2 | 4.97 |
-| 60 Hz, `sock_buf` for a tick | `.Uring` | 1644544 | 66.7% | 546063 | 379.4 | 5.09 |
-| One source burst, 60 Hz | `.Udp` | 65536 | 100% | 0 | 504.9 | 0.81 |
-| One source burst, 60 Hz | `.Uring` | 65536 | 100% | 0 | 433.2 | 1.39 |
+| Continuous, full rate | 2027520 / 1968128 | 100% / 100% | 0 / 0 | 416.7 / 406.6 | 1.31 / 1.50 | drops |
+| 60 Hz, full rate | 1943552 / 1945600 | 84.1% / 57.2% | 309227 / 833135 | 381.0 / 316.6 | 4.39 / 3.47 | drain |
+| 60 Hz, full rate, `sock_buf` asked for a tick | 1828864 / 1898496 | 79.8% / 57.8% | 369386 / 800519 | 392.4 / 325.7 | 4.74 / 3.28 | report |
+| 60 Hz, paced, every sender's tick at once | 424784 / 423408 | 98.8% / 99.7% | 3233 / 202 | 359.2 / 296.8 | 2.11 / 1.90 | report |
+| 60 Hz, paced in 1 ms steps | 419408 / 419408 | 100% / 100% | 0 / 0 | 323.8 / 297.7 | 1.72 / 1.94 | no drops |
+| One source burst, 65536 | 65536 / 65536 | 99.2% / 99.3% | 502 / 437 | 400.5 / 290.5 | 1.55 / 1.44 | drain |
+| One source burst, sized to the queue | 6990 / 6990 | 100% / 100% | 0 / 0 | 1420.0 / 1000.0 | 3.78 / 2.96 | no drops |
 
-Continuous and burst rows gate on `.Uring` dropping no more than `.Udp`. At 60 Hz the server
-empties the queue each tick, then sleeps to the next one, and its drops reward the slower
-drainer. With arrivals at r_a and draining at r_d, a tick that starts with Q0 queued drains for
-Q0 / (r_d - r_a) and takes Q0 × r_d / (r_d - r_a) datagrams. A faster drain empties the queue
-sooner and sleeps longer, so more of the tick's arrivals overflow the socket buffer while it
-sleeps. That row's drops are reported only; it gates on the drain, and `.Uring` drains 10% faster.
+The continuous row gates on `.Uring` dropping no more than `.Udp`. At 60 Hz the server empties
+the queue each tick, then sleeps to the next one, and its drops reward the slower drainer. With
+arrivals at r_a and draining at r_d, a tick that starts with Q0 queued drains for Q0 / (r_d - r_a)
+and takes Q0 × r_d / (r_d - r_a) datagrams. A faster drain empties the queue sooner and sleeps
+longer, so more of the tick's arrivals overflow the socket buffer while it sleeps. That row's drops
+are reported only; it gates on the drain, and `.Uring` drains 17% faster. The 65536-datagram burst
+is the same case: one tick of its arrivals, about 8100, barely fits the 8738 the queue holds, so
+it too gates on the drain and reports the drops.
 
-The sized row sets `sock_buf` by the formula under Memory, from the arrival rate the row before
-measured (1.65 M datagrams a second, far past any real server's): 33 MB of queue. This host's
-`net.core.rmem_max` is 4 MiB, so the kernel grants an 8 MiB queue and the row fails, with the
-drops above. With `rmem_max` raised past 16 MB (or `CAP_NET_ADMIN`), both backends must drop
-nothing there.
+The full-rate sized row asks `sock_buf` for one tick of arrivals plus 25% by the formula under
+Memory, at the rate the row before measured (1.94 M datagrams a second, far past any real
+server's): 39 MB of queue. This host's `net.core.rmem_max` is 4 MiB, so the kernel grants an
+8 MiB queue and the row is a synthetic overload, reported with the cap. The paced rows turn the
+formula around: they send at the rate whose tick plus 25% fits the queue the kernel granted
+(419430 datagrams a second, 1747 a tick from each of 4 senders). Metered out in 1 ms steps, the
+steady arrivals of many clients in free phase that the formula models, both backends drop nothing,
+and that row is gated. When every sender instead sends its tick at once, all in phase, two bursts
+can land between drains and both backends drop; that row is reported only. The sized burst is
+shrunk until the granted queue holds it with 25% to spare (6990 datagrams), and both backends must
+drop nothing. The drain time counts every receive call, the empty polls between ticks included,
+a fixed cost that 6990 datagrams spread thin.
 
 ## Roadmap
 
