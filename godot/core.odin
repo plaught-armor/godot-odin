@@ -871,6 +871,9 @@ assertion_failure :: proc(prefix, message: string, loc: runtime.Source_Code_Loca
 	if gde.print_error == nil || gde.print_error_with_message == nil {
 		runtime.default_assertion_failure_proc(prefix, message, loc)
 	}
+	// A real-time scope refuses log lines, but the process stops here, so the rule no longer
+	// matters: leave the scope and say why first.
+	if t := this_call; t != nil { t.realtime = false }
 	if message == "" {
 		error("%s", prefix, loc = loc)
 	} else {

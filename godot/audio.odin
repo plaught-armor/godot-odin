@@ -71,6 +71,8 @@ Audio_Counts :: struct {
 	ring_drops:     u64,
 	// Spsc_Ring pushes or pops from a second thread on one side (debug builds).
 	ring_misuse:    u64,
+	// `_mix` returns outside 0 to the frames asked, clamped into that range.
+	mix_clamps:     u64,
 	// Real-time scopes run, `_mix` and `_process` calls together.
 	calls:          u64,
 }
@@ -170,7 +172,8 @@ realtime_end :: #force_inline proc "contextless" (scope: ^Realtime_Scope) {
 
 // Overrides AudioStreamPlayback's `_mix` with `f`, run in a real-time scope. `f` writes up to
 // `len(buffer)` frames, scaled in time by `rate_scale` (the pitch), and returns how many it
-// wrote; fewer than asked means the stream ended.
+// wrote; fewer than asked means the stream ended. A return below 0 or past `len(buffer)` reaches
+// the engine clamped into that range, and counts in `mix_clamps`.
 audio_mix :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: []Audio_Frame, rate_scale: f64) -> int) {
 	call :: proc "c" (instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
 		scope: Realtime_Scope
@@ -178,6 +181,10 @@ audio_mix :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: []Audio_Frame, rate_
 		frames := (^i64)(args[2])^
 		buffer := (^[^]Audio_Frame)(args[0])^[:max(frames, 0)]
 		n := f(self_of(T, instance), buffer, (^f64)(args[1])^)
+		if n < 0 || n > len(buffer) {
+			intrinsics.atomic_add_explicit(&audio_counts.mix_clamps, 1, .Relaxed)
+			n = clamp(n, 0, len(buffer))
+		}
 		realtime_end(&scope)
 		(^i64)(ret)^ = i64(n)
 	}
@@ -245,6 +252,7 @@ audio_realtime_counts :: proc "contextless" () -> (out: Audio_Counts) {
 	out.busy = intrinsics.atomic_load_explicit(&audio_counts.busy, .Relaxed)
 	out.ring_drops = intrinsics.atomic_load_explicit(&ring_drops_total, .Relaxed)
 	out.ring_misuse = intrinsics.atomic_load_explicit(&ring_misuse_total, .Relaxed)
+	out.mix_clamps = intrinsics.atomic_load_explicit(&audio_counts.mix_clamps, .Relaxed)
 	out.calls = intrinsics.atomic_load_explicit(&audio_counts.calls, .Relaxed)
 	return
 }
@@ -263,5 +271,6 @@ audio_realtime_report :: proc(loc := #caller_location) -> Audio_Counts {
 	if d := now.busy - last.busy; d > 0 { error("odin: %d real-time scopes found the temp arena held by another thread", d, loc = loc) }
 	if d := now.ring_drops - last.ring_drops; d > 0 { error("odin: %d ring pushes refused (ring full)", d, loc = loc) }
 	if d := now.ring_misuse - last.ring_misuse; d > 0 { error("odin: %d ring uses from a second thread on one side", d, loc = loc) }
+	if d := now.mix_clamps - last.mix_clamps; d > 0 { error("odin: %d _mix returns outside 0 to the frames asked (clamped)", d, loc = loc) }
 	return now
 }

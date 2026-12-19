@@ -76,7 +76,7 @@ func _run() -> void:
 
 
 func _check(counter: ErrorCounter) -> String:
-	if AudioCheck.counts() != "0 0 0 0 0 0 0":
+	if AudioCheck.counts() != "0 0 0 0 0 0 0 0":
 		return "counts before play " + AudioCheck.counts()
 	var player: AudioStreamPlayer = AudioStreamPlayer.new()
 	player.stream = ToneStream.new()
@@ -138,21 +138,22 @@ func _check(counter: ErrorCounter) -> String:
 	pb.push(TonePlayback.ALLOCATE, 0.0)
 	pb.push(TonePlayback.ERROR, 0.0)
 	pb.push(TonePlayback.OVERFLOW, 0.0)
+	pb.push(TonePlayback.OVER_RETURN, 0.0)
 	if not await _until(
 		func() -> bool:
-			return AudioCheck.counts() == "1 0 1 1 0 0 0",
+			return AudioCheck.counts() == "1 0 1 1 0 0 0 1",
 	):
 		return "counts after refusals " + AudioCheck.counts()
 	if counter.count() != 0:
 		return "%d errors logged inside the mix" % counter.count()
 	if AudioCheck.ring_selftest() != "PASS":
 		return "ring " + AudioCheck.ring_selftest()
-	if AudioCheck.counts() != "1 0 1 1 0 1 0":
+	if AudioCheck.counts() != "1 0 1 1 0 1 0 1":
 		return "counts after ring selftest " + AudioCheck.counts()
-	# Allocations, temp overflows, errors and ring drops grew: one log line each.
+	# Allocations, temp overflows, errors, ring drops and mix clamps grew: one log line each.
 	AudioCheck.report()
-	if counter.count() != 4:
-		return "report logged %d errors, want 4" % counter.count()
+	if counter.count() != 5:
+		return "report logged %d errors, want 5" % counter.count()
 
 	var frees: int = AudioCheck.playback_frees()
 	pb = null

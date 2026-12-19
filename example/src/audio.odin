@@ -31,6 +31,10 @@ Tone_Command_Kind :: enum u8 {
 	Overflow,
 	// Drop the held object's last reference, on the mix thread.
 	Drop_Held,
+	// Return more frames than asked, once: clamped and counted.
+	Over_Return,
+	// Panic inside the mix: the library logs it, then stops the process.
+	Panic,
 }
 
 Tone_Command :: struct {
@@ -133,6 +137,8 @@ register_audio :: proc() {
 	godot.constant(p, "ERROR", i64(Tone_Command_Kind.Error))
 	godot.constant(p, "OVERFLOW", i64(Tone_Command_Kind.Overflow))
 	godot.constant(p, "DROP_HELD", i64(Tone_Command_Kind.Drop_Held))
+	godot.constant(p, "OVER_RETURN", i64(Tone_Command_Kind.Over_Return))
+	godot.constant(p, "PANIC", i64(Tone_Command_Kind.Panic))
 
 	godot.fields(godot.class(Tone_Held, "ToneHeld", "RefCounted", nil, godot.Options(Tone_Held){destroy = held_destroy}))
 
@@ -222,6 +228,7 @@ tone_pump :: proc(self: ^Tone_Playback, count: i64) -> i64 {
 tone_mix :: proc(self: ^Tone_Playback, buffer: []godot.Audio_Frame, rate_scale: f64) -> int {
 	intrinsics.atomic_store_explicit(&audio_mix_thread, sync.current_thread_id(), .Relaxed)
 	intrinsics.atomic_add_explicit(&audio_mixes, 1, .Relaxed)
+	extra := 0
 	for {
 		cmd := godot.ring_pop(&self.commands) or_break
 		switch cmd.kind {
@@ -236,6 +243,8 @@ tone_mix :: proc(self: ^Tone_Playback, buffer: []godot.Audio_Frame, rate_scale: 
 		case .Drop_Held:
 			held := intrinsics.atomic_exchange_explicit(&self.held, nil, .Acq_Rel)
 			if held != nil { godot.release(godot.object_of(held)) }
+		case .Over_Return: extra = 7
+		case .Panic: panic("deliberate panic inside a mix")
 		}
 	}
 	last := self.seq_last
@@ -256,7 +265,7 @@ tone_mix :: proc(self: ^Tone_Playback, buffer: []godot.Audio_Frame, rate_scale: 
 	}
 	for &f, i in buffer { f = {level[i], level[i]} }
 	intrinsics.atomic_add_explicit(&self.frames, i64(len(buffer)), .Relaxed)
-	return len(buffer)
+	return len(buffer) + extra
 }
 
 gain_instantiate :: proc(self: ^Tone_Gain) -> godot.AudioEffectInstance {
@@ -344,16 +353,17 @@ audio_check_mix_off_main :: proc() -> bool {
 	return t != 0 && t != audio_main_thread
 }
 
-// The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse".
+// The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse
+// mix_clamps".
 audio_check_counts :: proc() -> godot.String {
 	n := godot.audio_realtime_counts()
-	return godot.string_of(fmt.tprint(n.allocations, n.frees, n.temp_overflows, n.errors, n.busy, n.ring_drops, n.ring_misuse))
+	return godot.string_of(fmt.tprint(n.allocations, n.frees, n.temp_overflows, n.errors, n.busy, n.ring_drops, n.ring_misuse, n.mix_clamps))
 }
 
 // Logs one error per real-time count that grew since the last report, and returns their sum.
 audio_check_report :: proc() -> i64 {
 	n := godot.audio_realtime_report()
-	return i64(n.allocations + n.frees + n.temp_overflows + n.errors + n.busy + n.ring_drops + n.ring_misuse)
+	return i64(n.allocations + n.frees + n.temp_overflows + n.errors + n.busy + n.ring_drops + n.ring_misuse + n.mix_clamps)
 }
 
 // One thread on both sides: five pushes into a ring of four keep the first four in order and
