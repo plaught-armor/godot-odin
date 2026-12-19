@@ -592,6 +592,8 @@ Call_Thread :: struct {
 	// True while the thread runs a real-time call (see `audio_mix`). Every log path checks it
 	// before it formats anything: it counts the line in `realtime_errors` and returns.
 	realtime:   bool,
+	// The thread's iconv descriptors, nil until its first conversion (see `iconv_descriptor`).
+	iconv:      ^Iconv_Cache,
 }
 
 // Log lines refused inside a real-time call, which `audio_realtime_report` reports from main.
@@ -662,12 +664,14 @@ raw_error_with_message_checked :: proc "contextless" (description, message, func
 @(private)
 main_call: Call_Thread
 
-// This thread's record, nil until its first call from the engine. Initial-exec: a load at a fixed
-// offset from the thread pointer, where the default model, in a shared library, costs a
-// `__tls_get_addr` call per read. A pointer, not the record: initial-exec puts the library's whole
-// thread-local block in the static TLS surplus glibc keeps for libraries loaded after start, and the
-// runtime's own thread-locals already take most of it.
-@(private, thread_local = "initialexec")
+// This thread's record, nil until its first call from the engine. The default model, general
+// dynamic, never initial-exec: one initial-exec access puts the library's whole thread-local block,
+// the Odin runtime's included, in the static TLS surplus glibc keeps for libraries loaded after
+// start. That surplus holds about one such block, so a second Odin library failed to load. Each
+// read is a `__tls_get_addr` call, about 1 ns, so a call from the engine reads it once, in
+// `enter`. The record holds the rest of the thread's state, so this pointer is the bindings' one
+// thread-local.
+@(private, thread_local)
 this_call: ^Call_Thread
 
 // This thread's record, made on its first call.
