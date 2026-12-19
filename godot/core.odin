@@ -609,22 +609,51 @@ realtime_refused :: #force_inline proc "contextless" () -> bool {
 }
 
 // `gde.print_error` and its kin behind the real-time check: every direct engine log call in the
-// bindings goes through these. Cold and never inlined, so the thread-local read stays off the
-// hot path of the math procs that guard with them.
-@(private, cold)
-raw_error :: #force_no_inline proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+// bindings goes through these. Each calls its checked proc through a pointer read with a volatile
+// load, the shape a call through a `gde` pointer has, which the optimizer cannot turn into a
+// direct call. A math proc that guards with one (`math_error`, `v_normalized`) then keeps the
+// codegen it had with `gde.print_error`. A direct call changed the inliner's choices in its
+// callers, inlined or not, cold or not, "c" or not: projection_create_frustum went from 2.7 to
+// 6.1 ns, and transform2d_interpolate_with from 36 to 42 ns once transform2d_get_skew stopped
+// inlining.
+@(private)
+raw_error :: #force_inline proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+	intrinsics.volatile_load(&raw_error_ptr)(description, function, file, line, notify)
+}
+
+@(private)
+raw_warning :: #force_inline proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+	intrinsics.volatile_load(&raw_warning_ptr)(description, function, file, line, notify)
+}
+
+@(private)
+raw_error_with_message :: #force_inline proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
+	intrinsics.volatile_load(&raw_error_with_message_ptr)(description, message, function, file, line, notify)
+}
+
+@(private)
+raw_error_ptr := raw_error_checked
+
+@(private)
+raw_warning_ptr := raw_warning_checked
+
+@(private)
+raw_error_with_message_ptr := raw_error_with_message_checked
+
+@(private)
+raw_error_checked :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
 	gde.print_error(description, function, file, line, notify)
 }
 
-@(private, cold)
-raw_warning :: #force_no_inline proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
+@(private)
+raw_warning_checked :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
 	gde.print_warning(description, function, file, line, notify)
 }
 
-@(private, cold)
-raw_error_with_message :: #force_no_inline proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
+@(private)
+raw_error_with_message_checked :: proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
 	gde.print_error_with_message(description, message, function, file, line, notify)
 }
