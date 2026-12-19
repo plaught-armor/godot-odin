@@ -525,19 +525,21 @@ test_endpoint_replay_and_spoof :: proc(t: ^testing.T) {
 	copy(pkt, cp)
 	packet_in(&p.s, &d)
 	testing.expect_value(t, p.s.stats.replayed, 1)
-	// From another address: a short form finds no connection there, a long form names one at
-	// another address.
+	// From another address: a short form finds no connection there; a long form may migrate,
+	// so its tag is checked, and fails on the changed seq.
 	cp[0] = cp[0] & ~u8(HDR_SEQ) | (cp[0] + 5) & HDR_SEQ
 	if cp[0] & HDR_LONG != 0 { cp[5] += 5 }
 	copy(pkt, cp)
 	d.addr.port = 9
 	packet_in(&p.s, &d)
-	testing.expect_value(t, p.s.stats.wrong_addr if cp[0] & HDR_LONG != 0 else p.s.stats.unknown_addr, 1)
+	long := cp[0] & HDR_LONG != 0
+	testing.expect_value(t, p.s.stats.auth_failed if long else p.s.stats.unknown_addr, 1)
+	testing.expect_value(t, p.s.stats.migrations, 0)
 	// Tampered: a new seq the tag does not cover.
 	d.addr = {}
 	copy(pkt, cp)
 	packet_in(&p.s, &d)
-	testing.expect_value(t, p.s.stats.auth_failed, 1)
+	testing.expect_value(t, p.s.stats.auth_failed, 2 if long else 1)
 	testing.expect_value(t, len(p.rs.msgs), 1)
 	// The connection still works.
 	send(&p.c, h, 1, data, p.now)

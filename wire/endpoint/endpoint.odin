@@ -86,6 +86,7 @@ package endpoint
 
 import "core:crypto/siphash"
 import "core:encoding/endian"
+import "core:log"
 import "core:mem"
 import "core:sync"
 import "../transport"
@@ -115,6 +116,11 @@ WIDE_BEHIND :: 8192 - SHORT_AHEAD
 SHORT_AHEAD :: 24
 MIGRATE_DEFAULT_NS :: 1_000_000_000 // client: a long form at least this often
 MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing for this long
+// Until a migrated connection's new address is confirmed, the server sends there at most this
+// many times the bytes it received from it; past that it sends to the old address.
+MIGRATE_AMPLIFY :: 3
+// Failed tag checks one connection may see before it is closed (the forgery bound for 8-byte tags).
+INTEGRITY_LIMIT :: u64(1) << 32
 MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - crypto.HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
 PROLOGUE_FIXED :: 15 // "wire", version, mode, cipher, build hash
@@ -159,6 +165,7 @@ Refuse_Reason :: enum u8 {
 Disconnect_Reason :: enum u8 {
 	Closed,
 	Seq_Exhausted,
+	Integrity_Limit, // INTEGRITY_LIMIT tags failed on the connection
 }
 
 Conn_Handle :: struct {
@@ -169,7 +176,7 @@ Conn_Handle :: struct {
 Event_Kind :: enum u8 {
 	Connected, // data: the client's hello payload (server side)
 	Message, // data: one message on channel, valid until the callback returns
-	Disconnected, // the peer said goodbye
+	Disconnected, // the peer said goodbye, or we closed it at INTEGRITY_LIMIT failed tags
 	Timed_Out,
 	Connect_Failed, // client: no welcome within HANDSHAKE_GIVE_UP_NS
 	Refused, // client: the server refused (refuse holds why)
@@ -255,6 +262,10 @@ Stats :: struct {
 	resent_frags:     int,
 	reasm_expired:    int,
 	reasm_dropped:    int,
+	// migration
+	migrations:       int, // server: a connection moved to a new address
+	migrations_reverted: int, // server: moved back on a packet from the old address
+	integrity_closed: int, // connections closed at INTEGRITY_LIMIT failed tags
 }
 
 @(private)
@@ -286,6 +297,13 @@ Conn :: struct {
 	welcome_len:  int,
 	payload:      [MAX_HELLO_PAYLOAD]u8, // server, while pending: the hello payload, for Connected; client: for a retry
 	payload_len:  int,
+	// server, migration: while on probation the new address is unconfirmed and old_addr still
+	// routes; probe_rx and probe_tx count bytes from and to the new address
+	old_addr:     transport.Addr,
+	probation:    bool,
+	probe_rx:     int,
+	probe_tx:     int,
+	auth_fails:   u64,
 	cs:           Chan_Set,
 }
 
@@ -509,7 +527,9 @@ addr_key :: proc(e: ^Endpoint, a: transport.Addr) -> u64 {
 addr_find :: proc(e: ^Endpoint, a: transport.Addr) -> int {
 	if e.hit > 0 && e.hit_addr == a { return e.hit - 1 }
 	ci := id_table_find(&e.addrs, addr_key(e, a))
-	if ci < 0 || e.conns[ci].addr != a { return -1 } // a hash collision is a miss
+	if ci < 0 { return -1 }
+	c := &e.conns[ci]
+	if c.addr != a && !(c.probation && c.old_addr == a) { return -1 } // a hash collision is a miss
 	e.hit, e.hit_addr = ci + 1, a
 	return ci
 }
@@ -522,9 +542,10 @@ addr_insert :: proc(e: ^Endpoint, ci: int) {
 	e.hit = 0
 }
 
+// Removes the entry for address a, if connection ci owns it.
 @(private)
-addr_remove :: proc(e: ^Endpoint, ci: int) {
-	k := addr_key(e, e.conns[ci].addr)
+addr_remove :: proc(e: ^Endpoint, ci: int, a: transport.Addr) {
+	k := addr_key(e, a)
 	if id_table_find(&e.addrs, k) == ci { id_table_remove(&e.addrs, k) }
 	e.hit = 0
 }
@@ -534,7 +555,10 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 	if e.op.d != nil && e.op.ci == ci { pkt_end(e) }
 	c := &e.conns[ci]
 	if c.id != 0 { id_table_remove(&e.ids, u64(c.id)) }
-	if c.state == .Connected && e.cfg.role == .Server { addr_remove(e, ci) }
+	if c.state == .Connected && e.cfg.role == .Server {
+		addr_remove(e, ci, c.addr)
+		if c.probation { addr_remove(e, ci, c.old_addr) }
+	}
 	if c.state == .Pending {
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
 		e.npending -= 1
@@ -771,7 +795,15 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		ci = 0
 	}
 	c := &e.conns[ci]
-	if c.addr != from { e.stats.wrong_addr += 1; return }
+	// A packet from another address: on the server, a long-form Encrypted packet may move the
+	// connection there (if it is ahead of every seq seen and its tag verifies), and while the new
+	// address is on probation one from the old address moves it back.
+	moved := c.addr != from
+	back := moved && c.probation && from == c.old_addr
+	if moved && !back && !(long && e.cfg.role == .Server && c.state == .Connected && e.migrate_ns > 0 && e.cfg.security == .Encrypted) {
+		e.stats.wrong_addr += 1
+		return
+	}
 	top := c.sess.rx.top
 	seq: u64
 	if long {
@@ -783,17 +815,27 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	}
 	if seq == 0 || seq >= crypto.SEQ_LIMIT { e.stats.bad_seq += 1; return }
 	if !crypto.replay_check(&c.sess.rx, seq) { e.stats.replayed += 1; return }
+	if moved && !back && seq <= top { e.stats.wrong_addr += 1; return }
 	body := p[hl:len(p) - tl]
 	switch e.cfg.security {
 	case .Encrypted:
 		e.stats.tag_checks += 1
 		if !crypto.session_open(&c.sess, seq, p[:hl], body, p[len(p) - tl:], body) {
 			e.stats.auth_failed += 1
+			c.auth_fails += 1
+			if c.auth_fails >= INTEGRITY_LIMIT { integrity_close(e, ci) }
 			return
 		}
 	case .Plaintext:
 	}
 	crypto.replay_mark(&c.sess.rx, seq)
+	if moved {
+		addr_move(e, ci, from, len(p))
+	} else if c.probation {
+		// A second packet from the new address confirms it.
+		addr_remove(e, ci, c.old_addr)
+		c.probation = false
+	}
 	e.stats.rx_packets += 1
 	c.last_recv_ns = e.now
 	if c.state == .Pending {
@@ -815,6 +857,39 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		return
 	}
 	chan_receive(e, ci, seq, body)
+}
+
+// Moves connection ci to address to after a packet of n bytes from it verified.
+@(private)
+addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
+	c := &e.conns[ci]
+	if c.probation && to == c.old_addr {
+		addr_remove(e, ci, c.addr)
+		c.addr, c.probation = to, false
+		e.stats.migrations_reverted += 1
+		return
+	}
+	if c.probation {
+		addr_remove(e, ci, c.addr) // the unconfirmed address; old_addr stays the fallback
+	} else {
+		c.old_addr = c.addr
+	}
+	c.addr, c.probation, c.probe_rx, c.probe_tx = to, true, n, 0
+	addr_insert(e, ci)
+	e.stats.migrations += 1
+}
+
+// Closes connection ci at INTEGRITY_LIMIT failed tags: past it a forged 8-byte tag is no longer
+// improbable.
+@(private)
+integrity_close :: proc(e: ^Endpoint, ci: int) {
+	c := &e.conns[ci]
+	log.errorf("wire: connection %d closed after %d failed tag checks", c.id, c.auth_fails)
+	e.stats.integrity_closed += 1
+	h := handle_of(e, ci)
+	send_disconnect(e, ci, .Integrity_Limit)
+	conn_free(e, ci)
+	emit(e, {kind = .Disconnected, conn = h})
 }
 
 // Server side of the handshake.
@@ -1218,6 +1293,14 @@ pkt_end :: proc(e: ^Endpoint) {
 	case .Plaintext:
 	}
 	op.d.len, op.d.addr = op.len, c.addr
+	if c.probation {
+		// An unconfirmed address gets at most MIGRATE_AMPLIFY times what it sent.
+		if c.probe_tx + op.len > MIGRATE_AMPLIFY * c.probe_rx {
+			op.d.addr = c.old_addr
+		} else {
+			c.probe_tx += op.len
+		}
+	}
 	c.last_send_ns = e.now
 	c.cs.ack_due = false
 	e.stats.tx_packets += 1
