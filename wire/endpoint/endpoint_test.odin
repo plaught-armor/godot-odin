@@ -11,13 +11,13 @@ import "core:time"
 import "../transport"
 import "../crypto"
 
-@(private = "file")
+@(private)
 Msg :: struct {
 	chan: int,
 	data: []u8,
 }
 
-@(private = "file")
+@(private)
 Rec :: struct {
 	kinds:   [dynamic]Event_Kind,
 	msgs:    [dynamic]Msg,
@@ -26,14 +26,14 @@ Rec :: struct {
 	payload: []u8,
 }
 
-@(private = "file")
+@(private)
 rec_count :: proc(r: ^Rec, k: Event_Kind) -> int {
 	n := 0
 	for x in r.kinds { if x == k { n += 1 } }
 	return n
 }
 
-@(private = "file")
+@(private)
 rec_free :: proc(r: ^Rec) {
 	for m in r.msgs { delete(m.data) }
 	delete(r.msgs)
@@ -42,7 +42,7 @@ rec_free :: proc(r: ^Rec) {
 	r^ = {}
 }
 
-@(private = "file")
+@(private)
 record :: proc(user: rawptr, e: ^Endpoint, ev: Event) {
 	r := (^Rec)(user)
 	append(&r.kinds, ev.kind)
@@ -59,15 +59,15 @@ record :: proc(user: rawptr, e: ^Endpoint, ev: Event) {
 }
 
 // Errors logged on this thread, so a test can check what was logged.
-@(private = "file", thread_local)
+@(private, thread_local)
 logged: [8]string
 
-@(private = "file", thread_local)
+@(private, thread_local)
 nlogged: int
 
 // Info lines are kept for logs_have but not counted in nlogged: the once-per-process cipher line
 // lands in whichever test opens an Auto endpoint first.
-@(private = "file", thread_local)
+@(private, thread_local)
 nall: int
 
 @(private)
@@ -96,10 +96,10 @@ logs_have :: proc(parts: ..string) -> bool {
 // loopback sockets. Tests that need the Ring (its FIFO short form, a forged address) skip there.
 WIRE_TEST_BACKEND :: #config(WIRE_TEST_BACKEND, "Ring")
 #assert(WIRE_TEST_BACKEND == "Ring" || WIRE_TEST_BACKEND == "Udp" || WIRE_TEST_BACKEND == "Uring")
-@(private = "file")
+@(private)
 TEST_BACKEND :: transport.Backend.Udp when WIRE_TEST_BACKEND == "Udp" else transport.Backend.Uring when WIRE_TEST_BACKEND == "Uring" else transport.Backend.Ring
 
-@(private = "file")
+@(private)
 Pair :: struct {
 	link:   transport.Ring_Link,
 	s, c:   Endpoint,
@@ -108,7 +108,7 @@ Pair :: struct {
 	kp:     crypto.Keypair,
 }
 
-@(private = "file")
+@(private)
 pair_open :: proc(p: ^Pair, scfg, ccfg: Config) -> bool {
 	transport.ring_link_init(&p.link, 512, transport.MTU_DEFAULT, context.allocator) or_return
 	ok: bool
@@ -136,12 +136,12 @@ pair_open :: proc(p: ^Pair, scfg, ccfg: Config) -> bool {
 }
 
 // The server's address for connect: the zero Addr on the Ring.
-@(private = "file")
+@(private)
 srv :: proc(p: ^Pair) -> transport.Addr {
 	return {} if TEST_BACKEND == .Ring else transport.local(&p.s.t)
 }
 
-@(private = "file")
+@(private)
 pair_close :: proc(p: ^Pair) {
 	close(&p.c, p.now)
 	close(&p.s, p.now)
@@ -151,7 +151,7 @@ pair_close :: proc(p: ^Pair) {
 	logs_reset()
 }
 
-@(private = "file")
+@(private)
 step :: proc(p: ^Pair, n: int, dt: i64 = 1_000_000) {
 	for _ in 0 ..< n {
 		p.now += dt
@@ -160,7 +160,7 @@ step :: proc(p: ^Pair, n: int, dt: i64 = 1_000_000) {
 	}
 }
 
-@(private = "file")
+@(private)
 pair_connect :: proc(t: ^testing.T, p: ^Pair, payload: []u8 = nil) -> bool {
 	if !connect(&p.c, srv(p), payload, p.now) { return false }
 	for _ in 0 ..< 100 {
@@ -170,23 +170,23 @@ pair_connect :: proc(t: ^testing.T, p: ^Pair, payload: []u8 = nil) -> bool {
 	return false
 }
 
-@(private = "file")
+@(private)
 CHANS := [?]Channel_Kind{.Reliable, .Unreliable, .Sequenced}
 
-@(private = "file")
+@(private)
 pattern :: proc(buf: []u8, i, n: int) -> []u8 {
 	b := buf[:n]
 	for j in 0 ..< n { b[j] = u8(i * 7 + j * 13 + j >> 8) }
 	return b
 }
 
-@(private = "file")
+@(private)
 is_pattern :: proc(b: []u8, i: int) -> bool {
 	for j in 0 ..< len(b) { if b[j] != u8(i * 7 + j * 13 + j >> 8) { return false } }
 	return true
 }
 
-@(private = "file")
+@(private)
 msg_size :: proc(i: int) -> int {
 	switch i % 10 {
 	case 0: return 0
@@ -469,7 +469,7 @@ test_endpoint_hello_rewrite :: proc(t: ^testing.T) {
 	pair_close(&p)
 }
 
-@(private = "file")
+@(private)
 endian_put_u64 :: proc(b: []u8, v: u64) {
 	for i in 0 ..< 8 { b[i] = u8(v >> uint(8 * i)) }
 }
@@ -616,10 +616,10 @@ test_endpoint_frame_fuzz :: proc(t: ^testing.T) {
 	pair_close(&p)
 }
 
-@(private = "file")
+@(private)
 mem_zero :: proc(b: []u8) { for &x in b { x = 0 } }
 
-@(private = "file")
+@(private)
 popcount :: proc(x: u64) -> int {
 	n := 0
 	for v := x; v != 0; v &= v - 1 { n += 1 }
@@ -629,7 +629,7 @@ popcount :: proc(x: u64) -> int {
 // A valid hello (a real Noise message 1, built as a client would) from a spoofed address that
 // never answers the welcome. f is the client endpoint that builds it: p.c, or one of its own when
 // p.c is connected.
-@(private = "file")
+@(private)
 forge_hello :: proc(p: ^Pair, f: ^Endpoint, i: int, cookie_from: ^Endpoint = nil) -> bool {
 	if !connect(f, {}, nil, p.now) { return false }
 	hello := slice.clone(f.hello)
@@ -826,7 +826,7 @@ test_endpoint_cipher_no_hw_server :: proc(t: ^testing.T) {
 	}
 }
 
-@(private = "file")
+@(private)
 forge_refuse :: proc(p: ^Pair, named: u8) {
 	b: [REFUSE_PACKET]u8
 	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(Security.Encrypted), u8(Refuse_Reason.Cipher_Mismatch)
@@ -992,7 +992,7 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 
 // Sends one unreliable message from the client and takes the packet off the server's transport
 // before the server sees it. long forces the long form through the migration timer.
-@(private = "file")
+@(private)
 capture :: proc(p: ^Pair, long: bool) -> []u8 {
 	h, _ := server(&p.c)
 	c := &p.c.conns[0]
@@ -1010,7 +1010,7 @@ capture :: proc(p: ^Pair, long: bool) -> []u8 {
 }
 
 // Feeds a copy of pkt to the server as if it came from addr.
-@(private = "file")
+@(private)
 deliver :: proc(p: ^Pair, pkt: []u8, addr: transport.Addr) {
 	b := slice.clone(pkt)
 	defer delete(b)
@@ -1020,7 +1020,7 @@ deliver :: proc(p: ^Pair, pkt: []u8, addr: transport.Addr) {
 }
 
 // Ack traffic both ways, so the client has a peer_top and may use the short form.
-@(private = "file")
+@(private)
 warm :: proc(p: ^Pair) {
 	h, _ := server(&p.c)
 	for _ in 0 ..< 4 {
@@ -1030,7 +1030,7 @@ warm :: proc(p: ^Pair) {
 	}
 }
 
-@(private = "file")
+@(private)
 server_addr_of :: proc(p: ^Pair) -> transport.Addr {
 	a, _ := conn_addr(&p.s, p.rs.conn)
 	return a

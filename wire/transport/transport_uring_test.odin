@@ -194,11 +194,17 @@ test_uring_parse_fuzz :: proc(t: ^testing.T) {
 	testing.expect(t, accepted > 0)
 }
 
-// In a release build a call from a thread other than the opener's does nothing and logs once
-// (under -debug it panics, so this runs only without it).
+// In a release build a call from a thread other than the opener's does nothing and logs once;
+// under -debug it panics, which the runner catches here.
 @(test)
 test_uring_wrong_thread :: proc(t: ^testing.T) {
-	when !ODIN_DEBUG {
+	when ODIN_DEBUG {
+		b: Transport
+		b.backend = .Uring
+		b.uring.owner = 1 // no thread's mark: marks are addresses
+		testing.expect_assert_message(t, "wire: an io_uring transport was used from a thread other than the one that opened it")
+		recv_batch(&b, 0)
+	} else {
 		a, b: Transport
 		if !udp_pair(t, &a, &b, false, false, .Uring, .Uring, nil) { return }
 		defer { close(&a); close(&b) }

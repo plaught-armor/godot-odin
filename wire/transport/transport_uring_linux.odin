@@ -183,7 +183,6 @@ Uring_Q :: struct {
 }
 
 // The setup steps, named in the error a failed one logs.
-@(private)
 Uring_Step :: enum u8 {
 	None,
 	Setup, // io_uring_setup refused the flags (DEFER_TASKRUN needs Linux 6.1)
@@ -224,8 +223,9 @@ thread_mark :: #force_inline proc "contextless" () -> uintptr {
 	return uintptr(&tls_mark)
 }
 
-// Tests set this to make a setup step fail as if the kernel had refused it.
-@(thread_local, private)
+// Tests set this to make a setup step fail as if the kernel had refused it, for opens on this
+// thread. Not for use outside tests.
+@(thread_local)
 uring_fail_at: Uring_Step
 
 @(private)
@@ -508,8 +508,8 @@ uring_recv_done :: proc(t: ^Transport) {
 }
 
 // An error the backend cannot recover from once open: cancels and drains the multishot, frees the
-// ring, and goes on as .Udp on the same socket with the buffer pool.
-@(private)
+// ring, and goes on as .Udp on the same socket with the buffer pool. Public so endpoint tests can
+// fault a ring under load; not for use outside tests.
 uring_fail :: proc(t: ^Transport, step: string, errno: linux.Errno) {
 	logf(t.log, .Error, "wire: io_uring failed at %s (%v); the transport uses the .Udp backend", step, errno)
 	r := &t.uring

@@ -119,8 +119,14 @@ confirmed one.
   `RECVMSG` and `ASYNC_CANCEL` opcodes, checked by probe. If any setup step fails, `open` logs an
   error naming the step and the errno and opens as `.Udp` on the same socket. An error once
   open (a completion the backend cannot account for) does the same, after the multishot is
-  cancelled and drained. Off Linux, `.Uring` opens as `.Udp` with that error.
+  cancelled and drained. Both socket backends are Linux only: elsewhere `open` logs an error and
+  returns false.
 - `.Ring`: an in-process pair of rings, no socket, for a host who also plays and for tests.
+
+The endpoint tests run on the Ring by default. `odin test wire/endpoint
+-define:WIRE_TEST_BACKEND=Udp` (or `=Uring`) runs them over loopback sockets instead, which adds the
+worst-case tests in `endpoint_worst_test.odin`: a junk flood, the spoofed failed-tag attack, a ring
+fault under load and io_uring unavailable at open. Tests that need the Ring skip there.
 
 **A `.Uring` transport belongs to the thread that opened it.** The ring is bound to that thread:
 the kernel posts completions only when it enters the ring. Open, poll and close the endpoint on
@@ -214,6 +220,20 @@ connection closes after 2^26 failed tags, which keeps the forgery odds over its 
 2^26 × 2^7 / 2^64 = 2^-31. Closing at the limit is what holds that bound. `.Auto` picks AES only
 on a CPU with AES-NI and PCLMULQDQ, so on such a CPU an Auto connection at tag 8 has the 2^26
 limit; pin `.ChaCha` or set `tag = 16` for the larger one.
+
+Spoofed packets count toward the limit too, and that turns it into a way to close a connection.
+A forgery needs only the connection id, which every long-form header carries in the clear. Anyone
+who sees a connection's packets can send long-form packets naming it, from any address and ahead
+of its seqs, and the migration path takes each one to the tag check, where it fails and counts.
+The attack closes the connection with `.Integrity_Limit`; it never gets a packet accepted.
+Measured on one core over loopback (`test_worst_fail_limit` in `wire/endpoint`, `-o:speed`, both
+socket backends alike), a server checks about 430,000 such forgeries a second with AES and 357,000
+with ChaCha. At that rate an attacker on the path closes an AES tag-8 connection in about 2.6
+minutes (2^26) and a ChaCha one in about 3.3 hours (2^32); `tag = 16` gives AES the 2^32 limit too,
+about 2.8 hours. An attacker off the path must guess the 32-bit id first: a wrong id lands in
+`unknown_conn` and costs no tag check. Where an on-path attacker is a concern, pin `.ChaCha` or set
+`tag = 16`, and watch `auth_failed`: a connection that is meant to be quiet and climbs fast is
+under attack.
 
 `tag` and `header` change how a packet parses, so both sides must set them the same. The hello
 carries them and the prologue binds them; a server refuses a client whose settings differ with
