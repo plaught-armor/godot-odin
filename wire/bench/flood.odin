@@ -22,10 +22,17 @@ package wire_bench
 //   the kernel charges a queued datagram) measured on an idle socket. At full rate that is tens of
 //   MB, past any net.core.rmem_max a server gets without CAP_NET_ADMIN (SO_RCVBUFFORCE): a
 //   synthetic overload, not a tuning case. Reported only, with the cap the kernel granted.
-// - 60 Hz, paced to the buffer: the senders are paced, per tick, to the rate whose tick plus 25%
-//   fits the buffer the kernel granted on the row before. Both backends drop nothing: this is the
-//   load a server's buffer is tuned for.
-// - one source burst, 60 Hz: .Uring drops no more than .Udp.
+// - 60 Hz, in phase: the senders send at the rate whose tick plus 25% fits the buffer the kernel
+//   granted on the sized row, but each sends its whole tick at once, all in phase from one start:
+//   every client bursting together. Two bursts can land between drains. Reported only.
+// - 60 Hz, paced: the same rate, metered out in FLOOD_PACE_STEP steps, the steady arrivals of many
+//   clients in free phase that the sizing models. Both backends drop nothing: this is the load a
+//   server's buffer is tuned for.
+// - one source burst, oversized: one client sends FLOOD_BURST datagrams back to back, about a tick
+//   of arrivals against a queue barely larger. Like the 60 Hz row its drops reward the slower
+//   drainer, so it gates on the drain and reports the drops.
+// - one source burst, sized: the burst shrunk until the granted queue holds it with 25% to spare.
+//   Both backends drop nothing.
 
 import "core:fmt"
 import "core:slice"
@@ -43,11 +50,19 @@ FLOOD_BATCH :: 8 // datagrams per client per send_batch
 FLOOD_BYTES :: 100
 FLOOD_TICK :: time.Second / 60
 
+// How a sender spreads its per_tick datagrams. Clumped sends a tick's share at once at each tick
+// boundary, every sender in phase from the shared start; Even meters it out in FLOOD_PACE_STEP
+// steps, which is the steady arrival rate the buffer sizing models (many clients, free phase).
+Flood_Pace :: enum { None, Clumped, Even }
+FLOOD_PACE_STEP :: time.Millisecond
+
 Flood_Sender :: struct {
 	cs:    []transport.Transport,
 	to:    transport.Addr,
 	quota: int, // stop after this many, 0 for none
-	per_tick: int, // datagrams per FLOOD_TICK, 0 for no pacing
+	per_tick: int, // datagrams per FLOOD_TICK, when paced
+	pace:  Flood_Pace,
+	t0:    time.Tick, // the load's start, shared by every sender
 	stop:  bool, // atomic
 	done:  bool, // atomic
 	sent:  int,
@@ -68,13 +83,16 @@ Flood_Row :: struct {
 
 flood_sender :: proc(s: ^Flood_Sender) {
 	seq: u8
-	next := time.tick_now()
-	in_tick := 0 // sent since the tick began, when paced
+	next := s.t0
+	in_tick := 0 // sent since the tick began, when clumped
+	step_ns := i64(time.duration_nanoseconds(FLOOD_PACE_STEP))
 	outer: for !sync.atomic_load(&s.stop) {
 		for &c in s.cs {
 			k := FLOOD_BATCH if s.quota == 0 else min(FLOOD_BATCH, s.quota - s.sent)
 			if k <= 0 { break outer }
-			if s.per_tick > 0 {
+			switch s.pace {
+			case .None:
+			case .Clumped:
 				if in_tick >= s.per_tick {
 					next = time.tick_add(next, FLOOD_TICK)
 					if wait := time.tick_diff(time.tick_now(), next); wait > 0 { time.sleep(wait) }
@@ -82,6 +100,18 @@ flood_sender :: proc(s: ^Flood_Sender) {
 					if sync.atomic_load(&s.stop) { break outer }
 				}
 				k = min(k, s.per_tick - in_tick)
+			case .Even:
+				// The bucket holds what the steps begun so far allow, from the shared start.
+				for {
+					steps := i64(time.duration_nanoseconds(time.tick_since(s.t0))) / step_ns + 1
+					allowed := int(steps * step_ns * i64(s.per_tick) / i64(time.duration_nanoseconds(FLOOD_TICK)))
+					if s.sent < allowed {
+						k = min(k, allowed - s.sent)
+						break
+					}
+					time.sleep(time.Duration(steps * step_ns - i64(time.duration_nanoseconds(time.tick_since(s.t0)))))
+					if sync.atomic_load(&s.stop) { break outer }
+				}
 			}
 			tx := transport.tx_begin(&c, k)
 			for &d in tx {
@@ -110,8 +140,8 @@ flood_drain :: proc(s: ^transport.Transport, idle_polls: int) -> (got: int, last
 }
 
 // One run of one backend. groups are the client sets, one per sender thread; quota 0 runs for
-// FLOOD_TIME. per_tick paces each sender, 0 for full rate.
-flood_run :: proc(backend: transport.Backend, groups: [][]transport.Transport, quota, per_tick: int, tick: time.Duration, sock_buf: int) -> (row: Flood_Row, ok: bool) {
+// FLOOD_TIME. pace and per_tick pace each sender.
+flood_run :: proc(backend: transport.Backend, groups: [][]transport.Transport, quota: int, pace: Flood_Pace, per_tick: int, tick: time.Duration, sock_buf: int) -> (row: Flood_Row, ok: bool) {
 	srv: transport.Transport
 	cfg := transport.Config{backend = backend, bind = transport.addr4(127, 0, 0, 1, 0), rx_slots = 64, sock_buf = sock_buf, log = flood_log}
 	if !transport.open(&srv, cfg, context.allocator) { return }
@@ -122,7 +152,7 @@ flood_run :: proc(backend: transport.Backend, groups: [][]transport.Transport, q
 	defer delete(senders)
 	start := time.tick_now()
 	for &s, i in senders {
-		s = {cs = groups[i], to = to, quota = quota, per_tick = per_tick}
+		s = {cs = groups[i], to = to, quota = quota, per_tick = per_tick, pace = pace, t0 = start}
 		s.th = thread.create_and_start_with_poly_data(&s, flood_sender)
 	}
 	next := start
@@ -218,14 +248,17 @@ bench_flood :: proc() {
 	many: [FLOOD_SENDERS][]transport.Transport
 	for i in 0 ..< FLOOD_SENDERS { many[i] = cs[i * per:(i + 1) * per] }
 	one := [1][]transport.Transport{cs[:1]}
-	Gate :: enum { Drops, Drain, Sized, Paced }
+	// Sized must come before the rows that use the buffer it was granted.
+	Gate :: enum { Drops, Drain, Sized, Clumped, Paced, Burst_Sized }
 	Load :: struct { name: string, groups: [][]transport.Transport, quota: int, tick: time.Duration, gate: Gate }
 	loads := [?]Load{
 		{"1024 clients, continuous", many[:], 0, 0, .Drops},
 		{"1024 clients, 60 Hz", many[:], 0, FLOOD_TICK, .Drain},
 		{"1024 clients, 60 Hz sized", many[:], 0, FLOOD_TICK, .Sized},
+		{"1024 clients, 60 Hz in phase", many[:], 0, FLOOD_TICK, .Clumped},
 		{"1024 clients, 60 Hz paced", many[:], 0, FLOOD_TICK, .Paced},
-		{"one source burst, 60 Hz", one[:], FLOOD_BURST, FLOOD_TICK, .Drops},
+		{"one source burst, oversized", one[:], FLOOD_BURST, FLOOD_TICK, .Drain},
+		{"one source burst, sized", one[:], 0, FLOOD_TICK, .Burst_Sized},
 	}
 	truesize, tok := flood_truesize(&cs[0])
 	if !tok {
@@ -235,14 +268,24 @@ bench_flood :: proc() {
 	rate: f64 // datagrams per second the senders reached on the last row
 	granted := 0 // the receive buffer the kernel granted the sized row, bytes
 	load: for l in loads {
-		sock_buf, need, per_tick := 0, 0, 0
+		sock_buf, need, per_tick, quota := 0, 0, 0, l.quota
+		pace := Flood_Pace.None
 		switch l.gate {
 		case .Drops, .Drain:
 		case .Sized:
 			need = int(rate * time.duration_seconds(l.tick) * f64(truesize) * 1.25)
 			sock_buf = (need + 1) / 2 // the kernel doubles it for its own overhead
 			fmt.printfln("flood %-26s arrivals %.0f/s, truesize %d B: one tick plus 25%% is %d B, sock_buf %d", l.name, rate, truesize, need, sock_buf)
-		case .Paced:
+		case .Burst_Sized:
+			quota = int(f64(granted) / (f64(truesize) * 1.25))
+			sock_buf = granted / 2
+			if quota <= 0 {
+				gate_fail("flood %s: no buffer granted to size the burst to", l.name)
+				continue load
+			}
+			fmt.printfln("flood %-26s %d B granted, truesize %d B: a %d-datagram burst leaves the queue 25%% to spare", l.name, granted, truesize, quota)
+		case .Clumped, .Paced:
+			pace = .Clumped if l.gate == .Clumped else .Even
 			paced := f64(granted) / (time.duration_seconds(l.tick) * f64(truesize) * 1.25)
 			per_tick = int(paced * time.duration_seconds(l.tick)) / len(l.groups)
 			sock_buf = granted / 2
@@ -258,7 +301,7 @@ bench_flood :: proc() {
 		for r in 0 ..< FLOOD_RUNS {
 			for j in 0 ..< 2 {
 				b := (j + r) % 2
-				row, ran := flood_run(backends[b], l.groups, l.quota, per_tick, l.tick, sock_buf)
+				row, ran := flood_run(backends[b], l.groups, quota, pace, per_tick, l.tick, sock_buf)
 				if !ran {
 					gate_fail("flood %s %v: server open refused or fell back", l.name, backends[b])
 					continue load
@@ -280,11 +323,12 @@ bench_flood :: proc() {
 		case .Sized:
 			granted = min(m[0].limit, m[1].limit)
 			capped = granted < need
-		case .Paced: row_pass &&= m[0].drops == 0 && m[1].drops == 0
+		case .Clumped:
+		case .Paced, .Burst_Sized: row_pass &&= m[0].drops == 0 && m[1].drops == 0
 		}
 		for b in 0 ..< 2 {
 			verdict := ""
-			if b == 1 { verdict = "  report" if l.gate == .Sized && row_pass else "  pass" if row_pass else "  FAIL" }
+			if b == 1 { verdict = "  report" if (l.gate == .Sized || l.gate == .Clumped) && row_pass else "  pass" if row_pass else "  FAIL" }
 			fmt.printfln(
 				"flood %-26s %-5v sent %8d in %4d ms, received %8d (%5.1f%%), drops %8d (kernel's count matches: %v), drain %6.1f ns/datagram, nobufs %6d, rcvbuf %8d B, recovery %7.2f ms, steady state %s%s",
 				l.name,

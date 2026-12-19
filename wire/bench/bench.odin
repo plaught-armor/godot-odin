@@ -363,11 +363,13 @@ bench_codec :: proc() {
 // identical code the second server has measured up to about 1-2% off the first, mostly slower.
 // Tails: each row also prints p99, p99.9 and max over the rounds' ns per datagram. The gate rows
 // hold .Uring's rx p99 to no more than .Udp's plus an allowance: the larger of the A/A row's
-// widest p99 gap over its URING_RUNS runs at the same n, and URING_TAIL_FLOOR of .Udp's p99. The
-// tx tail is reported only, as the tx median is.
+// p99 gap over its pooled rounds at the same n, and URING_TAIL_FLOOR of .Udp's p99. Each run takes
+// at least URING_MIN_ROUNDS rounds, so a p99 never rests on a handful of them. The tx tail is
+// reported only, as the tx median is.
 URING_RX_BYTES :: 100
 URING_RUNS :: 5 // interleaved runs per row, of which the median is reported
 URING_TARGET :: 100_000 // datagrams per direction per run
+URING_MIN_ROUNDS :: 1000 // rounds per run at the least, for a p99 over enough of them
 URING_IDLE :: 8 // empty polls in a row that end a drain
 URING_TAIL_FLOOR :: 0.03 // the least rx p99 allowance, a share of .Udp's p99
 
@@ -379,7 +381,6 @@ Uring_Row :: struct {
 	rearms:       int, // the server's rx_rearms
 	rx_tail:      Tail, // over the rounds' ns per datagram received
 	tx_tail:      Tail, // over the rounds' ns per datagram sent
-	rx_run_p99:   [URING_RUNS]f64, // each run's own rx p99
 }
 
 // Tail percentiles over rounds. A batch receive hands datagrams over together, so the sample is a
@@ -432,7 +433,7 @@ uring_run :: proc(cs: []transport.Transport, rx_slots: int, second: transport.Ba
 		if ss[k].backend != backends[k] { return }
 	}
 	n := len(cs)
-	rounds := max(URING_TARGET / n, 4)
+	rounds := max(URING_TARGET / n, URING_MIN_ROUNDS)
 	took: [2][2]time.Duration // [server][rx, tx]
 	got, sent: [2]int
 	for r in 0 ..< 2 * rounds {
@@ -494,10 +495,8 @@ uring_median :: proc(cs: []transport.Transport, rx_slots: int, second: transport
 	defer for b in 0 ..< 2 { for d in 0 ..< 2 { delete(samples[b][d]) } }
 	sums: [2]Uring_Row
 	for run in 0 ..< URING_RUNS {
-		start := [2]int{len(samples[0][0]), len(samples[1][0])}
 		rows := uring_run(cs, rx_slots, second, &samples) or_return
 		for b in 0 ..< 2 {
-			sums[b].rx_run_p99[run] = tail_of(samples[b][0][start[b]:]).p99 // sorts only this run's part
 			times[b][0][run], times[b][1][run] = rows[b].rx_ns, rows[b].tx_ns
 			sums[b].drops += rows[b].drops
 			sums[b].tx_short += rows[b].tx_short
@@ -581,8 +580,7 @@ bench_uring :: proc() {
 			continue
 		}
 		uring_row("udp/udp", n, 64, a, b, .Floor)
-		gap: f64 // the A/A row's widest rx p99 gap over its runs: the tail noise floor at this n
-		for r in 0 ..< URING_RUNS { gap = max(gap, abs(b.rx_run_p99[r] - a.rx_run_p99[r])) }
+		gap := abs(b.rx_tail.p99 - a.rx_tail.p99) // the A/A row's pooled rx p99 gap: the tail noise floor at this n
 		sweep := [?]int{64, 256, 1024} if n == 1024 else [?]int{64, 0, 0}
 		for rx_slots in sweep {
 			if rx_slots == 0 { continue }
