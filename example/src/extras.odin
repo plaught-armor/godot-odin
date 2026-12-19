@@ -277,6 +277,7 @@ register_extras :: proc() {
 	godot.method(b, "misuse_null", bag_misuse_null, {"at"})
 	godot.method(b, "misuse_overflow", bag_misuse_overflow, {"depth"})
 	godot.method(b, "misuse_co_overflow", bag_misuse_co_overflow, {"depth"})
+	godot.method(b, "misuse_odin_parent", bag_misuse_odin_parent)
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
 	godot.method(b, "weighted", bag_weighted, {"d"})
@@ -5681,6 +5682,16 @@ element_contextless :: proc "contextless" (n: int) -> i64 {
 // Panics with `what` when it is not empty, as example/build.sh checks with crash_test.gd: the
 // library's assertion proc logs the panic as an engine error, then the trap reaches the
 // fatal-signal report. An empty `what` returns.
+// A class whose parent is Bag, an Odin class of this library: registration is refused with one
+// engine error naming both, and the class never reaches the engine, as parent_test.gd checks.
+Odin_Child :: struct {
+	n: i64,
+}
+
+bag_misuse_odin_parent :: proc(self: ^Bag) {
+	godot.class(Odin_Child, "OdinChild", "Bag")
+}
+
 bag_misuse_panic :: proc(self: ^Bag, what: string) {
 	if what != "" {
 		panic(what)

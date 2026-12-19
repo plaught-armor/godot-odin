@@ -356,7 +356,7 @@
 			<description>As misuse_bounds, with the check in a "contextless" proc, which writes the index and range to stderr only and traps in [code]runtime.bounds_trap[/code], as example/build.sh checks with bounds_test.gd.</description>
 		</method>
 		<method name="misuse_panic">
-			<description>Panics with [code]what[/code] when it is not empty, as example/build.sh checks with crash_test.gd: the library's assertion proc logs the panic as an engine error, then the trap reaches the fatal-signal report. An empty [code]what[/code] returns.</description>
+			<description></description>
 		</method>
 		<method name="misuse_null">
 			<description>Writes through a null pointer when [code]at[/code] is 0, as example/build.sh checks with crash_test.gd: the SIGSEGV reaches the fatal-signal report. Any other [code]at[/code] returns.</description>
@@ -366,6 +366,9 @@
 		</method>
 		<method name="misuse_co_overflow">
 			<description>The same recursion in a coroutine, whose stack is 1 MiB with a guard page below it: the fault on the guard page reaches the same report.</description>
+		</method>
+		<method name="misuse_odin_parent">
+			<description></description>
 		</method>
 		<method name="bump_all">
 			<description>Adds 1 to every int element of [code]xs[/code] in place, which the caller sees, as with [code]xs[i] += 1[/code] in GDScript. False, with [code]xs[/code] untouched, when it is typed or read-only.</description>
