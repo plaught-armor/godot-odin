@@ -53,6 +53,13 @@ cond_destroy :: proc(c: ^Conditioner, allocator: mem.Allocator) {
 	c^ = {}
 }
 
+// Changes the loss and duplication rates of a transport opened with the conditioner, as when a test
+// stops the loss partway. A transport opened without it is left as is.
+conditioner_set_rates :: proc "contextless" (t: ^Transport, loss_permille, dup_permille: int) {
+	if !t.cond.enabled { return }
+	t.cond.cfg.loss_permille, t.cond.cfg.dup_permille = loss_permille, dup_permille
+}
+
 // splitmix64
 cond_next :: proc "contextless" (s: ^u64) -> u64 {
 	s^ += 0x9e3779b97f4a7c15

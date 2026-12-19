@@ -1,17 +1,19 @@
-// Tests for godot/netsync.odin: a deterministic link sim (loss, retransmits, reordering), entity
-// count growth and shrink, a late joiner at 50% loss, the bad-ack self-heal, a 100k-case fuzz of
-// mutated packets, and a real ENet loopback. Bag.netsync_check runs them all.
+// Tests for godot/Netsync over package wire: a server and a client Endpoint on wire's in-process
+// Ring backend, with its conditioner losing, duplicating and reordering datagrams; entity count
+// growth and shrink; a late joiner at 50% loss; a 100k-case fuzz of mutated packets against the
+// checks the client takes from its Pods; and real UDP on 127.0.0.1 in both security modes.
+// wire's own tests cover its transport, handshake, channels and snapshot cases, bad acks among
+// them. Bag.netsync_check runs these.
 package example
 
-import "core:encoding/endian"
 import "core:fmt"
 import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:time"
 import "../../godot"
-import "../../godot/Array"
-import "../../godot/ENetConnection"
+import "../../godot/Netsync"
+import wire "wire:."
 
 Net_Kind :: enum u8 {
 	Walker,
@@ -32,21 +34,19 @@ Net_Unit :: struct {
 Net_World :: struct {
 	pos:    [dynamic]godot.Vector3,
 	units:  [dynamic]Net_Unit,
-	cols:   [2]godot.Net_Column,
-	schema: godot.Net_Schema,
+	cols:   [2]Netsync.Pod_Column,
+	schema: Netsync.Schema,
 }
 
 net_world_init :: proc(w: ^Net_World) -> bool {
-	w.cols = {godot.net_column("pos", &w.pos, godot.pod_vector3), godot.net_column("unit", &w.units, net_unit_pod)}
-	ok: bool
-	w.schema, ok = godot.net_schema(w.cols[:])
-	return ok
+	w.cols = {Netsync.column("pos", &w.pos, godot.pod_vector3), Netsync.column("unit", &w.units, net_unit_pod)}
+	return Netsync.schema_init(&w.schema, w.cols[:])
 }
 
 net_world_destroy :: proc(w: ^Net_World) {
 	delete(w.pos)
 	delete(w.units)
-	godot.net_schema_destroy(&w.schema)
+	Netsync.schema_destroy(&w.schema)
 }
 
 Net_Lcg :: struct {
@@ -100,12 +100,14 @@ net_history_record :: proc(h: ^Net_History, tick: u32, w: ^Net_World) {
 	copy(h.units[i][:], w.units[:])
 }
 
+net_same :: proc(a, b: []$T) -> bool {
+	return len(a) == len(b) && mem.compare(slice.to_bytes(a), slice.to_bytes(b)) == 0
+}
+
 // Whether `w` holds exactly the server world of `tick`, byte for byte.
 net_history_match :: proc(h: ^Net_History, tick: u32, w: ^Net_World) -> bool {
 	i := tick % NET_HISTORY
-	if h.tick[i] != tick || len(h.pos[i]) != len(w.pos) || len(h.units[i]) != len(w.units) { return false }
-	return mem.compare(mem.slice_to_bytes(h.pos[i][:]), mem.slice_to_bytes(w.pos[:])) == 0 &&
-		mem.compare(mem.slice_to_bytes(h.units[i][:]), mem.slice_to_bytes(w.units[:])) == 0
+	return h.tick[i] == tick && net_same(h.pos[i][:], w.pos[:]) && net_same(h.units[i][:], w.units[:])
 }
 
 net_history_destroy :: proc(h: ^Net_History) {
@@ -115,240 +117,271 @@ net_history_destroy :: proc(h: ^Net_History) {
 	}
 }
 
-NET_FRAGMENT :: 1200
+NET_MAX_ENTITIES :: 1024
+NET_TICK_NS :: 16_666_667
+NET_BUILD :: u64(0x6e657473796e6331) // "netsync1"
 
-Net_Flight :: struct {
-	at:        int,
-	to_client: bool,
-	data:      []u8,
+Net_Opened :: enum u8 {
+	Worlds,
+	Sides,
+	Link,
+	Server,
+	Client,
 }
 
-// A deterministic link. A reliable packet arrives in order, a tick later per try, each try lost at
-// `loss` percent. An unreliable one is lost when any of its NET_FRAGMENT-byte fragments is, and
-// arrives one tick later, or with `jitter` one to three, which reorders packets.
-Net_Link :: struct {
-	rng:          Net_Lcg,
-	loss:         int,
-	jitter:       bool,
-	drop:         bool, // lose every server-to-client packet
-	now:          int,
-	reliable_end: int,
-	q:            [dynamic]Net_Flight,
-}
-
-net_link_send :: proc(l: ^Net_Link, pkt: []u8, reliable, to_client: bool) {
-	if to_client && l.drop { return }
-	at := l.now + 1
-	if reliable {
-		for net_below(&l.rng, 100) < l.loss { at += 1 }
-		at = max(at, l.reliable_end)
-		l.reliable_end = at
-	} else {
-		frags := max(1, (len(pkt) + NET_FRAGMENT - 1) / NET_FRAGMENT)
-		for _ in 0 ..< frags {
-			if net_below(&l.rng, 100) < l.loss { return }
-		}
-		if l.jitter { at += net_below(&l.rng, 3) }
-	}
-	append(&l.q, Net_Flight{at = at, to_client = to_client, data = make([]u8, len(pkt))})
-	copy(l.q[len(l.q) - 1].data, pkt)
-}
-
-// Takes the next packet due to its side, in send order, into `out`, freeing the flight.
-net_link_take :: proc(l: ^Net_Link, to_client: bool, out: ^[dynamic]u8) -> bool {
-	for f, i in l.q {
-		if f.to_client != to_client || f.at > l.now { continue }
-		resize(out, len(f.data))
-		copy(out[:], f.data)
-		delete(f.data)
-		ordered_remove(&l.q, i)
-		return true
-	}
-	return false
-}
-
-net_link_destroy :: proc(l: ^Net_Link) {
-	for f in l.q { delete(f.data) }
-	delete(l.q)
-}
-
-// One server and one client over a sim link; `bad` counts broken invariants.
+// A server and a client Endpoint, each with its Netsync side and world. Allocate it with new: the
+// endpoints and the schemas must not move once net_sim_open ran.
 Net_Sim :: struct {
-	sw, cw:  Net_World,
-	server:  godot.Net_Server,
-	client:  godot.Net_Client,
-	peer:    godot.Net_Peer,
-	link:    Net_Link,
-	hist:    Net_History,
-	world:   Net_Lcg,
-	pkt:     [dynamic]u8,
-	joined:  bool,
-	matched: int,
-	bad:     int,
+	sw, cw:    Net_World,
+	server:    Netsync.Server,
+	client:    Netsync.Client,
+	se, ce:    wire.Endpoint,
+	link:      wire.Ring_Link,
+	udp:       bool,
+	hist:      Net_History,
+	world:     Net_Lcg,
+	now:       i64,
+	connected: bool, // the client's Connected event came
+	matched:   int, // applied snapshots equal to the server's world of their tick
+	bad:       int,
+	apply:     time.Duration, // the client's time in Netsync.client_event
+	opened:    bit_set[Net_Opened],
 }
 
-net_sim_init :: proc(s: ^Net_Sim, seed: u64) -> bool {
-	if !net_world_init(&s.sw) || !net_world_init(&s.cw) { return false }
-	s.server.schema = &s.sw.schema
-	s.client.schema = &s.cw.schema
-	s.link.rng = {seed}
+net_server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+	s := (^Net_Sim)(user)
+	Netsync.server_event(&s.server, ev)
+}
+
+net_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+	s := (^Net_Sim)(user)
+	if ev.kind == .Connected { s.connected = true }
+	start := time.tick_now()
+	_, applied := Netsync.client_event(&s.client, e, ev, s.now)
+	s.apply += time.tick_since(start)
+	if !applied { return }
+	if net_history_match(&s.hist, s.client.snap.newest, &s.cw) { s.matched += 1 } else { s.bad += 1 }
+}
+
+// Opens both sides; the client does not connect yet. loss and dup are per mille, on both ends of
+// the Ring link; reorder adds up to 3 ticks of jitter that reorders datagrams. udp: real sockets
+// on 127.0.0.1 and no conditioner.
+net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup: int, reorder: bool, udp := false) -> bool {
 	s.world = {seed ~ 0x9e3779b97f4a7c15}
-	s.joined = true
+	s.now = 1_000_000_000
+	s.udp = udp
+	s.opened += {.Worlds}
+	(net_world_init(&s.sw) && net_world_init(&s.cw)) or_return
+	s.opened += {.Sides}
+	Netsync.server_init(&s.server, &s.sw.schema, NET_MAX_ENTITIES, 4) or_return
+	Netsync.client_init(&s.client, &s.cw.schema, NET_MAX_ENTITIES) or_return
+	kp, ok := wire.keypair_generate()
+	ok or_return
+	cfg := wire.Endpoint_Config {
+		security   = security,
+		build_hash = NET_BUILD,
+		channels   = Netsync.CHANNELS[:],
+		max_conns  = 4,
+		user       = s,
+	}
+	cfg.transport.log = Netsync.engine_log
+	scfg, ccfg := cfg, cfg
+	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, net_server_events
+	ccfg.role, ccfg.server_public, ccfg.on_event = .Client, kp.public, net_client_events
+	if udp {
+		scfg.transport.backend, ccfg.transport.backend = .Udp, .Udp
+		scfg.transport.bind, ccfg.transport.bind = wire.addr4(127, 0, 0, 1, 0), wire.addr4(127, 0, 0, 1, 0)
+	} else {
+		wire.ring_link_init(&s.link, 1024, wire.MTU_DEFAULT, context.allocator) or_return
+		s.opened += {.Link}
+		cond := wire.Conditioner_Config {
+			enabled       = true,
+			loss_permille = loss,
+			dup_permille  = dup,
+			jitter_ns     = 3 * NET_TICK_NS if reorder else 0,
+			seed          = seed,
+		}
+		scfg.transport.backend, scfg.transport.link, scfg.transport.side, scfg.transport.cond = .Ring, &s.link, 0, cond
+		cond.seed = seed ~ 0xabcdef
+		ccfg.transport.backend, ccfg.transport.link, ccfg.transport.side, ccfg.transport.cond = .Ring, &s.link, 1, cond
+	}
+	wire.endpoint_open(&s.se, scfg, context.allocator) or_return
+	s.opened += {.Server}
+	wire.endpoint_open(&s.ce, ccfg, context.allocator) or_return
+	s.opened += {.Client}
 	return true
 }
 
-net_sim_destroy :: proc(s: ^Net_Sim) {
-	godot.net_server_destroy(&s.server)
-	godot.net_client_destroy(&s.client)
-	net_world_destroy(&s.sw)
-	net_world_destroy(&s.cw)
-	net_link_destroy(&s.link)
+net_sim_close :: proc(s: ^Net_Sim) {
+	if .Client in s.opened { wire.endpoint_close(&s.ce, s.now) }
+	if .Server in s.opened { wire.endpoint_close(&s.se, s.now) }
+	if .Link in s.opened { wire.ring_link_destroy(&s.link, context.allocator) }
+	if .Sides in s.opened {
+		Netsync.server_destroy(&s.server)
+		Netsync.client_destroy(&s.client)
+	}
+	if .Worlds in s.opened {
+		net_world_destroy(&s.cw)
+		net_world_destroy(&s.sw)
+	}
 	net_history_destroy(&s.hist)
-	delete(s.pkt)
 }
 
-// Delivers what is due: snapshots to the client, each applied one checked against the history,
-// then the client's ack of its newest tick, then acks to the server.
-net_sim_deliver :: proc(s: ^Net_Sim) {
-	for net_link_take(&s.link, true, &s.pkt) {
-		if godot.net_client_apply(&s.client, s.pkt[:]) != .None { continue }
-		if net_history_match(&s.hist, s.client.newest, &s.cw) { s.matched += 1 } else { s.bad += 1 }
-	}
-	if s.client.newest != 0 {
-		ack: [godot.NET_ACK_BYTES]u8
-		godot.net_client_ack(&s.client, &ack)
-		net_link_send(&s.link, ack[:], false, false)
-	}
-	for net_link_take(&s.link, false, &s.pkt) {
-		godot.net_server_ack(&s.server, &s.peer, s.pkt[:])
-	}
+net_sim_connect :: proc(s: ^Net_Sim) -> bool {
+	to := wire.addr4(127, 0, 0, 1, wire.transport_local(&s.se.t).port) if s.udp else wire.Addr{}
+	return wire.endpoint_connect(&s.ce, to, nil, s.now)
 }
 
+// Both sides poll and flush, client first, at s.now.
+net_sim_pump :: proc(s: ^Net_Sim) {
+	wire.endpoint_poll(&s.ce, s.now)
+	wire.endpoint_flush(&s.ce, s.now)
+	wire.endpoint_poll(&s.se, s.now)
+	wire.endpoint_flush(&s.se, s.now)
+}
+
+// One server tick: the world steps, the server captures and sends, then both sides poll four
+// times over the tick's time.
 net_sim_tick :: proc(s: ^Net_Sim, n, moving: int) {
 	net_world_step(&s.sw, &s.world, n, moving)
-	if !godot.net_server_capture(&s.server) {
+	if !Netsync.server_tick(&s.server, &s.se, s.now) {
 		s.bad += 1
 		return
 	}
-	net_history_record(&s.hist, s.server.tick, &s.sw)
-	if s.joined {
-		full := godot.net_server_encode(&s.server, &s.peer, &s.pkt)
-		net_link_send(&s.link, s.pkt[:], full, true)
-	}
-	s.link.now += 1
-	net_sim_deliver(s)
-}
-
-// Turns loss off and runs `ticks` more ticks and then drains the link: the client must end on the
-// server's newest tick.
-net_sim_converged :: proc(s: ^Net_Sim, ticks, n, moving: int) -> bool {
-	s.link.loss = 0
-	s.link.drop = false
-	for _ in 0 ..< ticks { net_sim_tick(s, n, moving) }
+	net_history_record(&s.hist, s.server.snap.tick, &s.sw)
+	wire.endpoint_flush(&s.se, s.now)
 	for _ in 0 ..< 4 {
-		s.link.now += 1
-		net_sim_deliver(s)
+		s.now += NET_TICK_NS / 4
+		net_sim_pump(s)
 	}
-	return s.client.newest == s.server.tick && net_history_match(&s.hist, s.client.newest, &s.cw)
 }
 
-// What a sim case reports: a line for the verdict, and whether it held.
-net_case_line :: proc(name: string, s: ^Net_Sim, ok: bool) -> string {
-	c, v := s.client.counts, s.server.counts
-	return fmt.tprintf("%s %s (ticks %d, fulls %d, deltas %d, applied %d, matched %d, stale %d, no baseline %d, bad acks %d, bytes %d)",
-		name, "ok" if ok else "FAIL", v.captured, v.fulls, v.deltas, c.applied, s.matched, c.stale, c.no_baseline, v.bad_acks, v.bytes_out)
+// Turns loss off, runs `ticks` more ticks, and drains: the client must end on the server's newest
+// tick.
+net_sim_converged :: proc(s: ^Net_Sim, ticks, n, moving: int) -> bool {
+	wire.conditioner_set_rates(&s.se.t, 0, 0)
+	wire.conditioner_set_rates(&s.ce.t, 0, 0)
+	for _ in 0 ..< ticks { net_sim_tick(s, n, moving) }
+	for _ in 0 ..< 8 {
+		s.now += NET_TICK_NS
+		net_sim_pump(s)
+	}
+	return s.client.snap.newest == s.server.snap.tick && net_history_match(&s.hist, s.client.snap.newest, &s.cw)
 }
 
+// Ticks until the client's Connected event, at most `limit`.
+net_sim_join :: proc(s: ^Net_Sim, n, moving, limit: int) -> (ticks: int, ok: bool) {
+	net_sim_connect(s) or_return
+	for t in 1 ..= limit {
+		net_sim_tick(s, n, moving)
+		if s.connected { return t, true }
+	}
+	return limit, false
+}
+
+// A sim case's line: its name, verdict and counters.
+net_case_line :: proc(name: string, s: ^Net_Sim, ok: bool) -> (string, bool) {
+	c, v := s.client.snap.stats, s.server.snap.stats
+	line := fmt.tprintf(
+		"%s %s (ticks %d, fulls %d, deltas %d, applied %d, matched %d, stale %d, no baseline %d, bad acks %d, snapshot bytes %d, wire bytes %d)",
+		name,
+		"ok" if ok else "FAIL",
+		v.captured,
+		v.fulls,
+		v.deltas,
+		c.applied,
+		s.matched,
+		c.stale,
+		c.no_baseline,
+		v.bad_acks,
+		v.bytes_out,
+		s.se.t.stats.tx_bytes + s.ce.t.stats.tx_bytes,
+	)
+	return line, ok
+}
+
+// No loss: one full snapshot, then a delta a tick, each applied and exact.
 net_case_lossless :: proc() -> (string, bool) {
-	s: Net_Sim
-	defer net_sim_destroy(&s)
-	if !net_sim_init(&s, 1) { return "lossless: schema refused", false }
-	for _ in 0 ..< 200 { net_sim_tick(&s, 256, 10) }
-	c := s.client.counts
-	ok := s.bad == 0 && c.applied == 200 && s.matched == 200 && s.server.counts.fulls == 1 &&
-		c.stale + c.no_baseline + c.malformed == 0 && s.server.counts.bad_acks == 0 && net_sim_converged(&s, 1, 256, 10)
-	return net_case_line("lossless", &s, ok), ok
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 1, .Encrypted, 0, 0, false) { return "lossless: open refused", false }
+	joined, ok := net_sim_join(s, 256, 10, 20)
+	if !ok { return "lossless: no connection", false }
+	for _ in 0 ..< 200 { net_sim_tick(s, 256, 10) }
+	c, v := s.client.snap.stats, s.server.snap.stats
+	ok =
+		s.bad == 0 &&
+		c.applied >= 200 &&
+		s.matched == c.applied &&
+		v.fulls == 1 &&
+		c.stale + c.malformed + c.no_baseline == 0 &&
+		v.bad_acks == 0 &&
+		s.server.dropped == 0 &&
+		net_sim_converged(s, 1, 256, 10)
+	return net_case_line(fmt.tprintf("lossless (connected after %d ticks)", joined), s, ok)
 }
 
-// The entity count grows, shrinks, empties and grows again, at 20% loss with reordering: some
-// packets must arrive stale.
+// The entity count grows, shrinks, empties and grows again, at 20% loss, 5% duplication and
+// reordering: some packets must arrive stale.
 net_case_resize :: proc() -> (string, bool) {
-	s: Net_Sim
-	defer net_sim_destroy(&s)
-	if !net_sim_init(&s, 2) { return "resize: schema refused", false }
-	s.link.loss = 20
-	s.link.jitter = true
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 2, .Encrypted, 200, 50, true) { return "resize: open refused", false }
+	if _, ok := net_sim_join(s, 64, 10, 200); !ok { return "resize: no connection", false }
 	sizes := [?]int{64, 100, 40, 0, 80, 300, 7}
 	grew, shrank: int
 	for n in sizes {
 		for _ in 0 ..< 30 {
 			before := len(s.cw.pos)
-			net_sim_tick(&s, n, 10)
+			net_sim_tick(s, n, 10)
 			if len(s.cw.pos) > before { grew += 1 }
 			if len(s.cw.pos) < before { shrank += 1 }
 		}
 	}
-	ok := s.bad == 0 && grew >= 3 && shrank >= 3 && s.client.counts.stale > 0 && s.client.counts.malformed == 0 && net_sim_converged(&s, 10, 7, 10)
-	return net_case_line(fmt.tprintf("resize (grew %d, shrank %d)", grew, shrank), &s, ok), ok
+	c := s.client.snap.stats
+	ok := s.bad == 0 && grew >= 3 && shrank >= 3 && c.stale > 0 && c.malformed == 0 && net_sim_converged(s, 10, 7, 10)
+	return net_case_line(fmt.tprintf("resize (grew %d, shrank %d)", grew, shrank), s, ok)
 }
 
-// A client that joins at tick 100 over a 50%-loss link, 512 entities. Its first full snapshot, 9
-// fragments, goes reliable and lands within a few retransmits; deltas go unreliable and arrive only
-// when all their fragments do. It must join soon, apply every packet that lands exactly, and end
-// converged once the loss stops.
+// A client that joins at tick 100 over a 50%-loss link, 512 entities. The handshake runs with the
+// loss off (four datagrams at 50% each rarely finish within HANDSHAKE_GIVE_UP_NS); the loss comes
+// back the tick the client connects. Its first full snapshot goes reliable and lands within a few
+// resends; a delta lands only when all its fragments do. It must sync soon after it connects,
+// apply every packet exactly, and end converged once the loss stops.
 net_case_late_joiner :: proc() -> (string, bool) {
-	s: Net_Sim
-	defer net_sim_destroy(&s)
-	if !net_sim_init(&s, 3) { return "late joiner: schema refused", false }
-	s.link.loss = 50
-	s.link.jitter = true
-	joined_at := 0
-	for t in 0 ..< 400 {
-		s.joined = t >= 100
-		net_sim_tick(&s, 512, 10)
-		if joined_at == 0 && s.client.newest != 0 { joined_at = t }
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 3, .Encrypted, 500, 0, false) { return "late joiner: open refused", false }
+	for _ in 0 ..< 100 { net_sim_tick(s, 512, 10) }
+	wire.conditioner_set_rates(&s.se.t, 0, 0)
+	wire.conditioner_set_rates(&s.ce.t, 0, 0)
+	joined, ok := net_sim_join(s, 512, 10, 60)
+	if !ok { return "late joiner: no connection in 60 ticks", false }
+	wire.conditioner_set_rates(&s.se.t, 500, 0)
+	wire.conditioner_set_rates(&s.ce.t, 500, 0)
+	synced := 0
+	for t in 1 ..= 300 {
+		net_sim_tick(s, 512, 10)
+		if synced == 0 && s.client.snap.newest != 0 { synced = t }
 	}
-	lossy := s.client.counts.applied
-	ok := s.bad == 0 && joined_at != 0 && joined_at - 100 <= 10 && s.client.counts.malformed == 0 &&
-		net_sim_converged(&s, 10, 512, 10)
-	return net_case_line(fmt.tprintf("late joiner (joined %d ticks after, applied %d of 300 at 50%% loss)", joined_at - 100, lossy), &s, ok), ok
+	lossy := s.client.snap.stats.applied
+	ok = s.bad == 0 && synced != 0 && synced <= 60 && s.client.snap.stats.malformed == 0 && net_sim_converged(s, 10, 512, 10)
+	name := fmt.tprintf("late joiner (connected after %d ticks, synced %d after, applied %d of 300 at 50%% loss)", joined, synced, lossy)
+	return net_case_line(name, s, ok)
 }
 
-// The server takes an ack of a tick the client never got. Its deltas then need a baseline the client
-// lacks, and the client, still acking its real newest tick, brings the server back to it. An ack of
-// a tick past the server's, or of another schema, is refused.
-net_case_bad_ack :: proc() -> (string, bool) {
-	s: Net_Sim
-	defer net_sim_destroy(&s)
-	if !net_sim_init(&s, 4) { return "bad ack: schema refused", false }
-	for _ in 0 ..< 20 { net_sim_tick(&s, 64, 10) }
-	s.link.drop = true
-	for _ in 0 ..< 3 { net_sim_tick(&s, 64, 10) }
-	s.link.drop = false
-	ack: [godot.NET_ACK_BYTES]u8
-	godot.net_client_ack(&s.client, &ack)
-	real := s.client.newest
-	endian.put_u32(ack[4:], .Little, s.server.tick)
-	took := godot.net_server_ack(&s.server, &s.peer, ack[:]) && s.peer.baseline == s.server.tick && s.server.tick != real
-	endian.put_u32(ack[4:], .Little, s.server.tick + 5)
-	future := !godot.net_server_ack(&s.server, &s.peer, ack[:])
-	endian.put_u32(ack[4:], .Little, real)
-	endian.put_u32(ack[8:], .Little, s.sw.schema.hash + 1)
-	other := !godot.net_server_ack(&s.server, &s.peer, ack[:])
-	for _ in 0 ..< 10 { net_sim_tick(&s, 64, 10) }
-	ok := s.bad == 0 && took && future && other && s.server.counts.bad_acks == 2 && s.client.counts.no_baseline > 0 &&
-		net_sim_converged(&s, 1, 64, 10)
-	return net_case_line("bad ack", &s, ok), ok
-}
-
-// One fuzz target: a packet, and the full snapshot (by tick) the client applies first, 0 for none.
+// One fuzz seed: a packet for `tick`, and the tick of the full snapshot the client applies
+// before it, 0 for none.
 Net_Fuzz_Packet :: struct {
 	base: u32,
 	tick: u32,
 	data: []u8,
 }
 
-// Whether every Net_Unit in `w` passes its pod checks, and the columns agree on the count.
+// Whether every Net_Unit in `w` passes the Pod's checks, and the columns agree on the count.
 net_world_sound :: proc(w: ^Net_World) -> bool {
 	if len(w.pos) != len(w.units) { return false }
 	for &u in w.units {
@@ -359,78 +392,99 @@ net_world_sound :: proc(w: ^Net_World) -> bool {
 	return true
 }
 
-// Rewrites `buf` (a copy of a valid packet) in one of eight ways; 0 leaves it valid.
+// Rewrites `buf`, a copy of a valid packet, in one of eight ways; 0 leaves it valid.
 net_mutate :: proc(r: ^Net_Lcg, buf: ^[dynamic]u8) -> (how: int) {
 	how = net_below(r, 8)
 	switch how {
 	case 1:
-		for _ in 0 ..= net_below(r, 4) {
-			buf[net_below(r, len(buf))] ~= u8(1 + net_below(r, 255))
-		}
+		for _ in 0 ..= net_below(r, 4) { buf[net_below(r, len(buf))] ~= u8(1 + net_below(r, 255)) }
 	case 2:
 		resize(buf, net_below(r, len(buf)))
 	case 3:
 		for _ in 0 ..= net_below(r, 16) { append(buf, u8(net_next(r))) }
 	case 4:
-		offs := [?]int{0, 2, 3, 4, 8, 12, 16, 20, 22}
-		at := offs[net_below(r, len(offs))]
-		w32, _ := endian.get_u32(buf[at:], .Little)
-		w16, _ := endian.get_u16(buf[at:], .Little)
-		old := u32(w16) if at == 0 || at >= 20 else w32
+		// A header or first-column word set to an edge value.
+		offs := [?]int{0, 2, 3, 4, 8, 12, 16, 20, 22, 24, 26, 28}
+		widths := [?]int{1, 2, 4}
+		at, width := offs[net_below(r, len(offs))], widths[net_below(r, len(widths))]
+		if at + width > len(buf) {
+			buf[0] ~= 1
+			return
+		}
+		old: u32
+		for i in 0 ..< width { old |= u32(buf[at + i]) << uint(8 * i) }
 		values := [?]u32{0, 1, max(u32), old + 1, old - 1, net_next(r)}
 		v := values[net_below(r, len(values))]
-		switch at {
-		case 2, 3: buf[at] = u8(v)
-		case 0, 20, 22: endian.put_u16(buf[at:], .Little, u16(v))
-		case: endian.put_u32(buf[at:], .Little, v)
-		}
+		for i in 0 ..< width { buf[at + i] = u8(v >> uint(8 * i)) }
 	case 5:
-		keep := godot.NET_HEADER_BYTES if net_below(r, 2) == 0 else 0
+		keep := wire.SNAP_HEADER if net_below(r, 2) == 0 else 0
 		resize(buf, keep + net_below(r, 64))
 		for i in keep ..< len(buf) { buf[i] = u8(net_next(r)) }
 	case 6:
-		// A bit of the first column's index and mask, or of the header when there is no column.
-		start := godot.NET_HEADER_BYTES if len(buf) > godot.NET_HEADER_BYTES else 0
-		end := min(len(buf), godot.NET_HEADER_BYTES + 40)
+		// One bit of the first column's index, mask or elements.
+		start := min(wire.SNAP_HEADER, len(buf) - 1)
+		end := min(len(buf), wire.SNAP_HEADER + 40)
 		buf[start + net_below(r, end - start)] ~= u8(1) << uint(net_below(r, 8))
 	case 7:
 		i, j := net_below(r, len(buf)), net_below(r, len(buf))
-		buf[i], buf[j] = buf[j], buf[i]
+		if buf[i] == buf[j] {
+			buf[i] ~= 0x80
+		} else {
+			buf[i], buf[j] = buf[j], buf[i]
+		}
 	}
 	return
 }
 
 NET_FUZZ_CASES :: 100_000
+NET_FUZZ_ENTITIES :: 16
 
-// Mutated packets against a client on a small world: a refused packet must leave the client as it
-// was, an applied one must leave sound columns, and an unmutated one must apply to the server's
-// world of its tick. The client is reset after every case.
+// Mutated packets against a client on the Netsync schema of a small world: a refused packet must
+// leave the client as it was, an applied one must leave columns that pass the Pod's checks, and
+// an unmutated one must apply to the server's world of its tick. The client starts empty every
+// case.
 net_case_fuzz :: proc() -> (string, bool) {
-	s: Net_Sim
-	defer net_sim_destroy(&s)
-	if !net_sim_init(&s, 5) { return "fuzz: schema refused", false }
-	s.joined = false
+	sw, cw: Net_World
+	defer net_world_destroy(&sw)
+	defer net_world_destroy(&cw)
+	if !net_world_init(&sw) || !net_world_init(&cw) { return "fuzz: schema refused", false }
+	server: wire.Snap_Server
+	defer wire.snap_server_destroy(&server)
+	if !wire.snap_server_init(&server, &sw.schema.sch, NET_FUZZ_ENTITIES, context.allocator, Netsync.engine_log) {
+		return "fuzz: server refused", false
+	}
+	client: wire.Snap_Client
+	defer wire.snap_client_destroy(&client)
+	if !wire.snap_client_init(&client, &cw.schema.sch, NET_FUZZ_ENTITIES, context.allocator, Netsync.engine_log) {
+		return "fuzz: client refused", false
+	}
+	hist: Net_History
+	defer net_history_destroy(&hist)
 	pool: [dynamic]Net_Fuzz_Packet
+	fulls: [32][]u8
 	defer {
 		for p in pool { delete(p.data) }
 		delete(pool)
+		for f in fulls { delete(f) }
 	}
-	fulls: [64][]u8
-	defer for f in fulls { delete(f) }
+	world := Net_Lcg{5}
 	sizes := [?]int{8, 12, 5, 0, 9}
-	for t in 1 ..= 50 {
-		net_sim_tick(&s, sizes[(t - 1) / 10], 30)
-		tick := s.server.tick
-		peer: godot.Net_Peer
-		godot.net_server_encode(&s.server, &peer, &s.pkt)
-		fulls[tick] = slice.clone(s.pkt[:])
-		append(&pool, Net_Fuzz_Packet{tick = tick, data = slice.clone(s.pkt[:])})
+	for t in 1 ..= 30 {
+		net_world_step(&sw, &world, sizes[(t - 1) / 6], 30)
+		wire.snap_server_capture(&server)
+		tick := server.tick
+		net_history_record(&hist, tick, &sw)
+		peer: wire.Snap_Peer
+		pkt, _ := wire.snap_server_encode(&server, &peer)
+		fulls[tick] = slice.clone(pkt)
+		append(&pool, Net_Fuzz_Packet{tick = tick, data = slice.clone(pkt)})
 		for back in 1 ..= 6 {
 			b := int(tick) - back * 3
 			if b < 1 { break }
 			peer = {baseline = u32(b)}
-			if godot.net_server_encode(&s.server, &peer, &s.pkt) { continue }
-			append(&pool, Net_Fuzz_Packet{base = u32(b), tick = tick, data = slice.clone(s.pkt[:])})
+			delta, full := wire.snap_server_encode(&server, &peer)
+			if full { continue }
+			append(&pool, Net_Fuzz_Packet{base = u32(b), tick = tick, data = slice.clone(delta)})
 		}
 	}
 	buf: [dynamic]u8
@@ -445,152 +499,142 @@ net_case_fuzz :: proc() -> (string, bool) {
 	refused, applied, valid, bad: int
 	start := time.tick_now()
 	for _ in 0 ..< NET_FUZZ_CASES {
-		godot.net_client_destroy(&s.client)
-		s.client = {schema = &s.cw.schema}
-		clear(&s.cw.pos)
-		clear(&s.cw.units)
+		for &r in client.ring { r.tick = 0 }
+		client.newest = 0
+		clear(&cw.pos)
+		clear(&cw.units)
 		p := pool[net_below(&rng, len(pool))]
-		if p.base != 0 && godot.net_client_apply(&s.client, fulls[p.base]) != .None { bad += 1 }
-		newest := s.client.newest
-		resize(&was_pos, len(s.cw.pos))
-		resize(&was_units, len(s.cw.units))
-		copy(was_pos[:], s.cw.pos[:])
-		copy(was_units[:], s.cw.units[:])
+		if p.base != 0 && wire.snap_client_apply(&client, fulls[p.base]) != .None { bad += 1 }
+		newest := client.newest
+		resize(&was_pos, len(cw.pos))
+		resize(&was_units, len(cw.units))
+		copy(was_pos[:], cw.pos[:])
+		copy(was_units[:], cw.units[:])
 		resize(&buf, len(p.data))
 		copy(buf[:], p.data)
 		how := net_mutate(&rng, &buf)
-		if godot.net_client_apply(&s.client, buf[:]) != .None {
+		if wire.snap_client_apply(&client, buf[:]) != .None {
 			refused += 1
-			same := s.client.newest == newest && len(s.cw.pos) == len(was_pos) && len(s.cw.units) == len(was_units) &&
-				mem.compare(mem.slice_to_bytes(s.cw.pos[:]), mem.slice_to_bytes(was_pos[:])) == 0 &&
-				mem.compare(mem.slice_to_bytes(s.cw.units[:]), mem.slice_to_bytes(was_units[:])) == 0
+			same := client.newest == newest && net_same(cw.pos[:], was_pos[:]) && net_same(cw.units[:], was_units[:])
 			if !same || how == 0 { bad += 1 }
 			continue
 		}
 		applied += 1
-		if !net_world_sound(&s.cw) { bad += 1 }
+		if !net_world_sound(&cw) { bad += 1 }
 		if how == 0 {
 			valid += 1
-			if !net_history_match(&s.hist, p.tick, &s.cw) { bad += 1 }
+			if !net_history_match(&hist, p.tick, &cw) { bad += 1 }
 		}
-		if godot.net_client_apply(&s.client, buf[:]) != .Stale { bad += 1 }
+		if wire.snap_client_apply(&client, buf[:]) != .Stale { bad += 1 }
 	}
 	ms := time.duration_milliseconds(time.tick_since(start))
 	ok := bad == 0 && valid > 0 && refused > 0
-	return fmt.tprintf("fuzz %s (%d cases over %d packets in %.0f ms: applied %d, unmutated %d, refused %d)",
-		"ok" if ok else "FAIL", NET_FUZZ_CASES, len(pool), ms, applied, valid, refused), ok
+	line := fmt.tprintf(
+		"fuzz %s (%d cases over %d packets in %.0f ms: applied %d, unmutated %d, refused %d, wrong %d)",
+		"ok" if ok else "FAIL",
+		NET_FUZZ_CASES,
+		len(pool),
+		ms,
+		applied,
+		valid,
+		refused,
+		bad,
+	)
+	return line, ok
 }
 
-ENET_EVENT_CONNECT :: 1
-ENET_EVENT_RECEIVE :: 3
+NET_UDP_TICKS :: 120
 
-// One ENetConnection.service event: its type, peer, and for a receive the packet's bytes in `out`.
-// `engine` gains the time spent in the engine: service, the Array, get_packet and the copy.
-net_service :: proc(conn: godot.ENetConnection, timeout: i64, out: ^[dynamic]u8, engine: ^time.Duration) -> (kind: i64, peer: godot.ENetPacketPeer) {
-	start := time.tick_now()
-	defer engine^ += time.tick_since(start)
-	ev := ENetConnection.service(conn, timeout)
-	defer Array.destroy(&ev)
-	kind = godot.from_variant(i64, godot.array_at(&ev, 0))
-	if kind <= 0 { return }
-	peer = godot.from_variant(godot.ENetPacketPeer, godot.array_at(&ev, 1))
-	if kind == ENET_EVENT_RECEIVE {
-		pba := godot.packet_peer_get_packet(godot.PacketPeer(peer))
-		defer godot.packed_byte_array_destroy(&pba)
-		bytes := godot.packed_read_byte(&pba)
-		resize(out, len(bytes))
-		copy(out[:], bytes)
-	}
-	return
-}
-
-// A server and a client ENetConnection on 127.0.0.1: 120 ticks of 256 entities, 10% moving, each
-// sent, applied, and acked over real UDP. Reports the engine's share of the client's receive time
-// (service, its event Array, get_packet) against net_client_apply's.
-net_case_enet :: proc() -> (string, bool) {
-	s: Net_Sim
-	defer net_sim_destroy(&s)
-	if !net_sim_init(&s, 6) { return "enet: schema refused", false }
-	srv := godot.construct(godot.ENetConnection)
-	cli := godot.construct(godot.ENetConnection)
-	defer {
-		ENetConnection.destroy(srv)
-		ENetConnection.destroy(cli)
-		godot.release(srv)
-		godot.release(cli)
-	}
-	cpeer: godot.ENetPacketPeer
-	// connect_to_host returns the peer with a reference the caller holds.
-	defer if cpeer != nil { godot.release(cpeer) }
-	if ENetConnection.create_host_bound(srv, godot.intern_text("127.0.0.1"), 0, 4, godot.NET_CHANNELS, 0, 0) != .OK ||
-	   ENetConnection.create_host(cli, 1, godot.NET_CHANNELS, 0, 0) != .OK {
-		return "enet: host refused", false
-	}
-	port := ENetConnection.get_local_port(srv)
-	cpeer = ENetConnection.connect_to_host(cli, godot.intern_text("127.0.0.1"), port, godot.NET_CHANNELS, 0)
-	if cpeer == nil { return "enet: connect refused", false }
-	engine, apply, server_engine: time.Duration
-	speer: godot.ENetPacketPeer
-	connected := false
+// A server and a client Endpoint on 127.0.0.1 UDP: NET_UDP_TICKS ticks of 256 entities, 10%
+// moving, each sent, applied and acked over real sockets. Reports wire bytes per tick, the
+// client's receive time per tick, and the share of it in Netsync.client_event (check, apply,
+// ack) against the rest of the endpoint's poll (syscalls, decryption, channels).
+net_case_udp :: proc(security: wire.Security) -> (string, bool) {
+	name := "udp encrypted" if security == .Encrypted else "udp plaintext"
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 6, security, 0, 0, false, udp = true) { return fmt.tprintf("%s: open refused", name), false }
+	s.now = time.tick_now()._nsec
+	if !net_sim_connect(s) { return fmt.tprintf("%s: connect refused", name), false }
 	for _ in 0 ..< 500 {
-		if k, p := net_service(srv, 1, &s.pkt, &server_engine); k == ENET_EVENT_CONNECT { speer = p }
-		if k, _ := net_service(cli, 1, &s.pkt, &engine); k == ENET_EVENT_CONNECT { connected = true }
-		if speer != nil && connected { break }
+		s.now = time.tick_now()._nsec
+		net_sim_pump(s)
+		if s.connected && s.server.is_live[0] { break }
+		time.sleep(time.Millisecond)
 	}
-	if speer == nil || !connected { return "enet: no connection in 500 ms", false }
-	engine = 0
-	server_engine = 0
-	TICKS :: 120
-	events := 0
-	for _ in 0 ..< TICKS {
+	if !s.connected { return fmt.tprintf("%s: no connection in 500 ms", name), false }
+	bytes0 := s.se.t.stats.tx_bytes + s.ce.t.stats.tx_bytes
+	s.apply = 0
+	poll: time.Duration
+	for _ in 0 ..< NET_UDP_TICKS {
+		s.now = time.tick_now()._nsec
 		net_world_step(&s.sw, &s.world, 256, 10)
-		if !godot.net_server_capture(&s.server) { s.bad += 1 }
-		net_history_record(&s.hist, s.server.tick, &s.sw)
-		full := godot.net_server_encode(&s.server, &s.peer, &s.pkt)
-		if godot.net_send(speer, s.pkt[:], full) != .OK { s.bad += 1 }
-		ENetConnection.flush(srv)
-		// Wait up to 50 ms for this tick's packet, then drain what else came.
-		for wait := 0; wait < 50 && s.client.newest != s.server.tick; wait += 1 {
-			for {
-				k, _ := net_service(cli, 1 if wait > 0 else 0, &s.pkt, &engine)
-				if k <= 0 { break }
-				if k != ENET_EVENT_RECEIVE { continue }
-				events += 1
-				start := time.tick_now()
-				r := godot.net_client_apply(&s.client, s.pkt[:])
-				apply += time.tick_since(start)
-				if r != .None { continue }
-				if net_history_match(&s.hist, s.client.newest, &s.cw) { s.matched += 1 } else { s.bad += 1 }
-			}
+		if !Netsync.server_tick(&s.server, &s.se, s.now) { s.bad += 1 }
+		net_history_record(&s.hist, s.server.snap.tick, &s.sw)
+		wire.endpoint_flush(&s.se, s.now)
+		for spin := 0; spin < 100_000 && s.client.snap.newest != s.server.snap.tick; spin += 1 {
+			start := time.tick_now()
+			s.now = start._nsec
+			wire.endpoint_poll(&s.ce, s.now)
+			poll += time.tick_since(start)
 		}
-		ack: [godot.NET_ACK_BYTES]u8
-		godot.net_client_ack(&s.client, &ack)
-		if godot.net_send(cpeer, ack[:], false) != .OK { s.bad += 1 }
-		ENetConnection.flush(cli)
-		for {
-			k, _ := net_service(srv, 0, &s.pkt, &server_engine)
-			if k <= 0 { break }
-			if k == ENET_EVENT_RECEIVE { godot.net_server_ack(&s.server, &s.peer, s.pkt[:]) }
-		}
+		wire.endpoint_flush(&s.ce, s.now)
+		wire.endpoint_poll(&s.se, s.now)
 	}
-	c := s.client.counts
-	share := 100 * f64(engine) / max(f64(engine + apply), 1)
-	ok := s.bad == 0 && s.client.newest == s.server.tick && s.matched >= TICKS * 9 / 10 && c.malformed == 0 &&
-		s.server.counts.bad_acks == 0 && s.server.counts.acks > 0
-	return fmt.tprintf("enet %s (ticks %d, fulls %d, deltas %d, applied %d, matched %d, stale %d, no baseline %d, acks %d, bytes %d; client receive: engine %.1f%% over %d events, %.1f us each, apply %.1f us each)",
-		"ok" if ok else "FAIL", TICKS, s.server.counts.fulls, s.server.counts.deltas, c.applied, s.matched, c.stale, c.no_baseline,
-		s.server.counts.acks, s.server.counts.bytes_out, share, events,
-		time.duration_microseconds(engine) / f64(max(events, 1)), time.duration_microseconds(apply) / f64(max(events, 1))), ok
+	// The acks of the last ticks.
+	for _ in 0 ..< 20 {
+		if s.server.snap.stats.acks >= NET_UDP_TICKS { break }
+		time.sleep(100 * time.Microsecond)
+		s.now = time.tick_now()._nsec
+		wire.endpoint_poll(&s.se, s.now)
+	}
+	c, v := s.client.snap.stats, s.server.snap.stats
+	bytes := s.se.t.stats.tx_bytes + s.ce.t.stats.tx_bytes - bytes0
+	share := 100 * f64(s.apply) / max(f64(poll), 1)
+	ok :=
+		s.bad == 0 &&
+		s.client.snap.newest == s.server.snap.tick &&
+		s.matched >= NET_UDP_TICKS &&
+		c.malformed == 0 &&
+		v.bad_acks == 0 &&
+		v.acks > 0 &&
+		s.server.dropped == 0
+	line := fmt.tprintf(
+		"%s %s (ticks %d, fulls %d, deltas %d, applied %d, matched %d, acks %d, %d wire bytes per tick; client receive %.1f us per tick, %.0f%% of it in Netsync)",
+		name,
+		"ok" if ok else "FAIL",
+		NET_UDP_TICKS,
+		v.fulls,
+		v.deltas,
+		c.applied,
+		s.matched,
+		v.acks,
+		bytes / NET_UDP_TICKS,
+		time.duration_microseconds(poll) / NET_UDP_TICKS,
+		share,
+	)
+	return line, ok
 }
+
+net_case_udp_encrypted :: proc() -> (string, bool) { return net_case_udp(.Encrypted) }
+net_case_udp_plaintext :: proc() -> (string, bool) { return net_case_udp(.Plaintext) }
 
 // Runs every netsync case: "PASS" and a line per case, or "FAIL" and the same lines.
 bag_netsync_check :: proc(self: ^Bag) -> godot.String {
-	cases := [?]proc() -> (string, bool){net_case_lossless, net_case_resize, net_case_late_joiner, net_case_bad_ack, net_case_fuzz, net_case_enet}
+	cases := [?]proc() -> (string, bool) {
+		net_case_lossless,
+		net_case_resize,
+		net_case_late_joiner,
+		net_case_fuzz,
+		net_case_udp_encrypted,
+		net_case_udp_plaintext,
+	}
 	b := strings.builder_make(context.temp_allocator)
 	all := true
 	for run in cases {
 		line, ok := run()
-		all &&= ok
+		all = all && ok
 		strings.write_string(&b, "\n  ")
 		strings.write_string(&b, line)
 	}

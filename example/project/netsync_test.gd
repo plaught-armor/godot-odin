@@ -1,7 +1,7 @@
 extends SceneTree
 
-# Runs Bag.netsync_check: godot/netsync.odin over a link sim, a 100k-case fuzz and a real ENet
-# loopback. Every line of its verdict prints with a "netsync: " prefix; the first says PASS or FAIL.
+# Runs Bag.netsync_check: godot/Netsync over package wire, on its in-process Ring link with loss,
+# a 100k-case fuzz, and UDP over 127.0.0.1. Every line of its verdict prints with a "netsync: " prefix; the first says PASS or FAIL.
 
 
 func _initialize() -> void:
