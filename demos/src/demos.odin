@@ -26,6 +26,7 @@ register :: proc() {
 	register_chunks()
 	register_compute()
 	register_saveload()
+	register_audio()
 }
 
 // Object's NOTIFICATION_PREDELETE: the object is about to be freed.
