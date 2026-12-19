@@ -1,0 +1,193 @@
+package wire
+
+// codec_gen_test.odin is generated from codec_types_test.odin, from the repo root:
+//   odin run tools/codecgen -- wire --out wire/codec_gen_test.odin --package wire --prefix test_ \
+//       --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed
+
+import "core:math"
+import "core:math/rand"
+import "core:mem"
+import "core:testing"
+
+@(private = "file")
+rand_ship :: proc(g: rand.Generator, s: ^Test_Ship) {
+	f :: proc(g: rand.Generator, lo, hi: f32) -> f32 { return lo + (hi - lo) * rand.float32(g) }
+	for c in 0 ..< 3 { s.pos[c] = f(g, -4096, 4096) }
+	q := [4]f32{f(g, -1, 1), f(g, -1, 1), f(g, -1, 1), f(g, -1, 1)}
+	q /= math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+	s.rot = transmute(quaternion128)q
+	for c in 0 ..< 3 { s.vel[c] = f(g, -40, 40) }
+	s.hp = u16(rand.uint32(g) % 1001)
+	s.team = Test_Team(rand.uint32(g) % 3)
+	s.flags = transmute(bit_set[Test_Flag; u8])u8(rand.uint32(g) & 0x1f)
+	s.alive = rand.uint32(g) & 1 == 1
+	s.heat = transmute(f32)rand.uint32(g)
+	s.score = i32(rand.uint32(g))
+	s.yaw = f(g, -10, 10) // wraps
+}
+
+// ship_eq compares heat (a raw f32, often a NaN here) by its bits.
+@(private = "file")
+ship_eq :: proc(a, b: Test_Ship) -> bool {
+	a, b := a, b
+	if transmute(u32)a.heat != transmute(u32)b.heat { return false }
+	a.heat, b.heat = 0, 0
+	return a == b
+}
+
+// The generated kind procs on their own: capture, diff, put, get, apply, full and delta, give back
+// exactly the captured (written back) state.
+@(test)
+codec_kind_round_trip :: proc(t: ^testing.T) {
+	c, ok := test_codec()
+	testing.expect(t, ok)
+	k := c.kinds[0]
+	testing.expect_value(t, k.name, "Test_Ship")
+	MAX_N :: 300
+	r := rand.create(7)
+	g := rand.default_random_generator(&r)
+	ships := make(#soa[]Test_Ship, MAX_N)
+	got := make(#soa[]Test_Ship, MAX_N)
+	defer delete(ships)
+	defer delete(got)
+	cur := make([]u8, k.row * MAX_N)
+	prev := make([]u8, k.row * MAX_N)
+	blk := make([]u8, k.row * MAX_N)
+	masks := make([]u64, MAX_N)
+	buf := make([]u8, 65536)
+	defer { delete(cur); delete(prev); delete(blk); delete(masks); delete(buf) }
+	ids: [dynamic]u32
+	c_ids: [dynamic]u32
+	defer { delete(ids); delete(c_ids) }
+	for i in 0 ..< MAX_N { if rand.uint32(g) % 3 != 0 { append(&ids, u32(i)) } }
+	for id in ids { s := ships[id]; rand_ship(g, &s); ships[id] = s }
+	src := []rawptr{&ships}
+	dst := []rawptr{&got}
+	cs: Capture_Stats
+	k.capture(src, cur, prev, MAX_N, ids[:], true, &cs, nil)
+	testing.expect_value(t, cs.clamped, 0)
+	testing.expect_value(t, cs.nonfinite, 0)
+
+	// Full: everything a spawn, against zero.
+	k.diff(cur, nil, MAX_N, ids[:], masks)
+	w := bit_writer(buf)
+	k.put(&w, cur, nil, MAX_N, ids[:], nil, masks)
+	n, wok := bits_finish(&w)
+	testing.expect(t, wok)
+	rd := bit_reader(buf[:n])
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, ids[:], nil, masks), Codec_Fault.None)
+	testing.expect(t, mem.compare(blk, cur) == 0)
+	k.apply(dst, blk, MAX_N, ids[:], nil)
+	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "id %d: %v != %v", id, got[id], ships[id]) }
+	full_bytes := n
+
+	// Delta: a few move a little, one teleports, one changes team.
+	copy(prev, cur)
+	for id, i in ids {
+		s := ships[id]
+		switch i % 10 {
+		case 0: s.pos.x += 0.37; s.vel.y -= 1.5; s.yaw += 6.2 // yaw wraps past the range
+		case 1: s.pos = {4000, -4000, 0}
+		case 2: s.team = Test_Team((u8(s.team) + 1) % 3); s.hp = 0
+		}
+		ships[id] = s
+	}
+	mem.zero_slice(cur)
+	k.capture(src, cur, prev, MAX_N, ids[:], true, &cs, nil)
+	mem.zero_slice(masks)
+	k.diff(cur, prev, MAX_N, ids[:], masks)
+	for id in ids { if masks[id] != 0 { append(&c_ids, id) } }
+	testing.expect(t, len(c_ids) > 0 && len(c_ids) < len(ids))
+	w = bit_writer(buf)
+	k.put(&w, cur, prev, MAX_N, nil, c_ids[:], masks)
+	n, wok = bits_finish(&w)
+	testing.expect(t, wok)
+	testing.expectf(t, n < full_bytes / 4, "delta %d B, full %d B", n, full_bytes)
+	copy(blk, prev)
+	rd = bit_reader(buf[:n])
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Codec_Fault.None)
+	testing.expect(t, mem.compare(blk, cur) == 0)
+	k.apply(dst, blk, MAX_N, c_ids[:], masks)
+	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "id %d: %v != %v", id, got[id], ships[id]) }
+
+	// Truncated by a byte: refused as truncated.
+	copy(blk, prev)
+	rd = bit_reader(buf[:n - 1])
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Codec_Fault.Truncated)
+}
+
+// Out of range and non-finite at capture: clamped, or the last value, counted, logged once a field.
+@(test)
+codec_capture_faults :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	k := c.kinds[0]
+	ships := make(#soa[]Test_Ship, 4)
+	defer delete(ships)
+	cur := make([]u8, k.row * 4)
+	prev := make([]u8, k.row * 4)
+	defer { delete(cur); delete(prev) }
+	ids := []u32{0, 1, 2}
+	for i in 0 ..< 3 { ships[i].rot = 1 }
+	cs: Capture_Stats
+	k.capture({&ships}, prev, cur, 4, ids, true, &cs, nil)
+	ships[0].pos.x = 5000
+	ships[1].pos.y = -9000
+	ships[2].hp = 2000
+	ships[1].vel.z = math.nan_f32()
+	ships[2].rot = 0
+	fault_logs = 0
+	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: Log_Level, msg: string) { fault_logs += 1 })
+	testing.expect_value(t, cs.clamped, 3)
+	testing.expect_value(t, cs.nonfinite, 2)
+	testing.expect_value(t, ships[0].pos.x, 4096)
+	testing.expect_value(t, ships[2].hp, 1000)
+	testing.expect_value(t, ships[1].vel.z, 0)
+	r := transmute([4]f32)ships[2].rot
+	testing.expectf(t, abs(r.w - 1) < 1e-3, "rot %v", r)
+	// pos twice, hp, vel, rot: one log per field.
+	testing.expect_value(t, fault_logs, 4)
+	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: Log_Level, msg: string) { fault_logs += 1 })
+	testing.expect_value(t, fault_logs, 4)
+}
+
+@(private = "file")
+fault_logs: int
+
+// The input row: one slot, id 0, src one pointer per --input struct.
+@(test)
+codec_input_round_trip :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	k := c.input
+	testing.expect(t, k.fields > 0)
+	move := Test_Move{stick = {0.5, -0.25}, yaw = 1.5, keys = {.Boost, .Docked}}
+	aim := Test_Aim{target = 4000, fire = true}
+	cur := make([]u8, k.row)
+	prev := make([]u8, k.row)
+	blk := make([]u8, k.row)
+	buf := make([]u8, 256)
+	defer { delete(cur); delete(prev); delete(blk); delete(buf) }
+	masks: [1]u64
+	ids := []u32{0}
+	cs: Capture_Stats
+	k.capture({&move, &aim}, cur, prev, 1, ids, true, &cs, nil)
+	testing.expect_value(t, cs.clamped, 0)
+	k.diff(cur, nil, 1, ids, masks[:])
+	w := bit_writer(buf)
+	k.put(&w, cur, nil, 1, ids, nil, masks[:])
+	n, ok := bits_finish(&w)
+	testing.expect(t, ok)
+	rd := bit_reader(buf[:n])
+	testing.expect_value(t, k.get(&rd, blk, 1, ids, nil, masks[:]), Codec_Fault.None)
+	testing.expect(t, mem.compare(blk, cur) == 0)
+	m2: Test_Move
+	a2: Test_Aim
+	k.apply({&m2, &a2}, blk, 1, ids, nil)
+	testing.expect_value(t, m2, move)
+	testing.expect_value(t, a2, aim)
+
+	// A stick outside the unit disc: clamped onto it, counted.
+	move.stick = {1, 1}
+	k.capture({&move, &aim}, prev, cur, 1, ids, true, &cs, nil)
+	testing.expect_value(t, cs.clamped, 1)
+	testing.expect(t, move.stick.x * move.stick.x + move.stick.y * move.stick.y <= 1.0001)
+}

@@ -1,0 +1,546 @@
+package wire
+
+// The stage 2 codec: the runtime half. tools/codecgen reads the game's synced structs and writes,
+// for each kind of entity and for the combined input row, flat procs (capture, diff, put, get,
+// apply) that call the #force_inline helpers below with every field's constants baked in. The
+// snapshot driver (snapshot.odin) and the input path (input.odin) call those procs through one
+// Codec_Kind table per kind, one indirect call per kind per packet; the loops inside are straight
+// per-field loops over contiguous arrays.
+//
+// Storage. A kind's quantized state for one tick is a block: for each lane (a scalar slot of at
+// most 32 bits: one component of a vector, an int, a bool, an enum index, the index or one of the
+// three sent components of a quaternion), max_n values of the lane's storage type (u8, u16 or
+// u32, the smallest that holds its bits), indexed by net id. A field (one struct member; the unit
+// of the per-entity changed mask, at most 64 per kind) owns consecutive lanes of one storage type,
+// so lane c of a field at row offset `at` starts at byte at*max_n + c*max_n*size. The generator
+// orders storage by size, u32 first, so every lane is aligned. A slot whose id is absent is all
+// zero in every lane; capture and decode both keep that invariant.
+//
+// Lane codes:
+//   Delta  zigzag(cur - base); decode refuses base + delta outside [0, steps).
+//   Wrap   (cur - base) mod steps, centered, then zigzag; decode takes base + delta mod steps.
+//   Raw    the absolute value whenever the field changed (bool, enum index, bit_set, raw f32 bits,
+//          a quaternion's index).
+// An absolute value on the wire is (v + off) mod steps (v ~ off when steps is a power of 2); decode
+// refuses one at or past steps. A spawned entity's lanes are always absolute.
+//
+// A Delta or Wrap lane's changed values in a packet form one block: 1 bit, then
+//   1: every value absolute, or
+//   0: 5 bits k, then per value 1 bit and either (0) zigzag(delta) ~ (xor & (2^k - 1)) in k bits
+//      or (1) the absolute value.
+// width_pick chooses k from a histogram of the values' bit lengths, so slow movers cost a few bits
+// and one teleport does not widen the whole lane.
+//
+// The per-build shuffle (the generator's --seed) permutes the kinds, fields and lanes on the wire,
+// picks each lane's off and xor, and the odd multiplier and xor of the id map. It is
+// obfuscation, not security: it makes a packet parser or bot tied to one build stop working on the
+// next. The encryption is the security, and against a hostile client the defense is server
+// authority plus the range checks every decode makes.
+
+import "base:intrinsics"
+import "core:math"
+import "core:mem"
+
+Lane_Code :: enum u8 {
+	Delta,
+	Wrap,
+	Raw,
+}
+
+// Why a decode refused a packet. Truncated is the reader running off the packet's end.
+Codec_Fault :: enum u8 {
+	None,
+	Truncated,
+	Range, // an absolute value at or past steps, base + delta out of range, or k past the lane's bits
+	Id,    // an id past max_n, a despawn or change of an id the baseline lacks, an id listed twice
+	Quat,  // a smallest-three whose three components square-sum past 1
+	Norm,  // a norm<= vector past its bound
+	Mask,  // a changed entity with an empty field mask, or a mask bit past the field count
+}
+
+// Out-of-range and non-finite values the server's game wrote into a synced field (Q2). Capture
+// clamps an out-of-range value, and sends the field's last sent value in place of a NaN or Inf;
+// each is counted, and logged as an Error once per field.
+Capture_Stats :: struct {
+	clamped:          int,
+	nonfinite:        int,
+	logged_clamp:     u64, // field bits already logged
+	logged_nonfinite: u64,
+}
+
+Capture_Proc :: #type proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: Log_Proc)
+Diff_Proc :: #type proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64)
+Put_Proc :: #type proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
+Get_Proc :: #type proc "contextless" (r: ^Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault
+Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64)
+
+// One generated kind. The procs:
+//   capture  quantizes the game's fields of the present ids into cur (all zero on entry); prev is
+//            the previous tick's block, the value a NaN or Inf field falls back to. With write_back
+//            it then dequantizes into the game's fields, so the server simulates what clients see.
+//   diff     ORs into masks[id] a bit per field whose lanes differ between cur and base (base nil:
+//            against zero, which is what a spawn is coded against).
+//   put      writes, lane by lane in wire order, the values of s_ids (absolute) and c_ids (coded
+//            against base) whose field bit is set in masks[id].
+//   get      the mirror of put, in place: blk holds the baseline's values for c_ids and zero for
+//            s_ids, and ends holding the new values. Then the field checks (quaternions, norms).
+//   apply    dequantizes into the game's fields the fields set in masks[id] (masks nil: all).
+// src and dst point at the game's storage: for a state kind one ^#soa[]Kind of max_n slots indexed
+// by id; for the input row one pointer per --input struct, in the order given to the generator.
+Codec_Kind :: struct {
+	name:        string,
+	fields:      int, // F, at most 64
+	row:         int, // storage bytes of one slot
+	full_bits:   int, // the most value bits one spawned entity can take
+	field_names: []string,
+	id_map:      Id_Map_Seed,
+	capture:     Capture_Proc,
+	diff:        Diff_Proc,
+	put:         Put_Proc,
+	get:         Get_Proc,
+	apply:       Apply_Proc,
+}
+
+// The id map's constants as the generator gives them; the driver masks them to the id space.
+Id_Map_Seed :: struct {
+	mul, xor: u32, // mul odd
+}
+
+// A generated codec: the state kinds in the order the game declared them, the order they go on the
+// wire, and the input row (fields 0 when the game has no --input struct).
+Codec :: struct {
+	kinds:      []Codec_Kind,
+	wire_order: []int,
+	input:      Codec_Kind,
+	build_hash: u64,
+}
+
+// The id map for ids < max_n: a bijection on 2^b, b the bits of max_n - 1.
+id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> Id_Map {
+	b := bit_len(u32(max(max_n - 1, 0)))
+	mask := u32(u64(1) << b - 1)
+	mul := seed.mul | 1
+	// Newton's iteration for the inverse of an odd number mod 2^32, which is also its inverse mod 2^b.
+	inv := mul
+	for _ in 0 ..< 5 { inv *= 2 - mul * inv }
+	return Id_Map{bits = b, mul = mul & mask | 1, inv = inv & mask | 1, xor = seed.xor & mask}
+}
+
+// Net ids of one kind: the game allocates an id when an entity spawns and releases it when it
+// despawns. present is the set the server captures; spawn[id] is the tick the id was last
+// allocated, so a released id taken again before a client acked the despawn reaches that client
+// as a respawn, its slot reset.
+Id_Set :: struct {
+	present:   []u64,
+	spawn:     []u32,
+	free:      []u32,
+	nfree:     int,
+	max_n:     int,
+	allocator: mem.Allocator,
+}
+
+id_set_init :: proc(s: ^Id_Set, max_n: int, allocator: mem.Allocator) -> bool {
+	s^ = {max_n = max_n, allocator = allocator}
+	err1, err2, err3: mem.Allocator_Error
+	s.present, err1 = make([]u64, (max_n + 63) / 64, allocator)
+	s.spawn, err2 = make([]u32, max_n, allocator)
+	s.free, err3 = make([]u32, max_n, allocator)
+	if err1 != nil || err2 != nil || err3 != nil {
+		id_set_destroy(s)
+		return false
+	}
+	for i in 0 ..< max_n { s.free[i] = u32(max_n - 1 - i) }
+	s.nfree = max_n
+	return true
+}
+
+id_set_destroy :: proc(s: ^Id_Set) {
+	delete(s.present, s.allocator)
+	delete(s.spawn, s.allocator)
+	delete(s.free, s.allocator)
+	s^ = {}
+}
+
+// The lowest free id, marked present and spawned at tick; ok false when all max_n are taken.
+id_alloc :: proc "contextless" (s: ^Id_Set, tick: u32) -> (id: u32, ok: bool) {
+	if s.nfree == 0 { return 0, false }
+	s.nfree -= 1
+	id = s.free[s.nfree]
+	s.present[id >> 6] |= u64(1) << (id & 63)
+	s.spawn[id] = tick
+	return id, true
+}
+
+// Releases a present id; false (and no change) for an id not present.
+id_release :: proc "contextless" (s: ^Id_Set, id: u32) -> bool {
+	if int(id) >= s.max_n || !id_has(s.present, id) { return false }
+	s.present[id >> 6] &~= u64(1) << (id & 63)
+	s.free[s.nfree] = id
+	s.nfree += 1
+	return true
+}
+
+id_has :: #force_inline proc "contextless" (present: []u64, id: u32) -> bool {
+	return present[id >> 6] & (u64(1) << (id & 63)) != 0
+}
+
+// The ids set in present, ascending, into out; returns how many.
+id_list :: proc "contextless" (present: []u64, out: []u32) -> int {
+	n := 0
+	for word, wi in present {
+		for m := word; m != 0; m &= m - 1 {
+			out[n] = u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m))
+			n += 1
+		}
+	}
+	return n
+}
+
+// x is neither NaN nor an infinity.
+is_finite :: #force_inline proc "contextless" (x: f32) -> bool {
+	return transmute(u32)x & 0x7f80_0000 != 0x7f80_0000
+}
+
+// ---- Generated-code helpers. Everything with a $ is a constant the generator bakes in. ----
+
+// The lane values of a field: lanes lanes of T, max_n each, at row offset at.
+lane_region :: #force_inline proc "contextless" ($T: typeid, blk: []u8, at, lanes, max_n: int) -> []T {
+	if blk == nil { return nil }
+	return ([^]T)(raw_data(blk[at * max_n:]))[:lanes * max_n]
+}
+
+@(private)
+log_clamp :: proc(log: Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
+	cs.clamped += 1
+	if cs.logged_clamp & bit != 0 { return }
+	cs.logged_clamp |= bit
+	logf(log, .Error, "wire: capture: %s of id %d is %v, outside its declared range: clamped (logged once per field, counted in Capture_Stats.clamped)", name, id, value)
+}
+
+@(private)
+log_nonfinite :: proc(log: Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
+	cs.nonfinite += 1
+	if cs.logged_nonfinite & bit != 0 { return }
+	cs.logged_nonfinite |= bit
+	logf(log, .Error, "wire: capture: %s of id %d is %v: sent its last value instead (logged once per field, counted in Capture_Stats.nonfinite)", name, id, value)
+}
+
+// A ranged float to its step index. WRAP takes it mod STEPS; otherwise an index outside [0, STEPS)
+// is clamped and reported.
+quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u64, $WRAP: bool) -> (k: u32, clamped: bool) {
+	t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
+	when WRAP {
+		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
+		if t >= f64(STEPS) { t = 0 } // rounding of the line above
+		return u32(t), false
+	} else {
+		if t < 0 { return 0, true }
+		if t > f64(STEPS - 1) { return u32(STEPS - 1), true }
+		return u32(t), false
+	}
+}
+
+dequant_f32 :: #force_inline proc "contextless" (k: u32, $MIN, $Q: f64) -> f32 {
+	return f32(MIN + f64(k) * Q)
+}
+
+// Captures a field of N ranged f32 components (a scalar when N is 1). A field with any component
+// non-finite keeps all its components' previous values.
+cap_f32 :: #force_inline proc(src: [^]f32, dst, prev: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool) {
+	for id in ids {
+		x := src[int(id) * N:][:N]
+		finite := true
+		for c in 0 ..< N { finite &= is_finite(x[c]) }
+		if !finite {
+			bad := x[0]
+			for c in 0 ..< N { if !is_finite(x[c]) { bad = x[c] } }
+			log_nonfinite(log, cs, BIT, name, id, f64(bad))
+			for c in 0 ..< N { dst[c * max_n + int(id)] = prev[c * max_n + int(id)] }
+			continue
+		}
+		for c in 0 ..< N {
+			k, clamped := quant_f32(x[c], MIN, INV_Q, STEPS, WRAP)
+			if clamped { log_clamp(log, cs, BIT, name, id, f64(x[c])) }
+			dst[c * max_n + int(id)] = T(k)
+		}
+	}
+}
+
+apply_f32 :: #force_inline proc "contextless" (dst: [^]f32, src: []$T, ids: []u32, masks: []u64, max_n: int, $N: int, $BIT: u64, $MIN, $Q: f64) {
+	for id in ids {
+		if masks != nil && masks[id] & BIT == 0 { continue }
+		for c in 0 ..< N { dst[int(id) * N + c] = dequant_f32(u32(src[c * max_n + int(id)]), MIN, Q) }
+	}
+}
+
+// A norm<= bound on a ranged f32 vector: after quantizing, a vector whose norm is past LIMIT is
+// scaled onto it and quantized again, and reported as clamped.
+cap_norm :: #force_inline proc(src: [^]f32, dst: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $LIMIT: f64) {
+	for id in ids {
+		v: [N]f64
+		sum: f64
+		for c in 0 ..< N {
+			v[c] = f64(dequant_f32(u32(dst[c * max_n + int(id)]), MIN, Q))
+			sum += v[c] * v[c]
+		}
+		if sum <= LIMIT * LIMIT { continue }
+		log_clamp(log, cs, BIT, name, id, math.sqrt(sum))
+		s := LIMIT / math.sqrt(sum)
+		for c in 0 ..< N {
+			// Round toward zero, so the scaled vector stays inside the bound.
+			t := (v[c] * s - MIN) * INV_Q
+			zero := -MIN * INV_Q
+			k := math.floor(t) if t >= zero else math.ceil(t)
+			dst[c * max_n + int(id)] = T(clamp(k, 0, f64(STEPS - 1)))
+		}
+	}
+}
+
+// The decode side of norm<=: refuses a vector whose norm is past LIMIT by more than its rounding.
+check_norm :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, masks: []u64, max_n: int, $N: int, $BIT: u64, $MIN, $Q: f64, $LIMIT: f64) -> bool {
+	bound := LIMIT + Q * math.sqrt(f64(N))
+	for list in ([2][]u32{s_ids, c_ids}) {
+		for id in list {
+			if masks[id] & BIT == 0 { continue }
+			sum: f64
+			for c in 0 ..< N {
+				x := f64(dequant_f32(u32(blk[c * max_n + int(id)]), MIN, Q))
+				sum += x * x
+			}
+			if sum > bound * bound { return false }
+		}
+	}
+	return true
+}
+
+// A ranged integer field of source type S: v - MIN, clamped into STEPS.
+cap_int :: #force_inline proc(src: [^]$S, dst: []$T, ids: []u32, cs: ^Capture_Stats, log: Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64) {
+	for id in ids {
+		v := i64(src[id]) - MIN
+		if v < 0 || v > i64(STEPS - 1) {
+			log_clamp(log, cs, BIT, name, id, f64(src[id]))
+			v = clamp(v, 0, i64(STEPS - 1))
+		}
+		dst[id] = T(v)
+	}
+}
+
+apply_int :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u32, masks: []u64, $BIT: u64, $MIN: i64) {
+	for id in ids {
+		if masks != nil && masks[id] & BIT == 0 { continue }
+		dst[id] = S(i64(src[id]) + MIN)
+	}
+}
+
+// A field sent as its bits: an untagged integer, bool, raw f32, or (with VALID narrower than the
+// bits) a bit_set, whose bits past its card are clamped off and reported. An enum is a ranged
+// integer of its index.
+cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, ids: []u32, cs: ^Capture_Stats, log: Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64) {
+	#assert(size_of(S) == size_of(U))
+	for id in ids {
+		v := u64(transmute(U)src[id])
+		if v & ~VALID != 0 {
+			log_clamp(log, cs, BIT, name, id, f64(v))
+			v &= VALID
+		}
+		dst[id] = T(v)
+	}
+}
+
+apply_bits :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u32, masks: []u64, $BIT: u64, $U: typeid) {
+	for id in ids {
+		if masks != nil && masks[id] & BIT == 0 { continue }
+		dst[id] = transmute(S)U(src[id])
+	}
+}
+
+// A unit quaternion in smallest-three: lane 0 the left-out index, lanes 1 to 3 the components, BITS
+// each. Off unit length by more than 1e-3 squared is normalized and reported as clamped; zero or
+// non-finite keeps the previous value.
+cap_quat :: #force_inline proc(src: [^][4]f32, dst, prev: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: Log_Proc, name: string, $BIT: u64, $BITS: uint) {
+	for id in ids {
+		q := src[id]
+		n2 := q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+		if !is_finite(n2) || n2 < 1e-12 {
+			log_nonfinite(log, cs, BIT, name, id, f64(n2))
+			for c in 0 ..< 4 { dst[c * max_n + int(id)] = prev[c * max_n + int(id)] }
+			continue
+		}
+		if abs(n2 - 1) > 1e-3 {
+			log_clamp(log, cs, BIT, name, id, f64(math.sqrt(n2)))
+			q /= math.sqrt(n2)
+		}
+		index, c := quat_pack(q, BITS)
+		dst[int(id)] = T(index)
+		for j in 0 ..< 3 { dst[(j + 1) * max_n + int(id)] = T(c[j]) }
+	}
+}
+
+apply_quat :: #force_inline proc "contextless" (dst: [^][4]f32, src: []$T, ids: []u32, masks: []u64, max_n: int, $BIT: u64, $BITS: uint) {
+	for id in ids {
+		if masks != nil && masks[id] & BIT == 0 { continue }
+		q, _ := quat_unpack(u32(src[int(id)]), {u32(src[max_n + int(id)]), u32(src[2 * max_n + int(id)]), u32(src[3 * max_n + int(id)])}, BITS)
+		dst[id] = q
+	}
+}
+
+check_quat :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, masks: []u64, max_n: int, $BIT: u64, $BITS: uint) -> bool {
+	for list in ([2][]u32{s_ids, c_ids}) {
+		for id in list {
+			if masks[id] & BIT == 0 { continue }
+			_, ok := quat_unpack(u32(blk[int(id)]), {u32(blk[max_n + int(id)]), u32(blk[2 * max_n + int(id)]), u32(blk[3 * max_n + int(id)])}, BITS)
+			if !ok { return false }
+		}
+	}
+	return true
+}
+
+// ORs BIT into masks[id] when any of the field's LANES lanes differ from base (nil: zero).
+diff_field :: #force_inline proc "contextless" (cur, base: []$T, ids: []u32, masks: []u64, max_n: int, $LANES: int, $BIT: u64) {
+	if base == nil {
+		for id in ids {
+			d: T
+			for c in 0 ..< LANES { d |= cur[c * max_n + int(id)] }
+			masks[id] |= BIT if d != 0 else 0
+		}
+	} else {
+		for id in ids {
+			d: T
+			for c in 0 ..< LANES { d |= cur[c * max_n + int(id)] ~ base[c * max_n + int(id)] }
+			masks[id] |= BIT if d != 0 else 0
+		}
+	}
+}
+
+abs_enc :: #force_inline proc "contextless" (v: u32, $STEPS: u64, $OFF: u32) -> u32 {
+	when STEPS & (STEPS - 1) == 0 {
+		return v ~ OFF
+	} else {
+		e := u64(v) + u64(OFF)
+		return u32(e - STEPS if e >= STEPS else e)
+	}
+}
+
+abs_dec :: #force_inline proc "contextless" (e: u32, $STEPS: u64, $OFF: u32) -> (v: u32, ok: bool) {
+	when STEPS & (STEPS - 1) == 0 {
+		return e ~ OFF, true
+	} else {
+		if u64(e) >= STEPS { return 0, false }
+		return e - OFF if e >= OFF else u32(u64(e) + STEPS - u64(OFF)), true
+	}
+}
+
+// zigzag of the coded difference of a Delta or Wrap lane.
+lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE: Lane_Code) -> u32 {
+	d := i64(cur) - i64(base)
+	when CODE == .Wrap {
+		if d > i64(STEPS - 1) / 2 { d -= i64(STEPS) }
+		if d < -i64(STEPS / 2) { d += i64(STEPS) }
+	}
+	return zigzag(i32(d))
+}
+
+lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE: Lane_Code) -> (v: u32, ok: bool) {
+	t := i64(base) + i64(unzigzag(z))
+	when CODE == .Wrap {
+		t %%= i64(STEPS)
+	} else {
+		if t < 0 || t >= i64(STEPS) { return 0, false }
+	}
+	return u32(t), true
+}
+
+// Writes one lane: the values of s_ids absolute, then those of c_ids in the lane's code.
+lane_put :: #force_inline proc "contextless" (w: ^Bit_Writer, cur, base: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
+	for id in s_ids {
+		if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+	}
+	when CODE == .Raw {
+		for id in c_ids {
+			if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+		}
+	} else {
+		hist: [33]u32
+		count := 0
+		for id in c_ids {
+			if masks[id] & BIT == 0 { continue }
+			hist[bit_len(lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE))] += 1
+			count += 1
+		}
+		if count == 0 { return }
+		k := width_pick(&hist, BITS, count)
+		if k < 0 {
+			bits_put(w, 1, 1)
+			for id in c_ids {
+				if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+			}
+			return
+		}
+		bits_put(w, u32(k) << 1, 6)
+		km := u32(u64(1) << uint(k) - 1)
+		for id in c_ids {
+			if masks[id] & BIT == 0 { continue }
+			z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE)
+			if z <= km {
+				bits_put(w, (z ~ (XOR & km)) << 1, uint(k) + 1)
+			} else {
+				bits_put(w, 1, 1)
+				bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS)
+			}
+		}
+	}
+}
+
+// Reads one lane in place: blk holds zero for s_ids and the baseline for c_ids. False on a value
+// out of range; the caller checks the reader for truncation.
+lane_get :: #force_inline proc "contextless" (r: ^Bit_Reader, blk: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) -> bool {
+	ok := true
+	for id in s_ids {
+		if masks[id] & BIT == 0 { continue }
+		v, good := abs_dec(bits_get(r, BITS), STEPS, OFF)
+		ok &= good
+		blk[id] = T(v)
+	}
+	when CODE == .Raw {
+		for id in c_ids {
+			if masks[id] & BIT == 0 { continue }
+			v, good := abs_dec(bits_get(r, BITS), STEPS, OFF)
+			ok &= good
+			blk[id] = T(v)
+		}
+	} else {
+		any := false
+		for id in c_ids {
+			if masks[id] & BIT != 0 {
+				any = true
+				break
+			}
+		}
+		if !any { return ok }
+		if bits_get(r, 1) == 1 {
+			for id in c_ids {
+				if masks[id] & BIT == 0 { continue }
+				v, good := abs_dec(bits_get(r, BITS), STEPS, OFF)
+				ok &= good
+				blk[id] = T(v)
+			}
+			return ok
+		}
+		k := uint(bits_get(r, 5))
+		if k >= BITS { return false }
+		km := u32(u64(1) << k - 1)
+		for id in c_ids {
+			if masks[id] & BIT == 0 { continue }
+			v: u32
+			good: bool
+			if bits_get(r, 1) == 0 {
+				v, good = lane_unzz(u32(blk[id]), bits_get(r, k) ~ (XOR & km), STEPS, CODE)
+			} else {
+				v, good = abs_dec(bits_get(r, BITS), STEPS, OFF)
+			}
+			ok &= good
+			blk[id] = T(v)
+		}
+	}
+	return ok
+}
