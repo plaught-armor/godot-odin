@@ -283,10 +283,13 @@ if [ $# -gt 0 ]; then
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.
 	mkdir -p peer/bin
+	# The peer is built twice, so three Odin libraries share the process: none takes static TLS.
 	odin build peer/src -build-mode:shared -debug -out:peer/bin/libpeer.linux.x86_64.so
-	# Each Odin library takes about 1.2 KiB of static TLS, and glibc's default surplus for libraries
-	# loaded after start holds one: the second needs the tunable.
-	parent=$(GLIBC_TUNABLES=glibc.rtld.optional_static_tls=65536 "$1" --headless --path project -s parent_test.gd 2>&1) || { printf '%s\n' "$parent"; echo "odin parent: FAIL exit"; exit 1; }
+	odin build peer/src -build-mode:shared -debug -define:PEER=2 -out:peer/bin/libpeer2.linux.x86_64.so
+	for lib in project/bin/libexample.linux.x86_64.so peer/bin/libpeer.linux.x86_64.so peer/bin/libpeer2.linux.x86_64.so; do
+		if readelf -rW "$lib" | grep -q R_X86_64_TPOFF; then echo "static TLS: FAIL $lib has initial-exec relocations"; exit 1; fi
+	done
+	parent=$("$1" --headless --path project -s parent_test.gd 2>&1) || { printf '%s\n' "$parent"; echo "odin parent: FAIL exit"; exit 1; }
 	leaks "odin parent" "$parent"
 	errors parent "$parent"
 	grep -q '^ERROR: godot_odin: class OdinChild refused: its parent Bag is an Odin class of this library, and an Odin class cannot extend another extension class' <<<"$parent" || { echo "odin parent: FAIL message"; exit 1; }

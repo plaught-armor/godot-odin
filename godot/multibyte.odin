@@ -71,12 +71,6 @@ Iconv_Cache :: struct {
 	next:  int,
 }
 
-// This thread's cache, nil until its first conversion. A pointer, not the cache: the library's
-// thread-locals all sit in glibc's small static TLS surplus (see `this_call` in core.odin), and the
-// cache is 424 bytes. A thread that ends leaves its block and its descriptors behind.
-@(private, thread_local = "initialexec")
-iconv_cache: ^Iconv_Cache
-
 // Whether `name` with its terminator is the name stored in `stored`.
 @(private)
 iconv_same :: proc "contextless" (stored: []u8, name: []u8) -> bool {
@@ -90,13 +84,16 @@ iconv_same :: proc "contextless" (stored: []u8, name: []u8) -> bool {
 iconv_descriptor :: proc "contextless" (to, from: cstring) -> (cd: posix.iconv_t, cached: bool) {
 	t := ([^]u8)(to)[:len(to) + 1]
 	f := ([^]u8)(from)[:len(from) + 1]
-	c := iconv_cache
+	// The thread's cache hangs off its record, not off a thread-local of its own. A thread that ends
+	// leaves its cache and its descriptors behind.
+	thread := this_thread()
+	c := thread.iconv
 	if c == nil {
 		c = (^Iconv_Cache)(static_alloc(size_of(Iconv_Cache)))
 		// No room for a cache: a descriptor of its own, which the caller closes.
 		if c == nil { return posix.iconv_open(to, from), false }
 		c^ = {}
-		iconv_cache = c
+		thread.iconv = c
 	}
 	for &slot in c.slots {
 		if slot.cd != nil && iconv_same(slot.to[:], t) && iconv_same(slot.from[:], f) {
