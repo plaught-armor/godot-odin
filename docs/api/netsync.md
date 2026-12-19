@@ -255,8 +255,8 @@ input packets, so a client sends one every tick, a spectator too.
 
 ## Memory
 
-All memory is allocated when the endpoint and the snapshot open. Nothing grows afterward, except
-nothing: the game's `#soa` slices are `max_n` slots from the start.
+All memory is allocated when the endpoint and the snapshot open. Nothing grows afterward: the
+game's `#soa` slices are `max_n` slots from the start.
 
 | Part | Bytes |
 |---|---|
@@ -289,24 +289,43 @@ late-joiner test connects with loss off, then turns it on.
 with 10% of entities moving each tick, for 90 ticks. A is a `MultiplayerSynchronizer` per entity
 with `position` in on-change mode, over ENet on 127.0.0.1. B is GDScript that packs each tick's
 changed positions into a `PackedByteArray` and sends it reliable over ENet. C is this module over
-UDP on 127.0.0.1, and D is this module over the in-process ring. Every client ends equal to the
+UDP on 127.0.0.1, and D is this module over the in-process ring. C and D carry positions in 1 cm
+steps (`min=-4096,max=4096,q=0.01`); the moves are whole units, so every client ends equal to the
 server, bit for bit. Bytes are what both hosts put on the wire, and sync time is polling and
 packing per tick, not the moves (4.9-dev, one run):
 
 | Entities | Approach | Bytes per tick | KB/s at 30 Hz | Sync µs per tick |
 |---|---|---|---|---|
-| 256 | A MultiplayerSynchronizer | 845 | 25.4 | 63.0 |
-| 256 | B GDScript | 479 | 14.4 | 24.1 |
-| 256 | C UDP, encrypted | 524 | 15.7 | 11.8 |
-| 256 | C UDP, plaintext | 492 | 14.8 | 9.4 |
-| 256 | D ring, encrypted | 524 | 15.7 | 5.0 |
-| 256 | D ring, plaintext | 492 | 14.8 | 2.7 |
-| 1024 | A MultiplayerSynchronizer | 2270 | 68.1 | 188.7 |
-| 1024 | B GDScript | 2551 | 76.5 | 59.5 |
-| 1024 | C UDP, encrypted | 1688 | 50.6 | 20.0 |
-| 1024 | C UDP, plaintext | 1639 | 49.2 | 15.9 |
-| 1024 | D ring, encrypted | 1688 | 50.6 | 11.1 |
-| 1024 | D ring, plaintext | 1639 | 49.2 | 6.4 |
+| 256 | A MultiplayerSynchronizer | 899 | 27.0 | 69.4 |
+| 256 | B GDScript | 479 | 14.4 | 23.4 |
+| 256 | C UDP, encrypted | 250 | 7.5 | 14.6 |
+| 256 | C UDP, plaintext | 217 | 6.5 | 13.3 |
+| 256 | D ring, encrypted | 250 | 7.5 | 7.4 |
+| 256 | D ring, plaintext | 217 | 6.5 | 6.3 |
+| 1024 | A MultiplayerSynchronizer | 2758 | 82.7 | 227.7 |
+| 1024 | B GDScript | 2624 | 78.7 | 60.3 |
+| 1024 | C UDP, encrypted | 592 | 17.8 | 28.9 |
+| 1024 | C UDP, plaintext | 559 | 16.8 | 27.6 |
+| 1024 | D ring, encrypted | 592 | 17.8 | 21.5 |
+| 1024 | D ring, plaintext | 559 | 16.8 | 20.3 |
+
+The generated codec halves C's bytes at 256 entities and cuts them to about a third at 1024,
+against stage 1's bit-exact rows (524 and 1688 bytes encrypted). Sync time rose: 14.6 against 11.8
+µs at 256 encrypted over UDP, 28.9 against 20.0 at 1024: the codec quantizes every field on
+capture and checks every field on apply, where stage 1 compared and copied bytes.
+
+Stage 1, bit-exact rows over `wire`, from the same check:
+
+| Entities | Approach | Bytes per tick | Sync µs per tick |
+|---|---|---|---|
+| 256 | C UDP, encrypted | 524 | 11.8 |
+| 256 | C UDP, plaintext | 492 | 9.4 |
+| 256 | D ring, encrypted | 524 | 5.0 |
+| 256 | D ring, plaintext | 492 | 2.7 |
+| 1024 | C UDP, encrypted | 1688 | 20.0 |
+| 1024 | C UDP, plaintext | 1639 | 15.9 |
+| 1024 | D ring, encrypted | 1688 | 11.1 |
+| 1024 | D ring, plaintext | 1639 | 6.4 |
 
 Before the move to `wire`, C ran over a raw `ENetConnection`. That baseline, from the same check:
 
@@ -319,13 +338,12 @@ Before the move to `wire`, C ran over a raw `ENetConnection`. That baseline, fro
 | 1024 | B GDScript | 2624 | 60.9 |
 | 1024 | C over ENet | 1554 | 17.2 |
 
-Over `wire`, C puts 6 to 22% more bytes on the wire than it did over ENet; the encryption tag
-accounts for the gap between plaintext and encrypted. Plaintext over UDP is faster than ENet was
-at both sizes. Encrypted UDP costs a little more than ENet did, and it is the only one of them
-that authenticates the server and hides the packets.
+With the codec, C puts 42 to 64% fewer bytes on the wire than it did over ENet; the encryption
+tag accounts for the gap between plaintext and encrypted, and encrypted UDP is the only one of
+them that authenticates the server and hides the packets.
 
-Encryption is most of the cost. On the ring, ChaCha20-Poly1305 is about 46% of the sync time at
-256 entities and 42% at 1024 (both measured with ChaCha20-Poly1305). In the wire benchmark below it
+In stage 1, encryption was most of the cost: on the ring, ChaCha20-Poly1305 was about 46% of the
+sync time at 256 entities and 42% at 1024. In the wire benchmark below it
 is about 97% of the cost of an endpoint message on the ring. Building with `-microarch:x86-64-v3`
 does not change this. AES-256-GCM, which `.Auto` picks on a CPU with AES-NI, raises encrypted
 endpoint throughput 2.5 times on the ring and 2.3 times over UDP with GSO and GRO.
@@ -371,7 +389,16 @@ Endpoint, 1100-byte messages on an `.Unreliable` channel:
 | Ring, AES-256-GCM | 1123 |
 | Ring, plaintext | 16618 |
 
-Snapshot, 20-byte rows, 10% moving, in ns per entity:
+Snapshot, `Bench_Unit` (`wire/bench/types.odin`: a position at 1 cm steps, hp at 0.1, a kind
+byte and a bool), 10% moving, shuffle on, in ns per entity. Delta bytes are for the tick's packet:
+
+| Entities | Full bytes | Full encode | Full apply | Delta bytes | Delta encode | Delta apply |
+|---|---|---|---|---|---|---|
+| 256 | 2470 | 11.94 | 19.51 | 93 | 5.04 | 4.99 |
+| 1024 | 9862 | 10.79 | 18.37 | 305 | 3.47 | 3.06 |
+| 3000 | 29018 | 10.68 | 18.40 | 890 | 3.20 | 2.77 |
+
+Stage 1 sent the same entities as 20-byte rows:
 
 | Entities | Full bytes | Full encode | Full apply | Delta bytes | Delta encode | Delta apply |
 |---|---|---|---|---|---|---|
@@ -379,10 +406,16 @@ Snapshot, 20-byte rows, 10% moving, in ns per entity:
 | 1024 | 20508 | 0.54 | 0.79 | 2327 | 4.49 | 2.42 |
 | 3000 | 60028 | 0.34 | 0.65 | 6767 | 4.33 | 2.30 |
 
+The codec's deltas are 7 to 8 times smaller and encode faster; the bench fails if delta encode
+falls behind stage 1. Full snapshots are half the bytes but quantize and pack every field, so they
+cost about 11 ns to encode and 18 ns to apply per entity, against stage 1's copies; a client takes
+one when it joins or falls out of the ring. Delta apply costs 0.5 to 1.4 ns more per entity, for
+its field checks. The shuffle (`--no-shuffle` against the default) costs within run-to-run noise.
+
 ## Roadmap
 
 1. Done: `wire` (UDP and ring transports, Noise endpoint, channels, snapshot) and `godot/Netsync`.
-2. A column codec: quantization and bit packing to shrink deltas, and a per-build shuffle of the packet layout.
+2. Done: the generated codec (`tools/codecgen`): quantization, bit packing, id-based spawns and despawns, inputs with the ack, and a per-build shuffle of the packet layout.
 3. An io_uring transport.
 4. Replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Client prediction and reconciliation.
