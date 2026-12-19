@@ -61,19 +61,19 @@ logged: [8]string
 @(private = "file", thread_local)
 nlogged: int
 
-@(private = "file")
+@(private)
 test_log :: proc(level: Log_Level, msg: string) {
 	if nlogged < len(logged) { logged[nlogged] = strings.clone(msg) }
 	nlogged += 1
 }
 
-@(private = "file")
+@(private)
 logs_reset :: proc() {
 	for s in logged[:min(nlogged, len(logged))] { delete(s) }
 	nlogged = 0
 }
 
-@(private = "file")
+@(private)
 logs_have :: proc(parts: ..string) -> bool {
 	outer: for s in logged[:min(nlogged, len(logged))] {
 		for p in parts { if !strings.contains(s, p) { continue outer } }
