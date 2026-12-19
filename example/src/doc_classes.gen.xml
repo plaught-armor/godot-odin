@@ -82,7 +82,7 @@
 	</constants>
 </class>
 <class name="TonePlayback" inherits="AudioStreamPlayback">
-	<brief_description></brief_description>
+	<brief_description>A ToneStream's playback: mixes the tone on the audio thread, takes commands from main and sequence numbers from a worker through two Spsc_Rings, and holds one ToneHeld.</brief_description>
 	<description></description>
 	<methods>
 		<method name="push">
@@ -92,19 +92,19 @@
 			<description>Pushes 1 ..= count onto [code]seqs[/code] from the calling thread (a WorkerThreadPool task), waiting while the ring is full; gives up after 10 s. Returns how many it pushed.</description>
 		</method>
 		<method name="mixed_frames">
-			<description></description>
+			<description>How many frames the mix wrote.</description>
 		</method>
 		<method name="seq_last">
-			<description></description>
+			<description>The last sequence number the mix took from [code]seqs[/code].</description>
 		</method>
 		<method name="seq_errors">
-			<description></description>
+			<description>How many sequence numbers the mix took out of order.</description>
 		</method>
 		<method name="seq_misuse">
-			<description></description>
+			<description>How many pushes or pops on [code]seqs[/code] came from a thread other than its first producer or consumer.</description>
 		</method>
 		<method name="holds">
-			<description></description>
+			<description>Whether the playback still holds its ToneHeld (until a DROP_HELD command).</description>
 		</method>
 	</methods>
 	<members>
@@ -135,52 +135,51 @@
 	</constants>
 </class>
 <class name="ToneGainInstance" inherits="AudioEffectInstance">
-	<brief_description></brief_description>
+	<brief_description>A ToneGain's instance on a bus: scales each frame on the audio thread.</brief_description>
 	<description></description>
 	<methods>
 	</methods>
 	<members>
-		<member name="effect" type=""></member>
 	</members>
 	<constants>
 	</constants>
 </class>
 <class name="AudioCheck" inherits="Object">
-	<brief_description></brief_description>
+	<brief_description>AudioCheck: what audio_test.gd and the reload_test addon read of the real-time counts and of where the mixes, effect calls and frees ran. Registered with the tone classes.</brief_description>
 	<description></description>
 	<methods>
 		<method name="counts">
 			<description>The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse".</description>
 		</method>
 		<method name="report">
-			<description></description>
+			<description>Logs one error per real-time count that grew since the last report, and returns their sum.</description>
 		</method>
 		<method name="mix_off_main">
-			<description></description>
+			<description>Whether the last mix ran on a thread other than main.</description>
 		</method>
 		<method name="mixes">
-			<description></description>
+			<description>How many mixes ran.</description>
 		</method>
 		<method name="held_frees">
-			<description></description>
+			<description>How many ToneHeld objects were freed.</description>
 		</method>
 		<method name="held_frees_on_mix">
-			<description></description>
+			<description>How many ToneHeld objects were freed on the mix thread.</description>
 		</method>
 		<method name="playback_frees">
-			<description></description>
+			<description>How many TonePlayback objects were freed.</description>
 		</method>
 		<method name="gain_alive">
-			<description></description>
+			<description>How many ToneGainInstance objects are alive.</description>
 		</method>
 		<method name="gain_made">
-			<description></description>
+			<description>How many ToneGainInstance objects were made.</description>
 		</method>
 		<method name="gain_frames">
-			<description></description>
+			<description>How many frames the gain instances processed.</description>
 		</method>
 		<method name="gain_off_main">
-			<description></description>
+			<description>Whether a gain instance processed off main.</description>
 		</method>
 		<method name="ring_selftest">
 			<description>One thread on both sides: five pushes into a ring of four keep the first four in order and refuse the fifth (one drop); popping all of them empties it. "PASS" or what went wrong.</description>

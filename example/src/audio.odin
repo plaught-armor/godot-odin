@@ -45,6 +45,8 @@ Tone_Seq :: struct {
 
 TONE_SEQ_RING :: 1024
 
+// A ToneStream's playback: mixes the tone on the audio thread, takes commands from main and
+// sequence numbers from a worker through two Spsc_Rings, and holds one ToneHeld.
 Tone_Playback :: struct {
 	// Kept across a hot reload (storage), so a playing tone keeps playing.
 	playing:    bool `godot:"storage"`,
@@ -73,6 +75,7 @@ Tone_Gain :: struct {
 	gain: f32 `range:"0,2,0.01"`,
 }
 
+// A ToneGain's instance on a bus: scales each frame on the audio thread.
 Tone_Gain_Instance :: struct {
 	effect: ^Tone_Gain `godot:"-"`,
 }
@@ -102,6 +105,8 @@ audio_gain_off_main: u64
 @(private = "file")
 tone_playback_class: ^godot.Class(Tone_Playback)
 
+// AudioCheck: what audio_test.gd and the reload_test addon read of the real-time counts and of
+// where the mixes, effect calls and frees ran. Registered with the tone classes.
 register_audio :: proc() {
 	audio_main_thread = sync.current_thread_id()
 	s := godot.class(Tone_Stream, "ToneStream", "AudioStream")
@@ -119,10 +124,10 @@ register_audio :: proc() {
 	godot.method(p, "push", tone_push, {"kind", "value"})
 	godot.method(p, "pump", tone_pump, {"count"})
 	godot.method(p, "mixed_frames", tone_mixed_frames)
-	godot.method(p, "seq_last", proc(self: ^Tone_Playback) -> i64 { return i64(intrinsics.atomic_load_explicit(&self.seq_last, .Acquire)) })
-	godot.method(p, "seq_errors", proc(self: ^Tone_Playback) -> i64 { return i64(intrinsics.atomic_load_explicit(&self.seq_errors, .Relaxed)) })
-	godot.method(p, "seq_misuse", proc(self: ^Tone_Playback) -> i64 { return i64(godot.ring_misuse(&self.seqs)) })
-	godot.method(p, "holds", proc(self: ^Tone_Playback) -> bool { return intrinsics.atomic_load_explicit(&self.held, .Acquire) != nil })
+	godot.method(p, "seq_last", tone_seq_last)
+	godot.method(p, "seq_errors", tone_seq_errors)
+	godot.method(p, "seq_misuse", tone_seq_misuse)
+	godot.method(p, "holds", tone_holds)
 	godot.constant(p, "FREQUENCY", i64(Tone_Command_Kind.Frequency))
 	godot.constant(p, "ALLOCATE", i64(Tone_Command_Kind.Allocate))
 	godot.constant(p, "ERROR", i64(Tone_Command_Kind.Error))
@@ -140,19 +145,16 @@ register_audio :: proc() {
 
 	c := godot.class(godot.Static, "AudioCheck", "Object")
 	godot.method(c, "counts", audio_check_counts)
-	godot.method(c, "report", proc() -> i64 { n := godot.audio_realtime_report(); return i64(n.allocations + n.frees + n.temp_overflows + n.errors + n.busy + n.ring_drops + n.ring_misuse) })
-	godot.method(c, "mix_off_main", proc() -> bool {
-		t := intrinsics.atomic_load_explicit(&audio_mix_thread, .Relaxed)
-		return t != 0 && t != audio_main_thread
-	})
-	godot.method(c, "mixes", proc() -> i64 { return i64(intrinsics.atomic_load_explicit(&audio_mixes, .Relaxed)) })
-	godot.method(c, "held_frees", proc() -> i64 { return i64(intrinsics.atomic_load_explicit(&audio_held_frees, .Relaxed)) })
-	godot.method(c, "held_frees_on_mix", proc() -> i64 { return i64(intrinsics.atomic_load_explicit(&audio_held_frees_on_mix, .Relaxed)) })
-	godot.method(c, "playback_frees", proc() -> i64 { return i64(intrinsics.atomic_load_explicit(&audio_playback_frees, .Relaxed)) })
-	godot.method(c, "gain_alive", proc() -> i64 { return intrinsics.atomic_load_explicit(&audio_gain_made, .Relaxed) - intrinsics.atomic_load_explicit(&audio_gain_freed, .Relaxed) })
-	godot.method(c, "gain_made", proc() -> i64 { return intrinsics.atomic_load_explicit(&audio_gain_made, .Relaxed) })
-	godot.method(c, "gain_frames", proc() -> i64 { return i64(intrinsics.atomic_load_explicit(&audio_gain_frames, .Relaxed)) })
-	godot.method(c, "gain_off_main", proc() -> bool { return intrinsics.atomic_load_explicit(&audio_gain_off_main, .Relaxed) > 0 })
+	godot.method(c, "report", audio_check_report)
+	godot.method(c, "mix_off_main", audio_check_mix_off_main)
+	godot.method(c, "mixes", audio_check_mixes)
+	godot.method(c, "held_frees", audio_check_held_frees)
+	godot.method(c, "held_frees_on_mix", audio_check_held_frees_on_mix)
+	godot.method(c, "playback_frees", audio_check_playback_frees)
+	godot.method(c, "gain_alive", audio_check_gain_alive)
+	godot.method(c, "gain_made", audio_check_gain_made)
+	godot.method(c, "gain_frames", audio_check_gain_frames)
+	godot.method(c, "gain_off_main", audio_check_gain_off_main)
 	godot.method(c, "ring_selftest", audio_ring_selftest)
 }
 
@@ -192,6 +194,7 @@ tone_position :: proc(self: ^Tone_Playback) -> f64 {
 	return f64(intrinsics.atomic_load_explicit(&self.frames, .Relaxed)) / 44100
 }
 
+// How many frames the mix wrote.
 tone_mixed_frames :: proc(self: ^Tone_Playback) -> i64 {
 	return intrinsics.atomic_load_explicit(&self.frames, .Relaxed)
 }
@@ -275,10 +278,82 @@ gain_process :: proc(self: ^Tone_Gain_Instance, src, dst: []godot.Audio_Frame) {
 	intrinsics.atomic_add_explicit(&audio_gain_frames, u64(len(src)), .Relaxed)
 }
 
+// The last sequence number the mix took from `seqs`.
+tone_seq_last :: proc(self: ^Tone_Playback) -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&self.seq_last, .Acquire))
+}
+
+// How many sequence numbers the mix took out of order.
+tone_seq_errors :: proc(self: ^Tone_Playback) -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&self.seq_errors, .Relaxed))
+}
+
+// How many pushes or pops on `seqs` came from a thread other than its first producer or consumer.
+tone_seq_misuse :: proc(self: ^Tone_Playback) -> i64 {
+	return i64(godot.ring_misuse(&self.seqs))
+}
+
+// Whether the playback still holds its ToneHeld (until a DROP_HELD command).
+tone_holds :: proc(self: ^Tone_Playback) -> bool {
+	return intrinsics.atomic_load_explicit(&self.held, .Acquire) != nil
+}
+
+// How many mixes ran.
+audio_check_mixes :: proc() -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&audio_mixes, .Relaxed))
+}
+
+// How many ToneHeld objects were freed.
+audio_check_held_frees :: proc() -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&audio_held_frees, .Relaxed))
+}
+
+// How many ToneHeld objects were freed on the mix thread.
+audio_check_held_frees_on_mix :: proc() -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&audio_held_frees_on_mix, .Relaxed))
+}
+
+// How many TonePlayback objects were freed.
+audio_check_playback_frees :: proc() -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&audio_playback_frees, .Relaxed))
+}
+
+// How many ToneGainInstance objects are alive.
+audio_check_gain_alive :: proc() -> i64 {
+	return intrinsics.atomic_load_explicit(&audio_gain_made, .Relaxed) - intrinsics.atomic_load_explicit(&audio_gain_freed, .Relaxed)
+}
+
+// How many ToneGainInstance objects were made.
+audio_check_gain_made :: proc() -> i64 {
+	return intrinsics.atomic_load_explicit(&audio_gain_made, .Relaxed)
+}
+
+// How many frames the gain instances processed.
+audio_check_gain_frames :: proc() -> i64 {
+	return i64(intrinsics.atomic_load_explicit(&audio_gain_frames, .Relaxed))
+}
+
+// Whether a gain instance processed off main.
+audio_check_gain_off_main :: proc() -> bool {
+	return intrinsics.atomic_load_explicit(&audio_gain_off_main, .Relaxed) > 0
+}
+
+// Whether the last mix ran on a thread other than main.
+audio_check_mix_off_main :: proc() -> bool {
+	t := intrinsics.atomic_load_explicit(&audio_mix_thread, .Relaxed)
+	return t != 0 && t != audio_main_thread
+}
+
 // The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse".
 audio_check_counts :: proc() -> godot.String {
 	n := godot.audio_realtime_counts()
 	return godot.string_of(fmt.tprint(n.allocations, n.frees, n.temp_overflows, n.errors, n.busy, n.ring_drops, n.ring_misuse))
+}
+
+// Logs one error per real-time count that grew since the last report, and returns their sum.
+audio_check_report :: proc() -> i64 {
+	n := godot.audio_realtime_report()
+	return i64(n.allocations + n.frees + n.temp_overflows + n.errors + n.busy + n.ring_drops + n.ring_misuse)
 }
 
 // One thread on both sides: five pushes into a ring of four keep the first four in order and
