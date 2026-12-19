@@ -45,10 +45,13 @@ import "core:sys/linux"
 @(private = "file") OP_SENDMSG :: u8(9)
 @(private = "file") OP_RECVMSG :: u8(10)
 @(private = "file") OP_ASYNC_CANCEL :: u8(14)
+@(private = "file") OP_SEND :: u8(26) // with a destination address since Linux 6.0, so any ring DEFER_TASKRUN allows
+@(private = "file") SQE_FIXED_FILE :: u8(1 << 0)
 @(private = "file") SQE_BUFFER_SELECT :: u8(1 << 5)
 @(private = "file") RECV_MULTISHOT :: u16(1 << 1)
 @(private = "file") CQE_F_BUFFER :: u32(1 << 0)
 @(private = "file") CQE_F_MORE :: u32(1 << 1)
+@(private = "file") REGISTER_FILES :: uintptr(2)
 @(private = "file") REGISTER_PROBE :: uintptr(8)
 @(private = "file") REGISTER_PBUF_RING :: uintptr(22)
 @(private = "file") UNREGISTER_PBUF_RING :: uintptr(23)
@@ -190,6 +193,7 @@ Uring_Step :: enum u8 {
 	Features, // a feature bit is missing
 	Mmap,
 	Probe, // REGISTER_PROBE failed, or an opcode is missing
+	Files, // REGISTER_FILES of the socket on the send ring
 	Pool, // the buffer pool or buffer ring could not be allocated
 	Buf_Ring, // REGISTER_PBUF_RING
 	Arm, // the first multishot receive could not be submitted
@@ -252,6 +256,11 @@ uring_setup :: proc(t: ^Transport, nrx: int) -> (Uring_Step, linux.Errno) {
 	r.tx.fd, r.rx.fd, r.open = -1, -1, true
 	if st, e := q_open(&r.tx, ntx, 0); st != .None { return st, e }
 	if st, e := probe(r.tx.fd); st != .None { return st, e }
+	// The send ring reaches the socket as fixed file 0, which saves a file lookup per send.
+	fds := [1]linux.Fd{t.udp.fd}
+	if ret := linux.syscall(linux.SYS_io_uring_register, r.tx.fd, REGISTER_FILES, &fds, 1); ret < 0 || uring_fail_at == .Files {
+		return .Files, linux.Errno(-ret) if ret < 0 else .EBADF
+	}
 	if st, e := q_open(&r.rx, 4, u32(2 * r.nbufs)); st != .None { return st, e }
 	if uring_fail_at == .Pool { return .Pool, .ENOMEM }
 	r.blen = URING_HDR + t.udp.rslot
@@ -340,7 +349,7 @@ probe :: proc(fd: linux.Fd) -> (Uring_Step, linux.Errno) {
 	p: Probe
 	ret := linux.syscall(linux.SYS_io_uring_register, fd, REGISTER_PROBE, &p, len(p.ops))
 	if ret < 0 { return .Probe, linux.Errno(-ret) }
-	for op in ([?]u8{OP_SENDMSG, OP_RECVMSG, OP_ASYNC_CANCEL}) {
+	for op in ([?]u8{OP_SENDMSG, OP_RECVMSG, OP_ASYNC_CANCEL, OP_SEND}) {
 		if op > p.last_op || int(op) >= int(p.ops_len) || p.ops[op].flags & OP_SUPPORTED == 0 { return .Probe, .EOPNOTSUPP }
 	}
 	if uring_fail_at == .Probe { return .Probe, .EOPNOTSUPP }
@@ -521,8 +530,16 @@ uring_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	m := udp_build(t, dgs)
 	for j in 0 ..< m {
 		r.tres[j] = 0
-		q_push(q, {opcode = OP_SENDMSG, fd = i32(u.fd), addr = u64(uintptr(&u.smsg[j].hdr)), len = 1,
-			op_flags = MSG_DONTWAIT, user_data = u64(j)})
+		h := &u.smsg[j].hdr
+		if u.scount[j] == 1 {
+			// One datagram: a plain send with its address, which skips the msghdr copy.
+			q_push(q, {opcode = OP_SEND, flags = SQE_FIXED_FILE, fd = 0, addr = u64(uintptr(h.iov[0].base)),
+				len = u32(h.iov[0].len), off = u64(uintptr(h.name)), file_index = i32(h.namelen),
+				op_flags = MSG_DONTWAIT, user_data = u64(j)})
+		} else {
+			q_push(q, {opcode = OP_SENDMSG, flags = SQE_FIXED_FILE, fd = 0, addr = u64(uintptr(h)), len = 1,
+				op_flags = MSG_DONTWAIT, user_data = u64(j)})
+		}
 	}
 	r.inflight += m
 	fatal := linux.Errno.NONE
