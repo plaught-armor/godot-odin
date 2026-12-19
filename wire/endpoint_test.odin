@@ -61,21 +61,27 @@ logged: [8]string
 @(private = "file", thread_local)
 nlogged: int
 
+// Info lines are kept for logs_have but not counted in nlogged: the once-per-process cipher line
+// lands in whichever test opens an Auto endpoint first.
+@(private = "file", thread_local)
+nall: int
+
 @(private)
 test_log :: proc(level: Log_Level, msg: string) {
-	if nlogged < len(logged) { logged[nlogged] = strings.clone(msg) }
-	nlogged += 1
+	if nall < len(logged) { logged[nall] = strings.clone(msg) }
+	nall += 1
+	if level != .Info { nlogged += 1 }
 }
 
 @(private)
 logs_reset :: proc() {
-	for s in logged[:min(nlogged, len(logged))] { delete(s) }
-	nlogged = 0
+	for s in logged[:min(nall, len(logged))] { delete(s) }
+	nlogged, nall = 0, 0
 }
 
 @(private)
 logs_have :: proc(parts: ..string) -> bool {
-	outer: for s in logged[:min(nlogged, len(logged))] {
+	outer: for s in logged[:min(nall, len(logged))] {
 		for p in parts { if !strings.contains(s, p) { continue outer } }
 		return true
 	}
@@ -440,7 +446,7 @@ test_endpoint_spoof_flood :: proc(t: ^testing.T) {
 	replies, reply_bytes, sent_bytes := 0, 0, 0
 	for i in 0 ..< 20_000 {
 		for &b in buf { b = u8(rand.uint32(rand.default_random_generator(&r))) }
-		buf[0], buf[1], buf[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted)
+		buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(Cipher.ChaCha)
 		endian_put_u64(buf[32:], 0)
 		buf[28], buf[29] = 32, 0
 		n := HELLO_BYTES if i % 5 != 0 else 600
@@ -655,7 +661,7 @@ test_endpoint_pending_eviction :: proc(t: ^testing.T) {
 	{
 		hello := make([]u8, HELLO_BYTES)
 		defer delete(hello)
-		hello[0], hello[1], hello[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted)
+		hello[0], hello[1], hello[2], hello[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(Cipher.ChaCha)
 		endian_put_u64(hello[4:], 77)
 		hello[28] = 64
 		d := Datagram{buf = hello, len = len(hello)}
@@ -687,7 +693,7 @@ test_endpoint_forged_welcome :: proc(t: ^testing.T) {
 	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
 	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
 	w: [WELCOME_MAX]u8
-	w[0], w[1], w[2] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted)
+	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(p.c.conns[0].cipher)
 	endian_put_u64(w[4:], p.c.conns[0].client_id)
 	for &b in w[WELCOME_HEADER:] { b = 0x5a }
 	d := Datagram{buf = w[:], len = len(w), addr = p.c.conns[0].addr}

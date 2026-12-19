@@ -10,10 +10,10 @@ pair :: proc(t: ^testing.T, kp: ^Keypair, client_knows: Key, cli, srv: ^Session)
 	hc, hs: Handshake
 	m1buf, m2buf, pbuf: [256]u8
 	hello := [?]u8{1, 2, 3}
-	m1, ok1 := handshake_client_begin(&hc, client_knows, PROLOGUE[:], hello[:], m1buf[:])
+	m1, ok1 := handshake_client_begin(&hc, .ChaCha, client_knows, PROLOGUE[:], hello[:], m1buf[:])
 	testing.expect(t, ok1)
 	testing.expect_value(t, len(m1), HANDSHAKE_OVERHEAD + 3)
-	p1, ok2 := handshake_server_read(&hs, kp, PROLOGUE[:], m1, pbuf[:])
+	p1, ok2 := handshake_server_read(&hs, .ChaCha, kp, PROLOGUE[:], m1, pbuf[:])
 	if !ok2 { handshake_reset(&hc); return false }
 	testing.expect(t, len(p1) == 3 && p1[2] == 3)
 	welcome := [?]u8{9, 9}
@@ -88,19 +88,19 @@ test_crypto_wrong_key :: proc(t: ^testing.T) {
 	other, _ := keypair_generate()
 	hc, hs: Handshake
 	m1buf, pbuf: [256]u8
-	m1, _ := handshake_client_begin(&hc, other.public, PROLOGUE[:], nil, m1buf[:])
-	_, ok := handshake_server_read(&hs, &kp, PROLOGUE[:], m1, pbuf[:])
+	m1, _ := handshake_client_begin(&hc, .ChaCha, other.public, PROLOGUE[:], nil, m1buf[:])
+	_, ok := handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1, pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 	// a different prologue fails too
 	bad := [?]u8{'w', 'i', 'r', 'e', 2}
-	m1, _ = handshake_client_begin(&hc, kp.public, bad[:], nil, m1buf[:])
-	_, ok = handshake_server_read(&hs, &kp, PROLOGUE[:], m1, pbuf[:])
+	m1, _ = handshake_client_begin(&hc, .ChaCha, kp.public, bad[:], nil, m1buf[:])
+	_, ok = handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1, pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 	// truncated message 1
-	m1, _ = handshake_client_begin(&hc, kp.public, PROLOGUE[:], nil, m1buf[:])
-	_, ok = handshake_server_read(&hs, &kp, PROLOGUE[:], m1[:len(m1) - 1], pbuf[:])
+	m1, _ = handshake_client_begin(&hc, .ChaCha, kp.public, PROLOGUE[:], nil, m1buf[:])
+	_, ok = handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1[:len(m1) - 1], pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 }

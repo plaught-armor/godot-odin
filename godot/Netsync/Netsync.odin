@@ -118,11 +118,12 @@ schema_destroy :: proc(s: ^Schema) {
 	s^ = {}
 }
 
-// wire's messages as engine errors and warnings.
+// wire's messages as engine errors, warnings and prints.
 engine_log :: proc(level: wire.Log_Level, msg: string) {
 	switch level {
 	case .Error: godot.error("odin: %s", msg)
 	case .Warning: godot.warn("odin: %s", msg)
+	case .Info: godot.print("odin: %s", msg)
 	}
 }
 

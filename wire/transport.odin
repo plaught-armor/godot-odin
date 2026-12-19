@@ -56,6 +56,7 @@ Datagram :: struct {
 Log_Level :: enum u8 {
 	Warning,
 	Error,
+	Info, // once per process at most: a choice made at open, such as the cipher Auto took
 }
 
 // Where wire's few messages go: a fallback taken at open, a bound reached. Malformed packets are

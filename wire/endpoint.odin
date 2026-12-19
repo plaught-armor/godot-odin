@@ -10,7 +10,8 @@ package wire
 // nanoseconds the caller reads once per tick. wire never reads a clock.
 //
 // Security (Endpoint_Config.security, fixed at open):
-//   .Encrypted  (default) Noise NK handshake, ChaCha20-Poly1305 on every packet. See crypto.odin.
+//   .Encrypted  (default) Noise NK handshake, then an AEAD on every packet: ChaCha20-Poly1305 or
+//               AES-256-GCM (Endpoint_Config.cipher; see crypto.odin for how .Auto picks).
 //   .Plaintext  the same packets, checks, limits, cookie path and replay window, with the AEAD
 //               step skipped. It gives NO protection: anyone on the path can read every packet,
 //               inject packets and take over the connection. Use it only in process (the Ring
@@ -26,16 +27,29 @@ package wire
 // mode. A server refuses a client whose hash differs, and both sides log an error naming both
 // hashes (the server only the first time; Endpoint_Stats.refused_build counts them all).
 //
+// Cipher (Endpoint_Config.cipher, .Encrypted only): the hello carries the client's offer in byte 3
+// and the prologue binds it. A server refuses an offer it does not take (Refuse_Reason
+// .Cipher_Mismatch, naming the cipher it would take; Endpoint_Stats.refused_cipher counts them, the
+// first is logged); an .Auto client retries once with the named cipher, a pinned one fails. The
+// welcome echoes the cipher, and the client drops a welcome whose echo is not its offer before
+// it touches the handshake. In .Plaintext the cipher setting is ignored: byte 3 is 0, and a
+// server drops a Plaintext hello with any other value (Endpoint_Stats.bad_cipher).
+//
+// Compatibility: this is wire version 2 (version 1 had no cipher byte). A packet of any other
+// version is dropped before it is read (Endpoint_Stats.bad_version), so a version 1 peer is never
+// misread; it never connects, and its connect fails after HANDSHAKE_GIVE_UP_NS.
+//
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
 //
-//   hello      u8 version, u8 type, u8 mode, u8 0, u64 client_id, [16]u8 cookie, u16 body_len,
+//   hello      u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, [16]u8 cookie, u16 body_len,
 //              u16 0, u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
 //              payload), zero padding to HELLO_BYTES. A shorter hello is dropped, so no server
 //              reply is ever larger than the request (anti-amplification).
 //   cookie     u8 version, u8 type, u8 mode, u8 0, u64 client_id, [16]u8 cookie
-//   welcome    u8 version, u8 type, u8 mode, u8 0, u64 client_id, then Encrypted: Noise message 2
+//   welcome    u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, then Encrypted: Noise message 2
 //              whose payload is the u64 connection id; Plaintext: the u64 connection id.
-//   refuse     u8 version, u8 type, u8 mode, u8 reason, u64 client_id, u64 the server's build_hash
+//   refuse     u8 version, u8 type, u8 mode, u8 reason, u64 client_id, u64 the server's build_hash,
+//              u8 the cipher the server would take (.Cipher_Mismatch; else 0)
 //   data       u8 version, u8 type, u8 mode, u8 0, u64 connection id, u64 seq, body, [16]u8 tag
 //              (no tag in Plaintext). The 20-byte header is the AEAD's associated data.
 //   disconnect as data, with a 1-byte body (the reason); sent DISCONNECT_COPIES times.
@@ -68,18 +82,19 @@ import "core:encoding/endian"
 import "core:mem"
 import "core:sync"
 
-WIRE_VERSION :: 1
+WIRE_VERSION :: 2
 HELLO_BYTES :: MTU_DEFAULT
 HELLO_HEADER :: 40
 COOKIE_BYTES :: 16
 COOKIE_PACKET :: 12 + COOKIE_BYTES
-REFUSE_PACKET :: 20
+REFUSE_PACKET :: 21
 WELCOME_HEADER :: 12
 WELCOME_MAX :: WELCOME_HEADER + HANDSHAKE_OVERHEAD + 8
 DATA_HEADER :: 20
 MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
-PROLOGUE_FIXED :: 14 // "wire", version, mode, build hash
+PROLOGUE_FIXED :: 15 // "wire", version, mode, cipher, build hash
+PROLOGUE_CIPHER :: 6
 HELLO_BUCKETS :: 4096
 HANDSHAKE_FIRST_NS :: 250_000_000
 HANDSHAKE_GIVE_UP_NS :: 5_000_000_000
@@ -114,6 +129,7 @@ Refuse_Reason :: enum u8 {
 	Mode_Mismatch,
 	Build_Mismatch,
 	Full,
+	Cipher_Mismatch,
 }
 
 Disconnect_Reason :: enum u8 {
@@ -148,6 +164,7 @@ Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
 Endpoint_Config :: struct {
 	role:            Role,
 	security:        Security,
+	cipher:          Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
 	build_hash:      u64, // protocol and build; both sides must match
 	transport:       Transport_Config,
 	keypair:         Keypair, // server, .Encrypted
@@ -188,6 +205,9 @@ Endpoint_Stats :: struct {
 	conns_full:       int,
 	refused_mode:     int,
 	refused_build:    int,
+	refused_cipher:   int, // server: offers refused; client: refusals received
+	bad_cipher:       int, // hello or welcome with a cipher byte that cannot be
+	refuse_ignored:   int, // client: a cipher refuse naming no cipher it could take
 	conn_id_rerolls:  int,
 	pending_expired:  int, // welcomed, never answered with data
 	pending_evicted:  int, // pending slot taken by a newer hello when none was free
@@ -219,12 +239,14 @@ Conn :: struct {
 	hs:           Handshake,
 	last_recv_ns: i64,
 	last_send_ns: i64,
+	cipher:       Cipher, // .Encrypted: client: the offer; server: the one taken
+	retried:      bool, // client: the hello was rebuilt once for a cipher refuse
 	start_ns:     i64, // client: first hello; server: the welcome
 	next_ns:      i64, // client: next hello resend
 	gap_ns:       i64,
 	welcome:      [WELCOME_MAX]u8, // server: repeated for a repeated hello
 	welcome_len:  int,
-	payload:      [MAX_HELLO_PAYLOAD]u8, // server, while pending: the hello payload, for Connected
+	payload:      [MAX_HELLO_PAYLOAD]u8, // server, while pending: the hello payload, for Connected; client: for a retry
 	payload_len:  int,
 	cs:           Chan_Set,
 }
@@ -267,8 +289,11 @@ Endpoint :: struct {
 	npending:   int, // server: conns in .Pending
 	now:        i64,
 	thread:     int,
+	offer:      Cipher, // .Encrypted: what a client offers, and what a server names in a refuse
+	takes:      bit_set[Cipher], // server, .Encrypted: offers it accepts
 	mode_logged: bool,
 	build_logged: bool,
+	cipher_logged: bool,
 	allocator:  mem.Allocator,
 	stats:      Endpoint_Stats,
 }
@@ -286,6 +311,10 @@ check_thread :: #force_inline proc "contextless" (e: ^Endpoint) {
 tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
 	return TAG_BYTES if e.cfg.security == .Encrypted else 0
 }
+
+// Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
+@(private)
+auto_cipher_logged: bool
 
 // Open / close ---------------------------------------------------------------------------------
 
@@ -313,10 +342,21 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 		logf(log, .Error, "wire: endpoint_open: mtu %d is under %d", c.transport.mtu, MTU_DEFAULT)
 		return false
 	}
+	if c.security == .Encrypted {
+		hw := aes_hw()
+		e.offer, e.takes = cipher_resolve(c.cipher, hw)
+		if c.cipher == .Auto && !sync.atomic_exchange(&auto_cipher_logged, true) {
+			if c.role == .Client {
+				logf(log, .Info, "wire: cipher Auto offers %s (%s)", cipher_name(e.offer), "AES-NI and PCLMULQDQ present" if hw else "no AES-NI or PCLMULQDQ")
+			} else {
+				logf(log, .Info, "wire: cipher Auto takes %s", "AES-256-GCM and ChaCha20-Poly1305" if hw else "only ChaCha20-Poly1305 (no AES-NI or PCLMULQDQ)")
+			}
+		}
+	}
 	e.cfg = c
-	prologue := [6]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security)}
+	prologue := [7]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security), 0}
 	copy(e.prologue[:], prologue[:])
-	endian.unchecked_put_u64le(e.prologue[6:], c.build_hash)
+	endian.unchecked_put_u64le(e.prologue[7:], c.build_hash)
 	copy(e.prologue[PROLOGUE_FIXED:], c.prologue)
 	e.prolen = PROLOGUE_FIXED + len(c.prologue)
 	if !transport_open(&e.t, c.transport, allocator) { transport_close(&e.t); return false }
@@ -471,29 +511,53 @@ endpoint_connect :: proc(e: ^Endpoint, server: Addr, payload: []u8, now_ns: i64)
 		c.client_id = endian.unchecked_get_u64le(id[:])
 	}
 	c.addr = server
+	c.cipher = e.offer
+	c.payload_len = copy(c.payload[:], payload)
+	mem.zero_slice(e.hello)
+	if !hello_build(e) {
+		logf(e.t.log, .Error, "wire: endpoint_connect: bad server public key")
+		conn_free(e, 0)
+		return false
+	}
+	c.state = .Connecting
+	c.start_ns, c.next_ns, c.gap_ns = now_ns, now_ns, HANDSHAKE_FIRST_NS
+	return true
+}
+
+// Client: writes the hello for conns[0] into e.hello, offering c.cipher. The cookie bytes are
+// kept, so a rebuild after a cipher refuse still carries a cookie the server sent.
+@(private)
+hello_build :: proc(e: ^Endpoint) -> bool {
+	c := &e.conns[0]
 	h := e.hello
-	mem.zero_slice(h)
+	mem.zero_slice(h[:12])
+	mem.zero_slice(h[28:])
 	h[0], h[1], h[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(e.cfg.security)
 	endian.unchecked_put_u64le(h[4:], c.client_id)
+	payload := c.payload[:c.payload_len]
 	body: []u8
 	switch e.cfg.security {
 	case .Encrypted:
+		h[3] = u8(c.cipher)
+		e.prologue[PROLOGUE_CIPHER] = u8(c.cipher)
+		handshake_reset(&c.hs)
 		ok: bool
-		body, ok = handshake_client_begin(&c.hs, e.cfg.server_public, e.prologue[:e.prolen], payload, h[HELLO_HEADER:])
-		if !ok {
-			logf(e.t.log, .Error, "wire: endpoint_connect: bad server public key")
-			conn_free(e, 0)
-			return false
-		}
+		body, ok = handshake_client_begin(&c.hs, c.cipher, e.cfg.server_public, e.prologue[:e.prolen], payload, h[HELLO_HEADER:])
+		if !ok { return false }
 	case .Plaintext:
 		body = h[HELLO_HEADER:][:len(payload)]
 		copy(body, payload)
 	}
 	endian.unchecked_put_u16le(h[28:], u16(len(body)))
 	endian.unchecked_put_u64le(h[32:], e.cfg.build_hash)
-	c.state = .Connecting
-	c.start_ns, c.next_ns, c.gap_ns = now_ns, now_ns, HANDSHAKE_FIRST_NS
 	return true
+}
+
+// conn_cipher is the cipher a connection seals with (.Auto, meaning none, in .Plaintext).
+conn_cipher :: proc(e: ^Endpoint, h: Conn_Handle) -> Cipher {
+	ci := conn_of(e, h)
+	if ci < 0 { return .Auto }
+	return e.conns[ci].cipher
 }
 
 // Client: the one connection's handle once connected.
@@ -666,6 +730,13 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		send_refuse(e, from, client_id, .Mode_Mismatch)
 		return
 	}
+	offer := Cipher(p[3])
+	switch e.cfg.security {
+	case .Encrypted:
+		if offer != .ChaCha && offer != .AES_GCM { e.stats.bad_cipher += 1; return }
+	case .Plaintext:
+		if p[3] != 0 { e.stats.bad_cipher += 1; return }
+	}
 	if build := endian.unchecked_get_u64le(p[32:]); build != e.cfg.build_hash {
 		e.stats.refused_build += 1
 		if !e.build_logged {
@@ -673,6 +744,15 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 			logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
 		}
 		send_refuse(e, from, client_id, .Build_Mismatch)
+		return
+	}
+	if e.cfg.security == .Encrypted && offer not_in e.takes {
+		e.stats.refused_cipher += 1
+		if !e.cipher_logged {
+			e.cipher_logged = true
+			logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", cipher_name(offer), cipher_name(e.offer))
+		}
+		send_refuse(e, from, client_id, .Cipher_Mismatch)
 		return
 	}
 	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
@@ -699,7 +779,8 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 	switch e.cfg.security {
 	case .Encrypted:
 		ok: bool
-		payload, ok = handshake_server_read(&hs, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
+		e.prologue[PROLOGUE_CIPHER] = u8(offer)
+		payload, ok = handshake_server_read(&hs, offer, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
 		if !ok { e.stats.handshake_failed += 1; return }
 	case .Plaintext:
 	}
@@ -726,7 +807,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		}
 	}
 	w := c.welcome[:]
-	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(e.cfg.security), 0
+	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(e.cfg.security), p[3]
 	endian.unchecked_put_u64le(w[4:], client_id)
 	idb: [8]u8
 	endian.unchecked_put_u64le(idb[:], id)
@@ -742,6 +823,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		c.sess.ready = true
 	}
 	c.state, c.id, c.client_id, c.addr = .Pending, id, client_id, from
+	c.cipher = offer
 	c.start_ns, c.last_recv_ns, c.last_send_ns = e.now, e.now, e.now
 	c.payload_len = copy(c.payload[:], payload)
 	e.npending += 1
@@ -764,6 +846,28 @@ client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 	case .Refuse:
 		why := Refuse_Reason(p[3])
 		#partial switch why {
+		case .Cipher_Mismatch:
+			// Unauthenticated: a forgery can at most move an .Auto client to the other cipher, once.
+			named := Cipher(p[20]) if len(p) >= REFUSE_PACKET else .Auto
+			if e.cfg.security != .Encrypted || (named != .ChaCha && named != .AES_GCM) || named == c.cipher {
+				e.stats.refuse_ignored += 1
+				return
+			}
+			e.stats.refused_cipher += 1
+			if e.cfg.cipher == .Auto && !c.retried {
+				logf(e.t.log, .Info, "wire: the server does not take %s; retrying once with %s", cipher_name(c.cipher), cipher_name(named))
+				c.retried = true
+				c.cipher = named
+				if !hello_build(e) {
+					logf(e.t.log, .Error, "wire: rebuilding the hello for %s failed", cipher_name(named))
+					conn_free(e, 0)
+					emit(e, {kind = .Connect_Failed})
+					return
+				}
+				c.next_ns, c.gap_ns = e.now, HANDSHAKE_FIRST_NS // the next poll sends it
+				return
+			}
+			logf(e.t.log, .Error, "wire: the server takes only %s; this client offered %s%s", cipher_name(named), cipher_name(c.cipher), " and already retried once" if c.retried else " and is pinned to it")
 		case .Mode_Mismatch:
 			logf(e.t.log, .Error, "wire: the server refused this client's security mode (%v)", e.cfg.security)
 		case .Build_Mismatch:
@@ -779,6 +883,10 @@ client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 			emit(e, {kind = .Refused, refuse = .Mode_Mismatch})
 			return
 		}
+		// Checked before the handshake is touched: a server echoes the cipher it took, which is the
+		// offer, so anything else is forged and dropped.
+		want := u8(c.cipher) if e.cfg.security == .Encrypted else 0
+		if p[3] != want { e.stats.bad_cipher += 1; return }
 		idb: []u8
 		switch e.cfg.security {
 		case .Encrypted:
@@ -808,6 +916,7 @@ send_refuse :: proc(e: ^Endpoint, to: Addr, client_id: u64, why: Refuse_Reason) 
 	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(e.cfg.security), u8(why)
 	endian.unchecked_put_u64le(b[4:], client_id)
 	endian.unchecked_put_u64le(b[12:], e.cfg.build_hash)
+	if why == .Cipher_Mismatch { b[20] = u8(e.offer) }
 	raw_send(e, to, b[:])
 }
 
