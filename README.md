@@ -79,6 +79,8 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
   runtime-only classes.
 - Virtuals that scripts override, engine singletons, editor plugins.
 - Hot reload, a build-on-save editor plugin, and editor help pages from your comments.
+- Real-time audio: `_mix` and `_process` on the audio thread with no allocation or logging,
+  checked and counted, lock-free rings to talk to them, and hot reload while they play.
 - Errors and warnings logged with the Odin file and line.
 
 ## Status
@@ -217,6 +219,24 @@ of packed arrays (B). All three load back the same data. On Godot 4.9, best of 3
 B is about as fast as Odin and a little smaller, since the Odin stats struct pads 3 bytes per
 entity; Odin also checks every element, the layout and a crc on load, and loads all or nothing.
 See [saveload](docs/api/saveload.md).
+
+It also runs a synth check (`audio/audio_check.gd`). Sine voices, each with an envelope, a filter
+and a pan, go through a biquad lowpass, with the Odin and GDScript sides bit for bit the same. Each
+side is timed per 512-frame buffer as the voices grow, until a buffer takes longer than the
+11.6 ms it plays. On Godot 4.9, offline:
+
+| Side | 64 voices | Most voices under budget |
+|---|---|---|
+| Odin `godot.audio_mix` | 0.17 ms | about 4 500 |
+| GDScript, `push_frame` to an AudioStreamGenerator | 6.3 ms | about 127 |
+| GDScript, `push_buffer` | 5.7 ms | about 130 |
+
+`audio/audio_live.gd` plays it through the AudioServer. The Odin mix's frames match the offline
+render, and the GDScript generator fed from `_process` skips. The headless runs use the Dummy
+driver, which never underruns, so the voice counts above come from the offline measure, not from
+a live run. On the audio thread, the first call into Odin allocates that thread's record once,
+and an editor build's virtual-method tracker allocates on each virtual's first call; nothing in
+the mix allocates after that. See [audio](docs/api/audio.md).
 
 ## Another engine version or a custom build
 
