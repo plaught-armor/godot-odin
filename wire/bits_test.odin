@@ -1,0 +1,166 @@
+package wire
+
+import "core:math"
+import "core:math/rand"
+import "core:testing"
+
+@(test)
+test_bits_round_trip :: proc(t: ^testing.T) {
+	r := rand.create(1)
+	g := rand.default_random_generator(&r)
+	N :: 5000
+	vals: [N]u32
+	widths: [N]uint
+	buf: [N * 5]u8
+	w := bit_writer(buf[:])
+	for i in 0 ..< N {
+		widths[i] = uint(rand.uint32(g) % 33)
+		vals[i] = rand.uint32(g) & u32((u64(1) << widths[i]) - 1)
+		switch i % 3 {
+		case 0: bits_put(&w, vals[i], widths[i])
+		case 1: gamma_put(&w, vals[i] | 1)
+		case 2: egk_put(&w, vals[i] >> 2, widths[i] % 8)
+		}
+	}
+	n, ok := bits_finish(&w)
+	testing.expect(t, ok)
+	rd := bit_reader(buf[:n])
+	for i in 0 ..< N {
+		got: u32
+		want := vals[i]
+		switch i % 3 {
+		case 0: got = bits_get(&rd, widths[i])
+		case 1: got, want = gamma_get(&rd), vals[i] | 1
+		case 2: got, want = egk_get(&rd, widths[i] % 8), vals[i] >> 2
+		}
+		if got != want {
+			testing.expectf(t, false, "value %d: got %d want %d", i, got, want)
+			break
+		}
+	}
+	testing.expect(t, !rd.bad)
+	testing.expect(t, bits_left(&rd) < 8)
+	// running off the end sets bad and returns 0
+	_ = bits_get(&rd, 9)
+	testing.expect(t, rd.bad)
+}
+
+@(test)
+test_bits_writer_over :: proc(t: ^testing.T) {
+	buf: [5]u8
+	w := bit_writer(buf[:])
+	for _ in 0 ..< 3 { bits_put(&w, 0xffff, 16) }
+	n, ok := bits_finish(&w)
+	testing.expect(t, !ok)
+	testing.expect_value(t, n, 6)
+	testing.expect_value(t, buf[3], 0xff) // what fit was stored
+}
+
+@(test)
+test_bits_zigzag :: proc(t: ^testing.T) {
+	for d in ([?]i32{0, 1, -1, 2, -2, max(i32), min(i32)}) {
+		testing.expect_value(t, unzigzag(zigzag(d)), d)
+	}
+	testing.expect_value(t, zigzag(-1), 1)
+	testing.expect_value(t, zigzag(1), 2)
+}
+
+@(test)
+test_bits_width_pick :: proc(t: ^testing.T) {
+	hist: [33]u32
+	hist[3] = 100 // 100 small values, 2 outliers at 20 bits
+	hist[20] = 2
+	testing.expect_value(t, width_pick(&hist, 20, 102), 3)
+	hist = {}
+	hist[20] = 10 // all wide: the full-width form wins
+	testing.expect_value(t, width_pick(&hist, 20, 10), -1)
+	hist = {}
+	hist[0] = 50 // all zero deltas: 1 bit each
+	testing.expect_value(t, width_pick(&hist, 20, 50), 0)
+}
+
+@(test)
+test_bits_id_sets :: proc(t: ^testing.T) {
+	r := rand.create(2)
+	g := rand.default_random_generator(&r)
+	maps := [?]Id_Map{{bits = 10, mul = 1, inv = 1}, {bits = 10, mul = 0x2f5, inv = id_inverse(0x2f5, 10), xor = 0x1a3}}
+	scratch: [16]u64
+	ids, order, got: [1024]u32
+	buf: [512]u8
+	for m in maps {
+		for i in 0 ..< 1024 {
+			testing.expect_value(t, id_unmap(m, id_map(m, u32(i))), u32(i))
+		}
+		for count in ([?]int{0, 1, 5, 100, 1000}) {
+			MAX :: 1000
+			perm: [MAX]u32
+			for i in 0 ..< MAX { perm[i] = u32(i) }
+			rand.shuffle(perm[:], g)
+			copy(ids[:count], perm[:count])
+			w := bit_writer(buf[:])
+			ids_put(&w, m, ids[:count], scratch[:], order[:])
+			for s in scratch { testing.expect_value(t, s, 0) }
+			n, ok := bits_finish(&w)
+			testing.expect(t, ok)
+			if count == 0 { testing.expect(t, n <= 1) }
+			if count == 1000 { testing.expect(t, n <= 130) } // the bitmap form
+			rd := bit_reader(buf[:n])
+			c, ok2 := ids_get(&rd, m, MAX, got[:])
+			testing.expect(t, ok2)
+			testing.expect_value(t, c, count)
+			for i in 0 ..< c { testing.expect_value(t, got[i], order[i]) }
+			// truncated: fails, never reads past
+			if n > 1 {
+				rd = bit_reader(buf[:n / 2])
+				_, ok3 := ids_get(&rd, m, MAX, got[:])
+				testing.expect(t, !ok3)
+			}
+			// an out tighter than the set fails
+			if count > 1 {
+				rd = bit_reader(buf[:n])
+				_, ok4 := ids_get(&rd, m, MAX, got[:count - 1])
+				testing.expect(t, !ok4)
+			}
+		}
+	}
+	// an id that maps back past max_n is refused
+	w := bit_writer(buf[:])
+	big := [1]u32{1023}
+	ids_put(&w, maps[0], big[:], scratch[:], order[:])
+	n, _ := bits_finish(&w)
+	rd := bit_reader(buf[:n])
+	_, ok := ids_get(&rd, maps[0], 1000, got[:])
+	testing.expect(t, !ok)
+}
+
+@(test)
+test_bits_quat :: proc(t: ^testing.T) {
+	r := rand.create(3)
+	g := rand.default_random_generator(&r)
+	for _ in 0 ..< 10000 {
+		q := [4]f32{rand.float32_range(-1, 1, g), rand.float32_range(-1, 1, g), rand.float32_range(-1, 1, g), rand.float32_range(-1, 1, g)}
+		l := math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+		if l < 0.01 { continue }
+		q /= l
+		i, c := quat_pack(q, 10)
+		u, ok := quat_unpack(i, c, 10)
+		testing.expect(t, ok)
+		dot := abs(q.x * u.x + q.y * u.y + q.z * u.z + q.w * u.w)
+		if dot < 0.9999 {
+			testing.expectf(t, false, "quat %v came back %v (dot %v)", q, u, dot)
+			break
+		}
+	}
+	// three components past the unit sphere are refused
+	big := u32(1 << 10 - 1)
+	_, ok := quat_unpack(0, {big, big, big}, 10)
+	testing.expect(t, !ok)
+}
+
+// id_inverse is the inverse of an odd mul modulo 2^bits (Newton's iteration).
+@(private = "file")
+id_inverse :: proc(mul: u32, bits: uint) -> u32 {
+	x := mul
+	for _ in 0 ..< 5 { x *= 2 - mul * x }
+	return x & ((1 << bits) - 1)
+}

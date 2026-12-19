@@ -1,0 +1,344 @@
+package wire
+
+// Bit-level writer and reader for the snapshot and input codecs, and the integer codes they share:
+// zigzag, Elias gamma, exp-Golomb, the per-packet width pick, and sets of ids.
+//
+// Bits go LSB-first: the first value written sits in the low bits of the first byte. The writer
+// gathers bits in a 64-bit accumulator and stores 4 bytes at a time; the reader loads 8 bytes at
+// the bit position and shifts. Every value is at most 32 bits wide.
+//
+// The writer never writes past its buffer: once a store would not fit it sets `over` and keeps
+// counting bits, so a caller can report how many bytes the packet needed. The reader never reads
+// past its packet: a read that would run off the end returns 0 and sets `bad`, which stays set.
+// Decoders check `bad` before they commit anything.
+
+import "base:intrinsics"
+
+Bit_Writer :: struct {
+	buf:  []u8,
+	at:   int, // bytes stored
+	acc:  u64,
+	n:    uint, // bits held in acc, < 32 between calls
+	over: bool,
+}
+
+Bit_Reader :: struct {
+	buf: []u8,
+	pos: int, // bit position
+	end: int, // len(buf) * 8
+	bad: bool,
+}
+
+bit_writer :: #force_inline proc "contextless" (buf: []u8) -> Bit_Writer {
+	return {buf = buf}
+}
+
+bit_reader :: #force_inline proc "contextless" (buf: []u8) -> Bit_Reader {
+	return {buf = buf, end = len(buf) * 8}
+}
+
+// bits_put writes the low n bits of v, n <= 32. Bits of v above n must be zero.
+bits_put :: #force_inline proc "contextless" (w: ^Bit_Writer, v: u32, n: uint) {
+	w.acc |= u64(v) << w.n
+	w.n += n
+	if w.n >= 32 {
+		if w.at + 4 <= len(w.buf) {
+			intrinsics.unaligned_store((^u32le)(&w.buf[w.at]), u32le(w.acc))
+		} else {
+			w.over = true
+		}
+		w.at += 4
+		w.acc >>= 32
+		w.n -= 32
+	}
+}
+
+// bits_written is the number of bits written so far.
+bits_written :: #force_inline proc "contextless" (w: ^Bit_Writer) -> int {
+	return w.at * 8 + int(w.n)
+}
+
+// bits_finish stores the last partial bytes and returns the packet's length in bytes; ok is
+// false when the packet did not fit the buffer (bytes is then what it needed).
+bits_finish :: proc "contextless" (w: ^Bit_Writer) -> (bytes: int, ok: bool) {
+	tail := int((w.n + 7) / 8)
+	for i in 0 ..< tail {
+		if w.at + i < len(w.buf) { w.buf[w.at + i] = u8(w.acc >> (8 * uint(i))) } else { w.over = true }
+	}
+	w.at += tail
+	w.acc, w.n = 0, 0
+	return w.at, !w.over
+}
+
+@(private)
+bits_peek :: #force_inline proc "contextless" (r: ^Bit_Reader) -> u64 {
+	byte := r.pos >> 3
+	v: u64
+	if byte + 8 <= len(r.buf) {
+		v = u64(intrinsics.unaligned_load((^u64le)(&r.buf[byte])))
+	} else {
+		for i in 0 ..< 8 {
+			if byte + i < len(r.buf) { v |= u64(r.buf[byte + i]) << (8 * uint(i)) }
+		}
+	}
+	return v >> uint(r.pos & 7)
+}
+
+// bits_get reads n bits, n <= 32.
+bits_get :: #force_inline proc "contextless" (r: ^Bit_Reader, n: uint) -> u32 {
+	if r.pos + int(n) > r.end {
+		r.bad = true
+		r.pos = r.end
+		return 0
+	}
+	v := u32(bits_peek(r) & ((u64(1) << n) - 1))
+	r.pos += int(n)
+	return v
+}
+
+// bits_left is the number of unread bits.
+bits_left :: #force_inline proc "contextless" (r: ^Bit_Reader) -> int {
+	return r.end - r.pos
+}
+
+zigzag :: #force_inline proc "contextless" (d: i32) -> u32 {
+	return u32(d << 1) ~ u32(d >> 31)
+}
+
+unzigzag :: #force_inline proc "contextless" (z: u32) -> i32 {
+	return i32(z >> 1) ~ -i32(z & 1)
+}
+
+// bit_len is the number of bits v needs: 0 for 0.
+bit_len :: #force_inline proc "contextless" (v: u32) -> uint {
+	return 32 - uint(intrinsics.count_leading_zeros(v))
+}
+
+// gamma_put writes x >= 1 in Elias gamma: bit_len(x) - 1 zeros, a one, then the low bits of x.
+gamma_put :: #force_inline proc "contextless" (w: ^Bit_Writer, x: u32) {
+	nb := bit_len(x)
+	bits_put(w, 1 << (nb - 1), nb)
+	if nb > 1 { bits_put(w, x & ((1 << (nb - 1)) - 1), nb - 1) }
+}
+
+gamma_bits :: #force_inline proc "contextless" (x: u32) -> int {
+	return 2 * int(bit_len(x)) - 1
+}
+
+// gamma_get reads a gamma code; 0 (and bad set) for a malformed one.
+gamma_get :: #force_inline proc "contextless" (r: ^Bit_Reader) -> u32 {
+	if r.pos >= r.end {
+		r.bad = true
+		return 0
+	}
+	p := u32(bits_peek(r))
+	if p == 0 {
+		r.bad = true
+		r.pos = r.end
+		return 0
+	}
+	z := uint(intrinsics.count_trailing_zeros(p))
+	r.pos += int(z) + 1
+	if r.pos > r.end {
+		r.bad = true
+		r.pos = r.end
+		return 0
+	}
+	if z == 0 { return 1 }
+	return (1 << z) | bits_get(r, z)
+}
+
+// Exp-Golomb of order k for g >= 0: gamma(g >> k + 1), then the low k bits of g.
+egk_put :: #force_inline proc "contextless" (w: ^Bit_Writer, g: u32, k: uint) {
+	gamma_put(w, (g >> k) + 1)
+	if k > 0 { bits_put(w, g & ((1 << k) - 1), k) }
+}
+
+egk_bits :: #force_inline proc "contextless" (g: u32, k: uint) -> int {
+	return gamma_bits((g >> k) + 1) + int(k)
+}
+
+egk_get :: #force_inline proc "contextless" (r: ^Bit_Reader, k: uint) -> u32 {
+	hi := gamma_get(r) - 1
+	if k == 0 { return hi }
+	if hi >= 1 << (32 - k) {
+		r.bad = true
+		return 0
+	}
+	return hi << k | bits_get(r, k)
+}
+
+// A lane block of n values that are each `full` bits wide goes out in one of two forms, chosen by
+// size: 1 bit 1, then every value at full width; or 1 bit 0, 5 bits k, then per value 1 bit 0 and
+// k bits when it fits k bits, else 1 bit 1 and the full width. hist[b] counts the values of bit
+// length b. width_pick returns k, or -1 for the full-width form.
+width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> int {
+	best := count * int(full)
+	pick := -1
+	above := count
+	below := 0
+	for k in 0 ..< int(full) {
+		below += int(hist[k])
+		above -= int(hist[k])
+		cost := 5 + below * (1 + k) + above * (1 + int(full))
+		if cost < best {
+			best = cost
+			pick = k
+		}
+	}
+	return pick
+}
+
+// Sets of ids, each id < 2^b after the per-build id map. 1 bit form, then either a bitmap of 2^b
+// bits (form 1), or (form 0) gamma(count + 1), and when count > 0, 5 bits k and the gaps between
+// sorted ids (first id, then id - previous - 1) in exp-Golomb of order k.
+//
+// The encoder first sets the mapped ids in `scratch` (2^b bits, all clear on entry and on return),
+// so the list it writes is sorted by mapped id, and `order` receives the original ids in that
+// order: the order the masks and values that follow use.
+Id_Map :: struct {
+	bits: uint, // b
+	mul:  u32, // odd
+	inv:  u32, // mul's inverse mod 2^b
+	xor:  u32, // < 2^b
+}
+
+id_map :: #force_inline proc "contextless" (m: Id_Map, id: u32) -> u32 {
+	return ((id ~ m.xor) * m.mul) & ((1 << m.bits) - 1)
+}
+
+id_unmap :: #force_inline proc "contextless" (m: Id_Map, w: u32) -> u32 {
+	return ((w * m.inv) & ((1 << m.bits) - 1)) ~ m.xor
+}
+
+// ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)].
+ids_put :: proc "contextless" (w: ^Bit_Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+	words := (1 << m.bits + 63) / 64
+	for id in ids {
+		v := id_map(m, id)
+		scratch[v >> 6] |= 1 << (v & 63)
+	}
+	count := len(ids)
+	space := 1 << m.bits
+	k: uint
+	if count > 0 {
+		mean := (space - count) / count
+		k = bit_len(u32(max(mean, 1))) - 1
+	}
+	gaps := gamma_bits(u32(count) + 1)
+	if count > 0 {
+		gaps += 5
+		prev := -1
+		for wi in 0 ..< words {
+			word := scratch[wi]
+			for word != 0 {
+				v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+				word &= word - 1
+				gaps += egk_bits(u32(v - prev - 1), k)
+				prev = v
+			}
+		}
+	}
+	bitmap := gaps > space
+	bits_put(w, u32(bitmap), 1)
+	if !bitmap {
+		gamma_put(w, u32(count) + 1)
+		if count > 0 { bits_put(w, u32(k), 5) }
+	}
+	prev := -1
+	at := 0
+	for wi in 0 ..< words {
+		word := scratch[wi]
+		scratch[wi] = 0
+		if bitmap {
+			nb := min(64, space - wi * 64)
+			bits_put(w, u32(word), uint(min(nb, 32)))
+			if nb > 32 { bits_put(w, u32(word >> 32), uint(nb - 32)) }
+		}
+		for word != 0 {
+			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+			word &= word - 1
+			if !bitmap { egk_put(w, u32(v - prev - 1), k) }
+			prev = v
+			order[at] = id_unmap(m, u32(v))
+			at += 1
+		}
+	}
+}
+
+// ids_get reads a set into out (original ids, in wire order) and returns how many. It fails on a
+// truncated set, more ids than out holds, or an id that maps back to max_n or above.
+ids_get :: proc "contextless" (r: ^Bit_Reader, m: Id_Map, max_n: int, out: []u32) -> (n: int, ok: bool) {
+	space := 1 << m.bits
+	if bits_get(r, 1) == 1 {
+		for base := 0; base < space; base += 32 {
+			nb := min(32, space - base)
+			word := bits_get(r, uint(nb))
+			for word != 0 {
+				v := u32(base) + u32(intrinsics.count_trailing_zeros(word))
+				word &= word - 1
+				id := id_unmap(m, v)
+				if n >= len(out) || int(id) >= max_n { return n, false }
+				out[n] = id
+				n += 1
+			}
+		}
+		return n, !r.bad
+	}
+	c := gamma_get(r)
+	if r.bad || c == 0 { return 0, false }
+	count := int(c - 1)
+	if count > len(out) || count > space { return 0, false }
+	if count == 0 { return 0, true }
+	k := uint(bits_get(r, 5))
+	prev := -1
+	for i in 0 ..< count {
+		v := prev + 1 + int(egk_get(r, k))
+		if r.bad || v >= space { return i, false }
+		id := id_unmap(m, u32(v))
+		if int(id) >= max_n { return i, false }
+		out[i] = id
+		prev = v
+	}
+	return count, true
+}
+
+// Smallest-three quaternions: the largest of x, y, z, w (by magnitude) is left out, its sign made
+// positive by negating the whole quaternion, and the other three, each in [-1/sqrt 2, 1/sqrt 2],
+// go out in `bits` bits each. index is the left-out component, 0 to 3 in x, y, z, w order.
+QUAT_RANGE :: 0.70710678118654752
+
+quat_pack :: proc "contextless" (q: [4]f32, bits: uint) -> (index: u32, c: [3]u32) {
+	a := [4]f32{abs(q.x), abs(q.y), abs(q.z), abs(q.w)}
+	index = 0
+	for i in 1 ..< 4 { if a[i] > a[index] { index = u32(i) } }
+	s: f32 = -1 if q[index] < 0 else 1
+	steps := f32(u32(1) << bits - 1)
+	j := 0
+	for i in 0 ..< 4 {
+		if u32(i) == index { continue }
+		v := clamp(q[i] * s, -QUAT_RANGE, QUAT_RANGE)
+		c[j] = u32((v + QUAT_RANGE) / (2 * QUAT_RANGE) * steps + 0.5)
+		j += 1
+	}
+	return
+}
+
+// quat_unpack rebuilds a unit quaternion; ok is false when the three sent components square-sum
+// past 1 by more than the rounding of `bits` bits allows.
+quat_unpack :: proc "contextless" (index: u32, c: [3]u32, bits: uint) -> (q: [4]f32, ok: bool) {
+	steps := f32(u32(1) << bits - 1)
+	sum: f32
+	j := 0
+	for i in 0 ..< 4 {
+		if u32(i) == index { continue }
+		v := f32(c[j]) / steps * (2 * QUAT_RANGE) - QUAT_RANGE
+		q[i] = v
+		sum += v * v
+		j += 1
+	}
+	eps := 3 * (2 * QUAT_RANGE / steps)
+	if index > 3 || sum > 1 + eps { return {}, false }
+	q[index] = intrinsics.sqrt(max(1 - sum, 0))
+	return q, true
+}
