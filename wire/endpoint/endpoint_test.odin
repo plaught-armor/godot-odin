@@ -964,7 +964,7 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 		buf: [transport.MTU_DEFAULT]u8
 		N :: 20_000
 		top := c.cs.rx_top
-		checks := p.s.stats.tag_checks
+		checks, trials := p.s.stats.tag_checks, p.s.stats.rekey_trials
 		for _ in 0 ..< N {
 			n := LONG_HEADER + ACK_BYTES + crypto.TAG_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - LONG_HEADER - ACK_BYTES - crypto.TAG_BYTES))
 			for &b in buf[:n] { b = u8(rand.uint32(g)) }
@@ -976,7 +976,9 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 			packet_in(&p.s, &d)
 		}
 		testing.expect_value(t, p.s.stats.auth_failed, N)
-		testing.expect_value(t, p.s.stats.tag_checks - checks, N)
+		// Each one tried under both keys once a switch is on (a small WIRE_REKEY_AT).
+		testing.expect_value(t, p.s.stats.tag_checks - checks, N + p.s.stats.rekey_trials - trials)
+		testing.expect_value(t, p.s.stats.rekey_trials - trials > 0, WIRE_REKEY_AT != 0 && WIRE_REKEY_AT < N)
 		testing.expect_value(t, c.cs.rx_top, top)
 		h, _ := server(&p.c)
 		data := [?]u8{1, 2, 3}

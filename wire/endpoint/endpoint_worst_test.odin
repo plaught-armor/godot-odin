@@ -12,6 +12,9 @@ import "core:time"
 import "../crypto"
 import "../transport"
 
+// The full-length floods: minutes each.
+WIRE_LONG_TESTS :: #config(WIRE_LONG_TESTS, false)
+
 // One kind of junk, each dropped by exactly one counter before any state changes.
 @(private = "file")
 Junk :: enum u8 {
@@ -223,14 +226,22 @@ test_worst_junk_flood :: proc(t: ^testing.T) {
 }
 
 // W7: the spoofed failed-tag attack. Anyone on the path who reads a long-form header has the
-// connection id, and each forgery naming it counts toward crypto.session_fail_limit, after which
-// the connection closes. This measures how fast the server takes such forgeries, prints the time
-// to each cipher's limit at that rate (the docs carry it), and checks the close end to end from
-// just below the limit.
+// connection id, and each forgery naming it counts as a failed tag on the current key. At
+// rekey_at (half the cipher's limit) the server asks the client to move its send key on, so the
+// flood never reaches the limit: legit traffic goes on through it, intact, across every switch.
+// Default build: the count is set just below rekey_at partway in (ChaCha's 2^31 takes hours);
+// -define:WIRE_REKEY_AT=n: rekeys come from the flood alone; -define:WIRE_LONG_TESTS=true: the
+// full 2^25-forgery AES-GCM-8 flood, real rekey_at. Then the hard limit still closes, once, with
+// one error. Only the server's side: a client takes data from its server's address alone, which
+// a socket here cannot send from (the Ring tests spoof the client).
+@(private = "file")
+st0_rekeys :: #force_inline proc(st: Stats) -> bool { return st.rekey_requests == 0 }
+
 @(test)
 test_worst_fail_limit :: proc(t: ^testing.T) {
 	if TEST_BACKEND == .Ring { return }
-	for cipher in ([?]crypto.Cipher{.ChaCha, .AES}) {
+	ciphers := [?]crypto.Cipher{.AES} when WIRE_LONG_TESTS else [?]crypto.Cipher{.ChaCha, .AES}
+	for cipher in ciphers {
 		p: Pair
 		cfg := Config{channels = CHANS[:], cipher = cipher}
 		if !testing.expect(t, pair_open(&p, cfg, cfg)) { pair_close(&p); return }
@@ -241,25 +252,52 @@ test_worst_fail_limit :: proc(t: ^testing.T) {
 		c := &p.s.conns[ci]
 		testing.expect_value(t, c.sess.cipher, cipher)
 		limit := crypto.session_fail_limit(&c.sess)
+		at := rekey_at(&c.sess)
+		K := int(at) + 1 << 20 when WIRE_LONG_TESTS else 200_000
+		BATCHES :: 16 // of 64 forgeries a step, a server poll after each
+		DT :: 20_000_000 // a step: 1024 forgeries and a message each way in 20 ms
 		drops0 := server_drops(&p)
-		K :: 200_000
+		h, _ := server(&p.c)
+		buf: [100]u8
+		sent, first := 0, len(p.rs.msgs)
 		start := time.tick_now()
 		for a.n < K {
-			junk_send(&a, min(64, K - a.n), Junk.Forged)
-			poll(&p.s, p.now)
+			when WIRE_REKEY_AT == 0 && !WIRE_LONG_TESTS {
+				if a.n >= K / 4 && c.auth_fails < at - 1000 && st0_rekeys(p.s.stats) { c.auth_fails = at - 1000 }
+			}
+			for _ in 0 ..< BATCHES {
+				if a.n == K { break }
+				junk_send(&a, min(64, K - a.n), Junk.Forged)
+				poll(&p.s, p.now)
+			}
+			if send(&p.c, h, 0, pattern(buf[:], sent, len(buf)), p.now) == .Ok { sent += 1 }
+			step(&p, 1, DT)
 		}
 		for spin := 0; p.s.stats.auth_failed < a.sent[.Forged] && spin < 1_000_000; spin += 1 { poll(&p.s, p.now) }
 		took := time.tick_since(start)
+		for spin := 0; len(p.rs.msgs) - first < sent && spin < 10_000; spin += 1 { step(&p, 1, DT) }
 		drops := server_drops(&p) - drops0
-		rate := f64(p.s.stats.auth_failed) / time.duration_seconds(took)
-		fmt.printfln("W7 %v over %v: %d forgeries taken in %v (%.0f/s), kernel drops %d; the limit of %d failed %d-byte tags takes %.0f s (%.2f hours) at that rate",
-			cipher, TEST_BACKEND, p.s.stats.auth_failed, took, rate, drops, limit, crypto.session_tag_bytes(&c.sess), f64(limit) / rate, f64(limit) / rate / 3600)
+		st := p.s.stats
+		rate := f64(st.auth_failed) / time.duration_seconds(took)
+		fmt.printfln("W7 %v over %v: %d forgeries taken in %v (%.0f/s), kernel drops %d; rekey_at %d (limit %d, %d-byte tags), %.0f s (%.2f hours) at that rate; %d rekeys, %d requests, %d trial opens, %d stale; %d legit msgs through",
+			cipher, TEST_BACKEND, st.auth_failed, took, rate, drops, at, limit, crypto.session_tag_bytes(&c.sess), f64(at) / rate, f64(at) / rate / 3600,
+			st.rekeys, st.rekey_requests, st.rekey_trials, st.rekey_stale, sent)
 		testing.expect_value(t, drops, 0)
-		testing.expect_value(t, p.s.stats.auth_failed, a.sent[.Forged])
-		testing.expect_value(t, c.auth_fails, u64(a.sent[.Forged]))
+		testing.expect_value(t, st.auth_failed, a.sent[.Forged])
+		testing.expect(t, st.rekeys >= 1)
+		testing.expect_value(t, p.c.stats.rekeys_tx, st.rekeys)
+		testing.expect_value(t, st.rekey_timeouts, 0)
+		testing.expect_value(t, st.integrity_closed, 0)
+		// A small WIRE_REKEY_AT is reached faster than REKEY_MIN_NS lets switches come.
+		testing.expect(t, c.auth_fails < (limit if WIRE_REKEY_AT != 0 else at))
+		testing.expect_value(t, len(p.rs.msgs) - first, sent)
+		for m, i in p.rs.msgs[first:] {
+			if m.chan != 0 || len(m.data) != len(buf) || !is_pattern(m.data, i) { testing.fail_now(t, "a legit message differs") }
+		}
 		testing.expect_value(t, conn_count(&p.s), 1)
 		testing.expect_value(t, nlogged, 0)
-		// From just below the limit: the last forgeries close the connection, once, with one error.
+		// From just below the hard limit: the last forgeries close the connection, once, with one
+		// error, rekey asked or not.
 		c.auth_fails = limit - 10
 		junk_send(&a, 10, Junk.Forged)
 		for spin := 0; p.s.stats.integrity_closed == 0 && spin < 100000; spin += 1 { poll(&p.s, p.now) }
