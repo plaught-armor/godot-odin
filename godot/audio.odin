@@ -201,12 +201,40 @@ audio_process :: proc(c: ^Class($T), $f: proc(self: ^T, src: []Audio_Frame, dst:
 
 @(private)
 audio_virtual :: proc(list: ^[dynamic]^Virtual, name: cstring, hash: u32, call: gde.ClassCallVirtual) {
+	audio_registered = true
 	v := new(Virtual)
 	gde.string_name_new_with_utf8_chars(&v.name, name)
 	v.hash = hash
 	v.call = call
 	append(list, v)
 	append(&owned, &v.name)
+}
+
+// True once a class registered a real-time virtual.
+@(private)
+audio_registered: bool
+
+// Holds the audio server's lock across an unload of a library with real-time classes, from
+// `deinitialize` at the scene level, before anything unregisters. The engine frees each Odin
+// instance as its class unregisters, then unmaps the library, then a hot reload recreates the
+// instances; without the lock the audio thread can be inside an Odin `_mix` that whole time, on
+// an instance being freed or in code being unmapped. The lock waits out a mix in progress and
+// keeps the next one from starting. Unlocking is the engine's own: a deferred call of
+// AudioServer.unlock, which the main thread runs at its next message flush, after the reload (or
+// plain unload) returns, so no Odin code needs to outlive the library. Skipped at engine shutdown
+// (no main loop by then): the server's finish waits for the mix thread, which would wait on the lock.
+@(private)
+audio_unload_lock :: proc() {
+	if !audio_registered { return }
+	if engine_get_main_loop(engine_singleton()) == nil { return }
+	server := audio_server_singleton()
+	if server == nil { return }
+	audio_server_lock(server)
+	method := static_name("unlock")
+	unlock := callable_new(Object(server), method)
+	callable_call_deferred(&unlock)
+	destroy[.CALLABLE](&unlock)
+	destroy[.STRING_NAME](&method)
 }
 
 // The violation counts since the library loaded. Any thread.

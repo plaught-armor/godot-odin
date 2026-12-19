@@ -430,6 +430,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 		return
 	}
 	if level != .INITIALIZATION_SCENE { return }
+	audio_unload_lock()
 	engine := engine_singleton()
 	for i := len(singletons) - 1; i >= 0; i -= 1 { engine_unregister_singleton(engine, singletons[i]^) }
 	coroutine_close()
