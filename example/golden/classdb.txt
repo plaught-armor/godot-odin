@@ -161,6 +161,7 @@ class Bag : RefCounted
   method multimesh_move(origins: PackedVector3Array usage=6, visible: int usage=6, teleport: int usage=6) -> Nil usage=6 flags=1
   method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method named(s: String usage=6) -> StringName usage=6 flags=1
+  method netsync_check() -> String usage=6 flags=1
   method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method occluder_done() -> Nil usage=6 flags=1
   method occluder_place(scenario: RID usage=6) -> Nil usage=6 flags=1

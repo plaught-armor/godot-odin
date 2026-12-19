@@ -31,7 +31,8 @@ done
 echo "bindgen golden: PASS"
 # The alias packages regenerated from the committed godot/*.odin match the committed godot/*/ ones.
 python3 ../tools/odin_aliasgen.py "$scratch/aliasgen"
-alias_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort; }
+# godot/Netsync is hand-written, not an alias package.
+alias_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -vx Netsync | sort; }
 if ! diff -u <(alias_dirs ../godot) <(alias_dirs "$scratch/aliasgen/godot"); then echo "alias golden: FAIL package list"; exit 1; fi
 for d in $(alias_dirs ../godot); do
 	if ! diff -ru "../godot/$d" "$scratch/aliasgen/godot/$d"; then echo "alias golden: FAIL $d"; exit 1; fi
@@ -154,7 +155,12 @@ if ! grep -q "Bad: odin_podgen.py read 2 fields: rerun it" <<<"$bad_out"; then p
 echo "pod stale bad: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
-odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
+# package wire and its tests: the transport, the handshake, the channels and the snapshots.
+odin test ../wire -o:speed 2>&1 | tail -3
+# godot/Netsync imports wire through the wire collection; the godot package itself builds without
+# it, as the peer builds below show.
+wire_collection=-collection:wire=$(realpath ../wire)
+odin build src -build-mode:shared -debug "$wire_collection" -out:project/bin/libexample.linux.x86_64.so
 # leaks NAME TEXT: fails when the engine's shutdown in TEXT reports objects, resources or RIDs
 # left alive, which an Odin binding that drops a reference leaves behind.
 leaks() {
@@ -279,6 +285,13 @@ if [ $# -gt 0 ]; then
 	errors saveload "$saveload"
 	grep '^saveload:' <<<"$saveload"
 	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
+	# Netsync over wire: the Ring link with loss, duplication and reordering, the fuzz, and UDP over
+	# 127.0.0.1 encrypted and plaintext. No engine errors.
+	netsync=$("$1" --headless --path project -s netsync_test.gd 2>&1) || { printf '%s\n' "$netsync"; echo "netsync: FAIL exit"; exit 1; }
+	leaks netsync "$netsync"
+	errors netsync "$netsync"
+	grep '^netsync:' <<<"$netsync"
+	grep -q '^netsync: PASS' <<<"$netsync" || exit 1
 	# An Odin class whose parent is an extension class is refused: one engine error names both, for a
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.
@@ -690,9 +703,9 @@ while c.recv(65536): pass
 	# An optimized -debug build inlines the bounds trap and the method into their callers: the report
 	# still names the stop, from the inlined procs .debug_info records, and prints each call the
 	# inlined code stands in for. The debug build goes back after.
-	odin build src -build-mode:shared -o:speed -debug -out:project/bin/libexample.linux.x86_64.so
+	odin build src -build-mode:shared -o:speed -debug "$wire_collection" -out:project/bin/libexample.linux.x86_64.so
 	bounds=$("$1" --headless --path project -s bounds_test.gd -- contextless 2>&1 || true)
-	odin build src -build-mode:shared -debug -out:project/bin/libexample.linux.x86_64.so
+	odin build src -build-mode:shared -debug "$wire_collection" -out:project/bin/libexample.linux.x86_64.so
 	clean "optimized bounds" "$bounds"
 	if ! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
 		! grep -q '^0x[0-9a-f]*: runtime::bounds_trap at .*/error_checks.odin:[0-9]' <<<"$bounds" ||

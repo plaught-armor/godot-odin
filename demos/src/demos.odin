@@ -25,6 +25,7 @@ register :: proc() {
 	register_churn()
 	register_chunks()
 	register_compute()
+	register_netsync()
 	register_saveload()
 	register_audio()
 }
