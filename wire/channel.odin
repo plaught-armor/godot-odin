@@ -1,0 +1,549 @@
+package wire
+
+// Channels: the messages inside a data packet.
+//
+// A data packet's plaintext is an ack block, then frames:
+//
+//   ack     u64 ack_top    highest packet seq received from the peer (0: none yet)
+//           u64 ack_mask   bit i set: packet ack_top - 1 - i was received too
+//   frame   u8  channel    index into the endpoint's channel list
+//           u8  flags      bit 0: fragment; other bits must be 0
+//           u16 msg id     per channel, wraps
+//           u16 len        payload bytes in this frame
+//           [fragment only] u8 index, u8 count
+//           payload
+//
+// All integers little-endian. A message of up to FRAG_BYTES goes in one frame; a longer one
+// (up to MAX_MESSAGE) is split into FRAG_BYTES pieces, the last one shorter, each in its own
+// frame. A full fragment frame fills one MTU_DEFAULT packet exactly.
+//
+// Kinds:
+//   .Unreliable  delivered as it arrives, duplicates and all; fragments reassemble in one of
+//                REASM_SLOTS slots per connection, freed after REASM_EXPIRE_NS.
+//   .Sequenced   like .Unreliable, but a message older than the newest delivered one is dropped.
+//   .Reliable    ordered and resent until acked. Acks are per packet: the sender keeps a sent
+//                packet table (seq -> the channel, msg id and fragment of each reliable frame in
+//                it) and a packet ack marks those fragments delivered. An unacked fragment is
+//                resent after 1.25 RTT + 10 ms. At most WINDOW messages are in flight per channel.
+//
+// Memory is fixed at endpoint_open. Message bytes live in a per-connection chunk pool
+// (chunks_per_conn chunks of FRAG_BYTES): a reliable message holds its chunks until acked on the
+// sender and until delivered in order on the receiver; a fragmented unreliable message holds
+// them until it completes or expires. Send refuses (Send_Result) instead of growing anything.
+//
+// The receiver checks every frame of a packet before it acts on any, and drops the whole packet
+// (counted in Endpoint_Stats.bad_frames) when one is malformed. A packet is acked only when every
+// reliable frame in it could be stored, so an ack always means delivered or buffered.
+
+import "core:encoding/endian"
+import "core:mem"
+
+Channel_Kind :: enum u8 {
+	Unreliable,
+	Sequenced,
+	Reliable,
+}
+
+MAX_CHANNELS :: 8
+WINDOW :: 256
+MAX_MESSAGE :: 65536
+ACK_BYTES :: 16
+FRAME_HEADER :: 6
+FRAME_FRAG_HEADER :: 8
+// Fills one MTU_DEFAULT packet: header, ack block, fragment frame header, payload, tag.
+FRAG_BYTES :: MTU_DEFAULT - DATA_HEADER - ACK_BYTES - FRAME_FRAG_HEADER - TAG_BYTES
+MAX_FRAGS :: (MAX_MESSAGE + FRAG_BYTES - 1) / FRAG_BYTES
+MAX_REFS :: 16 // reliable frames one packet can carry
+REASM_SLOTS :: 8
+REASM_EXPIRE_NS :: 1_000_000_000
+RTT_INITIAL_NS :: 100_000_000
+
+#assert(MAX_FRAGS < 64) // fragment masks are one u64
+
+Send_Result :: enum u8 {
+	Ok,
+	Not_Connected, // the handle names no live connection
+	Bad_Channel,
+	Too_Big, // over MAX_MESSAGE
+	Window_Full, // WINDOW reliable messages unacked on this channel
+	Table_Full, // the sent packet table has no room for this message's packets
+	No_Memory, // the connection's chunk pool is out of chunks
+	Tx_Full, // the transport had no datagram to write into
+}
+
+@(private)
+Ref :: struct {
+	chan: u8,
+	frag: u8,
+	msg:  u16,
+}
+
+@(private)
+Sent :: struct {
+	seq:     u64,
+	sent_ns: i64,
+	nrefs:   u8,
+	refs:    [MAX_REFS]Ref,
+}
+
+// One message held in chunks: a reliable message on either side, or an unreliable one being
+// reassembled.
+@(private)
+Held_Msg :: struct {
+	live:     bool,
+	chan:     u8,
+	nfrag:    u8,
+	id:       u16,
+	last_len: u16, // bytes in the last fragment
+	mask:     u64, // sender: fragments acked; receiver: fragments stored
+	when_ns:  i64, // sender: last (re)send; receiver: first fragment, for expiry
+	chunks:   [MAX_FRAGS]u16,
+}
+
+@(private)
+Chan :: struct {
+	kind:     Channel_Kind,
+	tx_id:    u16, // next msg id to send (.Reliable: next new message)
+	tx_base:  u16, // .Reliable: oldest unacked msg id
+	rx_next:  u16, // .Reliable: next msg id to deliver
+	rx_last:  u16, // .Sequenced: newest delivered
+	rx_have:  bool,
+	tx_msgs:  []Held_Msg, // .Reliable: WINDOW
+	rx_msgs:  []Held_Msg, // .Reliable: WINDOW
+}
+
+// Per-connection channel state, carved from one block at endpoint_open.
+@(private)
+Chan_Set :: struct {
+	chans:      [MAX_CHANNELS]Chan,
+	nchan:      int,
+	chunk_mem:  []u8,
+	chunk_free: []u16,
+	nfree:      int,
+	reasm:      [REASM_SLOTS]Held_Msg,
+	sent:       []Sent, // pow2
+	srtt_ns:    i64,
+	rtt_seq:    u64, // newest packet an RTT sample came from
+	peer_top:   u64, // highest of our packet seqs the peer acked
+	rx_top:     u64, // highest packet seq received
+	rx_mask:    u64,
+	ack_due:    bool, // a packet with a reliable frame arrived since our last packet
+}
+
+@(private)
+chan_bytes :: proc(kinds: []Channel_Kind, chunks, sent: int) -> int {
+	n := chunks * FRAG_BYTES + chunks * size_of(u16) + sent * size_of(Sent)
+	for k in kinds { if k == .Reliable { n += 2 * WINDOW * size_of(Held_Msg) } }
+	return n
+}
+
+@(private)
+chan_init :: proc(cs: ^Chan_Set, kinds: []Channel_Kind, chunks, sent: int, block: []u8) {
+	cs^ = {}
+	cs.nchan = len(kinds)
+	off := 0
+	take :: proc(block: []u8, off: ^int, $T: typeid, n: int) -> []T {
+		p := mem.align_forward_int(off^, align_of(T))
+		s := mem.slice_data_cast([]T, block[p:][:n * size_of(T)])
+		off^ = p + n * size_of(T)
+		return s
+	}
+	for k, i in kinds {
+		cs.chans[i].kind = k
+		if k == .Reliable {
+			cs.chans[i].tx_msgs = take(block, &off, Held_Msg, WINDOW)
+			cs.chans[i].rx_msgs = take(block, &off, Held_Msg, WINDOW)
+		}
+	}
+	cs.sent = take(block, &off, Sent, sent)
+	cs.chunk_free = take(block, &off, u16, chunks)
+	cs.chunk_mem = block[off:][:chunks * FRAG_BYTES]
+	for i in 0 ..< chunks { cs.chunk_free[i] = u16(chunks - 1 - i) }
+	cs.nfree = chunks
+	cs.srtt_ns = RTT_INITIAL_NS
+}
+
+@(private)
+chan_reset :: proc(cs: ^Chan_Set) {
+	kinds: [MAX_CHANNELS]Channel_Kind
+	for i in 0 ..< cs.nchan { kinds[i] = cs.chans[i].kind }
+	for i in 0 ..< cs.nchan {
+		c := &cs.chans[i]
+		tx, rx := c.tx_msgs, c.rx_msgs
+		mem.zero_slice(tx)
+		mem.zero_slice(rx)
+		c^ = {kind = kinds[i], tx_msgs = tx, rx_msgs = rx}
+	}
+	mem.zero_slice(cs.sent)
+	n := len(cs.chunk_free)
+	for i in 0 ..< n { cs.chunk_free[i] = u16(n - 1 - i) }
+	cs.nfree = n
+	cs.reasm = {}
+	cs.srtt_ns, cs.rtt_seq, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, 0, false
+}
+
+@(private)
+chunk :: #force_inline proc "contextless" (cs: ^Chan_Set, i: u16) -> []u8 {
+	return cs.chunk_mem[int(i) * FRAG_BYTES:][:FRAG_BYTES]
+}
+
+@(private)
+chunk_take :: #force_inline proc "contextless" (cs: ^Chan_Set) -> (u16, bool) {
+	if cs.nfree == 0 { return 0, false }
+	cs.nfree -= 1
+	return cs.chunk_free[cs.nfree], true
+}
+
+// Sender messages hold all nfrag chunks; receiver messages hold the chunks whose mask bit is set.
+@(private)
+held_release :: proc "contextless" (cs: ^Chan_Set, m: ^Held_Msg, all: bool) {
+	if !m.live { return }
+	for f in 0 ..< int(m.nfrag) {
+		if all || m.mask & (u64(1) << uint(f)) != 0 {
+			cs.chunk_free[cs.nfree] = m.chunks[f]
+			cs.nfree += 1
+		}
+	}
+	m.live = false
+}
+
+@(private)
+held_len :: #force_inline proc "contextless" (m: ^Held_Msg) -> int {
+	return (int(m.nfrag) - 1) * FRAG_BYTES + int(m.last_len)
+}
+
+@(private)
+held_gather :: proc "contextless" (cs: ^Chan_Set, m: ^Held_Msg, dst: []u8) -> []u8 {
+	n := held_len(m)
+	for f in 0 ..< int(m.nfrag) {
+		k := FRAG_BYTES if f < int(m.nfrag) - 1 else int(m.last_len)
+		copy(dst[f * FRAG_BYTES:][:k], chunk(cs, m.chunks[f])[:k])
+	}
+	return dst[:n]
+}
+
+@(private)
+put_frame_header :: #force_inline proc "contextless" (dst: []u8, chan: u8, id: u16, n: int, frag, count: int) -> int {
+	dst[0] = chan
+	dst[1] = 1 if count > 1 else 0
+	endian.unchecked_put_u16le(dst[2:], id)
+	endian.unchecked_put_u16le(dst[4:], u16(n))
+	if count > 1 {
+		dst[6] = u8(frag)
+		dst[7] = u8(count)
+		return FRAME_FRAG_HEADER
+	}
+	return FRAME_HEADER
+}
+
+// Acks ---------------------------------------------------------------------------------------
+
+// The receive side of packet acks: record that packet seq arrived.
+@(private)
+ack_note :: proc "contextless" (cs: ^Chan_Set, seq: u64) {
+	if seq > cs.rx_top {
+		d := seq - cs.rx_top
+		// Odin defines a shift by the full width as 0, so d == 64 keeps only the old top's bit.
+		cs.rx_mask = 0 if cs.rx_top == 0 || d > 64 else (cs.rx_mask << d) | (u64(1) << (d - 1))
+		cs.rx_top = seq
+	} else if seq < cs.rx_top && cs.rx_top - seq <= 64 {
+		cs.rx_mask |= u64(1) << (cs.rx_top - seq - 1)
+	}
+}
+
+// The send side: the peer acked packet ack_top and those in ack_mask. Frees acked reliable
+// fragments and messages, and takes an RTT sample.
+@(private)
+ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask: u64, now_ns: i64) {
+	if ack_top == 0 { return }
+	if ack_top > cs.peer_top { cs.peer_top = ack_top }
+	n := u64(len(cs.sent))
+	for i: u64 = 0; i <= 64 && i < ack_top; i += 1 {
+		if i > 0 && ack_mask & (u64(1) << (i - 1)) == 0 { continue }
+		s := ack_top - i
+		e := &cs.sent[s & (n - 1)]
+		if e.seq != s { continue }
+		if i == 0 && s > cs.rtt_seq {
+			sample := now_ns - e.sent_ns
+			if sample < 0 { sample = 0 }
+			cs.srtt_ns += (sample - cs.srtt_ns) / 8
+			cs.rtt_seq = s
+		}
+		for r in e.refs[:e.nrefs] { ref_acked(cs, r) }
+		e.nrefs = 0
+		e.seq = 0
+	}
+}
+
+@(private)
+ref_acked :: proc "contextless" (cs: ^Chan_Set, r: Ref) {
+	c := &cs.chans[r.chan]
+	m := &c.tx_msgs[r.msg % WINDOW]
+	if !m.live || m.id != r.msg { return }
+	m.mask |= u64(1) << uint(r.frag)
+	if m.mask != (u64(1) << uint(m.nfrag)) - 1 { return }
+	held_release(cs, m, true)
+	for c.tx_base != c.tx_id && !c.tx_msgs[c.tx_base % WINDOW].live { c.tx_base += 1 }
+}
+
+// Whether the sent table slot for packet seq can take a new entry: free, or holding a packet
+// the peer can no longer ack (more than 64 behind its newest ack).
+@(private)
+sent_usable :: #force_inline proc "contextless" (cs: ^Chan_Set, seq: u64) -> bool {
+	e := &cs.sent[seq & u64(len(cs.sent) - 1)]
+	return e.seq == 0 || e.nrefs == 0 || e.seq + 64 < cs.peer_top
+}
+
+// Receive --------------------------------------------------------------------------------------
+
+@(private)
+Frame :: struct {
+	chan:   u8,
+	frag:   bool,
+	id:     u16,
+	index:  u8,
+	count:  u8,
+	data:   []u8,
+}
+
+@(private)
+frame_next :: proc "contextless" (p: []u8, off: ^int, nchan: int, f: ^Frame) -> (ok: bool) {
+	rest := p[off^:]
+	if len(rest) < FRAME_HEADER { return false }
+	f.chan, f.frag = rest[0], rest[1] == 1
+	if int(f.chan) >= nchan || rest[1] > 1 { return false }
+	f.id = endian.unchecked_get_u16le(rest[2:])
+	n := int(endian.unchecked_get_u16le(rest[4:]))
+	h := FRAME_HEADER
+	f.index, f.count = 0, 1
+	if f.frag {
+		if len(rest) < FRAME_FRAG_HEADER { return false }
+		f.index, f.count = rest[6], rest[7]
+		h = FRAME_FRAG_HEADER
+		if f.count < 2 || int(f.count) > MAX_FRAGS || f.index >= f.count { return false }
+		if f.index < f.count - 1 {
+			if n != FRAG_BYTES { return false }
+		} else if n < 1 || n > FRAG_BYTES { return false }
+	} else if n > FRAG_BYTES { return false }
+	if len(rest) < h + n { return false }
+	f.data = rest[h:][:n]
+	off^ += h + n
+	return true
+}
+
+// newer: a is after b in u16 sequence space.
+@(private)
+newer :: #force_inline proc "contextless" (a, b: u16) -> bool {
+	return a != b && a - b < 0x8000
+}
+
+// Send -----------------------------------------------------------------------------------------
+
+@(private)
+frag_count :: #force_inline proc "contextless" (n: int) -> int {
+	return max(1, (n + FRAG_BYTES - 1) / FRAG_BYTES)
+}
+
+@(private)
+frag_piece :: #force_inline proc "contextless" (data: []u8, f: int) -> []u8 {
+	lo := f * FRAG_BYTES
+	return data[lo:min(lo + FRAG_BYTES, len(data))]
+}
+
+@(private)
+chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
+	conn := &e.conns[ci]
+	cs := &conn.cs
+	ch := &cs.chans[chan]
+	nfrag := frag_count(len(data))
+	if ch.kind != .Reliable {
+		id := ch.tx_id
+		ch.tx_id += 1
+		for f in 0 ..< nfrag {
+			if r := pkt_frame(e, ci, u8(chan), id, frag_piece(data, f), f, nfrag, false); r != .Ok { return r }
+		}
+		return .Ok
+	}
+	if ch.tx_id - ch.tx_base >= WINDOW { return .Window_Full }
+	if cs.nfree < nfrag { return .No_Memory }
+	// Every packet this message may need must have a usable sent table slot: the open packet (or
+	// the next one) and one more per fragment, for when a packet fills up.
+	first := conn.sess.tx_seq + 1
+	if e.op.d != nil && e.op.ci == ci { first = e.op.seq }
+	for k in 0 ..= u64(nfrag) {
+		if !sent_usable(cs, first + k) { return .Table_Full }
+	}
+	id := ch.tx_id
+	m := &ch.tx_msgs[id % WINDOW]
+	m^ = {live = true, chan = u8(chan), nfrag = u8(nfrag), id = id, when_ns = e.now}
+	m.last_len = u16(len(data) - (nfrag - 1) * FRAG_BYTES)
+	for f in 0 ..< nfrag {
+		k, _ := chunk_take(cs)
+		m.chunks[f] = k
+		copy(chunk(cs, k), frag_piece(data, f))
+	}
+	ch.tx_id += 1
+	// The message is stored: a frame that does not go out now goes out on resend.
+	gen := conn.gen
+	for f in 0 ..< nfrag {
+		if pkt_frame(e, ci, u8(chan), id, held_piece(cs, m, f), f, nfrag, true) != .Ok { break }
+	}
+	return .Ok if conn.gen == gen else .Not_Connected
+}
+
+@(private)
+held_piece :: #force_inline proc "contextless" (cs: ^Chan_Set, m: ^Held_Msg, f: int) -> []u8 {
+	n := FRAG_BYTES if f < int(m.nfrag) - 1 else int(m.last_len)
+	return chunk(cs, m.chunks[f])[:n]
+}
+
+// Resends every unacked fragment of reliable messages last sent 1.25 RTT + 10 ms ago.
+@(private)
+chan_resend :: proc(e: ^Endpoint, ci: int) {
+	conn := &e.conns[ci]
+	cs := &conn.cs
+	gen := conn.gen
+	wait := cs.srtt_ns * 5 / 4 + 10_000_000
+	for i in 0 ..< cs.nchan {
+		ch := &cs.chans[i]
+		if ch.kind != .Reliable { continue }
+		for id := ch.tx_base; id != ch.tx_id; id += 1 {
+			m := &ch.tx_msgs[id % WINDOW]
+			if !m.live || m.id != id || e.now - m.when_ns < wait { continue }
+			m.when_ns = e.now
+			for f in 0 ..< int(m.nfrag) {
+				if m.mask & (u64(1) << uint(f)) != 0 { continue }
+				if pkt_frame(e, ci, u8(i), id, held_piece(cs, m, f), f, int(m.nfrag), true) != .Ok || conn.gen != gen { return }
+				e.stats.resent_frags += 1
+			}
+		}
+	}
+}
+
+// Receive --------------------------------------------------------------------------------------
+
+// Whether reliable frame f would take a chunk if stored now.
+@(private)
+rel_needs_chunk :: proc "contextless" (ch: ^Chan, f: ^Frame) -> bool {
+	if f.id - ch.rx_next >= WINDOW { return false }
+	m := &ch.rx_msgs[f.id % WINDOW]
+	if !m.live { return true }
+	return m.id == f.id && m.nfrag == f.count && m.mask & (u64(1) << uint(f.index)) == 0
+}
+
+// One decrypted data packet body: the ack block, then frames.
+@(private)
+chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
+	conn := &e.conns[ci]
+	cs := &conn.cs
+	ack_top := endian.unchecked_get_u64le(body)
+	ack_mask := endian.unchecked_get_u64le(body[8:])
+	if ack_top > conn.sess.tx_seq { e.stats.bad_ack += 1; return }
+	frames := body[ACK_BYTES:]
+	// Pass 1: every frame well formed, and room for every reliable frame to be stored.
+	need := 0
+	reliable := false
+	f: Frame
+	for off := 0; off < len(frames); {
+		if !frame_next(frames, &off, cs.nchan, &f) { e.stats.bad_frames += 1; return }
+		ch := &cs.chans[f.chan]
+		if ch.kind == .Reliable {
+			reliable = true
+			if rel_needs_chunk(ch, &f) { need += 1 }
+		}
+	}
+	if need > cs.nfree { e.stats.no_memory += 1; return }
+	ack_apply(cs, ack_top, ack_mask, e.now)
+	ack_note(cs, seq)
+	if reliable { cs.ack_due = true }
+	// Pass 2: store and deliver. A callback may end the connection: stop when gen moves.
+	gen := conn.gen
+	for off := 0; off < len(frames); {
+		frame_next(frames, &off, cs.nchan, &f)
+		ch := &cs.chans[f.chan]
+		switch ch.kind {
+		case .Reliable:
+			if rel_needs_chunk(ch, &f) {
+				m := &ch.rx_msgs[f.id % WINDOW]
+				if !m.live { m^ = {live = true, chan = f.chan, nfrag = f.count, id = f.id} }
+				k, _ := chunk_take(cs)
+				need -= 1
+				m.chunks[f.index] = k
+				copy(chunk(cs, k), f.data)
+				m.mask |= u64(1) << uint(f.index)
+				if f.index == f.count - 1 { m.last_len = u16(len(f.data)) }
+			}
+			// Deliver what is now in order.
+			for {
+				m := &ch.rx_msgs[ch.rx_next % WINDOW]
+				if !m.live || m.id != ch.rx_next || m.mask != (u64(1) << uint(m.nfrag)) - 1 { break }
+				msg := held_gather(cs, m, e.scratch)
+				held_release(cs, m, false)
+				ch.rx_next += 1
+				emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
+				if conn.gen != gen { return }
+			}
+		case .Unreliable, .Sequenced:
+			msg := f.data
+			if f.count > 1 {
+				ok: bool
+				if msg, ok = reasm_add(e, cs, &f, need); !ok { continue }
+			}
+			if ch.kind == .Sequenced {
+				if ch.rx_have && !newer(f.id, ch.rx_last) { continue }
+				ch.rx_have, ch.rx_last = true, f.id
+			}
+			emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
+			if conn.gen != gen { return }
+		}
+	}
+}
+
+// Adds an unreliable fragment; returns the whole message (in e.scratch) once complete. reserve
+// chunks stay free for the packet's reliable frames.
+@(private)
+reasm_add :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame, reserve: int) -> ([]u8, bool) {
+	slot, oldest := -1, 0
+	for &m, i in cs.reasm {
+		if m.live && m.chan == f.chan && m.id == f.id {
+			if m.nfrag != f.count { e.stats.reasm_dropped += 1; return nil, false }
+			slot = i
+			break
+		}
+		if !m.live { if slot < 0 { slot = i } } else if cs.reasm[oldest].live && m.when_ns < cs.reasm[oldest].when_ns { oldest = i }
+	}
+	m: ^Held_Msg
+	if slot >= 0 && cs.reasm[slot].live {
+		m = &cs.reasm[slot]
+	} else {
+		if slot < 0 {
+			slot = oldest
+			held_release(cs, &cs.reasm[slot], false)
+			e.stats.reasm_dropped += 1
+		}
+		m = &cs.reasm[slot]
+		m^ = {live = true, chan = f.chan, nfrag = f.count, id = f.id, when_ns = e.now}
+	}
+	bit := u64(1) << uint(f.index)
+	if m.mask & bit != 0 { return nil, false }
+	if cs.nfree <= reserve { e.stats.reasm_dropped += 1; return nil, false }
+	k, _ := chunk_take(cs)
+	m.chunks[f.index] = k
+	copy(chunk(cs, k), f.data)
+	m.mask |= bit
+	if f.index == f.count - 1 { m.last_len = u16(len(f.data)) }
+	if m.mask != (u64(1) << uint(m.nfrag)) - 1 { return nil, false }
+	msg := held_gather(cs, m, e.scratch)
+	held_release(cs, m, false)
+	return msg, true
+}
+
+@(private)
+reasm_expire :: proc(e: ^Endpoint, cs: ^Chan_Set) {
+	for &m in cs.reasm {
+		if m.live && e.now - m.when_ns >= REASM_EXPIRE_NS {
+			held_release(cs, &m, false)
+			e.stats.reasm_expired += 1
+		}
+	}
+}

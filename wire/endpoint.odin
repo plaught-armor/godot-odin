@@ -1,0 +1,1009 @@
+package wire
+
+// Endpoint: connections over one transport. A server takes many clients; a client has one
+// connection, to one server.
+//
+// One endpoint, one thread. Every endpoint proc must run on the thread that opened it; debug
+// builds assert it. Run several endpoints on several threads instead of sharing one.
+//
+// Time comes in: every proc that can send or time out takes now_ns, a monotonic clock in
+// nanoseconds the caller reads once per tick. wire never reads a clock.
+//
+// Security (Endpoint_Config.security, fixed at open):
+//   .Encrypted  (default) Noise NK handshake, ChaCha20-Poly1305 on every packet. See crypto.odin.
+//   .Plaintext  the same packets, checks, limits, cookie path and replay window, with the AEAD
+//               step skipped. It gives NO protection: anyone on the path can read every packet,
+//               inject packets and take over the connection. Use it only in process (the Ring
+//               backend), on a LAN or on another link you trust.
+// The hello carries the mode, and in .Encrypted the mode is mixed into the Noise prologue, so an
+// on-path rewrite of it breaks the handshake. Both sides must be set the same: a server refuses
+// a hello in the other mode, and a client never offers or accepts the other mode. A mismatch
+// fails the connection with a logged error on both sides (the server logs the first one and
+// counts the rest in Endpoint_Stats.refused_mode, so a flood cannot fill the log).
+//
+// Build hash (Endpoint_Config.build_hash): a 64-bit hash of the protocol and build, chosen by the
+// game. The hello carries it, and in .Encrypted it is mixed into the Noise prologue next to the
+// mode. A server refuses a client whose hash differs, and both sides log an error naming both
+// hashes (the server only the first time; Endpoint_Stats.refused_build counts them all).
+//
+// Packets (integers little-endian; see channel.odin for what a data packet carries):
+//
+//   hello      u8 version, u8 type, u8 mode, u8 0, u64 client_id, [16]u8 cookie, u16 body_len,
+//              u16 0, u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
+//              payload), zero padding to HELLO_BYTES. A shorter hello is dropped, so no server
+//              reply is ever larger than the request (anti-amplification).
+//   cookie     u8 version, u8 type, u8 mode, u8 0, u64 client_id, [16]u8 cookie
+//   welcome    u8 version, u8 type, u8 mode, u8 0, u64 client_id, then Encrypted: Noise message 2
+//              whose payload is the u64 connection id; Plaintext: the u64 connection id.
+//   refuse     u8 version, u8 type, u8 mode, u8 reason, u64 client_id, u64 the server's build_hash
+//   data       u8 version, u8 type, u8 mode, u8 0, u64 connection id, u64 seq, body, [16]u8 tag
+//              (no tag in Plaintext). The 20-byte header is the AEAD's associated data.
+//   disconnect as data, with a 1-byte body (the reason); sent DISCONNECT_COPIES times.
+//
+// Before anything is decrypted a packet must pass, in order: length, version, type, connection
+// id, source address (it must match the connection's), and the replay window. A failure only
+// bumps a counter in Endpoint_Stats; nothing is logged per packet.
+//
+// Handshake: the client sends its hello at once, then again after 250 ms, doubling the gap, and
+// gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
+// the same welcome. Hellos are rate limited per source IP (a keyed hash into HELLO_BUCKETS token
+// buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst).
+// When the global bucket is under half full the server is under load and answers a hello that
+// has no valid cookie with a cookie (a keyed MAC of the address, client id and time), doing no
+// Diffie-Hellman until the client proves it receives at its address.
+//
+// A connected peer that has sent nothing for KEEPALIVE_NS gets an empty data packet; one that
+// has received nothing for TIMEOUT_NS times out.
+
+import "core:crypto/siphash"
+import "core:encoding/endian"
+import "core:mem"
+import "core:sync"
+
+WIRE_VERSION :: 1
+HELLO_BYTES :: MTU_DEFAULT
+HELLO_HEADER :: 40
+COOKIE_BYTES :: 16
+COOKIE_PACKET :: 12 + COOKIE_BYTES
+REFUSE_PACKET :: 20
+WELCOME_HEADER :: 12
+WELCOME_MAX :: WELCOME_HEADER + HANDSHAKE_OVERHEAD + 8
+DATA_HEADER :: 20
+MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - HANDSHAKE_OVERHEAD
+MAX_PROLOGUE :: 256
+PROLOGUE_FIXED :: 14 // "wire", version, mode, build hash
+HELLO_BUCKETS :: 4096
+HANDSHAKE_FIRST_NS :: 250_000_000
+HANDSHAKE_GIVE_UP_NS :: 5_000_000_000
+KEEPALIVE_NS :: 1_000_000_000
+TIMEOUT_NS :: 10_000_000_000
+COOKIE_EPOCH_NS :: 4_000_000_000
+DISCONNECT_COPIES :: 3
+CONN_ID_TRIES :: 8
+
+Security :: enum u8 {
+	Encrypted,
+	Plaintext,
+}
+
+Role :: enum u8 {
+	Server,
+	Client,
+}
+
+Packet_Type :: enum u8 {
+	Hello = 1,
+	Cookie,
+	Welcome,
+	Refuse,
+	Data,
+	Disconnect,
+}
+
+Refuse_Reason :: enum u8 {
+	None,
+	Mode_Mismatch,
+	Build_Mismatch,
+	Full,
+}
+
+Disconnect_Reason :: enum u8 {
+	Closed,
+	Seq_Exhausted,
+}
+
+Conn_Handle :: struct {
+	index: u32,
+	gen:   u32,
+}
+
+Event_Kind :: enum u8 {
+	Connected, // data: the client's hello payload (server side)
+	Message, // data: one message on channel, valid until the callback returns
+	Disconnected, // the peer said goodbye
+	Timed_Out,
+	Connect_Failed, // client: no welcome within HANDSHAKE_GIVE_UP_NS
+	Refused, // client: the server refused (refuse holds why)
+}
+
+Event :: struct {
+	kind:    Event_Kind,
+	conn:    Conn_Handle,
+	channel: int,
+	data:    []u8,
+	refuse:  Refuse_Reason,
+}
+
+Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
+
+Endpoint_Config :: struct {
+	role:            Role,
+	security:        Security,
+	build_hash:      u64, // protocol and build; both sides must match
+	transport:       Transport_Config,
+	keypair:         Keypair, // server, .Encrypted
+	server_public:   Key, // client, .Encrypted
+	prologue:        []u8, // the game's own bytes, mixed into the handshake; at most MAX_PROLOGUE
+	channels:        []Channel_Kind, // the same list on both sides
+	max_conns:       int, // server; 0 for 64
+	chunks_per_conn: int, // 0 for 128: FRAG_BYTES each
+	sent_packets:    int, // sent packet table entries per connection, a power of two; 0 for 512
+	hello_rate:      int, // per source IP per second; 0 for 4
+	hello_burst:     int, // 0 for 8
+	global_rate:     int, // all hellos per second; 0 for 1000
+	global_burst:    int, // 0 for 200
+	on_event:        Event_Proc,
+	user:            rawptr,
+}
+
+Endpoint_Stats :: struct {
+	// dropped before decrypt
+	short:            int,
+	bad_version:      int,
+	bad_type:         int,
+	unknown_conn:     int,
+	wrong_addr:       int,
+	replayed:         int,
+	unpadded_hello:   int,
+	// dropped after decrypt
+	auth_failed:      int,
+	bad_frames:       int,
+	bad_ack:          int,
+	no_memory:        int, // packets dropped (and not acked) for want of chunks
+	// handshake
+	hello_limited:    int, // per-IP bucket empty
+	global_limited:   int,
+	cookies_sent:     int,
+	cookie_bad:       int,
+	handshake_failed: int,
+	conns_full:       int,
+	refused_mode:     int,
+	refused_build:    int,
+	conn_id_rerolls:  int,
+	// traffic
+	rx_packets:       int,
+	tx_packets:       int,
+	tx_full:          int,
+	resent_frags:     int,
+	reasm_expired:    int,
+	reasm_dropped:    int,
+}
+
+@(private)
+Conn_State :: enum u8 {
+	Free,
+	Connecting,
+	Connected,
+}
+
+@(private)
+Conn :: struct {
+	state:        Conn_State,
+	gen:          u32,
+	id:           u64,
+	client_id:    u64,
+	addr:         Addr,
+	sess:         Session,
+	hs:           Handshake,
+	last_recv_ns: i64,
+	last_send_ns: i64,
+	start_ns:     i64, // client: first hello
+	next_ns:      i64, // client: next hello resend
+	gap_ns:       i64,
+	welcome:      [WELCOME_MAX]u8, // server: repeated for a repeated hello
+	welcome_len:  int,
+	welcomed:     bool, // server: no data from the client yet
+	cs:           Chan_Set,
+}
+
+@(private)
+Bucket :: struct {
+	tokens:  f64,
+	last_ns: i64,
+}
+
+@(private)
+Open_Packet :: struct {
+	d:     ^Datagram,
+	ci:    int,
+	len:   int,
+	seq:   u64,
+	nrefs: int,
+	refs:  [MAX_REFS]Ref,
+}
+
+Endpoint :: struct {
+	cfg:        Endpoint_Config,
+	t:          Transport,
+	conns:      []Conn,
+	ids:        Id_Table, // connection id -> conn index
+	hellos:     Id_Table, // keyed hash of (address, client id) -> conn index, while welcomed
+	block:      []u8,
+	scratch:    []u8, // MAX_MESSAGE: one reassembled message
+	hello:      []u8, // client: HELLO_BYTES, resent as is
+	prologue:   [PROLOGUE_FIXED + MAX_PROLOGUE]u8,
+	prolen:     int,
+	buckets:    []Bucket,
+	global:     Bucket,
+	bucket_key: [siphash.KEY_SIZE]u8,
+	cookie_key: [siphash.KEY_SIZE]u8,
+	hello_key:  [siphash.KEY_SIZE]u8,
+	txb:        []Datagram,
+	txn:        int,
+	op:         Open_Packet,
+	now:        i64,
+	thread:     int,
+	mode_logged: bool,
+	build_logged: bool,
+	allocator:  mem.Allocator,
+	stats:      Endpoint_Stats,
+}
+
+@(private)
+check_thread :: #force_inline proc "contextless" (e: ^Endpoint) {
+	when ODIN_DEBUG {
+		if sync.current_thread_id() != e.thread {
+			panic_contextless("wire: an endpoint was used from a thread other than the one that opened it")
+		}
+	}
+}
+
+@(private)
+tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
+	return TAG_BYTES if e.cfg.security == .Encrypted else 0
+}
+
+// Open / close ---------------------------------------------------------------------------------
+
+endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocator) -> bool {
+	e^ = {}
+	e.allocator = allocator
+	e.thread = sync.current_thread_id()
+	c := cfg
+	if c.max_conns <= 0 { c.max_conns = 64 }
+	if c.role == .Client { c.max_conns = 1 }
+	if c.chunks_per_conn <= 0 { c.chunks_per_conn = 128 }
+	if c.sent_packets <= 0 { c.sent_packets = 512 }
+	if c.hello_rate <= 0 { c.hello_rate = 4 }
+	if c.hello_burst <= 0 { c.hello_burst = 8 }
+	if c.global_rate <= 0 { c.global_rate = 1000 }
+	if c.global_burst <= 0 { c.global_burst = 200 }
+	log := c.transport.log
+	if len(c.channels) > MAX_CHANNELS || len(c.prologue) > MAX_PROLOGUE || c.chunks_per_conn > 65535 ||
+	   c.sent_packets & (c.sent_packets - 1) != 0 || c.sent_packets < 64 {
+		logf(log, .Error, "wire: endpoint_open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
+			len(c.channels), MAX_CHANNELS, len(c.prologue), MAX_PROLOGUE, c.chunks_per_conn, c.sent_packets)
+		return false
+	}
+	if c.transport.mtu != 0 && c.transport.mtu < MTU_DEFAULT {
+		logf(log, .Error, "wire: endpoint_open: mtu %d is under %d", c.transport.mtu, MTU_DEFAULT)
+		return false
+	}
+	e.cfg = c
+	prologue := [6]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security)}
+	copy(e.prologue[:], prologue[:])
+	endian.unchecked_put_u64le(e.prologue[6:], c.build_hash)
+	copy(e.prologue[PROLOGUE_FIXED:], c.prologue)
+	e.prolen = PROLOGUE_FIXED + len(c.prologue)
+	if !transport_open(&e.t, c.transport, allocator) { transport_close(&e.t); return false }
+	per := chan_bytes(c.channels, c.chunks_per_conn, c.sent_packets) + 64
+	err: mem.Allocator_Error
+	ok := true
+	if e.conns, err = make([]Conn, c.max_conns, allocator); err != nil { ok = false }
+	if ok { if e.block, err = make([]u8, per * c.max_conns, allocator); err != nil { ok = false } }
+	if ok { if e.scratch, err = make([]u8, MAX_MESSAGE, allocator); err != nil { ok = false } }
+	if ok && c.role == .Client { if e.hello, err = make([]u8, HELLO_BYTES, allocator); err != nil { ok = false } }
+	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
+	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) }
+	if !ok {
+		logf(log, .Error, "wire: endpoint_open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
+		endpoint_free(e)
+		return false
+	}
+	for &conn, i in e.conns { chan_init(&conn.cs, c.channels, c.chunks_per_conn, c.sent_packets, e.block[i * per:][:per]) }
+	for &b in e.buckets { b.tokens = f64(c.hello_burst) }
+	e.global.tokens = f64(c.global_burst)
+	random_bytes(e.bucket_key[:])
+	random_bytes(e.cookie_key[:])
+	random_bytes(e.hello_key[:])
+	e.op.ci = -1
+	return true
+}
+
+// Says goodbye to every connection, sends what is queued, and frees everything.
+endpoint_close :: proc(e: ^Endpoint, now_ns: i64) {
+	check_thread(e)
+	e.now = now_ns
+	for &c, i in e.conns {
+		if c.state == .Connected { send_disconnect(e, i, .Closed) }
+		if c.state != .Free { conn_free(e, i) }
+	}
+	tx_flush(e)
+	endpoint_free(e)
+}
+
+@(private)
+endpoint_free :: proc(e: ^Endpoint) {
+	transport_close(&e.t)
+	id_table_destroy(&e.ids, e.allocator)
+	id_table_destroy(&e.hellos, e.allocator)
+	delete(e.conns, e.allocator)
+	delete(e.block, e.allocator)
+	delete(e.scratch, e.allocator)
+	delete(e.hello, e.allocator)
+	delete(e.buckets, e.allocator)
+	e.conns, e.block, e.scratch, e.hello, e.buckets = nil, nil, nil, nil, nil
+}
+
+// Connections ----------------------------------------------------------------------------------
+
+@(private)
+handle_of :: #force_inline proc "contextless" (e: ^Endpoint, ci: int) -> Conn_Handle {
+	return {u32(ci), e.conns[ci].gen}
+}
+
+@(private)
+conn_of :: proc "contextless" (e: ^Endpoint, h: Conn_Handle) -> int {
+	if int(h.index) >= len(e.conns) { return -1 }
+	c := &e.conns[h.index]
+	if c.state != .Connected || c.gen != h.gen { return -1 }
+	return int(h.index)
+}
+
+@(private)
+emit :: proc(e: ^Endpoint, ev: Event) {
+	if e.cfg.on_event != nil { e.cfg.on_event(e.cfg.user, e, ev) }
+}
+
+@(private)
+hello_key :: proc(e: ^Endpoint, a: Addr, client_id: u64) -> u64 {
+	buf: [27]u8
+	ip := a.ip
+	copy(buf[:16], ip[:])
+	endian.unchecked_put_u16le(buf[16:], a.port)
+	buf[18] = u8(a.v6)
+	endian.unchecked_put_u64le(buf[19:], client_id)
+	return siphash.sum_bytes_2_4(buf[:], e.hello_key[:]) | 1
+}
+
+@(private)
+conn_free :: proc(e: ^Endpoint, ci: int) {
+	if e.op.d != nil && e.op.ci == ci { pkt_end(e) }
+	c := &e.conns[ci]
+	if c.id != 0 { id_table_remove(&e.ids, c.id) }
+	if c.welcomed { id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id)) }
+	session_destroy(&c.sess)
+	handshake_reset(&c.hs)
+	chan_reset(&c.cs)
+	gen := c.gen + 1
+	cs := c.cs
+	c^ = {}
+	c.cs, c.gen = cs, gen
+}
+
+// Ends a connection from our side: DISCONNECT_COPIES disconnect packets, then free.
+endpoint_disconnect :: proc(e: ^Endpoint, h: Conn_Handle, now_ns: i64) {
+	check_thread(e)
+	e.now = now_ns
+	ci := conn_of(e, h)
+	if ci < 0 { return }
+	send_disconnect(e, ci, .Closed)
+	conn_free(e, ci)
+}
+
+@(private)
+send_disconnect :: proc(e: ^Endpoint, ci: int, why: Disconnect_Reason) {
+	for _ in 0 ..< DISCONNECT_COPIES {
+		if !pkt_begin(e, ci, .Disconnect) { return }
+		e.op.d.buf[e.op.len] = u8(why)
+		e.op.len += 1
+		pkt_end(e)
+	}
+}
+
+endpoint_conn_count :: proc(e: ^Endpoint) -> int {
+	n := 0
+	for c in e.conns { if c.state == .Connected { n += 1 } }
+	return n
+}
+
+// The connected peer's address, or false.
+endpoint_conn_addr :: proc(e: ^Endpoint, h: Conn_Handle) -> (Addr, bool) {
+	ci := conn_of(e, h)
+	if ci < 0 { return {}, false }
+	return e.conns[ci].addr, true
+}
+
+// Smoothed round trip time, from acked reliable packets.
+endpoint_rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
+	ci := conn_of(e, h)
+	if ci < 0 { return 0 }
+	return e.conns[ci].cs.srtt_ns
+}
+
+// Client: start connecting. payload (at most MAX_HELLO_PAYLOAD bytes) reaches the server in its
+// Connected event. A Connected, Refused or Connect_Failed event follows from a later poll.
+endpoint_connect :: proc(e: ^Endpoint, server: Addr, payload: []u8, now_ns: i64) -> bool {
+	check_thread(e)
+	e.now = now_ns
+	c := &e.conns[0]
+	if e.cfg.role != .Client || c.state != .Free || len(payload) > MAX_HELLO_PAYLOAD { return false }
+	id: [8]u8
+	for c.client_id == 0 {
+		random_bytes(id[:])
+		c.client_id = endian.unchecked_get_u64le(id[:])
+	}
+	c.addr = server
+	h := e.hello
+	mem.zero_slice(h)
+	h[0], h[1], h[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(e.cfg.security)
+	endian.unchecked_put_u64le(h[4:], c.client_id)
+	body: []u8
+	switch e.cfg.security {
+	case .Encrypted:
+		ok: bool
+		body, ok = handshake_client_begin(&c.hs, e.cfg.server_public, e.prologue[:e.prolen], payload, h[HELLO_HEADER:])
+		if !ok {
+			logf(e.t.log, .Error, "wire: endpoint_connect: bad server public key")
+			conn_free(e, 0)
+			return false
+		}
+	case .Plaintext:
+		body = h[HELLO_HEADER:][:len(payload)]
+		copy(body, payload)
+	}
+	endian.unchecked_put_u16le(h[28:], u16(len(body)))
+	endian.unchecked_put_u64le(h[32:], e.cfg.build_hash)
+	c.state = .Connecting
+	c.start_ns, c.next_ns, c.gap_ns = now_ns, now_ns, HANDSHAKE_FIRST_NS
+	return true
+}
+
+// Client: the one connection's handle once connected.
+endpoint_server :: proc(e: ^Endpoint) -> (Conn_Handle, bool) {
+	if len(e.conns) == 0 || e.conns[0].state != .Connected { return {}, false }
+	return handle_of(e, 0), true
+}
+
+// Poll -----------------------------------------------------------------------------------------
+
+// Receives everything waiting, runs timers and resends, and sends what is queued. Events arrive
+// through cfg.on_event during the call.
+endpoint_poll :: proc(e: ^Endpoint, now_ns: i64) {
+	check_thread(e)
+	e.now = now_ns
+	for _ in 0 ..< 64 {
+		rx := recv_batch(&e.t, now_ns)
+		if len(rx) == 0 { break }
+		for &d in rx { packet_in(e, &d) }
+		recv_done(&e.t)
+	}
+	for &c, i in e.conns {
+		switch c.state {
+		case .Free:
+		case .Connecting:
+			if now_ns - c.start_ns >= HANDSHAKE_GIVE_UP_NS {
+				conn_free(e, i)
+				emit(e, {kind = .Connect_Failed})
+			} else if now_ns >= c.next_ns {
+				raw_send(e, c.addr, e.hello)
+				c.next_ns = now_ns + c.gap_ns
+				c.gap_ns *= 2
+			}
+		case .Connected:
+			if now_ns - c.last_recv_ns >= TIMEOUT_NS {
+				h := handle_of(e, i)
+				conn_free(e, i)
+				emit(e, {kind = .Timed_Out, conn = h})
+				continue
+			}
+			reasm_expire(e, &c.cs)
+			chan_resend(e, i)
+			if c.state == .Connected && (c.cs.ack_due || now_ns - c.last_send_ns >= KEEPALIVE_NS) {
+				if pkt_begin(e, i, .Data) { pkt_end(e) }
+			}
+		}
+	}
+	tx_flush(e)
+}
+
+// Sends what is queued without waiting for the next poll.
+endpoint_flush :: proc(e: ^Endpoint, now_ns: i64) {
+	check_thread(e)
+	e.now = now_ns
+	tx_flush(e)
+}
+
+// Queues a message. Unreliable and sequenced messages go out at the next flush or poll and are
+// never stored; reliable ones are stored until acked.
+endpoint_send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64) -> Send_Result {
+	check_thread(e)
+	e.now = now_ns
+	ci := conn_of(e, h)
+	if ci < 0 { return .Not_Connected }
+	if channel < 0 || channel >= len(e.cfg.channels) { return .Bad_Channel }
+	if len(data) > MAX_MESSAGE { return .Too_Big }
+	return chan_send(e, ci, channel, data)
+}
+
+@(private)
+packet_in :: proc(e: ^Endpoint, d: ^Datagram) {
+	p := d.buf[:d.len]
+	if len(p) < 12 { e.stats.short += 1; return }
+	if p[0] != WIRE_VERSION { e.stats.bad_version += 1; return }
+	switch Packet_Type(p[1]) {
+	case .Hello:
+		if e.cfg.role != .Server { e.stats.bad_type += 1; return }
+		hello_in(e, d.addr, p)
+	case .Cookie, .Welcome, .Refuse:
+		if e.cfg.role != .Client { e.stats.bad_type += 1; return }
+		client_in(e, d.addr, p)
+	case .Data, .Disconnect:
+		data_in(e, d.addr, p)
+	case:
+		e.stats.bad_type += 1
+	}
+}
+
+@(private)
+data_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
+	typ := Packet_Type(p[1])
+	tl := tag_len(e)
+	min_body := ACK_BYTES if typ == .Data else 1
+	if len(p) < DATA_HEADER + min_body + tl { e.stats.short += 1; return }
+	id := endian.unchecked_get_u64le(p[4:])
+	seq := endian.unchecked_get_u64le(p[12:])
+	ci := -1
+	if e.cfg.role == .Server {
+		ci = id_table_find(&e.ids, id)
+	} else if e.conns[0].state == .Connected && e.conns[0].id == id {
+		ci = 0
+	}
+	if ci < 0 { e.stats.unknown_conn += 1; return }
+	c := &e.conns[ci]
+	if c.addr != from { e.stats.wrong_addr += 1; return }
+	if !replay_check(&c.sess.rx, seq) { e.stats.replayed += 1; return }
+	body := p[DATA_HEADER:len(p) - tl]
+	switch e.cfg.security {
+	case .Encrypted:
+		if !session_open(&c.sess, seq, p[:DATA_HEADER], body, p[len(p) - tl:], body) {
+			e.stats.auth_failed += 1
+			return
+		}
+	case .Plaintext:
+	}
+	replay_mark(&c.sess.rx, seq)
+	e.stats.rx_packets += 1
+	c.last_recv_ns = e.now
+	if c.welcomed {
+		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
+		c.welcomed = false
+	}
+	if typ == .Disconnect {
+		h := handle_of(e, ci)
+		conn_free(e, ci)
+		emit(e, {kind = .Disconnected, conn = h})
+		return
+	}
+	chan_receive(e, ci, seq, body)
+}
+
+// Server side of the handshake.
+@(private)
+hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
+	if len(p) < HELLO_BYTES { e.stats.unpadded_hello += 1; return }
+	mode := p[2]
+	client_id := endian.unchecked_get_u64le(p[4:])
+	cookie := p[12:28]
+	body_len := int(endian.unchecked_get_u16le(p[28:]))
+	if HELLO_HEADER + body_len > len(p) || client_id == 0 { e.stats.short += 1; return }
+	body := p[HELLO_HEADER:][:body_len]
+	if !bucket_take(&e.buckets[ip_bucket(e, from)], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
+		e.stats.hello_limited += 1
+		return
+	}
+	key := hello_key(e, from, client_id)
+	if ci := id_table_find(&e.hellos, key); ci >= 0 {
+		c := &e.conns[ci]
+		if c.welcomed && c.addr == from && c.client_id == client_id { raw_send(e, from, c.welcome[:c.welcome_len]) }
+		return
+	}
+	if mode != u8(e.cfg.security) {
+		e.stats.refused_mode += 1
+		if !e.mode_logged {
+			e.mode_logged = true
+			logf(e.t.log, .Error, "wire: refused a client whose security mode (%d) is not this server's (%v); further ones are only counted", mode, e.cfg.security)
+		}
+		send_refuse(e, from, client_id, .Mode_Mismatch)
+		return
+	}
+	if build := endian.unchecked_get_u64le(p[32:]); build != e.cfg.build_hash {
+		e.stats.refused_build += 1
+		if !e.build_logged {
+			e.build_logged = true
+			logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
+		}
+		send_refuse(e, from, client_id, .Build_Mismatch)
+		return
+	}
+	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
+	if e.global.tokens < f64(e.cfg.global_burst) / 2 && !cookie_valid(e, from, client_id, cookie) {
+		if cookie[0] | cookie[1] | cookie[2] | cookie[3] != 0 { e.stats.cookie_bad += 1 }
+		send_cookie(e, from, client_id)
+		return
+	}
+	if !bucket_take(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now) { e.stats.global_limited += 1; return }
+	ci := -1
+	for c, i in e.conns { if c.state == .Free { ci = i; break } }
+	if ci < 0 {
+		e.stats.conns_full += 1
+		send_refuse(e, from, client_id, .Full)
+		return
+	}
+	c := &e.conns[ci]
+	payload := body
+	switch e.cfg.security {
+	case .Encrypted:
+		ok: bool
+		payload, ok = handshake_server_read(&c.hs, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
+		if !ok { e.stats.handshake_failed += 1; return }
+	case .Plaintext:
+	}
+	id: u64
+	for tries := 0; ; tries += 1 {
+		b: [8]u8
+		random_bytes(b[:])
+		id = endian.unchecked_get_u64le(b[:])
+		if id != 0 && id_table_find(&e.ids, id) < 0 { break }
+		e.stats.conn_id_rerolls += 1
+		if tries == CONN_ID_TRIES {
+			handshake_reset(&c.hs)
+			logf(e.t.log, .Error, "wire: no free connection id after %d tries; the entropy source looks broken", CONN_ID_TRIES)
+			return
+		}
+	}
+	w := c.welcome[:]
+	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(e.cfg.security), 0
+	endian.unchecked_put_u64le(w[4:], client_id)
+	idb: [8]u8
+	endian.unchecked_put_u64le(idb[:], id)
+	switch e.cfg.security {
+	case .Encrypted:
+		m, ok := handshake_server_finish(&c.hs, idb[:], w[WELCOME_HEADER:], &c.sess)
+		if !ok { e.stats.handshake_failed += 1; return }
+		c.welcome_len = WELCOME_HEADER + len(m)
+	case .Plaintext:
+		copy(w[WELCOME_HEADER:], idb[:])
+		c.welcome_len = WELCOME_HEADER + 8
+		replay_init(&c.sess.rx)
+		c.sess.ready = true
+	}
+	c.state, c.id, c.client_id, c.addr, c.welcomed = .Connected, id, client_id, from, true
+	c.last_recv_ns, c.last_send_ns = e.now, e.now
+	id_table_insert(&e.ids, id, ci)
+	id_table_insert(&e.hellos, key, ci)
+	raw_send(e, from, c.welcome[:c.welcome_len])
+	emit(e, {kind = .Connected, conn = handle_of(e, ci), data = payload})
+}
+
+// Client side of the handshake: cookie, welcome, refuse.
+@(private)
+client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
+	c := &e.conns[0]
+	if c.state != .Connecting || c.addr != from { e.stats.unknown_conn += 1; return }
+	if endian.unchecked_get_u64le(p[4:]) != c.client_id { e.stats.unknown_conn += 1; return }
+	switch Packet_Type(p[1]) {
+	case .Cookie:
+		if len(p) < COOKIE_PACKET { e.stats.short += 1; return }
+		copy(e.hello[12:28], p[12:28])
+		raw_send(e, c.addr, e.hello)
+	case .Refuse:
+		why := Refuse_Reason(p[3])
+		#partial switch why {
+		case .Mode_Mismatch:
+			logf(e.t.log, .Error, "wire: the server refused this client's security mode (%v)", e.cfg.security)
+		case .Build_Mismatch:
+			server := endian.unchecked_get_u64le(p[12:]) if len(p) >= REFUSE_PACKET else 0
+			logf(e.t.log, .Error, "wire: the server refused this client's build hash %16x; the server's is %16x", e.cfg.build_hash, server)
+		}
+		conn_free(e, 0)
+		emit(e, {kind = .Refused, refuse = why})
+	case .Welcome:
+		if p[2] != u8(e.cfg.security) {
+			logf(e.t.log, .Error, "wire: the server answered in another security mode (%d, this client is %v)", p[2], e.cfg.security)
+			conn_free(e, 0)
+			emit(e, {kind = .Refused, refuse = .Mode_Mismatch})
+			return
+		}
+		idb: []u8
+		switch e.cfg.security {
+		case .Encrypted:
+			ok: bool
+			idb, ok = handshake_client_finish(&c.hs, p[WELCOME_HEADER:], e.scratch, &c.sess)
+			if !ok || len(idb) != 8 { e.stats.handshake_failed += 1; return }
+		case .Plaintext:
+			if len(p) < WELCOME_HEADER + 8 { e.stats.short += 1; return }
+			idb = p[WELCOME_HEADER:][:8]
+			replay_init(&c.sess.rx)
+			c.sess.ready = true
+		}
+		c.id = endian.unchecked_get_u64le(idb)
+		c.state = .Connected
+		c.last_recv_ns, c.last_send_ns = e.now, e.now
+		emit(e, {kind = .Connected, conn = handle_of(e, 0)})
+	case .Hello, .Data, .Disconnect:
+	}
+}
+
+@(private)
+send_refuse :: proc(e: ^Endpoint, to: Addr, client_id: u64, why: Refuse_Reason) {
+	b: [REFUSE_PACKET]u8
+	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(e.cfg.security), u8(why)
+	endian.unchecked_put_u64le(b[4:], client_id)
+	endian.unchecked_put_u64le(b[12:], e.cfg.build_hash)
+	raw_send(e, to, b[:])
+}
+
+@(private)
+cookie_mac :: proc(e: ^Endpoint, a: Addr, client_id: u64, epoch: u32) -> u64 {
+	buf: [31]u8
+	ip := a.ip
+	copy(buf[:16], ip[:])
+	endian.unchecked_put_u16le(buf[16:], a.port)
+	buf[18] = u8(a.v6)
+	endian.unchecked_put_u64le(buf[19:], client_id)
+	endian.unchecked_put_u32le(buf[27:], epoch)
+	return siphash.sum_bytes_2_4(buf[:], e.cookie_key[:])
+}
+
+@(private)
+send_cookie :: proc(e: ^Endpoint, to: Addr, client_id: u64) {
+	b: [COOKIE_PACKET]u8
+	b[0], b[1], b[2] = WIRE_VERSION, u8(Packet_Type.Cookie), u8(e.cfg.security)
+	endian.unchecked_put_u64le(b[4:], client_id)
+	epoch := u32(e.now / COOKIE_EPOCH_NS)
+	endian.unchecked_put_u32le(b[12:], epoch)
+	endian.unchecked_put_u64le(b[16:], cookie_mac(e, to, client_id, epoch))
+	raw_send(e, to, b[:])
+	e.stats.cookies_sent += 1
+}
+
+@(private)
+cookie_valid :: proc(e: ^Endpoint, a: Addr, client_id: u64, cookie: []u8) -> bool {
+	epoch := endian.unchecked_get_u32le(cookie)
+	now := u32(e.now / COOKIE_EPOCH_NS)
+	if epoch != now && epoch + 1 != now { return false }
+	return endian.unchecked_get_u64le(cookie[4:]) == cookie_mac(e, a, client_id, epoch)
+}
+
+@(private)
+ip_bucket :: proc(e: ^Endpoint, a: Addr) -> int {
+	ip := a.ip
+	return int(siphash.sum_bytes_2_4(ip[:], e.bucket_key[:]) & (HELLO_BUCKETS - 1))
+}
+
+@(private)
+bucket_fill :: proc "contextless" (b: ^Bucket, rate, burst: int, now: i64) {
+	dt := now - b.last_ns
+	if dt > 0 {
+		b.tokens = min(f64(burst), b.tokens + f64(dt) * f64(rate) / 1e9)
+		b.last_ns = now
+	}
+}
+
+@(private)
+bucket_take :: proc "contextless" (b: ^Bucket, rate, burst: int, now: i64) -> bool {
+	bucket_fill(b, rate, burst, now)
+	if b.tokens < 1 { return false }
+	b.tokens -= 1
+	return true
+}
+
+// Packet building ------------------------------------------------------------------------------
+
+@(private)
+tx_slot :: proc(e: ^Endpoint) -> ^Datagram {
+	if e.txn == len(e.txb) {
+		tx_flush(e)
+		e.txb = tx_begin(&e.t, max(int))
+		if len(e.txb) == 0 { e.stats.tx_full += 1; return nil }
+	}
+	d := &e.txb[e.txn]
+	e.txn += 1
+	return d
+}
+
+@(private)
+tx_flush :: proc(e: ^Endpoint) {
+	pkt_end(e)
+	if e.txn > 0 { send_batch(&e.t, e.txn, e.now) }
+	e.txb, e.txn = nil, 0
+}
+
+@(private)
+raw_send :: proc(e: ^Endpoint, to: Addr, b: []u8) {
+	d := tx_slot(e)
+	if d == nil { return }
+	copy(d.buf, b)
+	d.len, d.addr = len(b), to
+}
+
+// Starts a packet to connection ci, or keeps the open one when it is already a data packet to ci.
+@(private)
+pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
+	if e.op.d != nil {
+		if e.op.ci == ci && typ == .Data && Packet_Type(e.op.d.buf[1]) == .Data { return true }
+		pkt_end(e)
+	}
+	c := &e.conns[ci]
+	seq, ok := session_next_seq(&c.sess)
+	if !ok {
+		logf(e.t.log, .Error, "wire: connection %x sent %d packets, the most one key may seal; closing it (stage 1 has no rekey)", c.id, SEQ_LIMIT)
+		h := handle_of(e, ci)
+		conn_free(e, ci)
+		emit(e, {kind = .Disconnected, conn = h})
+		return false
+	}
+	d := tx_slot(e)
+	if d == nil { c.sess.tx_seq -= 1; return false }
+	b := d.buf
+	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(typ), u8(e.cfg.security), 0
+	endian.unchecked_put_u64le(b[4:], c.id)
+	endian.unchecked_put_u64le(b[12:], seq)
+	n := DATA_HEADER
+	if typ == .Data {
+		endian.unchecked_put_u64le(b[20:], c.cs.rx_top)
+		endian.unchecked_put_u64le(b[28:], c.cs.rx_mask)
+		n += ACK_BYTES
+	}
+	e.op = {d = d, ci = ci, len = n, seq = seq}
+	return true
+}
+
+@(private)
+pkt_room :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
+	return len(e.op.d.buf) - tag_len(e) - e.op.len
+}
+
+// Seals the open packet in its datagram.
+@(private)
+pkt_end :: proc(e: ^Endpoint) {
+	op := &e.op
+	if op.d == nil { return }
+	c := &e.conns[op.ci]
+	if op.nrefs > 0 {
+		s := &c.cs.sent[op.seq & u64(len(c.cs.sent) - 1)]
+		s.seq, s.sent_ns, s.nrefs = op.seq, e.now, u8(op.nrefs)
+		copy(s.refs[:], op.refs[:op.nrefs])
+	}
+	b := op.d.buf
+	switch e.cfg.security {
+	case .Encrypted:
+		body := b[DATA_HEADER:op.len]
+		session_seal(&c.sess, op.seq, b[:DATA_HEADER], body, body, b[op.len:][:TAG_BYTES])
+		op.len += TAG_BYTES
+	case .Plaintext:
+	}
+	op.d.len, op.d.addr = op.len, c.addr
+	c.last_send_ns = e.now
+	c.cs.ack_due = false
+	e.stats.tx_packets += 1
+	op^ = {ci = -1}
+}
+
+// Writes one frame to connection ci, starting a new packet when the open one is full. rel marks
+// a reliable fragment, recorded in the sent packet table.
+@(private)
+pkt_frame :: proc(e: ^Endpoint, ci: int, chan: u8, id: u16, data: []u8, frag, count: int, rel: bool) -> Send_Result {
+	hdr := FRAME_FRAG_HEADER if count > 1 else FRAME_HEADER
+	gen := e.conns[ci].gen
+	if !pkt_begin(e, ci, .Data) { return .Tx_Full if e.conns[ci].gen == gen else .Not_Connected }
+	if pkt_room(e) < hdr + len(data) || (rel && e.op.nrefs == MAX_REFS) {
+		pkt_end(e)
+		if !pkt_begin(e, ci, .Data) { return .Tx_Full if e.conns[ci].gen == gen else .Not_Connected }
+	}
+	if rel && e.op.nrefs == 0 && !sent_usable(&e.conns[ci].cs, e.op.seq) { return .Table_Full }
+	b := e.op.d.buf[e.op.len:]
+	n := put_frame_header(b, chan, id, len(data), frag, count)
+	copy(b[n:], data)
+	e.op.len += n + len(data)
+	if rel {
+		e.op.refs[e.op.nrefs] = {chan, u8(frag), id}
+		e.op.nrefs += 1
+	}
+	return .Ok
+}
+
+// Id table: open addressing, linear probing, u64 keys (0 is empty) to conn index. -------------
+
+@(private)
+Id_Table :: struct {
+	keys: []u64,
+	vals: []i32,
+}
+
+@(private)
+id_table_init :: proc(t: ^Id_Table, n: int, allocator: mem.Allocator) -> bool {
+	size := 16
+	for size < 2 * n { size *= 2 }
+	err1, err2: mem.Allocator_Error
+	t.keys, err1 = make([]u64, size, allocator)
+	t.vals, err2 = make([]i32, size, allocator)
+	return err1 == nil && err2 == nil
+}
+
+@(private)
+id_table_destroy :: proc(t: ^Id_Table, allocator: mem.Allocator) {
+	delete(t.keys, allocator)
+	delete(t.vals, allocator)
+	t^ = {}
+}
+
+@(private)
+id_table_find :: proc "contextless" (t: ^Id_Table, key: u64) -> int {
+	if key == 0 || len(t.keys) == 0 { return -1 }
+	m := u64(len(t.keys) - 1)
+	for i, n := key & m, 0; n < len(t.keys); i, n = (i + 1) & m, n + 1 {
+		if t.keys[i] == key { return int(t.vals[i]) }
+		if t.keys[i] == 0 { return -1 }
+	}
+	return -1
+}
+
+@(private)
+id_table_insert :: proc "contextless" (t: ^Id_Table, key: u64, v: int) {
+	m := u64(len(t.keys) - 1)
+	for i, n := key & m, 0; n < len(t.keys); i, n = (i + 1) & m, n + 1 {
+		if t.keys[i] == 0 || t.keys[i] == key {
+			t.keys[i], t.vals[i] = key, i32(v)
+			return
+		}
+	}
+}
+
+@(private)
+id_table_remove :: proc "contextless" (t: ^Id_Table, key: u64) {
+	m := u64(len(t.keys) - 1)
+	i := key & m
+	for n := 0; n < len(t.keys); n += 1 {
+		if t.keys[i] == 0 { return }
+		if t.keys[i] == key { break }
+		i = (i + 1) & m
+	}
+	if t.keys[i] != key { return }
+	// Backward shift: pull later entries of the run into the hole.
+	t.keys[i] = 0
+	j := i
+	for {
+		j = (j + 1) & m
+		k := t.keys[j]
+		if k == 0 { return }
+		home := k & m
+		// k may move to i when its home is not cyclically in (i, j].
+		if (j > i && (home <= i || home > j)) || (j < i && (home <= i && home > j)) {
+			t.keys[i], t.vals[i] = k, t.vals[j]
+			t.keys[j] = 0
+			i = j
+		}
+	}
+}

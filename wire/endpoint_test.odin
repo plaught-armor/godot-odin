@@ -1,0 +1,576 @@
+package wire
+
+import "core:fmt"
+import "core:math/rand"
+import "core:slice"
+import "core:strings"
+import "core:testing"
+import "core:time"
+
+@(private = "file")
+Msg :: struct {
+	chan: int,
+	data: []u8,
+}
+
+@(private = "file")
+Rec :: struct {
+	kinds:   [dynamic]Event_Kind,
+	msgs:    [dynamic]Msg,
+	conn:    Conn_Handle,
+	refuse:  Refuse_Reason,
+	payload: []u8,
+}
+
+@(private = "file")
+rec_count :: proc(r: ^Rec, k: Event_Kind) -> int {
+	n := 0
+	for x in r.kinds { if x == k { n += 1 } }
+	return n
+}
+
+@(private = "file")
+rec_free :: proc(r: ^Rec) {
+	for m in r.msgs { delete(m.data) }
+	delete(r.msgs)
+	delete(r.kinds)
+	delete(r.payload)
+	r^ = {}
+}
+
+@(private = "file")
+record :: proc(user: rawptr, e: ^Endpoint, ev: Event) {
+	r := (^Rec)(user)
+	append(&r.kinds, ev.kind)
+	#partial switch ev.kind {
+	case .Connected:
+		r.conn = ev.conn
+		delete(r.payload)
+		r.payload = slice.clone(ev.data)
+	case .Message:
+		append(&r.msgs, Msg{ev.channel, slice.clone(ev.data)})
+	case .Refused:
+		r.refuse = ev.refuse
+	}
+}
+
+// Errors logged on this thread, so a test can check what was logged.
+@(private = "file", thread_local)
+logged: [8]string
+
+@(private = "file", thread_local)
+nlogged: int
+
+@(private = "file")
+test_log :: proc(level: Log_Level, msg: string) {
+	if nlogged < len(logged) { logged[nlogged] = strings.clone(msg) }
+	nlogged += 1
+}
+
+@(private = "file")
+logs_reset :: proc() {
+	for s in logged[:min(nlogged, len(logged))] { delete(s) }
+	nlogged = 0
+}
+
+@(private = "file")
+logs_have :: proc(parts: ..string) -> bool {
+	outer: for s in logged[:min(nlogged, len(logged))] {
+		for p in parts { if !strings.contains(s, p) { continue outer } }
+		return true
+	}
+	return false
+}
+
+@(private = "file")
+Pair :: struct {
+	link:   Ring_Link,
+	s, c:   Endpoint,
+	rs, rc: Rec,
+	now:    i64,
+	kp:     Keypair,
+}
+
+@(private = "file")
+pair_open :: proc(p: ^Pair, scfg, ccfg: Endpoint_Config) -> bool {
+	ring_link_init(&p.link, 512, MTU_DEFAULT, context.allocator) or_return
+	ok: bool
+	p.kp, ok = keypair_generate()
+	ok or_return
+	p.now = 1_000_000_000
+	s, c := scfg, ccfg
+	s.role, c.role = .Server, .Client
+	s.transport.backend, s.transport.link, s.transport.side = .Ring, &p.link, 0
+	c.transport.backend, c.transport.link, c.transport.side = .Ring, &p.link, 1
+	s.transport.log, c.transport.log = test_log, test_log
+	if s.keypair == {} { s.keypair = p.kp }
+	if c.server_public == {} { c.server_public = p.kp.public }
+	s.on_event, s.user = record, &p.rs
+	c.on_event, c.user = record, &p.rc
+	endpoint_open(&p.s, s, context.allocator) or_return
+	endpoint_open(&p.c, c, context.allocator) or_return
+	return true
+}
+
+@(private = "file")
+pair_close :: proc(p: ^Pair) {
+	endpoint_close(&p.c, p.now)
+	endpoint_close(&p.s, p.now)
+	ring_link_destroy(&p.link, context.allocator)
+	rec_free(&p.rs)
+	rec_free(&p.rc)
+	logs_reset()
+}
+
+@(private = "file")
+step :: proc(p: ^Pair, n: int, dt: i64 = 1_000_000) {
+	for _ in 0 ..< n {
+		p.now += dt
+		endpoint_poll(&p.c, p.now)
+		endpoint_poll(&p.s, p.now)
+	}
+}
+
+@(private = "file")
+connect :: proc(t: ^testing.T, p: ^Pair, payload: []u8 = nil) -> bool {
+	if !endpoint_connect(&p.c, {}, payload, p.now) { return false }
+	for _ in 0 ..< 100 {
+		step(p, 1)
+		if _, ok := endpoint_server(&p.c); ok && endpoint_conn_count(&p.s) == 1 { return true }
+	}
+	return false
+}
+
+@(private = "file")
+CHANS := [?]Channel_Kind{.Reliable, .Unreliable, .Sequenced}
+
+@(private = "file")
+pattern :: proc(buf: []u8, i, n: int) -> []u8 {
+	b := buf[:n]
+	for j in 0 ..< n { b[j] = u8(i * 7 + j * 13 + j >> 8) }
+	return b
+}
+
+@(private = "file")
+is_pattern :: proc(b: []u8, i: int) -> bool {
+	for j in 0 ..< len(b) { if b[j] != u8(i * 7 + j * 13 + j >> 8) { return false } }
+	return true
+}
+
+@(private = "file")
+msg_size :: proc(i: int) -> int {
+	switch i % 10 {
+	case 0: return 0
+	case 1: return 3000 + i % 700
+	case 2: return FRAG_BYTES
+	case 3: return FRAG_BYTES + 1
+	case 4: return 20_000 + i % 50
+	}
+	return 1 + (i * 37) % 900
+}
+
+@(test)
+test_endpoint_connect_and_send :: proc(t: ^testing.T) {
+	for sec in Security {
+		p: Pair
+		cfg := Endpoint_Config{security = sec, channels = CHANS[:], prologue = transmute([]u8)string("game v1"), build_hash = 0xabcdef, chunks_per_conn = 512}
+		testing.expect(t, pair_open(&p, cfg, cfg))
+		hello := transmute([]u8)string("let me in")
+		testing.expect(t, connect(t, &p, hello))
+		testing.expect_value(t, string(p.rs.payload), "let me in")
+		h, _ := endpoint_server(&p.c)
+		buf: [MAX_MESSAGE]u8
+		for i in 0 ..< 100 {
+			testing.expect_value(t, endpoint_send(&p.c, h, 0, pattern(buf[:], i, msg_size(i)), p.now), Send_Result.Ok)
+			testing.expect_value(t, endpoint_send(&p.s, p.rs.conn, 0, pattern(buf[:], i, msg_size(i)), p.now), Send_Result.Ok)
+			if i % 10 == 9 { step(&p, 2) }
+		}
+		testing.expect_value(t, endpoint_send(&p.c, h, 1, pattern(buf[:], 5, 30_000), p.now), Send_Result.Ok)
+		testing.expect_value(t, endpoint_send(&p.c, h, 2, pattern(buf[:], 6, 10), p.now), Send_Result.Ok)
+		testing.expect_value(t, endpoint_send(&p.c, h, 3, nil, p.now), Send_Result.Bad_Channel)
+		testing.expect_value(t, endpoint_send(&p.c, h, 1, buf[:], p.now), Send_Result.Ok)
+		big: [MAX_MESSAGE + 1]u8
+		testing.expect_value(t, endpoint_send(&p.c, h, 0, big[:], p.now), Send_Result.Too_Big)
+		step(&p, 20)
+		got := 0
+		for m in p.rs.msgs {
+			if m.chan != 0 { continue }
+			if len(m.data) != msg_size(got) || !is_pattern(m.data, got) { testing.fail_now(t, "reliable message differs") }
+			got += 1
+		}
+		testing.expect_value(t, got, 100)
+		testing.expect_value(t, len(p.rc.msgs), 100)
+		testing.expect_value(t, len(p.rs.msgs), 103)
+		testing.expect_value(t, len(p.rs.msgs[101].data), 10)
+		testing.expect_value(t, len(p.rs.msgs[102].data), MAX_MESSAGE)
+		testing.expect_value(t, nlogged, 0)
+		endpoint_disconnect(&p.c, h, p.now)
+		step(&p, 3)
+		testing.expect_value(t, rec_count(&p.rs, .Disconnected), 1)
+		testing.expect_value(t, endpoint_conn_count(&p.s), 0)
+		pair_close(&p)
+	}
+}
+
+@(test)
+test_endpoint_reliable_under_loss :: proc(t: ^testing.T) {
+	for sec in Security {
+		p: Pair
+		cond := Conditioner_Config{enabled = true, loss_permille = 200, dup_permille = 50, latency_ns = 5_000_000, jitter_ns = 5_000_000, seed = 7}
+		scfg := Endpoint_Config{security = sec, channels = CHANS[:], chunks_per_conn = 2048, sent_packets = 2048}
+		ccfg := scfg
+		scfg.transport.cond = cond
+		cond.seed = 8
+		ccfg.transport.cond = cond
+		testing.expect(t, pair_open(&p, scfg, ccfg))
+		testing.expect(t, connect(t, &p))
+		h, _ := endpoint_server(&p.c)
+		N :: 2000
+		buf: [MAX_MESSAGE]u8
+		sent := 0
+		full := 0
+		for iter := 0; iter < 200_000 && len(p.rs.msgs) < N; iter += 1 {
+			for sent < N {
+				r := endpoint_send(&p.c, h, 0, pattern(buf[:], sent, msg_size(sent)), p.now)
+				if r != .Ok {
+					if r != .Window_Full && r != .No_Memory && r != .Table_Full { testing.fail_now(t, fmt.tprint("send:", r)) }
+					full += 1
+					break
+				}
+				sent += 1
+			}
+			step(&p, 1)
+		}
+		testing.expect_value(t, len(p.rs.msgs), N)
+		for m, i in p.rs.msgs {
+			if len(m.data) != msg_size(i) || !is_pattern(m.data, i) { testing.fail_now(t, fmt.tprint("message", i, "differs")) }
+		}
+		testing.expect(t, p.c.stats.resent_frags > 0)
+		testing.expect(t, p.c.t.stats.cond_dropped > 0)
+		testing.expect(t, full > 0)
+		testing.expect_value(t, endpoint_conn_count(&p.s), 1)
+		// Everything acked: no chunk still held on the sender.
+		step(&p, 2000)
+		testing.expect_value(t, p.c.conns[0].cs.nfree, 2048)
+		testing.expect_value(t, nlogged, 0)
+		pair_close(&p)
+	}
+}
+
+@(test)
+test_endpoint_send_limits :: proc(t: ^testing.T) {
+	p: Pair
+	cfg := Endpoint_Config{channels = CHANS[:], chunks_per_conn = 512, sent_packets = 64}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	testing.expect(t, connect(t, &p))
+	h, _ := endpoint_server(&p.c)
+	buf: [MAX_MESSAGE]u8
+	// The sent table holds 64 packets; one 64 KiB message takes MAX_FRAGS of them.
+	testing.expect_value(t, endpoint_send(&p.c, h, 0, buf[:], p.now), Send_Result.Ok)
+	testing.expect_value(t, endpoint_send(&p.c, h, 0, buf[:], p.now), Send_Result.Table_Full)
+	step(&p, 5)
+	testing.expect_value(t, endpoint_send(&p.c, h, 0, buf[:], p.now), Send_Result.Ok)
+	step(&p, 5)
+	// WINDOW messages in flight, then refuse; the receiver is not polled so nothing is acked.
+	n := 0
+	for endpoint_send(&p.c, h, 0, buf[:1], p.now) == .Ok {
+		n += 1
+		if n % 8 == 0 { endpoint_flush(&p.c, p.now) }
+		if n > WINDOW { break }
+	}
+	testing.expect_value(t, n, WINDOW)
+	testing.expect_value(t, endpoint_send(&p.c, h, 0, buf[:1], p.now), Send_Result.Window_Full)
+	pair_close(&p)
+
+	q: Pair
+	small := Endpoint_Config{channels = CHANS[:], chunks_per_conn = 16}
+	testing.expect(t, pair_open(&q, small, small))
+	testing.expect(t, connect(t, &q))
+	h2, _ := endpoint_server(&q.c)
+	testing.expect_value(t, endpoint_send(&q.c, h2, 0, buf[:17 * FRAG_BYTES], q.now), Send_Result.No_Memory)
+	testing.expect_value(t, endpoint_send(&q.c, h2, 0, buf[:16 * FRAG_BYTES], q.now), Send_Result.Ok)
+	testing.expect_value(t, endpoint_send(&q.c, h2, 0, buf[:1], q.now), Send_Result.No_Memory)
+	step(&q, 10)
+	testing.expect_value(t, endpoint_send(&q.c, h2, 0, buf[:1], q.now), Send_Result.Ok)
+	pair_close(&q)
+}
+
+@(test)
+test_endpoint_unreliable_fragments :: proc(t: ^testing.T) {
+	p: Pair
+	scfg := Endpoint_Config{channels = CHANS[:], chunks_per_conn = 512}
+	ccfg := scfg
+	ccfg.transport.cond = {enabled = true, loss_permille = 30, seed = 3}
+	testing.expect(t, pair_open(&p, scfg, ccfg))
+	testing.expect(t, connect(t, &p))
+	h, _ := endpoint_server(&p.c)
+	buf: [MAX_MESSAGE]u8
+	for i in 0 ..< 200 {
+		testing.expect_value(t, endpoint_send(&p.c, h, 1, pattern(buf[:], i, 5000 + i), p.now), Send_Result.Ok)
+		step(&p, 1)
+	}
+	step(&p, 1500)
+	delivered := 0
+	for m in p.rs.msgs {
+		i := len(m.data) - 5000
+		if i < 0 || i >= 200 || !is_pattern(m.data, i) { testing.fail_now(t, "unreliable message differs") }
+		delivered += 1
+	}
+	testing.expect(t, delivered > 100 && delivered < 200)
+	testing.expect(t, p.s.stats.reasm_expired > 0)
+	// Every slot expired: the receiver holds no chunk.
+	testing.expect_value(t, p.s.conns[p.rs.conn.index].cs.nfree, 512)
+
+	// Sequenced: an older message after a newer one is dropped.
+	cs := &p.s.conns[p.rs.conn.index].cs
+	before := len(p.rs.msgs)
+	body: [64]u8
+	for id in ([]u16{10, 12, 11, 12, 13}) {
+		n := ACK_BYTES + put_frame_header(body[ACK_BYTES:], 2, id, 1, 0, 1) + 1
+		chan_receive(&p.s, int(p.rs.conn.index), cs.rx_top + 1, body[:n])
+	}
+	testing.expect_value(t, len(p.rs.msgs) - before, 3)
+	pair_close(&p)
+}
+
+@(test)
+test_endpoint_timeouts :: proc(t: ^testing.T) {
+	p: Pair
+	cfg := Endpoint_Config{channels = CHANS[:]}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	// No server polling: the client gives up after HANDSHAKE_GIVE_UP_NS.
+	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+	for _ in 0 ..< 600 {
+		p.now += 10_000_000
+		endpoint_poll(&p.c, p.now)
+	}
+	testing.expect_value(t, rec_count(&p.rc, .Connect_Failed), 1)
+	// Hellos sent: 0, 250, 750, 1750, 3750 ms.
+	testing.expect_value(t, p.c.t.stats.tx_datagrams, 5)
+	// Drop the stale hellos unread, then connect; the server stops hearing the client and times
+	// it out, and so does the client.
+	for rx := recv_batch(&p.s.t, p.now); len(rx) > 0; rx = recv_batch(&p.s.t, p.now) { recv_done(&p.s.t) }
+	testing.expect(t, connect(t, &p))
+	for _ in 0 ..< 300 {
+		p.now += 50_000_000
+		endpoint_poll(&p.s, p.now)
+	}
+	testing.expect_value(t, rec_count(&p.rs, .Timed_Out), 1)
+	// The client still has the server's keepalives queued; once read, it hears nothing more.
+	endpoint_poll(&p.c, p.now)
+	p.now += TIMEOUT_NS
+	endpoint_poll(&p.c, p.now)
+	testing.expect_value(t, rec_count(&p.rc, .Timed_Out), 1)
+	// Keepalives keep an idle connection up.
+	testing.expect(t, connect(t, &p))
+	step(&p, 300, 50_000_000)
+	testing.expect_value(t, endpoint_conn_count(&p.s), 1)
+	_, ok := endpoint_server(&p.c)
+	testing.expect(t, ok)
+	pair_close(&p)
+}
+
+@(test)
+test_endpoint_mode_and_build_mismatch :: proc(t: ^testing.T) {
+	{
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:], security = .Plaintext}))
+		testing.expect(t, !connect(t, &p))
+		testing.expect_value(t, rec_count(&p.rc, .Refused), 1)
+		testing.expect_value(t, p.rc.refuse, Refuse_Reason.Mode_Mismatch)
+		testing.expect_value(t, p.s.stats.refused_mode, 1)
+		testing.expect(t, logs_have("refused a client whose security mode"))
+		testing.expect(t, logs_have("refused this client's security mode"))
+		pair_close(&p)
+	}
+	{
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:], build_hash = 0x1111}, {channels = CHANS[:], build_hash = 0x2222}))
+		testing.expect(t, !connect(t, &p))
+		testing.expect_value(t, p.rc.refuse, Refuse_Reason.Build_Mismatch)
+		testing.expect_value(t, p.s.stats.refused_build, 1)
+		testing.expect(t, logs_have("2222", "1111", "refused a client built"))
+		testing.expect(t, logs_have("2222", "1111", "refused this client's build"))
+		pair_close(&p)
+	}
+}
+
+// An on-path rewrite of the mode byte or the build hash in an encrypted hello: the header check
+// refuses a rewritten mode, and a hash rewritten to the server's passes the header check but
+// fails the handshake, because the client mixed its own hash into the Noise prologue.
+@(test)
+test_endpoint_hello_rewrite :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:], build_hash = 5}, {channels = CHANS[:], build_hash = 6}))
+	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+	hello := slice.clone(p.c.hello)
+	defer delete(hello)
+	d := Datagram{buf = hello, len = len(hello)}
+	hello[2] = u8(Security.Plaintext)
+	endian_put_u64(hello[32:], 5)
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.refused_mode, 1)
+	hello[2] = u8(Security.Encrypted)
+	hello[4] ~= 1 // a new client id, so the server does not take it as a repeat
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.handshake_failed, 1)
+	testing.expect_value(t, endpoint_conn_count(&p.s), 0)
+	// Unchanged, the hash mismatch is refused.
+	copy(hello, p.c.hello)
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.refused_build, 1)
+	tx_flush(&p.s)
+	pair_close(&p)
+}
+
+@(private = "file")
+endian_put_u64 :: proc(b: []u8, v: u64) {
+	for i in 0 ..< 8 { b[i] = u8(v >> uint(8 * i)) }
+}
+
+// A flood of padded hellos from spoofed addresses: no reply is larger than its request, the
+// limits and the cookie path engage, and a real client still connects.
+@(test)
+test_endpoint_spoof_flood :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:], max_conns = 4}, {channels = CHANS[:]}))
+	// The client side's transport is the wire: read the server's replies off it directly.
+	r := rand.create(1)
+	buf: [HELLO_BYTES]u8
+	replies, reply_bytes, sent_bytes := 0, 0, 0
+	for i in 0 ..< 20_000 {
+		for &b in buf { b = u8(rand.uint32(rand.default_random_generator(&r))) }
+		buf[0], buf[1], buf[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted)
+		endian_put_u64(buf[32:], 0)
+		buf[28], buf[29] = 32, 0
+		n := HELLO_BYTES if i % 5 != 0 else 600
+		d := Datagram{buf = buf[:], len = n}
+		d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
+		d.addr.port = u16(i)
+		sent_bytes += n
+		p.now += 10_000 // 100k hellos per second
+		packet_in(&p.s, &d)
+		tx_flush(&p.s)
+		for rx := recv_batch(&p.c.t, p.now); len(rx) > 0; rx = recv_batch(&p.c.t, p.now) {
+			for x in rx {
+				if x.len > HELLO_BYTES { testing.fail_now(t, "a reply is larger than a hello") }
+				replies += 1
+				reply_bytes += x.len
+			}
+			recv_done(&p.c.t)
+		}
+	}
+	st := p.s.stats
+	testing.expect_value(t, st.unpadded_hello, 4000)
+	testing.expect(t, st.cookies_sent > 10_000)
+	testing.expect(t, st.handshake_failed > 0 && st.handshake_failed < 1000)
+	testing.expect_value(t, endpoint_conn_count(&p.s), 0)
+	testing.expect(t, reply_bytes * 10 < sent_bytes)
+	// A real client while the server is under load: answered with a cookie, it comes back with it
+	// and connects.
+	p.s.global.tokens = 10
+	p.s.global.last_ns = p.now + 1_000_000_000 // no refill during the connect
+	testing.expect(t, connect(t, &p))
+	testing.expect(t, p.s.stats.cookies_sent > st.cookies_sent)
+	testing.expect_value(t, nlogged, 0)
+	pair_close(&p)
+}
+
+@(test)
+test_endpoint_replay_and_spoof :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	testing.expect(t, connect(t, &p))
+	h, _ := endpoint_server(&p.c)
+	data := transmute([]u8)string("once")
+	endpoint_send(&p.c, h, 1, data, p.now)
+	endpoint_flush(&p.c, p.now)
+	rx := recv_batch(&p.s.t, p.now)
+	testing.expect_value(t, len(rx), 1)
+	pkt := slice.clone(rx[0].buf[:rx[0].len])
+	defer delete(pkt)
+	recv_done(&p.s.t)
+	d := Datagram{buf = pkt, len = len(pkt)}
+	cp := slice.clone(pkt)
+	defer delete(cp)
+	packet_in(&p.s, &d)
+	testing.expect_value(t, len(p.rs.msgs), 1)
+	copy(pkt, cp)
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.replayed, 1)
+	// From another address.
+	cp[12] += 50
+	copy(pkt, cp)
+	d.addr.port = 9
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.wrong_addr, 1)
+	// Tampered: a new seq the tag does not cover.
+	d.addr = {}
+	copy(pkt, cp)
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.auth_failed, 1)
+	testing.expect_value(t, len(p.rs.msgs), 1)
+	// The connection still works.
+	endpoint_send(&p.c, h, 1, data, p.now)
+	step(&p, 2)
+	testing.expect_value(t, len(p.rs.msgs), 2)
+	pair_close(&p)
+}
+
+// Random bodies into the frame parser of a live plaintext connection: no crash, no chunk leaked,
+// the connection still works. 100k cases.
+@(test)
+test_endpoint_frame_fuzz :: proc(t: ^testing.T) {
+	p: Pair
+	cfg := Endpoint_Config{security = .Plaintext, channels = CHANS[:], chunks_per_conn = 512}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	testing.expect(t, connect(t, &p))
+	ci := int(p.rs.conn.index)
+	cs := &p.s.conns[ci].cs
+	r := rand.create(2)
+	g := rand.default_random_generator(&r)
+	body: [MTU_DEFAULT]u8
+	start := time.tick_now()
+	for i in 0 ..< 100_000 {
+		n := ACK_BYTES + int(rand.uint32(g) % (MTU_DEFAULT - DATA_HEADER - ACK_BYTES))
+		for &b in body[:n] { b = u8(rand.uint32(g)) }
+		mem_zero(body[:ACK_BYTES])
+		// Mostly well-formed frame headers, so the cases reach storage and delivery.
+		off := ACK_BYTES
+		for off + FRAME_FRAG_HEADER < n && rand.uint32(g) % 4 != 0 {
+			left := n - off - FRAME_FRAG_HEADER
+			count := 1 + int(rand.uint32(g) % 4)
+			k := min(left, FRAG_BYTES)
+			index := int(rand.uint32(g)) % count
+			if count > 1 && index < count - 1 && k < FRAG_BYTES { count, index = 1, 0 }
+			id := u16(rand.uint32(g) % 300)
+			off += put_frame_header(body[off:], u8(rand.uint32(g) % 3), id, k, index, count) + k
+		}
+		if off <= n && rand.uint32(g) % 2 == 0 { n = off }
+		cs.rx_top = u64(i + 1)
+		chan_receive(&p.s, ci, u64(i + 1), body[:n])
+		if i % 1000 == 0 { p.now += 300_000_000; reasm_expire(&p.s, cs) }
+	}
+	elapsed := time.tick_since(start)
+	testing.expectf(t, elapsed < 5 * time.Second, "fuzz took %v", elapsed)
+	fmt.printfln("wire frame fuzz: 100000 cases in %v (bad_frames %d, no_memory %d, messages %d)", elapsed, p.s.stats.bad_frames, p.s.stats.no_memory, len(p.rs.msgs))
+	testing.expect_value(t, endpoint_conn_count(&p.s), 1)
+	// Chunks still held belong to buffered reliable messages and live reassembly slots only.
+	held := 0
+	for i in 0 ..< cs.nchan {
+		for &m in cs.chans[i].rx_msgs { if m.live { held += int(popcount(m.mask)) } }
+	}
+	for &m in cs.reasm { if m.live { held += int(popcount(m.mask)) } }
+	testing.expect_value(t, cs.nfree + held, 512)
+	pair_close(&p)
+}
+
+@(private = "file")
+mem_zero :: proc(b: []u8) { for &x in b { x = 0 } }
+
+@(private = "file")
+popcount :: proc(x: u64) -> int {
+	n := 0
+	for v := x; v != 0; v &= v - 1 { n += 1 }
+	return n
+}
