@@ -54,12 +54,18 @@ Each thread's `context.temp_allocator` is that thread's own arena, not the runti
 only the global arena, so inside a call they do nothing: temps are freed when the call returns.
 Use `enter`/`leave` for a mark of your own.
 
-Static TLS: Odin extensions use initial-exec TLS, so the library's whole thread-local block must
-fit in the small static TLS surplus glibc keeps for libraries loaded after start, about 1.6 KiB,
-shared with every other such library in the process. The Odin runtime's random state alone is
-1040 bytes; the bindings add 16. A library whose block does not fit fails to load with `cannot
-allocate memory in static TLS block`. Keep large per-thread data behind a thread-local pointer,
-as the bindings do.
+Static TLS: never use the initial-exec model (`@(thread_local = "initialexec")`) in an extension.
+One initial-exec access puts the library's whole thread-local block, the Odin runtime's included,
+in the small static TLS surplus glibc keeps for libraries loaded after start. That surplus holds
+about one Odin library's block: the runtime's random state alone is 1040 bytes. A second such
+library in the process then fails to load with `cannot allocate memory in static TLS block`. The
+bindings use the default model, general dynamic, for their one thread-local, a pointer to the
+thread's record, so their block lives in dynamic TLS and any number of Odin extensions load
+together; `example/build.sh` checks that no initial-exec relocation remains. Keep per-thread data
+behind such a pointer too. The price is one `__tls_get_addr` call per call from the engine, about
++1 ns: `enter` reads the pointer once and the rest of the call reaches the record through the
+mark. The TLSDESC dialect would remove most of it, served from static TLS while there is room and
+from dynamic TLS after, once the Odin compiler can emit it; it has no option for it now.
 
 ## Coroutines and waits
 
