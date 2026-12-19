@@ -234,7 +234,6 @@ audio_unload_lock :: proc() {
 	unlock := callable_new(Object(server), method)
 	callable_call_deferred(&unlock)
 	destroy[.CALLABLE](&unlock)
-	destroy[.STRING_NAME](&method)
 }
 
 // The violation counts since the library loaded. Any thread.
