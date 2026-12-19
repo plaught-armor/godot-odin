@@ -608,7 +608,8 @@ note_sizes :: proc(m: ^Msgs) {
 		z := est_struct(s)
 		if z > big { big, second, at = z, big, i } else if z > second { second = z }
 	}
-	if big > 4 * second {
+	// Below a cache line a slot costs nothing worth noting.
+	if big > 4 * second && big >= 64 {
 		fmt.eprintfln("codecgen: note: message %s is about %d bytes, over 4x the next largest (%d): every []Msg slot takes its size", m.top[at].name, big, second)
 	}
 }

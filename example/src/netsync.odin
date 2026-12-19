@@ -1,8 +1,9 @@
 // Tests for godot/Netsync over package wire: a server and a client Endpoint on wire's in-process
 // Ring backend, with its conditioner losing, duplicating and reordering datagrams; entities
 // spawning and despawning; a late joiner at 50% loss; a 100k-case fuzz of mutated packets against a
-// client of the generated codec (src/gen_codec.odin); and real UDP on 127.0.0.1 in both security
-// modes. The client is a spectator: its input packets carry only its acks.
+// client of the generated codec (src/gen_codec.odin); one-off messages echoed at 20% loss; and
+// real UDP on 127.0.0.1 in both security modes. The client is a spectator: its input packets carry
+// only its acks.
 // wire's own tests cover its transport, handshake, channels and snapshot cases, bad acks among
 // them. Bag.netsync_check runs these.
 package example
@@ -32,6 +33,16 @@ Net_Unit :: struct {
 	hp:    f32 `wire:"min=0,max=1000,q=0.5"`,
 	kind:  Net_Kind,
 	alive: bool,
+}
+
+// One-off messages, for net_case_messages; src/gen_codec.odin is their codec too (--message).
+Net_Buy :: struct {
+	item:  u16 `wire:"min=0,max=999"`,
+	count: u8  `wire:"min=1,max=99"`,
+}
+
+Net_Say :: struct {
+	text: string `wire:"max=120"`,
 }
 
 NET_MAX_ENTITIES :: 1024
@@ -178,11 +189,29 @@ Net_Sim :: struct {
 	bad:     int,
 	apply:   time.Duration, // the client's time in Netsync.client_event
 	opened:  bit_set[Net_Opened],
+	heard_s: [dynamic]Net_Msg, // messages the server got, their strings cloned
+	heard_c: [dynamic]Net_Msg, // and the client
+	echoed:  int, // heard_s sent back to the client
+}
+
+// Keeps the inbox's messages: they live only until the next event.
+net_keep :: proc(list: ^[dynamic]Net_Msg, ib: ^Netsync.Inbox) {
+	for m in Netsync.inbox(ib, Net_Msg) {
+		v := m
+		if say, is_say := &v.(Net_Say); is_say { say.text = strings.clone(say.text) }
+		append(list, v)
+	}
+}
+
+net_heard_destroy :: proc(list: ^[dynamic]Net_Msg) {
+	for m in list { if say, is_say := m.(Net_Say); is_say { delete(say.text) } }
+	delete(list^)
 }
 
 net_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	s := (^Net_Sim)(user)
 	Netsync.server_event(&s.server, ev)
+	net_keep(&s.heard_s, &s.server.inbox)
 }
 
 net_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
@@ -190,6 +219,7 @@ net_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Even
 	start := time.tick_now()
 	_, applied := Netsync.client_event(&s.client, ev)
 	s.apply += time.tick_since(start)
+	net_keep(&s.heard_c, &s.client.inbox)
 	if !applied { return }
 	if net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw) { s.matched += 1 } else { s.bad += 1 }
 }
@@ -261,6 +291,8 @@ net_sim_close :: proc(s: ^Net_Sim) {
 		net_world_destroy(&s.sw)
 	}
 	net_history_destroy(&s.hist)
+	net_heard_destroy(&s.heard_s)
+	net_heard_destroy(&s.heard_c)
 }
 
 net_sim_connect :: proc(s: ^Net_Sim) -> bool {
@@ -268,13 +300,16 @@ net_sim_connect :: proc(s: ^Net_Sim) -> bool {
 	return endpoint.connect(&s.ce, to, nil, s.now)
 }
 
-// The client, a spectator, polls, sends its ack and flushes; then the server polls and flushes,
-// at s.now.
+// The client, a spectator, polls, sends its ack and flushes; then the server polls, queues an
+// echo of each message it got (sent with the next tick), and flushes, at s.now.
 net_sim_pump :: proc(s: ^Net_Sim) {
 	endpoint.poll(&s.ce, s.now)
 	Netsync.client_send_input(&s.client, &s.ce, nil, s.client.snap.newest, s.now)
 	endpoint.flush(&s.ce, s.now)
 	endpoint.poll(&s.se, s.now)
+	for ; s.echoed < len(s.heard_s); s.echoed += 1 {
+		if !Netsync.server_msg(&s.server, &s.se, s.server.live[0], &s.heard_s[s.echoed], s.now) { s.bad += 1 }
+	}
 	endpoint.flush(&s.se, s.now)
 }
 
@@ -683,6 +718,82 @@ net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 net_case_udp_encrypted :: proc() -> (string, bool) { return net_case_udp(.Encrypted) }
 net_case_udp_plaintext :: proc() -> (string, bool) { return net_case_udp(.Plaintext) }
 
+NET_MSGS :: 600
+
+// The i-th message the messages case sends: purchases, and every third a chat line.
+net_msg_want :: proc(i: int) -> Net_Msg {
+	if i % 3 == 2 { return Net_Say{text = fmt.tprintf("line %d: gg 𝄞 €", i)} }
+	return Net_Buy{item = u16(i % 1000), count = u8(1 + i % 99)}
+}
+
+net_msgs_in_order :: proc(list: []Net_Msg) -> bool {
+	for m, i in list {
+		switch w in net_msg_want(i) {
+		case Net_Buy:
+			if v, is_buy := m.(Net_Buy); !is_buy || v != w { return false }
+		case Net_Say:
+			if v, is_say := m.(Net_Say); !is_say || v.text != w.text { return false }
+		}
+	}
+	return true
+}
+
+// At 20% loss, 5% duplication and reordering, the client sends NET_MSGS messages, a few a tick
+// and once 60 in one tick (several batches), and the server echoes each: both sides get every
+// one, once and in order. Then a batch no codec makes (empty) is refused and counted on the
+// connection, and nothing reaches the inbox.
+net_case_messages :: proc() -> (string, bool) {
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 7, .Encrypted, 200, 50, true) { return "messages: open refused", false }
+	if _, ok := net_sim_join(s, 64, 4, 200); !ok { return "messages: no connection", false }
+	sent := 0
+	for t := 0; sent < NET_MSGS; t += 1 {
+		for _ in 0 ..< (60 if t == 40 else 1 + t % 5) {
+			if sent == NET_MSGS { break }
+			m := net_msg_want(sent)
+			if !Netsync.client_msg(&s.client, &s.ce, &m, s.now) { s.bad += 1 }
+			sent += 1
+		}
+		net_sim_tick(s, 64, 4)
+	}
+	converged := net_sim_converged(s, 1, 64, 4)
+	for _ in 0 ..< 20 { net_sim_tick(s, 64, 4) }
+	heard_s, heard_c := len(s.heard_s), len(s.heard_c)
+	mc := &s.server.msgs[s.server.live[0].index]
+	// The link still reorders, so the batch takes a few ticks.
+	bogus := endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_MSG, []u8{0}, s.now)
+	for t := 0; t < 60 && mc.refused == 0; t += 1 { net_sim_tick(s, 64, 4) }
+	ok :=
+		converged &&
+		bogus == .Ok &&
+		s.bad == 0 &&
+		heard_s == NET_MSGS &&
+		heard_c == NET_MSGS &&
+		len(s.heard_s) == NET_MSGS &&
+		net_msgs_in_order(s.heard_s[:]) &&
+		net_msgs_in_order(s.heard_c[:]) &&
+		mc.refused == 1 &&
+		mc.stats.faults[.Length] == 1 &&
+		mc.stats.messages == NET_MSGS &&
+		mc.dropped == 0 &&
+		s.client.msgs.dropped == 0 &&
+		s.client.msgs.refused == 0 &&
+		s.client.msgs.stats.messages == NET_MSGS
+	line := fmt.tprintf(
+		"messages %s (sent %d, server got %d in %d batches, client got %d in %d batches, refused %d)",
+		"ok" if ok else "FAIL",
+		sent,
+		heard_s,
+		mc.stats.batches,
+		heard_c,
+		s.client.msgs.stats.batches,
+		mc.refused,
+	)
+	return line, ok
+}
+
 // Runs every netsync case: "PASS" and a line per case, or "FAIL" and the same lines.
 bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 	cases := [?]proc() -> (string, bool) {
@@ -690,6 +801,7 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_resize,
 		net_case_late_joiner,
 		net_case_fuzz,
+		net_case_messages,
 		net_case_udp_encrypted,
 		net_case_udp_plaintext,
 	}
