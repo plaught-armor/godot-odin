@@ -40,6 +40,10 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	_frames += 1
+	if _scene < 0:
+		# On the first frame, not in _initialize: MultiplayerSynchronizer registers on entering
+		# the tree, and the root is in the tree only once the main loop runs.
+		_failures += NetsyncCheck.run(self, SEED)
 	if _scene >= 0 and _scene < _scenes.size() and _frames == TOGGLE_FRAME:
 		var tab: InputEventKey = InputEventKey.new()
 		tab.keycode = KEY_TAB
