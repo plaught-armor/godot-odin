@@ -3,7 +3,10 @@ extends EditorPlugin
 
 # Hot-reloads the example extension RELOADS times in a row under a live Walker and a ready Wired,
 # and checks after the last one that the Walker keeps its state and its methods, the Wired its
-# onready fields, and that the editor-level ExamplePlugin registers before and after. Reloading
+# onready fields, and that the editor-level ExamplePlugin registers before and after. A ToneStream
+# plays through the reloads (headless runs the Dummy audio driver, whose thread keeps mixing): the
+# unload holds the audio server's lock, so no mix runs into the library while it goes, and after
+# the last reload the new library's playback must still be playing and mixing off main. Reloading
 # needs the editor, and it runs only when the editor is started with --reload-test after --, with
 # --quit-after to end the run:
 #   godot --headless -e --path example/project --quit-after 300 -- --reload-test
@@ -22,6 +25,9 @@ const SETTLE_FRAMES: int = 10
 const RELOADS: int = 3
 # Frames the scan may take before the run fails: --quit-after must stay above this.
 const MAX_FRAMES: int = 200
+# Frames to wait after the last reload for the new library's mix to run twice. The Dummy driver
+# mixes about every 93 ms.
+const AUDIO_FRAMES: int = 60
 const ICON_CLASS: StringName = &"AbstractShape"
 const ICON_PATH: String = "res://icons/abstract_shape.svg"
 
@@ -32,6 +38,8 @@ var _frames: int = 0
 var _settled: int = 0
 var _reload: bool = false
 var _reloads: int = 0
+var _player: AudioStreamPlayer
+var _audio_wait: int = 0
 
 
 func _ready() -> void:
@@ -50,6 +58,10 @@ func _ready() -> void:
 	inner.name = &"Inner"
 	_wired.add_child(inner)
 	add_child(_wired)
+	_player = AudioStreamPlayer.new()
+	_player.stream = ClassDB.instantiate("ToneStream")
+	add_child(_player)
+	_player.play()
 
 
 func _process(_delta: float) -> void:
@@ -74,6 +86,9 @@ func _process(_delta: float) -> void:
 			print("reload: FAIL status %d on reload %d of %d" % [status, _reloads, RELOADS])
 			_finish()
 		return
+	if _mixes() < 2 and _audio_wait < AUDIO_FRAMES:
+		_audio_wait += 1
+		return
 	print(_verdict())
 	_finish()
 
@@ -84,7 +99,11 @@ func _icon_verdict() -> String:
 		return "icon: SKIP no EditorInterface.get_class_icon"
 	var icon: Texture2D = EditorInterface.call(&"get_class_icon", ICON_CLASS)
 	if icon == null or icon.resource_path != ICON_PATH:
-		return "icon: FAIL %s shows %s, not %s" % [ICON_CLASS, icon.resource_path if icon != null else "no icon", ICON_PATH]
+		return "icon: FAIL %s shows %s, not %s" % [
+			ICON_CLASS,
+			icon.resource_path if icon != null else "no icon",
+			ICON_PATH,
+		]
 	return "icon: PASS"
 
 
@@ -96,15 +115,35 @@ func _verdict() -> String:
 		return "reload: FAIL ExamplePlugin not registered in the editor"
 	if not ClassDB.class_exists(&"ExamplePlugin"):
 		return "reload: FAIL ExamplePlugin gone after the reload"
-	if not is_equal_approx(_walker.speed, 3.0) or _walker.steps != 2 or not is_equal_approx(moved, 3.0):
-		return "reload: FAIL speed %s, steps %d, moved %s; not 3, 2, 3" % [_walker.speed, _walker.steps, moved]
+	if (
+		not is_equal_approx(_walker.speed, 3.0)
+		or _walker.steps != 2 or not is_equal_approx(moved, 3.0)
+	):
+		return "reload: FAIL speed %s, steps %d, moved %s; not 3, 2, 3" % [
+			_walker.speed,
+			_walker.steps,
+			moved,
+		]
 	if found != 3:
 		return "reload: FAIL Wired found %d after the reload, not 3 (Body and Inner)" % found
+	if not _player.playing:
+		return "reload: FAIL the tone stopped across the reloads"
+	if _mixes() < 2 or not ClassDB.class_call_static(&"AudioCheck", &"mix_off_main"):
+		return "reload: FAIL the new library mixed %d times after the reloads, off main %s" % [
+			_mixes(),
+			ClassDB.class_call_static(&"AudioCheck", &"mix_off_main"),
+		]
 	return "reload: PASS"
+
+
+# How many times the loaded library's mix ran: its counts start again at each load.
+func _mixes() -> int:
+	return ClassDB.class_call_static(&"AudioCheck", &"mixes")
 
 
 # Frees what the test made and stops; --quit-after ends the run.
 func _finish() -> void:
 	_wired.free()
+	_player.free()
 	_walker = null
 	set_process(false)

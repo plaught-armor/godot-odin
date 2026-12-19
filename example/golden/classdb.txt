@@ -10,6 +10,19 @@ class AbstractSheet : Resource
     get get_pages set set_pages
   method get_pages() -> int usage=6 flags=5
   method set_pages(value: int usage=6) -> Nil usage=6 flags=1
+class AudioCheck : Object (not instantiable)
+  method counts() -> String usage=6 flags=33
+  method gain_alive() -> int usage=6 flags=33
+  method gain_frames() -> int usage=6 flags=33
+  method gain_made() -> int usage=6 flags=33
+  method gain_off_main() -> bool usage=6 flags=33
+  method held_frees() -> int usage=6 flags=33
+  method held_frees_on_mix() -> int usage=6 flags=33
+  method mix_off_main() -> bool usage=6 flags=33
+  method mixes() -> int usage=6 flags=33
+  method playback_frees() -> int usage=6 flags=33
+  method report() -> int usage=6 flags=33
+  method ring_selftest() -> String usage=6 flags=33
 class Bag : RefCounted
   property marks: int class=Bag.Mark hint=6 "Red:1,Green:2,Blue:4" usage=518
     get get_marks set set_marks
@@ -463,6 +476,53 @@ class Ticker : Node
   method get_readied() -> bool usage=6 flags=5
   method get_ticks() -> int usage=6 flags=5
   method set_readied(value: bool usage=6) -> Nil usage=6 flags=1
+class ToneGain : AudioEffect
+  property gain: float hint=1 "0,2,0.01" usage=6
+    get get_gain set set_gain
+  method get_gain() -> float hint=1 "0,2,0.01" usage=6 flags=5
+  method set_gain(value: float hint=1 "0,2,0.01" usage=6) -> Nil usage=6 flags=1
+class ToneGainInstance : AudioEffectInstance
+class ToneHeld : RefCounted
+  property tag: int usage=6
+    get get_tag set set_tag
+  method get_tag() -> int usage=6 flags=5
+  method set_tag(value: int usage=6) -> Nil usage=6 flags=1
+class TonePlayback : AudioStreamPlayback
+  property playing: bool usage=2
+    get get_playing set set_playing
+  property frequency: float usage=2
+    get get_frequency set set_frequency
+  property amplitude: float usage=2
+    get get_amplitude set set_amplitude
+  method get_amplitude() -> float usage=6 flags=5
+  method get_frequency() -> float usage=6 flags=5
+  method get_playing() -> bool usage=6 flags=5
+  method holds() -> bool usage=6 flags=1
+  method mixed_frames() -> int usage=6 flags=1
+  method pump(count: int usage=6) -> int usage=6 flags=1
+  method push(kind: int usage=6, value: float usage=6) -> bool usage=6 flags=1
+  method seq_errors() -> int usage=6 flags=1
+  method seq_last() -> int usage=6 flags=1
+  method seq_misuse() -> int usage=6 flags=1
+  method set_amplitude(value: float usage=6) -> Nil usage=6 flags=1
+  method set_frequency(value: float usage=6) -> Nil usage=6 flags=1
+  method set_playing(value: bool usage=6) -> Nil usage=6 flags=1
+  constant ALLOCATE = 1
+  constant DROP_HELD = 4
+  constant ERROR = 2
+  constant FREQUENCY = 0
+  constant OVERFLOW = 3
+  constant OVER_RETURN = 5
+  constant PANIC = 6
+class ToneStream : AudioStream
+  property frequency: float hint=1 "20,2000,1" usage=6
+    get get_frequency set set_frequency
+  property amplitude: float hint=1 "0,1,0.01" usage=6
+    get get_amplitude set set_amplitude
+  method get_amplitude() -> float hint=1 "0,1,0.01" usage=6 flags=5
+  method get_frequency() -> float hint=1 "20,2000,1" usage=6 flags=5
+  method set_amplitude(value: float hint=1 "0,1,0.01" usage=6) -> Nil usage=6 flags=1
+  method set_frequency(value: float hint=1 "20,2000,1" usage=6) -> Nil usage=6 flags=1
 class WalkMath : Object (not instantiable)
   method apply(f: Callable usage=6, x: float usage=6) -> float usage=6 flags=33
   method call_float(target: Object usage=6, method: StringName usage=6, x: float usage=6) -> float usage=6 flags=33

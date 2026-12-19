@@ -1,6 +1,7 @@
      15 ERROR  (godot/color.odin)
      85 ERROR  (godot/vector.odin)
      20 ERROR _load (core/io/resource_loader.cpp)
+      4 ERROR audio_check_report (example/src/audio.odin)
       5 ERROR bag_report (example/src/extras.odin)
      30 ERROR decode_variant (core/io/marshalls.cpp)
      10 ERROR format (core/string/ustring.cpp)

@@ -260,7 +260,7 @@ stringify_depth_error :: proc "contextless" (dictionary: bool) {
 	msg: cstring = "Maximum dictionary recursion reached!" if dictionary else "Maximum array recursion reached!"
 	line: i32
 	if dictionary { line = 1678 if dict_48 else 1646 } else { line = 1739 if dict_48 else 1707 }
-	gde.print_error_with_message(desc, msg, "stringify", "core/variant/variant.cpp", line, 1)
+	raw_error_with_message(desc, msg, "stringify", "core/variant/variant.cpp", line, 1)
 }
 
 // An Array's elements, re-read each step as the engine reads `p_vec[i]`, so an element's text that

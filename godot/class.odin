@@ -430,6 +430,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 		return
 	}
 	if level != .INITIALIZATION_SCENE { return }
+	audio_unload_lock()
 	engine := engine_singleton()
 	for i := len(singletons) - 1; i >= 0; i -= 1 { engine_unregister_singleton(engine, singletons[i]^) }
 	coroutine_close()
@@ -1655,7 +1656,7 @@ check_abstract :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, coun
 	script := object_get_script(Object(object))
 	defer gde.variant_destroy(&script)
 	if gde.variant_get_type(&script) != .NIL { return }
-	gde.print_error(check.text, #procedure, #file, #line, 1)
+	raw_error(check.text, #procedure, #file, #line, 1)
 }
 
 @(private)
