@@ -574,3 +574,132 @@ popcount :: proc(x: u64) -> int {
 	for v := x; v != 0; v &= v - 1 { n += 1 }
 	return n
 }
+
+// A valid hello (a real Noise message 1, built as a client would) from a spoofed address that
+// never answers the welcome. f is the client endpoint that builds it: p.c, or one of its own when
+// p.c is connected.
+@(private = "file")
+forge_hello :: proc(p: ^Pair, f: ^Endpoint, i: int, cookie_from: ^Endpoint = nil) -> bool {
+	if !endpoint_connect(f, {}, nil, p.now) { return false }
+	hello := slice.clone(f.hello)
+	defer delete(hello)
+	client_id := f.conns[0].client_id
+	conn_free(f, 0)
+	d := Datagram{buf = hello, len = len(hello)}
+	d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
+	d.addr.port = u16(1000 + i)
+	if cookie_from != nil {
+		epoch := u32(cookie_from.now / COOKIE_EPOCH_NS)
+		endian_put_u64(hello[12:], u64(epoch))
+		endian_put_u64(hello[16:], cookie_mac(cookie_from, d.addr, client_id, epoch))
+	}
+	p.now += 1_000_000
+	p.s.now = p.now
+	packet_in(&p.s, &d)
+	tx_flush(&p.s)
+	// The spoofed addresses never hear back: drop the server's replies off the wire.
+	for rx := recv_batch(&p.c.t, p.now); len(rx) > 0; rx = recv_batch(&p.c.t, p.now) { recv_done(&p.c.t) }
+	return true
+}
+
+// A flood of valid hellos from spoofed addresses at the default config: the spoofers hold only
+// pending slots, at most half of them, the game sees no Connected event for any, a real client
+// still connects, and the pending slots expire.
+@(test)
+test_endpoint_valid_hello_flood :: proc(t: ^testing.T) {
+	for sec in Security {
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:], security = sec}, {channels = CHANS[:], security = sec}))
+		for i in 0 ..< 300 { testing.expect(t, forge_hello(&p, &p.c, i)) }
+		st := p.s.stats
+		testing.expect_value(t, p.s.npending, 32)
+		testing.expect_value(t, rec_count(&p.rs, .Connected), 0)
+		testing.expect_value(t, endpoint_conn_count(&p.s), 0)
+		testing.expect(t, st.cookies_sent > 200)
+		testing.expect_value(t, st.conns_full, 0)
+		// A real client, under load: it echoes its cookie and connects.
+		testing.expect(t, connect(t, &p))
+		testing.expect_value(t, rec_count(&p.rs, .Connected), 1)
+		testing.expect(t, p.s.stats.cookies_sent > st.cookies_sent)
+		// The spoofed slots expire; the real connection stays.
+		step(&p, 60, 100_000_000)
+		testing.expect_value(t, p.s.npending, 0)
+		testing.expect_value(t, p.s.stats.pending_expired, 32)
+		testing.expect_value(t, endpoint_conn_count(&p.s), 1)
+		testing.expect_value(t, rec_count(&p.rs, .Connected), 1)
+		testing.expect_value(t, rec_count(&p.rs, .Timed_Out), 0)
+		testing.expect_value(t, nlogged, 0)
+		pair_close(&p)
+	}
+}
+
+// With no slot free, a hello takes the oldest pending slot, never a confirmed one; a hello whose
+// message 1 fails evicts nobody.
+@(test)
+test_endpoint_pending_eviction :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:], max_conns = 2}, {channels = CHANS[:]}))
+	testing.expect(t, connect(t, &p)) // slot 0, confirmed
+	// The forger: a client endpoint on a link of its own, used only to build hellos.
+	link: Ring_Link
+	testing.expect(t, ring_link_init(&link, 16, MTU_DEFAULT, context.allocator))
+	f: Endpoint
+	fcfg := Endpoint_Config{role = .Client, channels = CHANS[:], server_public = p.kp.public}
+	fcfg.transport.backend, fcfg.transport.link, fcfg.transport.side, fcfg.transport.log = .Ring, &link, 1, test_log
+	testing.expect(t, endpoint_open(&f, fcfg, context.allocator))
+	defer { endpoint_close(&f, p.now); ring_link_destroy(&link, context.allocator) }
+	testing.expect(t, forge_hello(&p, &f, 1, &p.s)) // slot 1, pending
+	testing.expect_value(t, p.s.npending, 1)
+	first := p.s.conns[1].id
+	// A garbage hello with a valid cookie: its message 1 fails, so the pending slot stays.
+	{
+		hello := make([]u8, HELLO_BYTES)
+		defer delete(hello)
+		hello[0], hello[1], hello[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted)
+		endian_put_u64(hello[4:], 77)
+		hello[28] = 64
+		d := Datagram{buf = hello, len = len(hello)}
+		d.addr.ip[0], d.addr.port = 11, 5
+		epoch := u32(p.s.now / COOKIE_EPOCH_NS)
+		endian_put_u64(hello[12:], u64(epoch))
+		endian_put_u64(hello[16:], cookie_mac(&p.s, d.addr, 77, epoch))
+		packet_in(&p.s, &d)
+		testing.expect_value(t, p.s.stats.handshake_failed, 1)
+		testing.expect_value(t, p.s.stats.pending_evicted, 0)
+		testing.expect_value(t, p.s.conns[1].id, first)
+	}
+	// A valid hello with a cookie takes the pending slot.
+	testing.expect(t, forge_hello(&p, &f, 2, &p.s))
+	testing.expect_value(t, p.s.stats.pending_evicted, 1)
+	testing.expect_value(t, p.s.npending, 1)
+	testing.expect(t, p.s.conns[1].id != first)
+	testing.expect_value(t, endpoint_conn_count(&p.s), 1)
+	testing.expect_value(t, p.s.stats.conns_full, 0)
+	testing.expect_value(t, rec_count(&p.rs, .Connected), 1)
+	pair_close(&p)
+}
+
+// A forged welcome (right client id and address, a body that fails to decrypt) before the real
+// one: the client keeps its handshake and connects on the real welcome.
+@(test)
+test_endpoint_forged_welcome :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+	w: [WELCOME_MAX]u8
+	w[0], w[1], w[2] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted)
+	endian_put_u64(w[4:], p.c.conns[0].client_id)
+	for &b in w[WELCOME_HEADER:] { b = 0x5a }
+	d := Datagram{buf = w[:], len = len(w), addr = p.c.conns[0].addr}
+	packet_in(&p.c, &d)
+	testing.expect_value(t, p.c.stats.handshake_failed, 1)
+	for _ in 0 ..< 100 {
+		step(&p, 1)
+		if _, ok := endpoint_server(&p.c); ok && endpoint_conn_count(&p.s) == 1 { break }
+	}
+	_, ok := endpoint_server(&p.c)
+	testing.expect(t, ok)
+	testing.expect_value(t, endpoint_conn_count(&p.s), 1)
+	testing.expect_value(t, rec_count(&p.rc, .Connect_Failed), 0)
+	pair_close(&p)
+}

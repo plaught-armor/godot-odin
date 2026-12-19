@@ -48,9 +48,17 @@ package wire
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
 // the same welcome. Hellos are rate limited per source IP (a keyed hash into HELLO_BUCKETS token
 // buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst).
-// When the global bucket is under half full the server is under load and answers a hello that
-// has no valid cookie with a cookie (a keyed MAC of the address, client id and time), doing no
-// Diffie-Hellman until the client proves it receives at its address.
+// When the global bucket is under half full, or half of max_conns are pending, the server is
+// under load and answers a hello that has no valid cookie with a cookie (a keyed MAC of the
+// address, client id and time), doing no Diffie-Hellman until the client proves it receives at
+// its address.
+//
+// A welcomed connection is pending until the first authenticated data packet from the client (the
+// client sends one as soon as it reads the welcome). Anyone holding the server's public key can
+// forge a valid hello from a spoofed address, so a pending slot is no connection: it emits no
+// Connected event, the game cannot send on it, and it expires PENDING_TIMEOUT_NS after its welcome.
+// A spoofer cannot echo a cookie, so it holds at most half the slots. When no slot is free, a
+// hello takes the oldest pending slot, never a confirmed one, before the server refuses Full.
 //
 // A connected peer that has sent nothing for KEEPALIVE_NS gets an empty data packet; one that
 // has received nothing for TIMEOUT_NS times out.
@@ -77,6 +85,7 @@ HANDSHAKE_FIRST_NS :: 250_000_000
 HANDSHAKE_GIVE_UP_NS :: 5_000_000_000
 KEEPALIVE_NS :: 1_000_000_000
 TIMEOUT_NS :: 10_000_000_000
+PENDING_TIMEOUT_NS :: HANDSHAKE_GIVE_UP_NS // server: a welcome no data packet answered
 COOKIE_EPOCH_NS :: 4_000_000_000
 DISCONNECT_COPIES :: 3
 CONN_ID_TRIES :: 8
@@ -180,6 +189,8 @@ Endpoint_Stats :: struct {
 	refused_mode:     int,
 	refused_build:    int,
 	conn_id_rerolls:  int,
+	pending_expired:  int, // welcomed, never answered with data
+	pending_evicted:  int, // pending slot taken by a newer hello when none was free
 	// traffic
 	rx_packets:       int,
 	tx_packets:       int,
@@ -192,7 +203,8 @@ Endpoint_Stats :: struct {
 @(private)
 Conn_State :: enum u8 {
 	Free,
-	Connecting,
+	Connecting, // client: hellos out, no welcome yet
+	Pending, // server: welcomed, no authenticated data from the client yet
 	Connected,
 }
 
@@ -207,12 +219,13 @@ Conn :: struct {
 	hs:           Handshake,
 	last_recv_ns: i64,
 	last_send_ns: i64,
-	start_ns:     i64, // client: first hello
+	start_ns:     i64, // client: first hello; server: the welcome
 	next_ns:      i64, // client: next hello resend
 	gap_ns:       i64,
 	welcome:      [WELCOME_MAX]u8, // server: repeated for a repeated hello
 	welcome_len:  int,
-	welcomed:     bool, // server: no data from the client yet
+	payload:      [MAX_HELLO_PAYLOAD]u8, // server, while pending: the hello payload, for Connected
+	payload_len:  int,
 	cs:           Chan_Set,
 }
 
@@ -237,7 +250,7 @@ Endpoint :: struct {
 	t:          Transport,
 	conns:      []Conn,
 	ids:        Id_Table, // connection id -> conn index
-	hellos:     Id_Table, // keyed hash of (address, client id) -> conn index, while welcomed
+	hellos:     Id_Table, // keyed hash of (address, client id) -> conn index, while pending
 	block:      []u8,
 	scratch:    []u8, // MAX_MESSAGE: one reassembled message
 	hello:      []u8, // client: HELLO_BYTES, resent as is
@@ -251,6 +264,7 @@ Endpoint :: struct {
 	txb:        []Datagram,
 	txn:        int,
 	op:         Open_Packet,
+	npending:   int, // server: conns in .Pending
 	now:        i64,
 	thread:     int,
 	mode_logged: bool,
@@ -335,7 +349,7 @@ endpoint_close :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
 	for &c, i in e.conns {
-		if c.state == .Connected { send_disconnect(e, i, .Closed) }
+		if c.state == .Connected || c.state == .Pending { send_disconnect(e, i, .Closed) }
 		if c.state != .Free { conn_free(e, i) }
 	}
 	tx_flush(e)
@@ -391,7 +405,10 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 	if e.op.d != nil && e.op.ci == ci { pkt_end(e) }
 	c := &e.conns[ci]
 	if c.id != 0 { id_table_remove(&e.ids, c.id) }
-	if c.welcomed { id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id)) }
+	if c.state == .Pending {
+		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
+		e.npending -= 1
+	}
 	session_destroy(&c.sess)
 	handshake_reset(&c.hs)
 	chan_reset(&c.cs)
@@ -510,6 +527,11 @@ endpoint_poll :: proc(e: ^Endpoint, now_ns: i64) {
 				c.next_ns = now_ns + c.gap_ns
 				c.gap_ns *= 2
 			}
+		case .Pending:
+			if now_ns - c.start_ns >= PENDING_TIMEOUT_NS {
+				conn_free(e, i)
+				e.stats.pending_expired += 1
+			}
 		case .Connected:
 			if now_ns - c.last_recv_ns >= TIMEOUT_NS {
 				h := handle_of(e, i)
@@ -595,9 +617,16 @@ data_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 	replay_mark(&c.sess.rx, seq)
 	e.stats.rx_packets += 1
 	c.last_recv_ns = e.now
-	if c.welcomed {
+	if c.state == .Pending {
+		// The client read the welcome: the connection is real. A pending peer that says goodbye
+		// was never seen by the game, so it goes without an event.
+		if typ == .Disconnect { conn_free(e, ci); return }
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
-		c.welcomed = false
+		e.npending -= 1
+		c.state = .Connected
+		h := handle_of(e, ci)
+		emit(e, {kind = .Connected, conn = h, data = c.payload[:c.payload_len]})
+		if conn_of(e, h) < 0 { return } // the game closed it in the callback
 	}
 	if typ == .Disconnect {
 		h := handle_of(e, ci)
@@ -625,7 +654,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 	key := hello_key(e, from, client_id)
 	if ci := id_table_find(&e.hellos, key); ci >= 0 {
 		c := &e.conns[ci]
-		if c.welcomed && c.addr == from && c.client_id == client_id { raw_send(e, from, c.welcome[:c.welcome_len]) }
+		if c.state == .Pending && c.addr == from && c.client_id == client_id { raw_send(e, from, c.welcome[:c.welcome_len]) }
 		return
 	}
 	if mode != u8(e.cfg.security) {
@@ -647,28 +676,42 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		return
 	}
 	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
-	if e.global.tokens < f64(e.cfg.global_burst) / 2 && !cookie_valid(e, from, client_id, cookie) {
+	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending >= max(1, e.cfg.max_conns / 2)
+	if loaded && !cookie_valid(e, from, client_id, cookie) {
 		if cookie[0] | cookie[1] | cookie[2] | cookie[3] != 0 { e.stats.cookie_bad += 1 }
 		send_cookie(e, from, client_id)
 		return
 	}
 	if !bucket_take(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now) { e.stats.global_limited += 1; return }
-	ci := -1
-	for c, i in e.conns { if c.state == .Free { ci = i; break } }
-	if ci < 0 {
+	ci, oldest := -1, -1
+	for c, i in e.conns {
+		if c.state == .Free { ci = i; break }
+		if c.state == .Pending && (oldest < 0 || c.start_ns < e.conns[oldest].start_ns) { oldest = i }
+	}
+	if ci < 0 && oldest < 0 {
 		e.stats.conns_full += 1
 		send_refuse(e, from, client_id, .Full)
 		return
 	}
-	c := &e.conns[ci]
+	// Message 1 is read into a local state first, so a hello that fails evicts nobody.
+	hs: Handshake
 	payload := body
 	switch e.cfg.security {
 	case .Encrypted:
 		ok: bool
-		payload, ok = handshake_server_read(&c.hs, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
+		payload, ok = handshake_server_read(&hs, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
 		if !ok { e.stats.handshake_failed += 1; return }
 	case .Plaintext:
 	}
+	if ci < 0 {
+		send_disconnect(e, oldest, .Closed)
+		conn_free(e, oldest)
+		e.stats.pending_evicted += 1
+		ci = oldest
+	}
+	c := &e.conns[ci]
+	c.hs = hs
+	mem.zero_explicit(&hs, size_of(hs))
 	id: u64
 	for tries := 0; ; tries += 1 {
 		b: [8]u8
@@ -698,12 +741,13 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		replay_init(&c.sess.rx)
 		c.sess.ready = true
 	}
-	c.state, c.id, c.client_id, c.addr, c.welcomed = .Connected, id, client_id, from, true
-	c.last_recv_ns, c.last_send_ns = e.now, e.now
+	c.state, c.id, c.client_id, c.addr = .Pending, id, client_id, from
+	c.start_ns, c.last_recv_ns, c.last_send_ns = e.now, e.now, e.now
+	c.payload_len = copy(c.payload[:], payload)
+	e.npending += 1
 	id_table_insert(&e.ids, id, ci)
 	id_table_insert(&e.hellos, key, ci)
 	raw_send(e, from, c.welcome[:c.welcome_len])
-	emit(e, {kind = .Connected, conn = handle_of(e, ci), data = payload})
 }
 
 // Client side of the handshake: cookie, welcome, refuse.
@@ -750,6 +794,9 @@ client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		c.id = endian.unchecked_get_u64le(idb)
 		c.state = .Connected
 		c.last_recv_ns, c.last_send_ns = e.now, e.now
+		// An empty data packet at once confirms the connection to the server, which holds it
+		// pending until then.
+		if pkt_begin(e, 0, .Data) { pkt_end(e) }
 		emit(e, {kind = .Connected, conn = handle_of(e, 0)})
 	case .Hello, .Data, .Disconnect:
 	}

@@ -29,6 +29,7 @@ import "core:crypto/aead"
 import "core:crypto/ecdh"
 import "core:crypto/noise"
 import "core:encoding/endian"
+import "core:mem"
 
 NOISE_PROTOCOL :: "Noise_NK_25519_ChaChaPoly_BLAKE2s"
 KEY_BYTES :: 32
@@ -202,11 +203,15 @@ handshake_server_finish :: proc(h: ^Handshake, payload, dst: []u8, sess: ^Sessio
 }
 
 // handshake_client_finish reads message 2, returns its payload (written into dst) and keys the
-// session.
+// session. A message that fails leaves the handshake as it was, so a forged welcome cannot spoil
+// the real one that follows. Reading mixes into the state before the tag is checked, so the state
+// is copied first and put back on failure.
 handshake_client_finish :: proc(h: ^Handshake, msg, dst: []u8, sess: ^Session) -> (payload: []u8, ok: bool) {
-	if len(msg) < HANDSHAKE_OVERHEAD || len(dst) < len(msg) - HANDSHAKE_OVERHEAD { handshake_reset(h); return }
+	if len(msg) < HANDSHAKE_OVERHEAD || len(dst) < len(msg) - HANDSHAKE_OVERHEAD { return }
+	saved := h.hs
+	defer mem.zero_explicit(&saved, size_of(saved))
 	p, st := noise.handshake_read_message(&h.hs, msg, dst[:len(msg) - HANDSHAKE_OVERHEAD])
-	if st != .Handshake_Complete { handshake_reset(h); return }
+	if st != .Handshake_Complete { h.hs = saved; return }
 	if !split(h, sess) { return }
 	return p, true
 }
