@@ -169,6 +169,7 @@ mkdir -p "$scratch/codec"
 codecs=(
 	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
 	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --wire ../ --no-shuffle"
+	"bench/codec_msg.odin|../wire/bench --package wire_bench --prefix msg_ --message Bench_Purchase --message Bench_World --seed 0xbe4d --wire ../"
 	"codec/codec_gen_test.odin|../wire/codec --package codec --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
 	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
 	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"

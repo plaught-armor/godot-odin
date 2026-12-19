@@ -1,7 +1,7 @@
 // Benchmarks for package wire: datagrams per second through the transport (UDP with and without
 // GSO and GRO, and the Ring link), messages per second through a connected pair of endpoints
-// (both backends, encrypted and plaintext), and nanoseconds per entity to encode and apply
-// snapshots. Run: odin run wire/bench -o:speed
+// (both backends, encrypted and plaintext), nanoseconds per entity to encode and apply
+// snapshots, and nanoseconds and bytes per one-off message (messages.odin). Run: odin run wire/bench -o:speed
 package wire_bench
 
 import "core:fmt"
@@ -267,9 +267,12 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES)
 }
 
 main :: proc() {
-	// "wbench snapshot" runs only the codec rows, for profiling them.
-	if len(os.args) < 2 || os.args[1] != "snapshot" { bench_io() }
-	bench_codec()
+	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
+	// profiling them.
+	arg := os.args[1] if len(os.args) >= 2 else ""
+	if arg != "snapshot" && arg != "messages" { bench_io() }
+	if arg != "messages" { bench_codec() }
+	if !bench_messages() { os.exit(1) }
 }
 
 bench_io :: proc() {

@@ -1,0 +1,311 @@
+package wire_bench
+
+import "base:intrinsics"
+import "core:fmt"
+import "core:time"
+import "../codec"
+
+// The message bench: Bench_Purchase (2 fields) and Bench_World (50 Bench_Entity), each sent three
+// ways, and timed encode and decode, ns a message, with the bytes a message.
+//   generated: the codec's msg_put and msg_decode, in batches of codec.MSG_BATCH_BYTES, the
+//     framing and id bits included.
+//   hand-packed: a fixed little-endian layout, byte-aligned: a 1-byte id, then u16 item and u8
+//     qty, or a u8 count and per entity 3 f32 pos, f32 hp, u8 team and u8 alive.
+//   LEB128: a 1-byte id, then LEB128 per int (item, qty, team, the count), 4 raw bytes per float,
+//     1 byte per bool.
+// The hand-packed and LEB128 streams are cut at the same batch size, decode into the same Msg_Msg
+// slots, and take World's entities from a bump buffer as the codec does from its arena.
+
+MSG_ROUNDS :: 200
+MSG_PURCHASES :: 1000
+MSG_WORLDS :: 100
+MSG_WORLD_ENTS :: 50
+
+Msg_Bench_Row :: struct {
+	enc_ns, dec_ns, bytes: f64,
+}
+
+// The batches one encode pass made: data back to back, and where each ends.
+Msg_Stream :: struct {
+	data: []u8,
+	used: int,
+	ends: [dynamic]int,
+}
+
+msg_stream_send :: proc(user: rawptr, b: []u8) -> bool {
+	s := (^Msg_Stream)(user)
+	if s.used + len(b) > len(s.data) { return false }
+	intrinsics.mem_copy_non_overlapping(&s.data[s.used], raw_data(b), len(b))
+	s.used += len(b)
+	append(&s.ends, s.used)
+	return true
+}
+
+msg_stream_reset :: proc(s: ^Msg_Stream) {
+	s.used = 0
+	clear(&s.ends)
+}
+
+// The checksum of a decoded message, so no decode is optimized away, and a cross check: every
+// encoder must give the same sum (the codec's floats are quantized, so the sum skips them).
+msg_sum :: proc(m: ^Msg_Msg) -> u64 {
+	switch &v in m {
+	case Bench_Purchase:
+		return u64(v.item) * 64 + u64(v.qty)
+	case Bench_World:
+		s := u64(len(v.ents))
+		for e in v.ents { s = s * 3 + u64(e.team) + (1 if e.alive else 0) }
+		return s
+	}
+	return 0
+}
+
+// The generated codec: msg_put into batches, then msg_decode of each batch.
+msg_bench_generated :: proc(cd: ^codec.Codec, msgs: []Msg_Msg, s: ^Msg_Stream) -> (row: Msg_Bench_Row, sum: u64) {
+	buf: [codec.MSG_BATCH_BYTES + 8]u8
+	big := make([]u8, codec.MSG_MAX_BYTES + 8)
+	defer delete(big)
+	arena := codec.Msg_Arena{buf = make([]u8, cd.msgs.arena)}
+	defer delete(arena.buf)
+	lg: codec.Msg_Log
+	o: codec.Msg_Out
+	codec.msg_out_init(&o, cd, buf[:], big, &lg, nil, msg_stream_send, s)
+	out: [codec.MSG_BATCH_MAX]Msg_Msg
+	st: codec.Msg_Stats
+	enc, dec: time.Duration
+	for round in 0 ..< MSG_ROUNDS {
+		msg_stream_reset(s)
+		start := time.tick_now()
+		for &m in msgs { msg_msg_put(&o, m) }
+		codec.msg_flush(&o)
+		enc += time.tick_since(start)
+		start = time.tick_now()
+		at := 0
+		round_sum: u64
+		for end in s.ends {
+			codec.msg_arena_reset(&arena)
+			n, f := msg_msg_decode(cd, s.data[at:end], out[:], &arena, &st)
+			if f != .None { fmt.eprintfln("FAIL: message bench: generated decode %v", f) }
+			for &m in out[:n] { round_sum += msg_sum(&m) }
+			at = end
+		}
+		dec += time.tick_since(start)
+		if round == 0 { sum = round_sum }
+	}
+	total := f64(MSG_ROUNDS * len(msgs))
+	return {f64(time.duration_nanoseconds(enc)) / total, f64(time.duration_nanoseconds(dec)) / total, f64(s.used) / f64(len(msgs))}, sum
+}
+
+@(private = "file")
+put_u8 :: #force_inline proc(b: []u8, at: ^int, v: u8) #no_bounds_check {
+	b[at^] = v
+	at^ += 1
+}
+
+@(private = "file")
+put_raw :: #force_inline proc(b: []u8, at: ^int, v: $T) #no_bounds_check {
+	intrinsics.unaligned_store((^T)(&b[at^]), v)
+	at^ += size_of(T)
+}
+
+@(private = "file")
+get_raw :: #force_inline proc(b: []u8, at: ^int, $T: typeid) -> T #no_bounds_check {
+	v := intrinsics.unaligned_load((^T)(&b[at^]))
+	at^ += size_of(T)
+	return v
+}
+
+@(private = "file")
+put_leb :: #force_inline proc(b: []u8, at: ^int, v: u32) #no_bounds_check {
+	v := v
+	for v >= 0x80 {
+		b[at^] = u8(v) | 0x80
+		at^ += 1
+		v >>= 7
+	}
+	b[at^] = u8(v)
+	at^ += 1
+}
+
+@(private = "file")
+get_leb :: #force_inline proc(b: []u8, at: ^int) -> (v: u32) #no_bounds_check {
+	for shift: u32 = 0; ; shift += 7 {
+		c := b[at^]
+		at^ += 1
+		v |= u32(c & 0x7f) << shift
+		if c < 0x80 || shift >= 28 { return }
+	}
+}
+
+Byte_Mode :: enum {
+	Hand, // hand-packed
+	Leb, // LEB128, raw floats
+	Leb_Q, // LEB128 of the codec's quantized steps: pos at 0.01 from -4096, hp at 0.1
+}
+
+@(private = "file")
+put_f :: #force_inline proc(b: []u8, at: ^int, x: f32, $MIN, $INV_Q: f64, $MODE: Byte_Mode) {
+	when MODE == .Leb_Q {
+		t := (f64(x) - MIN) * INV_Q + 0.5
+		put_leb(b, at, u32(max(t, 0)))
+	} else {
+		put_raw(b, at, x)
+	}
+}
+
+@(private = "file")
+get_f :: #force_inline proc(b: []u8, at: ^int, $MIN, $Q: f64, $MODE: Byte_Mode) -> f32 {
+	when MODE == .Leb_Q { return f32(MIN + f64(get_leb(b, at)) * Q) } else { return get_raw(b, at, f32) }
+}
+
+// The largest encoding of a message, either byte encoder, for cutting batches.
+MSG_BYTE_MAX :: 2 + MSG_WORLD_ENTS * 18 + 4
+
+// A byte encoder: writes message m at b[at^:], LEB128 or hand-packed.
+@(private = "file")
+put_bytes :: proc(b: []u8, at: ^int, m: ^Msg_Msg, $MODE: Byte_Mode) {
+	switch &v in m {
+	case Bench_Purchase:
+		put_u8(b, at, 0)
+		when MODE != .Hand {
+			put_leb(b, at, u32(v.item))
+			put_leb(b, at, u32(v.qty))
+		} else {
+			put_raw(b, at, v.item)
+			put_u8(b, at, v.qty)
+		}
+	case Bench_World:
+		put_u8(b, at, 1)
+		when MODE != .Hand { put_leb(b, at, u32(len(v.ents))) } else { put_u8(b, at, u8(len(v.ents))) }
+		for &e in v.ents {
+			for c in 0 ..< 3 { put_f(b, at, e.pos[c], -4096, 100, MODE) }
+			put_f(b, at, e.hp, 0, 10, MODE)
+			when MODE != .Hand { put_leb(b, at, u32(e.team)) } else { put_u8(b, at, u8(e.team)) }
+			put_u8(b, at, u8(e.alive))
+		}
+	}
+}
+
+@(private = "file")
+get_bytes :: proc(b: []u8, at: ^int, m: ^Msg_Msg, ents: []Bench_Entity, used: ^int, $MODE: Byte_Mode) #no_bounds_check {
+	id := b[at^]
+	at^ += 1
+	if id == 0 {
+		p: Bench_Purchase
+		when MODE != .Hand {
+			p.item = u16(get_leb(b, at))
+			p.qty = u8(get_leb(b, at))
+		} else {
+			p.item = get_raw(b, at, u16)
+			p.qty = get_raw(b, at, u8)
+		}
+		m^ = p
+		return
+	}
+	n: int
+	when MODE != .Hand { n = int(get_leb(b, at)) } else { n = int(get_raw(b, at, u8)) }
+	w := Bench_World{ents = ents[used^:][:n]}
+	used^ += n
+	for &e in w.ents {
+		for c in 0 ..< 3 { e.pos[c] = get_f(b, at, -4096, 0.01, MODE) }
+		e.hp = get_f(b, at, 0, 0.1, MODE)
+		when MODE != .Hand { e.team = Bench_Team(get_leb(b, at)) } else { e.team = Bench_Team(get_raw(b, at, u8)) }
+		e.alive = get_raw(b, at, u8) != 0
+	}
+	m^ = w
+}
+
+// A byte encoder's pass: messages into batches of at most MSG_BATCH_BYTES, then each decoded.
+msg_bench_bytes :: proc(msgs: []Msg_Msg, s: ^Msg_Stream, $MODE: Byte_Mode) -> (row: Msg_Bench_Row, sum: u64) {
+	out: [codec.MSG_BATCH_MAX]Msg_Msg
+	ents := make([]Bench_Entity, codec.MSG_BATCH_MAX * MSG_WORLD_ENTS)
+	defer delete(ents)
+	enc, dec: time.Duration
+	for round in 0 ..< MSG_ROUNDS {
+		msg_stream_reset(s)
+		start := time.tick_now()
+		begin, at := 0, 0
+		for &m in msgs {
+			// Cut a batch where the next message may not fit, as the codec does.
+			if at - begin + MSG_BYTE_MAX > codec.MSG_BATCH_BYTES {
+				append(&s.ends, at)
+				begin = at
+			}
+			put_bytes(s.data, &at, &m, MODE)
+		}
+		if at > begin { append(&s.ends, at) }
+		s.used = at
+		enc += time.tick_since(start)
+		start = time.tick_now()
+		begin = 0
+		round_sum: u64
+		for end in s.ends {
+			n, used := 0, 0
+			for p := begin; p < end; n += 1 { get_bytes(s.data, &p, &out[n], ents, &used, MODE) }
+			for &m in out[:n] { round_sum += msg_sum(&m) }
+			begin = end
+		}
+		dec += time.tick_since(start)
+		if round == 0 { sum = round_sum }
+	}
+	total := f64(MSG_ROUNDS * len(msgs))
+	return {f64(time.duration_nanoseconds(enc)) / total, f64(time.duration_nanoseconds(dec)) / total, f64(s.used) / f64(len(msgs))}, sum
+}
+
+// One case: the three encoders on msgs. False when the gate fails: the generated codec must take
+// fewer bytes than LEB128, and for World also be no slower to encode and decode.
+msg_bench_case :: proc(cd: ^codec.Codec, name: string, msgs: []Msg_Msg, s: ^Msg_Stream, speed_gate: bool) -> bool {
+	g, gs := msg_bench_generated(cd, msgs, s)
+	h, hs := msg_bench_bytes(msgs, s, .Hand)
+	l, ls := msg_bench_bytes(msgs, s, .Leb)
+	q, qs := msg_bench_bytes(msgs, s, .Leb_Q)
+	fmt.printfln("message %-8s generated:   %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, g.enc_ns, g.dec_ns, g.bytes)
+	fmt.printfln("message %-8s hand-packed: %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, h.enc_ns, h.dec_ns, h.bytes)
+	fmt.printfln("message %-8s LEB128:      %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, l.enc_ns, l.dec_ns, l.bytes)
+	fmt.printfln("message %-8s LEB128 q:    %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, q.enc_ns, q.dec_ns, q.bytes)
+	ok := true
+	if gs != hs || gs != ls || gs != qs {
+		fmt.eprintfln("FAIL: message %s: decoded sums differ: generated %d, hand-packed %d, LEB128 %d", name, gs, hs, ls)
+		ok = false
+	}
+	if g.bytes >= l.bytes {
+		fmt.eprintfln("FAIL: message %s: generated %.1f bytes, LEB128 %.1f", name, g.bytes, l.bytes)
+		ok = false
+	}
+	if speed_gate && (g.enc_ns > l.enc_ns || g.dec_ns > l.dec_ns) {
+		fmt.eprintfln("FAIL: message %s: generated %.1f/%.1f ns, LEB128 %.1f/%.1f", name, g.enc_ns, g.dec_ns, l.enc_ns, l.dec_ns)
+		ok = false
+	}
+	return ok
+}
+
+bench_messages :: proc() -> bool {
+	cd, cok := msg_codec()
+	if !cok { return false }
+	s := Msg_Stream{data = make([]u8, (MSG_PURCHASES + MSG_WORLDS) * (MSG_BYTE_MAX + 8))}
+	defer delete(s.data)
+	defer delete(s.ends)
+	rng := u32(7)
+	next :: proc(r: ^u32) -> u32 {
+		r^ = r^ * 1664525 + 1013904223
+		return r^ >> 8
+	}
+	buys := make([]Msg_Msg, MSG_PURCHASES)
+	defer delete(buys)
+	for &m in buys { m = Bench_Purchase{item = u16(next(&rng) % 4096), qty = u8(1 + next(&rng) % 64)} }
+	ents := make([]Bench_Entity, MSG_WORLDS * MSG_WORLD_ENTS)
+	defer delete(ents)
+	for &e in ents {
+		// Whole hundredths and tenths, which every encoder carries exactly.
+		e.pos = {f32(i32(next(&rng) % 800_000) - 400_000) / 100, f32(i32(next(&rng) % 800_000) - 400_000) / 100, f32(i32(next(&rng) % 800_000) - 400_000) / 100}
+		e.hp = f32(next(&rng) % 10_001) / 10
+		e.team = Bench_Team(next(&rng) % 3)
+		e.alive = next(&rng) % 4 != 0
+	}
+	worlds := make([]Msg_Msg, MSG_WORLDS)
+	defer delete(worlds)
+	for &m, i in worlds { m = Bench_World{ents = ents[i * MSG_WORLD_ENTS:][:MSG_WORLD_ENTS]} }
+	ok := msg_bench_case(&cd, "Purchase", buys, &s, false)
+	ok = msg_bench_case(&cd, "World", worlds, &s, true) && ok
+	return ok
+}
