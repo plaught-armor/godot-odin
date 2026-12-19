@@ -52,11 +52,22 @@ package endpoint
 // address while on probation moves it back (Stats.migrations, migrations_reverted). -1 turns
 // migration off on either side. .Plaintext never migrates: without a tag anyone could move it.
 //
-// Integrity limit: a connection that sees crypto.session_fail_limit failed tag checks is closed
-// with .Integrity_Limit, logged, and emits Disconnected (Stats.integrity_closed). The limit is
-// per cipher: 2^26 for AES-GCM with its tag cut to 8 bytes, whose forgery odds grow with each
-// try and each success (SP 800-38D Appendix C), and 2^32 otherwise. Closing at the limit is what
-// holds the forgery bound; crypto.odin's top comment derives both numbers.
+// Integrity limit and rekey: each receiver counts failed tag checks under its current key
+// (Conn.auth_fails). The limit is per key and per cipher (crypto.session_fail_limit): 2^26 for
+// AES-GCM with its tag cut to 8 bytes, whose forgery odds grow with each try and each success
+// (SP 800-38D Appendix C), and 2^32 otherwise; crypto.odin's top comment derives both numbers.
+// At half the limit (rekey_at) the receiver asks its peer to move that direction's key on: a
+// control frame on CONTROL_CHANNEL naming the receiver's epoch (channel.odin), inside an
+// authenticated packet, so only the peer can move a key. The receiver derives the next key and
+// opens a switch window (Rekey): the sender moves at some seq S, every packet below S is under
+// the old key, every one from S under the next, and S lies in (lo, hi], lo the highest seq the
+// old key opened in the window, hi the lowest the next key opened. A packet is tried under the
+// keys its seq allows, old first; one that fails all of them counts once against each key it was
+// tried under, and a packet the next key opens counts nothing. REKEY_STRAGGLE_NS after the next
+// key first verifies (or REPLAY_BITS packets on) the receiver commits: the next key becomes the
+// current one and its count the count. A window whose next key never verifies times out (the
+// old key stays, the next key's count is kept for the next window). A key at the limit closes
+// the connection with .Integrity_Limit, logged, and emits Disconnected (Stats.integrity_closed).
 //
 // A packet of any other WIRE_VERSION is dropped before it is read (Stats.bad_version).
 // A peer built from another codec is refused at hello by its build hash.
@@ -1485,7 +1496,7 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 	c := &e.conns[ci]
 	seq, ok := crypto.session_next_seq(&c.sess)
 	if !ok {
-		transport.logf(e.t.log, .Error, "wire: connection %x sent %d packets, the most one key may seal; closing it (stage 1 has no rekey)", c.id, crypto.SEQ_LIMIT)
+		transport.logf(e.t.log, .Error, "wire: connection %x sent %d packets, the end of its seq space; closing it", c.id, crypto.SEQ_LIMIT)
 		h := handle_of(e, ci)
 		conn_free(e, ci)
 		emit(e, {kind = .Disconnected, conn = h})

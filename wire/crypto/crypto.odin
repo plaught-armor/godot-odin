@@ -38,8 +38,13 @@ package wire_crypto
 // decrypted, and marked seen only after its tag verifies, so a forged packet with a high
 // sequence number cannot move the window and lock out real traffic.
 //
-// There is no rekey in stage 1. At SEQ_LIMIT packets in one direction the connection closes with
-// a logged error; at 1 million packets a second that takes 36000 years.
+// Rekey (Noise rev 34 §4.2, REKEY): each direction's key can move on, one epoch at a time. The
+// sender calls session_rekey_tx; the receiver derives the next key with session_rekey_rx_begin,
+// opens with either key (session_open, session_open_next) while packets under both may be in
+// flight, and then session_rekey_rx_commit drops the old one. The endpoint moves a key when its
+// receiver has counted half the cipher's failed-tag limit under it (see the tag 8 bounds below).
+// The seq does not restart: at SEQ_LIMIT packets in one direction the connection closes with a
+// logged error; at 1 million packets a second that takes 36000 years.
 //
 // Tag length (session_set_tag, from endpoint.Config.tag):
 //
@@ -65,10 +70,14 @@ package wire_crypto
 //       800-38D Appendix C; Ferguson, "Authentication weaknesses in GCM", 2005): a forgery
 //       succeeds per try with odds about (n + 1) / 2^64 for messages of n blocks, n at most
 //       about 2^7 at a 1200-byte datagram, and each success leaks bits of the hash key H that
-//       make the next forgery easier. So a connection takes at most AES_GCM_8_FAIL_LIMIT failed
-//       tags (2^26) before the endpoint closes it, which keeps the forgery odds over the whole
-//       connection near 2^26 * 2^7 / 2^64 = 2^-31; closing at the limit is what holds that
-//       bound. ChaCha's tag 8 has no such loss and takes 2^32 (CHACHA_8_FAIL_LIMIT).
+//       make the next forgery easier. So one key takes at most AES_GCM_8_FAIL_LIMIT failed tags
+//       (2^26), which keeps the forgery odds under that key near 2^26 * 2^7 / 2^64 = 2^-31.
+//       ChaCha's tag 8 has no such loss and takes 2^32 (CHACHA_8_FAIL_LIMIT): under 2^-32 a key.
+//       The endpoint asks for a rekey at half the limit and closes only when a key reaches it.
+//       A rekey gives a new data key, so a new H: what a failed forgery leaked about the old H
+//       says nothing about the next, and the per-key bounds add up. A flood of 430k forgeries a
+//       second for 24 hours is about 2^35 tries in all: odds of one forgery at most about
+//       2^35 * 2^7 / 2^64 = 2^-22 for AES-GCM-8, 2^35 / 2^64 = 2^-29 for ChaCha-8.
 //       Both check the tag in constant time before anything is decrypted.
 //
 // The per-packet path allocates nothing.
@@ -460,8 +469,9 @@ session_seal :: proc(s: ^Session, seq: u64, aad, pt, dst, tag: []u8) {
 	stream_reset(&st)
 }
 
-// session_open verifies tag and only then decrypts ct into dst. A false result leaves dst and
-// the session as they were. It does not touch the replay window: the caller runs replay_check
+// session_open verifies tag and only then decrypts ct into dst. A false result leaves the
+// session as it was; dst is left as it was for tag 8 and zeroed for tag 16 (the AEAD's open), so a
+// caller that tries a second key on the same bytes keeps a copy of ct first. It does not touch the replay window: the caller runs replay_check
 // before and replay_mark after a true result.
 session_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
 	return open_with(s, session_open_ctx(s), &s.rk, seq, aad, ct, tag, dst)
