@@ -22,7 +22,6 @@ package godot
 
 import "base:intrinsics"
 import "core:c/libc"
-import gde "../gdextension"
 
 SCALAR_PI :: f64(0h400921FB54442D18)
 SCALAR_TAU :: f64(0h401921FB54442D18)
