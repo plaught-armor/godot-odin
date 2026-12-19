@@ -238,6 +238,9 @@ about 2.8 hours. An attacker off the path must guess the 32-bit id first: a wron
 `tag = 16`, and watch `auth_failed`: a connection that is meant to be quiet and climbs fast is
 under attack.
 
+A fix is coming: instead of closing at the limit, the endpoint will rekey the direction under
+attack (Noise `REKEY`) and reset its count, so spoofed packets can no longer close a connection.
+
 `tag` and `header` change how a packet parses, so both sides must set them the same. The hello
 carries them and the prologue binds them; a server refuses a client whose settings differ with
 `Config_Mismatch`, counts it in `refused_config`, and both sides log the first.
@@ -635,9 +638,12 @@ the same `sendmmsg`. A rearm is the multishot receive ending when the provided b
 replace, and faster than 1024 slots, which end the rearms but spend 1.3 MiB of pool, so 64 stays
 the default.
 
-Each row also reports the tail of its rounds' ns a datagram, from one later run (rounds: 7810 at
-`n` 64, 1950 at 256, 485 at 1024). The gate holds `.Uring`'s p99 of receive and of send to no more
-than `.Udp`'s plus the gap the `.Udp` against `.Udp` row shows at the same `n`:
+Each row also reports the tail of its rounds' ns a datagram, pooled over the 5 runs. With the
+default 64 slots, at every `n`, the gate holds `.Uring`'s receive p99 to no more than `.Udp`'s plus
+an allowance: the widest gap between the two servers' p99 in any one run of the `.Udp` against
+`.Udp` row at the same `n`, or 3% of `.Udp`'s p99, whichever is larger. The send tail and the rows
+with more slots are reported only. The bench runs every row, prints each failed gate at the end,
+and exits nonzero if any failed:
 
 | n | rx_slots | Receive p99 | Receive p99.9 | Receive max | Send p99 | Send p99.9 | Send max |
 |---|---|---|---|---|---|---|---|

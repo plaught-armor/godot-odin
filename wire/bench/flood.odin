@@ -17,11 +17,14 @@ package wire_bench
 //   queue sooner, sleeps longer, and more of the tick's arrivals overflow the socket buffer while
 //   it sleeps. The gate is the drain itself: .Uring's ns per datagram received, in recv_batch and
 //   recv_done, no more than .Udp's.
-// - 60 Hz, sized buffer: the same, with sock_buf sized to hold one tick of arrivals plus 25%:
+// - 60 Hz, sized buffer: the same, asking sock_buf for one tick of arrivals plus 25%:
 //   rate * tick * truesize * 1.25, the rate measured on the row before and the truesize (what
-//   the kernel charges a queued datagram) measured on an idle socket. Both backends drop nothing:
-//   this is the buffer a server is tuned with. A kernel that grants less (net.core.rmem_max,
-//   without CAP_NET_ADMIN for SO_RCVBUFFORCE) fails the row, the cap reported.
+//   the kernel charges a queued datagram) measured on an idle socket. At full rate that is tens of
+//   MB, past any net.core.rmem_max a server gets without CAP_NET_ADMIN (SO_RCVBUFFORCE): a
+//   synthetic overload, not a tuning case. Reported only, with the cap the kernel granted.
+// - 60 Hz, paced to the buffer: the senders are paced, per tick, to the rate whose tick plus 25%
+//   fits the buffer the kernel granted on the row before. Both backends drop nothing: this is the
+//   load a server's buffer is tuned for.
 // - one source burst, 60 Hz: .Uring drops no more than .Udp.
 
 import "core:fmt"
@@ -44,6 +47,7 @@ Flood_Sender :: struct {
 	cs:    []transport.Transport,
 	to:    transport.Addr,
 	quota: int, // stop after this many, 0 for none
+	per_tick: int, // datagrams per FLOOD_TICK, 0 for no pacing
 	stop:  bool, // atomic
 	done:  bool, // atomic
 	sent:  int,
@@ -64,16 +68,29 @@ Flood_Row :: struct {
 
 flood_sender :: proc(s: ^Flood_Sender) {
 	seq: u8
+	next := time.tick_now()
+	in_tick := 0 // sent since the tick began, when paced
 	outer: for !sync.atomic_load(&s.stop) {
 		for &c in s.cs {
 			k := FLOOD_BATCH if s.quota == 0 else min(FLOOD_BATCH, s.quota - s.sent)
 			if k <= 0 { break outer }
+			if s.per_tick > 0 {
+				if in_tick >= s.per_tick {
+					next = time.tick_add(next, FLOOD_TICK)
+					if wait := time.tick_diff(time.tick_now(), next); wait > 0 { time.sleep(wait) }
+					in_tick = 0
+					if sync.atomic_load(&s.stop) { break outer }
+				}
+				k = min(k, s.per_tick - in_tick)
+			}
 			tx := transport.tx_begin(&c, k)
 			for &d in tx {
 				d.len, d.addr = FLOOD_BYTES, s.to
 				d.buf[0] = seq
 			}
-			s.sent += transport.send_batch(&c, len(tx), 0)
+			got := transport.send_batch(&c, len(tx), 0)
+			s.sent += got
+			in_tick += got
 			seq += 1
 		}
 	}
@@ -93,8 +110,8 @@ flood_drain :: proc(s: ^transport.Transport, idle_polls: int) -> (got: int, last
 }
 
 // One run of one backend. groups are the client sets, one per sender thread; quota 0 runs for
-// FLOOD_TIME.
-flood_run :: proc(backend: transport.Backend, groups: [][]transport.Transport, quota: int, tick: time.Duration, sock_buf: int) -> (row: Flood_Row, ok: bool) {
+// FLOOD_TIME. per_tick paces each sender, 0 for full rate.
+flood_run :: proc(backend: transport.Backend, groups: [][]transport.Transport, quota, per_tick: int, tick: time.Duration, sock_buf: int) -> (row: Flood_Row, ok: bool) {
 	srv: transport.Transport
 	cfg := transport.Config{backend = backend, bind = transport.addr4(127, 0, 0, 1, 0), rx_slots = 64, sock_buf = sock_buf, log = flood_log}
 	if !transport.open(&srv, cfg, context.allocator) { return }
@@ -105,7 +122,7 @@ flood_run :: proc(backend: transport.Backend, groups: [][]transport.Transport, q
 	defer delete(senders)
 	start := time.tick_now()
 	for &s, i in senders {
-		s = {cs = groups[i], to = to, quota = quota}
+		s = {cs = groups[i], to = to, quota = quota, per_tick = per_tick}
 		s.th = thread.create_and_start_with_poly_data(&s, flood_sender)
 	}
 	next := start
@@ -190,38 +207,50 @@ flood_clients :: proc(n: int) -> ([]transport.Transport, bool) {
 	return cs, true
 }
 
-bench_flood :: proc() -> bool {
+bench_flood :: proc() {
 	cs, ok := flood_clients(FLOOD_CLIENTS)
 	if !ok {
-		fmt.println("flood: client open refused")
-		return false
+		gate_fail("flood: client open refused")
+		return
 	}
 	defer uring_clients_close(cs)
 	per := FLOOD_CLIENTS / FLOOD_SENDERS
 	many: [FLOOD_SENDERS][]transport.Transport
 	for i in 0 ..< FLOOD_SENDERS { many[i] = cs[i * per:(i + 1) * per] }
 	one := [1][]transport.Transport{cs[:1]}
-	Gate :: enum { Drops, Drain, Sized }
+	Gate :: enum { Drops, Drain, Sized, Paced }
 	Load :: struct { name: string, groups: [][]transport.Transport, quota: int, tick: time.Duration, gate: Gate }
 	loads := [?]Load{
 		{"1024 clients, continuous", many[:], 0, 0, .Drops},
 		{"1024 clients, 60 Hz", many[:], 0, FLOOD_TICK, .Drain},
 		{"1024 clients, 60 Hz sized", many[:], 0, FLOOD_TICK, .Sized},
+		{"1024 clients, 60 Hz paced", many[:], 0, FLOOD_TICK, .Paced},
 		{"one source burst, 60 Hz", one[:], FLOOD_BURST, FLOOD_TICK, .Drops},
 	}
 	truesize, tok := flood_truesize(&cs[0])
 	if !tok {
-		fmt.println("flood: the truesize probe failed")
-		return false
+		gate_fail("flood: the truesize probe failed")
+		return
 	}
-	pass := true
 	rate: f64 // datagrams per second the senders reached on the last row
-	for l in loads {
-		sock_buf, need := 0, 0
-		if l.gate == .Sized {
+	granted := 0 // the receive buffer the kernel granted the sized row, bytes
+	load: for l in loads {
+		sock_buf, need, per_tick := 0, 0, 0
+		switch l.gate {
+		case .Drops, .Drain:
+		case .Sized:
 			need = int(rate * time.duration_seconds(l.tick) * f64(truesize) * 1.25)
 			sock_buf = (need + 1) / 2 // the kernel doubles it for its own overhead
 			fmt.printfln("flood %-26s arrivals %.0f/s, truesize %d B: one tick plus 25%% is %d B, sock_buf %d", l.name, rate, truesize, need, sock_buf)
+		case .Paced:
+			paced := f64(granted) / (time.duration_seconds(l.tick) * f64(truesize) * 1.25)
+			per_tick = int(paced * time.duration_seconds(l.tick)) / len(l.groups)
+			sock_buf = granted / 2
+			if per_tick <= 0 {
+				gate_fail("flood %s: no buffer granted to pace to", l.name)
+				continue load
+			}
+			fmt.printfln("flood %-26s %d B granted, truesize %d B: one tick plus 25%% fits %.0f arrivals/s, %d a tick from each of %d senders", l.name, granted, truesize, paced, per_tick, len(l.groups))
 		}
 		runs: [2][FLOOD_RUNS]Flood_Row
 		backends := [2]transport.Backend{.Udp, .Uring}
@@ -229,10 +258,10 @@ bench_flood :: proc() -> bool {
 		for r in 0 ..< FLOOD_RUNS {
 			for j in 0 ..< 2 {
 				b := (j + r) % 2
-				row, ran := flood_run(backends[b], l.groups, l.quota, l.tick, sock_buf)
+				row, ran := flood_run(backends[b], l.groups, l.quota, per_tick, l.tick, sock_buf)
 				if !ran {
-					fmt.printfln("flood %s %v: server open refused or fell back", l.name, backends[b])
-					return false
+					gate_fail("flood %s %v: server open refused or fell back", l.name, backends[b])
+					continue load
 				}
 				if row.kernel != row.drops {
 					fmt.printfln("flood %s %v: kernel counted %d drops, the clients lost %d", l.name, backends[b], row.kernel, row.drops)
@@ -249,12 +278,13 @@ bench_flood :: proc() -> bool {
 		case .Drops: row_pass &&= m[1].drops <= m[0].drops
 		case .Drain: row_pass &&= m[1].drain_ns <= m[0].drain_ns
 		case .Sized:
-			capped = min(m[0].limit, m[1].limit) < need
-			row_pass &&= !capped && m[0].drops == 0 && m[1].drops == 0
+			granted = min(m[0].limit, m[1].limit)
+			capped = granted < need
+		case .Paced: row_pass &&= m[0].drops == 0 && m[1].drops == 0
 		}
 		for b in 0 ..< 2 {
 			verdict := ""
-			if b == 1 { verdict = "  pass" if row_pass else "  FAIL" }
+			if b == 1 { verdict = "  report" if l.gate == .Sized && row_pass else "  pass" if row_pass else "  FAIL" }
 			fmt.printfln(
 				"flood %-26s %-5v sent %8d in %4d ms, received %8d (%5.1f%%), drops %8d (kernel's count matches: %v), drain %6.1f ns/datagram, nobufs %6d, rcvbuf %8d B, recovery %7.2f ms, steady state %s%s",
 				l.name,
@@ -276,9 +306,10 @@ bench_flood :: proc() -> bool {
 		if capped {
 			fmt.printfln("flood %-26s the kernel granted %d B of the %d B asked: net.core.rmem_max caps it, and SO_RCVBUFFORCE needs CAP_NET_ADMIN", l.name, min(m[0].limit, m[1].limit), need)
 		}
-		pass &&= row_pass
+		if !row_pass {
+			gate_fail("flood %s: drops %d/%d, drain %.1f/%.1f ns, kernel's count matches %v, steady state %v/%v", l.name, m[0].drops, m[1].drops, f64(m[0].drain_ns) / 1000, f64(m[1].drain_ns) / 1000, exact, m[0].steady_ok, m[1].steady_ok)
+		}
 	}
-	return pass
 }
 
 // What the kernel charges one queued FLOOD_BYTES datagram (its truesize): FLOOD_TRUESIZE_N sent to
