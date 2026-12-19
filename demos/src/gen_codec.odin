@@ -4,6 +4,7 @@ package demos
 
 import "base:intrinsics"
 import "core:reflect"
+import "wire:bits"
 import wire "wire:."
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
@@ -51,7 +52,7 @@ netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids
 }
 
 @(private = "file")
-netsync_netsync_ent_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+netsync_netsync_ent_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
 	wire.lane_put(w, wire.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], wire.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
 	wire.lane_put(w, wire.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], wire.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
@@ -59,7 +60,7 @@ netsync_netsync_ent_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: [
 }
 
 @(private = "file")
-netsync_netsync_ent_get :: proc "contextless" (r: ^wire.Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
+netsync_netsync_ent_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
 	ok := true
 	ok &= wire.lane_get(r, wire.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
 	ok &= wire.lane_get(r, wire.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)

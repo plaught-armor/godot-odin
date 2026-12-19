@@ -29,7 +29,7 @@ package wire
 // check (BUILD_HASH) already refused a peer with another codec.
 //   tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
 //   and zero; else the baseline is tick - offset);
-//   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (ids_put):
+//   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
 //   some field differs); then a field mask per S and C id, in that order (1 bit for "the same as
 //   the previous mask", else 0 and F bits; a C mask is never 0); then the kind's put.
@@ -53,6 +53,7 @@ package wire
 import "base:intrinsics"
 import "core:mem"
 import "core:slice"
+import "bits"
 
 SNAP_RING :: 64
 SNAP_BACK_BITS :: 6
@@ -106,11 +107,11 @@ Snap_Events :: struct {
 Snap_Common :: struct {
 	codec:     ^Codec,
 	max_n:     []int,
-	maps:      []Id_Map,
+	maps:      []bits.Id_Map,
 	ptrs:      []rawptr, // the game's ^#soa[]Kind per kind: src on the server, dst on the client
 	ring:      [SNAP_RING]Snap,
 	scratch:   []Kind_Scratch,
-	bits:      []u64, // ids_put scratch, the largest id space
+	bits:      []u64, // bits.ids_put scratch, the largest id space
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
@@ -200,7 +201,7 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	c.kinds, err[1] = make([]Snap_Kind, nk * nsnap, allocator)
 	c.lists, err[2] = make([]u32, lists, allocator)
 	c.scratch, err[3] = make([]Kind_Scratch, nk, allocator)
-	c.maps, err[4] = make([]Id_Map, nk, allocator)
+	c.maps, err[4] = make([]bits.Id_Map, nk, allocator)
 	c.max_n, err[5] = slice.clone(max_n, allocator)
 	c.ptrs, err[6] = slice.clone(ptrs, allocator)
 	for e in err {
@@ -337,13 +338,13 @@ snap_server_encode :: proc(s: ^Snap_Server, p: ^Snap_Peer) -> (pkt: []u8, full: 
 	}
 	if base == nil { base = ring_find(&s.ring, p.full_tick) }
 	if base != nil && base.tick == cur.tick { base = nil }
-	w := bit_writer(s.out)
-	bits_put(&w, cur.tick, 32)
-	bits_put(&w, cur.tick - base.tick if base != nil else 0, SNAP_BACK_BITS)
+	w := bits.writer(s.out)
+	bits.put(&w, cur.tick, 32)
+	bits.put(&w, cur.tick - base.tick if base != nil else 0, SNAP_BACK_BITS)
 	for k in s.codec.wire_order {
 		encode_kind(s, k, &cur.kinds[k], &base.kinds[k] if base != nil else nil, &w)
 	}
-	n, ok := bits_finish(&w)
+	n, ok := bits.finish(&w)
 	assert(ok, "wire: snap_server_encode: a packet past snap_max_bits")
 	s.stats.bytes_out += n
 	if base == nil {
@@ -357,7 +358,7 @@ snap_server_encode :: proc(s: ^Snap_Server, p: ^Snap_Peer) -> (pkt: []u8, full: 
 }
 
 @(private)
-encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writer) {
+encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^bits.Writer) {
 	kd := &s.codec.kinds[k]
 	sc := &s.scratch[k]
 	n := s.max_n[k]
@@ -387,25 +388,25 @@ encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writ
 		}
 	}
 	if ns + nd + nc == 0 {
-		bits_put(w, 0, 1)
+		bits.put(w, 0, 1)
 		return
 	}
-	bits_put(w, 1, 1)
+	bits.put(w, 1, 1)
 	m := s.maps[k]
-	// ids_put reads all of ids before it writes order, so each list is reordered in place.
-	ids_put(w, m, sc.s[:ns], s.bits, sc.s)
-	ids_put(w, m, sc.d[:nd], s.bits, sc.d)
-	ids_put(w, m, sc.c[:nc], s.bits, sc.c)
+	// bits.ids_put reads all of ids before it writes order, so each list is reordered in place.
+	bits.ids_put(w, m, sc.s[:ns], s.bits, sc.s)
+	bits.ids_put(w, m, sc.d[:nd], s.bits, sc.d)
+	bits.ids_put(w, m, sc.c[:nc], s.bits, sc.c)
 	prev: u64
 	lw := w^ // in registers: see lane_put
 	for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
 		for id in list {
 			mask := sc.masks[id]
 			if mask == prev {
-				bits_put(&lw, 1, 1)
+				bits.put(&lw, 1, 1)
 				continue
 			}
-			bits_put(&lw, 0, 1)
+			bits.put(&lw, 0, 1)
 			mask_put(&lw, mask, kd.fields)
 			prev = mask
 		}
@@ -417,22 +418,22 @@ encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writ
 }
 
 @(private)
-mask_put :: #force_inline proc "contextless" (w: ^Bit_Writer, mask: u64, f: int) {
+mask_put :: #force_inline proc "contextless" (w: ^bits.Writer, mask: u64, f: int) {
 	if f > 32 {
-		bits_put(w, u32(mask), 32)
-		bits_put(w, u32(mask >> 32), uint(f - 32))
+		bits.put(w, u32(mask), 32)
+		bits.put(w, u32(mask >> 32), uint(f - 32))
 	} else {
-		bits_put(w, u32(mask), uint(f))
+		bits.put(w, u32(mask), uint(f))
 	}
 }
 
 @(private)
-mask_get :: #force_inline proc "contextless" (r: ^Bit_Reader, f: int) -> u64 {
+mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 	if f > 32 {
-		lo := bits_get(r, 32)
-		return u64(lo) | u64(bits_get(r, uint(f - 32))) << 32
+		lo := bits.get(r, 32)
+		return u64(lo) | u64(bits.get(r, uint(f - 32))) << 32
 	}
-	return u64(bits_get(r, uint(f)))
+	return u64(bits.get(r, uint(f)))
 }
 
 // Takes the client's ack of tick t, which rides on its input packet: 0 for none. Refused and
@@ -495,9 +496,9 @@ snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
 		c.stats.faults[.Truncated] += 1
 		return .Malformed
 	}
-	r := bit_reader(pkt)
-	tick := bits_get(&r, 32)
-	back := bits_get(&r, SNAP_BACK_BITS)
+	r := bits.reader(pkt)
+	tick := bits.get(&r, 32)
+	back := bits.get(&r, SNAP_BACK_BITS)
 	if r.bad || tick == 0 || back >= tick {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated if r.bad else .Range] += 1
@@ -533,8 +534,8 @@ snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
 		if fault != .None { break }
 	}
 	if fault == .None {
-		left := bits_left(&r)
-		if left >= 8 || bits_get(&r, uint(left)) != 0 { fault = .Range }
+		left := bits.left(&r)
+		if left >= 8 || bits.get(&r, uint(left)) != 0 { fault = .Range }
 	}
 	if fault != .None {
 		c.stats.malformed += 1
@@ -553,17 +554,17 @@ snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
 }
 
 @(private)
-decode_kind :: proc(c: ^Snap_Client, k: int, full: bool, r: ^Bit_Reader) -> Codec_Fault {
-	if bits_get(r, 1) == 0 { return .Truncated if r.bad else .None }
+decode_kind :: proc(c: ^Snap_Client, k: int, full: bool, r: ^bits.Reader) -> Codec_Fault {
+	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
 	sc := &c.scratch[k]
 	bk := &c.build.kinds[k]
 	n := c.max_n[k]
 	m := c.maps[k]
 	ok1, ok2, ok3: bool
-	sc.ns, ok1 = ids_get(r, m, n, sc.s)
-	sc.nd, ok2 = ids_get(r, m, n, sc.d)
-	sc.nc, ok3 = ids_get(r, m, n, sc.c)
+	sc.ns, ok1 = bits.ids_get(r, m, n, sc.s)
+	sc.nd, ok2 = bits.ids_get(r, m, n, sc.d)
+	sc.nc, ok3 = bits.ids_get(r, m, n, sc.c)
 	if r.bad { return .Truncated }
 	if !ok1 || !ok2 || !ok3 || (full && sc.nd + sc.nc != 0) { return .Id }
 	for id in sc.d[:sc.nd] {
@@ -581,7 +582,7 @@ decode_kind :: proc(c: ^Snap_Client, k: int, full: bool, r: ^Bit_Reader) -> Code
 	prev: u64
 	for list, li in ([2][]u32{sc.s[:sc.ns], sc.c[:sc.nc]}) {
 		for id in list {
-			if bits_get(r, 1) == 0 { prev = mask_get(r, kd.fields) }
+			if bits.get(r, 1) == 0 { prev = mask_get(r, kd.fields) }
 			if li == 1 && prev == 0 { return .Truncated if r.bad else .Mask }
 			sc.masks[id] = prev
 		}

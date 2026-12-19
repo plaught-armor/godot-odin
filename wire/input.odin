@@ -25,6 +25,7 @@ package wire
 // the server's tick is ahead and dropped.
 
 import "core:mem"
+import "bits"
 
 INPUT_RING :: 64
 INPUT_COPIES :: 7 // the most inputs one packet carries: a 3-bit count
@@ -131,10 +132,10 @@ input_client_encode :: proc(c: ^Input_Client, ack: u32) -> []u8 {
 	kd := &c.codec.input
 	row := kd.row
 	n := min(c.have, c.redundancy)
-	w := bit_writer(c.out)
-	bits_put(&w, ack, 32)
-	bits_put(&w, c.newest if n > 0 else 0, 32)
-	bits_put(&w, u32(n), 3)
+	w := bits.writer(c.out)
+	bits.put(&w, ack, 32)
+	bits.put(&w, c.newest if n > 0 else 0, 32)
+	bits.put(&w, u32(n), 3)
 	ids := [1]u32{0}
 	masks: [1]u64
 	for i in 0 ..< n {
@@ -150,14 +151,14 @@ input_client_encode :: proc(c: ^Input_Client, ack: u32) -> []u8 {
 		prev := input_row(c.blks, row, int((t - 1) % INPUT_COPIES))
 		kd.diff(cur, prev, 1, ids[:], masks[:])
 		if masks[0] == 0 {
-			bits_put(&w, 1, 1)
+			bits.put(&w, 1, 1)
 			continue
 		}
-		bits_put(&w, 0, 1)
+		bits.put(&w, 0, 1)
 		mask_put(&w, masks[0], kd.fields)
 		kd.put(&w, cur, prev, 1, nil, ids[:], masks[:])
 	}
-	bytes, ok := bits_finish(&w)
+	bytes, ok := bits.finish(&w)
 	assert(ok, "wire: input_client_encode: a packet past input_max_bytes")
 	return c.out[:bytes]
 }
@@ -194,10 +195,10 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, o
 	s.stats.bytes_in += len(pkt)
 	kd := &s.codec.input
 	row := kd.row
-	r := bit_reader(pkt)
-	ack = bits_get(&r, 32)
-	newest := bits_get(&r, 32)
-	n := int(bits_get(&r, 3))
+	r := bits.reader(pkt)
+	ack = bits.get(&r, 32)
+	newest := bits.get(&r, 32)
+	n := int(bits.get(&r, 3))
 	fault := Codec_Fault.None
 	if r.bad {
 		fault = .Truncated
@@ -216,7 +217,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, o
 			continue
 		}
 		copy(cur, input_row(s.decoded, row, i - 1))
-		if bits_get(&r, 1) == 1 { continue }
+		if bits.get(&r, 1) == 1 { continue }
 		masks[0] = mask_get(&r, kd.fields)
 		if masks[0] == 0 {
 			fault = .Truncated if r.bad else .Mask
@@ -227,7 +228,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, o
 	if fault == .None {
 		if r.bad {
 			fault = .Truncated
-		} else if left := bits_left(&r); left >= 8 || bits_get(&r, uint(left)) != 0 {
+		} else if left := bits.left(&r); left >= 8 || bits.get(&r, uint(left)) != 0 {
 			fault = .Range
 		}
 	}

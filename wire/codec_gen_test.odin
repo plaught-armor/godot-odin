@@ -4,6 +4,7 @@ package wire
 
 import "base:intrinsics"
 import "core:reflect"
+import "bits"
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
@@ -125,7 +126,7 @@ test_test_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 }
 
 @(private = "file")
-test_test_ship_put :: proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+test_test_ship_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
 	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 38835, 0x87eb0, .Delta)
 	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 2448, 0x1aba, .Delta)
@@ -147,7 +148,7 @@ test_test_ship_put :: proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n
 }
 
 @(private = "file")
-test_test_ship_get :: proc "contextless" (r: ^Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault {
+test_test_ship_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault {
 	ok := true
 	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 38835, 0x87eb0, .Delta)
 	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 2448, 0x1aba, .Delta)
@@ -236,7 +237,7 @@ test_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 }
 
 @(private = "file")
-test_test_unit_put :: proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+test_test_unit_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
 	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 14, 10001, 8416, 0x1a84, .Delta)
 	lane_put(w, lane_region(u8, cur, 14, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 14, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 8, 256, 64, 0x0, .Raw)
@@ -247,7 +248,7 @@ test_test_unit_put :: proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n
 }
 
 @(private = "file")
-test_test_unit_get :: proc "contextless" (r: ^Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault {
+test_test_unit_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault {
 	ok := true
 	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 14, 10001, 8416, 0x1a84, .Delta)
 	ok &= lane_get(r, lane_region(u8, blk, 14, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 8, 256, 64, 0x0, .Raw)
@@ -324,7 +325,7 @@ test_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 }
 
 @(private = "file")
-test_input_put :: proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+test_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
 	lane_put(w, lane_region(u8, cur, 4, 2, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 4, 2, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 13, 0x24, .Delta)
 	lane_put(w, lane_region(u8, cur, 4, 2, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 4, 2, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 226, 0x25, .Delta)
@@ -335,7 +336,7 @@ test_input_put :: proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n: in
 }
 
 @(private = "file")
-test_input_get :: proc "contextless" (r: ^Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault {
+test_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault {
 	ok := true
 	ok &= lane_get(r, lane_region(u8, blk, 4, 2, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 13, 0x24, .Delta)
 	ok &= lane_get(r, lane_region(u8, blk, 4, 2, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 226, 0x25, .Delta)

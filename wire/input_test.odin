@@ -2,6 +2,7 @@ package wire
 
 import "core:math/rand"
 import "core:testing"
+import "bits"
 
 @(private = "file")
 rand_input :: proc(g: rand.Generator, m: ^Test_Move, a: ^Test_Aim) {
@@ -141,18 +142,18 @@ input_refusals :: proc(t: ^testing.T) {
 	buf[len(pkt)] = 0
 	refuse(t, &sv, buf, .Range)
 	// ack 0, newest 1, count 2: a tick 0.
-	w := bit_writer(bad[:])
-	bits_put(&w, 0, 32); bits_put(&w, 1, 32); bits_put(&w, 2, 3)
+	w := bits.writer(bad[:])
+	bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 2, 3)
 	refuse(t, &sv, bad[:9], .Range)
-	w = bit_writer(bad[:])
-	bits_put(&w, 0, 32); bits_put(&w, 1, 32); bits_put(&w, 0, 3)
+	w = bits.writer(bad[:])
+	bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 0, 3)
 	refuse(t, &sv, bad[:9], .Range)
 	// newest 2, count 2: an all-zero oldest (an empty mask), then a delta with an empty mask.
 	testing.expect_value(t, c.input.fields, 5)
-	w = bit_writer(bad[:])
-	bits_put(&w, 0, 32); bits_put(&w, 2, 32); bits_put(&w, 2, 3)
-	bits_put(&w, 0, 5); bits_put(&w, 0, 1); bits_put(&w, 0, 5)
-	n, _ := bits_finish(&w)
+	w = bits.writer(bad[:])
+	bits.put(&w, 0, 32); bits.put(&w, 2, 32); bits.put(&w, 2, 3)
+	bits.put(&w, 0, 5); bits.put(&w, 0, 1); bits.put(&w, 0, 5)
+	n, _ := bits.finish(&w)
 	refuse(t, &sv, bad[:n], .Mask)
 	testing.expect_value(t, sv.stats.inputs, 0)
 	testing.expect_value(t, sv.stats.packets, 0)

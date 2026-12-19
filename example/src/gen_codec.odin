@@ -4,6 +4,7 @@ package example
 
 import "base:intrinsics"
 import "core:reflect"
+import "wire:bits"
 import wire "wire:."
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
@@ -69,7 +70,7 @@ net_net_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32
 }
 
 @(private = "file")
-net_net_unit_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+net_net_unit_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
 	wire.lane_put(w, wire.lane_region(u8, cur, 14, 1, max_n)[0 * max_n:][:max_n], wire.lane_region(u8, base, 14, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 2, 3, 1, 0x2, .Delta)
 	wire.lane_put(w, wire.lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], wire.lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 11, 2001, 969, 0x4b4, .Delta)
@@ -80,7 +81,7 @@ net_net_unit_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: []u8, ma
 }
 
 @(private = "file")
-net_net_unit_get :: proc "contextless" (r: ^wire.Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
+net_net_unit_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
 	ok := true
 	ok &= wire.lane_get(r, wire.lane_region(u8, blk, 14, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 2, 3, 1, 0x2, .Delta)
 	ok &= wire.lane_get(r, wire.lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 11, 2001, 969, 0x4b4, .Delta)

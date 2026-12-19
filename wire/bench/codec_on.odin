@@ -4,7 +4,8 @@ package wire_bench
 
 import "base:intrinsics"
 import "core:reflect"
-import wire ".."
+import "../bits"
+import wire "../."
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
@@ -69,7 +70,7 @@ on_bench_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u3
 }
 
 @(private = "file")
-on_bench_unit_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+on_bench_unit_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
 	wire.lane_put(w, wire.lane_region(u8, cur, 15, 1, max_n)[0 * max_n:][:max_n], wire.lane_region(u8, base, 15, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 1, 2, 1, 0x0, .Raw)
 	wire.lane_put(w, wire.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], wire.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 20, 819201, 678706, 0xc8de1, .Delta)
@@ -80,7 +81,7 @@ on_bench_unit_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: []u8, m
 }
 
 @(private = "file")
-on_bench_unit_get :: proc "contextless" (r: ^wire.Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
+on_bench_unit_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
 	ok := true
 	ok &= wire.lane_get(r, wire.lane_region(u8, blk, 15, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 1, 2, 1, 0x0, .Raw)
 	ok &= wire.lane_get(r, wire.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 20, 819201, 678706, 0xc8de1, .Delta)

@@ -11,6 +11,7 @@ import "core:math"
 import "core:math/rand"
 import "core:mem"
 import "core:testing"
+import "bits"
 
 @(private = "file")
 rand_ship :: proc(g: rand.Generator, s: ^Test_Ship) {
@@ -73,11 +74,11 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 
 	// Full: everything a spawn, against zero.
 	k.diff(cur, nil, MAX_N, ids[:], masks)
-	w := bit_writer(buf)
+	w := bits.writer(buf)
 	k.put(&w, cur, nil, MAX_N, ids[:], nil, masks)
-	n, wok := bits_finish(&w)
+	n, wok := bits.finish(&w)
 	testing.expect(t, wok)
-	rd := bit_reader(buf[:n])
+	rd := bits.reader(buf[:n])
 	testing.expect_value(t, k.get(&rd, blk, MAX_N, ids[:], nil, masks), Codec_Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	k.apply(dst, blk, MAX_N, ids[:], nil)
@@ -101,13 +102,13 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	k.diff(cur, prev, MAX_N, ids[:], masks)
 	for id in ids { if masks[id] != 0 { append(&c_ids, id) } }
 	testing.expect(t, len(c_ids) > 0 && len(c_ids) < len(ids))
-	w = bit_writer(buf)
+	w = bits.writer(buf)
 	k.put(&w, cur, prev, MAX_N, nil, c_ids[:], masks)
-	n, wok = bits_finish(&w)
+	n, wok = bits.finish(&w)
 	testing.expect(t, wok)
 	testing.expectf(t, n < full_bytes / 4, "delta %d B, full %d B", n, full_bytes)
 	copy(blk, prev)
-	rd = bit_reader(buf[:n])
+	rd = bits.reader(buf[:n])
 	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Codec_Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	k.apply(dst, blk, MAX_N, c_ids[:], masks)
@@ -115,7 +116,7 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 
 	// Truncated by a byte: refused as truncated.
 	copy(blk, prev)
-	rd = bit_reader(buf[:n - 1])
+	rd = bits.reader(buf[:n - 1])
 	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Codec_Fault.Truncated)
 }
 
@@ -175,11 +176,11 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 	k.capture({&move, &aim}, cur, prev, 1, ids, true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 0)
 	k.diff(cur, nil, 1, ids, masks[:])
-	w := bit_writer(buf)
+	w := bits.writer(buf)
 	k.put(&w, cur, nil, 1, ids, nil, masks[:])
-	n, ok := bits_finish(&w)
+	n, ok := bits.finish(&w)
 	testing.expect(t, ok)
-	rd := bit_reader(buf[:n])
+	rd := bits.reader(buf[:n])
 	testing.expect_value(t, k.get(&rd, blk, 1, ids, nil, masks[:]), Codec_Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	m2: Test_Move

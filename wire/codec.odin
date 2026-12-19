@@ -17,8 +17,8 @@ package wire
 // zero in every lane; capture and decode both keep that invariant.
 //
 // Lane codes:
-//   Delta  zigzag(cur - base); decode refuses base + delta outside [0, steps).
-//   Wrap   (cur - base) mod steps, centered, then zigzag; decode takes base + delta mod steps.
+//   Delta  bits.zigzag(cur - base); decode refuses base + delta outside [0, steps).
+//   Wrap   (cur - base) mod steps, centered, then bits.zigzag; decode takes base + delta mod steps.
 //   Raw    the absolute value whenever the field changed (bool, enum index, bit_set, raw f32 bits,
 //          a quaternion's index).
 // An absolute value on the wire is (v + off) mod steps (v ~ off when steps is a power of 2); decode
@@ -26,9 +26,9 @@ package wire
 //
 // A Delta or Wrap lane's changed values in a packet form one block: 1 bit, then
 //   1: every value absolute, or
-//   0: 5 bits k, then per value 1 bit and either (0) zigzag(delta) ~ (xor & (2^k - 1)) in k bits
+//   0: 5 bits k, then per value 1 bit and either (0) bits.zigzag(delta) ~ (xor & (2^k - 1)) in k bits
 //      or (1) the absolute value.
-// width_pick chooses k from a histogram of the values' bit lengths, so slow movers cost a few bits
+// bits.width_pick chooses k from a histogram of the values' bit lengths, so slow movers cost a few bits
 // and one teleport does not widen the whole lane.
 //
 // The per-build shuffle (the generator's --seed) permutes the kinds, fields and lanes on the wire,
@@ -40,6 +40,7 @@ package wire
 import "base:intrinsics"
 import "core:math"
 import "core:mem"
+import "bits"
 
 Lane_Code :: enum u8 {
 	Delta,
@@ -70,8 +71,8 @@ Capture_Stats :: struct {
 
 Capture_Proc :: #type proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: Log_Proc)
 Diff_Proc :: #type proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64)
-Put_Proc :: #type proc "contextless" (w: ^Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
-Get_Proc :: #type proc "contextless" (r: ^Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault
+Put_Proc :: #type proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
+Get_Proc :: #type proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault
 Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64)
 
 // One generated kind. The procs:
@@ -118,14 +119,14 @@ Codec :: struct {
 }
 
 // The id map for ids < max_n: a bijection on 2^b, b the bits of max_n - 1.
-id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> Id_Map {
-	b := bit_len(u32(max(max_n - 1, 0)))
+id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> bits.Id_Map {
+	b := bits.length(u32(max(max_n - 1, 0)))
 	mask := u32(u64(1) << b - 1)
 	mul := seed.mul | 1
 	// Newton's iteration for the inverse of an odd number mod 2^32, which is also its inverse mod 2^b.
 	inv := mul
 	for _ in 0 ..< 5 { inv *= 2 - mul * inv }
-	return Id_Map{bits = b, mul = mul & mask | 1, inv = inv & mask | 1, xor = seed.xor & mask}
+	return bits.Id_Map{bits = b, mul = mul & mask | 1, inv = inv & mask | 1, xor = seed.xor & mask}
 }
 
 // Net ids of one kind: the game allocates an id when an entity spawns and releases it when it
@@ -382,7 +383,7 @@ cap_quat :: #force_inline proc(src: [^][4]f32, dst, prev: []$T, ids: []u32, max_
 			log_clamp(log, cs, BIT, name, id, f64(math.sqrt(n2)))
 			q /= math.sqrt(n2)
 		}
-		index, c := quat_pack(q, BITS)
+		index, c := bits.quat_pack(q, BITS)
 		dst[int(id)] = T(index)
 		for j in 0 ..< 3 { dst[(j + 1) * max_n + int(id)] = T(c[j]) }
 	}
@@ -391,7 +392,7 @@ cap_quat :: #force_inline proc(src: [^][4]f32, dst, prev: []$T, ids: []u32, max_
 apply_quat :: #force_inline proc "contextless" (dst: [^][4]f32, src: []$T, ids: []u32, masks: []u64, max_n: int, $BIT: u64, $BITS: uint) {
 	for id in ids {
 		if masks != nil && masks[id] & BIT == 0 { continue }
-		q, _ := quat_unpack(u32(src[int(id)]), {u32(src[max_n + int(id)]), u32(src[2 * max_n + int(id)]), u32(src[3 * max_n + int(id)])}, BITS)
+		q, _ := bits.quat_unpack(u32(src[int(id)]), {u32(src[max_n + int(id)]), u32(src[2 * max_n + int(id)]), u32(src[3 * max_n + int(id)])}, BITS)
 		dst[id] = q
 	}
 }
@@ -400,7 +401,7 @@ check_quat :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, 
 	for list in ([2][]u32{s_ids, c_ids}) {
 		for id in list {
 			if masks[id] & BIT == 0 { continue }
-			_, ok := quat_unpack(u32(blk[int(id)]), {u32(blk[max_n + int(id)]), u32(blk[2 * max_n + int(id)]), u32(blk[3 * max_n + int(id)])}, BITS)
+			_, ok := bits.quat_unpack(u32(blk[int(id)]), {u32(blk[max_n + int(id)]), u32(blk[2 * max_n + int(id)]), u32(blk[3 * max_n + int(id)])}, BITS)
 			if !ok { return false }
 		}
 	}
@@ -443,18 +444,18 @@ abs_dec :: #force_inline proc "contextless" (e: u32, $STEPS: u64, $OFF: u32) -> 
 	}
 }
 
-// zigzag of the coded difference of a Delta or Wrap lane.
+// bits.zigzag of the coded difference of a Delta or Wrap lane.
 lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE: Lane_Code) -> u32 {
 	d := i64(cur) - i64(base)
 	when CODE == .Wrap {
 		if d > i64(STEPS - 1) / 2 { d -= i64(STEPS) }
 		if d < -i64(STEPS / 2) { d += i64(STEPS) }
 	}
-	return zigzag(i32(d))
+	return bits.zigzag(i32(d))
 }
 
 lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE: Lane_Code) -> (v: u32, ok: bool) {
-	t := i64(base) + i64(unzigzag(z))
+	t := i64(base) + i64(bits.unzigzag(z))
 	when CODE == .Wrap {
 		t %%= i64(STEPS)
 	} else {
@@ -464,46 +465,46 @@ lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE:
 }
 
 // Writes one lane: the values of s_ids absolute, then those of c_ids in the lane's code.
-lane_put :: #force_inline proc "contextless" (out: ^Bit_Writer, cur, base: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
+lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
 	// A local copy, so the writer's fields stay in registers: a store into its buffer could alias
 	// them through the pointer.
 	lw := out^
 	w := &lw
 	defer out^ = lw
 	for id in s_ids {
-		if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+		if masks[id] & BIT != 0 { bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
 	}
 	when CODE == .Raw {
 		for id in c_ids {
-			if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+			if masks[id] & BIT != 0 { bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
 		}
 	} else {
 		hist: [33]u32
 		count := 0
 		for id in c_ids {
 			if masks[id] & BIT == 0 { continue }
-			hist[bit_len(lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE))] += 1
+			hist[bits.length(lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE))] += 1
 			count += 1
 		}
 		if count == 0 { return }
-		k := width_pick(&hist, BITS, count)
+		k := bits.width_pick(&hist, BITS, count)
 		if k < 0 {
-			bits_put(w, 1, 1)
+			bits.put(w, 1, 1)
 			for id in c_ids {
-				if masks[id] & BIT != 0 { bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+				if masks[id] & BIT != 0 { bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
 			}
 			return
 		}
-		bits_put(w, u32(k) << 1, 6)
+		bits.put(w, u32(k) << 1, 6)
 		km := u32(u64(1) << uint(k) - 1)
 		for id in c_ids {
 			if masks[id] & BIT == 0 { continue }
 			z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE)
 			if z <= km {
-				bits_put(w, (z ~ (XOR & km)) << 1, uint(k) + 1)
+				bits.put(w, (z ~ (XOR & km)) << 1, uint(k) + 1)
 			} else {
-				bits_put(w, 1, 1)
-				bits_put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS)
+				bits.put(w, 1, 1)
+				bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS)
 			}
 		}
 	}
@@ -511,18 +512,18 @@ lane_put :: #force_inline proc "contextless" (out: ^Bit_Writer, cur, base: []$T,
 
 // Reads one lane in place: blk holds zero for s_ids and the baseline for c_ids. False on a value
 // out of range; the caller checks the reader for truncation.
-lane_get :: #force_inline proc "contextless" (r: ^Bit_Reader, blk: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) -> bool {
+lane_get :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) -> bool {
 	ok := true
 	for id in s_ids {
 		if masks[id] & BIT == 0 { continue }
-		v, good := abs_dec(bits_get(r, BITS), STEPS, OFF)
+		v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
 		ok &= good
 		blk[id] = T(v)
 	}
 	when CODE == .Raw {
 		for id in c_ids {
 			if masks[id] & BIT == 0 { continue }
-			v, good := abs_dec(bits_get(r, BITS), STEPS, OFF)
+			v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
 			ok &= good
 			blk[id] = T(v)
 		}
@@ -535,26 +536,26 @@ lane_get :: #force_inline proc "contextless" (r: ^Bit_Reader, blk: []$T, s_ids, 
 			}
 		}
 		if !any { return ok }
-		if bits_get(r, 1) == 1 {
+		if bits.get(r, 1) == 1 {
 			for id in c_ids {
 				if masks[id] & BIT == 0 { continue }
-				v, good := abs_dec(bits_get(r, BITS), STEPS, OFF)
+				v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
 				ok &= good
 				blk[id] = T(v)
 			}
 			return ok
 		}
-		k := uint(bits_get(r, 5))
+		k := uint(bits.get(r, 5))
 		if k >= BITS { return false }
 		km := u32(u64(1) << k - 1)
 		for id in c_ids {
 			if masks[id] & BIT == 0 { continue }
 			v: u32
 			good: bool
-			if bits_get(r, 1) == 0 {
-				v, good = lane_unzz(u32(blk[id]), bits_get(r, k) ~ (XOR & km), STEPS, CODE)
+			if bits.get(r, 1) == 0 {
+				v, good = lane_unzz(u32(blk[id]), bits.get(r, k) ~ (XOR & km), STEPS, CODE)
 			} else {
-				v, good = abs_dec(bits_get(r, BITS), STEPS, OFF)
+				v, good = abs_dec(bits.get(r, BITS), STEPS, OFF)
 			}
 			ok &= good
 			blk[id] = T(v)

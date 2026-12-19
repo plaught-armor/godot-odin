@@ -1,4 +1,4 @@
-package wire
+package bits
 
 import "core:math"
 import "core:math/rand"
@@ -12,24 +12,24 @@ test_bits_round_trip :: proc(t: ^testing.T) {
 	vals: [N]u32
 	widths: [N]uint
 	buf: [N * 5]u8
-	w := bit_writer(buf[:])
+	w := writer(buf[:])
 	for i in 0 ..< N {
 		widths[i] = uint(rand.uint32(g) % 33)
 		vals[i] = rand.uint32(g) & u32((u64(1) << widths[i]) - 1)
 		switch i % 3 {
-		case 0: bits_put(&w, vals[i], widths[i])
+		case 0: put(&w, vals[i], widths[i])
 		case 1: gamma_put(&w, vals[i] | 1)
 		case 2: egk_put(&w, vals[i] >> 2, widths[i] % 8)
 		}
 	}
-	n, ok := bits_finish(&w)
+	n, ok := finish(&w)
 	testing.expect(t, ok)
-	rd := bit_reader(buf[:n])
+	rd := reader(buf[:n])
 	for i in 0 ..< N {
 		got: u32
 		want := vals[i]
 		switch i % 3 {
-		case 0: got = bits_get(&rd, widths[i])
+		case 0: got = get(&rd, widths[i])
 		case 1: got, want = gamma_get(&rd), vals[i] | 1
 		case 2: got, want = egk_get(&rd, widths[i] % 8), vals[i] >> 2
 		}
@@ -39,18 +39,18 @@ test_bits_round_trip :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expect(t, !rd.bad)
-	testing.expect(t, bits_left(&rd) < 8)
+	testing.expect(t, left(&rd) < 8)
 	// running off the end sets bad and returns 0
-	_ = bits_get(&rd, 9)
+	_ = get(&rd, 9)
 	testing.expect(t, rd.bad)
 }
 
 @(test)
 test_bits_writer_over :: proc(t: ^testing.T) {
 	buf: [5]u8
-	w := bit_writer(buf[:])
-	for _ in 0 ..< 3 { bits_put(&w, 0xffff, 16) }
-	n, ok := bits_finish(&w)
+	w := writer(buf[:])
+	for _ in 0 ..< 3 { put(&w, 0xffff, 16) }
+	n, ok := finish(&w)
 	testing.expect(t, !ok)
 	testing.expect_value(t, n, 6)
 	testing.expect_value(t, buf[3], 0xff) // what fit was stored
@@ -97,38 +97,38 @@ test_bits_id_sets :: proc(t: ^testing.T) {
 			for i in 0 ..< MAX { perm[i] = u32(i) }
 			rand.shuffle(perm[:], g)
 			copy(ids[:count], perm[:count])
-			w := bit_writer(buf[:])
+			w := writer(buf[:])
 			ids_put(&w, m, ids[:count], scratch[:], order[:])
 			for s in scratch { testing.expect_value(t, s, 0) }
-			n, ok := bits_finish(&w)
+			n, ok := finish(&w)
 			testing.expect(t, ok)
 			if count == 0 { testing.expect(t, n <= 1) }
 			if count == 1000 { testing.expect(t, n <= 130) } // the bitmap form
-			rd := bit_reader(buf[:n])
+			rd := reader(buf[:n])
 			c, ok2 := ids_get(&rd, m, MAX, got[:])
 			testing.expect(t, ok2)
 			testing.expect_value(t, c, count)
 			for i in 0 ..< c { testing.expect_value(t, got[i], order[i]) }
 			// truncated: fails, never reads past
 			if n > 1 {
-				rd = bit_reader(buf[:n / 2])
+				rd = reader(buf[:n / 2])
 				_, ok3 := ids_get(&rd, m, MAX, got[:])
 				testing.expect(t, !ok3)
 			}
 			// an out tighter than the set fails
 			if count > 1 {
-				rd = bit_reader(buf[:n])
+				rd = reader(buf[:n])
 				_, ok4 := ids_get(&rd, m, MAX, got[:count - 1])
 				testing.expect(t, !ok4)
 			}
 		}
 	}
 	// an id that maps back past max_n is refused
-	w := bit_writer(buf[:])
+	w := writer(buf[:])
 	big := [1]u32{1023}
 	ids_put(&w, maps[0], big[:], scratch[:], order[:])
-	n, _ := bits_finish(&w)
-	rd := bit_reader(buf[:n])
+	n, _ := finish(&w)
+	rd := reader(buf[:n])
 	_, ok := ids_get(&rd, maps[0], 1000, got[:])
 	testing.expect(t, !ok)
 }
