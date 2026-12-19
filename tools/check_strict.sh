@@ -20,7 +20,7 @@ flags=(-no-entry-point -strict-style -vet -vet-style -vet-semicolon -warnings-as
 
 for dir in example bench demos; do
 	pkg=$(grep -h -m1 '^package ' "$repo/$dir"/src/*.odin | head -1 | awk '{print $2}')
-	odin check "$repo/$dir/src" "${flags[@]}" -vet-packages:"$pkg"
+	odin check "$repo/$dir/src" "${flags[@]}" -vet-packages:"$pkg" -collection:wire="$repo/wire"
 done
 
 work=$repo/tmp/check-strict
@@ -40,6 +40,6 @@ names=()
 	done
 } > "$work/all/all.odin"
 list=$(printf '%s\n' "${names[@]}" | sort -u | paste -sd,)
-odin check "$work/all" "${flags[@]}" -vet-packages:"$list" -collection:repo="$repo"
+odin check "$work/all" "${flags[@]}" -vet-packages:"$list" -collection:repo="$repo" -collection:wire="$repo/wire"
 
 echo "check_strict: ${#dirs[@]} packages and the example, bench and demos pass"
