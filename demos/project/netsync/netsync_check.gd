@@ -8,11 +8,17 @@ extends RefCounted
 ## on 127.0.0.1, D on wire's in-process Ring link, each encrypted and plaintext. Every client must
 ## end equal to the server, bit for bit, and all of them to each other. Prints, per entity count, the bytes both hosts put on the wire
 ## per tick and at 30 Hz, and the sync time per tick: polling and packing, not the moves.
+## Then C and D carry one-off messages on the same connection: MSG_TICKS idle ticks, the client
+## sending MSG_PER_TICK purchases and chat lines a tick and the server echoing each chat line.
+## Every message must arrive in order and equal; prints the wire bytes per message, idle ticks
+## included, and messages a second.
 
 const COUNTS: Array[int] = [256, 1024]
 const TICKS: int = 90
 const MOVING: int = 10
 const HZ: int = 30
+const MSG_TICKS: int = 30
+const MSG_PER_TICK: int = 30
 
 
 ## Returns how many checks failed, each printed as FAIL.
@@ -44,6 +50,16 @@ static func run(tree: SceneTree, seed: int) -> int:
 			print(
 				"netsync: %d entities, %d%% moving, %d ticks: %s: %.0f bytes a tick, %.1f KB/s at %d Hz, sync %.1f us a tick"
 				% [n, MOVING, TICKS, names[i], float(r["bytes"]) / TICKS, float(r["bytes"]) / TICKS * HZ / 1000.0, HZ, float(r["usec"]) / TICKS]
+			)
+			if not r.has("msgs"):
+				continue
+			if not r["msgs_ok"]:
+				print("FAIL: netsync: %d entities: %s: messages did not all arrive in order" % [n, names[i]])
+				failures += 1
+				continue
+			print(
+				"netsync: %d entities: %s: %d messages in %d ticks, %.1f bytes a message, %.0f messages a second"
+				% [n, names[i], r["msgs"], MSG_TICKS, float(r["msg_bytes"]) / r["msgs"], r["msgs"] * 1e6 / maxf(1.0, r["msg_usec"])]
 			)
 	print("netsync: PASS" if failures == 0 else "netsync: FAIL")
 	return failures
@@ -268,5 +284,9 @@ static func _run_c(n: int, seed: int, ring: bool, encrypted: bool) -> Dictionary
 	out["pos"] = odin.positions()
 	out["bytes"] = odin.wire_bytes()
 	out["usec"] = odin.sync_usec()
+	out["msgs_ok"] = out["ok"] and odin.messages(MSG_TICKS, MSG_PER_TICK)
+	out["msgs"] = odin.message_count()
+	out["msg_bytes"] = odin.message_bytes()
+	out["msg_usec"] = odin.message_usec()
 	odin.clear()
 	return out

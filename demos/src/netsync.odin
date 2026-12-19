@@ -1,5 +1,6 @@
 package demos
 
+import "core:fmt"
 import "core:mem"
 import "core:time"
 import "../../godot"
@@ -22,6 +23,24 @@ Netsync_Ent :: struct {
 	pos: godot.Vector3 `wire:"min=-4096,max=4096,q=0.01"`,
 }
 
+// One-off messages on Netsync.CHANNEL_MSG, for `messages`: the client buys and chats, and the
+// server echoes each chat line back. gen_codec.odin is their codec too (--message).
+Netsync_Purchase :: struct {
+	item: u16 `wire:"min=0,max=4095"`,
+	qty:  u8  `wire:"min=1,max=64"`,
+}
+
+Netsync_Chat_Channel :: enum u8 {
+	All,
+	Team,
+	Whisper,
+}
+
+Netsync_Chat :: struct {
+	text:    string `wire:"max=200"`,
+	channel: Netsync_Chat_Channel,
+}
+
 NetsyncOdin :: struct {
 	server_ents: #soa[]Netsync_Ent `godot:"-"`,
 	client_ents: #soa[]Netsync_Ent `godot:"-"`,
@@ -40,6 +59,14 @@ NetsyncOdin :: struct {
 	tick:        u32 `godot:"-"`,
 	sync:        time.Duration `godot:"-"`,
 	bytes0:      int `godot:"-"`,
+	// messages: how many the client queued, the server took in order (and echoed, for a chat),
+	// and the client took back in order; and the ones out of order, wrong or refused.
+	msg_sent:    int `godot:"-"`,
+	msg_got_s:   int `godot:"-"`,
+	msg_got_c:   int `godot:"-"`,
+	msg_bad:     int `godot:"-"`,
+	msg_time:    time.Duration `godot:"-"`,
+	msg_bytes:   int `godot:"-"`,
 }
 
 Netsync_Opened :: enum u8 {
@@ -58,6 +85,10 @@ register_netsync :: proc() {
 	godot.method(c, "positions", netsync_positions)
 	godot.method(c, "sync_usec", netsync_sync_usec)
 	godot.method(c, "wire_bytes", netsync_wire_bytes)
+	godot.method(c, "messages", netsync_messages, {"ticks", "per_tick"})
+	godot.method(c, "message_count", netsync_message_count)
+	godot.method(c, "message_usec", netsync_message_usec)
+	godot.method(c, "message_bytes", netsync_message_bytes)
 }
 
 netsync_notification :: proc(self: ^NetsyncOdin, what: i64) {
@@ -78,12 +109,47 @@ netsync_free :: proc(self: ^NetsyncOdin) {
 	self^ = {}
 }
 
-netsync_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
-	Netsync.server_event(&(^NetsyncOdin)(user).server, ev)
+// Message i of the client's stream: every third a chat line, the rest purchases. A chat's text is
+// formatted into buf.
+netsync_message :: proc(i: int, buf: []u8) -> Netsync_Msg {
+	if i % 3 == 2 { return Netsync_Chat{text = fmt.bprintf(buf, "line %d: gg", i), channel = Netsync_Chat_Channel(i / 3 % 3)} }
+	return Netsync_Purchase{item = u16(i * 7 % 4096), qty = u8(1 + i % 64)}
 }
 
+// Whether m is message i of the stream.
+netsync_message_is :: proc(m: Netsync_Msg, i: int) -> bool {
+	buf: [64]u8
+	switch w in netsync_message(i, buf[:]) {
+	case Netsync_Purchase:
+		v, ok := m.(Netsync_Purchase)
+		return ok && v == w
+	case Netsync_Chat:
+		v, ok := m.(Netsync_Chat)
+		return ok && v.text == w.text && v.channel == w.channel
+	}
+	return false
+}
+
+// The server checks each message against the stream and echoes a chat line to its sender.
+netsync_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
+	self := (^NetsyncOdin)(user)
+	Netsync.server_event(&self.server, ev)
+	for &m in Netsync.inbox(&self.server.inbox, Netsync_Msg) {
+		if !netsync_message_is(m, self.msg_got_s) { self.msg_bad += 1 }
+		self.msg_got_s += 1
+		if _, is_chat := m.(Netsync_Chat); !is_chat { continue }
+		if !Netsync.server_msg(&self.server, e, self.server.inbox.from, &m, time.tick_now()._nsec) { self.msg_bad += 1 }
+	}
+}
+
+// The client checks each echo against the stream's chat lines, in order.
 netsync_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
-	Netsync.client_event(&(^NetsyncOdin)(user).client, ev)
+	self := (^NetsyncOdin)(user)
+	Netsync.client_event(&self.client, ev)
+	for m in Netsync.inbox(&self.client.inbox, Netsync_Msg) {
+		if !netsync_message_is(m, 3 * self.msg_got_c + 2) { self.msg_bad += 1 }
+		self.msg_got_c += 1
+	}
 }
 
 // Both endpoints poll and flush, the client first.
@@ -208,6 +274,49 @@ netsync_finish :: proc(self: ^NetsyncOdin) -> bool {
 	return self.client.snap.newest == self.server.snap.tick && len(self.client_ents) == n &&
 		mem.compare(mem.slice_to_bytes(self.client_ents.pos[:n]), mem.slice_to_bytes(self.server_ents.pos[:n])) == 0
 }
+
+// After the snapshot ticks: `ticks` more ticks with nothing moving, the client queuing `per_tick`
+// messages a tick, then up to 500 ms for the last echo. Whether every message reached the server
+// and every chat line came back, each in order and equal, none refused or dropped. The time and
+// the bytes on the wire cover the whole run, the idle ticks included.
+netsync_messages :: proc(self: ^NetsyncOdin, ticks: i64, per_tick: i64) -> bool {
+	if .Client not_in self.opened { return false }
+	bytes0 := self.se.t.stats.tx_bytes + self.ce.t.stats.tx_bytes
+	start := time.tick_now()
+	buf: [64]u8
+	for _ in 0 ..< ticks {
+		for _ in 0 ..< per_tick {
+			m := netsync_message(self.msg_sent, buf[:])
+			if !Netsync.client_msg(&self.client, &self.ce, &m, time.tick_now()._nsec) { self.msg_bad += 1 }
+			self.msg_sent += 1
+		}
+		netsync_step(self, 0)
+	}
+	want_c := self.msg_sent / 3
+	for _ in 0 ..< 500 {
+		if self.msg_got_s == self.msg_sent && self.msg_got_c == want_c { break }
+		netsync_step(self, 0)
+		netsync_pump(self)
+		time.sleep(time.Millisecond)
+	}
+	self.msg_time = time.tick_since(start)
+	self.msg_bytes = self.se.t.stats.tx_bytes + self.ce.t.stats.tx_bytes - bytes0
+	refused := self.client.msgs.refused + self.server.msgs[0].refused
+	dropped := self.client.msgs.dropped + self.server.msgs[0].dropped
+	ok := self.msg_got_s == self.msg_sent && self.msg_got_c == want_c && self.msg_bad == 0 && refused == 0 && dropped == 0
+	if !ok {
+		godot.error(
+			"odin: NetsyncOdin.messages: sent %d, server took %d, client took %d of %d, %d wrong, %d refused, %d dropped",
+			self.msg_sent, self.msg_got_s, self.msg_got_c, want_c, self.msg_bad, refused, dropped,
+		)
+	}
+	return ok
+}
+
+// Messages carried: the client's, and the server's echoes.
+netsync_message_count :: proc(self: ^NetsyncOdin) -> i64 { return i64(self.msg_got_s + self.msg_got_c) }
+netsync_message_usec :: proc(self: ^NetsyncOdin) -> i64 { return i64(time.duration_microseconds(self.msg_time)) }
+netsync_message_bytes :: proc(self: ^NetsyncOdin) -> i64 { return i64(self.msg_bytes) }
 
 netsync_positions :: proc(self: ^NetsyncOdin) -> godot.PackedVector3Array { return godot.packed_of_vector3(self.client_ents.pos[:len(self.client_ents)]) }
 netsync_sync_usec :: proc(self: ^NetsyncOdin) -> i64 { return i64(time.duration_microseconds(self.sync)) }
