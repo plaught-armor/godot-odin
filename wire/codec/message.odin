@@ -37,6 +37,8 @@ import "../transport"
 // batch fits one fragment and a lone message one reliable message.
 MSG_BATCH_BYTES :: 1024
 MSG_MAX_BYTES :: 65536
+// A Msg_Out's batch buffer: one batch, then room for one message that starts near its end.
+MSG_BUF_BYTES :: 2 * MSG_BATCH_BYTES + 16
 // The most messages one decode call fills; a batch with more is refused as Length.
 MSG_BATCH_MAX :: 256
 
@@ -77,6 +79,7 @@ Msg_Out :: struct {
 	send:  Msg_Send_Proc,
 	user:  rawptr,
 	staged: u64, // messages that did not surely fit and were encoded into big, then copied
+	split:  u64, // messages that ran past the open batch: it was sent, the message moved down
 }
 
 // Per receiver.
@@ -86,10 +89,10 @@ Msg_Stats :: struct {
 	faults:   [Fault]u64,
 }
 
-// buf holds MSG_BATCH_BYTES + 8 bytes, big MSG_MAX_BYTES + 8.
+// buf holds MSG_BUF_BYTES bytes, big MSG_MAX_BYTES + 8.
 msg_out_init :: proc(o: ^Msg_Out, cd: ^Codec, buf, big: []u8, lg: ^Msg_Log, log: transport.Log_Proc, send: Msg_Send_Proc, user: rawptr) {
-	assert(len(buf) >= MSG_BATCH_BYTES + 8 && len(big) >= MSG_MAX_BYTES + 8)
-	o^ = Msg_Out{w = bits.writer(buf[:MSG_BATCH_BYTES + 8]), big = big[:MSG_MAX_BYTES + 8], cd = cd, lg = lg, log = log, send = send, user = user}
+	assert(len(buf) >= MSG_BUF_BYTES && len(big) >= MSG_MAX_BYTES + 8)
+	o^ = Msg_Out{w = bits.writer(buf[:MSG_BUF_BYTES]), big = big[:MSG_MAX_BYTES + 8], cd = cd, lg = lg, log = log, send = send, user = user}
 }
 
 msg_arena_reset :: #force_inline proc "contextless" (a: ^Msg_Arena) {
@@ -105,14 +108,19 @@ msg_put :: proc(o: ^Msg_Out, m: rawptr) -> bool {
 }
 
 // The writer a generated put encodes one message into, its flag bit already written. BOUND is the
-// most bits the message can take, the flag and id included. When that surely fits the open batch
-// it is a copy of the batch's writer; otherwise the scratch buffer's (staged), and msg_end copies
-// the bits it took into place, so no message is encoded twice.
+// most bits the message can take, the flag and id included. When a batch surely holds it alone it
+// is a copy of the batch's writer: the buffer has room past the batch, and msg_end splits it off
+// when it ran past. Otherwise, when it does not surely fit the open batch, the scratch buffer's
+// (staged), and msg_end copies the bits it took into place. No message is encoded twice.
 msg_begin :: #force_inline proc "contextless" (o: ^Msg_Out, $BOUND: int) -> (w: bits.Writer, staged: bool) {
-	if bits.written(&o.w) + BOUND + 1 <= MSG_BATCH_BYTES * 8 {
+	when BOUND + 1 <= MSG_BATCH_BYTES * 8 {
 		w = o.w
 	} else {
-		w, staged = bits.writer(o.big), true
+		if bits.written(&o.w) + BOUND + 1 <= MSG_BATCH_BYTES * 8 {
+			w = o.w
+		} else {
+			w, staged = bits.writer(o.big), true
+		}
 	}
 	bits.put(&w, 1, 1)
 	return
@@ -124,20 +132,51 @@ msg_end :: #force_inline proc(o: ^Msg_Out, w: bits.Writer, staged, ok: bool) -> 
 		o.lg.refused += 1
 		return false
 	}
-	if staged { return msg_stage(o, w) }
+	// The cold paths take a copy: a struct passed by value goes by its address, and the caller's
+	// writer, once its address escapes, stays in memory through the whole message.
+	if staged {
+		c := w
+		return msg_stage(o, &c)
+	}
+	if w.at * 8 + int(w.n) + 1 > MSG_BATCH_BYTES * 8 {
+		c := w
+		return msg_split(o, &c)
+	}
 	o.w = w
 	o.count += 1
 	return true
 }
 
+// A message written onto the open batch that ran past it: the batch is sent without it, then the
+// message's bits move to the front of the buffer as the new batch's first.
+@(private = "file", cold)
+msg_split :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
+	o.split += 1
+	start := bits.written(&o.w)
+	n := bits.written(w) - start
+	bits.finish(w)
+	// A batch holds any message msg_begin writes in place, so the open one has a message.
+	assert(o.count > 0 && n + 1 <= MSG_BATCH_BYTES * 8)
+	buf := o.w.buf
+	// The batch's 0 bit and padding go where the message starts; that byte is kept for the move.
+	b := start / 8
+	keep := buf[b]
+	buf[b] &= u8((1 << uint(start % 8)) - 1)
+	sent := o.send(o.user, buf[:b + 1])
+	buf[b] = keep
+	bits.move_down(buf, start, n)
+	o.w = bits.writer_at(buf, n)
+	o.count = 1
+	return sent
+}
+
 // A staged message: onto the open batch if it fits, else onto a new one, else alone, as its own
 // batch straight from the scratch buffer.
 @(private = "file")
-msg_stage :: proc(o: ^Msg_Out, w: bits.Writer) -> bool {
-	w := w
+msg_stage :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	o.staged += 1
-	n := bits.written(&w)
-	_, fit := bits.finish(&w)
+	n := bits.written(w)
+	_, fit := bits.finish(w)
 	// Alone it is its own batch: the 0 bit that ends it falls in the zeroed rest of the last byte,
 	// or a byte of its own.
 	size := n / 8 + 1
@@ -342,6 +381,37 @@ mput_bits :: #force_inline proc "contextless" (w: ^bits.Writer, v: u32, $VALID: 
 
 mget_bits :: #force_inline proc "contextless" (r: ^bits.Reader, $BITS: uint, $OFF: u32) -> u32 {
 	return bits.get(r, BITS) ~ OFF
+}
+
+// The fixed-width put fast path, the mirror of the get's: every field of the struct is taken to its
+// wire form with mq_f32, mq_int or mq_bits, the checks ORed, and the fields go out in words of 64
+// bits at most through bits.put_wide. A field that would be refused or clamped falls through to the
+// field-by-field put, which logs it.
+
+// One ranged f32 lane in its wire form; bad when it is not finite or would be clamped.
+mq_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u64, $OFF: u32, $WRAP: bool) -> (k: u64, bad: bool) {
+	when WRAP {
+		q, _ := quant_f32(x, MIN, INV_Q, STEPS, WRAP)
+		return u64(abs_enc(q, OFF, STEPS)), !is_finite(x)
+	} else {
+		// quant_f32 without its branches: a NaN or an infinity fails one of the two compares, and
+		// the convert's result is then not used.
+		t := (f64(x) - MIN) * INV_Q + 0.5
+		bad = !(t >= 0) | !(t < f64(STEPS))
+		return u64(abs_enc(u32(i64(t)), OFF, STEPS)), bad
+	}
+}
+
+// A ranged integer in its wire form; bad when it would be clamped.
+mq_int :: #force_inline proc "contextless" (v: i64, $MIN: i64, $STEPS: u64, $OFF: u32) -> (k: u64, bad: bool) {
+	d := i128(v) - i128(MIN)
+	bad = d < 0 || d > i128(STEPS - 1)
+	return u64(abs_enc(u32(d), OFF, STEPS)), bad
+}
+
+// Raw bits in their wire form.
+mq_bits :: #force_inline proc "contextless" (v: u32, $VALID: u64, $OFF: u32) -> u64 {
+	return u64((v & u32(VALID)) ~ OFF)
 }
 
 // The fixed-width struct fast path. When a struct is only ranged f32s, ints and raw bits, the

@@ -43,7 +43,7 @@ CHANNELS := [4]endpoint.Channel_Kind{CHANNEL_FULL = .Reliable, CHANNEL_DELTA = .
 Msg_Conn :: struct {
 	out:          codec.Msg_Out,
 	lg:           codec.Msg_Log,
-	buf:          [codec.MSG_BATCH_BYTES + 8]u8,
+	buf:          [codec.MSG_BUF_BYTES]u8,
 	e:            ^endpoint.Endpoint, // for the send proc, set before each put and flush
 	conn:         endpoint.Conn_Handle,
 	now_ns:       i64,

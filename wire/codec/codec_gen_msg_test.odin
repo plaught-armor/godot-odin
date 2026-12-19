@@ -133,6 +133,14 @@ msg_mget_Test_Id :: #force_inline proc(r: ^bits.Reader, m: ^Test_Id, a: ^Msg_Are
 
 @(private = "file")
 msg_mput_Test_Item :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_Item) -> bool {
+	{
+		k0, b0 := mq_int(i64(m.amount), -100, 201, 80)
+		k1, b1 := mq_int(i64(m.team), 0, 3, 2)
+		if !(b0 | b1) {
+			bits.put_wide(w, k0 | k1 << 8, 10)
+			return true
+		}
+	}
 	mput_int(w, o, i64(m.amount), -100, 201, 8, 80, 13)
 	mput_int(w, o, i64(m.team), 0, 3, 2, 2, 12)
 	return true

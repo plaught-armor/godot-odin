@@ -46,6 +46,14 @@ MSG_MSG_ARENA :: max(MSG_MSG_MAX_ARENA, (codec.MSG_BATCH_BYTES * 8 / 77) * size_
 
 @(private = "file")
 msg_mput_Bench_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Bench_Purchase) -> bool {
+	{
+		k0, b0 := codec.mq_int(i64(m.item), 0, 4096, 2015)
+		k1, b1 := codec.mq_int(i64(m.qty), 1, 64, 48)
+		if !(b0 | b1) {
+			bits.put_wide(w, k0 | k1 << 12, 18)
+			return true
+		}
+	}
 	codec.mput_int(w, o, i64(m.item), 0, 4096, 12, 2015, 0)
 	codec.mput_int(w, o, i64(m.qty), 1, 64, 6, 48, 1)
 	return true
@@ -55,8 +63,8 @@ msg_mput_Bench_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out
 msg_mget_Bench_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
 	if p := r.pos; (p + 18) >> 3 + 8 <= len(r.buf) {
 		w0 := codec.mwin(r.buf, p)
-		k0, b0 := codec.mfield(w0, 0, 12, 2015, 4096)
-		k1, b1 := codec.mfield(w0, 12, 6, 48, 64)
+		k0, _ := codec.mfield(w0, 0, 12, 2015, 4096)
+		k1, _ := codec.mfield(w0, 12, 6, 48, 64)
 		{
 			m.item = auto_cast (i64(k0) + 0)
 			m.qty = auto_cast (i64(k1) + 1)
@@ -75,6 +83,19 @@ msg_mget_Bench_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Purchas
 
 @(private = "file")
 msg_mput_Bench_Entity :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Bench_Entity) -> bool {
+	{
+		k0, b0 := codec.mq_f32(m.hp, 0.0, 10.0, 10001, 8389, false)
+		k1 := codec.mq_bits(u32(transmute(u8)m.alive), 0x1, 1)
+		k2, b2 := codec.mq_int(i64(m.team), 0, 3, 1)
+		k3, b3 := codec.mq_f32(m.pos[0], -4096.0, 100.0, 819201, 476215, false)
+		k4, b4 := codec.mq_f32(m.pos[1], -4096.0, 100.0, 819201, 476215, false)
+		k5, b5 := codec.mq_f32(m.pos[2], -4096.0, 100.0, 819201, 476215, false)
+		if !(b0 | b2 | b3 | b4 | b5) {
+			bits.put_wide(w, k0 | k1 << 14 | k2 << 15 | k3 << 17 | k4 << 37, 57)
+			bits.put_wide(w, k5, 20)
+			return true
+		}
+	}
 	if !codec.mput_f32(w, o, ([^]f32)(&m.hp), 1, 0.0, 0.1, 10.0, 10001, 14, 8389, false, 0.0, 4) { return false }
 	codec.mput_bits(w, u32(transmute(u8)m.alive), 0x1, 1, 1, 6)
 	codec.mput_int(w, o, i64(m.team), 0, 3, 2, 1, 5)
@@ -87,7 +108,7 @@ msg_mget_Bench_Entity :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Entity, a
 	if p := r.pos; (p + 77) >> 3 + 8 <= len(r.buf) {
 		w0 := codec.mwin(r.buf, p)
 		k0, b0 := codec.mfield(w0, 0, 14, 8389, 10001)
-		k1, b1 := codec.mfield(w0, 14, 1, 1, 2)
+		k1, _ := codec.mfield(w0, 14, 1, 1, 2)
 		k2, b2 := codec.mfield(w0, 15, 2, 1, 3)
 		k3, b3 := codec.mfield(w0, 17, 20, 476215, 819201)
 		k4, b4 := codec.mfield(w0, 37, 20, 476215, 819201)

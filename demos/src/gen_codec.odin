@@ -103,6 +103,14 @@ NETSYNC_MSG_ARENA :: max(NETSYNC_MSG_MAX_ARENA, codec.MSG_BATCH_BYTES)
 
 @(private = "file")
 netsync_mput_Netsync_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Netsync_Purchase) -> bool {
+	{
+		k0, b0 := codec.mq_int(i64(m.item), 0, 4096, 913)
+		k1, b1 := codec.mq_int(i64(m.qty), 1, 64, 39)
+		if !(b0 | b1) {
+			bits.put_wide(w, k0 | k1 << 12, 18)
+			return true
+		}
+	}
 	codec.mput_int(w, o, i64(m.item), 0, 4096, 12, 913, 0)
 	codec.mput_int(w, o, i64(m.qty), 1, 64, 6, 39, 1)
 	return true
@@ -112,8 +120,8 @@ netsync_mput_Netsync_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.M
 netsync_mget_Netsync_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Netsync_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
 	if p := r.pos; (p + 18) >> 3 + 8 <= len(r.buf) {
 		w0 := codec.mwin(r.buf, p)
-		k0, b0 := codec.mfield(w0, 0, 12, 913, 4096)
-		k1, b1 := codec.mfield(w0, 12, 6, 39, 64)
+		k0, _ := codec.mfield(w0, 0, 12, 913, 4096)
+		k1, _ := codec.mfield(w0, 12, 6, 39, 64)
 		{
 			m.item = auto_cast (i64(k0) + 0)
 			m.qty = auto_cast (i64(k1) + 1)

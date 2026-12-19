@@ -2,6 +2,7 @@ package wire_bench
 
 import "base:intrinsics"
 import "core:fmt"
+import "core:slice"
 import "core:time"
 import "../codec"
 
@@ -26,6 +27,7 @@ MSG_WORLD_ENTS :: 50
 Msg_Bench_Row :: struct {
 	enc_ns, dec_ns, bytes: f64,
 	staged: f64, // share of messages encoded into the scratch writer first (generated only)
+	split:  f64, // share of messages that ran past the open batch and moved down (generated only)
 }
 
 // The batches one encode pass made: data back to back, and where each ends.
@@ -65,7 +67,7 @@ msg_sum :: proc(m: ^Msg_Msg) -> u64 {
 
 // The generated codec: msg_put into batches, then msg_decode of each batch.
 msg_bench_generated :: proc(cd: ^codec.Codec, msgs: []Msg_Msg, s: ^Msg_Stream) -> (row: Msg_Bench_Row, sum: u64) {
-	buf: [codec.MSG_BATCH_BYTES + 8]u8
+	buf: [codec.MSG_BUF_BYTES]u8
 	big := make([]u8, codec.MSG_MAX_BYTES + 8)
 	defer delete(big)
 	arena := codec.Msg_Arena{buf = make([]u8, cd.msgs.arena)}
@@ -96,7 +98,7 @@ msg_bench_generated :: proc(cd: ^codec.Codec, msgs: []Msg_Msg, s: ^Msg_Stream) -
 		if round == 0 { sum = round_sum }
 	}
 	total := f64(MSG_ROUNDS * len(msgs))
-	return {f64(time.duration_nanoseconds(enc)) / total, f64(time.duration_nanoseconds(dec)) / total, f64(s.used) / f64(len(msgs)), f64(o.staged) / total}, sum
+	return {f64(time.duration_nanoseconds(enc)) / total, f64(time.duration_nanoseconds(dec)) / total, f64(s.used) / f64(len(msgs)), f64(o.staged) / total, f64(o.split) / total}, sum
 }
 
 @(private = "file")
@@ -287,24 +289,53 @@ msg_bench_bytes :: proc(msgs: []Msg_Msg, s: ^Msg_Stream, $MODE: Byte_Mode) -> (r
 	}
 	if clamped != 0 { fmt.eprintfln("FAIL: message bench: %v clamped %d values", MODE, clamped) }
 	total := f64(MSG_ROUNDS * len(msgs))
-	return {f64(time.duration_nanoseconds(enc)) / total, f64(time.duration_nanoseconds(dec)) / total, f64(s.used) / f64(len(msgs)), 0}, sum
+	return {f64(time.duration_nanoseconds(enc)) / total, f64(time.duration_nanoseconds(dec)) / total, f64(s.used) / f64(len(msgs)), 0, 0}, sum
 }
 
-// One case: the four encoders on msgs. False when the gate fails: the generated codec must take
-// fewer bytes than LEB128, and for World also be no slower to encode and decode than LEB128 of the
-// quantized steps, which does the same validation. Raw-float LEB128 and hand-packed are references.
+// Timed runs per case, interleaved so host load hits every encoder alike; the speed gate takes
+// each encoder's median.
+MSG_RUNS :: 5
+
+// The median of MSG_RUNS samples.
+msg_median :: proc(v: [MSG_RUNS]f64) -> f64 {
+	v := v
+	slice.sort(v[:])
+	return v[MSG_RUNS / 2]
+}
+
+// The row whose times are the medians of the runs (the bytes and staged share do not vary).
+msg_median_row :: proc(rows: [MSG_RUNS]Msg_Bench_Row) -> Msg_Bench_Row {
+	enc, dec: [MSG_RUNS]f64
+	for r, i in rows { enc[i], dec[i] = r.enc_ns, r.dec_ns }
+	row := rows[0]
+	row.enc_ns, row.dec_ns = msg_median(enc), msg_median(dec)
+	return row
+}
+
+// One case: the four encoders on msgs, MSG_RUNS times interleaved. False when the gate fails: the
+// generated codec must take fewer bytes than LEB128, and for World its median encode and decode
+// times must be no slower than those of LEB128 of the quantized steps, which does the same
+// validation. Raw-float LEB128 and hand-packed are references.
 msg_bench_case :: proc(cd: ^codec.Codec, name: string, msgs: []Msg_Msg, s: ^Msg_Stream, speed_gate: bool) -> bool {
-	g, gs := msg_bench_generated(cd, msgs, s)
-	h, hs := msg_bench_bytes(msgs, s, .Hand)
-	l, ls := msg_bench_bytes(msgs, s, .Leb)
-	q, qs := msg_bench_bytes(msgs, s, .Leb_Q)
-	fmt.printfln("message %-8s generated:   %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message, %4.1f%% staged", name, g.enc_ns, g.dec_ns, g.bytes, g.staged * 100)
+	gr, hr, lr, qr: [MSG_RUNS]Msg_Bench_Row
+	gs, hs, ls, qs: u64
+	for i in 0 ..< MSG_RUNS {
+		gr[i], gs = msg_bench_generated(cd, msgs, s)
+		hr[i], hs = msg_bench_bytes(msgs, s, .Hand)
+		lr[i], ls = msg_bench_bytes(msgs, s, .Leb)
+		qr[i], qs = msg_bench_bytes(msgs, s, .Leb_Q)
+		if speed_gate {
+			fmt.printfln("message %-8s run %d: generated %6.1f/%6.1f ns, LEB128 q %6.1f/%6.1f ns (encode/decode)", name, i + 1, gr[i].enc_ns, gr[i].dec_ns, qr[i].enc_ns, qr[i].dec_ns)
+		}
+	}
+	g, h, l, q := msg_median_row(gr), msg_median_row(hr), msg_median_row(lr), msg_median_row(qr)
+	fmt.printfln("message %-8s generated:   %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message, %4.1f%% staged, %4.1f%% split (medians of %d)", name, g.enc_ns, g.dec_ns, g.bytes, g.staged * 100, g.split * 100, MSG_RUNS)
 	fmt.printfln("message %-8s hand-packed: %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, h.enc_ns, h.dec_ns, h.bytes)
 	fmt.printfln("message %-8s LEB128:      %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, l.enc_ns, l.dec_ns, l.bytes)
 	fmt.printfln("message %-8s LEB128 q:    %6.1f ns encode, %6.1f ns decode, %7.1f bytes a message", name, q.enc_ns, q.dec_ns, q.bytes)
 	ok := true
 	if gs != hs || gs != ls || gs != qs {
-		fmt.eprintfln("FAIL: message %s: decoded sums differ: generated %d, hand-packed %d, LEB128 %d", name, gs, hs, ls)
+		fmt.eprintfln("FAIL: message %s: decoded sums differ: generated %d, hand-packed %d, LEB128 %d, LEB128 q %d", name, gs, hs, ls, qs)
 		ok = false
 	}
 	if g.bytes >= l.bytes {
@@ -312,7 +343,7 @@ msg_bench_case :: proc(cd: ^codec.Codec, name: string, msgs: []Msg_Msg, s: ^Msg_
 		ok = false
 	}
 	if speed_gate && (g.enc_ns > q.enc_ns || g.dec_ns > q.dec_ns) {
-		fmt.eprintfln("FAIL: message %s: generated %.1f/%.1f ns, LEB128 of quantized steps %.1f/%.1f", name, g.enc_ns, g.dec_ns, q.enc_ns, q.dec_ns)
+		fmt.eprintfln("FAIL: message %s: generated median %.1f/%.1f ns, LEB128 of quantized steps %.1f/%.1f", name, g.enc_ns, g.dec_ns, q.enc_ns, q.dec_ns)
 		ok = false
 	}
 	return ok

@@ -53,6 +53,24 @@ put :: #force_inline proc "contextless" (w: ^Writer, v: u32, n: uint) {
 	}
 }
 
+// put_wide writes the low n bits of v, n <= 64, with one store. Bits of v above n must be zero.
+put_wide :: #force_inline proc "contextless" (w: ^Writer, v: u64, n: uint) #no_bounds_check {
+	if w.at + 8 > len(w.buf) {
+		// Near the end: through put's checks.
+		put(w, u32(v), min(n, 32))
+		if n > 32 { put(w, u32(v >> 32), n - 32) }
+		return
+	}
+	// The bits held and v, up to 95 bits: the low 64 stored, whole u32 words kept, the rest held.
+	t := u128(w.acc) | u128(v) << (w.n & 31)
+	intrinsics.unaligned_store((^u64le)(&w.buf[w.at]), u64le(t))
+	total := w.n + n
+	adv := total >> 5
+	w.at += int(adv) * 4
+	w.acc = u64(t >> (adv * 32))
+	w.n = total & 31
+}
+
 // append writes the first n bits of src, as another writer stored them (finish included). src
 // holds at least 3 bytes past them, so the last word reads whole.
 append :: proc "contextless" (w: ^Writer, src: []u8, n: int) #no_bounds_check {
@@ -89,6 +107,28 @@ append :: proc "contextless" (w: ^Writer, src: []u8, n: int) #no_bounds_check {
 	w.n = uint(total % 32)
 	w.acc = 0
 	if w.n > 0 { w.acc = u64(intrinsics.unaligned_load((^u32le)(&w.buf[w.at]))) & ((u64(1) << w.n) - 1) }
+}
+
+// writer_at is a writer over buf that already holds n bits, as a writer would have stored them.
+writer_at :: #force_inline proc "contextless" (buf: []u8, n: int) -> Writer {
+	w := Writer{buf = buf, at = n / 32 * 4, n = uint(n % 32)}
+	if w.n > 0 { w.acc = u64(intrinsics.unaligned_load((^u32le)(&buf[w.at]))) & ((u64(1) << w.n) - 1) }
+	return w
+}
+
+// move_down moves the n bits at bit from to the start of buf, 64 at a time; the bytes after
+// them may change. Each word is read before any store reaches it, so the ranges may overlap.
+// buf holds the source's whole 64-bit words plus one byte.
+move_down :: proc "contextless" (buf: []u8, from, n: int) #no_bounds_check {
+	b, sh := from >> 3, uint(from & 7)
+	words := (n + 63) / 64
+	assert_contextless(from >= 0 && n >= 0 && b + words * 8 + 1 <= len(buf))
+	p := ([^]u8)(raw_data(buf))
+	for k in 0 ..< words {
+		v := u64(intrinsics.unaligned_load((^u64le)(&p[b + k * 8]))) >> sh
+		if sh > 0 { v |= u64(p[b + k * 8 + 8]) << (64 - sh) }
+		intrinsics.unaligned_store((^u64le)(&p[k * 8]), u64le(v))
+	}
 }
 
 // written is the number of bits written so far.

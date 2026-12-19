@@ -128,6 +128,14 @@ NET_MSG_ARENA :: max(NET_MSG_MAX_ARENA, codec.MSG_BATCH_BYTES)
 
 @(private = "file")
 net_mput_Net_Buy :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Net_Buy) -> bool {
+	{
+		k0, b0 := codec.mq_int(i64(m.count), 1, 99, 0)
+		k1, b1 := codec.mq_int(i64(m.item), 0, 1000, 991)
+		if !(b0 | b1) {
+			bits.put_wide(w, k0 | k1 << 7, 17)
+			return true
+		}
+	}
 	codec.mput_int(w, o, i64(m.count), 1, 99, 7, 0, 1)
 	codec.mput_int(w, o, i64(m.item), 0, 1000, 10, 991, 0)
 	return true

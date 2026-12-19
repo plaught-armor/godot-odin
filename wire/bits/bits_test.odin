@@ -207,3 +207,41 @@ test_bits_append :: proc(t: ^testing.T) {
 		testing.expectf(t, an == bn && string(a_buf[:an]) == string(b_buf[:bn]), "round %d: bytes differ", round)
 	}
 }
+
+@(test)
+test_bits_move_down :: proc(t: ^testing.T) {
+	r := rand.create(3)
+	g := rand.default_random_generator(&r)
+	for round in 0 ..< 200 {
+		from := int(rand.uint32(g) % 2000) + 1
+		n := int(rand.uint32(g) % 3000)
+		buf: [1024]u8
+		w := writer(buf[:])
+		// The bits before from are junk; the message after them is known.
+		for i := 0; i < from; i += 1 { put(&w, rand.uint32(g) & 1, 1) }
+		vals := make([]u32, n)
+		defer delete(vals)
+		for i in 0 ..< n {
+			vals[i] = rand.uint32(g) & 1
+			put(&w, vals[i], 1)
+		}
+		_, ok := finish(&w)
+		testing.expect(t, ok)
+		move_down(buf[:], from, n)
+		// The moved bits continue as a writer would.
+		w = writer_at(buf[:], n)
+		put(&w, 0x2d, 7)
+		size, ok2 := finish(&w)
+		testing.expect(t, ok2)
+		testing.expect_value(t, size, (n + 7 + 7) / 8)
+		rd := reader(buf[:size])
+		for i in 0 ..< n {
+			if get(&rd, 1) != vals[i] {
+				testing.expectf(t, false, "round %d (from %d, n %d): bit %d differs", round, from, n, i)
+				return
+			}
+		}
+		testing.expect_value(t, get(&rd, 7), 0x2d)
+		testing.expect(t, !rd.bad)
+	}
+}

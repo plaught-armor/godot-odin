@@ -42,7 +42,7 @@ Rig :: struct {
 	c:    Codec,
 	lg:   Msg_Log,
 	o:    Msg_Out,
-	buf:  [MSG_BATCH_BYTES + 8]u8,
+	buf:  [MSG_BUF_BYTES]u8,
 	big:  []u8,
 	sink: Sink,
 }
@@ -720,4 +720,39 @@ msg_fuzz :: proc(t: ^testing.T) {
 		free_all(context.temp_allocator)
 	}
 	testing.expect(t, accepted > 1000 && refused > 1000)
+}
+
+// The put fast path's lane forms match the field-by-field put: mq_f32 agrees with quant_f32 and
+// flags exactly what it would clamp or refuse.
+@(test)
+msg_fast_lanes :: proc(t: ^testing.T) {
+	r := rand.create(5)
+	g := rand.default_random_generator(&r)
+	xs := [?]f32{-4096, -4096.004, -4095.995, 4096, 4096.004, 4095.995, 0, -0.0, math.nan_f32(), math.inf_f32(1), math.inf_f32(-1), 1e30, -1e30}
+	check :: proc(t: ^testing.T, x: f32) {
+		k, bad := mq_f32(x, -4096.0, 100.0, 819201, 476215, false)
+		q, clamped := quant_f32(x, -4096.0, 100.0, 819201, false)
+		testing.expectf(t, bad == (clamped || !is_finite(x)), "%v: bad %v, clamped %v", x, bad, clamped)
+		if !bad { testing.expectf(t, k == u64(abs_enc(q, 819201, 476215)), "%v: %d", x, k) }
+	}
+	for x in xs { check(t, x) }
+	for _ in 0 ..< 100000 { check(t, (rand.float32(g) - 0.5) * 8300) }
+	// An Item past its range takes the fast path's fallback: clamped and counted, then decoded.
+	c := codec_of(t, msg_codec)
+	rg := rig_make(c)
+	defer rig_free(rg)
+	testing.expect(t, msg_msg_put(&rg.o, Test_Bulk{need = Test_Item{.Blue, 500}, shape = Test_Id{}, rot = 1, items = {{.Red, -101}, {.Green, 7}, {}}}))
+	testing.expect_value(t, rg.lg.clamped, 2)
+	testing.expect(t, msg_flush(&rg.o))
+	ar := arena_make(MSG_MSG_ARENA)
+	defer delete(ar.mem)
+	out: [1]Msg_Msg
+	st: Msg_Stats
+	n, f := msg_msg_decode(&c, rg.sink.batches[0], out[:], &ar.a, &st)
+	testing.expect_value(t, f, Fault.None)
+	testing.expect_value(t, n, 1)
+	b := out[0].(Test_Bulk)
+	testing.expect_value(t, b.need.(Test_Item), Test_Item{.Blue, 100})
+	testing.expect_value(t, b.items[0], Test_Item{.Red, -100})
+	testing.expect_value(t, b.items[1], Test_Item{.Green, 7})
 }

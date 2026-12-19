@@ -460,13 +460,11 @@ wire_fields :: proc(s: ^Msg_Struct) -> []Msg_Field {
 	return out
 }
 
-// A struct of ranged f32s (with no norm bound), ints and raw bits, two lanes or more, gets a fast
-// path in front of its field-by-field get: one end check, 57-bit windows with constant shifts, the
-// range checks ORed into one branch. On a failed check it falls through to the field-by-field get,
-// which reads from the same position and refuses exactly the same inputs.
-emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) {
-	fs := wire_fields(s)
-	total, lanes := 0, 0
+// A struct of ranged f32s (with no norm bound), ints and raw bits, two lanes or more, gets fast
+// paths in front of its field-by-field put and get. fs is its fields in wire order, total its bits.
+fixed_width :: proc(s: ^Msg_Struct) -> (fs: []Msg_Field, total: int, ok: bool) {
+	fs = wire_fields(s)
+	lanes := 0
 	for f in fs {
 		nd := f.node
 		if nd.kind != .Scalar { return }
@@ -482,7 +480,67 @@ emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) 
 		total += sc.n * sc.bits
 		lanes += sc.n
 	}
-	if lanes < 2 { return }
+	return fs, total, lanes >= 2
+}
+
+// The put fast path: each lane to its wire form, the checks ORed into one branch, the lanes packed
+// into words of 64 bits at most, one put_wide each. On a failed check it falls through to the
+// field-by-field put, which clamps or refuses and logs, from the same writer.
+emit_put_fast :: proc(b: ^strings.Builder, m: ^Msgs, W, B: string, s: ^Msg_Struct) {
+	fs, _, ok := fixed_width(s)
+	if !ok { return }
+	fmt.sbprintln(b, "\t{")
+	bads := make([dynamic]string, context.temp_allocator)
+	words := make([dynamic]string, context.temp_allocator)
+	widths := make([dynamic]int, context.temp_allocator)
+	word := make([dynamic]string, context.temp_allocator)
+	at, k := 0, 0
+	for f in fs {
+		sc := &f.node.sc
+		x := fmt.tprintf("m.%s", f.name)
+		for c in 0 ..< sc.n {
+			if at + sc.bits > 64 {
+				append(&words, strings.join(word[:], " | ", context.temp_allocator))
+				append(&widths, at)
+				clear(&word)
+				at = 0
+			}
+			lane := x if sc.n == 1 else fmt.tprintf("%s[%d]", x, c)
+			switch sc.form {
+			case .F32:
+				fmt.sbprintfln(b, "\t\tk%d, b%d := %smq_f32(%s, %s, %s, %d, %d, %s)", k, k, W, lane, flt(sc.min), flt(1 / sc.q), sc.steps, f.node.off, flag(sc.wrap))
+				append(&bads, fmt.tprintf("b%d", k))
+			case .Int:
+				fmt.sbprintfln(b, "\t\tk%d, b%d := %smq_int(i64(%s), %d, %d, %d)", k, k, W, x, sc.imin, sc.steps, f.node.off)
+				append(&bads, fmt.tprintf("b%d", k))
+			case .Bits:
+				_, _, is_int := int_size(sc.src_type)
+				v := fmt.tprintf("%s(%s)", sc.bits_type, x) if is_int else fmt.tprintf("transmute(%s)%s", sc.bits_type, x)
+				fmt.sbprintfln(b, "\t\tk%d := %smq_bits(u32(%s), 0x%x, %d)", k, W, v, sc.valid, f.node.off)
+			case .Quat:
+			}
+			append(&word, fmt.tprintf("k%d", k) if at == 0 else fmt.tprintf("k%d << %d", k, at))
+			at += sc.bits
+			k += 1
+		}
+	}
+	append(&words, strings.join(word[:], " | ", context.temp_allocator))
+	append(&widths, at)
+	if len(bads) > 0 {
+		fmt.sbprintfln(b, "\t\tif !(%s) {{", strings.join(bads[:], " | ", context.temp_allocator))
+	} else {
+		fmt.sbprintln(b, "\t\t{")
+	}
+	for wd, i in words { fmt.sbprintfln(b, "\t\t\t%sput_wide(w, %s, %d)", B, wd, widths[i]) }
+	fmt.sbprintln(b, "\t\t\treturn true\n\t\t}\n\t}")
+}
+
+// The get fast path: one end check, 57-bit windows with constant shifts, the range checks ORed
+// into one branch. On a failed check it falls through to the field-by-field get, which reads from
+// the same position and refuses exactly the same inputs.
+emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) {
+	fs, total, ok := fixed_width(s)
+	if !ok { return }
 	WIN :: 57
 	fmt.sbprintfln(b, "\tif p := r.pos; (p + %d) >> 3 + 8 <= len(r.buf) {{", total)
 	base, at, win, k := 0, 0, -1, 0
@@ -501,8 +559,13 @@ emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) 
 					fmt.sbprintfln(b, "\t\tw%d := %smwin(r.buf, p + %d)", win, W, base)
 				}
 			}
-			fmt.sbprintfln(b, "\t\tk%d, b%d := %smfield(w%d, %d, %d, %d, %d)", k, k, W, win, at, sc.bits, f.node.off, steps)
-			if steps & (steps - 1) != 0 { append(&bads, fmt.tprintf("b%d", k)) }
+			// A power-of-two range covers every pattern of its bits: nothing to check.
+			bad := "_"
+			if steps & (steps - 1) != 0 {
+				bad = fmt.tprintf("b%d", k)
+				append(&bads, bad)
+			}
+			fmt.sbprintfln(b, "\t\tk%d, %s := %smfield(w%d, %d, %d, %d, %d)", k, bad, W, win, at, sc.bits, f.node.off, steps)
 			at += sc.bits
 			k += 1
 		}
@@ -611,6 +674,7 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 
 	for s in m.list {
 		fmt.sbprintfln(b, "@(private = \"file\")\n%smput_%s :: #force_inline proc(w: ^%sWriter, o: ^%sMsg_Out, m: ^%s) -> bool {{", prefix, s.name, B, W, s.name)
+		emit_put_fast(b, m, W, B, s)
 		for i in 0 ..< len(s.fields) {
 			fi := -1
 			for o, j in s.order { if o == i { fi = j } }
