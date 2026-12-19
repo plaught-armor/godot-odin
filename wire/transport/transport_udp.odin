@@ -63,6 +63,20 @@ local :: proc(t: ^Transport) -> Addr {
 	return t.udp.local
 }
 
+// Datagrams the kernel dropped at the socket since it opened, because its receive queue was full
+// (SO_MEMINFO's SK_MEMINFO_DROPS); 0 on the Ring, -1 when the kernel refuses. One system call:
+// read it for stats, not every tick.
+kernel_drops :: proc(t: ^Transport) -> int {
+	if !t.udp.opened { return 0 }
+	SO_MEMINFO :: 55
+	SK_MEMINFO_VARS :: 9
+	SK_MEMINFO_DROPS :: 8
+	v: [SK_MEMINFO_VARS]u32
+	n := i32(size_of(v))
+	ret := linux.syscall(linux.SYS_getsockopt, t.udp.fd, uintptr(linux.SOL_SOCKET), uintptr(SO_MEMINFO), &v, &n)
+	return int(v[SK_MEMINFO_DROPS]) if ret == 0 && n == size_of(v) else -1
+}
+
 // core:sys/linux getsockopt_sock takes ^$T with T a pointer and passes size_of(T), so it cannot
 // read an int option; this reads one with the raw syscall. -1 when the kernel refuses.
 @(private = "file")
@@ -181,7 +195,18 @@ udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	m := udp_build(t, dgs)
 	sent, done := 0, 0
 	for done < m {
-		r := linux.syscall(linux.SYS_sendmmsg, uintptr(u.fd), &u.smsg[done], uintptr(m - done), uintptr(MSG_DONTWAIT))
+		vlen := m - done
+		r: int
+		if udp_send_fault.errno != .NONE && udp_send_fault.after == 0 {
+			r = -int(udp_send_fault.errno)
+			udp_send_fault = {}
+		} else {
+			if udp_send_fault.errno != .NONE {
+				vlen = min(vlen, udp_send_fault.after)
+				udp_send_fault.after = 0
+			}
+			r = linux.syscall(linux.SYS_sendmmsg, uintptr(u.fd), &u.smsg[done], uintptr(vlen), uintptr(MSG_DONTWAIT))
+		}
 		t.stats.tx_calls += 1
 		if r < 0 {
 			if linux.Errno(-r) == .EIO && u.gso && u.scount[done] > 1 {
@@ -196,6 +221,16 @@ udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	}
 	tx_count(t, dgs[:sent], len(dgs))
 	return sent
+}
+
+// Tests only: makes a send fail as a full socket buffer would, which loopback cannot do (it frees
+// the sender's buffer space as it delivers). The next sendmmsg carries at most `after` entries, and
+// the call after it fails with errno, without a system call; with after 0 the next call fails.
+// Disarms once it fires. Per thread, so tests running alongside never see it.
+@(private, thread_local)
+udp_send_fault: struct {
+	errno: linux.Errno,
+	after: int,
 }
 
 // A GSO send the kernel refused (EIO): GSO goes off for good.
