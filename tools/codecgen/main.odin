@@ -636,7 +636,10 @@ emit :: proc(pkg, prefix, imp: string, seed: u64, shuffle: bool, kinds: []Kind, 
 
 emit_entry :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind, indent := "\t") {
 	p := fmt.tprintf("%s%s_", prefix, strings.to_lower(k.name))
-	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, k.full_bits, p, k.map_mul, k.map_xor)
+	lanes: [3]int // u32, u16, u8
+	for f in k.fields { lanes[2 if f.size == 1 else 1 if f.size == 2 else 0] += f.n }
+	if lanes[0] * 4 + lanes[1] * 2 + lanes[2] != k.row { die("%s: row of %d bytes is not its lanes' %v", k.name, k.row, lanes) }
+	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.full_bits, p, k.map_mul, k.map_xor)
 	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply}}%s", indent, p, p, p, p, p, "," if indent != "" else "")
 }
 

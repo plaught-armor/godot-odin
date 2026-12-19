@@ -267,9 +267,9 @@ test_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 
 @(private = "file")
 test_kinds := [?]Codec_Kind{
-	{name = "Test_Ship", fields = 10, row = 41, full_bits = 225, field_names = test_test_ship_names[:], id_map = {mul = 0x3f48b12d, xor = 0xb7b50e87},
+	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, full_bits = 225, field_names = test_test_ship_names[:], id_map = {mul = 0x3f48b12d, xor = 0xb7b50e87},
 		capture = test_test_ship_capture, diff = test_test_ship_diff, put = test_test_ship_put, get = test_test_ship_get, apply = test_test_ship_apply},
-	{name = "Test_Unit", fields = 4, row = 16, full_bits = 83, field_names = test_test_unit_names[:], id_map = {mul = 0x9eb0dcdb, xor = 0xe89cd156},
+	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = test_test_unit_names[:], id_map = {mul = 0x9eb0dcdb, xor = 0xe89cd156},
 		capture = test_test_unit_capture, diff = test_test_unit_diff, put = test_test_unit_put, get = test_test_unit_get, apply = test_test_unit_apply},
 }
 
@@ -357,7 +357,7 @@ test_codec :: proc(log: Log_Proc = nil) -> (c: Codec, ok: bool) {
 		return {}, false
 	}
 	c = Codec{kinds = test_kinds[:], wire_order = test_wire_order[:], build_hash = TEST_BUILD_HASH}
-	c.input = {name = "input", fields = 5, row = 8, full_bits = 46, field_names = test_input_names[:], id_map = {mul = 0xb91b6ee5, xor = 0x1fcb806f},
+	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, full_bits = 46, field_names = test_input_names[:], id_map = {mul = 0xb91b6ee5, xor = 0x1fcb806f},
 	capture = test_input_capture, diff = test_input_diff, put = test_input_put, get = test_input_get, apply = test_input_apply}
 	return c, true
 }
