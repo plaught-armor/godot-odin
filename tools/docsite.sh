@@ -36,7 +36,7 @@ trap 'rm -rf "$work"' EXIT
 	done
 } > "$work/all/all.odin"
 
-(cd "$work" && odin doc all -all-packages -doc-format -target:linux_amd64 -collection:repo="$repo" > /dev/null)
+(cd "$work" && odin doc all -all-packages -doc-format -target:linux_amd64 -collection:repo="$repo" -collection:wire="$repo/wire" > /dev/null)
 odin build "$repo/tools/docsite" -out:"$work/docsite" -vet -strict-style
 rm -rf "$out"
 "$work/docsite" "$work/all.odin-doc" "$repo" "$out" "$source_url"

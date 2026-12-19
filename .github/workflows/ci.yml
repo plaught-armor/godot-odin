@@ -25,15 +25,15 @@ jobs:
       - name: Check
         shell: bash
         run: |
-          odin check example/src -no-entry-point -vet
-          odin check bench/src -no-entry-point -vet
-          odin check demos/src -no-entry-point -vet
+          odin check example/src -no-entry-point -vet -collection:wire="$PWD/wire"
+          odin check bench/src -no-entry-point -vet -collection:wire="$PWD/wire"
+          odin check demos/src -no-entry-point -vet -collection:wire="$PWD/wire"
       - name: Check with strict style
         shell: bash
         run: tools/check_strict.sh
       - name: Build the example
         shell: bash
-        run: mkdir -p example/project/bin && odin build example/src -build-mode:shared -out:example/project/bin/libexample.linux.x86_64.so
+        run: mkdir -p example/project/bin && odin build example/src -build-mode:shared -collection:wire="$PWD/wire" -out:example/project/bin/libexample.linux.x86_64.so
 
   # The engine and the bindings both call the host libm, and golden/trace.txt holds its exact
   # bits, so the test runs on Arch: the same rolling glibc as the machine the goldens come from.
