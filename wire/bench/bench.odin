@@ -338,6 +338,9 @@ bench_codec :: proc() {
 // only the drain is timed. Send: the server sends one DGRAM-byte datagram to each client a round,
 // in send_batch calls of BATCH; only the sends are timed, and the clients drain after. Loopback
 // delivers inside sendmsg, so every datagram of a round is queued before its drain starts.
+// Only receive is gated (.Uring sends are the Udp backend's sendmmsg, so the tx columns are
+// report-only). Each n also gets an A/A row, two .Udp servers, which shows the noise floor: with
+// identical code the second server has measured up to about 1-2% off the first, mostly slower.
 URING_RX_BYTES :: 100
 URING_RUNS :: 5 // interleaved runs per row, of which the median is reported
 URING_TARGET :: 100_000 // datagrams per direction per run
@@ -370,12 +373,12 @@ uring_clients_close :: proc(cs: []transport.Transport) {
 	delete(cs)
 }
 
-// One run against a fresh pair of servers, the .Udp one at [0] and the .Uring one at [1]. Rounds
+// One run against a fresh pair of servers, a .Udp one at [0] and a `second` one at [1]. Rounds
 // alternate between them, and which goes first flips each round, so drift in clock speed or cache
 // state lands on both. Refuses when a server did not open as its backend (open logged why), so a
 // fallback never passes for a .Uring number.
-uring_run :: proc(cs: []transport.Transport, rx_slots: int) -> (rows: [2]Uring_Row, ok: bool) {
-	backends := [2]transport.Backend{.Udp, .Uring}
+uring_run :: proc(cs: []transport.Transport, rx_slots: int, second: transport.Backend) -> (rows: [2]Uring_Row, ok: bool) {
+	backends := [2]transport.Backend{.Udp, second}
 	ss: [2]transport.Transport
 	opened := 0
 	defer for k in 0 ..< opened { transport.close(&ss[k]) }
@@ -437,12 +440,12 @@ uring_run :: proc(cs: []transport.Transport, rx_slots: int) -> (rows: [2]Uring_R
 }
 
 // One warm-up run, then URING_RUNS runs. Times are medians; the counts are summed over the runs.
-uring_median :: proc(cs: []transport.Transport, rx_slots: int) -> (udp, ur: Uring_Row, ok: bool) {
-	uring_run(cs, rx_slots) or_return
+uring_median :: proc(cs: []transport.Transport, rx_slots: int, second: transport.Backend) -> (udp, ur: Uring_Row, ok: bool) {
+	uring_run(cs, rx_slots, second) or_return
 	times: [2][2][URING_RUNS]f64 // [backend][rx, tx][run]
 	sums: [2]Uring_Row
 	for run in 0 ..< URING_RUNS {
-		rows := uring_run(cs, rx_slots) or_return
+		rows := uring_run(cs, rx_slots, second) or_return
 		for b in 0 ..< 2 {
 			times[b][0][run], times[b][1][run] = rows[b].rx_ns, rows[b].tx_ns
 			sums[b].drops += rows[b].drops
@@ -458,11 +461,13 @@ uring_median :: proc(cs: []transport.Transport, rx_slots: int) -> (udp, ur: Urin
 	return sums[0], sums[1], true
 }
 
-// Prints one row; true when .Uring is no slower than .Udp both ways and drops no more.
-uring_row :: proc(n, rx_slots: int, udp, ur: Uring_Row) -> bool {
-	pass := ur.rx_ns <= udp.rx_ns && ur.tx_ns <= udp.tx_ns && ur.drops <= udp.drops && ur.tx_short <= udp.tx_short
+// Prints one row; true when the second server receives no slower than the .Udp one and drops
+// no more. The tx columns are reported, not judged.
+uring_row :: proc(label: string, n, rx_slots: int, udp, ur: Uring_Row, judged := true) -> bool {
+	pass := ur.rx_ns <= udp.rx_ns && ur.drops <= udp.drops
 	fmt.printfln(
-		"uring n %4d rx_slots %4d  rx ns udp %6.1f uring %6.1f (%+5.1f%%)  tx ns udp %6.1f uring %6.1f (%+5.1f%%)  drops %d/%d  tx short %d/%d  nobufs %d  rearms %d  %s",
+		"%-9s n %4d rx_slots %4d  rx ns %6.1f %6.1f (%+5.1f%%)  tx ns %6.1f %6.1f (%+5.1f%%, report)  drops %d/%d  tx short %d/%d  nobufs %d  rearms %d  %s",
+		label,
 		n,
 		rx_slots,
 		udp.rx_ns,
@@ -477,13 +482,14 @@ uring_row :: proc(n, rx_slots: int, udp, ur: Uring_Row) -> bool {
 		ur.tx_short,
 		ur.nobufs,
 		ur.rearms,
-		"pass" if pass else "FAIL",
+		"noise floor" if !judged else "pass" if pass else "FAIL",
 	)
 	return pass
 }
 
-// The gate rows (rx_slots 64 at n 64, 256 and 1024) must all pass; the rx_slots sweep at n 1024
-// reports which slot counts would.
+// The gate rows (udp/uring at rx_slots 64, n 64, 256 and 1024) must all pass; the A/A rows
+// (udp/udp) are the noise floor, and the rx_slots sweep at n 1024 reports which slot counts would
+// pass.
 bench_uring :: proc() -> bool {
 	pass := true
 	for n in ([?]int{64, 256, 1024}) {
@@ -493,15 +499,21 @@ bench_uring :: proc() -> bool {
 			return false
 		}
 		defer uring_clients_close(cs)
+		if a, b, ran := uring_median(cs, 64, .Udp); ran {
+			uring_row("udp/udp", n, 64, a, b, judged = false)
+		} else {
+			fmt.printfln("uring n %d: server open refused", n)
+			return false
+		}
 		sweep := [?]int{64, 256, 1024} if n == 1024 else [?]int{64, 0, 0}
 		for rx_slots in sweep {
 			if rx_slots == 0 { continue }
-			udp, ur, ran := uring_median(cs, rx_slots)
+			udp, ur, ran := uring_median(cs, rx_slots, .Uring)
 			if !ran {
 				fmt.printfln("uring n %d rx_slots %d: server open refused or fell back", n, rx_slots)
 				return false
 			}
-			if !uring_row(n, rx_slots, udp, ur) && rx_slots == 64 { pass = false }
+			if !uring_row("udp/uring", n, rx_slots, udp, ur) && rx_slots == 64 { pass = false }
 		}
 	}
 	return pass

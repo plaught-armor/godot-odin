@@ -207,7 +207,12 @@ backend_send :: proc(t: ^Transport, k: int) -> int {
 	switch t.backend {
 	case .Udp:  return udp_send(t, t.tx[:k])
 	case .Ring: return ring_send(t, t.tx[:k] if t.cond.enabled else t.ring.held[:k])
-	case .Uring: return uring_send(t, t.tx[:k])
+	case .Uring:
+		if !thread_ok(t) {
+			tx_count(t, nil, k)
+			return 0
+		}
+		return udp_send(t, t.tx[:k])
 	}
 	return 0
 }

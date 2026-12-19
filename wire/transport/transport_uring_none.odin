@@ -17,4 +17,4 @@ uring_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 @(private) uring_close :: proc(t: ^Transport) {}
 @(private) uring_recv :: proc(t: ^Transport) -> int { return 0 }
 @(private) uring_recv_done :: proc(t: ^Transport) {}
-@(private) uring_send :: proc(t: ^Transport, dgs: []Datagram) -> int { return 0 }
+@(private) thread_ok :: proc(t: ^Transport) -> bool { return true }

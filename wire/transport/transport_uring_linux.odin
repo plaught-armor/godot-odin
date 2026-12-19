@@ -4,8 +4,8 @@ import "base:intrinsics"
 import "core:mem"
 import "core:sys/linux"
 
-// The Uring backend: the Udp backend's socket, driven through two io_uring instances, one for
-// sends and one for receives, so a send never has to step over receive completions.
+// The Uring backend: the Udp backend's socket, with its receives driven through one io_uring
+// instance and its sends left to the Udp backend's sendmmsg.
 //
 // Receive: one multishot RECVMSG, armed at open, takes its buffers from a provided buffer ring
 // (IORING_REGISTER_PBUF_RING) over a pool of rx_slots buffers, rounded up to a power of two. Each
@@ -14,16 +14,18 @@ import "core:sys/linux"
 // with one store to the buffer ring's tail. When the kernel ends the multishot (it ran out of
 // buffers, ENOBUFS, as every one was held), the next recv_batch arms it again; both are counted.
 //
-// Send: send_batch builds the same msghdrs as the Udp backend (GSO runs included), queues one
-// SENDMSG per entry, and enters until every one has completed.
+// Send: send_batch is the Udp backend's (sendmmsg, GSO runs included). Sends through the ring
+// (SENDMSG per entry, and SEND with a fixed file) measured 1-2% slower than sendmmsg, which is
+// the bench's noise; on one code path the ring has only the multishot to serve.
 //
-// The rings are set up with SINGLE_ISSUER and DEFER_TASKRUN (Linux 6.1), which bind them to the
+// The ring is set up with SINGLE_ISSUER and DEFER_TASKRUN (Linux 6.1), which bind it to the
 // thread that opened the transport: completions are only posted when that thread enters the ring.
-// Every recv_batch and send_batch checks the thread: under -debug a call from another thread
-// panics; in a release build it logs an error once and the call does nothing.
+// Every recv_batch and send_batch checks the thread (send_batch too, so the rule is one rule):
+// under -debug a call from another thread panics; in a release build it logs an error once and
+// the call does nothing.
 //
 // open needs, besides those setup flags, the SINGLE_MMAP, NODROP and EXT_ARG features and the
-// RECVMSG, SENDMSG and ASYNC_CANCEL opcodes (from the kernel's probe, never from its version). Any
+// RECVMSG and ASYNC_CANCEL opcodes (from the kernel's probe, never from its version). Any
 // step that fails logs an error naming the step and errno, and the transport opens as .Udp on the
 // same socket. An error once open (a completion the backend cannot account for) does the same:
 // the multishot is cancelled and its completions drained before the buffer pool is handed to the
@@ -42,16 +44,12 @@ import "core:sys/linux"
 @(private = "file") FEAT_EXT_ARG :: u32(1 << 8)
 @(private = "file") ENTER_GETEVENTS :: uintptr(1 << 0)
 @(private = "file") OFF_SQES :: i64(0x10000000)
-@(private = "file") OP_SENDMSG :: u8(9)
 @(private = "file") OP_RECVMSG :: u8(10)
 @(private = "file") OP_ASYNC_CANCEL :: u8(14)
-@(private = "file") OP_SEND :: u8(26) // with a destination address since Linux 6.0, so any ring DEFER_TASKRUN allows
-@(private = "file") SQE_FIXED_FILE :: u8(1 << 0)
 @(private = "file") SQE_BUFFER_SELECT :: u8(1 << 5)
 @(private = "file") RECV_MULTISHOT :: u16(1 << 1)
 @(private = "file") CQE_F_BUFFER :: u32(1 << 0)
 @(private = "file") CQE_F_MORE :: u32(1 << 1)
-@(private = "file") REGISTER_FILES :: uintptr(2)
 @(private = "file") REGISTER_PROBE :: uintptr(8)
 @(private = "file") REGISTER_PBUF_RING :: uintptr(22)
 @(private = "file") UNREGISTER_PBUF_RING :: uintptr(23)
@@ -60,7 +58,6 @@ import "core:sys/linux"
 @(private = "file") MSG_CTRUNC :: u32(0x08)
 @(private = "file") TAG_RECV :: u64(1 << 62) // user_data of the multishot receive
 @(private = "file") TAG_CANCEL :: u64(1 << 63) // user_data of its cancel; sends use their entry index
-@(private = "file") ENTER_RETRIES :: 64 // EINTR and EAGAIN from io_uring_enter before a send gives up
 
 // The kernel ABI, from include/uapi/linux/io_uring.h.
 @(private = "file")
@@ -193,7 +190,6 @@ Uring_Step :: enum u8 {
 	Features, // a feature bit is missing
 	Mmap,
 	Probe, // REGISTER_PROBE failed, or an opcode is missing
-	Files, // REGISTER_FILES of the socket on the send ring
 	Pool, // the buffer pool or buffer ring could not be allocated
 	Buf_Ring, // REGISTER_PBUF_RING
 	Arm, // the first multishot receive could not be submitted
@@ -201,7 +197,7 @@ Uring_Step :: enum u8 {
 
 @(private)
 Uring :: struct {
-	tx, rx:     Uring_Q,
+	rx:         Uring_Q, // the one ring
 	bring:      [^]Buf, // the provided buffer ring, page-aligned
 	bring_len:  uint,
 	registered: bool,
@@ -212,13 +208,11 @@ Uring :: struct {
 	btail:      u16, // the buffer ring's tail as this backend last published it
 	held:       []u16, // buffer ids recv_batch handed out, returned at recv_done
 	nheld:      int,
-	tres:       []i32, // per sendmmsg-style entry, its completion's res
 	msg:        Msghdr, // the multishot's template; the kernel reads it at each arm
 	armed:      bool, // a multishot receive is in flight
-	inflight:   int, // sends submitted and not reaped
 	owner:      uintptr, // thread_mark() of the opening thread
 	thread_err: bool, // a wrong-thread call was logged
-	open:       bool, // the rings are set up (cleared at teardown)
+	open:       bool, // the ring is set up (cleared at teardown)
 }
 
 // The thread a ring belongs to, as the address of a thread-local: cheaper than gettid per call.
@@ -251,17 +245,10 @@ uring_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 uring_setup :: proc(t: ^Transport, nrx: int) -> (Uring_Step, linux.Errno) {
 	r := &t.uring
 	a := t.allocator
-	ntx := u32(next_pow2(len(t.tx)))
 	r.nbufs = next_pow2(nrx)
-	r.tx.fd, r.rx.fd, r.open = -1, -1, true
-	if st, e := q_open(&r.tx, ntx, 0); st != .None { return st, e }
-	if st, e := probe(r.tx.fd); st != .None { return st, e }
-	// The send ring reaches the socket as fixed file 0, which saves a file lookup per send.
-	fds := [1]linux.Fd{t.udp.fd}
-	if ret := linux.syscall(linux.SYS_io_uring_register, r.tx.fd, REGISTER_FILES, &fds, 1); ret < 0 || uring_fail_at == .Files {
-		return .Files, linux.Errno(-ret) if ret < 0 else .EBADF
-	}
+	r.rx.fd, r.open = -1, true
 	if st, e := q_open(&r.rx, 4, u32(2 * r.nbufs)); st != .None { return st, e }
+	if st, e := probe(r.rx.fd); st != .None { return st, e }
 	if uring_fail_at == .Pool { return .Pool, .ENOMEM }
 	r.blen = URING_HDR + t.udp.rslot
 	r.stride = (r.blen + 63) &~ 63
@@ -269,7 +256,6 @@ uring_setup :: proc(t: ^Transport, nrx: int) -> (Uring_Step, linux.Errno) {
 	e: mem.Allocator_Error
 	if r.pool, e = mem.make_aligned([]u8, r.nbufs * r.stride, 64, a); e != nil { return .Pool, .ENOMEM }
 	if r.held, e = make([]u16, r.nbufs, a); e != nil { return .Pool, .ENOMEM }
-	if r.tres, e = make([]i32, len(t.tx), a); e != nil { return .Pool, .ENOMEM }
 	if t.rx, e = make([]Datagram, views, a); e != nil { return .Pool, .ENOMEM }
 	r.bring_len = uint(r.nbufs * size_of(Buf))
 	ptr, me := linux.mmap(0, r.bring_len, {.READ, .WRITE}, {.PRIVATE, .ANONYMOUS})
@@ -349,7 +335,7 @@ probe :: proc(fd: linux.Fd) -> (Uring_Step, linux.Errno) {
 	p: Probe
 	ret := linux.syscall(linux.SYS_io_uring_register, fd, REGISTER_PROBE, &p, len(p.ops))
 	if ret < 0 { return .Probe, linux.Errno(-ret) }
-	for op in ([?]u8{OP_SENDMSG, OP_RECVMSG, OP_ASYNC_CANCEL, OP_SEND}) {
+	for op in ([?]u8{OP_RECVMSG, OP_ASYNC_CANCEL}) {
 		if op > p.last_op || int(op) >= int(p.ops_len) || p.ops[op].flags & OP_SUPPORTED == 0 { return .Probe, .EOPNOTSUPP }
 	}
 	if uring_fail_at == .Probe { return .Probe, .EOPNOTSUPP }
@@ -395,7 +381,7 @@ arm :: proc(t: ^Transport) {
 	r.armed = true
 }
 
-@(private = "file")
+@(private)
 thread_ok :: proc(t: ^Transport) -> bool {
 	r := &t.uring
 	if thread_mark() == r.owner { return true }
@@ -521,91 +507,8 @@ uring_recv_done :: proc(t: ^Transport) {
 	intrinsics.atomic_store_explicit(buf_tail(r), r.btail, .Release)
 }
 
-@(private)
-uring_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
-	r := &t.uring
-	if !thread_ok(t) { tx_count(t, nil, len(dgs)); return 0 }
-	u := &t.udp
-	q := &r.tx
-	m := udp_build(t, dgs)
-	for j in 0 ..< m {
-		r.tres[j] = 0
-		h := &u.smsg[j].hdr
-		if u.scount[j] == 1 {
-			// One datagram: a plain send with its address, which skips the msghdr copy.
-			q_push(q, {opcode = OP_SEND, flags = SQE_FIXED_FILE, fd = 0, addr = u64(uintptr(h.iov[0].base)),
-				len = u32(h.iov[0].len), off = u64(uintptr(h.name)), file_index = i32(h.namelen),
-				op_flags = MSG_DONTWAIT, user_data = u64(j)})
-		} else {
-			q_push(q, {opcode = OP_SENDMSG, flags = SQE_FIXED_FILE, fd = 0, addr = u64(uintptr(h)), len = 1,
-				op_flags = MSG_DONTWAIT, user_data = u64(j)})
-		}
-	}
-	r.inflight += m
-	fatal := linux.Errno.NONE
-	tries := 0
-	for iter := 0; r.inflight > 0 && tries < ENTER_RETRIES && iter < ENTER_RETRIES + m; iter += 1 {
-		ret := enter(q, r.inflight)
-		t.stats.tx_calls += 1
-		if ret < 0 {
-			e := linux.Errno(-ret)
-			if e != .EINTR && e != .EAGAIN && e != .EBUSY { fatal = e; break }
-			tries += 1
-		}
-		head := q.cq_head^
-		tail := intrinsics.atomic_load_explicit(q.cq_tail, .Acquire)
-		for ; head != tail; head += 1 {
-			c := q.cqes[head & q.cq_mask]
-			if c.user_data < u64(m) { r.tres[c.user_data] = c.res; r.inflight -= 1 } else { fatal = .EIO }
-		}
-		intrinsics.atomic_store_explicit(q.cq_head, head, .Release)
-		if fatal != .NONE { break }
-	}
-	if r.inflight > 0 && fatal == .NONE { fatal = .EINTR }
-	sent, bytes, start := 0, 0, 0
-	retry := false
-	for j in 0 ..< m {
-		cnt := u.scount[j]
-		want := 0
-		for d in dgs[start:start + cnt] { want += d.len }
-		res := int(r.tres[j])
-		if res == want {
-			sent += cnt
-			bytes += want
-		} else if res == -int(linux.Errno.EIO) && u.gso && cnt > 1 {
-			retry = true
-		}
-		start += cnt
-	}
-	t.stats.tx_datagrams += sent
-	t.stats.tx_bytes += bytes
-	if fatal != .NONE {
-		t.stats.tx_dropped += len(dgs) - sent
-		uring_fail(t, "io_uring_enter (send)", fatal)
-		return sent
-	}
-	if !retry {
-		t.stats.tx_dropped += len(dgs) - sent
-		return sent
-	}
-	// The kernel refused a GSO entry (EIO): GSO goes off, and those entries' datagrams move to the
-	// front (in order; the slots are only permuted) and go again, one datagram per entry.
-	gso_refused(t)
-	w := 0
-	start = 0
-	for j in 0 ..< m {
-		cnt := u.scount[j]
-		if r.tres[j] == -i32(linux.Errno.EIO) && cnt > 1 {
-			for i in start ..< start + cnt { dgs[w], dgs[i] = dgs[i], dgs[w]; w += 1 }
-		}
-		start += cnt
-	}
-	t.stats.tx_dropped += len(dgs) - sent - w
-	return sent + uring_send(t, dgs[:w])
-}
-
 // An error the backend cannot recover from once open: cancels and drains the multishot, frees the
-// rings, and goes on as .Udp on the same socket with the buffer pool.
+// ring, and goes on as .Udp on the same socket with the buffer pool.
 @(private)
 uring_fail :: proc(t: ^Transport, step: string, errno: linux.Errno) {
 	logf(t.log, .Error, "wire: io_uring failed at %s (%v); the transport uses the .Udp backend", step, errno)
@@ -648,7 +551,7 @@ drain :: proc(t: ^Transport) -> bool {
 	return false
 }
 
-// Frees the rings, the buffer ring and (when drained) the pool. Returns false if the multishot
+// Frees the ring, the buffer ring and (when drained) the pool. Returns false if the multishot
 // could not be drained, in which case the pool and buffer ring are leaked rather than freed under
 // the kernel.
 @(private)
@@ -663,14 +566,12 @@ uring_teardown :: proc(t: ^Transport) -> bool {
 			linux.syscall(linux.SYS_io_uring_register, r.rx.fd, UNREGISTER_PBUF_RING, &reg, 1)
 		}
 		q_close(&r.rx)
-		q_close(&r.tx)
 	}
 	if ok {
 		if r.bring_len > 0 { linux.munmap(r.bring, r.bring_len) }
 		mem.free_bytes(r.pool, a)
 	}
 	delete(r.held, a)
-	delete(r.tres, a)
 	r^ = {}
 	return ok
 }
