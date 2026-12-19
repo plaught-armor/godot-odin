@@ -81,8 +81,9 @@ later, so `max_n` must cover the live entities plus those released in the last `
 ## Endpoints
 
 One `endpoint.Endpoint` per side carries the snapshots and inputs. Pass `Netsync.CHANNELS[:]` as its
-channels, or start a longer list with those three: `CHANNEL_FULL` (0, `.Reliable`),
-`CHANNEL_DELTA` (1, `.Sequenced`) and `CHANNEL_INPUT` (2, `.Unreliable`).
+channels, or start a longer list with those four: `CHANNEL_FULL` (0, `.Reliable`),
+`CHANNEL_DELTA` (1, `.Sequenced`), `CHANNEL_INPUT` (2, `.Unreliable`) and `CHANNEL_MSG` (3,
+`.Reliable`).
 
 ```odin
 cfg := endpoint.Config {
@@ -266,6 +267,46 @@ One `Server` or `Client` per endpoint, on the endpoint's thread. `codec.Stats` a
 check changes nothing and is counted, with no engine error: bad input comes from the network, it
 is not a bug. Bad calls from the game (a value out of range, no free id) are logged.
 
+## Messages
+
+One-off messages (a purchase, a chat line, an RPC) are sent once and reliably, never diffed. Tag
+each message struct for codecgen with `--message <Struct>`; it writes a put and a get proc per
+struct and a `Msg` union of the message types (`Net_Msg` with `--prefix Net_`). A message must be
+a struct: a bare value, such as a chat line, is a struct of one field. Fields take the snapshot
+tags, plus `max=N` on a `string`, `[]u8` or `[]T` (its most bytes or entries) and `nil` on a union
+that may be empty. Strings and slices in a decoded message point into the side's arena.
+
+```odin
+Net_Chat :: struct { text: string `wire:"max=200"` }
+
+m: Net_Msg = Net_Chat{text = "gg"}
+Netsync.server_msg(&server, e, conn, &m, now_ns) // or Netsync.client_msg(&client, e, &m, now_ns)
+```
+
+`server_msg` and `client_msg` queue a message; `server_tick` and `client_send_input` send what is
+queued, as one batch on `CHANNEL_MSG`. A batch that fills (1 KiB) goes out at once, and a message
+larger than a batch goes alone, up to 64 KiB. Read what came in after a `server_event` or
+`client_event` with `Netsync.inbox(&server.inbox, Net_Msg)`; the slice, and the strings in it, are
+valid until the next event.
+
+Each side has one Inbox: `MSG_BATCH_MAX` (256) decode slots, the codec's arena (its bound for one
+batch, so a valid peer never runs out) and a 64 KiB scratch for a lone large message, shared by
+every connection. Each connection has a `Msg_Conn`: its batch, `dropped` (batches `endpoint.send`
+refused: a full reliable window, or the peer gone), `stats` (batches and messages decoded, and
+faults) and `refused`.
+
+Encode never sends what decode would refuse: an out-of-range number is clamped and a NaN, an
+overlong string or slice, a string that is not UTF-8 or a disallowed nil is refused, each logged
+once per field. Decode refuses the whole batch on any fault. The channel is reliable, so loss and
+reordering never reach decode, and a refused batch is never packet loss: the peer is broken or
+hostile, and it is counted in `refused`. A batch the arena cannot hold is also logged, once per
+connection.
+
+On the wire a batch is `{1, message}* 0`, zero bits to the byte; a message is its id and its fields
+in the seed's order (layout at the top of `wire/codec/message.odin`). A 64 KiB message takes 57 of
+the 128 chunks a connection has by default, which its full snapshots share, so two in flight take
+most of them; send large data in smaller pieces.
+
 ## Wire format
 
 Snapshots and inputs are bit streams, packed by the codec; the endpoint's encryption seals each
@@ -321,9 +362,11 @@ game's `#soa` slices are `max_n` slots from the start.
 | UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
+| Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
+| Messages, per side | one Inbox: `MSG_BATCH_MAX × stride` (the `Msg` union's size), the codec's arena bound, and 64 KiB plus 8 for a lone large message |
 
-At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's three channels) a connection
-costs about 259 KiB, so 64 connections cost about 16.2 MiB. With GRO on, the default 64 receive
+At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's four channels, two of them
+reliable) a connection costs about 334 KiB, so 64 connections cost about 20.9 MiB. With GRO on, the default 64 receive
 slots cost 4 MiB, against 75 KiB without it. The kernel's own socket buffers come on top:
 `sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`.
 
@@ -478,6 +521,24 @@ falls behind stage 1. Full snapshots are half the bytes but quantize and pack ev
 cost about 11 ns to encode and 18 ns to apply per entity, against stage 1's copies; a client takes
 one when it joins or falls out of the ring. Delta apply costs 0.5 to 1.4 ns more per entity, for
 its field checks. The shuffle (`--no-shuffle` against the default) costs within run-to-run noise.
+
+Messages (`wire/bench/messages.odin`), in ns a message and bytes a message, batches of 1 KiB.
+`Bench_Purchase` is an item (0 to 4095) and a count (1 to 64); `Bench_World` is 50 entities of a
+position at 1 cm steps, hp at 0.1, a team enum and a bool. Times are the medians of 5 interleaved
+runs:
+
+| Encoder | Purchase encode | Purchase decode | Purchase bytes | World encode | World decode | World bytes |
+|---|---|---|---|---|---|---|
+| Generated codec | 6.1 | 5.4 | 2.5 | 293.7 | 202.7 | 482.5 |
+| LEB128 of the quantized steps | 1.8 | 2.1 | 4.0 | 336.6 | 227.8 | 650.1 |
+| LEB128, raw floats | 1.6 | 2.1 | 4.0 | 54.8 | 69.8 | 902.0 |
+| Hand-packed, raw floats | 1.1 | 1.5 | 4.0 | 54.7 | 69.2 | 902.0 |
+
+LEB128 of the quantized steps checks and clamps as the codec does, so it is the fair comparison;
+the bench fails if the codec takes more bytes than LEB128, or if its World encode or decode median
+is slower. The raw-float rows do no checks and send floats whole. A Purchase is a few ns either
+way: the codec's cost there is its framing and id bits, and it is 1.5 bytes smaller. A World
+message is about half a batch, so about half of them run past a batch's end and split it in place.
 
 ## Roadmap
 

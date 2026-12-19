@@ -10,11 +10,21 @@ import "wire:transport"
 
 // The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
-NETSYNC_BUILD_HASH :: u64(0xe1294cb8aa6bd60c)
+NETSYNC_BUILD_HASH :: u64(0xbe93a1e973fe1642)
 
 #assert(intrinsics.type_struct_field_count(Netsync_Ent) == 1, "Netsync_Ent changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Netsync_Ent, "pos") == 0, "Netsync_Ent changed: rerun tools/codecgen")
 #assert(size_of(intrinsics.type_field_type(Netsync_Ent, "pos")) == size_of([3]f32), "Netsync_Ent changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Netsync_Purchase) == 2, "Netsync_Purchase changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Netsync_Purchase, "item") == 0, "Netsync_Purchase changed: rerun tools/codecgen")
+#assert(type_of(Netsync_Purchase{}.item) == u16, "Netsync_Purchase changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Netsync_Purchase, "qty") == 1, "Netsync_Purchase changed: rerun tools/codecgen")
+#assert(type_of(Netsync_Purchase{}.qty) == u8, "Netsync_Purchase changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Netsync_Chat) == 2, "Netsync_Chat changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Netsync_Chat, "text") == 0, "Netsync_Chat changed: rerun tools/codecgen")
+#assert(type_of(Netsync_Chat{}.text) == string, "Netsync_Chat changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Netsync_Chat, "channel") == 1, "Netsync_Chat changed: rerun tools/codecgen")
+#assert(type_of(Netsync_Chat{}.channel) == Netsync_Chat_Channel, "Netsync_Chat changed: rerun tools/codecgen")
 
 @(private = "file")
 netsync_netsync_ent_names := [?]string{"Netsync_Ent.pos"}
@@ -77,6 +87,126 @@ netsync_netsync_ent_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n
 	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.01)
 }
 
+// ---- Messages ----
+
+// Every --message type. Decode fills a []Netsync_Msg in arrival order; strings and slices in it point
+// into the caller's codec.Msg_Arena and live until it is reset.
+Netsync_Msg :: union #no_nil {Netsync_Purchase, Netsync_Chat}
+
+NETSYNC_MSG_ID_BITS :: 1
+#assert(codec.MSG_MAX_BYTES == 65536, "codec.MSG_MAX_BYTES changed: rebuild tools/codecgen")
+NETSYNC_MSG_ARENA_Netsync_Chat :: (200)
+// The most arena bytes one message takes.
+NETSYNC_MSG_MAX_ARENA :: NETSYNC_MSG_ARENA_Netsync_Chat
+// The arena one decoded batch can need: a batch of MSG_BATCH_BYTES, or one message alone.
+NETSYNC_MSG_ARENA :: max(NETSYNC_MSG_MAX_ARENA, codec.MSG_BATCH_BYTES)
+
+@(private = "file")
+netsync_mput_Netsync_Purchase :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Netsync_Purchase) -> bool {
+	{
+		k0, b0 := codec.mq_int(i64(m.item), 0, 4096, 913)
+		k1, b1 := codec.mq_int(i64(m.qty), 1, 64, 39)
+		if !(b0 | b1) {
+			bits.put_wide(w, k0 | k1 << 12, 18)
+			return true
+		}
+	}
+	codec.mput_int(w, o, i64(m.item), 0, 4096, 12, 913, 0)
+	codec.mput_int(w, o, i64(m.qty), 1, 64, 6, 39, 1)
+	return true
+}
+
+@(private = "file")
+netsync_mget_Netsync_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Netsync_Purchase, a: ^codec.Msg_Arena) -> codec.Fault {
+	if p := r.pos; (p + 18) >> 3 + 8 <= len(r.buf) {
+		w0 := codec.mwin(r.buf, p)
+		k0, _ := codec.mfield(w0, 0, 12, 913, 4096)
+		k1, _ := codec.mfield(w0, 12, 6, 39, 64)
+		{
+			m.item = auto_cast (i64(k0) + 0)
+			m.qty = auto_cast (i64(k1) + 1)
+			r.pos = p + 18
+			return .None
+		}
+	}
+	v3, ok3 := codec.mget_int(r, 0, 4096, 12, 913)
+	if !ok3 { return .Range }
+	m.item = auto_cast v3
+	v4, ok4 := codec.mget_int(r, 1, 64, 6, 39)
+	if !ok4 { return .Range }
+	m.qty = auto_cast v4
+	return .None
+}
+
+@(private = "file")
+netsync_mput_Netsync_Chat :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Netsync_Chat) -> bool {
+	codec.mput_int(w, o, i64(m.channel), 0, 3, 2, 1, 3)
+	if !codec.mput_str(w, o, m.text, 200, 8, 2) { return false }
+	return true
+}
+
+@(private = "file")
+netsync_mget_Netsync_Chat :: #force_inline proc(r: ^bits.Reader, m: ^Netsync_Chat, a: ^codec.Msg_Arena) -> codec.Fault {
+	v7, ok7 := codec.mget_int(r, 0, 3, 2, 1)
+	if !ok7 { return .Range }
+	m.channel = auto_cast v7
+	if f8 := codec.mget_str(r, a, &m.text, 200, 8); f8 != .None { return f8 }
+	return .None
+}
+
+@(private = "file")
+netsync_msg_put_any :: proc(o: ^codec.Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
+	switch &v in (^Netsync_Msg)(msg)^ {
+	case Netsync_Purchase:
+		w, staged = codec.msg_begin(o, 20)
+		codec.mput_tag(&w, 1, 1)
+		ok = netsync_mput_Netsync_Purchase(&w, o, &v)
+	case Netsync_Chat:
+		w, staged = codec.msg_begin(o, 1612)
+		codec.mput_tag(&w, 0, 1)
+		ok = netsync_mput_Netsync_Chat(&w, o, &v)
+	}
+	return codec.msg_end(o, w, staged, ok)
+}
+
+@(private = "file")
+netsync_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+	r := rp^
+	f := codec.Fault.Id
+	o := (^Netsync_Msg)(out)
+	switch codec.mget_tag(&r, 1) {
+	case 1:
+		o^ = Netsync_Purchase{}
+		f = netsync_mget_Netsync_Purchase(&r, &o^.(Netsync_Purchase), a)
+	case 0:
+		o^ = Netsync_Chat{}
+		f = netsync_mget_Netsync_Chat(&r, &o^.(Netsync_Chat), a)
+	}
+	rp^ = r
+	return f
+}
+
+@(private = "file")
+netsync_msg_leaves := [?]string{
+	"Netsync_Purchase.item",
+	"Netsync_Purchase.qty",
+	"Netsync_Chat.text",
+	"Netsync_Chat.channel",
+}
+
+// Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
+netsync_msg_put :: proc(o: ^codec.Msg_Out, m: Netsync_Msg) -> bool {
+	m := m
+	return codec.msg_put(o, &m)
+}
+
+// Decodes one batch into out (codec.msg_decode).
+netsync_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Netsync_Msg, a: ^codec.Msg_Arena, st: ^codec.Msg_Stats) -> (n: int, f: codec.Fault) {
+	return codec.msg_decode(c, data, raw_data(out), len(out), a, st)
+}
+
 @(private = "file")
 netsync_kinds := [?]codec.Kind{
 	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
@@ -94,6 +224,23 @@ netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: boo
 		if log != nil { log(.Error, "wire: Netsync_Ent.pos's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
+	if string(reflect.struct_field_by_name(Netsync_Purchase, "item").tag) != `wire:"min=0,max=4095"` {
+		if log != nil { log(.Error, "wire: Netsync_Purchase.item's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Netsync_Purchase, "qty").tag) != `wire:"min=1,max=64"` {
+		if log != nil { log(.Error, "wire: Netsync_Purchase.qty's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Netsync_Chat, "text").tag) != `wire:"max=200"` {
+		if log != nil { log(.Error, "wire: Netsync_Chat.text's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Netsync_Chat, "channel").tag) != `` {
+		if log != nil { log(.Error, "wire: Netsync_Chat.channel's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
 	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH}
+	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = netsync_msg_put_any, get = netsync_msg_get_any, leaf_names = netsync_msg_leaves[:], stride = size_of(Netsync_Msg), arena = NETSYNC_MSG_ARENA}
 	return c, true
 }

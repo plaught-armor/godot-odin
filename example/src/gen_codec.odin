@@ -10,7 +10,7 @@ import "wire:transport"
 
 // The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
-NET_BUILD_HASH :: u64(0x8622579fde496b81)
+NET_BUILD_HASH :: u64(0xaa3bee2b5329952e)
 
 #assert(intrinsics.type_struct_field_count(Net_Unit) == 4, "Net_Unit changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Net_Unit, "pos") == 0, "Net_Unit changed: rerun tools/codecgen")
@@ -21,6 +21,14 @@ NET_BUILD_HASH :: u64(0x8622579fde496b81)
 #assert(type_of(Net_Unit{}.kind) == Net_Kind, "Net_Unit changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Net_Unit, "alive") == 3, "Net_Unit changed: rerun tools/codecgen")
 #assert(type_of(Net_Unit{}.alive) == bool, "Net_Unit changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Net_Buy) == 2, "Net_Buy changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Net_Buy, "item") == 0, "Net_Buy changed: rerun tools/codecgen")
+#assert(type_of(Net_Buy{}.item) == u16, "Net_Buy changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Net_Buy, "count") == 1, "Net_Buy changed: rerun tools/codecgen")
+#assert(type_of(Net_Buy{}.count) == u8, "Net_Buy changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Net_Say) == 1, "Net_Say changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Net_Say, "text") == 0, "Net_Say changed: rerun tools/codecgen")
+#assert(type_of(Net_Say{}.text) == string, "Net_Say changed: rerun tools/codecgen")
 
 @(private = "file")
 net_net_unit_names := [?]string{"Net_Unit.pos", "Net_Unit.hp", "Net_Unit.kind", "Net_Unit.alive"}
@@ -104,6 +112,121 @@ net_net_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, 
 	codec.apply_bits(([^]bool)(raw_data(s0.alive)), codec.lane_region(u8, blk, 15, 1, max_n), ids, masks, 0x4, u8)
 }
 
+// ---- Messages ----
+
+// Every --message type. Decode fills a []Net_Msg in arrival order; strings and slices in it point
+// into the caller's codec.Msg_Arena and live until it is reset.
+Net_Msg :: union #no_nil {Net_Buy, Net_Say}
+
+NET_MSG_ID_BITS :: 1
+#assert(codec.MSG_MAX_BYTES == 65536, "codec.MSG_MAX_BYTES changed: rebuild tools/codecgen")
+NET_MSG_ARENA_Net_Say :: (120)
+// The most arena bytes one message takes.
+NET_MSG_MAX_ARENA :: NET_MSG_ARENA_Net_Say
+// The arena one decoded batch can need: a batch of MSG_BATCH_BYTES, or one message alone.
+NET_MSG_ARENA :: max(NET_MSG_MAX_ARENA, codec.MSG_BATCH_BYTES)
+
+@(private = "file")
+net_mput_Net_Buy :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Net_Buy) -> bool {
+	{
+		k0, b0 := codec.mq_int(i64(m.count), 1, 99, 0)
+		k1, b1 := codec.mq_int(i64(m.item), 0, 1000, 991)
+		if !(b0 | b1) {
+			bits.put_wide(w, k0 | k1 << 7, 17)
+			return true
+		}
+	}
+	codec.mput_int(w, o, i64(m.count), 1, 99, 7, 0, 1)
+	codec.mput_int(w, o, i64(m.item), 0, 1000, 10, 991, 0)
+	return true
+}
+
+@(private = "file")
+net_mget_Net_Buy :: #force_inline proc(r: ^bits.Reader, m: ^Net_Buy, a: ^codec.Msg_Arena) -> codec.Fault {
+	if p := r.pos; (p + 17) >> 3 + 8 <= len(r.buf) {
+		w0 := codec.mwin(r.buf, p)
+		k0, b0 := codec.mfield(w0, 0, 7, 0, 99)
+		k1, b1 := codec.mfield(w0, 7, 10, 991, 1000)
+		if !(b0 | b1) {
+			m.count = auto_cast (i64(k0) + 1)
+			m.item = auto_cast (i64(k1) + 0)
+			r.pos = p + 17
+			return .None
+		}
+	}
+	v3, ok3 := codec.mget_int(r, 1, 99, 7, 0)
+	if !ok3 { return .Range }
+	m.count = auto_cast v3
+	v4, ok4 := codec.mget_int(r, 0, 1000, 10, 991)
+	if !ok4 { return .Range }
+	m.item = auto_cast v4
+	return .None
+}
+
+@(private = "file")
+net_mput_Net_Say :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Net_Say) -> bool {
+	if !codec.mput_str(w, o, m.text, 120, 7, 2) { return false }
+	return true
+}
+
+@(private = "file")
+net_mget_Net_Say :: #force_inline proc(r: ^bits.Reader, m: ^Net_Say, a: ^codec.Msg_Arena) -> codec.Fault {
+	if f6 := codec.mget_str(r, a, &m.text, 120, 7); f6 != .None { return f6 }
+	return .None
+}
+
+@(private = "file")
+net_msg_put_any :: proc(o: ^codec.Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
+	switch &v in (^Net_Msg)(msg)^ {
+	case Net_Buy:
+		w, staged = codec.msg_begin(o, 19)
+		codec.mput_tag(&w, 1, 1)
+		ok = net_mput_Net_Buy(&w, o, &v)
+	case Net_Say:
+		w, staged = codec.msg_begin(o, 969)
+		codec.mput_tag(&w, 0, 1)
+		ok = net_mput_Net_Say(&w, o, &v)
+	}
+	return codec.msg_end(o, w, staged, ok)
+}
+
+@(private = "file")
+net_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+	r := rp^
+	f := codec.Fault.Id
+	o := (^Net_Msg)(out)
+	switch codec.mget_tag(&r, 1) {
+	case 1:
+		o^ = Net_Buy{}
+		f = net_mget_Net_Buy(&r, &o^.(Net_Buy), a)
+	case 0:
+		o^ = Net_Say{}
+		f = net_mget_Net_Say(&r, &o^.(Net_Say), a)
+	}
+	rp^ = r
+	return f
+}
+
+@(private = "file")
+net_msg_leaves := [?]string{
+	"Net_Buy.item",
+	"Net_Buy.count",
+	"Net_Say.text",
+}
+
+// Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
+net_msg_put :: proc(o: ^codec.Msg_Out, m: Net_Msg) -> bool {
+	m := m
+	return codec.msg_put(o, &m)
+}
+
+// Decodes one batch into out (codec.msg_decode).
+net_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Net_Msg, a: ^codec.Msg_Arena, st: ^codec.Msg_Stats) -> (n: int, f: codec.Fault) {
+	return codec.msg_decode(c, data, raw_data(out), len(out), a, st)
+}
+
 @(private = "file")
 net_kinds := [?]codec.Kind{
 	{name = "Net_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 74, field_names = net_net_unit_names[:], id_map = {mul = 0x30d22f7f, xor = 0x64d3362a},
@@ -133,6 +256,19 @@ net_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Net_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
+	if string(reflect.struct_field_by_name(Net_Buy, "item").tag) != `wire:"min=0,max=999"` {
+		if log != nil { log(.Error, "wire: Net_Buy.item's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Net_Buy, "count").tag) != `wire:"min=1,max=99"` {
+		if log != nil { log(.Error, "wire: Net_Buy.count's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Net_Say, "text").tag) != `wire:"max=120"` {
+		if log != nil { log(.Error, "wire: Net_Say.text's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
 	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH}
+	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = net_msg_put_any, get = net_msg_get_any, leaf_names = net_msg_leaves[:], stride = size_of(Net_Msg), arena = NET_MSG_ARENA}
 	return c, true
 }

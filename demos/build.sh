@@ -21,7 +21,7 @@ if ! diff -u src/gen_pod.odin "$gpugen/gen_pod.odin"; then echo "pod golden: FAI
 # The netsync codec regenerated from Netsync_Ent matches the committed gen_codec.odin. A fixed
 # seed, so the file is the same at every commit (a release build would take codecgen's default).
 odin build ../tools/codecgen -out:"$gpugen/codecgen"
-"$gpugen/codecgen" src --out "$gpugen/gen_codec.odin" --package demos --prefix netsync_ --state Netsync_Ent --seed 0xde30
+"$gpugen/codecgen" src --out "$gpugen/gen_codec.odin" --package demos --prefix netsync_ --state Netsync_Ent --message Netsync_Purchase --message Netsync_Chat --seed 0xde30
 if ! diff -u src/gen_codec.odin "$gpugen/gen_codec.odin"; then echo "codec golden: FAIL rerun tools/codecgen"; exit 1; fi
 # godot/Netsync imports package wire through the wire collection.
 odin build src -build-mode:shared -o:aggressive -collection:wire="$(realpath ../wire)" -out:project/bin/libdemos.linux.x86_64.so

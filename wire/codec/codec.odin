@@ -58,6 +58,12 @@ Fault :: enum u8 {
 	Quat,  // a smallest-three whose three components square-sum past 1
 	Norm,  // a norm<= vector past its bound
 	Mask,  // a changed entity with an empty field mask, or a mask bit past the field count
+	// Messages (message.odin):
+	Length,   // a string, []u8 or slice past its max=, more messages than the caller holds, or none
+	Tag,      // a union tag past the union's variants
+	Utf8,     // a string that is not UTF-8
+	Space,    // the caller's Msg_Arena ran out
+	Trailing, // a byte or more past the batch's end, or a padding bit set
 }
 
 // Out-of-range and non-finite values the server's game wrote into a synced field (Q2). Capture
@@ -117,6 +123,7 @@ Codec :: struct {
 	wire_order: []int,
 	input:      Kind,
 	build_hash: u64,
+	msgs:       Msg_Table, // count 0 when the game has no --message struct
 }
 
 // The id map for ids < max_n: a bijection on 2^b, b the bits of max_n - 1.
@@ -242,15 +249,19 @@ log_nonfinite :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, nam
 // A ranged float to its step index. WRAP takes it mod STEPS; otherwise an index outside [0, STEPS)
 // is clamped and reported.
 quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u64, $WRAP: bool) -> (k: u32, clamped: bool) {
-	t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
 	when WRAP {
+		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
 		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
 		if t >= f64(STEPS) { t = 0 } // rounding of the line above
-		return u32(t), false
+		return u32(i64(t)), false
 	} else {
+		// floor(t) < 0 exactly when t < 0, and floor(t) > STEPS - 1 when t >= STEPS; in between
+		// t >= 0, where the truncating convert is floor. math.floor is a call on baseline x86-64.
+		t := (f64(x) - MIN) * INV_Q + 0.5
 		if t < 0 { return 0, true }
-		if t > f64(STEPS - 1) { return u32(STEPS - 1), true }
-		return u32(t), false
+		if t >= f64(STEPS) { return u32(STEPS - 1), true }
+		// Through i64: t < 2^32, so it is exact, and one convert, where f64 to u32 takes two.
+		return u32(i64(t)), false
 	}
 }
 

@@ -1,7 +1,7 @@
 // codecgen writes the stage 2 snapshot and input codec for a game's synced structs.
 //
 //   odin run tools/codecgen -- <package dir> --out <file> --package <name>
-//       --state <Struct> [--state <Struct> ...] [--input <Struct> ...]
+//       --state <Struct> [--state <Struct> ...] [--input <Struct> ...] [--message <Struct> ...]
 //       [--prefix <p>] [--seed <u64>] [--no-shuffle] [--wire <root>]
 //
 // It parses the Odin package in <package dir> with core:odin/parser, reads each named struct's
@@ -19,6 +19,20 @@
 //   untagged integer, f32, bool, enum, bit_set: sent as their bits (enums as their index,
 //                       bit_sets as card(E) bits), Raw coded
 // Godot's Vector2, Vector3, Vector4 and Quaternion take the same tags as [N]f32.
+//
+// Messages (--message, tools/codecgen/message.odin): one-off structs sent once and reliably,
+// never diffed. Their fields take the tags above, and also
+//   string, []u8, []T:  max=N                  its most bytes (string, []u8) or entries ([]T)
+//   union:              nil                    the union may be empty; without it a nil is refused
+//   fixed arrays, nested structs and unions of structs, to MSG_MAX_DEPTH
+// A message must be a struct, so a bare value is a struct of one field:
+//   Chat :: struct { text: string `wire:"max=200"` }
+// A struct in a message whose fields are all scalars of 32 bits or fewer a lane (ranged f32s
+// without norm<=, integers, enums, bools, bit_sets), two lanes or more, gets fixed-width fast paths
+// in front of its field-by-field put and get. The put checks every lane in one branch and packs
+// the lanes into words of up to 64 bits, one put_wide each; the get makes one end check and reads
+// 57-bit windows with constant shifts. A value the fast path does not take (one to clamp or
+// refuse, a batch's end) falls through to the field-by-field proc from the same position.
 //
 // The shuffle. The seed (default: a hash of `git rev-parse HEAD` and whether the work tree is
 // dirty, so every release has its own) drives a splitmix64 stream that permutes the kinds, fields
@@ -153,7 +167,7 @@ main :: proc() {
 	dir, out, pkg, prefix, root := "", "", "", "", "wire:"
 	seed: u64
 	seed_given, shuffle := false, true
-	states, inputs: [dynamic]string
+	states, inputs, messages: [dynamic]string
 	for i := 0; i < len(args); i += 1 {
 		a := args[i]
 		value :: proc(args: []string, i: ^int) -> string {
@@ -168,6 +182,7 @@ main :: proc() {
 		case "--wire":       root = value(args, &i)
 		case "--state":      append(&states, value(args, &i))
 		case "--input":      append(&inputs, value(args, &i))
+		case "--message":    append(&messages, value(args, &i))
 		case "--no-shuffle": shuffle = false
 		case "--seed":
 			v, ok := strconv.parse_u64(value(args, &i))
@@ -178,8 +193,8 @@ main :: proc() {
 			dir = a
 		}
 	}
-	if dir == "" || out == "" || pkg == "" || len(states) == 0 {
-		die("usage: codecgen <package dir> --out <file> --package <name> --state <Struct> [--state ...] [--input <Struct> ...] [--prefix p] [--seed n] [--no-shuffle] [--wire root]")
+	if dir == "" || out == "" || pkg == "" || len(states) + len(messages) == 0 {
+		die("usage: codecgen <package dir> --out <file> --package <name> --state <Struct> [--state ...] [--input <Struct> ...] [--message <Struct> ...] [--prefix p] [--seed n] [--no-shuffle] [--wire root]")
 	}
 	if !seed_given { seed = git_seed(dir) }
 	if !shuffle { seed = 0 }
@@ -198,16 +213,21 @@ main :: proc() {
 	wire_order := rng_perm(&rng, len(kinds), shuffle)
 	for &k in kinds { shuffle_kind(&k, &rng, shuffle) }
 	if have_input { shuffle_kind(&input, &rng, shuffle) }
+	// Messages draw after everything above, so adding them leaves the snapshot layout as it was.
+	msgs: Msgs
+	have_msgs := len(messages) > 0
+	if have_msgs { msgs = msgs_build(&decls, messages[:], &rng, shuffle) }
 
 	schema: u64 = 0xcbf29ce484222325
 	fnv(&schema, "wire codec 1;")
 	for &k in kinds { hash_kind(&schema, &k) }
 	if have_input { fnv(&schema, "input;"); hash_kind(&schema, &input) }
 	for o in wire_order { fnv(&schema, fmt.tprintf("order %d;", o)) }
+	if have_msgs { msgs_hash(&schema, &msgs) }
 	build := schema
 	fnv(&build, fmt.tprintf("seed %x;", seed))
 
-	text := emit(pkg, prefix, root, seed, shuffle, kinds[:], wire_order, have_input, &input, build)
+	text := emit(pkg, prefix, root, seed, shuffle, kinds[:], wire_order, have_input, &input, build, &msgs if have_msgs else nil)
 	if err := os.write_entire_file(out, text); err != nil { die("writing %s: %v", out, err) }
 }
 
@@ -276,6 +296,7 @@ resolve :: proc(d: ^Decls, e: ^ast.Expr) -> ^ast.Expr {
 
 Tag :: struct {
 	has_min, has_max, has_q, wrap: bool,
+	nil_ok:                        bool, // messages: a plain union may be nil
 	min, max, q, norm:             f64,
 	quat:                          int,
 }
@@ -299,6 +320,8 @@ parse_tag :: proc(raw: string, pos: string) -> (t: Tag, whole: string) {
 		switch {
 		case it == "wrap":
 			t.wrap = true
+		case it == "nil":
+			t.nil_ok = true
 		case strings.has_prefix(it, "norm<="):
 			t.norm = num(it[6:], pos, "norm<")
 			if t.norm <= 0 { die("%s: norm<= takes a positive bound", pos) }
@@ -432,10 +455,16 @@ build_kind :: proc(d: ^Decls, name: string, structs: []string) -> Kind {
 
 field_of :: proc(d: ^Decls, af: ^ast.Field, src, pos: string) -> Field {
 	tag, whole := parse_tag(af.tag.text, pos)
-	f := Field{type_text = node_text(src, af.type), tag = whole, pos = pos}
+	return scalar_of(d, af.type, tag, whole, node_text(src, af.type), pos)
+}
+
+// One scalar value of type e (a snapshot field, or a scalar in a message) with its tag.
+scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: string) -> Field {
+	f := Field{type_text = type_text, tag = whole, pos = pos}
+	if tag.nil_ok { die("%s: nil is for a union in a message", pos) }
 	ranged := tag.has_min || tag.has_max || tag.has_q
-	n, quat_type := f32_lanes(d, af.type)
-	r := resolve(d, af.type)
+	n, quat_type := f32_lanes(d, e)
+	r := resolve(d, e)
 	switch {
 	case tag.quat > 0:
 		if n != 4 { die("%s: quat= needs quaternion128, Quaternion or [4]f32", pos) }
@@ -569,7 +598,7 @@ flt :: proc(v: f64) -> string {
 	return s
 }
 
-emit :: proc(pkg, prefix, root: string, seed: u64, shuffle: bool, kinds: []Kind, wire_order: []int, have_input: bool, input: ^Kind, build: u64) -> string {
+emit :: proc(pkg, prefix, root: string, seed: u64, shuffle: bool, kinds: []Kind, wire_order: []int, have_input: bool, input: ^Kind, build: u64, msgs: ^Msgs) -> string {
 	b: strings.Builder
 	// The wire packages the file's names come from, by name and directory under root (--wire,
 	// default the wire collection): bits (the bit writer and reader), the codec, and transport (the
@@ -613,16 +642,20 @@ emit :: proc(pkg, prefix, root: string, seed: u64, shuffle: bool, kinds: []Kind,
 			idx[f.strukt] += 1
 		}
 	}
+	if msgs != nil { emit_msg_asserts(&b, msgs) }
 	fmt.sbprintln(&b)
 	for k in all { emit_kind(&b, W, B, L, prefix, k) }
+	if msgs != nil { emit_msgs(&b, msgs, W, B, prefix) }
 
 	// The table and the checked constructor.
-	fmt.sbprintfln(&b, "@(private = \"file\")\n%skinds := [?]%sKind{{", prefix, W)
-	for &k in kinds { emit_entry(&b, W, prefix, &k) }
-	fmt.sbprintln(&b, "}\n")
-	fmt.sbprintf(&b, "@(private = \"file\")\n%swire_order := [?]int{{", prefix)
-	for o, i in wire_order { fmt.sbprintf(&b, "%s%d", ", " if i > 0 else "", o) }
-	fmt.sbprintln(&b, "}\n")
+	if len(kinds) > 0 {
+		fmt.sbprintfln(&b, "@(private = \"file\")\n%skinds := [?]%sKind{{", prefix, W)
+		for &k in kinds { emit_entry(&b, W, prefix, &k) }
+		fmt.sbprintln(&b, "}\n")
+		fmt.sbprintf(&b, "@(private = \"file\")\n%swire_order := [?]int{{", prefix)
+		for o, i in wire_order { fmt.sbprintf(&b, "%s%d", ", " if i > 0 else "", o) }
+		fmt.sbprintln(&b, "}\n")
+	}
 	fmt.sbprintln(&b, "// The codec, once it has checked that the structs' wire tags are still the ones it was generated")
 	fmt.sbprintln(&b, "// from (a changed tag with no rerun would quantize with stale constants). False, and an error")
 	fmt.sbprintln(&b, "// logged, when they are not.")
@@ -635,11 +668,17 @@ emit :: proc(pkg, prefix, root: string, seed: u64, shuffle: bool, kinds: []Kind,
 			fmt.sbprintln(&b, "\t}")
 		}
 	}
-	fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = %skinds[:], wire_order = %swire_order[:], build_hash = %sBUILD_HASH}}", W, prefix, prefix, strings.to_upper(prefix))
+	if msgs != nil { emit_msg_tag_checks(&b, msgs) }
+	if len(kinds) > 0 {
+		fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = %skinds[:], wire_order = %swire_order[:], build_hash = %sBUILD_HASH}}", W, prefix, prefix, strings.to_upper(prefix))
+	} else {
+		fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = nil, build_hash = %sBUILD_HASH}}", W, strings.to_upper(prefix))
+	}
 	if have_input {
 		fmt.sbprint(&b, "\tc.input = ")
 		emit_entry(&b, W, prefix, input, "")
 	}
+	if msgs != nil { msg_table_entry(&b, msgs, W, prefix) }
 	fmt.sbprintln(&b, "\treturn c, true")
 	fmt.sbprintln(&b, "}")
 	return strings.to_string(b)

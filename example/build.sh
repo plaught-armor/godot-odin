@@ -169,9 +169,14 @@ mkdir -p "$scratch/codec"
 codecs=(
 	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
 	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --wire ../ --no-shuffle"
+	"bench/codec_msg.odin|../wire/bench --package wire_bench --prefix msg_ --message Bench_Purchase --message Bench_World --seed 0xbe4d --wire ../"
 	"codec/codec_gen_test.odin|../wire/codec --package codec --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
 	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
 	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
+	"codec/codec_gen_msg_test.odin|../wire/codec --package codec --wire ../ --prefix msg_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d73"
+	"codec/codec_gen_msg_seed_test.odin|../wire/codec --package codec --wire ../ --prefix msgseed_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d74"
+	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
+	"codec/codec_gen_msg_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plainmsg_ --message Test_Purchase --message Test_Chat --message Test_Wrap --no-shuffle"
 )
 for entry in "${codecs[@]}"; do
 	file=${entry%%|*}
@@ -181,9 +186,50 @@ for entry in "${codecs[@]}"; do
 	if ! diff -u "../wire/$file" "$out"; then echo "codec golden $file: FAIL rerun tools/codecgen"; exit 1; fi
 done
 # example's own netsync codec, from Net_Unit in src/netsync.odin.
-"$scratch/codecgen" src --out "$scratch/codec/example_gen_codec.odin" --package example --prefix net_ --state Net_Unit --seed 0x6e65 >/dev/null
+"$scratch/codecgen" src --out "$scratch/codec/example_gen_codec.odin" --package example --prefix net_ --state Net_Unit --message Net_Buy --message Net_Say --seed 0x6e65 >/dev/null
 if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then echo "codec golden src/gen_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
+# Message types codecgen refuses: each case is the error it prints, then a package's source.
+bad_msgs=(
+	'contains itself|Bad :: struct { next: []Bad `wire:"max=4"` }'
+	'nests 9 structs deep|Bad :: struct { a: B1 }
+B1 :: struct { a: B2 }
+B2 :: struct { a: B3 }
+B3 :: struct { a: B4 }
+B4 :: struct { a: B5 }
+B5 :: struct { a: B6 }
+B6 :: struct { a: B7 }
+B7 :: struct { a: B8 }
+B8 :: struct { x: u8 }'
+	'needs max=N|Bad :: struct { s: string }'
+	'needs max=N|Bad :: struct { s: []u8 }'
+	'union variant time.Duration is from another package|U :: union { time.Duration, A }
+A :: struct { x: u8 }
+Bad :: struct { u: U }'
+	'type bits.Writer is not supported|Bad :: struct { v: []bits.Writer `wire:"max=4"` }'
+	'nil tag on a #no_nil union|U :: union #no_nil { A, B }
+A :: struct { x: u8 }
+B :: struct { y: u8 }
+Bad :: struct { u: U `wire:"nil"` }'
+	'use []T with max=N|Bad :: struct { v: [dynamic]u8 }'
+	'has no fields|Bad :: struct {}'
+	'given twice|Bad :: struct { x: u8 }|--message Bad'
+)
+badpkg=$(mktemp -d "$scratch/badmsg.XXXXXX")
+for entry in "${bad_msgs[@]}"; do
+	want=${entry%%|*}
+	rest=${entry#*|}
+	extra=""
+	if [[ $rest == *"|--message Bad" ]]; then rest=${rest%|--message Bad}; extra="--message Bad"; fi
+	printf 'package bad\n\n%s\n' "$rest" >"$badpkg/types.odin"
+	# shellcheck disable=SC2086
+	if bad_out=$("$scratch/codecgen" "$badpkg" --out "$badpkg/gen.odin" --package bad --message Bad $extra 2>&1); then
+		rm -rf "${badpkg:?}"; echo "codec refuses ($want): FAIL it generated"; exit 1
+	fi
+	if ! grep -qF "$want" <<<"$bad_out"; then rm -rf "${badpkg:?}"; printf '%s\n' "$bad_out" | head -5; echo "codec refuses ($want): FAIL wrong error"; exit 1; fi
+done
+rm -rf "${badpkg:?}"
+echo "codec refuses: PASS"
 # A codec whose struct changed does not build: a copy of the bench with a field added to Bench_Unit
 # fails on the generated file's #assert. The copy sits in wire/ so its import of ".." still works.
 bad=$(mktemp -d "$(cd ../wire && pwd)/stalebad.XXXXXX")
