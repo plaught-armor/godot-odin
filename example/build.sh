@@ -279,6 +279,14 @@ if [ $# -gt 0 ]; then
 	errors saveload "$saveload"
 	grep '^saveload:' <<<"$saveload"
 	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
+	# An Odin class whose parent is another Odin class of the library is refused: one engine error
+	# names both, the engine never learns the class, and nothing leaks.
+	parent=$("$1" --headless --path project -s parent_test.gd 2>&1) || { printf '%s\n' "$parent"; echo "odin parent: FAIL exit"; exit 1; }
+	leaks "odin parent" "$parent"
+	errors parent "$parent"
+	grep -q '^ERROR: godot_odin: class OdinChild refused: its parent Bag is an Odin class of this library' <<<"$parent" || { echo "odin parent: FAIL message"; exit 1; }
+	grep '^parent:' <<<"$parent"
+	grep -q '^parent: PASS' <<<"$parent" || exit 1
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
 	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
 	# report then logs one engine error per count that grew.
