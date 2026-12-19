@@ -1,11 +1,12 @@
 class_name NetsyncCheck
 extends RefCounted
 ## The snapshot sync check: the same entities, moved the same way from one seed, synced from a
-## server to a client over ENet on 127.0.0.1 three ways. A is a MultiplayerSynchronizer per entity,
+## server to a client six ways. A is a MultiplayerSynchronizer per entity over ENet on 127.0.0.1,
 ## its position replicated on change. B is GDScript packing each tick's changed positions into a
-## PackedByteArray, sent reliable, against the tick before. C is NetsyncOdin, godot/netsync.odin's
-## deltas against the client's last acked tick. Every client must end equal to the server, bit for
-## bit, and all three to each other. Prints, per entity count, the bytes both hosts put on the wire
+## PackedByteArray, sent reliable over ENet, against the tick before. C and D are NetsyncOdin,
+## godot/Netsync's deltas against the client's last acked tick over package wire: C on UDP sockets
+## on 127.0.0.1, D on wire's in-process Ring link, each encrypted and plaintext. Every client must
+## end equal to the server, bit for bit, and all of them to each other. Prints, per entity count, the bytes both hosts put on the wire
 ## per tick and at 30 Hz, and the sync time per tick: polling and packing, not the moves.
 
 const COUNTS: Array[int] = [256, 1024]
@@ -20,10 +21,18 @@ static func run(tree: SceneTree, seed: int) -> int:
 	for n: int in COUNTS:
 		var a: Dictionary = _run_a(tree, n, seed)
 		var b: Dictionary = _run_b(n, seed)
-		var c: Dictionary = _run_c(n, seed)
-		var names: PackedStringArray = ["A MultiplayerSynchronizer", "B GDScript PackedByteArray", "C Odin netsync"]
-		var runs: Array[Dictionary] = [a, b, c]
-		for i: int in 3:
+		var names: PackedStringArray = [
+			"A MultiplayerSynchronizer",
+			"B GDScript PackedByteArray",
+			"C Odin wire UDP encrypted",
+			"C Odin wire UDP plaintext",
+			"D Odin wire Ring encrypted",
+			"D Odin wire Ring plaintext",
+		]
+		var runs: Array[Dictionary] = [
+			a, b, _run_c(n, seed, false, true), _run_c(n, seed, false, false), _run_c(n, seed, true, true), _run_c(n, seed, true, false)
+		]
+		for i: int in runs.size():
 			var r: Dictionary = runs[i]
 			if not r["ok"]:
 				print("FAIL: netsync: %d entities: %s: the client did not reach the server's state" % [n, names[i]])
@@ -248,10 +257,10 @@ static func _drain_b(cli: ENetConnection, client: PackedVector3Array) -> void:
 			at += 16
 
 
-static func _run_c(n: int, seed: int) -> Dictionary:
+static func _run_c(n: int, seed: int, ring: bool, encrypted: bool) -> Dictionary:
 	var out: Dictionary = {"ok": false, "pos": PackedVector3Array(), "bytes": 0, "usec": 0}
 	var odin: NetsyncOdin = NetsyncOdin.new()
-	if not odin.setup(n, seed):
+	if not odin.setup(n, seed, ring, encrypted):
 		return out
 	for _t: int in TICKS:
 		odin.step(MOVING)
