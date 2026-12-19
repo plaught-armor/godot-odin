@@ -93,7 +93,7 @@ pair_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpoint.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha) {
+bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpoint.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha, tag := crypto.TAG_BYTES) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
@@ -103,6 +103,7 @@ bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpo
 	cfg := endpoint.Config {
 		security   = security,
 		cipher     = cipher,
+		tag        = tag,
 		build_hash = 1,
 		channels   = channels[:],
 		max_conns  = 1,
@@ -239,7 +240,7 @@ bench_snapshot :: proc(n: int, cd: ^codec.Codec, shuffle: string) -> f64 {
 
 // bench_seal times session_seal alone, one packet body of n bytes under each cipher, after a
 // real handshake so the context is the one an endpoint uses.
-bench_seal :: proc(cipher: crypto.Cipher, n: int) {
+bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES) {
 	ROUNDS :: 200_000
 	kp, _ := crypto.keypair_generate()
 	hc, hs: crypto.Handshake
@@ -253,15 +254,16 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int) {
 	if !ok || !ok2 { fmt.eprintln("bench_seal: handshake failed"); return }
 	defer crypto.session_destroy(&cli)
 	defer crypto.session_destroy(&srv)
+	crypto.session_set_tag(&cli, cipher, tag_bytes)
 	buf: [1200]u8
 	tag: [crypto.TAG_BYTES]u8
 	aad: [20]u8
 	start := time.tick_now()
 	for i in 0 ..< ROUNDS {
-		crypto.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:])
+		crypto.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:tag_bytes])
 	}
 	ns := f64(time.duration_nanoseconds(time.tick_since(start))) / ROUNDS
-	fmt.printfln("seal %-8v %5d B  %7.0f ns/packet", cipher, n, ns)
+	fmt.printfln("seal %-8v tag %2d %5d B  %7.0f ns/packet", cipher, tag_bytes, n, ns)
 }
 
 main :: proc() {
@@ -274,6 +276,8 @@ bench_io :: proc() {
 	for n in ([?]int{64, 256, 1200}) {
 		bench_seal(.ChaCha, n)
 		bench_seal(.AES, n)
+		bench_seal(.ChaCha, n, crypto.SHORT_TAG_BYTES)
+		bench_seal(.AES, n, crypto.SHORT_TAG_BYTES)
 	}
 	bench_transport("udp", .Udp, false, false)
 	bench_transport("udp gso", .Udp, true, false)
@@ -289,6 +293,12 @@ bench_io :: proc() {
 	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES)
 	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES)
 	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES)
+	// The default 8-byte tags (the rows above keep 16, for comparison with earlier runs).
+	bench_endpoint("udp encrypted tag8", .Udp, .Encrypted, tag = crypto.SHORT_TAG_BYTES)
+	bench_endpoint("udp gso gro enc tag8", .Udp, .Encrypted, true, tag = crypto.SHORT_TAG_BYTES)
+	bench_endpoint("ring encrypted tag8", .Ring, .Encrypted, tag = crypto.SHORT_TAG_BYTES)
+	bench_endpoint("udp aes tag8", .Udp, .Encrypted, cipher = .AES, tag = crypto.SHORT_TAG_BYTES)
+	bench_endpoint("ring aes tag8", .Ring, .Encrypted, cipher = .AES, tag = crypto.SHORT_TAG_BYTES)
 }
 
 bench_codec :: proc() {
