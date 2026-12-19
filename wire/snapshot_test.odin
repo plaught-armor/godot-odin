@@ -1,6 +1,9 @@
 package wire
 
+import "core:math"
 import "core:math/rand"
+import "core:mem"
+import "core:slice"
 import "core:testing"
 
 @(private = "file")
@@ -34,9 +37,9 @@ errors: int
 count_errors :: proc(level: Log_Level, msg: string) { errors += 1 }
 
 @(private = "file")
-world_init :: proc(t: ^testing.T, w: ^World, seed: u64) -> bool {
+world_init :: proc(t: ^testing.T, w: ^World, seed: u64, make_codec := test_codec) -> bool {
 	ok: bool
-	w.codec, ok = test_codec()
+	w.codec, ok = make_codec()
 	if !ok { return false }
 	w.ships = make(#soa[]Test_Ship, SHIPS)
 	w.units = make(#soa[]Test_Unit, UNITS)
@@ -104,13 +107,13 @@ world_step :: proc(w: ^World, churn: bool) {
 			if roll >= 30 { continue }
 			if k == 0 {
 				s := w.ships[id]
-				s.pos.x += f32_in(g, -1, 1)
+				s.pos.x = clamp(s.pos.x + f32_in(g, -1, 1), -4096, 4096)
 				s.vel.y = f32_in(g, -40, 40)
 				s.yaw += 0.3
 				if roll < 3 { s.team = Test_Team((u8(s.team) + 1) % 3) }
 				w.ships[id] = s
 			} else {
-				w.units[id].pos.z += f32_in(g, -2, 2)
+				w.units[id].pos.z = clamp(w.units[id].pos.z + f32_in(g, -2, 2), -4096, 4096)
 				w.units[id].hp = f32_in(g, 0, 1000)
 			}
 		}
@@ -155,29 +158,219 @@ world_check :: proc(t: ^testing.T, w: ^World) -> bool {
 	return true
 }
 
-// Random play over a lossy link both ways: the client's slots and events track the server's every
-// applied tick, deltas stay small, and nothing logs.
+// Random play over a lossy link both ways (full snapshots excepted) for n ticks: the client's slots and events track the
+// server's every applied tick.
+@(private = "file")
+world_run :: proc(t: ^testing.T, w: ^World, n: int) -> bool {
+	for _ in 0 ..< n {
+		world_step(w, true)
+		if !testing.expect(t, snap_server_capture(&w.server)) { return false }
+		pkt, full := snap_server_encode(&w.server, &w.peer)
+		// Full snapshots go on a Reliable channel: never lost.
+		if full || rand.uint32(w.g) % 5 != 0 {
+			if !testing.expect_value(t, snap_client_apply(&w.client, pkt), Snap_Refusal.None) { return false }
+			if !world_check(t, w) { return false }
+		}
+		if rand.uint32(w.g) % 4 != 0 { testing.expect(t, snap_server_ack(&w.server, &w.peer, snap_client_ack(&w.client))) }
+	}
+	return true
+}
+
+// The round trip: deltas stay small, and nothing logs.
 @(test)
 snap_round_trip :: proc(t: ^testing.T) {
 	w: World
 	testing.expect(t, world_init(t, &w, 11))
 	defer world_destroy(&w)
-	for _ in 0 ..< 400 {
-		world_step(&w, true)
-		testing.expect(t, snap_server_capture(&w.server))
-		pkt, _ := snap_server_encode(&w.server, &w.peer)
-		if rand.uint32(w.g) % 5 != 0 {
-			testing.expect_value(t, snap_client_apply(&w.client, pkt), Snap_Refusal.None)
-			if !world_check(t, &w) { return }
-		}
-		if rand.uint32(w.g) % 4 != 0 { testing.expect(t, snap_server_ack(&w.server, &w.peer, snap_client_ack(&w.client))) }
-	}
+	if !world_run(t, &w, 400) { return }
 	st := w.server.stats
 	testing.expect_value(t, st.fulls, 1)
 	testing.expect_value(t, st.too_old, 0)
 	testing.expect_value(t, st.bad_acks, 0)
 	testing.expectf(t, st.bytes_out / st.captured < 4000, "%d B a tick", st.bytes_out / st.captured)
 	testing.expect_value(t, w.client.stats.malformed, 0)
+	testing.expect_value(t, errors, 0)
+}
+
+// The round trip as a property over builds and play: each build of the schema (two shuffle seeds
+// and none) under several game seeds decodes every applied tick to the server's quantized state.
+@(test)
+snap_property :: proc(t: ^testing.T) {
+	builds := [?]type_of(test_codec){test_codec, seed_codec, plain_codec}
+	for mk, bi in builds {
+		for seed in u64(1) ..= 4 {
+			w: World
+			ok := world_init(t, &w, seed * 101 + u64(bi), mk)
+			ok = ok && world_run(t, &w, 150)
+			testing.expectf(t, ok, "build %d, seed %d", bi, seed)
+			testing.expect_value(t, errors, 0)
+			world_destroy(&w)
+			if !ok { return }
+		}
+	}
+}
+
+// One schema under two shuffle seeds, or none: the same play gives different build hashes and
+// different bytes.
+@(test)
+snap_seed_bytes :: proc(t: ^testing.T) {
+	builds := [?]type_of(test_codec){test_codec, seed_codec, plain_codec}
+	w: [3]World
+	pkts: [3][]u8
+	for mk, i in builds { testing.expect(t, world_init(t, &w[i], 5, mk)) }
+	defer for &x in w { world_destroy(&x) }
+	for _ in 0 ..< 6 {
+		for &x, i in w {
+			world_step(&x, true)
+			testing.expect(t, snap_server_capture(&x.server))
+			pkt, _ := snap_server_encode(&x.server, &x.peer)
+			pkts[i] = pkt
+		}
+	}
+	for i in 0 ..< 3 {
+		j := (i + 1) % 3
+		for id in 0 ..< SHIPS { testing.expect(t, w[i].ships[id] == w[j].ships[id]) }
+		testing.expect(t, w[i].codec.build_hash != w[j].codec.build_hash)
+		testing.expectf(t, !slice.equal(pkts[i], pkts[j]), "builds %d and %d gave the same bytes", i, j)
+	}
+}
+
+// in_range reports whether every present entity of a client holds values its codec can produce.
+@(private = "file")
+in_range :: proc(c: ^Snap_Client, ships: #soa[]Test_Ship, units: #soa[]Test_Unit) -> bool {
+	inr :: proc(v, lo, hi: f32) -> bool { return v >= lo - 1e-3 && v <= hi + 1e-3 }
+	sp := snap_client_present(c, 0)
+	for id in 0 ..< u32(len(ships)) {
+		if !id_has(sp, id) { continue }
+		s := ships[id]
+		for c in 0 ..< 3 {
+			if !inr(s.pos[c], -4096, 4096) || !inr(s.vel[c], -40, 40) { return false }
+		}
+		q := s.rot
+		n := q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z
+		if math.abs(n - 1) > 1e-3 { return false }
+		if s.hp > 1000 || u8(s.team) >= 3 || transmute(u8)s.flags >= 32 || transmute(u8)s.alive > 1 { return false }
+		if !inr(s.yaw, 0, 6.2832) { return false }
+	}
+	up := snap_client_present(c, 1)
+	for id in 0 ..< u32(len(units)) {
+		if !id_has(up, id) { continue }
+		u := units[id]
+		for c in 0 ..< 3 { if !inr(u.pos[c], -4096, 4096) { return false } }
+		if !inr(u.hp, 0, 1000) || transmute(u8)u.alive > 1 { return false }
+	}
+	return true
+}
+
+// Decoder fuzz: a second client takes each valid packet, then bit flips, truncations, splices
+// with the packet before and random bytes. Nothing crashes, and every accepted packet leaves the
+// client in range.
+@(test)
+snap_fuzz :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 31))
+	defer world_destroy(&w)
+	fz: Snap_Client
+	ships := make(#soa[]Test_Ship, SHIPS)
+	units := make(#soa[]Test_Unit, UNITS)
+	defer delete(ships)
+	defer delete(units)
+	testing.expect(t, snap_client_init(&fz, &w.codec, {SHIPS, UNITS}, {&ships, &units}, context.allocator, count_errors))
+	defer snap_client_destroy(&fz)
+	buf := make([]u8, snap_max_bits(&w.codec, {SHIPS, UNITS}) / 8 + 64)
+	last := make([]u8, len(buf))
+	defer delete(buf)
+	defer delete(last)
+	nlast := 0
+	// fz is a peer of its own: the server makes its deltas from fz's acks, so a mutated packet fz
+	// took is a baseline fz acks and the server then deltas from (a poisoned baseline decodes to
+	// wrong values in range, or is malformed until the ring loses it and a full comes).
+	fp: Snap_Peer
+	accepted, wrong := 0, 0
+	for _ in 0 ..< 300 {
+		world_step(&w, true)
+		testing.expect(t, snap_server_capture(&w.server))
+		pkt, _ := snap_server_encode(&w.server, &w.peer)
+		testing.expect_value(t, snap_client_apply(&w.client, pkt), Snap_Refusal.None)
+		testing.expect(t, snap_server_ack(&w.server, &w.peer, snap_client_ack(&w.client)))
+		fpkt, _ := snap_server_encode(&w.server, &fp)
+		// The variants first, as the valid packet makes its tick stale. Each keeps the tick, so a
+		// flipped high tick bit does not make every later packet stale.
+		for v in 0 ..< 8 {
+			n := len(fpkt)
+			copy(buf, fpkt)
+			switch v {
+			case 0, 1, 2:
+				for _ in 0 ..= v { b := 32 + rand.int_max(n * 8 - 32, w.g); buf[b / 8] ~= 1 << uint(b % 8) }
+			case 3, 4:
+				n = rand.int_max(n, w.g)
+			case 5:
+				cut := rand.int_max(n, w.g)
+				n = min(len(buf), cut + nlast - min(cut, nlast))
+				copy(buf[cut:n], last[min(cut, nlast):nlast])
+			case 6:
+				// The tick, then random bytes.
+				n = rand.int_max(len(buf) - 4, w.g) + 4
+				for &b in buf[4:n] { b = u8(rand.uint32(w.g)) }
+			case 7:
+				// The tick and the back-offset byte, then random bits of the packet's length.
+				for &b in buf[5:n] { b = u8(rand.uint32(w.g)) }
+			}
+			if snap_client_apply(&fz, buf[:n]) == .None {
+				accepted += 1
+				if !in_range(&fz, ships, units) { wrong += 1 }
+			}
+		}
+		snap_client_apply(&fz, fpkt)
+		// A failed ack (fz acks a tick the ring lost) leaves fp on its old baseline: the next
+		// encode then sends a full.
+		snap_server_ack(&w.server, &fp, snap_client_ack(&fz))
+		copy(last, fpkt)
+		nlast = len(fpkt)
+	}
+	testing.expect(t, in_range(&w.client, w.got_ships, w.got_units))
+	testing.expect_value(t, wrong, 0)
+	testing.expectf(t, accepted > 0 && fz.stats.malformed > 0, "accepted %d, %v", accepted, fz.stats)
+
+}
+
+// After init, 1000 ticks of both sides (snapshots, and inputs with their acks) allocate nothing.
+@(test)
+snap_zero_alloc :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 41))
+	defer world_destroy(&w)
+	ic: Input_Client
+	is: Input_Server
+	testing.expect(t, input_client_init(&ic, &w.codec, context.allocator))
+	testing.expect(t, input_server_init(&is, &w.codec, context.allocator))
+	defer input_client_destroy(&ic)
+	defer input_server_destroy(&is)
+	move: Test_Move
+	aim: Test_Aim
+	got_move: Test_Move
+	got_aim: Test_Aim
+	ok := true
+	{
+		context.allocator = mem.panic_allocator()
+		context.temp_allocator = mem.panic_allocator()
+		for tick in u32(1) ..= 1000 {
+			world_step(&w, true)
+			ok &= snap_server_capture(&w.server)
+			pkt, _ := snap_server_encode(&w.server, &w.peer)
+			ok &= snap_client_apply(&w.client, pkt) == .None
+			move.yaw = f32(tick % 600) * 0.01
+			aim.target = u16(tick % 4096)
+			ok &= input_client_capture(&ic, tick, {&move, &aim})
+			ipkt := input_client_encode(&ic, snap_client_ack(&w.client))
+			ack, took := input_server_take(&is, ipkt, tick)
+			ok &= took
+			ok &= snap_server_ack(&w.server, &w.peer, ack)
+			inputs_for(&is, tick, {&got_move, &got_aim})
+			ok &= got_move == move && got_aim == aim
+		}
+	}
+	testing.expect(t, ok)
 	testing.expect_value(t, errors, 0)
 }
 

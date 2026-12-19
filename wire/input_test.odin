@@ -160,3 +160,57 @@ input_refusals :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	testing.expect_value(t, sv.stats.inputs, 2)
 }
+
+// Mutated input packets (bit flips, cuts, random tails) before each valid one: no crash, and
+// every input the server files is in range, whatever packet it came from.
+@(test)
+input_fuzz :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	cl: Input_Client
+	sv: Input_Server
+	testing.expect(t, input_client_init(&cl, &c, context.allocator))
+	testing.expect(t, input_server_init(&sv, &c, context.allocator))
+	defer input_client_destroy(&cl)
+	defer input_server_destroy(&sv)
+	r := rand.create(23)
+	g := rand.default_random_generator(&r)
+	buf := make([]u8, input_max_bytes(&c) + 16)
+	defer delete(buf)
+	in_range :: proc(p: Pair) -> bool {
+		s := p.move.stick
+		return s.x * s.x + s.y * s.y <= 1.0001 && p.move.yaw >= 0 && p.move.yaw <= 6.2832 &&
+			transmute(u16)p.move.keys < 32 && p.aim.target <= 4095
+	}
+	p, got: Pair
+	accepted, wrong := 0, 0
+	for tick in u32(1) ..= 300 {
+		rand_input(g, &p.move, &p.aim)
+		testing.expect(t, input_client_capture(&cl, tick, {&p.move, &p.aim}))
+		pkt := input_client_encode(&cl, tick - 1)
+		for v in 0 ..< 8 {
+			n := len(pkt)
+			copy(buf, pkt)
+			switch v {
+			case 0, 1, 2, 3:
+				for _ in 0 ..= v { b := rand.int_max(n * 8, g); buf[b / 8] ~= 1 << uint(b % 8) }
+			case 4, 5:
+				n = rand.int_max(n, g)
+			case 6:
+				// The ack and newest tick, then random bytes.
+				n = rand.int_max(len(buf) - 8, g) + 8
+				for &b in buf[8:n] { b = u8(rand.uint32(g)) }
+			case 7:
+				for &b in buf[8:n] { b = u8(rand.uint32(g)) }
+			}
+			if _, ok := input_server_take(&sv, buf[:n], tick); !ok { continue }
+			accepted += 1
+			for k in tick - min(tick - 1, 8) ..= tick + 8 {
+				if inputs_for(&sv, k, {&got.move, &got.aim}) && !in_range(got) { wrong += 1 }
+			}
+		}
+		_, ok := input_server_take(&sv, pkt, tick)
+		_ = ok
+	}
+	testing.expect_value(t, wrong, 0)
+	testing.expectf(t, accepted > 0 && sv.stats.malformed > 0, "accepted %d, %v", accepted, sv.stats)
+}

@@ -3,6 +3,9 @@ package wire
 // codec_gen_test.odin is generated from codec_types_test.odin, from the repo root:
 //   odin run tools/codecgen -- wire --out wire/codec_gen_test.odin --package wire --prefix test_ \
 //       --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed
+// codec_gen_seed_test.odin is the same with --out wire/codec_gen_seed_test.odin --prefix seed_
+// --seed 0x5eee, and codec_gen_plain_test.odin with --out wire/codec_gen_plain_test.odin
+// --prefix plain_ --no-shuffle (and no --seed). example/build.sh checks all three are current.
 
 import "core:math"
 import "core:math/rand"
