@@ -213,7 +213,7 @@ id_unmap :: #force_inline proc "contextless" (m: Id_Map, w: u32) -> u32 {
 
 // ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)].
 ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
-	// A local copy keeps the writer in registers (see lane_put).
+	// A local copy keeps the writer in registers (see codec.lane_put).
 	lw := out^
 	w := &lw
 	defer out^ = lw

@@ -1,10 +1,10 @@
-package wire
+package codec
 
 // The stage 2 codec: the runtime half. tools/codecgen reads the game's synced structs and writes,
 // for each kind of entity and for the combined input row, flat procs (capture, diff, put, get,
 // apply) that call the #force_inline helpers below with every field's constants baked in. The
 // snapshot driver (snapshot.odin) and the input path (input.odin) call those procs through one
-// Codec_Kind table per kind, one indirect call per kind per packet; the loops inside are straight
+// Kind table per kind, one indirect call per kind per packet; the loops inside are straight
 // per-field loops over contiguous arrays.
 //
 // Storage. A kind's quantized state for one tick is a block: for each lane (a scalar slot of at
@@ -40,8 +40,8 @@ package wire
 import "base:intrinsics"
 import "core:math"
 import "core:mem"
-import "bits"
-import "transport"
+import "../bits"
+import "../transport"
 
 Lane_Code :: enum u8 {
 	Delta,
@@ -50,7 +50,7 @@ Lane_Code :: enum u8 {
 }
 
 // Why a decode refused a packet. Truncated is the reader running off the packet's end.
-Codec_Fault :: enum u8 {
+Fault :: enum u8 {
 	None,
 	Truncated,
 	Range, // an absolute value at or past steps, base + delta out of range, or k past the lane's bits
@@ -73,7 +73,7 @@ Capture_Stats :: struct {
 Capture_Proc :: #type proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc)
 Diff_Proc :: #type proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64)
 Put_Proc :: #type proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
-Get_Proc :: #type proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault
+Get_Proc :: #type proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Fault
 Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64)
 
 // One generated kind. The procs:
@@ -90,7 +90,7 @@ Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 //   apply    dequantizes into the game's fields the fields set in masks[id] (masks nil: all).
 // src and dst point at the game's storage: for a state kind one ^#soa[]Kind of max_n slots indexed
 // by id; for the input row one pointer per --input struct, in the order given to the generator.
-Codec_Kind :: struct {
+Kind :: struct {
 	name:        string,
 	fields:      int, // F, at most 64
 	row:         int, // storage bytes of one slot
@@ -113,9 +113,9 @@ Id_Map_Seed :: struct {
 // A generated codec: the state kinds in the order the game declared them, the order they go on the
 // wire, and the input row (fields 0 when the game has no --input struct).
 Codec :: struct {
-	kinds:      []Codec_Kind,
+	kinds:      []Kind,
 	wire_order: []int,
-	input:      Codec_Kind,
+	input:      Kind,
 	build_hash: u64,
 }
 

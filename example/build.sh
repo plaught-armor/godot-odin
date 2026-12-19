@@ -163,15 +163,15 @@ for pkg in ../wire ../wire/*/; do
 	odin test "$pkg" -o:speed 2>&1 | tail -3
 done
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
-# are the ones wire/codec_test.odin and wire/bench/bench.odin document.
+# are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet
 mkdir -p "$scratch/codec"
 codecs=(
 	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
 	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --wire ../ --no-shuffle"
-	"codec_gen_test.odin|../wire --package wire --wire '' --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
-	"codec_gen_seed_test.odin|../wire --package wire --wire '' --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
-	"codec_gen_plain_test.odin|../wire --package wire --wire '' --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
+	"codec/codec_gen_test.odin|../wire/codec --package codec --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
+	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
+	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
 )
 for entry in "${codecs[@]}"; do
 	file=${entry%%|*}

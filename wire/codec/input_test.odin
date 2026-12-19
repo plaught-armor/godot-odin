@@ -1,9 +1,9 @@
-package wire
+package codec
 
 import "core:math/rand"
 import "core:testing"
-import "bits"
-import "transport"
+import "../bits"
+import "../transport"
 
 @(private = "file")
 rand_input :: proc(g: rand.Generator, m: ^Test_Move, a: ^Test_Aim) {
@@ -133,7 +133,7 @@ input_refusals :: proc(t: ^testing.T) {
 	defer delete(buf)
 	copy(buf, pkt)
 	bad: [16]u8
-	refuse :: proc(t: ^testing.T, sv: ^Input_Server, pkt: []u8, fault: Codec_Fault, loc := #caller_location) {
+	refuse :: proc(t: ^testing.T, sv: ^Input_Server, pkt: []u8, fault: Fault, loc := #caller_location) {
 		before := sv.stats.faults[fault]
 		_, ok := input_server_take(sv, pkt, 2)
 		testing.expect(t, !ok, loc = loc)

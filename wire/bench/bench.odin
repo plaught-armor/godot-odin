@@ -7,10 +7,10 @@ package wire_bench
 import "core:fmt"
 import "core:os"
 import "core:time"
-import wire ".."
 import "../transport"
 import "../crypto"
 import "../endpoint"
+import "../codec"
 
 DGRAM :: 1200
 BATCH :: 64
@@ -167,24 +167,24 @@ bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpo
 
 // bench_snapshot times the codec driver on n Bench_Units, 10% moving each tick, against the
 // previous tick: the stage 1 bench's rows and motion. It returns the delta encode ns per entity.
-bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
+bench_snapshot :: proc(n: int, cd: ^codec.Codec, shuffle: string) -> f64 {
 	ROUNDS :: 2000
 	units := make(#soa[]Bench_Unit, n)
 	got := make(#soa[]Bench_Unit, n)
 	defer delete(units)
 	defer delete(got)
-	server: wire.Snap_Server
-	client: wire.Snap_Client
+	server: codec.Server
+	client: codec.Client
 	max_n := []int{n}
-	if !wire.snap_server_init(&server, codec, max_n, {&units}, context.allocator) { return -1 }
-	defer wire.snap_server_destroy(&server)
-	if !wire.snap_client_init(&client, codec, max_n, {&got}, context.allocator) { return -1 }
-	defer wire.snap_client_destroy(&client)
+	if !codec.server_init(&server, cd, max_n, {&units}, context.allocator) { return -1 }
+	defer codec.server_destroy(&server)
+	if !codec.client_init(&client, cd, max_n, {&got}, context.allocator) { return -1 }
+	defer codec.client_destroy(&client)
 	for i in 0 ..< n {
-		id, _ := wire.snap_server_spawn(&server, 0)
+		id, _ := codec.server_spawn(&server, 0)
 		units[id] = {pos = {f32(i), 0, f32(i / 32)}, hp = 1000, alive = true}
 	}
-	peer: wire.Snap_Peer
+	peer: codec.Peer
 	full_enc, full_app, delta_enc, delta_app: time.Duration
 	bytes_full, bytes_delta: int
 	rng := u32(1)
@@ -195,28 +195,28 @@ bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
 			units[i].pos.x += 1
 			units[i].hp -= 1
 		}
-		wire.snap_server_capture(&server)
+		codec.server_capture(&server)
 		// The delta goes against the tick before, the client's newest.
-		wire.snap_server_ack(&server, &peer, wire.snap_client_ack(&client))
+		codec.server_ack(&server, &peer, codec.client_ack(&client))
 		if round % 2 == 0 {
 			// A full snapshot, as to a new client.
-			fresh: wire.Snap_Peer
+			fresh: codec.Peer
 			t0 := time.tick_now()
-			pkt, _ := wire.snap_server_encode(&server, &fresh)
+			pkt, _ := codec.server_encode(&server, &fresh)
 			full_enc += time.tick_since(t0)
 			bytes_full += len(pkt)
 			t0 = time.tick_now()
-			if wire.snap_client_apply(&client, pkt) != .None { fmt.eprintln("full refused"); return -1 }
+			if codec.client_apply(&client, pkt) != .None { fmt.eprintln("full refused"); return -1 }
 			full_app += time.tick_since(t0)
 		}
 		t0 := time.tick_now()
-		pkt, full := wire.snap_server_encode(&server, &peer)
+		pkt, full := codec.server_encode(&server, &peer)
 		if round > 0 { delta_enc += time.tick_since(t0) }
 		if full && round > 0 { fmt.eprintln("delta came out full"); return -1 }
 		if round % 2 == 0 { continue } // already applied this tick
 		bytes_delta += len(pkt)
 		t0 = time.tick_now()
-		if wire.snap_client_apply(&client, pkt) != .None { fmt.eprintln("delta refused"); return -1 }
+		if codec.client_apply(&client, pkt) != .None { fmt.eprintln("delta refused"); return -1 }
 		delta_app += time.tick_since(t0)
 	}
 	if server.capture[0].clamped + server.capture[0].nonfinite != 0 { fmt.eprintln("capture faults"); return -1 }

@@ -14,10 +14,10 @@ import "core:strings"
 import "core:time"
 import "../../godot"
 import "../../godot/Netsync"
-import wire "wire:."
 import "wire:transport"
 import "wire:crypto"
 import "wire:endpoint"
+import "wire:codec"
 
 Net_Kind :: enum u8 {
 	Walker,
@@ -72,10 +72,10 @@ net_below :: proc "contextless" (r: ^Net_Lcg, n: int) -> int {
 
 // Spawns or despawns server entities until `n` live (new ones random, the newest despawn first)
 // and moves about `moving` percent of them. False when a spawn or despawn was refused (logged).
-net_world_step :: proc(s: ^wire.Snap_Server, w: ^Net_World, r: ^Net_Lcg, n, moving: int) -> bool {
+net_world_step :: proc(s: ^codec.Server, w: ^Net_World, r: ^Net_Lcg, n, moving: int) -> bool {
 	kinds := [3]Net_Kind{.Walker, .Flyer, .Swimmer}
 	for len(w.live) < n {
-		id := wire.snap_server_spawn(s, 0) or_return
+		id := codec.server_spawn(s, 0) or_return
 		append(&w.live, id)
 		w.units[id] = {
 			pos   = {f32(net_below(r, 1000)), 0, f32(net_below(r, 1000))},
@@ -85,7 +85,7 @@ net_world_step :: proc(s: ^wire.Snap_Server, w: ^Net_World, r: ^Net_Lcg, n, movi
 		}
 	}
 	for len(w.live) > n {
-		wire.snap_server_despawn(s, 0, pop(&w.live)) or_return
+		codec.server_despawn(s, 0, pop(&w.live)) or_return
 	}
 	for id in w.live {
 		if net_below(r, 100) >= moving { continue }
@@ -126,9 +126,9 @@ net_same_unit :: proc "contextless" (a, b: Net_Unit) -> bool {
 
 // Whether the client holds exactly the server's entities of `tick`: the same ids present, each
 // with the same values.
-net_history_match :: proc(h: ^Net_History, tick: u32, c: ^wire.Snap_Client, w: ^Net_World) -> bool {
+net_history_match :: proc(h: ^Net_History, tick: u32, c: ^codec.Client, w: ^Net_World) -> bool {
 	i := tick % NET_HISTORY
-	pres := wire.snap_client_present(c, 0)
+	pres := codec.client_present(c, 0)
 	if h.tick[i] != tick || pres == nil { return false }
 	for j in 0 ..< max(len(pres), NET_WORDS) {
 		got := pres[j] if j < len(pres) else 0
@@ -142,8 +142,8 @@ net_history_match :: proc(h: ^Net_History, tick: u32, c: ^wire.Snap_Client, w: ^
 }
 
 // The client's entity count at its newest tick.
-net_present_count :: proc(c: ^wire.Snap_Client) -> (n: int) {
-	for word in wire.snap_client_present(c, 0) { n += int(intrinsics.count_ones(word)) }
+net_present_count :: proc(c: ^codec.Client) -> (n: int) {
+	for word in codec.client_present(c, 0) { n += int(intrinsics.count_ones(word)) }
 	return
 }
 
@@ -164,7 +164,7 @@ Net_Opened :: enum u8 {
 // A server and a client Endpoint, each with its Netsync side and world. Allocate it with new: the
 // endpoints, the codec and the worlds must not move once net_sim_open ran.
 Net_Sim :: struct {
-	codec:   wire.Codec,
+	codec:   codec.Codec,
 	sw, cw:  Net_World,
 	server:  Netsync.Server,
 	client:  Netsync.Client,
@@ -428,8 +428,8 @@ Net_Fuzz_Packet :: struct {
 }
 
 // Whether every present entity in `w` holds values its types allow.
-net_world_sound :: proc(c: ^wire.Snap_Client, w: ^Net_World) -> bool {
-	for word, j in wire.snap_client_present(c, 0) {
+net_world_sound :: proc(c: ^codec.Client, w: ^Net_World) -> bool {
+	for word, j in codec.client_present(c, 0) {
 		for b := word; b != 0; b &= b - 1 {
 			id := j * 64 + int(intrinsics.count_trailing_zeros(b))
 			if id >= len(w.units) { return false }
@@ -446,16 +446,16 @@ Net_Client_State :: struct {
 	units:   [dynamic]Net_Unit,
 }
 
-net_state_save :: proc(st: ^Net_Client_State, c: ^wire.Snap_Client, w: ^Net_World) {
-	pres := wire.snap_client_present(c, 0)
+net_state_save :: proc(st: ^Net_Client_State, c: ^codec.Client, w: ^Net_World) {
+	pres := codec.client_present(c, 0)
 	resize(&st.present, len(pres))
 	copy(st.present[:], pres)
 	resize(&st.units, len(w.units))
 	for i in 0 ..< len(w.units) { st.units[i] = w.units[i] }
 }
 
-net_state_same :: proc(st: ^Net_Client_State, c: ^wire.Snap_Client, w: ^Net_World) -> bool {
-	pres := wire.snap_client_present(c, 0)
+net_state_same :: proc(st: ^Net_Client_State, c: ^codec.Client, w: ^Net_World) -> bool {
+	pres := codec.client_present(c, 0)
 	if !slice.equal(pres, st.present[:]) || len(w.units) != len(st.units) { return false }
 	for i in 0 ..< len(w.units) {
 		if !net_same_unit(w.units[i], st.units[i]) { return false }
@@ -511,16 +511,16 @@ NET_FUZZ_ENTITIES :: 32 // ids released are taken again only SNAP_RING ticks lat
 // and an unmutated one must apply to the server's entities of its tick. The client starts empty
 // every case. wire's snap_fuzz runs the same against a codec of two kinds.
 net_case_fuzz :: proc() -> (string, bool) {
-	codec, cok := net_codec(Netsync.engine_log)
+	cd, cok := net_codec(Netsync.engine_log)
 	if !cok { return "fuzz: codec refused", false }
 	sw, cw: Net_World
 	net_world_init(&sw, NET_FUZZ_ENTITIES)
 	net_world_init(&cw, NET_FUZZ_ENTITIES)
 	defer net_world_destroy(&sw)
 	defer net_world_destroy(&cw)
-	server: wire.Snap_Server
-	defer wire.snap_server_destroy(&server)
-	if !wire.snap_server_init(&server, &codec, sw.max_n[:], sw.ptrs[:], context.allocator, Netsync.engine_log) {
+	server: codec.Server
+	defer codec.server_destroy(&server)
+	if !codec.server_init(&server, &cd, sw.max_n[:], sw.ptrs[:], context.allocator, Netsync.engine_log) {
 		return "fuzz: server refused", false
 	}
 	hist: Net_History
@@ -535,20 +535,20 @@ net_case_fuzz :: proc() -> (string, bool) {
 	world := Net_Lcg{5}
 	sizes := [?]int{8, 12, 5, 0, 9}
 	for t in 1 ..= 30 {
-		if !net_world_step(&server, &sw, &world, sizes[(t - 1) / 6], 30) || !wire.snap_server_capture(&server) {
+		if !net_world_step(&server, &sw, &world, sizes[(t - 1) / 6], 30) || !codec.server_capture(&server) {
 			return "fuzz: server step refused", false
 		}
 		tick := server.tick
 		net_history_record(&hist, tick, &sw)
-		peer: wire.Snap_Peer
-		pkt, _ := wire.snap_server_encode(&server, &peer)
+		peer: codec.Peer
+		pkt, _ := codec.server_encode(&server, &peer)
 		fulls[tick] = slice.clone(pkt)
 		append(&pool, Net_Fuzz_Packet{tick = tick, data = slice.clone(pkt)})
 		for back in 1 ..= 6 {
 			b := int(tick) - back * 3
 			if b < 1 { break }
 			peer = {baseline = u32(b)}
-			delta, full := wire.snap_server_encode(&server, &peer)
+			delta, full := codec.server_encode(&server, &peer)
 			if full { continue }
 			append(&pool, Net_Fuzz_Packet{base = u32(b), tick = tick, data = slice.clone(delta)})
 		}
@@ -565,19 +565,19 @@ net_case_fuzz :: proc() -> (string, bool) {
 	start := time.tick_now()
 	for _ in 0 ..< NET_FUZZ_CASES {
 		for i in 0 ..< len(cw.units) { cw.units[i] = {} }
-		client: wire.Snap_Client
-		if !wire.snap_client_init(&client, &codec, cw.max_n[:], cw.ptrs[:], context.allocator, Netsync.engine_log) {
+		client: codec.Client
+		if !codec.client_init(&client, &cd, cw.max_n[:], cw.ptrs[:], context.allocator, Netsync.engine_log) {
 			return "fuzz: client refused", false
 		}
-		defer wire.snap_client_destroy(&client)
+		defer codec.client_destroy(&client)
 		p := pool[net_below(&rng, len(pool))]
-		if p.base != 0 && wire.snap_client_apply(&client, fulls[p.base]) != .None { bad += 1 }
+		if p.base != 0 && codec.client_apply(&client, fulls[p.base]) != .None { bad += 1 }
 		net_state_save(&was, &client, &cw)
 		resize(&buf, len(p.data))
 		copy(buf[:], p.data)
 		how := net_mutate(&rng, &buf)
 		newest := client.newest
-		if wire.snap_client_apply(&client, buf[:]) != .None {
+		if codec.client_apply(&client, buf[:]) != .None {
 			refused += 1
 			if client.newest != newest || !net_state_same(&was, &client, &cw) || how == 0 { bad += 1 }
 			continue
@@ -588,7 +588,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 			valid += 1
 			if !net_history_match(&hist, p.tick, &client, &cw) { bad += 1 }
 		}
-		if wire.snap_client_apply(&client, buf[:]) != .Stale { bad += 1 }
+		if codec.client_apply(&client, buf[:]) != .Stale { bad += 1 }
 	}
 	ms := time.duration_milliseconds(time.tick_since(start))
 	ok := bad == 0 && valid > 0 && refused > 0

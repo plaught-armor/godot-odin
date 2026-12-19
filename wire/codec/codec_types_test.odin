@@ -1,4 +1,4 @@
-package wire
+package codec
 
 // The synced structs of the wire tests and the bench: tools/codecgen writes codec_gen_test.odin from
 // them (see codec_test.odin for the command). One of every field form.

@@ -1,4 +1,4 @@
-package wire
+package codec
 
 // Inputs, client to server: one packet per client tick on an .Unreliable channel, which also
 // carries the client's snapshot ack, so there is no ack packet of its own.
@@ -25,8 +25,8 @@ package wire
 // the server's tick is ahead and dropped.
 
 import "core:mem"
-import "bits"
-import "transport"
+import "../bits"
+import "../transport"
 
 INPUT_RING :: 64
 INPUT_COPIES :: 7 // the most inputs one packet carries: a 3-bit count
@@ -39,7 +39,7 @@ Input_Stats :: struct {
 	ahead:     int, // inputs more than INPUT_RING/2 ticks past the server's tick
 	missing:   int, // inputs_for calls with no input for the tick: the last one repeats
 	malformed: int, // packets refused by a check, by reason in faults
-	faults:    [Codec_Fault]int,
+	faults:    [Fault]int,
 	bytes_in:  int,
 }
 
@@ -79,14 +79,14 @@ input_max_bytes :: proc "contextless" (codec: ^Codec) -> int {
 input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil, redundancy := 4) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator, redundancy = redundancy}
 	if redundancy < 1 || redundancy > INPUT_COPIES {
-		transport.logf(log, .Error, "wire: input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)
+		transport.logf(log, .Error, "wire: codec.input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)
 		return false
 	}
 	err1, err2: mem.Allocator_Error
 	c.blks, err1 = make([]u8, INPUT_COPIES * codec.input.row, allocator)
 	c.out, err2 = make([]u8, input_max_bytes(codec), allocator)
 	if err1 != nil || err2 != nil {
-		transport.logf(log, .Error, "wire: input_client_init: out of memory")
+		transport.logf(log, .Error, "wire: codec.input_client_init: out of memory")
 		input_client_destroy(c)
 		return false
 	}
@@ -109,11 +109,11 @@ input_row :: #force_inline proc "contextless" (blks: []u8, row: int, i: int) -> 
 // logged; one that skips ticks starts the redundant copies over.
 input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool {
 	if c.codec.input.fields == 0 {
-		transport.logf(c.log, .Error, "wire: input_client_capture: the codec has no input kind: run tools/codecgen with --input")
+		transport.logf(c.log, .Error, "wire: codec.input_client_capture: the codec has no input kind: run tools/codecgen with --input")
 		return false
 	}
 	if tick == 0 || tick <= c.newest {
-		transport.logf(c.log, .Error, "wire: input_client_capture: tick %d, not past the newest %d", tick, c.newest)
+		transport.logf(c.log, .Error, "wire: codec.input_client_capture: tick %d, not past the newest %d", tick, c.newest)
 		return false
 	}
 	kd := &c.codec.input
@@ -160,7 +160,7 @@ input_client_encode :: proc(c: ^Input_Client, ack: u32) -> []u8 {
 		kd.put(&w, cur, prev, 1, nil, ids[:], masks[:])
 	}
 	bytes, ok := bits.finish(&w)
-	assert(ok, "wire: input_client_encode: a packet past input_max_bytes")
+	assert(ok, "wire: codec.input_client_encode: a packet past input_max_bytes")
 	return c.out[:bytes]
 }
 
@@ -170,7 +170,7 @@ input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Alloca
 	row := codec.input.row
 	s.store, err = make([]u8, (INPUT_RING + INPUT_COPIES + 1) * row, allocator)
 	if err != nil {
-		transport.logf(log, .Error, "wire: input_server_init: out of memory")
+		transport.logf(log, .Error, "wire: codec.input_server_init: out of memory")
 		s^ = {}
 		return false
 	}
@@ -191,7 +191,7 @@ input_server_destroy :: proc(s: ^Input_Server) {
 }
 
 // Checks pkt and files its inputs; now is the server's tick. Returns the client's ack, for
-// snap_server_ack; ok false for a refused packet, which changes nothing.
+// server_ack; ok false for a refused packet, which changes nothing.
 input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, ok: bool) {
 	s.stats.bytes_in += len(pkt)
 	kd := &s.codec.input
@@ -200,7 +200,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, o
 	ack = bits.get(&r, 32)
 	newest := bits.get(&r, 32)
 	n := int(bits.get(&r, 3))
-	fault := Codec_Fault.None
+	fault := Fault.None
 	if r.bad {
 		fault = .Truncated
 	} else if (n == 0) != (newest == 0) || u32(n) > newest || (n > 0 && kd.fields == 0) {

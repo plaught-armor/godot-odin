@@ -4,10 +4,10 @@ import "core:mem"
 import "core:time"
 import "../../godot"
 import "../../godot/Netsync"
-import wire "wire:."
 import "wire:transport"
 import "wire:crypto"
 import "wire:endpoint"
+import "wire:codec"
 
 // Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server's entity positions
 // sent through godot/Netsync and package wire's generated codec to a spectator client, as deltas
@@ -28,7 +28,7 @@ NetsyncOdin :: struct {
 	server_ptrs: [1]rawptr `godot:"-"`,
 	client_ptrs: [1]rawptr `godot:"-"`,
 	max_n:       [1]int `godot:"-"`,
-	codec:       wire.Codec `godot:"-"`,
+	codec:       codec.Codec `godot:"-"`,
 	server:      Netsync.Server `godot:"-"`,
 	client:      Netsync.Client `godot:"-"`,
 	se:          endpoint.Endpoint `godot:"-"`,
@@ -106,9 +106,9 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	self.server_ents = make(#soa[]Netsync_Ent, n)
 	self.client_ents = make(#soa[]Netsync_Ent, n)
 	self.server_ptrs, self.client_ptrs, self.max_n = {&self.server_ents}, {&self.client_ents}, {n}
-	codec, cok := netsync_codec(Netsync.engine_log)
+	cd, cok := netsync_codec(Netsync.engine_log)
 	if !cok { return false }
-	self.codec = codec
+	self.codec = cd
 	self.opened += {.Sides}
 	if !Netsync.server_init(&self.server, &self.codec, self.max_n[:], self.server_ptrs[:], 1) ||
 	   !Netsync.client_init(&self.client, &self.codec, self.max_n[:], self.client_ptrs[:]) {
@@ -116,7 +116,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	}
 	// Ids come in order from a fresh server: entity i is id i on both sides.
 	for i in 0 ..< n {
-		id, sok := wire.snap_server_spawn(&self.server.snap, 0)
+		id, sok := codec.server_spawn(&self.server.snap, 0)
 		if !sok || int(id) != i {
 			godot.error("odin: NetsyncOdin.setup: spawn %d gave id %d (ok %v)", i, id, sok)
 			return false

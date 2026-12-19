@@ -1,18 +1,20 @@
-package wire
+package codec
 
 // codec_gen_test.odin is generated from codec_types_test.odin, from the repo root:
-//   odin run tools/codecgen -- wire --out wire/codec_gen_test.odin --package wire --prefix test_ \
-//       --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed
-// codec_gen_seed_test.odin is the same with --out wire/codec_gen_seed_test.odin --prefix seed_
-// --seed 0x5eee, and codec_gen_plain_test.odin with --out wire/codec_gen_plain_test.odin
-// --prefix plain_ --no-shuffle (and no --seed). example/build.sh checks all three are current.
+//   odin run tools/codecgen -- wire/codec --out wire/codec/codec_gen_test.odin --package codec \
+//       --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move \
+//       --input Test_Aim --seed 0x5eed
+// codec_gen_seed_test.odin is the same with --out wire/codec/codec_gen_seed_test.odin
+// --prefix seed_ --seed 0x5eee, and codec_gen_plain_test.odin with
+// --out wire/codec/codec_gen_plain_test.odin --prefix plain_ --no-shuffle (and no --seed).
+// example/build.sh checks all three are current.
 
 import "core:math"
 import "core:math/rand"
 import "core:mem"
 import "core:testing"
-import "bits"
-import "transport"
+import "../bits"
+import "../transport"
 
 @(private = "file")
 rand_ship :: proc(g: rand.Generator, s: ^Test_Ship) {
@@ -80,7 +82,7 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	n, wok := bits.finish(&w)
 	testing.expect(t, wok)
 	rd := bits.reader(buf[:n])
-	testing.expect_value(t, k.get(&rd, blk, MAX_N, ids[:], nil, masks), Codec_Fault.None)
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, ids[:], nil, masks), Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	k.apply(dst, blk, MAX_N, ids[:], nil)
 	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "id %d: %v != %v", id, got[id], ships[id]) }
@@ -110,7 +112,7 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	testing.expectf(t, n < full_bytes / 4, "delta %d B, full %d B", n, full_bytes)
 	copy(blk, prev)
 	rd = bits.reader(buf[:n])
-	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Codec_Fault.None)
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	k.apply(dst, blk, MAX_N, c_ids[:], masks)
 	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "id %d: %v != %v", id, got[id], ships[id]) }
@@ -118,7 +120,7 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	// Truncated by a byte: refused as truncated.
 	copy(blk, prev)
 	rd = bits.reader(buf[:n - 1])
-	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Codec_Fault.Truncated)
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Fault.Truncated)
 }
 
 // Out of range and non-finite at capture: clamped, or the last value, counted, logged once a field.
@@ -182,7 +184,7 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 	n, ok := bits.finish(&w)
 	testing.expect(t, ok)
 	rd := bits.reader(buf[:n])
-	testing.expect_value(t, k.get(&rd, blk, 1, ids, nil, masks[:]), Codec_Fault.None)
+	testing.expect_value(t, k.get(&rd, blk, 1, ids, nil, masks[:]), Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	m2: Test_Move
 	a2: Test_Aim

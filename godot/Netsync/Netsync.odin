@@ -6,7 +6,7 @@
 // it needs no wire. A project that does builds with `-collection:wire=<godot-odin>/wire`.
 //
 // The game's state and input structs carry wire tags, and tools/codecgen makes their codec (see
-// wire/codec.odin): server and client pass the same codec, and its build_hash as the endpoints'
+// wire/codec/codec.odin): server and client pass the same codec, and its build_hash as the endpoints'
 // endpoint.Config.build_hash, so a peer built from another schema or seed is refused at hello.
 // What this package adds to wire: wire's messages logged as engine errors and warnings, and the
 // frame loop that ties a wire snapshot and the inputs to an endpoint's channels. Full snapshots
@@ -19,9 +19,9 @@ package Netsync
 
 import "core:mem"
 import "../../godot"
-import wire "wire:."
 import "wire:transport"
 import "wire:endpoint"
+import "wire:codec"
 
 CHANNEL_FULL :: 0
 CHANNEL_DELTA :: 1
@@ -41,25 +41,25 @@ engine_log :: proc(level: transport.Log_Level, msg: string) {
 }
 
 Server :: struct {
-	snap:      wire.Snap_Server,
-	peers:     []wire.Snap_Peer, // by connection index
-	inputs:    []wire.Input_Server, // by connection index
+	snap:      codec.Server,
+	peers:     []codec.Peer, // by connection index
+	inputs:    []codec.Input_Server, // by connection index
 	live:      []endpoint.Conn_Handle,
 	is_live:   []bool,
 	allocator: mem.Allocator,
 	dropped:   int, // snapshots endpoint.send refused (a full window or table)
 }
 
-// codec is the generated codec; max_n and src are as wire.snap_server_init takes them (per kind,
+// cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
 // endpoint.Config.max_conns (0 for 64).
-server_init :: proc(s: ^Server, codec: ^wire.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator) -> bool {
+server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator) -> bool {
 	s^ = {allocator = allocator}
 	n := max_conns if max_conns > 0 else 64
-	if !wire.snap_server_init(&s.snap, codec, max_n, src, allocator, engine_log) { return false }
+	if !codec.server_init(&s.snap, cd, max_n, src, allocator, engine_log) { return false }
 	err1, err2, err3, err4: mem.Allocator_Error
-	s.peers, err1 = make([]wire.Snap_Peer, n, allocator)
-	s.inputs, err2 = make([]wire.Input_Server, n, allocator)
+	s.peers, err1 = make([]codec.Peer, n, allocator)
+	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
 	s.is_live, err4 = make([]bool, n, allocator)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
@@ -68,7 +68,7 @@ server_init :: proc(s: ^Server, codec: ^wire.Codec, max_n: []int, src: []rawptr,
 		return false
 	}
 	for &in_s in s.inputs {
-		if !wire.input_server_init(&in_s, codec, allocator, engine_log) {
+		if !codec.input_server_init(&in_s, cd, allocator, engine_log) {
 			server_destroy(s)
 			return false
 		}
@@ -77,8 +77,8 @@ server_init :: proc(s: ^Server, codec: ^wire.Codec, max_n: []int, src: []rawptr,
 }
 
 server_destroy :: proc(s: ^Server) {
-	wire.snap_server_destroy(&s.snap)
-	for &in_s in s.inputs { wire.input_server_destroy(&in_s) }
+	codec.server_destroy(&s.snap)
+	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
 	delete(s.inputs, s.allocator)
 	delete(s.live, s.allocator)
@@ -95,14 +95,14 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 	#partial switch ev.kind {
 	case .Connected:
 		s.peers[i], s.live[i], s.is_live[i] = {}, ev.conn, true
-		wire.input_server_reset(&s.inputs[i])
+		codec.input_server_reset(&s.inputs[i])
 	case .Disconnected, .Timed_Out:
 		s.is_live[i] = false
 	case .Message:
 		if ev.channel != CHANNEL_INPUT || !s.is_live[i] || s.live[i] != ev.conn { return false }
 		// A refused packet is counted in the client's Input_Stats; the next one carries its inputs.
-		if ack, ok := wire.input_server_take(&s.inputs[i], ev.data, s.snap.tick); ok {
-			wire.snap_server_ack(&s.snap, &s.peers[i], ack)
+		if ack, ok := codec.input_server_take(&s.inputs[i], ev.data, s.snap.tick); ok {
+			codec.server_ack(&s.snap, &s.peers[i], ack)
 		}
 		return true
 	}
@@ -115,16 +115,16 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []rawptr) -> (fresh: bool) {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return false }
-	return wire.inputs_for(&s.inputs[i], tick, dst)
+	return codec.inputs_for(&s.inputs[i], tick, dst)
 }
 
 // Captures the game's state as the next tick (s.snap.tick) and queues it for every connected
 // client. False when the capture was refused (logged).
 server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
-	if !wire.snap_server_capture(&s.snap) { return false }
+	if !codec.server_capture(&s.snap) { return false }
 	for live, i in s.is_live {
 		if !live { continue }
-		pkt, full := wire.snap_server_encode(&s.snap, &s.peers[i])
+		pkt, full := codec.server_encode(&s.snap, &s.peers[i])
 		if endpoint.send(e, s.live[i], CHANNEL_FULL if full else CHANNEL_DELTA, pkt, now_ns) != .Ok {
 			// The client acks no tick it never got, so the next tick is against the same baseline.
 			s.dropped += 1
@@ -134,27 +134,27 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 }
 
 Client :: struct {
-	snap:      wire.Snap_Client,
-	input:     wire.Input_Client,
+	snap:      codec.Client,
+	input:     codec.Input_Client,
 	conn:      endpoint.Conn_Handle,
 	connected: bool,
 }
 
-// codec, max_n and dst as wire.snap_client_init takes them; dst must outlive the client.
+// cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
 // redundancy is how many of the last ticks' inputs each input packet carries, 1 to 7.
-client_init :: proc(c: ^Client, codec: ^wire.Codec, max_n: []int, dst: []rawptr, allocator := context.allocator, redundancy := 4) -> bool {
+client_init :: proc(c: ^Client, cd: ^codec.Codec, max_n: []int, dst: []rawptr, allocator := context.allocator, redundancy := 4) -> bool {
 	c^ = {}
-	if !wire.snap_client_init(&c.snap, codec, max_n, dst, allocator, engine_log) { return false }
-	if !wire.input_client_init(&c.input, codec, allocator, engine_log, redundancy) {
-		wire.snap_client_destroy(&c.snap)
+	if !codec.client_init(&c.snap, cd, max_n, dst, allocator, engine_log) { return false }
+	if !codec.input_client_init(&c.input, cd, allocator, engine_log, redundancy) {
+		codec.client_destroy(&c.snap)
 		return false
 	}
 	return true
 }
 
 client_destroy :: proc(c: ^Client) {
-	wire.snap_client_destroy(&c.snap)
-	wire.input_client_destroy(&c.input)
+	codec.client_destroy(&c.snap)
+	codec.input_client_destroy(&c.input)
 	c^ = {}
 }
 
@@ -169,7 +169,7 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 		c.connected = false
 	case .Message:
 		if ev.channel != CHANNEL_FULL && ev.channel != CHANNEL_DELTA { return false, false }
-		return true, wire.snap_client_apply(&c.snap, ev.data) == .None
+		return true, codec.client_apply(&c.snap, ev.data) == .None
 	}
 	return false, false
 }
@@ -181,7 +181,7 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 // connected, or the capture or the send was refused.
 client_send_input :: proc(c: ^Client, e: ^endpoint.Endpoint, src: []rawptr, tick: u32, now_ns: i64) -> bool {
 	if !c.connected { return false }
-	if src != nil && !wire.input_client_capture(&c.input, tick, src) { return false }
-	pkt := wire.input_client_encode(&c.input, wire.snap_client_ack(&c.snap))
+	if src != nil && !codec.input_client_capture(&c.input, tick, src) { return false }
+	pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
 	return endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok
 }
