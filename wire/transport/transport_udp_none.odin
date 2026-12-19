@@ -9,7 +9,7 @@ package transport
 Udp :: struct {}
 
 local :: proc(t: ^Transport) -> Addr { return {} }
-kernel_drops :: proc(t: ^Transport) -> int { return 0 }
+kernel_queue :: proc(t: ^Transport) -> (q: Kernel_Queue, ok: bool) { return {}, true }
 
 @(private)
 udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {

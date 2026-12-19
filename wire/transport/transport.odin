@@ -225,6 +225,15 @@ logf :: proc(log: Log_Proc, level: Log_Level, format: string, args: ..any) {
 	log(level, fmt.bprintf(buf[:], format, ..args))
 }
 
+// What kernel_queue reads. queued and limit are in the kernel's own accounting: each datagram
+// costs its buffer's truesize (several hundred bytes over its payload), and limit is twice the
+// SO_RCVBUF asked for. A datagram that arrives with queued past limit is dropped and counted.
+Kernel_Queue :: struct {
+	drops:  int, // datagrams dropped since the socket opened, its queue full
+	queued: int, // bytes queued
+	limit:  int, // the queue's limit in bytes
+}
+
 // Counts sent (the datagrams that left) out of n tried.
 @(private)
 tx_count :: proc(t: ^Transport, sent: []Datagram, n: int) {

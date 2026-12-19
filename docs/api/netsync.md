@@ -392,7 +392,19 @@ At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's four chann
 reliable) a connection costs about 334 KiB, so 64 connections cost about 20.9 MiB. With GRO on, the default 64 receive
 slots cost 4 MiB, against 75 KiB without it. `.Uring` at the default 64 slots and 1200-byte MTU
 costs 64 × 1344 = 84 KiB of pool. The kernel's own socket buffers come on top:
-`sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`.
+`sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`. Past the cap the
+transport tries `SO_RCVBUFFORCE` (it needs `CAP_NET_ADMIN`), and a `sock_buf` set in the
+config that the kernel still caps logs a warning with the size granted. `transport.kernel_queue`
+reads the queue as the kernel counts it: its drops, the bytes queued and the limit.
+
+A server that drains once a tick must queue a whole tick of arrivals while it sleeps. The kernel
+charges each queued datagram its truesize, not its payload: 960 bytes for a 100-byte datagram on
+loopback here. Its limit is twice `sock_buf`. So the `sock_buf` that drops nothing is
+
+    sock_buf = arrivals per second × tick length × truesize × 1.25 / 2
+
+with 25% headroom. 1024 clients at 30 datagrams a second each at 60 Hz need 1024 × 30 / 60 × 960 ×
+1.25 / 2 = 300 KiB, under the default.
 
 ## Loss
 
@@ -605,6 +617,36 @@ on loopback it ran 27 to 32% slower, at 2468 and 2582 ns a 1200-byte datagram ag
 1996, and 411 and 428 ns a datagram in a 64 KiB GSO batch against 314 to 336. Each send completes
 twice (the result, then the buffer's release), and loopback copies the payload anyway, so the
 notification is pure cost there.
+
+The flood gate (`wire/bench flood`) sends more than a server can take: 1024 `.Udp` clients
+split over 4 threads for 1 s at full rate, or one client sending 65536 datagrams back to back,
+into one server with 64 slots. After the load it drains the queue (the recovery time, to its
+last datagram), then every client sends one datagram, and all must arrive. On every row the
+datagrams lost match the kernel's drop count exactly. Medians of 3 runs:
+
+| Load | Server | Sent | Received | Drops | Drain, ns a datagram | Recovery, ms |
+|---|---|---|---|---|---|---|
+| Continuous | `.Udp` | 1751040 | 100% | 0 | 474.0 | 2.19 |
+| Continuous | `.Uring` | 1699840 | 100% | 0 | 462.8 | 1.74 |
+| 60 Hz, drained until empty | `.Udp` | 1652736 | 80.9% | 312839 | 417.0 | 4.96 |
+| 60 Hz, drained until empty | `.Uring` | 1644544 | 66.2% | 557794 | 376.4 | 4.36 |
+| 60 Hz, `sock_buf` for a tick | `.Udp` | 1654784 | 81.2% | 308651 | 415.2 | 4.97 |
+| 60 Hz, `sock_buf` for a tick | `.Uring` | 1644544 | 66.7% | 546063 | 379.4 | 5.09 |
+| One source burst, 60 Hz | `.Udp` | 65536 | 100% | 0 | 504.9 | 0.81 |
+| One source burst, 60 Hz | `.Uring` | 65536 | 100% | 0 | 433.2 | 1.39 |
+
+Continuous and burst rows gate on `.Uring` dropping no more than `.Udp`. At 60 Hz the server
+empties the queue each tick, then sleeps to the next one, and its drops reward the slower
+drainer. With arrivals at r_a and draining at r_d, a tick that starts with Q0 queued drains for
+Q0 / (r_d - r_a) and takes Q0 × r_d / (r_d - r_a) datagrams. A faster drain empties the queue
+sooner and sleeps longer, so more of the tick's arrivals overflow the socket buffer while it
+sleeps. That row's drops are reported only; it gates on the drain, and `.Uring` drains 10% faster.
+
+The sized row sets `sock_buf` by the formula under Memory, from the arrival rate the row before
+measured (1.65 M datagrams a second, far past any real server's): 33 MB of queue. This host's
+`net.core.rmem_max` is 4 MiB, so the kernel grants an 8 MiB queue and the row fails, with the
+drops above. With `rmem_max` raised past 16 MB (or `CAP_NET_ADMIN`), both backends must drop
+nothing there.
 
 ## Roadmap
 

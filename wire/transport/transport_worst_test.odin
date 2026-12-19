@@ -189,7 +189,9 @@ test_worst_slow_consumer :: proc(t: ^testing.T) {
 		drain_for(&r, &s, 300 * time.Millisecond)
 		blast_stop(&bl)
 		drain_for(&r, &s, 0)
-		drops := kernel_drops(&r)
+		kq, kok := kernel_queue(&r)
+		testing.expect(t, kok)
+		drops := kq.drops
 		fmt.printfln("slow consumer %v: sent %d, received %d, kernel drops %d, held %d, rearms %d, nobufs %d",
 			rb, bl.sent, s.got, drops, len(held), r.stats.rx_rearms, r.stats.rx_nobufs)
 		testing.expectf(t, stale == 0, "%v: %d held views changed while held", rb, stale)
@@ -265,7 +267,9 @@ test_worst_fault_under_load :: proc(t: ^testing.T) {
 	drain_for(&r, &s, 300 * time.Millisecond)
 	blast_stop(&bl)
 	drain_for(&r, &s, 0)
-	drops := kernel_drops(&r)
+	kq, kok := kernel_queue(&r)
+	testing.expect(t, kok)
+	drops := kq.drops
 	fmt.printfln("fault under load: sent %d, received %d, kernel drops %d, held %d at the fault", bl.sent, s.got, drops, n)
 	testing.expect(t, n > 0)
 	testing.expect_value(t, s.bad, 0)

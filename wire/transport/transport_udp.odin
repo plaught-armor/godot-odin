@@ -64,18 +64,20 @@ local :: proc(t: ^Transport) -> Addr {
 	return t.udp.local
 }
 
-// Datagrams the kernel dropped at the socket since it opened, because its receive queue was full
-// (SO_MEMINFO's SK_MEMINFO_DROPS); 0 on the Ring, -1 when the kernel refuses. One system call:
-// read it for stats, not every tick.
-kernel_drops :: proc(t: ^Transport) -> int {
-	if !t.udp.opened { return 0 }
+// The socket's receive queue as the kernel counts it (SO_MEMINFO), on .Udp and .Uring; all zero on
+// the Ring. ok is false when the kernel refuses. One system call: read it for stats, not every tick.
+kernel_queue :: proc(t: ^Transport) -> (q: Kernel_Queue, ok: bool) {
+	if !t.udp.opened { return {}, true }
 	SO_MEMINFO :: 55
 	SK_MEMINFO_VARS :: 9
+	SK_MEMINFO_RMEM_ALLOC :: 0
+	SK_MEMINFO_RCVBUF :: 1
 	SK_MEMINFO_DROPS :: 8
 	v: [SK_MEMINFO_VARS]u32
 	n := i32(size_of(v))
 	ret := linux.syscall(linux.SYS_getsockopt, t.udp.fd, uintptr(linux.SOL_SOCKET), uintptr(SO_MEMINFO), &v, &n)
-	return int(v[SK_MEMINFO_DROPS]) if ret == 0 && n == size_of(v) else -1
+	if ret != 0 || n != size_of(v) { return {}, false }
+	return {drops = int(v[SK_MEMINFO_DROPS]), queued = int(v[SK_MEMINFO_RMEM_ALLOC]), limit = int(v[SK_MEMINFO_RCVBUF])}, true
 }
 
 // core:sys/linux getsockopt_sock takes ^$T with T a pointer and passes size_of(T), so it cannot
@@ -115,6 +117,19 @@ udp_socket_open :: proc(t: ^Transport, cfg: Config) -> bool {
 	linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.SNDBUF, &want)
 	u.rcvbuf = sock_int(u.fd, .RCVBUF)
 	u.sndbuf = sock_int(u.fd, .SNDBUF)
+	// Past net.core.rmem_max (wmem_max) the kernel grants less, without an error. The FORCE
+	// options go past it with CAP_NET_ADMIN; without it they fail and the capped size stays.
+	if u.rcvbuf < 2 * int(want) {
+		linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.RCVBUFFORCE, &want)
+		u.rcvbuf = sock_int(u.fd, .RCVBUF)
+	}
+	if u.sndbuf < 2 * int(want) {
+		linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.SNDBUFFORCE, &want)
+		u.sndbuf = sock_int(u.fd, .SNDBUF)
+	}
+	if cfg.sock_buf > 0 && u.rcvbuf < 2 * int(want) {
+		logf(t.log, .Warning, "wire: asked for a %d-byte socket receive buffer, the kernel granted %d (net.core.rmem_max caps it; raising it past needs CAP_NET_ADMIN)", want, u.rcvbuf / 2)
+	}
 	if cfg.gso {
 		zero: i32 = 0
 		if linux.setsockopt(u.fd, linux.SOL_UDP, linux.Socket_UDP_Option.SEGMENT, &zero) == .NONE {
