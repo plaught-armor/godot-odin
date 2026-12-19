@@ -12,15 +12,17 @@ import "core:mem"
 //          and for tests: no socket, and no copy, as the sender writes into the slot the receiver
 //          reads.
 //
-// A later io_uring backend is one more enum value: buffers already come from pools the transport
-// owns, which is what registered buffers need.
+//   .Uring the .Udp socket, received through one io_uring multishot RECVMSG over a provided
+//          buffer ring (transport_uring_linux.odin); sends are the .Udp backend's sendmmsg. Linux
+//          6.1 or later; any setup step it cannot take logs an error and the transport opens as
+//          .Udp on the same socket.
 //
 // The conditioner (conditioner.odin), when configured, sits on send for either backend: it drops,
 // delays, jitters and duplicates datagrams from a seeded generator. It copies, so the Ring backend
 // is no longer copy-free with it on.
 //
 // No clock is read here: every call that can move time takes now_ns. One transport is used from
-// one thread.
+// one thread; for .Uring it must be the thread that opened it (the ring is bound to it).
 
 Backend :: enum u8 {
 	Udp,

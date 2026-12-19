@@ -107,6 +107,27 @@ and expires after 5 s. Once half of `max_conns` are pending, a hello must echo a
 which a spoofer cannot do. With no slot free, a hello takes the oldest pending slot, never a
 confirmed one.
 
+### Transport backends
+
+`cfg.transport.backend` picks how datagrams move:
+
+- `.Udp`: a non-blocking UDP socket, sent with `sendmmsg` and received with `recvmmsg`, with GSO
+  and GRO when the kernel has them.
+- `.Uring`: the same socket, received through io_uring: one multishot `RECVMSG` over a provided
+  buffer ring, so a receive costs no syscall while completions are waiting. Sends are `.Udp`'s
+  `sendmmsg`. It needs Linux 6.1 (`SINGLE_ISSUER` and `DEFER_TASKRUN`) and the kernel's
+  `RECVMSG` and `ASYNC_CANCEL` opcodes, checked by probe. If any setup step fails, `open` logs an
+  error naming the step and the errno and opens as `.Udp` on the same socket. An error once
+  open (a completion the backend cannot account for) does the same, after the multishot is
+  cancelled and drained. Off Linux, `.Uring` opens as `.Udp` with that error.
+- `.Ring`: an in-process pair of rings, no socket, for a host who also plays and for tests.
+
+**A `.Uring` transport belongs to the thread that opened it.** The ring is bound to that thread:
+the kernel posts completions only when it enters the ring. Open, poll and close the endpoint on
+one thread; a game that runs its network off the main thread opens the endpoint on that thread.
+A call from another thread panics under `-debug` and, in a release build, logs one error and
+does nothing.
+
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
 client whose hash differs, and both sides log an error naming both hashes. The codec's hash
 changes with every synced struct, tag and seed; a game that changes its channel list or anything
@@ -332,6 +353,7 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 | `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
+| `Config.rx_slots` | 64 | datagrams one `recv_batch` takes; for `.Uring`, rounded up to a power of two, the buffers in its ring |
 | `endpoint.FRAG_BYTES` | 1151 | message bytes one data packet carries |
 
 ## Ticks
@@ -360,6 +382,7 @@ game's `#soa` slices are `max_n` slots from the start.
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
 | All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
 | UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
+| io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
@@ -367,7 +390,8 @@ game's `#soa` slices are `max_n` slots from the start.
 
 At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's four channels, two of them
 reliable) a connection costs about 334 KiB, so 64 connections cost about 20.9 MiB. With GRO on, the default 64 receive
-slots cost 4 MiB, against 75 KiB without it. The kernel's own socket buffers come on top:
+slots cost 4 MiB, against 75 KiB without it. `.Uring` at the default 64 slots and 1200-byte MTU
+costs 64 × 1344 = 84 KiB of pool. The kernel's own socket buffers come on top:
 `sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`.
 
 ## Loss
@@ -540,11 +564,53 @@ is slower. The raw-float rows do no checks and send floats whole. A Purchase is 
 way: the codec's cost there is its framing and id bits, and it is 1.5 bytes smaller. A World
 message is about half a batch, so about half of them run past a batch's end and split it in place.
 
+`.Uring` against `.Udp`, from one run (`wire/bench`'s transport, endpoint and uring rows), so the
+two columns compare; the tables above come from an earlier, faster run of the same machine:
+
+| Mode | `.Udp` | `.Uring` |
+|---|---|---|
+| Transport, k datagrams/s | 454 | 441 |
+| Transport with GSO and GRO, k datagrams/s | 5445 | 5419 |
+| Endpoint, ChaCha20-Poly1305, k messages/s | 206 | 206 |
+| Endpoint with GSO and GRO, ChaCha20-Poly1305, k messages/s | 360 | 352 |
+| Endpoint, ChaCha20-Poly1305 tag 8, k messages/s | 193 | 201 |
+
+Those rows pair one sender with one receiver on loopback, so the send side's syscalls dominate and
+the backends land within run-to-run noise. The receive gate (`wire/bench uring`) measures what the
+backend changes: two servers, one `.Udp` and one under test, take the same traffic from `n`
+`.Udp` clients in alternating rounds, and each round times only the server's drain and its reply
+`send_batch`. Medians of 5 runs, in ns a datagram:
+
+| n | rx_slots | Server | Receive | Send | Drops | Rearms |
+|---|---|---|---|---|---|---|
+| 64 | 64 | `.Udp` against `.Udp` | 306.3 / 303.8 (-0.8%) | 1881.9 / 1903.2 (+1.1%) | 0 | 0 |
+| 64 | 64 | `.Udp` against `.Uring` | 303.6 / 253.1 (-16.6%) | 1899.1 / 1902.8 (+0.2%) | 0 | 7805 |
+| 256 | 64 | `.Udp` against `.Udp` | 344.1 / 345.2 (+0.3%) | 2232.1 / 2234.9 (+0.1%) | 0 | 0 |
+| 256 | 64 | `.Udp` against `.Uring` | 334.2 / 292.8 (-12.4%) | 2169.3 / 2164.1 (-0.2%) | 0 | 7795 |
+| 1024 | 64 | `.Udp` against `.Udp` | 409.3 / 401.1 (-2.0%) | 2656.0 / 2671.0 (+0.6%) | 0 | 0 |
+| 1024 | 64 | `.Udp` against `.Uring` | 416.0 / 361.9 (-13.0%) | 2701.9 / 2702.6 (+0.0%) | 0 | 7755 |
+| 1024 | 256 | `.Udp` against `.Uring` | 403.1 / 364.3 (-9.6%) | 2626.0 / 2633.7 (+0.3%) | 0 | 1935 |
+| 1024 | 1024 | `.Udp` against `.Uring` | 474.7 / 431.9 (-9.0%) | 2698.1 / 2747.9 (+1.8%) | 0 | 0 |
+
+The `.Udp` against `.Udp` rows are the noise floor: the second server runs up to about 2% off the
+first, either way. The bench fails if `.Uring` receives slower than `.Udp` or drops more at any
+`n` with the default 64 slots; the send column is reported only, since both backends send through
+the same `sendmmsg`. A rearm is the multishot receive ending when the provided buffers run out
+(`nobufs`) and being submitted again. Even with the rearms, 64 slots receive faster than the `recvmmsg` they
+replace, and faster than 1024 slots, which end the rearms but spend 1.3 MiB of pool, so 64 stays
+the default.
+
+Zero-copy send (`IORING_OP_SEND_ZC` on the same ring) was measured against `sendmmsg` and dropped:
+on loopback it ran 27 to 32% slower, at 2468 and 2582 ns a 1200-byte datagram against 1856 to
+1996, and 411 and 428 ns a datagram in a 64 KiB GSO batch against 314 to 336. Each send completes
+twice (the result, then the buffer's release), and loopback copies the payload anyway, so the
+notification is pure cost there.
+
 ## Roadmap
 
 1. Done: `wire` (UDP and ring transports, Noise endpoint, channels, snapshot) and `godot/Netsync`.
 2. Done: the generated codec (`tools/codecgen`): quantization, bit packing, id-based spawns and despawns, inputs with the ack, and a per-build shuffle of the packet layout.
-3. An io_uring transport.
+3. Done: the io_uring transport (`.Uring`).
 4. Replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Client prediction and reconciliation.
 6. Server-side validation of client input, and bot detection that flags players rather than banning them.
