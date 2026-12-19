@@ -152,7 +152,7 @@ SHORT_TAG_BYTES :: 8
 // J0 + 1, so a packet must stay below 2^32 - 2 blocks.
 MAX_SEAL_BYTES :: 65535
 #assert(1 + (MAX_SEAL_BYTES + 15) / 16 < 1 << 32 - 1)
-// Failed tags one tag-8 connection takes before it closes (see the top comment for the bound).
+// Failed tags one tag-8 key takes before its connection closes (see the top comment for the bound).
 CHACHA_8_FAIL_LIMIT :: u64(1) << 32
 AES_GCM_8_FAIL_LIMIT :: u64(1) << 26
 SEQ_LIMIT :: u64(1) << 60
