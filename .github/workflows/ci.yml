@@ -40,7 +40,10 @@ jobs:
   test:
     needs: build
     runs-on: ubuntu-latest
-    container: archlinux:latest
+    # Docker's default seccomp profile refuses io_uring_setup, which the .Uring transport tests need.
+    container:
+      image: archlinux:latest
+      options: --security-opt seccomp=unconfined
     defaults:
       run:
         shell: bash
