@@ -41,6 +41,7 @@ import "base:intrinsics"
 import "core:math"
 import "core:mem"
 import "bits"
+import "transport"
 
 Lane_Code :: enum u8 {
 	Delta,
@@ -69,7 +70,7 @@ Capture_Stats :: struct {
 	logged_nonfinite: u64,
 }
 
-Capture_Proc :: #type proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: Log_Proc)
+Capture_Proc :: #type proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc)
 Diff_Proc :: #type proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64)
 Put_Proc :: #type proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
 Get_Proc :: #type proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Codec_Fault
@@ -223,19 +224,19 @@ lane_region :: #force_inline proc "contextless" ($T: typeid, blk: []u8, at, lane
 }
 
 @(private)
-log_clamp :: proc(log: Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
+log_clamp :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
 	cs.clamped += 1
 	if cs.logged_clamp & bit != 0 { return }
 	cs.logged_clamp |= bit
-	logf(log, .Error, "wire: capture: %s of id %d is %v, outside its declared range: clamped (logged once per field, counted in Capture_Stats.clamped)", name, id, value)
+	transport.logf(log, .Error, "wire: capture: %s of id %d is %v, outside its declared range: clamped (logged once per field, counted in Capture_Stats.clamped)", name, id, value)
 }
 
 @(private)
-log_nonfinite :: proc(log: Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
+log_nonfinite :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
 	cs.nonfinite += 1
 	if cs.logged_nonfinite & bit != 0 { return }
 	cs.logged_nonfinite |= bit
-	logf(log, .Error, "wire: capture: %s of id %d is %v: sent its last value instead (logged once per field, counted in Capture_Stats.nonfinite)", name, id, value)
+	transport.logf(log, .Error, "wire: capture: %s of id %d is %v: sent its last value instead (logged once per field, counted in Capture_Stats.nonfinite)", name, id, value)
 }
 
 // A ranged float to its step index. WRAP takes it mod STEPS; otherwise an index outside [0, STEPS)
@@ -259,7 +260,7 @@ dequant_f32 :: #force_inline proc "contextless" (k: u32, $MIN, $Q: f64) -> f32 {
 
 // Captures a field of N ranged f32 components (a scalar when N is 1). A field with any component
 // non-finite keeps all its components' previous values.
-cap_f32 :: #force_inline proc(src: [^]f32, dst, prev: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool) {
+cap_f32 :: #force_inline proc(src: [^]f32, dst, prev: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool) {
 	for id in ids {
 		x := src[int(id) * N:][:N]
 		finite := true
@@ -288,7 +289,7 @@ apply_f32 :: #force_inline proc "contextless" (dst: [^]f32, src: []$T, ids: []u3
 
 // A norm<= bound on a ranged f32 vector: after quantizing, a vector whose norm is past LIMIT is
 // scaled onto it and quantized again, and reported as clamped.
-cap_norm :: #force_inline proc(src: [^]f32, dst: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $LIMIT: f64) {
+cap_norm :: #force_inline proc(src: [^]f32, dst: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $LIMIT: f64) {
 	for id in ids {
 		v: [N]f64
 		sum: f64
@@ -327,7 +328,7 @@ check_norm :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, 
 }
 
 // A ranged integer field of source type S: v - MIN, clamped into STEPS.
-cap_int :: #force_inline proc(src: [^]$S, dst: []$T, ids: []u32, cs: ^Capture_Stats, log: Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64) {
+cap_int :: #force_inline proc(src: [^]$S, dst: []$T, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64) {
 	for id in ids {
 		v := i64(src[id]) - MIN
 		if v < 0 || v > i64(STEPS - 1) {
@@ -348,7 +349,7 @@ apply_int :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u32
 // A field sent as its bits: an untagged integer, bool, raw f32, or (with VALID narrower than the
 // bits) a bit_set, whose bits past its card are clamped off and reported. An enum is a ranged
 // integer of its index.
-cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, ids: []u32, cs: ^Capture_Stats, log: Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64) {
+cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64) {
 	#assert(size_of(S) == size_of(U))
 	for id in ids {
 		v := u64(transmute(U)src[id])
@@ -370,7 +371,7 @@ apply_bits :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u3
 // A unit quaternion in smallest-three: lane 0 the left-out index, lanes 1 to 3 the components, BITS
 // each. Off unit length by more than 1e-3 squared is normalized and reported as clamped; zero or
 // non-finite keeps the previous value.
-cap_quat :: #force_inline proc(src: [^][4]f32, dst, prev: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: Log_Proc, name: string, $BIT: u64, $BITS: uint) {
+cap_quat :: #force_inline proc(src: [^][4]f32, dst, prev: []$T, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $BITS: uint) {
 	for id in ids {
 		q := src[id]
 		n2 := q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w

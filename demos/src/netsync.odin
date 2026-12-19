@@ -5,6 +5,7 @@ import "core:time"
 import "../../godot"
 import "../../godot/Netsync"
 import wire "wire:."
+import "wire:transport"
 
 // Snapshot sync, sides C and D of `project/netsync/netsync_check.gd`: a server's entity positions
 // sent through godot/Netsync and package wire's generated codec to a spectator client, as deltas
@@ -30,7 +31,7 @@ NetsyncOdin :: struct {
 	client:      Netsync.Client `godot:"-"`,
 	se:          wire.Endpoint `godot:"-"`,
 	ce:          wire.Endpoint `godot:"-"`,
-	link:        wire.Ring_Link `godot:"-"`,
+	link:        transport.Ring_Link `godot:"-"`,
 	ring:        bool `godot:"-"`,
 	opened:      bit_set[Netsync_Opened] `godot:"-"`,
 	rng:         u32 `godot:"-"`,
@@ -65,7 +66,7 @@ netsync_free :: proc(self: ^NetsyncOdin) {
 	now := time.tick_now()._nsec
 	if .Client in self.opened { wire.endpoint_close(&self.ce, now) }
 	if .Server in self.opened { wire.endpoint_close(&self.se, now) }
-	if .Link in self.opened { wire.ring_link_destroy(&self.link, context.allocator) }
+	if .Link in self.opened { transport.ring_link_destroy(&self.link, context.allocator) }
 	if .Sides in self.opened {
 		Netsync.server_destroy(&self.server)
 		Netsync.client_destroy(&self.client)
@@ -134,14 +135,14 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	}
 	cfg.transport.log = Netsync.engine_log
 	if ring {
-		if !wire.ring_link_init(&self.link, 1024, wire.MTU_DEFAULT, context.allocator) {
+		if !transport.ring_link_init(&self.link, 1024, transport.MTU_DEFAULT, context.allocator) {
 			godot.error("odin: NetsyncOdin.setup: no Ring link")
 			return false
 		}
 		self.opened += {.Link}
 		cfg.transport.backend, cfg.transport.link = .Ring, &self.link
 	} else {
-		cfg.transport.backend, cfg.transport.bind = .Udp, wire.addr4(127, 0, 0, 1, 0)
+		cfg.transport.backend, cfg.transport.bind = .Udp, transport.addr4(127, 0, 0, 1, 0)
 	}
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, netsync_server_events
@@ -150,7 +151,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	self.opened += {.Server}
 	if !wire.endpoint_open(&self.ce, ccfg, context.allocator) { return false }
 	self.opened += {.Client}
-	to := wire.Addr{} if ring else wire.addr4(127, 0, 0, 1, wire.transport_local(&self.se.t).port)
+	to := transport.Addr{} if ring else transport.addr4(127, 0, 0, 1, transport.local(&self.se.t).port)
 	if !wire.endpoint_connect(&self.ce, to, nil, time.tick_now()._nsec) { return false }
 	for _ in 0 ..< 500 {
 		netsync_pump(self)

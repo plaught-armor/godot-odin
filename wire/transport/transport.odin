@@ -1,10 +1,10 @@
-package wire
+package transport
 
 import "core:fmt"
 import "core:mem"
 
 // The datagram layer under every endpoint: a backend chosen by an enum, behind tx_begin /
-// send_batch / recv_batch / recv_done / transport_close, each a switch on the backend.
+// send_batch / recv_batch / recv_done / close, each a switch on the backend.
 //
 //   .Udp   a non-blocking UDP socket from core:net, sent and received in batches with sendmmsg
 //          and recvmmsg, with UDP_SEGMENT (GSO) and UDP_GRO when the kernel has them.
@@ -63,7 +63,7 @@ Log_Level :: enum u8 {
 // counted in stats, never logged. nil drops the messages.
 Log_Proc :: #type proc(level: Log_Level, msg: string)
 
-Transport_Config :: struct {
+Config :: struct {
 	backend:  Backend,
 	mtu:      int, // largest datagram, 0 for MTU_DEFAULT
 	tx_slots: int, // datagrams one send_batch can take, 0 for 64
@@ -81,7 +81,7 @@ Transport_Config :: struct {
 	log:      Log_Proc,
 }
 
-Transport_Stats :: struct {
+Stats :: struct {
 	tx_datagrams: int,
 	tx_bytes:     int,
 	tx_dropped:   int, // refused by the kernel or a full ring
@@ -108,15 +108,15 @@ Transport :: struct {
 	udp:       Udp,
 	ring:      Ring_End,
 	cond:      Conditioner,
-	stats:     Transport_Stats,
+	stats:     Stats,
 }
 
-transport_open :: proc(t: ^Transport, cfg: Transport_Config, allocator: mem.Allocator) -> bool {
+open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	t^ = {}
 	t.backend, t.log, t.allocator = cfg.backend, cfg.log, allocator
 	t.mtu = cfg.mtu if cfg.mtu > 0 else MTU_DEFAULT
 	if t.mtu < 64 || t.mtu > MTU_MAX {
-		logf(t.log, .Error, "wire: transport_open: mtu %d, not 64 to %d", t.mtu, MTU_MAX)
+		logf(t.log, .Error, "wire: transport.open: mtu %d, not 64 to %d", t.mtu, MTU_MAX)
 		return false
 	}
 	ntx := cfg.tx_slots if cfg.tx_slots > 0 else 64
@@ -131,11 +131,11 @@ transport_open :: proc(t: ^Transport, cfg: Transport_Config, allocator: mem.Allo
 	case .Udp:  ok = udp_open(t, cfg, nrx)
 	case .Ring: ok = ring_open(t, cfg, nrx)
 	}
-	if !ok { transport_close(t) }
+	if !ok { close(t) }
 	return ok
 }
 
-transport_close :: proc(t: ^Transport) {
+close :: proc(t: ^Transport) {
 	switch t.backend {
 	case .Udp:  udp_close(t)
 	case .Ring: ring_close(t)
@@ -190,7 +190,6 @@ backend_send :: proc(t: ^Transport, k: int) -> int {
 	return 0
 }
 
-@(private)
 logf :: proc(log: Log_Proc, level: Log_Level, format: string, args: ..any) {
 	if log == nil { return }
 	buf: [512]u8

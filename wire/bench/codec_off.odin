@@ -6,6 +6,7 @@ import "base:intrinsics"
 import "core:reflect"
 import "../bits"
 import wire "../."
+import "../transport"
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
@@ -25,7 +26,7 @@ OFF_BUILD_HASH :: u64(0x124dbc88a2d7a5f0)
 off_bench_unit_names := [?]string{"Bench_Unit.pos", "Bench_Unit.hp", "Bench_Unit.kind", "Bench_Unit.alive"}
 
 @(private = "file")
-off_bench_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^wire.Capture_Stats, log: wire.Log_Proc) {
+off_bench_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^wire.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Bench_Unit)(src[0])^
 	wire.cap_f32(([^]f32)(raw_data(s0.pos)), wire.lane_region(u32, cur, 0, 3, max_n), wire.lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Bench_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
 	wire.cap_f32(([^]f32)(raw_data(s0.hp)), wire.lane_region(u16, cur, 12, 1, max_n), wire.lane_region(u16, prev, 12, 1, max_n), ids, max_n, cs, log, "Bench_Unit.hp", 1, 0x2, 0.0, 0.1, 10.0, 10001, false)
@@ -115,7 +116,7 @@ off_wire_order := [?]int{0}
 // The codec, once it has checked that the structs' wire tags are still the ones it was generated
 // from (a changed tag with no rerun would quantize with stale constants). False, and an error
 // logged, when they are not.
-off_codec :: proc(log: wire.Log_Proc = nil) -> (c: wire.Codec, ok: bool) {
+off_codec :: proc(log: transport.Log_Proc = nil) -> (c: wire.Codec, ok: bool) {
 	if string(reflect.struct_field_by_name(Bench_Unit, "pos").tag) != `wire:"min=-4096,max=4096,q=0.01"` {
 		if log != nil { log(.Error, "wire: Bench_Unit.pos's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false

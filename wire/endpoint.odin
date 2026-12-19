@@ -80,9 +80,10 @@ import "core:crypto/siphash"
 import "core:encoding/endian"
 import "core:mem"
 import "core:sync"
+import "transport"
 
 WIRE_VERSION :: 2
-HELLO_BYTES :: MTU_DEFAULT
+HELLO_BYTES :: transport.MTU_DEFAULT
 HELLO_HEADER :: 40
 COOKIE_BYTES :: 16
 COOKIE_PACKET :: 12 + COOKIE_BYTES
@@ -165,7 +166,7 @@ Endpoint_Config :: struct {
 	security:        Security,
 	cipher:          Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
 	build_hash:      u64, // protocol and build; both sides must match
-	transport:       Transport_Config,
+	transport:       transport.Config,
 	keypair:         Keypair, // server, .Encrypted
 	server_public:   Key, // client, .Encrypted
 	prologue:        []u8, // the game's own bytes, mixed into the handshake; at most MAX_PROLOGUE
@@ -233,7 +234,7 @@ Conn :: struct {
 	gen:          u32,
 	id:           u64,
 	client_id:    u64,
-	addr:         Addr,
+	addr:         transport.Addr,
 	sess:         Session,
 	hs:           Handshake,
 	last_recv_ns: i64,
@@ -258,7 +259,7 @@ Bucket :: struct {
 
 @(private)
 Open_Packet :: struct {
-	d:     ^Datagram,
+	d:     ^transport.Datagram,
 	ci:    int,
 	len:   int,
 	seq:   u64,
@@ -268,7 +269,7 @@ Open_Packet :: struct {
 
 Endpoint :: struct {
 	cfg:        Endpoint_Config,
-	t:          Transport,
+	t:          transport.Transport,
 	conns:      []Conn,
 	ids:        Id_Table, // connection id -> conn index
 	hellos:     Id_Table, // keyed hash of (address, client id) -> conn index, while pending
@@ -282,7 +283,7 @@ Endpoint :: struct {
 	bucket_key: [siphash.KEY_SIZE]u8,
 	cookie_key: [siphash.KEY_SIZE]u8,
 	hello_key:  [siphash.KEY_SIZE]u8,
-	txb:        []Datagram,
+	txb:        []transport.Datagram,
 	txn:        int,
 	op:         Open_Packet,
 	npending:   int, // server: conns in .Pending
@@ -333,12 +334,12 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 	log := c.transport.log
 	if len(c.channels) > MAX_CHANNELS || len(c.prologue) > MAX_PROLOGUE || c.chunks_per_conn > 65535 ||
 	   c.sent_packets & (c.sent_packets - 1) != 0 || c.sent_packets < 64 {
-		logf(log, .Error, "wire: endpoint_open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
+		transport.logf(log, .Error, "wire: endpoint_open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
 			len(c.channels), MAX_CHANNELS, len(c.prologue), MAX_PROLOGUE, c.chunks_per_conn, c.sent_packets)
 		return false
 	}
-	if c.transport.mtu != 0 && c.transport.mtu < MTU_DEFAULT {
-		logf(log, .Error, "wire: endpoint_open: mtu %d is under %d", c.transport.mtu, MTU_DEFAULT)
+	if c.transport.mtu != 0 && c.transport.mtu < transport.MTU_DEFAULT {
+		transport.logf(log, .Error, "wire: endpoint_open: mtu %d is under %d", c.transport.mtu, transport.MTU_DEFAULT)
 		return false
 	}
 	if c.security == .Encrypted {
@@ -346,9 +347,9 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 		e.offer, e.takes = cipher_resolve(c.cipher, hw)
 		if c.cipher == .Auto && !sync.atomic_exchange(&auto_cipher_logged, true) {
 			if c.role == .Client {
-				logf(log, .Info, "wire: cipher Auto offers %s (%s)", cipher_name(e.offer), "AES-NI and PCLMULQDQ present" if hw else "no AES-NI or PCLMULQDQ")
+				transport.logf(log, .Info, "wire: cipher Auto offers %s (%s)", cipher_name(e.offer), "AES-NI and PCLMULQDQ present" if hw else "no AES-NI or PCLMULQDQ")
 			} else {
-				logf(log, .Info, "wire: cipher Auto takes %s", "AES-256-GCM and ChaCha20-Poly1305" if hw else "only ChaCha20-Poly1305 (no AES-NI or PCLMULQDQ)")
+				transport.logf(log, .Info, "wire: cipher Auto takes %s", "AES-256-GCM and ChaCha20-Poly1305" if hw else "only ChaCha20-Poly1305 (no AES-NI or PCLMULQDQ)")
 			}
 		}
 	}
@@ -358,7 +359,7 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 	endian.unchecked_put_u64le(e.prologue[7:], c.build_hash)
 	copy(e.prologue[PROLOGUE_FIXED:], c.prologue)
 	e.prolen = PROLOGUE_FIXED + len(c.prologue)
-	if !transport_open(&e.t, c.transport, allocator) { transport_close(&e.t); return false }
+	if !transport.open(&e.t, c.transport, allocator) { transport.close(&e.t); return false }
 	per := chan_bytes(c.channels, c.chunks_per_conn, c.sent_packets) + 64
 	err: mem.Allocator_Error
 	ok := true
@@ -369,7 +370,7 @@ endpoint_open :: proc(e: ^Endpoint, cfg: Endpoint_Config, allocator: mem.Allocat
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
 	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) }
 	if !ok {
-		logf(log, .Error, "wire: endpoint_open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
+		transport.logf(log, .Error, "wire: endpoint_open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
 		endpoint_free(e)
 		return false
 	}
@@ -397,7 +398,7 @@ endpoint_close :: proc(e: ^Endpoint, now_ns: i64) {
 
 @(private)
 endpoint_free :: proc(e: ^Endpoint) {
-	transport_close(&e.t)
+	transport.close(&e.t)
 	id_table_destroy(&e.ids, e.allocator)
 	id_table_destroy(&e.hellos, e.allocator)
 	delete(e.conns, e.allocator)
@@ -429,7 +430,7 @@ emit :: proc(e: ^Endpoint, ev: Event) {
 }
 
 @(private)
-hello_key :: proc(e: ^Endpoint, a: Addr, client_id: u64) -> u64 {
+hello_key :: proc(e: ^Endpoint, a: transport.Addr, client_id: u64) -> u64 {
 	buf: [27]u8
 	ip := a.ip
 	copy(buf[:16], ip[:])
@@ -484,7 +485,7 @@ endpoint_conn_count :: proc(e: ^Endpoint) -> int {
 }
 
 // The connected peer's address, or false.
-endpoint_conn_addr :: proc(e: ^Endpoint, h: Conn_Handle) -> (Addr, bool) {
+endpoint_conn_addr :: proc(e: ^Endpoint, h: Conn_Handle) -> (transport.Addr, bool) {
 	ci := conn_of(e, h)
 	if ci < 0 { return {}, false }
 	return e.conns[ci].addr, true
@@ -499,7 +500,7 @@ endpoint_rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 
 // Client: start connecting. payload (at most MAX_HELLO_PAYLOAD bytes) reaches the server in its
 // Connected event. A Connected, Refused or Connect_Failed event follows from a later poll.
-endpoint_connect :: proc(e: ^Endpoint, server: Addr, payload: []u8, now_ns: i64) -> bool {
+endpoint_connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64) -> bool {
 	check_thread(e)
 	e.now = now_ns
 	c := &e.conns[0]
@@ -514,7 +515,7 @@ endpoint_connect :: proc(e: ^Endpoint, server: Addr, payload: []u8, now_ns: i64)
 	c.payload_len = copy(c.payload[:], payload)
 	mem.zero_slice(e.hello)
 	if !hello_build(e) {
-		logf(e.t.log, .Error, "wire: endpoint_connect: bad server public key")
+		transport.logf(e.t.log, .Error, "wire: endpoint_connect: bad server public key")
 		conn_free(e, 0)
 		return false
 	}
@@ -573,10 +574,10 @@ endpoint_poll :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
 	for _ in 0 ..< 64 {
-		rx := recv_batch(&e.t, now_ns)
+		rx := transport.recv_batch(&e.t, now_ns)
 		if len(rx) == 0 { break }
 		for &d in rx { packet_in(e, &d) }
-		recv_done(&e.t)
+		transport.recv_done(&e.t)
 	}
 	for &c, i in e.conns {
 		switch c.state {
@@ -632,7 +633,7 @@ endpoint_send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, no
 }
 
 @(private)
-packet_in :: proc(e: ^Endpoint, d: ^Datagram) {
+packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 	p := d.buf[:d.len]
 	if len(p) < 12 { e.stats.short += 1; return }
 	if p[0] != WIRE_VERSION { e.stats.bad_version += 1; return }
@@ -651,7 +652,7 @@ packet_in :: proc(e: ^Endpoint, d: ^Datagram) {
 }
 
 @(private)
-data_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
+data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	typ := Packet_Type(p[1])
 	tl := tag_len(e)
 	min_body := ACK_BYTES if typ == .Data else 1
@@ -702,7 +703,7 @@ data_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 
 // Server side of the handshake.
 @(private)
-hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
+hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	if len(p) < HELLO_BYTES { e.stats.unpadded_hello += 1; return }
 	mode := p[2]
 	client_id := endian.unchecked_get_u64le(p[4:])
@@ -724,7 +725,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		e.stats.refused_mode += 1
 		if !e.mode_logged {
 			e.mode_logged = true
-			logf(e.t.log, .Error, "wire: refused a client whose security mode (%d) is not this server's (%v); further ones are only counted", mode, e.cfg.security)
+			transport.logf(e.t.log, .Error, "wire: refused a client whose security mode (%d) is not this server's (%v); further ones are only counted", mode, e.cfg.security)
 		}
 		send_refuse(e, from, client_id, .Mode_Mismatch)
 		return
@@ -740,7 +741,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		e.stats.refused_build += 1
 		if !e.build_logged {
 			e.build_logged = true
-			logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
+			transport.logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
 		}
 		send_refuse(e, from, client_id, .Build_Mismatch)
 		return
@@ -751,7 +752,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		// only a pinned server's refusal is logged.
 		if e.cfg.cipher != .Auto && !e.cipher_logged {
 			e.cipher_logged = true
-			logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", cipher_name(offer), cipher_name(e.offer))
+			transport.logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", cipher_name(offer), cipher_name(e.offer))
 		}
 		send_refuse(e, from, client_id, .Cipher_Mismatch)
 		return
@@ -803,7 +804,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 		e.stats.conn_id_rerolls += 1
 		if tries == CONN_ID_TRIES {
 			handshake_reset(&c.hs)
-			logf(e.t.log, .Error, "wire: no free connection id after %d tries; the entropy source looks broken", CONN_ID_TRIES)
+			transport.logf(e.t.log, .Error, "wire: no free connection id after %d tries; the entropy source looks broken", CONN_ID_TRIES)
 			return
 		}
 	}
@@ -835,7 +836,7 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 
 // Client side of the handshake: cookie, welcome, refuse.
 @(private)
-client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
+client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	c := &e.conns[0]
 	if c.state != .Connecting || c.addr != from { e.stats.unknown_conn += 1; return }
 	if endian.unchecked_get_u64le(p[4:]) != c.client_id { e.stats.unknown_conn += 1; return }
@@ -856,11 +857,11 @@ client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 			}
 			e.stats.refused_cipher += 1
 			if e.cfg.cipher == .Auto && !c.retried {
-				logf(e.t.log, .Info, "wire: the server does not take %s; retrying once with %s", cipher_name(c.cipher), cipher_name(named))
+				transport.logf(e.t.log, .Info, "wire: the server does not take %s; retrying once with %s", cipher_name(c.cipher), cipher_name(named))
 				c.retried = true
 				c.cipher = named
 				if !hello_build(e) {
-					logf(e.t.log, .Error, "wire: rebuilding the hello for %s failed", cipher_name(named))
+					transport.logf(e.t.log, .Error, "wire: rebuilding the hello for %s failed", cipher_name(named))
 					conn_free(e, 0)
 					emit(e, {kind = .Connect_Failed})
 					return
@@ -868,18 +869,18 @@ client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 				c.next_ns, c.gap_ns = e.now, HANDSHAKE_FIRST_NS // the next poll sends it
 				return
 			}
-			logf(e.t.log, .Error, "wire: the server takes only %s; this client offered %s%s", cipher_name(named), cipher_name(c.cipher), " and already retried once" if c.retried else " and is pinned to it")
+			transport.logf(e.t.log, .Error, "wire: the server takes only %s; this client offered %s%s", cipher_name(named), cipher_name(c.cipher), " and already retried once" if c.retried else " and is pinned to it")
 		case .Mode_Mismatch:
-			logf(e.t.log, .Error, "wire: the server refused this client's security mode (%v)", e.cfg.security)
+			transport.logf(e.t.log, .Error, "wire: the server refused this client's security mode (%v)", e.cfg.security)
 		case .Build_Mismatch:
 			server := endian.unchecked_get_u64le(p[12:]) if len(p) >= REFUSE_PACKET else 0
-			logf(e.t.log, .Error, "wire: the server refused this client's build hash %16x; the server's is %16x", e.cfg.build_hash, server)
+			transport.logf(e.t.log, .Error, "wire: the server refused this client's build hash %16x; the server's is %16x", e.cfg.build_hash, server)
 		}
 		conn_free(e, 0)
 		emit(e, {kind = .Refused, refuse = why})
 	case .Welcome:
 		if p[2] != u8(e.cfg.security) {
-			logf(e.t.log, .Error, "wire: the server answered in another security mode (%d, this client is %v)", p[2], e.cfg.security)
+			transport.logf(e.t.log, .Error, "wire: the server answered in another security mode (%d, this client is %v)", p[2], e.cfg.security)
 			conn_free(e, 0)
 			emit(e, {kind = .Refused, refuse = .Mode_Mismatch})
 			return
@@ -912,7 +913,7 @@ client_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 }
 
 @(private)
-send_refuse :: proc(e: ^Endpoint, to: Addr, client_id: u64, why: Refuse_Reason) {
+send_refuse :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, why: Refuse_Reason) {
 	b: [REFUSE_PACKET]u8
 	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(e.cfg.security), u8(why)
 	endian.unchecked_put_u64le(b[4:], client_id)
@@ -922,7 +923,7 @@ send_refuse :: proc(e: ^Endpoint, to: Addr, client_id: u64, why: Refuse_Reason) 
 }
 
 @(private)
-cookie_mac :: proc(e: ^Endpoint, a: Addr, client_id: u64, epoch: u32) -> u64 {
+cookie_mac :: proc(e: ^Endpoint, a: transport.Addr, client_id: u64, epoch: u32) -> u64 {
 	buf: [31]u8
 	ip := a.ip
 	copy(buf[:16], ip[:])
@@ -934,7 +935,7 @@ cookie_mac :: proc(e: ^Endpoint, a: Addr, client_id: u64, epoch: u32) -> u64 {
 }
 
 @(private)
-send_cookie :: proc(e: ^Endpoint, to: Addr, client_id: u64) {
+send_cookie :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64) {
 	b: [COOKIE_PACKET]u8
 	b[0], b[1], b[2] = WIRE_VERSION, u8(Packet_Type.Cookie), u8(e.cfg.security)
 	endian.unchecked_put_u64le(b[4:], client_id)
@@ -946,7 +947,7 @@ send_cookie :: proc(e: ^Endpoint, to: Addr, client_id: u64) {
 }
 
 @(private)
-cookie_valid :: proc(e: ^Endpoint, a: Addr, client_id: u64, cookie: []u8) -> bool {
+cookie_valid :: proc(e: ^Endpoint, a: transport.Addr, client_id: u64, cookie: []u8) -> bool {
 	epoch := endian.unchecked_get_u32le(cookie)
 	now := u32(e.now / COOKIE_EPOCH_NS)
 	if epoch != now && epoch + 1 != now { return false }
@@ -954,7 +955,7 @@ cookie_valid :: proc(e: ^Endpoint, a: Addr, client_id: u64, cookie: []u8) -> boo
 }
 
 @(private)
-ip_bucket :: proc(e: ^Endpoint, a: Addr) -> int {
+ip_bucket :: proc(e: ^Endpoint, a: transport.Addr) -> int {
 	ip := a.ip
 	return int(siphash.sum_bytes_2_4(ip[:], e.bucket_key[:]) & (HELLO_BUCKETS - 1))
 }
@@ -979,10 +980,10 @@ bucket_take :: proc "contextless" (b: ^Bucket, rate, burst: int, now: i64) -> bo
 // Packet building ------------------------------------------------------------------------------
 
 @(private)
-tx_slot :: proc(e: ^Endpoint) -> ^Datagram {
+tx_slot :: proc(e: ^Endpoint) -> ^transport.Datagram {
 	if e.txn == len(e.txb) {
 		tx_flush(e)
-		e.txb = tx_begin(&e.t, max(int))
+		e.txb = transport.tx_begin(&e.t, max(int))
 		if len(e.txb) == 0 { e.stats.tx_full += 1; return nil }
 	}
 	d := &e.txb[e.txn]
@@ -993,12 +994,12 @@ tx_slot :: proc(e: ^Endpoint) -> ^Datagram {
 @(private)
 tx_flush :: proc(e: ^Endpoint) {
 	pkt_end(e)
-	if e.txn > 0 { send_batch(&e.t, e.txn, e.now) }
+	if e.txn > 0 { transport.send_batch(&e.t, e.txn, e.now) }
 	e.txb, e.txn = nil, 0
 }
 
 @(private)
-raw_send :: proc(e: ^Endpoint, to: Addr, b: []u8) {
+raw_send :: proc(e: ^Endpoint, to: transport.Addr, b: []u8) {
 	d := tx_slot(e)
 	if d == nil { return }
 	copy(d.buf, b)
@@ -1015,7 +1016,7 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 	c := &e.conns[ci]
 	seq, ok := session_next_seq(&c.sess)
 	if !ok {
-		logf(e.t.log, .Error, "wire: connection %x sent %d packets, the most one key may seal; closing it (stage 1 has no rekey)", c.id, SEQ_LIMIT)
+		transport.logf(e.t.log, .Error, "wire: connection %x sent %d packets, the most one key may seal; closing it (stage 1 has no rekey)", c.id, SEQ_LIMIT)
 		h := handle_of(e, ci)
 		conn_free(e, ci)
 		emit(e, {kind = .Disconnected, conn = h})

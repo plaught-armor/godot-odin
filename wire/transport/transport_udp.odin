@@ -1,4 +1,4 @@
-package wire
+package transport
 
 import "core:mem"
 import "core:net"
@@ -57,7 +57,7 @@ Cmsg :: struct {
 }
 
 // The local address the socket is bound to, its port filled in when bind asked for port 0.
-transport_local :: proc(t: ^Transport) -> Addr {
+local :: proc(t: ^Transport) -> Addr {
 	return t.udp.local
 }
 
@@ -71,18 +71,18 @@ sock_int :: proc(fd: linux.Fd, opt: linux.Socket_Option) -> int {
 }
 
 @(private)
-udp_open :: proc(t: ^Transport, cfg: Transport_Config, nrx: int) -> bool {
+udp_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 	u := &t.udp
 	address: net.Address = net.IP4_Address{cfg.bind.ip[0], cfg.bind.ip[1], cfg.bind.ip[2], cfg.bind.ip[3]}
 	if cfg.bind.v6 { address = transmute(net.IP6_Address)cfg.bind.ip }
 	sock, err := net.make_bound_udp_socket(address, int(cfg.bind.port))
 	if err != nil {
-		logf(t.log, .Error, "wire: transport_open: cannot bind UDP port %d: %v", cfg.bind.port, err)
+		logf(t.log, .Error, "wire: transport.open: cannot bind UDP port %d: %v", cfg.bind.port, err)
 		return false
 	}
 	u.sock, u.fd, u.opened = sock, linux.Fd(sock), true
 	if net.set_blocking(sock, false) != nil {
-		logf(t.log, .Error, "wire: transport_open: cannot make the socket non-blocking")
+		logf(t.log, .Error, "wire: transport.open: cannot make the socket non-blocking")
 		return false
 	}
 	if ep, e := net.bound_endpoint(sock); e == nil { u.local = addr_of_endpoint(ep) }

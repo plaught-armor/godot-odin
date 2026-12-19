@@ -8,51 +8,52 @@ import "core:fmt"
 import "core:os"
 import "core:time"
 import wire ".."
+import "../transport"
 
 DGRAM :: 1200
 BATCH :: 64
 
 // Sends `total` DGRAM-byte datagrams from a to b in batches of BATCH, each batch drained before
 // the next so no socket buffer overflows. Returns the datagrams b got and the time.
-transport_run :: proc(a, b: ^wire.Transport, to: wire.Addr, total: int) -> (got: int, took: time.Duration) {
+transport_run :: proc(a, b: ^transport.Transport, to: transport.Addr, total: int) -> (got: int, took: time.Duration) {
 	start := time.tick_now()
 	for sent := 0; sent < total; sent += BATCH {
-		tx := wire.tx_begin(a, BATCH)
+		tx := transport.tx_begin(a, BATCH)
 		for &d in tx {
 			d.len, d.addr = DGRAM, to
 			d.buf[0] = u8(sent)
 		}
-		k := wire.send_batch(a, len(tx), 0)
+		k := transport.send_batch(a, len(tx), 0)
 		want := got + k
 		for spin := 0; got < want && spin < 100_000; spin += 1 {
-			got += len(wire.recv_batch(b, 0))
-			wire.recv_done(b)
+			got += len(transport.recv_batch(b, 0))
+			transport.recv_done(b)
 		}
 	}
 	return got, time.tick_since(start)
 }
 
-bench_transport :: proc(name: string, backend: wire.Backend, gso, gro: bool) {
+bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool) {
 	TOTAL :: 400_000
-	a, b: wire.Transport
-	link: wire.Ring_Link
-	lo := wire.addr4(127, 0, 0, 1, 0)
-	ca := wire.Transport_Config{backend = backend, bind = lo, gso = gso, tx_slots = BATCH}
-	cb := wire.Transport_Config{backend = backend, bind = lo, gro = gro, rx_slots = BATCH}
+	a, b: transport.Transport
+	link: transport.Ring_Link
+	lo := transport.addr4(127, 0, 0, 1, 0)
+	ca := transport.Config{backend = backend, bind = lo, gso = gso, tx_slots = BATCH}
+	cb := transport.Config{backend = backend, bind = lo, gro = gro, rx_slots = BATCH}
 	if backend == .Ring {
-		if !wire.ring_link_init(&link, 1024, wire.MTU_DEFAULT, context.allocator) { return }
+		if !transport.ring_link_init(&link, 1024, transport.MTU_DEFAULT, context.allocator) { return }
 		ca.link, cb.link, cb.side = &link, &link, 1
 	}
-	defer if backend == .Ring { wire.ring_link_destroy(&link, context.allocator) }
-	if !wire.transport_open(&a, ca, context.allocator) || !wire.transport_open(&b, cb, context.allocator) {
+	defer if backend == .Ring { transport.ring_link_destroy(&link, context.allocator) }
+	if !transport.open(&a, ca, context.allocator) || !transport.open(&b, cb, context.allocator) {
 		fmt.printfln("%s: open refused", name)
 		return
 	}
 	defer {
-		wire.transport_close(&a)
-		wire.transport_close(&b)
+		transport.close(&a)
+		transport.close(&b)
 	}
-	to := wire.transport_local(&b) if backend == .Udp else wire.Addr{}
+	to := transport.local(&b) if backend == .Udp else transport.Addr{}
 	transport_run(&a, &b, to, 20_000) // warm-up
 	got, took := transport_run(&a, &b, to, TOTAL)
 	s := time.duration_seconds(took)
@@ -70,7 +71,7 @@ bench_transport :: proc(name: string, backend: wire.Backend, gso, gro: bool) {
 
 Pair :: struct {
 	se, ce:    wire.Endpoint,
-	link:      wire.Ring_Link,
+	link:      transport.Ring_Link,
 	conn:      wire.Conn_Handle,
 	live:      bool,
 	connected: bool,
@@ -90,7 +91,7 @@ pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Security, gso_gro := false, cipher := wire.Cipher.ChaCha) {
+bench_endpoint :: proc(name: string, backend: transport.Backend, security: wire.Security, gso_gro := false, cipher := wire.Cipher.ChaCha) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
@@ -109,12 +110,12 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 	cfg.transport.tx_slots, cfg.transport.rx_slots = BATCH, BATCH
 	cfg.transport.gso, cfg.transport.gro = gso_gro, gso_gro
 	if backend == .Ring {
-		if !wire.ring_link_init(&p.link, 1024, wire.MTU_DEFAULT, context.allocator) { return }
+		if !transport.ring_link_init(&p.link, 1024, transport.MTU_DEFAULT, context.allocator) { return }
 		cfg.transport.link = &p.link
 	} else {
-		cfg.transport.bind = wire.addr4(127, 0, 0, 1, 0)
+		cfg.transport.bind = transport.addr4(127, 0, 0, 1, 0)
 	}
-	defer if backend == .Ring { wire.ring_link_destroy(&p.link, context.allocator) }
+	defer if backend == .Ring { transport.ring_link_destroy(&p.link, context.allocator) }
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, pair_server_events
 	ccfg.role, ccfg.server_public, ccfg.on_event, ccfg.transport.side = .Client, kp.public, pair_client_events, 1
@@ -122,7 +123,7 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 	defer wire.endpoint_close(&p.se, time.tick_now()._nsec)
 	if !wire.endpoint_open(&p.ce, ccfg, context.allocator) { return }
 	defer wire.endpoint_close(&p.ce, time.tick_now()._nsec)
-	to := wire.Addr{} if backend == .Ring else wire.addr4(127, 0, 0, 1, wire.transport_local(&p.se.t).port)
+	to := transport.Addr{} if backend == .Ring else transport.addr4(127, 0, 0, 1, transport.local(&p.se.t).port)
 	wire.endpoint_connect(&p.ce, to, nil, time.tick_now()._nsec)
 	for _ in 0 ..< 1000 {
 		now := time.tick_now()._nsec

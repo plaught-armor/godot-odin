@@ -1,4 +1,4 @@
-package wire
+package transport
 
 import "core:mem"
 
@@ -52,10 +52,10 @@ ring_link_destroy :: proc(l: ^Ring_Link, allocator: mem.Allocator) {
 }
 
 @(private)
-ring_open :: proc(t: ^Transport, cfg: Transport_Config, nrx: int) -> bool {
+ring_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 	l := cfg.link
 	if l == nil || cfg.side < 0 || cfg.side > 1 || l.mtu != t.mtu {
-		logf(t.log, .Error, "wire: transport_open: a Ring needs a link of the transport's mtu %d and side 0 or 1", t.mtu)
+		logf(t.log, .Error, "wire: transport.open: a Ring needs a link of the transport's mtu %d and side 0 or 1", t.mtu)
 		return false
 	}
 	t.ring.link, t.ring.side = l, cfg.side

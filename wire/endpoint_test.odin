@@ -7,6 +7,7 @@ import "core:slice"
 import "core:strings"
 import "core:testing"
 import "core:time"
+import "transport"
 
 @(private = "file")
 Msg :: struct {
@@ -68,7 +69,7 @@ nlogged: int
 nall: int
 
 @(private)
-test_log :: proc(level: Log_Level, msg: string) {
+test_log :: proc(level: transport.Log_Level, msg: string) {
 	if nall < len(logged) { logged[nall] = strings.clone(msg) }
 	nall += 1
 	if level != .Info { nlogged += 1 }
@@ -91,7 +92,7 @@ logs_have :: proc(parts: ..string) -> bool {
 
 @(private = "file")
 Pair :: struct {
-	link:   Ring_Link,
+	link:   transport.Ring_Link,
 	s, c:   Endpoint,
 	rs, rc: Rec,
 	now:    i64,
@@ -100,7 +101,7 @@ Pair :: struct {
 
 @(private = "file")
 pair_open :: proc(p: ^Pair, scfg, ccfg: Endpoint_Config) -> bool {
-	ring_link_init(&p.link, 512, MTU_DEFAULT, context.allocator) or_return
+	transport.ring_link_init(&p.link, 512, transport.MTU_DEFAULT, context.allocator) or_return
 	ok: bool
 	p.kp, ok = keypair_generate()
 	ok or_return
@@ -123,7 +124,7 @@ pair_open :: proc(p: ^Pair, scfg, ccfg: Endpoint_Config) -> bool {
 pair_close :: proc(p: ^Pair) {
 	endpoint_close(&p.c, p.now)
 	endpoint_close(&p.s, p.now)
-	ring_link_destroy(&p.link, context.allocator)
+	transport.ring_link_destroy(&p.link, context.allocator)
 	rec_free(&p.rs)
 	rec_free(&p.rc)
 	logs_reset()
@@ -223,7 +224,7 @@ test_endpoint_connect_and_send :: proc(t: ^testing.T) {
 test_endpoint_reliable_under_loss :: proc(t: ^testing.T) {
 	for sec in Security {
 		p: Pair
-		cond := Conditioner_Config{enabled = true, loss_permille = 200, dup_permille = 50, latency_ns = 5_000_000, jitter_ns = 5_000_000, seed = 7}
+		cond := transport.Conditioner_Config{enabled = true, loss_permille = 200, dup_permille = 50, latency_ns = 5_000_000, jitter_ns = 5_000_000, seed = 7}
 		scfg := Endpoint_Config{security = sec, channels = CHANS[:], chunks_per_conn = 2048, sent_packets = 2048}
 		ccfg := scfg
 		scfg.transport.cond = cond
@@ -356,7 +357,7 @@ test_endpoint_timeouts :: proc(t: ^testing.T) {
 	testing.expect_value(t, p.c.t.stats.tx_datagrams, 5)
 	// Drop the stale hellos unread, then connect; the server stops hearing the client and times
 	// it out, and so does the client.
-	for rx := recv_batch(&p.s.t, p.now); len(rx) > 0; rx = recv_batch(&p.s.t, p.now) { recv_done(&p.s.t) }
+	for rx := transport.recv_batch(&p.s.t, p.now); len(rx) > 0; rx = transport.recv_batch(&p.s.t, p.now) { transport.recv_done(&p.s.t) }
 	testing.expect(t, connect(t, &p))
 	for _ in 0 ..< 300 {
 		p.now += 50_000_000
@@ -426,7 +427,7 @@ test_endpoint_hello_rewrite :: proc(t: ^testing.T) {
 	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
-	d := Datagram{buf = hello, len = len(hello)}
+	d := transport.Datagram{buf = hello, len = len(hello)}
 	hello[2] = u8(Security.Plaintext)
 	endian_put_u64(hello[32:], 5)
 	packet_in(&p.s, &d)
@@ -465,20 +466,20 @@ test_endpoint_spoof_flood :: proc(t: ^testing.T) {
 		endian_put_u64(buf[32:], 0)
 		buf[28], buf[29] = 32, 0
 		n := HELLO_BYTES if i % 5 != 0 else 600
-		d := Datagram{buf = buf[:], len = n}
+		d := transport.Datagram{buf = buf[:], len = n}
 		d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
 		d.addr.port = u16(i)
 		sent_bytes += n
 		p.now += 10_000 // 100k hellos per second
 		packet_in(&p.s, &d)
 		tx_flush(&p.s)
-		for rx := recv_batch(&p.c.t, p.now); len(rx) > 0; rx = recv_batch(&p.c.t, p.now) {
+		for rx := transport.recv_batch(&p.c.t, p.now); len(rx) > 0; rx = transport.recv_batch(&p.c.t, p.now) {
 			for x in rx {
 				if x.len > HELLO_BYTES { testing.fail_now(t, "a reply is larger than a hello") }
 				replies += 1
 				reply_bytes += x.len
 			}
-			recv_done(&p.c.t)
+			transport.recv_done(&p.c.t)
 		}
 	}
 	st := p.s.stats
@@ -506,12 +507,12 @@ test_endpoint_replay_and_spoof :: proc(t: ^testing.T) {
 	data := transmute([]u8)string("once")
 	endpoint_send(&p.c, h, 1, data, p.now)
 	endpoint_flush(&p.c, p.now)
-	rx := recv_batch(&p.s.t, p.now)
+	rx := transport.recv_batch(&p.s.t, p.now)
 	testing.expect_value(t, len(rx), 1)
 	pkt := slice.clone(rx[0].buf[:rx[0].len])
 	defer delete(pkt)
-	recv_done(&p.s.t)
-	d := Datagram{buf = pkt, len = len(pkt)}
+	transport.recv_done(&p.s.t)
+	d := transport.Datagram{buf = pkt, len = len(pkt)}
 	cp := slice.clone(pkt)
 	defer delete(cp)
 	packet_in(&p.s, &d)
@@ -550,10 +551,10 @@ test_endpoint_frame_fuzz :: proc(t: ^testing.T) {
 	cs := &p.s.conns[ci].cs
 	r := rand.create(2)
 	g := rand.default_random_generator(&r)
-	body: [MTU_DEFAULT]u8
+	body: [transport.MTU_DEFAULT]u8
 	start := time.tick_now()
 	for i in 0 ..< 100_000 {
-		n := ACK_BYTES + int(rand.uint32(g) % (MTU_DEFAULT - DATA_HEADER - ACK_BYTES))
+		n := ACK_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES))
 		for &b in body[:n] { b = u8(rand.uint32(g)) }
 		mem_zero(body[:ACK_BYTES])
 		// Mostly well-formed frame headers, so the cases reach storage and delivery.
@@ -606,7 +607,7 @@ forge_hello :: proc(p: ^Pair, f: ^Endpoint, i: int, cookie_from: ^Endpoint = nil
 	defer delete(hello)
 	client_id := f.conns[0].client_id
 	conn_free(f, 0)
-	d := Datagram{buf = hello, len = len(hello)}
+	d := transport.Datagram{buf = hello, len = len(hello)}
 	d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
 	d.addr.port = u16(1000 + i)
 	if cookie_from != nil {
@@ -619,7 +620,7 @@ forge_hello :: proc(p: ^Pair, f: ^Endpoint, i: int, cookie_from: ^Endpoint = nil
 	packet_in(&p.s, &d)
 	tx_flush(&p.s)
 	// The spoofed addresses never hear back: drop the server's replies off the wire.
-	for rx := recv_batch(&p.c.t, p.now); len(rx) > 0; rx = recv_batch(&p.c.t, p.now) { recv_done(&p.c.t) }
+	for rx := transport.recv_batch(&p.c.t, p.now); len(rx) > 0; rx = transport.recv_batch(&p.c.t, p.now) { transport.recv_done(&p.c.t) }
 	return true
 }
 
@@ -662,13 +663,13 @@ test_endpoint_pending_eviction :: proc(t: ^testing.T) {
 	testing.expect(t, pair_open(&p, {channels = CHANS[:], max_conns = 2}, {channels = CHANS[:]}))
 	testing.expect(t, connect(t, &p)) // slot 0, confirmed
 	// The forger: a client endpoint on a link of its own, used only to build hellos.
-	link: Ring_Link
-	testing.expect(t, ring_link_init(&link, 16, MTU_DEFAULT, context.allocator))
+	link: transport.Ring_Link
+	testing.expect(t, transport.ring_link_init(&link, 16, transport.MTU_DEFAULT, context.allocator))
 	f: Endpoint
 	fcfg := Endpoint_Config{role = .Client, channels = CHANS[:], server_public = p.kp.public}
 	fcfg.transport.backend, fcfg.transport.link, fcfg.transport.side, fcfg.transport.log = .Ring, &link, 1, test_log
 	testing.expect(t, endpoint_open(&f, fcfg, context.allocator))
-	defer { endpoint_close(&f, p.now); ring_link_destroy(&link, context.allocator) }
+	defer { endpoint_close(&f, p.now); transport.ring_link_destroy(&link, context.allocator) }
 	testing.expect(t, forge_hello(&p, &f, 1, &p.s)) // slot 1, pending
 	testing.expect_value(t, p.s.npending, 1)
 	first := p.s.conns[1].id
@@ -679,7 +680,7 @@ test_endpoint_pending_eviction :: proc(t: ^testing.T) {
 		hello[0], hello[1], hello[2], hello[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(Cipher.ChaCha)
 		endian_put_u64(hello[4:], 77)
 		hello[28] = 64
-		d := Datagram{buf = hello, len = len(hello)}
+		d := transport.Datagram{buf = hello, len = len(hello)}
 		d.addr.ip[0], d.addr.port = 11, 5
 		epoch := u32(p.s.now / COOKIE_EPOCH_NS)
 		endian_put_u64(hello[12:], u64(epoch))
@@ -711,7 +712,7 @@ test_endpoint_forged_welcome :: proc(t: ^testing.T) {
 	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(p.c.conns[0].cipher)
 	endian_put_u64(w[4:], p.c.conns[0].client_id)
 	for &b in w[WELCOME_HEADER:] { b = 0x5a }
-	d := Datagram{buf = w[:], len = len(w), addr = p.c.conns[0].addr}
+	d := transport.Datagram{buf = w[:], len = len(w), addr = p.c.conns[0].addr}
 	packet_in(&p.c, &d)
 	testing.expect_value(t, p.c.stats.handshake_failed, 1)
 	for _ in 0 ..< 100 {
@@ -802,7 +803,7 @@ forge_refuse :: proc(p: ^Pair, named: u8) {
 	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(Security.Encrypted), u8(Refuse_Reason.Cipher_Mismatch)
 	endian_put_u64(b[4:], p.c.conns[0].client_id)
 	b[20] = named
-	d := Datagram{buf = b[:], len = len(b)}
+	d := transport.Datagram{buf = b[:], len = len(b)}
 	packet_in(&p.c, &d)
 }
 
@@ -861,7 +862,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
 	hello[3] = u8(Cipher.ChaCha)
-	d := Datagram{buf = hello, len = len(hello)}
+	d := transport.Datagram{buf = hello, len = len(hello)}
 	p.s.now = p.now
 	packet_in(&p.s, &d)
 	testing.expect_value(t, p.s.stats.handshake_failed, 1)
@@ -871,7 +872,7 @@ test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
 	w: [WELCOME_MAX]u8
 	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(Cipher.ChaCha)
 	endian_put_u64(w[4:], p.c.conns[0].client_id)
-	dw := Datagram{buf = w[:], len = len(w)}
+	dw := transport.Datagram{buf = w[:], len = len(w)}
 	packet_in(&p.c, &dw)
 	testing.expect_value(t, p.c.stats.bad_cipher, 1)
 	testing.expect_value(t, p.c.stats.handshake_failed, 0)
@@ -899,7 +900,7 @@ test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
 	hello := slice.clone(p.c.hello)
 	defer delete(hello)
 	hello[3] = u8(Cipher.ChaCha)
-	d := Datagram{buf = hello, len = len(hello)}
+	d := transport.Datagram{buf = hello, len = len(hello)}
 	p.s.now = p.now
 	packet_in(&p.s, &d)
 	testing.expect_value(t, p.s.stats.bad_cipher, 1)
@@ -929,16 +930,16 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 		testing.expect_value(t, c.cipher, cipher)
 		r := rand.create(u64(cipher))
 		g := rand.default_random_generator(&r)
-		buf: [MTU_DEFAULT]u8
+		buf: [transport.MTU_DEFAULT]u8
 		N :: 20_000
 		top := c.cs.rx_top
 		for _ in 0 ..< N {
-			n := DATA_HEADER + ACK_BYTES + TAG_BYTES + int(rand.uint32(g) % (MTU_DEFAULT - DATA_HEADER - ACK_BYTES - TAG_BYTES))
+			n := DATA_HEADER + ACK_BYTES + TAG_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - TAG_BYTES))
 			for &b in buf[:n] { b = u8(rand.uint32(g)) }
 			buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Data), u8(Security.Encrypted), 0
 			endian_put_u64(buf[4:], c.id)
 			endian_put_u64(buf[12:], top + 1 + u64(rand.uint32(g) % 1000))
-			d := Datagram{buf = buf[:n], len = n, addr = c.addr}
+			d := transport.Datagram{buf = buf[:n], len = n, addr = c.addr}
 			packet_in(&p.s, &d)
 		}
 		testing.expect_value(t, p.s.stats.auth_failed, N)

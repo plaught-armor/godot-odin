@@ -3,6 +3,7 @@ package wire
 import "core:math/rand"
 import "core:testing"
 import "bits"
+import "transport"
 
 @(private = "file")
 rand_input :: proc(g: rand.Generator, m: ^Test_Move, a: ^Test_Aim) {
@@ -227,7 +228,7 @@ input_no_kind :: proc(t: ^testing.T) {
 	logged = 0
 	cl: Input_Client
 	sv: Input_Server
-	testing.expect(t, input_client_init(&cl, &c, context.allocator, proc(level: Log_Level, msg: string) { logged += 1 }))
+	testing.expect(t, input_client_init(&cl, &c, context.allocator, proc(level: transport.Log_Level, msg: string) { logged += 1 }))
 	testing.expect(t, input_server_init(&sv, &c, context.allocator))
 	defer input_client_destroy(&cl)
 	defer input_server_destroy(&sv)

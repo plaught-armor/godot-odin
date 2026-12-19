@@ -54,6 +54,7 @@ import "base:intrinsics"
 import "core:mem"
 import "core:slice"
 import "bits"
+import "transport"
 
 SNAP_RING :: 64
 SNAP_BACK_BITS :: 6
@@ -115,7 +116,7 @@ Snap_Common :: struct {
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
-	log:       Log_Proc,
+	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
 	stats:     Snap_Stats,
 }
@@ -161,25 +162,25 @@ snap_max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 }
 
 @(private)
-common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: Log_Proc, who: string) -> bool {
+common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator}
 	nk := len(codec.kinds)
 	if nk == 0 || len(max_n) != nk || len(ptrs) != nk {
-		logf(log, .Error, "wire: %s: %d kinds, %d max_n, %d slices: give one max_n and one #soa slice per kind", who, nk, len(max_n), len(ptrs))
+		transport.logf(log, .Error, "wire: %s: %d kinds, %d max_n, %d slices: give one max_n and one #soa slice per kind", who, nk, len(max_n), len(ptrs))
 		return false
 	}
 	for n, k in max_n {
 		if n < 1 || n > 1 << 24 {
-			logf(log, .Error, "wire: %s: kind %s: max_n %d, not 1 to %d", who, codec.kinds[k].name, n, 1 << 24)
+			transport.logf(log, .Error, "wire: %s: kind %s: max_n %d, not 1 to %d", who, codec.kinds[k].name, n, 1 << 24)
 			return false
 		}
 		if ptrs[k] == nil {
-			logf(log, .Error, "wire: %s: kind %s: no #soa slice", who, codec.kinds[k].name)
+			transport.logf(log, .Error, "wire: %s: kind %s: no #soa slice", who, codec.kinds[k].name)
 			return false
 		}
 	}
 	if b := snap_max_bits(codec, max_n); (b + 7) / 8 > MAX_MESSAGE {
-		logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, MAX_MESSAGE)
+		transport.logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, MAX_MESSAGE)
 		return false
 	}
 	snaps: [SNAP_RING + 1]^Snap
@@ -207,7 +208,7 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	for e in err {
 		if e != nil {
 			common_destroy(c)
-			logf(log, .Error, "wire: %s: out of memory", who)
+			transport.logf(log, .Error, "wire: %s: out of memory", who)
 			return false
 		}
 	}
@@ -248,7 +249,7 @@ common_destroy :: proc(c: ^Snap_Common) {
 
 // src holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the server. write_back quantizes the game's own values at capture (codec.odin).
-snap_server_init :: proc(s: ^Snap_Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: Log_Proc = nil, write_back := true) -> bool {
+snap_server_init :: proc(s: ^Snap_Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true) -> bool {
 	s^ = {}
 	if !common_init(&s.common, codec, max_n, src, nil, allocator, log, "snap_server_init") { return false }
 	s.write_back = write_back
@@ -263,7 +264,7 @@ snap_server_init :: proc(s: ^Snap_Server, codec: ^Codec, max_n: []int, src: []ra
 		ok = id_set_init(&s.ids[k], max_n[k], allocator)
 	}
 	if !ok {
-		logf(log, .Error, "wire: snap_server_init: out of memory")
+		transport.logf(log, .Error, "wire: snap_server_init: out of memory")
 		snap_server_destroy(s)
 		return false
 	}
@@ -283,14 +284,14 @@ snap_server_destroy :: proc(s: ^Snap_Server) {
 // or still waiting out its reuse delay (Id_Set).
 snap_server_spawn :: proc(s: ^Snap_Server, kind: int) -> (id: u32, ok: bool) {
 	id, ok = id_alloc(&s.ids[kind], s.tick + 1)
-	if !ok { logf(s.log, .Error, "wire: snap_server_spawn: kind %s: no free id among %d", s.codec.kinds[kind].name, s.max_n[kind]) }
+	if !ok { transport.logf(s.log, .Error, "wire: snap_server_spawn: kind %s: no free id among %d", s.codec.kinds[kind].name, s.max_n[kind]) }
 	return
 }
 
 // Despawns a present entity of kind from the next capture; false, logged, for an id not present.
 snap_server_despawn :: proc(s: ^Snap_Server, kind: int, id: u32) -> bool {
 	if !id_release(&s.ids[kind], id, s.tick + 1) {
-		logf(s.log, .Error, "wire: snap_server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
+		transport.logf(s.log, .Error, "wire: snap_server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
 		return false
 	}
 	return true
@@ -307,7 +308,7 @@ ring_find :: #force_inline proc "contextless" (ring: ^[SNAP_RING]Snap, t: u32) -
 // the last u32.
 snap_server_capture :: proc(s: ^Snap_Server) -> bool {
 	if s.tick == max(u32) {
-		logf(s.log, .Error, "wire: snap_server_capture: the tick would wrap past %d", max(u32))
+		transport.logf(s.log, .Error, "wire: snap_server_capture: the tick would wrap past %d", max(u32))
 		return false
 	}
 	prev := &s.ring[s.tick % SNAP_RING]
@@ -456,13 +457,13 @@ snap_server_ack :: proc(s: ^Snap_Server, p: ^Snap_Peer, t: u32) -> bool {
 
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the client. An applied packet writes its spawned and changed entities there.
-snap_client_init :: proc(c: ^Snap_Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: Log_Proc = nil) -> bool {
+snap_client_init :: proc(c: ^Snap_Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	c^ = {}
 	if !common_init(&c.common, codec, max_n, dst, &c.build, allocator, log, "snap_client_init") { return false }
 	err: mem.Allocator_Error
 	c.events, err = make([]Snap_Events, len(codec.kinds), allocator)
 	if err != nil {
-		logf(log, .Error, "wire: snap_client_init: out of memory")
+		transport.logf(log, .Error, "wire: snap_client_init: out of memory")
 		snap_client_destroy(c)
 		return false
 	}

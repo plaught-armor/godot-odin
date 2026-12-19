@@ -26,6 +26,7 @@ package wire
 
 import "core:mem"
 import "bits"
+import "transport"
 
 INPUT_RING :: 64
 INPUT_COPIES :: 7 // the most inputs one packet carries: a 3-bit count
@@ -50,7 +51,7 @@ Input_Client :: struct {
 	blks:       []u8, // INPUT_COPIES rows, the row of tick t at t % INPUT_COPIES
 	out:        []u8,
 	capture:    Capture_Stats,
-	log:        Log_Proc,
+	log:        transport.Log_Proc,
 	allocator:  mem.Allocator,
 }
 
@@ -75,17 +76,17 @@ input_max_bytes :: proc "contextless" (codec: ^Codec) -> int {
 }
 
 // redundancy is how many of the last ticks each packet carries, 1 to INPUT_COPIES.
-input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: Log_Proc = nil, redundancy := 4) -> bool {
+input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil, redundancy := 4) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator, redundancy = redundancy}
 	if redundancy < 1 || redundancy > INPUT_COPIES {
-		logf(log, .Error, "wire: input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)
+		transport.logf(log, .Error, "wire: input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)
 		return false
 	}
 	err1, err2: mem.Allocator_Error
 	c.blks, err1 = make([]u8, INPUT_COPIES * codec.input.row, allocator)
 	c.out, err2 = make([]u8, input_max_bytes(codec), allocator)
 	if err1 != nil || err2 != nil {
-		logf(log, .Error, "wire: input_client_init: out of memory")
+		transport.logf(log, .Error, "wire: input_client_init: out of memory")
 		input_client_destroy(c)
 		return false
 	}
@@ -108,11 +109,11 @@ input_row :: #force_inline proc "contextless" (blks: []u8, row: int, i: int) -> 
 // logged; one that skips ticks starts the redundant copies over.
 input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool {
 	if c.codec.input.fields == 0 {
-		logf(c.log, .Error, "wire: input_client_capture: the codec has no input kind: run tools/codecgen with --input")
+		transport.logf(c.log, .Error, "wire: input_client_capture: the codec has no input kind: run tools/codecgen with --input")
 		return false
 	}
 	if tick == 0 || tick <= c.newest {
-		logf(c.log, .Error, "wire: input_client_capture: tick %d, not past the newest %d", tick, c.newest)
+		transport.logf(c.log, .Error, "wire: input_client_capture: tick %d, not past the newest %d", tick, c.newest)
 		return false
 	}
 	kd := &c.codec.input
@@ -163,13 +164,13 @@ input_client_encode :: proc(c: ^Input_Client, ack: u32) -> []u8 {
 	return c.out[:bytes]
 }
 
-input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Allocator, log: Log_Proc = nil) -> bool {
+input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	s^ = {codec = codec, allocator = allocator}
 	err: mem.Allocator_Error
 	row := codec.input.row
 	s.store, err = make([]u8, (INPUT_RING + INPUT_COPIES + 1) * row, allocator)
 	if err != nil {
-		logf(log, .Error, "wire: input_server_init: out of memory")
+		transport.logf(log, .Error, "wire: input_server_init: out of memory")
 		s^ = {}
 		return false
 	}

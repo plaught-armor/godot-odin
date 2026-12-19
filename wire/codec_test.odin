@@ -12,6 +12,7 @@ import "core:math/rand"
 import "core:mem"
 import "core:testing"
 import "bits"
+import "transport"
 
 @(private = "file")
 rand_ship :: proc(g: rand.Generator, s: ^Test_Ship) {
@@ -140,7 +141,7 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	ships[1].vel.z = math.nan_f32()
 	ships[2].rot = 0
 	fault_logs = 0
-	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: Log_Level, msg: string) { fault_logs += 1 })
+	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
 	testing.expect_value(t, cs.clamped, 3)
 	testing.expect_value(t, cs.nonfinite, 2)
 	testing.expect_value(t, ships[0].pos.x, 4096)
@@ -150,7 +151,7 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(r.w - 1) < 1e-3, "rot %v", r)
 	// pos twice, hp, vel, rot: one log per field.
 	testing.expect_value(t, fault_logs, 4)
-	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: Log_Level, msg: string) { fault_logs += 1 })
+	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
 	testing.expect_value(t, fault_logs, 4)
 }
 

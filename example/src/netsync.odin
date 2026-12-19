@@ -15,6 +15,7 @@ import "core:time"
 import "../../godot"
 import "../../godot/Netsync"
 import wire "wire:."
+import "wire:transport"
 
 Net_Kind :: enum u8 {
 	Walker,
@@ -166,7 +167,7 @@ Net_Sim :: struct {
 	server:  Netsync.Server,
 	client:  Netsync.Client,
 	se, ce:  wire.Endpoint,
-	link:    wire.Ring_Link,
+	link:    transport.Ring_Link,
 	udp:     bool,
 	hist:    Net_History,
 	world:   Net_Lcg,
@@ -223,11 +224,11 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup:
 	ccfg.role, ccfg.server_public, ccfg.on_event = .Client, kp.public, net_client_events
 	if udp {
 		scfg.transport.backend, ccfg.transport.backend = .Udp, .Udp
-		scfg.transport.bind, ccfg.transport.bind = wire.addr4(127, 0, 0, 1, 0), wire.addr4(127, 0, 0, 1, 0)
+		scfg.transport.bind, ccfg.transport.bind = transport.addr4(127, 0, 0, 1, 0), transport.addr4(127, 0, 0, 1, 0)
 	} else {
-		wire.ring_link_init(&s.link, 1024, wire.MTU_DEFAULT, context.allocator) or_return
+		transport.ring_link_init(&s.link, 1024, transport.MTU_DEFAULT, context.allocator) or_return
 		s.opened += {.Link}
-		cond := wire.Conditioner_Config {
+		cond := transport.Conditioner_Config {
 			enabled       = true,
 			loss_permille = loss,
 			dup_permille  = dup,
@@ -248,7 +249,7 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: wire.Security, loss, dup:
 net_sim_close :: proc(s: ^Net_Sim) {
 	if .Client in s.opened { wire.endpoint_close(&s.ce, s.now) }
 	if .Server in s.opened { wire.endpoint_close(&s.se, s.now) }
-	if .Link in s.opened { wire.ring_link_destroy(&s.link, context.allocator) }
+	if .Link in s.opened { transport.ring_link_destroy(&s.link, context.allocator) }
 	if .Sides in s.opened {
 		Netsync.server_destroy(&s.server)
 		Netsync.client_destroy(&s.client)
@@ -261,7 +262,7 @@ net_sim_close :: proc(s: ^Net_Sim) {
 }
 
 net_sim_connect :: proc(s: ^Net_Sim) -> bool {
-	to := wire.addr4(127, 0, 0, 1, wire.transport_local(&s.se.t).port) if s.udp else wire.Addr{}
+	to := transport.addr4(127, 0, 0, 1, transport.local(&s.se.t).port) if s.udp else transport.Addr{}
 	return wire.endpoint_connect(&s.ce, to, nil, s.now)
 }
 
@@ -293,8 +294,8 @@ net_sim_tick :: proc(s: ^Net_Sim, n, moving: int) {
 // Turns loss off, runs `ticks` more ticks, and drains: the client must end on the server's newest
 // tick.
 net_sim_converged :: proc(s: ^Net_Sim, ticks, n, moving: int) -> bool {
-	wire.conditioner_set_rates(&s.se.t, 0, 0)
-	wire.conditioner_set_rates(&s.ce.t, 0, 0)
+	transport.conditioner_set_rates(&s.se.t, 0, 0)
+	transport.conditioner_set_rates(&s.ce.t, 0, 0)
 	for _ in 0 ..< ticks { net_sim_tick(s, n, moving) }
 	for _ in 0 ..< 8 {
 		s.now += NET_TICK_NS
@@ -399,12 +400,12 @@ net_case_late_joiner :: proc() -> (string, bool) {
 	defer net_sim_close(s)
 	if !net_sim_open(s, 3, .Encrypted, 500, 0, false) { return "late joiner: open refused", false }
 	for _ in 0 ..< 100 { net_sim_tick(s, 512, 10) }
-	wire.conditioner_set_rates(&s.se.t, 0, 0)
-	wire.conditioner_set_rates(&s.ce.t, 0, 0)
+	transport.conditioner_set_rates(&s.se.t, 0, 0)
+	transport.conditioner_set_rates(&s.ce.t, 0, 0)
 	joined, ok := net_sim_join(s, 512, 10, 60)
 	if !ok { return "late joiner: no connection in 60 ticks", false }
-	wire.conditioner_set_rates(&s.se.t, 500, 0)
-	wire.conditioner_set_rates(&s.ce.t, 500, 0)
+	transport.conditioner_set_rates(&s.se.t, 500, 0)
+	transport.conditioner_set_rates(&s.ce.t, 500, 0)
 	synced := 0
 	for t in 1 ..= 300 {
 		net_sim_tick(s, 512, 10)

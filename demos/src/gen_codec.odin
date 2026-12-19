@@ -6,6 +6,7 @@ import "base:intrinsics"
 import "core:reflect"
 import "wire:bits"
 import wire "wire:."
+import "wire:transport"
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
@@ -19,7 +20,7 @@ NETSYNC_BUILD_HASH :: u64(0xe1294cb8aa6bd60c)
 netsync_netsync_ent_names := [?]string{"Netsync_Ent.pos"}
 
 @(private = "file")
-netsync_netsync_ent_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^wire.Capture_Stats, log: wire.Log_Proc) {
+netsync_netsync_ent_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^wire.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Netsync_Ent)(src[0])^
 	wire.cap_f32(([^]f32)(raw_data(s0.pos)), wire.lane_region(u32, cur, 0, 3, max_n), wire.lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
 	if write_back { netsync_netsync_ent_apply(src, cur, max_n, ids, nil) }
@@ -88,7 +89,7 @@ netsync_wire_order := [?]int{0}
 // The codec, once it has checked that the structs' wire tags are still the ones it was generated
 // from (a changed tag with no rerun would quantize with stale constants). False, and an error
 // logged, when they are not.
-netsync_codec :: proc(log: wire.Log_Proc = nil) -> (c: wire.Codec, ok: bool) {
+netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: wire.Codec, ok: bool) {
 	if string(reflect.struct_field_by_name(Netsync_Ent, "pos").tag) != `wire:"min=-4096,max=4096,q=0.01"` {
 		if log != nil { log(.Error, "wire: Netsync_Ent.pos's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false

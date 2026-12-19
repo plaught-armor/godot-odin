@@ -3,6 +3,7 @@ package wire
 import "core:crypto/aead"
 import "core:mem"
 import "core:testing"
+import "transport"
 
 @(private = "file")
 PROLOGUE := [?]u8{'w', 'i', 'r', 'e', 1}
@@ -134,7 +135,7 @@ test_crypto_no_alloc :: proc(t: ^testing.T) {
 		{
 			context.allocator = mem.tracking_allocator(&track)
 			context.temp_allocator = mem.tracking_allocator(&track)
-			pkt, out: [MTU_DEFAULT]u8
+			pkt, out: [transport.MTU_DEFAULT]u8
 			msg := string(out[:1100])
 			for _ in 0 ..< 1000 {
 				seq, _ := session_next_seq(&cli)

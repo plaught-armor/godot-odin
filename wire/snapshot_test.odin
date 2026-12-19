@@ -5,6 +5,7 @@ import "core:math/rand"
 import "core:mem"
 import "core:slice"
 import "core:testing"
+import "transport"
 
 @(private = "file")
 SHIPS :: 300
@@ -34,7 +35,7 @@ World :: struct {
 errors: int
 
 @(private = "file")
-count_errors :: proc(level: Log_Level, msg: string) { errors += 1 }
+count_errors :: proc(level: transport.Log_Level, msg: string) { errors += 1 }
 
 @(private = "file")
 world_init :: proc(t: ^testing.T, w: ^World, seed: u64, make_codec := test_codec) -> bool {

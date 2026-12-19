@@ -15,7 +15,7 @@ package wire
 //
 // All integers little-endian. A message of up to FRAG_BYTES goes in one frame; a longer one
 // (up to MAX_MESSAGE) is split into FRAG_BYTES pieces, the last one shorter, each in its own
-// frame. A full fragment frame fills one MTU_DEFAULT packet exactly.
+// frame. A full fragment frame fills one transport.MTU_DEFAULT packet exactly.
 //
 // Kinds:
 //   .Unreliable  delivered as it arrives, duplicates and all; fragments reassemble in one of
@@ -37,6 +37,7 @@ package wire
 
 import "core:encoding/endian"
 import "core:mem"
+import "transport"
 
 Channel_Kind :: enum u8 {
 	Unreliable,
@@ -50,8 +51,8 @@ MAX_MESSAGE :: 65536
 ACK_BYTES :: 16
 FRAME_HEADER :: 6
 FRAME_FRAG_HEADER :: 8
-// Fills one MTU_DEFAULT packet: header, ack block, fragment frame header, payload, tag.
-FRAG_BYTES :: MTU_DEFAULT - DATA_HEADER - ACK_BYTES - FRAME_FRAG_HEADER - TAG_BYTES
+// Fills one transport.MTU_DEFAULT packet: header, ack block, fragment frame header, payload, tag.
+FRAG_BYTES :: transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - FRAME_FRAG_HEADER - TAG_BYTES
 MAX_FRAGS :: (MAX_MESSAGE + FRAG_BYTES - 1) / FRAG_BYTES
 MAX_REFS :: 16 // reliable frames one packet can carry
 REASM_SLOTS :: 8

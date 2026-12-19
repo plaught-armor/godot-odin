@@ -20,6 +20,7 @@ package Netsync
 import "core:mem"
 import "../../godot"
 import wire "wire:."
+import "wire:transport"
 
 CHANNEL_FULL :: 0
 CHANNEL_DELTA :: 1
@@ -30,7 +31,7 @@ CHANNEL_INPUT :: 2
 CHANNELS := [3]wire.Channel_Kind{CHANNEL_FULL = .Reliable, CHANNEL_DELTA = .Sequenced, CHANNEL_INPUT = .Unreliable}
 
 // wire's messages as engine errors, warnings and prints.
-engine_log :: proc(level: wire.Log_Level, msg: string) {
+engine_log :: proc(level: transport.Log_Level, msg: string) {
 	switch level {
 	case .Error: godot.error("odin: %s", msg)
 	case .Warning: godot.warn("odin: %s", msg)

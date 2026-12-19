@@ -5,6 +5,7 @@ package wire
 import "base:intrinsics"
 import "core:reflect"
 import "bits"
+import "transport"
 
 // The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
@@ -57,7 +58,7 @@ PLAIN_BUILD_HASH :: u64(0xf092df8b8cd55345)
 plain_test_ship_names := [?]string{"Test_Ship.pos", "Test_Ship.rot", "Test_Ship.vel", "Test_Ship.hp", "Test_Ship.team", "Test_Ship.flags", "Test_Ship.alive", "Test_Ship.heat", "Test_Ship.score", "Test_Ship.yaw"}
 
 @(private = "file")
-plain_test_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: Log_Proc) {
+plain_test_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Ship)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Test_Ship.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
 	cap_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, cur, 20, 4, max_n), lane_region(u16, prev, 20, 4, max_n), ids, max_n, cs, log, "Test_Ship.rot", 0x2, 10)
@@ -192,7 +193,7 @@ plain_test_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: in
 plain_test_unit_names := [?]string{"Test_Unit.pos", "Test_Unit.hp", "Test_Unit.kind", "Test_Unit.alive"}
 
 @(private = "file")
-plain_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: Log_Proc) {
+plain_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
 	cap_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, cur, 12, 1, max_n), lane_region(u16, prev, 12, 1, max_n), ids, max_n, cs, log, "Test_Unit.hp", 1, 0x2, 0.0, 0.1, 10.0, 10001, false)
@@ -274,7 +275,7 @@ plain_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: in
 plain_input_names := [?]string{"Test_Move.stick", "Test_Move.yaw", "Test_Move.keys", "Test_Aim.target", "Test_Aim.fire"}
 
 @(private = "file")
-plain_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: Log_Proc) {
+plain_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Test_Move)(src[0])
 	s1 := (^Test_Aim)(src[1])
 	cap_f32(([^]f32)(&s0.stick), lane_region(u8, cur, 4, 2, max_n), lane_region(u8, prev, 4, 2, max_n), ids, max_n, cs, log, "Test_Move.stick", 2, 0x1, -1.0, 0.008, 125.0, 251, false)
@@ -375,7 +376,7 @@ plain_wire_order := [?]int{0, 1}
 // The codec, once it has checked that the structs' wire tags are still the ones it was generated
 // from (a changed tag with no rerun would quantize with stale constants). False, and an error
 // logged, when they are not.
-plain_codec :: proc(log: Log_Proc = nil) -> (c: Codec, ok: bool) {
+plain_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 	if string(reflect.struct_field_by_name(Test_Ship, "pos").tag) != `wire:"min=-4096,max=4096,q=0.01"` {
 		if log != nil { log(.Error, "wire: Test_Ship.pos's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
