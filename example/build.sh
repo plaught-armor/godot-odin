@@ -157,6 +157,38 @@ python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 # package wire and its tests: the transport, the handshake, the channels and the snapshots.
 odin test ../wire -o:speed 2>&1 | tail -3
+# The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
+# are the ones wire/codec_test.odin and wire/bench/bench.odin document.
+odin build ../tools/codecgen -out:"$scratch/codecgen" -vet
+mkdir -p "$scratch/codec"
+codecs=(
+	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --import 'wire \"..\"'"
+	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --import 'wire \"..\"' --no-shuffle"
+	"codec_gen_test.odin|../wire --package wire --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
+	"codec_gen_seed_test.odin|../wire --package wire --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
+	"codec_gen_plain_test.odin|../wire --package wire --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
+)
+for entry in "${codecs[@]}"; do
+	file=${entry%%|*}
+	eval "args=(${entry#*|})"
+	out="$scratch/codec/${file//\//_}"
+	"$scratch/codecgen" "${args[0]}" --out "$out" "${args[@]:1}" >/dev/null
+	if ! diff -u "../wire/$file" "$out"; then echo "codec golden $file: FAIL rerun tools/codecgen"; exit 1; fi
+done
+# example's own netsync codec, from Net_Unit in src/netsync.odin.
+"$scratch/codecgen" src --out "$scratch/codec/example_gen_codec.odin" --package example --prefix net_ --state Net_Unit --seed 0x6e65 >/dev/null
+if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then echo "codec golden src/gen_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
+echo "codec golden: PASS"
+# A codec whose struct changed does not build: a copy of the bench with a field added to Bench_Unit
+# fails on the generated file's #assert. The copy sits in wire/ so its import of ".." still works.
+bad=$(mktemp -d "$(cd ../wire && pwd)/stalebad.XXXXXX")
+cp ../wire/bench/*.odin "$bad"
+sed -i 's/^\talive: bool,$/\talive: bool,\n\textra: u8,/' "$bad/types.odin"
+if ! grep -q 'extra: u8' "$bad/types.odin"; then rm -rf "$bad"; echo "codec stale: FAIL no field added"; exit 1; fi
+if bad_out=$(odin check "$bad" 2>&1); then rm -rf "$bad"; echo "codec stale: FAIL it built"; exit 1; fi
+rm -rf "$bad"
+if ! grep -q "Bench_Unit changed: rerun tools/codecgen" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "codec stale: FAIL wrong error"; exit 1; fi
+echo "codec stale: PASS"
 # godot/Netsync imports wire through the wire collection; the godot package itself builds without
 # it, as the peer builds below show.
 wire_collection=-collection:wire=$(realpath ../wire)

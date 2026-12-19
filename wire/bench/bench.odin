@@ -5,6 +5,7 @@
 package wire_bench
 
 import "core:fmt"
+import "core:os"
 import "core:time"
 import wire ".."
 
@@ -161,59 +162,39 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 	)
 }
 
-Unit :: struct {
-	hp:    f32,
-	kind:  u8,
-	alive: bool,
-	_:     [2]u8,
-}
-
-bench_snapshot :: proc(n: int) {
+// bench_snapshot times the codec driver on n Bench_Units, 10% moving each tick, against the
+// previous tick: the stage 1 bench's rows and motion. It returns the delta encode ns per entity.
+bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
 	ROUNDS :: 2000
-	spos, cpos: [dynamic][3]f32
-	sunit, cunit: [dynamic]Unit
-	defer {
-		delete(spos)
-		delete(cpos)
-		delete(sunit)
-		delete(cunit)
-	}
-	resize(&spos, n)
-	resize(&sunit, n)
-	for i in 0 ..< n {
-		spos[i] = {f32(i), 0, f32(i / 32)}
-		sunit[i] = {hp = 100, alive = true}
-	}
-	scols := [2]wire.Column{wire.column("pos", "f32 f32 f32", &spos), wire.column("unit", "f32 u8 bool _2", &sunit)}
-	ccols := [2]wire.Column{wire.column("pos", "f32 f32 f32", &cpos), wire.column("unit", "f32 u8 bool _2", &cunit)}
-	ss, cs: wire.Schema
-	if !wire.schema_init(&ss, scols[:], context.allocator) || !wire.schema_init(&cs, ccols[:], context.allocator) { return }
-	defer {
-		wire.schema_destroy(&ss)
-		wire.schema_destroy(&cs)
-	}
+	units := make(#soa[]Bench_Unit, n)
+	got := make(#soa[]Bench_Unit, n)
+	defer delete(units)
+	defer delete(got)
 	server: wire.Snap_Server
 	client: wire.Snap_Client
-	if !wire.snap_server_init(&server, &ss, n, context.allocator) || !wire.snap_client_init(&client, &cs, n, context.allocator) { return }
-	defer {
-		wire.snap_server_destroy(&server)
-		wire.snap_client_destroy(&client)
+	max_n := []int{n}
+	if !wire.snap_server_init(&server, codec, max_n, {&units}, context.allocator) { return -1 }
+	defer wire.snap_server_destroy(&server)
+	if !wire.snap_client_init(&client, codec, max_n, {&got}, context.allocator) { return -1 }
+	defer wire.snap_client_destroy(&client)
+	for i in 0 ..< n {
+		id, _ := wire.snap_server_spawn(&server, 0)
+		units[id] = {pos = {f32(i), 0, f32(i / 32)}, hp = 1000, alive = true}
 	}
 	peer: wire.Snap_Peer
 	full_enc, full_app, delta_enc, delta_app: time.Duration
 	bytes_full, bytes_delta: int
 	rng := u32(1)
 	for round in 0 ..< ROUNDS {
-		// About 10% of entities move.
 		for i in 0 ..< n {
 			rng = rng * 1664525 + 1013904223
 			if (rng >> 8) % 10 != 0 { continue }
-			spos[i].x += 1
-			sunit[i].hp -= 1
+			units[i].pos.x += 1
+			units[i].hp -= 1
 		}
 		wire.snap_server_capture(&server)
 		// The delta goes against the tick before, the client's newest.
-		peer.baseline = client.newest
+		wire.snap_server_ack(&server, &peer, wire.snap_client_ack(&client))
 		if round % 2 == 0 {
 			// A full snapshot, as to a new client.
 			fresh: wire.Snap_Peer
@@ -222,30 +203,35 @@ bench_snapshot :: proc(n: int) {
 			full_enc += time.tick_since(t0)
 			bytes_full += len(pkt)
 			t0 = time.tick_now()
-			if wire.snap_client_apply(&client, pkt) != .None { fmt.println("full refused"); return }
+			if wire.snap_client_apply(&client, pkt) != .None { fmt.eprintln("full refused"); return -1 }
 			full_app += time.tick_since(t0)
 		}
 		t0 := time.tick_now()
 		pkt, full := wire.snap_server_encode(&server, &peer)
 		if round > 0 { delta_enc += time.tick_since(t0) }
-		if full && round > 0 { fmt.println("delta came out full"); return }
+		if full && round > 0 { fmt.eprintln("delta came out full"); return -1 }
 		if round % 2 == 0 { continue } // already applied this tick
 		bytes_delta += len(pkt)
 		t0 = time.tick_now()
-		if wire.snap_client_apply(&client, pkt) != .None { fmt.println("delta refused"); return }
+		if wire.snap_client_apply(&client, pkt) != .None { fmt.eprintln("delta refused"); return -1 }
 		delta_app += time.tick_since(t0)
 	}
+	if server.capture[0].clamped + server.capture[0].nonfinite != 0 { fmt.eprintln("capture faults"); return -1 }
 	per :: proc(d: time.Duration, rounds, n: int) -> f64 { return f64(time.duration_nanoseconds(d)) / f64(rounds * n) }
+	fb := f64(bytes_full) / f64(ROUNDS / 2)
+	db := f64(bytes_delta) / f64(ROUNDS / 2)
+	enc := per(delta_enc, ROUNDS - 1, n)
 	fmt.printfln(
-		"snapshot  %4d entities of 20 bytes, 10%% moving: full %6d bytes, encode %.2f ns/entity, apply %.2f ns/entity; delta %5d bytes, encode %.2f ns/entity, apply %.2f ns/entity",
-		n,
-		bytes_full / (ROUNDS / 2),
+		"snapshot  %4d entities, 10%% moving, shuffle %-3s: full %6.0f B (%.2f B/entity), encode %.2f ns/entity, apply %.2f ns/entity; delta %5.0f B (%.2f B/moving entity), encode %.2f ns/entity, apply %.2f ns/entity",
+		n, shuffle,
+		fb, fb / f64(n),
 		per(full_enc, ROUNDS / 2, n),
 		per(full_app, ROUNDS / 2, n),
-		bytes_delta / (ROUNDS / 2),
-		per(delta_enc, ROUNDS - 1, n),
+		db, db / (f64(n) / 10),
+		enc,
 		per(delta_app, ROUNDS / 2, n),
 	)
+	return enc
 }
 
 // bench_seal times session_seal alone, one packet body of n bytes under each cipher, after a
@@ -276,6 +262,12 @@ bench_seal :: proc(cipher: wire.Cipher, n: int) {
 }
 
 main :: proc() {
+	// "wbench snapshot" runs only the codec rows, for profiling them.
+	if len(os.args) < 2 || os.args[1] != "snapshot" { bench_io() }
+	bench_codec()
+}
+
+bench_io :: proc() {
 	for n in ([?]int{64, 256, 1200}) {
 		bench_seal(.ChaCha, n)
 		bench_seal(.AES_GCM, n)
@@ -294,5 +286,22 @@ main :: proc() {
 	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES_GCM)
 	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES_GCM)
 	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES_GCM)
-	for n in ([?]int{256, 1024, 3000}) { bench_snapshot(n) }
+}
+
+bench_codec :: proc() {
+	// Stage 1's delta encode, ns per entity: the codec must not be slower.
+	stage1 := [3]f64{5.38, 4.50, 4.31}
+	on, ok_on := on_codec()
+	off, ok_off := off_codec()
+	if !ok_on || !ok_off { os.exit(1) }
+	slow := false
+	for n, i in ([3]int{256, 1024, 3000}) {
+		bench_snapshot(n, &off, "off")
+		enc := bench_snapshot(n, &on, "on")
+		if enc < 0 || enc > stage1[i] {
+			fmt.eprintfln("FAIL: snapshot %d delta encode %.2f ns/entity, stage 1 %.2f", n, enc, stage1[i])
+			slow = true
+		}
+	}
+	if slow { os.exit(1) }
 }

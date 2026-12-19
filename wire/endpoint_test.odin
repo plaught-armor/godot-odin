@@ -402,6 +402,20 @@ test_endpoint_mode_and_build_mismatch :: proc(t: ^testing.T) {
 	}
 }
 
+// One schema built under two shuffle seeds (the test and seed codecs): the build hashes differ, so
+// the server refuses the other build at hello.
+@(test)
+test_endpoint_codec_seed_refused :: proc(t: ^testing.T) {
+	testing.expect(t, TEST_BUILD_HASH != SEED_BUILD_HASH)
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:], build_hash = TEST_BUILD_HASH}, {channels = CHANS[:], build_hash = SEED_BUILD_HASH}))
+	testing.expect(t, !connect(t, &p))
+	testing.expect_value(t, p.rc.refuse, Refuse_Reason.Build_Mismatch)
+	testing.expect_value(t, p.s.stats.refused_build, 1)
+	testing.expect(t, logs_have("refused a client built"))
+	pair_close(&p)
+}
+
 // An on-path rewrite of the mode byte or the build hash in an encrypted hello: the header check
 // refuses a rewritten mode, and a hash rewritten to the server's passes the header check but
 // fails the handshake, because the client mixed its own hash into the Noise prologue.
