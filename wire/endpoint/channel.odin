@@ -53,7 +53,7 @@ ACK_BYTES :: 16
 FRAME_HEADER :: 6
 FRAME_FRAG_HEADER :: 8
 // Fills one transport.MTU_DEFAULT packet: header, ack block, fragment frame header, payload, tag.
-FRAG_BYTES :: transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - FRAME_FRAG_HEADER - crypto.TAG_BYTES
+FRAG_BYTES :: transport.MTU_DEFAULT - DATA_HEADER_MAX - ACK_BYTES - FRAME_FRAG_HEADER - crypto.TAG_BYTES
 MAX_FRAGS :: (MAX_MESSAGE + FRAG_BYTES - 1) / FRAG_BYTES
 MAX_REFS :: 16 // reliable frames one packet can carry
 REASM_SLOTS :: 8

@@ -1,5 +1,6 @@
 package endpoint
 
+import "core:encoding/endian"
 import "core:fmt"
 import "core:math/rand"
 import "core:mem"
@@ -524,12 +525,14 @@ test_endpoint_replay_and_spoof :: proc(t: ^testing.T) {
 	copy(pkt, cp)
 	packet_in(&p.s, &d)
 	testing.expect_value(t, p.s.stats.replayed, 1)
-	// From another address.
-	cp[12] += 50
+	// From another address: a short form finds no connection there, a long form names one at
+	// another address.
+	cp[0] = cp[0] & ~u8(HDR_SEQ) | (cp[0] + 5) & HDR_SEQ
+	if cp[0] & HDR_LONG != 0 { cp[5] += 5 }
 	copy(pkt, cp)
 	d.addr.port = 9
 	packet_in(&p.s, &d)
-	testing.expect_value(t, p.s.stats.wrong_addr, 1)
+	testing.expect_value(t, p.s.stats.wrong_addr if cp[0] & HDR_LONG != 0 else p.s.stats.unknown_addr, 1)
 	// Tampered: a new seq the tag does not cover.
 	d.addr = {}
 	copy(pkt, cp)
@@ -558,7 +561,7 @@ test_endpoint_frame_fuzz :: proc(t: ^testing.T) {
 	body: [transport.MTU_DEFAULT]u8
 	start := time.tick_now()
 	for i in 0 ..< 100_000 {
-		n := ACK_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES))
+		n := ACK_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER_MAX - ACK_BYTES))
 		for &b in body[:n] { b = u8(rand.uint32(g)) }
 		mem_zero(body[:ACK_BYTES])
 		// Mostly well-formed frame headers, so the cases reach storage and delivery.
@@ -937,16 +940,19 @@ test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
 		buf: [transport.MTU_DEFAULT]u8
 		N :: 20_000
 		top := c.cs.rx_top
+		checks := p.s.stats.tag_checks
 		for _ in 0 ..< N {
-			n := DATA_HEADER + ACK_BYTES + crypto.TAG_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - crypto.TAG_BYTES))
+			n := LONG_HEADER + ACK_BYTES + crypto.TAG_BYTES + int(rand.uint32(g) % (transport.MTU_DEFAULT - LONG_HEADER - ACK_BYTES - crypto.TAG_BYTES))
 			for &b in buf[:n] { b = u8(rand.uint32(g)) }
-			buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Data), u8(Security.Encrypted), 0
-			endian_put_u64(buf[4:], c.id)
-			endian_put_u64(buf[12:], top + 1 + u64(rand.uint32(g) % 1000))
+			seq := c.sess.rx.top + 1 + u64(rand.uint32(g) % 1000)
+			buf[0] = DATA_MARK | HDR_LONG | u8(seq & HDR_SEQ)
+			endian.unchecked_put_u32le(buf[1:], c.id)
+			endian.unchecked_put_u32le(buf[5:], u32(seq))
 			d := transport.Datagram{buf = buf[:n], len = n, addr = c.addr}
 			packet_in(&p.s, &d)
 		}
 		testing.expect_value(t, p.s.stats.auth_failed, N)
+		testing.expect_value(t, p.s.stats.tag_checks - checks, N)
 		testing.expect_value(t, c.cs.rx_top, top)
 		h, _ := server(&p.c)
 		data := [?]u8{1, 2, 3}
