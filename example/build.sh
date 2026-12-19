@@ -279,12 +279,19 @@ if [ $# -gt 0 ]; then
 	errors saveload "$saveload"
 	grep '^saveload:' <<<"$saveload"
 	grep -q '^saveload: PASS' <<<"$saveload" || exit 1
-	# An Odin class whose parent is another Odin class of the library is refused: one engine error
-	# names both, the engine never learns the class, and nothing leaks.
-	parent=$("$1" --headless --path project -s parent_test.gd 2>&1) || { printf '%s\n' "$parent"; echo "odin parent: FAIL exit"; exit 1; }
+	# An Odin class whose parent is an extension class is refused: one engine error names both, for a
+	# parent of this library and one of example/peer, built here and loaded by the test. A parent
+	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.
+	mkdir -p peer/bin
+	odin build peer/src -build-mode:shared -debug -out:peer/bin/libpeer.linux.x86_64.so
+	# Each Odin library takes about 1.2 KiB of static TLS, and glibc's default surplus for libraries
+	# loaded after start holds one: the second needs the tunable.
+	parent=$(GLIBC_TUNABLES=glibc.rtld.optional_static_tls=65536 "$1" --headless --path project -s parent_test.gd 2>&1) || { printf '%s\n' "$parent"; echo "odin parent: FAIL exit"; exit 1; }
 	leaks "odin parent" "$parent"
 	errors parent "$parent"
-	grep -q '^ERROR: godot_odin: class OdinChild refused: its parent Bag is an Odin class of this library' <<<"$parent" || { echo "odin parent: FAIL message"; exit 1; }
+	grep -q '^ERROR: godot_odin: class OdinChild refused: its parent Bag is an Odin class of this library, and an Odin class cannot extend another extension class' <<<"$parent" || { echo "odin parent: FAIL message"; exit 1; }
+	grep -q '^ERROR: godot_odin: class OdinPeerChild refused: its parent PeerParent is an extension class of another library, and' <<<"$parent" || { echo "odin parent: FAIL peer message"; exit 1; }
+	grep -q "^ERROR: Attempt to register an extension class 'OdinOrphan' using non-existing parent class 'OdinLater'" <<<"$parent" || { echo "odin parent: FAIL orphan message"; exit 1; }
 	grep '^parent:' <<<"$parent"
 	grep -q '^parent: PASS' <<<"$parent" || exit 1
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring

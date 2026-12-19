@@ -66,6 +66,7 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:fmt"
 import "core:math"
+import "core:strings"
 
 // The flags a Bag can carry; bit_set[Mark] crosses as their bitfield.
 Mark :: enum {
@@ -277,7 +278,7 @@ register_extras :: proc() {
 	godot.method(b, "misuse_null", bag_misuse_null, {"at"})
 	godot.method(b, "misuse_overflow", bag_misuse_overflow, {"depth"})
 	godot.method(b, "misuse_co_overflow", bag_misuse_co_overflow, {"depth"})
-	godot.method(b, "misuse_odin_parent", bag_misuse_odin_parent)
+	godot.method(b, "misuse_odin_parent", bag_misuse_odin_parent, {"child", "parent"})
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
 	godot.method(b, "weighted", bag_weighted, {"d"})
@@ -5682,14 +5683,16 @@ element_contextless :: proc "contextless" (n: int) -> i64 {
 // Panics with `what` when it is not empty, as example/build.sh checks with crash_test.gd: the
 // library's assertion proc logs the panic as an engine error, then the trap reaches the
 // fatal-signal report. An empty `what` returns.
-// A class whose parent is Bag, an Odin class of this library: registration is refused with one
-// engine error naming both, and the class never reaches the engine, as parent_test.gd checks.
+// Registers `child` extending `parent`, as parent_test.gd checks. An extension parent, Bag of this
+// library or a class of another library, is refused with one engine error naming both; a parent the
+// engine does not know is refused by the engine. Either way the class never reaches the engine.
+// The names stay for the process: a class keeps the name it was given.
 Odin_Child :: struct {
 	n: i64,
 }
 
-bag_misuse_odin_parent :: proc(self: ^Bag) {
-	godot.class(Odin_Child, "OdinChild", "Bag")
+bag_misuse_odin_parent :: proc(self: ^Bag, child, parent: string) {
+	godot.class(Odin_Child, strings.clone_to_cstring(child), strings.clone_to_cstring(parent))
 }
 
 bag_misuse_panic :: proc(self: ^Bag, what: string) {

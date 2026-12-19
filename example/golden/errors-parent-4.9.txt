@@ -1,1 +1,2 @@
-      1 ERROR bag_misuse_odin_parent (example/src/extras.odin)
+      1 ERROR _register_extension_class_internal (core/extension/gdextension.cpp)
+      2 ERROR bag_misuse_odin_parent (example/src/extras.odin)
