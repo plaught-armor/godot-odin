@@ -1,7 +1,7 @@
 // codecgen writes the stage 2 snapshot and input codec for a game's synced structs.
 //
 //   odin run tools/codecgen -- <package dir> --out <file> --package <name>
-//       --state <Struct> [--state <Struct> ...] [--input <Struct> ...]
+//       --state <Struct> [--state <Struct> ...] [--input <Struct> ...] [--message <Struct> ...]
 //       [--prefix <p>] [--seed <u64>] [--no-shuffle] [--wire <root>]
 //
 // It parses the Odin package in <package dir> with core:odin/parser, reads each named struct's
@@ -19,6 +19,20 @@
 //   untagged integer, f32, bool, enum, bit_set: sent as their bits (enums as their index,
 //                       bit_sets as card(E) bits), Raw coded
 // Godot's Vector2, Vector3, Vector4 and Quaternion take the same tags as [N]f32.
+//
+// Messages (--message, tools/codecgen/message.odin): one-off structs sent once and reliably,
+// never diffed. Their fields take the tags above, and also
+//   string, []u8, []T:  max=N                  its most bytes (string, []u8) or entries ([]T)
+//   union:              nil                    the union may be empty; without it a nil is refused
+//   fixed arrays, nested structs and unions of structs, to MSG_MAX_DEPTH
+// A message must be a struct, so a bare value is a struct of one field:
+//   Chat :: struct { text: string `wire:"max=200"` }
+// A struct in a message whose fields are all scalars of 32 bits or fewer a lane (ranged f32s
+// without norm<=, integers, enums, bools, bit_sets), two lanes or more, gets fixed-width fast paths
+// in front of its field-by-field put and get. The put checks every lane in one branch and packs
+// the lanes into words of up to 64 bits, one put_wide each; the get makes one end check and reads
+// 57-bit windows with constant shifts. A value the fast path does not take (one to clamp or
+// refuse, a batch's end) falls through to the field-by-field proc from the same position.
 //
 // The shuffle. The seed (default: a hash of `git rev-parse HEAD` and whether the work tree is
 // dirty, so every release has its own) drives a splitmix64 stream that permutes the kinds, fields
