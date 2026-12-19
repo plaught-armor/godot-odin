@@ -129,7 +129,7 @@ else on the wire mixes that into the hash it passes.
 
 - `.ChaCha` is ChaCha20-Poly1305 (Noise_NK_25519_ChaChaPoly_BLAKE2s). It runs at the same speed on
   every CPU.
-- `.AES_GCM` is AES-256-GCM (Noise_NK_25519_AESGCM_BLAKE2s). It is 2.2 to 2.7 times faster to seal
+- `.AES` is AES-256-GCM (Noise_NK_25519_AESGCM_BLAKE2s). It is 2.2 to 2.7 times faster to seal
   on a CPU with AES-NI and PCLMULQDQ, and far slower without them, because software AES is slow and
   must run in constant time.
 - `.Auto`, the default, offers AES-256-GCM when this CPU has the hardware and ChaCha20-Poly1305
@@ -151,10 +151,59 @@ cipher it offered, and counts it in `refuse_ignored`.
 
 A refuse is not authenticated, so a forged one can move an `.Auto` client from AES-256-GCM to
 ChaCha20-Poly1305. That costs speed only, not security: both ciphers are full-strength, and the
-handshake still authenticates the server. Pin `.AES_GCM` on both sides to rule it out.
+handshake still authenticates the server. Pin `.AES` on both sides to rule it out.
 
 The welcome echoes the cipher. A client drops a welcome whose echo differs from its offer, counts
 it in `bad_cipher`, and keeps waiting for the real one.
+
+### Tags, headers and migration
+
+A data packet's header is 1 byte in the common case: a marker, a disconnect bit and the low 5
+bits of the packet's seq. The receiver places the seq next to the highest one it accepted, so the
+rest never crosses the wire. Until the peer acks, after a gap of more than 24 unacked packets, and
+on the client's migration timers, a packet uses the 9-byte long form instead, which adds the
+connection id and the low 32 seq bits.
+
+- `tag` is 8 (the default) or 16 bytes, `.Encrypted` only. Each cipher builds its tag as the
+  table below shows. A connection closes with `.Integrity_Limit` after its cipher's limit of
+  failed tags (`integrity_closed`), and the endpoint logs the close.
+- `header` is `.Short` (the default) or `.Long`, which sends the long form on every packet.
+- `migrate_ms` (default 1000; -1 off) is how often a client sends the long form, so a server can
+  follow it when a NAT gives it a new address. A long-form packet from a new address that is ahead
+  of every seq seen and passes its tag moves the connection there. The old address stays valid
+  until one more packet from the new one verifies, and until then the server sends the new address
+  at most 3 times the bytes it received from it. `.Plaintext` never migrates.
+
+| Cipher | Tag | Construction | Failed tags before close |
+|---|---|---|---|
+| ChaCha | 16 | ChaCha20-Poly1305 (RFC 8439) | 2^32 |
+| AES | 16 | AES-256-GCM | 2^32 |
+| ChaCha | 8 | ChaCha20 with Poly1305, then SipHash-2-4 of the 16-byte Poly1305 tag | 2^32 |
+| AES | 8 | AES-256-GCM with its tag truncated to the first 8 bytes (NIST SP 800-38D 64-bit tag) | 2^26 |
+
+At tag 8 both ciphers seal under data keys derived once per direction from the handshake keys
+(Noise REKEY), and both check the tag in constant time before they decrypt. Through SipHash, a
+ChaCha forgery needs a full Poly1305 collision or a SipHash guess: about 2^-64 per try, with no
+loss as tries add up. A truncated GCM tag is weaker: per try a forgery succeeds with odds of about
+(n + 1) / 2^64 for a packet of n 16-byte blocks, and n is at most about 2^7 at a 1200-byte
+datagram. Each success also leaks bits of the GHASH key, which makes the next forgery easier
+(SP 800-38D Appendix C; Ferguson, "Authentication weaknesses in GCM", 2005). So an AES tag-8
+connection closes after 2^26 failed tags, which keeps the forgery odds over its whole life near
+2^26 × 2^7 / 2^64 = 2^-31. Closing at the limit is what holds that bound. `.Auto` picks AES only
+on a CPU with AES-NI and PCLMULQDQ, so on such a CPU an Auto connection at tag 8 has the 2^26
+limit; pin `.ChaCha` or set `tag = 16` for the larger one.
+
+`tag` and `header` change how a packet parses, so both sides must set them the same. The hello
+carries them and the prologue binds them; a server refuses a client whose settings differ with
+`Config_Mismatch`, counts it in `refused_config`, and both sides log the first.
+
+`.Plaintext` has no tag to catch a seq placed wrong, so it uses the 1-byte form only where packets
+cannot arrive out of order: on the ring transport without the conditioner, whose rings are strictly
+FIFO. Everywhere else (UDP, or the ring with the conditioner on) it uses a 2-byte form with 13 seq
+bits. It places a packet exactly up to 8168 packets late, past the 1024-packet replay window, so
+one more than 1024 late is dropped and counted (`replayed`). Only a packet more than 8168 late, which
+a LAN does not produce, is misplaced as a newer one, since there is no tag to catch it. `.Encrypted` uses 1 byte everywhere: a misplaced seq
+fails the tag.
 
 ## A tick
 
@@ -227,6 +276,9 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 | Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets, a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
 | Input | ack 32 bits, newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
+A client sends its last 3 input ticks in each packet by default (`redundancy` in
+`codec.input_client_init`, 1 to 7), so a lost packet costs no input unless 3 in a row are lost.
+
 A delta leaves out every kind and every field that has no change. The endpoint's packet format
 (hello, refuse, data packets, fragments) is described at the top of `wire/endpoint/endpoint.odin` and
 `wire/endpoint/channel.odin`.
@@ -239,7 +291,7 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 | `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
-| `endpoint.FRAG_BYTES` | 1140 | message bytes one data packet carries |
+| `endpoint.FRAG_BYTES` | 1151 | message bytes one data packet carries |
 
 ## Ticks
 
@@ -300,22 +352,24 @@ packing per tick, not the moves (4.9-dev, one run):
 
 | Entities | Approach | Bytes per tick | KB/s at 30 Hz | Sync µs per tick |
 |---|---|---|---|---|
-| 256 | A MultiplayerSynchronizer | 899 | 27.0 | 69.4 |
-| 256 | B GDScript | 479 | 14.4 | 23.4 |
-| 256 | C UDP, encrypted | 250 | 7.5 | 14.6 |
-| 256 | C UDP, plaintext | 217 | 6.5 | 13.3 |
-| 256 | D ring, encrypted | 250 | 7.5 | 7.4 |
-| 256 | D ring, plaintext | 217 | 6.5 | 6.3 |
-| 1024 | A MultiplayerSynchronizer | 2758 | 82.7 | 227.7 |
-| 1024 | B GDScript | 2624 | 78.7 | 60.3 |
-| 1024 | C UDP, encrypted | 592 | 17.8 | 28.9 |
-| 1024 | C UDP, plaintext | 559 | 16.8 | 27.6 |
-| 1024 | D ring, encrypted | 592 | 17.8 | 21.5 |
-| 1024 | D ring, plaintext | 559 | 16.8 | 20.3 |
+| 256 | A MultiplayerSynchronizer | 895 | 26.8 | 67.3 |
+| 256 | B GDScript | 479 | 14.4 | 22.3 |
+| 256 | C UDP, encrypted | 195 | 5.9 | 14.4 |
+| 256 | C UDP, plaintext | 181 | 5.4 | 13.0 |
+| 256 | D ring, encrypted | 195 | 5.9 | 7.1 |
+| 256 | D ring, plaintext | 179 | 5.4 | 6.2 |
+| 1024 | A MultiplayerSynchronizer | 2291 | 68.7 | 187.1 |
+| 1024 | B GDScript | 2624 | 78.7 | 61.2 |
+| 1024 | C UDP, encrypted | 537 | 16.1 | 28.7 |
+| 1024 | C UDP, plaintext | 522 | 15.7 | 27.6 |
+| 1024 | D ring, encrypted | 537 | 16.1 | 21.5 |
+| 1024 | D ring, plaintext | 520 | 15.6 | 20.4 |
 
-The generated codec halves C's bytes at 256 entities and cuts them to about a third at 1024,
-against stage 1's bit-exact rows (524 and 1688 bytes encrypted). Sync time rose: 14.6 against 11.8
-µs at 256 encrypted over UDP, 28.9 against 20.0 at 1024: the codec quantizes every field on
+The generated codec and the short header cut C's bytes to 37% of stage 1's bit-exact rows at 256
+entities and to about a third at 1024 (524 and 1688 bytes encrypted). The header and the 8-byte
+tag alone took 55 bytes a tick off the encrypted rows (250 and 592 bytes before), and 36 to 39 off
+plaintext. Sync time rose: 14.4 against 11.8 µs at 256 encrypted over UDP, 28.7 against 20.0 at
+1024: the codec quantizes every field on
 capture and checks every field on apply, where stage 1 compared and copied bytes.
 
 Stage 1, bit-exact rows over `wire`, from the same check:
@@ -342,7 +396,7 @@ Before the move to `wire`, C ran over a raw `ENetConnection`. That baseline, fro
 | 1024 | B GDScript | 2624 | 60.9 |
 | 1024 | C over ENet | 1554 | 17.2 |
 
-With the codec, C puts 42 to 64% fewer bytes on the wire than it did over ENet; the encryption
+With the codec, C puts 54 to 66% fewer bytes on the wire than it did over ENet; the encryption
 tag accounts for the gap between plaintext and encrypted, and encrypted UDP is the only one of
 them that authenticates the server and hides the packets.
 
@@ -392,6 +446,15 @@ Endpoint, 1100-byte messages on an `.Unreliable` channel:
 | Ring, ChaCha20-Poly1305 | 439 |
 | Ring, AES-256-GCM | 1123 |
 | Ring, plaintext | 16618 |
+
+The tables measure the default 16-byte tags; the bench also runs each cipher at tag 8. An AES
+tag-8 seal costs the same as tag 16 (core's AES-GCM, its tag cut). An AES tag-8 open checks the
+tag before it decrypts, so it runs GHASH and CTR as two passes where core's full-tag open fuses
+them: about 20 ns faster than a tag-16 open at 64 bytes and about 100 ns slower at 1100 bytes.
+
+The 1-byte header costs the in-process ring plaintext row about 4% against the 9-byte header it
+replaced (about 40 more instructions per packet to place the seq). That row does no crypto and no
+system calls, so the header work is all it measures; every encrypted and UDP row is unchanged.
 
 Snapshot, `Bench_Unit` (`wire/bench/types.odin`: a position at 1 cm steps, hp at 0.1, a kind
 byte and a bool), 10% moving, shuffle on, in ns per entity. Delta bytes are for the tick's packet:

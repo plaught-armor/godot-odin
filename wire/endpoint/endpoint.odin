@@ -35,27 +35,62 @@ package endpoint
 // it touches the handshake. In .Plaintext the cipher setting is ignored: byte 3 is 0, and a
 // server drops a Plaintext hello with any other value (Stats.bad_cipher).
 //
+// Tag and header (Config.tag, Config.header): the tag is 8 bytes (default) or 16, .Encrypted only;
+// the header is .Short (default: the 1-byte form wherever it is exact, see data below) or .Long
+// (the 9-byte form on every packet). An 8-byte tag is SipHash-2-4 over the 16-byte Poly1305 tag
+// for .ChaCha, and the AES-256-GCM tag truncated to 8 bytes for .AES (see crypto.odin). Both settings change how a data packet parses, so both sides must
+// match: the hello carries them in byte 30 and the prologue binds them, and a server refuses a
+// client whose differ (Refuse_Reason .Config_Mismatch, naming the server's; Stats.refused_config
+// counts them; both sides log the first).
+//
+// Migration (Config.migrate_ms, .Encrypted only): a NAT may rebind a client to a new address. The
+// client sends the long form at least every migrate_ms (default 1000) and after receiving nothing
+// for MIGRATE_SILENT_NS. A long-form packet from a new address that is ahead of every seq seen
+// and whose tag verifies moves the connection there, on probation: the old address stays
+// valid, the server sends to the new one at most MIGRATE_AMPLIFY times the bytes it received
+// from it, and one more verified packet from the new address confirms it. A packet from the old
+// address while on probation moves it back (Stats.migrations, migrations_reverted). -1 turns
+// migration off on either side. .Plaintext never migrates: without a tag anyone could move it.
+//
+// Integrity limit: a connection that sees crypto.session_fail_limit failed tag checks is closed
+// with .Integrity_Limit, logged, and emits Disconnected (Stats.integrity_closed). The limit is
+// per cipher: 2^26 for AES-GCM with its tag cut to 8 bytes, whose forgery odds grow with each
+// try and each success (SP 800-38D Appendix C), and 2^32 otherwise. Closing at the limit is what
+// holds the forgery bound; crypto.odin's top comment derives both numbers.
+//
 // A packet of any other WIRE_VERSION is dropped before it is read (Stats.bad_version).
 // A peer built from another codec is refused at hello by its build hash.
 //
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
 //
 //   hello      u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, [16]u8 cookie, u16 body_len,
-//              u16 0, u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
+//              u8 shape (bit 0 8-byte tags, bit 1 header .Long, bit 2 the 2-byte short form), u8 0,
+//              u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
 //              payload), zero padding to HELLO_BYTES. A shorter hello is dropped, so no server
 //              reply is ever larger than the request (anti-amplification).
 //   cookie     u8 version, u8 type, u8 mode, u8 0, u64 client_id, [16]u8 cookie
 //   welcome    u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, then Encrypted: Noise message 2
-//              whose payload is the u64 connection id; Plaintext: the u64 connection id.
+//              whose payload is the u64 connection id; Plaintext: the u64 connection id. The id
+//              is random, nonzero and unique on the server, and fits in a u32.
 //   refuse     u8 version, u8 type, u8 mode, u8 reason, u64 client_id, u64 the server's build_hash,
-//              u8 the cipher the server would take (.Cipher_Mismatch; else 0)
-//   data       u8 version, u8 type, u8 mode, u8 0, u64 connection id, u64 seq, body, [16]u8 tag
-//              (no tag in Plaintext). The 20-byte header is the AEAD's associated data.
-//   disconnect as data, with a 1-byte body (the reason); sent DISCONNECT_COPIES times.
+//              u8 the cipher the server would take (.Cipher_Mismatch), the server's shape byte
+//              (.Config_Mismatch), else 0
+//   data       a header, body, tag (none in Plaintext). The header is the tag's associated data.
+//              Its first byte: bit 7 L, bit 6 1 (the data marker; a handshake packet's version
+//              byte has it clear), bit 5 D, bits 4..0 seq mod 32.
+//                short  the byte (Plaintext off the Ring: then u8 seq bits 5..12)
+//                long   L set: the byte, u32 connection id, u32 seq bits 0..31
+//              The receiver places the seq near the highest one it accepted (see data_in), so
+//              the high bits never cross the wire. The sender uses the long form until the
+//              peer acks, across a gap of more than SHORT_AHEAD unacked packets, and (client)
+//              on the migration timers.
+//   disconnect as data with D set and a 1-byte body (the reason); sent DISCONNECT_COPIES times.
 //
-// Before anything is decrypted a packet must pass, in order: length, version, type, connection
-// id, source address (it must match the connection's), and the replay window. A failure only
-// bumps a counter in Stats; nothing is logged per packet.
+// Before anything is decrypted a packet must pass, in order: length, connection (by id in the
+// long form, by source address in the short form), source address (it must match the
+// connection's, except a long-form migration candidate ahead of every seq seen), seq placement
+// and the replay window. Then one tag check, and only a packet that passes changes any state. A
+// failure only bumps a counter in Stats; nothing is logged per packet.
 //
 // Handshake: the client sends its hello at once, then again after 250 ms, doubling the gap, and
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
@@ -91,10 +126,27 @@ COOKIE_PACKET :: 12 + COOKIE_BYTES
 REFUSE_PACKET :: 21
 WELCOME_HEADER :: 12
 WELCOME_MAX :: WELCOME_HEADER + crypto.HANDSHAKE_OVERHEAD + 8
-DATA_HEADER :: 20
+// Data packet header byte: bit 7 the long form, bit 6 the data marker (a handshake packet's
+// first byte, WIRE_VERSION, has bits 7 and 6 clear), bit 5 disconnect, bits 4..0 seq mod 32.
+DATA_MARK :: 0x40
+HDR_LONG :: 0x80
+HDR_DISCONNECT :: 0x20
+HDR_SEQ :: 0x1f
+SHORT_HEADER :: 1
+WIDE_HEADER :: 2 // Plaintext short form off the Ring: a second byte carries seq bits 5..12
+LONG_HEADER :: 9 // the byte, u32 connection id, u32 seq low bits
+DATA_HEADER_MAX :: LONG_HEADER
+// A short-form seq is placed in (top - behind, top + SHORT_AHEAD], top the highest accepted.
+SHORT_BEHIND :: 8
+WIDE_BEHIND :: 8192 - SHORT_AHEAD
+SHORT_AHEAD :: 24
+MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing for this long
+// Until a migrated connection's new address is confirmed, the server sends there at most this
+// many times the bytes it received from it; past that it sends to the old address.
+MIGRATE_AMPLIFY :: 3
 MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - crypto.HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
-PROLOGUE_FIXED :: 15 // "wire", version, mode, cipher, build hash
+PROLOGUE_FIXED :: 17 // "wire", version, mode, cipher, build hash, tag bytes, header form
 PROLOGUE_CIPHER :: 6
 HELLO_BUCKETS :: 4096
 HANDSHAKE_FIRST_NS :: 250_000_000
@@ -109,6 +161,13 @@ CONN_ID_TRIES :: 8
 Security :: enum u8 {
 	Encrypted,
 	Plaintext,
+}
+
+// Config.header: .Long sends every data packet in the long form (9 header bytes), which
+// carries the connection id and 32 seq bits; .Short uses the short form once the peer acks.
+Header :: enum u8 {
+	Short,
+	Long,
 }
 
 Role :: enum u8 {
@@ -131,11 +190,13 @@ Refuse_Reason :: enum u8 {
 	Build_Mismatch,
 	Full,
 	Cipher_Mismatch,
+	Config_Mismatch, // tag length or header form differs; the refuse names the server's (hello byte 30)
 }
 
 Disconnect_Reason :: enum u8 {
 	Closed,
 	Seq_Exhausted,
+	Integrity_Limit, // crypto.session_fail_limit tags failed on the connection
 }
 
 Conn_Handle :: struct {
@@ -146,7 +207,7 @@ Conn_Handle :: struct {
 Event_Kind :: enum u8 {
 	Connected, // data: the client's hello payload (server side)
 	Message, // data: one message on channel, valid until the callback returns
-	Disconnected, // the peer said goodbye
+	Disconnected, // the peer said goodbye, or we closed it at its failed-tag limit
 	Timed_Out,
 	Connect_Failed, // client: no welcome within HANDSHAKE_GIVE_UP_NS
 	Refused, // client: the server refused (refuse holds why)
@@ -160,13 +221,24 @@ Event :: struct {
 	refuse:  Refuse_Reason,
 }
 
+// How a short-form data packet carries its seq. Fixed at open; see data_in.
+@(private)
+Header_Form :: enum u8 {
+	Short, // 1 byte, 5 seq bits: Encrypted (the tag catches a misplaced seq), or Plaintext on a FIFO link
+	Wide, // 2 bytes, 13 seq bits: Plaintext on a link that can reorder
+	Long, // always the long form
+}
+
 Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
 
 Config :: struct {
 	role:            Role,
 	security:        Security,
-	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES_GCM; see crypto.odin
+	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES; see crypto.odin
 	build_hash:      u64, // protocol and build; both sides must match
+	tag:             int, // .Encrypted: tag bytes, 8 or 16; 0 for 8. Both sides must match
+	header:          Header, // both sides must match
+	migrate_ms:      int, // client: a long form at least this often, so a server follows a NAT rebind; server: 0 or more accepts migration. 0 for 1000, -1 off
 	transport:       transport.Config,
 	keypair:         crypto.Keypair, // server, .Encrypted
 	server_public:   crypto.Key, // client, .Encrypted
@@ -189,11 +261,15 @@ Stats :: struct {
 	bad_version:      int,
 	bad_type:         int,
 	unknown_conn:     int,
+	unknown_addr:     int, // server: short form from an address no connection has
 	wrong_addr:       int,
+	bad_seq:          int, // seq 0, at SEQ_LIMIT, or not placeable
 	replayed:         int,
 	unpadded_hello:   int,
-	// dropped after decrypt
+	// tags
+	tag_checks:       int, // every tag checked; tag_checks - auth_failed packets passed
 	auth_failed:      int,
+	// dropped after decrypt
 	bad_frames:       int,
 	bad_ack:          int,
 	no_memory:        int, // packets dropped (and not acked) for want of chunks
@@ -203,10 +279,12 @@ Stats :: struct {
 	cookies_sent:     int,
 	cookie_bad:       int,
 	handshake_failed: int,
+	bad_welcome:      int, // client: a welcome whose connection id is 0 or at least 2^32
 	conns_full:       int,
 	refused_mode:     int,
 	refused_build:    int,
 	refused_cipher:   int, // server: offers refused; client: refusals received
+	refused_config:   int, // server: tag length or header form differs
 	bad_cipher:       int, // hello or welcome with a cipher byte that cannot be
 	refuse_ignored:   int, // client: a cipher refuse naming no cipher it could take
 	conn_id_rerolls:  int,
@@ -219,6 +297,10 @@ Stats :: struct {
 	resent_frags:     int,
 	reasm_expired:    int,
 	reasm_dropped:    int,
+	// migration
+	migrations:       int, // server: a connection moved to a new address
+	migrations_reverted: int, // server: moved back on a packet from the old address
+	integrity_closed: int, // connections closed at crypto.session_fail_limit failed tags
 }
 
 @(private)
@@ -233,13 +315,14 @@ Conn_State :: enum u8 {
 Conn :: struct {
 	state:        Conn_State,
 	gen:          u32,
-	id:           u64,
+	id:           u32,
 	client_id:    u64,
 	addr:         transport.Addr,
 	sess:         crypto.Session,
 	hs:           crypto.Handshake,
 	last_recv_ns: i64,
 	last_send_ns: i64,
+	last_long_ns: i64, // client: the last long-form packet sent
 	cipher:       crypto.Cipher, // .Encrypted: client: the offer; server: the one taken
 	retried:      bool, // client: the hello was rebuilt once for a cipher refuse
 	start_ns:     i64, // client: first hello; server: the welcome
@@ -249,6 +332,13 @@ Conn :: struct {
 	welcome_len:  int,
 	payload:      [MAX_HELLO_PAYLOAD]u8, // server, while pending: the hello payload, for Connected; client: for a retry
 	payload_len:  int,
+	// server, migration: while on probation the new address is unconfirmed and old_addr still
+	// routes; probe_rx and probe_tx count bytes from and to the new address
+	old_addr:     transport.Addr,
+	probation:    bool,
+	probe_rx:     int,
+	probe_tx:     int,
+	auth_fails:   u64,
 	cs:           Chan_Set,
 }
 
@@ -264,6 +354,8 @@ Open_Packet :: struct {
 	ci:    int,
 	len:   int,
 	seq:   u64,
+	typ:   Packet_Type, // .Data or .Disconnect
+	hdr:   int, // header bytes
 	nrefs: int,
 	refs:  [MAX_REFS]Ref,
 }
@@ -274,6 +366,11 @@ Endpoint :: struct {
 	conns:      []Conn,
 	ids:        Id_Table, // connection id -> conn index
 	hellos:     Id_Table, // keyed hash of (address, client id) -> conn index, while pending
+	addrs:      Id_Table, // server: keyed hash of the address -> conn index, once connected
+	hit:        int, // server: 1 + the conn index the last short form found, or 0
+	hit_addr:   transport.Addr,
+	form:       Header_Form,
+	migrate_ns: i64, // Config.migrate_ms; client: the long form interval; server: migration on; 0 for off
 	block:      []u8,
 	scratch:    []u8, // MAX_MESSAGE: one reassembled message
 	hello:      []u8, // client: HELLO_BYTES, resent as is
@@ -284,6 +381,7 @@ Endpoint :: struct {
 	bucket_key: [siphash.KEY_SIZE]u8,
 	cookie_key: [siphash.KEY_SIZE]u8,
 	hello_key:  [siphash.KEY_SIZE]u8,
+	addr_key:   [siphash.KEY_SIZE]u8,
 	txb:        []transport.Datagram,
 	txn:        int,
 	op:         Open_Packet,
@@ -295,6 +393,8 @@ Endpoint :: struct {
 	mode_logged: bool,
 	build_logged: bool,
 	cipher_logged: bool,
+	config_logged: bool,
+	tag:        int, // tag bytes: Config.tag in .Encrypted, 0 in .Plaintext
 	allocator:  mem.Allocator,
 	stats:      Stats,
 }
@@ -310,7 +410,14 @@ check_thread :: #force_inline proc "contextless" (e: ^Endpoint) {
 
 @(private)
 tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
-	return crypto.TAG_BYTES if e.cfg.security == .Encrypted else 0
+	return e.tag
+}
+
+// Hello byte 30, and prologue bytes 15 and 16 in another form: what both sides must share for
+// a data packet to parse. Bit 0: 8-byte tags; bit 1: header .Long; bit 2: the wide short form.
+@(private)
+shape_byte :: proc(e: ^Endpoint) -> u8 {
+	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1 | u8(e.form == .Wide) << 2
 }
 
 // Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
@@ -332,7 +439,13 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if c.hello_burst <= 0 { c.hello_burst = 8 }
 	if c.global_rate <= 0 { c.global_rate = 1000 }
 	if c.global_burst <= 0 { c.global_burst = 200 }
+	if c.tag == 0 { c.tag = crypto.SHORT_TAG_BYTES }
+	if c.migrate_ms == 0 { c.migrate_ms = 1000 }
 	log := c.transport.log
+	if (c.tag != crypto.SHORT_TAG_BYTES && c.tag != crypto.TAG_BYTES) || c.header > .Long || c.migrate_ms < -1 {
+		transport.logf(log, .Error, "wire: endpoint.open: bad config (tag %d: 8 or 16; header %d; migrate_ms %d: -1 or more)", c.tag, u8(c.header), c.migrate_ms)
+		return false
+	}
 	if len(c.channels) > MAX_CHANNELS || len(c.prologue) > MAX_PROLOGUE || c.chunks_per_conn > 65535 ||
 	   c.sent_packets & (c.sent_packets - 1) != 0 || c.sent_packets < 64 {
 		transport.logf(log, .Error, "wire: endpoint.open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
@@ -355,9 +468,21 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 		}
 	}
 	e.cfg = c
+	e.tag = c.tag if c.security == .Encrypted else 0
+	// Five seq bits place a packet exactly unless it arrives more than SHORT_BEHIND late. Encrypted
+	// drops a misplaced packet at its tag. Plaintext has no tag, so it uses 5 bits only on the
+	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and 13 bits elsewhere.
+	e.form = .Short
+	if c.header == .Long {
+		e.form = .Long
+	} else if c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled) {
+		e.form = .Wide
+	}
+	e.migrate_ns = i64(max(c.migrate_ms, 0)) * 1_000_000
 	prologue := [7]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security), 0}
 	copy(e.prologue[:], prologue[:])
 	endian.unchecked_put_u64le(e.prologue[7:], c.build_hash)
+	e.prologue[15], e.prologue[16] = u8(e.tag), u8(e.form)
 	copy(e.prologue[PROLOGUE_FIXED:], c.prologue)
 	e.prolen = PROLOGUE_FIXED + len(c.prologue)
 	if !transport.open(&e.t, c.transport, allocator) { transport.close(&e.t); return false }
@@ -369,7 +494,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if ok { if e.scratch, err = make([]u8, MAX_MESSAGE, allocator); err != nil { ok = false } }
 	if ok && c.role == .Client { if e.hello, err = make([]u8, HELLO_BYTES, allocator); err != nil { ok = false } }
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
-	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) }
+	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) && id_table_init(&e.addrs, c.max_conns, allocator) }
 	if !ok {
 		transport.logf(log, .Error, "wire: endpoint.open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
 		endpoint_free(e)
@@ -381,6 +506,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	crypto.random_bytes(e.bucket_key[:])
 	crypto.random_bytes(e.cookie_key[:])
 	crypto.random_bytes(e.hello_key[:])
+	crypto.random_bytes(e.addr_key[:])
 	e.op.ci = -1
 	return true
 }
@@ -401,6 +527,7 @@ close :: proc(e: ^Endpoint, now_ns: i64) {
 endpoint_free :: proc(e: ^Endpoint) {
 	transport.close(&e.t)
 	id_table_destroy(&e.ids, e.allocator)
+	id_table_destroy(&e.addrs, e.allocator)
 	id_table_destroy(&e.hellos, e.allocator)
 	delete(e.conns, e.allocator)
 	delete(e.block, e.allocator)
@@ -441,11 +568,53 @@ hello_key :: proc(e: ^Endpoint, a: transport.Addr, client_id: u64) -> u64 {
 	return siphash.sum_bytes_2_4(buf[:], e.hello_key[:]) | 1
 }
 
+// Server address table: a keyed SipHash-1-3 of the address, then a full compare on lookup.
+@(private)
+addr_key :: proc(e: ^Endpoint, a: transport.Addr) -> u64 {
+	buf: [19]u8
+	ip := a.ip
+	copy(buf[:16], ip[:])
+	endian.unchecked_put_u16le(buf[16:], a.port)
+	buf[18] = u8(a.v6)
+	return siphash.sum_bytes_1_3(buf[:], e.addr_key[:]) | 1
+}
+
+@(private)
+addr_find :: proc(e: ^Endpoint, a: transport.Addr) -> int {
+	if e.hit > 0 && e.hit_addr == a { return e.hit - 1 }
+	ci := id_table_find(&e.addrs, addr_key(e, a))
+	if ci < 0 { return -1 }
+	c := &e.conns[ci]
+	if c.addr != a && !(c.probation && c.old_addr == a) { return -1 } // a hash collision is a miss
+	e.hit, e.hit_addr = ci + 1, a
+	return ci
+}
+
+// The last connection placed at an address owns its entry; an older one at the same address
+// loses its short-form path and times out.
+@(private)
+addr_insert :: proc(e: ^Endpoint, ci: int) {
+	id_table_insert(&e.addrs, addr_key(e, e.conns[ci].addr), ci)
+	e.hit = 0
+}
+
+// Removes the entry for address a, if connection ci owns it.
+@(private)
+addr_remove :: proc(e: ^Endpoint, ci: int, a: transport.Addr) {
+	k := addr_key(e, a)
+	if id_table_find(&e.addrs, k) == ci { id_table_remove(&e.addrs, k) }
+	e.hit = 0
+}
+
 @(private)
 conn_free :: proc(e: ^Endpoint, ci: int) {
 	if e.op.d != nil && e.op.ci == ci { pkt_end(e) }
 	c := &e.conns[ci]
-	if c.id != 0 { id_table_remove(&e.ids, c.id) }
+	if c.id != 0 { id_table_remove(&e.ids, u64(c.id)) }
+	if c.state == .Connected && e.cfg.role == .Server {
+		addr_remove(e, ci, c.addr)
+		if c.probation { addr_remove(e, ci, c.old_addr) }
+	}
 	if c.state == .Pending {
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
 		e.npending -= 1
@@ -550,6 +719,7 @@ hello_build :: proc(e: ^Endpoint) -> bool {
 		copy(body, payload)
 	}
 	endian.unchecked_put_u16le(h[28:], u16(len(body)))
+	h[30] = shape_byte(e)
 	endian.unchecked_put_u64le(h[32:], e.cfg.build_hash)
 	return true
 }
@@ -636,6 +806,7 @@ send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64
 @(private)
 packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 	p := d.buf[:d.len]
+	if len(p) > 0 && p[0] & DATA_MARK != 0 { data_in(e, d.addr, p); return }
 	if len(p) < 12 { e.stats.short += 1; return }
 	if p[0] != WIRE_VERSION { e.stats.bad_version += 1; return }
 	switch Packet_Type(p[1]) {
@@ -645,41 +816,83 @@ packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 	case .Cookie, .Welcome, .Refuse:
 		if e.cfg.role != .Client { e.stats.bad_type += 1; return }
 		client_in(e, d.addr, p)
-	case .Data, .Disconnect:
-		data_in(e, d.addr, p)
+	case .Data, .Disconnect: // never in a handshake packet's type byte
+		e.stats.bad_type += 1
 	case:
 		e.stats.bad_type += 1
 	}
 }
 
+// A data packet. Before any crypto: length, the connection (by id in the long form, by source
+// address in the short form), the address, the seq placed and checked against the replay window.
+// Then exactly one tag check, and only a packet that passes changes any state.
 @(private)
 data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
-	typ := Packet_Type(p[1])
+	h := p[0]
+	typ := Packet_Type.Disconnect if h & HDR_DISCONNECT != 0 else .Data
+	long := h & HDR_LONG != 0
+	hl := LONG_HEADER if long else (WIDE_HEADER if e.form == .Wide else SHORT_HEADER)
 	tl := tag_len(e)
 	min_body := ACK_BYTES if typ == .Data else 1
-	if len(p) < DATA_HEADER + min_body + tl { e.stats.short += 1; return }
-	id := endian.unchecked_get_u64le(p[4:])
-	seq := endian.unchecked_get_u64le(p[12:])
+	if len(p) < hl + min_body + tl { e.stats.short += 1; return }
 	ci := -1
-	if e.cfg.role == .Server {
-		ci = id_table_find(&e.ids, id)
-	} else if e.conns[0].state == .Connected && e.conns[0].id == id {
+	if long {
+		id := endian.unchecked_get_u32le(p[1:])
+		if e.cfg.role == .Server {
+			ci = id_table_find(&e.ids, u64(id))
+		} else if e.conns[0].state == .Connected && e.conns[0].id == id {
+			ci = 0
+		}
+		if ci < 0 { e.stats.unknown_conn += 1; return }
+	} else if e.cfg.role == .Server {
+		ci = addr_find(e, from)
+		if ci < 0 { e.stats.unknown_addr += 1; return }
+	} else {
+		if e.conns[0].state != .Connected { e.stats.unknown_conn += 1; return }
 		ci = 0
 	}
-	if ci < 0 { e.stats.unknown_conn += 1; return }
 	c := &e.conns[ci]
-	if c.addr != from { e.stats.wrong_addr += 1; return }
+	// A packet from another address: on the server, a long-form Encrypted packet may move the
+	// connection there (if it is ahead of every seq seen and its tag verifies), and while the new
+	// address is on probation one from the old address moves it back.
+	moved := c.addr != from
+	back := moved && c.probation && from == c.old_addr
+	if moved && !back && !(long && e.cfg.role == .Server && c.state == .Connected && e.migrate_ns > 0 && e.cfg.security == .Encrypted) {
+		e.stats.wrong_addr += 1
+		return
+	}
+	top := c.sess.rx.top
+	seq: u64
+	if long {
+		seq = seq_place(top, u64(endian.unchecked_get_u32le(p[5:])), 1 << 31 - 1, 32)
+	} else if e.form == .Wide {
+		seq = seq_place(top, u64(h & HDR_SEQ) | u64(p[1]) << 5, WIDE_BEHIND - 1, 13)
+	} else {
+		seq = seq_place(top, u64(h & HDR_SEQ), SHORT_BEHIND - 1, 5)
+	}
+	if seq == 0 || seq >= crypto.SEQ_LIMIT { e.stats.bad_seq += 1; return }
 	if !crypto.replay_check(&c.sess.rx, seq) { e.stats.replayed += 1; return }
-	body := p[DATA_HEADER:len(p) - tl]
+	if moved && !back && seq <= top { e.stats.wrong_addr += 1; return }
+	body := p[hl:len(p) - tl]
 	switch e.cfg.security {
 	case .Encrypted:
-		if !crypto.session_open(&c.sess, seq, p[:DATA_HEADER], body, p[len(p) - tl:], body) {
+		e.stats.tag_checks += 1
+		if !crypto.session_open(&c.sess, seq, p[:hl], body, p[len(p) - tl:], body) {
 			e.stats.auth_failed += 1
+			c.auth_fails += 1
+			if c.auth_fails >= crypto.session_fail_limit(&c.sess) { integrity_close(e, ci) }
 			return
 		}
 	case .Plaintext:
 	}
 	crypto.replay_mark(&c.sess.rx, seq)
+	if moved {
+		addr_move(e, ci, from, len(p))
+	} else if c.probation {
+		// A second packet from the new address confirms it.
+		addr_remove(e, ci, c.old_addr)
+		c.probation = false
+	}
 	e.stats.rx_packets += 1
 	c.last_recv_ns = e.now
 	if c.state == .Pending {
@@ -689,6 +902,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
 		e.npending -= 1
 		c.state = .Connected
+		addr_insert(e, ci)
 		h := handle_of(e, ci)
 		emit(e, {kind = .Connected, conn = h, data = c.payload[:c.payload_len]})
 		if conn_of(e, h) < 0 { return } // the game closed it in the callback
@@ -700,6 +914,39 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		return
 	}
 	chan_receive(e, ci, seq, body)
+}
+
+// Moves connection ci to address to after a packet of n bytes from it verified.
+@(private)
+addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
+	c := &e.conns[ci]
+	if c.probation && to == c.old_addr {
+		addr_remove(e, ci, c.addr)
+		c.addr, c.probation = to, false
+		e.stats.migrations_reverted += 1
+		return
+	}
+	if c.probation {
+		addr_remove(e, ci, c.addr) // the unconfirmed address; old_addr stays the fallback
+	} else {
+		c.old_addr = c.addr
+	}
+	c.addr, c.probation, c.probe_rx, c.probe_tx = to, true, n, 0
+	addr_insert(e, ci)
+	e.stats.migrations += 1
+}
+
+// Closes connection ci at its cipher's failed-tag limit: past it a forged 8-byte tag is no longer
+// improbable.
+@(private)
+integrity_close :: proc(e: ^Endpoint, ci: int) {
+	c := &e.conns[ci]
+	transport.logf(e.t.log, .Error, "wire: connection %d closed after %d failed tag checks (the limit for %s with %d-byte tags)", c.id, c.auth_fails, crypto.cipher_name(c.sess.cipher), crypto.session_tag_bytes(&c.sess))
+	e.stats.integrity_closed += 1
+	h := handle_of(e, ci)
+	send_disconnect(e, ci, .Integrity_Limit)
+	conn_free(e, ci)
+	emit(e, {kind = .Disconnected, conn = h})
 }
 
 // Server side of the handshake.
@@ -734,7 +981,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	offer := crypto.Cipher(p[3])
 	switch e.cfg.security {
 	case .Encrypted:
-		if offer != .ChaCha && offer != .AES_GCM { e.stats.bad_cipher += 1; return }
+		if offer != .ChaCha && offer != .AES { e.stats.bad_cipher += 1; return }
 	case .Plaintext:
 		if p[3] != 0 { e.stats.bad_cipher += 1; return }
 	}
@@ -745,6 +992,15 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			transport.logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
 		}
 		send_refuse(e, from, client_id, .Build_Mismatch)
+		return
+	}
+	if shape := shape_byte(e); p[30] != shape || p[31] != 0 {
+		e.stats.refused_config += 1
+		if !e.config_logged {
+			e.config_logged = true
+			transport.logf(e.t.log, .Error, "wire: refused a client whose tag and header (%s) are not this server's (%s); further ones are only counted", shape_name(p[30]), shape_name(shape))
+		}
+		send_refuse(e, from, client_id, .Config_Mismatch)
 		return
 	}
 	if e.cfg.security == .Encrypted && offer not_in e.takes {
@@ -796,12 +1052,12 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	c := &e.conns[ci]
 	c.hs = hs
 	mem.zero_explicit(&hs, size_of(hs))
-	id: u64
+	id: u32
 	for tries := 0; ; tries += 1 {
-		b: [8]u8
+		b: [4]u8
 		crypto.random_bytes(b[:])
-		id = endian.unchecked_get_u64le(b[:])
-		if id != 0 && id_table_find(&e.ids, id) < 0 { break }
+		id = endian.unchecked_get_u32le(b[:])
+		if id != 0 && id_table_find(&e.ids, u64(id)) < 0 { break }
 		e.stats.conn_id_rerolls += 1
 		if tries == CONN_ID_TRIES {
 			crypto.handshake_reset(&c.hs)
@@ -813,11 +1069,12 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(e.cfg.security), p[3]
 	endian.unchecked_put_u64le(w[4:], client_id)
 	idb: [8]u8
-	endian.unchecked_put_u64le(idb[:], id)
+	endian.unchecked_put_u64le(idb[:], u64(id))
 	switch e.cfg.security {
 	case .Encrypted:
 		m, ok := crypto.handshake_server_finish(&c.hs, idb[:], w[WELCOME_HEADER:], &c.sess)
 		if !ok { e.stats.handshake_failed += 1; return }
+		crypto.session_set_tag(&c.sess, offer, e.tag)
 		c.welcome_len = WELCOME_HEADER + len(m)
 	case .Plaintext:
 		copy(w[WELCOME_HEADER:], idb[:])
@@ -830,7 +1087,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	c.start_ns, c.last_recv_ns, c.last_send_ns = e.now, e.now, e.now
 	c.payload_len = copy(c.payload[:], payload)
 	e.npending += 1
-	id_table_insert(&e.ids, id, ci)
+	id_table_insert(&e.ids, u64(id), ci)
 	id_table_insert(&e.hellos, key, ci)
 	raw_send(e, from, c.welcome[:c.welcome_len])
 }
@@ -852,7 +1109,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		case .Cipher_Mismatch:
 			// Unauthenticated: a forgery can at most move an .Auto client to the other cipher, once.
 			named := crypto.Cipher(p[20]) if len(p) >= REFUSE_PACKET else .Auto
-			if e.cfg.security != .Encrypted || (named != .ChaCha && named != .AES_GCM) || named == c.cipher {
+			if e.cfg.security != .Encrypted || (named != .ChaCha && named != .AES) || named == c.cipher {
 				e.stats.refuse_ignored += 1
 				return
 			}
@@ -876,6 +1133,9 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		case .Build_Mismatch:
 			server := endian.unchecked_get_u64le(p[12:]) if len(p) >= REFUSE_PACKET else 0
 			transport.logf(e.t.log, .Error, "wire: the server refused this client's build hash %16x; the server's is %16x", e.cfg.build_hash, server)
+		case .Config_Mismatch:
+			server := p[20] if len(p) >= REFUSE_PACKET else 0
+			transport.logf(e.t.log, .Error, "wire: the server refused this client's tag and header (%s); the server's are %s", shape_name(shape_byte(e)), shape_name(server))
 		}
 		conn_free(e, 0)
 		emit(e, {kind = .Refused, refuse = why})
@@ -896,13 +1156,22 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			ok: bool
 			idb, ok = crypto.handshake_client_finish(&c.hs, p[WELCOME_HEADER:], e.scratch, &c.sess)
 			if !ok || len(idb) != 8 { e.stats.handshake_failed += 1; return }
+			crypto.session_set_tag(&c.sess, c.cipher, e.tag)
 		case .Plaintext:
 			if len(p) < WELCOME_HEADER + 8 { e.stats.short += 1; return }
 			idb = p[WELCOME_HEADER:][:8]
 			crypto.replay_init(&c.sess.rx)
 			c.sess.ready = true
 		}
-		c.id = endian.unchecked_get_u64le(idb)
+		id := endian.unchecked_get_u64le(idb)
+		if id == 0 || id >= 1 << 32 {
+			e.stats.bad_welcome += 1
+			transport.logf(e.t.log, .Error, "wire: the server's welcome names connection id %x, which is not a nonzero u32", id)
+			conn_free(e, 0)
+			emit(e, {kind = .Connect_Failed})
+			return
+		}
+		c.id = u32(id)
 		c.state = .Connected
 		c.last_recv_ns, c.last_send_ns = e.now, e.now
 		// An empty data packet at once confirms the connection to the server, which holds it
@@ -920,7 +1189,21 @@ send_refuse :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, why: Refus
 	endian.unchecked_put_u64le(b[4:], client_id)
 	endian.unchecked_put_u64le(b[12:], e.cfg.build_hash)
 	if why == .Cipher_Mismatch { b[20] = u8(e.offer) }
+	if why == .Config_Mismatch { b[20] = shape_byte(e) }
 	raw_send(e, to, b[:])
+}
+
+// A shape byte for a log line.
+@(private)
+shape_name :: proc(b: u8) -> string {
+	switch b {
+	case 0: return "16-byte tags or none, short header"
+	case 1: return "8-byte tags, short header"
+	case 2: return "16-byte tags or none, long header"
+	case 3: return "8-byte tags, long header"
+	case 4: return "no tags, wide short header"
+	}
+	return "unknown"
 }
 
 @(private)
@@ -1011,7 +1294,7 @@ raw_send :: proc(e: ^Endpoint, to: transport.Addr, b: []u8) {
 @(private)
 pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 	if e.op.d != nil {
-		if e.op.ci == ci && typ == .Data && Packet_Type(e.op.d.buf[1]) == .Data { return true }
+		if e.op.ci == ci && typ == .Data && e.op.typ == .Data { return true }
 		pkt_end(e)
 	}
 	c := &e.conns[ci]
@@ -1026,17 +1309,48 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 	d := tx_slot(e)
 	if d == nil { c.sess.tx_seq -= 1; return false }
 	b := d.buf
-	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(typ), u8(e.cfg.security), 0
-	endian.unchecked_put_u64le(b[4:], c.id)
-	endian.unchecked_put_u64le(b[12:], seq)
-	n := DATA_HEADER
+	b[0] = DATA_MARK | u8(seq & HDR_SEQ)
+	if typ == .Disconnect { b[0] |= HDR_DISCONNECT }
+	n := SHORT_HEADER
+	if send_long(e, c, seq) {
+		b[0] |= HDR_LONG
+		endian.unchecked_put_u32le(b[1:], c.id)
+		endian.unchecked_put_u32le(b[5:], u32(seq))
+		n = LONG_HEADER
+		c.last_long_ns = e.now
+	} else if e.form == .Wide {
+		b[1] = u8(seq >> 5)
+		n = WIDE_HEADER
+	}
+	hdr := n
 	if typ == .Data {
-		endian.unchecked_put_u64le(b[20:], c.cs.rx_top)
-		endian.unchecked_put_u64le(b[28:], c.cs.rx_mask)
+		endian.unchecked_put_u64le(b[n:], c.cs.rx_top)
+		endian.unchecked_put_u64le(b[n + 8:], c.cs.rx_mask)
 		n += ACK_BYTES
 	}
-	e.op = {d = d, ci = ci, len = n, seq = seq}
+	e.op = {d = d, ci = ci, len = n, seq = seq, typ = typ, hdr = hdr}
 	return true
+}
+
+// The sender rule. The peer places a short-form seq in (top - behind, top + SHORT_AHEAD], and
+// its top is at least peer_top (it acked from its top), so a short form is exact while
+// seq - peer_top <= SHORT_AHEAD. Otherwise, before the first ack, and on the client's migration
+// timers (a NAT may have moved it, and only the long form names the connection), the long form.
+@(private)
+send_long :: proc "contextless" (e: ^Endpoint, c: ^Conn, seq: u64) -> bool {
+	if e.form == .Long || c.cs.peer_top == 0 || seq - c.cs.peer_top > SHORT_AHEAD { return true }
+	if e.cfg.role != .Client { return false }
+	if e.migrate_ns <= 0 { return false }
+	if e.now - c.last_long_ns >= e.migrate_ns { return true }
+	return e.now - c.last_recv_ns >= MIGRATE_SILENT_NS
+}
+
+// The one seq s with s = r (mod 2^bits) in (top - behind, top - behind + 2^bits]. Wraps below
+// zero to a value at or past SEQ_LIMIT, which the caller drops.
+@(private)
+seq_place :: #force_inline proc "contextless" (top, r, behind: u64, bits: uint) -> u64 {
+	lo := top - behind
+	return lo + ((r - lo) & (u64(1) << bits - 1))
 }
 
 @(private)
@@ -1058,12 +1372,21 @@ pkt_end :: proc(e: ^Endpoint) {
 	b := op.d.buf
 	switch e.cfg.security {
 	case .Encrypted:
-		body := b[DATA_HEADER:op.len]
-		crypto.session_seal(&c.sess, op.seq, b[:DATA_HEADER], body, body, b[op.len:][:crypto.TAG_BYTES])
-		op.len += crypto.TAG_BYTES
+		tl := crypto.session_tag_bytes(&c.sess)
+		body := b[op.hdr:op.len]
+		crypto.session_seal(&c.sess, op.seq, b[:op.hdr], body, body, b[op.len:][:tl])
+		op.len += tl
 	case .Plaintext:
 	}
 	op.d.len, op.d.addr = op.len, c.addr
+	if c.probation {
+		// An unconfirmed address gets at most MIGRATE_AMPLIFY times what it sent.
+		if c.probe_tx + op.len > MIGRATE_AMPLIFY * c.probe_rx {
+			op.d.addr = c.old_addr
+		} else {
+			c.probe_tx += op.len
+		}
+	}
 	c.last_send_ns = e.now
 	c.cs.ack_due = false
 	e.stats.tx_packets += 1
