@@ -300,6 +300,20 @@ if [ $# -gt 0 ]; then
 		echo "panic report: FAIL"; exit 1
 	fi
 	echo "panic report: PASS"
+	# The same panic inside a real-time `_mix` on the audio thread: the scope refuses log lines, but
+	# the panic is logged before the process stops. The engine's crash handler then notifies the root
+	# from the audio thread, which logs one engine error of its own.
+	crash=$("$1" --headless --audio-driver Dummy --path project -s crash_test.gd -- mix_panic 2>&1 || true)
+	errors mix_panic "$crash"
+	if ! grep -q '^ERROR: panic: deliberate panic inside a mix' <<<"$crash" ||
+		! grep -q '^ *at: tone_mix (.*/audio.odin:[0-9]' <<<"$crash" ||
+		! grep -q '^0x[0-9a-f]*: example::tone_mix at .*/audio.odin:[0-9]' <<<"$crash" ||
+		! grep -q 'handle_crash: Program crashed with signal 4' <<<"$crash"; then
+		echo "mix panic report: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "mix panic report: PASS"
 	crash=$("$1" --headless --path project -s crash_test.gd -- null 2>&1 || true)
 	clean "null crash" "$crash"
 	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||

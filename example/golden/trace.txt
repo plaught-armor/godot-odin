@@ -10,7 +10,7 @@ class AbstractSheet
   get_pages() = 3
   set_pages(3) = null
 class AudioCheck
-  counts() = "0 0 0 0 0 0 0"
+  counts() = "0 0 0 0 0 0 0 0"
   gain_alive() = 0
   gain_frames() = 0
   gain_made() = 0

@@ -512,6 +512,8 @@ class TonePlayback : AudioStreamPlayback
   constant ERROR = 2
   constant FREQUENCY = 0
   constant OVERFLOW = 3
+  constant OVER_RETURN = 5
+  constant PANIC = 6
 class ToneStream : AudioStream
   property frequency: float hint=1 "20,2000,1" usage=6
     get get_frequency set set_frequency

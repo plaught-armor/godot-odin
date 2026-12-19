@@ -32,7 +32,8 @@ godot.audio_mix(p, tone_mix)
 ```
 
 `_mix` writes up to `len(buffer)` frames and returns how many it wrote; fewer means the stream
-ended. `_process(self, src, dst)` reads `src` and writes `dst`, both the same length. The engine
+ended. A return below 0 or past `len(buffer)` reaches the engine clamped into that range and
+counts as a violation. `_process(self, src, dst)` reads `src` and writes `dst`, both the same length. The engine
 asks for 512 frames at a time. `Audio_Frame` is the engine's AudioFrame, `{left, right: f32}`.
 
 The other playback virtuals (`_start`, `_stop`, `_is_playing` and the rest) are ordinary
@@ -59,8 +60,8 @@ Run no unbounded loop.
 ## Counts
 
 `audio_realtime_counts()` returns an `Audio_Counts`, from any thread. It holds allocations,
-frees, temp overflows, log lines refused, busy scopes, ring drops, ring misuse and calls since the
-library loaded. All zero except `calls` means every real-time call kept the rules, as far as the
+frees, temp overflows, log lines refused, busy scopes, ring drops, ring misuse, clamped `_mix`
+returns and calls since the library loaded. All zero except `calls` means every real-time call kept the rules, as far as the
 bindings can see. `audio_realtime_report()`, on main, logs one engine error for each kind of
 violation that grew since the last report, with how many. A game can call it once a frame, or in
 its tests.

@@ -149,7 +149,7 @@
 	<description></description>
 	<methods>
 		<method name="counts">
-			<description>The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse".</description>
+			<description>The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse mix_clamps".</description>
 		</method>
 		<method name="report">
 			<description>Logs one error per real-time count that grew since the last report, and returns their sum.</description>

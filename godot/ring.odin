@@ -15,7 +15,9 @@ T by value in both directions.
 
 Ordering. head and tail are u64 counters that only grow (no wrap in practice:
 2^64 messages), each on its own 64-byte cache line so the two sides never
-share a line.
+share a line. The ring starts with 64 bytes of padding, so head shares no line
+with whatever sits before the ring either. It cannot use #align(64): a class
+instance aligns to 16 at most (HEADER in class.odin), and rings live in them.
 
 - push (producer): load tail Relaxed (only the producer writes it), load head
   Acquire (pairs with the consumer's Release store, so the slot the consumer
@@ -32,6 +34,7 @@ other thread bumps `misuse` (never logs, so it is safe on the audio thread).
 Read both counters from main with ring_drops and ring_misuse.
 */
 Spsc_Ring :: struct($T: typeid, $N: int) where N > 0 && (N & (N - 1)) == 0 && intrinsics.type_is_struct(T) {
+	_:         [64]u8,
 	head:      u64,
 	_:         [56]u8,
 	tail:      u64,

@@ -1,1 +1,1 @@
-      4 ERROR audio_check_report (example/src/audio.odin)
+      5 ERROR audio_check_report (example/src/audio.odin)
