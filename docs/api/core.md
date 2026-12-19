@@ -23,11 +23,13 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | `Class(T)` | The registered class. Pass it to everything below. |
 | `MAX_ARGS` | 13, the most parameters a method or signal takes. |
 
-`parent` must be an engine class. An Odin class cannot extend another Odin class of the same
-library: the parent's instance would be built under the child's and then replaced, leaking one
-instance per object. Such a registration is refused with an engine error that names both classes,
-and the class is not registered; methods, properties and signals added to it afterwards fail in
-the engine. Use composition instead: give the child the parent's engine parent, embed the shared
+`parent` must be an engine class. An Odin class cannot extend an extension class, whether it is an
+Odin class of the same library or a class of another GDExtension library, in Odin or C++: the
+parent's instance would be built under the child's and then replaced, leaking one instance per
+object. Such a registration is refused with an engine error that names both classes, and the
+class is not registered; methods, properties and signals added to it afterwards fail in the
+engine. A parent the engine does not know yet, such as an Odin class registered after its child,
+is refused by the engine with its own error, and the class is not registered either. Use composition instead: give the child the parent's engine parent, embed the shared
 struct in the child's struct, and call the shared procs from the child's `notification` and
 `ready`.
 
