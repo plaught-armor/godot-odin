@@ -88,8 +88,8 @@ schema, the channel list or anything else on the wire changes.
 
 `security` is one of two modes, and both sides must pick the same one:
 
-- `.Encrypted` runs a Noise_NK_25519_ChaChaPoly_BLAKE2s handshake against the server's static key,
-  then seals every packet with ChaCha20-Poly1305. The client knows the server's public key
+- `.Encrypted` runs a Noise NK handshake (X25519, BLAKE2s) against the server's static key, then
+  seals every packet with the cipher the two sides agreed on (see Ciphers below). The client knows the server's public key
   beforehand, so nobody in the middle can pose as the server. Make the pair once with
   `wire.keypair_generate`. **The server's private key never goes in a client build.** Clients ship
   only `Keypair.public`. Anyone who has the private half can pose as your server.
@@ -97,6 +97,44 @@ schema, the channel list or anything else on the wire changes.
   can read packets, inject them, and take over a connection.** Use it only in-process (the ring
   transport), on a LAN you control, or between trusted hosts, such as a server and a relay inside
   one data center.
+
+### Ciphers
+
+`cipher` picks the AEAD for `.Encrypted`. `.Plaintext` ignores it.
+
+- `.ChaCha` is ChaCha20-Poly1305 (Noise_NK_25519_ChaChaPoly_BLAKE2s). It runs at the same speed on
+  every CPU.
+- `.AES_GCM` is AES-256-GCM (Noise_NK_25519_AESGCM_BLAKE2s). It is 2.2 to 2.7 times faster to seal
+  on a CPU with AES-NI and PCLMULQDQ, and far slower without them, because software AES is slow and
+  must run in constant time.
+- `.Auto`, the default, offers AES-256-GCM when this CPU has the hardware and ChaCha20-Poly1305
+  when it does not. It is resolved at every `endpoint_open` and logged once per process.
+
+The client offers its cipher in the hello. The cipher is bound twice: the hello header carries it,
+and the Noise protocol name and prologue include it, so a rewritten offer fails the handshake. A
+server takes:
+
+- on `.Auto`, both ciphers when its CPU has AES hardware, and only ChaCha20-Poly1305 when it does
+  not, so a server without AES-NI never pays for software AES;
+- when pinned, only its own cipher.
+
+A server refuses any other offer with `Cipher_Mismatch`, naming the cipher it would take, and
+counts it in `refused_cipher`. A pinned server logs the first refusal as an error. A client on
+`.Auto` retries once with the named cipher and logs the retry. A pinned client, or one that has
+already retried, fails with `Refused`. A client ignores a refuse that names no known cipher or the
+cipher it offered, and counts it in `refuse_ignored`.
+
+A refuse is not authenticated, so a forged one can move an `.Auto` client from AES-256-GCM to
+ChaCha20-Poly1305. That costs speed only, not security: both ciphers are full-strength, and the
+handshake still authenticates the server. Pin `.AES_GCM` on both sides to rule it out.
+
+The welcome echoes the cipher. A client drops a welcome whose echo differs from its offer, counts
+it in `bad_cipher`, and keeps waiting for the real one.
+
+### Compatibility
+
+Wire version 2 added the cipher byte (header byte 3). A version 1 peer is refused for its version
+and logged on both sides; neither side tries to read its packets.
 
 ## A tick
 
@@ -247,15 +285,27 @@ at both sizes. Encrypted UDP costs a little more than ENet did, and it is the on
 that authenticates the server and hides the packets.
 
 Encryption is most of the cost. On the ring, ChaCha20-Poly1305 is about 46% of the sync time at
-256 entities and 42% at 1024. In the wire benchmark below it is about 97% of the cost of an
-endpoint message on the ring. Building with `-microarch:x86-64-v3` does not change this. A cipher
-that x86-64 CPUs run in hardware, such as AES-GCM, is a candidate for a later stage.
+256 entities and 42% at 1024 (both measured with ChaCha20-Poly1305). In the wire benchmark below it
+is about 97% of the cost of an endpoint message on the ring. Building with `-microarch:x86-64-v3`
+does not change this. AES-256-GCM, which `.Auto` picks on a CPU with AES-NI, raises encrypted
+endpoint throughput 2.5 times on the ring and 2.3 times over UDP with GSO and GRO.
 
 ### Benchmarks
 
 ```sh
 odin run wire/bench -o:speed -out:tmp/wire_bench && rm tmp/wire_bench
 ```
+
+Measured on an AMD Ryzen 7 7700X (AES-NI and PCLMULQDQ), Linux, Odin with `-o:speed` and the
+default microarchitecture.
+
+Seal, one packet body after a real handshake, in ns per packet:
+
+| Bytes | ChaCha20-Poly1305 | AES-256-GCM |
+|---|---|---|
+| 64 | 364 | 142 |
+| 256 | 451 | 180 |
+| 1200 | 1091 | 402 |
 
 Transport, 1200-byte datagrams on loopback:
 
@@ -271,12 +321,15 @@ Endpoint, 1100-byte messages on an `.Unreliable` channel:
 
 | Mode | k messages/s |
 |---|---|
-| UDP, encrypted | 240 |
+| UDP, ChaCha20-Poly1305 | 239 |
+| UDP, AES-256-GCM | 355 |
 | UDP, plaintext | 504 |
-| UDP with GSO and GRO, encrypted | 412 |
-| UDP with GSO and GRO, plaintext | 4335 |
-| Ring, encrypted | 444 |
-| Ring, plaintext | 17126 |
+| UDP with GSO and GRO, ChaCha20-Poly1305 | 412 |
+| UDP with GSO and GRO, AES-256-GCM | 940 |
+| UDP with GSO and GRO, plaintext | 4262 |
+| Ring, ChaCha20-Poly1305 | 439 |
+| Ring, AES-256-GCM | 1123 |
+| Ring, plaintext | 16618 |
 
 Snapshot, 20-byte rows, 10% moving, in ns per entity:
 

@@ -1,7 +1,25 @@
 package wire
 
-// Crypto: Noise_NK_25519_ChaChaPoly_BLAKE2s for the handshake, then ChaCha20-Poly1305 per packet
-// with the packet's explicit 64-bit sequence number as the nonce.
+// Crypto: a Noise NK handshake, then an AEAD per packet with the packet's explicit 64-bit sequence
+// number as the nonce. Two cipher suites (Endpoint_Config.cipher):
+//
+//   .ChaCha   Noise_NK_25519_ChaChaPoly_BLAKE2s, ChaCha20-Poly1305 per packet
+//   .AES_GCM  Noise_NK_25519_AESGCM_BLAKE2s, AES-256-GCM per packet
+//   .Auto     a client offers AES-256-GCM when its CPU has AES-NI and PCLMULQDQ, else ChaCha;
+//             a server takes the client's offer, but AES-256-GCM only when its own CPU has both.
+//
+// Auto chooses by hardware because core's software AES is constant-time but slow: a server that
+// took a pinned AES-GCM offer without the instructions would run it on every packet, a cheap way
+// for any client to drain its CPU. Such a server refuses the offer and names ChaCha in the refuse;
+// an Auto client then retries once with ChaCha. A pinned client fails instead. A pinned AES_GCM
+// still works on a CPU without AES-NI, only slowly.
+//
+// The cipher is bound twice: its byte is in the prologue, and the protocol name (which noise
+// hashes in at init) differs per suite, so an on-path rewrite of the offer fails the handshake.
+// The refuse packet is not authenticated, so a forged one can move an Auto client from AES-GCM
+// to ChaCha. That costs speed only, never security: both are 256-bit-key AEADs. The client
+// retries at most once and ignores a refuse that names no cipher it could take, so a forged
+// refuse cannot make it loop.
 //
 // NK means the client knows the server's static public key before it connects, and the server
 // has no client key. The client proves nothing about itself; the server proves it holds the
@@ -26,12 +44,65 @@ package wire
 
 import "core:crypto"
 import "core:crypto/aead"
+import "core:crypto/aes"
 import "core:crypto/ecdh"
 import "core:crypto/noise"
 import "core:encoding/endian"
 import "core:mem"
 
-NOISE_PROTOCOL :: "Noise_NK_25519_ChaChaPoly_BLAKE2s"
+// Cipher picks the AEAD suite. On the wire (hello and welcome byte 3, the prologue) .Auto never
+// appears: 0 there means no cipher (Plaintext).
+Cipher :: enum u8 {
+	Auto,
+	ChaCha,
+	AES_GCM,
+}
+
+@(private)
+noise_protocol :: proc "contextless" (c: Cipher) -> string {
+	#partial switch c {
+	case .AES_GCM: return "Noise_NK_25519_AESGCM_BLAKE2s"
+	}
+	return "Noise_NK_25519_ChaChaPoly_BLAKE2s"
+}
+
+@(private)
+cipher_name :: proc "contextless" (c: Cipher) -> string {
+	switch c {
+	case .Auto:    return "none"
+	case .ChaCha:  return "ChaCha20-Poly1305"
+	case .AES_GCM: return "AES-256-GCM"
+	}
+	return "unknown"
+}
+
+// Tests force the hardware answer per thread (each test runs on its own thread).
+@(private, thread_local)
+aes_hw_override: enum u8 {None, Yes, No}
+
+@(private)
+aes_hw :: proc "contextless" () -> bool {
+	switch aes_hw_override {
+	case .Yes: return true
+	case .No:  return false
+	case .None:
+	}
+	return aes.is_hardware_accelerated()
+}
+
+// cipher_resolve turns a configured cipher into the one a client offers, and the set a server
+// takes. hw is whether this CPU has AES-NI and PCLMULQDQ.
+@(private)
+cipher_resolve :: proc "contextless" (c: Cipher, hw: bool) -> (offer: Cipher, takes: bit_set[Cipher]) {
+	switch c {
+	case .Auto:
+		if hw { return .AES_GCM, {.ChaCha, .AES_GCM} }
+		return .ChaCha, {.ChaCha}
+	case .ChaCha, .AES_GCM:
+		return c, {c}
+	}
+	return .ChaCha, {.ChaCha}
+}
 KEY_BYTES :: 32
 TAG_BYTES :: 16
 SEQ_LIMIT :: u64(1) << 60
@@ -128,7 +199,9 @@ session_open_ctx :: #force_inline proc "contextless" (s: ^Session) -> ^aead.Cont
 
 @(private = "file")
 nonce :: #force_inline proc "contextless" (seq: u64) -> (iv: [12]u8) {
-	// The layout noise uses for ChaCha20-Poly1305: 4 zero bytes, then the counter little-endian.
+	// 4 zero bytes, then the counter little-endian, for both ciphers. Noise's own transport puts
+	// an AES-GCM counter big-endian, but wire never uses Noise transport: the sequence number is
+	// explicit, and either layout gives a unique nonce per key.
 	endian.unchecked_put_u64le(iv[4:], seq)
 	return
 }
@@ -161,8 +234,9 @@ session_destroy :: proc(s: ^Session) {
 }
 
 // Handshake drives one NK handshake: two messages, client first. Both messages carry a payload
-// sealed under the handshake keys; the prologue (the wire version and the game's own bytes) is
-// mixed in, so peers with a different prologue fail the handshake.
+// sealed under the handshake keys; the prologue (the wire version, mode, cipher, build hash and
+// the game's own bytes) is mixed in, so peers with a different prologue fail the handshake. The
+// cipher picks the Noise protocol name.
 Handshake :: struct {
 	hs:     noise.Handshake_State,
 	active: bool,
@@ -170,11 +244,11 @@ Handshake :: struct {
 
 // handshake_client_begin writes message 1 into dst, which must hold HANDSHAKE_OVERHEAD +
 // len(payload) bytes.
-handshake_client_begin :: proc(h: ^Handshake, server_public: Key, prologue, payload, dst: []u8) -> (msg: []u8, ok: bool) {
+handshake_client_begin :: proc(h: ^Handshake, cipher: Cipher, server_public: Key, prologue, payload, dst: []u8) -> (msg: []u8, ok: bool) {
 	rs: ecdh.Public_Key
 	pk := server_public
 	if !ecdh.public_key_set_bytes(&rs, .X25519, pk[:]) { return }
-	if noise.handshake_init(&h.hs, true, prologue, nil, &rs, NOISE_PROTOCOL) != .Ok { return }
+	if noise.handshake_init(&h.hs, true, prologue, nil, &rs, noise_protocol(cipher)) != .Ok { return }
 	h.active = true
 	m, st := noise.handshake_write_message(&h.hs, payload, dst)
 	if st != .Ok && st != .Handshake_Pending { handshake_reset(h); return }
@@ -182,11 +256,11 @@ handshake_client_begin :: proc(h: ^Handshake, server_public: Key, prologue, payl
 }
 
 // handshake_server_read reads message 1 and returns its payload, written into dst.
-handshake_server_read :: proc(h: ^Handshake, kp: ^Keypair, prologue, msg, dst: []u8) -> (payload: []u8, ok: bool) {
+handshake_server_read :: proc(h: ^Handshake, cipher: Cipher, kp: ^Keypair, prologue, msg, dst: []u8) -> (payload: []u8, ok: bool) {
 	s: ecdh.Private_Key
 	defer ecdh.private_key_clear(&s)
 	if !ecdh.private_key_set_bytes(&s, .X25519, kp.private[:]) { return }
-	if noise.handshake_init(&h.hs, false, prologue, &s, nil, NOISE_PROTOCOL) != .Ok { return }
+	if noise.handshake_init(&h.hs, false, prologue, &s, nil, noise_protocol(cipher)) != .Ok { return }
 	h.active = true
 	if len(msg) < HANDSHAKE_OVERHEAD || len(dst) < len(msg) - HANDSHAKE_OVERHEAD { handshake_reset(h); return }
 	p, st := noise.handshake_read_message(&h.hs, msg, dst[:len(msg) - HANDSHAKE_OVERHEAD])

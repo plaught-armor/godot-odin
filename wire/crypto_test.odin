@@ -1,19 +1,21 @@
 package wire
 
+import "core:crypto/aead"
+import "core:mem"
 import "core:testing"
 
 @(private = "file")
 PROLOGUE := [?]u8{'w', 'i', 'r', 'e', 1}
 
 @(private = "file")
-pair :: proc(t: ^testing.T, kp: ^Keypair, client_knows: Key, cli, srv: ^Session) -> bool {
+pair :: proc(t: ^testing.T, kp: ^Keypair, client_knows: Key, cli, srv: ^Session, cipher := Cipher.ChaCha) -> bool {
 	hc, hs: Handshake
 	m1buf, m2buf, pbuf: [256]u8
 	hello := [?]u8{1, 2, 3}
-	m1, ok1 := handshake_client_begin(&hc, client_knows, PROLOGUE[:], hello[:], m1buf[:])
+	m1, ok1 := handshake_client_begin(&hc, cipher, client_knows, PROLOGUE[:], hello[:], m1buf[:])
 	testing.expect(t, ok1)
 	testing.expect_value(t, len(m1), HANDSHAKE_OVERHEAD + 3)
-	p1, ok2 := handshake_server_read(&hs, kp, PROLOGUE[:], m1, pbuf[:])
+	p1, ok2 := handshake_server_read(&hs, cipher, kp, PROLOGUE[:], m1, pbuf[:])
 	if !ok2 { handshake_reset(&hc); return false }
 	testing.expect(t, len(p1) == 3 && p1[2] == 3)
 	welcome := [?]u8{9, 9}
@@ -47,13 +49,19 @@ open_one :: proc(s: ^Session, pkt: []u8, dst: []u8) -> bool {
 
 @(test)
 test_crypto_handshake_and_packets :: proc(t: ^testing.T) {
+	for cipher in ([?]Cipher{.ChaCha, .AES_GCM}) { handshake_and_packets(t, cipher) }
+}
+
+@(private = "file")
+handshake_and_packets :: proc(t: ^testing.T, cipher: Cipher) {
 	kp, ok := keypair_generate()
 	testing.expect(t, ok)
 	pub, ok2 := public_key_of(kp.private)
 	testing.expect(t, ok2 && pub == kp.public)
 	cli, srv: Session
-	if !pair(t, &kp, kp.public, &cli, &srv) { return }
+	if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
 	defer { session_destroy(&cli); session_destroy(&srv) }
+	testing.expect_value(t, aead.algorithm(session_seal_ctx(&cli)), aead.Algorithm.AES_GCM_256 if cipher == .AES_GCM else .CHACHA20POLY1305)
 	pkt, out: [128]u8
 	// both ways
 	for i in 0 ..< 100 {
@@ -88,21 +96,71 @@ test_crypto_wrong_key :: proc(t: ^testing.T) {
 	other, _ := keypair_generate()
 	hc, hs: Handshake
 	m1buf, pbuf: [256]u8
-	m1, _ := handshake_client_begin(&hc, other.public, PROLOGUE[:], nil, m1buf[:])
-	_, ok := handshake_server_read(&hs, &kp, PROLOGUE[:], m1, pbuf[:])
+	m1, _ := handshake_client_begin(&hc, .ChaCha, other.public, PROLOGUE[:], nil, m1buf[:])
+	_, ok := handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1, pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 	// a different prologue fails too
 	bad := [?]u8{'w', 'i', 'r', 'e', 2}
-	m1, _ = handshake_client_begin(&hc, kp.public, bad[:], nil, m1buf[:])
-	_, ok = handshake_server_read(&hs, &kp, PROLOGUE[:], m1, pbuf[:])
+	m1, _ = handshake_client_begin(&hc, .ChaCha, kp.public, bad[:], nil, m1buf[:])
+	_, ok = handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1, pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
 	// truncated message 1
-	m1, _ = handshake_client_begin(&hc, kp.public, PROLOGUE[:], nil, m1buf[:])
-	_, ok = handshake_server_read(&hs, &kp, PROLOGUE[:], m1[:len(m1) - 1], pbuf[:])
+	m1, _ = handshake_client_begin(&hc, .ChaCha, kp.public, PROLOGUE[:], nil, m1buf[:])
+	_, ok = handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1[:len(m1) - 1], pbuf[:])
 	testing.expect(t, !ok)
 	handshake_reset(&hc)
+	// a server reading with the other suite fails, both ways: the protocol name is hashed in
+	m1, _ = handshake_client_begin(&hc, .AES_GCM, kp.public, PROLOGUE[:], nil, m1buf[:])
+	_, ok = handshake_server_read(&hs, .ChaCha, &kp, PROLOGUE[:], m1, pbuf[:])
+	testing.expect(t, !ok)
+	handshake_reset(&hc)
+	m1, _ = handshake_client_begin(&hc, .ChaCha, kp.public, PROLOGUE[:], nil, m1buf[:])
+	_, ok = handshake_server_read(&hs, .AES_GCM, &kp, PROLOGUE[:], m1, pbuf[:])
+	testing.expect(t, !ok)
+	handshake_reset(&hc)
+}
+
+// Sealing and opening allocate nothing, with either cipher.
+@(test)
+test_crypto_no_alloc :: proc(t: ^testing.T) {
+	for cipher in ([?]Cipher{.ChaCha, .AES_GCM}) {
+		kp, _ := keypair_generate()
+		cli, srv: Session
+		if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
+		track: mem.Tracking_Allocator
+		mem.tracking_allocator_init(&track, context.allocator)
+		{
+			context.allocator = mem.tracking_allocator(&track)
+			context.temp_allocator = mem.tracking_allocator(&track)
+			pkt, out: [MTU_DEFAULT]u8
+			msg := string(out[:1100])
+			for _ in 0 ..< 1000 {
+				seq, _ := session_next_seq(&cli)
+				n := seal_one(&cli, seq, msg, pkt[:])
+				testing.expect(t, open_one(&srv, pkt[:n], out[:]))
+			}
+		}
+		testing.expect_value(t, track.total_allocation_count, 0)
+		mem.tracking_allocator_destroy(&track)
+		session_destroy(&cli)
+		session_destroy(&srv)
+	}
+}
+
+@(test)
+test_crypto_cipher_resolve :: proc(t: ^testing.T) {
+	o, k := cipher_resolve(.Auto, true)
+	testing.expect(t, o == .AES_GCM && k == {.ChaCha, .AES_GCM})
+	o, k = cipher_resolve(.Auto, false)
+	testing.expect(t, o == .ChaCha && k == {.ChaCha})
+	o, k = cipher_resolve(.AES_GCM, false)
+	testing.expect(t, o == .AES_GCM && k == {.AES_GCM})
+	o, k = cipher_resolve(.ChaCha, true)
+	testing.expect(t, o == .ChaCha && k == {.ChaCha})
+	testing.expect(t, noise_protocol(.AES_GCM) == "Noise_NK_25519_AESGCM_BLAKE2s")
+	testing.expect(t, noise_protocol(.ChaCha) == "Noise_NK_25519_ChaChaPoly_BLAKE2s")
 }
 
 @(test)

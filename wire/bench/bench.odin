@@ -89,7 +89,7 @@ pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Security, gso_gro := false) {
+bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Security, gso_gro := false, cipher := wire.Cipher.ChaCha) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
@@ -98,6 +98,7 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 	kp, _ := wire.keypair_generate()
 	cfg := wire.Endpoint_Config {
 		security   = security,
+		cipher     = cipher,
 		build_hash = 1,
 		channels   = channels[:],
 		max_conns  = 1,
@@ -247,7 +248,38 @@ bench_snapshot :: proc(n: int) {
 	)
 }
 
+// bench_seal times session_seal alone, one packet body of n bytes under each cipher, after a
+// real handshake so the context is the one an endpoint uses.
+bench_seal :: proc(cipher: wire.Cipher, n: int) {
+	ROUNDS :: 200_000
+	kp, _ := wire.keypair_generate()
+	hc, hs: wire.Handshake
+	m1buf, m2buf, pbuf: [256]u8
+	prologue := [?]u8{'b', 'e', 'n', 'c', 'h'}
+	cli, srv: wire.Session
+	m1, _ := wire.handshake_client_begin(&hc, cipher, kp.public, prologue[:], nil, m1buf[:])
+	_, ok := wire.handshake_server_read(&hs, cipher, &kp, prologue[:], m1, pbuf[:])
+	m2, _ := wire.handshake_server_finish(&hs, nil, m2buf[:], &srv)
+	_, ok2 := wire.handshake_client_finish(&hc, m2, pbuf[:], &cli)
+	if !ok || !ok2 { fmt.eprintln("bench_seal: handshake failed"); return }
+	defer wire.session_destroy(&cli)
+	defer wire.session_destroy(&srv)
+	buf: [1200]u8
+	tag: [wire.TAG_BYTES]u8
+	aad: [20]u8
+	start := time.tick_now()
+	for i in 0 ..< ROUNDS {
+		wire.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:])
+	}
+	ns := f64(time.duration_nanoseconds(time.tick_since(start))) / ROUNDS
+	fmt.printfln("seal %-8v %5d B  %7.0f ns/packet", cipher, n, ns)
+}
+
 main :: proc() {
+	for n in ([?]int{64, 256, 1200}) {
+		bench_seal(.ChaCha, n)
+		bench_seal(.AES_GCM, n)
+	}
 	bench_transport("udp", .Udp, false, false)
 	bench_transport("udp gso", .Udp, true, false)
 	bench_transport("udp gro", .Udp, false, true)
@@ -259,5 +291,8 @@ main :: proc() {
 	bench_endpoint("udp gso gro plaintext", .Udp, .Plaintext, true)
 	bench_endpoint("ring encrypted", .Ring, .Encrypted)
 	bench_endpoint("ring plaintext", .Ring, .Plaintext)
+	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES_GCM)
+	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES_GCM)
+	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES_GCM)
 	for n in ([?]int{256, 1024, 3000}) { bench_snapshot(n) }
 }
