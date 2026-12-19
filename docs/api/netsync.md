@@ -632,6 +632,24 @@ the same `sendmmsg`. A rearm is the multishot receive ending when the provided b
 replace, and faster than 1024 slots, which end the rearms but spend 1.3 MiB of pool, so 64 stays
 the default.
 
+Each row also reports the tail of its rounds' ns a datagram, from one later run (rounds: 7810 at
+`n` 64, 1950 at 256, 485 at 1024). The gate holds `.Uring`'s p99 of receive and of send to no more
+than `.Udp`'s plus the gap the `.Udp` against `.Udp` row shows at the same `n`:
+
+| n | rx_slots | Receive p99 | Receive p99.9 | Receive max | Send p99 | Send p99.9 | Send max |
+|---|---|---|---|---|---|---|---|
+| 64 | 64 | 448.6 / 413.4 | 1343.1 / 1048.4 | 8405.9 / 18365.0 | 3121.1 / 3068.7 | 11412.3 / 15795.3 | 28550.9 / 27502.1 |
+| 256 | 64 | 532.3 / 489.2 | 1738.6 / 690.1 | 1953.2 / 717.4 | 3043.5 / 3038.3 | 4671.7 / 6177.1 | 6336.1 / 6557.2 |
+| 1024 | 64 | 784.9 / 663.2 | 1009.8 / 1723.3 | 1009.8 / 1723.3 | 3771.3 / 3817.0 | 4169.6 / 4048.5 | 4169.6 / 4048.5 |
+| 1024 | 256 | 884.2 / 759.0 | 1521.8 / 1153.3 | 1521.8 / 1153.3 | 4108.3 / 3986.4 | 4947.9 / 5593.1 | 4947.9 / 5593.1 |
+| 1024 | 1024 | 861.8 / 866.1 | 1057.2 / 1034.3 | 1057.2 / 1034.3 | 3563.1 / 3401.9 | 4039.4 / 3640.7 | 4039.4 / 3640.7 |
+
+Each cell is `.Udp` / `.Uring`. `.Uring`'s receive p99 is lower at every `n` with 64 slots, by 7.8
+to 15.5%; its send p99 sits within 1.7% of `.Udp`'s. The p99.9 and max columns rest on a handful of
+rounds (at `n` 1024 they are the same round) and swing either way from run to run, so they are
+reported only. The largest outliers, the 18 µs receive and 28 µs send maxima at `n` 64, are single
+rounds preempted on a desktop host and land on either backend.
+
 Zero-copy send (`IORING_OP_SEND_ZC` on the same ring) was measured against `sendmmsg` and dropped:
 on loopback it ran 27 to 32% slower, at 2468 and 2582 ns a 1200-byte datagram against 1856 to
 1996, and 411 and 428 ns a datagram in a 64 KiB GSO batch against 314 to 336. Each send completes
