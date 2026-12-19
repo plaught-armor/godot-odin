@@ -72,6 +72,15 @@ ring_pop :: proc "contextless" (r: ^Spsc_Ring($T, $N)) -> (item: T, ok: bool) {
 	return item, true
 }
 
+// Ring_len is how many items wait in the ring. Exact on either side for its own end; the other
+// end may move meanwhile, so the producer reads a bound on what is free, the consumer one on
+// what is waiting.
+ring_len :: proc "contextless" (r: ^Spsc_Ring($T, $N)) -> int {
+	head := intrinsics.atomic_load_explicit(&r.head, .Acquire)
+	tail := intrinsics.atomic_load_explicit(&r.tail, .Acquire)
+	return int(tail - head)
+}
+
 // Ring_drops is how many pushes were refused because the ring was full.
 ring_drops :: proc "contextless" (r: ^Spsc_Ring($T, $N)) -> u64 {
 	return intrinsics.atomic_load_explicit(&r.drops, .Relaxed)

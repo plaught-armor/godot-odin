@@ -69,6 +69,126 @@
 	<constants>
 	</constants>
 </class>
+<class name="ToneStream" inherits="AudioStream">
+	<brief_description>A stream that plays a triangle tone. Its playback copies the settings at instantiate and keeps no reference to the stream, so the stream can go while the playback plays.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<members>
+		<member name="frequency" type="">Hertz.</member>
+		<member name="amplitude" type="">Peak level, 0 to 1.</member>
+	</members>
+	<constants>
+	</constants>
+</class>
+<class name="TonePlayback" inherits="AudioStreamPlayback">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+		<method name="push">
+			<description>Main side of [code]commands[/code].</description>
+		</method>
+		<method name="pump">
+			<description>Pushes 1 ..= count onto [code]seqs[/code] from the calling thread (a WorkerThreadPool task), waiting while the ring is full; gives up after 10 s. Returns how many it pushed.</description>
+		</method>
+		<method name="mixed_frames">
+			<description></description>
+		</method>
+		<method name="seq_last">
+			<description></description>
+		</method>
+		<method name="seq_errors">
+			<description></description>
+		</method>
+		<method name="seq_misuse">
+			<description></description>
+		</method>
+		<method name="holds">
+			<description></description>
+		</method>
+	</methods>
+	<members>
+		<member name="playing" type="">Kept across a hot reload (storage), so a playing tone keeps playing.</member>
+		<member name="frequency" type=""></member>
+		<member name="amplitude" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
+<class name="ToneHeld" inherits="RefCounted">
+	<brief_description>An object only a playback holds, to watch where its free runs.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<constants>
+	</constants>
+</class>
+<class name="ToneGain" inherits="AudioEffect">
+	<brief_description>A bus effect that scales by [code]gain[/code]. Its instances keep a reference to it and read the gain atomically on the audio thread.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<members>
+		<member name="gain" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
+<class name="ToneGainInstance" inherits="AudioEffectInstance">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<members>
+		<member name="effect" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
+<class name="AudioCheck" inherits="Object">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+		<method name="counts">
+			<description>The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse".</description>
+		</method>
+		<method name="report">
+			<description></description>
+		</method>
+		<method name="mix_off_main">
+			<description></description>
+		</method>
+		<method name="mixes">
+			<description></description>
+		</method>
+		<method name="held_frees">
+			<description></description>
+		</method>
+		<method name="held_frees_on_mix">
+			<description></description>
+		</method>
+		<method name="playback_frees">
+			<description></description>
+		</method>
+		<method name="gain_alive">
+			<description></description>
+		</method>
+		<method name="gain_made">
+			<description></description>
+		</method>
+		<method name="gain_frames">
+			<description></description>
+		</method>
+		<method name="gain_off_main">
+			<description></description>
+		</method>
+		<method name="ring_selftest">
+			<description>One thread on both sides: five pushes into a ring of four keep the first four in order and refuse the fifth (one drop); popping all of them empties it. "PASS" or what went wrong.</description>
+		</method>
+	</methods>
+	<constants>
+	</constants>
+</class>
 <class name="ExamplePlugin" inherits="EditorPlugin">
 	<brief_description>The editor plugin the extension adds to the editor.</brief_description>
 	<description></description>
