@@ -781,6 +781,9 @@
 		<method name="saveload_check">
 			<description>Saves and loads the test world through godot.save_write and godot.save_load: round trips into an empty world and a full one, missing, optional and unknown columns, version migrates and refusals, damaged values, a blocked safe write, pool ranges, and 2000 fuzzed files. Each refusal logs one error on purpose: the errors golden holds them. Returns "PASS N" with N the refusals, or what failed.</description>
 		</method>
+		<method name="netsync_check">
+			<description>Runs every netsync case: "PASS" and a line per case, or "FAIL" and the same lines.</description>
+		</method>
 		<method name="light_place">
 			<description>Makes LIGHTS omni lights in [code]scenario[/code] through [code]lights_make[/code], moves them all to one far spot and then each to its own, half a unit above x = -8, -4, 0, 4 and 8 on the plane z = 0, with [code]instances_set_transforms[/code], colors them red, green, blue, white and white with [code]lights_set_colors[/code], gives them range 1.5 and energy 2 with [code]lights_set_params[/code], then through sub-slices puts out light 3 (energy 0) and moves light 4 back to the far spot. Free with [code]light_done[/code].</description>
 		</method>

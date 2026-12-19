@@ -416,6 +416,7 @@ register_extras :: proc() {
 	godot.method(b, "canvas_done", bag_canvas_done)
 	godot.method(b, "compute_check", bag_compute_check, {"rd"})
 	godot.method(b, "saveload_check", bag_saveload_check)
+	godot.method(b, "netsync_check", bag_netsync_check)
 	godot.method(b, "light_place", bag_light_place, {"scenario"})
 	godot.method(b, "light_done", bag_light_done)
 	godot.method(b, "canvas_light_place", bag_canvas_light_place, {"canvas", "texture"})

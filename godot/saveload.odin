@@ -802,7 +802,6 @@ save_swap :: proc(blocks: []Save_Block, cols: []Save_Column, staged: []Save_Stag
 
 // A byte range of every element that load checks: a bool is 0 or 1, padding is zero, an enum
 // holds one of its values.
-@(private)
 Pod_Check :: struct {
 	offset, size: int,
 	kind:         enum u8 { Bool, Zero, Enum },
@@ -844,8 +843,8 @@ Pod_Parser :: struct {
 // start. The grammar, which tools/odin_podgen.py writes:
 //   type   = scalar | "[" N "]" type | Name "{" field (";" field)* "}/" size | Name "=" int "(" v ("," v)* ")"
 //   field  = name ":" type "@" offset
-// Fields come in order with no gap; a field named _ is padding, which must be zero.
-@(private)
+// Fields come in order with no gap; a field named _ is padding, which must be zero. An enum
+// check's values are in context.temp_allocator.
 pod_checks :: proc(layout: string, checks: ^[dynamic]Pod_Check) -> (size: int, ok: bool) {
 	p := Pod_Parser{s = layout, checks = checks, ok = true}
 	size = pod_parse_type(&p, 0)

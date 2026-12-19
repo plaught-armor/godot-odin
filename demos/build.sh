@@ -18,7 +18,8 @@ done
 # The save checks regenerated from the demos' // pod structs match the committed gen_pod.odin.
 python3 ../tools/odin_podgen.py --package demos --import ../../godot src "$gpugen"
 if ! diff -u src/gen_pod.odin "$gpugen/gen_pod.odin"; then echo "pod golden: FAIL"; exit 1; fi
-odin build src -build-mode:shared -o:aggressive -out:project/bin/libdemos.linux.x86_64.so
+# godot/Netsync imports package wire through the wire collection.
+odin build src -build-mode:shared -o:aggressive -collection:wire="$(realpath ../wire)" -out:project/bin/libdemos.linux.x86_64.so
 # clean NAME FILE: fails on any leak the engine reported, and on any error or warning it printed,
 # as example/build.sh does. The script's own Logger gate cannot see what the engine prints after
 # the script quits, nor the import.

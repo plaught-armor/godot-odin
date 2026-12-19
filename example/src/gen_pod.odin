@@ -4,6 +4,17 @@ package example
 import "base:intrinsics"
 import "../../godot"
 
+// Net_Unit, netsync.odin:25: 8 bytes.
+net_unit_pod :: godot.Pod(Net_Unit){layout = "Net_Unit{hp:f32@0;kind:Net_Kind=u8(0,2,3)@4;alive:bool@5;_:[2]u8@6}/8"}
+#assert(intrinsics.type_struct_field_count(Net_Unit) == 4, "Net_Unit: odin_podgen.py read 4 fields: rerun it")
+#assert(size_of(Net_Unit) == 8, "Net_Unit: its fields sum to 8 bytes and Odin pads it past that: add padding fields such as _: [3]u8 where Odin aligns")
+#assert(offset_of(Net_Unit, hp) == 0, "Net_Unit.hp: its fields before sum to 0 bytes and Odin aligns it past that: add a padding field before it")
+#assert(size_of(intrinsics.type_field_type(Net_Unit, "hp")) == 4, "Net_Unit.hp: odin_podgen.py read f32 as 4 bytes: rerun it")
+#assert(offset_of(Net_Unit, kind) == 4, "Net_Unit.kind: its fields before sum to 4 bytes and Odin aligns it past that: add a padding field before it")
+#assert(size_of(intrinsics.type_field_type(Net_Unit, "kind")) == 1, "Net_Unit.kind: odin_podgen.py read Net_Kind as 1 bytes: rerun it")
+#assert(offset_of(Net_Unit, alive) == 5, "Net_Unit.alive: its fields before sum to 5 bytes and Odin aligns it past that: add a padding field before it")
+#assert(size_of(intrinsics.type_field_type(Net_Unit, "alive")) == 1, "Net_Unit.alive: odin_podgen.py read bool as 1 bytes: rerun it")
+
 // Save_Leaf, saveload.odin:23: 8 bytes.
 save_leaf_pod :: godot.Pod(Save_Leaf){layout = "Save_Leaf{on:b8@0;_:[3]u8@1;kind:Save_Kind_Tag=u8(0,4,5)@4;_:[3]u8@5}/8"}
 #assert(intrinsics.type_struct_field_count(Save_Leaf) == 4, "Save_Leaf: odin_podgen.py read 4 fields: rerun it")
@@ -38,6 +49,13 @@ save_unit_v1_pod :: godot.Pod(Save_Unit_V1){layout = "Save_Unit_V1{pos:Vector3@0
 #assert(size_of(intrinsics.type_field_type(Save_Unit_V1, "pos")) == 12, "Save_Unit_V1.pos: odin_podgen.py read godot.Vector3 as 12 bytes: rerun it")
 #assert(offset_of(Save_Unit_V1, hp) == 12, "Save_Unit_V1.hp: its fields before sum to 12 bytes and Odin aligns it past that: add a padding field before it")
 #assert(size_of(intrinsics.type_field_type(Save_Unit_V1, "hp")) == 4, "Save_Unit_V1.hp: odin_podgen.py read f32 as 4 bytes: rerun it")
+
+// enum Net_Kind, netsync.odin:18.
+#assert(size_of(Net_Kind) == 1, "Net_Kind: odin_podgen.py read it as enum u8: rerun it")
+#assert(len(Net_Kind) == 3, "Net_Kind: odin_podgen.py read 3 values: rerun it")
+#assert(int(Net_Kind.Walker) == 0, "Net_Kind.Walker: odin_podgen.py read it as 0: rerun it")
+#assert(int(Net_Kind.Flyer) == 2, "Net_Kind.Flyer: odin_podgen.py read it as 2: rerun it")
+#assert(int(Net_Kind.Swimmer) == 3, "Net_Kind.Swimmer: odin_podgen.py read it as 3: rerun it")
 
 // enum Save_Kind_Tag, saveload.odin:16.
 #assert(size_of(Save_Kind_Tag) == 1, "Save_Kind_Tag: odin_podgen.py read it as enum u8: rerun it")
