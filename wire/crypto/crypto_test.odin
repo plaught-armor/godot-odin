@@ -1,10 +1,8 @@
 package wire_crypto
 
 import "core:crypto/aead"
-import "core:crypto/aes"
 import "core:crypto/chacha20"
 import "core:crypto/noise"
-import "core:crypto/poly1305"
 import "core:crypto/siphash"
 import "core:encoding/endian"
 import "core:encoding/hex"
@@ -313,23 +311,11 @@ short_reference :: proc(cipher: Cipher, key: ^Key, seq: u64, aad, pt, ct: []u8, 
 		siphash.sum_bytes_to_buffer_2_4(poly[:], keys[32:48], tag[:])
 		return
 	}
-	iv: [16]u8
-	endian.unchecked_put_u64be(iv[:], seq)
-	stream: [48 + 256]u8
-	c: aes.Context_CTR
-	aes.init_ctr(&c, key[:], iv[:])
-	aes.keystream_bytes_ctr(&c, stream[:48 + len(pt)])
-	aes.reset_ctr(&c)
-	for i in 0 ..< len(pt) { ct[i] = pt[i] ~ stream[48 + i] }
-	buf: [512]u8
-	n := 0
-	copy(buf[n:], aad); n += (len(aad) + 15) / 16 * 16
-	copy(buf[n:], ct[:len(pt)]); n += (len(pt) + 15) / 16 * 16
-	endian.unchecked_put_u64le(buf[n:], u64(len(aad))); n += 8
-	endian.unchecked_put_u64le(buf[n:], u64(len(pt))); n += 8
-	poly: [16]u8
-	poly1305.sum(poly[:], buf[:n], stream[:32])
-	siphash.sum_bytes_to_buffer_2_4(poly[:], stream[32:48], tag[:])
+	// AES-256-GCM, its tag cut to the first 8 bytes.
+	iv := test_nonce(seq)
+	full: [16]u8
+	aead.seal_oneshot(.AES_GCM_256, ct, full[:], key[:], iv[:], aad, pt)
+	copy(tag[:], full[:8])
 }
 
 @(test)
@@ -341,6 +327,7 @@ test_crypto_short_construction :: proc(t: ^testing.T) {
 	for i in 0 ..< len(pt) { pt[i] = u8(i * 7) }
 	for cipher in ([?]Cipher{.ChaCha, .AES}) {
 		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key, rx_key = key}
+		if cipher == .AES { gcm8_init(&s) }
 		for n in ([?]int{0, 1, 15, 16, 17, 64, 200}) {
 			for seq in ([?]u64{1, 2, 1 << 40 + 3}) {
 				ct, want_ct, out: [200]u8
@@ -351,6 +338,15 @@ test_crypto_short_construction :: proc(t: ^testing.T) {
 				testing.expect(t, session_open(&s, seq, aad[:], ct[:n], tag[:], out[:n]))
 				testing.expect(t, string(out[:n]) == string(pt[:n]))
 				testing.expect(t, !session_open(&s, seq + 1, aad[:], ct[:n], tag[:], out[:n]))
+				if cipher == .AES {
+					// The portable GHASH checks the same tag.
+					hw := s.ghash_hw
+					s.ghash_hw = false
+					out = {}
+					testing.expect(t, session_open(&s, seq, aad[:], ct[:n], tag[:], out[:n]))
+					testing.expect(t, string(out[:n]) == string(pt[:n]))
+					s.ghash_hw = hw
+				}
 			}
 		}
 	}
@@ -366,10 +362,11 @@ test_crypto_short_vectors :: proc(t: ^testing.T) {
 	want := [Cipher]string{
 		.Auto   = "",
 		.ChaCha = "f7329f33da0ad8715bd30b5e3e1525a45e1c",
-		.AES    = "8386c29790c3cda5d12a83bfc9c60fa4d6ea",
+		.AES    = "8df2195c11e169612cf8d5243628fc2cde3c", // AES-256-GCM, tag cut to 8 (Python cryptography)
 	}
 	for cipher in ([?]Cipher{.ChaCha, .AES}) {
 		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key}
+		if cipher == .AES { gcm8_init(&s) }
 		out: [10 + 8]u8
 		session_seal(&s, 1, aad[:], transmute([]u8)msg, out[:10], out[10:])
 		got := string(hex.encode(out[:], context.temp_allocator))

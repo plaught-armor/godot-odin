@@ -1238,30 +1238,40 @@ test_endpoint_short_forgery :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(p.rs.msgs), msgs + 1)
 }
 
+// Each cipher closes at its own limit: 2^32 failed tags for ChaCha, 2^26 for AES-GCM cut to 8.
 @(test)
 test_endpoint_integrity_limit :: proc(t: ^testing.T) {
-	p: Pair
-	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
-	defer pair_close(&p)
-	testing.expect(t, pair_connect(t, &p))
-	warm(&p)
-	ci := conn_of(&p.s, p.rs.conn)
-	p.s.conns[ci].auth_fails = INTEGRITY_LIMIT - 2
-	for _ in 0 ..< 2 {
-		pk := capture(&p, false)
-		pk[len(pk) - 1] ~= 1
-		deliver(&p, pk, {})
-		delete(pk)
+	limits := [?]struct{cipher: crypto.Cipher, limit: u64, name: string}{
+		{.ChaCha, crypto.CHACHA_8_FAIL_LIMIT, "ChaCha20-Poly1305"},
+		{.AES, crypto.AES_GCM_8_FAIL_LIMIT, "AES-256-GCM"},
 	}
-	testing.expect_value(t, p.s.stats.integrity_closed, 1)
-	testing.expect_value(t, rec_count(&p.rs, .Disconnected), 1)
-	testing.expect_value(t, conn_count(&p.s), 0)
-	testing.expect(t, logs_have("failed tag checks"))
-	testing.expect_value(t, nlogged, 1)
-	tx_flush(&p.s)
-	step(&p, 3)
-	testing.expect_value(t, rec_count(&p.rc, .Disconnected), 1)
-	logs_reset()
+	#assert(crypto.AES_GCM_8_FAIL_LIMIT == 1 << 26 && crypto.CHACHA_8_FAIL_LIMIT == 1 << 32)
+	for l in limits {
+		p: Pair
+		cfg := Config{channels = CHANS[:], cipher = l.cipher}
+		testing.expect(t, pair_open(&p, cfg, cfg))
+		defer pair_close(&p)
+		testing.expect(t, pair_connect(t, &p))
+		warm(&p)
+		ci := conn_of(&p.s, p.rs.conn)
+		testing.expect_value(t, crypto.session_fail_limit(&p.s.conns[ci].sess), l.limit)
+		p.s.conns[ci].auth_fails = l.limit - 2
+		for _ in 0 ..< 2 {
+			pk := capture(&p, false)
+			pk[len(pk) - 1] ~= 1
+			deliver(&p, pk, {})
+			delete(pk)
+		}
+		testing.expect_value(t, p.s.stats.integrity_closed, 1)
+		testing.expect_value(t, rec_count(&p.rs, .Disconnected), 1)
+		testing.expect_value(t, conn_count(&p.s), 0)
+		testing.expectf(t, logs_have("failed tag checks", l.name, "8-byte"), "%v", l.cipher)
+		testing.expect_value(t, nlogged, 1)
+		tx_flush(&p.s)
+		step(&p, 3)
+		testing.expect_value(t, rec_count(&p.rc, .Disconnected), 1)
+		logs_reset()
+	}
 }
 
 // Plaintext picks its short form by link: 1 byte on the FIFO Ring, 2 bytes where packets can

@@ -37,8 +37,8 @@ package endpoint
 //
 // Tag and header (Config.tag, Config.header): the tag is 8 bytes (default) or 16, .Encrypted only;
 // the header is .Short (default: the 1-byte form wherever it is exact, see data below) or .Long
-// (the 9-byte form on every packet). An 8-byte tag is SipHash-2-4 over the 16-byte Poly1305 or
-// GHASH tag (see crypto.odin). Both settings change how a data packet parses, so both sides must
+// (the 9-byte form on every packet). An 8-byte tag is SipHash-2-4 over the 16-byte Poly1305 tag
+// for .ChaCha, and the AES-256-GCM tag truncated to 8 bytes for .AES (see crypto.odin). Both settings change how a data packet parses, so both sides must
 // match: the hello carries them in byte 30 and the prologue binds them, and a server refuses a
 // client whose differ (Refuse_Reason .Config_Mismatch, naming the server's; Stats.refused_config
 // counts them; both sides log the first).
@@ -52,9 +52,11 @@ package endpoint
 // address while on probation moves it back (Stats.migrations, migrations_reverted). -1 turns
 // migration off on either side. .Plaintext never migrates: without a tag anyone could move it.
 //
-// Integrity limit: a connection that sees INTEGRITY_LIMIT failed tag checks is closed with
-// .Integrity_Limit, logged, and emits Disconnected (Stats.integrity_closed). Past it a forged
-// 8-byte tag is no longer improbable.
+// Integrity limit: a connection that sees crypto.session_fail_limit failed tag checks is closed
+// with .Integrity_Limit, logged, and emits Disconnected (Stats.integrity_closed). The limit is
+// per cipher: 2^26 for AES-GCM with its tag cut to 8 bytes, whose forgery odds grow with each
+// try and each success (SP 800-38D Appendix C), and 2^32 otherwise. Closing at the limit is what
+// holds the forgery bound; crypto.odin's top comment derives both numbers.
 //
 // A packet of any other WIRE_VERSION is dropped before it is read (Stats.bad_version).
 // A peer built from another codec is refused at hello by its build hash.
@@ -142,8 +144,6 @@ MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing 
 // Until a migrated connection's new address is confirmed, the server sends there at most this
 // many times the bytes it received from it; past that it sends to the old address.
 MIGRATE_AMPLIFY :: 3
-// Failed tag checks one connection may see before it is closed (the forgery bound for 8-byte tags).
-INTEGRITY_LIMIT :: u64(1) << 32
 MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - crypto.HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
 PROLOGUE_FIXED :: 17 // "wire", version, mode, cipher, build hash, tag bytes, header form
@@ -196,7 +196,7 @@ Refuse_Reason :: enum u8 {
 Disconnect_Reason :: enum u8 {
 	Closed,
 	Seq_Exhausted,
-	Integrity_Limit, // INTEGRITY_LIMIT tags failed on the connection
+	Integrity_Limit, // crypto.session_fail_limit tags failed on the connection
 }
 
 Conn_Handle :: struct {
@@ -207,7 +207,7 @@ Conn_Handle :: struct {
 Event_Kind :: enum u8 {
 	Connected, // data: the client's hello payload (server side)
 	Message, // data: one message on channel, valid until the callback returns
-	Disconnected, // the peer said goodbye, or we closed it at INTEGRITY_LIMIT failed tags
+	Disconnected, // the peer said goodbye, or we closed it at its failed-tag limit
 	Timed_Out,
 	Connect_Failed, // client: no welcome within HANDSHAKE_GIVE_UP_NS
 	Refused, // client: the server refused (refuse holds why)
@@ -300,7 +300,7 @@ Stats :: struct {
 	// migration
 	migrations:       int, // server: a connection moved to a new address
 	migrations_reverted: int, // server: moved back on a packet from the old address
-	integrity_closed: int, // connections closed at INTEGRITY_LIMIT failed tags
+	integrity_closed: int, // connections closed at crypto.session_fail_limit failed tags
 }
 
 @(private)
@@ -880,7 +880,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		if !crypto.session_open(&c.sess, seq, p[:hl], body, p[len(p) - tl:], body) {
 			e.stats.auth_failed += 1
 			c.auth_fails += 1
-			if c.auth_fails >= INTEGRITY_LIMIT { integrity_close(e, ci) }
+			if c.auth_fails >= crypto.session_fail_limit(&c.sess) { integrity_close(e, ci) }
 			return
 		}
 	case .Plaintext:
@@ -936,12 +936,12 @@ addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
 	e.stats.migrations += 1
 }
 
-// Closes connection ci at INTEGRITY_LIMIT failed tags: past it a forged 8-byte tag is no longer
+// Closes connection ci at its cipher's failed-tag limit: past it a forged 8-byte tag is no longer
 // improbable.
 @(private)
 integrity_close :: proc(e: ^Endpoint, ci: int) {
 	c := &e.conns[ci]
-	transport.logf(e.t.log, .Error, "wire: connection %d closed after %d failed tag checks", c.id, c.auth_fails)
+	transport.logf(e.t.log, .Error, "wire: connection %d closed after %d failed tag checks (the limit for %s with %d-byte tags)", c.id, c.auth_fails, crypto.cipher_name(c.sess.cipher), crypto.session_tag_bytes(&c.sess))
 	e.stats.integrity_closed += 1
 	h := handle_of(e, ci)
 	send_disconnect(e, ci, .Integrity_Limit)

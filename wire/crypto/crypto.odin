@@ -5,8 +5,8 @@ package wire_crypto
 //
 //   .ChaCha   Noise_NK_25519_ChaChaPoly_BLAKE2s; per packet ChaCha20-Poly1305 (tag 16) or
 //             ChaCha20 with Poly1305 then SipHash (tag 8)
-//   .AES      Noise_NK_25519_AESGCM_BLAKE2s; per packet AES-256-GCM (tag 16) or AES-256-CTR with
-//             Poly1305 then SipHash (tag 8)
+//   .AES      Noise_NK_25519_AESGCM_BLAKE2s; per packet AES-256-GCM (tag 16) or AES-256-GCM
+//             with its tag truncated to 8 bytes (tag 8)
 //   .Auto     a client offers AES-256-GCM when its CPU has AES-NI and PCLMULQDQ, else ChaCha;
 //             a server takes the client's offer, but AES-256-GCM only when its own CPU has both.
 //
@@ -45,28 +45,39 @@ package wire_crypto
 //
 //   16  the suite's AEAD as is: ChaCha20-Poly1305 or AES-256-GCM, using the context noise keyed
 //       at split (Cipher_State.ctx) through aead.seal_ctx / aead.open_ctx.
-//   8   a composition of core:crypto pieces, the same for both ciphers:
+//   8   both ciphers seal under data keys of their own:
 //         data key   per direction, REKEY of that direction's noise key (Noise rev 34, §4.2 and
 //                    §11.3): the first 32 bytes of ENCRYPT(k, 2^64 - 1, empty ad, 32 zero bytes).
 //                    The noise key then seals nothing else.
+//       .ChaCha, a composition of core:crypto pieces:
 //         stream     ChaCha20 with iv 0^4 || le64(seq) (RFC 8439 §2.6): block 0 is the one-time
-//                    keys, the payload starts at block 1 (RFC 8439 §2.8). AES-256-CTR with iv
-//                    be64(seq) || be64(0): blocks 0 and 1 are the Poly1305 key, block 2 the
-//                    SipHash key, the payload starts at block 3.
+//                    keys, the payload starts at block 1 (RFC 8439 §2.8).
 //         one-time   Poly1305 key: keystream bytes 0..31. SipHash key: bytes 32..47.
 //         MAC        Poly1305 over aad, zero pad to 16, ciphertext, zero pad to 16, le64(len aad),
 //                    le64(len ciphertext) (the RFC 8439 §2.8 layout), then SipHash-2-4 of that
 //                    16-byte result: the 8-byte tag.
 //       Poly1305 cut to 8 bytes has no useful proven bound (Bernstein's per-target bound times
 //       2^64 targets is about 2^-33 at 1200 bytes). Through SipHash, a forgery needs a full
-//       Poly1305 collision or a SipHash guess: at most 2^-64 + 2^-96 per try. The tag is checked
-//       in constant time before anything is decrypted.
+//       Poly1305 collision or a SipHash guess: at most 2^-64 + 2^-96 per try.
+//       .AES, AES-256-GCM under the data key with iv nonce(seq), its tag truncated to the first
+//       8 bytes: the 64-bit tag of NIST SP 800-38D §5.2.1.2. The first 8 bytes of the standard
+//       GCM tag, so any GCM implementation checks it. A short GCM tag weakens with use (SP
+//       800-38D Appendix C; Ferguson, "Authentication weaknesses in GCM", 2005): a forgery
+//       succeeds per try with odds about (n + 1) / 2^64 for messages of n blocks, n at most
+//       about 2^7 at a 1200-byte datagram, and each success leaks bits of the hash key H that
+//       make the next forgery easier. So a connection takes at most AES_GCM_8_FAIL_LIMIT failed
+//       tags (2^26) before the endpoint closes it, which keeps the forgery odds over the whole
+//       connection near 2^26 * 2^7 / 2^64 = 2^-31; closing at the limit is what holds that
+//       bound. ChaCha's tag 8 has no such loss and takes 2^32 (CHACHA_8_FAIL_LIMIT).
+//       Both check the tag in constant time before anything is decrypted.
 //
 // The per-packet path allocates nothing.
 
 import "core:crypto"
 import "core:crypto/aead"
 import "core:crypto/aes"
+import aes_hw "core:crypto/_aes/hw"
+import "core:crypto/_aes/ct64"
 import "core:crypto/chacha20"
 import "core:crypto/poly1305"
 import "core:crypto/siphash"
@@ -128,10 +139,13 @@ cipher_resolve :: proc "contextless" (c: Cipher, hw: bool) -> (offer: Cipher, ta
 KEY_BYTES :: 32
 TAG_BYTES :: 16 // the AEADs' tag; also the most a tag may be
 SHORT_TAG_BYTES :: 8
-// The most bytes one tag-8 packet seals. AES-CTR counts in the low 64 bits of its iv from 0, so
-// a packet must stay far below 2^64 blocks; the 3 key blocks come first.
+// The most bytes one tag-8 packet seals. GCM counts in the low 32 bits of its counter block from
+// J0 + 1, so a packet must stay below 2^32 - 2 blocks.
 MAX_SEAL_BYTES :: 65535
-#assert(3 + (MAX_SEAL_BYTES + 15) / 16 < 1 << 32)
+#assert(1 + (MAX_SEAL_BYTES + 15) / 16 < 1 << 32 - 1)
+// Failed tags one tag-8 connection takes before it closes (see the top comment for the bound).
+CHACHA_8_FAIL_LIMIT :: u64(1) << 32
+AES_GCM_8_FAIL_LIMIT :: u64(1) << 26
 SEQ_LIMIT :: u64(1) << 60
 REPLAY_BITS :: 1024
 // Handshake message sizes: an ephemeral key, then the payload sealed under the handshake key.
@@ -218,6 +232,13 @@ Session :: struct {
 	tag:    int, // SHORT_TAG_BYTES for the composition; anything else (0 before session_set_tag) the AEAD
 	tx_key: Key, // tag 8: the data keys
 	rx_key: Key,
+	// AES tag 8, all keyed once from the data keys: GCM to seal; to open, ECB for the hash key
+	// H and E(K, J0), CTR to decrypt, and whether GHASH runs on PCLMULQDQ.
+	gcm_tx:   aes.Context_GCM,
+	ecb_rx:   aes.Context_ECB,
+	ctr_rx:   aes.Context_CTR,
+	h_rx:     [16]u8,
+	ghash_hw: bool,
 }
 
 session_seal_ctx :: #force_inline proc "contextless" (s: ^Session) -> ^aead.Context {
@@ -253,6 +274,25 @@ session_set_tag :: proc(s: ^Session, cipher: Cipher, tag: int) {
 	if tag != SHORT_TAG_BYTES { return }
 	derive_key(session_seal_ctx(s), &s.tx_key)
 	derive_key(session_open_ctx(s), &s.rx_key)
+	if cipher == .AES { gcm8_init(s) }
+}
+
+// gcm8_init keys the AES tag-8 contexts from the data keys.
+@(private)
+gcm8_init :: proc(s: ^Session) {
+	aes.init_gcm(&s.gcm_tx, s.tx_key[:])
+	iv: [aes.CTR_IV_SIZE]u8
+	aes.init_ctr(&s.ctr_rx, s.rx_key[:], iv[:])
+	aes.init_ecb(&s.ecb_rx, s.rx_key[:])
+	zero: [16]u8
+	aes.encrypt_ecb(&s.ecb_rx, s.h_rx[:], zero[:])
+	// The same pick core's GCM makes: hardware GHASH with hardware AES.
+	s.ghash_hw = aes_hw.HAS_GHASH && aes.is_hardware_accelerated()
+}
+
+// session_fail_limit is how many failed tags the session takes before the endpoint closes it.
+session_fail_limit :: #force_inline proc "contextless" (s: ^Session) -> u64 {
+	return AES_GCM_8_FAIL_LIMIT if s.tag == SHORT_TAG_BYTES && s.cipher == .AES else CHACHA_8_FAIL_LIMIT
 }
 
 // session_tag_bytes is the length of every tag the session seals and opens.
@@ -273,42 +313,25 @@ derive_key :: proc(ctx: ^aead.Context, k: ^Key) {
 	mem.zero_explicit(&tag, size_of(tag))
 }
 
-// The cipher stream of one tag-8 packet, and its one-time keys.
+// The ChaCha20 stream of one tag-8 packet, and its one-time keys.
 @(private)
 Stream :: struct {
 	ch:   chacha20.Context,
-	ac:   aes.Context_CTR,
 	keys: [64]u8, // 0..31 the Poly1305 key, 32..47 the SipHash key
-	aes:  bool,
 }
 
 @(private)
-stream_init :: proc(st: ^Stream, cipher: Cipher, key: ^Key, seq: u64) {
-	st.aes = cipher == .AES
-	if st.aes {
-		// AES-256-CTR, iv be64(seq) || be64(0): blocks 0 and 1 the Poly1305 key, block 2 the
-		// SipHash key; the payload starts at block 3.
-		iv: [aes.CTR_IV_SIZE]u8
-		endian.unchecked_put_u64be(iv[:], seq)
-		aes.init_ctr(&st.ac, key[:], iv[:])
-		aes.keystream_bytes_ctr(&st.ac, st.keys[:48])
-	} else {
-		// ChaCha20, iv 0^4 || le64(seq): block 0 (all 64 bytes, so the stream sits at block 1)
-		// gives the keys, as RFC 8439 §2.6; the payload starts at block 1, as §2.8.
-		iv := nonce(seq)
-		chacha20.init(&st.ch, key[:], iv[:])
-		chacha20.keystream_bytes(&st.ch, st.keys[:])
-	}
-}
-
-@(private)
-stream_xor :: proc(st: ^Stream, dst, src: []u8) {
-	if st.aes { aes.xor_bytes_ctr(&st.ac, dst, src) } else { chacha20.xor_bytes(&st.ch, dst, src) }
+stream_init :: proc(st: ^Stream, key: ^Key, seq: u64) {
+	// iv 0^4 || le64(seq): block 0 (all 64 bytes, so the stream sits at block 1) gives the keys,
+	// as RFC 8439 §2.6; the payload starts at block 1, as §2.8.
+	iv := nonce(seq)
+	chacha20.init(&st.ch, key[:], iv[:])
+	chacha20.keystream_bytes(&st.ch, st.keys[:])
 }
 
 @(private)
 stream_reset :: proc(st: ^Stream) {
-	if st.aes { aes.reset_ctr(&st.ac) } else { chacha20.reset(&st.ch) }
+	chacha20.reset(&st.ch)
 	mem.zero_explicit(&st.keys, size_of(st.keys))
 }
 
@@ -341,9 +364,17 @@ session_seal :: proc(s: ^Session, seq: u64, aad, pt, dst, tag: []u8) {
 		return
 	}
 	ensure(len(pt) <= MAX_SEAL_BYTES && len(tag) == SHORT_TAG_BYTES, "wire: session_seal: bad lengths")
+	if s.cipher == .AES {
+		iv := nonce(seq)
+		full: [TAG_BYTES]u8
+		aes.seal_gcm(&s.gcm_tx, dst[:len(pt)], full[:], iv[:], aad, pt)
+		copy(tag, full[:SHORT_TAG_BYTES])
+		mem.zero_explicit(&full, size_of(full))
+		return
+	}
 	st: Stream
-	stream_init(&st, s.cipher, &s.tx_key, seq)
-	stream_xor(&st, dst[:len(pt)], pt)
+	stream_init(&st, &s.tx_key, seq)
+	chacha20.xor_bytes(&st.ch, dst[:len(pt)], pt)
 	poly := short_mac(&st, aad, dst[:len(pt)], tag)
 	mem.zero_explicit(&poly, size_of(poly))
 	stream_reset(&st)
@@ -358,21 +389,70 @@ session_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
 		return aead.open_ctx(session_open_ctx(s), dst, iv[:], aad, ct, tag)
 	}
 	if len(ct) > MAX_SEAL_BYTES || len(tag) != SHORT_TAG_BYTES { return false }
+	if s.cipher == .AES { return gcm8_open(s, seq, aad, ct, tag, dst) }
 	st: Stream
 	defer stream_reset(&st)
-	stream_init(&st, s.cipher, &s.rx_key, seq)
+	stream_init(&st, &s.rx_key, seq)
 	want: [SHORT_TAG_BYTES]u8
 	poly := short_mac(&st, aad, ct, want[:])
 	mem.zero_explicit(&poly, size_of(poly))
 	if crypto.compare_constant_time(want[:], tag) != 1 { return false }
-	stream_xor(&st, dst[:len(ct)], ct)
+	chacha20.xor_bytes(&st.ch, dst[:len(ct)], ct)
 	return true
+}
+
+@(private)
+ghash :: #force_inline proc "contextless" (s: ^Session, acc: ^[16]u8, data: []u8) {
+	when aes_hw.HAS_GHASH {
+		if s.ghash_hw { aes_hw.ghash(acc[:], s.h_rx[:], data); return }
+	}
+	ct64.ghash(acc[:], s.h_rx[:], data)
+}
+
+// gcm8_open checks a truncated AES-GCM tag before it decrypts. core's open_gcm takes only a
+// full tag, so the tag is computed here as SP 800-38D §7.2 does: S = GHASH_H(aad, zero pad,
+// ct, zero pad, be64(bits aad), be64(bits ct)), tag = MSB_64(E(K, J0) xor S), J0 = iv || 0^31
+// || 1 (core's GHASH pads each call's data to 16 bytes). Only then is ct decrypted: CTR from
+// J0 + 1, as GCTR does. GCTR increments only the low 32 bits, CTR all 128; they agree because
+// the low word starts at 2 and a packet stays below 2^32 - 2 blocks (MAX_SEAL_BYTES).
+//
+// core has no call that moves a keyed Context_CTR to a new iv without running the key schedule
+// again, so this sets its counter fields directly. The known-answer tests (Python's
+// cryptography, and core's own AES-GCM) fail if core ever changes what those fields mean.
+@(private)
+gcm8_open :: proc(s: ^Session, seq: u64, aad, ct, tag, dst: []u8) -> bool {
+	iv := nonce(seq)
+	acc, j0, ek: [16]u8
+	ghash(s, &acc, aad)
+	ghash(s, &acc, ct)
+	lens: [16]u8
+	endian.unchecked_put_u64be(lens[0:], u64(len(aad)) * 8)
+	endian.unchecked_put_u64be(lens[8:], u64(len(ct)) * 8)
+	ghash(s, &acc, lens[:])
+	copy(j0[:], iv[:])
+	j0[15] = 1
+	aes.encrypt_ecb(&s.ecb_rx, ek[:], j0[:])
+	for i in 0 ..< SHORT_TAG_BYTES { acc[i] ~= ek[i] }
+	ok := crypto.compare_constant_time(acc[:SHORT_TAG_BYTES], tag) == 1
+	if ok {
+		s.ctr_rx._ctr_hi = endian.unchecked_get_u64be(j0[0:])
+		s.ctr_rx._ctr_lo = endian.unchecked_get_u64be(j0[8:]) + 1
+		s.ctr_rx._off = aes.BLOCK_SIZE
+		aes.xor_bytes_ctr(&s.ctr_rx, dst[:len(ct)], ct)
+	}
+	mem.zero_explicit(&acc, size_of(acc))
+	mem.zero_explicit(&ek, size_of(ek))
+	return ok
 }
 
 session_destroy :: proc(s: ^Session) {
 	noise.cipherstates_reset(&s.cs)
 	mem.zero_explicit(&s.tx_key, size_of(Key))
 	mem.zero_explicit(&s.rx_key, size_of(Key))
+	aes.reset_gcm(&s.gcm_tx)
+	aes.reset_ctr(&s.ctr_rx)
+	aes.reset_ecb(&s.ecb_rx)
+	mem.zero_explicit(&s.h_rx, size_of(s.h_rx))
 	s^ = {}
 }
 

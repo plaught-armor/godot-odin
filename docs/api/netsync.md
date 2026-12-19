@@ -164,15 +164,34 @@ rest never crosses the wire. Until the peer acks, after a gap of more than 24 un
 on the client's migration timers, a packet uses the 9-byte long form instead, which adds the
 connection id and the low 32 seq bits.
 
-- `tag` is 8 (the default) or 16 bytes, `.Encrypted` only. The 8-byte tag is SipHash-2-4 over the
-  16-byte AEAD tag; a forgery succeeds with odds of about 2^-64 per try, and a connection closes
-  with `.Integrity_Limit` after 2^32 failed tags (`integrity_closed`).
+- `tag` is 8 (the default) or 16 bytes, `.Encrypted` only. Each cipher builds its tag as the
+  table below shows. A connection closes with `.Integrity_Limit` after its cipher's limit of
+  failed tags (`integrity_closed`), and the endpoint logs the close.
 - `header` is `.Short` (the default) or `.Long`, which sends the long form on every packet.
 - `migrate_ms` (default 1000; -1 off) is how often a client sends the long form, so a server can
   follow it when a NAT gives it a new address. A long-form packet from a new address that is ahead
   of every seq seen and passes its tag moves the connection there. The old address stays valid
   until one more packet from the new one verifies, and until then the server sends the new address
   at most 3 times the bytes it received from it. `.Plaintext` never migrates.
+
+| Cipher | Tag | Construction | Failed tags before close |
+|---|---|---|---|
+| ChaCha | 16 | ChaCha20-Poly1305 (RFC 8439) | 2^32 |
+| AES | 16 | AES-256-GCM | 2^32 |
+| ChaCha | 8 | ChaCha20 with Poly1305, then SipHash-2-4 of the 16-byte Poly1305 tag | 2^32 |
+| AES | 8 | AES-256-GCM with its tag truncated to the first 8 bytes (NIST SP 800-38D 64-bit tag) | 2^26 |
+
+At tag 8 both ciphers seal under data keys derived once per direction from the handshake keys
+(Noise REKEY), and both check the tag in constant time before they decrypt. Through SipHash, a
+ChaCha forgery needs a full Poly1305 collision or a SipHash guess: about 2^-64 per try, with no
+loss as tries add up. A truncated GCM tag is weaker: per try a forgery succeeds with odds of about
+(n + 1) / 2^64 for a packet of n 16-byte blocks, and n is at most about 2^7 at a 1200-byte
+datagram. Each success also leaks bits of the GHASH key, which makes the next forgery easier
+(SP 800-38D Appendix C; Ferguson, "Authentication weaknesses in GCM", 2005). So an AES tag-8
+connection closes after 2^26 failed tags, which keeps the forgery odds over its whole life near
+2^26 × 2^7 / 2^64 = 2^-31. Closing at the limit is what holds that bound. `.Auto` picks AES only
+on a CPU with AES-NI and PCLMULQDQ, so on such a CPU an Auto connection at tag 8 has the 2^26
+limit; pin `.ChaCha` or set `tag = 16` for the larger one.
 
 `tag` and `header` change how a packet parses, so both sides must set them the same. The hello
 carries them and the prologue binds them; a server refuses a client whose settings differ with
@@ -425,6 +444,15 @@ Endpoint, 1100-byte messages on an `.Unreliable` channel:
 | Ring, ChaCha20-Poly1305 | 439 |
 | Ring, AES-256-GCM | 1123 |
 | Ring, plaintext | 16618 |
+
+The tables measure the default 16-byte tags; the bench also runs each cipher at tag 8. An AES
+tag-8 seal costs the same as tag 16 (core's AES-GCM, its tag cut). An AES tag-8 open checks the
+tag before it decrypts, so it runs GHASH and CTR as two passes where core's full-tag open fuses
+them: about 20 ns faster than a tag-16 open at 64 bytes and about 100 ns slower at 1100 bytes.
+
+The 1-byte header costs the in-process ring plaintext row about 4% against the 9-byte header it
+replaced (about 40 more instructions per packet to place the seq). That row does no crypto and no
+system calls, so the header work is all it measures; every encrypted and UDP row is unchanged.
 
 Snapshot, `Bench_Unit` (`wire/bench/types.odin`: a position at 1 cm steps, hp at 0.1, a kind
 byte and a bool), 10% moving, shuffle on, in ns per entity. Delta bytes are for the tick's packet:
