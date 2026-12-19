@@ -1,7 +1,7 @@
-package wire
+package wire_crypto
 
 // Crypto: a Noise NK handshake, then an AEAD per packet with the packet's explicit 64-bit sequence
-// number as the nonce. Two cipher suites (Endpoint_Config.cipher):
+// number as the nonce. Two cipher suites (endpoint.Config.cipher):
 //
 //   .ChaCha   Noise_NK_25519_ChaChaPoly_BLAKE2s, ChaCha20-Poly1305 per packet
 //   .AES_GCM  Noise_NK_25519_AESGCM_BLAKE2s, AES-256-GCM per packet
@@ -66,7 +66,6 @@ noise_protocol :: proc "contextless" (c: Cipher) -> string {
 	return "Noise_NK_25519_ChaChaPoly_BLAKE2s"
 }
 
-@(private)
 cipher_name :: proc "contextless" (c: Cipher) -> string {
 	switch c {
 	case .Auto:    return "none"
@@ -80,7 +79,6 @@ cipher_name :: proc "contextless" (c: Cipher) -> string {
 @(private, thread_local)
 aes_hw_override: enum u8 {None, Yes, No}
 
-@(private)
 aes_hw :: proc "contextless" () -> bool {
 	switch aes_hw_override {
 	case .Yes: return true
@@ -92,7 +90,6 @@ aes_hw :: proc "contextless" () -> bool {
 
 // cipher_resolve turns a configured cipher into the one a client offers, and the set a server
 // takes. hw is whether this CPU has AES-NI and PCLMULQDQ.
-@(private)
 cipher_resolve :: proc "contextless" (c: Cipher, hw: bool) -> (offer: Cipher, takes: bit_set[Cipher]) {
 	switch c {
 	case .Auto:

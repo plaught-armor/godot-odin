@@ -1,4 +1,4 @@
-package wire
+package codec
 
 // Snapshot sync of a generated codec's state kinds, server to clients: the server captures the
 // game's id-indexed #soa slots once a tick into a ring, encodes for each client a delta against
@@ -10,7 +10,7 @@ package wire
 // procs once per packet.
 //
 // Entities: each kind has max_n id slots. The server spawns and despawns through
-// snap_server_spawn and snap_server_despawn (an Id_Set per kind), and the game keeps an entity's
+// server_spawn and server_despawn (an Id_Set per kind), and the game keeps an entity's
 // values at its id in its #soa slice of max_n. A released id is taken again no sooner than
 // SNAP_RING ticks later (Id_Set), so within any baseline a client can use, an id that despawned
 // has not spawned again: a client tells spawns and despawns apart by presence alone.
@@ -18,8 +18,8 @@ package wire
 // that, spawn fails, logged.
 //
 // Memory is fixed at init: SNAP_RING snapshots of every kind's max_n slots on both sides (one more
-// on the client to build into), one MAX_MESSAGE packet buffer on the server, and id lists and
-// masks per kind. Init refuses a codec whose largest packet at max_n could pass MAX_MESSAGE,
+// on the client to build into), one endpoint.MAX_MESSAGE packet buffer on the server, and id lists and
+// masks per kind. Init refuses a codec whose largest packet at max_n could pass endpoint.MAX_MESSAGE,
 // naming the numbers. Absent slots are zero in every snapshot.
 //
 // Ticks: the first captured tick is 1; 0 means none. A u32 tick wraps after 2^32 ticks, about 2.2
@@ -29,7 +29,7 @@ package wire
 // check (BUILD_HASH) already refused a peer with another codec.
 //   tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
 //   and zero; else the baseline is tick - offset);
-//   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (ids_put):
+//   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
 //   some field differs); then a field mask per S and C id, in that order (1 bit for "the same as
 //   the previous mask", else 0 and F bits; a C mask is never 0); then the kind's put.
@@ -44,25 +44,28 @@ package wire
 //
 // Over an Endpoint: full snapshots go on a .Reliable channel, so a late joiner gets one at any
 // loss rate; deltas on a .Sequenced one, so a lost delta is replaced by the next, still against an
-// acked baseline. A delta over one datagram (FRAG_BYTES) is sent fragmented and counted in
+// acked baseline. A delta over one datagram (endpoint.FRAG_BYTES) is sent fragmented and counted in
 // fragmented; it is never refused.
 //
-// A packet from the network that fails a check changes nothing and is counted in Snap_Stats; it
+// A packet from the network that fails a check changes nothing and is counted in Stats; it
 // is never logged. Bad calls from the game are.
 
 import "base:intrinsics"
 import "core:mem"
 import "core:slice"
+import "../bits"
+import "../transport"
+import "../endpoint"
 
 SNAP_RING :: 64
 SNAP_BACK_BITS :: 6
 #assert(SNAP_RING <= 1 << SNAP_BACK_BITS)
 
-Snap_Stats :: struct {
+Stats :: struct {
 	captured:    int, // server ticks captured
 	fulls:       int, // full snapshots encoded
 	deltas:      int, // deltas encoded
-	fragmented:  int, // deltas over FRAG_BYTES, sent fragmented
+	fragmented:  int, // deltas over endpoint.FRAG_BYTES, sent fragmented
 	bytes_out:   int, // snapshot bytes encoded
 	acks:        int, // acks taken
 	bad_acks:    int, // acks refused: a future tick, or one the ring should hold and lacks
@@ -71,7 +74,7 @@ Snap_Stats :: struct {
 	stale:       int, // packets refused for a tick not past the newest applied
 	no_baseline: int, // deltas refused for a baseline the client's ring lacks
 	malformed:   int, // packets refused by a check, by reason in faults
-	faults:      [Codec_Fault]int,
+	faults:      [Fault]int,
 	bytes_in:    int, // bytes of packets offered to apply
 }
 
@@ -98,7 +101,7 @@ Kind_Scratch :: struct {
 
 // Spawned and despawned ids of one kind at the last applied packet, against the tick applied
 // before it, in no particular order. Valid until the next apply.
-Snap_Events :: struct {
+Events :: struct {
 	spawned, despawned: []u32,
 }
 
@@ -106,42 +109,42 @@ Snap_Events :: struct {
 Snap_Common :: struct {
 	codec:     ^Codec,
 	max_n:     []int,
-	maps:      []Id_Map,
+	maps:      []bits.Id_Map,
 	ptrs:      []rawptr, // the game's ^#soa[]Kind per kind: src on the server, dst on the client
 	ring:      [SNAP_RING]Snap,
 	scratch:   []Kind_Scratch,
-	bits:      []u64, // ids_put scratch, the largest id space
+	bits:      []u64, // bits.ids_put scratch, the largest id space
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
-	log:       Log_Proc,
+	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
-	stats:     Snap_Stats,
+	stats:     Stats,
 }
 
-Snap_Server :: struct {
+Server :: struct {
 	using common: Snap_Common,
 	tick:         u32,
 	ids:          []Id_Set,
 	capture:      []Capture_Stats, // per kind
 	write_back:   bool,
-	out:          []u8, // MAX_MESSAGE
+	out:          []u8, // endpoint.MAX_MESSAGE
 }
 
 // The server's state for one client.
-Snap_Peer :: struct {
+Peer :: struct {
 	baseline:  u32, // tick of the last ack taken, 0 for none
 	full_tick: u32, // tick of the last full snapshot sent
 }
 
-Snap_Client :: struct {
+Client :: struct {
 	using common: Snap_Common,
 	newest:       u32,
 	build:        Snap,
-	events:       []Snap_Events,
+	events:       []Events,
 }
 
-Snap_Refusal :: enum u8 {
+Refusal :: enum u8 {
 	None,
 	Malformed,
 	Stale,
@@ -149,7 +152,7 @@ Snap_Refusal :: enum u8 {
 }
 
 // The most bits a packet of codec at max_n can take.
-snap_max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
+max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 	bits := 32 + SNAP_BACK_BITS + 7
 	for kd, k in codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
@@ -160,25 +163,25 @@ snap_max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 }
 
 @(private)
-common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: Log_Proc, who: string) -> bool {
+common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator}
 	nk := len(codec.kinds)
 	if nk == 0 || len(max_n) != nk || len(ptrs) != nk {
-		logf(log, .Error, "wire: %s: %d kinds, %d max_n, %d slices: give one max_n and one #soa slice per kind", who, nk, len(max_n), len(ptrs))
+		transport.logf(log, .Error, "wire: %s: %d kinds, %d max_n, %d slices: give one max_n and one #soa slice per kind", who, nk, len(max_n), len(ptrs))
 		return false
 	}
 	for n, k in max_n {
 		if n < 1 || n > 1 << 24 {
-			logf(log, .Error, "wire: %s: kind %s: max_n %d, not 1 to %d", who, codec.kinds[k].name, n, 1 << 24)
+			transport.logf(log, .Error, "wire: %s: kind %s: max_n %d, not 1 to %d", who, codec.kinds[k].name, n, 1 << 24)
 			return false
 		}
 		if ptrs[k] == nil {
-			logf(log, .Error, "wire: %s: kind %s: no #soa slice", who, codec.kinds[k].name)
+			transport.logf(log, .Error, "wire: %s: kind %s: no #soa slice", who, codec.kinds[k].name)
 			return false
 		}
 	}
-	if b := snap_max_bits(codec, max_n); (b + 7) / 8 > MAX_MESSAGE {
-		logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, MAX_MESSAGE)
+	if b := max_bits(codec, max_n); (b + 7) / 8 > endpoint.MAX_MESSAGE {
+		transport.logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, endpoint.MAX_MESSAGE)
 		return false
 	}
 	snaps: [SNAP_RING + 1]^Snap
@@ -200,13 +203,13 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	c.kinds, err[1] = make([]Snap_Kind, nk * nsnap, allocator)
 	c.lists, err[2] = make([]u32, lists, allocator)
 	c.scratch, err[3] = make([]Kind_Scratch, nk, allocator)
-	c.maps, err[4] = make([]Id_Map, nk, allocator)
+	c.maps, err[4] = make([]bits.Id_Map, nk, allocator)
 	c.max_n, err[5] = slice.clone(max_n, allocator)
 	c.ptrs, err[6] = slice.clone(ptrs, allocator)
 	for e in err {
 		if e != nil {
 			common_destroy(c)
-			logf(log, .Error, "wire: %s: out of memory", who)
+			transport.logf(log, .Error, "wire: %s: out of memory", who)
 			return false
 		}
 	}
@@ -247,29 +250,29 @@ common_destroy :: proc(c: ^Snap_Common) {
 
 // src holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the server. write_back quantizes the game's own values at capture (codec.odin).
-snap_server_init :: proc(s: ^Snap_Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: Log_Proc = nil, write_back := true) -> bool {
+server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true) -> bool {
 	s^ = {}
-	if !common_init(&s.common, codec, max_n, src, nil, allocator, log, "snap_server_init") { return false }
+	if !common_init(&s.common, codec, max_n, src, nil, allocator, log, "codec.server_init") { return false }
 	s.write_back = write_back
 	nk := len(codec.kinds)
 	err1, err2, err3: mem.Allocator_Error
 	s.ids, err1 = make([]Id_Set, nk, allocator)
 	s.capture, err2 = make([]Capture_Stats, nk, allocator)
-	s.out, err3 = make([]u8, MAX_MESSAGE, allocator)
+	s.out, err3 = make([]u8, endpoint.MAX_MESSAGE, allocator)
 	ok := err1 == nil && err2 == nil && err3 == nil
 	for k in 0 ..< nk {
 		if !ok { break }
 		ok = id_set_init(&s.ids[k], max_n[k], allocator)
 	}
 	if !ok {
-		logf(log, .Error, "wire: snap_server_init: out of memory")
-		snap_server_destroy(s)
+		transport.logf(log, .Error, "wire: codec.server_init: out of memory")
+		server_destroy(s)
 		return false
 	}
 	return true
 }
 
-snap_server_destroy :: proc(s: ^Snap_Server) {
+server_destroy :: proc(s: ^Server) {
 	for &ids in s.ids { if ids.max_n != 0 { id_set_destroy(&ids) } }
 	delete(s.ids, s.allocator)
 	delete(s.capture, s.allocator)
@@ -280,16 +283,16 @@ snap_server_destroy :: proc(s: ^Snap_Server) {
 
 // A new entity of kind, present from the next capture; ok false, logged, when every id is taken
 // or still waiting out its reuse delay (Id_Set).
-snap_server_spawn :: proc(s: ^Snap_Server, kind: int) -> (id: u32, ok: bool) {
+server_spawn :: proc(s: ^Server, kind: int) -> (id: u32, ok: bool) {
 	id, ok = id_alloc(&s.ids[kind], s.tick + 1)
-	if !ok { logf(s.log, .Error, "wire: snap_server_spawn: kind %s: no free id among %d", s.codec.kinds[kind].name, s.max_n[kind]) }
+	if !ok { transport.logf(s.log, .Error, "wire: codec.server_spawn: kind %s: no free id among %d", s.codec.kinds[kind].name, s.max_n[kind]) }
 	return
 }
 
 // Despawns a present entity of kind from the next capture; false, logged, for an id not present.
-snap_server_despawn :: proc(s: ^Snap_Server, kind: int, id: u32) -> bool {
+server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
 	if !id_release(&s.ids[kind], id, s.tick + 1) {
-		logf(s.log, .Error, "wire: snap_server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
+		transport.logf(s.log, .Error, "wire: codec.server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
 		return false
 	}
 	return true
@@ -304,9 +307,9 @@ ring_find :: #force_inline proc "contextless" (ring: ^[SNAP_RING]Snap, t: u32) -
 
 // Captures every kind's present slots as the next tick. Refuses, with a logged error, a tick past
 // the last u32.
-snap_server_capture :: proc(s: ^Snap_Server) -> bool {
+server_capture :: proc(s: ^Server) -> bool {
 	if s.tick == max(u32) {
-		logf(s.log, .Error, "wire: snap_server_capture: the tick would wrap past %d", max(u32))
+		transport.logf(s.log, .Error, "wire: codec.server_capture: the tick would wrap past %d", max(u32))
 		return false
 	}
 	prev := &s.ring[s.tick % SNAP_RING]
@@ -327,8 +330,8 @@ snap_server_capture :: proc(s: ^Snap_Server) -> bool {
 
 // Encodes the newest tick for p: a delta against p's baseline, or a full snapshot when there is
 // none. The packet is valid until the next encode; full picks its channel.
-snap_server_encode :: proc(s: ^Snap_Server, p: ^Snap_Peer) -> (pkt: []u8, full: bool) {
-	assert(s.tick != 0, "snap_server_encode before the first capture")
+server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
+	assert(s.tick != 0, "codec.server_encode before the first capture")
 	cur := &s.ring[s.tick % SNAP_RING]
 	base := ring_find(&s.ring, p.baseline)
 	if base == nil && p.baseline != 0 {
@@ -337,27 +340,27 @@ snap_server_encode :: proc(s: ^Snap_Server, p: ^Snap_Peer) -> (pkt: []u8, full: 
 	}
 	if base == nil { base = ring_find(&s.ring, p.full_tick) }
 	if base != nil && base.tick == cur.tick { base = nil }
-	w := bit_writer(s.out)
-	bits_put(&w, cur.tick, 32)
-	bits_put(&w, cur.tick - base.tick if base != nil else 0, SNAP_BACK_BITS)
+	w := bits.writer(s.out)
+	bits.put(&w, cur.tick, 32)
+	bits.put(&w, cur.tick - base.tick if base != nil else 0, SNAP_BACK_BITS)
 	for k in s.codec.wire_order {
 		encode_kind(s, k, &cur.kinds[k], &base.kinds[k] if base != nil else nil, &w)
 	}
-	n, ok := bits_finish(&w)
-	assert(ok, "wire: snap_server_encode: a packet past snap_max_bits")
+	n, ok := bits.finish(&w)
+	assert(ok, "wire: codec.server_encode: a packet past codec.max_bits")
 	s.stats.bytes_out += n
 	if base == nil {
 		p.full_tick = cur.tick
 		s.stats.fulls += 1
 	} else {
 		s.stats.deltas += 1
-		if n > FRAG_BYTES { s.stats.fragmented += 1 }
+		if n > endpoint.FRAG_BYTES { s.stats.fragmented += 1 }
 	}
 	return s.out[:n], base == nil
 }
 
 @(private)
-encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writer) {
+encode_kind :: proc(s: ^Server, k: int, cur, base: ^Snap_Kind, w: ^bits.Writer) {
 	kd := &s.codec.kinds[k]
 	sc := &s.scratch[k]
 	n := s.max_n[k]
@@ -387,25 +390,25 @@ encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writ
 		}
 	}
 	if ns + nd + nc == 0 {
-		bits_put(w, 0, 1)
+		bits.put(w, 0, 1)
 		return
 	}
-	bits_put(w, 1, 1)
+	bits.put(w, 1, 1)
 	m := s.maps[k]
-	// ids_put reads all of ids before it writes order, so each list is reordered in place.
-	ids_put(w, m, sc.s[:ns], s.bits, sc.s)
-	ids_put(w, m, sc.d[:nd], s.bits, sc.d)
-	ids_put(w, m, sc.c[:nc], s.bits, sc.c)
+	// bits.ids_put reads all of ids before it writes order, so each list is reordered in place.
+	bits.ids_put(w, m, sc.s[:ns], s.bits, sc.s)
+	bits.ids_put(w, m, sc.d[:nd], s.bits, sc.d)
+	bits.ids_put(w, m, sc.c[:nc], s.bits, sc.c)
 	prev: u64
 	lw := w^ // in registers: see lane_put
 	for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
 		for id in list {
 			mask := sc.masks[id]
 			if mask == prev {
-				bits_put(&lw, 1, 1)
+				bits.put(&lw, 1, 1)
 				continue
 			}
-			bits_put(&lw, 0, 1)
+			bits.put(&lw, 0, 1)
 			mask_put(&lw, mask, kd.fields)
 			prev = mask
 		}
@@ -417,27 +420,27 @@ encode_kind :: proc(s: ^Snap_Server, k: int, cur, base: ^Snap_Kind, w: ^Bit_Writ
 }
 
 @(private)
-mask_put :: #force_inline proc "contextless" (w: ^Bit_Writer, mask: u64, f: int) {
+mask_put :: #force_inline proc "contextless" (w: ^bits.Writer, mask: u64, f: int) {
 	if f > 32 {
-		bits_put(w, u32(mask), 32)
-		bits_put(w, u32(mask >> 32), uint(f - 32))
+		bits.put(w, u32(mask), 32)
+		bits.put(w, u32(mask >> 32), uint(f - 32))
 	} else {
-		bits_put(w, u32(mask), uint(f))
+		bits.put(w, u32(mask), uint(f))
 	}
 }
 
 @(private)
-mask_get :: #force_inline proc "contextless" (r: ^Bit_Reader, f: int) -> u64 {
+mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 	if f > 32 {
-		lo := bits_get(r, 32)
-		return u64(lo) | u64(bits_get(r, uint(f - 32))) << 32
+		lo := bits.get(r, 32)
+		return u64(lo) | u64(bits.get(r, uint(f - 32))) << 32
 	}
-	return u64(bits_get(r, uint(f)))
+	return u64(bits.get(r, uint(f)))
 }
 
 // Takes the client's ack of tick t, which rides on its input packet: 0 for none. Refused and
 // counted for a future tick, or one inside the ring's span that the ring lacks.
-snap_server_ack :: proc(s: ^Snap_Server, p: ^Snap_Peer, t: u32) -> bool {
+server_ack :: proc(s: ^Server, p: ^Peer, t: u32) -> bool {
 	t := t
 	if t > s.tick || (t != 0 && ring_find(&s.ring, t) == nil && s.tick - t < SNAP_RING) {
 		s.stats.bad_acks += 1
@@ -455,32 +458,32 @@ snap_server_ack :: proc(s: ^Snap_Server, p: ^Snap_Peer, t: u32) -> bool {
 
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the client. An applied packet writes its spawned and changed entities there.
-snap_client_init :: proc(c: ^Snap_Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: Log_Proc = nil) -> bool {
+client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	c^ = {}
-	if !common_init(&c.common, codec, max_n, dst, &c.build, allocator, log, "snap_client_init") { return false }
+	if !common_init(&c.common, codec, max_n, dst, &c.build, allocator, log, "codec.client_init") { return false }
 	err: mem.Allocator_Error
-	c.events, err = make([]Snap_Events, len(codec.kinds), allocator)
+	c.events, err = make([]Events, len(codec.kinds), allocator)
 	if err != nil {
-		logf(log, .Error, "wire: snap_client_init: out of memory")
-		snap_client_destroy(c)
+		transport.logf(log, .Error, "wire: codec.client_init: out of memory")
+		client_destroy(c)
 		return false
 	}
 	return true
 }
 
-snap_client_destroy :: proc(c: ^Snap_Client) {
+client_destroy :: proc(c: ^Client) {
 	delete(c.events, c.allocator)
 	common_destroy(&c.common)
 	c^ = {}
 }
 
 // The ack to send: the newest applied tick, 0 for none.
-snap_client_ack :: #force_inline proc "contextless" (c: ^Snap_Client) -> u32 {
+client_ack :: #force_inline proc "contextless" (c: ^Client) -> u32 {
 	return c.newest
 }
 
 // The presence of kind at the newest applied tick; nil before the first.
-snap_client_present :: proc "contextless" (c: ^Snap_Client, kind: int) -> []u64 {
+client_present :: proc "contextless" (c: ^Client, kind: int) -> []u64 {
 	sn := ring_find(&c.ring, c.newest)
 	return sn.kinds[kind].present if sn != nil else nil
 }
@@ -488,16 +491,16 @@ snap_client_present :: proc "contextless" (c: ^Snap_Client, kind: int) -> []u64 
 // Checks all of pkt, then applies it: the ring takes the new tick, the game's slots hold every
 // entity that spawned or changed since the tick applied before, and events list the spawns and
 // despawns. A refused packet changes nothing.
-snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
+client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	c.stats.bytes_in += len(pkt)
-	if len(pkt) > MAX_MESSAGE {
+	if len(pkt) > endpoint.MAX_MESSAGE {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated] += 1
 		return .Malformed
 	}
-	r := bit_reader(pkt)
-	tick := bits_get(&r, 32)
-	back := bits_get(&r, SNAP_BACK_BITS)
+	r := bits.reader(pkt)
+	tick := bits.get(&r, 32)
+	back := bits.get(&r, SNAP_BACK_BITS)
 	if r.bad || tick == 0 || back >= tick {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated if r.bad else .Range] += 1
@@ -527,14 +530,14 @@ snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
 		}
 		c.scratch[k].ns, c.scratch[k].nd, c.scratch[k].nc = 0, 0, 0
 	}
-	fault := Codec_Fault.None
+	fault := Fault.None
 	for k in c.codec.wire_order {
 		fault = decode_kind(c, k, base == nil, &r)
 		if fault != .None { break }
 	}
 	if fault == .None {
-		left := bits_left(&r)
-		if left >= 8 || bits_get(&r, uint(left)) != 0 { fault = .Range }
+		left := bits.left(&r)
+		if left >= 8 || bits.get(&r, uint(left)) != 0 { fault = .Range }
 	}
 	if fault != .None {
 		c.stats.malformed += 1
@@ -553,17 +556,17 @@ snap_client_apply :: proc(c: ^Snap_Client, pkt: []u8) -> Snap_Refusal {
 }
 
 @(private)
-decode_kind :: proc(c: ^Snap_Client, k: int, full: bool, r: ^Bit_Reader) -> Codec_Fault {
-	if bits_get(r, 1) == 0 { return .Truncated if r.bad else .None }
+decode_kind :: proc(c: ^Client, k: int, full: bool, r: ^bits.Reader) -> Fault {
+	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
 	sc := &c.scratch[k]
 	bk := &c.build.kinds[k]
 	n := c.max_n[k]
 	m := c.maps[k]
 	ok1, ok2, ok3: bool
-	sc.ns, ok1 = ids_get(r, m, n, sc.s)
-	sc.nd, ok2 = ids_get(r, m, n, sc.d)
-	sc.nc, ok3 = ids_get(r, m, n, sc.c)
+	sc.ns, ok1 = bits.ids_get(r, m, n, sc.s)
+	sc.nd, ok2 = bits.ids_get(r, m, n, sc.d)
+	sc.nc, ok3 = bits.ids_get(r, m, n, sc.c)
 	if r.bad { return .Truncated }
 	if !ok1 || !ok2 || !ok3 || (full && sc.nd + sc.nc != 0) { return .Id }
 	for id in sc.d[:sc.nd] {
@@ -581,7 +584,7 @@ decode_kind :: proc(c: ^Snap_Client, k: int, full: bool, r: ^Bit_Reader) -> Code
 	prev: u64
 	for list, li in ([2][]u32{sc.s[:sc.ns], sc.c[:sc.nc]}) {
 		for id in list {
-			if bits_get(r, 1) == 0 { prev = mask_get(r, kd.fields) }
+			if bits.get(r, 1) == 0 { prev = mask_get(r, kd.fields) }
 			if li == 1 && prev == 0 { return .Truncated if r.bad else .Mask }
 			sc.masks[id] = prev
 		}
@@ -592,7 +595,7 @@ decode_kind :: proc(c: ^Snap_Client, k: int, full: bool, r: ^Bit_Reader) -> Code
 
 // Zeroes id's slot in a kind's block: every u32 lane, then u16, then u8.
 @(private)
-slot_zero :: proc "contextless" (kd: ^Codec_Kind, blk: []u8, max_n: int, id: u32) {
+slot_zero :: proc "contextless" (kd: ^Kind, blk: []u8, max_n: int, id: u32) {
 	at := 0
 	for size, si in ([3]int{4, 2, 1}) {
 		for l in 0 ..< kd.lanes[si] {
@@ -611,7 +614,7 @@ slot_zero :: proc "contextless" (kd: ^Codec_Kind, blk: []u8, max_n: int, id: u32
 // none). When the packet's baseline is that tick, its own lists and masks are the changes;
 // otherwise presence and a diff give them.
 @(private)
-game_apply :: proc(c: ^Snap_Client, k: int, cur, prev: ^Snap_Kind, same_base: bool) {
+game_apply :: proc(c: ^Client, k: int, cur, prev: ^Snap_Kind, same_base: bool) {
 	kd := &c.codec.kinds[k]
 	sc := &c.scratch[k]
 	n := c.max_n[k]

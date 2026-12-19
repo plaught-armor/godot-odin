@@ -1,4 +1,4 @@
-package wire
+package endpoint
 
 // Channels: the messages inside a data packet.
 //
@@ -15,7 +15,7 @@ package wire
 //
 // All integers little-endian. A message of up to FRAG_BYTES goes in one frame; a longer one
 // (up to MAX_MESSAGE) is split into FRAG_BYTES pieces, the last one shorter, each in its own
-// frame. A full fragment frame fills one MTU_DEFAULT packet exactly.
+// frame. A full fragment frame fills one transport.MTU_DEFAULT packet exactly.
 //
 // Kinds:
 //   .Unreliable  delivered as it arrives, duplicates and all; fragments reassemble in one of
@@ -26,17 +26,19 @@ package wire
 //                it) and a packet ack marks those fragments delivered. An unacked fragment is
 //                resent after 1.25 RTT + 10 ms. At most WINDOW messages are in flight per channel.
 //
-// Memory is fixed at endpoint_open. Message bytes live in a per-connection chunk pool
+// Memory is fixed at open. Message bytes live in a per-connection chunk pool
 // (chunks_per_conn chunks of FRAG_BYTES): a reliable message holds its chunks until acked on the
 // sender and until delivered in order on the receiver; a fragmented unreliable message holds
 // them until it completes or expires. Send refuses (Send_Result) instead of growing anything.
 //
 // The receiver checks every frame of a packet before it acts on any, and drops the whole packet
-// (counted in Endpoint_Stats.bad_frames) when one is malformed. A packet is acked only when every
+// (counted in Stats.bad_frames) when one is malformed. A packet is acked only when every
 // reliable frame in it could be stored, so an ack always means delivered or buffered.
 
 import "core:encoding/endian"
 import "core:mem"
+import "../transport"
+import "../crypto"
 
 Channel_Kind :: enum u8 {
 	Unreliable,
@@ -50,8 +52,8 @@ MAX_MESSAGE :: 65536
 ACK_BYTES :: 16
 FRAME_HEADER :: 6
 FRAME_FRAG_HEADER :: 8
-// Fills one MTU_DEFAULT packet: header, ack block, fragment frame header, payload, tag.
-FRAG_BYTES :: MTU_DEFAULT - DATA_HEADER - ACK_BYTES - FRAME_FRAG_HEADER - TAG_BYTES
+// Fills one transport.MTU_DEFAULT packet: header, ack block, fragment frame header, payload, tag.
+FRAG_BYTES :: transport.MTU_DEFAULT - DATA_HEADER - ACK_BYTES - FRAME_FRAG_HEADER - crypto.TAG_BYTES
 MAX_FRAGS :: (MAX_MESSAGE + FRAG_BYTES - 1) / FRAG_BYTES
 MAX_REFS :: 16 // reliable frames one packet can carry
 REASM_SLOTS :: 8
@@ -112,7 +114,7 @@ Chan :: struct {
 	rx_msgs:  []Held_Msg, // .Reliable: WINDOW
 }
 
-// Per-connection channel state, carved from one block at endpoint_open.
+// Per-connection channel state, carved from one block at open.
 @(private)
 Chan_Set :: struct {
 	chans:      [MAX_CHANNELS]Chan,

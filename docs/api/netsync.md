@@ -2,9 +2,12 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
-Two packages do the work. `wire/` is plain Odin with no Godot in it: a transport (Linux UDP with
-`sendmmsg`/`recvmmsg`, GSO and GRO, or an in-process ring), an endpoint with Noise handshakes,
-channels and fragments, and the snapshot and input sync. `tools/codecgen` writes the codec, the
+Two parts do the work. `wire/` is plain Odin with no Godot in it, in five packages:
+`wire:bits` (the bit writer and reader), `wire:transport` (Linux UDP with `sendmmsg`/`recvmmsg`,
+GSO and GRO, or an in-process ring, and the log type), `wire:crypto` (Noise handshakes and
+sessions), `wire:endpoint` (connections, channels and fragments; channels live in the endpoint
+package, there is no `wire:channel`), and `wire:codec` (the snapshot and input sync and the codec
+helpers). `tools/codecgen` writes the codec, the
 procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
 log messages turned into engine errors, and the frame loop that ties snapshots and inputs to an
 endpoint's channels.
@@ -17,14 +20,15 @@ inputs and the ack of its newest snapshot; a spectator sends one with only the a
 ## Building
 
 The `godot` package never imports `wire`, so a project that does not import `godot/Netsync` needs
-nothing new. A project that does builds with the `wire` collection:
+nothing new. A project that does builds with the `wire` collection and imports the packages it
+uses, such as `import "wire:endpoint"` and `import "wire:codec"`:
 
 ```sh
 odin build src -build-mode:dynamic -collection:wire=<godot-odin>/wire ...
 ```
 
-`odin test wire -o:speed` runs wire's own tests. The example's `build.sh` runs them before the
-suite, and checks that every committed codec is the one codecgen makes now.
+`odin test wire/<package> -o:speed` runs each package's own tests. The example's `build.sh` runs
+them before the suite, and checks that every committed codec is the one codecgen makes now.
 
 ## State, inputs and the codec
 
@@ -52,8 +56,8 @@ odin run <godot-odin>/tools/codecgen -- src --out src/gen_codec.odin --package g
 ```
 
 `tools/codecgen/main.odin` lists every tag. The generated file holds `game_codec`, which returns
-the `wire.Codec`, and `GAME_BUILD_HASH`, which goes in `Endpoint_Config.build_hash` (also as
-`codec.build_hash`). Its `#assert`s fail the build when a synced struct changes and the file was
+the `codec.Codec`, and `GAME_BUILD_HASH`, which goes in `endpoint.Config.build_hash` (also as
+`cd.build_hash`). Its `#assert`s fail the build when a synced struct changes and the file was
 not made again. A server and a client with a different codec are refused at hello, both sides
 logging both hashes, so packets carry no schema of their own.
 
@@ -70,29 +74,29 @@ what protects the traffic. Pass `--seed` for a file that stays the same across c
 example and demos do, for their goldens); `--no-shuffle` keeps declared order.
 
 The game keeps each kind in a `#soa[]` slice of `max_n` id slots. The server spawns and despawns
-through `wire.snap_server_spawn` and `wire.snap_server_despawn` and keeps an entity's values at
+through `codec.server_spawn` and `codec.server_despawn` and keeps an entity's values at
 its id; a client sees the same ids. A released id is reused no sooner than `SNAP_RING` ticks
 later, so `max_n` must cover the live entities plus those released in the last `SNAP_RING` ticks.
 
 ## Endpoints
 
-One `wire.Endpoint` per side carries the snapshots and inputs. Pass `Netsync.CHANNELS[:]` as its
+One `endpoint.Endpoint` per side carries the snapshots and inputs. Pass `Netsync.CHANNELS[:]` as its
 channels, or start a longer list with those three: `CHANNEL_FULL` (0, `.Reliable`),
 `CHANNEL_DELTA` (1, `.Sequenced`) and `CHANNEL_INPUT` (2, `.Unreliable`).
 
 ```odin
-cfg := wire.Endpoint_Config {
+cfg := endpoint.Config {
 	security   = .Encrypted,
-	build_hash = codec.build_hash, // GAME_BUILD_HASH
+	build_hash = cd.build_hash, // GAME_BUILD_HASH
 	channels   = Netsync.CHANNELS[:],
 	max_conns  = 64,
 	on_event   = server_events,
 	user       = game,
 }
 cfg.transport.log = Netsync.engine_log
-cfg.transport.backend, cfg.transport.bind = .Udp, wire.addr4(0, 0, 0, 0, 7777)
+cfg.transport.backend, cfg.transport.bind = .Udp, transport.addr4(0, 0, 0, 0, 7777)
 cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and server_public
-wire.endpoint_open(&endpoint, cfg)
+endpoint.open(&ep, cfg)
 ```
 
 A server holds a welcomed connection as pending until the first authenticated data packet from
@@ -112,7 +116,7 @@ else on the wire mixes that into the hash it passes.
 - `.Encrypted` runs a Noise NK handshake (X25519, BLAKE2s) against the server's static key, then
   seals every packet with the cipher the two sides agreed on (see Ciphers below). The client knows the server's public key
   beforehand, so nobody in the middle can pose as the server. Make the pair once with
-  `wire.keypair_generate`. **The server's private key never goes in a client build.** Clients ship
+  `crypto.keypair_generate`. **The server's private key never goes in a client build.** Clients ship
   only `Keypair.public`. Anyone who has the private half can pose as your server.
 - `.Plaintext` skips the handshake and the encryption. **It protects nothing: anyone on the path
   can read packets, inject them, and take over a connection.** Use it only in-process (the ring
@@ -129,7 +133,7 @@ else on the wire mixes that into the hash it passes.
   on a CPU with AES-NI and PCLMULQDQ, and far slower without them, because software AES is slow and
   must run in constant time.
 - `.Auto`, the default, offers AES-256-GCM when this CPU has the hardware and ChaCha20-Poly1305
-  when it does not. It is resolved at every `endpoint_open` and logged once per process.
+  when it does not. It is resolved at every `endpoint.open` and logged once per process.
 
 The client offers its cipher in the hello. The cipher is bound twice: the hello header carries it,
 and the Noise protocol name and prologue include it, so a rewritten offer fails the handshake. A
@@ -158,29 +162,29 @@ Server: route events to `server_event`, read each client's input with `server_in
 `server_tick` once a tick, and flush.
 
 ```odin
-codec, ok := game_codec(Netsync.engine_log)
+cd, ok := game_codec(Netsync.engine_log)
 units := make(#soa[]Unit, MAX_UNITS)
 max_n := [1]int{MAX_UNITS}
 src := [1]rawptr{&units} // one ^#soa[]Kind per --state struct, in codecgen's order
 server: Netsync.Server
-Netsync.server_init(&server, &codec, max_n[:], src[:], max_conns)
+Netsync.server_init(&server, &cd, max_n[:], src[:], max_conns)
 defer Netsync.server_destroy(&server)
 
-server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	if Netsync.server_event(&game(user).server, ev) { return } // input packets
 	// the game's own events, connects and disconnects among them
 }
 
 // each tick
-wire.endpoint_poll(&endpoint, now_ns)
+endpoint.poll(&ep, now_ns)
 for conn in players {
 	move: Move
 	dst := [1]rawptr{&move} // one pointer per --input struct
 	Netsync.server_input(&server, conn, tick, dst[:]) // the input conn captured as tick; false: the last one repeats
 }
-// simulate; spawn and despawn through wire.snap_server_spawn and snap_server_despawn
-Netsync.server_tick(&server, &endpoint, now_ns) // capture, then a full or a delta to each client
-wire.endpoint_flush(&endpoint, now_ns)
+// simulate; spawn and despawn through codec.server_spawn and codec.server_despawn
+Netsync.server_tick(&server, &ep, now_ns) // capture, then a full or a delta to each client
+endpoint.flush(&ep, now_ns)
 ```
 
 Client: route events to `client_event`, which applies snapshots, and send an input packet once a
@@ -189,10 +193,10 @@ tick with `client_send_input`; it carries the ack of the newest snapshot applied
 ```odin
 client: Netsync.Client
 dst := [1]rawptr{&units} // the client's own #soa slices, max_n slots each
-Netsync.client_init(&client, &codec, max_n[:], dst[:])
+Netsync.client_init(&client, &cd, max_n[:], dst[:])
 defer Netsync.client_destroy(&client)
 
-client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	taken, applied := Netsync.client_event(&game(user).client, ev)
 	if taken { return }
 	// the game's own events
@@ -200,23 +204,23 @@ client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 
 // each tick, after polling
 src := [1]rawptr{&move} // nil for a spectator: the packet carries only the ack
-Netsync.client_send_input(&client, &endpoint, src[:], tick, now_ns)
-wire.endpoint_flush(&endpoint, now_ns)
+Netsync.client_send_input(&client, &ep, src[:], tick, now_ns)
+endpoint.flush(&ep, now_ns)
 ```
 
-After an applied snapshot, `wire.snap_client_present(&client.snap, kind)` is the presence bitset
+After an applied snapshot, `codec.client_present(&client.snap, kind)` is the presence bitset
 by id, and `client.snap.events[kind]` lists the ids that spawned and despawned. The client writes
 its captured input back quantized, so it predicts with the values the server will see.
 
-One `Server` or `Client` per endpoint, on the endpoint's thread. `wire.Snap_Stats` and
-`wire.Input_Stats` count captures, fulls, deltas, acks, refusals and bytes. A packet that fails a
+One `Server` or `Client` per endpoint, on the endpoint's thread. `codec.Stats` and
+`codec.Input_Stats` count captures, fulls, deltas, acks, refusals and bytes. A packet that fails a
 check changes nothing and is counted, with no engine error: bad input comes from the network, it
 is not a bug. Bad calls from the game (a value out of range, no free id) are logged.
 
 ## Wire format
 
 Snapshots and inputs are bit streams, packed by the codec; the endpoint's encryption seals each
-datagram. The full layout is at the top of `wire/snapshot.odin` and `wire/input.odin`.
+datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/codec/input.odin`.
 
 | Packet | Fields |
 |---|---|
@@ -224,18 +228,18 @@ datagram. The full layout is at the top of `wire/snapshot.odin` and `wire/input.
 | Input | ack 32 bits, newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
 A delta leaves out every kind and every field that has no change. The endpoint's packet format
-(hello, refuse, data packets, fragments) is described at the top of `wire/endpoint.odin` and
-`wire/channel.odin`.
+(hello, refuse, data packets, fragments) is described at the top of `wire/endpoint/endpoint.odin` and
+`wire/endpoint/channel.odin`.
 
 ## Constants
 
 | Name | Value | Meaning |
 |---|---|---|
-| `wire.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
-| `wire.INPUT_RING` | 64 | input ticks the server keeps per client |
-| `wire.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
-| `wire.MTU_DEFAULT` | 1200 | the largest datagram |
-| `wire.FRAG_BYTES` | 1140 | message bytes one data packet carries |
+| `codec.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
+| `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
+| `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
+| `transport.MTU_DEFAULT` | 1200 | the largest datagram |
+| `endpoint.FRAG_BYTES` | 1140 | message bytes one data packet carries |
 
 ## Ticks
 

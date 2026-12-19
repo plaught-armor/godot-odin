@@ -155,18 +155,23 @@ if ! grep -q "Bad: odin_podgen.py read 2 fields: rerun it" <<<"$bad_out"; then p
 echo "pod stale bad: PASS"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
-# package wire and its tests: the transport, the handshake, the channels and the snapshots.
-odin test ../wire -o:speed 2>&1 | tail -3
+# wire's packages and their tests: the bit coding, the transport, the handshake, the channels
+# and the snapshots. wire/bench is a program, built by the bench step.
+for pkg in ../wire ../wire/*/; do
+	pkg=${pkg%/}
+	if [ "$pkg" = ../wire/bench ] || ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
+	odin test "$pkg" -o:speed 2>&1 | tail -3
+done
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
-# are the ones wire/codec_test.odin and wire/bench/bench.odin document.
+# are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet
 mkdir -p "$scratch/codec"
 codecs=(
-	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --import 'wire \"..\"'"
-	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --import 'wire \"..\"' --no-shuffle"
-	"codec_gen_test.odin|../wire --package wire --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
-	"codec_gen_seed_test.odin|../wire --package wire --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
-	"codec_gen_plain_test.odin|../wire --package wire --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
+	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
+	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --wire ../ --no-shuffle"
+	"codec/codec_gen_test.odin|../wire/codec --package codec --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
+	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
+	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
 )
 for entry in "${codecs[@]}"; do
 	file=${entry%%|*}

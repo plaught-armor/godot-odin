@@ -1,4 +1,4 @@
-package wire
+package transport
 
 import "core:mem"
 
@@ -70,7 +70,7 @@ cond_next :: proc "contextless" (s: ^u64) -> u64 {
 }
 
 @(private)
-cond_push :: proc(c: ^Conditioner, dgs: []Datagram, now_ns: i64, stats: ^Transport_Stats) -> int {
+cond_push :: proc(c: ^Conditioner, dgs: []Datagram, now_ns: i64, stats: ^Stats) -> int {
 	queued := 0
 	for d in dgs {
 		if int(cond_next(&c.rng) % 1000) < c.cfg.loss_permille { stats.cond_dropped += 1; continue }

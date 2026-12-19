@@ -1,4 +1,4 @@
-package wire
+package transport
 
 import "base:intrinsics"
 import "core:mem"
@@ -9,6 +9,7 @@ import "core:mem"
 // u64 counters that only grow, each on its own 64-byte cache line; push loads tail Relaxed and
 // head Acquire, writes the slot, stores tail Release; pop loads head Relaxed and tail Acquire,
 // reads the slot, stores head Release.
+@(private)
 Spsc :: struct {
 	_:     [64]u8,
 	head:  u64, // written by the consumer only
@@ -21,6 +22,7 @@ Spsc :: struct {
 
 // Makes room for `capacity` entries, a power of two. Returns false otherwise or on allocation
 // failure.
+@(private)
 spsc_init :: proc(r: ^Spsc, capacity: int, allocator: mem.Allocator) -> bool {
 	if capacity <= 0 || capacity & (capacity - 1) != 0 { return false }
 	slots, err := make([]u32, capacity, allocator)
@@ -29,12 +31,14 @@ spsc_init :: proc(r: ^Spsc, capacity: int, allocator: mem.Allocator) -> bool {
 	return true
 }
 
+@(private)
 spsc_destroy :: proc(r: ^Spsc, allocator: mem.Allocator) {
 	delete(r.slots, allocator)
 	r.slots = nil
 }
 
 // Producer side. Refuses when full.
+@(private)
 spsc_push :: proc "contextless" (r: ^Spsc, v: u32) -> bool {
 	tail := intrinsics.atomic_load_explicit(&r.tail, .Relaxed)
 	head := intrinsics.atomic_load_explicit(&r.head, .Acquire)
@@ -45,6 +49,7 @@ spsc_push :: proc "contextless" (r: ^Spsc, v: u32) -> bool {
 }
 
 // Consumer side. Refuses when empty.
+@(private)
 spsc_pop :: proc "contextless" (r: ^Spsc) -> (v: u32, ok: bool) {
 	head := intrinsics.atomic_load_explicit(&r.head, .Relaxed)
 	tail := intrinsics.atomic_load_explicit(&r.tail, .Acquire)

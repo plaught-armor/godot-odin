@@ -7,52 +7,55 @@ package wire_bench
 import "core:fmt"
 import "core:os"
 import "core:time"
-import wire ".."
+import "../transport"
+import "../crypto"
+import "../endpoint"
+import "../codec"
 
 DGRAM :: 1200
 BATCH :: 64
 
 // Sends `total` DGRAM-byte datagrams from a to b in batches of BATCH, each batch drained before
 // the next so no socket buffer overflows. Returns the datagrams b got and the time.
-transport_run :: proc(a, b: ^wire.Transport, to: wire.Addr, total: int) -> (got: int, took: time.Duration) {
+transport_run :: proc(a, b: ^transport.Transport, to: transport.Addr, total: int) -> (got: int, took: time.Duration) {
 	start := time.tick_now()
 	for sent := 0; sent < total; sent += BATCH {
-		tx := wire.tx_begin(a, BATCH)
+		tx := transport.tx_begin(a, BATCH)
 		for &d in tx {
 			d.len, d.addr = DGRAM, to
 			d.buf[0] = u8(sent)
 		}
-		k := wire.send_batch(a, len(tx), 0)
+		k := transport.send_batch(a, len(tx), 0)
 		want := got + k
 		for spin := 0; got < want && spin < 100_000; spin += 1 {
-			got += len(wire.recv_batch(b, 0))
-			wire.recv_done(b)
+			got += len(transport.recv_batch(b, 0))
+			transport.recv_done(b)
 		}
 	}
 	return got, time.tick_since(start)
 }
 
-bench_transport :: proc(name: string, backend: wire.Backend, gso, gro: bool) {
+bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool) {
 	TOTAL :: 400_000
-	a, b: wire.Transport
-	link: wire.Ring_Link
-	lo := wire.addr4(127, 0, 0, 1, 0)
-	ca := wire.Transport_Config{backend = backend, bind = lo, gso = gso, tx_slots = BATCH}
-	cb := wire.Transport_Config{backend = backend, bind = lo, gro = gro, rx_slots = BATCH}
+	a, b: transport.Transport
+	link: transport.Ring_Link
+	lo := transport.addr4(127, 0, 0, 1, 0)
+	ca := transport.Config{backend = backend, bind = lo, gso = gso, tx_slots = BATCH}
+	cb := transport.Config{backend = backend, bind = lo, gro = gro, rx_slots = BATCH}
 	if backend == .Ring {
-		if !wire.ring_link_init(&link, 1024, wire.MTU_DEFAULT, context.allocator) { return }
+		if !transport.ring_link_init(&link, 1024, transport.MTU_DEFAULT, context.allocator) { return }
 		ca.link, cb.link, cb.side = &link, &link, 1
 	}
-	defer if backend == .Ring { wire.ring_link_destroy(&link, context.allocator) }
-	if !wire.transport_open(&a, ca, context.allocator) || !wire.transport_open(&b, cb, context.allocator) {
+	defer if backend == .Ring { transport.ring_link_destroy(&link, context.allocator) }
+	if !transport.open(&a, ca, context.allocator) || !transport.open(&b, cb, context.allocator) {
 		fmt.printfln("%s: open refused", name)
 		return
 	}
 	defer {
-		wire.transport_close(&a)
-		wire.transport_close(&b)
+		transport.close(&a)
+		transport.close(&b)
 	}
-	to := wire.transport_local(&b) if backend == .Udp else wire.Addr{}
+	to := transport.local(&b) if backend == .Udp else transport.Addr{}
 	transport_run(&a, &b, to, 20_000) // warm-up
 	got, took := transport_run(&a, &b, to, TOTAL)
 	s := time.duration_seconds(took)
@@ -69,20 +72,20 @@ bench_transport :: proc(name: string, backend: wire.Backend, gso, gro: bool) {
 }
 
 Pair :: struct {
-	se, ce:    wire.Endpoint,
-	link:      wire.Ring_Link,
-	conn:      wire.Conn_Handle,
+	se, ce:    endpoint.Endpoint,
+	link:      transport.Ring_Link,
+	conn:      endpoint.Conn_Handle,
 	live:      bool,
 	connected: bool,
 	got:       int,
 }
 
-pair_server_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+pair_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	p := (^Pair)(user)
 	if ev.kind == .Connected { p.conn, p.live = ev.conn, true }
 }
 
-pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
+pair_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
 	p := (^Pair)(user)
 	#partial switch ev.kind {
 	case .Connected: p.connected = true
@@ -90,14 +93,14 @@ pair_client_events :: proc(user: rawptr, e: ^wire.Endpoint, ev: wire.Event) {
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Security, gso_gro := false, cipher := wire.Cipher.ChaCha) {
+bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpoint.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
 	defer free(p)
-	channels := [1]wire.Channel_Kind{.Unreliable}
-	kp, _ := wire.keypair_generate()
-	cfg := wire.Endpoint_Config {
+	channels := [1]endpoint.Channel_Kind{.Unreliable}
+	kp, _ := crypto.keypair_generate()
+	cfg := endpoint.Config {
 		security   = security,
 		cipher     = cipher,
 		build_hash = 1,
@@ -109,27 +112,27 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 	cfg.transport.tx_slots, cfg.transport.rx_slots = BATCH, BATCH
 	cfg.transport.gso, cfg.transport.gro = gso_gro, gso_gro
 	if backend == .Ring {
-		if !wire.ring_link_init(&p.link, 1024, wire.MTU_DEFAULT, context.allocator) { return }
+		if !transport.ring_link_init(&p.link, 1024, transport.MTU_DEFAULT, context.allocator) { return }
 		cfg.transport.link = &p.link
 	} else {
-		cfg.transport.bind = wire.addr4(127, 0, 0, 1, 0)
+		cfg.transport.bind = transport.addr4(127, 0, 0, 1, 0)
 	}
-	defer if backend == .Ring { wire.ring_link_destroy(&p.link, context.allocator) }
+	defer if backend == .Ring { transport.ring_link_destroy(&p.link, context.allocator) }
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, pair_server_events
 	ccfg.role, ccfg.server_public, ccfg.on_event, ccfg.transport.side = .Client, kp.public, pair_client_events, 1
-	if !wire.endpoint_open(&p.se, scfg, context.allocator) { return }
-	defer wire.endpoint_close(&p.se, time.tick_now()._nsec)
-	if !wire.endpoint_open(&p.ce, ccfg, context.allocator) { return }
-	defer wire.endpoint_close(&p.ce, time.tick_now()._nsec)
-	to := wire.Addr{} if backend == .Ring else wire.addr4(127, 0, 0, 1, wire.transport_local(&p.se.t).port)
-	wire.endpoint_connect(&p.ce, to, nil, time.tick_now()._nsec)
+	if !endpoint.open(&p.se, scfg, context.allocator) { return }
+	defer endpoint.close(&p.se, time.tick_now()._nsec)
+	if !endpoint.open(&p.ce, ccfg, context.allocator) { return }
+	defer endpoint.close(&p.ce, time.tick_now()._nsec)
+	to := transport.Addr{} if backend == .Ring else transport.addr4(127, 0, 0, 1, transport.local(&p.se.t).port)
+	endpoint.connect(&p.ce, to, nil, time.tick_now()._nsec)
 	for _ in 0 ..< 1000 {
 		now := time.tick_now()._nsec
-		wire.endpoint_poll(&p.ce, now)
-		wire.endpoint_flush(&p.ce, now)
-		wire.endpoint_poll(&p.se, now)
-		wire.endpoint_flush(&p.se, now)
+		endpoint.poll(&p.ce, now)
+		endpoint.flush(&p.ce, now)
+		endpoint.poll(&p.se, now)
+		endpoint.flush(&p.se, now)
 		if p.live && p.connected { break }
 		time.sleep(time.Millisecond)
 	}
@@ -143,11 +146,11 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 	for sent := 0; sent < TOTAL; sent += 32 {
 		now := time.tick_now()._nsec
 		for _ in 0 ..< 32 {
-			if wire.endpoint_send(&p.se, p.conn, 0, msg[:], now) != .Ok { refused += 1 }
+			if endpoint.send(&p.se, p.conn, 0, msg[:], now) != .Ok { refused += 1 }
 		}
-		wire.endpoint_flush(&p.se, now)
+		endpoint.flush(&p.se, now)
 		want := sent + 32 - refused
-		for spin := 0; p.got < want && spin < 100_000; spin += 1 { wire.endpoint_poll(&p.ce, now) }
+		for spin := 0; p.got < want && spin < 100_000; spin += 1 { endpoint.poll(&p.ce, now) }
 	}
 	s := time.duration_seconds(time.tick_since(start))
 	fmt.printfln(
@@ -164,24 +167,24 @@ bench_endpoint :: proc(name: string, backend: wire.Backend, security: wire.Secur
 
 // bench_snapshot times the codec driver on n Bench_Units, 10% moving each tick, against the
 // previous tick: the stage 1 bench's rows and motion. It returns the delta encode ns per entity.
-bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
+bench_snapshot :: proc(n: int, cd: ^codec.Codec, shuffle: string) -> f64 {
 	ROUNDS :: 2000
 	units := make(#soa[]Bench_Unit, n)
 	got := make(#soa[]Bench_Unit, n)
 	defer delete(units)
 	defer delete(got)
-	server: wire.Snap_Server
-	client: wire.Snap_Client
+	server: codec.Server
+	client: codec.Client
 	max_n := []int{n}
-	if !wire.snap_server_init(&server, codec, max_n, {&units}, context.allocator) { return -1 }
-	defer wire.snap_server_destroy(&server)
-	if !wire.snap_client_init(&client, codec, max_n, {&got}, context.allocator) { return -1 }
-	defer wire.snap_client_destroy(&client)
+	if !codec.server_init(&server, cd, max_n, {&units}, context.allocator) { return -1 }
+	defer codec.server_destroy(&server)
+	if !codec.client_init(&client, cd, max_n, {&got}, context.allocator) { return -1 }
+	defer codec.client_destroy(&client)
 	for i in 0 ..< n {
-		id, _ := wire.snap_server_spawn(&server, 0)
+		id, _ := codec.server_spawn(&server, 0)
 		units[id] = {pos = {f32(i), 0, f32(i / 32)}, hp = 1000, alive = true}
 	}
-	peer: wire.Snap_Peer
+	peer: codec.Peer
 	full_enc, full_app, delta_enc, delta_app: time.Duration
 	bytes_full, bytes_delta: int
 	rng := u32(1)
@@ -192,28 +195,28 @@ bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
 			units[i].pos.x += 1
 			units[i].hp -= 1
 		}
-		wire.snap_server_capture(&server)
+		codec.server_capture(&server)
 		// The delta goes against the tick before, the client's newest.
-		wire.snap_server_ack(&server, &peer, wire.snap_client_ack(&client))
+		codec.server_ack(&server, &peer, codec.client_ack(&client))
 		if round % 2 == 0 {
 			// A full snapshot, as to a new client.
-			fresh: wire.Snap_Peer
+			fresh: codec.Peer
 			t0 := time.tick_now()
-			pkt, _ := wire.snap_server_encode(&server, &fresh)
+			pkt, _ := codec.server_encode(&server, &fresh)
 			full_enc += time.tick_since(t0)
 			bytes_full += len(pkt)
 			t0 = time.tick_now()
-			if wire.snap_client_apply(&client, pkt) != .None { fmt.eprintln("full refused"); return -1 }
+			if codec.client_apply(&client, pkt) != .None { fmt.eprintln("full refused"); return -1 }
 			full_app += time.tick_since(t0)
 		}
 		t0 := time.tick_now()
-		pkt, full := wire.snap_server_encode(&server, &peer)
+		pkt, full := codec.server_encode(&server, &peer)
 		if round > 0 { delta_enc += time.tick_since(t0) }
 		if full && round > 0 { fmt.eprintln("delta came out full"); return -1 }
 		if round % 2 == 0 { continue } // already applied this tick
 		bytes_delta += len(pkt)
 		t0 = time.tick_now()
-		if wire.snap_client_apply(&client, pkt) != .None { fmt.eprintln("delta refused"); return -1 }
+		if codec.client_apply(&client, pkt) != .None { fmt.eprintln("delta refused"); return -1 }
 		delta_app += time.tick_since(t0)
 	}
 	if server.capture[0].clamped + server.capture[0].nonfinite != 0 { fmt.eprintln("capture faults"); return -1 }
@@ -236,26 +239,26 @@ bench_snapshot :: proc(n: int, codec: ^wire.Codec, shuffle: string) -> f64 {
 
 // bench_seal times session_seal alone, one packet body of n bytes under each cipher, after a
 // real handshake so the context is the one an endpoint uses.
-bench_seal :: proc(cipher: wire.Cipher, n: int) {
+bench_seal :: proc(cipher: crypto.Cipher, n: int) {
 	ROUNDS :: 200_000
-	kp, _ := wire.keypair_generate()
-	hc, hs: wire.Handshake
+	kp, _ := crypto.keypair_generate()
+	hc, hs: crypto.Handshake
 	m1buf, m2buf, pbuf: [256]u8
 	prologue := [?]u8{'b', 'e', 'n', 'c', 'h'}
-	cli, srv: wire.Session
-	m1, _ := wire.handshake_client_begin(&hc, cipher, kp.public, prologue[:], nil, m1buf[:])
-	_, ok := wire.handshake_server_read(&hs, cipher, &kp, prologue[:], m1, pbuf[:])
-	m2, _ := wire.handshake_server_finish(&hs, nil, m2buf[:], &srv)
-	_, ok2 := wire.handshake_client_finish(&hc, m2, pbuf[:], &cli)
+	cli, srv: crypto.Session
+	m1, _ := crypto.handshake_client_begin(&hc, cipher, kp.public, prologue[:], nil, m1buf[:])
+	_, ok := crypto.handshake_server_read(&hs, cipher, &kp, prologue[:], m1, pbuf[:])
+	m2, _ := crypto.handshake_server_finish(&hs, nil, m2buf[:], &srv)
+	_, ok2 := crypto.handshake_client_finish(&hc, m2, pbuf[:], &cli)
 	if !ok || !ok2 { fmt.eprintln("bench_seal: handshake failed"); return }
-	defer wire.session_destroy(&cli)
-	defer wire.session_destroy(&srv)
+	defer crypto.session_destroy(&cli)
+	defer crypto.session_destroy(&srv)
 	buf: [1200]u8
-	tag: [wire.TAG_BYTES]u8
+	tag: [crypto.TAG_BYTES]u8
 	aad: [20]u8
 	start := time.tick_now()
 	for i in 0 ..< ROUNDS {
-		wire.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:])
+		crypto.session_seal(&cli, u64(i + 1), aad[:], buf[:n], buf[:n], tag[:])
 	}
 	ns := f64(time.duration_nanoseconds(time.tick_since(start))) / ROUNDS
 	fmt.printfln("seal %-8v %5d B  %7.0f ns/packet", cipher, n, ns)

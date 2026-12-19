@@ -4,9 +4,11 @@ package demos
 
 import "base:intrinsics"
 import "core:reflect"
-import wire "wire:."
+import "wire:bits"
+import "wire:codec"
+import "wire:transport"
 
-// The schema and the seed together: Endpoint_Config.build_hash, so a peer built from other
+// The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
 NETSYNC_BUILD_HASH :: u64(0xe1294cb8aa6bd60c)
 
@@ -18,17 +20,17 @@ NETSYNC_BUILD_HASH :: u64(0xe1294cb8aa6bd60c)
 netsync_netsync_ent_names := [?]string{"Netsync_Ent.pos"}
 
 @(private = "file")
-netsync_netsync_ent_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^wire.Capture_Stats, log: wire.Log_Proc) {
+netsync_netsync_ent_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Netsync_Ent)(src[0])^
-	wire.cap_f32(([^]f32)(raw_data(s0.pos)), wire.lane_region(u32, cur, 0, 3, max_n), wire.lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
 	if write_back { netsync_netsync_ent_apply(src, cur, max_n, ids, nil) }
 }
 
 @(private = "file")
 netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
-		c0 := raw_data(wire.lane_region(u32, cur, 0, 3, max_n))
-		b0 := raw_data(wire.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
+		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
+		b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -47,23 +49,23 @@ netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids
 		}
 		return
 	}
-	wire.diff_field(wire.lane_region(u32, cur, 0, 3, max_n), wire.lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
+	codec.diff_field(codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
 }
 
 @(private = "file")
-netsync_netsync_ent_put :: proc "contextless" (w: ^wire.Bit_Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+netsync_netsync_ent_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	wire.lane_put(w, wire.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], wire.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
-	wire.lane_put(w, wire.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], wire.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
-	wire.lane_put(w, wire.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], wire.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 656339, 0x3a095, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 656339, 0x3a095, .Delta)
 }
 
 @(private = "file")
-netsync_netsync_ent_get :: proc "contextless" (r: ^wire.Bit_Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> wire.Codec_Fault {
+netsync_netsync_ent_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> codec.Fault {
 	ok := true
-	ok &= wire.lane_get(r, wire.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
-	ok &= wire.lane_get(r, wire.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
-	ok &= wire.lane_get(r, wire.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 656339, 0x3a095, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 656339, 0x3a095, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
@@ -72,11 +74,11 @@ netsync_netsync_ent_get :: proc "contextless" (r: ^wire.Bit_Reader, blk: []u8, m
 @(private = "file")
 netsync_netsync_ent_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
 	s0 := (^#soa[]Netsync_Ent)(dst[0])^
-	wire.apply_f32(([^]f32)(raw_data(s0.pos)), wire.lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.01)
+	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.01)
 }
 
 @(private = "file")
-netsync_kinds := [?]wire.Codec_Kind{
+netsync_kinds := [?]codec.Kind{
 	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
 		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply},
 }
@@ -87,11 +89,11 @@ netsync_wire_order := [?]int{0}
 // The codec, once it has checked that the structs' wire tags are still the ones it was generated
 // from (a changed tag with no rerun would quantize with stale constants). False, and an error
 // logged, when they are not.
-netsync_codec :: proc(log: wire.Log_Proc = nil) -> (c: wire.Codec, ok: bool) {
+netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 	if string(reflect.struct_field_by_name(Netsync_Ent, "pos").tag) != `wire:"min=-4096,max=4096,q=0.01"` {
 		if log != nil { log(.Error, "wire: Netsync_Ent.pos's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = wire.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH}
+	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH}
 	return c, true
 }

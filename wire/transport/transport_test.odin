@@ -1,4 +1,4 @@
-package wire
+package transport
 
 import "core:testing"
 
@@ -21,9 +21,9 @@ test_ring_round_trip :: proc(t: ^testing.T) {
 	testing.expect(t, ring_link_init(&link, 16, MTU_DEFAULT, context.allocator))
 	defer ring_link_destroy(&link, context.allocator)
 	a, b: Transport
-	testing.expect(t, transport_open(&a, {backend = .Ring, link = &link, side = 0, tx_slots = 8}, context.allocator))
-	testing.expect(t, transport_open(&b, {backend = .Ring, link = &link, side = 1, rx_slots = 8}, context.allocator))
-	defer { transport_close(&a); transport_close(&b) }
+	testing.expect(t, open(&a, {backend = .Ring, link = &link, side = 0, tx_slots = 8}, context.allocator))
+	testing.expect(t, open(&b, {backend = .Ring, link = &link, side = 1, rx_slots = 8}, context.allocator))
+	defer { close(&a); close(&b) }
 	seq, got := 0, 0
 	for round in 0 ..< 1000 {
 		tx := tx_begin(&a, 5)
@@ -49,9 +49,9 @@ test_ring_full :: proc(t: ^testing.T) {
 	testing.expect(t, ring_link_init(&link, 8, 256, context.allocator))
 	defer ring_link_destroy(&link, context.allocator)
 	a, b: Transport
-	testing.expect(t, transport_open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, tx_slots = 16}, context.allocator))
-	testing.expect(t, transport_open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1}, context.allocator))
-	defer { transport_close(&a); transport_close(&b) }
+	testing.expect(t, open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, tx_slots = 16}, context.allocator))
+	testing.expect(t, open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1}, context.allocator))
+	defer { close(&a); close(&b) }
 	// Eight slots in the direction: a ninth send finds no slot until the receiver hands some back.
 	tx := tx_begin(&a, 16)
 	testing.expect_value(t, len(tx), 8)
@@ -66,8 +66,8 @@ test_ring_full :: proc(t: ^testing.T) {
 @(private = "file")
 udp_pair :: proc(t: ^testing.T, a, b: ^Transport, gso, gro: bool) -> bool {
 	lo := addr4(127, 0, 0, 1, 0)
-	ok1 := transport_open(a, {backend = .Udp, bind = lo, gso = gso, tx_slots = 128}, context.allocator)
-	ok2 := transport_open(b, {backend = .Udp, bind = lo, gro = gro, rx_slots = 128}, context.allocator)
+	ok1 := open(a, {backend = .Udp, bind = lo, gso = gso, tx_slots = 128}, context.allocator)
+	ok2 := open(b, {backend = .Udp, bind = lo, gro = gro, rx_slots = 128}, context.allocator)
 	testing.expect(t, ok1 && ok2)
 	return ok1 && ok2
 }
@@ -76,8 +76,8 @@ udp_pair :: proc(t: ^testing.T, a, b: ^Transport, gso, gro: bool) -> bool {
 udp_case :: proc(t: ^testing.T, gso, gro: bool) {
 	a, b: Transport
 	if !udp_pair(t, &a, &b, gso, gro) { return }
-	defer { transport_close(&a); transport_close(&b) }
-	to := transport_local(&b)
+	defer { close(&a); close(&b) }
+	to := local(&b)
 	testing.expect(t, to.port != 0)
 	// 3 batches of 100: runs of equal sizes with shorter ends, so GSO groups split as the rule says.
 	sizes := [?]int{1200, 1200, 1200, 700, 1200, 1200, 300, 1200, 64, 64}
@@ -116,9 +116,9 @@ test_conditioner :: proc(t: ^testing.T) {
 		defer ring_link_destroy(&link, context.allocator)
 		a, b: Transport
 		cond := Conditioner_Config{enabled = true, loss_permille = 200, dup_permille = 50, latency_ns = 5_000_000, jitter_ns = 2_000_000, seed = seed}
-		transport_open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, cond = cond}, context.allocator)
-		transport_open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1, rx_slots = 1024}, context.allocator)
-		defer { transport_close(&a); transport_close(&b) }
+		open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, cond = cond}, context.allocator)
+		open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1, rx_slots = 1024}, context.allocator)
+		defer { close(&a); close(&b) }
 		now: i64 = 0
 		for step in 0 ..< 200 {
 			tx := tx_begin(&a, 50)

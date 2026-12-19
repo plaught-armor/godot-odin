@@ -1,7 +1,9 @@
-package wire
+package codec
 
 import "core:math/rand"
 import "core:testing"
+import "../bits"
+import "../transport"
 
 @(private = "file")
 rand_input :: proc(g: rand.Generator, m: ^Test_Move, a: ^Test_Aim) {
@@ -131,7 +133,7 @@ input_refusals :: proc(t: ^testing.T) {
 	defer delete(buf)
 	copy(buf, pkt)
 	bad: [16]u8
-	refuse :: proc(t: ^testing.T, sv: ^Input_Server, pkt: []u8, fault: Codec_Fault, loc := #caller_location) {
+	refuse :: proc(t: ^testing.T, sv: ^Input_Server, pkt: []u8, fault: Fault, loc := #caller_location) {
 		before := sv.stats.faults[fault]
 		_, ok := input_server_take(sv, pkt, 2)
 		testing.expect(t, !ok, loc = loc)
@@ -141,18 +143,18 @@ input_refusals :: proc(t: ^testing.T) {
 	buf[len(pkt)] = 0
 	refuse(t, &sv, buf, .Range)
 	// ack 0, newest 1, count 2: a tick 0.
-	w := bit_writer(bad[:])
-	bits_put(&w, 0, 32); bits_put(&w, 1, 32); bits_put(&w, 2, 3)
+	w := bits.writer(bad[:])
+	bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 2, 3)
 	refuse(t, &sv, bad[:9], .Range)
-	w = bit_writer(bad[:])
-	bits_put(&w, 0, 32); bits_put(&w, 1, 32); bits_put(&w, 0, 3)
+	w = bits.writer(bad[:])
+	bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 0, 3)
 	refuse(t, &sv, bad[:9], .Range)
 	// newest 2, count 2: an all-zero oldest (an empty mask), then a delta with an empty mask.
 	testing.expect_value(t, c.input.fields, 5)
-	w = bit_writer(bad[:])
-	bits_put(&w, 0, 32); bits_put(&w, 2, 32); bits_put(&w, 2, 3)
-	bits_put(&w, 0, 5); bits_put(&w, 0, 1); bits_put(&w, 0, 5)
-	n, _ := bits_finish(&w)
+	w = bits.writer(bad[:])
+	bits.put(&w, 0, 32); bits.put(&w, 2, 32); bits.put(&w, 2, 3)
+	bits.put(&w, 0, 5); bits.put(&w, 0, 1); bits.put(&w, 0, 5)
+	n, _ := bits.finish(&w)
 	refuse(t, &sv, bad[:n], .Mask)
 	testing.expect_value(t, sv.stats.inputs, 0)
 	testing.expect_value(t, sv.stats.packets, 0)
@@ -226,7 +228,7 @@ input_no_kind :: proc(t: ^testing.T) {
 	logged = 0
 	cl: Input_Client
 	sv: Input_Server
-	testing.expect(t, input_client_init(&cl, &c, context.allocator, proc(level: Log_Level, msg: string) { logged += 1 }))
+	testing.expect(t, input_client_init(&cl, &c, context.allocator, proc(level: transport.Log_Level, msg: string) { logged += 1 }))
 	testing.expect(t, input_server_init(&sv, &c, context.allocator))
 	defer input_client_destroy(&cl)
 	defer input_server_destroy(&sv)

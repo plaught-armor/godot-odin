@@ -1,4 +1,4 @@
-package wire
+package bits
 
 // Bit-level writer and reader for the snapshot and input codecs, and the integer codes they share:
 // zigzag, Elias gamma, exp-Golomb, the per-packet width pick, and sets of ids.
@@ -14,7 +14,7 @@ package wire
 
 import "base:intrinsics"
 
-Bit_Writer :: struct {
+Writer :: struct {
 	buf:  []u8,
 	at:   int, // bytes stored
 	acc:  u64,
@@ -22,23 +22,23 @@ Bit_Writer :: struct {
 	over: bool,
 }
 
-Bit_Reader :: struct {
+Reader :: struct {
 	buf: []u8,
 	pos: int, // bit position
 	end: int, // len(buf) * 8
 	bad: bool,
 }
 
-bit_writer :: #force_inline proc "contextless" (buf: []u8) -> Bit_Writer {
+writer :: #force_inline proc "contextless" (buf: []u8) -> Writer {
 	return {buf = buf}
 }
 
-bit_reader :: #force_inline proc "contextless" (buf: []u8) -> Bit_Reader {
+reader :: #force_inline proc "contextless" (buf: []u8) -> Reader {
 	return {buf = buf, end = len(buf) * 8}
 }
 
-// bits_put writes the low n bits of v, n <= 32. Bits of v above n must be zero.
-bits_put :: #force_inline proc "contextless" (w: ^Bit_Writer, v: u32, n: uint) {
+// put writes the low n bits of v, n <= 32. Bits of v above n must be zero.
+put :: #force_inline proc "contextless" (w: ^Writer, v: u32, n: uint) {
 	w.acc |= u64(v) << w.n
 	w.n += n
 	if w.n >= 32 {
@@ -53,14 +53,14 @@ bits_put :: #force_inline proc "contextless" (w: ^Bit_Writer, v: u32, n: uint) {
 	}
 }
 
-// bits_written is the number of bits written so far.
-bits_written :: #force_inline proc "contextless" (w: ^Bit_Writer) -> int {
+// written is the number of bits written so far.
+written :: #force_inline proc "contextless" (w: ^Writer) -> int {
 	return w.at * 8 + int(w.n)
 }
 
-// bits_finish stores the last partial bytes and returns the packet's length in bytes; ok is
+// finish stores the last partial bytes and returns the packet's length in bytes; ok is
 // false when the packet did not fit the buffer (bytes is then what it needed).
-bits_finish :: proc "contextless" (w: ^Bit_Writer) -> (bytes: int, ok: bool) {
+finish :: proc "contextless" (w: ^Writer) -> (bytes: int, ok: bool) {
 	tail := int((w.n + 7) / 8)
 	for i in 0 ..< tail {
 		if w.at + i < len(w.buf) { w.buf[w.at + i] = u8(w.acc >> (8 * uint(i))) } else { w.over = true }
@@ -71,7 +71,7 @@ bits_finish :: proc "contextless" (w: ^Bit_Writer) -> (bytes: int, ok: bool) {
 }
 
 @(private)
-bits_peek :: #force_inline proc "contextless" (r: ^Bit_Reader) -> u64 {
+peek :: #force_inline proc "contextless" (r: ^Reader) -> u64 {
 	byte := r.pos >> 3
 	v: u64
 	if byte + 8 <= len(r.buf) {
@@ -84,20 +84,20 @@ bits_peek :: #force_inline proc "contextless" (r: ^Bit_Reader) -> u64 {
 	return v >> uint(r.pos & 7)
 }
 
-// bits_get reads n bits, n <= 32.
-bits_get :: #force_inline proc "contextless" (r: ^Bit_Reader, n: uint) -> u32 {
+// get reads n bits, n <= 32.
+get :: #force_inline proc "contextless" (r: ^Reader, n: uint) -> u32 {
 	if r.pos + int(n) > r.end {
 		r.bad = true
 		r.pos = r.end
 		return 0
 	}
-	v := u32(bits_peek(r) & ((u64(1) << n) - 1))
+	v := u32(peek(r) & ((u64(1) << n) - 1))
 	r.pos += int(n)
 	return v
 }
 
-// bits_left is the number of unread bits.
-bits_left :: #force_inline proc "contextless" (r: ^Bit_Reader) -> int {
+// left is the number of unread bits.
+left :: #force_inline proc "contextless" (r: ^Reader) -> int {
 	return r.end - r.pos
 }
 
@@ -109,29 +109,29 @@ unzigzag :: #force_inline proc "contextless" (z: u32) -> i32 {
 	return i32(z >> 1) ~ -i32(z & 1)
 }
 
-// bit_len is the number of bits v needs: 0 for 0.
-bit_len :: #force_inline proc "contextless" (v: u32) -> uint {
+// length is the number of bits v needs: 0 for 0.
+length :: #force_inline proc "contextless" (v: u32) -> uint {
 	return 32 - uint(intrinsics.count_leading_zeros(v))
 }
 
-// gamma_put writes x >= 1 in Elias gamma: bit_len(x) - 1 zeros, a one, then the low bits of x.
-gamma_put :: #force_inline proc "contextless" (w: ^Bit_Writer, x: u32) {
-	nb := bit_len(x)
-	bits_put(w, 1 << (nb - 1), nb)
-	if nb > 1 { bits_put(w, x & ((1 << (nb - 1)) - 1), nb - 1) }
+// gamma_put writes x >= 1 in Elias gamma: length(x) - 1 zeros, a one, then the low bits of x.
+gamma_put :: #force_inline proc "contextless" (w: ^Writer, x: u32) {
+	nb := length(x)
+	put(w, 1 << (nb - 1), nb)
+	if nb > 1 { put(w, x & ((1 << (nb - 1)) - 1), nb - 1) }
 }
 
 gamma_bits :: #force_inline proc "contextless" (x: u32) -> int {
-	return 2 * int(bit_len(x)) - 1
+	return 2 * int(length(x)) - 1
 }
 
 // gamma_get reads a gamma code; 0 (and bad set) for a malformed one.
-gamma_get :: #force_inline proc "contextless" (r: ^Bit_Reader) -> u32 {
+gamma_get :: #force_inline proc "contextless" (r: ^Reader) -> u32 {
 	if r.pos >= r.end {
 		r.bad = true
 		return 0
 	}
-	p := u32(bits_peek(r))
+	p := u32(peek(r))
 	if p == 0 {
 		r.bad = true
 		r.pos = r.end
@@ -145,27 +145,27 @@ gamma_get :: #force_inline proc "contextless" (r: ^Bit_Reader) -> u32 {
 		return 0
 	}
 	if z == 0 { return 1 }
-	return (1 << z) | bits_get(r, z)
+	return (1 << z) | get(r, z)
 }
 
 // Exp-Golomb of order k for g >= 0: gamma(g >> k + 1), then the low k bits of g.
-egk_put :: #force_inline proc "contextless" (w: ^Bit_Writer, g: u32, k: uint) {
+egk_put :: #force_inline proc "contextless" (w: ^Writer, g: u32, k: uint) {
 	gamma_put(w, (g >> k) + 1)
-	if k > 0 { bits_put(w, g & ((1 << k) - 1), k) }
+	if k > 0 { put(w, g & ((1 << k) - 1), k) }
 }
 
 egk_bits :: #force_inline proc "contextless" (g: u32, k: uint) -> int {
 	return gamma_bits((g >> k) + 1) + int(k)
 }
 
-egk_get :: #force_inline proc "contextless" (r: ^Bit_Reader, k: uint) -> u32 {
+egk_get :: #force_inline proc "contextless" (r: ^Reader, k: uint) -> u32 {
 	hi := gamma_get(r) - 1
 	if k == 0 { return hi }
 	if hi >= 1 << (32 - k) {
 		r.bad = true
 		return 0
 	}
-	return hi << k | bits_get(r, k)
+	return hi << k | get(r, k)
 }
 
 // A lane block of n values that are each `full` bits wide goes out in one of two forms, chosen by
@@ -212,14 +212,14 @@ id_unmap :: #force_inline proc "contextless" (m: Id_Map, w: u32) -> u32 {
 }
 
 // ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)].
-ids_put :: proc "contextless" (out: ^Bit_Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
-	// A local copy keeps the writer in registers (see lane_put).
+ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+	// A local copy keeps the writer in registers (see codec.lane_put).
 	lw := out^
 	w := &lw
 	defer out^ = lw
 	if len(ids) == 0 {
 		// The common empty set, without the passes over scratch: form 0, gamma(1).
-		bits_put(w, 0, 1)
+		put(w, 0, 1)
 		gamma_put(w, 1)
 		return
 	}
@@ -233,7 +233,7 @@ ids_put :: proc "contextless" (out: ^Bit_Writer, m: Id_Map, ids: []u32, scratch:
 	k: uint
 	if count > 0 {
 		mean := (space - count) / count
-		k = bit_len(u32(max(mean, 1))) - 1
+		k = length(u32(max(mean, 1))) - 1
 	}
 	gaps := gamma_bits(u32(count) + 1)
 	if count > 0 {
@@ -250,10 +250,10 @@ ids_put :: proc "contextless" (out: ^Bit_Writer, m: Id_Map, ids: []u32, scratch:
 		}
 	}
 	bitmap := gaps > space
-	bits_put(w, u32(bitmap), 1)
+	put(w, u32(bitmap), 1)
 	if !bitmap {
 		gamma_put(w, u32(count) + 1)
-		if count > 0 { bits_put(w, u32(k), 5) }
+		if count > 0 { put(w, u32(k), 5) }
 	}
 	prev := -1
 	at := 0
@@ -262,8 +262,8 @@ ids_put :: proc "contextless" (out: ^Bit_Writer, m: Id_Map, ids: []u32, scratch:
 		scratch[wi] = 0
 		if bitmap {
 			nb := min(64, space - wi * 64)
-			bits_put(w, u32(word), uint(min(nb, 32)))
-			if nb > 32 { bits_put(w, u32(word >> 32), uint(nb - 32)) }
+			put(w, u32(word), uint(min(nb, 32)))
+			if nb > 32 { put(w, u32(word >> 32), uint(nb - 32)) }
 		}
 		for word != 0 {
 			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
@@ -278,12 +278,12 @@ ids_put :: proc "contextless" (out: ^Bit_Writer, m: Id_Map, ids: []u32, scratch:
 
 // ids_get reads a set into out (original ids, in wire order) and returns how many. It fails on a
 // truncated set, more ids than out holds, or an id that maps back to max_n or above.
-ids_get :: proc "contextless" (r: ^Bit_Reader, m: Id_Map, max_n: int, out: []u32) -> (n: int, ok: bool) {
+ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) -> (n: int, ok: bool) {
 	space := 1 << m.bits
-	if bits_get(r, 1) == 1 {
+	if get(r, 1) == 1 {
 		for base := 0; base < space; base += 32 {
 			nb := min(32, space - base)
-			word := bits_get(r, uint(nb))
+			word := get(r, uint(nb))
 			for word != 0 {
 				v := u32(base) + u32(intrinsics.count_trailing_zeros(word))
 				word &= word - 1
@@ -300,7 +300,7 @@ ids_get :: proc "contextless" (r: ^Bit_Reader, m: Id_Map, max_n: int, out: []u32
 	count := int(c - 1)
 	if count > len(out) || count > space { return 0, false }
 	if count == 0 { return 0, true }
-	k := uint(bits_get(r, 5))
+	k := uint(get(r, 5))
 	prev := -1
 	for i in 0 ..< count {
 		v := prev + 1 + int(egk_get(r, k))
