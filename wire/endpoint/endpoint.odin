@@ -86,7 +86,6 @@ package endpoint
 
 import "core:crypto/siphash"
 import "core:encoding/endian"
-import "core:log"
 import "core:mem"
 import "core:sync"
 import "../transport"
@@ -114,7 +113,6 @@ DATA_HEADER_MAX :: LONG_HEADER
 SHORT_BEHIND :: 8
 WIDE_BEHIND :: 8192 - SHORT_AHEAD
 SHORT_AHEAD :: 24
-MIGRATE_DEFAULT_NS :: 1_000_000_000 // client: a long form at least this often
 MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing for this long
 // Until a migrated connection's new address is confirmed, the server sends there at most this
 // many times the bytes it received from it; past that it sends to the old address.
@@ -123,7 +121,7 @@ MIGRATE_AMPLIFY :: 3
 INTEGRITY_LIMIT :: u64(1) << 32
 MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - crypto.HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
-PROLOGUE_FIXED :: 15 // "wire", version, mode, cipher, build hash
+PROLOGUE_FIXED :: 17 // "wire", version, mode, cipher, build hash, tag bytes, header form
 PROLOGUE_CIPHER :: 6
 HELLO_BUCKETS :: 4096
 HANDSHAKE_FIRST_NS :: 250_000_000
@@ -138,6 +136,13 @@ CONN_ID_TRIES :: 8
 Security :: enum u8 {
 	Encrypted,
 	Plaintext,
+}
+
+// Config.header: .Long sends every data packet in the long form (9 header bytes), which
+// carries the connection id and 32 seq bits; .Short uses the short form once the peer acks.
+Header :: enum u8 {
+	Short,
+	Long,
 }
 
 Role :: enum u8 {
@@ -160,6 +165,7 @@ Refuse_Reason :: enum u8 {
 	Build_Mismatch,
 	Full,
 	Cipher_Mismatch,
+	Config_Mismatch, // tag length or header form differs; the refuse names the server's (hello byte 30)
 }
 
 Disconnect_Reason :: enum u8 {
@@ -205,6 +211,9 @@ Config :: struct {
 	security:        Security,
 	cipher:          crypto.Cipher, // .Encrypted: .Auto (default), .ChaCha or .AES; see crypto.odin
 	build_hash:      u64, // protocol and build; both sides must match
+	tag:             int, // .Encrypted: tag bytes, 8 or 16; 0 for 8. Both sides must match
+	header:          Header, // both sides must match
+	migrate_ms:      int, // client: a long form at least this often, so a server follows a NAT rebind; server: 0 or more accepts migration. 0 for 1000, -1 off
 	transport:       transport.Config,
 	keypair:         crypto.Keypair, // server, .Encrypted
 	server_public:   crypto.Key, // client, .Encrypted
@@ -250,6 +259,7 @@ Stats :: struct {
 	refused_mode:     int,
 	refused_build:    int,
 	refused_cipher:   int, // server: offers refused; client: refusals received
+	refused_config:   int, // server: tag length or header form differs
 	bad_cipher:       int, // hello or welcome with a cipher byte that cannot be
 	refuse_ignored:   int, // client: a cipher refuse naming no cipher it could take
 	conn_id_rerolls:  int,
@@ -335,7 +345,7 @@ Endpoint :: struct {
 	hit:        int, // server: 1 + the conn index the last short form found, or 0
 	hit_addr:   transport.Addr,
 	form:       Header_Form,
-	migrate_ns: i64, // client: the long form interval; 0 for none
+	migrate_ns: i64, // Config.migrate_ms; client: the long form interval; server: migration on; 0 for off
 	block:      []u8,
 	scratch:    []u8, // MAX_MESSAGE: one reassembled message
 	hello:      []u8, // client: HELLO_BYTES, resent as is
@@ -358,6 +368,8 @@ Endpoint :: struct {
 	mode_logged: bool,
 	build_logged: bool,
 	cipher_logged: bool,
+	config_logged: bool,
+	tag:        int, // tag bytes: Config.tag in .Encrypted, 0 in .Plaintext
 	allocator:  mem.Allocator,
 	stats:      Stats,
 }
@@ -373,7 +385,14 @@ check_thread :: #force_inline proc "contextless" (e: ^Endpoint) {
 
 @(private)
 tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
-	return crypto.TAG_BYTES if e.cfg.security == .Encrypted else 0
+	return e.tag
+}
+
+// Hello byte 30, and prologue bytes 15 and 16 in another form: what both sides must share for
+// a data packet to parse. Bit 0: 8-byte tags; bit 1: header .Long; bit 2: the wide short form.
+@(private)
+shape_byte :: proc(e: ^Endpoint) -> u8 {
+	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1 | u8(e.form == .Wide) << 2
 }
 
 // Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
@@ -395,7 +414,13 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if c.hello_burst <= 0 { c.hello_burst = 8 }
 	if c.global_rate <= 0 { c.global_rate = 1000 }
 	if c.global_burst <= 0 { c.global_burst = 200 }
+	if c.tag == 0 { c.tag = crypto.SHORT_TAG_BYTES }
+	if c.migrate_ms == 0 { c.migrate_ms = 1000 }
 	log := c.transport.log
+	if (c.tag != crypto.SHORT_TAG_BYTES && c.tag != crypto.TAG_BYTES) || c.header > .Long || c.migrate_ms < -1 {
+		transport.logf(log, .Error, "wire: endpoint.open: bad config (tag %d: 8 or 16; header %d; migrate_ms %d: -1 or more)", c.tag, u8(c.header), c.migrate_ms)
+		return false
+	}
 	if len(c.channels) > MAX_CHANNELS || len(c.prologue) > MAX_PROLOGUE || c.chunks_per_conn > 65535 ||
 	   c.sent_packets & (c.sent_packets - 1) != 0 || c.sent_packets < 64 {
 		transport.logf(log, .Error, "wire: endpoint.open: bad config (channels %d of %d, prologue %d of %d, chunks %d, sent_packets %d: a power of two, at least 64)",
@@ -418,9 +443,21 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 		}
 	}
 	e.cfg = c
+	e.tag = c.tag if c.security == .Encrypted else 0
+	// Five seq bits place a packet exactly unless it arrives more than SHORT_BEHIND late. Encrypted
+	// drops a misplaced packet at its tag. Plaintext has no tag, so it uses 5 bits only on the
+	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and 13 bits elsewhere.
+	e.form = .Short
+	if c.header == .Long {
+		e.form = .Long
+	} else if c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled) {
+		e.form = .Wide
+	}
+	e.migrate_ns = i64(max(c.migrate_ms, 0)) * 1_000_000
 	prologue := [7]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security), 0}
 	copy(e.prologue[:], prologue[:])
 	endian.unchecked_put_u64le(e.prologue[7:], c.build_hash)
+	e.prologue[15], e.prologue[16] = u8(e.tag), u8(e.form)
 	copy(e.prologue[PROLOGUE_FIXED:], c.prologue)
 	e.prolen = PROLOGUE_FIXED + len(c.prologue)
 	if !transport.open(&e.t, c.transport, allocator) { transport.close(&e.t); return false }
@@ -445,12 +482,6 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	crypto.random_bytes(e.cookie_key[:])
 	crypto.random_bytes(e.hello_key[:])
 	crypto.random_bytes(e.addr_key[:])
-	// Five seq bits place a packet exactly unless it arrives more than SHORT_BEHIND late. Encrypted
-	// drops a misplaced packet at its tag. Plaintext has no tag, so it uses 5 bits only on the
-	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and 13 bits elsewhere.
-	e.form = .Short
-	if c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled) { e.form = .Wide }
-	e.migrate_ns = MIGRATE_DEFAULT_NS
 	e.op.ci = -1
 	return true
 }
@@ -663,6 +694,7 @@ hello_build :: proc(e: ^Endpoint) -> bool {
 		copy(body, payload)
 	}
 	endian.unchecked_put_u16le(h[28:], u16(len(body)))
+	h[30] = shape_byte(e)
 	endian.unchecked_put_u64le(h[32:], e.cfg.build_hash)
 	return true
 }
@@ -884,7 +916,7 @@ addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
 @(private)
 integrity_close :: proc(e: ^Endpoint, ci: int) {
 	c := &e.conns[ci]
-	log.errorf("wire: connection %d closed after %d failed tag checks", c.id, c.auth_fails)
+	transport.logf(e.t.log, .Error, "wire: connection %d closed after %d failed tag checks", c.id, c.auth_fails)
 	e.stats.integrity_closed += 1
 	h := handle_of(e, ci)
 	send_disconnect(e, ci, .Integrity_Limit)
@@ -935,6 +967,15 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			transport.logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
 		}
 		send_refuse(e, from, client_id, .Build_Mismatch)
+		return
+	}
+	if shape := shape_byte(e); p[30] != shape || p[31] != 0 {
+		e.stats.refused_config += 1
+		if !e.config_logged {
+			e.config_logged = true
+			transport.logf(e.t.log, .Error, "wire: refused a client whose tag and header (%s) are not this server's (%s); further ones are only counted", shape_name(p[30]), shape_name(shape))
+		}
+		send_refuse(e, from, client_id, .Config_Mismatch)
 		return
 	}
 	if e.cfg.security == .Encrypted && offer not_in e.takes {
@@ -1008,6 +1049,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	case .Encrypted:
 		m, ok := crypto.handshake_server_finish(&c.hs, idb[:], w[WELCOME_HEADER:], &c.sess)
 		if !ok { e.stats.handshake_failed += 1; return }
+		crypto.session_set_tag(&c.sess, offer, e.tag)
 		c.welcome_len = WELCOME_HEADER + len(m)
 	case .Plaintext:
 		copy(w[WELCOME_HEADER:], idb[:])
@@ -1066,6 +1108,9 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		case .Build_Mismatch:
 			server := endian.unchecked_get_u64le(p[12:]) if len(p) >= REFUSE_PACKET else 0
 			transport.logf(e.t.log, .Error, "wire: the server refused this client's build hash %16x; the server's is %16x", e.cfg.build_hash, server)
+		case .Config_Mismatch:
+			server := p[20] if len(p) >= REFUSE_PACKET else 0
+			transport.logf(e.t.log, .Error, "wire: the server refused this client's tag and header (%s); the server's are %s", shape_name(shape_byte(e)), shape_name(server))
 		}
 		conn_free(e, 0)
 		emit(e, {kind = .Refused, refuse = why})
@@ -1086,6 +1131,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			ok: bool
 			idb, ok = crypto.handshake_client_finish(&c.hs, p[WELCOME_HEADER:], e.scratch, &c.sess)
 			if !ok || len(idb) != 8 { e.stats.handshake_failed += 1; return }
+			crypto.session_set_tag(&c.sess, c.cipher, e.tag)
 		case .Plaintext:
 			if len(p) < WELCOME_HEADER + 8 { e.stats.short += 1; return }
 			idb = p[WELCOME_HEADER:][:8]
@@ -1118,7 +1164,21 @@ send_refuse :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, why: Refus
 	endian.unchecked_put_u64le(b[4:], client_id)
 	endian.unchecked_put_u64le(b[12:], e.cfg.build_hash)
 	if why == .Cipher_Mismatch { b[20] = u8(e.offer) }
+	if why == .Config_Mismatch { b[20] = shape_byte(e) }
 	raw_send(e, to, b[:])
+}
+
+// A shape byte for a log line.
+@(private)
+shape_name :: proc(b: u8) -> string {
+	switch b {
+	case 0: return "16-byte tags or none, short header"
+	case 1: return "8-byte tags, short header"
+	case 2: return "16-byte tags or none, long header"
+	case 3: return "8-byte tags, long header"
+	case 4: return "no tags, wide short header"
+	}
+	return "unknown"
 }
 
 @(private)
@@ -1255,7 +1315,8 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 send_long :: proc "contextless" (e: ^Endpoint, c: ^Conn, seq: u64) -> bool {
 	if e.form == .Long || c.cs.peer_top == 0 || seq - c.cs.peer_top > SHORT_AHEAD { return true }
 	if e.cfg.role != .Client { return false }
-	if e.migrate_ns > 0 && e.now - c.last_long_ns >= e.migrate_ns { return true }
+	if e.migrate_ns <= 0 { return false }
+	if e.now - c.last_long_ns >= e.migrate_ns { return true }
 	return e.now - c.last_recv_ns >= MIGRATE_SILENT_NS
 }
 

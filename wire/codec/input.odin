@@ -76,7 +76,7 @@ input_max_bytes :: proc "contextless" (codec: ^Codec) -> int {
 }
 
 // redundancy is how many of the last ticks each packet carries, 1 to INPUT_COPIES.
-input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil, redundancy := 4) -> bool {
+input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil, redundancy := 3) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator, redundancy = redundancy}
 	if redundancy < 1 || redundancy > INPUT_COPIES {
 		transport.logf(log, .Error, "wire: codec.input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)

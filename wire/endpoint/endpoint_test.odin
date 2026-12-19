@@ -469,7 +469,7 @@ test_endpoint_spoof_flood :: proc(t: ^testing.T) {
 		for &b in buf { b = u8(rand.uint32(rand.default_random_generator(&r))) }
 		buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(crypto.Cipher.ChaCha)
 		endian_put_u64(buf[32:], 0)
-		buf[28], buf[29] = 32, 0
+		buf[28], buf[29], buf[30], buf[31] = 32, 0, shape_byte(&p.s), 0
 		n := HELLO_BYTES if i % 5 != 0 else 600
 		d := transport.Datagram{buf = buf[:], len = n}
 		d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
@@ -688,7 +688,7 @@ test_endpoint_pending_eviction :: proc(t: ^testing.T) {
 		defer delete(hello)
 		hello[0], hello[1], hello[2], hello[3] = WIRE_VERSION, u8(Packet_Type.Hello), u8(Security.Encrypted), u8(crypto.Cipher.ChaCha)
 		endian_put_u64(hello[4:], 77)
-		hello[28] = 64
+		hello[28], hello[30] = 64, shape_byte(&p.s)
 		d := transport.Datagram{buf = hello, len = len(hello)}
 		d.addr.ip[0], d.addr.port = 11, 5
 		epoch := u32(p.s.now / COOKIE_EPOCH_NS)

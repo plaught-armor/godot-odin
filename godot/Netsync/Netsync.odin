@@ -142,7 +142,7 @@ Client :: struct {
 
 // cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
 // redundancy is how many of the last ticks' inputs each input packet carries, 1 to 7.
-client_init :: proc(c: ^Client, cd: ^codec.Codec, max_n: []int, dst: []rawptr, allocator := context.allocator, redundancy := 4) -> bool {
+client_init :: proc(c: ^Client, cd: ^codec.Codec, max_n: []int, dst: []rawptr, allocator := context.allocator, redundancy := 3) -> bool {
 	c^ = {}
 	if !codec.client_init(&c.snap, cd, max_n, dst, allocator, engine_log) { return false }
 	if !codec.input_client_init(&c.input, cd, allocator, engine_log, redundancy) {
