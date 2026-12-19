@@ -156,6 +156,36 @@ handshake still authenticates the server. Pin `.AES` on both sides to rule it ou
 The welcome echoes the cipher. A client drops a welcome whose echo differs from its offer, counts
 it in `bad_cipher`, and keeps waiting for the real one.
 
+### Tags, headers and migration
+
+A data packet's header is 1 byte in the common case: a marker, a disconnect bit and the low 5
+bits of the packet's seq. The receiver places the seq next to the highest one it accepted, so the
+rest never crosses the wire. Until the peer acks, after a gap of more than 24 unacked packets, and
+on the client's migration timers, a packet uses the 9-byte long form instead, which adds the
+connection id and the low 32 seq bits.
+
+- `tag` is 8 (the default) or 16 bytes, `.Encrypted` only. The 8-byte tag is SipHash-2-4 over the
+  16-byte AEAD tag; a forgery succeeds with odds of about 2^-64 per try, and a connection closes
+  with `.Integrity_Limit` after 2^32 failed tags (`integrity_closed`).
+- `header` is `.Short` (the default) or `.Long`, which sends the long form on every packet.
+- `migrate_ms` (default 1000; -1 off) is how often a client sends the long form, so a server can
+  follow it when a NAT gives it a new address. A long-form packet from a new address that is ahead
+  of every seq seen and passes its tag moves the connection there. The old address stays valid
+  until one more packet from the new one verifies, and until then the server sends the new address
+  at most 3 times the bytes it received from it. `.Plaintext` never migrates.
+
+`tag` and `header` change how a packet parses, so both sides must set them the same. The hello
+carries them and the prologue binds them; a server refuses a client whose settings differ with
+`Config_Mismatch`, counts it in `refused_config`, and both sides log the first.
+
+`.Plaintext` has no tag to catch a seq placed wrong, so it uses the 1-byte form only where packets
+cannot arrive out of order: on the ring transport without the conditioner, whose rings are strictly
+FIFO. Everywhere else (UDP, or the ring with the conditioner on) it uses a 2-byte form with 13 seq
+bits. It places a packet exactly up to 8168 packets late, past the 1024-packet replay window, so
+one more than 1024 late is dropped and counted (`replayed`). Only a packet more than 8168 late, which
+a LAN does not produce, is misplaced as a newer one, since there is no tag to catch it. `.Encrypted` uses 1 byte everywhere: a misplaced seq
+fails the tag.
+
 ## A tick
 
 Server: route events to `server_event`, read each client's input with `server_input`, call
@@ -227,6 +257,9 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 | Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets, a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
 | Input | ack 32 bits, newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
+A client sends its last 3 input ticks in each packet by default (`redundancy` in
+`codec.input_client_init`, 1 to 7), so a lost packet costs no input unless 3 in a row are lost.
+
 A delta leaves out every kind and every field that has no change. The endpoint's packet format
 (hello, refuse, data packets, fragments) is described at the top of `wire/endpoint/endpoint.odin` and
 `wire/endpoint/channel.odin`.
@@ -239,7 +272,7 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 | `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
-| `endpoint.FRAG_BYTES` | 1140 | message bytes one data packet carries |
+| `endpoint.FRAG_BYTES` | 1151 | message bytes one data packet carries |
 
 ## Ticks
 

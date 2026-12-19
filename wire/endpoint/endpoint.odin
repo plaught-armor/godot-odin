@@ -35,20 +35,44 @@ package endpoint
 // it touches the handshake. In .Plaintext the cipher setting is ignored: byte 3 is 0, and a
 // server drops a Plaintext hello with any other value (Stats.bad_cipher).
 //
+// Tag and header (Config.tag, Config.header): the tag is 8 bytes (default) or 16, .Encrypted only;
+// the header is .Short (default: the 1-byte form wherever it is exact, see data below) or .Long
+// (the 9-byte form on every packet). An 8-byte tag is SipHash-2-4 over the 16-byte Poly1305 or
+// GHASH tag (see crypto.odin). Both settings change how a data packet parses, so both sides must
+// match: the hello carries them in byte 30 and the prologue binds them, and a server refuses a
+// client whose differ (Refuse_Reason .Config_Mismatch, naming the server's; Stats.refused_config
+// counts them; both sides log the first).
+//
+// Migration (Config.migrate_ms, .Encrypted only): a NAT may rebind a client to a new address. The
+// client sends the long form at least every migrate_ms (default 1000) and after receiving nothing
+// for MIGRATE_SILENT_NS. A long-form packet from a new address that is ahead of every seq seen
+// and whose tag verifies moves the connection there, on probation: the old address stays
+// valid, the server sends to the new one at most MIGRATE_AMPLIFY times the bytes it received
+// from it, and one more verified packet from the new address confirms it. A packet from the old
+// address while on probation moves it back (Stats.migrations, migrations_reverted). -1 turns
+// migration off on either side. .Plaintext never migrates: without a tag anyone could move it.
+//
+// Integrity limit: a connection that sees INTEGRITY_LIMIT failed tag checks is closed with
+// .Integrity_Limit, logged, and emits Disconnected (Stats.integrity_closed). Past it a forged
+// 8-byte tag is no longer improbable.
+//
 // A packet of any other WIRE_VERSION is dropped before it is read (Stats.bad_version).
 // A peer built from another codec is refused at hello by its build hash.
 //
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
 //
 //   hello      u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, [16]u8 cookie, u16 body_len,
-//              u16 0, u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
+//              u8 shape (bit 0 8-byte tags, bit 1 header .Long, bit 2 the 2-byte short form), u8 0,
+//              u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
 //              payload), zero padding to HELLO_BYTES. A shorter hello is dropped, so no server
 //              reply is ever larger than the request (anti-amplification).
 //   cookie     u8 version, u8 type, u8 mode, u8 0, u64 client_id, [16]u8 cookie
 //   welcome    u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, then Encrypted: Noise message 2
-//              whose payload is the u64 connection id; Plaintext: the u64 connection id.
+//              whose payload is the u64 connection id; Plaintext: the u64 connection id. The id
+//              is random, nonzero and unique on the server, and fits in a u32.
 //   refuse     u8 version, u8 type, u8 mode, u8 reason, u64 client_id, u64 the server's build_hash,
-//              u8 the cipher the server would take (.Cipher_Mismatch; else 0)
+//              u8 the cipher the server would take (.Cipher_Mismatch), the server's shape byte
+//              (.Config_Mismatch), else 0
 //   data       a header, body, tag (none in Plaintext). The header is the tag's associated data.
 //              Its first byte: bit 7 L, bit 6 1 (the data marker; a handshake packet's version
 //              byte has it clear), bit 5 D, bits 4..0 seq mod 32.
@@ -62,8 +86,9 @@ package endpoint
 //
 // Before anything is decrypted a packet must pass, in order: length, connection (by id in the
 // long form, by source address in the short form), source address (it must match the
-// connection's), seq placement and the replay window. Then one tag check. A failure only bumps a
-// counter in Stats; nothing is logged per packet.
+// connection's, except a long-form migration candidate ahead of every seq seen), seq placement
+// and the replay window. Then one tag check, and only a packet that passes changes any state. A
+// failure only bumps a counter in Stats; nothing is logged per packet.
 //
 // Handshake: the client sends its hello at once, then again after 250 ms, doubling the gap, and
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
