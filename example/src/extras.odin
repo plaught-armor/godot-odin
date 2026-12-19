@@ -270,6 +270,7 @@ register_extras :: proc() {
 	godot.method(b, "server_skeleton_mismatches", bag_server_skeleton_mismatches)
 	godot.method(b, "worker_temp_freed", bag_worker_temp_freed)
 	godot.method(b, "threaded_sum", bag_threaded_sum, {"rounds", "parts", "threaded"})
+	godot.method(b, "on_main_thread", bag_on_main_thread)
 	godot.method(b, "task_text", bag_task_text, {"x"})
 	godot.method(b, "misuse_task", bag_misuse_task)
 	godot.method(b, "misuse_bounds", bag_misuse_bounds, {"i"})
@@ -1294,6 +1295,12 @@ bag_worker_temp_freed :: proc(self: ^Bag) -> bool {
 		if k > runtime.DEFAULT_ARENA_GROWING_MINIMUM_BLOCK_SIZE { return false }
 	}
 	return true
+}
+
+// Whether the calling thread's record is the main thread's: true only on the engine's main thread,
+// which takes the record without the thread-local read, so a worker that got it would say true.
+bag_on_main_thread :: proc() -> bool {
+	return godot.on_main_thread()
 }
 
 // One sum over `parts` runs of `rounds` rounds each, the runs in a WorkerThreadPool group when
