@@ -9,6 +9,19 @@ class AbstractSheet
   property pages: 0 then 3
   get_pages() = 3
   set_pages(3) = null
+class AudioCheck
+  counts() = "0 0 0 0 0 0 0"
+  gain_alive() = 0
+  gain_frames() = 0
+  gain_made() = 0
+  gain_off_main() = false
+  held_frees() = 0
+  held_frees_on_mix() = 0
+  mix_off_main() = false
+  mixes() = 0
+  playback_frees() = 0
+  report() = 0
+  ring_selftest() = "PASS"
 class Bag
   str "Bag(0, 0, 0, 0)"
   property marks: 0 then 3
@@ -32,7 +45,7 @@ class Bag
   array_copies_counted(Array(1, 2, 3)) = true
   bump_all(Array(2, 3, 4)) = true
   bumper() = Callable() -> null
-  classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "MultiMeshInstance3D", "EditorPlugin", "Image", "FileAccess")
+  classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "MultiMeshInstance3D", "AudioStream", "AudioStreamPlayback", "AudioEffect", "AudioEffectInstance", "EditorPlugin", "Image", "FileAccess")
   colors() = PackedStringArray("red", "green", "blue")
   compute_check(null) = "FAIL: no RenderingDevice"
   count() = 0
@@ -235,7 +248,7 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 297
+  variant_calls() = 309
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
@@ -312,6 +325,44 @@ class Ticker
   get_readied() = true
   get_ticks() = 0
   set_readied(true) = null
+class ToneGain
+  str "():<ToneGain#id>"
+  property gain: 1.0 then 1.5
+  get_gain() = 1.5
+  set_gain(1.5) = null
+class ToneGainInstance
+  str "<ToneGainInstance#id>"
+class ToneHeld
+  str "<ToneHeld#id>"
+  property tag: 0 then 3
+  get_tag() = 3
+  set_tag(3) = null
+class TonePlayback
+  str "<TonePlayback#id>"
+  property playing: false then true
+  property frequency: 0.0 then 1.5
+  property amplitude: 0.0 then 1.5
+  get_amplitude() = 1.5
+  get_frequency() = 1.5
+  get_playing() = true
+  holds() = false
+  mixed_frames() = 0
+  pump(3) = 3
+  push(3, 1.5) = true
+  seq_errors() = 0
+  seq_last() = 0
+  seq_misuse() = 0
+  set_amplitude(1.5) = null
+  set_frequency(1.5) = null
+  set_playing(true) = null
+class ToneStream
+  str "():<ToneStream#id>"
+  property frequency: 440.0 then 1.5
+  property amplitude: 0.25 then 1.5
+  get_amplitude() = 1.5
+  get_frequency() = 1.5
+  set_amplitude(1.5) = null
+  set_frequency(1.5) = null
 class WalkMath
   apply(Callable(2) -> 2, 1.5) = 1.5
   call_float(<Walker>, &"walk", 2.0) = 0.0
