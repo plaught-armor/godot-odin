@@ -160,7 +160,13 @@ mkdir -p project/bin
 for pkg in ../wire ../wire/*/; do
 	pkg=${pkg%/}
 	if [ "$pkg" = ../wire/bench ] || ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
-	odin test "$pkg" -o:speed 2>&1 | tail -3
+	# A failing run prints its whole report, which names the failing tests; a passing one, its summary.
+	if ! test_out=$(odin test "$pkg" -o:speed 2>&1); then
+		printf '%s\n' "$test_out" | tail -80
+		echo "wire tests: FAIL $pkg"
+		exit 1
+	fi
+	printf '%s\n' "$test_out" | tail -3
 done
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
 # are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
