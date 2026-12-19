@@ -228,7 +228,6 @@ msg_node :: proc(m: ^Msgs, e: ^ast.Expr, src: string, tag: Tag, pos, name: strin
 			nd.max, nd.len_bits = len_tag(tag, pos, "slice")
 			nd.leaf = new_leaf(m, name)
 			nd.elem = msg_node(m, v.elem, rsrc, Tag{}, pos, fmt.aprintf("%s[]", name))
-			if strings.contains_rune(nd.elem.text, '.') { die("%s: slice element %s is from another package: wrap it in a struct of this package", pos, nd.elem.text) }
 			if nd.elem.min_bits < 1 { die("%s: a slice element that can take 0 bits", pos) }
 			nd.min_bits = i64(nd.len_bits)
 			nd.max_bits = sat_add(i64(nd.len_bits), sat_mul(i64(nd.max), nd.elem.max_bits))
@@ -359,7 +358,9 @@ emit_put :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 		case .Int:
 			fmt.sbprintfln(b, "%s%smput_int(o, i64(%s), %d, %d, %d, %d, %d)", ind, W, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
 		case .Bits:
-			fmt.sbprintfln(b, "%s%smput_bits(o, u32(transmute(%s)%s), 0x%x, %d, %d, %d)", ind, W, f.bits_type, x, f.valid, f.bits, nd.off, nd.leaf)
+			_, _, is_int := int_size(f.src_type)
+			v := fmt.tprintf("%s(%s)", f.bits_type, x) if is_int else fmt.tprintf("transmute(%s)%s", f.bits_type, x)
+			fmt.sbprintfln(b, "%s%smput_bits(o, u32(%s), 0x%x, %d, %d, %d)", ind, W, v, f.valid, f.bits, nd.off, nd.leaf)
 		case .Quat:
 			fmt.sbprintfln(b, "%sif !%smput_quat(o, ([^]f32)(&%s), %d, %d, %d, %d) {{ return false }}", ind, W, x, f.bits, nd.off, nd.idx_off, nd.leaf)
 		}
@@ -486,7 +487,8 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 	fmt.sbprintln(b, "// ---- Messages ----\n")
 	fmt.sbprintfln(b, "// Every --message type. Decode fills a []%s in arrival order; strings and slices in it point", T)
 	fmt.sbprintln(b, "// into the caller's codec.Msg_Arena and live until it is reset.")
-	fmt.sbprintf(b, "%s :: union #no_nil {{", T)
+	// One message type: a plain union, as Odin's #no_nil needs two variants; nil is refused.
+	fmt.sbprintf(b, "%s :: union %s{{", T, "#no_nil " if len(m.top) > 1 else "")
 	for s, i in m.top { fmt.sbprintf(b, "%s%s", ", " if i > 0 else "", s.name) }
 	fmt.sbprintln(b, "}\n")
 	fmt.sbprintfln(b, "%sMSG_ID_BITS :: %d", UP, m.id_bits)
@@ -545,6 +547,7 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 		fmt.sbprintfln(b, "\t\t%smput_tag(o, %d, %d)", W, m.ids[i], m.id_bits)
 		fmt.sbprintfln(b, "\t\treturn %smput_%s(o, &v)", prefix, s.name)
 	}
+	if len(m.top) == 1 { fmt.sbprintfln(b, "\tcase:\n\t\treturn %smsg_refuse_nil(o, -1)", W) }
 	fmt.sbprintln(b, "\t}\n\treturn false\n}\n")
 	fmt.sbprintfln(b, "@(private = \"file\")\n%smsg_get_any :: proc(r: ^%sReader, out: rawptr, a: ^%sMsg_Arena) -> %sFault {{", prefix, B, W, W)
 	fmt.sbprintfln(b, "\to := (^%s)(out)", T)

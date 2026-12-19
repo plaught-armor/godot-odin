@@ -58,6 +58,12 @@ Fault :: enum u8 {
 	Quat,  // a smallest-three whose three components square-sum past 1
 	Norm,  // a norm<= vector past its bound
 	Mask,  // a changed entity with an empty field mask, or a mask bit past the field count
+	// Messages (message.odin):
+	Length,   // a string, []u8 or slice past its max=, more messages than the caller holds, or none
+	Tag,      // a union tag past the union's variants
+	Utf8,     // a string that is not UTF-8
+	Space,    // the caller's Msg_Arena ran out
+	Trailing, // a byte or more past the batch's end, or a padding bit set
 }
 
 // Out-of-range and non-finite values the server's game wrote into a synced field (Q2). Capture
@@ -117,6 +123,7 @@ Codec :: struct {
 	wire_order: []int,
 	input:      Kind,
 	build_hash: u64,
+	msgs:       Msg_Table, // count 0 when the game has no --message struct
 }
 
 // The id map for ids < max_n: a bijection on 2^b, b the bits of max_n - 1.
