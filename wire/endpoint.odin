@@ -29,8 +29,8 @@ package wire
 //
 // Cipher (Endpoint_Config.cipher, .Encrypted only): the hello carries the client's offer in byte 3
 // and the prologue binds it. A server refuses an offer it does not take (Refuse_Reason
-// .Cipher_Mismatch, naming the cipher it would take; Endpoint_Stats.refused_cipher counts them, the
-// first is logged); an .Auto client retries once with the named cipher, a pinned one fails. The
+// .Cipher_Mismatch, naming the cipher it would take; Endpoint_Stats.refused_cipher counts them; a pinned
+// server logs the first); an .Auto client retries once with the named cipher, a pinned one fails. The
 // welcome echoes the cipher, and the client drops a welcome whose echo is not its offer before
 // it touches the handshake. In .Plaintext the cipher setting is ignored: byte 3 is 0, and a
 // server drops a Plaintext hello with any other value (Endpoint_Stats.bad_cipher).
@@ -748,7 +748,9 @@ hello_in :: proc(e: ^Endpoint, from: Addr, p: []u8) {
 	}
 	if e.cfg.security == .Encrypted && offer not_in e.takes {
 		e.stats.refused_cipher += 1
-		if !e.cipher_logged {
+		// An Auto server without AES-NI refusing AES-256-GCM is normal (Auto clients retry), so
+		// only a pinned server's refusal is logged.
+		if e.cfg.cipher != .Auto && !e.cipher_logged {
 			e.cipher_logged = true
 			logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", cipher_name(offer), cipher_name(e.offer))
 		}

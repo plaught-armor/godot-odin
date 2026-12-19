@@ -2,6 +2,7 @@ package wire
 
 import "core:fmt"
 import "core:math/rand"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:testing"
@@ -708,4 +709,232 @@ test_endpoint_forged_welcome :: proc(t: ^testing.T) {
 	testing.expect_value(t, endpoint_conn_count(&p.s), 1)
 	testing.expect_value(t, rec_count(&p.rc, .Connect_Failed), 0)
 	pair_close(&p)
+}
+
+// Cipher tests ----------------------------------------------------------------------------------
+
+// A pinned server refuses the other pinned cipher, both ways: Refused with Cipher_Mismatch, both
+// sides count it and log it.
+@(test)
+test_endpoint_cipher_mismatch :: proc(t: ^testing.T) {
+	for pins in ([?][2]Cipher{{.ChaCha, .AES_GCM}, {.AES_GCM, .ChaCha}}) {
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:], cipher = pins[0]}, {channels = CHANS[:], cipher = pins[1]}))
+		testing.expect(t, !connect(t, &p))
+		testing.expect_value(t, rec_count(&p.rc, .Refused), 1)
+		testing.expect_value(t, p.rc.refuse, Refuse_Reason.Cipher_Mismatch)
+		testing.expect_value(t, p.s.stats.refused_cipher, 1)
+		testing.expect_value(t, p.c.stats.refused_cipher, 1)
+		testing.expect_value(t, endpoint_conn_count(&p.s), 0)
+		testing.expect(t, logs_have("refused a client offering", cipher_name(pins[1]), cipher_name(pins[0])))
+		testing.expect(t, logs_have("the server takes only", "pinned"))
+		testing.expect_value(t, nlogged, 2)
+		pair_close(&p)
+	}
+}
+
+// Auto on both sides agrees, on what this CPU supports; an Auto server takes a client pinned to
+// ChaCha (what an Auto client without AES-NI offers).
+@(test)
+test_endpoint_cipher_auto_agree :: proc(t: ^testing.T) {
+	want, _ := cipher_resolve(.Auto, aes_hw())
+	for pin in ([?]Cipher{.Auto, .ChaCha}) {
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:], cipher = pin}))
+		testing.expect(t, connect(t, &p))
+		h, _ := endpoint_server(&p.c)
+		expect := want if pin == .Auto else .ChaCha
+		testing.expect_value(t, conn_cipher(&p.c, h), expect)
+		testing.expect_value(t, conn_cipher(&p.s, p.rs.conn), expect)
+		testing.expect_value(t, p.s.stats.refused_cipher, 0)
+		testing.expect_value(t, nlogged, 0)
+		pair_close(&p)
+	}
+}
+
+// An Auto server without AES-NI (forced through the resolve hook) refuses an AES-256-GCM offer
+// and names ChaCha: an Auto client retries once and connects on ChaCha; a pinned AES client fails.
+@(test)
+test_endpoint_cipher_no_hw_server :: proc(t: ^testing.T) {
+	for pin in ([?]Cipher{.Auto, .AES_GCM}) {
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:], cipher = pin}))
+		p.s.offer, p.s.takes = cipher_resolve(.Auto, false)
+		p.c.offer, _ = cipher_resolve(pin, true)
+		testing.expect_value(t, p.c.offer, Cipher.AES_GCM)
+		ok := connect(t, &p)
+		testing.expect_value(t, p.s.stats.refused_cipher, 1)
+		testing.expect_value(t, p.c.stats.refused_cipher, 1)
+		if pin == .Auto {
+			testing.expect(t, ok)
+			h, _ := endpoint_server(&p.c)
+			testing.expect_value(t, conn_cipher(&p.c, h), Cipher.ChaCha)
+			testing.expect_value(t, conn_cipher(&p.s, p.rs.conn), Cipher.ChaCha)
+			testing.expect(t, logs_have("retrying once with ChaCha20-Poly1305"))
+			testing.expect_value(t, nlogged, 0) // the server is Auto: no error; the retry is Info
+		} else {
+			testing.expect(t, !ok)
+			testing.expect_value(t, p.rc.refuse, Refuse_Reason.Cipher_Mismatch)
+			testing.expect(t, logs_have("the server takes only ChaCha20-Poly1305", "pinned"))
+			testing.expect_value(t, nlogged, 1)
+		}
+		pair_close(&p)
+	}
+}
+
+@(private = "file")
+forge_refuse :: proc(p: ^Pair, named: u8) {
+	b: [REFUSE_PACKET]u8
+	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(Security.Encrypted), u8(Refuse_Reason.Cipher_Mismatch)
+	endian_put_u64(b[4:], p.c.conns[0].client_id)
+	b[20] = named
+	d := Datagram{buf = b[:], len = len(b)}
+	packet_in(&p.c, &d)
+}
+
+// Forged cipher refuses: one naming no known cipher, or the cipher the client offered, is
+// ignored; one naming the other cipher moves an Auto client once, and a second is not followed.
+// Either way the real welcome connects.
+@(test)
+test_endpoint_cipher_forged_refuse :: proc(t: ^testing.T) {
+	{
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+		testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+		offer := p.c.conns[0].cipher
+		forge_refuse(&p, 0)
+		forge_refuse(&p, 9)
+		forge_refuse(&p, u8(offer))
+		testing.expect_value(t, p.c.stats.refuse_ignored, 3)
+		testing.expect_value(t, p.c.stats.refused_cipher, 0)
+		testing.expect_value(t, p.c.conns[0].state, Conn_State.Connecting)
+		for _ in 0 ..< 100 {
+			step(&p, 1)
+			if endpoint_conn_count(&p.s) == 1 { break }
+		}
+		h, ok := endpoint_server(&p.c)
+		testing.expect(t, ok)
+		testing.expect_value(t, conn_cipher(&p.c, h), offer)
+		testing.expect_value(t, nlogged, 0)
+		pair_close(&p)
+	}
+	{
+		// A forged refuse naming the other cipher: the Auto client moves to it (speed only).
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+		p.c.offer = .AES_GCM
+		testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+		forge_refuse(&p, u8(Cipher.ChaCha))
+		testing.expect_value(t, p.c.conns[0].cipher, Cipher.ChaCha)
+		testing.expect(t, p.c.conns[0].retried)
+		forge_refuse(&p, u8(Cipher.AES_GCM)) // not followed: the client fails rather than loop
+		testing.expect_value(t, rec_count(&p.rc, .Refused), 1)
+		testing.expect(t, logs_have("already retried once"))
+		pair_close(&p)
+	}
+}
+
+// An on-path rewrite of the offer: the server reads message 1 under the other suite and
+// prologue, and the handshake fails. A welcome whose echo is not the offer is dropped before
+// the handshake is touched, and the real welcome still connects.
+@(test)
+test_endpoint_cipher_rewrite :: proc(t: ^testing.T) {
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	p.s.offer, p.s.takes = cipher_resolve(.Auto, true)
+	p.c.offer = .AES_GCM
+	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+	hello := slice.clone(p.c.hello)
+	defer delete(hello)
+	hello[3] = u8(Cipher.ChaCha)
+	d := Datagram{buf = hello, len = len(hello)}
+	p.s.now = p.now
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.handshake_failed, 1)
+	testing.expect_value(t, p.s.npending, 0)
+	// a welcome echoing the wrong cipher
+	saved := p.c.conns[0].hs
+	w: [WELCOME_MAX]u8
+	w[0], w[1], w[2], w[3] = WIRE_VERSION, u8(Packet_Type.Welcome), u8(Security.Encrypted), u8(Cipher.ChaCha)
+	endian_put_u64(w[4:], p.c.conns[0].client_id)
+	dw := Datagram{buf = w[:], len = len(w)}
+	packet_in(&p.c, &dw)
+	testing.expect_value(t, p.c.stats.bad_cipher, 1)
+	testing.expect_value(t, p.c.stats.handshake_failed, 0)
+	testing.expect(t, mem.compare_ptrs(&saved, &p.c.conns[0].hs, size_of(saved)) == 0)
+	for _ in 0 ..< 100 {
+		step(&p, 1)
+		if endpoint_conn_count(&p.s) == 1 { break }
+	}
+	h, ok := endpoint_server(&p.c)
+	testing.expect(t, ok)
+	testing.expect_value(t, conn_cipher(&p.c, h), Cipher.AES_GCM)
+	testing.expect_value(t, nlogged, 0)
+	pair_close(&p)
+}
+
+// Plaintext ignores the cipher setting: byte 3 goes out as 0, and a Plaintext server drops a
+// hello with anything else there.
+@(test)
+test_endpoint_cipher_plaintext :: proc(t: ^testing.T) {
+	p: Pair
+	cfg := Endpoint_Config{security = .Plaintext, channels = CHANS[:], cipher = .AES_GCM}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	testing.expect(t, endpoint_connect(&p.c, {}, nil, p.now))
+	testing.expect_value(t, p.c.hello[3], 0)
+	hello := slice.clone(p.c.hello)
+	defer delete(hello)
+	hello[3] = u8(Cipher.ChaCha)
+	d := Datagram{buf = hello, len = len(hello)}
+	p.s.now = p.now
+	packet_in(&p.s, &d)
+	testing.expect_value(t, p.s.stats.bad_cipher, 1)
+	testing.expect_value(t, p.s.npending, 0)
+	for _ in 0 ..< 100 {
+		step(&p, 1)
+		if endpoint_conn_count(&p.s) == 1 { break }
+	}
+	h, ok := endpoint_server(&p.c)
+	testing.expect(t, ok)
+	testing.expect_value(t, conn_cipher(&p.c, h), Cipher.Auto)
+	testing.expect_value(t, nlogged, 0)
+	pair_close(&p)
+}
+
+// Random data packets with a valid header for a live connection, under each cipher: every one
+// fails its tag, nothing crashes, the replay window does not move, and the connection still works.
+@(test)
+test_endpoint_cipher_packet_fuzz :: proc(t: ^testing.T) {
+	for cipher in ([?]Cipher{.ChaCha, .AES_GCM}) {
+		p: Pair
+		cfg := Endpoint_Config{channels = CHANS[:], cipher = cipher}
+		testing.expect(t, pair_open(&p, cfg, cfg))
+		testing.expect(t, connect(t, &p))
+		ci := int(p.rs.conn.index)
+		c := &p.s.conns[ci]
+		testing.expect_value(t, c.cipher, cipher)
+		r := rand.create(u64(cipher))
+		g := rand.default_random_generator(&r)
+		buf: [MTU_DEFAULT]u8
+		N :: 20_000
+		top := c.cs.rx_top
+		for _ in 0 ..< N {
+			n := DATA_HEADER + ACK_BYTES + TAG_BYTES + int(rand.uint32(g) % (MTU_DEFAULT - DATA_HEADER - ACK_BYTES - TAG_BYTES))
+			for &b in buf[:n] { b = u8(rand.uint32(g)) }
+			buf[0], buf[1], buf[2], buf[3] = WIRE_VERSION, u8(Packet_Type.Data), u8(Security.Encrypted), 0
+			endian_put_u64(buf[4:], c.id)
+			endian_put_u64(buf[12:], top + 1 + u64(rand.uint32(g) % 1000))
+			d := Datagram{buf = buf[:n], len = n, addr = c.addr}
+			packet_in(&p.s, &d)
+		}
+		testing.expect_value(t, p.s.stats.auth_failed, N)
+		testing.expect_value(t, c.cs.rx_top, top)
+		h, _ := endpoint_server(&p.c)
+		data := [?]u8{1, 2, 3}
+		endpoint_send(&p.c, h, 0, data[:], p.now)
+		step(&p, 3)
+		testing.expect_value(t, len(p.rs.msgs), 1)
+		testing.expect_value(t, nlogged, 0)
+		pair_close(&p)
+	}
 }
