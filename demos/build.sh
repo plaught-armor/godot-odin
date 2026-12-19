@@ -35,6 +35,10 @@ if [ $# -gt 0 ]; then
 	clean import "$log"
 	"$1" --headless --path project -s check.gd 2>&1 | tee "$log"
 	clean check.gd "$log"
+	# The synth demo live through the AudioServer. The Dummy driver mixes on its own thread.
+	"$1" --headless --audio-driver Dummy --path project -s audio/audio_live.gd 2>&1 | tee "$log"
+	clean "audio live" "$log"
+	grep -qx 'audio live: PASS' "$log" || { echo "audio live: FAIL no PASS"; exit 1; }
 	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		# tools/nosbrk.c keeps the engine's bundled SDL off the brk heap glibc malloc uses: see it.
 		cc -O2 -shared -fPIC -Wall -Werror -o "$gpugen/libnosbrk.so" ../tools/nosbrk.c
