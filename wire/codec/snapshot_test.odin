@@ -1774,6 +1774,88 @@ snap_owned :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
+// OWNED_MAX owned ids in each kind, with the hold list full of other ids and every packet past
+// the budget's share: each owned row is exact every tick, none goes late, and an owned-only packet stays
+// within owned_bits. peer_own refuses, logged, an id past OWNED_MAX and an untracked id the hold
+// list has no room kept for.
+@(test)
+snap_owned_full :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 93))
+	defer world_destroy(&w)
+	for _ in 0 ..< 60 { world_step(&w, true, false, nil, 0) }
+	peer_destroy(&w.server, &w.peer)
+	HOLD :: 16
+	// No budget for the first full, which then fills the hold lists at once.
+	testing.expect(t, peer_init(&w.server, &w.peer, 0, 60, 0, {HOLD, HOLD}))
+	// The highest present ids of each kind, which the walk from the lowest id reaches last.
+	owned: [2][OWNED_MAX]u32
+	spare: [2]u32 // a present id of each kind, not owned
+	for k in 0 ..< 2 {
+		ids := &w.server.ids[k]
+		n := 0
+		for id := u32(ids.max_n - 1); n <= OWNED_MAX; id -= 1 {
+			if !id_has(ids.present, id) { continue }
+			if n < OWNED_MAX { owned[k][n] = id } else { spare[k] = id }
+			n += 1
+		}
+		for id in owned[k] { testing.expect(t, peer_own(&w.server, &w.peer, k, id)) }
+	}
+	testing.expect(t, !peer_own(&w.server, &w.peer, 0, spare[0]))
+	testing.expect_value(t, errors, 1)
+	big, filled := 0, 0
+	for tick in 1 ..= 120 {
+		if tick == 2 {
+			_, _, ok := set_budget(&w.server, &w.peer, 9000, 60, 0)
+			testing.expect(t, ok)
+		}
+		world_step(&w, false)
+		for k in 0 ..< 2 {
+			for id in owned[k] {
+				if k == 0 {
+					w.ships[id].pos.x = clamp(w.ships[id].pos.x + 0.5, -4096, 4096) if tick % 2 == 0 else w.ships[id].pos.x - 0.25
+					w.ships[id].vel.y = f32(tick % 40)
+					w.ships[id].yaw += 0.3
+					w.ships[id].team = Test_Team(tick % 3)
+				} else {
+					w.units[id].pos.z = f32(tick % 64)
+					w.units[id].hp = f32(tick % 1000)
+				}
+			}
+		}
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !testing.expectf(t, pkt != nil, "tick %d: no packet", tick) { return }
+		most := max(w.peer.cap - w.peer.overhead, owned_bits(&w.server, &w.peer))
+		if !testing.expectf(t, len(pkt) * 8 <= most, "tick %d: %d bits, past %d", tick, len(pkt) * 8, most) { return }
+		if !world_apply(t, &w, pkt) { return }
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+		for id in owned[0] {
+			got, want := w.got_ships[id], w.ships[id]
+			if !testing.expectf(t, abs(got.pos.x - want.pos.x) <= 0.006 && got.vel.y == want.vel.y && got.team == want.team, "tick %d: owned ship %d is %v, want %v", tick, id, got, want) { return }
+		}
+		for id in owned[1] {
+			got, want := w.got_units[id], w.units[id]
+			if !testing.expectf(t, got.hp == want.hp && got.pos.z == want.pos.z, "tick %d: owned unit %d is %v, want %v", tick, id, got, want) { return }
+		}
+		full := true
+		for &pk in w.peer.kinds { full &= pk.n == pk.cap }
+		filled += int(full)
+		big += int(len(pkt) * 8 > (w.peer.cap - w.peer.overhead) * 3 / 4)
+	}
+	testing.expectf(t, filled > 60 && big > 60 && w.peer.stats.trims > 0, "hold lists full %d ticks, packets near the cap %d, %d trims", filled, big, w.peer.stats.trims)
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	testing.expect_value(t, w.server.stats.owned_late, 0)
+	// The hold lists are full: ownership moved from a tracked id to an untracked one has no room.
+	for k in 0 ..< 2 {
+		testing.expect(t, peer_own(&w.server, &w.peer, k, owned[k][0], false))
+		testing.expect(t, !peer_own(&w.server, &w.peer, k, spare[k]))
+		testing.expect(t, peer_own(&w.server, &w.peer, k, owned[k][0]))
+	}
+	testing.expect_value(t, errors, 3)
+	errors = 0
+}
+
 // The snapshot header carries the slack set on the peer to the client, SLACK_NONE and the clamp
 // ends included.
 @(test)

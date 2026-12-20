@@ -572,8 +572,12 @@ the rest of the packet cannot spend: budget, packet ids and room in the hold lis
 trimmed to the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB
 message cap; the credit then goes below zero, at most one packet's worth, and later ticks pay it
 back. A full snapshot in flight still holds every op back, owned ones too, until it is acked or
-lost, and the full carries them. An owned op that could not go (the hold list full, or past the
-message cap) counts in `Peer_Stats.owned_late`.
+lost, and the full carries them. `peer_own` refuses, logged as an error, an id that would break
+the reserve: a ninth of a kind, an untracked id when the other tracked ids and the owned ones
+would pass the hold cap, or one that would take the owned ops alone past half the message cap
+(`owned_bits` against `OWNED_BITS_MAX`). Turning ownership off never fails. So every owned op
+goes; one that could not would count in `Peer_Stats.owned_late` and `Stats.owned_late`, logged
+as an error.
 
 A despawned id stays out of the free list while any client still holds it, and goes back once
 the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client

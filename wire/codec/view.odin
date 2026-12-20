@@ -93,7 +93,7 @@ Peer_Stats :: struct {
 	lost:        [Op]int, // ops whose packet was not applied
 	unrecorded:  int, // C and D+S ops past a full in-flight mask table (view_flight.odin)
 	forced_ds:   int, // ids sent a D+S, not a C, as their in-flight fields went unrecorded
-	owned_late:  int, // owned ops not sent the tick they were due: no hold room, packet ids or MAX_MESSAGE
+	owned_late:  int, // owned ops not sent the tick they were due (no hold room, packet ids or MAX_MESSAGE): a bug, logged
 }
 
 // The server's state for one client (peer_init, peer_destroy).
@@ -500,7 +500,8 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 		clamped = want < floor
 		cap = min(max(want, floor), most)
 	}
-	ids := min(cap / FLY_OP_BITS, s.view.sum_n)
+	// At least room for every id the client may own (peer_own).
+	ids := min(max(cap / FLY_OP_BITS, OWNED_MAX * len(p.kinds)), s.view.sum_n)
 	if ids != p.cap_ids {
 		fresh, err := make([]u32, FLY * ids, p.allocator)
 		if err != nil { return 0, false, false }
@@ -558,8 +559,11 @@ peer_held :: proc(p: ^Peer, kind: int) -> int {
 // ops alone may pass the budget, never endpoint.MAX_MESSAGE: the credit then goes below zero, a
 // packet's worth at most, and later ticks pay it back. A full in flight holds every op back,
 // owned ones too, until it is acked or lost: the full carries them. An owned op that could not
-// go counts in Peer_Stats.owned_late. Returns false for an id past the kind's max_n, or a kind
-// with OWNED_MAX ids owned already.
+// go counts in Peer_Stats.owned_late and logs an error; peer_own's refusals keep that from
+// happening. Returns false for an id past the kind's max_n, and, logged as an error, for a kind
+// with OWNED_MAX ids owned already, an untracked id the hold list has no room kept for (the
+// untracked ids, owned ones counted whether tracked or not, stay within the hold cap), or one
+// whose owned ops could pass OWNED_BITS_MAX (owned_bits). Turning ownership off never fails.
 peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
 	if kind < 0 || kind >= len(p.kinds) || int(id) >= s.max_n[kind] { return false }
 	pk := &p.kinds[kind]
@@ -568,7 +572,18 @@ peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
 	has := i < len(o) && o[i] == id
 	if on == has { return true }
 	if on {
-		if pk.n_owned == OWNED_MAX { return false }
+		if pk.n_owned == OWNED_MAX {
+			transport.logf(s.log, .Error, "wire: codec.peer_own: kind %d has %d owned ids already; id %d refused", kind, OWNED_MAX, id)
+			return false
+		}
+		if track_flags(pk, id) & (FL_H | FL_P) == 0 && pk.n - owned_tracked(pk) + pk.n_owned + 1 > pk.cap {
+			transport.logf(s.log, .Error, "wire: codec.peer_own: kind %d: no hold room kept for owned id %d (hold cap %d, %d tracked, %d owned)", kind, id, pk.cap, pk.n, pk.n_owned)
+			return false
+		}
+		if b := owned_bits(s, p, kind); b > OWNED_BITS_MAX {
+			transport.logf(s.log, .Error, "wire: codec.peer_own: kind %d: owned id %d would take the owned ops to %d bits, past %d", kind, id, b, OWNED_BITS_MAX)
+			return false
+		}
 		copy(pk.owned[i + 1:pk.n_owned + 1], pk.owned[i:pk.n_owned])
 		pk.owned[i] = id
 		pk.n_owned += 1
@@ -577,6 +592,34 @@ peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
 		pk.n_owned -= 1
 	}
 	return true
+}
+
+// The share of a packet the owned ops alone may take: half of endpoint.MAX_MESSAGE.
+OWNED_BITS_MAX :: endpoint.MAX_MESSAGE * 8 / 2
+
+// The most bits a packet of p's owned ops alone can take, with one more id of kind (-1 for none):
+// the header, then per kind its present bit, and for a kind with owned ids three id sets of
+// them (form bit, gamma count, k, an exp-Golomb gap of at most 2b + 1 bits per id as k < b, and
+// an id in two sets for a D+S), the width headers and each id's full values, as in max_bits.
+owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
+	total := SNAP_HEADER_BITS + 7
+	for kd, k in s.codec.kinds {
+		total += 1
+		m := p.kinds[k].n_owned + int(k == kind)
+		if m == 0 { continue }
+		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
+		b := int(s.maps[k].bits)
+		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 6 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
+	}
+	return total
+}
+
+// How many of pk's owned ids are tracked (held or pending).
+@(private)
+owned_tracked :: proc "contextless" (pk: ^Peer_Kind) -> int {
+	t := 0
+	for id in pk.owned[:pk.n_owned] { t += int(track_flags(pk, id) & (FL_H | FL_P) != 0) }
+	return t
 }
 
 // Finds the ids of a run in cursor order (an ascending run, then one ascending from a lower id)
@@ -823,8 +866,10 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	v.stop = -1
 	find_cands(s, wk, p, cur, full)
 	nk := len(p.kinds)
-	held: [16]int // S ops picked per kind: the turn kind is visited twice
-	ohold: [16]int // owned S candidates per kind, hold room kept for them
+	held: [16]int // S ops picked per kind (only S takes hold room): the turn kind is visited twice
+	// Hold room kept per kind for the owned ids not tracked yet (all of them in a full): peer_own
+	// keeps the untracked ids at most the hold cap less n_owned, so the room is always there.
+	ohold: [16]int
 	bud, cap_ids := budget, p.cap_ids
 	for &pk, k in p.kinds {
 		if pk.n_owned == 0 { continue }
@@ -838,8 +883,9 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			}
 			bud -= op_estimate(s, k, op) * p.est_scale * f32(no)
 			cap_ids -= no
-			if op == .S { ohold[k] = no }
 		}
+		ohold[k] = pk.n_owned if full else pk.n_owned - owned_tracked(&pk)
+		assert(ohold[k] <= (pk.cap if full else pk.cap - pk.n), "wire: codec: no hold room for the owned ids")
 	}
 	// Past the first stop, the walk goes on for owned ids only.
 	owned_only := false
@@ -879,7 +925,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			o := Owned_Pick{s, v, p, pk, k, op, tag, ck, base, dense, est}
 			if owned_only {
 				if pk.n_owned > 0 { pick_owned(&o, cands[lo:hi], &count, &used, &hold_room) }
-				held[k] += room0 - hold_room
+				if op == .S { held[k] += room0 - hold_room }
 				continue
 			}
 			// In chunks of about what the budget has room for: the candidate ids in cursor order,
@@ -953,7 +999,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 					hold_room -= 1
 				}
 			}
-			held[k] += room0 - hold_room
+			if op == .S { held[k] += room0 - hold_room }
 		}
 	}
 	if pre < 0 { pre = count }
@@ -977,7 +1023,7 @@ Owned_Pick :: struct {
 
 // Picks the owned ids among cands (ascending, a piece of one visit of the walk) whatever the
 // budget: a C only if it changed. One past the packet ids or hold room the reserve kept counts
-// in owned_late.
+// in owned_late: peer_own and set_budget keep that from happening.
 @(private)
 pick_owned :: proc(o: ^Owned_Pick, cands: []u32, count: ^int, used: ^f32, hold_room: ^int) {
 	pk, v, k := o.pk, o.v, o.k
@@ -1121,6 +1167,13 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	for &pk in p.kinds { owns |= pk.n_owned > 0 }
 	if avail < empty && !owns { return nil, full }
 	base := ring_find(&s.ring, p.acked) if !full else nil
+	// peer_own's refusals keep owned ops from going late: one that does is a bug, logged.
+	late0 := p.stats.owned_late
+	defer if d := p.stats.owned_late - late0; d > 0 {
+		wk.stats.owned_late += d
+		if wk.direct { transport.logf(s.log, .Error, "wire: codec: %d owned ops could not go this tick", d) }
+		when ODIN_DEBUG { panic("wire: codec: an owned op could not go") }
+	}
 	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty))
 	if count == 0 && avail < empty { return nil, full }
 	nb := encode_ops(s, wk, p, cur, base, full, count)

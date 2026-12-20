@@ -13,6 +13,7 @@ package codec
 import "base:intrinsics"
 import "core:mem"
 import "../endpoint"
+import "../transport"
 
 // Makes a worker's scratch, sized for s. Free it with worker_destroy before server_destroy.
 worker_init :: proc(s: ^Server, wk: ^Worker) -> bool {
@@ -123,6 +124,8 @@ worker_replay :: proc(s: ^Server, wk: ^Worker) {
 	st.acks += o.acks
 	st.bad_acks += o.bad_acks
 	st.too_old += o.too_old
+	st.owned_late += o.owned_late
+	if o.owned_late > 0 { transport.logf(s.log, .Error, "wire: codec: %d owned ops could not go this tick", o.owned_late) }
 	o^ = {}
 	wk.failed, wk.log_failed = -1, false
 }

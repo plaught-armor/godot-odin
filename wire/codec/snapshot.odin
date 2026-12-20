@@ -72,6 +72,7 @@ Stats :: struct {
 	acks:        int, // acks taken
 	bad_acks:    int, // acks refused: a future tick, or one the ring should hold and lacks
 	too_old:     int, // baselines past the ring's 63-tick reach: a full snapshot follows
+	owned_late:  int, // owned ops that could not go the tick they were due: a bug, logged
 	applied:     int, // packets applied
 	stale:       int, // packets refused for a tick not past the newest applied
 	no_baseline: int, // deltas refused for a baseline the client's ring lacks
