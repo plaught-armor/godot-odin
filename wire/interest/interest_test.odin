@@ -15,6 +15,24 @@ count_log :: proc(level: transport.Log_Level, msg: string) {
 // Every view's set against a brute-force reading of the rules: grid neighbourhood by cell
 // coordinates (or radius for exact views), then groups and always.
 @(private = "file")
+// Whether id is in view v's set, checking the set is sorted and unique on the way.
+in_set :: proc(t: ^testing.T, it: ^Interest, v: int, id: u32) -> bool {
+	set := view_set(it, v)
+	for i in 1 ..< len(set) {
+		if set[i - 1] >= set[i] {
+			testing.expectf(t, false, "view %d: set not sorted unique at %d", v, i)
+			return false
+		}
+	}
+	i := lower_bound(set, id)
+	return i < len(set) && set[i] == id
+}
+
+list_has :: proc(ids: []u32, n: int, id: u32) -> bool {
+	i := lower_bound(ids[:n], id)
+	return i < n && ids[i] == id
+}
+
 check_random :: proc(t: ^testing.T, dims: int, seed: u64) {
 	N :: 3000
 	V :: 70
@@ -31,12 +49,6 @@ check_random :: proc(t: ^testing.T, dims: int, seed: u64) {
 	defer delete(pos2)
 	present := make([]u64, it.words)
 	defer delete(present)
-	out := make([][]u64, V)
-	defer {
-		for o in out { delete(o) }
-		delete(out)
-	}
-	for &o in out { o = make([]u64, it.words) }
 	for id in 0 ..< N {
 		p := [3]f32{rand.float32_range(-60, 60, ctx), rand.float32_range(-60, 60, ctx), rand.float32_range(-60, 60, ctx)}
 		if dims == 2 { p.z = 0 }
@@ -63,13 +75,13 @@ check_random :: proc(t: ^testing.T, dims: int, seed: u64) {
 			if rand.float32(ctx) < 0.3 { testing.expect(t, view_join(&it, v, gi)) }
 		}
 	}
-	testing.expect(t, update(&it, present, out))
+	testing.expect(t, update(&it, present))
 	bad := 0
 	for v in 0 ..< V {
 		for id in 0 ..< N {
-			want := has_bit(it.always, id)
+			want := list_has(it.always_ids, it.always_n, u32(id))
 			for gi in 0 ..< G {
-				if has_bit(it.view_groups[v * it.gwords:][:it.gwords], gi) && has_bit(it.groups[gi * it.words:][:it.words], id) { want = true }
+				if has_bit(it.view_groups[v * it.gwords:][:it.gwords], gi) && list_has(it.group_ids[gi * it.group_cap:], it.group_n[gi], u32(id)) { want = true }
 			}
 			if grid[v] && has_bit(present, id) {
 				eye, p := it.view_pos[v], pos3[id]
@@ -80,7 +92,7 @@ check_random :: proc(t: ^testing.T, dims: int, seed: u64) {
 					want = true
 				}
 			}
-			if has_bit(out[v], id) != want { bad += 1 }
+			if in_set(t, &it, v, u32(id)) != want { bad += 1 }
 		}
 	}
 	testing.expectf(t, bad == 0, "dims %d: %d view/id pairs differ from the rules", dims, bad)
@@ -118,13 +130,11 @@ test_interest_odd_positions :: proc(t: ^testing.T) {
 	pos[2] = {0, 0, 0}
 	testing.expect(t, set_positions_3d(&it, pos))
 	present := []u64{0b111}
-	out := [][]u64{make([]u64, 1), make([]u64, 1)}
-	defer { delete(out[0]); delete(out[1]) }
 	testing.expect(t, view_open(&it, 0))
 	testing.expect(t, view_set_grid(&it, 0, {0, 0, 0}))
-	testing.expect(t, update(&it, present, out))
-	testing.expect(t, has_bit(out[0], 2))
-	testing.expect(t, !has_bit(out[0], 1))
+	testing.expect(t, update(&it, present))
+	testing.expect(t, in_set(t, &it, 0, 2))
+	testing.expect(t, !in_set(t, &it, 0, 1))
 }
 
 // All views in one cell, every entity in it: one build, the rest copies.
@@ -141,22 +151,15 @@ test_interest_all_relevant :: proc(t: ^testing.T) {
 	defer delete(present)
 	for id in 0 ..< N { set_bit(present, id) }
 	testing.expect(t, set_positions_2d(&it, pos))
-	out := make([][]u64, V)
-	defer {
-		for o in out { delete(o) }
-		delete(out)
-	}
-	for &o, v in out {
-		o = make([]u64, it.words)
+	for v in 0 ..< V {
 		testing.expect(t, view_open(&it, v))
 		testing.expect(t, view_set_grid(&it, v, {1, 1, 0}))
 	}
-	testing.expect(t, update(&it, present, out))
-	for o in out {
-		for w, i in o {
-			want := ~u64(0) if i < N / 64 else u64(1) << uint(N % 64) - 1
-			testing.expect(t, w == want)
-		}
+	testing.expect(t, update(&it, present))
+	for v in 0 ..< V {
+		set := view_set(&it, v)
+		testing.expect_value(t, len(set), N)
+		for id, i in set { testing.expect(t, id == u32(i)) }
 	}
 }
 
@@ -177,9 +180,45 @@ test_interest_refusals :: proc(t: ^testing.T) {
 	testing.expect(t, !group_add(&it, 0, 10))
 	testing.expect(t, !set_always(&it, 10, true))
 	testing.expect(t, view_set_grid(&it, 0, {}))
-	out := [][]u64{make([]u64, 1), make([]u64, 1)}
-	defer { delete(out[0]); delete(out[1]) }
-	testing.expect(t, !update(&it, []u64{1}, out)) // grid view, no positions
+	testing.expect(t, !update(&it, []u64{1})) // grid view, no positions
 	testing.expect(t, !set_positions_3d(&it, make([][3]f32, 10, context.temp_allocator)))
 	testing.expect_value(t, errors, 10)
+}
+
+// A set past max_relevant keeps its lowest ids and the update logs one error; a full group refuses.
+@(test)
+test_interest_caps :: proc(t: ^testing.T) {
+	cap_errors = 0
+	N :: 20
+	it: Interest
+	testing.expect(t, init(&it, {max_n = N, max_views = 2, max_groups = 1, dims = 2, radius = 100, max_relevant = 8, group_cap = 4}, log = cap_log))
+	defer destroy(&it)
+	present := []u64{1 << N - 1}
+	testing.expect(t, set_positions_2d(&it, make([][2]f32, N, context.temp_allocator)))
+	for id in u32(0) ..< 4 { testing.expect(t, group_add(&it, 0, 19 - id)) }
+	testing.expect(t, !group_add(&it, 0, 3))
+	testing.expect(t, group_add(&it, 0, 19)) // already in: no room needed
+	testing.expect(t, view_open(&it, 0))
+	testing.expect(t, view_set_grid(&it, 0, {}))
+	testing.expect(t, view_open(&it, 1))
+	testing.expect(t, view_join(&it, 1, 0))
+	testing.expect(t, update(&it, present))
+	testing.expect_value(t, cap_errors, 2)
+	a := view_set(&it, 0)
+	testing.expect_value(t, len(a), 8)
+	for id, i in a { testing.expect(t, id == u32(i)) }
+	b := view_set(&it, 1)
+	testing.expect_value(t, len(b), 4)
+	for id, i in b { testing.expect(t, id == u32(16 + i)) }
+	testing.expect(t, group_remove(&it, 0, 17))
+	testing.expect(t, update(&it, present))
+	testing.expect_value(t, len(view_set(&it, 1)), 3)
+	testing.expect_value(t, cap_errors, 3)
+}
+
+// Its own count: tests run on parallel threads.
+cap_errors: int
+
+cap_log :: proc(level: transport.Log_Level, msg: string) {
+	if level == .Error { cap_errors += 1 }
 }

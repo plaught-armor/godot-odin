@@ -162,6 +162,11 @@ world_events :: proc(w: ^World) {
 // Once converged: the client's presence (from its ring and from its events alone) and every
 // present entity equal the server's newest capture, written back.
 @(private = "file")
+rel_has :: proc(rel: []u32, id: u32) -> bool {
+	i := lower_bound(rel, id)
+	return i < len(rel) && rel[i] == id
+}
+
 world_check :: proc(t: ^testing.T, w: ^World) -> bool {
 	world_events(w)
 	for k in 0 ..< 2 {
@@ -169,7 +174,7 @@ world_check :: proc(t: ^testing.T, w: ^World) -> bool {
 		sp := w.server.ring[w.server.tick % SNAP_RING].kinds[k].present
 		rel := w.peer.kinds[k].relevant
 		for id in 0 ..< u32(len(w.seen[k])) {
-			on := id_has(sp, id) && (rel == nil || id_has(rel, id))
+			on := id_has(sp, id) && (rel == nil || rel_has(rel, id))
 			if id_has(cp, id) != on || w.seen[k][id] != on {
 				testing.expectf(t, false, "tick %d kind %d id %d: presence %v, client %v, events %v", w.server.tick, k, id, on, id_has(cp, id), w.seen[k][id])
 				return false
@@ -215,12 +220,12 @@ held_check :: proc(t: ^testing.T, w: ^World) -> bool {
 		pk := &p.kinds[k]
 		n := s.max_n[k]
 		for id in 0 ..< u32(n) {
-			held := id_has(pk.h, id)
+			held := track_flags(pk, id) & FL_H != 0
 			if id_has(cs.kinds[k].present, id) != held {
 				testing.expectf(t, false, "tick %d kind %d id %d: held %v, client present %v", p.acked, k, id, held, !held)
 				return false
 			}
-			if held && !id_has(pk.x, id) && !slot_equal(kd, cs.kinds[k].blk, ss.kinds[k].blk, n, id) {
+			if held && track_flags(pk, id) & FL_X == 0 && !slot_equal(kd, cs.kinds[k].blk, ss.kinds[k].blk, n, id) {
 				testing.expectf(t, false, "tick %d kind %d id %d: held, not stale, and unequal", p.acked, k, id)
 				return false
 			}
@@ -662,11 +667,11 @@ fly_check :: proc(t: ^testing.T, s: ^Server, p: ^Peer) -> bool {
 	for &pk, k in p.kinds {
 		for op in Op {
 			for id in fly_list(p, slot, k, op) {
-				if op != .D && pk.relevant != nil && !id_has(pk.relevant, id) {
+				if op != .D && pk.relevant != nil && !rel_has(pk.relevant, id) {
 					testing.expectf(t, false, "tick %d kind %d id %d: %v outside relevant", s.tick, k, id, op)
 					return false
 				}
-				if (op == .DS || op == .C) && !id_has(pk.h, id) {
+				if (op == .DS || op == .C) && track_flags(&pk, id) & FL_H == 0 {
 					testing.expectf(t, false, "tick %d kind %d id %d: %v not held at the base", s.tick, k, id, op)
 					return false
 				}
@@ -726,7 +731,7 @@ link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool) -> bo
 		if !testing.expect(t, server_ack(s, &w.peer, f.ack)) { return false }
 		if !held_check(t, w) { return false }
 	}
-	if l.first_held == 0 && id_has(w.peer.kinds[0].h, 0) { l.first_held = s.tick }
+	if l.first_held == 0 && track_flags(&w.peer.kinds[0], 0) & FL_H != 0 { l.first_held = s.tick }
 	return true
 }
 
@@ -795,7 +800,7 @@ snap_refresh :: proc(t: ^testing.T) {
 		if pkt != nil { testing.expect(t, world_apply(t, &w, pkt)) }
 		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
 	}
-	testing.expect(t, id_has(w.peer.kinds[0].h, id))
+	testing.expect(t, track_flags(&w.peer.kinds[0], id) & FL_H != 0)
 	// A change whose C is lost, then a packet the client applies: the fold marks the ship stale.
 	w.ships[id].hp = (w.ships[id].hp + 100) % 1000
 	testing.expect(t, server_capture(s))
@@ -805,7 +810,7 @@ snap_refresh :: proc(t: ^testing.T) {
 	testing.expect(t, world_apply(t, &w, pkt))
 	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
 	testing.expect_value(t, w.peer.stats.lost[.C], 1)
-	testing.expect(t, id_has(w.peer.kinds[0].x, id))
+	testing.expect(t, track_flags(&w.peer.kinds[0], id) & FL_X != 0)
 	// Not changed since: the refresh is what the next packet holds.
 	testing.expect(t, server_capture(s))
 	pkt, _ = server_encode(s, &w.peer)
@@ -814,7 +819,7 @@ snap_refresh :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(w.client.events[0].spawned), 0)
 	testing.expect_value(t, len(w.client.events[0].despawned), 0)
 	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
-	testing.expect(t, !id_has(w.peer.kinds[0].x, id))
+	testing.expect(t, track_flags(&w.peer.kinds[0], id) & FL_X == 0)
 	testing.expect(t, world_check(t, &w))
 	testing.expect_value(t, errors, 0)
 }
@@ -846,7 +851,7 @@ snap_stale_is_lost :: proc(t: ^testing.T) {
 	testing.expect_value(t, ack.mask & 1, 0)
 	testing.expect(t, server_ack(s, &w.peer, ack))
 	testing.expect_value(t, w.peer.stats.lost[.S], 1)
-	testing.expect(t, !id_has(w.peer.kinds[0].h, id) && !id_has(w.peer.kinds[0].p, id))
+	testing.expect(t, track_flags(&w.peer.kinds[0], id) == 0)
 	testing.expect_value(t, s.view.holds[0][id], 0)
 	testing.expect(t, held_check(t, &w))
 	testing.expect(t, server_capture(s))
@@ -949,7 +954,8 @@ snap_throughput :: proc(t: ^testing.T) {
 			before := s.stats.bytes_out
 			backlog := false
 			for &pk, k in w.peer.kinds {
-				for wi in 0 ..< len(pk.h) { backlog ||= s.ring[s.tick % SNAP_RING].kinds[k].present[wi] &~ pk.h[wi] &~ pk.p[wi] != 0 }
+				pres := s.ring[s.tick % SNAP_RING].kinds[k].present
+				for id in 0 ..< u32(s.max_n[k]) { backlog ||= id_has(pres, id) && track_flags(&pk, id) == 0 }
 			}
 			if !link_tick(t, &w, &l, false, false) { return }
 			if backlog && !w.peer.need_full && s.tick > 1 {
@@ -971,17 +977,22 @@ snap_relevance :: proc(t: ^testing.T) {
 	w: World
 	testing.expect(t, world_init(t, &w, 84))
 	defer world_destroy(&w)
-	rel := make([]u64, (SHIPS + 63) / 64)
-	defer delete(rel)
-	for id in 0 ..< SHIPS { if id % 2 == 0 { rel[id >> 6] |= u64(1) << uint(id & 63) } }
-	w.peer.kinds[0].relevant = rel
+	// The even ships, with ship 1 flapping in on odd ticks.
+	evens := make([]u32, (SHIPS + 1) / 2)
+	defer delete(evens)
+	flap := make([]u32, len(evens) + 1)
+	defer delete(flap)
+	for &id, i in evens { id = u32(2 * i) }
+	flap[0], flap[1] = 0, 1
+	copy(flap[2:], evens[1:])
+	w.peer.kinds[0].relevant = evens
 	l := Link{delay = 3, jitter = 2, loss = 10}
 	defer link_destroy(&l)
 	for _ in 0 ..< 300 {
-		rel[0] ~= 2 // ship 1 flaps
+		w.peer.kinds[0].relevant = flap if w.server.tick % 2 == 0 else evens // ship 1 flaps
 		if !link_tick(t, &w, &l, true, false) { return }
 	}
-	rel[0] &~= 2
+	w.peer.kinds[0].relevant = evens
 	for f in l.down { delete(f.pkt) }
 	clear(&l.down)
 	clear(&l.up)
@@ -1107,5 +1118,53 @@ snap_ack_mask :: proc(t: ^testing.T) {
 	encode(t, &w, &pkts, 34, 64)
 	testing.expect_value(t, client_apply(&w.client, pkts[64 - 34]), Refusal.None)
 	testing.expect_value(t, client_ack(&w.client), Ack{64, 1 << 30})
+	testing.expect_value(t, errors, 0)
+}
+
+// A client's hold cap: with its tracked list full no id enters, and once its relevant set moves
+// away the despawns free room and the new set's ids enter, never past the cap.
+@(test)
+snap_hold_cap :: proc(t: ^testing.T) {
+	CAP :: 8
+	w: World
+	testing.expect(t, world_init(t, &w, 85))
+	defer world_destroy(&w)
+	for _ in 0 ..< 40 {
+		id, ok := server_spawn(&w.server, 0)
+		if !testing.expect(t, ok) { return }
+		new_ship(&w, id)
+	}
+	peer_destroy(&w.server, &w.peer)
+	if !testing.expect(t, peer_init(&w.server, &w.peer, max_held = []int{CAP, 0})) { return }
+	all, rest: [40]u32
+	none: [1]u32
+	for &id, i in all { id = u32(i) }
+	w.peer.kinds[0].relevant = all[:]
+	w.peer.kinds[1].relevant = none[:0]
+	run :: proc(t: ^testing.T, w: ^World) -> bool {
+		for _ in 0 ..< 30 {
+			if !testing.expect(t, server_capture(&w.server)) { return false }
+			pkt, _ := server_encode(&w.server, &w.peer)
+			if pkt != nil && !world_apply(t, w, pkt) { return false }
+			if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+			if !held_check(t, w) { return false }
+			if !testing.expect(t, len(w.peer.kinds[0].ids) == CAP && w.peer.kinds[0].n <= CAP) { return false }
+		}
+		return true
+	}
+	if !run(t, &w) { return }
+	testing.expect_value(t, peer_held(&w.peer, 0), CAP)
+	n := 0
+	for id in all {
+		if track_flags(&w.peer.kinds[0], id) & FL_H == 0 { rest[n] = id; n += 1 }
+	}
+	testing.expect_value(t, n, 40 - CAP)
+	w.peer.kinds[0].relevant = rest[:n]
+	if !run(t, &w) { return }
+	testing.expect_value(t, peer_held(&w.peer, 0), CAP)
+	for id in all {
+		if track_flags(&w.peer.kinds[0], id) & FL_H == 0 { continue }
+		testing.expectf(t, rel_has(rest[:n], id), "id %d held, not in the new set", id)
+	}
 	testing.expect_value(t, errors, 0)
 }

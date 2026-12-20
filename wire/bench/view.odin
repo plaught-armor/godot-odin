@@ -9,7 +9,6 @@ package wire_bench
 // and the whole tick (capture, update, every encode and ack), and the memory the views hold.
 // The tick's p99 is reported against the 16.6 ms of a 60 Hz tick, not gated.
 
-import "base:intrinsics"
 import "core:fmt"
 import "core:slice"
 import "core:time"
@@ -28,6 +27,7 @@ VIEW_RADIUS :: 50
 VIEW_GROUPS :: 64 // client v joins group v % VIEW_GROUPS, of VIEW_GROUP_SIZE entities
 VIEW_GROUP_SIZE :: 32
 VIEW_ALWAYS :: 8
+VIEW_RELEVANT :: 1024 // ids a view's set holds; a client holds twice that
 VIEW_MOVING :: 10 // percent
 VIEW_CHURN :: 20 // spawns and despawns a tick
 VIEW_RTT :: 3 // ticks
@@ -44,7 +44,6 @@ View_Run :: struct {
 	stale_max:              int, // the most stale ids any client held at the end
 	held_mean:              f64, // ids a client held at the end
 	peers, view, it:        int, // bytes: every peer, the server's view state, interest
-	outs:                   int, // bytes: the views' relevant sets
 }
 
 // once: one grid run only, for profiling.
@@ -91,9 +90,9 @@ bench_view :: proc(once := false) {
 		if exact { continue }
 		mib :: proc(b: int) -> f64 { return f64(b) / (1 << 20) }
 		fmt.printfln(
-			"view memory: peers %d B (%.1f MiB, %d B a client), server view %d B (%.1f MiB), interest %d B (%.1f MiB), relevant sets %d B (%.1f MiB); total %.1f MiB",
-			last.peers, mib(last.peers), last.peers / VIEW_CLIENTS, last.view, mib(last.view), last.it, mib(last.it), last.outs, mib(last.outs),
-			mib(last.peers + last.view + last.it + last.outs),
+			"view memory: peers %d B (%.1f MiB, %d B a client), server view %d B (%.1f MiB), interest and its sets %d B (%.1f MiB); total %.1f MiB",
+			last.peers, mib(last.peers), last.peers / VIEW_CLIENTS, last.view, mib(last.view), last.it, mib(last.it),
+			mib(last.peers + last.view + last.it),
 		)
 		for rr in runs { if rr.over != 0 { gate_fail("view: %d packets past the %d B cap", rr.over, VIEW_CAP) } }
 	}
@@ -133,14 +132,9 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 		append(&live, id)
 	}
 	it: interest.Interest
-	if !interest.init(&it, {max_n = VIEW_MAX_N, max_views = VIEW_CLIENTS, max_groups = VIEW_GROUPS, dims = 2, radius = VIEW_RADIUS}) { return false }
+	if !interest.init(&it, {max_n = VIEW_MAX_N, max_views = VIEW_CLIENTS, max_groups = VIEW_GROUPS, dims = 2, radius = VIEW_RADIUS, max_relevant = VIEW_RELEVANT}) { return false }
 	defer interest.destroy(&it)
 	if !interest.set_positions_2d(&it, pos) { return false }
-	words := (VIEW_MAX_N + 63) / 64
-	out_words := make([]u64, VIEW_CLIENTS * words)
-	defer delete(out_words)
-	outs := make([][]u64, VIEW_CLIENTS)
-	defer delete(outs)
 	peers := make([]codec.Peer, VIEW_CLIENTS)
 	defer delete(peers)
 	sent := make([][VIEW_RTT + 1]u32, VIEW_CLIENTS)
@@ -152,12 +146,12 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 	}
 	for j in 0 ..< VIEW_ALWAYS { interest.set_always(&it, live[j * 12289], true) or_return }
 	overhead := endpoint.LONG_HEADER + crypto.TAG_BYTES
+	held_cap := [1]int{2 * VIEW_RELEVANT}
 	for v in 0 ..< VIEW_CLIENTS {
-		outs[v] = out_words[v * words:][:words]
-		if !codec.peer_init(&server, &peers[v], VIEW_CAP * VIEW_RATE, VIEW_RATE, overhead) { return false }
+		if !codec.peer_init(&server, &peers[v], VIEW_CAP * VIEW_RATE, VIEW_RATE, overhead, max_held = held_cap[:]) { return false }
 		opened += 1
-		peers[v].kinds[0].relevant = outs[v]
 		interest.view_open(&it, v) or_return
+		peers[v].kinds[0].relevant = interest.view_set(&it, v)
 		eye := [3]f32{f32(next(&rng) % VIEW_FIELD) - VIEW_FIELD / 2, f32(next(&rng) % VIEW_FIELD) - VIEW_FIELD / 2, 0}
 		interest.view_set_grid(&it, v, eye, exact) or_return
 		interest.view_join(&it, v, v % VIEW_GROUPS) or_return
@@ -192,7 +186,8 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 		t0 := time.tick_now()
 		codec.server_capture(&server) or_return
 		t1 := time.tick_now()
-		interest.update(&it, codec.server_present(&server, 0), outs) or_return
+		interest.update(&it, codec.server_present(&server, 0)) or_return
+		for &p, v in peers { p.kinds[0].relevant = interest.view_set(&it, v) }
 		t2 := time.tick_now()
 		now := server.tick
 		for &p, v in peers {
@@ -223,13 +218,12 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 	held := 0
 	for &p in peers {
 		out.stale_max = max(out.stale_max, codec.peer_stale(&p, 0))
-		for w in p.kinds[0].h { held += int(intrinsics.count_ones(w)) }
+		held += codec.peer_held(&p, 0)
 		out.peers += codec.peer_memory(&p)
 	}
 	out.held_mean = f64(held) / VIEW_CLIENTS
 	out.view = codec.view_memory(&server)
 	out.it = interest.memory(&it)
-	out.outs = len(out_words) * 8
 	return true
 }
 

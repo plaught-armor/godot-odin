@@ -173,11 +173,10 @@ Server :: struct {
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
 	tick_rate: int,
-	// Per kind: interest (max_n 0 for a kind every client gets whole), and per connection index
-	// the kind's relevant set it builds each tick (views[k][i], one view per connection index).
+	// Per kind: interest (max_n 0 for a kind every client gets whole; one view per connection
+	// index, whose set it builds each tick), and the ids a client holds of it (0 for max_n).
 	interest:  []interest.Interest,
-	views:     [][][]u64,
-	view_words: [][]u64,
+	max_held:  []int,
 }
 
 // cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
@@ -193,16 +192,15 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 		server_destroy(s)
 		return false
 	}
-	err1, err2, err3, err4, err5, err6, err7, err8: mem.Allocator_Error
+	err1, err2, err3, err4, err5, err6, err7: mem.Allocator_Error
 	s.peers, err1 = make([]codec.Peer, n, allocator)
 	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
 	s.is_live, err4 = make([]bool, n, allocator)
 	s.msgs, err5 = make([]Msg_Conn, n, allocator)
 	s.interest, err6 = make([]interest.Interest, len(max_n), allocator)
-	s.views, err7 = make([][][]u64, len(max_n), allocator)
-	s.view_words, err8 = make([][]u64, len(max_n), allocator)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil {
+	s.max_held, err7 = make([]int, len(max_n), allocator)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil {
 		server_destroy(s)
 		godot.error("odin: Netsync.server_init: out of memory")
 		return false
@@ -218,14 +216,9 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 
 server_destroy :: proc(s: ^Server) {
 	for live, i in s.is_live { if live { codec.peer_destroy(&s.snap, &s.peers[i]) } }
-	for &it, k in s.interest {
-		interest.destroy(&it)
-		delete(s.views[k], s.allocator)
-		delete(s.view_words[k], s.allocator)
-	}
+	for &it in s.interest { interest.destroy(&it) }
 	delete(s.interest, s.allocator)
-	delete(s.views, s.allocator)
-	delete(s.view_words, s.allocator)
+	delete(s.max_held, s.allocator)
 	codec.server_destroy(&s.snap)
 	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
@@ -248,7 +241,7 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 	case .Connected:
 		if s.is_live[i] { conn_drop(s, i) }
 		// No budget until set_budget; culled kinds relevant to nothing until its view and groups.
-		if !codec.peer_init(&s.snap, &s.peers[i]) {
+		if !codec.peer_init(&s.snap, &s.peers[i], max_held = s.max_held) {
 			godot.error("odin: Netsync.server_event: out of memory for connection %d: it gets no snapshots", i)
 			return false
 		}
@@ -258,8 +251,8 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 				codec.peer_destroy(&s.snap, &s.peers[i])
 				return false
 			}
-			mem.zero_slice(s.views[k][i])
-			s.peers[i].kinds[k].relevant = s.views[k][i]
+			// Empty, not nil (nil is every id), until the next server_tick builds it.
+			s.peers[i].kinds[k].relevant = interest.view_set(&it, i)
 		}
 		s.live[i], s.is_live[i] = ev.conn, true
 		codec.input_server_reset(&s.inputs[i])
@@ -316,7 +309,11 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	}
 	if !codec.server_capture(&s.snap) { return false }
 	for &it, k in s.interest {
-		if it.max_n != 0 && !interest.update(&it, codec.server_present(&s.snap, k), s.views[k]) { return false }
+		if it.max_n == 0 { continue }
+		if !interest.update(&it, codec.server_present(&s.snap, k)) { return false }
+		for live, i in s.is_live {
+			if live { s.peers[i].kinds[k].relevant = interest.view_set(&it, i) }
+		}
 	}
 	for live, i in s.is_live {
 		if !live { continue }
@@ -336,33 +333,24 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 // (set_always); a client with none of these gets none of the kind. dims is 2 or 3, radius the view
 // radius and the grid's cell size (a neighbourhood is the 3x3 or 3x3x3 cells around the view, or
 // within radius with set_view's exact). The kind's positions come from set_positions_2d or _3d.
-server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 0) -> bool {
+// A client's set holds at most max_relevant ids (past that it keeps the lowest and logs an
+// error), and a client connecting from now on holds at most twice that of the kind, so its
+// memory follows max_relevant, not the kind's max_n.
+server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 0, max_relevant := 1024) -> bool {
 	if kind < 0 || kind >= len(s.interest) || s.interest[kind].max_n != 0 {
 		godot.error("odin: Netsync.server_interest: kind %d out of range or already culled", kind)
 		return false
 	}
 	n := len(s.peers)
 	max_n := s.snap.max_n[kind]
-	cfg := interest.Config{max_n = max_n, max_views = n, max_groups = max_groups, dims = dims, radius = radius}
+	cfg := interest.Config{max_n = max_n, max_views = n, max_groups = max_groups, dims = dims, radius = radius, max_relevant = max_relevant}
 	it := &s.interest[kind]
 	if !interest.init(it, cfg, s.allocator, engine_log) { return false }
-	words := (max_n + 63) / 64
-	err1, err2: mem.Allocator_Error
-	s.view_words[kind], err1 = make([]u64, n * words, s.allocator)
-	s.views[kind], err2 = make([][]u64, n, s.allocator)
-	if err1 != nil || err2 != nil {
-		godot.error("odin: Netsync.server_interest: out of memory for kind %d", kind)
-		interest.destroy(it)
-		delete(s.view_words[kind], s.allocator)
-		delete(s.views[kind], s.allocator)
-		s.view_words[kind], s.views[kind] = nil, nil
-		return false
-	}
+	s.max_held[kind] = min(2 * it.max_relevant, max_n)
 	for i in 0 ..< n {
-		s.views[kind][i] = s.view_words[kind][i * words:][:words]
 		if !s.is_live[i] { continue }
 		if !interest.view_open(it, i) { return false }
-		s.peers[i].kinds[kind].relevant = s.views[kind][i]
+		s.peers[i].kinds[kind].relevant = interest.view_set(it, i)
 	}
 	return true
 }
