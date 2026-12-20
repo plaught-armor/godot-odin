@@ -389,7 +389,9 @@ server_capture :: proc(s: ^Server) -> bool {
 		// The diff copied the bits it read; a write back changed them again.
 		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids[:nq], nil) }
 		s.stats.quantized += nq
-		view_capture(s, k, sk, pk)
+		// Only these slots can differ from prev: the quantized ids and the ids gone absent.
+		for wi in 0 ..< len(present) { f.sel[wi] |= pk.present[wi] &~ present[wi] }
+		view_capture(s, k, sk, pk, f.sel)
 	}
 	s.stats.captured += 1
 	return true

@@ -533,24 +533,6 @@ check_quat :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, 
 	return true
 }
 
-// ORs BIT into masks[id] when any of the field's LANES lanes differ from base (nil: zero). The
-// generated diff runs its own fused pass for ids nil.
-diff_field :: #force_inline proc "contextless" (cur, base: []$T, ids: []u32, masks: []u64, max_n: int, $LANES: int, $BIT: u64) {
-	if base == nil {
-		for id in ids {
-			d: T
-			for c in 0 ..< LANES { d |= cur[c * max_n + int(id)] }
-			masks[id] |= BIT if d != 0 else 0
-		}
-	} else {
-		for id in ids {
-			d: T
-			for c in 0 ..< LANES { d |= cur[c * max_n + int(id)] ~ base[c * max_n + int(id)] }
-			masks[id] |= BIT if d != 0 else 0
-		}
-	}
-}
-
 abs_enc :: #force_inline proc "contextless" (v: u32, $STEPS: u64, $OFF: u32) -> u32 {
 	when STEPS & (STEPS - 1) == 0 {
 		return v ~ OFF

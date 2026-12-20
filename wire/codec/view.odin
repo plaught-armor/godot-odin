@@ -292,22 +292,39 @@ tick_words :: #force_inline proc "contextless" (all: []u64, words: int, t: u32) 
 	return all[int(t % SNAP_RING) * words:][:words]
 }
 
-// After a capture: which ids changed at the new tick, and changed-since for every ring tick.
+// view_capture sweeps every slot once the touched ids reach 1/VIEW_SWEEP_RATIO of them (Kes rows: 1024 at 100% went 28 to 31 µs on the gather).
 @(private)
-view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind) {
+VIEW_SWEEP_RATIO :: 4
+
+// After a capture: which ids changed at the new tick, and changed-since for every ring tick.
+// touched holds every id whose slot may differ from prev; the rest are equal.
+@(private)
+view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind, touched: []u64) {
 	kd := &s.codec.kinds[k]
 	sc := &s.scratch[k]
 	n := s.max_n[k]
 	w := len(cur.present)
 	t := s.tick
-	kd.diff(cur.blk, prev.blk, n, nil, sc.masks)
+	ids := sc.s[:id_list(touched, sc.s)]
 	ch := tick_words(s.view.changed[k], w, t)
-	for wi in 0 ..< w {
-		ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
-		word: u64
-		#no_bounds_check for mask, b in ms { word |= u64(mask != 0) << uint(b) }
-		ch[wi] = word
-		mem.zero_slice(ms)
+	if len(ids) * VIEW_SWEEP_RATIO >= n {
+		// Dense: one sweep of every slot beats a gather of the touched ones. kd.diff reads a nil ids as every slot.
+		kd.diff(cur.blk, prev.blk, n, nil, sc.masks)
+		for wi in 0 ..< w {
+			ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
+			word: u64
+			#no_bounds_check for mask, b in ms { word |= u64(mask != 0) << uint(b) }
+			ch[wi] = word
+			mem.zero_slice(ms)
+		}
+	} else {
+		// Sparse: diff only the touched ids. A tick with none skips the call, as an empty ids must not reach kd.diff as nil.
+		if len(ids) > 0 { kd.diff(cur.blk, prev.blk, n, ids, sc.masks) }
+		mem.zero_slice(ch)
+		#no_bounds_check for id in ids {
+			ch[id >> 6] |= u64(sc.masks[id] != 0) << (id & 63)
+			sc.masks[id] = 0
+		}
 	}
 	for back in u32(1) ..< SNAP_RING {
 		if back >= t { break }

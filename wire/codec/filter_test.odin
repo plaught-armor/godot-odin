@@ -121,7 +121,7 @@ filter_nan_equal_bits :: proc(t: ^testing.T) {
 
 // Random moves, spawns, despawns, out of range and non-finite values: every tick's block and
 // Capture_Stats counts match a full requantize of every present id against the same previous
-// tick, with and without write back.
+// tick, with and without write back, and the changed bits match a diff of every slot.
 @(test)
 filter_matches_full :: proc(t: ^testing.T) {
 	for write_back in ([2]bool{true, false}) {
@@ -142,6 +142,8 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	defer for b in scratch { delete(b) }
 	ids := make([]u32, 200)
 	defer delete(ids)
+	masks := make([]u64, 200)
+	defer delete(masks)
 	pick :: proc(g: rand.Generator, p: f32) -> bool { return rand.float32(g) < p }
 	val :: proc(g: rand.Generator, lim: f32) -> f32 {
 		if pick(g, 0.02) { return math.nan_f32() }
@@ -198,6 +200,13 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 		for k in 0 ..< 2 {
 			got := w.s.ring[w.s.tick % SNAP_RING].kinds[k].blk
 			if !testing.expectf(t, mem.compare(got, scratch[k]) == 0, "write_back %v tick %d kind %d: the block differs from a full requantize", write_back, tick, k) { return }
+			// The changed bits match a diff of every slot against the tick before.
+			w.codec.kinds[k].diff(got, w.s.ring[(w.s.tick - 1) % SNAP_RING].kinds[k].blk, max_n[k], nil, masks)
+			ch := tick_words(w.s.view.changed[k], len(w.s.ids[k].present), w.s.tick)
+			for m, id in masks[:max_n[k]] {
+				if !testing.expectf(t, (m != 0) == (ch[id >> 6] >> uint(id & 63) & 1 != 0), "tick %d kind %d id %d: changed bit wrong", tick, k, id) { return }
+			}
+			mem.zero_slice(masks)
 			testing.expect_value(t, w.s.capture[k].clamped - before[k].clamped, oracle[k].clamped)
 			testing.expect_value(t, w.s.capture[k].nonfinite - before[k].nonfinite, oracle[k].nonfinite)
 		}

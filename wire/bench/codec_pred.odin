@@ -56,13 +56,13 @@ pred_bench_ship_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []r
 
 @(private = "file")
 pred_bench_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
+	c1 := raw_data(codec.lane_region(u16, cur, 12, 4, max_n))
+	c2 := raw_data(codec.lane_region(u16, cur, 20, 3, max_n))
+	b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
+	b1 := raw_data(codec.lane_region(u16, base, 12, 4, max_n)) if base != nil else nil
+	b2 := raw_data(codec.lane_region(u16, base, 20, 3, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
-		c1 := raw_data(codec.lane_region(u16, cur, 12, 4, max_n))
-		c2 := raw_data(codec.lane_region(u16, cur, 20, 3, max_n))
-		b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
-		b1 := raw_data(codec.lane_region(u16, base, 12, 4, max_n)) if base != nil else nil
-		b2 := raw_data(codec.lane_region(u16, base, 20, 3, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -81,9 +81,17 @@ pred_bench_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []
 		}
 		return
 	}
-	codec.diff_field(codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x2)
-	codec.diff_field(codec.lane_region(u16, cur, 12, 4, max_n), codec.lane_region(u16, base, 12, 4, max_n), ids, masks, max_n, 4, 0x4)
-	codec.diff_field(codec.lane_region(u16, cur, 20, 3, max_n), codec.lane_region(u16, base, 20, 3, max_n), ids, masks, max_n, 3, 0x1)
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 1 | u64(c1[i] | c1[1 * max_n + i] | c1[2 * max_n + i] | c1[3 * max_n + i] != 0) << 2 | u64(c2[i] | c2[1 * max_n + i] | c2[2 * max_n + i] != 0) << 0
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 1 | u64((c1[i] ~ b1[i]) | (c1[1 * max_n + i] ~ b1[1 * max_n + i]) | (c1[2 * max_n + i] ~ b1[2 * max_n + i]) | (c1[3 * max_n + i] ~ b1[3 * max_n + i]) != 0) << 2 | u64((c2[i] ~ b2[i]) | (c2[1 * max_n + i] ~ b2[1 * max_n + i]) | (c2[2 * max_n + i] ~ b2[2 * max_n + i]) != 0) << 0
+		}
+	}
 }
 
 @(private = "file")
@@ -141,9 +149,9 @@ pred_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u3
 
 @(private = "file")
 pred_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(codec.lane_region(u8, cur, 0, 2, max_n))
+	b0 := raw_data(codec.lane_region(u8, base, 0, 2, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(codec.lane_region(u8, cur, 0, 2, max_n))
-		b0 := raw_data(codec.lane_region(u8, base, 0, 2, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -162,7 +170,17 @@ pred_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 		}
 		return
 	}
-	codec.diff_field(codec.lane_region(u8, cur, 0, 2, max_n), codec.lane_region(u8, base, 0, 2, max_n), ids, masks, max_n, 2, 0x1)
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] != 0) << 0
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) != 0) << 0
+		}
+	}
 }
 
 @(private = "file")
