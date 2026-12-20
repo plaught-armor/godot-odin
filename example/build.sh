@@ -157,19 +157,23 @@ python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
 # and the snapshots. wire/bench is a program, built by the bench step.
-for pkg in ../wire ../wire/*/; do
-	pkg=${pkg%/}
-	if [ "$pkg" = ../wire/bench ] || ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
-	# A failing run prints its whole report, which names the failing tests; a passing one, its summary.
-	if ! test_out=$(odin test "$pkg" -o:speed 2>&1); then
+# A failing run prints its whole report, which names the failing tests; a passing one, its summary.
+wire_test() {
+	local test_out
+	if ! test_out=$(odin test "$@" -o:speed 2>&1); then
 		printf '%s\n' "$test_out" | tail -80
-		echo "wire tests: FAIL $pkg"
+		echo "wire tests: FAIL $*"
 		exit 1
 	fi
 	printf '%s\n' "$test_out" | tail -3
+}
+for pkg in ../wire ../wire/*/; do
+	pkg=${pkg%/}
+	if [ "$pkg" = ../wire/bench ] || ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
+	wire_test "$pkg"
 done
 # The endpoint again with rekey_at cut to 1024 failed tags, so its floods rekey on their own.
-odin test ../wire/endpoint -o:speed -define:WIRE_REKEY_AT=1024 2>&1 | tail -3
+wire_test ../wire/endpoint -define:WIRE_REKEY_AT=1024
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
 # are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet
