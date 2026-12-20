@@ -558,6 +558,8 @@ shuffle_kind :: proc(k: ^Kind, rng: ^Rng, shuffle: bool) {
 				l.code = .Raw if c == 0 else .Delta
 				if c == 0 { l.bits, l.steps = 2, 4 }
 			}
+			// codec.raw_put's flip form reads a 2-step Raw lane's mask bit as its own.
+			if l.code == .Raw && l.steps == 2 && f.n != 1 { die("%s: a 2-step raw lane shares its field", f.name) }
 			append(&all, l)
 			k.full_bits += l.bits
 		}

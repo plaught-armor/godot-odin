@@ -526,6 +526,106 @@ lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE:
 	return u32(t), true
 }
 
+// A Raw lane's changed values in a packet form one block, its form picked by size (ties go to
+// the absolute form):
+// - 2 steps (a bool or a one-flag bit_set, always a field of its own): 1 bit, then
+//   1: every value is the baseline's other one, no value bits, or
+//   0: every value absolute. A mask bit does not prove the value flipped: the bits still in
+//   flight join the mask, and a value can flip back while in flight.
+// - 2^b steps (b >= 2: a bit_set, an untagged integer, raw f32 bits, a quaternion's index): 1 bit,
+//   then 1: per value the bits where it differs from the baseline, ascending, each as 1 bit 1 and
+//   its index in length(b - 1) bits, then 1 bit 0; or 0: every value absolute.
+// - other step counts: every value absolute, no form bit.
+@(private)
+raw_put :: #force_inline proc "contextless" (w: ^bits.Writer, cur, base: []$T, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF: u32) {
+	when STEPS == 2 {
+		count, flips := 0, 0
+		for id in c_ids {
+			if masks[id] & BIT == 0 { continue }
+			count += 1
+			flips += int(cur[id] != base[id])
+		}
+		if count == 0 { return }
+		when WIRE_BIT_TRACE { bit_trace.lane_head += 1 }
+		if flips == count {
+			bits.put(w, 1, 1)
+			return
+		}
+		bits.put(w, 0, 1)
+	} else when STEPS == u64(1) << BITS {
+		lb := uint(bits.length(u32(BITS - 1)))
+		count, cost := 0, 0
+		for id in c_ids {
+			if masks[id] & BIT == 0 { continue }
+			count += 1
+			cost += 1 + int(intrinsics.count_ones(u32(cur[id]) ~ u32(base[id]))) * int(lb + 1)
+		}
+		if count == 0 { return }
+		when WIRE_BIT_TRACE { bit_trace.lane_head += 1 }
+		if cost < count * int(BITS) {
+			bits.put(w, 1, 1)
+			for id in c_ids {
+				if masks[id] & BIT == 0 { continue }
+				for x := u32(cur[id]) ~ u32(base[id]); x != 0; x &= x - 1 {
+					bits.put(w, u32(intrinsics.count_trailing_zeros(x)) << 1 | 1, lb + 1)
+				}
+				bits.put(w, 0, 1)
+			}
+			return
+		}
+		bits.put(w, 0, 1)
+	}
+	for id in c_ids {
+		if masks[id] & BIT != 0 { bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
+	}
+}
+
+// Reads raw_put's block in place over the baseline in blk. False on a value out of range or a
+// flipped-bit index past the width or not ascending.
+@(private)
+raw_get :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF: u32) -> bool {
+	when STEPS == 2 || STEPS == u64(1) << BITS {
+		any := false
+		for id in c_ids {
+			if masks[id] & BIT != 0 {
+				any = true
+				break
+			}
+		}
+		if !any { return true }
+		if bits.get(r, 1) == 1 {
+			when STEPS == 2 {
+				for id in c_ids {
+					if masks[id] & BIT != 0 { blk[id] = T(1 - u32(blk[id])) }
+				}
+			} else {
+				lb := uint(bits.length(u32(BITS - 1)))
+				for id in c_ids {
+					if masks[id] & BIT == 0 { continue }
+					x := u32(blk[id])
+					at := 0 // the lowest index the next flipped bit may have
+					for bits.get(r, 1) == 1 {
+						i := int(bits.get(r, lb))
+						if i < at || i >= int(BITS) { return false } // also ends the walk: at most BITS steps
+						x ~= u32(1) << uint(i)
+						at = i + 1
+					}
+					blk[id] = T(x)
+				}
+			}
+			return true
+		}
+	}
+	ok := true
+	for id in c_ids {
+		if masks[id] & BIT == 0 { continue }
+		v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
+		ok &= good
+		blk[id] = T(v)
+	}
+	return ok
+}
+
 // Writes one lane: the values of s_ids absolute, then those of c_ids in the lane's code.
 lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T, s_ids, c_ids: []u32, masks: []u64, $BIT: u64, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
 	// A local copy, so the writer's fields stay in registers: a store into its buffer could alias
@@ -537,9 +637,7 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		if masks[id] & BIT != 0 { bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
 	}
 	when CODE == .Raw {
-		for id in c_ids {
-			if masks[id] & BIT != 0 { bits.put(w, abs_enc(u32(cur[id]), STEPS, OFF), BITS) }
-		}
+		raw_put(w, cur, base, c_ids, masks, BIT, BITS, STEPS, OFF)
 	} else {
 		hist: [33]u32
 		count := 0
@@ -593,12 +691,7 @@ lane_get :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids,
 		blk[id] = T(v)
 	}
 	when CODE == .Raw {
-		for id in c_ids {
-			if masks[id] & BIT == 0 { continue }
-			v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
-			ok &= good
-			blk[id] = T(v)
-		}
+		ok &= raw_get(r, blk, c_ids, masks, BIT, BITS, STEPS, OFF)
 	} else {
 		any := false
 		for id in c_ids {

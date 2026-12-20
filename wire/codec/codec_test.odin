@@ -255,7 +255,7 @@ quant_wrap_edges :: proc(t: ^testing.T) {
 // round-trips, its header names the form, and every single bit flip of it, the mode bit and k
 // included, decodes total: a refusal or every value in range, never a read past the block's end.
 @(private = "file")
-lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, $STEPS: u64, $BITS: uint, $CODE: Lane_Code) {
+lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, head_bits: uint, $STEPS: u64, $BITS: uint, $CODE: Lane_Code) {
 	n := len(cur)
 	ids := make([]u32, n, context.temp_allocator)
 	masks := make([]u64, n, context.temp_allocator)
@@ -265,7 +265,6 @@ lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, $STEPS: u64,
 	lane_put(&w, cur, base, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
 	nb, wok := bits.finish(&w)
 	testing.expect(t, wok)
-	head_bits := uint(1 if want_head == 1 else 2)
 	testing.expect_value(t, u32(buf[0]) & (u32(1) << head_bits - 1), want_head)
 	blk := make([]u32, n, context.temp_allocator)
 	copy(blk, base)
@@ -289,14 +288,30 @@ lane_forms_flip :: proc(t: ^testing.T) {
 	cur, base: [n]u32
 	// Delta, 819201 steps in 20 bits: plain (moves of 0..3), escape (one teleport), full width.
 	for i in 0 ..< n { base[i] = u32(400000 + 37 * i); cur[i] = base[i] + u32(i % 4) }
-	lane_flips(t, cur[:], base[:], 0b10, 819201, 20, .Delta)
+	lane_flips(t, cur[:], base[:], 0b10, 2, 819201, 20, .Delta)
 	cur[5] = 800000
-	lane_flips(t, cur[:], base[:], 0b00, 819201, 20, .Delta)
+	lane_flips(t, cur[:], base[:], 0b00, 2, 819201, 20, .Delta)
 	for i in 0 ..< n { cur[i] = u32(i * 34000) }
-	lane_flips(t, cur[:], base[:], 0b1, 819201, 20, .Delta)
+	lane_flips(t, cur[:], base[:], 0b1, 1, 819201, 20, .Delta)
 	// Wrap, 4096 steps in 12 bits: plain across the wrap, and k = 0 (the lane did not move).
 	for i in 0 ..< n { base[i] = 4094; cur[i] = u32(i % 3) }
-	lane_flips(t, cur[:], base[:], 0b10, 4096, 12, .Wrap)
+	lane_flips(t, cur[:], base[:], 0b10, 2, 4096, 12, .Wrap)
 	for i in 0 ..< n { cur[i] = base[i] }
-	lane_flips(t, cur[:], base[:], 0b10, 4096, 12, .Wrap)
+	lane_flips(t, cur[:], base[:], 0b10, 2, 4096, 12, .Wrap)
+	// Raw, 2 steps: every value flipped (no value bits), then one that flipped back in flight.
+	for i in 0 ..< n { base[i] = u32(i & 1); cur[i] = 1 - base[i] }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 2, 1, .Raw)
+	cur[7] = base[7]
+	lane_flips(t, cur[:], base[:], 0b0, 1, 2, 1, .Raw)
+	// Raw, 2^12 steps: one or two flags flip (the flipped-bit list), then random words (absolute),
+	// then a quaternion-index-like lane whose value stays put (an empty list).
+	for i in 0 ..< n { base[i] = u32(i * 977) & 0xfff; cur[i] = base[i] ~ (u32(1) << uint(i % 12)) ~ (u32(i & 1) << 11) }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 4096, 12, .Raw)
+	for i in 0 ..< n { cur[i] = u32(i * 2731 + 1234) & 0xfff }
+	lane_flips(t, cur[:], base[:], 0b0, 1, 4096, 12, .Raw)
+	for i in 0 ..< n { base[i] = u32(i & 3); cur[i] = base[i] }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 4, 2, .Raw)
+	// Raw, 819201 steps: absolute only, no form bit.
+	for i in 0 ..< n { base[i] = u32(i * 31); cur[i] = u32(i * 34000) }
+	lane_flips(t, cur[:], base[:], u32(cur[0]) & 1, 1, 819201, 20, .Raw)
 }
