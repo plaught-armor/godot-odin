@@ -189,13 +189,22 @@ Server :: struct {
 	tick_peer: []^codec.Peer,
 	tick_ack:  []codec.Ack,
 	tick_conn: []int,
+	// Per culled kind, the scratch of its interest.update ranges over the view words, at most one
+	// per worker (none when the views fit in one word); the kind and pass parallel_for runs.
+	iworkers:  [][]Interest_Worker,
+	upd_kind:  int,
+	upd_pass:  int,
 }
+
+// The struct field interest hides the package inside Server.
+@(private)
+Interest_Worker :: interest.Worker
 
 // cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
 // endpoint.Config.max_conns (0 for 64). tick_rate is server_tick's calls a second, for set_budget.
-// workers is the most threads server_tick encodes on (0 for one per core); each holds its own
-// scratch. Every kind goes whole to every client until server_interest culls it.
+// workers is the most threads server_tick runs interest and encodes on (0 for one per core);
+// each holds its own scratch. Every kind goes whole to every client until server_interest culls it.
 server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator, tick_rate := 60, workers := 0) -> bool {
 	assert(tick_rate >= 1, "odin: Netsync.server_init: tick_rate below 1")
 	s^ = {allocator = allocator, cd = cd, tick_rate = tick_rate}
@@ -205,20 +214,21 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 		server_destroy(s)
 		return false
 	}
-	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12: mem.Allocator_Error
+	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13: mem.Allocator_Error
 	s.peers, err1 = make([]codec.Peer, n, allocator)
 	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
 	s.is_live, err4 = make([]bool, n, allocator)
 	s.msgs, err5 = make([]Msg_Conn, n, allocator)
 	s.interest, err6 = make([]interest.Interest, len(max_n), allocator)
+	s.iworkers, err13 = make([][]interest.Worker, len(max_n), allocator)
 	s.max_held, err7 = make([]int, len(max_n), allocator)
 	s.acks, err8 = make([]codec.Ack, n, allocator)
 	s.workers, err9 = make([]codec.Worker, workers if workers > 0 else max(os.get_processor_core_count(), 1), allocator)
 	s.tick_peer, err10 = make([]^codec.Peer, n, allocator)
 	s.tick_ack, err11 = make([]codec.Ack, n, allocator)
 	s.tick_conn, err12 = make([]int, n, allocator)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil {
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil || err13 != nil {
 		server_destroy(s)
 		godot.error("odin: Netsync.server_init: out of memory")
 		return false
@@ -242,6 +252,11 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 server_destroy :: proc(s: ^Server) {
 	for live, i in s.is_live { if live { codec.peer_destroy(&s.snap, &s.peers[i]) } }
 	for &it in s.interest { interest.destroy(&it) }
+	for ws in s.iworkers {
+		for &wk in ws { interest.worker_destroy(&wk, s.allocator) }
+		delete(ws, s.allocator)
+	}
+	delete(s.iworkers, s.allocator)
 	delete(s.interest, s.allocator)
 	delete(s.max_held, s.allocator)
 	for &wk in s.workers { codec.worker_destroy(&wk) }
@@ -347,7 +362,7 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	if !codec.server_capture(&s.snap) { return false }
 	for &it, k in s.interest {
 		if it.max_n == 0 { continue }
-		if !interest.update(&it, codec.server_present(&s.snap, k)) { return false }
+		if !update_interest(s, k) { return false }
 		for live, i in s.is_live {
 			if live { s.peers[i].kinds[k].relevant = interest.view_set(&it, i) }
 		}
@@ -387,6 +402,38 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 
 STEP_MIN :: 64
 
+// interest.update of kind k: on the main thread when its views fit in one word, else its three
+// range passes over the view words on parallel_for, one range per interest worker.
+@(private)
+update_interest :: proc(s: ^Server, k: int) -> bool {
+	it := &s.interest[k]
+	ws := s.iworkers[k]
+	if len(ws) == 0 { return interest.update(it, codec.server_present(&s.snap, k)) }
+	if !interest.update_begin(it, codec.server_present(&s.snap, k)) { return false }
+	s.upd_kind = k
+	for pass in 1 ..= 3 {
+		s.upd_pass = pass
+		godot.parallel_for(interest_ranges, s, len(ws), 1)
+	}
+	interest.update_end(it)
+	return true
+}
+
+// parallel_for's body: ranges begin ..< end of this pass over the kind's view words.
+@(private)
+interest_ranges :: proc(s: ^Server, begin, end: int) {
+	it, ws := &s.interest[s.upd_kind], s.iworkers[s.upd_kind]
+	nw := interest.view_words(it)
+	for w in begin ..< end {
+		lo, hi := w * nw / len(ws), (w + 1) * nw / len(ws)
+		switch s.upd_pass {
+		case 1: interest.update_build_range(it, lo, hi, &ws[w])
+		case 2: interest.update_copy_range(it, lo, hi)
+		case 3: interest.update_finish_range(it, lo, hi, &ws[w])
+		}
+	}
+}
+
 // parallel_for's body: ranges begin ..< end of this tick's live clients, one worker each.
 @(private)
 step_ranges :: proc(s: ^Server, begin, end: int) {
@@ -415,6 +462,17 @@ server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 
 	it := &s.interest[kind]
 	if !interest.init(it, cfg, s.allocator, engine_log) { return false }
 	s.max_held[kind] = min(2 * it.max_relevant, max_n)
+	if nr := min(interest.view_words(it), len(s.workers)); nr > 1 {
+		ws, err := make([]interest.Worker, nr, s.allocator)
+		if err != nil {
+			godot.error("odin: Netsync.server_interest: out of memory")
+			return false
+		}
+		s.iworkers[kind] = ws
+		for &wk in ws {
+			if !interest.worker_init(it, &wk, s.allocator) { return false }
+		}
+	}
 	for i in 0 ..< n {
 		if !s.is_live[i] { continue }
 		if !interest.view_open(it, i) { return false }

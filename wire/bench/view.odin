@@ -111,7 +111,7 @@ view_pct :: proc(s: []f64) -> (p50, p99: f64) {
 	return s[len(s) / 2], s[min(len(s) - 1, len(s) * 99 / 100)]
 }
 
-// workers > 0 runs the acks and encodes on a pool of that many threads (view-par); then
+// workers > 0 runs interest.update, the acks and the encodes on a pool of that many threads (view-par); then
 // encode_med and encode_p99 are their wall time a tick, in ms, and ack_med is 0.
 view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_Run, workers := 0) -> bool {
 	units := make(#soa[]Bench_Unit, VIEW_MAX_N)
@@ -172,7 +172,7 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 	}
 	pool: View_Pool
 	if workers > 0 {
-		if !view_pool_init(&pool, &server, ptrs, pacts, workers) {
+		if !view_pool_init(&pool, &server, &it, ptrs, pacts, workers) {
 			view_pool_destroy(&pool)
 			return false
 		}
@@ -214,7 +214,11 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 		t0 := time.tick_now()
 		codec.server_capture(&server) or_return
 		t1 := time.tick_now()
-		interest.update(&it, codec.server_present(&server, 0)) or_return
+		if workers > 0 {
+			view_pool_update(&pool, codec.server_present(&server, 0)) or_return
+		} else {
+			interest.update(&it, codec.server_present(&server, 0)) or_return
+		}
 		for &p, v in peers { p.kinds[0].relevant = interest.view_set(&it, v) }
 		t2 := time.tick_now()
 		now := server.tick
