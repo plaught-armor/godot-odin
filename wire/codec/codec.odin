@@ -94,6 +94,7 @@ Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 //   get      the mirror of put, in place: blk holds the baseline's values for c_ids and zero for
 //            s_ids, and ends holding the new values. Then the field checks (quaternions, norms).
 //   apply    dequantizes into the game's fields the fields set in masks[id] (masks nil: all).
+//   smooth   the prediction's smoothing offsets of the float and quaternion fields (smooth.odin).
 // src and dst point at the game's storage: for a state kind one ^#soa[]Kind of max_n slots indexed
 // by id; for the input row one pointer per --input struct, in the order given to the generator.
 Kind :: struct {
@@ -109,6 +110,8 @@ Kind :: struct {
 	put:         Put_Proc,
 	get:         Get_Proc,
 	apply:       Apply_Proc,
+	smooth_w:    int, // offsets per predicted slot (smooth.odin): its float components, 4 per quaternion
+	smooth:      Smooth_Proc, // nil for the input row
 }
 
 // The id map's constants as the generator gives them; the driver masks them to the id space.

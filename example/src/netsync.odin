@@ -4,7 +4,8 @@
 // client of the generated codec (src/gen_codec.odin); one-off messages echoed at 20% loss, on the
 // Ring and over io_uring sockets through the conditioner with 300 ms of jitter; message edges over
 // io_uring (a full batch, a max-length message, refused batches); and real UDP on 127.0.0.1 in
-// both security modes. The client is a spectator: its input packets carry only its acks.
+// both security modes. The client is a spectator there: its input packets carry only its acks;
+// src/netsync_predict.odin adds a client that predicts its own ship at 10% loss.
 // wire's own tests cover its transport, handshake, channels and snapshot cases, bad acks among
 // them. Bag.netsync_check runs these.
 package example
@@ -1042,6 +1043,7 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_message_edges,
 		net_case_udp_encrypted,
 		net_case_udp_plaintext,
+		net_case_predict,
 	}
 	b := strings.builder_make(context.temp_allocator)
 	all := true

@@ -36,6 +36,14 @@ off_bench_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+off_bench_unit_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Bench_Unit)(src[0])^
+	d0 := (^#soa[]Bench_Unit)(dst[0])^ if op == .Draw else s0
+	codec.smooth_f32(op, ([^]f32)(raw_data(s0.pos)), ([^]f32)(raw_data(d0.pos)), ids, slots, offs, save, 4, 0, 3, 0.0, snap, decay)
+	codec.smooth_f32(op, ([^]f32)(raw_data(s0.hp)), ([^]f32)(raw_data(d0.hp)), ids, slots, offs, save, 4, 3, 1, 0.0, snap, decay)
+}
+
+@(private = "file")
 off_bench_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
 		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
@@ -107,7 +115,7 @@ off_bench_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 @(private = "file")
 off_kinds := [?]codec.Kind{
 	{name = "Bench_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = off_bench_unit_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
-		capture = off_bench_unit_capture, diff = off_bench_unit_diff, put = off_bench_unit_put, get = off_bench_unit_get, apply = off_bench_unit_apply},
+		capture = off_bench_unit_capture, diff = off_bench_unit_diff, put = off_bench_unit_put, get = off_bench_unit_get, apply = off_bench_unit_apply, smooth_w = 4, smooth = off_bench_unit_smooth},
 }
 
 @(private = "file")

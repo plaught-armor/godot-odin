@@ -182,9 +182,11 @@ codecs=(
 	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
 	"bench/codec_off.odin|../wire/bench --package wire_bench --prefix off_ --state Bench_Unit --seed 0xbe4c --wire ../ --no-shuffle"
 	"bench/codec_msg.odin|../wire/bench --package wire_bench --prefix msg_ --message Bench_Purchase --message Bench_World --seed 0xbe4d --wire ../"
+	"bench/codec_pred.odin|../wire/bench --package wire_bench --prefix pred_ --state Bench_Ship --input Bench_Move --seed 0xbe4e --wire ../"
 	"codec/codec_gen_test.odin|../wire/codec --package codec --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
 	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
 	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
+	"codec/codec_gen_wide_test.odin|../wire/codec --package codec --wire ../ --prefix wide_ --state Test_Wide --state Test_Unit --seed 0x77de"
 	"codec/codec_gen_msg_test.odin|../wire/codec --package codec --wire ../ --prefix msg_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d73"
 	"codec/codec_gen_msg_seed_test.odin|../wire/codec --package codec --wire ../ --prefix msgseed_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d74"
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
@@ -200,6 +202,9 @@ done
 # example's own netsync codec, from Net_Unit in src/netsync.odin.
 "$scratch/codecgen" src --out "$scratch/codec/example_gen_codec.odin" --package example --prefix net_ --state Net_Unit --message Net_Buy --message Net_Say --seed 0x6e65 >/dev/null
 if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then echo "codec golden src/gen_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
+# and the predicted ship's, from Pred_Ship and Pred_Move in src/netsync_predict.odin.
+"$scratch/codecgen" src --out "$scratch/codec/example_gen_pred_codec.odin" --package example --prefix pship_ --state Pred_Ship --input Pred_Move --seed 0x7072 >/dev/null
+if ! diff -u src/gen_pred_codec.odin "$scratch/codec/example_gen_pred_codec.odin"; then echo "codec golden src/gen_pred_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
 # Message types codecgen refuses: each case is the error it prints, then a package's source.
 bad_msgs=(

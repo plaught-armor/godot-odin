@@ -44,6 +44,14 @@ net_net_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []
 }
 
 @(private = "file")
+net_net_unit_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Net_Unit)(src[0])^
+	d0 := (^#soa[]Net_Unit)(dst[0])^ if op == .Draw else s0
+	codec.smooth_f32(op, ([^]f32)(raw_data(s0.pos)), ([^]f32)(raw_data(d0.pos)), ids, slots, offs, save, 4, 0, 3, 0.0, snap, decay)
+	codec.smooth_f32(op, ([^]f32)(raw_data(s0.hp)), ([^]f32)(raw_data(d0.hp)), ids, slots, offs, save, 4, 3, 1, 0.0, snap, decay)
+}
+
+@(private = "file")
 net_net_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
 		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
@@ -230,7 +238,7 @@ net_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Net_Msg, a: ^codec.Ms
 @(private = "file")
 net_kinds := [?]codec.Kind{
 	{name = "Net_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 74, field_names = net_net_unit_names[:], id_map = {mul = 0x30d22f7f, xor = 0x64d3362a},
-		capture = net_net_unit_capture, diff = net_net_unit_diff, put = net_net_unit_put, get = net_net_unit_get, apply = net_net_unit_apply},
+		capture = net_net_unit_capture, diff = net_net_unit_diff, put = net_net_unit_put, get = net_net_unit_get, apply = net_net_unit_apply, smooth_w = 4, smooth = net_net_unit_smooth},
 }
 
 @(private = "file")

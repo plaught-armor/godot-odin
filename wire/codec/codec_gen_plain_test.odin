@@ -74,6 +74,16 @@ plain_test_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids:
 }
 
 @(private = "file")
+plain_test_ship_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Test_Ship)(src[0])^
+	d0 := (^#soa[]Test_Ship)(dst[0])^ if op == .Draw else s0
+	smooth_f32(op, ([^]f32)(raw_data(s0.pos)), ([^]f32)(raw_data(d0.pos)), ids, slots, offs, save, 11, 0, 3, 0.0, snap, decay)
+	smooth_quat(op, ([^][4]f32)(raw_data(s0.rot)), ([^][4]f32)(raw_data(d0.rot)), ids, slots, offs, save, 11, 3, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.vel)), ([^]f32)(raw_data(d0.vel)), ids, slots, offs, save, 11, 7, 3, 0.0, snap, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.yaw)), ([^]f32)(raw_data(d0.yaw)), ids, slots, offs, save, 11, 10, 1, 6.2832, snap, decay)
+}
+
+@(private = "file")
 plain_test_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
 		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
@@ -200,6 +210,14 @@ plain_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids:
 	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), ids, cs, log, "Test_Unit.kind", 0x4, u8, 0xff)
 	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), ids, cs, log, "Test_Unit.alive", 0x8, u8, 0x1)
 	if write_back { plain_test_unit_apply(src, cur, max_n, ids, nil) }
+}
+
+@(private = "file")
+plain_test_unit_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Test_Unit)(src[0])^
+	d0 := (^#soa[]Test_Unit)(dst[0])^ if op == .Draw else s0
+	smooth_f32(op, ([^]f32)(raw_data(s0.pos)), ([^]f32)(raw_data(d0.pos)), ids, slots, offs, save, 4, 0, 3, 0.0, snap, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.hp)), ([^]f32)(raw_data(d0.hp)), ids, slots, offs, save, 4, 3, 1, 0.0, snap, decay)
 }
 
 @(private = "file")
@@ -365,9 +383,9 @@ plain_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, i
 @(private = "file")
 plain_kinds := [?]Kind{
 	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, full_bits = 225, field_names = plain_test_ship_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
-		capture = plain_test_ship_capture, diff = plain_test_ship_diff, put = plain_test_ship_put, get = plain_test_ship_get, apply = plain_test_ship_apply},
+		capture = plain_test_ship_capture, diff = plain_test_ship_diff, put = plain_test_ship_put, get = plain_test_ship_get, apply = plain_test_ship_apply, smooth_w = 11, smooth = plain_test_ship_smooth},
 	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = plain_test_unit_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
-		capture = plain_test_unit_capture, diff = plain_test_unit_diff, put = plain_test_unit_put, get = plain_test_unit_get, apply = plain_test_unit_apply},
+		capture = plain_test_unit_capture, diff = plain_test_unit_diff, put = plain_test_unit_put, get = plain_test_unit_get, apply = plain_test_unit_apply, smooth_w = 4, smooth = plain_test_unit_smooth},
 }
 
 @(private = "file")

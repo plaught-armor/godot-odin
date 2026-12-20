@@ -30,6 +30,20 @@ Test_Ship :: struct {
 	yaw:   f32                   `wire:"min=0,max=6.2832,q=0.0016,wrap"`,
 }
 
+// A wide row for the owned-ops bound (snap_owned_bound): many lanes and fields, most of them
+// full width. codec_gen_wide_test.odin, with Test_Unit.
+Test_Wide :: struct {
+	p0, p1, p2, p3: [3]f32 `wire:"min=-100000,max=100000,q=0.0001"`,
+	r0, r1:         quaternion128 `wire:"quat=15"`,
+	h0, h1, h2, h3: f32,
+	h4, h5, h6, h7: f32,
+	s0, s1, s2, s3: i32,
+	s4, s5, s6, s7: i32,
+	team:           Test_Team,
+	flags:          bit_set[Test_Flag; u8],
+	alive:          bool,
+}
+
 // The stage 1 bench row: pos and a Unit.
 Test_Unit :: struct {
 	pos:   [3]f32 `wire:"min=-4096,max=4096,q=0.01"`,

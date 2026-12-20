@@ -357,6 +357,72 @@ After an applied snapshot, `codec.client_present(&client.snap, kind)` is the pre
 by id, and `client.snap.events[kind]` lists the ids that spawned and despawned. The client writes
 its captured input back quantized, so it predicts with the values the server will see.
 
+A predicting client runs ahead of the server, at the tick its input must reach the server by.
+`codec.client_clock(&clock, &client.snap, now_ns)` (after `codec.clock_init(&clock, rate)`) says
+how many ticks to run this frame: the client runs ticks `clock.tick - n + 1` to `clock.tick`. Each
+snapshot carries the slack the server saw, the newest input tick it received from the client minus
+its own tick. The clock steers that slack to `1 + jitter`, the spread of the last `CLOCK_SAMPLES`
+snapshot arrival times in ticks. Off by 1 to `CLOCK_JUMP_AT` ticks, it runs each tick
+`CLOCK_DILATE` longer or shorter; further off (at the join, after a route change or a long stall)
+it jumps, running up to `CLOCK_JUMP` extra ticks in one frame or holding for up to as many, and
+keeps jumping until it is within a tick. After a jump it holds its pace until the slack shows an
+input sent after it. A host frame longer than `CLOCK_JUMP + 1` ticks drops the rest of its time
+and skips forward, so one frame runs at most `2 × CLOCK_JUMP + 2` ticks. `clock.stats` counts
+the ticks run, skipped, stalled, run short and long, and the host time dropped. At 60 Hz the clock
+settles within 2 s plus a round trip of the join, and within 2 s of a 300 ms route change or a 2 s stall.
+
+### Prediction
+
+`Netsync.client_predict` turns a client's prediction on (`codec.Predict`, with the clock above):
+the client runs its own ids ahead of the snapshots, from its inputs, so its avatar answers at
+once. The server marks those ids with `Netsync.set_owned`, so their changes go the tick they
+happen.
+
+```odin
+// once, after client_init
+inputs := [1]rawptr{&move} // the game's --input structs, captured each tick
+max_pred := [1]int{1}     // per kind, the most ids predicted, up to codec.PRED_MAX (64)
+Netsync.client_predict(&client, inputs[:], max_pred[:], step, game, tick_rate)
+// once the avatar is known (its id from a message, say)
+Netsync.predict_add(&client, 0, avatar)
+
+// step: one tick of the predicted ids, from the input structs; it writes only them
+step :: proc(user: rawptr, tick: u32, replay: bool) {
+	unit := &game(user).units[avatar]
+	unit.pos += game(user).move.dir * SPEED / TICK_RATE
+}
+
+// each frame, after polling: set move, then
+Netsync.client_frame(&client, &ep, now_ns) // runs the ticks due and sends their inputs
+endpoint.flush(&ep, now_ns)
+draw := [1]rawptr{&drawn} // storage like dst; nil skips a kind
+Netsync.client_draw(&client, draw[:]) // the predicted ids' floats and quaternions, smoothed
+```
+
+The server's side is unchanged: `set_owned(&server, conn, 0, avatar)` after the spawn, and the
+same `server_input` and step each tick. The step must match the server's, quantized the same
+way: the client's captures write each value back as the server will see it.
+
+Each snapshot applied in `client_event` reconciles: every predicted id is compared with the
+snapshot at its tick. All equal, the prediction stands. Any one differs, every predicted id
+takes the snapshot's value and the inputs since are replayed, `replay` true in the step. The
+jump from the old prediction to the new one goes into an offset per float and quaternion field,
+which `client_frame` halves every `codec.PRED_HALF_LIFE` (100 ms), so `client_draw` glides onto
+the state instead of jumping. `set_snap_dist(&client, kind, dist)` draws a correction that takes
+a float field's offset past `dist` at once (a teleport). A snapshot more than `PRED_RING - 1`
+(63) ticks behind has no inputs left to replay: it is taken as it is, the clock stays where it
+is, and every recorded tick turns stale, since it holds the timeline before the take. The next
+snapshot within reach is taken and replayed up to the clock without a compare (`forced`, not a
+misprediction); the ticks compare again from there. A too_far take and the forced replay after it
+go into the offsets the same way: the drawn values stay put through both, and only the real error
+is left to glide. A snapshot past the predicted tick (the client behind, as at the start) is taken
+as the newest predicted tick, with no fold: it moves the state on in time, so the drawn values move
+with it while the old offsets decay. The live ticks up to it send their inputs but do not step, and when the clock starts or jumps ahead,
+the ticks it skips are stepped with the next tick's input and sent, so each recorded tick holds
+that tick's state. `client.pred.stats` counts
+the checks, mispredictions, replayed ticks and the rest. A predicting client sends its inputs
+only through `client_frame`: `client_send_input` refuses a `src` for it.
+
 One `Server` or `Client` per endpoint, on the endpoint's thread. `codec.Stats` and
 `codec.Input_Stats` count captures, fulls, deltas, acks, refusals and bytes. A packet that fails a
 check changes nothing and is counted, with no engine error: bad input comes from the network, it
@@ -409,7 +475,7 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 
 | Packet | Fields |
 |---|---|
-| Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
+| Snapshot | tick 32 bits, input slack 8 bits (signed: the newest input tick the server received from the client, late or ahead ones too, minus tick, clamped to ±127; -128 before any input), baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
 | Input | ack 32 bits, applied mask 32 bits (bit i: the client applied tick ack - 1 - i), newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
 A client sends its last 3 input ticks in each packet by default (`redundancy` in
@@ -424,7 +490,12 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 | Name | Value | Meaning |
 |---|---|---|
 | `codec.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
-| `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
+| `codec.INPUT_RING` | 128 | input ticks the server keeps per client |
+| `codec.SLACK_NONE` | -128 | a snapshot's slack before the server has any input from the client |
+| `codec.CLOCK_SAMPLES` | 32 | snapshot arrival times the client clock measures jitter over |
+| `codec.CLOCK_JUMP_AT` | 8 | ticks of slack error past which the clock jumps instead of dilating |
+| `codec.CLOCK_JUMP` | 16 | the most ticks one jump skips or stalls |
+| `codec.CLOCK_DILATE` | 0.05 | how much longer or shorter a tick runs while the slack is off |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; a snapshot never passes it, and what does not fit goes in later ticks |
 | `codec.FLY` | 32 | snapshots in flight per client; the ack mask covers them, and one unacked this long brings a full snapshot |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
@@ -546,6 +617,20 @@ packet every few ticks. The cap a packet never passes is the larger of the rate'
 and the floor: the header plus the largest single entity's ops. A rate below the floor is raised
 to it, logged as a warning. `set_budget` returns the cap in bytes a tick.
 
+A client's own entities (its avatar, its projectiles) go the tick they change, whatever the
+budget: `Netsync.set_owned(s, conn, kind, id, on)` marks up to `OWNED_MAX` (8) ids of each kind.
+An owned id is relevant even when the culled set lacks it, and its ops come out of a reserve
+the rest of the packet cannot spend: budget, packet ids and room in the hold list. A packet
+trimmed to the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB
+message cap; the credit then goes below zero, at most one packet's worth, and later ticks pay it
+back. A full snapshot in flight still holds every op back, owned ones too, until it is acked or
+lost, and the full carries them. `set_owned` refuses, logged as an error, an id that would break
+the reserve: a ninth of a kind, an untracked id when the other tracked ids and the owned ones
+would pass the hold cap, or one that would take the owned ops alone past half the message cap
+(`owned_bits` against `OWNED_BITS_MAX`). Turning ownership off never fails. So every owned op
+goes; one that could not would count in `Peer_Stats.owned_late` and `Stats.owned_late`, logged
+as an error.
+
 A despawned id stays out of the free list while any client still holds it, and goes back once
 the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client
 still holds; past that, spawn fails, logged.
@@ -598,8 +683,10 @@ game's `#soa` slices are `max_n` slots from the start.
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
-| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
-| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops |
+| Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
+| Prediction | `PRED_RING` (64) input rows; per predicted kind `PRED_RING × max_pred` slots, two blocks of `max_n` slots, and `2 × max_pred` smoothing offsets of 4 bytes per float (16 per quaternion), plus about 1.3 KiB of ids and masks per kind |
+| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
+| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops, and 4 bytes per id of the largest kind to join owned ids into a relevant set |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
@@ -902,12 +989,36 @@ shrunk until the granted queue holds it with 25% to spare (6990 datagrams), and 
 drop nothing. The drain time counts every receive call, the empty polls between ticks included,
 a fixed cost that 6990 datagrams spread thin.
 
+Prediction (`wbench predict`), one client predicting n_pred owned ships (position, rotation and
+velocity, smoothed) against an in-process server. The snapshot of each server tick is applied at
+once while the client runs D ticks ahead, so each reconcile compares the row D ticks back. In µs,
+the median per call:
+
+| n_pred | D | `predict_tick` | `predict_reconcile`, clean | `predict_reconcile`, mispredict |
+|---|---|---|---|---|
+| 1 | 4 | 0.41 | 0.35 | 0.82 |
+| 1 | 16 | 0.41 | 0.35 | 1.97 |
+| 1 | 62 | 0.41 | 0.34 | 6.45 |
+| 8 | 4 | 0.73 | 0.53 | 2.45 |
+| 8 | 16 | 0.73 | 0.53 | 7.24 |
+| 8 | 62 | 0.74 | 0.53 | 25.7 |
+| 64 | 4 | 4.71 | 1.99 | 21.4 |
+| 64 | 16 | 4.73 | 1.98 | 73.3 |
+| 64 | 62 | 4.72 | 2.00 | 277 |
+
+Clean: both sides step the ships the same, and every reconcile compares equal. Mispredict: the
+server nudges every owned ship each tick, so every reconcile rolls back, folds the correction into
+the offsets and replays D ticks. Each replayed tick costs about what a live tick does (the game's
+step plus the capture), so a misprediction costs about D live ticks. The run gates on each row's
+reconciles being the kind it names: 600 checks with no misprediction when clean, and 600
+mispredictions replaying 600 × D ticks otherwise.
+
 ## Roadmap
 
 1. Done: `wire` (UDP and ring transports, Noise endpoint, channels, snapshot) and `godot/Netsync`.
 2. Done: the generated codec (`tools/codecgen`): quantization, bit packing, id-based spawns and despawns, inputs with the ack, and a per-build shuffle of the packet layout.
 3. Done: the io_uring transport (`.Uring`).
 4. Replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
-5. Client prediction and reconciliation.
+5. Done: client prediction and reconciliation, with a clock that keeps the inputs on time and smoothed corrections.
 6. Server-side validation of client input, and bot detection that flags players rather than banning them.
 7. NAT traversal, connect tokens, and tools to inspect traffic.
