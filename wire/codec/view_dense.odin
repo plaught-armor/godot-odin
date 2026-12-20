@@ -46,6 +46,20 @@ put_bits :: #force_inline proc "contextless" (out: []u32, n: int, m: u64, base: 
 	return n
 }
 
+// Zeroes the words of bits that sorted ids set: every word once there are as many ids.
+@(private)
+clear_sorted :: proc "contextless" (bits: []u64, ids: []u32) #no_bounds_check {
+	if len(ids) >= len(bits) {
+		intrinsics.mem_zero(raw_data(bits), len(bits) * size_of(u64))
+		return
+	}
+	for id in ids { bits[id >> 6] = 0 }
+}
+
+// Relevant ids a word, on average, from which find_cands_dense takes S off the list.
+@(private)
+RUN_IDS :: 8
+
 // find_cands for a dense kind: the same classes as find_cands_sparse, a word at a time. With rp
 // the present relevant ids and T = H | P: S rp & ~T, and of H & ~P: D ~rp, D+S rp & X & ~U,
 // C rp & ~X & ~U & since. A full's S is every rp id. U first loses the ids that changed this tick.
@@ -61,19 +75,49 @@ find_cands_dense :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Sna
 	cds := v.cand[int(Op.DS) * v.sum_n + at:]
 	cc := v.cand[int(Op.C) * v.sum_n + at:]
 	ns, nd, nds, nc := 0, 0, 0, 0
-	// The relevant list as bits, in scratch (zero between uses); nil relevant is every id.
+	// The relevant list as bits, in scratch (zero between uses); nil relevant is every id. With a
+	// list, S comes straight off it, in order, as in find_cands_sparse: cheaper than the bits.
+	rel := pk.relevant
 	rb := pres
-	if pk.relevant != nil {
-		rb = v.scr[:w]
-		#no_bounds_check for id in pk.relevant { rb[id >> 6] |= u64(1) << (id & 63) }
-	}
 	h, x, pp, u := pk.h[:w], pk.x[:w], pk.p[:w], pk.u[:w]
 	if full {
-		#no_bounds_check for wi in 0 ..< w {
-			u[wi] &~= ch[wi]
-			ns = put_bits(cs, ns, rb[wi] & pres[wi], u32(wi << 6))
+		#no_bounds_check for wi in 0 ..< w { u[wi] &~= ch[wi] }
+		if rel == nil {
+			#no_bounds_check for wi in 0 ..< w { ns = put_bits(cs, ns, pres[wi], u32(wi << 6)) }
+		} else {
+			#no_bounds_check for id in rel {
+				cs[ns] = id
+				ns += int(pres[id >> 6] >> (id & 63) & 1)
+			}
 		}
 	} else {
+		// A dense list (RUN_IDS ids a word on average) goes a word's run of ids at a time: S off
+		// the list, and the run's bits into scratch, gathered in a register and stored once. A
+		// sparser list's runs are too short for that loop to predict: its bits go in one at a
+		// time and S comes off the words below.
+		listed := false
+		if rel != nil {
+			rb = v.scr[:w]
+			if len(rel) >= RUN_IDS * w {
+				listed = true
+				i := 0
+				#no_bounds_check for i < len(rel) {
+					wi := rel[i] >> 6
+					m := pres[wi] &~ (h[wi] | pp[wi])
+					bits: u64
+					for i < len(rel) && rel[i] >> 6 == wi {
+						id := rel[i]
+						cs[ns] = id
+						ns += int(m >> (id & 63) & 1)
+						bits |= u64(1) << (id & 63)
+						i += 1
+					}
+					rb[wi] = bits
+				}
+			} else {
+				#no_bounds_check for id in rel { rb[id >> 6] |= u64(1) << (id & 63) }
+			}
+		}
 		since := tick_words(v.since[k], w, p.acked)
 		#no_bounds_check for wi in 0 ..< w {
 			r := rb[wi] & pres[wi]
@@ -84,15 +128,13 @@ find_cands_dense :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Sna
 			base := u32(wi << 6)
 			held := hw &~ pw
 			rest := held & r &~ uu
-			ns = put_bits(cs, ns, r &~ (hw | pw), base)
+			if !listed { ns = put_bits(cs, ns, r &~ (hw | pw), base) }
 			nd = put_bits(cd, nd, held &~ r, base)
 			nds = put_bits(cds, nds, rest & x[wi], base)
 			nc = put_bits(cc, nc, rest &~ x[wi] & since[wi], base)
 		}
 	}
-	if pk.relevant != nil {
-		#no_bounds_check for id in pk.relevant { rb[id >> 6] = 0 }
-	}
+	if rel != nil && !full { clear_sorted(rb, rel) }
 	cn := v.cand_n[k * len(Op):][:len(Op)]
 	cn[Op.S], cn[Op.D], cn[Op.DS], cn[Op.C] = ns, nd, nds, nc
 }

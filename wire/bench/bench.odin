@@ -8,6 +8,7 @@ import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:slice"
+import "core:strconv"
 import "core:time"
 import "../transport"
 import "../crypto"
@@ -275,7 +276,7 @@ main :: proc() {
 	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
 	// profiling them, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
 	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin), "wbench view" only the culling
-	// and budget rows (view.odin). Every row runs even when a gate before it failed; the failures are printed
+	// and budget rows (view.odin), "wbench layout" only the layout rows (layout.odin). Every row runs even when a gate before it failed; the failures are printed
 	// together at the end, and any fails the run.
 	arg := os.args[1] if len(os.args) >= 2 else ""
 	switch arg {
@@ -284,6 +285,7 @@ main :: proc() {
 	case "rekey": bench_rekey()
 	case "view": bench_view()
 	case "view-once": bench_view(true)
+	case "layout": bench_layout(strconv.atoi(os.args[2]) if len(os.args) >= 3 else 0)
 	case:
 		if arg != "snapshot" && arg != "messages" { bench_io() }
 		if arg == "" {
