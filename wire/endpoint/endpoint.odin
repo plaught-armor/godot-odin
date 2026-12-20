@@ -1037,18 +1037,21 @@ key_failed :: proc(e: ^Endpoint, ci: int, cur, next: bool) -> bool {
 // short_next gives, nearest first, until one opens: at most SHORT_TRIES tries, each under the
 // keys open_try allows. On success *opened is the seq it opened at. A packet no try opened
 // counts once in auth_failed (none if it was never tried). Tag 16 zeroes body on a failed try,
-// so the ciphertext is kept in e.scratch, but only when a second try exists: a packet in order
-// costs one check and no copy.
+// so the ciphertext is kept in e.scratch, but only when a second try exists, which tag 16 must
+// look up before the first try. Tag 8 leaves body whole and looks it up only after the first try
+// fails: a packet in order costs one check, no replay-window walk and no copy.
 @(private)
 open_short :: proc(e: ^Endpoint, ci: int, seq: u64, short: bool, aad, body, tag: []u8, opened: ^u64) -> bool {
 	c := &e.conns[ci]
 	at := seq
-	next_at := short_next(&c.sess.rx, at) if short else 0
-	keep := next_at != 0 && len(tag) != crypto.SHORT_TAG_BYTES
+	early := short && len(tag) != crypto.SHORT_TAG_BYTES
+	next_at := short_next(&c.sess.rx, at) if early else 0
+	keep := next_at != 0
 	if keep { copy(e.scratch, body) }
 	tried := false
 	for i in 0 ..< SHORT_TRIES {
 		if i > 0 {
+			if i == 1 && short && !early { next_at = short_next(&c.sess.rx, seq) }
 			if next_at == 0 { break }
 			at = next_at
 			next_at = short_next(&c.sess.rx, at)
