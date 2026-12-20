@@ -191,14 +191,20 @@ id_alloc :: proc "contextless" (s: ^Id_Set, tick: u32) -> (id: u32, ok: bool) {
 	return id, true
 }
 
-// Releases a present id at tick (at least 1); false (and no change) for an id not present.
-id_release :: proc "contextless" (s: ^Id_Set, id: u32, tick: u32) -> bool {
+// Releases a present id at tick (at least 1), queued when free is true; else id_free queues it
+// later. false (and no change) for an id not present.
+id_release :: proc "contextless" (s: ^Id_Set, id: u32, tick: u32, free := true) -> bool {
 	if int(id) >= s.max_n || !id_has(s.present, id) { return false }
 	s.present[id >> 6] &~= u64(1) << (id & 63)
+	if free { id_free(s, id, tick) }
+	return true
+}
+
+// Queues a released id, taken again no sooner than SNAP_RING ticks after tick.
+id_free :: proc "contextless" (s: ^Id_Set, id: u32, tick: u32) {
 	at := (s.head + s.nfree) % s.max_n
 	s.queue[at], s.freed[at] = id, max(tick, 1)
 	s.nfree += 1
-	return true
 }
 
 id_has :: #force_inline proc "contextless" (present: []u64, id: u32) -> bool {

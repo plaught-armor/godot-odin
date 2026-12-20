@@ -129,13 +129,9 @@ Server :: struct {
 	capture:      []Capture_Stats, // per kind
 	write_back:   bool,
 	out:          []u8, // endpoint.MAX_MESSAGE
+	view:         View_Server,
 }
 
-// The server's state for one client.
-Peer :: struct {
-	baseline:  u32, // tick of the last ack taken, 0 for none
-	full_tick: u32, // tick of the last full snapshot sent
-}
 
 Client :: struct {
 	using common: Snap_Common,
@@ -180,10 +176,6 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 			transport.logf(log, .Error, "wire: %s: kind %s: no #soa slice", who, codec.kinds[k].name)
 			return false
 		}
-	}
-	if b := max_bits(codec, max_n); (b + 7) / 8 > endpoint.MAX_MESSAGE {
-		transport.logf(log, .Error, "wire: %s: the largest packet at max_n %v is %d bytes, past the %d-byte message limit", who, max_n, (b + 7) / 8, endpoint.MAX_MESSAGE)
-		return false
 	}
 	snaps: [SNAP_RING + 1]^Snap
 	for &r, i in c.ring { snaps[i] = &r }
@@ -265,6 +257,7 @@ server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allo
 		if !ok { break }
 		ok = id_set_init(&s.ids[k], max_n[k], allocator)
 	}
+	if ok { ok = view_server_init(s) }
 	if !ok {
 		transport.logf(log, .Error, "wire: codec.server_init: out of memory")
 		server_destroy(s)
@@ -278,6 +271,7 @@ server_destroy :: proc(s: ^Server) {
 	delete(s.ids, s.allocator)
 	delete(s.capture, s.allocator)
 	delete(s.out, s.allocator)
+	view_server_destroy(s)
 	common_destroy(&s.common)
 	s^ = {}
 }
@@ -286,16 +280,20 @@ server_destroy :: proc(s: ^Server) {
 // or still waiting out its reuse delay (Id_Set).
 server_spawn :: proc(s: ^Server, kind: int) -> (id: u32, ok: bool) {
 	id, ok = id_alloc(&s.ids[kind], s.tick + 1)
-	if !ok { transport.logf(s.log, .Error, "wire: codec.server_spawn: kind %s: no free id among %d", s.codec.kinds[kind].name, s.max_n[kind]) }
+	if !ok {
+		transport.logf(s.log, .Error, "wire: codec.server_spawn: kind %s: no free id among %d (%d despawned, still held by clients)", s.codec.kinds[kind].name, s.max_n[kind], held_despawned(s, kind))
+	}
 	return
 }
 
 // Despawns a present entity of kind from the next capture; false, logged, for an id not present.
 server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
-	if !id_release(&s.ids[kind], id, s.tick + 1) {
+	held := int(id) < s.max_n[kind] && s.view.holds[kind][id] != 0
+	if !id_release(&s.ids[kind], id, s.tick + 1, !held) {
 		transport.logf(s.log, .Error, "wire: codec.server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
 		return false
 	}
+	if held { s.view.waiting[kind][id >> 6] |= u64(1) << (id & 63) }
 	return true
 }
 
@@ -324,100 +322,10 @@ server_capture :: proc(s: ^Server) -> bool {
 		ids := s.scratch[k].s
 		n := id_list(sk.present, ids)
 		kd.capture(s.ptrs[k:][:1], sk.blk, prev.kinds[k].blk, s.max_n[k], ids[:n], s.write_back, &s.capture[k], s.log)
+		view_capture(s, k, sk, &prev.kinds[k])
 	}
 	s.stats.captured += 1
 	return true
-}
-
-// Encodes the newest tick for p: a delta against p's baseline, or a full snapshot when there is
-// none. The packet is valid until the next encode; full picks its channel.
-server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
-	assert(s.tick != 0, "codec.server_encode before the first capture")
-	cur := &s.ring[s.tick % SNAP_RING]
-	base := ring_find(&s.ring, p.baseline)
-	if base == nil && p.baseline != 0 {
-		p.baseline = 0
-		s.stats.too_old += 1
-	}
-	if base == nil { base = ring_find(&s.ring, p.full_tick) }
-	if base != nil && base.tick == cur.tick { base = nil }
-	w := bits.writer(s.out)
-	bits.put(&w, cur.tick, 32)
-	bits.put(&w, cur.tick - base.tick if base != nil else 0, SNAP_BACK_BITS)
-	for k in s.codec.wire_order {
-		encode_kind(s, k, &cur.kinds[k], &base.kinds[k] if base != nil else nil, &w)
-	}
-	n, ok := bits.finish(&w)
-	assert(ok, "wire: codec.server_encode: a packet past codec.max_bits")
-	s.stats.bytes_out += n
-	if base == nil {
-		p.full_tick = cur.tick
-		s.stats.fulls += 1
-	} else {
-		s.stats.deltas += 1
-		if n > endpoint.FRAG_BYTES { s.stats.fragmented += 1 }
-	}
-	return s.out[:n], base == nil
-}
-
-@(private)
-encode_kind :: proc(s: ^Server, k: int, cur, base: ^Snap_Kind, w: ^bits.Writer) {
-	kd := &s.codec.kinds[k]
-	sc := &s.scratch[k]
-	n := s.max_n[k]
-	// One pass over every slot: absent slots are zero, so against base it gives the changed fields
-	// of C and, as base is zero there, the nonzero fields of S. D's masks are garbage, cleared.
-	kd.diff(cur.blk, base.blk if base != nil else nil, n, nil, sc.masks)
-	ns, nd, nc := 0, 0, 0
-	for wi in 0 ..< len(cur.present) {
-		cw := cur.present[wi]
-		bw := base.present[wi] if base != nil else 0
-		id0 := u32(wi << 6)
-		// The slots of this word whose masks are nonzero, in a pass that vectorizes, so C costs a
-		// step per changed entity, not per present one.
-		changed: u64
-		ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
-		#no_bounds_check for mask, b in ms { changed |= u64(mask != 0) << uint(b) }
-		for m := cw &~ bw; m != 0; m &= m - 1 { sc.s[ns] = id0 + u32(intrinsics.count_trailing_zeros(m)); ns += 1 }
-		for m := bw &~ cw; m != 0; m &= m - 1 {
-			id := id0 + u32(intrinsics.count_trailing_zeros(m))
-			sc.masks[id] = 0
-			sc.d[nd] = id
-			nd += 1
-		}
-		for m := cw & bw & changed; m != 0; m &= m - 1 {
-			sc.c[nc] = id0 + u32(intrinsics.count_trailing_zeros(m))
-			nc += 1
-		}
-	}
-	if ns + nd + nc == 0 {
-		bits.put(w, 0, 1)
-		return
-	}
-	bits.put(w, 1, 1)
-	m := s.maps[k]
-	// bits.ids_put reads all of ids before it writes order, so each list is reordered in place.
-	bits.ids_put(w, m, sc.s[:ns], s.bits, sc.s)
-	bits.ids_put(w, m, sc.d[:nd], s.bits, sc.d)
-	bits.ids_put(w, m, sc.c[:nc], s.bits, sc.c)
-	prev: u64
-	lw := w^ // in registers: see lane_put
-	for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
-		for id in list {
-			mask := sc.masks[id]
-			if mask == prev {
-				bits.put(&lw, 1, 1)
-				continue
-			}
-			bits.put(&lw, 0, 1)
-			mask_put(&lw, mask, kd.fields)
-			prev = mask
-		}
-	}
-	w^ = lw
-	kd.put(w, cur.blk, base.blk if base != nil else nil, n, sc.s[:ns], sc.c[:nc], sc.masks)
-	for id in sc.s[:ns] { sc.masks[id] = 0 }
-	for id in sc.c[:nc] { sc.masks[id] = 0 }
 }
 
 @(private)
@@ -437,24 +345,6 @@ mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 		return u64(lo) | u64(bits.get(r, uint(f - 32))) << 32
 	}
 	return u64(bits.get(r, uint(f)))
-}
-
-// Takes the client's ack, which rides on its input packet: newest 0 for none. Refused and
-// counted for a future tick, or one inside the ring's span that the ring lacks.
-server_ack :: proc(s: ^Server, p: ^Peer, ack: Ack) -> bool {
-	t := ack.newest
-	if t > s.tick || (t != 0 && ring_find(&s.ring, t) == nil && s.tick - t < SNAP_RING) {
-		s.stats.bad_acks += 1
-		return false
-	}
-	if t != 0 && ring_find(&s.ring, t) == nil {
-		// A tick the ring held but has dropped: the client is that far behind and needs a full.
-		s.stats.too_old += 1
-		t = 0
-	}
-	p.baseline = t
-	s.stats.acks += 1
-	return true
 }
 
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
@@ -619,15 +509,13 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, r: ^bits.Reader) -> Fault {
 	if f := kd.get(r, bk.blk, n, sc.s[:sc.ns], sc.c[:sc.nc], sc.masks); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
 	// and C holds neither (a C id must be present, a D id was not), so C has room.
-	ns, nd, j := 0, 0, 0
+	// An id in both S and D is a change of every field, with no events (the lists are in id map
+	// order, so they meet in a bitset).
+	for id in sc.d[:sc.nd] { c.bits[id >> 6] |= u64(1) << (id & 63) }
+	ns, nd := 0, 0
 	for id in sc.s[:sc.ns] {
-		for j < sc.nd && sc.d[j] < id {
-			sc.d[nd] = sc.d[j]
-			nd += 1
-			j += 1
-		}
-		if j < sc.nd && sc.d[j] == id {
-			j += 1
+		if id_has(c.bits, id) {
+			c.bits[id >> 6] &~= u64(1) << (id & 63)
 			sc.c[sc.nc] = id
 			sc.nc += 1
 			sc.masks[id] = ~u64(0)
@@ -636,9 +524,12 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, r: ^bits.Reader) -> Fault {
 			ns += 1
 		}
 	}
-	for ; j < sc.nd; j += 1 {
-		sc.d[nd] = sc.d[j]
-		nd += 1
+	for id in sc.d[:sc.nd] {
+		if id_has(c.bits, id) {
+			c.bits[id >> 6] &~= u64(1) << (id & 63)
+			sc.d[nd] = id
+			nd += 1
+		}
 	}
 	sc.ns, sc.nd = ns, nd
 	return .None
