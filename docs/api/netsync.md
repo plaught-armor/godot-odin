@@ -859,8 +859,9 @@ Stage 1 sent the same entities as 20-byte rows:
 | 1024 | 20508 | 0.54 | 0.79 | 2327 | 4.49 | 2.42 |
 | 3000 | 60028 | 0.34 | 0.65 | 6767 | 4.33 | 2.30 |
 
-The codec's deltas are 7 to 8 times smaller and encode faster; the bench fails if delta encode
-falls behind stage 1. Full snapshots are half the bytes but quantize and pack every field, so they
+The codec's deltas are 7 to 8 times smaller and encode faster. The bench prints stage 1's delta
+encode for comparison only, since absolute times do not carry across machines; it fails if shuffle
+on delta encodes more than 10% slower than shuffle off in the same run. Full snapshots are half the bytes but quantize and pack every field, so they
 cost about 11 ns to encode and 18 ns to apply per entity, against stage 1's copies; a client takes
 one when it joins or falls out of the ring. Delta apply costs 0.5 to 1.4 ns more per entity, for
 its field checks. The shuffle (`--no-shuffle` against the default) costs within run-to-run noise.
@@ -926,7 +927,10 @@ default 64 slots, at every `n`, the gate holds `.Uring`'s receive p99 to no more
 an allowance: the gap between the two servers' pooled p99 in the `.Udp` against `.Udp` row at
 the same `n`, or 3% of `.Udp`'s p99, whichever is larger. A sleep of 30 µs on every 64th `.Uring`
 receive, added for the check and removed, trips all three gated rows (receive p99 up 42 to 241%)
-while the medians still pass. The send tail and the rows
+while the medians still pass. Every gate compares the two servers within the same run, never
+against a time from another machine. A gated row that fails, on its median, drops or p99, runs once
+more under the same bound and the gate takes the rerun, so one noisy run does not fail the bench
+and a regression fails both; the log prints both attempts. The send tail and the rows
 with more slots are reported only. The bench runs every row, prints each failed gate at the end,
 and exits nonzero if any failed:
 
