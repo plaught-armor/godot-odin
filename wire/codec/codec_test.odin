@@ -198,3 +198,55 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 	testing.expect_value(t, cs.clamped, 1)
 	testing.expect(t, move.stick.x * move.stick.x + move.stick.y * move.stick.y <= 1.0001)
 }
+
+// floor_f64 and ceil_f64 equal math.floor and math.ceil bit for bit: -0.0, exact negative
+// integers, fractions on both sides of zero, the 2^52 edge, huge values, the infinities, NaN.
+@(test)
+floor_in_house :: proc(t: ^testing.T) {
+	vals := [?]f64{
+		0, -0.0, 0.5, -0.5, 1, -1, 1.5, -1.5, -2, -3, -1024, -1e9, 0.999999999, -0.999999999,
+		-1e-300, 1e-300, 4503599627370495.5, -4503599627370495.5, 4503599627370496, -4503599627370496,
+		4503599627370497, -4503599627370497, 1e30, -1e30, 3.4e38 * 163, -3.4e38 * 163,
+		math.inf_f64(1), math.inf_f64(-1),
+	}
+	for v in vals {
+		testing.expectf(t, transmute(u64)floor_f64(v) == transmute(u64)math.floor(v), "floor(%v): %v, want %v", v, floor_f64(v), math.floor(v))
+		testing.expectf(t, transmute(u64)ceil_f64(v) == transmute(u64)math.ceil(v), "ceil(%v): %v, want %v", v, ceil_f64(v), math.ceil(v))
+	}
+	testing.expect(t, math.is_nan(floor_f64(math.nan_f64())) && math.is_nan(ceil_f64(math.nan_f64())), "floor of NaN is NaN")
+	g := rand.create(0xf100)
+	for _ in 0 ..< 100_000 {
+		v := (rand.float64(rand.default_random_generator(&g)) - 0.5) * 1e6
+		testing.expectf(t, floor_f64(v) == math.floor(v) && ceil_f64(v) == math.ceil(v), "floor/ceil(%v)", v)
+	}
+}
+
+// The wrap quantizer with the in-house floor gives what math.floor gives: on each side of every
+// rounding boundary (t = j + 0.5) over four turns either side of zero, and far out.
+@(test)
+quant_wrap_edges :: proc(t: ^testing.T) {
+	MIN :: 0.0
+	Q :: 0.006135923
+	INV_Q :: 162.97466575118366
+	STEPS :: 1024
+	want :: proc(x: f32) -> u32 {
+		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
+		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
+		if t >= f64(STEPS) { t = 0 }
+		return u32(i64(t))
+	}
+	bad := 0
+	for j in -4 * STEPS ..= 4 * STEPS {
+		edge := f32(MIN + (f64(j) - 0.5) / INV_Q)
+		xs := [?]f32{edge, math.nextafter(edge, -max(f32)), math.nextafter(edge, max(f32))}
+		for x in xs {
+			k, _ := quant_f32(x, MIN, INV_Q, STEPS, true)
+			if k != want(x) || k >= STEPS { bad += 1 }
+		}
+	}
+	for x in ([?]f32{0, -0.0, -1, -6.2831855, 6.2831855, 1e30, -1e30, max(f32), -max(f32)}) {
+		k, _ := quant_f32(x, MIN, INV_Q, STEPS, true)
+		if k != want(x) || k >= STEPS { bad += 1 }
+	}
+	testing.expectf(t, bad == 0, "%d wrap quantizations differ from math.floor's", bad)
+}

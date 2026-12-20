@@ -231,6 +231,25 @@ is_finite :: #force_inline proc "contextless" (x: f32) -> bool {
 	return transmute(u32)x & 0x7f80_0000 != 0x7f80_0000
 }
 
+// math.floor, in house: math.floor is a call (modf) even with SSE4.1. Equal to it for every
+// input, the sign of zero included. Every f64 with |t| >= 2^52 is already an integer, so it is
+// its own floor (as are NaN and the infinities, which fail the < test); below that, the convert
+// to i64 truncates toward zero exactly. t itself on an exact integer keeps -0.0 and the negative
+// integers, where the truncate would give +0.0 or the same value.
+@(private)
+floor_f64 :: #force_inline proc "contextless" (t: f64) -> f64 {
+	if !(abs(t) < 4503599627370496.0) { return t }
+	i := f64(i64(t))
+	if i == t { return t }
+	return i - 1 if i > t else i
+}
+
+// math.ceil, in house: the floor of -t, negated (ceil(-0.5) is -0.0, as math.ceil gives).
+@(private)
+ceil_f64 :: #force_inline proc "contextless" (t: f64) -> f64 {
+	return -floor_f64(-t)
+}
+
 // ---- Generated-code helpers. Everything with a $ is a constant the generator bakes in. ----
 
 // The lane values of a field: lanes lanes of T, max_n each, at row offset at.
@@ -259,8 +278,8 @@ log_nonfinite :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, nam
 // is clamped and reported.
 quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u64, $WRAP: bool) -> (k: u32, clamped: bool) {
 	when WRAP {
-		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
-		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
+		t := floor_f64((f64(x) - MIN) * INV_Q + 0.5)
+		t -= floor_f64(t / f64(STEPS)) * f64(STEPS)
 		if t >= f64(STEPS) { t = 0 } // rounding of the line above
 		return u32(i64(t)), false
 	} else {
@@ -324,7 +343,7 @@ cap_norm :: #force_inline proc(src: [^]f32, dst: []$T, ids: []u32, max_n: int, c
 			// Round toward zero, so the scaled vector stays inside the bound.
 			t := (v[c] * s - MIN) * INV_Q
 			zero := -MIN * INV_Q
-			k := math.floor(t) if t >= zero else math.ceil(t)
+			k := floor_f64(t) if t >= zero else ceil_f64(t)
 			dst[c * max_n + int(id)] = T(clamp(k, 0, f64(STEPS - 1)))
 		}
 	}
