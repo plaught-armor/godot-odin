@@ -289,8 +289,11 @@ width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> (k:
 }
 
 // Sets of ids, each id < 2^b after the per-build id map. 1 bit form, then either a bitmap of 2^b
-// bits (form 1), or (form 0) gamma(count + 1), and when count > 0, 5 bits k and the gaps between
-// sorted ids (first id, then id - previous - 1) in exp-Golomb of order k.
+// bits (form 1), or (form 0) gamma(count + 1), and when count > 0, the gaps between sorted ids
+// (first id, then id - previous - 1) in one of two gap forms, whichever is cheaper: a 0 bit, 5 bits
+// k and each gap in exp-Golomb of order k (any spread), or a 1 bit, 5 bits w and each gap in w
+// bits, w the width of the largest gap (evenly spaced ids: every 10th id costs 4 bits a gap, not
+// 6; a run of ids costs 0).
 //
 // The encoder first sets the mapped ids in `scratch` (2^b bits, all clear on entry and on return),
 // so the list it writes is sorted by mapped id, and `order` receives the original ids in that
@@ -338,27 +341,30 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		mean := (space - count) / count
 		k = length(u32(max(mean, 1))) - 1
 	}
-	gaps := gamma_bits(u32(count) + 1)
-	if count > 0 {
-		gaps += 5
-		prev := -1
-		for wi in 0 ..< words {
-			word := scratch[wi]
-			for word != 0 {
-				v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
-				word &= word - 1
-				gaps += egk_bits(u32(v - prev - 1), k)
-				prev = v
-			}
+	eg := 0
+	widest: u32
+	prev := -1
+	for wi in 0 ..< words {
+		word := scratch[wi]
+		for word != 0 {
+			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+			word &= word - 1
+			g := u32(v - prev - 1)
+			eg += egk_bits(g, k)
+			widest |= g
+			prev = v
 		}
 	}
-	bitmap := gaps > space
+	fixed, kw := gap_form(count, eg, widest, k)
+	gap := count * int(kw) if fixed else eg
+	bitmap := gamma_bits(u32(count) + 1) + 6 + gap > space
 	put(w, u32(bitmap), 1)
 	if !bitmap {
 		gamma_put(w, u32(count) + 1)
-		if count > 0 { put(w, u32(k), 5) }
+		put(w, u32(fixed), 1)
+		put(w, u32(kw), 5)
 	}
-	prev := -1
+	prev = -1
 	at := 0
 	for wi in 0 ..< words {
 		word := scratch[wi]
@@ -371,12 +377,24 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		for word != 0 {
 			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
 			word &= word - 1
-			if !bitmap { egk_put(w, u32(v - prev - 1), k) }
+			if !bitmap {
+				if fixed { put(w, u32(v - prev - 1), kw) } else { egk_put(w, u32(v - prev - 1), kw) }
+			}
 			prev = v
 			order[at] = id_unmap(m, u32(v))
 			at += 1
 		}
 	}
+}
+
+// gap_form picks the cheaper gap form for count gaps: exp-Golomb of order k at eg bits, or fixed
+// width, the width of widest (the gaps ORed), at count * width bits. Ties keep exp-Golomb. It
+// returns whether the fixed form wins and the 5-bit k or width.
+@(private)
+gap_form :: #force_inline proc "contextless" (count, eg: int, widest: u32, k: uint) -> (fixed: bool, kw: uint) {
+	wd := length(widest)
+	if count * int(wd) < eg { return true, wd }
+	return false, k
 }
 
 // A set of at most 1/SPARSE_IDS as many ids as scratch has words is sorted in place, not
@@ -403,13 +421,25 @@ ids_put_sparse :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, keys: [
 	space := 1 << m.bits
 	mean := (space - count) / count
 	k := length(u32(max(mean, 1))) - 1
+	eg := 0
+	widest: u32
+	prev := -1
+	for key in keys {
+		v := int(key >> 32)
+		g := u32(v - prev - 1)
+		eg += egk_bits(g, k)
+		widest |= g
+		prev = v
+	}
+	fixed, kw := gap_form(count, eg, widest, k)
 	put(w, 0, 1)
 	gamma_put(w, u32(count) + 1)
-	put(w, u32(k), 5)
-	prev := -1
+	put(w, u32(fixed), 1)
+	put(w, u32(kw), 5)
+	prev = -1
 	for key, i in keys {
 		v := int(key >> 32)
-		egk_put(w, u32(v - prev - 1), k)
+		if fixed { put(w, u32(v - prev - 1), kw) } else { egk_put(w, u32(v - prev - 1), kw) }
 		prev = v
 		order[i] = u32(key)
 		keys[i] = 0
@@ -440,10 +470,11 @@ ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) ->
 	count := int(c - 1)
 	if count > len(out) || count > space { return 0, false }
 	if count == 0 { return 0, true }
-	k := uint(get(r, 5))
+	fixed := get(r, 1) == 1
+	kw := uint(get(r, 5))
 	prev := -1
 	for i in 0 ..< count {
-		v := prev + 1 + int(egk_get(r, k))
+		v := prev + 1 + int(get(r, kw) if fixed else egk_get(r, kw))
 		if r.bad || v >= space { return i, false }
 		id := id_unmap(m, u32(v))
 		if int(id) >= max_n { return i, false }

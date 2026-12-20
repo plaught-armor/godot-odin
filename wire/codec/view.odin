@@ -485,8 +485,9 @@ packet_floor :: proc "contextless" (s: ^Server, overhead_bytes: int) -> int {
 	for kd, k in s.codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		idb := int(s.maps[k].bits)
-		// three id sets (form bit, gamma count, k, one coded gap), mask, values with width headers
-		e := 3 * (1 + 3 + 5) + 2 * (2 * idb + 2) + 1 + kd.fields + kd.full_bits + 7 * lanes
+		// three id sets (form bit, gamma count, gap form bit, k, one coded gap), mask, values with
+		// width headers
+		e := 3 * (1 + 3 + 6) + 2 * (2 * idb + 2) + 1 + kd.fields + kd.full_bits + 7 * lanes
 		ent = max(ent, e)
 	}
 	return overhead_bytes * 8 + SNAP_HEADER_BITS + len(s.codec.kinds) + 7 + ent
@@ -606,8 +607,9 @@ OWNED_BITS_MAX :: endpoint.MAX_MESSAGE * 8 / 2
 
 // The most bits a packet of p's owned ops alone can take, with one more id of kind (-1 for none):
 // the header, then per kind its present bit, and for a kind with owned ids three id sets of
-// them (form bit, gamma count, k, an exp-Golomb gap of at most 2b + 1 bits per id as k < b, and
-// an id in two sets for a D+S), the width headers and each id's full values, as in max_bits.
+// them (form bit, gamma count, gap form bit, k, an exp-Golomb gap of at most 2b + 1 bits per id
+// as k < b, which the fixed gap form, taken only when cheaper, never exceeds, and an id in two
+// sets for a D+S), the width headers and each id's full values, as in max_bits.
 owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 	total := SNAP_HEADER_BITS + 7
 	for kd, k in s.codec.kinds {
@@ -616,7 +618,7 @@ owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 		if m == 0 { continue }
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		b := int(s.maps[k].bits)
-		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 1 + 7 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
+		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 6) + 1 + 7 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
 	}
 	return total
 }

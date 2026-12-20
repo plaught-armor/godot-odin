@@ -309,7 +309,8 @@ test_bits_id_sets_sparse :: proc(t: ^testing.T) {
 		for s in scratch { testing.expect_value(t, s, 0) }
 		n, ok := finish(&w)
 		testing.expect(t, ok)
-		// The reference: sort by mapped id, then form 0, gamma(count + 1), k, the gaps.
+		// The reference: sort by mapped id, then form 0, gamma(count + 1), the gap form bit, k or
+		// the width, the gaps.
 		copy(want[:count], ids[:count])
 		// Insertion sort by mapped id.
 		for i in 1 ..< count {
@@ -319,14 +320,24 @@ test_bits_id_sets_sparse :: proc(t: ^testing.T) {
 			want[j] = id
 		}
 		k := length(u32(max((MAX - count) / count, 1))) - 1
-		rw := writer(ref[:])
-		put(&rw, 0, 1)
-		gamma_put(&rw, u32(count) + 1)
-		put(&rw, u32(k), 5)
+		eg, wd := 0, uint(0)
 		prev := -1
 		for id in want[:count] {
 			v := int(id_map(m, id))
-			egk_put(&rw, u32(v - prev - 1), k)
+			eg += egk_bits(u32(v - prev - 1), k)
+			wd = max(wd, length(u32(v - prev - 1)))
+			prev = v
+		}
+		fixed := count * int(wd) < eg
+		rw := writer(ref[:])
+		put(&rw, 0, 1)
+		gamma_put(&rw, u32(count) + 1)
+		put(&rw, u32(fixed), 1)
+		put(&rw, u32(wd if fixed else k), 5)
+		prev = -1
+		for id in want[:count] {
+			v := int(id_map(m, id))
+			if fixed { put(&rw, u32(v - prev - 1), wd) } else { egk_put(&rw, u32(v - prev - 1), k) }
 			prev = v
 		}
 		rn, rok := finish(&rw)
@@ -339,5 +350,106 @@ test_bits_id_sets_sparse :: proc(t: ^testing.T) {
 		testing.expect(t, ok2)
 		testing.expect_value(t, c, count)
 		testing.expect(t, slice.equal(got[:c], order[:count]))
+	}
+}
+
+// A dense set whose exp-Golomb gaps cost more than the bitmap while the fixed form loses too (one
+// wide gap): every other id to 2998, then 4095, at k 0. The choice must weigh the form it would
+// take, so the bitmap goes out.
+@(test)
+test_bits_id_sets_bitmap_over_eg :: proc(t: ^testing.T) {
+	B :: 12
+	MAX :: 1 << B
+	m := Id_Map{bits = B, mul = 1, inv = 1}
+	scratch := make([]u64, MAX / 64)
+	defer delete(scratch)
+	ids, order, got: [MAX]u32
+	buf: [1024]u8
+	n := 0
+	for i in 0 ..< 1500 {
+		ids[n] = u32(2 * i)
+		n += 1
+	}
+	ids[n] = MAX - 1
+	n += 1
+	w := writer(buf[:])
+	ids_put(&w, m, ids[:n], scratch, order[:])
+	at := written(&w)
+	size, ok := finish(&w)
+	testing.expect(t, ok)
+	testing.expect_value(t, at, 1 + MAX)
+	rd := reader(buf[:size])
+	k, ok2 := ids_get(&rd, m, MAX, got[:])
+	testing.expect(t, ok2)
+	testing.expect_value(t, k, n)
+	testing.expect(t, slice.equal(got[:k], ids[:n]))
+}
+
+// A hostile fixed form: w 31 and count the whole space. Each 31-bit gap runs past the space at
+// once, so the read fails cleanly in range.
+@(test)
+test_bits_id_sets_fixed_hostile :: proc(t: ^testing.T) {
+	B :: 12
+	MAX :: 1 << B
+	m := Id_Map{bits = B, mul = 1, inv = 1}
+	got: [MAX]u32
+	buf: [64]u8
+	for fill in ([2]u8{0x00, 0xff}) {
+		for &b in buf { b = fill }
+		w := writer(buf[:])
+		put(&w, 0, 1)
+		gamma_put(&w, u32(MAX) + 1)
+		put(&w, 1, 1)
+		put(&w, 31, 5)
+		_, ok := finish(&w)
+		testing.expect(t, ok)
+		rd := reader(buf[:])
+		k, ok2 := ids_get(&rd, m, MAX, got[:])
+		testing.expect(t, !ok2)
+		testing.expect(t, rd.pos <= rd.end + 64)
+		for id in got[:k] { testing.expect(t, id < MAX) }
+	}
+}
+
+// The fixed-width gap form: evenly spaced ids (every 10th) take w = 4 bits a gap, a run from 0
+// takes 0, and a sparse set (the sorted path) of equal gaps takes it too; each set reads back,
+// and every flipped bit reads back in range or fails.
+@(test)
+test_bits_id_sets_fixed :: proc(t: ^testing.T) {
+	B :: 12
+	MAX :: 1 << B
+	m := Id_Map{bits = B, mul = 1, inv = 1}
+	scratch := make([]u64, MAX / 64)
+	defer delete(scratch)
+	ids, order, got: [MAX]u32
+	buf, bad: [1024]u8
+	Case :: struct { first, step, count: int, width: uint }
+	for c in ([?]Case{{0, 10, 409, 4}, {0, 1, 100, 0}, {0, 1000, 3, 10}}) {
+		for i in 0 ..< c.count { ids[i] = u32(c.first + i * c.step) }
+		w := writer(buf[:])
+		ids_put(&w, m, ids[:c.count], scratch, order[:])
+		at := written(&w)
+		n, ok := finish(&w)
+		testing.expect(t, ok)
+		testing.expect_value(t, at, 1 + gamma_bits(u32(c.count) + 1) + 6 + c.count * int(c.width))
+		rd := reader(buf[:n])
+		testing.expect_value(t, get(&rd, 1), 0)
+		testing.expect_value(t, gamma_get(&rd), u32(c.count) + 1)
+		testing.expect_value(t, get(&rd, 1), 1)
+		testing.expect_value(t, uint(get(&rd, 5)), c.width)
+		rd = reader(buf[:n])
+		k, ok2 := ids_get(&rd, m, MAX, got[:])
+		testing.expect(t, ok2)
+		testing.expect_value(t, k, c.count)
+		testing.expect(t, slice.equal(got[:k], ids[:c.count]))
+		testing.expect(t, slice.equal(order[:c.count], ids[:c.count]))
+		for bit in 0 ..< at {
+			copy(bad[:n], buf[:n])
+			bad[bit >> 3] ~= 1 << uint(bit & 7)
+			rb := reader(bad[:n])
+			fk, _ := ids_get(&rb, m, MAX, got[:])
+			testing.expect(t, fk <= MAX && rb.pos <= rb.end + 64)
+			for id in got[:fk] { testing.expect(t, id < MAX) }
+		}
 	}
 }
