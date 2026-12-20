@@ -1303,9 +1303,11 @@ test_endpoint_integrity_limit :: proc(t: ^testing.T) {
 	}
 }
 
-// Plaintext picks its short form by link: 1 byte on the FIFO Ring, 2 bytes where packets can
-// reorder (here the Ring with the conditioner, as on UDP). The 2-byte form places a packet
-// reordered by far more than SHORT_BEHIND; one more than the replay window behind is dropped.
+// Plaintext picks its header by link: the 1-byte form on the FIFO Ring, the long form (32 seq
+// bits) where packets can reorder (here the Ring with the conditioner, as on UDP). The long form
+// places a packet at its true seq however late; one more than the replay window behind is
+// dropped as replayed, never taken at a wrong seq (the 2-byte form it replaced took one more
+// than 8168 late as a newer one). A short form there is dropped.
 @(test)
 test_endpoint_plaintext_forms :: proc(t: ^testing.T) {
 	if TEST_BACKEND != .Ring { return } // feeds packets from made-up addresses, or needs the Ring's FIFO short form
@@ -1321,14 +1323,15 @@ test_endpoint_plaintext_forms :: proc(t: ^testing.T) {
 	cfg.transport.cond = {enabled = true}
 	testing.expect(t, pair_open(&p, cfg, cfg))
 	defer pair_close(&p)
-	testing.expect_value(t, p.s.form, Header_Form.Wide)
-	testing.expect_value(t, p.c.form, Header_Form.Wide)
+	testing.expect_value(t, p.s.form, Header_Form.Long)
+	testing.expect_value(t, p.c.form, Header_Form.Long)
 	testing.expect(t, pair_connect(t, &p))
 	warm(&p)
 	pkts: [40][]u8
 	for &x in pkts { x = capture(&p, false) }
 	defer for x in pkts { delete(x) }
-	testing.expect_value(t, len(pkts[0]), WIDE_HEADER + ACK_BYTES + FRAME_HEADER + 8)
+	testing.expect_value(t, len(pkts[0]), LONG_HEADER + ACK_BYTES + FRAME_HEADER + 8)
+	testing.expect(t, pkts[0][0] & HDR_LONG != 0, "not the long form")
 	// Newest first, then the rest in order: each is up to 39 behind the top.
 	msgs := len(p.rs.msgs)
 	deliver(&p, pkts[39], {})
@@ -1341,19 +1344,34 @@ test_endpoint_plaintext_forms :: proc(t: ^testing.T) {
 		testing.expect_value(t, endian.unchecked_get_u64le(m.data), want)
 	}
 	testing.expect_value(t, p.s.stats.bad_seq, 0)
-	// One packet held back while 1100 newer ones arrive: past the replay window, dropped.
-	old := capture(&p, false)
-	defer delete(old)
-	for _ in 0 ..< 1100 {
-		x := capture(&p, false)
-		deliver(&p, x, {})
-		delete(x)
+	// A packet that went into the window with its seq read as 5 bits: dropped, untaken.
+	{
+		x := slice.clone(pkts[0])
+		defer delete(x)
+		x[0] &~= HDR_LONG
+		copy(x[SHORT_HEADER:], pkts[0][LONG_HEADER:])
+		msgs = len(p.rs.msgs)
+		deliver(&p, x[:len(x) - (LONG_HEADER - SHORT_HEADER)], {})
+		testing.expect_value(t, p.s.stats.bad_seq, 1)
+		testing.expect_value(t, len(p.rs.msgs), msgs)
 	}
-	replayed := p.s.stats.replayed
-	msgs = len(p.rs.msgs)
-	deliver(&p, old, {})
-	testing.expect_value(t, p.s.stats.replayed, replayed + 1)
-	testing.expect_value(t, len(p.rs.msgs), msgs)
+	// One packet held back while 1100, 8200 and 100,000 newer ones arrive: past the replay
+	// window, each is dropped as replayed, and no message arrives at a wrong seq.
+	for depth in ([?]int{1100, 8200, 100_000}) {
+		old := capture(&p, false)
+		defer delete(old)
+		for _ in 0 ..< depth {
+			x := capture(&p, false)
+			deliver(&p, x, {})
+			delete(x)
+		}
+		replayed := p.s.stats.replayed
+		msgs = len(p.rs.msgs)
+		deliver(&p, old, {})
+		testing.expectf(t, p.s.stats.replayed == replayed + 1, "%d late: not refused", depth)
+		testing.expectf(t, len(p.rs.msgs) == msgs, "%d late: taken", depth)
+	}
+	testing.expect_value(t, p.s.stats.bad_seq, 1)
 	testing.expect_value(t, nlogged, 0)
 }
 

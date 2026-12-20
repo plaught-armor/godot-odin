@@ -29,10 +29,12 @@ Conditioner :: struct {
 	due:     []i64,
 	free:    []i32, // a stack of unused entries
 	nfree:   int,
+	out:     []Datagram, // one batch of due entries for the backend, pointing into mem: never the
+	                     // transport's tx buffers, which hold what the caller is still building
 }
 
 @(private)
-cond_init :: proc(c: ^Conditioner, cfg: Conditioner_Config, mtu: int, allocator: mem.Allocator) -> bool {
+cond_init :: proc(c: ^Conditioner, cfg: Conditioner_Config, mtu, batch: int, allocator: mem.Allocator) -> bool {
 	n := cfg.capacity if cfg.capacity > 0 else 1024
 	c.cfg, c.rng, c.mtu, c.enabled = cfg, cfg.seed, mtu, true
 	e: mem.Allocator_Error
@@ -41,6 +43,7 @@ cond_init :: proc(c: ^Conditioner, cfg: Conditioner_Config, mtu: int, allocator:
 	if c.addrs, e = make([]Addr, n, allocator); e != nil { return false }
 	if c.due, e = make([]i64, n, allocator); e != nil { return false }
 	if c.free, e = make([]i32, n, allocator); e != nil { return false }
+	if c.out, e = make([]Datagram, batch, allocator); e != nil { return false }
 	for i in 0 ..< n { c.free[i] = i32(n - 1 - i); c.lens[i] = -1 }
 	c.nfree = n
 	return true
@@ -49,7 +52,7 @@ cond_init :: proc(c: ^Conditioner, cfg: Conditioner_Config, mtu: int, allocator:
 @(private)
 cond_destroy :: proc(c: ^Conditioner, allocator: mem.Allocator) {
 	delete(c.mem, allocator); delete(c.lens, allocator); delete(c.addrs, allocator)
-	delete(c.due, allocator); delete(c.free, allocator)
+	delete(c.due, allocator); delete(c.free, allocator); delete(c.out, allocator)
 	c^ = {}
 }
 
@@ -91,30 +94,30 @@ cond_push :: proc(c: ^Conditioner, dgs: []Datagram, now_ns: i64, stats: ^Stats) 
 	return queued
 }
 
-// Sends every queued datagram due by now_ns, earliest first, through the backend.
+// Sends every queued datagram due by now_ns, earliest first, through the backend. The batch
+// points into mem: an entry freed here is not written again until the next cond_push, after the
+// backend has sent it.
 @(private)
 cond_flush :: proc(t: ^Transport, now_ns: i64) {
 	c := &t.cond
 	held := len(c.due) - c.nfree
 	for held > 0 {
 		k := 0
-		for k < len(t.tx) {
+		for k < len(c.out) {
 			best := -1
 			for i in 0 ..< len(c.due) {
 				if c.lens[i] < 0 || c.due[i] > now_ns { continue }
 				if best < 0 || c.due[i] < c.due[best] { best = i }
 			}
 			if best < 0 { break }
-			d := &t.tx[k]
-			copy(d.buf, c.mem[best * c.mtu:][:c.lens[best]])
-			d.len, d.addr = c.lens[best], c.addrs[best]
+			c.out[k] = {buf = c.mem[best * c.mtu:][:c.mtu], len = c.lens[best], addr = c.addrs[best], slot = -1}
 			c.lens[best] = -1
 			c.free[c.nfree] = i32(best)
 			c.nfree += 1
 			k += 1
 		}
 		if k == 0 { break }
-		backend_send(t, k)
+		backend_send(t, c.out[:k])
 		held -= k
 	}
 }

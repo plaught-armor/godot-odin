@@ -266,6 +266,14 @@ through it intact, and the connection stays up.
   once per 2^25 failed tags, so the extra verify work is at most window × rate / 2^25: 1.25 s ×
   430,000 / 2^25 ≈ 1.6% (1.7% at 460,000). Forgeries above the switch seq, like those of the
   measured flood, are checked once.
+- A short-form forgery costs more tries. It must come from the peer's own address, so the
+  attacker has to spoof that too. A short-form packet whose tag fails is tried again lower down
+  at each hole of its residue (mod 32) in the replay window, nearest first, so one forgery costs
+  up to 1 + holes tries, at most 33. Only real loss makes holes. Measured after 2000 packets with
+  random loss, one junk packet costs 0.75 tries with no loss, 1.16 at 1% loss and
+  16.5 at 50%. At 430,000 tries a second a server keeps up with about 370,000 junk packets a
+  second at 1% loss and about 26,000 at 50%. Each try counts toward the key's limit like any
+  failed tag, and the flood rekeys as above (`test_short_holes_flood`).
 
 An attacker off the path must guess the 32-bit id first: a wrong id lands in `unknown_conn` and
 costs no tag check. Watch `auth_failed` and `rekeys`: a connection that is meant to be quiet and
@@ -277,11 +285,21 @@ carries them and the prologue binds them; a server refuses a client whose settin
 
 `.Plaintext` has no tag to catch a seq placed wrong, so it uses the 1-byte form only where packets
 cannot arrive out of order: on the ring transport without the conditioner, whose rings are strictly
-FIFO. Everywhere else (UDP, or the ring with the conditioner on) it uses a 2-byte form with 13 seq
-bits. It places a packet exactly up to 8168 packets late, past the 1024-packet replay window, so
-one more than 1024 late is dropped and counted (`replayed`). Only a packet more than 8168 late, which
-a LAN does not produce, is misplaced as a newer one, since there is no tag to catch it. `.Encrypted` uses 1 byte everywhere: a misplaced seq
-fails the tag.
+FIFO. Everywhere else (UDP, or the ring with the conditioner on) it sends the 9-byte long form on
+every packet, whose 32 seq bits place a packet exactly up to 2^31 late: one more than 1024 late is
+dropped and counted (`replayed`), never taken at a wrong seq, and a short-form packet there is
+dropped (`bad_seq`). `.Encrypted` uses 1 byte everywhere: a misplaced seq fails the tag. A packet
+that arrives more than 8 late is placed a multiple of 32 too high, fails there, and is tried at each
+lower seq of its residue that the window has not seen, nearest first, so it lands at its true seq up
+to 1023 late (`short_retries` counts the extra tries). A legit packet never counts in `auth_failed`.
+A copy of a packet already taken counts as `replayed`, not `auth_failed`: the receiver keeps the
+first 4 tag bytes of each packet it took, and a short-form packet whose tag prefix matches one taken
+at a seq of its residue is a duplicate. That costs no try when the packet is placed at a seq already
+seen, and one try, charged to the key, when its residue places it ahead of the highest seq: a prefix
+match never accepts a packet, so a forgery that keeps a real prefix gains nothing. A late packet
+whose prefix matches another by chance (about 2^-27) is dropped, which is plain loss. A packet more
+than 1023 late is refused as `replayed`, or after one failed try when its residue places it ahead of
+the highest seq: it cannot be told from a forgery then.
 
 ## A tick
 
@@ -441,11 +459,13 @@ game's `#soa` slices are `max_n` slots from the start.
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
+| Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
 | Messages, per side | one Inbox: `MSG_BATCH_MAX × stride` (the `Msg` union's size), the codec's arena bound, and 64 KiB plus 8 for a lone large message |
 
 At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's four channels, two of them
-reliable) a connection costs about 334 KiB, so 64 connections cost about 20.9 MiB. With GRO on, the default 64 receive
+reliable) a connection costs about 334 KiB, plus 4 KiB of short-form tags with `.Encrypted`, so
+64 connections cost about 21.1 MiB (the tags 256 KiB of it). With GRO on, the default 64 receive
 slots cost 4 MiB, against 75 KiB without it. `.Uring` at the default 64 slots and 1200-byte MTU
 costs 64 × 1344 = 84 KiB of pool. The kernel's own socket buffers come on top:
 `sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`. Past the cap the
@@ -490,20 +510,22 @@ packing per tick, not the moves (4.9-dev, one run):
 | 256 | A MultiplayerSynchronizer | 895 | 26.8 | 67.3 |
 | 256 | B GDScript | 479 | 14.4 | 22.3 |
 | 256 | C UDP, encrypted | 195 | 5.9 | 14.4 |
-| 256 | C UDP, plaintext | 181 | 5.4 | 13.0 |
+| 256 | C UDP, plaintext | 195 | 5.9 | 13.0 |
 | 256 | D ring, encrypted | 195 | 5.9 | 7.1 |
 | 256 | D ring, plaintext | 179 | 5.4 | 6.2 |
 | 1024 | A MultiplayerSynchronizer | 2291 | 68.7 | 187.1 |
 | 1024 | B GDScript | 2624 | 78.7 | 61.2 |
 | 1024 | C UDP, encrypted | 537 | 16.1 | 28.7 |
-| 1024 | C UDP, plaintext | 522 | 15.7 | 27.6 |
+| 1024 | C UDP, plaintext | 536 | 16.1 | 27.6 |
 | 1024 | D ring, encrypted | 537 | 16.1 | 21.5 |
 | 1024 | D ring, plaintext | 520 | 15.6 | 20.4 |
 
 The generated codec and the short header cut C's bytes to 37% of stage 1's bit-exact rows at 256
 entities and to about a third at 1024 (524 and 1688 bytes encrypted). The header and the 8-byte
 tag alone took 55 bytes a tick off the encrypted rows (250 and 592 bytes before), and 36 to 39 off
-plaintext. Sync time rose: 14.4 against 11.8 µs at 256 encrypted over UDP, 28.7 against 20.0 at
+ring plaintext. UDP plaintext sends the 9-byte long form (no tag to tell a stale short seq from a
+fresh one), 7 bytes a packet more than the 2-byte form it used before: 14 bytes a tick, level with
+the encrypted rows. Sync time rose: 14.4 against 11.8 µs at 256 encrypted over UDP, 28.7 against 20.0 at
 1024: the codec quantizes every field on
 capture and checks every field on apply, where stage 1 compared and copied bytes.
 

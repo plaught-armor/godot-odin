@@ -75,7 +75,7 @@ package endpoint
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
 //
 //   hello      u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, [16]u8 cookie, u16 body_len,
-//              u8 shape (bit 0 8-byte tags, bit 1 header .Long, bit 2 the 2-byte short form), u8 0,
+//              u8 shape (bit 0 8-byte tags, bit 1 the long form on every packet), u8 0,
 //              u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
 //              payload), zero padding to HELLO_BYTES. A shorter hello is dropped, so no server
 //              reply is ever larger than the request (anti-amplification).
@@ -89,10 +89,11 @@ package endpoint
 //   data       a header, body, tag (none in Plaintext). The header is the tag's associated data.
 //              Its first byte: bit 7 L, bit 6 1 (the data marker; a handshake packet's version
 //              byte has it clear), bit 5 D, bits 4..0 seq mod 32.
-//                short  the byte (Plaintext off the Ring: then u8 seq bits 5..12)
+//                short  the byte
 //                long   L set: the byte, u32 connection id, u32 seq bits 0..31
 //              The receiver places the seq near the highest one it accepted (see data_in), so
-//              the high bits never cross the wire. The sender uses the long form until the
+//              the high bits never cross the wire. An Encrypted short form that fails its tag
+//              is tried at the lower seqs of its residue the window has not seen (open_short). The sender uses the long form until the
 //              peer acks, across a gap of more than SHORT_AHEAD unacked packets, and (client)
 //              on the migration timers.
 //   disconnect as data with D set and a 1-byte body (the reason); sent DISCONNECT_COPIES times.
@@ -144,13 +145,19 @@ HDR_LONG :: 0x80
 HDR_DISCONNECT :: 0x20
 HDR_SEQ :: 0x1f
 SHORT_HEADER :: 1
-WIDE_HEADER :: 2 // Plaintext short form off the Ring: a second byte carries seq bits 5..12
 LONG_HEADER :: 9 // the byte, u32 connection id, u32 seq low bits
 DATA_HEADER_MAX :: LONG_HEADER
 // A short-form seq is placed in (top - behind, top + SHORT_AHEAD], top the highest accepted.
 SHORT_BEHIND :: 8
-WIDE_BEHIND :: 8192 - SHORT_AHEAD
 SHORT_AHEAD :: 24
+// An Encrypted short form that fails its tag is tried again at the placed seq less 32, 64, ...,
+// at each such seq that is a hole in the replay window. The placed seq is at most top +
+// SHORT_AHEAD and the window's oldest top - (REPLAY_BITS - 1), so at most SHORT_TRIES tries.
+// A copy of a packet already taken is found by its tag prefix (short_dup) and counts as replayed:
+// no try when placed at a seen seq, one (charged to the key) when placed ahead of top.
+SHORT_SPAN :: 32
+SHORT_TRIES :: (crypto.REPLAY_BITS - 1 + SHORT_AHEAD) / SHORT_SPAN + 1
+#assert(SHORT_BEHIND + SHORT_AHEAD == SHORT_SPAN)
 MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing for this long
 // Until a migrated connection's new address is confirmed, the server sends there at most this
 // many times the bytes it received from it; past that it sends to the old address.
@@ -247,8 +254,7 @@ Event :: struct {
 @(private)
 Header_Form :: enum u8 {
 	Short, // 1 byte, 5 seq bits: Encrypted (the tag catches a misplaced seq), or Plaintext on a FIFO link
-	Wide, // 2 bytes, 13 seq bits: Plaintext on a link that can reorder
-	Long, // always the long form
+	Long, // always the long form: header .Long, or Plaintext on a link that can reorder
 }
 
 Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
@@ -285,7 +291,7 @@ Stats :: struct {
 	unknown_conn:     int,
 	unknown_addr:     int, // server: short form from an address no connection has
 	wrong_addr:       int,
-	bad_seq:          int, // seq 0, at SEQ_LIMIT, or not placeable
+	bad_seq:          int, // seq 0, at SEQ_LIMIT, or a short form where every packet is long
 	replayed:         int,
 	unpadded_hello:   int,
 	// tags
@@ -332,6 +338,7 @@ Stats :: struct {
 	rekey_timeouts:   int, // windows closed with the next key never verified
 	rekey_trials:     int, // second tag checks: a packet tried under both keys
 	rekey_stale:      int, // packets below the switch seq after the old key was dropped
+	short_retries:    int, // short-form tries past the first: a packet more than SHORT_BEHIND late, or junk
 	control_bad:      int, // packets dropped for a malformed control frame
 }
 
@@ -432,6 +439,7 @@ Endpoint :: struct {
 	migrate_ns: i64, // Config.migrate_ms; client: the long form interval; server: migration on; 0 for off
 	block:      []u8,
 	scratch:    []u8, // MAX_MESSAGE: one reassembled message
+	tags:       []u32, // .Encrypted: per connection slot, the first 4 tag bytes of the packet taken at each seq, by seq % REPLAY_BITS (short_dup)
 	hello:      []u8, // client: HELLO_BYTES, resent as is
 	prologue:   [PROLOGUE_FIXED + MAX_PROLOGUE]u8,
 	prolen:     int,
@@ -473,10 +481,10 @@ tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
 }
 
 // Hello byte 30, and prologue bytes 15 and 16 in another form: what both sides must share for
-// a data packet to parse. Bit 0: 8-byte tags; bit 1: header .Long; bit 2: the wide short form.
+// a data packet to parse. Bit 0: 8-byte tags; bit 1: the long form on every packet.
 @(private)
 shape_byte :: proc(e: ^Endpoint) -> u8 {
-	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1 | u8(e.form == .Wide) << 2
+	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1
 }
 
 // Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
@@ -530,12 +538,11 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	e.tag = c.tag if c.security == .Encrypted else 0
 	// Five seq bits place a packet exactly unless it arrives more than SHORT_BEHIND late. Encrypted
 	// drops a misplaced packet at its tag. Plaintext has no tag, so it uses 5 bits only on the
-	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and 13 bits elsewhere.
+	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and the long form (32 seq
+	// bits) elsewhere.
 	e.form = .Short
-	if c.header == .Long {
+	if c.header == .Long || (c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled)) {
 		e.form = .Long
-	} else if c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled) {
-		e.form = .Wide
 	}
 	e.migrate_ns = i64(max(c.migrate_ms, 0)) * 1_000_000
 	prologue := [7]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security), 0}
@@ -551,6 +558,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if e.conns, err = make([]Conn, c.max_conns, allocator); err != nil { ok = false }
 	if ok { if e.block, err = make([]u8, per * c.max_conns, allocator); err != nil { ok = false } }
 	if ok { if e.scratch, err = make([]u8, MAX_MESSAGE, allocator); err != nil { ok = false } }
+	if ok && c.security == .Encrypted { if e.tags, err = make([]u32, c.max_conns * crypto.REPLAY_BITS, allocator); err != nil { ok = false } }
 	if ok && c.role == .Client { if e.hello, err = make([]u8, HELLO_BYTES, allocator); err != nil { ok = false } }
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
 	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) && id_table_init(&e.addrs, c.max_conns, allocator) }
@@ -591,6 +599,7 @@ endpoint_free :: proc(e: ^Endpoint) {
 	delete(e.conns, e.allocator)
 	delete(e.block, e.allocator)
 	delete(e.scratch, e.allocator)
+	delete(e.tags, e.allocator)
 	delete(e.hello, e.allocator)
 	delete(e.buckets, e.allocator)
 	e.conns, e.block, e.scratch, e.hello, e.buckets = nil, nil, nil, nil, nil
@@ -681,6 +690,8 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 	crypto.session_destroy(&c.sess)
 	crypto.handshake_reset(&c.hs)
 	chan_reset(&c.cs)
+	// The next connection in this slot starts with no tags: none of these may match its packets.
+	if len(e.tags) > 0 { mem.zero_slice(e.tags[ci * crypto.REPLAY_BITS:][:crypto.REPLAY_BITS]) }
 	gen := c.gen + 1
 	cs := c.cs
 	c^ = {}
@@ -886,13 +897,15 @@ packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 
 // A data packet. Before any crypto: length, the connection (by id in the long form, by source
 // address in the short form), the address, the seq placed and checked against the replay window.
-// Then exactly one tag check, and only a packet that passes changes any state.
+// Then the tag check: one, except for an Encrypted short form that fails it, which is tried at the
+// lower seqs it may be (open_short), or in a rekey switch window. Only a packet that passes
+// changes any state but the failure counts.
 @(private)
 data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	h := p[0]
 	typ := Packet_Type.Disconnect if h & HDR_DISCONNECT != 0 else .Data
 	long := h & HDR_LONG != 0
-	hl := LONG_HEADER if long else (WIDE_HEADER if e.form == .Wide else SHORT_HEADER)
+	hl := LONG_HEADER if long else SHORT_HEADER
 	tl := tag_len(e)
 	min_body := ACK_BYTES if typ == .Data else 1
 	if len(p) < hl + min_body + tl { e.stats.short += 1; return }
@@ -926,26 +939,32 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	seq: u64
 	if long {
 		seq = seq_place(top, u64(endian.unchecked_get_u32le(p[5:])), 1 << 31 - 1, 32)
-	} else if e.form == .Wide {
-		seq = seq_place(top, u64(h & HDR_SEQ) | u64(p[1]) << 5, WIDE_BEHIND - 1, 13)
+	} else if e.form == .Long {
+		// The peer sends only the long form: a short one is not the peer's, and five bits cannot
+		// place a Plaintext packet on a link that reorders.
+		e.stats.bad_seq += 1
+		return
 	} else {
 		seq = seq_place(top, u64(h & HDR_SEQ), SHORT_BEHIND - 1, 5)
 	}
 	if seq == 0 || seq >= crypto.SEQ_LIMIT { e.stats.bad_seq += 1; return }
-	if !crypto.replay_check(&c.sess.rx, seq) { e.stats.replayed += 1; return }
+	// An Encrypted short form may be a packet that more than SHORT_BEHIND later ones overtook: then
+	// its seq is the placed one less a multiple of 32, at a hole in the replay window. Its tag
+	// decides which (short_next). Every other form places exactly.
+	short := !long && e.form == .Short && e.cfg.security == .Encrypted
+	tag := p[len(p) - tl:]
+	if !crypto.replay_check(&c.sess.rx, seq) {
+		if short && short_dup(e, ci, seq, tag) { e.stats.replayed += 1; return }
+		alt := short_next(&c.sess.rx, seq) if short else 0
+		if alt == 0 { e.stats.replayed += 1; return }
+		seq = alt
+	}
 	if moved && !back && seq <= top { e.stats.wrong_addr += 1; return }
 	body := p[hl:len(p) - tl]
 	switch e.cfg.security {
 	case .Encrypted:
-		if c.rk.state != .None {
-			if !rekey_open(e, ci, seq, p[:hl], body, p[len(p) - tl:]) { return }
-		} else {
-			e.stats.tag_checks += 1
-			if !crypto.session_open(&c.sess, seq, p[:hl], body, p[len(p) - tl:], body) {
-				open_failed(e, ci, true, false)
-				return
-			}
-		}
+		if !open_short(e, ci, seq, short, p[:hl], body, tag, &seq) { return }
+		e.tags[ci * crypto.REPLAY_BITS + int(seq % crypto.REPLAY_BITS)] = endian.unchecked_get_u32le(tag)
 	case .Plaintext:
 	}
 	crypto.replay_mark(&c.sess.rx, seq)
@@ -999,18 +1018,91 @@ addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
 	e.stats.migrations += 1
 }
 
-// A packet whose tag failed under every key it was tried under: one failed packet, charged to
-// each key tried (each try is a forgery attempt on that key). A key at its cipher's limit closes
-// the connection; the current key at rekey_at asks for a rekey.
+// One failed try of a packet: charged to each key it was tried under (each try is a forgery
+// attempt on that key, so a short-form packet tried at several seqs is charged once per seq). A
+// key at its cipher's limit closes the connection (false); the current key at rekey_at asks for
+// a rekey.
 @(private)
-open_failed :: proc(e: ^Endpoint, ci: int, cur, next: bool) {
+key_failed :: proc(e: ^Endpoint, ci: int, cur, next: bool) -> bool {
 	c := &e.conns[ci]
-	e.stats.auth_failed += 1
 	limit := crypto.session_fail_limit(&c.sess)
 	if cur { c.auth_fails += 1 }
 	if next { c.rk.fails_next += 1 }
-	if c.auth_fails >= limit || c.rk.fails_next >= limit { integrity_close(e, ci); return }
+	if c.auth_fails >= limit || c.rk.fails_next >= limit { integrity_close(e, ci); return false }
 	if c.rk.state == .None && c.auth_fails >= rekey_at(&c.sess) { rekey_ask(e, ci) }
+	return true
+}
+
+// Opens a data packet first at seq, then, for a short form (short), at each lower seq
+// short_next gives, nearest first, until one opens: at most SHORT_TRIES tries, each under the
+// keys open_try allows. On success *opened is the seq it opened at. A packet no try opened
+// counts once in auth_failed (none if it was never tried). Tag 16 zeroes body on a failed try,
+// so the ciphertext is kept in e.scratch, but only when a second try exists, which tag 16 must
+// look up before the first try. Tag 8 leaves body whole and looks it up only after the first try
+// fails: a packet in order costs one check, no replay-window walk and no copy.
+@(private)
+open_short :: proc(e: ^Endpoint, ci: int, seq: u64, short: bool, aad, body, tag: []u8, opened: ^u64) -> bool {
+	c := &e.conns[ci]
+	at := seq
+	early := short && len(tag) != crypto.SHORT_TAG_BYTES
+	next_at := short_next(&c.sess.rx, at) if early else 0
+	keep := next_at != 0
+	if keep { copy(e.scratch, body) }
+	tried := false
+	for i in 0 ..< SHORT_TRIES {
+		if i > 0 {
+			if i == 1 && short && !early { next_at = short_next(&c.sess.rx, seq) }
+			if next_at == 0 { break }
+			at = next_at
+			next_at = short_next(&c.sess.rx, at)
+			e.stats.short_retries += 1
+			if keep { copy(body, e.scratch[:len(body)]) }
+		}
+		ok, cur, next := open_try(e, ci, at, aad, body, tag)
+		if ok { opened^ = at; return true }
+		if !cur && !next { continue }
+		tried = true
+		if !key_failed(e, ci, cur, next) { return false }
+		if !short { break }
+		// A fresh placed seq that failed may be a duplicate of a packet taken lower down.
+		if i == 0 && at == seq && short_dup(e, ci, seq, tag) { e.stats.replayed += 1; return false }
+	}
+	if tried { e.stats.auth_failed += 1 }
+	return false
+}
+
+// The nearest seq below seq with the same five low bits that may still arrive: seq - 32k for
+// the least k >= 1 that is a hole in the replay window, or 0 if none is (at most SHORT_TRIES - 1
+// steps: the window holds no more slots of one residue).
+@(private)
+short_next :: proc "contextless" (r: ^crypto.Replay, seq: u64) -> u64 {
+	s := seq
+	for _ in 1 ..< SHORT_TRIES {
+		if s <= SHORT_SPAN { return 0 }
+		s -= SHORT_SPAN
+		if s < r.top && r.top - s >= crypto.REPLAY_BITS { return 0 }
+		if crypto.replay_check(r, s) { return s }
+	}
+	return 0
+}
+
+// Whether a short-form packet placed at seq is a duplicate of one already taken: seq or a lower
+// seq of its residue in the replay window was taken with the same first 4 tag bytes. A match only
+// ever drops a packet, so a forged one costs nothing; a late packet that matches by chance (about
+// 2^-27) is lost. At most SHORT_TRIES compares, no tag check.
+@(private)
+short_dup :: proc(e: ^Endpoint, ci: int, seq: u64, tag: []u8) -> bool {
+	r := &e.conns[ci].sess.rx
+	tags := e.tags[ci * crypto.REPLAY_BITS:][:crypto.REPLAY_BITS]
+	want := endian.unchecked_get_u32le(tag)
+	s := seq
+	for _ in 0 ..< SHORT_TRIES {
+		if s == 0 || (s < r.top && r.top - s >= crypto.REPLAY_BITS) { return false }
+		if s <= r.top && !crypto.replay_check(r, s) && tags[s % crypto.REPLAY_BITS] == want { return true }
+		if s <= SHORT_SPAN { return false }
+		s -= SHORT_SPAN
+	}
+	return false
 }
 
 // Failed tags under one key before the receiver asks for the next: half the limit.
@@ -1035,22 +1127,27 @@ rekey_ask :: proc(e: ^Endpoint, ci: int) {
 	c.rk.windows += 1
 }
 
-// The tag check while a switch is on. The sender moves on at one seq S, so every packet below S
-// is under the old key and every one from S up under the next: S lies in (lo, hi]. A seq at or
-// below lo is tried under the old key only, one at or above hi under the next only, one between
-// under both, old first. A packet under the next key that fails the old one counts nothing.
+// One try of a data packet at seq: under the current key, or under the keys a switch window
+// allows (see the top comment). It returns whether the packet opened and, if not, the keys it
+// failed under, for the caller to charge (key_failed); a packet below the switch seq after the
+// old key went is not tried (rekey_stale). A packet that opens under the next key is charged
+// nothing for failing the current one.
 @(private)
-rekey_open :: proc(e: ^Endpoint, ci: int, seq: u64, aad, body, tag: []u8) -> bool {
+open_try :: proc(e: ^Endpoint, ci: int, seq: u64, aad, body, tag: []u8) -> (ok, cur, next: bool) {
 	c := &e.conns[ci]
 	rk := &c.rk
-	if rk.state == .Settling {
-		if seq < rk.hi { e.stats.rekey_stale += 1; return false }
+	if rk.state == .None {
 		e.stats.tag_checks += 1
-		if crypto.session_open(&c.sess, seq, aad, body, tag, body) { return true }
-		open_failed(e, ci, true, false)
-		return false
+		if crypto.session_open(&c.sess, seq, aad, body, tag, body) { return true, false, false }
+		return false, true, false
 	}
-	cur, next := seq < rk.hi, seq > rk.lo
+	if rk.state == .Settling {
+		if seq < rk.hi { e.stats.rekey_stale += 1; return false, false, false }
+		e.stats.tag_checks += 1
+		if crypto.session_open(&c.sess, seq, aad, body, tag, body) { return true, false, false }
+		return false, true, false
+	}
+	cur, next = seq < rk.hi, seq > rk.lo
 	if cur && next {
 		// Tag 16's AEADs zero the destination when a tag fails: keep the ciphertext for the
 		// second try.
@@ -1061,7 +1158,7 @@ rekey_open :: proc(e: ^Endpoint, ci: int, seq: u64, aad, body, tag: []u8) -> boo
 		e.stats.tag_checks += 1
 		if crypto.session_open(&c.sess, seq, aad, body, tag, body) {
 			rk.lo = max(rk.lo, seq)
-			return true
+			return true, false, false
 		}
 		if next { copy(body, e.scratch[:len(body)]) }
 	}
@@ -1070,11 +1167,10 @@ rekey_open :: proc(e: ^Endpoint, ci: int, seq: u64, aad, body, tag: []u8) -> boo
 		if crypto.session_open_next(&c.sess, seq, aad, body, tag, body) {
 			if rk.state == .Asked { rk.state, rk.live_ns = .Live, e.now }
 			rk.hi = min(rk.hi, seq)
-			return true
+			return true, false, false
 		}
 	}
-	open_failed(e, ci, cur, next)
-	return false
+	return false, cur, next
 }
 
 // The receiver's timers, from poll while a switch is on: resend the request, time the window
@@ -1397,7 +1493,6 @@ shape_name :: proc(b: u8) -> string {
 	case 1: return "8-byte tags, short header"
 	case 2: return "16-byte tags or none, long header"
 	case 3: return "8-byte tags, long header"
-	case 4: return "no tags, wide short header"
 	}
 	return "unknown"
 }
@@ -1514,9 +1609,6 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 		endian.unchecked_put_u32le(b[5:], u32(seq))
 		n = LONG_HEADER
 		c.last_long_ns = e.now
-	} else if e.form == .Wide {
-		b[1] = u8(seq >> 5)
-		n = WIDE_HEADER
 	}
 	hdr := n
 	if typ == .Data {

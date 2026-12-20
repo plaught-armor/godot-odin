@@ -148,14 +148,13 @@ test_rekey_switch :: proc(t: ^testing.T) {
 
 // Under loss, duplication and reorder, switches in both directions in turn: every message
 // arrives, and the only failed tags anywhere are the forgeries (a legit packet under the next key
-// that fails the current one never counts). The long header: the 5-bit short form misplaces a
-// packet reordered more than SHORT_BEHIND, which then fails its tag like junk.
+// that fails the current one never counts).
 @(test)
 test_rekey_conditioned :: proc(t: ^testing.T) {
 	for cipher in ([?]crypto.Cipher{.ChaCha, .AES}) {
 		p: Pair
 		cond := transport.Conditioner_Config{enabled = true, loss_permille = 100, dup_permille = 50, latency_ns = 5_000_000, jitter_ns = 5_000_000, seed = 11}
-		scfg := Config{channels = CHANS[:], cipher = cipher, header = .Long, chunks_per_conn = 2048, sent_packets = 2048}
+		scfg := Config{channels = CHANS[:], cipher = cipher, chunks_per_conn = 2048, sent_packets = 2048}
 		ccfg := scfg
 		scfg.transport.cond = cond
 		cond.seed = 12

@@ -778,11 +778,11 @@ while c.recv(65536): pass
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
 	# It shows the crash report the game above left, as its one error, and renames the file.
 	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)
-	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; exit 1; fi
+	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; tail -40 <<<"$editor"; exit 1; fi
 	leaks editor "$editor"
 	shown='^ERROR: a game this editor ran stopped on a fatal signal'
-	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; exit 1; fi
-	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; exit 1; fi
+	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; tail -40 <<<"$editor"; exit 1; fi
+	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; tail -40 <<<"$editor"; exit 1; fi
 	unicode editor "$editor"
 	echo "editor: PASS"
 	# The reload_test addon, run without --reload-test, reads AbstractShape's [icons] icon back.
