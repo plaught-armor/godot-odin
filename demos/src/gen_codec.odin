@@ -37,6 +37,13 @@ netsync_netsync_ent_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, 
 }
 
 @(private = "file")
+netsync_netsync_ent_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Netsync_Ent)(src[0])^
+	d0 := (^#soa[]Netsync_Ent)(dst[0])^ if op == .Draw else s0
+	codec.smooth_f32(op, ([^]f32)(raw_data(s0.pos)), ([^]f32)(raw_data(d0.pos)), ids, slots, offs, save, 3, 0, 3, 0.0, snap, decay)
+}
+
+@(private = "file")
 netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
 		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
@@ -210,7 +217,7 @@ netsync_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Netsync_Msg, a: ^
 @(private = "file")
 netsync_kinds := [?]codec.Kind{
 	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
-		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply},
+		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply, smooth_w = 3, smooth = netsync_netsync_ent_smooth},
 }
 
 @(private = "file")

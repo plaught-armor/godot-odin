@@ -28,15 +28,27 @@ package codec
 // freeing a slot clears that slot from every recorded tick, so an id is compared only at ticks it
 // was predicted at itself.
 //
-// Memory is fixed at init: PRED_RING input rows; per predicted kind PRED_RING blocks of max slots
-// and two blocks of max_n (capture scratch). Nothing allocates after init.
+// Smoothing: a misprediction moves the predicted ids' state at N from the old prediction to the
+// replayed one. Each float and quaternion field takes the jump into an offset (smooth.odin), so
+// what predict_draw gives does not move; predict_smooth decays the offsets, halving every
+// half_life (PRED_HALF_LIFE, 100 ms), so the drawn values glide onto the state. Corrections stack:
+// one before the last decayed adds to what is left. predict_snap_dist sets a distance per kind
+// past which a float field's offset is dropped instead (a teleport draws at once). A snapshot
+// taken without a compare (ahead, too_far) is not smoothed: its jump draws at once. An id added
+// starts with no offset.
+//
+// Memory is fixed at init: PRED_RING input rows; per predicted kind PRED_RING blocks of max slots,
+// two blocks of max_n (capture scratch) and two of max slots' smooth_w f32s (offsets, and the old
+// side of a correction). Nothing allocates after init.
 
 import "base:intrinsics"
+import "core:math"
 import "core:mem"
 import "../transport"
 
 PRED_RING :: 64
 PRED_MAX :: 64 // the most ids one kind predicts: a tick's valid slots are one u64
+PRED_HALF_LIFE :: 0.1 // seconds
 
 #assert(PRED_RING <= SNAP_RING)
 #assert(PRED_RING <= INPUT_RING / 2) // a lead of PRED_RING - 1 is never ahead on the server
@@ -67,6 +79,11 @@ Pred_Kind :: struct {
 	cur:    []u8, // max_n slots: capture output
 	prev:   []u8, // max_n slots: capture's fallback for a NaN or Inf field
 	list:   [PRED_MAX]u32, // scratch id list
+	slots:  [PRED_MAX]u32, // the slot of each id in list
+	offs:   []f32, // max slots of the kind's smooth_w smoothing offsets
+	save:   []f32, // max of smooth_w: the old side of a correction
+	fold:   u64, // the slots saved for the correction being replayed
+	snap:   f32, // a correction that takes a float field's offset past it is not smoothed; 0: none
 	cap:    Capture_Stats,
 }
 
@@ -82,6 +99,7 @@ Predict :: struct {
 	newest:    u32, // the newest predicted tick N, 0 for none
 	store:     []u8,
 	stats:     Predict_Stats,
+	half_life: f32, // seconds for the smoothing offsets to halve, PRED_HALF_LIFE from init; 0: corrections draw at once
 	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
 }
@@ -89,7 +107,7 @@ Predict :: struct {
 // max_pred: per kind of the client's codec, the most ids it predicts, 0 to PRED_MAX (0: none).
 // p keeps its own copy of inputs; the structs it points to must outlive p, as must c and ic.
 predict_init :: proc(p: ^Predict, c: ^Client, ic: ^Input_Client, inputs: []rawptr, max_pred: []int, step: Predict_Step, user: rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
-	p^ = {client = c, input = ic, step = step, user = user, log = log, allocator = allocator}
+	p^ = {client = c, input = ic, step = step, user = user, half_life = PRED_HALF_LIFE, log = log, allocator = allocator}
 	cd := c.codec
 	if len(max_pred) != len(cd.kinds) || step == nil || cd.input.fields == 0 || len(inputs) == 0 {
 		transport.logf(log, .Error, "wire: codec.predict_init: needs one max per kind (%d, got %d), a step proc and the codec's input structs", len(cd.kinds), len(max_pred))
@@ -101,7 +119,7 @@ predict_init :: proc(p: ^Predict, c: ^Client, ic: ^Input_Client, inputs: []rawpt
 			transport.logf(log, .Error, "wire: codec.predict_init: kind %d predicts %d ids, not 0 to %d", k, m, PRED_MAX)
 			return false
 		}
-		if m > 0 { total += pred_align(PRED_RING * m * cd.kinds[k].row) + 2 * pred_align(c.max_n[k] * cd.kinds[k].row) }
+		if m > 0 { total += pred_align(PRED_RING * m * cd.kinds[k].row) + 2 * pred_align(c.max_n[k] * cd.kinds[k].row) + 2 * pred_align(m * cd.kinds[k].smooth_w * size_of(f32)) }
 	}
 	err1, err2: mem.Allocator_Error
 	p.kinds, err1 = make([]Pred_Kind, len(cd.kinds), allocator)
@@ -128,6 +146,11 @@ predict_init :: proc(p: ^Predict, c: ^Client, ic: ^Input_Client, inputs: []rawpt
 		pk.rows = take(p.store, &at, PRED_RING * m * row)
 		pk.cur = take(p.store, &at, c.max_n[k] * row)
 		pk.prev = take(p.store, &at, c.max_n[k] * row)
+		w := cd.kinds[k].smooth_w
+		pk.offs = ([^]f32)(raw_data(take(p.store, &at, m * w * size_of(f32))))[:m * w]
+		pk.save = ([^]f32)(raw_data(take(p.store, &at, m * w * size_of(f32))))[:m * w]
+		nl := pred_ids(pk, pred_all(m))
+		pred_smooth(p, k, .Reset, nl, nil, 0)
 	}
 	return true
 }
@@ -159,6 +182,7 @@ predict_add :: proc(p: ^Predict, k: int, id: u32) -> bool {
 	pred_forget(pk, slot)
 	pk.ids[slot] = id
 	pk.used |= u64(1) << uint(slot)
+	pred_smooth(p, k, .Reset, pred_ids(pk, u64(1) << uint(slot)), nil, 0)
 	return true
 }
 
@@ -180,6 +204,31 @@ predict_has :: proc "contextless" (p: ^Predict, k: int, id: u32) -> bool {
 	if k < 0 || k >= len(p.kinds) { return false }
 	_, has := pred_slot(&p.kinds[k], id)
 	return has
+}
+
+// Advances the smoothing by dt seconds: each offset decays toward none, halving every half_life.
+// Call it once per drawn frame.
+predict_smooth :: proc(p: ^Predict, dt: f32) {
+	if dt <= 0 { return }
+	decay := math.pow(0.5, dt / p.half_life) if p.half_life > 0 else 0 // none: what is left goes at once
+	for &pk, k in p.kinds { pred_smooth(p, k, .Decay, pred_ids(&pk, pk.used), nil, decay) }
+}
+
+// Writes the drawn values of the predicted ids' float and quaternion fields (state plus offset)
+// into dst, one pointer per kind of the codec to storage like the client's (nil: skip the kind).
+// The other fields of dst are not written.
+predict_draw :: proc(p: ^Predict, dst: []rawptr) {
+	assert(len(dst) == len(p.kinds), "wire: codec.predict_draw: one dst per kind")
+	for &pk, k in p.kinds {
+		if dst[k] != nil { pred_smooth(p, k, .Draw, pred_ids(&pk, pk.used), dst[k:][:1], 0) }
+	}
+}
+
+// A correction that takes a float field's offset of kind k past dist (the length over its
+// components) snaps: the offset is dropped and the field draws where the state is. 0, the
+// default, never snaps.
+predict_snap_dist :: proc(p: ^Predict, k: int, dist: f32) {
+	p.kinds[k].snap = max(dist, 0)
 }
 
 // One live tick: captures the game's input structs as tick (written back), steps the game with
@@ -239,21 +288,13 @@ predict_reconcile :: proc(p: ^Predict) {
 		}
 	}
 	n := e if p.newest == tt else int(p.newest % PRED_RING)
-	if wrong == 0 {
-		// The apply wrote the snapshot over the predicted ids: their tick N values go back.
-		for &pk, k in p.kinds {
-			kd := &cd.kinds[k]
-			blk := pred_rows(&pk, kd, n)
-			nl := 0
-			for m := pk.valid[n] & pk.used; m != 0; m &= m - 1 {
-				slot := u32(intrinsics.count_trailing_zeros(m))
-				slot_xfer(kd, pk.cur, c.max_n[k], pk.ids[slot], blk, pk.max, slot, false)
-				pk.list[nl] = pk.ids[slot]
-				nl += 1
-			}
-			if nl > 0 { kd.apply(c.ptrs[k:][:1], pk.cur, c.max_n[k], pk.list[:nl], nil) }
-		}
-		return
+	// The apply wrote the snapshot over the predicted ids: their tick N values go back, to keep
+	// (all equal) or as the old side of the correction.
+	pred_restore(p, n)
+	if wrong == 0 { return }
+	for &pk, k in p.kinds {
+		pk.fold = pk.valid[n] & pk.used
+		pred_smooth(p, k, .Save, pred_ids(&pk, pk.fold), nil, 0)
 	}
 	p.stats.mispredicts += 1
 	p.stats.wrong += wrong
@@ -276,6 +317,29 @@ predict_reconcile :: proc(p: ^Predict) {
 		pred_capture(p, t)
 		p.stats.replayed += 1
 	}
+	for &pk, k in p.kinds { pred_smooth(p, k, .Fold, pred_ids(&pk, pk.fold), nil, pk.snap) }
+}
+
+// The ids valid at ring entry e take their values there, in the game's fields.
+@(private)
+pred_restore :: proc(p: ^Predict, e: int) {
+	c := p.client
+	for &pk, k in p.kinds {
+		kd := &c.codec.kinds[k]
+		blk := pred_rows(&pk, kd, e)
+		nl := pred_ids(&pk, pk.valid[e] & pk.used)
+		for i in 0 ..< nl { slot_xfer(kd, pk.cur, c.max_n[k], pk.list[i], blk, pk.max, pk.slots[i], false) }
+		if nl > 0 { kd.apply(c.ptrs[k:][:1], pk.cur, c.max_n[k], pk.list[:nl], nil) }
+	}
+}
+
+// Runs the kind's smooth proc on the first nl of pk.list and pk.slots.
+@(private)
+pred_smooth :: proc(p: ^Predict, k: int, op: Smooth_Op, nl: int, dst: []rawptr, x: f32) {
+	pk := &p.kinds[k]
+	kd := &p.client.codec.kinds[k]
+	if nl == 0 || kd.smooth_w == 0 || (p.half_life <= 0 && (op == .Save || op == .Fold)) { return }
+	kd.smooth(op, p.client.ptrs[k:][:1], dst, pk.list[:nl], pk.slots[:nl], pk.offs, pk.save, x if op == .Fold else 0, x if op == .Decay else 1)
 }
 
 // Every predicted id takes its value in snap, all fields.
@@ -327,7 +391,8 @@ pred_capture :: proc(p: ^Predict, t: u32) {
 pred_ids :: proc "contextless" (pk: ^Pred_Kind, m: u64) -> int {
 	nl := 0
 	for b := m; b != 0; b &= b - 1 {
-		pk.list[nl] = pk.ids[intrinsics.count_trailing_zeros(b)]
+		pk.slots[nl] = u32(intrinsics.count_trailing_zeros(b))
+		pk.list[nl] = pk.ids[pk.slots[nl]]
 		nl += 1
 	}
 	return nl

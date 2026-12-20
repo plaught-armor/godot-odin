@@ -690,7 +690,16 @@ emit_entry :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind, indent := "
 	for f in k.fields { lanes[2 if f.size == 1 else 1 if f.size == 2 else 0] += f.n }
 	if lanes[0] * 4 + lanes[1] * 2 + lanes[2] != k.row { die("%s: row of %d bytes is not its lanes' %v", k.name, k.row, lanes) }
 	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.full_bits, p, k.map_mul, k.map_xor)
-	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply}}%s", indent, p, p, p, p, p, "," if indent != "" else "")
+	smooth := ""
+	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth", smooth_w(k), p) }
+	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply%s}}%s", indent, p, p, p, p, p, smooth, "," if indent != "" else "")
+}
+
+// The smoothing offsets of a state kind's slot: each float field's components, 4 per quaternion.
+smooth_w :: proc(k: ^Kind) -> int {
+	w := 0
+	for f in k.fields { w += f.n if f.form == .F32 else 4 if f.form == .Quat else 0 }
+	return w
 }
 
 // The expression for a field's source pointer: inside a state kind's ^#soa[]Kind, or an input
@@ -744,6 +753,31 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	}
 	fmt.sbprintfln(b, "\tif write_back {{ %sapply(src, cur, max_n, ids, nil) }}", p)
 	fmt.sbprintln(b, "}\n")
+
+	// smooth: a state kind's float and quaternion fields, offsets in field order
+	if k.name != "input" {
+		w := smooth_w(k)
+		fmt.sbprintfln(b, "@(private = \"file\")\n%ssmooth :: proc \"contextless\" (op: %sSmooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {{", p, W)
+		emit_src(b, k, "src")
+		if w > 0 {
+			for s, i in k.structs { fmt.sbprintfln(b, "\td%d := (^#soa[]%s)(dst[%d])^ if op == .Draw else s%d", i, s, i, i) }
+		}
+		at := 0
+		for &f in k.fields {
+			dp := fmt.tprintf("d%d.%s", f.strukt, f.name)
+			#partial switch f.form {
+			case .F32:
+				range := f64(f.steps) * f.q if f.wrap else 0
+				fmt.sbprintfln(b, "\t%ssmooth_f32(op, %s, ([^]f32)(raw_data(%s)), ids, slots, offs, save, %d, %d, %d, %s, snap, decay)", W, src_ptr(k, &f), dp, w, at, f.n, flt(range))
+				at += f.n
+			case .Quat:
+				fmt.sbprintfln(b, "\t%ssmooth_quat(op, %s, ([^][4]f32)(raw_data(%s)), ids, slots, offs, save, %d, %d, decay)", W, src_ptr(k, &f), dp, w, at)
+				at += 4
+			}
+		}
+		if w == 0 { fmt.sbprintln(b, "\t_, _, _, _, _, _, _, _, _ = op, s0, dst, ids, slots, offs, save, snap, decay") }
+		fmt.sbprintln(b, "}\n")
+	}
 
 	// diff
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sdiff :: proc \"contextless\" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {{", p)

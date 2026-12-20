@@ -107,6 +107,18 @@ wide_test_wide_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+wide_test_wide_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Test_Wide)(src[0])^
+	d0 := (^#soa[]Test_Wide)(dst[0])^ if op == .Draw else s0
+	smooth_f32(op, ([^]f32)(raw_data(s0.p0)), ([^]f32)(raw_data(d0.p0)), ids, slots, offs, save, 20, 0, 3, 0.0, snap, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.p1)), ([^]f32)(raw_data(d0.p1)), ids, slots, offs, save, 20, 3, 3, 0.0, snap, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.p2)), ([^]f32)(raw_data(d0.p2)), ids, slots, offs, save, 20, 6, 3, 0.0, snap, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.p3)), ([^]f32)(raw_data(d0.p3)), ids, slots, offs, save, 20, 9, 3, 0.0, snap, decay)
+	smooth_quat(op, ([^][4]f32)(raw_data(s0.r0)), ([^][4]f32)(raw_data(d0.r0)), ids, slots, offs, save, 20, 12, decay)
+	smooth_quat(op, ([^][4]f32)(raw_data(s0.r1)), ([^][4]f32)(raw_data(d0.r1)), ids, slots, offs, save, 20, 16, decay)
+}
+
+@(private = "file")
 wide_test_wide_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
 		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
@@ -341,6 +353,14 @@ wide_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+wide_test_unit_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
+	s0 := (^#soa[]Test_Unit)(src[0])^
+	d0 := (^#soa[]Test_Unit)(dst[0])^ if op == .Draw else s0
+	smooth_f32(op, ([^]f32)(raw_data(s0.pos)), ([^]f32)(raw_data(d0.pos)), ids, slots, offs, save, 4, 0, 3, 0.0, snap, decay)
+	smooth_f32(op, ([^]f32)(raw_data(s0.hp)), ([^]f32)(raw_data(d0.hp)), ids, slots, offs, save, 4, 3, 1, 0.0, snap, decay)
+}
+
+@(private = "file")
 wide_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
 	if ids == nil {
 		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
@@ -412,9 +432,9 @@ wide_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 @(private = "file")
 wide_kinds := [?]Kind{
 	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, full_bits = 986, field_names = wide_test_wide_names[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
-		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply},
+		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth},
 	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = wide_test_unit_names[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
-		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply},
+		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth},
 }
 
 @(private = "file")

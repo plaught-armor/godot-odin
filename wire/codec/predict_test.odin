@@ -1,5 +1,7 @@
 package codec
 
+import "core:math"
+import "core:math/linalg"
 import "core:math/rand"
 import "core:testing"
 import "../transport"
@@ -47,6 +49,9 @@ Sim :: struct {
 	loss_down:  f32,
 	upq, downq: [dynamic]Delayed,
 	g:          int,
+	draw:       #soa[]Test_Ship, // the drawn ships, with smooth: predict_draw around each reconcile
+	smooth:     bool,
+	jump:       f32, // the most a drawn owned ship moved across one reconcile
 	gen:        rand.Generator,
 	rs:         rand.Default_Random_State,
 }
@@ -107,6 +112,7 @@ sim_destroy :: proc(s: ^Sim) {
 	delete(s.units)
 	delete(s.got)
 	delete(s.got_units)
+	delete(s.draw)
 }
 
 // The game's step, the same on both sides: the owned ships from the input, sub-quantum each tick
@@ -194,7 +200,14 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 	pkt, full := server_encode(&s.server, &s.peer)
 	if len(pkt) > 0 { queue(s, &s.downq, pkt, s.down, 0 if full else s.loss_down) }
 	// Client: apply the snapshots due, reconcile each.
+	if s.smooth { predict_smooth(&s.pred, DT) }
 	for due(s, &s.downq, &buf) {
+		before: #soa[PSHIPS]Test_Ship
+		was: [PSHIPS]bool
+		if s.smooth {
+			predict_draw(&s.pred, {&s.draw, nil})
+			for id in s.owned { was[id], before[id] = predict_has(&s.pred, 0, id), s.draw[id] }
+		}
 		if client_apply(&s.client, buf[:]) != .None { continue }
 		for id in s.owned {
 			if id_has(client_present(&s.client, 0), id) && !predict_has(&s.pred, 0, id) {
@@ -202,8 +215,21 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 			}
 		}
 		predict_reconcile(&s.pred)
+		if s.smooth {
+			predict_draw(&s.pred, {&s.draw, nil})
+			for id in s.owned { if was[id] { s.jump = max(s.jump, ship_dist(before[id], s.draw[id])) } }
+		}
 	}
 	return true
+}
+
+// How far apart two ships draw: the largest of the position and velocity distances and the
+// quaternions' component distance (the nearer of q and -q).
+@(private = "file")
+ship_dist :: proc(a, b: Test_Ship) -> f32 {
+	qa, qb := transmute([4]f32)a.rot, transmute([4]f32)b.rot
+	dq := min(linalg.length(qa - qb), linalg.length(qa + qb))
+	return max(linalg.length(a.pos - b.pos), linalg.length(a.vel - b.vel), abs(a.yaw - b.yaw), dq)
 }
 
 @(private = "file")
@@ -361,4 +387,88 @@ predict_gone :: proc(t: ^testing.T) {
 	testing.expect(t, !predict_has(&s.pred, 0, id))
 	testing.expectf(t, s.pred.stats.mispredicts == 0, "%v", s.pred.stats)
 	testing.expect_value(t, perrors, 0)
+}
+
+// Smoothing: the server moves and turns every owned ship twice, 3 ticks (50 ms) apart. The drawn
+// ships do not move across any reconcile (the corrections, both stacked, go into the offsets),
+// then draw where the state is once the offsets decay. With a snap distance under the jump, the
+// position draws at the state at once (the drawn ships jump) while the turn is still smoothed.
+@(test)
+predict_smooth_jump :: proc(t: ^testing.T) {
+	for snap in ([2]f32{0, 2}) {
+		s: Sim
+		defer sim_destroy(&s)
+		if !sim_init(t, &s, 80) { return }
+		s.draw = make(#soa[]Test_Ship, PSHIPS)
+		s.smooth = true
+		predict_snap_dist(&s.pred, 0, snap)
+		// Turned about y from the start, so the offset (about z after the first turn) and the state
+		// do not commute either: the offset's side of the product matters.
+		for id in s.owned { s.ships.rot[id] = quaternion(w = math.cos(f32(0.5)), x = 0, y = math.sin(f32(0.5)), z = 0) }
+		if !sim_run(t, &s, 60) { return }
+		testing.expectf(t, s.pred.stats.mispredicts <= 1, "snap %v warm-up: %v", snap, s.pred.stats)
+		base := s.pred.stats.mispredicts
+		turn := quaternion(w = math.cos(f32(0.4)), x = 0, y = 0, z = math.sin(f32(0.4)))
+		kick :: proc(s: ^Sim, turn: quaternion128) {
+			for id in s.owned {
+				s.ships.pos[id].x += 5
+				s.ships.rot[id] = turn * s.ships.rot[id]
+			}
+		}
+		kick(&s, turn)
+		if !sim_run(t, &s, 3) { return }
+		kick(&s, quaternion(w = math.cos(f32(0.3)), x = math.sin(f32(0.3)), y = 0, z = 0)) // another axis: the turns do not commute
+		// Each kick reaches the client lead + down ticks on; look just after the second.
+		if !sim_run(t, &s, s.lead + s.down + 1) { return }
+		testing.expectf(t, s.pred.stats.mispredicts >= base + 2, "snap %v: %v", snap, s.pred.stats)
+		if snap == 0 {
+			testing.expectf(t, s.jump < 1e-3, "snap %v: drawn ships moved %v across a reconcile", snap, s.jump)
+		} else {
+			testing.expectf(t, s.jump > 4.9, "snap %v: drawn ships moved only %v across the snaps", snap, s.jump)
+		}
+		s.jump = 0
+		for id in s.owned {
+			d := linalg.length(s.draw.pos[id] - s.got.pos[id])
+			if snap == 0 {
+				// Both 5 unit corrections, 5 and 8 ticks decayed (2.8 and 2.0), still in the offset.
+				testing.expectf(t, d > 4.5 && d < 6, "snap %v id %d: drawn %v from the state", snap, id, d)
+			} else {
+				testing.expectf(t, d < 1e-3, "snap %v id %d: drawn %v from the state", snap, id, d)
+			}
+			qd, qs := transmute([4]f32)s.draw.rot[id], transmute([4]f32)s.got.rot[id]
+			testing.expectf(t, min(linalg.length(qd - qs), linalg.length(qd + qs)) > 0.2, "snap %v id %d: the turn is not smoothed", snap, id)
+		}
+		// 2 s: 20 half-lives.
+		if !sim_run(t, &s, 120) { return }
+		testing.expectf(t, s.jump < 1e-3, "snap %v: drawn ships moved %v across a reconcile", snap, s.jump)
+		for id in s.owned {
+			got := s.got[id]
+			testing.expectf(t, ship_dist(s.draw[id], got) < 1e-3, "snap %v id %d: drawn %v, state %v", snap, id, s.draw[id], got)
+		}
+		testing.expect_value(t, perrors, 0)
+	}
+}
+
+// The field helpers alone: a wrapped field's correction goes the short way round, and a quaternion
+// offset past a half turn (w < 0) decays the short way to the identity.
+@(test)
+predict_smooth_fields :: proc(t: ^testing.T) {
+	R :: f32(6.2832)
+	ids, slots := []u32{0}, []u32{0}
+	offs, save: [1]f32
+	state := [1]f32{6.2}
+	smooth_f32(.Reset, raw_data(state[:]), nil, ids, slots, offs[:], save[:], 1, 0, 1, R, 0, 1)
+	smooth_f32(.Save, raw_data(state[:]), nil, ids, slots, offs[:], save[:], 1, 0, 1, R, 0, 1)
+	state[0] = 0.1
+	smooth_f32(.Fold, raw_data(state[:]), nil, ids, slots, offs[:], save[:], 1, 0, 1, R, 0, 1)
+	testing.expectf(t, abs(offs[0] - (6.1 - R)) < 1e-5, "wrapped offset %v", offs[0])
+	drawn: [1]f32
+	smooth_f32(.Draw, raw_data(state[:]), raw_data(drawn[:]), ids, slots, offs[:], save[:], 1, 0, 1, R, 0, 1)
+	testing.expectf(t, abs(drawn[0] - (6.2 - R)) < 1e-5, "drawn %v", drawn[0])
+	// A turn of 1.9 pi as its offset: w < 0. Halving it must give 0.95 pi the other way, not 0.95 pi on.
+	a := f32(0.95 * math.PI)
+	q := [1][4]f32{{0, 0, math.sin(a), math.cos(a)}}
+	smooth_quat(.Decay, nil, nil, nil, slots, ([^]f32)(&q)[:4], nil, 4, 0, 0.5)
+	h := q[0]
+	testing.expectf(t, h.w > 0.99 * math.cos(f32(0.025 * math.PI)) && h.z < 0, "decayed %v", h)
 }
