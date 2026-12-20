@@ -37,10 +37,12 @@ package codec
 // what predict_draw gives does not move; predict_smooth decays the offsets, halving every
 // half_life (PRED_HALF_LIFE, 100 ms), so the drawn values glide onto the state. Corrections stack:
 // one before the last decayed adds to what is left. predict_snap_dist sets a distance per kind
-// past which a float field's offset is dropped instead (a teleport draws at once). A snapshot
-// taken without a compare (ahead, too_far, forced) folds the same way: a too_far take pulls the
-// state back by about the lead and the forced replay pushes it forward again, and the drawn values
-// stay put through both, the offset left being the real error. An id added starts with no offset.
+// past which a float field's offset is dropped instead (a teleport draws at once). A too_far
+// take and a forced replay fold the same way: the take pulls the state back by about the lead and
+// the replay pushes it forward again, and the drawn values stay put through both, the offset left
+// being the real error. A take ahead does not fold: it moves the state on in time, so the drawn
+// values move with it (the old offsets keep decaying); the clock's jump ends the run behind. An id
+// added starts with no offset.
 //
 // A snapshot past the predicted tick (ahead: the client runs behind the server) puts the state at
 // its tick T, which becomes the newest predicted tick. Live ticks up to T then capture their input
@@ -306,12 +308,12 @@ predict_reconcile :: proc(p: ^Predict) {
 	e := int(tt % PRED_RING)
 	if p.newest == 0 || tt > p.newest {
 		p.stats.ahead += 1
-		pred_hold(p)
+		// Not folded: the take moves the state on in time, it is no error. The drawn values follow
+		// the state, the old offsets keep decaying.
 		pred_take_snap(p, snap)
 		// The state is now tick tt's: record it so the live ticks resume after it.
 		pred_capture(p, tt, false)
 		p.newest, p.taken = tt, tt
-		pred_fold(p)
 		return
 	}
 	if p.newest - tt >= PRED_RING || p.ticks[e] != tt {

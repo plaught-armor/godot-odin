@@ -413,11 +413,11 @@ a float field's offset past `dist` at once (a teleport). A snapshot more than `P
 (63) ticks behind has no inputs left to replay: it is taken as it is, the clock stays where it
 is, and every recorded tick turns stale, since it holds the timeline before the take. The next
 snapshot within reach is taken and replayed up to the clock without a compare (`forced`, not a
-misprediction); the ticks compare again from there. Every change reconcile makes to the state
-goes into the offsets the same way, takes included: through a too_far take and the forced replay
-after it the drawn values stay put, and only the real error is left to glide. A snapshot past the
-predicted tick (the client behind, as at the start) is taken as the newest predicted tick: the
-live ticks up to it send their inputs but do not step, and when the clock starts or jumps ahead,
+misprediction); the ticks compare again from there. A too_far take and the forced replay after it
+go into the offsets the same way: the drawn values stay put through both, and only the real error
+is left to glide. A snapshot past the predicted tick (the client behind, as at the start) is taken
+as the newest predicted tick, with no fold: it moves the state on in time, so the drawn values move
+with it while the old offsets decay. The live ticks up to it send their inputs but do not step, and when the clock starts or jumps ahead,
 the ticks it skips are stepped with the next tick's input and sent, so each recorded tick holds
 that tick's state. `client.pred.stats` counts
 the checks, mispredictions, replayed ticks and the rest. A predicting client sends its inputs

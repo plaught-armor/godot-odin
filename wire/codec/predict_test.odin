@@ -52,6 +52,7 @@ Sim :: struct {
 	draw:       #soa[]Test_Ship, // the drawn ships, with smooth: predict_draw around each reconcile
 	smooth:     bool,
 	jump:       f32, // the most a drawn owned ship moved across one reconcile
+	lag:        f32, // the most a drawn owned ship stood off the state just after a reconcile
 	gen:        rand.Generator,
 	rs:         rand.Default_Random_State,
 }
@@ -218,7 +219,11 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 		predict_reconcile(&s.pred)
 		if s.smooth {
 			predict_draw(&s.pred, {&s.draw, nil})
-			for id in s.owned { if was[id] { s.jump = max(s.jump, ship_dist(before[id], s.draw[id])) } }
+			for id in s.owned {
+				if !was[id] { continue }
+				s.jump = max(s.jump, ship_dist(before[id], s.draw[id]))
+				s.lag = max(s.lag, ship_dist(s.got[id], s.draw[id]))
+			}
 		}
 	}
 	return true
@@ -429,7 +434,7 @@ predict_too_far_recover :: proc(t: ^testing.T) {
 }
 
 // The client behind the server (lead -6): every snapshot is past its tick, taken as the newest;
-// the live ticks up to it only capture their input, and the drawn ships never move across a take.
+// the live ticks up to it only capture their input, and the drawn ships move with the state.
 // Then at lead -3 its ticks follow the snapshots one by one, stepped from each taken state, and
 // every snapshot compares equal; then a jump to lead 4 fills the ticks between. The move stays
 // zero on both sides (the inputs reach the server late until the jump); the ships coast on their
@@ -449,8 +454,10 @@ predict_behind :: proc(t: ^testing.T) {
 	st := s.pred.stats
 	testing.expectf(t, st.ahead - b.ahead == 200 && st.behind - b.behind == 200 && st.ticks == b.ticks && st.checks == b.checks && st.resets == b.resets, "%v", st)
 	testing.expect_value(t, s.pred.newest, s.client.newest)
-	// Each take moves the state on a tick: folded, the drawn ships glide instead.
-	testing.expectf(t, s.jump < 1e-3, "drawn ships moved %v across a take", s.jump)
+	// Each take moves the state on a tick, no error: not folded, the drawn ships move with the
+	// state (folded, they would lag it by the run of takes, about 9 ticks of motion).
+	testing.expectf(t, s.lag < 1e-3, "drawn ships stood %v off the state across the takes", s.lag)
+	testing.expectf(t, s.jump > 0.01, "drawn ships moved only %v across a take", s.jump)
 	s.lead = -3
 	if !sim_run(t, &s, 200, input = false) { return }
 	d := s.pred.stats
