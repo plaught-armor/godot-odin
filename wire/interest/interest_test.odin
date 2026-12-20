@@ -1,7 +1,9 @@
 package interest
 
 import "core:math/rand"
+import "core:slice"
 import "core:testing"
+import "core:thread"
 import "../transport"
 
 @(private = "file")
@@ -275,4 +277,123 @@ rot_log :: proc(level: transport.Log_Level, msg: string) {
 
 cap_log :: proc(level: transport.Log_Level, msg: string) {
 	if level == .Error { cap_errors += 1 }
+}
+
+par_errors: int
+
+par_log :: proc(level: transport.Log_Level, msg: string) {
+	if level == .Error { par_errors += 1 }
+}
+
+// One update split over n range workers, at random uneven cuts of the view words (some ranges
+// empty), against the serial update on a twin: every set, cut, cursor and truncated count match,
+// over rounds that move the ids so cuts and cursors change.
+@(test)
+test_interest_range_1_vs_n :: proc(t: ^testing.T) {
+	for n in ([]int{2, 7, 16}) { range_twin(t, n, u64(n)) }
+	range_twin(t, 3, 99)
+}
+
+@(private = "file")
+Range_Job :: struct {
+	it:     ^Interest,
+	lo, hi: int,
+	wk:     ^Worker,
+	pass:   int,
+}
+
+@(private = "file")
+range_pass :: proc(jobs: []Range_Job, pass: int) {
+	threads := make([]^thread.Thread, len(jobs), context.temp_allocator)
+	for &j, i in jobs {
+		j.pass = pass
+		threads[i] = thread.create_and_start_with_data(&j, proc(data: rawptr) {
+			j := (^Range_Job)(data)
+			switch j.pass {
+			case 1: update_build_range(j.it, j.lo, j.hi, j.wk)
+			case 2: update_copy_range(j.it, j.lo, j.hi)
+			case 3: update_finish_range(j.it, j.lo, j.hi, j.wk)
+			}
+		})
+	}
+	for th in threads {
+		thread.join(th)
+		thread.destroy(th)
+	}
+}
+
+@(private = "file")
+range_twin :: proc(t: ^testing.T, workers: int, seed: u64) {
+	N :: 6000
+	V :: 1000
+	G :: 7
+	R :: f32(10)
+	cfg := Config{max_n = N, max_views = V, max_groups = G, dims = 2, radius = R, max_relevant = 48, group_cap = 200}
+	a, b: Interest
+	testing.expect(t, init(&a, cfg, log = par_log))
+	testing.expect(t, init(&b, cfg, log = par_log))
+	defer destroy(&a)
+	defer destroy(&b)
+	g := rand.create(seed)
+	ctx := rand.default_random_generator(&g)
+	pos := make([][2]f32, N)
+	defer delete(pos)
+	present := make([]u64, a.words)
+	defer delete(present)
+	for id in 0 ..< N {
+		pos[id] = {rand.float32_range(-200, 200, ctx), rand.float32_range(-200, 200, ctx)}
+		if rand.float32(ctx) < 0.85 { set_bit(present, id) }
+		on := rand.float32(ctx) < 0.005
+		gi := int(rand.int31_max(G, ctx))
+		in_group := rand.float32(ctx) < 0.03
+		for it in ([]^Interest{&a, &b}) {
+			if on { testing.expect(t, set_always(it, u32(id), true)) }
+			if in_group { testing.expect(t, group_add(it, gi, u32(id))) }
+		}
+	}
+	testing.expect(t, set_positions_2d(&a, pos))
+	testing.expect(t, set_positions_2d(&b, pos))
+	for v in 0 ..< V {
+		if v % 11 == 5 { continue } // closed
+		eye := [3]f32{rand.float32_range(-190, 190, ctx), rand.float32_range(-190, 190, ctx), 0}
+		if v % 3 == 2 { eye = a.view_pos[v - 1] } // a shared cell, owner in the word before at times
+		grid := v % 13 != 0
+		exact := v % 2 == 0
+		joins: [G]bool
+		for &j in joins { j = rand.float32(ctx) < 0.2 }
+		for it in ([]^Interest{&a, &b}) {
+			testing.expect(t, view_open(it, v))
+			if grid { testing.expect(t, view_set_grid(it, v, eye, exact)) }
+			for j, gi in joins { if j { testing.expect(t, view_join(it, v, gi)) } }
+		}
+	}
+	wks := make([]Worker, workers)
+	defer delete(wks)
+	for &wk in wks { testing.expect(t, worker_init(&a, &wk)) }
+	defer for &wk in wks { worker_destroy(&wk) }
+	nw := view_words(&a)
+	cuts := make([]int, workers + 1)
+	defer delete(cuts)
+	jobs := make([]Range_Job, workers)
+	defer delete(jobs)
+	for round in 0 ..< 6 {
+		for &p in pos { p += {rand.float32_range(-4, 4, ctx), rand.float32_range(-4, 4, ctx)} }
+		for i in 1 ..< workers { cuts[i] = int(rand.int31_max(i32(nw + 1), ctx)) }
+		cuts[workers] = nw
+		slice.sort(cuts[1:workers])
+		for &j, i in jobs { j = {it = &b, lo = cuts[i], hi = cuts[i + 1], wk = &wks[i]} }
+		testing.expect(t, update(&a, present))
+		testing.expect(t, update_begin(&b, present))
+		for pass in 1 ..= 3 { range_pass(jobs, pass) }
+		update_end(&b)
+		testing.expectf(t, a.truncated == b.truncated, "workers %d round %d: truncated %d vs %d", workers, round, a.truncated, b.truncated)
+		testing.expectf(t, a.truncated > 0, "workers %d round %d: no view was cut", workers, round)
+		testing.expectf(t, slice.equal(a.cut, b.cut), "workers %d round %d: cut bits differ", workers, round)
+		testing.expectf(t, slice.equal(a.cursor, b.cursor), "workers %d round %d: cursors differ", workers, round)
+		bad := 0
+		for v in 0 ..< V {
+			if !slice.equal(view_set(&a, v), view_set(&b, v)) { bad += 1 }
+		}
+		testing.expectf(t, bad == 0, "workers %d round %d: %d view sets differ", workers, round, bad)
+	}
 }

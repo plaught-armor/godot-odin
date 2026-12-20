@@ -77,6 +77,7 @@ Interest :: struct {
 	cursor:      []u32, // per view
 	next_cursor: []u32, // per view, set by the last cut this update
 	cut:         []u64, // bitset over views: cut this update
+	cut_copy:    []u64, // bitset over views: copied a cut set this update, merged into cut by update_end
 	scr_a:       []u32, // merge scratch, max_n each
 	scr_b:       []u32,
 	log:         transport.Log_Proc,
@@ -124,7 +125,7 @@ init :: proc(it: ^Interest, cfg: Config, allocator := context.allocator, log: tr
 	for space < 2 * cells { space <<= 1 }
 	it.slot_mask = u64(space - 1)
 	vw := (cfg.max_views + 63) / 64
-	errs: [25]mem.Allocator_Error
+	errs: [26]mem.Allocator_Error
 	it.slot_key, errs[0] = make([]u64, space, allocator)
 	it.slot_cell, errs[1] = make([]u32, space, allocator)
 	it.cell_count, errs[2] = make([]u32, cells, allocator)
@@ -148,6 +149,7 @@ init :: proc(it: ^Interest, cfg: Config, allocator := context.allocator, log: tr
 	it.cursor, errs[22] = make([]u32, cfg.max_views, allocator)
 	it.next_cursor, errs[23] = make([]u32, cfg.max_views, allocator)
 	it.cut, errs[24] = make([]u64, (cfg.max_views + 63) / 64, allocator)
+	it.cut_copy, errs[25] = make([]u64, (cfg.max_views + 63) / 64, allocator)
 	it.scr_a, errs[20] = make([]u32, cfg.max_n, allocator)
 	it.scr_b, errs[21] = make([]u32, cfg.max_n, allocator)
 	for e in errs {
@@ -167,7 +169,7 @@ destroy :: proc(it: ^Interest) {
 	delete(it.view_live, a); delete(it.view_exact, a); delete(it.view_grid, a); delete(it.view_pos, a)
 	delete(it.view_cell, a); delete(it.view_groups, a); delete(it.group_ids, a); delete(it.always_ids, a); delete(it.cell_key, a)
 	delete(it.group_n, a); delete(it.sets, a); delete(it.set_n, a); delete(it.scr_a, a); delete(it.scr_b, a)
-	delete(it.cursor, a); delete(it.next_cursor, a); delete(it.cut, a)
+	delete(it.cursor, a); delete(it.next_cursor, a); delete(it.cut, a); delete(it.cut_copy, a)
 	it^ = {}
 }
 
@@ -177,7 +179,7 @@ memory :: proc "contextless" (it: ^Interest) -> int {
 	b += (len(it.slot_cell) + len(it.cell_count) + len(it.cell_start) + len(it.built_by) + len(it.view_cell)) * 4
 	b += (len(it.ent_cell) + len(it.ent_id) + len(it.order)) * 4 + len(it.view_pos) * 12
 	b += (len(it.group_ids) + len(it.always_ids) + len(it.sets) + len(it.scr_a) + len(it.scr_b)) * 4
-	b += (len(it.cursor) + len(it.next_cursor)) * 4 + len(it.cut) * 8
+	b += (len(it.cursor) + len(it.next_cursor)) * 4 + (len(it.cut) + len(it.cut_copy)) * 8
 	return b + len(it.view_groups) * 8 + (len(it.group_n) + len(it.set_n)) * size_of(int)
 }
 
@@ -281,8 +283,53 @@ set_always :: proc(it: ^Interest, id: u32, on: bool) -> bool {
 }
 
 // Builds every open view's set (view_set). present is the id space's presence bitset; only present
-// ids are bucketed by position.
+// ids are bucketed by position. It is update_begin, the three range passes over every view word,
+// then update_end, on the main thread with the Interest's own scratch.
 update :: proc(it: ^Interest, present: []u64) -> bool {
+	update_begin(it, present) or_return
+	wk := Worker{it.scr_a, it.scr_b}
+	nw := view_words(it)
+	update_build_range(it, 0, nw, &wk)
+	update_copy_range(it, 0, nw)
+	update_finish_range(it, 0, nw, &wk)
+	update_end(it)
+	return true
+}
+
+// A parallel update runs update_begin on one thread, then each range pass over disjoint word
+// ranges [lo, hi) of view_words, all ranges of one pass finished before the next starts, then
+// update_end. Each range pass writes only the sets, cut words and cursors of its own views, and
+// reads shared state the passes before it finished, so the sets match update's at any split.
+// Each concurrent range needs its own Worker.
+Worker :: struct {
+	scr_a: []u32, // merge scratch, max_n each
+	scr_b: []u32,
+}
+
+worker_init :: proc(it: ^Interest, wk: ^Worker, allocator := context.allocator) -> bool {
+	err_a, err_b: mem.Allocator_Error
+	wk.scr_a, err_a = make([]u32, it.max_n, allocator)
+	wk.scr_b, err_b = make([]u32, it.max_n, allocator)
+	if err_a != nil || err_b != nil {
+		transport.logf(it.log, .Error, "wire: interest.worker_init: out of memory (max_n %d)", it.max_n)
+		worker_destroy(wk, allocator)
+		return false
+	}
+	return true
+}
+
+worker_destroy :: proc(wk: ^Worker, allocator := context.allocator) {
+	delete(wk.scr_a, allocator)
+	delete(wk.scr_b, allocator)
+	wk^ = {}
+}
+
+// The u64 words of the view bitsets, the unit of the range passes: word w holds views w*64 ..< w*64 + 64.
+view_words :: #force_inline proc "contextless" (it: ^Interest) -> int { return len(it.view_live) }
+
+// Checks the input, buckets the present ids by cell and picks each cell's owner: the first open
+// grid view in it, which builds the cell's set for the views after it.
+update_begin :: proc(it: ^Interest, present: []u64) -> bool {
 	if len(present) < it.words {
 		transport.logf(it.log, .Error, "wire: interest.update: %d presence words; want %d", len(present), it.words)
 		return false
@@ -292,18 +339,88 @@ update :: proc(it: ^Interest, present: []u64) -> bool {
 		return false
 	}
 	mem.zero_slice(it.cut)
+	mem.zero_slice(it.cut_copy)
 	bucket(it, present)
-	grid_build(it)
+	for wi in 0 ..< len(it.view_grid) {
+		for m := it.view_grid[wi] & it.view_live[wi]; m != 0; m &= m - 1 {
+			v := wi << 6 + int(ctz(m))
+			c := it.view_cell[v]
+			if it.built_by[c] == NONE { it.built_by[c] = u32(v) }
+		}
+	}
+	return true
+}
+
+// Pass 1: each cell owner among views lo*64 ..< hi*64 merges its neighbourhood's cells into its set.
+update_build_range :: proc(it: ^Interest, lo, hi: int, wk: ^Worker) {
+	nz := 1 if it.dims == 2 else 3
+	for wi in lo ..< hi {
+		for m := it.view_grid[wi] & it.view_live[wi]; m != 0; m &= m - 1 {
+			v := wi << 6 + int(ctz(m))
+			c := it.view_cell[v]
+			if it.built_by[c] != u32(v) { continue }
+			// Each cell's ids are ascending (bucket's sort is stable over an ascending scan): merge
+			// the neighbourhood's cells in.
+			k := it.cell_key[c]
+			acc, other := wk.scr_a, wk.scr_b
+			n := 0
+			for dz in 0 ..< nz {
+				for dy in 0 ..< 3 {
+					for dx in 0 ..< 3 {
+						nc := cell_find(it, key_add(k, dx - 1, dy - 1, (dz - 1) if nz == 3 else 0))
+						if nc == NONE { continue }
+						n = union_into(other, acc[:n], it.order[it.cell_start[nc]:it.cell_start[nc + 1]])
+						acc, other = other, acc
+					}
+				}
+			}
+			set_put(it, v, acc[:n])
+		}
+	}
+}
+
+// Pass 2: each other grid view among views lo*64 ..< hi*64 copies its cell owner's set. A copy
+// takes the owner's window, and its cut and cursor with it. The cut goes in cut_copy: cut words
+// are read here, and only pass 1 wrote them.
+update_copy_range :: proc(it: ^Interest, lo, hi: int) {
+	for wi in lo ..< hi {
+		for m := it.view_grid[wi] & it.view_live[wi]; m != 0; m &= m - 1 {
+			v := wi << 6 + int(ctz(m))
+			src := int(it.built_by[it.view_cell[v]])
+			if src == v { continue }
+			set_put(it, v, view_set(it, src))
+			if has_bit(it.cut, src) {
+				set_bit(it.cut_copy, v)
+				it.next_cursor[v] = it.next_cursor[src]
+			}
+		}
+	}
+}
+
+// Pass 3: views lo*64 ..< hi*64 filter exact, after every copy is taken so a copy never sees a
+// filtered set, then add always's ids and their groups'.
+update_finish_range :: proc(it: ^Interest, lo, hi: int, wk: ^Worker) {
 	always := it.always_ids[:it.always_n]
-	for wi in 0 ..< len(it.view_live) {
+	for wi in lo ..< hi {
 		for m := it.view_live[wi]; m != 0; m &= m - 1 {
 			v := wi << 6 + int(ctz(m))
-			if !has_bit(it.view_grid, v) { it.set_n[v] = 0 }
+			if !has_bit(it.view_grid, v) {
+				it.set_n[v] = 0
+			} else if has_bit(it.view_exact, v) {
+				r := view_set(it, v)
+				eye := it.view_pos[v]
+				n := 0
+				#no_bounds_check for id in r {
+					d := pos_of(it, id) - eye
+					r[n] = id
+					n += int(d.x * d.x + d.y * d.y + d.z * d.z <= it.radius2)
+				}
+				it.set_n[v] = n
+			}
 			vg := it.view_groups[v * it.gwords:][:it.gwords]
 			if len(always) == 0 && !words_any(vg) { continue }
-			cur := view_set(it, v)
-			n := union_into(it.scr_a, cur, always)
-			acc, other := it.scr_a, it.scr_b
+			n := union_into(wk.scr_a, view_set(it, v), always)
+			acc, other := wk.scr_a, wk.scr_b
 			for gw, gi in vg {
 				for gm := gw; gm != 0; gm &= gm - 1 {
 					g := gi << 6 + int(ctz(gm))
@@ -314,8 +431,13 @@ update :: proc(it: ^Interest, present: []u64) -> bool {
 			set_put(it, v, acc[:n])
 		}
 	}
+}
+
+// Moves the cut views' cursors and counts them, logging when any was cut.
+update_end :: proc(it: ^Interest) {
 	it.truncated = 0
 	for wi in 0 ..< len(it.cut) {
+		it.cut[wi] |= it.cut_copy[wi]
 		m := it.cut[wi] & it.view_live[wi]
 		it.truncated += int(intrinsics.count_ones(m))
 		for ; m != 0; m &= m - 1 {
@@ -326,7 +448,6 @@ update :: proc(it: ^Interest, present: []u64) -> bool {
 	if it.truncated > 0 {
 		transport.logf(it.log, .Error, "wire: interest.update: %d views past max_relevant %d ids, cut to a rotating window", it.truncated, it.max_relevant)
 	}
-	return true
 }
 
 // Writes ids, sorted, as view v's set. Past max_relevant it keeps the window of max_relevant ids
@@ -437,58 +558,6 @@ bucket :: proc(it: ^Interest, present: []u64) {
 		counts[c] += 1
 	}
 	for &b in it.built_by[:it.ncells] { b = NONE }
-}
-
-@(private)
-grid_build :: proc(it: ^Interest) {
-	nz := 1 if it.dims == 2 else 3
-	for wi in 0 ..< len(it.view_grid) {
-		for m := it.view_grid[wi] & it.view_live[wi]; m != 0; m &= m - 1 {
-			v := wi << 6 + int(ctz(m))
-			c := it.view_cell[v]
-			if src := it.built_by[c]; src != NONE {
-				// A copy takes the owner's window, and its cut and cursor with it.
-				set_put(it, v, view_set(it, int(src)))
-				if has_bit(it.cut, int(src)) {
-					set_bit(it.cut, v)
-					it.next_cursor[v] = it.next_cursor[src]
-				}
-				continue
-			}
-			// Each cell's ids are ascending (bucket's sort is stable over an ascending scan): merge
-			// the neighbourhood's cells in.
-			k := it.cell_key[c]
-			acc, other := it.scr_a, it.scr_b
-			n := 0
-			for dz in 0 ..< nz {
-				for dy in 0 ..< 3 {
-					for dx in 0 ..< 3 {
-						nc := cell_find(it, key_add(k, dx - 1, dy - 1, (dz - 1) if nz == 3 else 0))
-						if nc == NONE { continue }
-						n = union_into(other, acc[:n], it.order[it.cell_start[nc]:it.cell_start[nc + 1]])
-						acc, other = other, acc
-					}
-				}
-			}
-			set_put(it, v, acc[:n])
-			it.built_by[c] = u32(v)
-		}
-	}
-	// Exact views filter after every copy is taken, so a copy never sees a filtered set.
-	for wi in 0 ..< len(it.view_grid) {
-		for m := it.view_grid[wi] & it.view_live[wi] & it.view_exact[wi]; m != 0; m &= m - 1 {
-			v := wi << 6 + int(ctz(m))
-			r := view_set(it, v)
-			eye := it.view_pos[v]
-			n := 0
-			#no_bounds_check for id in r {
-				d := pos_of(it, id) - eye
-				r[n] = id
-				n += int(d.x * d.x + d.y * d.y + d.z * d.z <= it.radius2)
-			}
-			it.set_n[v] = n
-		}
-	}
 }
 
 // Whether grid cell keys put id in view v's neighbourhood, by the same rule as update; for tests.
