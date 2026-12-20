@@ -64,6 +64,7 @@ Input_Server :: struct {
 	last:      []u8, // the row inputs_for gave last
 	store:     []u8, // blks, decoded and last
 	given:     u32, // the newest tick inputs_for gave, 0 for none
+	newest:    u32, // the newest input tick received, late or ahead ones too, 0 for none
 	have_last: bool,
 	stats:     Input_Stats,
 	allocator: mem.Allocator,
@@ -241,6 +242,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 		s.stats.faults[fault] += 1
 		return {}, false
 	}
+	s.newest = max(s.newest, newest)
 	for i in 0 ..< n {
 		t := newest - u32(n - 1 - i)
 		slot := int(t % INPUT_RING)
@@ -256,6 +258,14 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 	}
 	s.stats.packets += 1
 	return ack, true
+}
+
+// The input slack of server tick now for a snapshot header: the newest input tick received (late
+// ones too, so a client too far behind sees it) minus now,
+// clamped to -127..127 (SLACK_NONE before any input). Set it in the peer before server_encode.
+input_slack :: proc "contextless" (s: ^Input_Server, now: u32) -> i8 {
+	if s.newest == 0 { return SLACK_NONE }
+	return i8(clamp(i64(s.newest) - i64(now), -127, 127))
 }
 
 // Writes the input for tick into the game's input structs (dst, as for capture). With none for

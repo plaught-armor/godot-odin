@@ -357,6 +357,20 @@ After an applied snapshot, `codec.client_present(&client.snap, kind)` is the pre
 by id, and `client.snap.events[kind]` lists the ids that spawned and despawned. The client writes
 its captured input back quantized, so it predicts with the values the server will see.
 
+A predicting client runs ahead of the server, at the tick its input must reach the server by.
+`codec.client_clock(&clock, &client.snap, now_ns)` (after `codec.clock_init(&clock, rate)`) says
+how many ticks to run this frame: the client runs ticks `clock.tick - n + 1` to `clock.tick`. Each
+snapshot carries the slack the server saw, the newest input tick it received from the client minus
+its own tick. The clock steers that slack to `1 + jitter`, the spread of the last `CLOCK_SAMPLES`
+snapshot arrival times in ticks. Off by 1 to `CLOCK_JUMP_AT` ticks, it runs each tick
+`CLOCK_DILATE` longer or shorter; further off (at the join, after a route change or a long stall)
+it jumps, running up to `CLOCK_JUMP` extra ticks in one frame or holding for up to as many, and
+keeps jumping until it is within a tick. After a jump it holds its pace until the slack shows an
+input sent after it. A host frame longer than `CLOCK_JUMP + 1` ticks drops the rest of its time
+and skips forward, so one frame runs at most `2 × CLOCK_JUMP + 2` ticks. `clock.stats` counts
+the ticks run, skipped, stalled, run short and long, and the host time dropped. At 60 Hz the clock
+settles within 2 s plus a round trip of the join, and within 2 s of a 300 ms route change or a 2 s stall.
+
 One `Server` or `Client` per endpoint, on the endpoint's thread. `codec.Stats` and
 `codec.Input_Stats` count captures, fulls, deltas, acks, refusals and bytes. A packet that fails a
 check changes nothing and is counted, with no engine error: bad input comes from the network, it
@@ -409,7 +423,7 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 
 | Packet | Fields |
 |---|---|
-| Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
+| Snapshot | tick 32 bits, input slack 8 bits (signed: the newest input tick the server received from the client, late or ahead ones too, minus tick, clamped to ±127; -128 before any input), baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
 | Input | ack 32 bits, applied mask 32 bits (bit i: the client applied tick ack - 1 - i), newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
 A client sends its last 3 input ticks in each packet by default (`redundancy` in
@@ -425,6 +439,11 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 |---|---|---|
 | `codec.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
 | `codec.INPUT_RING` | 128 | input ticks the server keeps per client |
+| `codec.SLACK_NONE` | -128 | a snapshot's slack before the server has any input from the client |
+| `codec.CLOCK_SAMPLES` | 32 | snapshot arrival times the client clock measures jitter over |
+| `codec.CLOCK_JUMP_AT` | 8 | ticks of slack error past which the clock jumps instead of dilating |
+| `codec.CLOCK_JUMP` | 16 | the most ticks one jump skips or stalls |
+| `codec.CLOCK_DILATE` | 0.05 | how much longer or shorter a tick runs while the slack is off |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; a snapshot never passes it, and what does not fit goes in later ticks |
 | `codec.FLY` | 32 | snapshots in flight per client; the ack mask covers them, and one unacked this long brings a full snapshot |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
@@ -598,6 +617,7 @@ game's `#soa` slices are `max_n` slots from the start.
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
+| Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
 | Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
 | Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |

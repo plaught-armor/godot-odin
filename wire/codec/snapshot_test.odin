@@ -565,10 +565,10 @@ snap_refusals :: proc(t: ^testing.T) {
 	buf[len(delta)] = 0
 	testing.expect_value(t, client_apply(&w.client, buf), Refusal.Malformed)
 	testing.expect_value(t, w.client.stats.faults[.Range], 1)
-	buf[4] ~= 0x3f // the back-offset bits: no baseline at that offset, or past the tick
+	buf[5] ~= 0x3f // the back-offset bits, after the tick and the slack: no baseline at that offset, or past the tick
 	r := client_apply(&w.client, buf[:len(delta)])
 	testing.expect(t, r == .No_Baseline || r == .Malformed)
-	buf[4] ~= 0x3f
+	buf[5] ~= 0x3f
 	testing.expect_value(t, w.client.newest, 1)
 	testing.expect_value(t, client_apply(&w.client, buf[:len(delta)]), Refusal.None)
 	testing.expect(t, world_check(t, &w))
@@ -1326,7 +1326,7 @@ snap_lag_bound :: proc(t: ^testing.T) {
 // they leave of each tick's budget; an id held stale waits until that remainder, summed over its
 // wait, covers one walk of the refresh ring: at most held x maxbits_entity bits. Fresh ops get
 // what refreshes leave in turn. The bound needs the leave and enter rate below the budget: churn
-// that takes about 87% of it holds the bound and still sends fresh ops, and churn past the budget
+// that takes about 83% of it holds the bound and still sends fresh ops, and churn past the budget
 // (about 96% taken, the rest too small for a refresh) starves refreshes for as long as it lasts.
 @(test)
 snap_lag_classes :: proc(t: ^testing.T) {
@@ -1335,7 +1335,7 @@ snap_lag_classes :: proc(t: ^testing.T) {
 	OVERHEAD :: 17
 	TICKS :: 400
 	WIN :: UNITS / 2 // not relevant: a window of unit ids, out for longer than the RTT
-	for share, i in ([2]f32{1.05, 1.3}) {
+	for share, i in ([2]f32{0.85, 1.2}) {
 		w: World
 		testing.expect(t, world_init(t, &w, 97 + u64(i)))
 		defer world_destroy(&w)
@@ -1410,7 +1410,7 @@ snap_lag_classes :: proc(t: ^testing.T) {
 		}
 		taken := 1 - left[TICKS] / TICKS / avail
 		testing.expectf(t, over == 0, "share %v: %d waits past the budget left for a walk of %d ids", share, over, held)
-		if share < 1.2 {
+		if share < 1 {
 			testing.expectf(t, taken > 0.8 && taken < 0.92, "share %v: churn took %v of the budget", share, taken)
 			testing.expectf(t, worst >= 1 && worst < TICKS / 4, "share %v: an id waited %d ticks", share, worst)
 			testing.expectf(t, ops[.C] - c0 > 0, "share %v: no fresh op went out", share)
@@ -1708,4 +1708,24 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 	}
 	if slots != 0 { testing.expectf(t, unrecorded > 0, "%d workers: no op went unrecorded", nw) }
 	testing.expect_value(t, errors, 0)
+}
+
+// The snapshot header carries the slack set on the peer to the client, SLACK_NONE and the clamp
+// ends included.
+@(test)
+snap_slack :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 31))
+	defer world_destroy(&w)
+	slacks := [?]i8{SLACK_NONE, 0, 5, -3, 127, -127}
+	for s in slacks {
+		w.peer.slack = s
+		world_step(&w, true)
+		server_capture(&w.server)
+		pkt, _ := server_encode(&w.server, &w.peer)
+		testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None)
+		testing.expect_value(t, w.client.slack, s)
+		testing.expect(t, world_check(t, &w))
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+	}
 }

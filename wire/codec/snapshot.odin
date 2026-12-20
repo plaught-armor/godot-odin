@@ -27,7 +27,9 @@ package codec
 //
 // Server to client, a bit stream (bits.odin), no magic, version or schema hash: the hello's build
 // check (BUILD_HASH) already refused a peer with another codec.
-//   tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
+//   tick 32 bits, input slack 8 bits (signed: the newest input tick the server holds for this
+//   client minus tick, clamped to -127..127; SLACK_NONE before any input; the client's clock steers
+//   it), baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
 //   and zero; else the baseline is tick - offset);
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
@@ -57,6 +59,8 @@ import "../endpoint"
 
 SNAP_RING :: 64
 SNAP_BACK_BITS :: 6
+SNAP_SLACK_BITS :: 8
+SLACK_NONE :: i8(-128) // the server holds no input for this client
 #assert(SNAP_RING <= 1 << SNAP_BACK_BITS)
 
 Stats :: struct {
@@ -137,6 +141,7 @@ Client :: struct {
 	applied:      u32, // bit i: tick newest - 1 - i was applied
 	build:        Snap,
 	events:       []Events,
+	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
 }
 
 Refusal :: enum u8 {
@@ -148,7 +153,7 @@ Refusal :: enum u8 {
 
 // The most bits a packet of codec at max_n can take.
 max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
-	bits := 32 + SNAP_BACK_BITS + 7
+	bits := SNAP_HEADER_BITS + 7
 	for kd, k in codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		space := 1 << id_map_make(kd.id_map, max_n[k]).bits
@@ -357,6 +362,7 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 		client_destroy(c)
 		return false
 	}
+	c.slack = SLACK_NONE
 	return true
 }
 
@@ -407,6 +413,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	}
 	r := bits.reader(pkt)
 	tick := bits.get(&r, 32)
+	slack := i8(u8(bits.get(&r, SNAP_SLACK_BITS)))
 	back := bits.get(&r, SNAP_BACK_BITS)
 	if r.bad || tick == 0 || back >= tick {
 		c.stats.malformed += 1
@@ -466,6 +473,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		c.applied = u32(u64(c.applied) << gap | u64(1) << (gap - 1))
 	}
 	c.newest = tick
+	c.slack = slack
 	c.stats.applied += 1
 	return .None
 }

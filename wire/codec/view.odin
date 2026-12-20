@@ -49,7 +49,7 @@ import "../transport"
 
 FLY :: 32 // packets in flight per client; the ack mask covers them
 FLY_OP_BITS :: 20 // the cap on ops per packet is cap_bits / FLY_OP_BITS (in-flight memory)
-SNAP_HEADER_BITS :: 32 + SNAP_BACK_BITS
+SNAP_HEADER_BITS :: 32 + SNAP_SLACK_BITS + SNAP_BACK_BITS
 
 @(private)
 Op :: enum u8 {S, D, DS, C}
@@ -97,6 +97,7 @@ Peer :: struct {
 	full_tick:  u32, // the newest full snapshot in flight while need_full, 0 for none
 	cands_tick: u32, // the tick of the last find_cands, 0 for none: U loses what changed since
 	need_full:  bool,
+	slack:      i8, // sent in each packet: the game sets it from input_slack before server_encode
 	want_grow:  bool, // an in-flight mask table left ops unrecorded: grow it between ticks
 	lost_below: u32, // acks of untracked ticks below this are of dropped packets, not bogus
 	fly_tick:   [FLY]u32, // the packet in each slot, 0 for a free slot; tick t at t % FLY
@@ -348,7 +349,7 @@ held_despawned :: proc(s: ^Server, kind: int) -> int {
 // or 0 for the kind's max_n. Tracking costs 5 bytes an id of cap.
 peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, overhead_bytes := 0, max_held: []int = nil) -> bool {
 	assert(max_held == nil || len(max_held) == len(s.max_n), "wire: codec.peer_init: max_held needs one cap per kind")
-	p^ = {allocator = s.allocator, est_scale = 1}
+	p^ = {allocator = s.allocator, est_scale = 1, slack = SLACK_NONE}
 	nk := len(s.codec.kinds)
 	total, words := 0, 0
 	for k in 0 ..< len(s.max_n) {
@@ -863,6 +864,7 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	v := wk
 	w := bits.writer(wk.out)
 	bits.put(&w, cur.tick, 32)
+	bits.put(&w, u32(u8(p.slack)), SNAP_SLACK_BITS)
 	bits.put(&w, 0 if full else cur.tick - p.acked, SNAP_BACK_BITS)
 	for k in s.codec.wire_order {
 		kd := &s.codec.kinds[k]
