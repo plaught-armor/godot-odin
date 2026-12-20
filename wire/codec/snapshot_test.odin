@@ -2008,8 +2008,8 @@ snap_owned_delta :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
-// A codec with more kinds than KINDS_MAX is refused at init, before any fixed per-kind array is
-// sized: the flight masks, the commit's op offsets and sel_used's per-tag counts.
+// A codec with more kinds than KINDS_MAX is refused at server and client init, before any fixed
+// per-kind array is sized: the flight masks, the commit's op offsets and sel_used's per-tag counts.
 @(test)
 snap_kinds_max :: proc(t: ^testing.T) {
 	cd: Codec
@@ -2022,6 +2022,88 @@ snap_kinds_max :: proc(t: ^testing.T) {
 	s: Server
 	testing.expect(t, !server_init(&s, &cd, max_n[:], src[:], context.allocator, count_errors))
 	testing.expect_value(t, errors, 1)
+	c: Client
+	testing.expect(t, !client_init(&c, &cd, max_n[:], src[:], context.allocator, count_errors))
+	testing.expect_value(t, errors, 2)
+}
+
+// A codec with exactly KINDS_MAX kinds (the unit kind, KINDS_MAX times) sends a full that trims,
+// then saturated deltas, then converges. Each kind but the last spawns a few ids and the last
+// spawns N, so the full's kept prefix (wire order) ends inside the last kind: its ops carry the
+// top tags, up to KINDS_MAX * len(Op) - 1, which index the end of sel_used's counts (on the trim,
+// and on every packet in a debug build) and of commit_ops' offsets; the peer's flight masks fill
+// every slot.
+@(test)
+snap_kinds_at_max :: proc(t: ^testing.T) {
+	N :: 1024
+	FEW :: 4
+	TICKS :: 120
+	base, ok := test_codec()
+	if !testing.expect(t, ok) { return }
+	kinds: [KINDS_MAX]Kind
+	order: [KINDS_MAX]int
+	for k in 0 ..< KINDS_MAX { kinds[k], order[k] = base.kinds[1], k }
+	cd := base
+	cd.kinds, cd.wire_order = kinds[:], order[:]
+	src, got: [KINDS_MAX]#soa[]Test_Unit
+	sp, gp: [KINDS_MAX]rawptr
+	max_n: [KINDS_MAX]int
+	for k in 0 ..< KINDS_MAX {
+		src[k], got[k] = make(#soa[]Test_Unit, N), make(#soa[]Test_Unit, N)
+		sp[k], gp[k], max_n[k] = &src[k], &got[k], N
+	}
+	defer for k in 0 ..< KINDS_MAX {
+		delete(src[k])
+		delete(got[k])
+	}
+	errors = 0
+	s: Server
+	c: Client
+	p: Peer
+	if !testing.expect(t, server_init(&s, &cd, max_n[:], sp[:], context.allocator, count_errors)) { return }
+	defer server_destroy(&s)
+	if !testing.expect(t, peer_init(&s, &p, 16000, 60)) { return }
+	defer peer_destroy(&s, &p)
+	if !testing.expect(t, client_init(&c, &cd, max_n[:], gp[:], context.allocator, count_errors)) { return }
+	defer client_destroy(&c)
+	r := rand.create(151)
+	g := rand.default_random_generator(&r)
+	live: [KINDS_MAX]int
+	for k in 0 ..< KINDS_MAX {
+		live[k] = N if k == KINDS_MAX - 1 else FEW
+		for _ in 0 ..< live[k] {
+			id, sok := server_spawn(&s, k)
+			if !testing.expect(t, sok) { return }
+			u := Test_Unit{hp = f32_in(g, 0, 1000), kind = u8(rand.uint32(g)), alive = true}
+			for i in 0 ..< 3 { u.pos[i] = f32_in(g, -4096, 4096) }
+			src[k][id] = u
+		}
+	}
+	fulls := 0
+	for tick in 0 ..< TICKS + 200 {
+		if tick < TICKS {
+			for k in 0 ..< KINDS_MAX {
+				for id in 0 ..< live[k] { if rand.uint32(g) % 2 == 0 { src[k][id].pos[0] = f32_in(g, -4096, 4096) } }
+			}
+		}
+		if !testing.expect(t, server_capture(&s)) { return }
+		pkt, full := server_encode(&s, &p)
+		fulls += int(full)
+		if tick == 0 { testing.expectf(t, full && p.stats.trims == 1, "tick 0: full %v, %d trims", full, p.stats.trims) }
+		if pkt == nil { continue }
+		if !testing.expect_value(t, client_apply(&c, pkt), Refusal.None) { return }
+		if !testing.expect(t, server_ack(&s, &p, client_ack(&c))) { return }
+	}
+	testing.expect_value(t, fulls, 1)
+	for k in 0 ..< KINDS_MAX {
+		for id in 0 ..< live[k] {
+			if got[k][id] != src[k][id] {
+				testing.expectf(t, false, "kind %d id %d: client %v, server %v", k, id, got[k][id], src[k][id])
+				return
+			}
+		}
+	}
+	testing.expect_value(t, errors, 0)
 }
 
 // OWNED_MAX owned ids in each kind, with the hold list full of other ids and every packet past

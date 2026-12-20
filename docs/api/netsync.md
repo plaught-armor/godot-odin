@@ -77,6 +77,8 @@ The game keeps each kind in a `#soa[]` slice of `max_n` id slots. The server spa
 through `codec.server_spawn` and `codec.server_despawn` and keeps an entity's values at
 its id; a client sees the same ids. A released id is reused no sooner than `SNAP_RING` ticks
 later, so `max_n` must cover the live entities plus those released in the last `SNAP_RING` ticks.
+A codec has at most `codec.KINDS_MAX` (16) kinds; `codec.server_init` and `codec.client_init`
+refuse more and log an error.
 
 ## Endpoints
 
