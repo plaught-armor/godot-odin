@@ -134,7 +134,7 @@ pred_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 		knock ||= s.knocked[t]
 		differ += int(s.cset[t] && s.sin[t] != s.cin[t])
 	}
-	if after.ahead > before.ahead || after.too_far > before.too_far { s.diff_taken += differ }
+	if after.ahead > before.ahead || after.too_far > before.too_far || after.forced > before.forced { s.diff_taken += differ }
 	if after.checks > before.checks {
 		input := differ > 0
 		got := after.mispredicts > before.mispredicts
@@ -146,7 +146,7 @@ pred_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 		case knock || input: s.missed += 1
 		}
 	}
-	if after.checks > before.checks || after.ahead > before.ahead || after.too_far > before.too_far {
+	if after.checks > before.checks || after.ahead > before.ahead || after.too_far > before.too_far || after.forced > before.forced {
 		s.base = tt
 	}
 }
@@ -336,6 +336,7 @@ net_case_predict :: proc() -> (string, bool) {
 		s.raw_jumps >= s.knocks &&
 		s.draw_over < 0.25 &&
 		ps.too_far == 0 &&
+		ps.forced == 0 &&
 		ps.resets == 0 &&
 		exact &&
 		settled

@@ -296,7 +296,7 @@ predict_reorder :: proc(t: ^testing.T) {
 	st := s.pred.stats
 	testing.expectf(t, s.client.stats.stale > 0, "no reorder: %v", s.client.stats)
 	testing.expectf(t, st.mispredicts <= s.isrv.stats.missing, "%v, server missing %d", st, s.isrv.stats.missing)
-	testing.expectf(t, st.checks + st.too_far + st.ahead == s.client.stats.applied, "%v, applied %d", st, s.client.stats.applied)
+	testing.expectf(t, st.checks + st.too_far + st.forced + st.ahead == s.client.stats.applied, "%v, applied %d", st, s.client.stats.applied)
 	testing.expect_value(t, perrors, 0)
 }
 
@@ -355,7 +355,7 @@ predict_storm :: proc(t: ^testing.T) {
 		if !sim_run(t, &s, 1000) { return }
 		st := s.pred.stats
 		testing.expectf(t, st.mispredicts * 10 > st.checks * int(storm * 9), "storm %v: %v", storm, st)
-		testing.expectf(t, st.replayed == st.mispredicts * (s.lead + s.down), "storm %v: %v", storm, st)
+		testing.expectf(t, st.replayed == (st.mispredicts + st.forced) * (s.lead + s.down), "storm %v: %v", storm, st)
 		testing.expect_value(t, perrors, 0)
 	}
 }
@@ -369,7 +369,44 @@ predict_too_far :: proc(t: ^testing.T) {
 	if !sim_init(t, &s, 60, lead = 40, up = 2, down = PRED_RING - 40) { return }
 	if !sim_run(t, &s, 400) { return }
 	st := s.pred.stats
-	testing.expectf(t, st.too_far > 300 && st.checks == 0 && st.replayed == 0, "%v", st)
+	testing.expectf(t, st.too_far > 300 && st.checks == 0 && st.replayed == 0 && st.forced == 0, "%v", st)
+	testing.expect_value(t, s.isrv.stats.ahead, 0)
+	testing.expect_value(t, perrors, 0)
+}
+
+// A round trip past the ring, then a short one: the first snapshot within reach lands on a stale
+// row, taken and replayed up to N without a compare; from then on every snapshot compares exact.
+@(test)
+predict_too_far_recover :: proc(t: ^testing.T) {
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 62, lead = 40, up = 2, down = PRED_RING - 40) { return }
+	if !sim_run(t, &s, 200) { return }
+	b := s.pred.stats
+	testing.expectf(t, b.too_far > 100 && b.checks == 0 && b.forced == 0 && b.replayed == 0, "%v", b)
+	// The snapshots still in flight arrive after the first fresh ones and are older: refused.
+	s.down = 3
+	if !sim_run(t, &s, 200) { return }
+	st := s.pred.stats
+	testing.expectf(t, st.forced == 1 && st.replayed - b.replayed == 40 + 3 && st.checks > 190 && st.mispredicts == 0 && st.wrong == 0 && st.resets == 0, "%v", st)
+	// Too far again, then every snapshot lost for longer than the lead: the first one after lands
+	// on a row a live tick stepped after the last take, stale too. (The server resends in full only
+	// after the loss shows, so the snapshots resume some ticks later.)
+	s.down = PRED_RING - 40
+	if !sim_run(t, &s, 200) { return }
+	b = s.pred.stats
+	testing.expectf(t, b.too_far > st.too_far + 100 && b.checks < st.checks + 30 && b.forced == 1 && b.mispredicts == 0, "%v", b)
+	s.down = 3
+	clear(&s.downq)
+	for _ in 0 ..< 45 {
+		if !sim_tick(t, &s) { return }
+		clear(&s.downq)
+	}
+	testing.expectf(t, s.pred.stats.too_far == b.too_far && s.pred.stats.checks == b.checks, "%v %v", b, s.pred.stats)
+	b = s.pred.stats
+	if !sim_run(t, &s, 200) { return }
+	st = s.pred.stats
+	testing.expectf(t, st.forced == 2 && st.too_far == b.too_far && st.replayed - b.replayed == 40 + 3 && st.checks - b.checks > 150 && st.mispredicts == 0 && st.wrong == 0 && st.resets == 0, "%v %v", b, st)
 	testing.expect_value(t, s.isrv.stats.ahead, 0)
 	testing.expect_value(t, perrors, 0)
 }

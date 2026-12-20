@@ -15,7 +15,11 @@ package codec
 // wrote the snapshot over them). Any one differs: every predicted id is set to its value at T and
 // the inputs T+1 to N are replayed, because the game's step may couple them; one wrong id costs a
 // replay of all. A snapshot more than PRED_RING - 1 ticks behind N has no inputs left to replay:
-// the predicted ids take its values, counted in too_far.
+// the predicted ids take its values (too_far) and N stays, since the inputs past it are still the
+// ones the server applies, but every row turns stale: it holds the timeline before the take, and so
+// do the live ticks stepped from it. The next snapshot within reach lands on a stale row: it is
+// taken and replayed up to N without a compare (forced, not a mispredict), and the rows are valid
+// again. One still too far takes again.
 //
 // What the step sees: the predicted ids at the tick it steps; every other id (remote entities, and
 // the world the game keeps outside the codec) as it is at N, which is the newest snapshot applied,
@@ -34,7 +38,7 @@ package codec
 // half_life (PRED_HALF_LIFE, 100 ms), so the drawn values glide onto the state. Corrections stack:
 // one before the last decayed adds to what is left. predict_snap_dist sets a distance per kind
 // past which a float field's offset is dropped instead (a teleport draws at once). A snapshot
-// taken without a compare (ahead, too_far) is not smoothed: its jump draws at once. An id added
+// taken without a compare (ahead, too_far, forced) is not smoothed: its jump draws at once. An id added
 // starts with no offset.
 //
 // A snapshot past the predicted tick (ahead: the client runs behind the server) puts the state at
@@ -69,7 +73,8 @@ Predict_Stats :: struct {
 	mispredicts: int, // snapshots that differed: a rollback and replay
 	wrong:       int, // predicted ids that differed, over all mispredicts
 	replayed:    int, // ticks replayed
-	too_far:     int, // snapshots more than PRED_RING - 1 ticks behind: taken, no replay
+	too_far:     int, // snapshots more than PRED_RING - 1 ticks behind: taken, every row marked stale
+	forced:      int, // snapshots onto a stale row: taken and replayed, no compare (not a mispredict)
 	ahead:       int, // snapshots past the predicted tick: taken, nothing to compare
 	behind:      int, // live ticks at or before a snapshot taken ahead: input captured, no step
 	filled:      int, // ticks skipped by the live ticks, stepped with the next one's input
@@ -103,6 +108,7 @@ Predict :: struct {
 	user:      rawptr,
 	kinds:     []Pred_Kind,
 	ticks:     [PRED_RING]u32, // the tick each ring entry holds, 0 for none
+	stale:     [PRED_RING]bool, // per ring entry: its row comes from a timeline a too_far take ended, never compared
 	in_rows:   []u8, // PRED_RING input rows
 	newest:    u32, // the newest predicted tick N, 0 for none
 	taken:     u32, // the tick of the last snapshot taken ahead, 0 for none
@@ -272,7 +278,8 @@ pred_live :: proc(p: ^Predict, tick: u32) -> bool {
 	row := p.client.codec.input.row
 	copy(p.in_rows[int(tick % PRED_RING) * row:][:row], input_row(p.input.blks, row, int(tick % INPUT_COPIES)))
 	p.step(p.user, tick, false)
-	pred_capture(p, tick)
+	// A live tick steps from the one before: stale while that is.
+	pred_capture(p, tick, p.stale[int((tick - 1) % PRED_RING)])
 	p.newest = tick
 	p.stats.ticks += 1
 	return true
@@ -300,13 +307,23 @@ predict_reconcile :: proc(p: ^Predict) {
 		p.stats.ahead += 1
 		pred_take_snap(p, snap)
 		// The state is now tick tt's: record it so the live ticks resume after it.
-		pred_capture(p, tt)
+		pred_capture(p, tt, false)
 		p.newest, p.taken = tt, tt
 		return
 	}
 	if p.newest - tt >= PRED_RING || p.ticks[e] != tt {
+		// The state takes tick tt's values while the clock stays at N: the inputs past tt are still
+		// the ones the server applies, but every predicted row is from before the take.
 		p.stats.too_far += 1
 		pred_take_snap(p, snap)
+		p.stale = true
+		return
+	}
+	if p.stale[e] {
+		// Nothing to compare against: the snapshot is the state, replayed up to N.
+		p.stats.forced += 1
+		pred_take_snap(p, snap)
+		pred_replay(p, snap, tt)
 		return
 	}
 	p.stats.checks += 1
@@ -320,6 +337,7 @@ predict_reconcile :: proc(p: ^Predict) {
 		}
 	}
 	n := e if p.newest == tt else int(p.newest % PRED_RING)
+	when ODIN_DEBUG { assert(!p.stale[e] && !p.stale[n], "wire: codec.predict_reconcile compared a stale row") }
 	// The apply wrote the snapshot over the predicted ids: their tick N values go back, to keep
 	// (all equal) or as the old side of the correction.
 	pred_restore(p, n)
@@ -331,6 +349,17 @@ predict_reconcile :: proc(p: ^Predict) {
 	p.stats.mispredicts += 1
 	p.stats.wrong += wrong
 	pred_take_snap(p, snap)
+	pred_replay(p, snap, tt)
+	for &pk, k in p.kinds { pred_smooth(p, k, .Fold, pred_ids(&pk, pk.fold), nil, pk.snap) }
+}
+
+// After the snapshot at tt was taken into the state: records it as tt's row and replays the ticks
+// after it up to N from the input ring.
+@(private)
+pred_replay :: proc(p: ^Predict, snap: ^Snap, tt: u32) {
+	c := p.client
+	cd := c.codec
+	e := int(tt % PRED_RING)
 	// The snapshot is the row at T now, the fallback of T + 1's capture.
 	for &pk, k in p.kinds {
 		kd := &cd.kinds[k]
@@ -341,15 +370,15 @@ predict_reconcile :: proc(p: ^Predict) {
 		}
 		pk.valid[e] = pk.used
 	}
+	p.stale[e] = false
 	ik := &cd.input
 	ids := [1]u32{0}
 	for t := tt + 1; t <= p.newest; t += 1 {
 		ik.apply(p.inputs, p.in_rows[int(t % PRED_RING) * ik.row:][:ik.row], 1, ids[:], nil)
 		p.step(p.user, t, true)
-		pred_capture(p, t)
+		pred_capture(p, t, false)
 		p.stats.replayed += 1
 	}
-	for &pk, k in p.kinds { pred_smooth(p, k, .Fold, pred_ids(&pk, pk.fold), nil, pk.snap) }
 }
 
 // The ids valid at ring entry e take their values there, in the game's fields.
@@ -384,9 +413,9 @@ pred_take_snap :: proc(p: ^Predict, snap: ^Snap) {
 	}
 }
 
-// Captures the predicted ids of every kind as tick t, written back.
+// Captures the predicted ids of every kind as tick t, written back; stale marks the row.
 @(private)
-pred_capture :: proc(p: ^Predict, t: u32) {
+pred_capture :: proc(p: ^Predict, t: u32, stale: bool) {
 	c := p.client
 	e := int(t % PRED_RING)
 	pe := int((t - 1) % PRED_RING)
@@ -416,6 +445,7 @@ pred_capture :: proc(p: ^Predict, t: u32) {
 		pk.valid[e] = pk.used
 	}
 	p.ticks[e] = t
+	p.stale[e] = stale
 }
 
 // The ids of the slots in m, in slot order, into pk.list.
