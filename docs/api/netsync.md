@@ -453,9 +453,19 @@ while the client's budget lasts:
 
 An id with a spawn or despawn in flight gets no other op until its fate is known, and an id
 whose refresh or delta is in flight is not sent again until it changes once more. Each class
-walks its own cursor over the ids and never restarts, so every candidate goes out within a
-bounded number of ticks, and a lost spawn or despawn moves its cursor back so the retry goes
-first.
+walks one ring over every kind's ids, with a cursor per kind that never restarts and a turn that
+moves to the kind where the budget ran out, so every candidate goes out within a bounded number
+of ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the
+retry goes first.
+
+The classes go in order: despawns, spawns, refreshes, deltas. A class gets only what the ones
+before it leave of the budget, so the bound holds while the despawn and spawn rate stays below
+the budget: then a stale id waits at most until the budget left over, summed over its wait,
+covers one walk of the refresh ring (held ids times the largest entity size). Despawn and spawn
+churn at or past the budget, such as a whole crowd entering view each tick, starves refreshes
+and deltas for as long as it lasts. `snap_lag_classes` tests both sides: churn taking about 87%
+of the budget keeps refreshes within the bound and still sends deltas; churn past it starves
+them.
 
 The client applies each snapshot onto its newest state, not onto a copy of the baseline: a delta
 reads only its changed ids' old values from the acked tick. It applies an increasing run of the

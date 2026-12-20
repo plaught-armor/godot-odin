@@ -99,7 +99,7 @@ new_unit :: proc(w: ^World, id: u32) {
 // One game tick: some entities move, a few spawn and despawn; mirror, when given, spawns and
 // despawns the same ids.
 @(private = "file")
-world_step :: proc(w: ^World, churn: bool, keep0 := false, mirror: ^Server = nil) {
+world_step :: proc(w: ^World, churn: bool, keep0 := false, mirror: ^Server = nil, change := 30) {
 	g := w.g
 	for k in 0 ..< 2 {
 		ids := &w.server.ids[k]
@@ -111,7 +111,7 @@ world_step :: proc(w: ^World, churn: bool, keep0 := false, mirror: ^Server = nil
 				if mirror != nil { server_despawn(mirror, k, id) }
 				continue
 			}
-			if roll >= 30 { continue }
+			if roll >= u32(change) { continue }
 			if k == 0 {
 				s := w.ships[id]
 				s.pos.x = clamp(s.pos.x + f32_in(g, -1, 1), -4096, 4096)
@@ -1141,6 +1141,106 @@ snap_lag_bound :: proc(t: ^testing.T) {
 			}
 		}
 		testing.expectf(t, settled >= 0, "loss %d: still stale after %d ticks", loss, k + 2 * r + 1)
+		testing.expect_value(t, errors, 0)
+	}
+}
+
+// Lag under enter and leave churn. Leaves and enters go before refreshes, so refreshes get what
+// they leave of each tick's budget; an id held stale waits until that remainder, summed over its
+// wait, covers one walk of the refresh ring: at most held x maxbits_entity bits. Fresh ops get
+// what refreshes leave in turn. The bound needs the leave and enter rate below the budget: churn
+// that takes about 87% of it holds the bound and still sends fresh ops, and churn past the budget
+// (about 96% taken, the rest too small for a refresh) starves refreshes for as long as it lasts.
+@(test)
+snap_lag_classes :: proc(t: ^testing.T) {
+	BPS :: 24000
+	RATE :: 60
+	OVERHEAD :: 17
+	TICKS :: 400
+	WIN :: UNITS / 2 // not relevant: a window of unit ids, out for longer than the RTT
+	for share, i in ([2]f32{1.05, 1.3}) {
+		w: World
+		testing.expect(t, world_init(t, &w, 97 + u64(i)))
+		defer world_destroy(&w)
+		s := &w.server
+		_, clamped, ok := set_budget(s, &w.peer, BPS, RATE, OVERHEAD)
+		testing.expect(t, ok && !clamped)
+		l := Link{delay = 4}
+		defer link_destroy(&l)
+		for k in 0 ..< 2 {
+			for _ in 0 ..< (SHIPS / 5 if k == 0 else UNITS * 3 / 5) {
+				id, sok := server_spawn(s, k)
+				testing.expect(t, sok)
+				if k == 0 { new_ship(&w, id) } else { new_unit(&w, id) }
+			}
+		}
+		for _ in 0 ..< 300 { if !link_tick(t, &w, &l, false, false) { return } }
+		head := SNAP_HEADER_BITS + len(s.codec.kinds) + 7
+		ent := f32(packet_floor(s, 0) - head)
+		avail := f32(BPS * 8 / RATE - OVERHEAD * 8 - head)
+		est_s, est_d := op_estimate(s, 1, .S), op_estimate(s, 1, .D)
+		// The window moves d ids a tick: the present ones among the d it takes leave, those among
+		// the d it frees enter, for share of the budget at the current estimate (which runs high:
+		// the share taken is measured below).
+		present := 0
+		for id in 0 ..< u32(UNITS) { present += int(id_has(s.ids[1].present, id)) }
+		d := int(share * avail * UNITS / ((est_s + est_d) * w.peer.est_scale * f32(present)))
+		wait := [2][]int{make([]int, SHIPS), make([]int, UNITS)}
+		defer for wk in wait { delete(wk) }
+		rel := make([]u32, UNITS)
+		defer delete(rel)
+		left := make([]f32, TICKS + 1) // left[i]: the budget leaves and enters left, ticks 0 to i
+		defer delete(left)
+		held, worst, over := 0, 0, 0
+		ops := w.peer.stats.ops
+		c0 := ops[.C]
+		off := 0
+		for tick in 1 ..= TICKS {
+			world_step(&w, false, change = 3)
+			off = (off + d) % UNITS
+			nr := 0
+			for id in 0 ..< UNITS {
+				if (id - off + UNITS) % UNITS < WIN { continue }
+				rel[nr] = u32(id)
+				nr += 1
+			}
+			w.peer.kinds[1].relevant = rel[:nr]
+			if !link_tick(t, &w, &l, false, false, true) { return }
+			now := w.peer.stats.ops
+			sd := (f32(now[.S] - ops[.S]) * est_s + f32(now[.D] - ops[.D]) * est_d) * w.peer.est_scale
+			left[tick] = left[tick - 1] + max(avail - sd, 0)
+			ops = now
+			n := 0
+			for &pk, k in w.peer.kinds {
+				n += pk.n
+				for id in 0 ..< len(wait[k]) {
+					f := track_flags(&pk, u32(id))
+					in_rel := k == 0 || (id - off + UNITS) % UNITS >= WIN
+					stale := f & (FL_H | FL_X | FL_P | FL_U) == FL_H | FL_X
+					if stale && in_rel && id_has(s.ids[k].present, u32(id)) {
+						wait[k][id] += 1
+					} else {
+						wait[k][id] = 0
+					}
+					// The id was not sent in the encodes of its wait: what they left must not
+					// cover a walk of the ring and the id.
+					wt := wait[k][id]
+					worst = max(worst, wt)
+					if wt > 1 && left[tick - 1] - left[tick - wt] > f32(held + 1) * ent { over += 1 }
+				}
+			}
+			held = max(held, n)
+		}
+		taken := 1 - left[TICKS] / TICKS / avail
+		testing.expectf(t, over == 0, "share %v: %d waits past the budget left for a walk of %d ids", share, over, held)
+		if share < 1.2 {
+			testing.expectf(t, taken > 0.8 && taken < 0.92, "share %v: churn took %v of the budget", share, taken)
+			testing.expectf(t, worst >= 1 && worst < TICKS / 4, "share %v: an id waited %d ticks", share, worst)
+			testing.expectf(t, ops[.C] - c0 > 0, "share %v: no fresh op went out", share)
+		} else {
+			testing.expectf(t, taken > 0.94, "share %v: churn took only %v of the budget", share, taken)
+			testing.expectf(t, worst >= TICKS / 2, "share %v: an id waited only %d ticks", share, worst)
+		}
 		testing.expect_value(t, errors, 0)
 	}
 }

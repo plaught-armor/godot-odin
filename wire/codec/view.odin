@@ -24,6 +24,9 @@ package codec
 // where the budget ran out, so every candidate of every kind goes out within a bounded number of
 // ticks; a lost S or D rewinds its class's cursor to the id and moves the turn to its kind, so its
 // retries go first.
+// The classes go in order (CLASS_OPS), each with what the ones before leave of the budget, so the
+// bound holds only while the leave and enter rate is below the budget; churn at or past it starves
+// refresh and fresh for as long as it lasts (snap_lag_classes).
 // A client whose tracked list is full gets no S until a D it adopts makes room: leaves go first.
 //
 // The client applies an increasing subsequence of the packets and acks the newest with a mask
