@@ -328,7 +328,7 @@ for conn in players {
 	Netsync.server_input(&server, conn, tick, dst[:]) // the input conn captured as tick; false: the last one repeats
 }
 // simulate; spawn and despawn through codec.server_spawn and codec.server_despawn
-Netsync.server_tick(&server, &ep, now_ns) // capture, then a full or a delta to each client
+Netsync.server_tick(&server, &ep, now_ns) // capture, cull, then a full or a delta to each client
 endpoint.flush(&ep, now_ns)
 ```
 
@@ -409,8 +409,8 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 
 | Packet | Fields |
 |---|---|
-| Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets, a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
-| Input | ack 32 bits, newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
+| Snapshot | tick 32 bits, baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
+| Input | ack 32 bits, applied mask 32 bits (bit i: the client applied tick ack - 1 - i), newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
 A client sends its last 3 input ticks in each packet by default (`redundancy` in
 `codec.input_client_init`, 1 to 7), so a lost packet costs no input unless 3 in a row are lost.
@@ -425,7 +425,8 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 |---|---|---|
 | `codec.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
 | `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
-| `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; `server_init` refuses a codec whose largest snapshot at `max_n` could pass it |
+| `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; a snapshot never passes it, and what does not fit goes in later ticks |
+| `codec.FLY` | 32 | snapshots in flight per client; the ack mask covers them, and one unacked this long brings a full snapshot |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |
 | `Config.rx_slots` | 64 | datagrams one `recv_batch` takes; for `.Uring`, rounded up to a power of two, the buffers in its ring |
 | `endpoint.FRAG_BYTES` | 1151 | message bytes one data packet carries |
@@ -438,13 +439,151 @@ plain u32 comparison, so a tick never compares as newer because it wrapped.
 
 ## Baselines and acks
 
-The server's baseline for a client is the tick of the last ack it received, not the newest one,
-while that tick is still in the ring. A bogus ack (for a tick the client never got) therefore heals
-as soon as one of the client's real acks arrives: the client drops what it cannot decode and keeps
-acking its own newest tick. The server refuses and counts an ack for a tick its ring does not
-hold. With no baseline it sends a full snapshot, then deltas against that snapshot until an ack
-arrives. If the snapshot leaves the ring unacked, it sends another full one. Acks ride on the
-input packets, so a client sends one every tick, a spectator too.
+The server keeps a view per client: per kind, which entities the client holds as of the newest
+tick it acked, which of those hold a stale value, and which ids are in a packet whose fate is not
+known yet. A snapshot at tick T is coded against that acked tick, and it lists, in this order and
+while the client's budget lasts:
+
+| Class | Ids | Coded as |
+|---|---|---|
+| leave | held, and no longer present or relevant | a despawn |
+| enter | present and relevant, not held | a spawn, every field absolute |
+| refresh | held, relevant and stale | a despawn plus a spawn on one id: every field, absolute, with no spawn or despawn event on the client |
+| fresh | held, relevant, not stale, and changed since the acked tick | a delta against the acked tick's value |
+
+An id with a spawn or despawn in flight gets no other op until its fate is known, and an id
+whose refresh or delta is in flight is not sent again until it changes once more. The client
+may hold the packet in flight, so a later delta against the acked tick also carries every field
+that a refresh or delta still in flight carries, even one that came back to the acked tick's
+value; the server keeps those fields per id until each packet's fate is known. Each class
+walks one ring over every kind's ids, with a cursor per kind that never restarts and a turn that
+moves to the kind where the budget ran out, so every candidate goes out within a bounded number
+of ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the
+retry goes first.
+
+The classes go in order: despawns, spawns, refreshes, deltas. A class gets only what the ones
+before it leave of the budget, so the bound holds while the despawn and spawn rate stays below
+the budget: then a stale id waits at most until the budget left over, summed over its wait,
+covers one walk of the refresh ring (held ids times the largest entity size). Despawn and spawn
+churn at or past the budget, such as a whole crowd entering view each tick, starves refreshes
+and deltas for as long as it lasts. `snap_lag_classes` tests both sides: churn taking about 87%
+of the budget keeps refreshes within the bound and still sends deltas; churn past it starves
+them.
+
+The client applies each snapshot onto its newest state, not onto a copy of the baseline: a delta
+reads only its changed ids' old values from the acked tick. It applies an increasing run of the
+packets it receives and acks the newest with a 32-bit mask of which of the 32 ticks before it
+were applied. The server folds each packet's fate in tick order, the way the client applied it,
+so its record of what the client holds stays exact under loss, duplication and reorder. A packet
+the client refused as stale folds exactly as a lost one.
+
+A packet goes at most 32 ticks (`codec.FLY`) without an ack. Past that, or when the client falls
+`SNAP_RING` ticks behind, or at join, the server sends a full snapshot of what fits, on the
+reliable channel, and no deltas until the client applies one. A bogus ack (for a tick the client
+never got) is refused and counted; the client's next real one heals it. Acks ride on the input
+packets, so a client sends one every tick, a spectator too.
+
+Under loss an entity's value can lag the server's by about one round trip: a change whose packet
+is lost or unacked is sent again only once its fate is known. Once the loss stops and the world
+rests, the client converges to exactly the server's relevant entities and values.
+
+## Culling and budgets
+
+By default every kind goes whole to every client, as fast as the 64 KiB message cap allows.
+`server_interest` culls a kind: a client then gets only the entities near its view, in a group it
+joined, or relevant to everyone. The relevant set comes from `wire/interest`, rebuilt each
+`server_tick` from the kind's positions.
+
+```odin
+Netsync.server_init(&server, &cd, max_n[:], src[:], max_conns, tick_rate = 60)
+Netsync.server_interest(&server, UNITS, 3, 100, max_groups = 16) // kind, dims, radius, groups
+Netsync.set_positions_3d(&server, UNITS, positions) // [][3]f32 by id, read each tick
+
+// per connection, after its Connected event
+Netsync.set_view(&server, conn, UNITS, eye, exact = true)
+Netsync.join_group(&server, conn, UNITS, team)
+cap, ok := Netsync.set_budget(&server, &ep, conn, 6000) // bytes a second; 0 for none
+
+// per entity
+Netsync.group_add(&server, UNITS, team, id)
+Netsync.set_always(&server, UNITS, flag_id, true)
+```
+
+| Call | Effect |
+|---|---|
+| `server_interest(s, kind, dims, radius, max_groups, max_relevant)` | culls the kind. `dims` is 2 or 3; `radius` is both the view radius and the grid's cell size; `max_relevant` (default 1024) caps a client's relevant set |
+| `set_positions_2d`, `set_positions_3d` | the kind's id-indexed positions, read for present ids each tick; they must outlive the server |
+| `set_view(s, conn, kind, pos, exact)` | puts the client's view at `pos` (z ignored in 2D). The client sees the 3×3 (or 3×3×3) cells around it; `exact` also drops what lies past the radius, at a cost of that neighbourhood's size per client |
+| `clear_view` | takes the view away: groups and always-relevant entities only |
+| `join_group`, `leave_group` | the client sees every entity of the group, or no longer |
+| `group_add`, `group_remove` | puts an entity in a group, or takes it out. A group per client holds what it owns |
+| `set_always(s, kind, id, on)` | the entity is relevant to every client, or no longer |
+| `set_budget(s, e, conn, bytes_per_second)` | caps the client's snapshot bytes, with the endpoint's packet header and tag counted |
+
+The grid is the default: each distinct view cell is built once, and the views in it copy it.
+A client with no view, no groups and nothing always relevant gets none of a culled kind.
+
+Each client's relevant set is a sorted list of ids, at most `max_relevant`: past that it keeps a
+window of `max_relevant` ids that rotates through the set, a quarter of the window a tick, so
+every relevant id still comes round, and the tick logs an error, so raise the cap. A client that connects after
+`server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those
+with a spawn or despawn in flight); while that list is full no new id enters, and despawns free
+room. So a client's memory and encode work follow its relevant set, not the kind's `max_n`. A
+group, and the always-relevant set, hold at most `max_n` ids each.
+
+A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
+stores each client's set sparsely, a sorted list of ids with their flags, so its encode work
+follows the ids held. At 5% and up it stores four bitsets over `max_n` and finds its candidates
+a 64-bit word at a time, taking spawns off the relevant list when it averages under `RUN_IDS`
+(8) ids a word. Games whose relevant sets really fill a 2–5% cap pay up to about 23% more encode
+on the sparse layout than the dense one would cost. The pick is per kind at connect, and the
+first client of each layout logs it once. The codec suite builds with
+`-define:WIRE_CODEC_LAYOUT=sparse` or `=dense` to run every kind on one layout.
+
+The budget is bytes a second, split over `tick_rate` ticks; what does not fit waits for later
+ticks, oldest change first, and unspent credit carries over, so a small rate sends a fuller
+packet every few ticks. The cap a packet never passes is the larger of the rate's share of a tick
+and the floor: the header plus the largest single entity's ops. A rate below the floor is raised
+to it, logged as a warning. `set_budget` returns the cap in bytes a tick.
+
+A despawned id stays out of the free list while any client still holds it, and goes back once
+the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client
+still holds; past that, spawn fails, logged.
+
+### Threads
+
+`server_init`'s `workers` is the most threads `server_tick` uses (0, the default, for one per
+core); each holds its own scratch, sized at init. A tick runs in two parallel steps on the
+engine's worker pool, and the server ends each as one thread would leave it:
+
+- **Interest.** A culled kind with more than 64 connection slots splits `interest.update` into
+  three passes over ranges of the view bitset words, 64 views a word, one range per interest
+  worker: cell owners build their neighbourhood's set; the other views in a cell copy it; then
+  exact views filter and the always and group ids merge in. Each pass ends before the next
+  starts. A kind with 64 slots or fewer updates on the main thread.
+- **Acks and encodes.** The live clients split into ranges of at least 64 (`STEP_MIN`; a smaller
+  range costs more in the pool than it saves). Each range folds its clients' acks and encodes
+  their packets on one `codec.Worker`, which writes only that range's peers and a log of its hold
+  count changes. The main thread then replays the logs in range order and sends the packets.
+
+A game that drives `wire/codec` itself gets the same split from `codec.worker_init`,
+`codec.server_step_range(s, peers, acks, wk)` on each thread, and `codec.worker_replay(s, wk)`
+for each worker on the main thread, in range order. `server_step_range` returns false when a
+packet buffer or the log could not grow: `wk.failed` is the index of the peer it stopped at, and
+the tick should send nothing. `interest.update_begin`, `update_build_range`, `update_copy_range`,
+`update_finish_range` and `update_end` are the interest passes, with an `interest.Worker` per
+range.
+
+`wire/bench view-par` steps 4096 clients over 100,000 entities, each client holding at most 2048
+(tick ms, p99 in brackets, default layout, one run on a 16-thread host):
+
+| Workers | Grid views | Exact views |
+|---|---|---|
+| 1 | 29.49 (35.55) | 21.38 (23.54) |
+| 8 | 7.21 (7.92) | 5.61 (6.65) |
+| 16 | 6.86 (11.96) | 5.26 (6.84) |
+
+Gains flatten past 8 workers; the cause is not measured.
 
 ## Memory
 
@@ -459,6 +598,9 @@ game's `#soa` slices are `max_n` slots from the start.
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
+| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
+| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops |
+| Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
 | Messages, per side | one Inbox: `MSG_BATCH_MAX × stride` (the `Msg` union's size), the codec's arena bound, and 64 KiB plus 8 for a lone large message |

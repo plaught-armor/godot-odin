@@ -309,12 +309,16 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		return
 	}
 	words := (1 << m.bits + 63) / 64
+	count := len(ids)
+	space := 1 << m.bits
+	if count * SPARSE_IDS <= words {
+		ids_put_sparse(w, m, ids, scratch[:count], order)
+		return
+	}
 	for id in ids {
 		v := id_map(m, id)
 		scratch[v >> 6] |= 1 << (v & 63)
 	}
-	count := len(ids)
-	space := 1 << m.bits
 	k: uint
 	if count > 0 {
 		mean := (space - count) / count
@@ -358,6 +362,43 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 			order[at] = id_unmap(m, u32(v))
 			at += 1
 		}
+	}
+}
+
+// A set of at most 1/SPARSE_IDS as many ids as scratch has words is sorted in place, not
+// scanned as a bitmap: a culled client's packet lists a few dozen ids of 2^b.
+SPARSE_IDS :: 16
+
+// ids_put for a small set: the same bits as the bitmap scan's gap form (a small set never takes
+// form 1), from (mapped id << 32 | id) keys sorted in keys, which it clears.
+@(private)
+ids_put_sparse :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, keys: []u64, order: []u32) {
+	count := len(ids)
+	for id, i in ids { keys[i] = u64(id_map(m, id)) << 32 | u64(id) }
+	// Shell sort, gaps 1, 4, 13, 40, ...: keys are distinct, the sets small.
+	gap := 1
+	for gap < count / 3 { gap = gap * 3 + 1 }
+	for ; gap >= 1; gap /= 3 {
+		for i in gap ..< count {
+			key := keys[i]
+			j := i
+			for ; j >= gap && keys[j - gap] > key; j -= gap { keys[j] = keys[j - gap] }
+			keys[j] = key
+		}
+	}
+	space := 1 << m.bits
+	mean := (space - count) / count
+	k := length(u32(max(mean, 1))) - 1
+	put(w, 0, 1)
+	gamma_put(w, u32(count) + 1)
+	put(w, u32(k), 5)
+	prev := -1
+	for key, i in keys {
+		v := int(key >> 32)
+		egk_put(w, u32(v - prev - 1), k)
+		prev = v
+		order[i] = u32(key)
+		keys[i] = 0
 	}
 }
 

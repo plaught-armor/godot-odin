@@ -1,6 +1,6 @@
 // Tests for godot/Netsync over package wire: a server and a client Endpoint on wire's in-process
 // Ring backend, with its conditioner losing, duplicating and reordering datagrams; entities
-// spawning and despawning; a late joiner at 50% loss; a 100k-case fuzz of mutated packets against a
+// spawning and despawning; a late joiner at 50% loss; culling and a byte budget; a 100k-case fuzz of mutated packets against a
 // client of the generated codec (src/gen_codec.odin); one-off messages echoed at 20% loss, on the
 // Ring and over io_uring sockets through the conditioner with 300 ms of jitter; message edges over
 // io_uring (a full batch, a max-length message, refused batches); and real UDP on 127.0.0.1 in
@@ -153,6 +153,29 @@ net_history_match :: proc(h: ^Net_History, tick: u32, c: ^codec.Client, w: ^Net_
 	return true
 }
 
+// Whether each id the client holds, present or not, is as the server had it at some tick in
+// lo..hi: a client lags by design (an id with an op in flight gets no other until its fate is
+// known) but never mixes two ticks' fields of one entity.
+net_history_held :: proc(h: ^Net_History, lo, hi: u32, c: ^codec.Client, w: ^Net_World) -> bool {
+	assert(hi - lo < NET_HISTORY, "netsync: a history window past the ring")
+	pres := codec.client_present(c, 0)
+	if pres == nil { return false }
+	for j in NET_WORDS ..< len(pres) { if pres[j] != 0 { return false } }
+	for id in 0 ..< NET_WORDS * 64 {
+		j, bit := id / 64, u64(1) << uint(id % 64)
+		have := j < len(pres) && pres[j] & bit != 0
+		if have && id >= len(w.units) { return false }
+		found := false
+		for u := lo; u <= hi && !found; u += 1 {
+			i := u % NET_HISTORY
+			if h.tick[i] != u || (h.present[i][j] & bit != 0) != have { continue }
+			found = !have || net_same_unit(w.units[id], h.units[i][id])
+		}
+		if !found { return false }
+	}
+	return true
+}
+
 // The client's entity count at its newest tick.
 net_present_count :: proc(c: ^codec.Client) -> (n: int) {
 	for word in codec.client_present(c, 0) { n += int(intrinsics.count_ones(word)) }
@@ -188,6 +211,10 @@ Net_Sim :: struct {
 	world:   Net_Lcg,
 	now:     i64,
 	matched: int, // applied snapshots equal to the server's entities of their tick
+	// Applied snapshots where some entity lagged its tick: a change or spawn whose packet was lost
+	// or is still unacked goes again only once its fate is known, so under loss the client is
+	// exact at every applied tick only for what it holds fresh, and converges once the loss stops.
+	lagged:  int,
 	bad:     int,
 	apply:   time.Duration, // the client's time in Netsync.client_event
 	opened:  bit_set[Net_Opened],
@@ -223,7 +250,7 @@ net_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Even
 	s.apply += time.tick_since(start)
 	net_keep(&s.heard_c, &s.client.inbox)
 	if !applied { return }
-	if net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw) { s.matched += 1 } else { s.bad += 1 }
+	if net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw) { s.matched += 1 } else { s.lagged += 1 }
 }
 
 // Opens both sides; the client does not connect yet. loss and dup are per mille, on both ends;
@@ -334,18 +361,27 @@ net_sim_tick :: proc(s: ^Net_Sim, n, moving: int) {
 	}
 }
 
-// Turns loss off, runs `ticks` more ticks, and drains past the jitter: the client must end on the
-// server's newest tick.
+// Turns loss off and runs `ticks` more ticks; then the world stands still, a tick at a time, each
+// drained past the jitter, until the client is on the server's newest tick and matches it, within
+// NET_SETTLE ticks. The client refuses a packet reordered behind a newer one, and the server sends
+// its ids again only once an ack shows that, so the client converges a few ticks after the last
+// change, not on a drain alone.
 net_sim_converged :: proc(s: ^Net_Sim, ticks, n, moving: int) -> bool {
 	transport.conditioner_set_rates(&s.se.t, 0, 0)
 	transport.conditioner_set_rates(&s.ce.t, 0, 0)
 	for _ in 0 ..< ticks { net_sim_tick(s, n, moving) }
-	for _ in 0 ..< 8 + int(s.jitter / NET_TICK_NS) {
-		s.now += NET_TICK_NS
-		net_sim_pump(s)
+	for _ in 0 ..< NET_SETTLE {
+		net_sim_tick(s, n, 0)
+		for _ in 0 ..< 8 + int(s.jitter / NET_TICK_NS) {
+			s.now += NET_TICK_NS
+			net_sim_pump(s)
+		}
+		if s.client.snap.newest == s.server.snap.tick && net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw) { return true }
 	}
-	return s.client.snap.newest == s.server.snap.tick && net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw)
+	return false
 }
+
+NET_SETTLE :: 8
 
 // Ticks until the client's Connected event, at most `limit`.
 net_sim_join :: proc(s: ^Net_Sim, n, moving, limit: int) -> (ticks: int, ok: bool) {
@@ -361,7 +397,7 @@ net_sim_join :: proc(s: ^Net_Sim, n, moving, limit: int) -> (ticks: int, ok: boo
 net_case_line :: proc(name: string, s: ^Net_Sim, ok: bool) -> (string, bool) {
 	c, v := s.client.snap.stats, s.server.snap.stats
 	line := fmt.tprintf(
-		"%s %s (ticks %d, fulls %d, deltas %d, applied %d, matched %d, stale %d, no baseline %d, bad acks %d, snapshot bytes %d, wire bytes %d)",
+		"%s %s (ticks %d, fulls %d, deltas %d, applied %d, matched %d, lagged %d, stale %d, no baseline %d, bad acks %d, snapshot bytes %d, wire bytes %d)",
 		name,
 		"ok" if ok else "FAIL",
 		v.captured,
@@ -369,6 +405,7 @@ net_case_line :: proc(name: string, s: ^Net_Sim, ok: bool) -> (string, bool) {
 		v.deltas,
 		c.applied,
 		s.matched,
+		s.lagged,
 		c.stale,
 		c.no_baseline,
 		v.bad_acks,
@@ -403,7 +440,7 @@ net_case_lossless :: proc() -> (string, bool) {
 // The entity count grows, shrinks, empties and grows again, at 20% loss, 5% duplication and
 // reordering, with ids released and taken again. The .Sequenced delta channel drops a reordered or
 // duplicated delta before the snapshot sees it, so stale counts only a full snapshot that lands
-// after a newer delta; every applied packet must still match the server's entities of its tick.
+// after a newer delta; every applied packet must decode, and the client must end converged.
 net_case_resize :: proc() -> (string, bool) {
 	s := new(Net_Sim)
 	defer free(s)
@@ -426,7 +463,6 @@ net_case_resize :: proc() -> (string, bool) {
 		s.bad == 0 &&
 		grew >= 3 &&
 		shrank >= 3 &&
-		s.matched == c.applied &&
 		c.malformed == 0 &&
 		net_sim_converged(s, 10, 7, 10)
 	return net_case_line(fmt.tprintf("resize (grew %d, shrank %d)", grew, shrank), s, ok)
@@ -436,7 +472,7 @@ net_case_resize :: proc() -> (string, bool) {
 // loss off (four datagrams at 50% each rarely finish within HANDSHAKE_GIVE_UP_NS); the loss comes
 // back the tick the client connects. Its first full snapshot goes reliable and lands within a few
 // resends; a delta lands only when all its fragments do. It must sync soon after it connects,
-// apply every packet exactly, and end converged once the loss stops.
+// apply every packet, and end converged once the loss stops.
 net_case_late_joiner :: proc() -> (string, bool) {
 	s := new(Net_Sim)
 	defer free(s)
@@ -460,12 +496,89 @@ net_case_late_joiner :: proc() -> (string, bool) {
 	return net_case_line(name, s, ok)
 }
 
-// One fuzz seed: a packet for `tick`, and the tick of the full snapshot the client applies
-// before it, 0 for none.
+// Whether the client holds exactly the server's entities that are relevant to a view at eye of
+// radius r (exact distance), in group (ids), or always relevant: those ids present, each with
+// the server's values.
+net_view_match :: proc(s: ^Net_Sim, eye: [3]f32, r: f32, group: []u32, always: u32) -> bool {
+	pres := codec.client_present(&s.client.snap, 0)
+	if pres == nil { return false }
+	want: [NET_WORDS]u64
+	for id in s.sw.live {
+		d := ([3]f32)(s.sw.units[id].pos) - eye
+		if d.x * d.x + d.y * d.y + d.z * d.z <= r * r || slice.contains(group, id) || id == always {
+			want[id >> 6] |= u64(1) << (id & 63)
+		}
+	}
+	for j in 0 ..< NET_WORDS {
+		if pres[j] != want[j] { return false }
+		for b := want[j]; b != 0; b &= b - 1 {
+			id := j * 64 + int(intrinsics.count_trailing_zeros(b))
+			if !net_same_unit(s.cw.units[id], s.sw.units[id]) { return false }
+		}
+	}
+	return true
+}
+
+// Culling and a budget through Netsync's API: 512 entities over a 1000 x 1000 field, a client whose
+// view (exact, radius 120) walks across it, in a group of 3 far entities, with one always
+// relevant, at 6000 bytes a second (100 a tick) and 5% loss. No snapshot passes the cap; once the
+// loss stops and the world rests, the client holds exactly the relevant entities, with the
+// server's values.
+net_case_view :: proc() -> (string, bool) {
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 4, .Encrypted, 50, 0, true) { return "view: open refused", false }
+	if !Netsync.server_interest(&s.server, 0, 3, 120, 4) { return "view: server_interest refused", false }
+	pos := ([^][3]f32)(raw_data(s.sw.units.pos))[:len(s.sw.units.pos)]
+	if !Netsync.set_positions_3d(&s.server, 0, pos) { return "view: positions refused", false }
+	transport.conditioner_set_rates(&s.se.t, 0, 0)
+	transport.conditioner_set_rates(&s.ce.t, 0, 0)
+	joined, ok := net_sim_join(s, 512, 10, 20)
+	if !ok { return "view: no connection", false }
+	transport.conditioner_set_rates(&s.se.t, 50, 0)
+	transport.conditioner_set_rates(&s.ce.t, 50, 0)
+	conn := s.server.live[0]
+	cap, budget_ok := Netsync.set_budget(&s.server, &s.se, conn, 6000)
+	group := s.sw.live[:3]
+	always := s.sw.live[3]
+	ok = budget_ok && Netsync.join_group(&s.server, conn, 0, 1)
+	for id in group { ok = ok && Netsync.group_add(&s.server, 0, 1, id) }
+	ok = ok && Netsync.set_always(&s.server, 0, always, true)
+	if !ok { return "view: the view API refused", false }
+	over, most := 0, 0
+	eye: [3]f32
+	for t in 0 ..< 400 {
+		eye = {100 + f32(t) * 2, 0, 500}
+		if !Netsync.set_view(&s.server, conn, 0, eye, true) { s.bad += 1 }
+		before := s.server.snap.stats.bytes_out
+		net_sim_tick(s, 512, 10)
+		sent := s.server.snap.stats.bytes_out - before
+		most = max(most, sent)
+		if sent + endpoint.packet_overhead(&s.se) > cap { over += 1 }
+	}
+	transport.conditioner_set_rates(&s.se.t, 0, 0)
+	transport.conditioner_set_rates(&s.ce.t, 0, 0)
+	for _ in 0 ..< 120 { net_sim_tick(s, 512, 0) }
+	for _ in 0 ..< 8 {
+		s.now += NET_TICK_NS
+		net_sim_pump(s)
+	}
+	exact := net_view_match(s, eye, 120, group, always)
+	c := s.client.snap.stats
+	ok = s.bad == 0 && over == 0 && exact && c.malformed == 0 && net_present_count(&s.client.snap) < 512 / 4
+	name := fmt.tprintf("view (connected after %d ticks, cap %d bytes a tick, largest snapshot %d, over the cap %d, %d entities held)", joined, cap, most, over, net_present_count(&s.client.snap))
+	return net_case_line(name, s, ok)
+}
+
+// One fuzz seed: a packet for `tick`, the tick of the full snapshot the client applies before it
+// (0 for none), and then the pool indices of its peer's packets since that base, which the client
+// applies in order before it.
 Net_Fuzz_Packet :: struct {
 	base: u32,
 	tick: u32,
 	data: []u8,
+	pre:  []int,
 }
 
 // Whether every present entity in `w` holds values its types allow.
@@ -549,8 +662,10 @@ NET_FUZZ_ENTITIES :: 32 // ids released are taken again only SNAP_RING ticks lat
 
 // Mutated packets against a client of the generated codec on a small world: a refused packet must
 // leave the client as it was, an applied one must leave entities whose values their types allow,
-// and an unmutated one must apply to the server's entities of its tick. The client starts empty
-// every case. wire's snap_fuzz runs the same against a codec of two kinds.
+// an unmutated full must apply to the server's entities of its tick, and an unmutated delta must
+// leave each entity as the server had it at some tick from the delta's base to its own (an id
+// with an op in flight lags; no entity mixes two ticks' fields). The client starts empty every
+// case. wire's snap_fuzz runs the same against a codec of two kinds.
 net_case_fuzz :: proc() -> (string, bool) {
 	cd, cok := net_codec(Netsync.engine_log)
 	if !cok { return "fuzz: codec refused", false }
@@ -569,12 +684,25 @@ net_case_fuzz :: proc() -> (string, bool) {
 	pool: [dynamic]Net_Fuzz_Packet
 	fulls: [32][]u8
 	defer {
-		for p in pool { delete(p.data) }
+		for p in pool {
+			delete(p.data)
+			delete(p.pre)
+		}
 		delete(pool)
 		for f in fulls { delete(f) }
 	}
 	world := Net_Lcg{5}
 	sizes := [?]int{8, 12, 5, 0, 9}
+	// Delta peers ack every 1, 2, ... 6 ticks, so their deltas are against bases 1 to 6 back. A
+	// delta leaves out what an earlier packet still in flight sent and nothing changed since, so a
+	// client holding the full of a delta's base and that peer's packets after it, in order, holds
+	// what that peer's client held.
+	deltas: [6]codec.Peer
+	sent: [6]u32 // each delta peer's last packet
+	chain: [6][dynamic]int // each delta peer's pooled packets since its last ack
+	defer for c in chain { delete(c) }
+	for &dp in deltas { if !codec.peer_init(&server, &dp) { return "fuzz: peer refused", false } }
+	defer for &dp in deltas { codec.peer_destroy(&server, &dp) }
 	for t in 1 ..= 30 {
 		if !net_world_step(&server, &sw, &world, sizes[(t - 1) / 6], 30) || !codec.server_capture(&server) {
 			return "fuzz: server step refused", false
@@ -582,16 +710,24 @@ net_case_fuzz :: proc() -> (string, bool) {
 		tick := server.tick
 		net_history_record(&hist, tick, &sw)
 		peer: codec.Peer
+		if !codec.peer_init(&server, &peer) { return "fuzz: peer refused", false }
 		pkt, _ := codec.server_encode(&server, &peer)
 		fulls[tick] = slice.clone(pkt)
+		codec.peer_destroy(&server, &peer)
 		append(&pool, Net_Fuzz_Packet{tick = tick, data = slice.clone(pkt)})
-		for back in 1 ..= 6 {
-			b := int(tick) - back * 3
-			if b < 1 { break }
-			peer = {baseline = u32(b)}
-			delta, full := codec.server_encode(&server, &peer)
-			if full { continue }
-			append(&pool, Net_Fuzz_Packet{base = u32(b), tick = tick, data = slice.clone(delta)})
+		for &dp, i in deltas {
+			base := dp.acked
+			delta, full := codec.server_encode(&server, &dp)
+			if delta != nil { sent[i] = tick }
+			if delta != nil && full { clear(&chain[i]) }
+			if delta != nil && !full {
+				append(&pool, Net_Fuzz_Packet{base = base, tick = tick, data = slice.clone(delta), pre = slice.clone(chain[i][:])})
+				append(&chain[i], len(pool) - 1)
+			}
+			if t % (i + 1) == 0 {
+				if !codec.server_ack(&server, &dp, {sent[i], ~u32(0)}) { return "fuzz: ack refused", false }
+				clear(&chain[i])
+			}
 		}
 	}
 	buf: [dynamic]u8
@@ -613,6 +749,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 		defer codec.client_destroy(&client)
 		p := pool[net_below(&rng, len(pool))]
 		if p.base != 0 && codec.client_apply(&client, fulls[p.base]) != .None { bad += 1 }
+		for j in p.pre { if codec.client_apply(&client, pool[j].data) != .None { bad += 1 } }
 		net_state_save(&was, &client, &cw)
 		resize(&buf, len(p.data))
 		copy(buf[:], p.data)
@@ -627,7 +764,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 		if !net_world_sound(&client, &cw) { bad += 1 }
 		if how == 0 {
 			valid += 1
-			if !net_history_match(&hist, p.tick, &client, &cw) { bad += 1 }
+			if !net_history_held(&hist, p.base if p.base != 0 else p.tick, p.tick, &client, &cw) { bad += 1 }
 		}
 		if codec.client_apply(&client, buf[:]) != .Stale { bad += 1 }
 	}
@@ -686,13 +823,6 @@ net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 		endpoint.flush(&s.ce, s.now)
 		endpoint.poll(&s.se, s.now)
 	}
-	// The acks of the last ticks.
-	for _ in 0 ..< 20 {
-		if s.server.snap.stats.acks >= NET_UDP_TICKS { break }
-		time.sleep(100 * time.Microsecond)
-		s.now = time.tick_now()._nsec
-		endpoint.poll(&s.se, s.now)
-	}
 	c, v := s.client.snap.stats, s.server.snap.stats
 	bytes := s.se.t.stats.tx_bytes + s.ce.t.stats.tx_bytes - bytes0
 	share := 100 * f64(s.apply) / max(f64(poll), 1)
@@ -700,6 +830,7 @@ net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 		s.bad == 0 &&
 		s.client.snap.newest == s.server.snap.tick &&
 		s.matched >= NET_UDP_TICKS &&
+		s.lagged == 0 &&
 		c.malformed == 0 &&
 		v.bad_acks == 0 &&
 		v.acks > 0 &&
@@ -904,6 +1035,7 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_lossless,
 		net_case_resize,
 		net_case_late_joiner,
+		net_case_view,
 		net_case_fuzz,
 		net_case_messages,
 		net_case_messages_uring,

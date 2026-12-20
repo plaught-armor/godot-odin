@@ -2,6 +2,7 @@ package bits
 
 import "core:math"
 import "core:math/rand"
+import "core:slice"
 import "core:testing"
 
 @(test)
@@ -243,5 +244,65 @@ test_bits_move_down :: proc(t: ^testing.T) {
 		}
 		testing.expect_value(t, get(&rd, 7), 0x2d)
 		testing.expect(t, !rd.bad)
+	}
+}
+
+// A small set of a large id space takes the sorted path (ids_put_sparse): the same bits as a
+// gap form written from the ids sorted by mapped id, read back in that order.
+@(test)
+test_bits_id_sets_sparse :: proc(t: ^testing.T) {
+	B :: 17
+	MAX :: 1 << B
+	r := rand.create(3)
+	g := rand.default_random_generator(&r)
+	m := Id_Map{bits = B, mul = 0x2f5, inv = id_inverse(0x2f5, B), xor = 0x1a3}
+	scratch := make([]u64, MAX / 64)
+	defer delete(scratch)
+	ids, order, got, want: [128]u32
+	buf, ref: [1024]u8
+	for count in ([?]int{1, 2, 7, 64, 128}) {
+		for i in 0 ..< count {
+			again: for {
+				id := u32(rand.uint32(g) % MAX)
+				for j in 0 ..< i { if ids[j] == id { continue again } }
+				ids[i] = id
+				break
+			}
+		}
+		w := writer(buf[:])
+		ids_put(&w, m, ids[:count], scratch, order[:])
+		for s in scratch { testing.expect_value(t, s, 0) }
+		n, ok := finish(&w)
+		testing.expect(t, ok)
+		// The reference: sort by mapped id, then form 0, gamma(count + 1), k, the gaps.
+		copy(want[:count], ids[:count])
+		// Insertion sort by mapped id.
+		for i in 1 ..< count {
+			id := want[i]
+			j := i
+			for ; j > 0 && id_map(m, want[j - 1]) > id_map(m, id); j -= 1 { want[j] = want[j - 1] }
+			want[j] = id
+		}
+		k := length(u32(max((MAX - count) / count, 1))) - 1
+		rw := writer(ref[:])
+		put(&rw, 0, 1)
+		gamma_put(&rw, u32(count) + 1)
+		put(&rw, u32(k), 5)
+		prev := -1
+		for id in want[:count] {
+			v := int(id_map(m, id))
+			egk_put(&rw, u32(v - prev - 1), k)
+			prev = v
+		}
+		rn, rok := finish(&rw)
+		testing.expect(t, rok)
+		testing.expect_value(t, n, rn)
+		testing.expect(t, slice.equal(buf[:n], ref[:rn]))
+		testing.expect(t, slice.equal(order[:count], want[:count]))
+		rd := reader(buf[:n])
+		c, ok2 := ids_get(&rd, m, MAX, got[:])
+		testing.expect(t, ok2)
+		testing.expect_value(t, c, count)
+		testing.expect(t, slice.equal(got[:c], order[:count]))
 	}
 }

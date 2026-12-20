@@ -1,0 +1,1368 @@
+package codec
+
+// The server's per-client view: what a client holds, what is in flight to it, and the budget its
+// packets spend. One encoder for every game: with no relevance set and no budget a client gets
+// every present entity, as fast as the 64 KiB message cap allows.
+//
+// Per kind, per client, a sorted list of the ids it tracks, sized by its hold cap, not by the id
+// space, so a client's memory and work follow what it holds and could get:
+//   relevant: set by the game before each encode, sorted ids (wire/interest makes them); nil for
+//             every id.
+//   tracked:  h | p, ascending, with a flag byte each:
+//   H: held by the client at acked, the newest tick it acked (exact under loss and reorder).
+//   X: held but stale: the client's value differs from the server's at acked; also an id that
+//      changed with an op in flight its in-flight mask table had no room for (view_flight.odin).
+//   P: a presence op (S or D) is in flight, fate unknown; the id gets no other op meanwhile.
+//   U: a refresh (D+S) or C is in flight and the id has not changed since.
+//
+// A packet at tick T against base a = acked lists, in this order while the budget lasts:
+//   leave   (D):   H & ~(relevant & present) & ~P
+//   enter   (S):   relevant & present & untracked, while the tracked list has room
+//   refresh (D+S): H & relevant & present & X & ~P & ~U, every field, absolute
+//   fresh   (C):   H & relevant & present & ~X & ~P & ~U & changed(a+1..T), a delta against ring[a]
+//                  of the fields that differ from it or that a C or D+S in flight carries: the client
+//                  applies it onto its newest tick, which may hold those (view_flight.odin)
+// Each class walks one ring over every kind's ids: from its turn kind, each kind from its cursor
+// round to it, then the next kinds. A kind's cursor never restarts, and the turn moves to the kind
+// where the budget ran out, so every candidate of every kind goes out within a bounded number of
+// ticks; a lost S or D rewinds its class's cursor to the id and moves the turn to its kind, so its
+// retries go first.
+// The classes go in order (CLASS_OPS), each with what the ones before leave of the budget, so the
+// bound holds only while the leave and enter rate is below the budget; churn at or past it starves
+// refresh and fresh for as long as it lasts (snap_lag_classes).
+// A client whose tracked list is full gets no S until a D it adopts makes room: leaves go first.
+//
+// The client applies an increasing subsequence of the packets and acks the newest with a mask
+// of the 32 before (Ack). server_ack folds each packet whose fate it learns, in tick order, the
+// way the client applied it, so H and X stay exact. Every packet's fate is known within FLY ticks
+// of sending: if a packet goes FLY ticks unacked, or the client falls SNAP_RING ticks behind, or
+// at join, the client gets a full snapshot of what fits, and no deltas until one is applied.
+//
+// Ids: a despawned id stays out of the free list while any client tracks it, counted per id across
+// clients, and enters it once the last holder adopted its D or dropped.
+
+import "base:intrinsics"
+import "core:mem"
+import "../bits"
+import "../endpoint"
+import "../transport"
+
+FLY :: 32 // packets in flight per client; the ack mask covers them
+FLY_OP_BITS :: 20 // the cap on ops per packet is cap_bits / FLY_OP_BITS (in-flight memory)
+SNAP_HEADER_BITS :: 32 + SNAP_BACK_BITS
+
+@(private)
+Op :: enum u8 {S, D, DS, C}
+
+@(private)
+CLASS_OPS :: [4]Op{.D, .S, .DS, .C}
+
+// Tracked flags.
+@(private) FL_H :: u8(1)
+@(private) FL_X :: u8(2)
+@(private) FL_P :: u8(4)
+@(private) FL_U :: u8(8)
+
+// A kind's tracked ids are a sorted list (sparse) or four bitsets over max_n (dense), chosen per
+// kind at peer_init by its hold cap: see DENSE_MIN_PERCENT.
+Peer_Kind :: struct {
+	relevant: []u32, // the game's: nil for every id; else sorted unique ids, read at each encode
+	dense:    bool,
+	cap:      int, // the hold cap: tracked ids at most
+	n:        int, // tracked ids (H or P)
+	// sparse
+	ids:      []u32, // tracked ids, ascending, the first n; len is the hold cap
+	fl:       []u8, // their flags, FL_H | FL_X | FL_P | FL_U
+	// dense: one bit per id of each flag, max_n bits each
+	h, x, p, u: []u64,
+	cursor:   [Op]int,
+	rewind:   [Op]int, // within one fold: how far back a lost op moves the cursor
+	flight:   Flight_Masks, // the fields of each id's C and D+S ops in flight (view_flight.odin)
+}
+
+Peer_Stats :: struct {
+	fulls:       int, // full snapshots sent
+	fate_lost:   int, // packets FLY ticks unacked: a full followed
+	trims:       int, // packets re-encoded smaller to fit the cap
+	ops:         [Op]int, // ops sent
+	lost:        [Op]int, // ops whose packet was not applied
+	unrecorded:  int, // C and D+S ops past a full in-flight mask table (view_flight.odin)
+	forced_ds:   int, // ids sent a D+S, not a C, as their in-flight fields went unrecorded
+}
+
+// The server's state for one client (peer_init, peer_destroy).
+Peer :: struct {
+	kinds:      []Peer_Kind,
+	acked:      u32, // the newest tick the client acked and the server folded, 0 for none
+	full_tick:  u32, // the newest full snapshot in flight while need_full, 0 for none
+	cands_tick: u32, // the tick of the last find_cands, 0 for none: U loses what changed since
+	need_full:  bool,
+	want_grow:  bool, // an in-flight mask table left ops unrecorded: grow it between ticks
+	lost_below: u32, // acks of untracked ticks below this are of dropped packets, not bogus
+	fly_tick:   [FLY]u32, // the packet in each slot, 0 for a free slot; tick t at t % FLY
+	fly_full:   [FLY]bool,
+	fly_n:      []i32, // FLY x kinds x Op: the ids of each op in each packet
+	fly_ids:    []u32, // FLY x cap_ids, a slot's ids by kind, then op
+	cap_ids:    int,
+	cap:        int, // the packet cap in bits, overhead included
+	overhead:   int, // bits each packet costs outside the snapshot (endpoint header, AEAD tag)
+	rate:       int, // ticks a second, 0 for no budget
+	per_tick:   int, // credit a tick, bits x rate
+	credit:     int, // bits x rate, at most cap x rate
+	est_scale:  f32, // actual over estimated op bits, from the last packet
+	turn:       [Op]u8, // per class, the kind its walk starts at
+	stats:      Peer_Stats,
+	track_ids:  []u32, // every kind's tracked ids, one block
+	track_fl:   []u8,
+	dense_words: []u64, // every dense kind's h, x, p, u, one block
+	// server_step_range's packet for this client, valid until its next encode; nil for none.
+	pkt:        []u8,
+	pkt_full:   bool,
+	out:        []u8, // pkt's buffer, grown to the largest packet so far
+	allocator:  mem.Allocator,
+}
+
+// Server-side state for views, owned by Server.
+@(private)
+View_Server :: struct {
+	holds:   [][]u16, // per kind, per id: clients tracking it
+	waiting: [][]u64, // per kind: despawned, held, not yet free
+	changed: [][]u64, // per kind: SNAP_RING x words, the ids whose values changed at tick t
+	since:   [][]u64, // per kind: SNAP_RING x words, changed(t+1..tick) for each ring tick t
+	sum_n:   int,
+	kind_at: []int, // kind k's run in a Worker's cand blocks starts at kind_at[k]
+	logged:  u64, // bit 2k (sparse) or 2k+1 (dense): kind k's layout was logged
+	main:    Worker, // the one server_encode and server_ack use
+	// The slots each in-flight mask table starts with, 0 for FM_SLOTS (view_flight.odin); set
+	// before the first set_budget.
+	flight_slots: int,
+	ranges:  int, // server_step_range calls running, counted in debug builds only (atomic)
+}
+
+// One thread's scratch for encoding and folding acks, and its share of what they change in the
+// server. The server's own (main_worker) changes the server in place. One from worker_init, for
+// server_step_range on another thread, writes only its scratch, the peers
+// it is given and its log; worker_replay then applies the log on the main thread.
+Worker :: struct {
+	sel_id:  []u32,
+	sel_tag: []u8, // kind << 2 | op
+	// One encode's candidates: len(Op) blocks of sum_n, each a run per kind at kind_at[k], its
+	// ids ascending, cand_n[k * len(Op) + op] long. Also the ack folds' scratch.
+	cand:    []u32,
+	cand_n:  []int,
+	kind_at: []int, // the server's, read only
+	sum_n:   int,
+	// Kinds whose masks a full filled in one dense pass, a bit each: commit clears them all.
+	dense:   u64,
+	// Where select_ops ran out of budget: kind << 2 | op, -1 for none, and the id to go on from.
+	stop:    int,
+	stop_at: u32,
+	scr:     []u64, // dense layout scratch, the largest kind's words
+	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
+	bits:    []u64, // bits.ids_put scratch
+	out:     []u8, // the packet being written, endpoint.MAX_MESSAGE
+	stats:   ^Stats, // the server's for main_worker, else own
+	own:     Stats,
+	// Hold count changes in order, dec << 31 | kind << 25 | id; main_worker's go straight in.
+	log:     [dynamic]u32,
+	direct:  bool,
+	failed:  int, // the range index of the first peer that could not be done, -1 for none
+	log_failed: bool, // the log could not grow
+	range:   []^Peer, // the last range's peers, for worker_replay's table growth
+	lists:   []u32, // own scratch lists and words (worker_init)
+	words:   []u64,
+	allocator: mem.Allocator,
+}
+
+// The server's own worker, for the main thread.
+@(private)
+main_worker :: #force_inline proc "contextless" (s: ^Server) -> ^Worker {
+	wk := &s.view.main
+	wk.stats = &s.stats
+	return wk
+}
+
+// Tests only: -define:WIRE_CODEC_LAYOUT=sparse or =dense makes every kind take that layout, so
+// the codec suite runs on each.
+@(private)
+FORCE_LAYOUT :: #config(WIRE_CODEC_LAYOUT, "")
+#assert(FORCE_LAYOUT == "" || FORCE_LAYOUT == "sparse" || FORCE_LAYOUT == "dense")
+
+@(private)
+view_server_init :: proc(s: ^Server) -> bool {
+	v := &s.view
+	nk := len(s.codec.kinds)
+	errs: [8]mem.Allocator_Error
+	v.holds, errs[0] = make([][]u16, nk, s.allocator)
+	v.waiting, errs[1] = make([][]u64, nk, s.allocator)
+	v.changed, errs[2] = make([][]u64, nk, s.allocator)
+	v.since, errs[3] = make([][]u64, nk, s.allocator)
+	v.kind_at, errs[4] = make([]int, nk, s.allocator)
+	for e in errs[:5] { if e != nil { return false } }
+	for k in 0 ..< nk {
+		n := s.max_n[k]
+		w := (n + 63) / 64
+		v.kind_at[k] = v.sum_n
+		v.sum_n += n
+		v.holds[k], errs[0] = make([]u16, n, s.allocator)
+		v.waiting[k], errs[1] = make([]u64, w, s.allocator)
+		v.changed[k], errs[2] = make([]u64, SNAP_RING * w, s.allocator)
+		v.since[k], errs[3] = make([]u64, SNAP_RING * w, s.allocator)
+		for e in errs[:4] { if e != nil { return false } }
+	}
+	wk := &v.main
+	wk.scratch, wk.bits, wk.out, wk.direct = s.scratch, s.bits, s.out, true
+	return worker_scratch(s, wk)
+}
+
+// The scratch every worker owns: sel_id, sel_tag, cand, cand_n and scr.
+@(private)
+worker_scratch :: proc(s: ^Server, wk: ^Worker) -> bool {
+	v := &s.view
+	wk.kind_at, wk.sum_n, wk.failed, wk.allocator = v.kind_at, v.sum_n, -1, s.allocator
+	mw := 0
+	for n in s.max_n { mw = max(mw, (n + 63) / 64) }
+	errs: [5]mem.Allocator_Error
+	wk.sel_id, errs[0] = make([]u32, v.sum_n, s.allocator)
+	wk.sel_tag, errs[1] = make([]u8, v.sum_n, s.allocator)
+	wk.cand, errs[2] = make([]u32, v.sum_n * len(Op), s.allocator)
+	wk.cand_n, errs[3] = make([]int, len(s.max_n) * len(Op), s.allocator)
+	wk.scr, errs[4] = make([]u64, mw, s.allocator)
+	for e in errs { if e != nil { return false } }
+	return true
+}
+
+// Frees what worker_scratch and worker_init made.
+@(private)
+worker_free :: proc(wk: ^Worker) {
+	delete(wk.sel_id, wk.allocator)
+	delete(wk.sel_tag, wk.allocator)
+	delete(wk.cand, wk.allocator)
+	delete(wk.cand_n, wk.allocator)
+	delete(wk.scr, wk.allocator)
+	if !wk.direct {
+		delete(wk.scratch, wk.allocator)
+		delete(wk.lists, wk.allocator)
+		delete(wk.words, wk.allocator)
+		delete(wk.out, wk.allocator)
+		delete(wk.log)
+	}
+	wk^ = {}
+}
+
+@(private)
+view_server_destroy :: proc(s: ^Server) {
+	v := &s.view
+	for k in 0 ..< len(v.holds) {
+		delete(v.holds[k], s.allocator)
+		delete(v.waiting[k], s.allocator)
+		delete(v.changed[k], s.allocator)
+		delete(v.since[k], s.allocator)
+	}
+	delete(v.holds, s.allocator)
+	delete(v.waiting, s.allocator)
+	delete(v.changed, s.allocator)
+	delete(v.since, s.allocator)
+	worker_free(&v.main)
+	delete(v.kind_at, s.allocator)
+}
+
+@(private)
+tick_words :: #force_inline proc "contextless" (all: []u64, words: int, t: u32) -> []u64 {
+	return all[int(t % SNAP_RING) * words:][:words]
+}
+
+// After a capture: which ids changed at the new tick, and changed-since for every ring tick.
+@(private)
+view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind) {
+	kd := &s.codec.kinds[k]
+	sc := &s.scratch[k]
+	n := s.max_n[k]
+	w := len(cur.present)
+	t := s.tick
+	kd.diff(cur.blk, prev.blk, n, nil, sc.masks)
+	ch := tick_words(s.view.changed[k], w, t)
+	for wi in 0 ..< w {
+		ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
+		word: u64
+		#no_bounds_check for mask, b in ms { word |= u64(mask != 0) << uint(b) }
+		ch[wi] = word
+		mem.zero_slice(ms)
+	}
+	for back in u32(1) ..< SNAP_RING {
+		if back >= t { break }
+		sn := tick_words(s.view.since[k], w, t - back)
+		for wi in 0 ..< w { sn[wi] |= ch[wi] }
+	}
+	mem.zero_slice(tick_words(s.view.since[k], w, t))
+}
+
+@(private)
+hold_inc :: #force_inline proc(s: ^Server, wk: ^Worker, k: int, id: u32) #no_bounds_check {
+	if !wk.direct {
+		log_hold(wk, u32(k) << 25 | id)
+		return
+	}
+	h := &s.view.holds[k][id]
+	assert(h^ < max(u16), "wire: codec: more than 65535 clients hold one id")
+	h^ += 1
+}
+
+@(private)
+hold_dec :: proc(s: ^Server, wk: ^Worker, k: int, id: u32) {
+	if !wk.direct {
+		log_hold(wk, 1 << 31 | u32(k) << 25 | id)
+		return
+	}
+	hold_dec_now(s, k, id)
+}
+
+// A worker's hold change, for worker_replay; a log it cannot grow fails the range.
+@(private)
+log_hold :: #force_inline proc(wk: ^Worker, e: u32) {
+	if _, err := append(&wk.log, e); err != nil { wk.log_failed = true }
+}
+
+@(private)
+hold_dec_now :: proc(s: ^Server, k: int, id: u32) {
+	h := &s.view.holds[k][id]
+	assert(h^ > 0, "wire: codec: a hold count went below zero")
+	h^ -= 1
+	if h^ == 0 && id_has(s.view.waiting[k], id) {
+		s.view.waiting[k][id >> 6] &~= u64(1) << (id & 63)
+		id_free(&s.ids[k], id, s.tick + 1)
+	}
+}
+
+// Ids still held by clients after their despawn, per kind: they are not free yet.
+held_despawned :: proc(s: ^Server, kind: int) -> int {
+	n := 0
+	for w in s.view.waiting[kind] { n += int(intrinsics.count_ones(w)) }
+	return n
+}
+
+
+// bytes_per_second 0 for no budget. tick_rate is the server's ticks a second; overhead_bytes what
+// each packet costs outside the snapshot (the endpoint's header and AEAD tag). max_held, one per
+// kind, caps the ids the client tracks of each kind (held, or with a presence op in flight); nil
+// or 0 for the kind's max_n. Tracking costs 5 bytes an id of cap.
+peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, overhead_bytes := 0, max_held: []int = nil) -> bool {
+	assert(max_held == nil || len(max_held) == len(s.max_n), "wire: codec.peer_init: max_held needs one cap per kind")
+	p^ = {allocator = s.allocator, est_scale = 1}
+	nk := len(s.codec.kinds)
+	total, words := 0, 0
+	for k in 0 ..< len(s.max_n) {
+		c := held_cap(s, max_held, k)
+		if layout_dense(s, c, k) { words += 4 * ((s.max_n[k] + 63) / 64) } else { total += c }
+	}
+	errs: [5]mem.Allocator_Error
+	p.kinds, errs[0] = make([]Peer_Kind, nk, s.allocator)
+	p.track_ids, errs[1] = make([]u32, total, s.allocator)
+	p.track_fl, errs[2] = make([]u8, total, s.allocator)
+	p.fly_n, errs[3] = make([]i32, FLY * nk * len(Op), s.allocator)
+	p.dense_words, errs[4] = make([]u64, words, s.allocator)
+	for e in errs {
+		if e != nil {
+			peer_destroy(s, p)
+			return false
+		}
+	}
+	at, wat := 0, 0
+	for k in 0 ..< nk {
+		pk := &p.kinds[k]
+		c := held_cap(s, max_held, k)
+		pk.cap = c
+		pk.dense = layout_dense(s, c, k)
+		if bit := u64(1) << uint(2 * k + int(pk.dense)); s.view.logged & bit == 0 {
+			s.view.logged |= bit
+			transport.logf(s.log, .Info, "wire: codec: kind %d tracks ids %s (hold cap %d of %d)", k, "dense" if pk.dense else "sparse", c, s.max_n[k])
+		}
+		if pk.dense {
+			w := (s.max_n[k] + 63) / 64
+			pk.h = p.dense_words[wat:][:w]
+			pk.x = p.dense_words[wat + w:][:w]
+			pk.p = p.dense_words[wat + 2 * w:][:w]
+			pk.u = p.dense_words[wat + 3 * w:][:w]
+			wat += 4 * w
+		} else {
+			pk.ids = p.track_ids[at:][:c]
+			pk.fl = p.track_fl[at:][:c]
+			at += c
+		}
+	}
+	if _, _, ok := set_budget(s, p, bytes_per_second, tick_rate, overhead_bytes); !ok {
+		peer_destroy(s, p)
+		return false
+	}
+	return true
+}
+
+// The dense layout costs 0.5 bytes an id of max_n, the sparse 5 bytes an id of cap and a slower
+// walk: a kind goes dense when its hold cap is at least this share of max_n. Dense pays per id
+// of max_n and sparse per id held, and a culled client holds far fewer ids than its cap, so the
+// threshold sits above the crossover of full sets. 2026-12-20, Ryzen 7 7700X.
+// wbench layout (100k ids, relevant half the cap, 1200 B a tick; server_encode plus server_ack
+// a client, us, sparse vs dense; the same at 256, 1024 and 4096 clients):
+//   1%:  9.9 vs 11.2    2%: 18.4 vs 16.8    3%: 20.6 vs 18.1    5%: 28.2 vs 20.4
+//   10%: 38.3 vs 25.4   25%: 36.4 vs 33.3   100%: 54.0 vs 46.0
+// wbench view-par (4096 clients x 100k ids, cap 2048 = 2%, relevant about 220 ids grid or 77
+// exact; tick ms, sparse vs dense, by workers):
+//   grid  1: 29.95 vs 47.25    8: 7.42 vs 12.80    16: 6.61 vs 11.15
+//   exact 1: 20.98 vs 40.44    8: 5.74 vs 11.61    16: 5.25 vs 10.34
+// A client whose set really fills a 2 to 5% cap pays up to about 23% more encode on sparse.
+// Sparse holds less memory below 10%.
+DENSE_MIN_PERCENT :: 5
+
+@(private)
+layout_dense :: proc "contextless" (s: ^Server, cap, k: int) -> bool {
+	when FORCE_LAYOUT == "sparse" { return false }
+	when FORCE_LAYOUT == "dense" { return true }
+	return cap * 100 >= s.max_n[k] * DENSE_MIN_PERCENT
+}
+
+@(private)
+held_cap :: proc "contextless" (s: ^Server, max_held: []int, k: int) -> int {
+	if max_held == nil || max_held[k] <= 0 { return s.max_n[k] }
+	return min(max_held[k], s.max_n[k])
+}
+
+// The bytes p holds: the tracked lists, 5 bytes an id of hold cap (sparse) or 0.5 an id of max_n
+// (dense), and the in-flight lists. A budget of B bytes a tick holds FLY x 8B / FLY_OP_BITS ids
+// in flight; no budget holds as many as MAX_MESSAGE allows.
+peer_memory :: proc "contextless" (p: ^Peer) -> int {
+	return len(p.kinds) * size_of(Peer_Kind) + len(p.track_ids) * 5 + len(p.dense_words) * 8 + len(p.fly_n) * 4 + len(p.fly_ids) * 4 + fm_memory(p)
+}
+
+// The bytes the server's view state holds, past its peers.
+view_memory :: proc "contextless" (s: ^Server) -> int {
+	v := &s.view
+	b := len(v.main.sel_id) * 5 + len(v.main.cand) * 4
+	for k in 0 ..< len(v.holds) { b += len(v.holds[k]) * 2 + (len(v.waiting[k]) + len(v.changed[k]) + len(v.since[k])) * 8 }
+	return b
+}
+
+// Releases the client's holds: ids only it held and that despawned become free.
+peer_destroy :: proc(s: ^Server, p: ^Peer) {
+	wk := main_worker(s)
+	for &pk, k in p.kinds {
+		if pk.dense { dense_release(s, wk, &pk, k) } else { for id in pk.ids[:pk.n] { hold_dec(s, wk, k, id) } }
+	}
+	fm_destroy(p)
+	delete(p.kinds, p.allocator)
+	delete(p.track_ids, p.allocator)
+	delete(p.track_fl, p.allocator)
+	delete(p.dense_words, p.allocator)
+	delete(p.fly_n, p.allocator)
+	delete(p.fly_ids, p.allocator)
+	delete(p.out, p.allocator)
+	p^ = {}
+}
+
+// The fewest bits a packet cap may be: the overhead and the largest single op (D+S of the largest
+// kind), so one op always fits.
+packet_floor :: proc "contextless" (s: ^Server, overhead_bytes: int) -> int {
+	ent := 0
+	for kd, k in s.codec.kinds {
+		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
+		idb := int(s.maps[k].bits)
+		// three id sets (form bit, gamma count, k, one coded gap), mask, values with width headers
+		e := 3 * (1 + 3 + 5) + 2 * (2 * idb + 2) + 1 + kd.fields + kd.full_bits + 7 * lanes
+		ent = max(ent, e)
+	}
+	return overhead_bytes * 8 + SNAP_HEADER_BITS + len(s.codec.kinds) + 7 + ent
+}
+
+// Sets p's budget: bytes_per_second 0 for none. The cap is one tick's credit, raised to
+// packet_floor when under it (clamped true: the caller logs it, naming the client); credit carries
+// over up to one cap, so a rate under the floor still sends, a packet every few ticks. Returns the
+// cap in bytes; ok false, with nothing changed, when the in-flight lists cannot be allocated.
+set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_bytes: int) -> (cap_bytes: int, clamped, ok: bool) {
+	assert(bytes_per_second >= 0 && tick_rate >= 1 && overhead_bytes >= 0, "wire: codec.set_budget: a negative budget or overhead, or no tick rate")
+	most := endpoint.MAX_MESSAGE * 8 + overhead_bytes * 8
+	cap := most
+	floor := packet_floor(s, overhead_bytes)
+	if bytes_per_second != 0 {
+		want := (bytes_per_second * 8 + tick_rate - 1) / tick_rate
+		clamped = want < floor
+		cap = min(max(want, floor), most)
+	}
+	ids := min(cap / FLY_OP_BITS, s.view.sum_n)
+	if ids != p.cap_ids {
+		fresh, err := make([]u32, FLY * ids, p.allocator)
+		if err != nil { return 0, false, false }
+		if !fm_alloc(s, p) {
+			delete(fresh, p.allocator)
+			return 0, false, false
+		}
+		delete(p.fly_ids, p.allocator)
+		p.fly_ids, p.cap_ids = fresh, ids
+		lose_flight(p, s.tick)
+	}
+	p.cap, p.overhead = cap, overhead_bytes * 8
+	p.rate = tick_rate if bytes_per_second != 0 else 0
+	p.per_tick = bytes_per_second * 8
+	p.credit = cap * p.rate
+	return (cap + 7) / 8, clamped, true
+}
+
+// Forgets every packet in flight (its fate can no longer be learned); a full snapshot follows.
+// p and the hold counts keep their bits until that full is applied.
+@(private)
+lose_flight :: proc(p: ^Peer, now: u32) {
+	busy := false
+	for t in p.fly_tick { busy ||= t != 0 }
+	p.fly_tick = {}
+	p.fly_full = {}
+	p.lost_below = now + 1
+	p.full_tick = 0
+	fm_clear(p)
+	if busy || p.acked != 0 { p.need_full = true }
+}
+
+
+// Ids the client holds that are stale, per kind: refreshes waiting for budget.
+peer_stale :: proc(p: ^Peer, kind: int) -> int {
+	pk := &p.kinds[kind]
+	if pk.dense { return words_count(pk.x) }
+	n := 0
+	for f in pk.fl[:pk.n] { n += int(f & FL_X != 0) }
+	return n
+}
+
+// Ids the client holds, per kind (adopted, not only in flight).
+peer_held :: proc(p: ^Peer, kind: int) -> int {
+	pk := &p.kinds[kind]
+	if pk.dense { return words_count(pk.h) }
+	n := 0
+	for f in pk.fl[:pk.n] { n += int(f & FL_H != 0) }
+	return n
+}
+
+// Finds the ids of a run in cursor order (an ascending run, then one ascending from a lower id)
+// in pk's tracked list, galloping on from the last find, so a run of r ids over a list of n costs
+// about r log(n / r), not r log n.
+@(private)
+Track_Walk :: struct {
+	i:    int,
+	last: u32,
+}
+
+// The index of id in pk's tracked list, or -1; ids must come in the run's order.
+@(private)
+track_next :: #force_inline proc "contextless" (pk: ^Peer_Kind, w: ^Track_Walk, id: u32) -> int #no_bounds_check {
+	if id < w.last { w.i = 0 } // the run wrapped: start over
+	w.last = id
+	ids := pk.ids[:pk.n]
+	lo := w.i
+	if lo < len(ids) && ids[lo] < id {
+		// ids[lo] < id: double the step until ids[lo + step] >= id, then search the last step.
+		step := 1
+		for lo + step < len(ids) && ids[lo + step] < id {
+			lo += step
+			step <<= 1
+		}
+		lo = lo + 1 + lower_bound(ids[lo + 1:min(lo + step, len(ids))], id)
+	}
+	w.i = lo
+	return lo if lo < len(ids) && ids[lo] == id else -1
+}
+
+// The index of id in pk's tracked list, or -1.
+@(private)
+track_find :: proc "contextless" (pk: ^Peer_Kind, id: u32) -> int {
+	i := lower_bound(pk.ids[:pk.n], id)
+	return i if i < pk.n && pk.ids[i] == id else -1
+}
+
+// The first index in sorted a whose value is not below id, len(a) for none.
+@(private)
+lower_bound :: proc "contextless" (a: []u32, id: u32) -> int #no_bounds_check {
+	lo, hi := 0, len(a)
+	for lo < hi {
+		mid := int(uint(lo + hi) >> 1)
+		if a[mid] < id { lo = mid + 1 } else { hi = mid }
+	}
+	return lo
+}
+
+// id's tracked flags, 0 when untracked.
+@(private)
+track_flags :: proc "contextless" (pk: ^Peer_Kind, id: u32) -> u8 {
+	if pk.dense { return dense_flags(pk, id) }
+	i := track_find(pk, id)
+	return pk.fl[i] if i >= 0 else 0
+}
+
+@(private)
+fly_list :: proc "contextless" (p: ^Peer, slot, k: int, op: Op) -> []u32 {
+	nk := len(p.kinds)
+	at := 0
+	base := slot * nk * len(Op)
+	for i in 0 ..< k * len(Op) + int(op) { at += int(p.fly_n[base + i]) }
+	return p.fly_ids[slot * p.cap_ids + at:][:p.fly_n[base + k * len(Op) + int(op)]]
+}
+
+
+// The estimated bits of one op of kind k, before est_scale.
+@(private)
+op_estimate :: #force_inline proc "contextless" (s: ^Server, k: int, op: Op) -> f32 {
+	kd := &s.codec.kinds[k]
+	lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
+	idb := 2 * int(s.maps[k].bits) + 2
+	vals := 1 + kd.fields + kd.full_bits + lanes
+	switch op {
+	case .D: return f32(idb)
+	case .S, .C: return f32(idb + vals)
+	case .DS: return f32(2 * idb + vals)
+	}
+	return 0
+}
+
+
+// kind k's candidates of class op, ascending.
+@(private)
+cand_list :: #force_inline proc "contextless" (v: ^Worker, k: int, op: Op) -> []u32 {
+	return v.cand[int(op) * v.sum_n + v.kind_at[k]:][:v.cand_n[k * len(Op) + int(op)]]
+}
+
+// Every class's candidates, per kind, in one walk of the tracked list beside the relevant list
+// (with rp the present relevant ids): S rp untracked, and of the tracked ids without P: D ~rp,
+// D+S rp & X & ~U, C rp & ~X & ~U & since (changed after acked). A full's S is every rp id. U
+// first loses the ids that changed since the last find_cands (an encode can skip it: a full in
+// flight, no budget); past the changed-since ring, every U id counts as changed and becomes X,
+// since what changed is no longer known.
+@(private)
+find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
+	if p.cands_tick == 0 || s.tick - p.cands_tick >= SNAP_RING {
+		for &pk in p.kinds {
+			if pk.dense {
+				for &uw, wi in pk.u {
+					pk.x[wi] |= uw
+					uw = 0
+				}
+			} else {
+				#assert(FL_U == FL_X << 2)
+				for &f in pk.fl[:pk.n] { f = (f | (f & FL_U) >> 2) &~ FL_U }
+			}
+		}
+		p.cands_tick = s.tick
+	}
+	defer p.cands_tick = s.tick
+	for &pk, k in p.kinds {
+		if pk.flight.unrec != 0 { fm_mark_x(s, p, &pk, k) }
+		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
+	}
+}
+
+@(private)
+find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
+	v := wk
+	{
+		ck := &cur.kinds[k]
+		pres := ck.present
+		rel := pk.relevant
+		ids, fl := pk.ids[:pk.n], pk.fl[:pk.n]
+		ch := tick_words(s.view.since[k], len(pres), p.cands_tick)
+		at := v.kind_at[k]
+		cs := v.cand[int(Op.S) * v.sum_n + at:]
+		cd := v.cand[int(Op.D) * v.sum_n + at:]
+		cds := v.cand[int(Op.DS) * v.sum_n + at:]
+		cc := v.cand[int(Op.C) * v.sum_n + at:]
+		ns, nd, nds, nc := 0, 0, 0, 0
+		if full {
+			#no_bounds_check for id, i in ids { if id_has(ch, id) { fl[i] &~= FL_U } }
+			if rel == nil {
+				ns = id_list(pres, cs)
+			} else {
+				#no_bounds_check for id in rel {
+					cs[ns] = id
+					ns += int(id_has(pres, id))
+				}
+			}
+		} else {
+			since := tick_words(s.view.since[k], len(pres), p.acked)
+			r := 0
+			#no_bounds_check for id, i in ids {
+				f := fl[i]
+				if f & FL_U != 0 && id_has(ch, id) {
+					f &~= FL_U
+					fl[i] = f
+				}
+				in_rel := true
+				if rel != nil {
+					for r < len(rel) && rel[r] < id {
+						cs[ns] = rel[r]
+						ns += int(id_has(pres, rel[r]))
+						r += 1
+					}
+					in_rel = r < len(rel) && rel[r] == id
+					r += int(in_rel)
+				}
+				if f & FL_P != 0 { continue }
+				if !in_rel || !id_has(pres, id) {
+					cd[nd] = id
+					nd += 1
+				} else if f & FL_U == 0 {
+					if f & FL_X != 0 {
+						cds[nds] = id
+						nds += 1
+					} else {
+						cc[nc] = id
+						nc += int(id_has(since, id))
+					}
+				}
+			}
+			if rel != nil {
+				#no_bounds_check for id in rel[r:] {
+					cs[ns] = id
+					ns += int(id_has(pres, id))
+				}
+			} else {
+				// Every present id the walk of the tracked list does not meet.
+				j := 0
+				#no_bounds_check for wi in 0 ..< len(pres) {
+					m := pres[wi]
+					base := u32(wi << 6)
+					// The tracked ids of this word come off its mask; ids is ascending.
+					for j < len(ids) && ids[j] < base + 64 {
+						m &~= u64(1) << (ids[j] - base)
+						j += 1
+					}
+					for ; m != 0; m &= m - 1 {
+						cs[ns] = base + u32(intrinsics.count_trailing_zeros(m))
+						ns += 1
+					}
+				}
+			}
+		}
+		cn := v.cand_n[k * len(Op):][:len(Op)]
+		cn[Op.S], cn[Op.D], cn[Op.DS], cn[Op.C] = ns, nd, nds, nc
+	}
+}
+
+// Picks ops into sel_id and sel_tag while the estimate fits budget bits; C masks are left in
+// scratch masks. Returns how many and their estimated bits.
+@(private)
+select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32) {
+	v := wk
+	v.dense = 0
+	v.stop = -1
+	find_cands(s, wk, p, cur, full)
+	nk := len(p.kinds)
+	held: [16]int // S ops picked per kind: the turn kind is visited twice
+	for op in CLASS_OPS {
+		if full && op != .S { continue }
+		// The ring: the turn kind from its cursor to its last id, every other kind whole, then the
+		// turn kind from its lowest id up to the cursor.
+		for step in 0 ..= nk {
+			k := (int(p.turn[op]) + step) % nk
+			pk := &p.kinds[k]
+			cands := cand_list(v, k, op)
+			na := len(cands)
+			if na == 0 { continue }
+			at := lower_bound(cands, u32(pk.cursor[op] % s.max_n[k])) if k == int(p.turn[op]) else 0
+			lo, hi := 0, na
+			if step == 0 { lo = at } else if step == nk { hi = at }
+			if lo == hi { continue }
+			n := s.max_n[k]
+			ck := &cur.kinds[k]
+			est := op_estimate(s, k, op) * p.est_scale
+			sc := &wk.scratch[k]
+			// A full that sends most of a kind diffs all its slots in one pass, which vectorizes,
+			// rather than a chunk at a time. Absent slots are zero, so their masks are too.
+			if step == 0 && full && pk.relevant == nil && est * f32(na) <= budget {
+				s.codec.kinds[k].diff(ck.blk, nil, n, nil, sc.masks)
+				v.dense |= u64(1) << uint(k)
+			}
+			dense := v.dense & (u64(1) << uint(k)) != 0
+			// S needs room in the tracked list; a full replaces it.
+			hold_room := na
+			if op == .S { hold_room = (pk.cap if full else pk.cap - pk.n) - held[k] }
+			room0 := hold_room
+			tag := u8(k << 2) | u8(op)
+			diff := op != .D && !dense
+			// In chunks of about what the budget has room for: the candidate ids in cursor order,
+			// then their masks in one diff (S and D+S against zero, the fields to send; C against
+			// the base, where an id whose values came back to the base's is no change), then the
+			// ops that fit.
+			for i := lo; i < hi; {
+				room := min(p.cap_ids - count, int((budget - used) / est) + 1)
+				if room <= 0 {
+					v.stop, v.stop_at = int(tag), cands[i]
+					return
+				}
+				room = min(room, hold_room, hi - i)
+				if room <= 0 { break }
+				ids := cands[i:][:room]
+				i += room
+				if diff { s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks) }
+				// The client may hold the values of a C or D+S in flight: those fields go too.
+				if diff && op == .C && pk.flight.n > 0 { #no_bounds_check for id in ids { sc.masks[id] |= fm_get(&pk.flight, id) } }
+				if !(diff && op == .C) && used + est * f32(room) <= budget && count + room <= p.cap_ids {
+					// The whole chunk fits.
+					copy(v.sel_id[count:], ids)
+					mem.set(&v.sel_tag[count], tag, room)
+					count += room
+					used += est * f32(room)
+					hold_room -= room
+					continue
+				}
+				if diff && op == .C {
+					// The changed ids first, compacted without a branch where they go (each class's
+					// ids of a kind are disjoint from the rest, so sel_id has room); then the same
+					// budget walk over them.
+					c0 := count
+					m := 0
+					#no_bounds_check for id in ids {
+						v.sel_id[c0 + m] = id
+						m += int(sc.masks[id] != 0)
+					}
+					#no_bounds_check for q in 0 ..< m {
+						if used + est > budget || count == p.cap_ids {
+							v.stop, v.stop_at = int(tag), v.sel_id[c0 + q]
+							for rest in v.sel_id[c0 + q:c0 + m] { sc.masks[rest] = 0 }
+							return
+						}
+						v.sel_tag[count] = tag
+						count += 1
+						used += est
+					}
+					continue
+				}
+				#no_bounds_check for id, j in ids {
+					if used + est > budget || count == p.cap_ids {
+						if diff { for rest in ids[j:] { sc.masks[rest] = 0 } }
+						v.stop, v.stop_at = int(tag), id
+						return
+					}
+					v.sel_id[count] = id
+					v.sel_tag[count] = tag
+					count += 1
+					used += est
+					hold_room -= 1
+				}
+			}
+			held[k] += room0 - hold_room
+		}
+	}
+	return
+}
+
+// list with run after it: the first run as it is, later ones joined in buf.
+@(private)
+join_run :: #force_inline proc "contextless" (list, buf, run: []u32) -> []u32 {
+	if len(list) == 0 { return run }
+	if raw_data(list) != raw_data(buf) { copy(buf, list) }
+	copy(buf[len(list):], run)
+	return buf[:len(list) + len(run)]
+}
+
+// Writes the packet of the first count selected ops; returns its bytes, or -1 past MAX_MESSAGE.
+@(private)
+encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, count: int) -> int {
+	v := wk
+	w := bits.writer(wk.out)
+	bits.put(&w, cur.tick, 32)
+	bits.put(&w, 0 if full else cur.tick - p.acked, SNAP_BACK_BITS)
+	for k in s.codec.wire_order {
+		kd := &s.codec.kinds[k]
+		sc := &wk.scratch[k]
+		// Each class of a kind is one run of the selection, or two for its turn kind (see
+		// commit_ops). A list of one run is read in place; more runs (two of a class, or S and
+		// D+S, or D and D+S) join in scratch.
+		ls, ld, lc: []u32
+		for i := 0; i < count; {
+			j := run_end(v.sel_tag[:count], i)
+			if int(v.sel_tag[i] >> 2) == k {
+				run := v.sel_id[i:j]
+				switch Op(v.sel_tag[i] & 3) {
+				case .S: ls = join_run(ls, sc.s, run)
+				case .D: ld = join_run(ld, sc.d, run)
+				case .DS:
+					ls = join_run(ls, sc.s, run)
+					ld = join_run(ld, sc.d, run)
+				case .C: lc = join_run(lc, sc.c, run)
+				}
+			}
+			i = j
+		}
+		ns, nd, nc := len(ls), len(ld), len(lc)
+		if ns + nd + nc == 0 {
+			bits.put(&w, 0, 1)
+			continue
+		}
+		bits.put(&w, 1, 1)
+		m := s.maps[k]
+		// Each list's wire order goes to its scratch list, which the masks and fields then follow.
+		bits.ids_put(&w, m, ls, wk.bits, sc.s)
+		bits.ids_put(&w, m, ld, wk.bits, sc.d)
+		bits.ids_put(&w, m, lc, wk.bits, sc.c)
+		prev: u64
+		lw := w // in registers: see lane_put
+		for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
+			for id in list {
+				mask := sc.masks[id]
+				if mask == prev {
+					bits.put(&lw, 1, 1)
+					continue
+				}
+				bits.put(&lw, 0, 1)
+				mask_put(&lw, mask, kd.fields)
+				prev = mask
+			}
+		}
+		w = lw
+		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], sc.s[:ns], sc.c[:nc], sc.masks)
+	}
+	n, ok := bits.finish(&w)
+	return n if ok else -1
+}
+
+
+// Encodes the newest tick for p within its budget: a delta against p.acked, or a full snapshot
+// of what fits (at join, after a lost fate, or SNAP_RING ticks behind). pkt is nil when the
+// budget has no room yet or a full is in flight; it is valid until the next encode; full picks
+// its channel.
+server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
+	pkt, full = encode_one(s, main_worker(s), p)
+	if p.want_grow { fm_grow_peer(s, p) }
+	return
+}
+
+@(private)
+encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool) {
+	assert(s.tick != 0, "codec.server_encode before the first capture")
+	v := wk
+	t := s.tick
+	cur := &s.ring[t % SNAP_RING]
+	if p.rate != 0 { p.credit = min(p.credit + p.per_tick, p.cap * p.rate) }
+	// Without a branch a slot, so it vectorizes: a lost fate is rare.
+	late := false
+	for ft in p.fly_tick { late |= ft != 0 && t - ft >= FLY }
+	if late {
+		p.stats.fate_lost += 1
+		lose_flight(p, t)
+	}
+	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING) {
+		if p.acked != 0 { wk.stats.too_old += 1 }
+		// Deltas in flight no longer matter: the full replaces what they did.
+		for ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { p.fly_tick[i] = 0 } }
+		fm_clear(p)
+		p.lost_below = t + 1
+		p.need_full = true
+	}
+	full = p.need_full
+	if full && p.full_tick != 0 && t - p.full_tick < SNAP_RING { return nil, true }
+	avail := endpoint.MAX_MESSAGE * 8
+	if p.rate != 0 { avail = min(avail, p.credit / p.rate - p.overhead, p.cap - p.overhead) }
+	empty := SNAP_HEADER_BITS + len(p.kinds) + 7
+	if avail < empty { return nil, full }
+	base := ring_find(&s.ring, p.acked) if !full else nil
+	count, used := select_ops(s, wk, p, cur, base, full, f32(avail - empty))
+	nb := encode_ops(s, wk, p, cur, base, full, count)
+	if nb < 0 || nb * 8 > avail {
+		p.stats.trims += 1
+		lo, hi := 0, count - 1
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if b := encode_ops(s, wk, p, cur, base, full, mid); b >= 0 && b * 8 <= avail { lo = mid } else { hi = mid - 1 }
+		}
+		for i in lo ..< count { wk.scratch[v.sel_tag[i] >> 2].masks[v.sel_id[i]] = 0 }
+		count = lo
+		// The walk now stops past the last op kept.
+		wk.stop = int(v.sel_tag[count - 1]) if count > 0 else -1
+		if count > 0 { wk.stop_at = v.sel_id[count - 1] + 1 }
+		nb = encode_ops(s, wk, p, cur, base, full, count)
+		assert(nb >= 0 && nb * 8 <= avail, "wire: codec.server_encode: an empty packet past the cap")
+	}
+	if count > 0 && used > 0 {
+		ratio := f32(nb * 8 - empty) / used * p.est_scale
+		p.est_scale = clamp(ratio * 1.05, 1.0 / 64, 1)
+	}
+	commit_ops(s, wk, p, full, count)
+	for k in 0 ..< len(p.kinds) {
+		if v.dense & (u64(1) << uint(k)) != 0 { mem.zero_slice(wk.scratch[k].masks[:s.max_n[k]]) }
+	}
+	wk.stats.bytes_out += nb
+	if p.rate != 0 { p.credit -= (nb * 8 + p.overhead) * p.rate }
+	if full {
+		p.full_tick = t
+		p.stats.fulls += 1
+		wk.stats.fulls += 1
+	} else {
+		wk.stats.deltas += 1
+		if nb > endpoint.FRAG_BYTES { wk.stats.fragmented += 1 }
+	}
+	return wk.out[:nb], full
+}
+
+
+// The end of the run of tags equal to tags[i].
+@(private)
+run_end :: #force_inline proc "contextless" (tags: []u8, i: int) -> int #no_bounds_check {
+	j := i + 1
+	// Eight tags a step: runs are long (a class of a kind each).
+	rep := u64(tags[i]) * 0x0101010101010101
+	for j + 8 <= len(tags) {
+		d := intrinsics.unaligned_load((^u64)(&tags[j])) ~ rep
+		if d != 0 { return j + int(intrinsics.count_trailing_zeros(d) >> 3) }
+		j += 8
+	}
+	for j < len(tags) && tags[j] == tags[i] { j += 1 }
+	return j
+}
+
+
+// Files the sent ops in the packet's slot and marks them in the tracked lists; clears their masks.
+@(private)
+commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
+	v := wk
+	nk := len(p.kinds)
+	slot := int(s.tick % FLY)
+	counts := p.fly_n[slot * nk * len(Op):][:nk * len(Op)]
+	for &c in counts { c = 0 } // a few words: no memset call
+	for i := 0; i < count; {
+		j := run_end(v.sel_tag[:count], i)
+		counts[v.sel_tag[i]] += i32(j - i)
+		i = j
+	}
+	offs: [64]i32 = ---
+	assert(nk * len(Op) <= len(offs), "wire: codec: more than 16 kinds")
+	at: i32
+	for c, i in counts {
+		offs[i] = at
+		at += c
+	}
+	ids := p.fly_ids[slot * p.cap_ids:][:p.cap_ids]
+	// select_ops picks each class of each kind in ring order, one run, or two for the turn kind
+	// (its ids from the cursor, then those below it): they go to the class's place in the slot.
+	for i := 0; i < count; {
+		tag := int(v.sel_tag[i])
+		j := run_end(v.sel_tag[:count], i)
+		run := v.sel_id[i:j]
+		copy(ids[offs[tag]:], run)
+		k, op := tag >> 2, Op(tag & 3)
+		pk := &p.kinds[k]
+		masks := wk.scratch[k].masks
+		if op == .C || op == .DS {
+			// An op the table has no room for goes unrecorded; the main thread grows it later.
+			every := ~u64(0) >> uint(64 - s.codec.kinds[k].fields)
+			kept := 0
+			if op == .C {
+				#no_bounds_check for id in run { kept += int(fm_add(&pk.flight, id, masks[id])) }
+			} else {
+				for id in run { kept += int(fm_add(&pk.flight, id, every)) }
+			}
+			if kept != len(run) {
+				p.want_grow = true
+				p.stats.unrecorded += len(run) - kept
+			}
+		}
+		if pk.dense {
+			dense_commit(s, wk, pk, k, op, run)
+		} else {
+			commit_sparse(s, wk, pk, k, op, run)
+		}
+		// A kind a full diffed in one pass is zeroed whole after commit.
+		if op != .D && v.dense & (u64(1) << uint(k)) == 0 { #no_bounds_check for id in run { masks[id] = 0 } }
+		p.stats.ops[op] += j - i
+		offs[tag] += i32(j - i)
+		i = j
+	}
+	p.fly_tick[slot] = s.tick
+	p.fly_full[slot] = full
+	// The ring goes on where the budget ran out; the kinds past the turn walk from their lowest id.
+	if v.stop >= 0 {
+		op, k := Op(v.stop & 3), v.stop >> 2
+		p.turn[op] = u8(k)
+		p.kinds[k].cursor[op] = int(v.stop_at) % s.max_n[k]
+	}
+	for &pk, k in p.kinds {
+		for op in Op { if k != int(p.turn[op]) { pk.cursor[op] = 0 } }
+	}
+}
+
+@(private)
+commit_sparse :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
+	{
+		#no_bounds_check switch op {
+		case .S:
+			track_enter(s, wk, pk, k, run)
+		case .D:
+			w: Track_Walk
+			for id in run { pk.fl[track_next(pk, &w, id)] |= FL_P }
+		case .DS, .C:
+			w: Track_Walk
+			for id in run { pk.fl[track_next(pk, &w, id)] |= FL_U }
+		}
+	}
+}
+
+// The length of the ascending head of run, which is in cursor order: an ascending run from the
+// cursor on, then one from the lowest id below it.
+@(private)
+wrap_at :: proc "contextless" (run: []u32) -> int #no_bounds_check {
+	for q in 1 ..< len(run) { if run[q] < run[q - 1] { return q } }
+	return len(run)
+}
+
+// Sets P on the S ids of run, entering the untracked ones (a full sends held ids too), in one
+// merge from the back: run sorted is its tail, then its head.
+@(private)
+track_enter :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, run: []u32) {
+	w := wrap_at(run)
+	head, tail := run[:w], run[w:]
+	sorted :: #force_inline proc "contextless" (head, tail: []u32, q: int) -> u32 #no_bounds_check {
+		return tail[q] if q < len(tail) else head[q - len(tail)]
+	}
+	ids, fl := pk.ids, pk.fl
+	if pk.n == 0 {
+		// Nothing tracked (a new client's full): the run sorted is the list.
+		assert(len(run) <= len(ids), "wire: codec: S past the tracked list's cap")
+		copy(ids, tail)
+		copy(ids[len(tail):], head)
+		for &f in fl[:len(run)] { f = FL_P }
+		#no_bounds_check for id in run { hold_inc(s, wk, k, id) }
+		pk.n = len(run)
+		return
+	}
+	add := 0
+	i := 0
+	#no_bounds_check for q in 0 ..< len(run) {
+		id := sorted(head, tail, q)
+		for i < pk.n && ids[i] < id { i += 1 }
+		if i < pk.n && ids[i] == id {
+			fl[i] |= FL_P
+		} else {
+			add += 1
+		}
+	}
+	if add == 0 { return }
+	assert(pk.n + add <= len(ids), "wire: codec: S past the tracked list's cap")
+	at := pk.n + add - 1
+	i = pk.n - 1
+	#no_bounds_check for q := len(run) - 1; q >= 0; at -= 1 {
+		id := sorted(head, tail, q)
+		if i >= 0 && ids[i] >= id {
+			if ids[i] == id { q -= 1 }
+			ids[at], fl[at] = ids[i], fl[i]
+			i -= 1
+		} else {
+			ids[at], fl[at] = id, FL_P
+			hold_inc(s, wk, k, id)
+			q -= 1
+		}
+	}
+	pk.n += add
+}
+
+// Drops the tracked ids with neither H nor P.
+@(private)
+track_compact :: proc(pk: ^Peer_Kind) {
+	// Most acks drop nothing: a read-only scan finds the first dead id before any copy.
+	n := 0
+	#no_bounds_check for n < pk.n && pk.fl[n] & (FL_H | FL_P) != 0 { n += 1 }
+	#no_bounds_check for i in n ..< pk.n {
+		f := pk.fl[i]
+		pk.ids[n], pk.fl[n] = pk.ids[i], f
+		n += int(f & (FL_H | FL_P) != 0)
+	}
+	pk.n = n
+}
+
+// X |= changed(from+1..to) on the held ids; ticks past the ring mark every held id stale.
+@(private)
+fold_x :: proc(s: ^Server, wk: ^Worker, p: ^Peer, from, to: u32) {
+	if from == 0 { return }
+	for t := from + 1; t <= to; t += 1 {
+		for &pk, k in p.kinds {
+			if pk.dense {
+				dense_fold_x(s, &pk, k, t)
+				continue
+			}
+			ids, fl := pk.ids[:pk.n], pk.fl[:pk.n]
+			if s.tick - t >= SNAP_RING {
+				for &f in fl { if f & FL_H != 0 { f |= FL_X } }
+				continue
+			}
+			ch := tick_words(s.view.changed[k], (s.max_n[k] + 63) / 64, t)
+			// Branchless: FL_X is FL_H shifted up one, so X |= H & changed.
+			#assert(FL_X == FL_H << 1)
+			#no_bounds_check for id, i in ids {
+				bit := u8(ch[id >> 6] >> (id & 63)) & FL_H
+				fl[i] |= (fl[i] & bit) << 1
+			}
+		}
+	}
+}
+
+// Takes the client's ack, which rides on its input packet, and folds every packet whose fate it
+// tells, in tick order. Refused and counted for a future tick, or for a tick the server never sent
+// this client; an ack not past the last one changes nothing.
+server_ack :: proc(s: ^Server, p: ^Peer, ack: Ack) -> bool {
+	return ack_one(s, main_worker(s), p, ack)
+}
+
+@(private)
+ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
+	n := ack.newest
+	if n > s.tick {
+		wk.stats.bad_acks += 1
+		return false
+	}
+	if n == 0 || n <= p.acked {
+		wk.stats.acks += 1
+		return true
+	}
+	if p.fly_tick[n % FLY] != n {
+		if n < p.lost_below {
+			wk.stats.acks += 1
+			return true
+		}
+		wk.stats.bad_acks += 1
+		return false
+	}
+	wk.stats.acks += 1
+	for &pk in p.kinds { pk.rewind = {} }
+	f := p.acked
+	first := n - FLY if n > FLY else 1
+	for t in max(p.acked + 1, first) ..= n {
+		slot := int(t % FLY)
+		if p.fly_tick[slot] != t { continue }
+		applied := t == n || ack.mask & (u32(1) << (n - 1 - t)) != 0
+		fold_x(s, wk, p, f, t)
+		f = t
+		if p.fly_full[slot] {
+			if applied {
+				fold_full(s, wk, p, slot, t)
+			} else if p.full_tick == t {
+				// p keeps the lost full's bits until a full is applied; the next encode sends one.
+				p.full_tick = 0
+			}
+		} else {
+			fold_delta(s, wk, p, slot, t, applied)
+		}
+		p.fly_tick[slot] = 0
+	}
+	fold_x(s, wk, p, f, n)
+	for &pk, k in p.kinds {
+		if !pk.dense { track_compact(&pk) }
+		nk := s.max_n[k]
+		for op in Op { pk.cursor[op] = (pk.cursor[op] - pk.rewind[op] + nk) % nk }
+	}
+	// A lost S or D outside the turn kind moves the turn to it, from its lowest lost id (the other
+	// kinds' cursors are 0), so retries go first; every other kind then walks from its lowest id.
+	for op in ([2]Op{.S, .D}) {
+		t := int(p.turn[op])
+		if p.kinds[t].rewind[op] != 0 { continue }
+		for step in 1 ..< len(p.kinds) {
+			k := (t + step) % len(p.kinds)
+			if p.kinds[k].rewind[op] == 0 { continue }
+			p.turn[op] = u8(k)
+			for &pk, j in p.kinds { if j != k { pk.cursor[op] = 0 } }
+			break
+		}
+	}
+	p.acked = n
+	return true
+}
+
+
+// A packet's fate, folded into the tracked lists. Its D+S and C ids lose U only if they have not
+// changed since its tick t: a changed id's U, if set, belongs to a later packet still in flight.
+#assert(FLY < SNAP_RING) // a fold's tick is still in the changed-since ring
+@(private)
+fold_delta :: proc(s: ^Server, wk: ^Worker, p: ^Peer, slot: int, t: u32, applied: bool) {
+	for &pk, k in p.kinds {
+		n := s.max_n[k]
+		later := tick_words(s.view.since[k], len(s.view.since[k]) / SNAP_RING, t)
+		for op in Op {
+			run := fly_list(p, slot, k, op)
+			if !applied && len(run) > 0 {
+				p.stats.lost[op] += len(run)
+				if op == .S || op == .D {
+					for id in run { pk.rewind[op] = max(pk.rewind[op], (pk.cursor[op] - int(id) + n) % n) }
+				}
+			}
+			if pk.dense { dense_fold(s, wk, &pk, k, op, run, later, applied) } else { fold_sparse(s, wk, &pk, k, op, run, later, applied) }
+			// Applied or lost, the op's fate is known: its fields leave the in-flight masks.
+			if op == .C || op == .DS { for id in run { fm_drop(&pk.flight, id) } }
+		}
+	}
+}
+
+@(private)
+fold_sparse :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, later: []u64, applied: bool) {
+	{
+		{
+			w: Track_Walk
+			for id in run {
+				i := track_next(pk, &w, id)
+				switch op {
+				case .S:
+					assert(i >= 0 && pk.fl[i] & FL_P != 0, "wire: codec: an S in flight for an untracked id")
+					pk.fl[i] &~= FL_P
+					if applied {
+						pk.fl[i] = (pk.fl[i] | FL_H) &~ FL_X
+					} else if pk.fl[i] & FL_H == 0 {
+						hold_dec(s, wk, k, id)
+					}
+				case .D:
+					assert(i >= 0 && pk.fl[i] & FL_P != 0, "wire: codec: a D in flight for an untracked id")
+					pk.fl[i] &~= FL_P
+					if applied {
+						pk.fl[i] = 0
+						hold_dec(s, wk, k, id)
+					}
+				case .DS, .C:
+					// A D adopted since dropped the id: nothing left to mark.
+					if i < 0 { continue }
+					if !id_has(later, id) { pk.fl[i] &~= FL_U }
+					if applied { pk.fl[i] &~= FL_X }
+				}
+			}
+		}
+	}
+}
+
+// An applied full: the client holds exactly its S ids, fresh at its tick. A full goes out only
+// with no other full in flight, and no delta follows it before it is applied, so the tracked list
+// becomes its S ids; hold counts follow the change.
+@(private)
+fold_full :: proc(s: ^Server, wk: ^Worker, p: ^Peer, slot: int, t: u32) {
+	for ft, i in p.fly_tick { assert(!(ft > t && p.fly_full[i]), "wire: codec: two fulls in flight") }
+	for &pk, k in p.kinds {
+		run := fly_list(p, slot, k, .S)
+		if pk.dense {
+			dense_fold_full(s, wk, &pk, k, run)
+			continue
+		}
+		assert(len(run) <= len(pk.ids), "wire: codec: a full past the tracked list's cap")
+		// run sorted, into scratch: its tail, then its head.
+		w := wrap_at(run)
+		now := wk.cand[:len(run)]
+		copy(now, run[w:])
+		copy(now[len(run) - w:], run[:w])
+		old := pk.ids[:pk.n]
+		i, j := 0, 0
+		#no_bounds_check for i < len(old) || j < len(now) {
+			if j == len(now) || (i < len(old) && old[i] < now[j]) {
+				hold_dec(s, wk, k, old[i])
+				i += 1
+			} else if i == len(old) || now[j] < old[i] {
+				hold_inc(s, wk, k, now[j])
+				j += 1
+			} else {
+				i += 1
+				j += 1
+			}
+		}
+		copy(pk.ids, now)
+		mem.set(raw_data(pk.fl), FL_H, len(now))
+		pk.n = len(now)
+	}
+	if p.full_tick == t {
+		p.full_tick = 0
+		p.need_full = false
+	}
+}

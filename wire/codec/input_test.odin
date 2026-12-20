@@ -40,11 +40,11 @@ input_round_trip :: proc(t: ^testing.T) {
 		if tick % 5 != 0 { rand_input(g, &p.move, &p.aim) } // else held
 		testing.expect(t, input_client_capture(&cl, tick, {&p.move, &p.aim}))
 		sent[tick - 1] = p
-		pkt := input_client_encode(&cl, tick - 1)
+		pkt := input_client_encode(&cl, {tick - 1, 0})
 		if tick % 3 == 0 { continue }
 		ack, ok := input_server_take(&sv, pkt, tick)
 		testing.expect(t, ok)
-		testing.expect_value(t, ack, tick - 1)
+		testing.expect_value(t, ack, Ack{tick - 1, 0})
 		if tick < 3 { continue }
 		testing.expect(t, inputs_for(&sv, tick - 2, {&got.move, &got.aim}))
 		testing.expectf(t, got == sent[tick - 3], "tick %d: %v != %v", tick - 2, got, sent[tick - 3])
@@ -56,9 +56,9 @@ input_round_trip :: proc(t: ^testing.T) {
 
 	// Four copies of one held input: the oldest in full, then 1 bit each.
 	for tick in u32(201) ..= 204 { input_client_capture(&cl, tick, {&p.move, &p.aim}) }
-	held := len(input_client_encode(&cl, 0))
+	held := len(input_client_encode(&cl, {0, 0}))
 	cl.redundancy = 1
-	one := len(input_client_encode(&cl, 0))
+	one := len(input_client_encode(&cl, {0, 0}))
 	testing.expectf(t, held <= one + 1, "4 held copies %d B, one %d B", held, one) // 3 bits more
 }
 
@@ -72,11 +72,11 @@ input_spectator :: proc(t: ^testing.T) {
 	testing.expect(t, input_server_init(&sv, &c, context.allocator))
 	defer input_client_destroy(&cl)
 	defer input_server_destroy(&sv)
-	pkt := input_client_encode(&cl, 77)
-	testing.expect_value(t, len(pkt), 9)
+	pkt := input_client_encode(&cl, {77, 0})
+	testing.expect_value(t, len(pkt), 13)
 	ack, ok := input_server_take(&sv, pkt, 80)
 	testing.expect(t, ok)
-	testing.expect_value(t, ack, 77)
+	testing.expect_value(t, ack, Ack{77, 0})
 	testing.expect_value(t, sv.stats.inputs, 0)
 	got := Pair{move = {yaw = 3}}
 	testing.expect(t, !inputs_for(&sv, 80, {&got.move, &got.aim}))
@@ -96,7 +96,7 @@ input_filing :: proc(t: ^testing.T) {
 	p := Pair{move = {yaw = 1}, aim = {target = 9}}
 	got: Pair
 	input_client_capture(&cl, 10, {&p.move, &p.aim})
-	pkt := input_client_encode(&cl, 0)
+	pkt := input_client_encode(&cl, {0, 0})
 	_, ok := input_server_take(&sv, pkt, 10)
 	testing.expect(t, ok)
 	input_server_take(&sv, pkt, 10)
@@ -110,7 +110,7 @@ input_filing :: proc(t: ^testing.T) {
 	testing.expect_value(t, sv.stats.missing, 1)
 	p.aim.target = 10
 	input_client_capture(&cl, 10 + INPUT_RING / 2 + 12, {&p.move, &p.aim})
-	input_server_take(&sv, input_client_encode(&cl, 0), 11)
+	input_server_take(&sv, input_client_encode(&cl, {0, 0}), 11)
 	testing.expect_value(t, sv.stats.ahead, 1)
 	testing.expect_value(t, sv.stats.inputs, 1)
 }
@@ -128,7 +128,7 @@ input_refusals :: proc(t: ^testing.T) {
 	defer input_server_destroy(&sv)
 	p := Pair{move = {stick = {0.5, 0}}}
 	for tick in u32(1) ..= 2 { input_client_capture(&cl, tick, {&p.move, &p.aim}) }
-	pkt := input_client_encode(&cl, 5)
+	pkt := input_client_encode(&cl, {5, 0})
 	buf := make([]u8, len(pkt) + 1)
 	defer delete(buf)
 	copy(buf, pkt)
@@ -142,17 +142,17 @@ input_refusals :: proc(t: ^testing.T) {
 	refuse(t, &sv, buf[:len(pkt) - 1], .Truncated)
 	buf[len(pkt)] = 0
 	refuse(t, &sv, buf, .Range)
-	// ack 0, newest 1, count 2: a tick 0.
+	// ack 0, mask 0, newest 1, count 2: a tick 0.
 	w := bits.writer(bad[:])
-	bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 2, 3)
-	refuse(t, &sv, bad[:9], .Range)
+	bits.put(&w, 0, 32); bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 2, 3)
+	refuse(t, &sv, bad[:13], .Range)
 	w = bits.writer(bad[:])
-	bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 0, 3)
-	refuse(t, &sv, bad[:9], .Range)
+	bits.put(&w, 0, 32); bits.put(&w, 0, 32); bits.put(&w, 1, 32); bits.put(&w, 0, 3)
+	refuse(t, &sv, bad[:13], .Range)
 	// newest 2, count 2: an all-zero oldest (an empty mask), then a delta with an empty mask.
 	testing.expect_value(t, c.input.fields, 5)
 	w = bits.writer(bad[:])
-	bits.put(&w, 0, 32); bits.put(&w, 2, 32); bits.put(&w, 2, 3)
+	bits.put(&w, 0, 32); bits.put(&w, 0, 32); bits.put(&w, 2, 32); bits.put(&w, 2, 3)
 	bits.put(&w, 0, 5); bits.put(&w, 0, 1); bits.put(&w, 0, 5)
 	n, _ := bits.finish(&w)
 	refuse(t, &sv, bad[:n], .Mask)
@@ -188,7 +188,7 @@ input_fuzz :: proc(t: ^testing.T) {
 	for tick in u32(1) ..= 300 {
 		rand_input(g, &p.move, &p.aim)
 		testing.expect(t, input_client_capture(&cl, tick, {&p.move, &p.aim}))
-		pkt := input_client_encode(&cl, tick - 1)
+		pkt := input_client_encode(&cl, {tick - 1, 0})
 		for v in 0 ..< 8 {
 			n := len(pkt)
 			copy(buf, pkt)
@@ -198,11 +198,11 @@ input_fuzz :: proc(t: ^testing.T) {
 			case 4, 5:
 				n = rand.int_max(n, g)
 			case 6:
-				// The ack and newest tick, then random bytes.
-				n = rand.int_max(len(buf) - 8, g) + 8
-				for &b in buf[8:n] { b = u8(rand.uint32(g)) }
+				// The ack, its mask and the newest tick, then random bytes.
+				n = rand.int_max(len(buf) - 12, g) + 12
+				for &b in buf[12:n] { b = u8(rand.uint32(g)) }
 			case 7:
-				for &b in buf[8:n] { b = u8(rand.uint32(g)) }
+				for &b in buf[12:n] { b = u8(rand.uint32(g)) }
 			}
 			if _, ok := input_server_take(&sv, buf[:n], tick); !ok { continue }
 			accepted += 1
@@ -235,16 +235,16 @@ input_no_kind :: proc(t: ^testing.T) {
 	p: Pair
 	testing.expect(t, !input_client_capture(&cl, 1, {&p.move, &p.aim}))
 	testing.expect_value(t, logged, 1)
-	ack, ok := input_server_take(&sv, input_client_encode(&cl, 12), 3)
+	ack, ok := input_server_take(&sv, input_client_encode(&cl, {12, 0}), 3)
 	testing.expect(t, ok)
-	testing.expect_value(t, ack, 12)
+	testing.expect_value(t, ack, Ack{12, 0})
 	testing.expect(t, !inputs_for(&sv, 3, {&p.move, &p.aim}))
 	// A packet with an input, from a client whose codec has the kind.
 	fc: Input_Client
 	testing.expect(t, input_client_init(&fc, &full, context.allocator))
 	defer input_client_destroy(&fc)
 	testing.expect(t, input_client_capture(&fc, 1, {&p.move, &p.aim}))
-	_, ok = input_server_take(&sv, input_client_encode(&fc, 1), 3)
+	_, ok = input_server_take(&sv, input_client_encode(&fc, {1, 0}), 3)
 	testing.expect(t, !ok)
 	testing.expect_value(t, sv.stats.faults[.Range], 1)
 }
