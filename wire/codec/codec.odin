@@ -363,7 +363,21 @@ raw_field :: #force_inline proc "contextless" (op: Raw_Op, src: rawptr, raw: []u
 // is clamped and reported.
 quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u64, $WRAP: bool) -> (k: u32, clamped: bool) {
 	when WRAP {
-		t := floor_f64((f64(x) - MIN) * INV_Q + 0.5)
+		u := (f64(x) - MIN) * INV_Q + 0.5
+		if abs(u) < 4503599627370496.0 {
+			// Below 2^52 the floor is the truncating convert, one less when that rounded up, and
+			// the wrap is an integer remainder: the same value as the f64 path below, which is
+			// exact on integers this small.
+			i := i64(u)
+			i -= i64(f64(i) > u)
+			when STEPS & (STEPS - 1) == 0 {
+				return u32(i & i64(STEPS - 1)), false
+			} else {
+				r := i % i64(STEPS)
+				return u32(r + i64(STEPS) if r < 0 else r), false
+			}
+		}
+		t := floor_f64(u)
 		t -= floor_f64(t / f64(STEPS)) * f64(STEPS)
 		if t >= f64(STEPS) { t = 0 } // rounding of the line above
 		return u32(i64(t)), false

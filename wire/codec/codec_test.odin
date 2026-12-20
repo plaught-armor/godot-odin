@@ -221,14 +221,14 @@ floor_in_house :: proc(t: ^testing.T) {
 	}
 }
 
-// The wrap quantizer with the in-house floor gives what math.floor gives: on each side of every
-// rounding boundary (t = j + 0.5) over four turns either side of zero, and far out.
-@(test)
-quant_wrap_edges :: proc(t: ^testing.T) {
+// The wrap quantizer gives what math.floor gives, for a power-of-two step count (the integer
+// fast path's mask) and another (its remainder): on each side of every rounding boundary
+// (t = j + 0.5) over four turns either side of zero, on each side of the fast path's 2^52 edge,
+// at random, and far out.
+@(private = "file")
+wrap_edges :: proc(t: ^testing.T, $STEPS: u64) {
 	MIN :: 0.0
-	Q :: 0.006135923
 	INV_Q :: 162.97466575118366
-	STEPS :: 1024
 	want :: proc(x: f32) -> u32 {
 		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
 		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
@@ -236,19 +236,32 @@ quant_wrap_edges :: proc(t: ^testing.T) {
 		return u32(i64(t))
 	}
 	bad := 0
-	for j in -4 * STEPS ..= 4 * STEPS {
+	check :: proc(x: f32, bad: ^int) {
+		k, _ := quant_f32(x, MIN, INV_Q, STEPS, true)
+		if k != want(x) || u64(k) >= STEPS { bad^ += 1 }
+	}
+	for j in -4 * int(STEPS) ..= 4 * int(STEPS) {
 		edge := f32(MIN + (f64(j) - 0.5) / INV_Q)
-		xs := [?]f32{edge, math.nextafter(edge, -max(f32)), math.nextafter(edge, max(f32))}
-		for x in xs {
-			k, _ := quant_f32(x, MIN, INV_Q, STEPS, true)
-			if k != want(x) || k >= STEPS { bad += 1 }
+		for x in ([?]f32{edge, math.nextafter(edge, -max(f32)), math.nextafter(edge, max(f32))}) { check(x, &bad) }
+	}
+	for sign in ([?]f32{1, -1}) {
+		x := sign * f32(4503599627370496.0 / INV_Q)
+		for _ in 0 ..< 64 { x = math.nextafter(x, 0) }
+		for _ in 0 ..< 128 {
+			check(x, &bad)
+			x = math.nextafter(x, sign * max(f32))
 		}
 	}
-	for x in ([?]f32{0, -0.0, -1, -6.2831855, 6.2831855, 1e30, -1e30, max(f32), -max(f32)}) {
-		k, _ := quant_f32(x, MIN, INV_Q, STEPS, true)
-		if k != want(x) || k >= STEPS { bad += 1 }
-	}
-	testing.expectf(t, bad == 0, "%d wrap quantizations differ from math.floor's", bad)
+	g := rand.create(0x3a9)
+	for _ in 0 ..< 100_000 { check((rand.float32(rand.default_random_generator(&g)) - 0.5) * 2e5, &bad) }
+	for x in ([?]f32{0, -0.0, -1, -6.2831855, 6.2831855, 1e30, -1e30, max(f32), -max(f32)}) { check(x, &bad) }
+	testing.expectf(t, bad == 0, "STEPS %d: %d wrap quantizations differ from math.floor's", STEPS, bad)
+}
+
+@(test)
+quant_wrap_edges :: proc(t: ^testing.T) {
+	wrap_edges(t, 1024)
+	wrap_edges(t, 1000)
 }
 
 // One lane block in each form (plain, escape, full width) for a Delta and a Wrap lane: it
