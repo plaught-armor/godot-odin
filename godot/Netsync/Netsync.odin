@@ -16,6 +16,12 @@
 // messages (codecgen --message: a purchase, a chat line) ride CHANNEL_MSG (reliable), batched:
 // server_msg and client_msg queue one, and server_tick and client_send_input send what is queued.
 //
+// A client may predict (client_predict, over codec.Predict and codec.Clock): it runs its own ids
+// (its avatar, say) ahead of the snapshots, and each snapshot corrects them, replaying the inputs
+// since. client_frame then runs the ticks due, sends the inputs, and decays the corrections, which
+// client_draw shows smoothed. The server marks such ids with set_owned, so their changes go the
+// tick they happen.
+//
 // One Server or Client per Endpoint, on the endpoint's thread.
 package Netsync
 
@@ -374,6 +380,9 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 		if !live { continue }
 		s.tick_peer[n], s.tick_ack[n], s.tick_conn[n] = &s.peers[i], s.acks[i], i
 		s.acks[i] = {}
+		// The newest input tick held for the client against this one: a predicting client's
+		// clock steers by it (codec.Clock).
+		s.peers[i].slack = codec.input_slack(&s.inputs[i], s.snap.tick)
 		n += 1
 	}
 	// A range of fewer than STEP_MIN clients costs more in the pool than it saves.
@@ -578,6 +587,23 @@ set_budget :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle
 	return cap_bytes, true
 }
 
+// Marks entity id of kind as owned by conn (its avatar, say), or no longer (on false), through
+// codec.peer_own: an owned id is relevant to conn whatever the interest says, and its changes go
+// the tick they happen, before the rest of the budget. At most codec.OWNED_MAX ids of a kind. False
+// for a gone connection, a kind or id out of range, or an id codec.peer_own refuses (logged).
+set_owned :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, id: u32, on := true) -> bool {
+	i := int(conn.index)
+	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn {
+		godot.error("odin: Netsync.set_owned: connection %d is gone", i)
+		return false
+	}
+	if kind < 0 || kind >= len(s.snap.max_n) || int(id) >= s.snap.max_n[kind] {
+		godot.error("odin: Netsync.set_owned: kind %d id %d is out of range", kind, id)
+		return false
+	}
+	return codec.peer_own(&s.snap, &s.peers[i], kind, id, on)
+}
+
 Client :: struct {
 	snap:      codec.Client,
 	input:     codec.Input_Client,
@@ -587,6 +613,11 @@ Client :: struct {
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
 	allocator: mem.Allocator,
+	// client_predict: pred points at snap and input, which pred_bind sets again before each use,
+	// so the Client may move.
+	pred:       codec.Predict,
+	clock:      codec.Clock,
+	predicting: bool,
 }
 
 // cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
@@ -611,6 +642,7 @@ client_init :: proc(c: ^Client, cd: ^codec.Codec, max_n: []int, dst: []rawptr, a
 client_destroy :: proc(c: ^Client) {
 	codec.client_destroy(&c.snap)
 	codec.input_client_destroy(&c.input)
+	if c.predicting { codec.predict_destroy(&c.pred) }
 	if c.msgs != nil { free(c.msgs, c.allocator) }
 	inbox_destroy(&c.inbox, c.allocator)
 	c^ = {}
@@ -619,7 +651,8 @@ client_destroy :: proc(c: ^Client) {
 // Takes the client endpoint's event: a snapshot is checked and applied to the game's state; its
 // ack goes out with the next client_send_input. A message batch fills c.inbox. Returns true when
 // the event was a snapshot or a message batch, which the game does not see as such; applied says
-// whether the state changed.
+// whether the state changed. A predicting client reconciles its predicted ids with each snapshot
+// applied (codec.predict_reconcile).
 client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 	c.inbox.n = 0
 	#partial switch ev.kind {
@@ -634,7 +667,12 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 			return true, false
 		}
 		if ev.channel != CHANNEL_FULL && ev.channel != CHANNEL_DELTA { return false, false }
-		return true, codec.client_apply(&c.snap, ev.data) == .None
+		applied = codec.client_apply(&c.snap, ev.data) == .None
+		if applied && c.predicting {
+			pred_bind(c)
+			codec.predict_reconcile(&c.pred)
+		}
+		return true, applied
 	}
 	return false, false
 }
@@ -651,11 +689,106 @@ client_msg :: proc(c: ^Client, e: ^endpoint.Endpoint, m: ^$T, now_ns: i64) -> bo
 // snapshot applied, so call it once every tick, a spectator too. src holds one pointer per --input
 // struct (as dst for server_input), captured as tick and written back quantized, so the client
 // predicts with the values the server sees; nil for a spectator, which sends only the ack. False
-// when not connected, or the capture or the input packet's send was refused.
+// when not connected, or the capture or the input packet's send was refused. A predicting client
+// sends its inputs with client_frame, which captures them: src is refused (logged) for it.
 client_send_input :: proc(c: ^Client, e: ^endpoint.Endpoint, src: []rawptr, tick: u32, now_ns: i64) -> bool {
+	if c.predicting && src != nil {
+		godot.error("odin: Netsync.client_send_input: the client predicts; client_frame sends its inputs")
+		return false
+	}
 	if !c.connected { return false }
 	msg_send_queued(c.msgs, e, now_ns)
 	if src != nil && !codec.input_client_capture(&c.input, tick, src) { return false }
 	pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
 	return endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok
+}
+
+// Turns prediction on, once, after client_init. inputs holds one pointer per --input struct, the
+// game's: client_frame captures them each tick, written back quantized. max_pred gives, per kind,
+// the most ids predicted, 0 to codec.PRED_MAX; predict_add picks them. step steps the game one
+// tick from the input structs (codec.Predict_Step: the predicted ids only), with user. tick_rate
+// is the server's. The input structs must outlive the client.
+client_predict :: proc(c: ^Client, inputs: []rawptr, max_pred: []int, step: codec.Predict_Step, user: rawptr, tick_rate := 60) -> bool {
+	if c.predicting {
+		godot.error("odin: Netsync.client_predict: the client predicts already")
+		return false
+	}
+	if !codec.clock_init(&c.clock, tick_rate) {
+		godot.error("odin: Netsync.client_predict: tick rate %d is not 1 to 1000", tick_rate)
+		return false
+	}
+	if !codec.predict_init(&c.pred, &c.snap, &c.input, inputs, max_pred, step, user, c.allocator, engine_log) { return false }
+	c.predicting = true
+	return true
+}
+
+// One frame of a predicting client at host time now_ns (monotonic): decays the corrections over
+// the time since the last frame, runs the ticks codec.client_clock says are due through
+// codec.predict_tick, each from the input structs as they are now, and sends the queued messages
+// and the input packets: one every redundancy ticks and one after the last, so no tick's input is
+// skipped. No tick runs before the first snapshot. Returns the ticks run; false when not predicting
+// or connected, or a capture or send was refused.
+client_frame :: proc(c: ^Client, e: ^endpoint.Endpoint, now_ns: i64) -> (ticks: int, ok: bool) {
+	if !c.predicting {
+		godot.error("odin: Netsync.client_frame: the client does not predict; call client_predict")
+		return 0, false
+	}
+	pred_bind(c)
+	last := c.clock.last
+	ticks = codec.client_clock(&c.clock, &c.snap, now_ns)
+	if last != 0 && now_ns > last { codec.predict_smooth(&c.pred, f32(f64(now_ns - last) / 1e9)) }
+	if !c.connected { return ticks, false }
+	ok = msg_send_queued(c.msgs, e, now_ns)
+	for i in 0 ..< ticks {
+		ok = codec.predict_tick(&c.pred, c.clock.tick - u32(ticks - 1 - i)) && ok
+		if (i + 1) % c.input.redundancy == 0 || i == ticks - 1 {
+			pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
+			ok = endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok && ok
+		}
+	}
+	return ticks, ok
+}
+
+// Picks entity id of kind to predict, or no longer: codec.predict_add and codec.predict_remove.
+// False when not predicting, or refused (logged).
+predict_add :: proc(c: ^Client, kind: int, id: u32) -> bool {
+	if !c.predicting {
+		godot.error("odin: Netsync.predict_add: the client does not predict; call client_predict")
+		return false
+	}
+	pred_bind(c)
+	return codec.predict_add(&c.pred, kind, id)
+}
+
+predict_remove :: proc(c: ^Client, kind: int, id: u32) -> bool {
+	if !c.predicting {
+		godot.error("odin: Netsync.predict_remove: the client does not predict; call client_predict")
+		return false
+	}
+	pred_bind(c)
+	return codec.predict_remove(&c.pred, kind, id)
+}
+
+// Writes the predicted ids' float and quaternion fields as they draw, the state plus what is left
+// of the corrections, into dst: one pointer per kind to storage like the client's dst, nil to skip
+// a kind (codec.predict_draw). The other fields and ids are not written: draw those from the
+// client's state. A client that does not predict writes nothing.
+client_draw :: proc(c: ^Client, dst: []rawptr) {
+	if c.predicting { codec.predict_draw(&c.pred, dst) }
+}
+
+// A correction that takes a float field's offset of kind past dist (a teleport) draws at once,
+// not smoothed; 0, the default, smooths every correction (codec.predict_snap_dist).
+set_snap_dist :: proc(c: ^Client, kind: int, dist: f32) -> bool {
+	if !c.predicting || kind < 0 || kind >= len(c.pred.kinds) || dist < 0 {
+		godot.error("odin: Netsync.set_snap_dist: the client does not predict, or kind %d or distance %f is out of range", kind, dist)
+		return false
+	}
+	codec.predict_snap_dist(&c.pred, kind, dist)
+	return true
+}
+
+@(private)
+pred_bind :: proc "contextless" (c: ^Client) {
+	c.pred.client, c.pred.input = &c.snap, &c.input
 }
