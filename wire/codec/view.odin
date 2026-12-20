@@ -869,7 +869,7 @@ find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: 
 // candidate are kept back from the walk, so an owned op always fits; the owned ids the walk meets
 // spend from the walk's share, which leaves a little of the reserve unused.
 @(private)
-select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32, pre: int) {
+select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget, scale: f32) -> (count: int, used: f32, pre: int) {
 	v := wk
 	v.dense = 0
 	v.stop = -1
@@ -892,7 +892,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 				i := lower_bound(cands, o)
 				no += int(i < len(cands) && cands[i] == o)
 			}
-			bud -= op_estimate(s, k, op) * p.est_scale * f32(no)
+			bud -= op_estimate(s, k, op) * scale * f32(no)
 			cap_ids -= no
 		}
 		ohold[k] = pk.n_owned if full else pk.n_owned - owned_tracked(&pk)
@@ -918,7 +918,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			if lo == hi { continue }
 			n := s.max_n[k]
 			ck := &cur.kinds[k]
-			est := op_estimate(s, k, op) * p.est_scale
+			est := op_estimate(s, k, op) * scale
 			sc := &wk.scratch[k]
 			// A full that sends most of a kind diffs all its slots in one pass, which vectorizes,
 			// rather than a chunk at a time. Absent slots are zero, so their masks are too.
@@ -1193,6 +1193,9 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 	return
 }
 
+// The lowest est_scale: what a packet's ratio may teach, and what a full selects at.
+EST_SCALE_MIN :: 1.0 / 64
+
 @(private)
 encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool) {
 	assert(s.tick != 0, "codec.server_encode before the first capture")
@@ -1232,7 +1235,13 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		if wk.direct { transport.logf(s.log, .Error, "wire: codec: %d owned ops could not go this tick", d) }
 		when ODIN_DEBUG { panic("wire: codec: an owned op could not go") }
 	}
-	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty))
+	// A full selects at the lowest scale, so it takes every candidate that could fit, and the
+	// trim below keeps what does: sized by the estimate (est_scale starts at 1, and a spawn's
+	// estimate runs about 1.4x its real bits), a full at join left a seventh of 4096 spawns to
+	// the next delta. The packet's ratio then sets est_scale as for any other; the lowest scale
+	// is never stored on the peer, so a full that teaches nothing leaves est_scale as it was.
+	scale := EST_SCALE_MIN if full else p.est_scale
+	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty), scale)
 	if count == 0 && avail < empty { return nil, full }
 	nb := encode_ops(s, wk, p, cur, base, full, count)
 	if nb < 0 || nb * 8 > avail {
@@ -1257,16 +1266,16 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		// The ratio below compares the bits sent with the estimate of the ops sent: select's used
 		// counts the ops the trim dropped too, so the ratio read low and est_scale fell under the
 		// truth, and the next walk took too much and was trimmed again, every saturated tick.
-		used = sel_used(s, wk, count, p.est_scale)
+		used = sel_used(s, wk, count, scale)
 	} else {
 		when ODIN_DEBUG {
-			u := sel_used(s, wk, count, p.est_scale)
+			u := sel_used(s, wk, count, scale)
 			assert(abs(u - used) <= 1e-3 * max(used, 1), "wire: codec: select's used is not the estimate of its ops")
 		}
 	}
 	if count > 0 && used > 0 {
-		ratio := f32(nb * 8 - empty + wk.mask_saved) / used * p.est_scale
-		p.est_scale = clamp(ratio * 1.05, 1.0 / 64, 1)
+		ratio := f32(nb * 8 - empty + wk.mask_saved) / used * scale
+		p.est_scale = clamp(ratio * 1.05, EST_SCALE_MIN, 1)
 	}
 	when ODIN_TEST { if owns { owned_seen_bits = owned_ops_bits(s, wk, p, cur, base, full, count) } }
 	commit_ops(s, wk, p, full, count)

@@ -40,18 +40,18 @@ errors: int
 count_errors :: proc(level: transport.Log_Level, msg: string) { errors += int(level != .Info) }
 
 @(private = "file")
-world_init :: proc(t: ^testing.T, w: ^World, seed: u64, make_codec := test_codec) -> bool {
+world_init :: proc(t: ^testing.T, w: ^World, seed: u64, make_codec := test_codec, units := UNITS) -> bool {
 	ok: bool
 	w.codec, ok = make_codec()
 	if !ok { return false }
 	w.ships = make(#soa[]Test_Ship, SHIPS)
-	w.units = make(#soa[]Test_Unit, UNITS)
+	w.units = make(#soa[]Test_Unit, units)
 	w.got_ships = make(#soa[]Test_Ship, SHIPS)
-	w.got_units = make(#soa[]Test_Unit, UNITS)
-	w.seen = {make([]bool, SHIPS), make([]bool, UNITS)}
+	w.got_units = make(#soa[]Test_Unit, units)
+	w.seen = {make([]bool, SHIPS), make([]bool, units)}
 	w.r = rand.create(seed)
 	w.g = rand.default_random_generator(&w.r)
-	max_n := []int{SHIPS, UNITS}
+	max_n := []int{SHIPS, units}
 	errors = 0
 	if !server_init(&w.server, &w.codec, max_n, {&w.ships, &w.units}, context.allocator, count_errors) { return false }
 	if !peer_init(&w.server, &w.peer) { return false }
@@ -1567,6 +1567,35 @@ snap_lag_classes :: proc(t: ^testing.T) {
 	}
 }
 
+// A full that teaches est_scale nothing (an empty world: no op, no ratio) leaves it as it was, so
+// the delta after it selects at its own estimate and is not trimmed.
+@(test)
+snap_full_scale_kept :: proc(t: ^testing.T) {
+	N :: 12000
+	w: World
+	testing.expect(t, world_init(t, &w, 137, units = N))
+	defer world_destroy(&w)
+	s := &w.server
+	testing.expect(t, server_capture(s))
+	pkt, full := server_encode(s, &w.peer)
+	testing.expect(t, full && pkt != nil)
+	testing.expect(t, world_apply(t, &w, pkt))
+	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+	testing.expect_value(t, w.peer.est_scale, 1)
+	for _ in 0 ..< N {
+		id, ok := server_spawn(s, 1)
+		testing.expect(t, ok)
+		new_unit(&w, id)
+	}
+	trims := w.peer.stats.trims
+	testing.expect(t, server_capture(s))
+	pkt, full = server_encode(s, &w.peer)
+	testing.expect(t, !full && pkt != nil)
+	testing.expect_value(t, w.peer.stats.trims, trims)
+	testing.expect(t, world_apply(t, &w, pkt))
+	testing.expect_value(t, errors, 0)
+}
+
 // The ack mask: bit i is tick newest - 1 - i, set only for ticks applied; a jump forward shifts
 // the older bits along and drops those past 32.
 @(test)
@@ -2232,4 +2261,64 @@ snap_shared_mask :: proc(t: ^testing.T) {
 	testing.expect_value(t, w.client.stats.faults[.Mask], 1)
 	testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None)
 	testing.expect_value(t, errors, 0)
+}
+
+// A full takes every spawn that fits (part F): more units than one packet holds, at the widest
+// values, at join and again after a lost flight with a stale est_scale, under the message cap
+// alone and under a budget's. The full stays within the cap, and holds every unit or leaves less
+// room than one more op takes. Owned ids spread over the ids, past any full's room among them,
+// all go in every full: the owned reserve holds at the full's lowest scale.
+@(test)
+snap_full_fill :: proc(t: ^testing.T) {
+	N :: 12000
+	for cfg in 0 ..< 2 {
+		w: World
+		testing.expect(t, world_init(t, &w, 131 + u64(cfg), units = N))
+		defer world_destroy(&w)
+		s := &w.server
+		limit := endpoint.MAX_MESSAGE * 8
+		if cfg == 1 {
+			cap, clamped, ok := set_budget(s, &w.peer, 20000 * 60, 60, 0)
+			testing.expect(t, ok && !clamped)
+			limit = cap * 8
+		}
+		for i in 0 ..< N {
+			id, ok := server_spawn(s, 1)
+			testing.expect(t, ok)
+			sg: f32 = -1 if i & 1 == 0 else 1
+			w.units[id] = Test_Unit{pos = {4096 * sg, -4096 * sg, 4096 * sg}, hp = 1000, kind = 255, alive = true}
+		}
+		OWNED :: [?]u32{0, 1777, 5003, 9001, 11998, 11999}
+		for id in OWNED { testing.expect(t, peer_own(s, &w.peer, 1, id)) }
+		head := SNAP_HEADER_BITS + len(s.codec.kinds) + 7
+		ent := packet_floor(s, 0) - head
+		for pass in 0 ..< 2 {
+			if pass == 1 {
+				// Deltas carry what the first full left; then the flight is lost with est_scale
+				// stale from them.
+				for _ in 0 ..< 4 {
+					testing.expect(t, server_capture(s))
+					pkt, _ := server_encode(s, &w.peer)
+					if pkt != nil { testing.expect(t, world_apply(t, &w, pkt)) }
+					testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+				}
+				w.peer.est_scale = 1
+				lose_flight(&w.peer, s.tick)
+			}
+			testing.expect(t, server_capture(s))
+			pkt, full := server_encode(s, &w.peer)
+			testing.expectf(t, full && pkt != nil, "cfg %d pass %d: no full", cfg, pass)
+			testing.expectf(t, len(pkt) * 8 <= limit, "cfg %d pass %d: a full of %d bytes, cap %d", cfg, pass, len(pkt), limit / 8)
+			testing.expect(t, world_apply(t, &w, pkt))
+			carried := 0
+			for id in 0 ..< u32(N) { carried += int(id_has(client_present(&w.client, 1), id)) }
+			for id in OWNED {
+				testing.expectf(t, id_has(client_present(&w.client, 1), id), "cfg %d pass %d: owned unit %d not in the full", cfg, pass, id)
+			}
+			testing.expectf(t, carried == N || len(pkt) * 8 + ent > limit,
+				"cfg %d pass %d: the full of %d bytes holds %d of %d units, room for more", cfg, pass, len(pkt), carried, N)
+			testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+		}
+		testing.expect_value(t, errors, 0)
+	}
 }
