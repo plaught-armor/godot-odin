@@ -147,26 +147,23 @@ dense_commit :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
 	case .S:
 		if pk.n == 0 {
 			// Nothing tracked (a new client's full): every id enters.
-			holds := s.view.holds[k]
-			wrapped := false
-			#no_bounds_check for id in run {
-				holds[id] += 1
-				wrapped |= holds[id] == 0
-			}
-			assert(!wrapped, "wire: codec: more than 65535 clients hold one id")
+			holds_add(s, k, run)
 			or_bits(pk.p, run)
 			pk.n = len(run)
 			assert(pk.n <= pk.cap, "wire: codec: S past the hold cap")
 			return
 		}
+		// The untracked ids, gathered without a branch while P still lacks them; then the bits,
+		// then their holds in one pass.
+		fresh := s.view.cand[:len(run)]
+		nf := 0
 		for id in run {
-			wi, b := id >> 6, u64(1) << (id & 63)
-			if (pk.h[wi] | pk.p[wi]) & b == 0 {
-				hold_inc(s, k, id)
-				pk.n += 1
-			}
-			pk.p[wi] |= b
+			fresh[nf] = id
+			nf += int((pk.h[id >> 6] | pk.p[id >> 6]) >> (id & 63) & 1 == 0)
 		}
+		or_bits(pk.p, run)
+		holds_add(s, k, fresh[:nf])
+		pk.n += nf
 		assert(pk.n <= pk.cap, "wire: codec: S past the hold cap")
 	case .D:
 		or_bits(pk.p, run)
@@ -175,11 +172,28 @@ dense_commit :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
 	}
 }
 
-// Sets the bits of run's ids in w: a run is ascending in stretches, so its bits gather per word
-// in a register rather than in a chain of stores to one word.
+// A hold more on each of ids, in one pass.
+@(private)
+holds_add :: proc(s: ^Server, k: int, ids: []u32) {
+	holds := s.view.holds[k]
+	wrapped := false
+	#no_bounds_check for id in ids {
+		holds[id] += 1
+		wrapped |= holds[id] == 0
+	}
+	assert(!wrapped, "wire: codec: more than 65535 clients hold one id")
+}
+
+// Sets the bits of run's ids in w. A run of RUN_IDS ids a word on average is ascending in long
+// stretches, so its bits gather per word in a register rather than in a chain of stores to one
+// word; a sparser run would mispredict the word change, so its ids go in one at a time.
 @(private)
 or_bits :: proc "contextless" (w: []u64, run: []u32) #no_bounds_check {
 	if len(run) == 0 { return }
+	if len(run) < RUN_IDS * len(w) {
+		for id in run { w[id >> 6] |= u64(1) << (id & 63) }
+		return
+	}
 	wi := run[0] >> 6
 	acc: u64
 	for id in run {

@@ -1168,3 +1168,45 @@ snap_hold_cap :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, errors, 0)
 }
+
+// RUN_IDS: a relevant list, and so the runs folded into the bit sets, whose length crosses
+// RUN_IDS ids a word every tick. Both the listed and the per-id paths of the dense candidate scan
+// and of or_bits run, and the client still converges to the relevant present set.
+@(test)
+snap_run_ids_threshold :: proc(t: ^testing.T) {
+	// or_bits against one bit at a time, on both sides of the threshold.
+	words: [5]u64
+	want: [5]u64
+	run: [RUN_IDS * len(words) + 4]u32
+	for n in RUN_IDS * len(words) - 4 ..= len(run) {
+		words, want = {}, {}
+		for i in 0 ..< n {
+			id := u32(i * 7 % (64 * len(words)))
+			run[i] = id
+			want[id >> 6] |= u64(1) << (id & 63)
+		}
+		slice.sort(run[:n])
+		or_bits(words[:], run[:n])
+		testing.expectf(t, words == want, "or_bits of %d ids: %v, want %v", n, words, want)
+	}
+
+	w: World
+	testing.expect(t, world_init(t, &w, 91))
+	defer world_destroy(&w)
+	threshold := RUN_IDS * ((SHIPS + 63) / 64)
+	rel := make([]u32, threshold + 4)
+	defer delete(rel)
+	for &id, i in rel { id = u32(i * 3) }
+	l := Link{delay = 3, jitter = 2, loss = 10}
+	defer link_destroy(&l)
+	for i in 0 ..< 300 {
+		w.peer.kinds[0].relevant = rel[:threshold - 4 + i % 9]
+		if !link_tick(t, &w, &l, true, false) { return }
+	}
+	w.peer.kinds[0].relevant = rel[:threshold]
+	for f in l.down { delete(f.pkt) }
+	clear(&l.down)
+	clear(&l.up)
+	testing.expect(t, world_settle(t, &w, 2 * FLY))
+	testing.expect_value(t, errors, 0)
+}

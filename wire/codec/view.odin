@@ -702,6 +702,15 @@ select_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, budget: f
 	return
 }
 
+// list with run after it: the first run as it is, later ones joined in buf.
+@(private)
+join_run :: #force_inline proc "contextless" (list, buf, run: []u32) -> []u32 {
+	if len(list) == 0 { return run }
+	if raw_data(list) != raw_data(buf) { copy(buf, list) }
+	copy(buf[len(list):], run)
+	return buf[:len(list) + len(run)]
+}
+
 // Writes the packet of the first count selected ops; returns its bytes, or -1 past MAX_MESSAGE.
 @(private)
 encode_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, count: int) -> int {
@@ -712,32 +721,35 @@ encode_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, count: in
 	for k in s.codec.wire_order {
 		kd := &s.codec.kinds[k]
 		sc := &s.scratch[k]
-		// Each class is one run of the selection (see commit_ops).
-		ns, nd, nc := 0, 0, 0
+		// Each class is one run of the selection (see commit_ops). A list of one run is read in
+		// place; S and D+S, or D and D+S, join in scratch.
+		ls, ld, lc: []u32
 		for i := 0; i < count; {
 			j := run_end(v.sel_tag[:count], i)
 			if int(v.sel_tag[i] >> 2) == k {
 				run := v.sel_id[i:j]
 				switch Op(v.sel_tag[i] & 3) {
-				case .S: ns += copy(sc.s[ns:], run)
-				case .D: nd += copy(sc.d[nd:], run)
+				case .S: ls = join_run(ls, sc.s, run)
+				case .D: ld = join_run(ld, sc.d, run)
 				case .DS:
-					ns += copy(sc.s[ns:], run)
-					nd += copy(sc.d[nd:], run)
-				case .C: nc += copy(sc.c[nc:], run)
+					ls = join_run(ls, sc.s, run)
+					ld = join_run(ld, sc.d, run)
+				case .C: lc = join_run(lc, sc.c, run)
 				}
 			}
 			i = j
 		}
+		ns, nd, nc := len(ls), len(ld), len(lc)
 		if ns + nd + nc == 0 {
 			bits.put(&w, 0, 1)
 			continue
 		}
 		bits.put(&w, 1, 1)
 		m := s.maps[k]
-		bits.ids_put(&w, m, sc.s[:ns], s.bits, sc.s)
-		bits.ids_put(&w, m, sc.d[:nd], s.bits, sc.d)
-		bits.ids_put(&w, m, sc.c[:nc], s.bits, sc.c)
+		// Each list's wire order goes to its scratch list, which the masks and fields then follow.
+		bits.ids_put(&w, m, ls, s.bits, sc.s)
+		bits.ids_put(&w, m, ld, s.bits, sc.d)
+		bits.ids_put(&w, m, lc, s.bits, sc.c)
 		prev: u64
 		lw := w // in registers: see lane_put
 		for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
@@ -770,12 +782,12 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 	t := s.tick
 	cur := &s.ring[t % SNAP_RING]
 	if p.rate != 0 { p.credit = min(p.credit + p.per_tick, p.cap * p.rate) }
-	for ft in p.fly_tick {
-		if ft != 0 && t - ft >= FLY {
-			p.stats.fate_lost += 1
-			lose_flight(p, t)
-			break
-		}
+	// Without a branch a slot, so it vectorizes: a lost fate is rare.
+	late := false
+	for ft in p.fly_tick { late |= ft != 0 && t - ft >= FLY }
+	if late {
+		p.stats.fate_lost += 1
+		lose_flight(p, t)
 	}
 	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING) {
 		if p.acked != 0 { s.stats.too_old += 1 }
