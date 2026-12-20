@@ -410,7 +410,11 @@ jump from the old prediction to the new one goes into an offset per float and qu
 which `client_frame` halves every `codec.PRED_HALF_LIFE` (100 ms), so `client_draw` glides onto
 the state instead of jumping. `set_snap_dist(&client, kind, dist)` draws a correction that takes
 a float field's offset past `dist` at once (a teleport). A snapshot more than `PRED_RING - 1`
-(63) ticks behind has no inputs left to replay: it is taken as it is. `client.pred.stats` counts
+(63) ticks behind has no inputs left to replay: it is taken as it is. A snapshot past the
+predicted tick (the client behind, as at the start) is taken as the newest predicted tick: the
+live ticks up to it send their inputs but do not step, and when the clock starts or jumps ahead,
+the ticks it skips are stepped with the next tick's input and sent, so each recorded tick holds
+that tick's state. `client.pred.stats` counts
 the checks, mispredictions, replayed ticks and the rest. A predicting client sends its inputs
 only through `client_frame`: `client_send_input` refuses a `src` for it.
 

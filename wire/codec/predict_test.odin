@@ -177,12 +177,13 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 	s.g += 1
 	buf: [dynamic]u8
 	defer delete(buf)
-	// Client: predict tick g + lead and send its input with the ack.
+	// Client: predict tick g + lead (none yet while that is before tick 1) and send its input with
+	// the ack.
 	if input && rand.uint32(s.gen) % 4 == 0 {
 		s.move.stick = {rand.float32(s.gen) * 1.4 - 0.7, rand.float32(s.gen) * 1.4 - 0.7}
 		s.move.yaw = rand.float32(s.gen) * 6.28
 	}
-	if !testing.expect(t, predict_tick(&s.pred, u32(s.g + s.lead))) { return false }
+	if s.g + s.lead >= 1 && !testing.expect(t, predict_tick(&s.pred, u32(s.g + s.lead))) { return false }
 	queue(s, &s.upq, input_client_encode(&s.icl, client_ack(&s.client)), s.up, s.loss_up)
 	// Server: take the inputs due, step tick g, capture, send.
 	for due(s, &s.upq, &buf) {
@@ -370,6 +371,36 @@ predict_too_far :: proc(t: ^testing.T) {
 	st := s.pred.stats
 	testing.expectf(t, st.too_far > 300 && st.checks == 0 && st.replayed == 0, "%v", st)
 	testing.expect_value(t, s.isrv.stats.ahead, 0)
+	testing.expect_value(t, perrors, 0)
+}
+
+// The client behind the server (lead -6): every snapshot is past its tick, taken as the newest; the live ticks up to it only capture
+// their input. Then at lead -3 its ticks follow the snapshots one by
+// one, stepped from each taken state, and every snapshot compares equal; then a jump to lead 4
+// fills the ticks between. The move stays zero on both sides (the inputs reach the server late
+// until the jump); the ships coast on their velocities.
+@(test)
+predict_behind :: proc(t: ^testing.T) {
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 61, lead = -6, up = 2, down = 3) { return }
+	s.move, s.smove = {}, {}
+	for id in s.owned { s.ships.vel[id] = {1.5, -0.75, 0} }
+	if !sim_run(t, &s, 20, input = false) { return }
+	b := s.pred.stats
+	if !sim_run(t, &s, 200, input = false) { return }
+	st := s.pred.stats
+	testing.expectf(t, st.ahead - b.ahead == 200 && st.behind - b.behind == 200 && st.ticks == b.ticks && st.checks == b.checks && st.resets == b.resets, "%v", st)
+	testing.expect_value(t, s.pred.newest, s.client.newest)
+	s.lead = -3
+	if !sim_run(t, &s, 200, input = false) { return }
+	d := s.pred.stats
+	testing.expectf(t, d.ticks - st.ticks == 200 && d.checks - st.checks >= 199 && d.mispredicts == 0 && d.resets == 0 && d.too_far == 0, "%v", d)
+	// The clock jumps 7 ahead: the ticks between are filled, and the history goes on unbroken.
+	s.lead = 4
+	if !sim_run(t, &s, 200, input = false) { return }
+	f := s.pred.stats
+	testing.expectf(t, f.filled - d.filled == 7 && f.ticks - d.ticks == 207 && f.checks - d.checks >= 199 && f.mispredicts == 0 && f.resets == 0 && f.too_far == 0, "%v", f)
 	testing.expect_value(t, perrors, 0)
 }
 

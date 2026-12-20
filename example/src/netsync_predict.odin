@@ -4,6 +4,10 @@
 // about 143 Hz, PRED_FRAME_NS apart, against the server's 60 Hz ticks. Each knock is a correction
 // that moves the predicted state at once; what client_draw gives must glide instead. Then the
 // loss stops and the ship rests, and the prediction must land on the server's state exactly.
+// Every misprediction must have a cause in the ticks it judges: a knock, or a tick the server
+// stepped from a repeated input (inputs_for not fresh) that differs from the client's. Repeats in a
+// row fall in one misprediction. A misprediction with no cause is a determinism bug and fails the
+// case, as does a cause with none. The snapshot headers must carry the server's input slack.
 // src/gen_pred_codec.odin is the codec (tools/codecgen, build.sh checks it is current).
 package example
 
@@ -33,6 +37,7 @@ PRED_KNOCK_X :: 2
 PRED_TICKS :: 900
 PRED_SETTLE :: 120 // ticks after the join before steps are measured
 PRED_JITTER_NS :: 50_000_000
+PRED_LOG :: PRED_TICKS + 256 // ticks logged per side, past the rest phase and the client's lead
 
 // Both sides of one predicted ship. Allocate it with new: the endpoints, the codec and the ship
 // slices must not move once pred_sim_open ran.
@@ -63,6 +68,30 @@ Pred_Sim :: struct {
 	raw_jumps: int,
 	raw_over:  f32,
 	draw_over: f32,
+	// Per tick, for the cause of each misprediction: the server's input and whether it was fresh
+	// (inputs_for) or a repeat, its knocks, whether it had received any input; the client's input
+	// as its live step saw it.
+	sin, cin:   [PRED_LOG][2]f32,
+	cset:       [PRED_LOG]bool,
+	repeat:     [PRED_LOG]bool,
+	knocked:    [PRED_LOG]bool,
+	held:       [PRED_LOG]bool,
+	// Each compared snapshot T judges the ticks after base (the last tick the prediction took the
+	// server's state at) up to T: it must mispredict if and only if one of them was knocked or
+	// stepped from another input than the client's.
+	base:       u32,
+	knock_w:    int, // mispredicts with a knock in their ticks
+	input_w:    int, // mispredicts with no knock, a repeated input differing from the client's
+	unexplained: int, // mispredicts with no cause
+	missed:     int, // causes with no mispredict
+	fresh_diff: int, // fresh inputs differing from the client's: a codec or capture bug
+	same_rep:   int, // repeated inputs equal to the client's: no cause
+	diff_rep:   int, // repeated inputs differing from the client's
+	diff_in_w:  int, // of those, in the ticks of a misprediction
+	diff_taken: int, // of those, in ticks the prediction took the server's state over uncompared
+	                 // (a snapshot ahead of it): with diff_in_w all of them, none slip by
+	slack_seen: int, // snapshots applied that the server encoded once it held an input
+	slack_none: int, // of those, with SLACK_NONE in the header
 }
 
 pred_ship_step :: proc "contextless" (ships: #soa[]Pred_Ship, id: u32, mv: Pred_Move) {
@@ -71,6 +100,13 @@ pred_ship_step :: proc "contextless" (ships: #soa[]Pred_Ship, id: u32, mv: Pred_
 
 pred_client_step :: proc(user: rawptr, tick: u32, replay: bool) {
 	s := (^Pred_Sim)(user)
+	if tick >= PRED_LOG {
+		s.bad += 1
+	} else if !replay {
+		s.cin[tick], s.cset[tick] = s.cmove.stick, true
+	} else if !s.cset[tick] || s.cin[tick] != s.cmove.stick {
+		s.bad += 1 // a replay must step from the input the live step took
+	}
 	if codec.predict_has(&s.client.pred, 0, s.ship) { pred_ship_step(s.cw, s.ship, s.cmove) }
 }
 
@@ -79,7 +115,40 @@ pred_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 }
 
 pred_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
-	Netsync.client_event(&(^Pred_Sim)(user).client, ev)
+	s := (^Pred_Sim)(user)
+	before := s.client.pred.stats
+	_, applied := Netsync.client_event(&s.client, ev)
+	if !applied { return }
+	tt := s.client.snap.newest
+	if tt >= PRED_LOG {
+		s.bad += 1
+		return
+	}
+	if s.held[tt] {
+		s.slack_seen += 1
+		s.slack_none += int(s.client.snap.slack == codec.SLACK_NONE)
+	}
+	after := s.client.pred.stats
+	knock, differ := false, 0
+	for t := s.base + 1; t <= tt; t += 1 {
+		knock ||= s.knocked[t]
+		differ += int(s.cset[t] && s.sin[t] != s.cin[t])
+	}
+	if after.ahead > before.ahead || after.too_far > before.too_far { s.diff_taken += differ }
+	if after.checks > before.checks {
+		input := differ > 0
+		got := after.mispredicts > before.mispredicts
+		if got { s.diff_in_w += differ }
+		switch {
+		case got && knock:   s.knock_w += 1
+		case got && input:   s.input_w += 1
+		case got:            s.unexplained += 1
+		case knock || input: s.missed += 1
+		}
+	}
+	if after.checks > before.checks || after.ahead > before.ahead || after.too_far > before.too_far {
+		s.base = tt
+	}
 }
 
 pred_sim_open :: proc(s: ^Pred_Sim, seed: u64) -> bool {
@@ -160,11 +229,18 @@ pred_server_tick :: proc(s: ^Pred_Sim) {
 	}
 	tick := s.server.snap.tick + 1
 	if s.spawned {
-		Netsync.server_input(&s.server, conn, tick, {&s.smove})
+		fresh := Netsync.server_input(&s.server, conn, tick, {&s.smove})
 		pred_ship_step(s.sw, s.ship, s.smove)
-		if tick % PRED_KNOCK == 0 && tick <= PRED_TICKS {
+		knock := tick % PRED_KNOCK == 0 && tick <= PRED_TICKS
+		if knock {
 			s.sw.pos[s.ship].x += PRED_KNOCK_X
 			s.knocks += 1
+		}
+		if tick < PRED_LOG {
+			s.sin[tick], s.repeat[tick], s.knocked[tick] = s.smove.stick, !fresh, knock
+			s.held[tick] = s.server.inputs[conn.index].newest != 0 // any input received, late ones too
+		} else {
+			s.bad += 1
 		}
 	}
 	if !Netsync.server_tick(&s.server, &s.se, s.now) { s.bad += 1 }
@@ -233,24 +309,54 @@ net_case_predict :: proc() -> (string, bool) {
 	s.steering = false
 	pred_run(s, PRED_TICKS + 180)
 	ps, cl := s.client.pred.stats, s.client.clock.stats
+	for t in 1 ..< PRED_LOG {
+		if !s.cset[t] { continue }
+		differ := s.sin[t] != s.cin[t]
+		if !s.repeat[t] {
+			s.fresh_diff += int(differ)
+		} else if differ {
+			s.diff_rep += 1
+		} else {
+			s.same_rep += 1
+		}
+	}
 	exact := s.cw.pos[s.ship] == s.sw.pos[s.ship]
 	settled := linalg.length(s.drawn.pos[s.ship] - s.cw.pos[s.ship]) < 1e-3
 	ok :=
 		s.bad == 0 &&
 		s.knocks == PRED_TICKS / PRED_KNOCK &&
-		ps.mispredicts >= s.knocks &&
+		ps.mispredicts == s.knock_w + s.input_w &&
+		s.knock_w == s.knocks &&
+		s.unexplained == 0 &&
+		s.missed == 0 &&
+		s.fresh_diff == 0 &&
+		s.diff_in_w + s.diff_taken == s.diff_rep &&
+		s.slack_seen > 0 &&
+		s.slack_none == 0 &&
 		s.raw_jumps >= s.knocks &&
 		s.draw_over < 0.25 &&
 		ps.too_far == 0 &&
+		ps.resets == 0 &&
 		exact &&
 		settled
 	line := fmt.tprintf(
-		"predict %s (ticks %d, knocks %d, checks %d, mispredicts %d, replayed %d, too far %d, resets %d, state jumps %d up to %.3f, drawn up to %.3f past the motion, clock jumps %d, exact %v, settled %v)",
+		"predict %s (ticks %d, knocks %d, checks %d, mispredicts %d = %d knocked + %d repeated input, unexplained %d, missed %d, repeats %d differing (%d in mispredicted ticks, %d taken over) + %d equal, fresh differing %d, slack set %d of %d, replayed %d, too far %d, resets %d, state jumps %d up to %.3f, drawn up to %.3f past the motion, clock jumps %d, exact %v, settled %v)",
 		"ok" if ok else "FAIL",
 		ps.ticks,
 		s.knocks,
 		ps.checks,
 		ps.mispredicts,
+		s.knock_w,
+		s.input_w,
+		s.unexplained,
+		s.missed,
+		s.diff_rep,
+		s.diff_in_w,
+		s.diff_taken,
+		s.same_rep,
+		s.fresh_diff,
+		s.slack_seen - s.slack_none,
+		s.slack_seen,
 		ps.replayed,
 		ps.too_far,
 		ps.resets,

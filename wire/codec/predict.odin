@@ -37,6 +37,12 @@ package codec
 // taken without a compare (ahead, too_far) is not smoothed: its jump draws at once. An id added
 // starts with no offset.
 //
+// A snapshot past the predicted tick (ahead: the client runs behind the server) puts the state at
+// its tick T, which becomes the newest predicted tick. Live ticks up to T then capture their input
+// and do not step (counted in behind): the state is already past them. The next steps from T, and
+// a live tick past T + 1 first steps the ticks between (filled), so every recorded tick holds the
+// state of that tick.
+//
 // Memory is fixed at init: PRED_RING input rows; per predicted kind PRED_RING blocks of max slots,
 // two blocks of max_n (capture scratch) and two of max slots' smooth_w f32s (offsets, and the old
 // side of a correction). Nothing allocates after init.
@@ -65,6 +71,8 @@ Predict_Stats :: struct {
 	replayed:    int, // ticks replayed
 	too_far:     int, // snapshots more than PRED_RING - 1 ticks behind: taken, no replay
 	ahead:       int, // snapshots past the predicted tick: taken, nothing to compare
+	behind:      int, // live ticks at or before a snapshot taken ahead: input captured, no step
+	filled:      int, // ticks skipped by the live ticks, stepped with the next one's input
 	gone:        int, // predicted ids absent from a snapshot: freed
 	resets:      int, // live ticks not after the one before: the history starts over
 }
@@ -97,6 +105,7 @@ Predict :: struct {
 	ticks:     [PRED_RING]u32, // the tick each ring entry holds, 0 for none
 	in_rows:   []u8, // PRED_RING input rows
 	newest:    u32, // the newest predicted tick N, 0 for none
+	taken:     u32, // the tick of the last snapshot taken ahead, 0 for none
 	store:     []u8,
 	stats:     Predict_Stats,
 	half_life: f32, // seconds for the smoothing offsets to halve, PRED_HALF_LIFE from init; 0: corrections draw at once
@@ -232,14 +241,34 @@ predict_snap_dist :: proc(p: ^Predict, k: int, dist: f32) {
 }
 
 // One live tick: captures the game's input structs as tick (written back), steps the game with
-// them, and captures the predicted ids. tick should be the one after the last; any other starts
-// the history over (counted in resets). False when the input capture was refused (logged).
+// them, and captures the predicted ids. tick should be the one after the last. One at or before
+// the last, after a snapshot taken ahead, only captures its input (behind). One less than
+// PRED_RING past the last first steps the ticks between with the same input structs, each
+// captured and sent as its own (filled: the clock started or jumped ahead). Any other starts the
+// history over (counted in resets). False when an input capture was refused (logged).
 predict_tick :: proc(p: ^Predict, tick: u32) -> bool {
-	if !input_client_capture(p.input, tick, p.inputs) { return false }
+	if p.newest != 0 && p.taken == p.newest && tick <= p.newest {
+		if !input_client_capture(p.input, tick, p.inputs) { return false }
+		p.stats.behind += 1
+		return true
+	}
+	if p.newest != 0 && tick > p.newest + 1 && tick - p.newest < PRED_RING {
+		for t := p.newest + 1; t < tick; t += 1 {
+			if !pred_live(p, t) { return false }
+			p.stats.filled += 1
+		}
+	}
 	if p.newest != 0 && tick != p.newest + 1 {
 		p.stats.resets += 1
 		p.ticks = {}
 	}
+	return pred_live(p, tick)
+}
+
+// One live step of tick t: captures the input structs as t, records the row, steps, captures.
+@(private)
+pred_live :: proc(p: ^Predict, tick: u32) -> bool {
+	if !input_client_capture(p.input, tick, p.inputs) { return false }
 	row := p.client.codec.input.row
 	copy(p.in_rows[int(tick % PRED_RING) * row:][:row], input_row(p.input.blks, row, int(tick % INPUT_COPIES)))
 	p.step(p.user, tick, false)
@@ -270,6 +299,9 @@ predict_reconcile :: proc(p: ^Predict) {
 	if p.newest == 0 || tt > p.newest {
 		p.stats.ahead += 1
 		pred_take_snap(p, snap)
+		// The state is now tick tt's: record it so the live ticks resume after it.
+		pred_capture(p, tt)
+		p.newest, p.taken = tt, tt
 		return
 	}
 	if p.newest - tt >= PRED_RING || p.ticks[e] != tt {
