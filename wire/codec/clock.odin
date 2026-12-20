@@ -26,6 +26,9 @@ package codec
 // drops the rest (counted in lagged); the slack then shows the client behind, and it skips
 // forward. So one frame runs at most 2 * CLOCK_JUMP + 2 ticks. A frame longer than CLOCK_FRAME_MAX
 // ticks takes no arrival sample: it saw its snapshots late by its own length.
+//
+// Ticks are u32, so the clock is good for 2^32 ticks, about 2.2 years at 60 Hz; capture refuses
+// to go past the last tick rather than wrap (snapshot.odin).
 
 CLOCK_SAMPLES :: 32
 CLOCK_JUMP :: 16

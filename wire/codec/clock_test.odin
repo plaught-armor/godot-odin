@@ -167,6 +167,21 @@ settle :: proc(t: ^testing.T, s: ^Clock_Sim, hold_ms, max_ms: int) -> int {
 	return -1
 }
 
+// After a change of the snapshot route, the arrival spread reads the step as jitter while the
+// samples from before it remain: runs until the target has risen and is back at most to where it
+// was, within max_ms (the ms that took), or -1.
+@(private = "file")
+target_back :: proc(t: ^testing.T, s: ^Clock_Sim, max_ms: int) -> int {
+	base := s.clock.target
+	rose := false
+	for ms in 1 ..= max_ms {
+		if !csim_run(t, s, 1) { return -1 }
+		rose |= s.clock.target > base
+		if rose && s.clock.target <= base { return ms }
+	}
+	return -1
+}
+
 // From a join: the slack reaches its target within 2 s at round trips of 10 ms to 400 ms, and
 // once there no input is missing.
 @(test)
@@ -202,7 +217,10 @@ clock_jitter :: proc(t: ^testing.T) {
 }
 
 // Recovery: a route change that adds 300 ms one way, and one that takes it away again, each
-// settle within 2 s through jumps; a host hitch of 2 s drops its time and recovers as fast.
+// settle within 2 s through jumps. The same steps on the snapshot route read as jitter until the
+// window's samples from before them are gone: the target comes back down within CLOCK_SAMPLES
+// ticks of the step's first arrival, and the slack then settles within 2 s. A host hitch of 2 s
+// drops its time and recovers as fast.
 @(test)
 clock_recovery :: proc(t: ^testing.T) {
 	s: Clock_Sim
@@ -218,6 +236,13 @@ clock_recovery :: proc(t: ^testing.T) {
 	took = settle(t, &s, 500, 4000)
 	testing.expectf(t, took >= 0 && took < 2000, "faster route: %d ms, %v", took, s.clock.stats)
 	testing.expect(t, s.clock.stats.stalled > 0)
+	for d in ([2]i64{300, -300}) {
+		s.down += d * MS
+		back := target_back(t, &s, int(s.down / MS) + (CLOCK_SAMPLES + 3) * 1000 / CRATE)
+		testing.expectf(t, back >= 0, "route down %+d ms: target %d, still high, %v", d, s.clock.target, s.clock)
+		took = settle(t, &s, 500, 4000)
+		testing.expectf(t, took >= 0 && took < 2000, "route down %+d ms: target back after %d ms, settled %d ms later, %v", d, back, took, s.clock.stats)
+	}
 	s.hitch = 2000 * MS
 	if !csim_run(t, &s, 2020) { return }
 	testing.expect(t, s.clock.stats.lagged > 0)
