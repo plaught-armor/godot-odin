@@ -250,6 +250,25 @@ ceil_f64 :: #force_inline proc "contextless" (t: f64) -> f64 {
 	return -floor_f64(-t)
 }
 
+// Step-0 size accounting, off by default: -define:WIRE_BIT_TRACE=true adds up, over every
+// encode_ops call (trimming retries included), the bits each section of a snapshot packet takes.
+// For measuring only; never on in a build that ships.
+WIRE_BIT_TRACE :: #config(WIRE_BIT_TRACE, false)
+
+Bit_Trace :: struct {
+	packets:   int,
+	total:     int, // bits, all sections
+	header:    int, // the packet header and each kind's present bit
+	ids:       [3]int, // ids listed: S, D, C
+	id_bits:   [3]int, // bits of the S, D and C id lists
+	masks:     int,
+	fields:    int, // lane blocks: headers and values
+	lane_head: int, // the delta and wrap lane block headers, part of fields
+	lane_vals: int, // values in delta and wrap lanes
+}
+
+when WIRE_BIT_TRACE { bit_trace: Bit_Trace }
+
 // ---- Generated-code helpers. Everything with a $ is a constant the generator bakes in. ----
 
 // The lane values of a field: lanes lanes of T, max_n each, at row offset at.
@@ -528,6 +547,10 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		}
 		if count == 0 { return }
 		k := bits.width_pick(&hist, BITS, count)
+		when WIRE_BIT_TRACE {
+			bit_trace.lane_head += 1 if k < 0 else 6
+			bit_trace.lane_vals += count
+		}
 		if k < 0 {
 			bits.put(w, 1, 1)
 			for id in c_ids {

@@ -1076,6 +1076,11 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	bits.put(&w, cur.tick, 32)
 	bits.put(&w, u32(u8(p.slack)), SNAP_SLACK_BITS)
 	bits.put(&w, 0 if full else cur.tick - p.acked, SNAP_BACK_BITS)
+	when WIRE_BIT_TRACE {
+		bit_trace.packets += 1
+		bit_trace.header += bits.written(&w)
+		at := bits.written(&w)
+	}
 	for k in s.codec.wire_order {
 		kd := &s.codec.kinds[k]
 		sc := &wk.scratch[k]
@@ -1101,14 +1106,25 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		ns, nd, nc := len(ls), len(ld), len(lc)
 		if ns + nd + nc == 0 {
 			bits.put(&w, 0, 1)
+			when WIRE_BIT_TRACE { bit_trace.header += 1 }
 			continue
 		}
 		bits.put(&w, 1, 1)
 		m := s.maps[k]
+		when WIRE_BIT_TRACE {
+			bit_trace.header += 1
+			bit_trace.ids[0] += ns
+			bit_trace.ids[1] += nd
+			bit_trace.ids[2] += nc
+			at = bits.written(&w)
+		}
 		// Each list's wire order goes to its scratch list, which the masks and fields then follow.
 		bits.ids_put(&w, m, ls, wk.bits, sc.s)
+		when WIRE_BIT_TRACE { bit_trace.id_bits[0] += bits.written(&w) - at; at = bits.written(&w) }
 		bits.ids_put(&w, m, ld, wk.bits, sc.d)
+		when WIRE_BIT_TRACE { bit_trace.id_bits[1] += bits.written(&w) - at; at = bits.written(&w) }
 		bits.ids_put(&w, m, lc, wk.bits, sc.c)
+		when WIRE_BIT_TRACE { bit_trace.id_bits[2] += bits.written(&w) - at; at = bits.written(&w) }
 		prev: u64
 		lw := w // in registers: see lane_put
 		for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
@@ -1124,8 +1140,11 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			}
 		}
 		w = lw
+		when WIRE_BIT_TRACE { bit_trace.masks += bits.written(&w) - at; at = bits.written(&w) }
 		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], sc.s[:ns], sc.c[:nc], sc.masks)
+		when WIRE_BIT_TRACE { bit_trace.fields += bits.written(&w) - at }
 	}
+	when WIRE_BIT_TRACE { bit_trace.total += bits.written(&w) }
 	n, ok := bits.finish(&w)
 	return n if ok else -1
 }
