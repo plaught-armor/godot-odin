@@ -34,3 +34,16 @@ Bench_Entity :: struct {
 Bench_World :: struct {
 	ents: []Bench_Entity `wire:"max=64"`,
 }
+
+// The prediction bench's ship and input (predict.odin): tools/codecgen writes codec_pred.odin
+// from them:
+//   ./tmp/codecgen wire/bench --out wire/bench/codec_pred.odin --package wire_bench --prefix pred_ --state Bench_Ship --input Bench_Move --seed 0xbe4e --wire ../
+Bench_Ship :: struct {
+	pos: [3]f32       `wire:"min=-4096,max=4096,q=0.01"`,
+	rot: quaternion128 `wire:"quat=10"`,
+	vel: [3]f32       `wire:"min=-40,max=40,q=0.01"`,
+}
+
+Bench_Move :: struct {
+	stick: [2]f32 `wire:"min=-1,max=1,q=0.008,norm<=1"`,
+}

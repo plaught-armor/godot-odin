@@ -989,6 +989,30 @@ shrunk until the granted queue holds it with 25% to spare (6990 datagrams), and 
 drop nothing. The drain time counts every receive call, the empty polls between ticks included,
 a fixed cost that 6990 datagrams spread thin.
 
+Prediction (`wbench predict`), one client predicting n_pred owned ships (position, rotation and
+velocity, smoothed) against an in-process server. The snapshot of each server tick is applied at
+once while the client runs D ticks ahead, so each reconcile compares the row D ticks back. In µs,
+the median per call:
+
+| n_pred | D | `predict_tick` | `predict_reconcile`, clean | `predict_reconcile`, mispredict |
+|---|---|---|---|---|
+| 1 | 4 | 0.41 | 0.35 | 0.82 |
+| 1 | 16 | 0.41 | 0.35 | 1.97 |
+| 1 | 62 | 0.41 | 0.34 | 6.45 |
+| 8 | 4 | 0.73 | 0.53 | 2.45 |
+| 8 | 16 | 0.73 | 0.53 | 7.24 |
+| 8 | 62 | 0.74 | 0.53 | 25.7 |
+| 64 | 4 | 4.71 | 1.99 | 21.4 |
+| 64 | 16 | 4.73 | 1.98 | 73.3 |
+| 64 | 62 | 4.72 | 2.00 | 277 |
+
+Clean: both sides step the ships the same, and every reconcile compares equal. Mispredict: the
+server nudges every owned ship each tick, so every reconcile rolls back, folds the correction into
+the offsets and replays D ticks. Each replayed tick costs about what a live tick does (the game's
+step plus the capture), so a misprediction costs about D live ticks. The run gates on each row's
+reconciles being the kind it names: 600 checks with no misprediction when clean, and 600
+mispredictions replaying 600 × D ticks otherwise.
+
 ## Roadmap
 
 1. Done: `wire` (UDP and ring transports, Noise endpoint, channels, snapshot) and `godot/Netsync`.
