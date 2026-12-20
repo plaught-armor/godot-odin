@@ -63,7 +63,7 @@ RUN_IDS :: 8
 // find_cands for a dense kind: the same classes as find_cands_sparse, a word at a time. With rp
 // the present relevant ids and T = H | P: S rp & ~T, and of H & ~P: D ~rp, D+S rp & X & ~U,
 // C rp & ~X & ~U & since. A full's S is every rp id. U first loses the ids that changed since the
-// last find_cands, which gain X, as in find_cands.
+// last find_cands, as in find_cands.
 @(private)
 find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
 	v := wk
@@ -83,7 +83,6 @@ find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: i
 	h, x, pp, u := pk.h[:w], pk.x[:w], pk.p[:w], pk.u[:w]
 	if full {
 		#no_bounds_check for wi in 0 ..< w {
-			x[wi] |= u[wi] & ch[wi]
 			u[wi] &~= ch[wi]
 		}
 		if rel == nil {
@@ -127,7 +126,6 @@ find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: i
 			r := rb[wi] & pres[wi]
 			hw, pw := h[wi], pp[wi]
 			if r | hw | pw == 0 { continue }
-			x[wi] |= u[wi] & ch[wi]
 			uu := u[wi] &~ ch[wi]
 			u[wi] = uu
 			base := u32(wi << 6)

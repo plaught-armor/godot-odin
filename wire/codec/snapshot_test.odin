@@ -831,10 +831,10 @@ snap_refresh :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
-// An id that changes while its C is in flight goes as D+S, every field: the client may hold the
-// C, and a C against acked would leave out a field back at acked's value, so the client would keep
-// the in-flight value beside the new ones. Also when the change comes on a tick with no encode:
-// the next one still sees it.
+// An id that changes while its C is in flight goes as a C that also carries the in-flight C's
+// fields: the client may hold that C, and a C of only the fields that differ from acked would
+// leave out one back at acked's value, so the client would keep the in-flight value beside the
+// new ones. Also when the change comes on a tick with no encode: the next one still sees it.
 @(test)
 snap_change_in_flight :: proc(t: ^testing.T) {
 	for skip in 0 ..= 1 {
@@ -864,10 +864,103 @@ snap_change_in_flight :: proc(t: ^testing.T) {
 		testing.expect(t, server_capture(s))
 		if skip == 1 { testing.expect(t, server_capture(s)) }
 		pkt, _ = server_encode(s, &w.peer)
-		testing.expectf(t, w.peer.stats.ops[.DS] == 1, "skip %d: %d D+S", skip, w.peer.stats.ops[.DS])
+		testing.expectf(t, w.peer.stats.ops[.C] == 2 && w.peer.stats.ops[.DS] == 0, "skip %d: %d C, %d D+S", skip, w.peer.stats.ops[.C], w.peer.stats.ops[.DS])
 		testing.expect(t, world_apply(t, &w, pkt))
 		testing.expectf(t, world_check(t, &w), "skip %d", skip)
 		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+		testing.expect_value(t, errors, 0)
+	}
+}
+
+// ABA on several fields across many packets in flight, with loss and reorder: each tick some of
+// hp, pos.x, heat, score and yaw flip between two values, so a field often comes back to acked's
+// value while a C that carries the other one is in flight. Every packet has a C of the ship (vel.x
+// changes each tick), so once applied the client's ship equals the server's at that tick: a C
+// that left out a field some C in flight carries would leave the client with that C's value.
+@(test)
+snap_aba_in_flight :: proc(t: ^testing.T) {
+	HIST :: 64
+	for seed in 0 ..< u64(8) {
+		w: World
+		testing.expect(t, world_init(t, &w, 300 + seed))
+		defer world_destroy(&w)
+		s := &w.server
+		id, _ := server_spawn(s, 0)
+		new_ship(&w, id)
+		Flight :: struct { at: u32, pkt: []u8, ack: Ack }
+		down, up: [dynamic]Flight
+		defer {
+			for f in down { delete(f.pkt) }
+			delete(down)
+			delete(up)
+		}
+		hist: [HIST]Test_Ship
+		a, b: Test_Ship
+		checked, stale := 0, 0
+		for tick in 0 ..< 400 {
+			if tick == 3 {
+				// Two values a field: A as captured, B a little off (quantized at its first capture).
+				a = w.ships[id]
+				b = a
+				b.hp = (a.hp + 100) % 1000
+				b.pos.x = -a.pos.x
+				b.heat = a.heat + 1
+				b.score = a.score ~ 0x55
+				b.yaw = a.yaw * 0.5
+			}
+			if tick >= 3 {
+				sh := &w.ships[id]
+				flip := rand.uint32(w.g) % 31 + 1
+				if flip & 1 != 0 { sh.hp = b.hp if sh.hp == a.hp else a.hp }
+				if flip & 2 != 0 { sh.pos.x = b.pos.x if sh.pos.x == a.pos.x else a.pos.x }
+				if flip & 4 != 0 { sh.heat = b.heat if sh.heat == a.heat else a.heat }
+				if flip & 8 != 0 { sh.score = b.score if sh.score == a.score else a.score }
+				if flip & 16 != 0 { sh.yaw = b.yaw if sh.yaw == a.yaw else a.yaw }
+				// A field that changes every tick, so every packet has a C of the ship.
+				sh.vel.x = f32(tick % 64) * 0.5
+			}
+			if !testing.expect(t, server_capture(s)) { return }
+			now := s.tick
+			hist[now % HIST] = w.ships[id]
+			pkt, _ := server_encode(s, &w.peer)
+			if !fly_check(t, s, &w.peer) { return }
+			// Delay 1..6 ticks, so up to 6 packets in flight and reordered; a third lost.
+			if pkt != nil && rand.uint32(w.g) % 3 != 0 {
+				append(&down, Flight{at = now + 1 + rand.uint32(w.g) % 6, pkt = slice.clone(pkt)})
+			}
+			for i := 0; i < len(down); {
+				f := down[i]
+				if f.at > now {
+					i += 1
+					continue
+				}
+				unordered_remove(&down, i)
+				r := client_apply(&w.client, f.pkt)
+				delete(f.pkt)
+				if r == .Stale {
+					stale += 1
+					continue
+				}
+				if !testing.expect_value(t, r, Refusal.None) { return }
+				c := w.client.newest
+				if tick > 6 && now - c < HIST {
+					if !testing.expectf(t, w.got_ships[id] == hist[c % HIST], "seed %d tick %d: client %v, server %v", seed, c, w.got_ships[id], hist[c % HIST]) { return }
+					checked += 1
+				}
+				if rand.uint32(w.g) % 4 != 0 { append(&up, Flight{at = now + 1 + rand.uint32(w.g) % 3, ack = client_ack(&w.client)}) }
+			}
+			for i := 0; i < len(up); {
+				f := up[i]
+				if f.at > now {
+					i += 1
+					continue
+				}
+				unordered_remove(&up, i)
+				if !testing.expect(t, server_ack(s, &w.peer, f.ack)) { return }
+			}
+		}
+		testing.expectf(t, checked > 100 && stale > 10, "seed %d: %d checked, %d stale", seed, checked, stale)
+		testing.expectf(t, w.peer.stats.ops[.C] > 200, "seed %d: %d C", seed, w.peer.stats.ops[.C])
 		testing.expect_value(t, errors, 0)
 	}
 }
@@ -1128,8 +1221,9 @@ snap_floor_churn :: proc(t: ^testing.T) {
 // Lag under loss (the starvation bound). An id held stale and not in flight waits for budget at
 // most k = ceil(cand x maxbits_entity / (bits a tick - header)) ticks, cand the peak count of such
 // ids, plus the tick its fate turns lost (a lost packet's ids retry first); the time in flight is
-// the RTT r. Once loss and changes stop, no id is stale within k + r, plus r + 1 for packets lost
-// just before.
+// the RTT r. Once loss, reorder and changes stop, no id is stale within k + r, plus r + 1 for
+// packets lost just before. Reorder is loss here: a packet that comes after a newer one is refused
+// as Stale, so with jitter left on the same op can be lost again and again.
 @(test)
 snap_lag_bound :: proc(t: ^testing.T) {
 	BPS :: 24000
@@ -1171,8 +1265,8 @@ snap_lag_bound :: proc(t: ^testing.T) {
 		k := (peak * ent + avail - 1) / avail
 		testing.expectf(t, waited > 0 && worst >= 1, "loss %d: no id waited for budget", loss)
 		testing.expectf(t, worst <= k + 1, "loss %d: an id waited %d ticks, bound %d (peak %d)", loss, worst, k + 1, peak)
-		l.loss = 0
 		r := 2 * int(l.delay + l.jitter) + 1
+		l.loss, l.jitter = 0, 0
 		settled := -1
 		for tick in 0 ..= k + 2 * r + 1 {
 			if !link_tick(t, &w, &l, false, false, true) { return }
