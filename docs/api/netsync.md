@@ -498,7 +498,7 @@ Netsync.set_always(&server, UNITS, flag_id, true)
 
 | Call | Effect |
 |---|---|
-| `server_interest(s, kind, dims, radius, max_groups)` | culls the kind. `dims` is 2 or 3; `radius` is both the view radius and the grid's cell size |
+| `server_interest(s, kind, dims, radius, max_groups, max_relevant)` | culls the kind. `dims` is 2 or 3; `radius` is both the view radius and the grid's cell size; `max_relevant` (default 1024) caps a client's relevant set |
 | `set_positions_2d`, `set_positions_3d` | the kind's id-indexed positions, read for present ids each tick; they must outlive the server |
 | `set_view(s, conn, kind, pos, exact)` | puts the client's view at `pos` (z ignored in 2D). The client sees the 3×3 (or 3×3×3) cells around it; `exact` also drops what lies past the radius, at a cost of that neighbourhood's size per client |
 | `clear_view` | takes the view away: groups and always-relevant entities only |
@@ -507,8 +507,15 @@ Netsync.set_always(&server, UNITS, flag_id, true)
 | `set_always(s, kind, id, on)` | the entity is relevant to every client, or no longer |
 | `set_budget(s, e, conn, bytes_per_second)` | caps the client's snapshot bytes, with the endpoint's packet header and tag counted |
 
-The grid is the default: each distinct view cell is built once, and the views in it copy words.
+The grid is the default: each distinct view cell is built once, and the views in it copy it.
 A client with no view, no groups and nothing always relevant gets none of a culled kind.
+
+Each client's relevant set is a sorted list of ids, at most `max_relevant`: past that it keeps
+the lowest ids, and the tick logs an error, so raise the cap. A client that connects after
+`server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those
+with a spawn or despawn in flight); while that list is full no new id enters, and despawns free
+room. So a client's memory and encode work follow its relevant set, not the kind's `max_n`. A
+group, and the always-relevant set, hold at most `max_n` ids each.
 
 The budget is bytes a second, split over `tick_rate` ticks; what does not fit waits for later
 ticks, oldest change first, and unspent credit carries over, so a small rate sends a fuller
@@ -533,9 +540,9 @@ game's `#soa` slices are `max_n` slots from the start.
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
-| Views, per connection | `codec.peer_memory`: per kind 4 bitsets of `max_n` bits, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
-| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 5 bytes per id to order a packet's ops |
-| Interest, per culled kind | per connection, its relevant-entity bitset and a bitset of its groups; per group and for the always-relevant set, an entity bitset; per entity, 12 bytes of cell order and the cell table |
+| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
+| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops |
+| Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
 | Messages, per side | one Inbox: `MSG_BATCH_MAX × stride` (the `Msg` union's size), the codec's arena bound, and 64 KiB plus 8 for a lone large message |
