@@ -7,7 +7,9 @@ package wire_bench
 // VIEW_RUNS times, grid then exact; it prints the medians over the runs of the per-run medians
 // and p99s of interest.update (once a tick, every view), server_encode (once a tick per client)
 // and the whole tick (capture, update, every encode and ack), and the memory the views hold.
-// The tick's p99 is reported against the 16.6 ms of a 60 Hz tick, not gated.
+// The tick's p99 is reported against the 16.6 ms of a 60 Hz tick, not gated. "view-full" runs the
+// rows with every id relevant (max_relevant = max_n, no hold cap): the most a view's set and a
+// client's tracked ids cost.
 
 import "core:fmt"
 import "core:slice"
@@ -47,8 +49,9 @@ View_Run :: struct {
 	peers, view, it:        int, // bytes: every peer, the server's view state, interest
 }
 
-// once: one grid run only, for profiling.
-bench_view :: proc(once := false) {
+// once: one grid run only, for profiling. full: max_relevant = max_n and no hold cap.
+bench_view :: proc(once := false, full := false) {
+	rel := VIEW_MAX_N if full else VIEW_RELEVANT
 	cd, ok := on_codec()
 	if !ok {
 		gate_fail("view: the codec did not build")
@@ -57,13 +60,13 @@ bench_view :: proc(once := false) {
 	for exact in ([2]bool{false, true}) {
 		if once {
 			r: View_Run
-			run_ok := view_run(&cd, false, 1, &r)
+			run_ok := view_run(&cd, false, 1, rel, &r)
 			fmt.printfln("view once: ok %v, update %.2f ms, encode %.1f us, tick %.1f ms, capture %.2f ms, acks %.2f ms", run_ok, r.update_med, r.encode_med, r.tick_med, r.capture_med, r.ack_med)
 			return
 		}
 		runs: [VIEW_RUNS]View_Run
 		for &r, i in runs {
-			if !view_run(&cd, exact, u32(i + 1), &r) {
+			if !view_run(&cd, exact, u32(i + 1), rel, &r) {
 				gate_fail("view: run %d (exact %v) failed", i, exact)
 				return
 			}
@@ -77,8 +80,8 @@ bench_view :: proc(once := false) {
 		r := runs[:]
 		last := runs[VIEW_RUNS - 1]
 		fmt.printfln(
-			"view %s %d clients x %d entities, %d B a tick: interest.update %.2f ms (p99 %.2f), server_encode %.1f us a client (p99 %.1f), tick %.1f ms (p99 %.1f, 60 Hz: 16.6; capture %.2f ms, acks %.2f ms), %.0f B a client a tick, %d over the cap, held %.0f, stale at most %d",
-			"exact" if exact else "grid ", VIEW_CLIENTS, VIEW_N, VIEW_CAP,
+			"view %s%s %d clients x %d entities, %d B a tick, %d relevant: interest.update %.2f ms (p99 %.2f), server_encode %.1f us a client (p99 %.1f), tick %.1f ms (p99 %.1f, 60 Hz: 16.6; capture %.2f ms, acks %.2f ms), %.0f B a client a tick, %d over the cap, held %.0f, stale at most %d",
+			"full " if full else "", "exact" if exact else "grid ", VIEW_CLIENTS, VIEW_N, VIEW_CAP, rel,
 			med(r, proc(r: View_Run) -> f64 { return r.update_med }),
 			med(r, proc(r: View_Run) -> f64 { return r.update_p99 }),
 			med(r, proc(r: View_Run) -> f64 { return r.encode_med }),
@@ -93,8 +96,8 @@ bench_view :: proc(once := false) {
 		if exact { continue }
 		mib :: proc(b: int) -> f64 { return f64(b) / (1 << 20) }
 		fmt.printfln(
-			"view memory: peers %d B (%.1f MiB, %d B a client), server view %d B (%.1f MiB), interest and its sets %d B (%.1f MiB); total %.1f MiB",
-			last.peers, mib(last.peers), last.peers / VIEW_CLIENTS, last.view, mib(last.view), last.it, mib(last.it),
+			"view %smemory: peers %d B (%.1f MiB, %d B a client), server view %d B (%.1f MiB), interest and its sets %d B (%.1f MiB); total %.1f MiB",
+			"full " if full else "", last.peers, mib(last.peers), last.peers / VIEW_CLIENTS, last.view, mib(last.view), last.it, mib(last.it),
 			mib(last.peers + last.view + last.it),
 		)
 		for rr in runs { if rr.over != 0 { gate_fail("view: %d packets past the %d B cap", rr.over, VIEW_CAP) } }
@@ -107,7 +110,7 @@ view_pct :: proc(s: []f64) -> (p50, p99: f64) {
 	return s[len(s) / 2], s[min(len(s) - 1, len(s) * 99 / 100)]
 }
 
-view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bool {
+view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_Run) -> bool {
 	units := make(#soa[]Bench_Unit, VIEW_MAX_N)
 	defer delete(units)
 	pos := make([][2]f32, VIEW_MAX_N)
@@ -135,7 +138,7 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 		append(&live, id)
 	}
 	it: interest.Interest
-	if !interest.init(&it, {max_n = VIEW_MAX_N, max_views = VIEW_CLIENTS, max_groups = VIEW_GROUPS, dims = 2, radius = VIEW_RADIUS, max_relevant = VIEW_RELEVANT}) { return false }
+	if !interest.init(&it, {max_n = VIEW_MAX_N, max_views = VIEW_CLIENTS, max_groups = VIEW_GROUPS, dims = 2, radius = VIEW_RADIUS, max_relevant = rel}) { return false }
 	defer interest.destroy(&it)
 	if !interest.set_positions_2d(&it, pos) { return false }
 	peers := make([]codec.Peer, VIEW_CLIENTS)
@@ -149,7 +152,7 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 	}
 	for j in 0 ..< VIEW_ALWAYS { interest.set_always(&it, live[j * 12289], true) or_return }
 	overhead := endpoint.LONG_HEADER + crypto.TAG_BYTES
-	held_cap := [1]int{2 * VIEW_RELEVANT}
+	held_cap := [1]int{2 * rel} // past max_n: no cap
 	for v in 0 ..< VIEW_CLIENTS {
 		if !codec.peer_init(&server, &peers[v], VIEW_CAP * VIEW_RATE, VIEW_RATE, overhead, max_held = held_cap[:]) { return false }
 		opened += 1

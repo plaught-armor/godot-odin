@@ -285,6 +285,7 @@ main :: proc() {
 	case "rekey": bench_rekey()
 	case "view": bench_view()
 	case "view-once": bench_view(true)
+	case "view-full": bench_view(full = true)
 	case "layout":
 		only := 0
 		if len(os.args) >= 3 { only, _ = strconv.parse_int(os.args[2]) }
