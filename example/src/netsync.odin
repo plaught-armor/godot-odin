@@ -153,6 +153,29 @@ net_history_match :: proc(h: ^Net_History, tick: u32, c: ^codec.Client, w: ^Net_
 	return true
 }
 
+// Whether each id the client holds, present or not, is as the server had it at some tick in
+// lo..hi: a client lags by design (an id with an op in flight gets no other until its fate is
+// known) but never mixes two ticks' fields of one entity.
+net_history_held :: proc(h: ^Net_History, lo, hi: u32, c: ^codec.Client, w: ^Net_World) -> bool {
+	assert(hi - lo < NET_HISTORY, "netsync: a history window past the ring")
+	pres := codec.client_present(c, 0)
+	if pres == nil { return false }
+	for j in NET_WORDS ..< len(pres) { if pres[j] != 0 { return false } }
+	for id in 0 ..< NET_WORDS * 64 {
+		j, bit := id / 64, u64(1) << uint(id % 64)
+		have := j < len(pres) && pres[j] & bit != 0
+		if have && id >= len(w.units) { return false }
+		found := false
+		for u := lo; u <= hi && !found; u += 1 {
+			i := u % NET_HISTORY
+			if h.tick[i] != u || (h.present[i][j] & bit != 0) != have { continue }
+			found = !have || net_same_unit(w.units[id], h.units[i][id])
+		}
+		if !found { return false }
+	}
+	return true
+}
+
 // The client's entity count at its newest tick.
 net_present_count :: proc(c: ^codec.Client) -> (n: int) {
 	for word in codec.client_present(c, 0) { n += int(intrinsics.count_ones(word)) }
@@ -338,18 +361,27 @@ net_sim_tick :: proc(s: ^Net_Sim, n, moving: int) {
 	}
 }
 
-// Turns loss off, runs `ticks` more ticks, and drains past the jitter: the client must end on the
-// server's newest tick.
+// Turns loss off and runs `ticks` more ticks; then the world stands still, a tick at a time, each
+// drained past the jitter, until the client is on the server's newest tick and matches it, within
+// NET_SETTLE ticks. The client refuses a packet reordered behind a newer one, and the server sends
+// its ids again only once an ack shows that, so the client converges a few ticks after the last
+// change, not on a drain alone.
 net_sim_converged :: proc(s: ^Net_Sim, ticks, n, moving: int) -> bool {
 	transport.conditioner_set_rates(&s.se.t, 0, 0)
 	transport.conditioner_set_rates(&s.ce.t, 0, 0)
 	for _ in 0 ..< ticks { net_sim_tick(s, n, moving) }
-	for _ in 0 ..< 8 + int(s.jitter / NET_TICK_NS) {
-		s.now += NET_TICK_NS
-		net_sim_pump(s)
+	for _ in 0 ..< NET_SETTLE {
+		net_sim_tick(s, n, 0)
+		for _ in 0 ..< 8 + int(s.jitter / NET_TICK_NS) {
+			s.now += NET_TICK_NS
+			net_sim_pump(s)
+		}
+		if s.client.snap.newest == s.server.snap.tick && net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw) { return true }
 	}
-	return s.client.snap.newest == s.server.snap.tick && net_history_match(&s.hist, s.client.snap.newest, &s.client.snap, &s.cw)
+	return false
 }
+
+NET_SETTLE :: 8
 
 // Ticks until the client's Connected event, at most `limit`.
 net_sim_join :: proc(s: ^Net_Sim, n, moving, limit: int) -> (ticks: int, ok: bool) {
@@ -539,12 +571,14 @@ net_case_view :: proc() -> (string, bool) {
 	return net_case_line(name, s, ok)
 }
 
-// One fuzz seed: a packet for `tick`, and the tick of the full snapshot the client applies
-// before it, 0 for none.
+// One fuzz seed: a packet for `tick`, the tick of the full snapshot the client applies before it
+// (0 for none), and then the pool indices of its peer's packets since that base, which the client
+// applies in order before it.
 Net_Fuzz_Packet :: struct {
 	base: u32,
 	tick: u32,
 	data: []u8,
+	pre:  []int,
 }
 
 // Whether every present entity in `w` holds values its types allow.
@@ -628,8 +662,10 @@ NET_FUZZ_ENTITIES :: 32 // ids released are taken again only SNAP_RING ticks lat
 
 // Mutated packets against a client of the generated codec on a small world: a refused packet must
 // leave the client as it was, an applied one must leave entities whose values their types allow,
-// and an unmutated one must apply to the server's entities of its tick. The client starts empty
-// every case. wire's snap_fuzz runs the same against a codec of two kinds.
+// an unmutated full must apply to the server's entities of its tick, and an unmutated delta must
+// leave each entity as the server had it at some tick from the delta's base to its own (an id
+// with an op in flight lags; no entity mixes two ticks' fields). The client starts empty every
+// case. wire's snap_fuzz runs the same against a codec of two kinds.
 net_case_fuzz :: proc() -> (string, bool) {
 	cd, cok := net_codec(Netsync.engine_log)
 	if !cok { return "fuzz: codec refused", false }
@@ -648,17 +684,23 @@ net_case_fuzz :: proc() -> (string, bool) {
 	pool: [dynamic]Net_Fuzz_Packet
 	fulls: [32][]u8
 	defer {
-		for p in pool { delete(p.data) }
+		for p in pool {
+			delete(p.data)
+			delete(p.pre)
+		}
 		delete(pool)
 		for f in fulls { delete(f) }
 	}
 	world := Net_Lcg{5}
 	sizes := [?]int{8, 12, 5, 0, 9}
-	// Delta peers ack every 1, 2, ... 6 ticks, so their deltas are against bases 1 to 6 back; with no
-	// budget each packet carries every change, so a client holding only the full of a delta's base
-	// holds what that peer's client held.
+	// Delta peers ack every 1, 2, ... 6 ticks, so their deltas are against bases 1 to 6 back. A
+	// delta leaves out what an earlier packet still in flight sent and nothing changed since, so a
+	// client holding the full of a delta's base and that peer's packets after it, in order, holds
+	// what that peer's client held.
 	deltas: [6]codec.Peer
 	sent: [6]u32 // each delta peer's last packet
+	chain: [6][dynamic]int // each delta peer's pooled packets since its last ack
+	defer for c in chain { delete(c) }
 	for &dp in deltas { if !codec.peer_init(&server, &dp) { return "fuzz: peer refused", false } }
 	defer for &dp in deltas { codec.peer_destroy(&server, &dp) }
 	for t in 1 ..= 30 {
@@ -677,8 +719,15 @@ net_case_fuzz :: proc() -> (string, bool) {
 			base := dp.acked
 			delta, full := codec.server_encode(&server, &dp)
 			if delta != nil { sent[i] = tick }
-			if delta != nil && !full { append(&pool, Net_Fuzz_Packet{base = base, tick = tick, data = slice.clone(delta)}) }
-			if t % (i + 1) == 0 && !codec.server_ack(&server, &dp, {sent[i], ~u32(0)}) { return "fuzz: ack refused", false }
+			if delta != nil && full { clear(&chain[i]) }
+			if delta != nil && !full {
+				append(&pool, Net_Fuzz_Packet{base = base, tick = tick, data = slice.clone(delta), pre = slice.clone(chain[i][:])})
+				append(&chain[i], len(pool) - 1)
+			}
+			if t % (i + 1) == 0 {
+				if !codec.server_ack(&server, &dp, {sent[i], ~u32(0)}) { return "fuzz: ack refused", false }
+				clear(&chain[i])
+			}
 		}
 	}
 	buf: [dynamic]u8
@@ -700,6 +749,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 		defer codec.client_destroy(&client)
 		p := pool[net_below(&rng, len(pool))]
 		if p.base != 0 && codec.client_apply(&client, fulls[p.base]) != .None { bad += 1 }
+		for j in p.pre { if codec.client_apply(&client, pool[j].data) != .None { bad += 1 } }
 		net_state_save(&was, &client, &cw)
 		resize(&buf, len(p.data))
 		copy(buf[:], p.data)
@@ -714,7 +764,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 		if !net_world_sound(&client, &cw) { bad += 1 }
 		if how == 0 {
 			valid += 1
-			if !net_history_match(&hist, p.tick, &client, &cw) { bad += 1 }
+			if !net_history_held(&hist, p.base if p.base != 0 else p.tick, p.tick, &client, &cw) { bad += 1 }
 		}
 		if codec.client_apply(&client, buf[:]) != .Stale { bad += 1 }
 	}
