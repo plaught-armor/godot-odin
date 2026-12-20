@@ -565,6 +565,16 @@ packet every few ticks. The cap a packet never passes is the larger of the rate'
 and the floor: the header plus the largest single entity's ops. A rate below the floor is raised
 to it, logged as a warning. `set_budget` returns the cap in bytes a tick.
 
+A client's own entities (its avatar, its projectiles) go the tick they change, whatever the
+budget: `codec.peer_own(s, peer, kind, id, on)` marks up to `OWNED_MAX` (8) ids of each kind.
+An owned id is relevant even when the culled set lacks it, and its ops come out of a reserve
+the rest of the packet cannot spend: budget, packet ids and room in the hold list. A packet
+trimmed to the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB
+message cap; the credit then goes below zero, at most one packet's worth, and later ticks pay it
+back. A full snapshot in flight still holds every op back, owned ones too, until it is acked or
+lost, and the full carries them. An owned op that could not go (the hold list full, or past the
+message cap) counts in `Peer_Stats.owned_late`.
+
 A despawned id stays out of the free list while any client still holds it, and goes back once
 the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client
 still holds; past that, spawn fails, logged.
@@ -618,8 +628,8 @@ game's `#soa` slices are `max_n` slots from the start.
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
 | Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
-| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
-| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops |
+| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
+| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops, and 4 bytes per id of the largest kind to join owned ids into a relevant set |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |

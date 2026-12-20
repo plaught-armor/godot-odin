@@ -78,7 +78,12 @@ Peer_Kind :: struct {
 	cursor:   [Op]int,
 	rewind:   [Op]int, // within one fold: how far back a lost op moves the cursor
 	flight:   Flight_Masks, // the fields of each id's C and D+S ops in flight (view_flight.odin)
+	owned:    [OWNED_MAX]u32, // the ids this client owns, ascending, the first n_owned (peer_own)
+	n_owned:  int,
 }
+
+// The ids of one kind a client can own (peer_own).
+OWNED_MAX :: 8
 
 Peer_Stats :: struct {
 	fulls:       int, // full snapshots sent
@@ -88,6 +93,7 @@ Peer_Stats :: struct {
 	lost:        [Op]int, // ops whose packet was not applied
 	unrecorded:  int, // C and D+S ops past a full in-flight mask table (view_flight.odin)
 	forced_ds:   int, // ids sent a D+S, not a C, as their in-flight fields went unrecorded
+	owned_late:  int, // owned ops not sent the tick they were due: no hold room, packet ids or MAX_MESSAGE
 }
 
 // The server's state for one client (peer_init, peer_destroy).
@@ -159,6 +165,7 @@ Worker :: struct {
 	stop:    int,
 	stop_at: u32,
 	scr:     []u64, // dense layout scratch, the largest kind's words
+	rel:     []u32, // a relevant list with the owned ids joined in: the largest max_n + OWNED_MAX
 	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
 	bits:    []u64, // bits.ids_put scratch
 	out:     []u8, // the packet being written, endpoint.MAX_MESSAGE
@@ -216,19 +223,24 @@ view_server_init :: proc(s: ^Server) -> bool {
 	return worker_scratch(s, wk)
 }
 
-// The scratch every worker owns: sel_id, sel_tag, cand, cand_n and scr.
+// The scratch every worker owns: sel_id, sel_tag, cand, cand_n, scr and rel.
 @(private)
 worker_scratch :: proc(s: ^Server, wk: ^Worker) -> bool {
 	v := &s.view
 	wk.kind_at, wk.sum_n, wk.failed, wk.allocator = v.kind_at, v.sum_n, -1, s.allocator
 	mw := 0
-	for n in s.max_n { mw = max(mw, (n + 63) / 64) }
-	errs: [5]mem.Allocator_Error
+	mn := 0
+	for n in s.max_n {
+		mw = max(mw, (n + 63) / 64)
+		mn = max(mn, n)
+	}
+	errs: [6]mem.Allocator_Error
 	wk.sel_id, errs[0] = make([]u32, v.sum_n, s.allocator)
 	wk.sel_tag, errs[1] = make([]u8, v.sum_n, s.allocator)
 	wk.cand, errs[2] = make([]u32, v.sum_n * len(Op), s.allocator)
 	wk.cand_n, errs[3] = make([]int, len(s.max_n) * len(Op), s.allocator)
 	wk.scr, errs[4] = make([]u64, mw, s.allocator)
+	wk.rel, errs[5] = make([]u32, mn + OWNED_MAX, s.allocator)
 	for e in errs { if e != nil { return false } }
 	return true
 }
@@ -241,6 +253,7 @@ worker_free :: proc(wk: ^Worker) {
 	delete(wk.cand, wk.allocator)
 	delete(wk.cand_n, wk.allocator)
 	delete(wk.scr, wk.allocator)
+	delete(wk.rel, wk.allocator)
 	if !wk.direct {
 		delete(wk.scratch, wk.allocator)
 		delete(wk.lists, wk.allocator)
@@ -437,7 +450,7 @@ peer_memory :: proc "contextless" (p: ^Peer) -> int {
 // The bytes the server's view state holds, past its peers.
 view_memory :: proc "contextless" (s: ^Server) -> int {
 	v := &s.view
-	b := len(v.main.sel_id) * 5 + len(v.main.cand) * 4
+	b := len(v.main.sel_id) * 5 + len(v.main.cand) * 4 + len(v.main.rel) * 4
 	for k in 0 ..< len(v.holds) { b += len(v.holds[k]) * 2 + (len(v.waiting[k]) + len(v.changed[k]) + len(v.since[k])) * 8 }
 	return b
 }
@@ -537,6 +550,33 @@ peer_held :: proc(p: ^Peer, kind: int) -> int {
 	n := 0
 	for f in pk.fl[:pk.n] { n += int(f & FL_H != 0) }
 	return n
+}
+
+// Marks kind's id as owned by this client, or not (on false): its avatar, say. An owned id is
+// relevant whatever Peer_Kind.relevant holds, and goes the tick it changes: select_ops keeps
+// budget, packet ids and hold room for owned ops before the rest, and a trim keeps them. Owned
+// ops alone may pass the budget, never endpoint.MAX_MESSAGE: the credit then goes below zero, a
+// packet's worth at most, and later ticks pay it back. A full in flight holds every op back,
+// owned ones too, until it is acked or lost: the full carries them. An owned op that could not
+// go counts in Peer_Stats.owned_late. Returns false for an id past the kind's max_n, or a kind
+// with OWNED_MAX ids owned already.
+peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
+	if kind < 0 || kind >= len(p.kinds) || int(id) >= s.max_n[kind] { return false }
+	pk := &p.kinds[kind]
+	o := pk.owned[:pk.n_owned]
+	i := lower_bound(o, id)
+	has := i < len(o) && o[i] == id
+	if on == has { return true }
+	if on {
+		if pk.n_owned == OWNED_MAX { return false }
+		copy(pk.owned[i + 1:pk.n_owned + 1], pk.owned[i:pk.n_owned])
+		pk.owned[i] = id
+		pk.n_owned += 1
+	} else {
+		copy(pk.owned[i:pk.n_owned - 1], pk.owned[i + 1:pk.n_owned])
+		pk.n_owned -= 1
+	}
+	return true
 }
 
 // Finds the ids of a run in cursor order (an ascending run, then one ascending from a lower id)
@@ -651,8 +691,38 @@ find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 	defer p.cands_tick = s.tick
 	for &pk, k in p.kinds {
 		if pk.flight.unrec != 0 { fm_mark_x(s, p, &pk, k) }
+		// Owned ids are relevant whatever the game's list holds: one it lacks joins it for this walk.
+		rel := pk.relevant
+		defer pk.relevant = rel
+		if rel != nil && pk.n_owned > 0 { pk.relevant = join_owned(rel, pk.owned[:pk.n_owned], wk.rel) }
 		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
 	}
+}
+
+// rel with the owned ids it lacks: rel itself when it has them all, else the union in buf.
+@(private)
+join_owned :: proc "contextless" (rel, owned, buf: []u32) -> []u32 {
+	missing := false
+	for id in owned {
+		i := lower_bound(rel, id)
+		missing |= i == len(rel) || rel[i] != id
+	}
+	if !missing { return rel }
+	n, j := 0, 0
+	#no_bounds_check for id in rel {
+		for j < len(owned) && owned[j] < id {
+			buf[n] = owned[j]
+			n, j = n + 1, j + 1
+		}
+		j += int(j < len(owned) && owned[j] == id)
+		buf[n] = id
+		n += 1
+	}
+	#no_bounds_check for o in owned[j:] {
+		buf[n] = o
+		n += 1
+	}
+	return buf[:n]
 }
 
 @(private)
@@ -742,15 +812,38 @@ find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: 
 }
 
 // Picks ops into sel_id and sel_tag while the estimate fits budget bits; C masks are left in
-// scratch masks. Returns how many and their estimated bits.
+// scratch masks. Returns how many, their estimated bits, and pre: the ops from pre on are owned
+// ids past where the walk stopped (peer_own). Budget, packet ids and hold room for every owned
+// candidate are kept back from the walk, so an owned op always fits; the owned ids the walk meets
+// spend from the walk's share, which leaves a little of the reserve unused.
 @(private)
-select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32) {
+select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32, pre: int) {
 	v := wk
 	v.dense = 0
 	v.stop = -1
 	find_cands(s, wk, p, cur, full)
 	nk := len(p.kinds)
 	held: [16]int // S ops picked per kind: the turn kind is visited twice
+	ohold: [16]int // owned S candidates per kind, hold room kept for them
+	bud, cap_ids := budget, p.cap_ids
+	for &pk, k in p.kinds {
+		if pk.n_owned == 0 { continue }
+		for op in CLASS_OPS {
+			if full && op != .S { continue }
+			cands := cand_list(v, k, op)
+			no := 0
+			for o in pk.owned[:pk.n_owned] {
+				i := lower_bound(cands, o)
+				no += int(i < len(cands) && cands[i] == o)
+			}
+			bud -= op_estimate(s, k, op) * p.est_scale * f32(no)
+			cap_ids -= no
+			if op == .S { ohold[k] = no }
+		}
+	}
+	// Past the first stop, the walk goes on for owned ids only.
+	owned_only := false
+	pre = -1
 	for op in CLASS_OPS {
 		if full && op != .S { continue }
 		// The ring: the turn kind from its cursor to its last id, every other kind whole, then the
@@ -771,7 +864,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			sc := &wk.scratch[k]
 			// A full that sends most of a kind diffs all its slots in one pass, which vectorizes,
 			// rather than a chunk at a time. Absent slots are zero, so their masks are too.
-			if step == 0 && full && pk.relevant == nil && est * f32(na) <= budget {
+			if !owned_only && step == 0 && full && pk.relevant == nil && est * f32(na) <= bud {
 				s.codec.kinds[k].diff(ck.blk, nil, n, nil, sc.masks)
 				v.dense |= u64(1) << uint(k)
 			}
@@ -780,26 +873,39 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			hold_room := na
 			if op == .S { hold_room = (pk.cap if full else pk.cap - pk.n) - held[k] }
 			room0 := hold_room
+			hres := ohold[k] if op == .S else 0
 			tag := u8(k << 2) | u8(op)
 			diff := op != .D && !dense
+			o := Owned_Pick{s, v, p, pk, k, op, tag, ck, base, dense, est}
+			if owned_only {
+				if pk.n_owned > 0 { pick_owned(&o, cands[lo:hi], &count, &used, &hold_room) }
+				held[k] += room0 - hold_room
+				continue
+			}
 			// In chunks of about what the budget has room for: the candidate ids in cursor order,
 			// then their masks in one diff (S and D+S against zero, the fields to send; C against
 			// the base, where an id whose values came back to the base's is no change), then the
-			// ops that fit.
-			for i := lo; i < hi; {
-				room := min(p.cap_ids - count, int((budget - used) / est) + 1)
+			// ops that fit. Where the walk stops, the owned ids from there on are picked.
+			chunks: for i := lo; i < hi; {
+				room := min(cap_ids - count, int((bud - used) / est) + 1)
 				if room <= 0 {
 					v.stop, v.stop_at = int(tag), cands[i]
-					return
+					pre, owned_only = count, true
+					if pk.n_owned > 0 { pick_owned(&o, cands[i:hi], &count, &used, &hold_room) }
+					break
 				}
-				room = min(room, hold_room, hi - i)
-				if room <= 0 { break }
+				room = min(room, hold_room - hres, hi - i)
+				if room <= 0 {
+					// The tracked list is full: the owned ids still get their room.
+					if pk.n_owned > 0 { pick_owned(&o, cands[i:hi], &count, &used, &hold_room) }
+					break
+				}
 				ids := cands[i:][:room]
 				i += room
 				if diff { s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks) }
 				// The client may hold the values of a C or D+S in flight: those fields go too.
 				if diff && op == .C && pk.flight.n > 0 { #no_bounds_check for id in ids { sc.masks[id] |= fm_get(&pk.flight, id) } }
-				if !(diff && op == .C) && used + est * f32(room) <= budget && count + room <= p.cap_ids {
+				if !(diff && op == .C) && used + est * f32(room) <= bud && count + room <= cap_ids {
 					// The whole chunk fits.
 					copy(v.sel_id[count:], ids)
 					mem.set(&v.sel_tag[count], tag, room)
@@ -819,10 +925,12 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 						m += int(sc.masks[id] != 0)
 					}
 					#no_bounds_check for q in 0 ..< m {
-						if used + est > budget || count == p.cap_ids {
+						if used + est > bud || count == cap_ids {
 							v.stop, v.stop_at = int(tag), v.sel_id[c0 + q]
 							for rest in v.sel_id[c0 + q:c0 + m] { sc.masks[rest] = 0 }
-							return
+							pre, owned_only = count, true
+							if pk.n_owned > 0 { pick_owned(&o, cands[lower_bound(cands[:hi], v.stop_at):hi], &count, &used, &hold_room) }
+							break chunks
 						}
 						v.sel_tag[count] = tag
 						count += 1
@@ -831,10 +939,12 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 					continue
 				}
 				#no_bounds_check for id, j in ids {
-					if used + est > budget || count == p.cap_ids {
+					if used + est > bud || count == cap_ids {
 						if diff { for rest in ids[j:] { sc.masks[rest] = 0 } }
 						v.stop, v.stop_at = int(tag), id
-						return
+						pre, owned_only = count, true
+						if pk.n_owned > 0 { pick_owned(&o, cands[i - room + j:hi], &count, &used, &hold_room) }
+						break chunks
 					}
 					v.sel_id[count] = id
 					v.sel_tag[count] = tag
@@ -846,7 +956,55 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			held[k] += room0 - hold_room
 		}
 	}
+	if pre < 0 { pre = count }
 	return
+}
+
+@(private)
+Owned_Pick :: struct {
+	s:     ^Server,
+	v:     ^Worker,
+	p:     ^Peer,
+	pk:    ^Peer_Kind,
+	k:     int,
+	op:    Op,
+	tag:   u8,
+	ck:    ^Snap_Kind,
+	base:  ^Snap,
+	dense: bool, // the kind's masks are filled already
+	est:   f32,
+}
+
+// Picks the owned ids among cands (ascending, a piece of one visit of the walk) whatever the
+// budget: a C only if it changed. One past the packet ids or hold room the reserve kept counts
+// in owned_late.
+@(private)
+pick_owned :: proc(o: ^Owned_Pick, cands: []u32, count: ^int, used: ^f32, hold_room: ^int) {
+	pk, v, k := o.pk, o.v, o.k
+	sc := &v.scratch[k]
+	n := o.s.max_n[k]
+	for id in pk.owned[:pk.n_owned] {
+		i := lower_bound(cands, id)
+		if i == len(cands) || cands[i] != id { continue }
+		one := cands[i:][:1]
+		if o.op != .D && !o.dense {
+			o.s.codec.kinds[k].diff(o.ck.blk, o.base.kinds[k].blk if o.op == .C else nil, n, one, sc.masks)
+			if o.op == .C {
+				if pk.flight.n > 0 { sc.masks[id] |= fm_get(&pk.flight, id) }
+				if sc.masks[id] == 0 { continue }
+			}
+		}
+		if count^ == o.p.cap_ids || (o.op == .S && hold_room^ <= 0) {
+			if o.op != .D && !o.dense { sc.masks[id] = 0 }
+			o.p.stats.owned_late += 1
+			continue
+		}
+		v.sel_id[count^] = id
+		v.sel_tag[count^] = o.tag
+		count^ += 1
+		used^ += o.est
+		hold_room^ -= 1
+	}
 }
 
 // list with run after it: the first run as it is, later ones joined in buf.
@@ -958,24 +1116,33 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	avail := endpoint.MAX_MESSAGE * 8
 	if p.rate != 0 { avail = min(avail, p.credit / p.rate - p.overhead, p.cap - p.overhead) }
 	empty := SNAP_HEADER_BITS + len(p.kinds) + 7
-	if avail < empty { return nil, full }
+	// Owned ids go even past the budget (peer_own).
+	owns := false
+	for &pk in p.kinds { owns |= pk.n_owned > 0 }
+	if avail < empty && !owns { return nil, full }
 	base := ring_find(&s.ring, p.acked) if !full else nil
-	count, used := select_ops(s, wk, p, cur, base, full, f32(avail - empty))
+	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty))
+	if count == 0 && avail < empty { return nil, full }
 	nb := encode_ops(s, wk, p, cur, base, full, count)
 	if nb < 0 || nb * 8 > avail {
 		p.stats.trims += 1
-		lo, hi := 0, count - 1
-		for lo < hi {
-			mid := (lo + hi + 1) / 2
-			if b := encode_ops(s, wk, p, cur, base, full, mid); b >= 0 && b * 8 <= avail { lo = mid } else { hi = mid - 1 }
+		kept := count
+		if owns {
+			count, kept = trim_owned(s, wk, p, cur, base, full, count, pre, avail)
+		} else {
+			lo, hi := 0, count - 1
+			for lo < hi {
+				mid := (lo + hi + 1) / 2
+				if b := encode_ops(s, wk, p, cur, base, full, mid); b >= 0 && b * 8 <= avail { lo = mid } else { hi = mid - 1 }
+			}
+			for i in lo ..< count { wk.scratch[v.sel_tag[i] >> 2].masks[v.sel_id[i]] = 0 }
+			count, kept = lo, lo
 		}
-		for i in lo ..< count { wk.scratch[v.sel_tag[i] >> 2].masks[v.sel_id[i]] = 0 }
-		count = lo
-		// The walk now stops past the last op kept.
-		wk.stop = int(v.sel_tag[count - 1]) if count > 0 else -1
-		if count > 0 { wk.stop_at = v.sel_id[count - 1] + 1 }
+		// The walk now stops past the last op of the walk's own kept.
+		wk.stop = int(v.sel_tag[kept - 1]) if kept > 0 else -1
+		if kept > 0 { wk.stop_at = v.sel_id[kept - 1] + 1 }
 		nb = encode_ops(s, wk, p, cur, base, full, count)
-		assert(nb >= 0 && nb * 8 <= avail, "wire: codec.server_encode: an empty packet past the cap")
+		assert(nb >= 0 && (nb * 8 <= avail || kept == 0), "wire: codec.server_encode: an empty packet past the cap")
 	}
 	if count > 0 && used > 0 {
 		ratio := f32(nb * 8 - empty) / used * p.est_scale
@@ -986,7 +1153,8 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		if v.dense & (u64(1) << uint(k)) != 0 { mem.zero_slice(wk.scratch[k].masks[:s.max_n[k]]) }
 	}
 	wk.stats.bytes_out += nb
-	if p.rate != 0 { p.credit -= (nb * 8 + p.overhead) * p.rate }
+	// Owned ids past the budget take the credit below zero, a packet's worth at most.
+	if p.rate != 0 { p.credit = max(p.credit - (nb * 8 + p.overhead) * p.rate, -p.cap * p.rate) }
 	if full {
 		p.full_tick = t
 		p.stats.fulls += 1
@@ -998,6 +1166,74 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	return wk.out[:nb], full
 }
 
+
+// A trim with owned ids selected: the longest prefix of the walk's ops, below pre, that fits
+// avail with every owned op after it kept too (in walk order, past the prefix). Owned ops alone
+// may pass avail; past MAX_MESSAGE the last of them go, counted in owned_late. Clears the masks
+// of the ops dropped; returns the ops kept and how many of them are the prefix.
+@(private)
+trim_owned :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, count, pre, avail: int) -> (n, kept: int) {
+	v := wk
+	// The owned ops by place, at most OWNED_MAX a kind as each id has one class.
+	MAX :: OWNED_MAX * 16
+	pos: [MAX]int
+	oid: [MAX]u32
+	otag: [MAX]u8
+	no := 0
+	for i in 0 ..< count {
+		pk := &p.kinds[v.sel_tag[i] >> 2]
+		o := pk.owned[:pk.n_owned]
+		j := lower_bound(o, v.sel_id[i])
+		if j == len(o) || o[j] != v.sel_id[i] { continue }
+		pos[no], oid[no], otag[no] = i, v.sel_id[i], v.sel_tag[i]
+		no += 1
+	}
+	// The ops of a cut at mid: sel[:mid], then the owned ops from mid on, from f; what they cover
+	// goes to bk, and back after.
+	bk_id: [MAX]u32
+	bk_tag: [MAX]u8
+	try :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, mid, f, to: int, oid: []u32, otag: []u8, bk_id: []u32, bk_tag: []u8) -> int {
+		w := to - f
+		copy(bk_id[:w], wk.sel_id[mid:][:w])
+		copy(bk_tag[:w], wk.sel_tag[mid:][:w])
+		copy(wk.sel_id[mid:], oid[f:to])
+		copy(wk.sel_tag[mid:], otag[f:to])
+		b := encode_ops(s, wk, p, cur, base, full, mid + w)
+		copy(wk.sel_id[mid:], bk_id[:w])
+		copy(wk.sel_tag[mid:], bk_tag[:w])
+		return b
+	}
+	first :: proc(pos: []int, mid: int) -> int {
+		f := 0
+		for f < len(pos) && pos[f] < mid { f += 1 }
+		return f
+	}
+	lo, hi := 0, pre - 1
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		f := first(pos[:no], mid)
+		if b := try(s, wk, p, cur, base, full, mid, f, no, oid[:], otag[:], bk_id[:], bk_tag[:]); b >= 0 && b * 8 <= avail { lo = mid } else { hi = mid - 1 }
+	}
+	f := first(pos[:no], lo)
+	to := no
+	if lo == 0 {
+		// The owned ops alone, past MAX_MESSAGE: the last go.
+		for to > 0 && try(s, wk, p, cur, base, full, 0, 0, to, oid[:], otag[:], bk_id[:], bk_tag[:]) < 0 { to -= 1 }
+		p.stats.owned_late += no - to
+	}
+	// Clear the masks of what goes: the walk's ops from lo on, the owned past to.
+	q := f
+	for i in lo ..< count {
+		if q < no && pos[q] == i {
+			q += 1
+			if q <= to { continue }
+		}
+		wk.scratch[v.sel_tag[i] >> 2].masks[v.sel_id[i]] = 0
+	}
+	copy(v.sel_id[lo:], oid[f:to])
+	copy(v.sel_tag[lo:], otag[f:to])
+	return lo + max(to - f, 0), lo
+}
 
 // The end of the run of tags equal to tags[i].
 @(private)

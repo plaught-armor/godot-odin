@@ -1629,6 +1629,13 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 			rels[i] = r[:]
 		}
 		a[i].kinds[0].relevant, b[i].kinds[0].relevant = rels[i], rels[i]
+		// Some clients own ships, outside their relevant lists too, and a unit.
+		if i % 3 != 0 {
+			for side in ([2]^Peer{&a[i], &b[i]}) {
+				for id in ([3]u32{u32(i), u32(i) + 40, 7}) { testing.expect(t, peer_own(&w.server, side, 0, id)) }
+				testing.expect(t, peer_own(&w.server, side, 1, u32(i * 3)))
+			}
+		}
 	}
 	defer for i in 0 ..< np {
 		peer_destroy(&w.server, &a[i])
@@ -1707,6 +1714,63 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 		unrecorded += b[i].stats.unrecorded
 	}
 	if slots != 0 { testing.expectf(t, unrecorded > 0, "%d workers: no op went unrecorded", nw) }
+	testing.expect_value(t, errors, 0)
+}
+
+// Owned ids under a budget far too small for the rest, two of them outside the relevant list:
+// each goes the tick it changes, and the other ids lag.
+@(test)
+snap_owned :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 91))
+	defer world_destroy(&w)
+	for _ in 0 ..< 60 { world_step(&w, true, false, nil, 0) }
+	peer_destroy(&w.server, &w.peer)
+	testing.expect(t, peer_init(&w.server, &w.peer, 3000, 60))
+	// Ships: two odd ids, which the even-only relevant list lacks, and an even one; one unit.
+	ships: [dynamic]u32
+	defer delete(ships)
+	rel: [dynamic]u32
+	defer delete(rel)
+	for id in 0 ..< u32(SHIPS) {
+		if !id_has(w.server.ids[0].present, id) { continue }
+		if id % 2 == 0 { append(&rel, id) }
+		if len(ships) < 3 && (id % 2 == 1 || len(ships) == 2) { append(&ships, id) }
+	}
+	unit := u32(0)
+	for !id_has(w.server.ids[1].present, unit) { unit += 1 }
+	testing.expect_value(t, len(ships), 3)
+	w.peer.kinds[0].relevant = rel[:]
+	for id in ships { testing.expect(t, peer_own(&w.server, &w.peer, 0, id)) }
+	testing.expect(t, peer_own(&w.server, &w.peer, 1, unit))
+	// Off and on again keeps the list sorted and unique.
+	testing.expect(t, peer_own(&w.server, &w.peer, 0, ships[1], false))
+	testing.expect(t, peer_own(&w.server, &w.peer, 0, ships[1]))
+	testing.expect(t, peer_own(&w.server, &w.peer, 0, ships[1]))
+	testing.expect_value(t, w.peer.kinds[0].n_owned, 3)
+	testing.expect(t, !peer_own(&w.server, &w.peer, 0, u32(SHIPS)))
+	lagged, low := 0, 0
+	for tick in 1 ..= 120 {
+		world_step(&w, false)
+		for id in ships { w.ships[id].pos.x = clamp(w.ships[id].pos.x + 0.5, -4096, 4096) if tick % 2 == 0 else w.ships[id].pos.x - 0.25 }
+		w.units[unit].hp = f32(tick % 1000)
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !testing.expectf(t, pkt != nil, "tick %d: no packet", tick) { return }
+		if !world_apply(t, &w, pkt) { return }
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+		for id in ships {
+			d := abs(w.got_ships[id].pos.x - w.ships[id].pos.x)
+			if !testing.expectf(t, d <= 0.006, "tick %d: owned ship %d at %v, want %v", tick, id, w.got_ships[id].pos.x, w.ships[id].pos.x) { return }
+		}
+		if !testing.expectf(t, w.got_units[unit].hp == w.units[unit].hp, "tick %d: owned unit %d hp %v, want %v", tick, unit, w.got_units[unit].hp, w.units[unit].hp) { return }
+		for id in rel { lagged += int(abs(w.got_ships[id].pos.x - w.ships[id].pos.x) > 0.006) }
+		low = min(low, w.peer.credit)
+	}
+	testing.expectf(t, lagged > 0, "the budget sent every ship")
+	// The owned ops alone passed the budget: trims kept them, and the credit went below zero.
+	testing.expectf(t, w.peer.stats.trims > 0 && low < 0, "%d trims, credit down to %d", w.peer.stats.trims, low)
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
 	testing.expect_value(t, errors, 0)
 }
 
