@@ -134,6 +134,14 @@ destroy :: proc(it: ^Interest) {
 	it^ = {}
 }
 
+// The bytes it holds, fixed at init; the views' output sets are the caller's.
+memory :: proc "contextless" (it: ^Interest) -> int {
+	b := (len(it.slot_key) + len(it.cell_key) + len(it.view_live) + len(it.view_exact) + len(it.view_grid)) * 8
+	b += (len(it.slot_cell) + len(it.cell_count) + len(it.cell_start) + len(it.built_by) + len(it.view_cell)) * 4
+	b += (len(it.ent_cell) + len(it.ent_id) + len(it.order)) * 4 + len(it.view_pos) * 12
+	return b + (len(it.view_groups) + len(it.groups) + len(it.always)) * 8
+}
+
 // The game's id-indexed positions, read each update for present ids. One of the two is used.
 set_positions_2d :: proc(it: ^Interest, pos: [][2]f32) -> bool {
 	if it.dims != 2 || len(pos) < it.max_n {

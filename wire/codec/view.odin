@@ -30,6 +30,7 @@ package codec
 
 import "base:intrinsics"
 import "core:mem"
+import "core:slice"
 import "../bits"
 import "../endpoint"
 
@@ -91,6 +92,18 @@ View_Server :: struct {
 	sel_id:  []u32,
 	sel_tag: []u8, // kind << 2 | op
 	sum_n:   int,
+	// One encode's active words per kind, ascending: words where h or relevant has a bit, the
+	// only words with candidates. act_from[k] is kind k's start, act_n[k] its count.
+	act:      []u32,
+	act_from: []int,
+	act_n:    []int,
+	// Each class's candidate words over the active words, len(Op) runs of sum_w; cand_ops[k] has
+	// a bit for each class with any candidate in kind k.
+	cand:     []u64,
+	cand_ops: []u8,
+	sum_w:    int,
+	// Kinds whose masks a full filled in one dense pass, a bit each: commit clears them all.
+	dense: u64,
 }
 
 @(private)
@@ -115,7 +128,16 @@ view_server_init :: proc(s: ^Server) -> bool {
 	}
 	v.sel_id, errs[5] = make([]u32, v.sum_n, s.allocator)
 	v.sel_tag, errs[6] = make([]u8, v.sum_n, s.allocator)
-	return errs[5] == nil && errs[6] == nil
+	sum_w := 0
+	for n in s.max_n { sum_w += (n + 63) / 64 }
+	v.act, errs[7] = make([]u32, sum_w, s.allocator)
+	v.act_from, errs[0] = make([]int, nk, s.allocator)
+	v.act_n, errs[1] = make([]int, nk, s.allocator)
+	v.cand, errs[2] = make([]u64, sum_w * len(Op), s.allocator)
+	v.cand_ops, errs[3] = make([]u8, nk, s.allocator)
+	v.sum_w = sum_w
+	for e in errs { if e != nil { return false } }
+	return true
 }
 
 @(private)
@@ -133,6 +155,11 @@ view_server_destroy :: proc(s: ^Server) {
 	delete(v.since, s.allocator)
 	delete(v.sel_id, s.allocator)
 	delete(v.sel_tag, s.allocator)
+	delete(v.act, s.allocator)
+	delete(v.act_from, s.allocator)
+	delete(v.act_n, s.allocator)
+	delete(v.cand, s.allocator)
+	delete(v.cand_ops, s.allocator)
 }
 
 @(private)
@@ -326,21 +353,8 @@ fly_list :: proc "contextless" (p: ^Peer, slot, k: int, op: Op) -> []u32 {
 	return p.fly_ids[slot * p.cap_ids + at:][:p.fly_n[base + k * len(Op) + int(op)]]
 }
 
-// The candidates of op in word wi of kind k.
 @(private)
-cand_word :: #force_inline proc "contextless" (pk: ^Peer_Kind, cur: ^Snap_Kind, since: []u64, wi: int, op: Op, full: bool) -> u64 {
-	rp := cur.present[wi]
-	if pk.relevant != nil { rp &= pk.relevant[wi] }
-	if full { return rp if op == .S else 0 }
-	h, pp := pk.h[wi], pk.p[wi]
-	switch op {
-	case .D: return h &~ rp &~ pp
-	case .S: return rp &~ h &~ pp
-	case .DS: return h & rp & pk.x[wi] &~ pp &~ pk.u[wi]
-	case .C: return h & rp &~ pk.x[wi] &~ pp &~ pk.u[wi] & since[wi]
-	}
-	return 0
-}
+present_word :: #force_inline proc "contextless" (ck: ^Snap_Kind, rel: []u64, wi: int) -> u64 #no_bounds_check { return ck.present[wi] & rel[wi] }
 
 // The estimated bits of one op of kind k, before est_scale.
 @(private)
@@ -362,43 +376,119 @@ op_estimate :: #force_inline proc "contextless" (s: ^Server, k: int, op: Op) -> 
 @(private)
 select_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32) {
 	v := &s.view
+	v.dense = 0
+	// Every class's candidates in one pass over the active words, with rp the present relevant ids
+	// and ~p the ids no packet in flight carries an op for: S ~h & rp, D h & ~rp, D+S h & rp & x &
+	// ~u, C h & rp & ~x & ~u & since (changed after acked).
+	for &pk, k in p.kinds {
+		ck := &cur.kinds[k]
+		rel := pk.relevant if pk.relevant != nil else ck.present
+		from := v.act_from[k]
+		act := v.act[from:][:v.act_n[k]]
+		cs := v.cand[from:]
+		any: [len(Op)]u64
+		if full {
+			#no_bounds_check for wi, j in act {
+				m := present_word(ck, rel, int(wi))
+				cs[j] = m
+				any[Op.S] |= m
+			}
+		} else {
+			since := tick_words(v.since[k], len(pk.h), p.acked)
+			sw := v.sum_w
+			#no_bounds_check for wi, j in act {
+				w := int(wi)
+				rp := ck.present[w] & rel[w]
+				h, x, live := pk.h[w], pk.x[w], ~pk.p[w]
+				ss := ~h & rp & live
+				d := h & ~rp & live
+				ds := h & rp & x & live & ~pk.u[w]
+				c := h & rp & ~x & live & ~pk.u[w] & since[w]
+				cs[j] = ss
+				cs[j + sw] = d
+				cs[j + 2 * sw] = ds
+				cs[j + 3 * sw] = c
+				any[Op.S] |= ss
+				any[Op.D] |= d
+				any[Op.DS] |= ds
+				any[Op.C] |= c
+			}
+		}
+		ops: u8
+		for a, op in any { ops |= u8(a != 0) << uint(op) }
+		v.cand_ops[k] = ops
+	}
 	for op in CLASS_OPS {
 		if full && op != .S { continue }
 		for &pk, k in p.kinds {
+			if v.cand_ops[k] & (u8(1) << uint(op)) == 0 { continue }
 			n := s.max_n[k]
-			w := len(pk.h)
 			ck := &cur.kinds[k]
-			since := tick_words(v.since[k], w, p.acked) if !full else nil
 			est := op_estimate(s, k, op) * p.est_scale
 			start := pk.cursor[op] % n
 			sw, sb := start >> 6, uint(start & 63)
 			sc := &s.scratch[k]
-			for i in 0 ..= w {
-				wi := (sw + i) % w
-				m := cand_word(&pk, ck, since, wi, op, full)
-				if i == 0 { m &= ~u64(0) << sb }
-				if i == w { m &= (u64(1) << sb) - 1 }
-				if m == 0 { continue }
-				id0 := u32(wi << 6)
-				if op != .D {
-					// Masks a word at a time: S and D+S against zero (the fields to send), C against
-					// the base, where an id whose values came back to the base's is no change.
-					nb := 0
-					for mm := m; mm != 0; mm &= mm - 1 {
-						sc.c[nb] = id0 + u32(intrinsics.count_trailing_zeros(mm))
+			// The active words from the cursor's word on, then from the first up to it, whose
+			// bits below the cursor go last.
+			act := v.act[v.act_from[k]:][:v.act_n[k]]
+			cands := v.cand[int(op) * v.sum_w + v.act_from[k]:][:len(act)]
+			na := len(act)
+			if na == 0 { continue }
+			// A full that sends most of a kind diffs all its slots in one pass, which vectorizes,
+			// rather than a word at a time. Absent slots are zero, so their masks are too.
+			if full && pk.relevant == nil && est * f32(present_count(ck.present)) <= budget {
+				s.codec.kinds[k].diff(ck.blk, nil, n, nil, sc.masks)
+				v.dense |= u64(1) << uint(k)
+			}
+			dense := v.dense & (u64(1) << uint(k)) != 0
+			j0, _ := slice.binary_search(act, u32(sw))
+			if j0 == na { j0 = 0 }
+			tag := u8(k << 2) | u8(op)
+			diff := op != .D && !dense
+			// In chunks of about what the budget has room for: the candidate ids in cursor order,
+			// then their masks in one diff (S and D+S against zero, the fields to send; C against
+			// the base, where an id whose values came back to the base's is no change), then the
+			// ops that fit.
+			i := 0
+			for i <= na {
+				room := min(p.cap_ids - count, int((budget - used) / est) + 1)
+				if room <= 0 { return }
+				nb := 0
+				#no_bounds_check for ; i <= na && nb < room; i += 1 {
+					idx := j0 + i
+					if idx >= na { idx -= na }
+					wi := int(act[idx])
+					if i == na && wi != sw { i += 1; break }
+					m := cands[idx]
+					if wi == sw {
+						if i == 0 { m &= ~u64(0) << sb }
+						if i == na { m &= (u64(1) << sb) - 1 }
+					}
+					id0 := u32(wi << 6)
+					for ; m != 0; m &= m - 1 {
+						sc.c[nb] = id0 + u32(intrinsics.count_trailing_zeros(m))
 						nb += 1
 					}
-					s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, sc.c[:nb], sc.masks)
-					if op == .C { for id in sc.c[:nb] { if sc.masks[id] == 0 { m &~= u64(1) << (id & 63) } } }
 				}
-				for ; m != 0; m &= m - 1 {
-					id := id0 + u32(intrinsics.count_trailing_zeros(m))
+				if nb == 0 { continue }
+				ids := sc.c[:nb]
+				if diff { s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks) }
+				if !(diff && op == .C) && used + est * f32(nb) <= budget && count + nb <= p.cap_ids {
+					// The whole chunk fits.
+					copy(v.sel_id[count:], ids)
+					mem.set(&v.sel_tag[count], tag, nb)
+					count += nb
+					used += est * f32(nb)
+					continue
+				}
+				#no_bounds_check for id, j in ids {
+					if diff && op == .C && sc.masks[id] == 0 { continue }
 					if used + est > budget || count == p.cap_ids {
-						for mm := m; mm != 0; mm &= mm - 1 { sc.masks[id0 + u32(intrinsics.count_trailing_zeros(mm))] = 0 }
+						if diff { for rest in ids[j:] { sc.masks[rest] = 0 } }
 						return
 					}
 					v.sel_id[count] = id
-					v.sel_tag[count] = u8(k << 2) | u8(op)
+					v.sel_tag[count] = tag
 					count += 1
 					used += est
 				}
@@ -418,16 +508,22 @@ encode_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, count: in
 	for k in s.codec.wire_order {
 		kd := &s.codec.kinds[k]
 		sc := &s.scratch[k]
+		// Each class is one run of the selection (see commit_ops).
 		ns, nd, nc := 0, 0, 0
-		for i in 0 ..< count {
-			if int(v.sel_tag[i] >> 2) != k { continue }
-			id := v.sel_id[i]
-			switch Op(v.sel_tag[i] & 3) {
-			case .S: sc.s[ns] = id; ns += 1
-			case .D: sc.d[nd] = id; nd += 1
-			case .DS: sc.s[ns] = id; ns += 1; sc.d[nd] = id; nd += 1
-			case .C: sc.c[nc] = id; nc += 1
+		for i := 0; i < count; {
+			j := run_end(v.sel_tag[:count], i)
+			if int(v.sel_tag[i] >> 2) == k {
+				run := v.sel_id[i:j]
+				switch Op(v.sel_tag[i] & 3) {
+				case .S: ns += copy(sc.s[ns:], run)
+				case .D: nd += copy(sc.d[nd:], run)
+				case .DS:
+					ns += copy(sc.s[ns:], run)
+					nd += copy(sc.d[nd:], run)
+				case .C: nc += copy(sc.c[nc:], run)
+				}
 			}
+			i = j
 		}
 		if ns + nd + nc == 0 {
 			bits.put(&w, 0, 1)
@@ -439,18 +535,20 @@ encode_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, count: in
 		bits.ids_put(&w, m, sc.d[:nd], s.bits, sc.d)
 		bits.ids_put(&w, m, sc.c[:nc], s.bits, sc.c)
 		prev: u64
+		lw := w // in registers: see lane_put
 		for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
 			for id in list {
 				mask := sc.masks[id]
 				if mask == prev {
-					bits.put(&w, 1, 1)
+					bits.put(&lw, 1, 1)
 					continue
 				}
-				bits.put(&w, 0, 1)
-				mask_put(&w, mask, kd.fields)
+				bits.put(&lw, 0, 1)
+				mask_put(&lw, mask, kd.fields)
 				prev = mask
 			}
 		}
+		w = lw
 		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], sc.s[:ns], sc.c[:nc], sc.masks)
 	}
 	n, ok := bits.finish(&w)
@@ -466,9 +564,17 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 	v := &s.view
 	t := s.tick
 	cur := &s.ring[t % SNAP_RING]
+	at := 0
 	for &pk, k in p.kinds {
 		ch := tick_words(v.changed[k], len(pk.u), t)
-		for wi in 0 ..< len(pk.u) { pk.u[wi] &~= ch[wi] }
+		rel := pk.relevant if pk.relevant != nil else cur.kinds[k].present
+		v.act_from[k] = at
+		#no_bounds_check for wi in 0 ..< len(pk.u) {
+			pk.u[wi] &~= ch[wi]
+			v.act[at] = u32(wi)
+			at += int((pk.h[wi] | rel[wi]) != 0)
+		}
+		v.act_n[k] = at - v.act_from[k]
 	}
 	if p.rate != 0 { p.credit = min(p.credit + p.per_tick, p.cap * p.rate) }
 	for ft in p.fly_tick {
@@ -511,6 +617,9 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 		p.est_scale = clamp(ratio * 1.05, 1.0 / 64, 1)
 	}
 	commit_ops(s, p, full, count)
+	for k in 0 ..< len(p.kinds) {
+		if v.dense & (u64(1) << uint(k)) != 0 { mem.zero_slice(s.scratch[k].masks[:s.max_n[k]]) }
+	}
 	s.stats.bytes_out += nb
 	if p.rate != 0 { p.credit -= (nb * 8 + p.overhead) * p.rate }
 	if full {
@@ -524,6 +633,20 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 	return s.out[:nb], full
 }
 
+@(private)
+present_count :: proc "contextless" (words: []u64) -> (n: int) {
+	for w in words { n += int(intrinsics.count_ones(w)) }
+	return
+}
+
+// The end of the run of tags equal to tags[i].
+@(private)
+run_end :: #force_inline proc "contextless" (tags: []u8, i: int) -> int #no_bounds_check {
+	j := i + 1
+	for j < len(tags) && tags[j] == tags[i] { j += 1 }
+	return j
+}
+
 // Files the sent ops in the packet's slot and marks them in p and u; clears their masks.
 @(private)
 commit_ops :: proc(s: ^Server, p: ^Peer, full: bool, count: int) {
@@ -531,8 +654,12 @@ commit_ops :: proc(s: ^Server, p: ^Peer, full: bool, count: int) {
 	nk := len(p.kinds)
 	slot := int(s.tick % FLY)
 	counts := p.fly_n[slot * nk * len(Op):][:nk * len(Op)]
-	mem.zero_slice(counts)
-	for i in 0 ..< count { counts[int(v.sel_tag[i] >> 2) * len(Op) + int(v.sel_tag[i] & 3)] += 1 }
+	for &c in counts { c = 0 } // a few words: no memset call
+	for i := 0; i < count; {
+		j := run_end(v.sel_tag[:count], i)
+		counts[v.sel_tag[i]] += i32(j - i)
+		i = j
+	}
 	offs: [64]i32
 	assert(nk * len(Op) <= len(offs), "wire: codec: more than 16 kinds")
 	at: i32
@@ -541,26 +668,35 @@ commit_ops :: proc(s: ^Server, p: ^Peer, full: bool, count: int) {
 		at += c
 	}
 	ids := p.fly_ids[slot * p.cap_ids:][:p.cap_ids]
-	for i in 0 ..< count {
+	// select_ops picks each class of each kind in one run, in cursor order: its ids go to the
+	// class's place in the slot, and its last id moves the cursor.
+	for i := 0; i < count; {
 		tag := int(v.sel_tag[i])
+		j := run_end(v.sel_tag[:count], i)
+		run := v.sel_id[i:j]
+		copy(ids[offs[tag]:], run)
 		k, op := tag >> 2, Op(tag & 3)
-		id := v.sel_id[i]
-		ids[offs[tag]] = id
-		offs[tag] += 1
 		pk := &p.kinds[k]
-		wi, bit := id >> 6, u64(1) << (id & 63)
-		switch op {
+		masks := s.scratch[k].masks
+		#no_bounds_check switch op {
 		case .S:
-			if (pk.h[wi] | pk.p[wi]) & bit == 0 { hold_inc(s, k, id) }
-			pk.p[wi] |= bit
+			for id in run {
+				wi, bit := id >> 6, u64(1) << (id & 63)
+				if (pk.h[wi] | pk.p[wi]) & bit == 0 { hold_inc(s, k, id) }
+				pk.p[wi] |= bit
+				masks[id] = 0
+			}
 		case .D:
-			pk.p[wi] |= bit
+			for id in run { pk.p[id >> 6] |= u64(1) << (id & 63) }
 		case .DS, .C:
-			pk.u[wi] |= bit
+			for id in run {
+				pk.u[id >> 6] |= u64(1) << (id & 63)
+				masks[id] = 0
+			}
 		}
-		s.scratch[k].masks[id] = 0
-		p.stats.ops[op] += 1
-		pk.cursor[op] = (int(id) + 1) % s.max_n[k]
+		p.stats.ops[op] += j - i
+		pk.cursor[op] = (int(run[len(run) - 1]) + 1) % s.max_n[k]
+		i = j
 	}
 	p.fly_tick[slot] = s.tick
 	p.fly_full[slot] = full

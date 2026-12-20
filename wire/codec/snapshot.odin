@@ -442,7 +442,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	}
 	fault := Fault.None
 	for k in c.codec.wire_order {
-		fault = decode_kind(c, k, base, &r)
+		fault = decode_kind(c, k, base, base == prev, &r)
 		if fault != .None { break }
 	}
 	if fault == .None {
@@ -471,7 +471,8 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 }
 
 @(private)
-decode_kind :: proc(c: ^Client, k: int, base: ^Snap, r: ^bits.Reader) -> Fault {
+// on_prev: the base is the tick the build was copied from, so its C slots are already there.
+decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader) -> Fault {
 	full := base == nil
 	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
@@ -494,7 +495,7 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, r: ^bits.Reader) -> Fault {
 		bb := &base.kinds[k]
 		for id in sc.c[:sc.nc] {
 			if !id_has(bk.present, id) || !id_has(bb.present, id) { return .Id }
-			slot_copy(kd, bk.blk, bb.blk, n, id)
+			if !on_prev { slot_copy(kd, bk.blk, bb.blk, n, id) }
 		}
 	}
 	for id in sc.s[:sc.ns] {
@@ -546,7 +547,11 @@ slot_copy :: proc "contextless" (kd: ^Kind, dst, src: []u8, max_n: int, id: u32)
 	for size, si in ([3]int{4, 2, 1}) {
 		for l in 0 ..< kd.lanes[si] {
 			o := at + (l * max_n + int(id)) * size
-			copy(dst[o:][:size], src[o:][:size])
+			switch size {
+			case 4: (^u32)(&dst[o])^ = (^u32)(&src[o])^
+			case 2: (^u16)(&dst[o])^ = (^u16)(&src[o])^
+			case: dst[o] = src[o]
+			}
 		}
 		at += kd.lanes[si] * size * max_n
 	}

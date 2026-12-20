@@ -187,7 +187,9 @@ bench_snapshot :: proc(n: int, cd: ^codec.Codec, shuffle: string) -> f64 {
 		id, _ := codec.server_spawn(&server, 0)
 		units[id] = {pos = {f32(i), 0, f32(i / 32)}, hp = 1000, alive = true}
 	}
-	peer: codec.Peer
+	peer, fresh: codec.Peer
+	if !codec.peer_init(&server, &peer) { return -1 }
+	defer codec.peer_destroy(&server, &peer)
 	full_enc, full_app, delta_enc, delta_app: time.Duration
 	bytes_full, bytes_delta: int
 	rng := u32(1)
@@ -203,10 +205,11 @@ bench_snapshot :: proc(n: int, cd: ^codec.Codec, shuffle: string) -> f64 {
 		codec.server_ack(&server, &peer, codec.client_ack(&client))
 		if round % 2 == 0 {
 			// A full snapshot, as to a new client.
-			fresh: codec.Peer
+			if !codec.peer_init(&server, &fresh) { return -1 }
 			t0 := time.tick_now()
 			pkt, _ := codec.server_encode(&server, &fresh)
 			full_enc += time.tick_since(t0)
+			codec.peer_destroy(&server, &fresh)
 			bytes_full += len(pkt)
 			t0 = time.tick_now()
 			if codec.client_apply(&client, pkt) != .None { fmt.eprintln("full refused"); return -1 }
@@ -271,19 +274,23 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES)
 main :: proc() {
 	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
 	// profiling them, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
-	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin). Every row runs even when a gate before it failed; the failures are printed
+	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin), "wbench view" only the culling
+	// and budget rows (view.odin). Every row runs even when a gate before it failed; the failures are printed
 	// together at the end, and any fails the run.
 	arg := os.args[1] if len(os.args) >= 2 else ""
 	switch arg {
 	case "uring": bench_uring()
 	case "flood": bench_flood()
 	case "rekey": bench_rekey()
+	case "view": bench_view()
+	case "view-once": bench_view(true)
 	case:
 		if arg != "snapshot" && arg != "messages" { bench_io() }
 		if arg == "" {
 			bench_rekey()
 			bench_uring()
 			bench_flood()
+			bench_view()
 		}
 		if arg != "messages" { bench_codec() }
 		if !bench_messages() { gate_fail("message bench: its FAIL lines are above") }
