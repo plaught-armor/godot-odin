@@ -38,8 +38,9 @@ package codec
 // half_life (PRED_HALF_LIFE, 100 ms), so the drawn values glide onto the state. Corrections stack:
 // one before the last decayed adds to what is left. predict_snap_dist sets a distance per kind
 // past which a float field's offset is dropped instead (a teleport draws at once). A snapshot
-// taken without a compare (ahead, too_far, forced) is not smoothed: its jump draws at once. An id added
-// starts with no offset.
+// taken without a compare (ahead, too_far, forced) folds the same way: a too_far take pulls the
+// state back by about the lead and the forced replay pushes it forward again, and the drawn values
+// stay put through both, the offset left being the real error. An id added starts with no offset.
 //
 // A snapshot past the predicted tick (ahead: the client runs behind the server) puts the state at
 // its tick T, which becomes the newest predicted tick. Live ticks up to T then capture their input
@@ -305,25 +306,33 @@ predict_reconcile :: proc(p: ^Predict) {
 	e := int(tt % PRED_RING)
 	if p.newest == 0 || tt > p.newest {
 		p.stats.ahead += 1
+		pred_hold(p)
 		pred_take_snap(p, snap)
 		// The state is now tick tt's: record it so the live ticks resume after it.
 		pred_capture(p, tt, false)
 		p.newest, p.taken = tt, tt
+		pred_fold(p)
 		return
 	}
 	if p.newest - tt >= PRED_RING || p.ticks[e] != tt {
 		// The state takes tick tt's values while the clock stays at N: the inputs past tt are still
 		// the ones the server applies, but every predicted row is from before the take.
 		p.stats.too_far += 1
+		pred_hold(p)
 		pred_take_snap(p, snap)
 		p.stale = true
+		// Row N holds the state as it now is, the old side of whatever reconcile does next.
+		pred_capture(p, p.newest, true)
+		pred_fold(p)
 		return
 	}
 	if p.stale[e] {
 		// Nothing to compare against: the snapshot is the state, replayed up to N.
 		p.stats.forced += 1
+		pred_hold(p)
 		pred_take_snap(p, snap)
 		pred_replay(p, snap, tt)
+		pred_fold(p)
 		return
 	}
 	p.stats.checks += 1
@@ -342,14 +351,41 @@ predict_reconcile :: proc(p: ^Predict) {
 	// (all equal) or as the old side of the correction.
 	pred_restore(p, n)
 	if wrong == 0 { return }
-	for &pk, k in p.kinds {
-		pk.fold = pk.valid[n] & pk.used
-		pred_smooth(p, k, .Save, pred_ids(&pk, pk.fold), nil, 0)
-	}
+	pred_save(p, n)
 	p.stats.mispredicts += 1
 	p.stats.wrong += wrong
 	pred_take_snap(p, snap)
 	pred_replay(p, snap, tt)
+	pred_fold(p)
+}
+
+// Before a take without a compare: the ids recorded at N take those values back (the apply wrote
+// the snapshot over them) and are saved as the old side of the correction. None recorded at N
+// (the first snapshot): nothing saved.
+@(private)
+pred_hold :: proc(p: ^Predict) {
+	n := int(p.newest % PRED_RING)
+	if p.newest == 0 || p.ticks[n] != p.newest {
+		for &pk in p.kinds { pk.fold = 0 }
+		return
+	}
+	pred_restore(p, n)
+	pred_save(p, n)
+}
+
+// The ids recorded at ring entry e, in the game's fields, saved as the old side of a correction.
+@(private)
+pred_save :: proc(p: ^Predict, e: int) {
+	for &pk, k in p.kinds {
+		pk.fold = pk.valid[e] & pk.used
+		pred_smooth(p, k, .Save, pred_ids(&pk, pk.fold), nil, 0)
+	}
+}
+
+// Every state change reconcile makes folds old - new into the saved ids' offsets (past the kind's
+// snap distance: dropped, drawn at once).
+@(private)
+pred_fold :: proc(p: ^Predict) {
 	for &pk, k in p.kinds { pred_smooth(p, k, .Fold, pred_ids(&pk, pk.fold), nil, pk.snap) }
 }
 

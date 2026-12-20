@@ -224,13 +224,15 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 	return true
 }
 
-// How far apart two ships draw: the largest of the position and velocity distances and the
-// quaternions' component distance (the nearer of q and -q).
+// How far apart two ships draw: the largest of the position and velocity distances, the yaw's
+// distance around the circle and the quaternions' component distance (the nearer of q and -q).
 @(private = "file")
 ship_dist :: proc(a, b: Test_Ship) -> f32 {
 	qa, qb := transmute([4]f32)a.rot, transmute([4]f32)b.rot
 	dq := min(linalg.length(qa - qb), linalg.length(qa + qb))
-	return max(linalg.length(a.pos - b.pos), linalg.length(a.vel - b.vel), abs(a.yaw - b.yaw), dq)
+	dy := abs(a.yaw - b.yaw)
+	dy = min(dy, abs(dy - 6.2832)) // yaw wraps: 0 and 6.2832 are one angle
+	return max(linalg.length(a.pos - b.pos), linalg.length(a.vel - b.vel), dy, dq)
 }
 
 @(private = "file")
@@ -376,51 +378,69 @@ predict_too_far :: proc(t: ^testing.T) {
 
 // A round trip past the ring, then a short one: the first snapshot within reach lands on a stale
 // row, taken and replayed up to N without a compare; from then on every snapshot compares exact.
+// The drawn ships never move across a reconcile: each take pulls the state back by about the lead
+// and the forced replay pushes it forward again, both folded into the offsets, which glide out to
+// the state. With a snap distance under the pull-back, the takes draw at once (the ships jump).
 @(test)
 predict_too_far_recover :: proc(t: ^testing.T) {
-	s: Sim
-	defer sim_destroy(&s)
-	if !sim_init(t, &s, 62, lead = 40, up = 2, down = PRED_RING - 40) { return }
-	if !sim_run(t, &s, 200) { return }
-	b := s.pred.stats
-	testing.expectf(t, b.too_far > 100 && b.checks == 0 && b.forced == 0 && b.replayed == 0, "%v", b)
-	// The snapshots still in flight arrive after the first fresh ones and are older: refused.
-	s.down = 3
-	if !sim_run(t, &s, 200) { return }
-	st := s.pred.stats
-	testing.expectf(t, st.forced == 1 && st.replayed - b.replayed == 40 + 3 && st.checks > 190 && st.mispredicts == 0 && st.wrong == 0 && st.resets == 0, "%v", st)
-	// Too far again, then every snapshot lost for longer than the lead: the first one after lands
-	// on a row a live tick stepped after the last take, stale too. (The server resends in full only
-	// after the loss shows, so the snapshots resume some ticks later.)
-	s.down = PRED_RING - 40
-	if !sim_run(t, &s, 200) { return }
-	b = s.pred.stats
-	testing.expectf(t, b.too_far > st.too_far + 100 && b.checks < st.checks + 30 && b.forced == 1 && b.mispredicts == 0, "%v", b)
-	s.down = 3
-	clear(&s.downq)
-	for _ in 0 ..< 45 {
-		if !sim_tick(t, &s) { return }
+	for snap in ([2]f32{0, 0.05}) {
+		s: Sim
+		defer sim_destroy(&s)
+		if !sim_init(t, &s, 62, lead = 40, up = 2, down = PRED_RING - 40) { return }
+		s.draw = make(#soa[]Test_Ship, PSHIPS)
+		s.smooth = true
+		predict_snap_dist(&s.pred, 0, snap)
+		if !sim_run(t, &s, 200) { return }
+		b := s.pred.stats
+		testing.expectf(t, b.too_far > 100 && b.checks == 0 && b.forced == 0 && b.replayed == 0, "%v", b)
+		// The snapshots still in flight arrive after the first fresh ones and are older: refused.
+		s.down = 3
+		if !sim_run(t, &s, 200) { return }
+		st := s.pred.stats
+		testing.expectf(t, st.forced == 1 && st.replayed - b.replayed == 40 + 3 && st.checks > 190 && st.mispredicts == 0 && st.wrong == 0 && st.resets == 0, "%v", st)
+		// Too far again, then every snapshot lost for longer than the lead: the first one after lands
+		// on a row a live tick stepped after the last take, stale too. (The server resends in full only
+		// after the loss shows, so the snapshots resume some ticks later.)
+		s.down = PRED_RING - 40
+		if !sim_run(t, &s, 200) { return }
+		b = s.pred.stats
+		testing.expectf(t, b.too_far > st.too_far + 100 && b.checks < st.checks + 30 && b.forced == 1 && b.mispredicts == 0, "%v", b)
+		s.down = 3
 		clear(&s.downq)
+		for _ in 0 ..< 45 {
+			if !sim_tick(t, &s) { return }
+			clear(&s.downq)
+		}
+		testing.expectf(t, s.pred.stats.too_far == b.too_far && s.pred.stats.checks == b.checks, "%v %v", b, s.pred.stats)
+		b = s.pred.stats
+		if !sim_run(t, &s, 200) { return }
+		st = s.pred.stats
+		testing.expectf(t, st.forced == 2 && st.too_far == b.too_far && st.replayed - b.replayed == 40 + 3 && st.checks - b.checks > 150 && st.mispredicts == 0 && st.wrong == 0 && st.resets == 0, "%v %v", b, st)
+		testing.expect_value(t, s.isrv.stats.ahead, 0)
+		testing.expect_value(t, perrors, 0)
+		if snap == 0 {
+			testing.expectf(t, s.jump < 1e-3, "snap %v: drawn ships moved %v across a reconcile", snap, s.jump)
+		} else {
+			testing.expectf(t, s.jump > 0.5, "snap %v: drawn ships moved only %v across the takes", snap, s.jump)
+		}
+		// 200 ticks since the last take, 33 half-lives: the offsets are gone.
+		for id in s.owned { testing.expectf(t, ship_dist(s.draw[id], s.got[id]) < 1e-3, "snap %v id %d: drawn %v, state %v", snap, id, s.draw[id], s.got[id]) }
 	}
-	testing.expectf(t, s.pred.stats.too_far == b.too_far && s.pred.stats.checks == b.checks, "%v %v", b, s.pred.stats)
-	b = s.pred.stats
-	if !sim_run(t, &s, 200) { return }
-	st = s.pred.stats
-	testing.expectf(t, st.forced == 2 && st.too_far == b.too_far && st.replayed - b.replayed == 40 + 3 && st.checks - b.checks > 150 && st.mispredicts == 0 && st.wrong == 0 && st.resets == 0, "%v %v", b, st)
-	testing.expect_value(t, s.isrv.stats.ahead, 0)
-	testing.expect_value(t, perrors, 0)
 }
 
-// The client behind the server (lead -6): every snapshot is past its tick, taken as the newest; the live ticks up to it only capture
-// their input. Then at lead -3 its ticks follow the snapshots one by
-// one, stepped from each taken state, and every snapshot compares equal; then a jump to lead 4
-// fills the ticks between. The move stays zero on both sides (the inputs reach the server late
-// until the jump); the ships coast on their velocities.
+// The client behind the server (lead -6): every snapshot is past its tick, taken as the newest;
+// the live ticks up to it only capture their input, and the drawn ships never move across a take.
+// Then at lead -3 its ticks follow the snapshots one by one, stepped from each taken state, and
+// every snapshot compares equal; then a jump to lead 4 fills the ticks between. The move stays
+// zero on both sides (the inputs reach the server late until the jump); the ships coast on their
+// velocities.
 @(test)
 predict_behind :: proc(t: ^testing.T) {
 	s: Sim
 	defer sim_destroy(&s)
 	if !sim_init(t, &s, 61, lead = -6, up = 2, down = 3) { return }
+	s.draw = make(#soa[]Test_Ship, PSHIPS)
+	s.smooth = true
 	s.move, s.smove = {}, {}
 	for id in s.owned { s.ships.vel[id] = {1.5, -0.75, 0} }
 	if !sim_run(t, &s, 20, input = false) { return }
@@ -429,6 +449,8 @@ predict_behind :: proc(t: ^testing.T) {
 	st := s.pred.stats
 	testing.expectf(t, st.ahead - b.ahead == 200 && st.behind - b.behind == 200 && st.ticks == b.ticks && st.checks == b.checks && st.resets == b.resets, "%v", st)
 	testing.expect_value(t, s.pred.newest, s.client.newest)
+	// Each take moves the state on a tick: folded, the drawn ships glide instead.
+	testing.expectf(t, s.jump < 1e-3, "drawn ships moved %v across a take", s.jump)
 	s.lead = -3
 	if !sim_run(t, &s, 200, input = false) { return }
 	d := s.pred.stats
