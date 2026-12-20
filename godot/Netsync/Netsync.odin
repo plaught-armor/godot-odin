@@ -24,6 +24,7 @@ import "../../godot"
 import "wire:transport"
 import "wire:endpoint"
 import "wire:codec"
+import "wire:interest"
 
 CHANNEL_FULL :: 0
 CHANNEL_DELTA :: 1
@@ -162,7 +163,7 @@ engine_log :: proc(level: transport.Log_Level, msg: string) {
 
 Server :: struct {
 	snap:      codec.Server,
-	peers:     []codec.Peer, // by connection index
+	peers:     []codec.Peer, // by connection index; live ones initialized
 	inputs:    []codec.Input_Server, // by connection index
 	live:      []endpoint.Conn_Handle,
 	is_live:   []bool,
@@ -171,26 +172,37 @@ Server :: struct {
 	msgs:      []Msg_Conn, // by connection index
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
+	tick_rate: int,
+	// Per kind: interest (max_n 0 for a kind every client gets whole), and per connection index
+	// the kind's relevant set it builds each tick (views[k][i], one view per connection index).
+	interest:  []interest.Interest,
+	views:     [][][]u64,
+	view_words: [][]u64,
 }
 
 // cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
-// endpoint.Config.max_conns (0 for 64).
-server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator) -> bool {
-	s^ = {allocator = allocator, cd = cd}
+// endpoint.Config.max_conns (0 for 64). tick_rate is server_tick's calls a second, for set_budget.
+// Every kind goes whole to every client until server_interest culls it.
+server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator, tick_rate := 60) -> bool {
+	assert(tick_rate >= 1, "odin: Netsync.server_init: tick_rate below 1")
+	s^ = {allocator = allocator, cd = cd, tick_rate = tick_rate}
 	n := max_conns if max_conns > 0 else 64
 	if !codec.server_init(&s.snap, cd, max_n, src, allocator, engine_log) { return false }
 	if !inbox_init(&s.inbox, cd, allocator) {
 		server_destroy(s)
 		return false
 	}
-	err1, err2, err3, err4, err5: mem.Allocator_Error
+	err1, err2, err3, err4, err5, err6, err7, err8: mem.Allocator_Error
 	s.peers, err1 = make([]codec.Peer, n, allocator)
 	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
 	s.is_live, err4 = make([]bool, n, allocator)
 	s.msgs, err5 = make([]Msg_Conn, n, allocator)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil {
+	s.interest, err6 = make([]interest.Interest, len(max_n), allocator)
+	s.views, err7 = make([][][]u64, len(max_n), allocator)
+	s.view_words, err8 = make([][]u64, len(max_n), allocator)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil {
 		server_destroy(s)
 		godot.error("odin: Netsync.server_init: out of memory")
 		return false
@@ -205,6 +217,15 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 }
 
 server_destroy :: proc(s: ^Server) {
+	for live, i in s.is_live { if live { codec.peer_destroy(&s.snap, &s.peers[i]) } }
+	for &it, k in s.interest {
+		interest.destroy(&it)
+		delete(s.views[k], s.allocator)
+		delete(s.view_words[k], s.allocator)
+	}
+	delete(s.interest, s.allocator)
+	delete(s.views, s.allocator)
+	delete(s.view_words, s.allocator)
 	codec.server_destroy(&s.snap)
 	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
@@ -225,11 +246,26 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 	if i >= len(s.peers) { return false }
 	#partial switch ev.kind {
 	case .Connected:
-		s.peers[i], s.live[i], s.is_live[i] = {}, ev.conn, true
+		if s.is_live[i] { conn_drop(s, i) }
+		// No budget until set_budget; culled kinds relevant to nothing until its view and groups.
+		if !codec.peer_init(&s.snap, &s.peers[i]) {
+			godot.error("odin: Netsync.server_event: out of memory for connection %d: it gets no snapshots", i)
+			return false
+		}
+		for &it, k in s.interest {
+			if it.max_n == 0 { continue }
+			if !interest.view_open(&it, i) {
+				codec.peer_destroy(&s.snap, &s.peers[i])
+				return false
+			}
+			mem.zero_slice(s.views[k][i])
+			s.peers[i].kinds[k].relevant = s.views[k][i]
+		}
+		s.live[i], s.is_live[i] = ev.conn, true
 		codec.input_server_reset(&s.inputs[i])
 		msg_conn_init(&s.msgs[i], s.cd, &s.inbox, ev.conn)
 	case .Disconnected, .Timed_Out:
-		s.is_live[i] = false
+		if s.is_live[i] && s.live[i] == ev.conn { conn_drop(s, i) }
 	case .Message:
 		if !s.is_live[i] || s.live[i] != ev.conn { return false }
 		if ev.channel == CHANNEL_MSG {
@@ -244,6 +280,14 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 		return true
 	}
 	return false
+}
+
+// Ends connection index i: its holds on despawned ids go (codec.peer_destroy), and its views close.
+@(private)
+conn_drop :: proc(s: ^Server, i: int) {
+	codec.peer_destroy(&s.snap, &s.peers[i])
+	for &it in s.interest { if it.max_n != 0 { interest.view_close(&it, i) } }
+	s.is_live[i] = false
 }
 
 // Writes conn's input for tick into the game's input structs (dst, one pointer per --input
@@ -271,15 +315,153 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 		if live { msg_send_queued(&s.msgs[i], e, now_ns) }
 	}
 	if !codec.server_capture(&s.snap) { return false }
+	for &it, k in s.interest {
+		if it.max_n != 0 && !interest.update(&it, codec.server_present(&s.snap, k), s.views[k]) { return false }
+	}
 	for live, i in s.is_live {
 		if !live { continue }
+		// nil: nothing the budget lets go this tick, or a full snapshot still on its way.
 		pkt, full := codec.server_encode(&s.snap, &s.peers[i])
+		if pkt == nil { continue }
 		if endpoint.send(e, s.live[i], CHANNEL_FULL if full else CHANNEL_DELTA, pkt, now_ns) != .Ok {
-			// The client acks no tick it never got, so the next tick is against the same baseline.
+			// Never acked, so the server folds it as lost and sends what it held again.
 			s.dropped += 1
 		}
 	}
 	return true
+}
+
+// Culls kind: from now each client gets only the kind's entities relevant to it, those in its
+// view's grid neighbourhood (set_view), in a group it joined (join_group), or always relevant
+// (set_always); a client with none of these gets none of the kind. dims is 2 or 3, radius the view
+// radius and the grid's cell size (a neighbourhood is the 3x3 or 3x3x3 cells around the view, or
+// within radius with set_view's exact). The kind's positions come from set_positions_2d or _3d.
+server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 0) -> bool {
+	if kind < 0 || kind >= len(s.interest) || s.interest[kind].max_n != 0 {
+		godot.error("odin: Netsync.server_interest: kind %d out of range or already culled", kind)
+		return false
+	}
+	n := len(s.peers)
+	max_n := s.snap.max_n[kind]
+	cfg := interest.Config{max_n = max_n, max_views = n, max_groups = max_groups, dims = dims, radius = radius}
+	it := &s.interest[kind]
+	if !interest.init(it, cfg, s.allocator, engine_log) { return false }
+	words := (max_n + 63) / 64
+	err1, err2: mem.Allocator_Error
+	s.view_words[kind], err1 = make([]u64, n * words, s.allocator)
+	s.views[kind], err2 = make([][]u64, n, s.allocator)
+	if err1 != nil || err2 != nil {
+		godot.error("odin: Netsync.server_interest: out of memory for kind %d", kind)
+		interest.destroy(it)
+		delete(s.view_words[kind], s.allocator)
+		delete(s.views[kind], s.allocator)
+		s.view_words[kind], s.views[kind] = nil, nil
+		return false
+	}
+	for i in 0 ..< n {
+		s.views[kind][i] = s.view_words[kind][i * words:][:words]
+		if !s.is_live[i] { continue }
+		if !interest.view_open(it, i) { return false }
+		s.peers[i].kinds[kind].relevant = s.views[kind][i]
+	}
+	return true
+}
+
+@(private)
+culled :: proc(s: ^Server, kind: int, who: string) -> ^interest.Interest {
+	if kind < 0 || kind >= len(s.interest) || s.interest[kind].max_n == 0 {
+		godot.error("odin: Netsync.%s: kind %d is not culled (server_interest)", who, kind)
+		return nil
+	}
+	return &s.interest[kind]
+}
+
+@(private)
+conn_view :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, who: string) -> (^interest.Interest, int) {
+	i := int(conn.index)
+	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn {
+		godot.error("odin: Netsync.%s: connection %d is gone", who, i)
+		return nil, 0
+	}
+	return culled(s, kind, who), i
+}
+
+// The kind's id-indexed positions, read each server_tick for present ids; they must outlive the
+// server. One of the two, as server_interest's dims.
+set_positions_2d :: proc(s: ^Server, kind: int, pos: [][2]f32) -> bool {
+	it := culled(s, kind, "set_positions_2d")
+	return it != nil && interest.set_positions_2d(it, pos)
+}
+
+set_positions_3d :: proc(s: ^Server, kind: int, pos: [][3]f32) -> bool {
+	it := culled(s, kind, "set_positions_3d")
+	return it != nil && interest.set_positions_3d(it, pos)
+}
+
+// Puts conn's view of kind at pos (z ignored in 2D); exact also drops the neighbourhood's
+// entities past the radius, at a cost per client of its neighbourhood's size.
+set_view :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, pos: [3]f32, exact := false) -> bool {
+	it, v := conn_view(s, conn, kind, "set_view")
+	return it != nil && interest.view_set_grid(it, v, pos, exact)
+}
+
+// Takes conn's view of kind away: groups and always-relevant entities only.
+clear_view :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int) -> bool {
+	it, v := conn_view(s, conn, kind, "clear_view")
+	if it == nil { return false }
+	interest.view_clear_grid(it, v)
+	return true
+}
+
+// conn gets every entity of kind in group (below server_interest's max_groups), or no longer.
+join_group :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind, group: int) -> bool {
+	it, v := conn_view(s, conn, kind, "join_group")
+	return it != nil && interest.view_join(it, v, group)
+}
+
+leave_group :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind, group: int) -> bool {
+	it, v := conn_view(s, conn, kind, "leave_group")
+	return it != nil && interest.view_leave(it, v, group)
+}
+
+// Puts entity id of kind in group, or takes it out. A group per client holds what it owns.
+group_add :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
+	it := culled(s, kind, "group_add")
+	return it != nil && interest.group_add(it, group, id)
+}
+
+group_remove :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
+	it := culled(s, kind, "group_remove")
+	return it != nil && interest.group_remove(it, group, id)
+}
+
+// Makes entity id of kind relevant to every client, or no longer.
+set_always :: proc(s: ^Server, kind: int, id: u32, on: bool) -> bool {
+	it := culled(s, kind, "set_always")
+	return it != nil && interest.set_always(it, id, on)
+}
+
+// Caps what conn's snapshots send, in bytes a second of UDP payload (0 for no cap): each
+// server_tick may send up to the unspent credit, at most bytes_per_second / tick_rate, so a
+// backlog of entities goes over the following ticks, oldest change first. A cap below the
+// largest single entity's packet is raised to it, logged as a warning; it then sends a packet
+// every few ticks. Returns the cap a tick in bytes.
+set_budget :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle, bytes_per_second: int) -> (cap_bytes: int, ok: bool) {
+	i := int(conn.index)
+	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn || bytes_per_second < 0 {
+		godot.error("odin: Netsync.set_budget: connection %d is gone, or a negative budget %d", i, bytes_per_second)
+		return 0, false
+	}
+	clamped: bool
+	cap_bytes, clamped, ok = codec.set_budget(&s.snap, &s.peers[i], bytes_per_second, s.tick_rate, endpoint.packet_overhead(e))
+	if !ok {
+		godot.error("odin: Netsync.set_budget: out of memory for connection %d", i)
+		return 0, false
+	}
+	if clamped {
+		godot.warn("odin: Netsync.set_budget: connection %d: %d bytes a second is %d a tick, under the %d bytes of the largest entity; raised to it", i, bytes_per_second, bytes_per_second / s.tick_rate, cap_bytes)
+	}
+	return cap_bytes, true
 }
 
 Client :: struct {

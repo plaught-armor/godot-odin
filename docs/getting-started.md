@@ -389,6 +389,31 @@ return godot.entry(gpa, lib, init, register, docs = #load("doc_classes.gen.xml",
 
 Run the script again after you change the comments.
 
+## Sync state over the network
+
+`godot/Netsync` sends the game's entities from a server to its clients as snapshots, and the
+clients' inputs back, over the addon's own UDP endpoint. [docs/api/netsync.md](api/netsync.md)
+covers the codec, the endpoint and a whole tick. By default every client gets every entity. For
+a large world, cull and cap each client:
+
+```odin
+Netsync.server_interest(&server, UNITS, 3, 100, max_groups = 16) // kind, dims, view radius
+Netsync.set_positions_3d(&server, UNITS, positions)              // [][3]f32 by entity id
+
+// when a client connects, and as its camera moves
+Netsync.set_view(&server, conn, UNITS, eye)
+Netsync.join_group(&server, conn, UNITS, team)         // every entity of its team, near or far
+Netsync.set_budget(&server, &ep, conn, 8000)           // snapshot bytes a second
+
+Netsync.group_add(&server, UNITS, team, id)            // an entity joins the team's group
+Netsync.set_always(&server, UNITS, objective_id, true) // seen by every client
+```
+
+A client then gets the entities within its view, in the groups it joined, or always relevant,
+and no more snapshot bytes than its budget: what does not fit goes in later ticks. Each input
+packet carries the client's ack and a 4-byte mask of the snapshots it applied, so the server
+knows exactly what each client holds under loss.
+
 ## The example, the benchmarks and the demos
 
 Each folder has a `build.sh` that takes the path to a Godot binary:

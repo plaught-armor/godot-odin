@@ -19,8 +19,8 @@ package codec
 //
 // Memory is fixed at init: SNAP_RING snapshots of every kind's max_n slots on both sides (one more
 // on the client to build into), one endpoint.MAX_MESSAGE packet buffer on the server, and id lists and
-// masks per kind. Init refuses a codec whose largest packet at max_n could pass endpoint.MAX_MESSAGE,
-// naming the numbers. Absent slots are zero in every snapshot.
+// masks per kind, plus each client's view (view.odin). No packet passes endpoint.MAX_MESSAGE or the
+// client's budget: what does not fit goes in later ticks. Absent slots are zero in every snapshot.
 //
 // Ticks: the first captured tick is 1; 0 means none. A u32 tick wraps after 2^32 ticks, about 2.2
 // years at 60 Hz: capture refuses to go past the last one instead of wrapping.
@@ -35,12 +35,10 @@ package codec
 //   the previous mask", else 0 and F bits; a C mask is never 0); then the kind's put.
 //   The stream ends with zero bits up to the byte. A full snapshot has only S sets.
 //
-// The server's baseline for a client is the tick of the ack it took last, not the newest one: a
-// bogus ack heals with the client's next real one. An ack of a tick the ring has dropped sets no
-// baseline and is counted in too_old, as is a baseline that leaves the ring before the next ack;
-// an ack of a future tick, or of one inside the ring's span that the ring lacks, is refused and
-// counted. With no baseline the server sends a full snapshot, and deltas against that full
-// snapshot until an ack arrives; once it leaves the ring unacked, another full snapshot.
+// The server's baseline for a client is the newest tick it acked and the server folded (view.odin
+// owns what each packet lists and how acks fold): a bogus ack heals with the client's next real
+// one. An ack of a future tick, or of one the client was never sent, is refused and counted.
+// With no baseline the server sends a full snapshot, and no deltas until the client applies one.
 //
 // Over an Endpoint: full snapshots go on a .Reliable channel, so a late joiner gets one at any
 // loss rate; deltas on a .Sequenced one, so a lost delta is replaced by the next, still against an
@@ -378,6 +376,12 @@ Ack :: struct {
 // The ack to send.
 client_ack :: #force_inline proc "contextless" (c: ^Client) -> Ack {
 	return {c.newest, c.applied}
+}
+
+// The presence of kind at the server's last captured tick; nil before the first capture.
+server_present :: proc "contextless" (s: ^Server, kind: int) -> []u64 {
+	sn := ring_find(&s.ring, s.tick)
+	return sn.kinds[kind].present if sn != nil else nil
 }
 
 // The presence of kind at the newest applied tick; nil before the first.

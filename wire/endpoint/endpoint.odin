@@ -480,6 +480,12 @@ tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
 	return e.tag
 }
 
+// The bytes each data packet adds around its message: the header in the form this endpoint
+// sends where it is exact (a reordering plaintext link sends some in the long form) and the tag.
+packet_overhead :: proc "contextless" (e: ^Endpoint) -> int {
+	return (LONG_HEADER if e.form == .Long else SHORT_HEADER) + e.tag
+}
+
 // Hello byte 30, and prologue bytes 15 and 16 in another form: what both sides must share for
 // a data packet to parse. Bit 0: 8-byte tags; bit 1: the long form on every packet.
 @(private)
