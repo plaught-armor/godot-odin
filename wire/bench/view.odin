@@ -21,7 +21,7 @@ import "../interest"
 
 VIEW_N :: 100_000
 VIEW_MAX_N :: VIEW_N + 4096 // ids a despawn holds back for SNAP_RING ticks, and for holders
-VIEW_CLIENTS :: 4096
+VIEW_CLIENTS :: #config(WIRE_VIEW_CLIENTS, 4096) // -define:WIRE_VIEW_CLIENTS=n for fewer clients
 VIEW_CAP :: 1200 // bytes a tick a client gets
 VIEW_RATE :: 60
 VIEW_FIELD :: 3200 // the world is VIEW_FIELD x VIEW_FIELD

@@ -18,7 +18,7 @@ import "../endpoint"
 
 LAYOUT :: #config(WIRE_CODEC_LAYOUT, "")
 LAYOUT_N :: 100_000
-LAYOUT_PEERS :: 256
+LAYOUT_PEERS :: #config(WIRE_LAYOUT_PEERS, 256) // -define:WIRE_LAYOUT_PEERS=n for the crossover at more clients
 LAYOUT_CAP :: 1200
 LAYOUT_RATE :: 60
 LAYOUT_MOVING :: 10
@@ -46,8 +46,8 @@ bench_layout :: proc(only := 0) {
 		slice.sort(enc[:])
 		slice.sort(ack[:])
 		fmt.printfln(
-			"layout %-6s hold cap %3d%% of %d (relevant %d): server_encode %.2f us a client, server_ack %.2f us a client, %.0f KiB a client",
-			LAYOUT if LAYOUT != "" else "auto", pct, LAYOUT_N, LAYOUT_N * pct / 200,
+			"layout %-6s %d clients, hold cap %3d%% of %d (relevant %d): server_encode %.2f us a client, server_ack %.2f us a client, %.0f KiB a client",
+			LAYOUT if LAYOUT != "" else "auto", LAYOUT_PEERS, pct, LAYOUT_N, LAYOUT_N * pct / 200,
 			enc[LAYOUT_RUNS / 2], ack[LAYOUT_RUNS / 2], mem[0] / 1024,
 		)
 	}
