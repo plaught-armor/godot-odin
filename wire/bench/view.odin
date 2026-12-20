@@ -42,6 +42,7 @@ View_Run :: struct {
 	encode_med, encode_p99: f64, // us per client
 	tick_med, tick_p99:     f64, // ms
 	capture_med, ack_med:   f64, // ms a tick: server_capture, and every client's server_ack
+	replay_med:             f64, // ms a tick replaying the workers' logs (view-par only)
 	bytes:                  f64, // snapshot bytes per client per tick
 	over:                   int, // packets past the cap
 	stale_max:              int, // the most stale ids any client held at the end
@@ -110,7 +111,9 @@ view_pct :: proc(s: []f64) -> (p50, p99: f64) {
 	return s[len(s) / 2], s[min(len(s) - 1, len(s) * 99 / 100)]
 }
 
-view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_Run) -> bool {
+// workers > 0 runs the acks and encodes on a pool of that many threads (view-par); then
+// encode_med and encode_p99 are their wall time a tick, in ms, and ack_med is 0.
+view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_Run, workers := 0) -> bool {
 	units := make(#soa[]Bench_Unit, VIEW_MAX_N)
 	defer delete(units)
 	pos := make([][2]f32, VIEW_MAX_N)
@@ -145,6 +148,10 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 	defer delete(peers)
 	sent := make([][VIEW_RTT + 1]u32, VIEW_CLIENTS)
 	defer delete(sent)
+	ptrs := make([]^codec.Peer, VIEW_CLIENTS)
+	defer delete(ptrs)
+	pacts := make([]codec.Ack, VIEW_CLIENTS)
+	defer delete(pacts)
 	opened := 0
 	defer for i in 0 ..< opened { codec.peer_destroy(&server, &peers[i]) }
 	for g in 0 ..< VIEW_GROUPS {
@@ -158,10 +165,21 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 		opened += 1
 		interest.view_open(&it, v) or_return
 		peers[v].kinds[0].relevant = interest.view_set(&it, v)
+		ptrs[v] = &peers[v]
 		eye := [3]f32{f32(next(&rng) % VIEW_FIELD) - VIEW_FIELD / 2, f32(next(&rng) % VIEW_FIELD) - VIEW_FIELD / 2, 0}
 		interest.view_set_grid(&it, v, eye, exact) or_return
 		interest.view_join(&it, v, v % VIEW_GROUPS) or_return
 	}
+	pool: View_Pool
+	if workers > 0 {
+		if !view_pool_init(&pool, &server, ptrs, pacts, workers) {
+			view_pool_destroy(&pool)
+			return false
+		}
+	}
+	defer if workers > 0 { view_pool_destroy(&pool) }
+	repl := make([]f64, VIEW_TICKS)
+	defer delete(repl)
 	upd := make([]f64, VIEW_TICKS)
 	defer delete(upd)
 	capt := make([]f64, VIEW_TICKS)
@@ -201,7 +219,33 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 		t2 := time.tick_now()
 		now := server.tick
 		ack_ns: f64
+		if workers > 0 {
+			// The acks a serial tick folds after a client's encode, folded just before it: each
+			// encode has one more acked baseline, so the packets are smaller than the serial rows'.
+			for v in 0 ..< VIEW_CLIENTS {
+				pacts[v] = {}
+				if now > VIEW_RTT {
+					at := now - VIEW_RTT
+					if got := sent[v][at % (VIEW_RTT + 1)]; got == at { pacts[v] = {got, ~u32(0)} }
+				}
+			}
+			e0 := time.tick_now()
+			sok, re := view_pool_run(&pool)
+			if !sok { return false }
+			if m >= 0 {
+				enc[m] = f64(time.duration_nanoseconds(time.tick_since(e0))) / 1e6
+				repl[m] = re / 1e6
+			}
+			for p, v in ptrs {
+				sent[v][now % (VIEW_RTT + 1)] = now if p.pkt != nil else 0
+				if p.pkt != nil {
+					if m >= 0 { bytes += len(p.pkt) }
+					if len(p.pkt) + overhead > VIEW_CAP { out.over += 1 }
+				}
+			}
+		}
 		for &p, v in peers {
+			if workers > 0 { break }
 			e0 := time.tick_now()
 			pkt, _ := codec.server_encode(&server, &p)
 			if m >= 0 { enc[m * VIEW_CLIENTS + v] = f64(time.duration_nanoseconds(time.tick_since(e0))) / 1e3 }
@@ -229,7 +273,8 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 		}
 	}
 	out.update_med, out.update_p99 = view_pct(upd)
-	out.encode_med, out.encode_p99 = view_pct(enc)
+	out.encode_med, out.encode_p99 = view_pct(enc[:VIEW_TICKS] if workers > 0 else enc)
+	out.replay_med, _ = view_pct(repl)
 	out.tick_med, out.tick_p99 = view_pct(tick)
 	out.capture_med, _ = view_pct(capt)
 	out.ack_med, _ = view_pct(acks)

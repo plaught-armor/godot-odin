@@ -286,6 +286,19 @@ main :: proc() {
 	case "view": bench_view()
 	case "view-once": bench_view(true)
 	case "view-full": bench_view(full = true)
+	case "view-par":
+		counts := make([dynamic]int)
+		defer delete(counts)
+		for a in os.args[2:] {
+			n, nok := strconv.parse_int(a)
+			if !nok || n < 1 {
+				gate_fail("view-par: %q is not a worker count", a)
+				return
+			}
+			append(&counts, n)
+		}
+		if len(counts) == 0 { append(&counts, 1, 2, 4, 8, 16) }
+		bench_view_par(counts[:])
 	case "layout":
 		only := 0
 		if len(os.args) >= 3 { only, _ = strconv.parse_int(os.args[2]) }

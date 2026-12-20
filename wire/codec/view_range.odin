@@ -1,11 +1,11 @@
 package codec
 
-// Encoding and ack folds over ranges of clients, for a tick split across threads. Each thread
+// Ack folds and encodes over ranges of clients, for a tick split across threads. Each thread
 // takes one Worker (worker_init) and a range of peers no other thread has; while the ranges run,
 // the server and every other peer are read only. Then the main thread calls worker_replay on each
 // worker in range order, which applies the hold counts and stats the ranges changed as the serial
-// calls would have: the server ends bit-identical to server_ack and server_encode over the same
-// peers in the same order. The server's allocator must be safe to call from those threads (the
+// calls would have: the server ends bit-identical to server_ack then server_encode on each of the
+// same peers in the same order. The server's allocator must be safe to call from those threads (the
 // heap and the engine's are): a packet buffer or a log can grow there.
 
 import "base:intrinsics"
@@ -48,31 +48,19 @@ worker_destroy :: proc(wk: ^Worker) {
 	if wk.allocator.procedure != nil { worker_free(wk) }
 }
 
-// Encodes each of peers as server_encode does, on this thread with wk: its packet goes to the
-// peer's pkt (nil for none, valid until its next encode) and pkt_full. False when a peer's packet
-// buffer or wk's log could not grow; wk.failed is that peer's index in peers, and the tick should
-// stop: the peers after it were not encoded.
-server_encode_range :: proc(s: ^Server, peers: []^Peer, wk: ^Worker) -> bool {
-	assert(!wk.direct, "wire: codec.server_encode_range: give it a worker from worker_init")
+// For each of peers in turn, on this thread with wk: folds acks[i] into peers[i] as server_ack
+// does (an ack whose newest is 0 is none, and acks nil is none for every peer), then encodes it as
+// server_encode does, while the peer is in cache. Its packet goes to the peer's pkt (nil for none,
+// valid until its next encode) and pkt_full; a refused ack is counted, as in server_ack. False
+// when a peer's packet buffer or wk's log could not grow: wk.failed is that peer's index in
+// peers, the peers after it were not stepped, and the tick should stop.
+server_step_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) -> bool {
+	assert(!wk.direct, "wire: codec.server_step_range: give it a worker from worker_init")
+	assert(acks == nil || len(acks) == len(peers), "wire: codec.server_step_range: one ack per peer")
 	wk.stats = &wk.own
 	for p, i in peers {
-		pkt, full := encode_one(s, wk, p)
-		p.pkt, p.pkt_full = nil, full
-		if pkt != nil {
-			if len(p.out) < len(pkt) {
-				delete(p.out, p.allocator)
-				err: mem.Allocator_Error
-				p.out, err = make([]u8, max(256, 1 << uint(64 - intrinsics.count_leading_zeros(u64(len(pkt) - 1)))), p.allocator)
-				if err != nil {
-					p.out = nil
-					wk.failed = i
-					return false
-				}
-			}
-			copy(p.out, pkt)
-			p.pkt = p.out[:len(pkt)]
-		}
-		if wk.log_failed {
+		if acks != nil && acks[i].newest != 0 { ack_one(s, wk, p, acks[i]) }
+		if !encode_into(s, wk, p) {
 			wk.failed = i
 			return false
 		}
@@ -80,22 +68,25 @@ server_encode_range :: proc(s: ^Server, peers: []^Peer, wk: ^Worker) -> bool {
 	return true
 }
 
-// Folds acks[i] into peers[i] for each i, as server_ack does, on this thread with wk; an ack
-// whose newest is 0 is none. A refused ack is counted, as in server_ack. False when wk's log could
-// not grow; wk.failed is that peer's index.
-server_ack_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) -> bool {
-	assert(!wk.direct, "wire: codec.server_ack_range: give it a worker from worker_init")
-	assert(len(acks) == len(peers), "wire: codec.server_ack_range: one ack per peer")
-	wk.stats = &wk.own
-	for p, i in peers {
-		if acks[i].newest == 0 { continue }
-		ack_one(s, wk, p, acks[i])
-		if wk.log_failed {
-			wk.failed = i
-			return false
+// One peer's encode into its own buffer; false when the buffer or wk's log could not grow.
+@(private)
+encode_into :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> bool {
+	pkt, full := encode_one(s, wk, p)
+	p.pkt, p.pkt_full = nil, full
+	if pkt != nil {
+		if len(p.out) < len(pkt) {
+			delete(p.out, p.allocator)
+			err: mem.Allocator_Error
+			p.out, err = make([]u8, max(256, 1 << uint(64 - intrinsics.count_leading_zeros(u64(len(pkt) - 1)))), p.allocator)
+			if err != nil {
+				p.out = nil
+				return false
+			}
 		}
+		copy(p.out, pkt)
+		p.pkt = p.out[:len(pkt)]
 	}
-	return true
+	return !wk.log_failed
 }
 
 // On the main thread, after the ranges: applies wk's hold changes and stats to s, in the order

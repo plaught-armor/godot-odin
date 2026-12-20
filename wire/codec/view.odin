@@ -100,7 +100,7 @@ Peer :: struct {
 	track_ids:  []u32, // every kind's tracked ids, one block
 	track_fl:   []u8,
 	dense_words: []u64, // every dense kind's h, x, p, u, one block
-	// server_encode_range's packet for this client, valid until its next encode; nil for none.
+	// server_step_range's packet for this client, valid until its next encode; nil for none.
 	pkt:        []u8,
 	pkt_full:   bool,
 	out:        []u8, // pkt's buffer, grown to the largest packet so far
@@ -122,7 +122,7 @@ View_Server :: struct {
 
 // One thread's scratch for encoding and folding acks, and its share of what they change in the
 // server. The server's own (main_worker) changes the server in place. One from worker_init, for
-// server_encode_range and server_ack_range on another thread, writes only its scratch, the peers
+// server_step_range on another thread, writes only its scratch, the peers
 // it is given and its log; worker_replay then applies the log on the main thread.
 Worker :: struct {
 	sel_id:  []u32,

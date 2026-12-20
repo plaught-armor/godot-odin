@@ -1218,8 +1218,8 @@ snap_run_ids_threshold :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
-// 1 vs N: clients of one server folded and encoded in order on this thread, and the same clients
-// of a twin server split into uneven ranges (some empty, more ranges than clients) over N threads,
+// 1 vs N: clients of one server acked and encoded in turn on this thread, and the same clients
+// of a twin server stepped in uneven ranges (some empty, more ranges than clients) over N threads,
 // then replayed in range order: every packet, hold count, despawned id, free id and stat matches.
 @(test)
 snap_range_1_vs_n :: proc(t: ^testing.T) {
@@ -1236,14 +1236,14 @@ Range_Job :: struct {
 	ok:    bool,
 }
 
-// Runs each job on a thread of its own, encoding (acks nil) or folding acks.
+// Runs each job's server_step_range on a thread of its own.
 @(private = "file")
 range_run :: proc(jobs: []Range_Job) {
 	ths := make([]^thread.Thread, len(jobs))
 	defer delete(ths)
 	for &j, i in jobs {
 		ths[i] = thread.create_and_start_with_poly_data(&j, proc(j: ^Range_Job) {
-			j.ok = server_encode_range(j.s, j.peers, j.wk) if j.acks == nil else server_ack_range(j.s, j.peers, j.acks, j.wk)
+			j.ok = server_step_range(j.s, j.peers, j.acks, j.wk)
 		})
 	}
 	for th in ths {
@@ -1318,20 +1318,13 @@ range_twin :: proc(t: ^testing.T, nw, np: int) {
 		for i in 0 ..< np {
 			n := sent[i][(tick + 1) % (RTT + 1)]
 			acks[i] = {newest = n, mask = rand.uint32(w.g) | rand.uint32(w.g)}
-			// server_ack_range takes newest 0 as no ack queued and skips it.
-			if n != 0 { testing.expect(t, server_ack(&w.server, &a[i], acks[i])) }
-		}
-		split(&w, cuts, np)
-		for &j, r in jobs { j = {s = &par, peers = bp[cuts[r]:cuts[r + 1]], acks = acks[cuts[r]:cuts[r + 1]], wk = &wks[r]} }
-		range_run(jobs)
-		for &j in jobs {
-			testing.expect(t, j.ok)
-			worker_replay(&par, j.wk)
 		}
 		world_step(&w, true, false, &par)
 		testing.expect(t, server_capture(&w.server))
 		testing.expect(t, server_capture(&par))
 		for i in 0 ..< np {
+			// server_step_range takes newest 0 as no ack queued and skips it.
+			if acks[i].newest != 0 { testing.expect(t, server_ack(&w.server, &a[i], acks[i])) }
 			pkt, full := server_encode(&w.server, &a[i])
 			clear(&want[i])
 			append(&want[i], ..pkt)
@@ -1339,7 +1332,7 @@ range_twin :: proc(t: ^testing.T, nw, np: int) {
 			_ = full
 		}
 		split(&w, cuts, np)
-		for &j, r in jobs { j = {s = &par, peers = bp[cuts[r]:cuts[r + 1]], wk = &wks[r]} }
+		for &j, r in jobs { j = {s = &par, peers = bp[cuts[r]:cuts[r + 1]], acks = acks[cuts[r]:cuts[r + 1]], wk = &wks[r]} }
 		range_run(jobs)
 		for &j in jobs {
 			testing.expect(t, j.ok)
