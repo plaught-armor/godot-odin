@@ -517,6 +517,10 @@ with a spawn or despawn in flight); while that list is full no new id enters, an
 room. So a client's memory and encode work follow its relevant set, not the kind's `max_n`. A
 group, and the always-relevant set, hold at most `max_n` ids each.
 
+A kind whose hold cap is under 5% of `max_n` stores each client's set sparsely, so its encode
+work follows the ids held. Games whose relevant sets really fill a 2–5% cap pay up to about 23%
+more encode on that sparse layout than a dense one would cost.
+
 The budget is bytes a second, split over `tick_rate` ticks; what does not fit waits for later
 ticks, oldest change first, and unspent credit carries over, so a small rate sends a fuller
 packet every few ticks. The cap a packet never passes is the larger of the rate's share of a tick
@@ -540,7 +544,7 @@ game's `#soa` slices are `max_n` slots from the start.
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
-| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
+| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities) |
 | Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |

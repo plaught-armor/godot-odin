@@ -375,13 +375,20 @@ peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, 
 }
 
 // The dense layout costs 0.5 bytes an id of max_n, the sparse 5 bytes an id of cap and a slower
-// walk: a kind goes dense when its hold cap is at least this share of max_n. Measured with wbench
-// layout (100k ids, 256 clients, relevant half the cap, 1200 B a tick; server_encode plus
-// server_ack a client, us, sparse vs dense, 2026-12-20, Ryzen 7 7700X):
+// walk: a kind goes dense when its hold cap is at least this share of max_n. Dense pays per id
+// of max_n and sparse per id held, and a culled client holds far fewer ids than its cap, so the
+// threshold sits above the crossover of full sets. 2026-12-20, Ryzen 7 7700X.
+// wbench layout (100k ids, relevant half the cap, 1200 B a tick; server_encode plus server_ack
+// a client, us, sparse vs dense; the same at 256, 1024 and 4096 clients):
 //   1%:  9.9 vs 11.2    2%: 18.4 vs 16.8    3%: 20.6 vs 18.1    5%: 28.2 vs 20.4
 //   10%: 38.3 vs 25.4   25%: 36.4 vs 33.3   100%: 54.0 vs 46.0
-// Encode alone crosses near 3%, encode plus ack near 1.5%. Sparse holds less memory below 10%.
-DENSE_MIN_PERCENT :: 2
+// wbench view-par (4096 clients x 100k ids, cap 2048 = 2%, relevant about 220 ids grid or 77
+// exact; tick ms, sparse vs dense, by workers):
+//   grid  1: 29.95 vs 47.25    8: 7.42 vs 12.80    16: 6.61 vs 11.15
+//   exact 1: 20.98 vs 40.44    8: 5.74 vs 11.61    16: 5.25 vs 10.34
+// A client whose set really fills a 2 to 5% cap pays up to about 23% more encode on sparse.
+// Sparse holds less memory below 10%.
+DENSE_MIN_PERCENT :: 5
 
 @(private)
 layout_dense :: proc "contextless" (s: ^Server, cap, k: int) -> bool {
@@ -397,9 +404,8 @@ held_cap :: proc "contextless" (s: ^Server, max_held: []int, k: int) -> int {
 }
 
 // The bytes p holds: the tracked lists, 5 bytes an id of hold cap (sparse) or 0.5 an id of max_n
-// (dense), and the in-flight lists. A
-// budget of B bytes a tick holds FLY x 8B / FLY_OP_BITS ids in flight; no budget holds as many as
-// MAX_MESSAGE allows.
+// (dense), and the in-flight lists. A budget of B bytes a tick holds FLY x 8B / FLY_OP_BITS ids
+// in flight; no budget holds as many as MAX_MESSAGE allows.
 peer_memory :: proc "contextless" (p: ^Peer) -> int {
 	return len(p.kinds) * size_of(Peer_Kind) + len(p.track_ids) * 5 + len(p.dense_words) * 8 + len(p.fly_n) * 4 + len(p.fly_ids) * 4
 }
