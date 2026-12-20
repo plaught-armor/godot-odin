@@ -1978,3 +1978,37 @@ snap_slack :: proc(t: ^testing.T) {
 		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
 	}
 }
+
+// The shared mask form: every changed ship moves the same fields, so one mask goes for all of
+// them; that mask zeroed is refused as .Mask, as a per-id C mask of 0 is.
+@(test)
+snap_shared_mask :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 31))
+	defer world_destroy(&w)
+	s := &w.server
+	for _ in 0 ..< 8 {
+		id, ok := server_spawn(s, 0)
+		testing.expect(t, ok)
+		new_ship(&w, id)
+	}
+	testing.expect(t, server_capture(s))
+	pkt, full := server_encode(s, &w.peer)
+	testing.expect(t, full && pkt != nil)
+	testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None)
+	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+	for id in 0 ..< 8 { w.ships[id].pos.x += 1 }
+	testing.expect(t, server_capture(s))
+	pkt, full = server_encode(s, &w.peer)
+	testing.expect(t, !full && pkt != nil)
+	at := shared_mask_at
+	if !testing.expect(t, at > 0) { return }
+	bad := make([]u8, len(pkt))
+	defer delete(bad)
+	copy(bad, pkt)
+	for b in at ..< at + s.codec.kinds[0].fields { bad[b / 8] &~= 1 << uint(b % 8) }
+	testing.expect_value(t, client_apply(&w.client, bad), Refusal.Malformed)
+	testing.expect_value(t, w.client.stats.faults[.Mask], 1)
+	testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None)
+	testing.expect_value(t, errors, 0)
+}

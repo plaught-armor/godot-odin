@@ -33,8 +33,9 @@ package codec
 //   and zero; else the baseline is tick - offset);
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
-//   some field differs); then a field mask per S and C id, in that order (1 bit for "the same as
-//   the previous mask", else 0 and F bits; a C mask is never 0); then the kind's put.
+//   some field differs); then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
+//   mask every S and C id has, or 0 and a mask per S and C id, in that order (1 bit for "the same
+//   as the previous mask", else 0 and F bits); a C mask is never 0; then the kind's put.
 //   The stream ends with zero bits up to the byte. A full snapshot has only S sets.
 //
 // The server's baseline for a client is the newest tick it acked and the server folded (view.odin
@@ -158,7 +159,7 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 	for kd, k in codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		space := 1 << id_map_make(kd.id_map, max_n[k]).bits
-		bits += 1 + 3 * (1 + space) + 7 * lanes + max_n[k] * (kd.full_bits + lanes + kd.fields + 1)
+		bits += 2 + 3 * (1 + space) + 7 * lanes + max_n[k] * (kd.full_bits + lanes + kd.fields + 1)
 	}
 	return bits
 }
@@ -511,12 +512,21 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 		if id_has(bk.present, id) { return .Id }
 		bk.present[id >> 6] |= u64(1) << (id & 63)
 	}
-	prev: u64
-	for list, li in ([2][]u32{sc.s[:sc.ns], sc.c[:sc.nc]}) {
-		for id in list {
-			if bits.get(r, 1) == 0 { prev = mask_get(r, kd.fields) }
-			if li == 1 && prev == 0 { return .Truncated if r.bad else .Mask }
-			sc.masks[id] = prev
+	if sc.ns + sc.nc > 0 {
+		if bits.get(r, 1) == 1 {
+			shared := mask_get(r, kd.fields)
+			if sc.nc > 0 && shared == 0 { return .Truncated if r.bad else .Mask }
+			for id in sc.s[:sc.ns] { sc.masks[id] = shared }
+			for id in sc.c[:sc.nc] { sc.masks[id] = shared }
+		} else {
+			prev: u64
+			for list, li in ([2][]u32{sc.s[:sc.ns], sc.c[:sc.nc]}) {
+				for id in list {
+					if bits.get(r, 1) == 0 { prev = mask_get(r, kd.fields) }
+					if li == 1 && prev == 0 { return .Truncated if r.bad else .Mask }
+					sc.masks[id] = prev
+				}
+			}
 		}
 	}
 	if r.bad { return .Truncated }

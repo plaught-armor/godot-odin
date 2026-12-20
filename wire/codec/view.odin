@@ -171,6 +171,10 @@ Worker :: struct {
 	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
 	bits:    []u64, // bits.ids_put scratch
 	out:     []u8, // the packet being written, endpoint.MAX_MESSAGE
+	// The bits the last encode_ops' shared masks saved over the per-id masks (one less per kind
+	// that sent per-id masks): est_scale learns from the per-id cost, so a packet whose masks
+	// differ never runs past the estimate a shared one taught.
+	mask_saved: int,
 	stats:   ^Stats, // the server's for main_worker, else own
 	own:     Stats,
 	// Hold count changes in order, dec << 31 | kind << 25 | id; main_worker's go straight in.
@@ -612,7 +616,7 @@ owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 		if m == 0 { continue }
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		b := int(s.maps[k].bits)
-		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 7 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
+		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 1 + 7 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
 	}
 	return total
 }
@@ -1072,6 +1076,8 @@ join_run :: #force_inline proc "contextless" (list, buf, run: []u32) -> []u32 {
 @(private)
 encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, count: int) -> int {
 	v := wk
+	v.mask_saved = 0
+	when ODIN_TEST { shared_mask_at = -1 }
 	w := bits.writer(wk.out)
 	bits.put(&w, cur.tick, 32)
 	bits.put(&w, u32(u8(p.slack)), SNAP_SLACK_BITS)
@@ -1125,18 +1131,43 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		when WIRE_BIT_TRACE { bit_trace.id_bits[1] += bits.written(&w) - at; at = bits.written(&w) }
 		bits.ids_put(&w, m, lc, wk.bits, sc.c)
 		when WIRE_BIT_TRACE { bit_trace.id_bits[2] += bits.written(&w) - at; at = bits.written(&w) }
-		prev: u64
 		lw := w // in registers: see lane_put
-		for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
-			for id in list {
-				mask := sc.masks[id]
-				if mask == prev {
-					bits.put(&lw, 1, 1)
-					continue
+		if ns + nc > 0 {
+			// 1 and one mask when every S and C id has it and that is the smaller form, else 0 and
+			// the per-id masks.
+			shared := sc.masks[sc.s[0] if ns > 0 else sc.c[0]]
+			same := true
+			for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
+				for id in list {
+					if sc.masks[id] != shared {
+						same = false
+						break
+					}
 				}
-				bits.put(&lw, 0, 1)
-				mask_put(&lw, mask, kd.fields)
-				prev = mask
+			}
+			// The per-id form of one shared mask: F + 1 bits for the first, 1 for each after, or 1
+			// for each when it is 0 (only S ids: "the same as" the 0 before the first).
+			per := ns + nc + (kd.fields if shared != 0 else 0)
+			same &= kd.fields < per
+			bits.put(&lw, u32(same), 1)
+			v.mask_saved += per - 1 - kd.fields if same else -1
+			if same {
+				when ODIN_TEST { if nc > 0 { shared_mask_at = bits.written(&lw) } }
+				mask_put(&lw, shared, kd.fields)
+			} else {
+				prev: u64
+				for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
+					for id in list {
+						mask := sc.masks[id]
+						if mask == prev {
+							bits.put(&lw, 1, 1)
+							continue
+						}
+						bits.put(&lw, 0, 1)
+						mask_put(&lw, mask, kd.fields)
+						prev = mask
+					}
+				}
 			}
 		}
 		w = lw
@@ -1223,7 +1254,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		assert(nb >= 0 && (nb * 8 <= avail || kept == 0), "wire: codec.server_encode: an empty packet past the cap")
 	}
 	if count > 0 && used > 0 {
-		ratio := f32(nb * 8 - empty) / used * p.est_scale
+		ratio := f32(nb * 8 - empty + wk.mask_saved) / used * p.est_scale
 		p.est_scale = clamp(ratio * 1.05, 1.0 / 64, 1)
 	}
 	when ODIN_TEST { if owns { owned_seen_bits = owned_ops_bits(s, wk, p, cur, base, full, count) } }
@@ -1313,6 +1344,11 @@ trim_owned :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	copy(v.sel_tag[lo:], otag[f:to])
 	return lo + max(to - f, 0), lo
 }
+
+// Tests only: the bit where the last encode_ops wrote a shared mask, of the last kind that sent
+// one with C ids, -1 for none; on the encoding thread. Declared as owned_seen_bits is.
+@(private, thread_local)
+shared_mask_at: int
 
 // Tests only: the bits of the last packet's owned ops encoded alone (owned_ops_bits), on the
 // encoding thread. Declared outside the when, as odin check reads the test files without ODIN_TEST.
