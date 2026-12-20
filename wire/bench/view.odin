@@ -39,6 +39,7 @@ View_Run :: struct {
 	update_med, update_p99: f64, // ms
 	encode_med, encode_p99: f64, // us per client
 	tick_med, tick_p99:     f64, // ms
+	capture_med, ack_med:   f64, // ms a tick: server_capture, and every client's server_ack
 	bytes:                  f64, // snapshot bytes per client per tick
 	over:                   int, // packets past the cap
 	stale_max:              int, // the most stale ids any client held at the end
@@ -57,7 +58,7 @@ bench_view :: proc(once := false) {
 		if once {
 			r: View_Run
 			run_ok := view_run(&cd, false, 1, &r)
-			fmt.printfln("view once: ok %v, update %.2f ms, encode %.1f us, tick %.1f ms", run_ok, r.update_med, r.encode_med, r.tick_med)
+			fmt.printfln("view once: ok %v, update %.2f ms, encode %.1f us, tick %.1f ms, capture %.2f ms, acks %.2f ms", run_ok, r.update_med, r.encode_med, r.tick_med, r.capture_med, r.ack_med)
 			return
 		}
 		runs: [VIEW_RUNS]View_Run
@@ -76,7 +77,7 @@ bench_view :: proc(once := false) {
 		r := runs[:]
 		last := runs[VIEW_RUNS - 1]
 		fmt.printfln(
-			"view %s %d clients x %d entities, %d B a tick: interest.update %.2f ms (p99 %.2f), server_encode %.1f us a client (p99 %.1f), tick %.1f ms (p99 %.1f, 60 Hz: 16.6), %.0f B a client a tick, %d over the cap, held %.0f, stale at most %d",
+			"view %s %d clients x %d entities, %d B a tick: interest.update %.2f ms (p99 %.2f), server_encode %.1f us a client (p99 %.1f), tick %.1f ms (p99 %.1f, 60 Hz: 16.6; capture %.2f ms, acks %.2f ms), %.0f B a client a tick, %d over the cap, held %.0f, stale at most %d",
 			"exact" if exact else "grid ", VIEW_CLIENTS, VIEW_N, VIEW_CAP,
 			med(r, proc(r: View_Run) -> f64 { return r.update_med }),
 			med(r, proc(r: View_Run) -> f64 { return r.update_p99 }),
@@ -84,6 +85,8 @@ bench_view :: proc(once := false) {
 			med(r, proc(r: View_Run) -> f64 { return r.encode_p99 }),
 			med(r, proc(r: View_Run) -> f64 { return r.tick_med }),
 			med(r, proc(r: View_Run) -> f64 { return r.tick_p99 }),
+			med(r, proc(r: View_Run) -> f64 { return r.capture_med }),
+			med(r, proc(r: View_Run) -> f64 { return r.ack_med }),
 			med(r, proc(r: View_Run) -> f64 { return r.bytes }),
 			last.over, last.held_mean, last.stale_max,
 		)
@@ -158,6 +161,10 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 	}
 	upd := make([]f64, VIEW_TICKS)
 	defer delete(upd)
+	capt := make([]f64, VIEW_TICKS)
+	defer delete(capt)
+	acks := make([]f64, VIEW_TICKS)
+	defer delete(acks)
 	tick := make([]f64, VIEW_TICKS)
 	defer delete(tick)
 	enc := make([]f64, VIEW_TICKS * VIEW_CLIENTS)
@@ -190,6 +197,7 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 		for &p, v in peers { p.kinds[0].relevant = interest.view_set(&it, v) }
 		t2 := time.tick_now()
 		now := server.tick
+		ack_ns: f64
 		for &p, v in peers {
 			e0 := time.tick_now()
 			pkt, _ := codec.server_encode(&server, &p)
@@ -203,17 +211,25 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, out: ^View_Run) -> bo
 			// The client acks the newest packet it got VIEW_RTT ticks ago or earlier.
 			if now > VIEW_RTT {
 				at := now - VIEW_RTT
-				if got := s[at % (VIEW_RTT + 1)]; got == at { codec.server_ack(&server, &p, {got, ~u32(0)}) }
+				if got := s[at % (VIEW_RTT + 1)]; got == at {
+					a0 := time.tick_now()
+					codec.server_ack(&server, &p, {got, ~u32(0)})
+					ack_ns += f64(time.duration_nanoseconds(time.tick_since(a0)))
+				}
 			}
 		}
 		if m >= 0 {
 			upd[m] = f64(time.duration_nanoseconds(time.tick_diff(t1, t2))) / 1e6
+			capt[m] = f64(time.duration_nanoseconds(time.tick_diff(t0, t1))) / 1e6
+			acks[m] = ack_ns / 1e6
 			tick[m] = f64(time.duration_nanoseconds(time.tick_since(t0))) / 1e6
 		}
 	}
 	out.update_med, out.update_p99 = view_pct(upd)
 	out.encode_med, out.encode_p99 = view_pct(enc)
 	out.tick_med, out.tick_p99 = view_pct(tick)
+	out.capture_med, _ = view_pct(capt)
+	out.ack_med, _ = view_pct(acks)
 	out.bytes = f64(bytes) / f64(VIEW_TICKS * VIEW_CLIENTS)
 	held := 0
 	for &p in peers {
