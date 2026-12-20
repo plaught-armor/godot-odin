@@ -164,12 +164,20 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 	return bits
 }
 
+// The most kinds a codec may have: a peer's flight masks and the commit's op offsets are fixed
+// arrays of this many kinds, and an op's tag (kind << 2 | op) indexes per-tag counts.
+KINDS_MAX :: 16
+
 @(private)
 common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator}
 	nk := len(codec.kinds)
 	if nk == 0 || len(max_n) != nk || len(ptrs) != nk {
 		transport.logf(log, .Error, "wire: %s: %d kinds, %d max_n, %d slices: give one max_n and one #soa slice per kind", who, nk, len(max_n), len(ptrs))
+		return false
+	}
+	if nk > KINDS_MAX {
+		transport.logf(log, .Error, "wire: %s: %d kinds, more than %d", who, nk, KINDS_MAX)
 		return false
 	}
 	for n, k in max_n {

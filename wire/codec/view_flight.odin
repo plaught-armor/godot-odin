@@ -78,8 +78,8 @@ fm_make :: proc(fm: ^Flight_Masks, w, slots: int, allocator: mem.Allocator) -> b
 // allocated.
 @(private)
 fm_alloc :: proc(s: ^Server, p: ^Peer) -> bool {
-	fresh: [16]Flight_Masks
-	assert(len(p.kinds) <= len(fresh), "wire: codec: more than 16 kinds")
+	fresh: [KINDS_MAX]Flight_Masks
+	assert(len(p.kinds) <= len(fresh), "wire: codec: more than KINDS_MAX kinds")
 	slots := s.view.flight_slots if s.view.flight_slots != 0 else FM_SLOTS
 	for &pk, k in p.kinds {
 		if pk.flight.width != 0 { continue }

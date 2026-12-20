@@ -656,6 +656,7 @@ Link :: struct {
 	stale:         int,
 	first_held:    u32, // the first fold that found ship 0 held
 	r2_checked:    int,
+	bits:          int, // the last tick's packet, 0 for none
 }
 
 @(private = "file")
@@ -698,6 +699,7 @@ link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool, still
 	if !testing.expect(t, server_capture(s)) { return false }
 	tick := s.tick
 	pkt, full := server_encode(s, &w.peer)
+	l.bits = len(pkt) * 8
 	if !fly_check(t, s, &w.peer) { return false }
 	if pkt != nil && (full || rand.uint32(w.g) % 100 >= l.loss) {
 		append(&l.down, Flight{at = tick + l.delay + rand.uint32(w.g) % (l.jitter + 1), pkt = slice.clone(pkt)})
@@ -1322,101 +1324,244 @@ snap_lag_bound :: proc(t: ^testing.T) {
 	}
 }
 
+// The lag world: a fifth of the ships and three fifths of the units (ids 0 to LAG_UNITS - 1; the
+// rest never spawn), played over a LAG_DELAY-tick link for 300 ticks under a budget of bps.
+@(private = "file")
+lag_world :: proc(t: ^testing.T, w: ^World, l: ^Link, seed: u64, bps: int) -> bool {
+	if !testing.expect(t, world_init(t, w, seed)) { return false }
+	s := &w.server
+	_, clamped, ok := set_budget(s, &w.peer, bps, LAG_RATE, LAG_OVERHEAD)
+	if !testing.expect(t, ok && !clamped) { return false }
+	l^ = Link{delay = LAG_DELAY}
+	for k in 0 ..< 2 {
+		for _ in 0 ..< (SHIPS / 5 if k == 0 else LAG_UNITS) {
+			id, sok := server_spawn(s, k)
+			if !testing.expect(t, sok) { return false }
+			if k == 0 { new_ship(w, id) } else { new_unit(w, id) }
+		}
+	}
+	for _ in 0 ..< 300 { if !link_tick(t, w, l, false, false) { return false } }
+	return true
+}
+
+LAG_BPS :: 24000
+LAG_RATE :: 60
+LAG_OVERHEAD :: 17
+LAG_UNITS :: UNITS * 3 / 5 // spawned
+LAG_WIN :: UNITS * 7 / 10 // not relevant: a window of permuted positions
+LAG_DELAY :: 4
+LAG_TICKS :: 400
+// The bracket the bisection searches for d. In this layout taken peaks near d 50 to 60 and falls
+// past it, for a reason not yet proven; seed 97 measured, d 30 to 80 by 5: 0.589, 0.698, 0.800,
+// 0.918, 0.962, 0.966, 0.947, 0.865, 0.853, 0.764, 0.814. The bracket stays below the peak, which
+// the curve guard checks (taken strictly rising across it), and the shares past the budget move
+// the budget, not d.
+LAG_D_MIN :: 5
+LAG_D_MAX :: 48
+
+// The window walks positions, not ids: perm[id] is the id's place in a seeded shuffle of 0 to
+// UNITS - 1, and an id is relevant while its place is outside the window. Each window then holds
+// about as many spawned ids as any other, so the churn has no period, and the ids leaving and
+// entering are scattered, as in a game.
+@(private = "file")
+lag_perm :: proc(seed: u64) -> (perm: [UNITS]int) {
+	for &p, i in perm { p = i }
+	r := rand.create(seed ~ 0x9e3779b97f4a7c15)
+	rand.shuffle(perm[:], rand.default_random_generator(&r))
+	return
+}
+
+@(private = "file")
+lag_in_rel :: #force_inline proc(perm: ^[UNITS]int, id, off: int) -> bool {
+	return (perm[id] - off + UNITS) % UNITS >= LAG_WIN
+}
+
+// One churn tick of the lag world: the window moves to off, then a tick over the link. Ids
+// change at change in 100 a tick, 1 in the test: the standing C demand must fit in half the
+// remainder the smallest under share leaves (0.5 * (1 - 0.88) * avail, the precondition), or
+// fresh ops cannot go out by arithmetic alone, whatever the encoder does. 0 measures the floor.
+@(private = "file")
+lag_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, perm: ^[UNITS]int, rel: []u32, off: int, change: int) -> bool {
+	world_step(w, false, change = change)
+	nr := 0
+	for id in 0 ..< UNITS {
+		if !lag_in_rel(perm, id, off) { continue }
+		rel[nr] = u32(id)
+		nr += 1
+	}
+	w.peer.kinds[1].relevant = rel[:nr]
+	return link_tick(t, w, l, false, false, true)
+}
+
+// The share of avail the leaves and enters take at the encoder's own estimate (S and D ops at
+// est_scale), and what each tick leaves of it, as the lag test checks them.
+@(private = "file")
+Lag_Run :: struct {
+	taken: f32,
+	left:  [LAG_TICKS + 1]f32, // left[i]: the budget leaves and enters left, ticks 0 to i
+	fresh: int, // C ops sent
+}
+
+// The lag world churned at d ids a tick for LAG_TICKS ticks. With checks set, each tick calls it
+// after its link tick, with off.
+@(private = "file")
+lag_run :: proc(t: ^testing.T, seed: u64, d: int, run: ^Lag_Run, checks: proc(w: ^World, run: ^Lag_Run, tick, off: int, data: rawptr) = nil, data: rawptr = nil, change := 1, bps := LAG_BPS) -> (avail: f32, base: f32, ok: bool) {
+	w: World
+	l: Link
+	defer link_destroy(&l)
+	defer world_destroy(&w)
+	if !lag_world(t, &w, &l, seed, bps) { return }
+	s := &w.server
+	head := SNAP_HEADER_BITS + len(s.codec.kinds) + 7
+	avail = f32(bps * 8 / LAG_RATE - LAG_OVERHEAD * 8 - head)
+	est_s, est_d := op_estimate(s, 1, .S), op_estimate(s, 1, .D)
+	perm := lag_perm(seed)
+	rel := make([]u32, UNITS)
+	defer delete(rel)
+	ops := w.peer.stats.ops
+	c0 := ops[.C]
+	off, sum := 0, 0
+	run.left[0] = 0
+	for tick in 1 ..= LAG_TICKS {
+		off = (off + d) % UNITS
+		if !lag_tick(t, &w, &l, &perm, rel, off, change) { return }
+		sum += l.bits - head
+		now := w.peer.stats.ops
+		sd := (f32(now[.S] - ops[.S]) * est_s + f32(now[.D] - ops[.D]) * est_d) * w.peer.est_scale
+		run.left[tick] = run.left[tick - 1] + max(avail - sd, 0)
+		ops = now
+		if checks != nil { checks(&w, run, tick, off, data) }
+	}
+	run.taken = 1 - run.left[LAG_TICKS] / LAG_TICKS / avail
+	run.fresh = ops[.C] - c0
+	return avail, f32(sum) / LAG_TICKS, true
+}
+
+// The d whose churn takes share of avail as the test measures it, by bisection over the bracket.
+// Fails loudly when taken does not rise across the bracket (the regime the bisection assumes
+// broke) or when 12 steps do not land within 0.02 of share.
+@(private = "file")
+lag_find_d :: proc(t: ^testing.T, seed: u64, share: f32) -> (d: int, ok: bool) {
+	run := new(Lag_Run)
+	defer free(run)
+	curve: [5]f32
+	for &c, j in curve {
+		lag_run(t, seed, LAG_D_MIN + j * (LAG_D_MAX - LAG_D_MIN) / (len(curve) - 1), run) or_return
+		c = run.taken
+		if j > 0 && c <= curve[j - 1] {
+			testing.expectf(t, false, "share %v: taken does not rise over d %d to %d: %v", share, LAG_D_MIN, LAG_D_MAX, curve)
+			return 0, false
+		}
+	}
+	lo, hi := LAG_D_MIN, LAG_D_MAX
+	for _ in 0 ..< 12 {
+		d = (lo + hi) / 2
+		lag_run(t, seed, d, run) or_return
+		if abs(run.taken - share) <= 0.02 { return d, true }
+		if run.taken < share { lo = d } else { hi = d }
+	}
+	testing.expectf(t, false, "share %v: no d in %d to %d within 0.02 in 12 steps (last d %d took %v; curve %v)", share, LAG_D_MIN, LAG_D_MAX, d, run.taken, curve)
+	return 0, false
+}
+
+@(private = "file")
+Lag_Checks :: struct {
+	perm:               [UNITS]int,
+	ent:                f32,
+	wait:               [2][]int,
+	held, worst, over: int,
+	absent:             bool, // a never-spawned unit held
+}
+
+@(private = "file")
+lag_checks :: proc(w: ^World, run: ^Lag_Run, tick, off: int, data: rawptr) {
+	c := (^Lag_Checks)(data)
+	n := 0
+	for &pk, k in w.peer.kinds {
+		n += pk.n
+		for id in 0 ..< len(c.wait[k]) {
+			f := track_flags(&pk, u32(id))
+			if k == 1 && id >= LAG_UNITS && f & FL_H != 0 { c.absent = true }
+			in_rel := k == 0 || lag_in_rel(&c.perm, id, off)
+			stale := f & (FL_H | FL_X | FL_P | FL_U) == FL_H | FL_X
+			if stale && in_rel && id_has(w.server.ids[k].present, u32(id)) {
+				c.wait[k][id] += 1
+			} else {
+				c.wait[k][id] = 0
+			}
+			// The id was not sent in the encodes of its wait: what they left must not cover a walk
+			// of the ring and the id.
+			wt := c.wait[k][id]
+			c.worst = max(c.worst, wt)
+			if wt > 1 && run.left[tick - 1] - run.left[tick - wt] > f32(c.held + 1) * c.ent { c.over += 1 }
+		}
+	}
+	c.held = max(c.held, n)
+}
+
 // Lag under enter and leave churn. Leaves and enters go before refreshes, so refreshes get what
 // they leave of each tick's budget; an id held stale waits until that remainder, summed over its
 // wait, covers one walk of the refresh ring: at most held x maxbits_entity bits. Fresh ops get
 // what refreshes leave in turn. The bound needs the leave and enter rate below the budget: churn
-// that takes about 83% of it holds the bound and still sends fresh ops, and churn past the budget
-// (about 96% taken, the rest too small for a refresh) starves refreshes for as long as it lasts.
+// that takes about 84-88% of it holds the bound and still sends fresh ops, and churn past the
+// budget (about 96% taken, the rest too small for a refresh) starves refreshes for as long as it
+// lasts. share is the share of avail the leaves and enters take at the encoder's own estimate (S
+// and D ops at est_scale), the unit every check here is stated in, so d is found in it: by
+// bisection on the run itself for 0.84 and 0.88. Past the budget, where the share taken saturates
+// and cannot be solved for, 1.2 and 1.3 keep d(0.88) and shrink the budget instead, to
+// LAG_BPS * 0.88 / share, so the same churn passes it by share and d stays below the peak
+// (LAG_D_MAX). The window walks a seeded permutation of the ids (lag_perm), so the churn is steady
+// and its ids scattered.
 @(test)
 snap_lag_classes :: proc(t: ^testing.T) {
-	BPS :: 24000
-	RATE :: 60
-	OVERHEAD :: 17
-	TICKS :: 400
-	WIN :: UNITS / 2 // not relevant: a window of unit ids, out for longer than the RTT
-	for share, i in ([2]f32{0.85, 1.2}) {
-		w: World
-		testing.expect(t, world_init(t, &w, 97 + u64(i)))
-		defer world_destroy(&w)
-		s := &w.server
-		_, clamped, ok := set_budget(s, &w.peer, BPS, RATE, OVERHEAD)
-		testing.expect(t, ok && !clamped)
-		l := Link{delay = 4}
-		defer link_destroy(&l)
-		for k in 0 ..< 2 {
-			for _ in 0 ..< (SHIPS / 5 if k == 0 else UNITS * 3 / 5) {
-				id, sok := server_spawn(s, k)
-				testing.expect(t, sok)
-				if k == 0 { new_ship(&w, id) } else { new_unit(&w, id) }
-			}
-		}
-		for _ in 0 ..< 300 { if !link_tick(t, &w, &l, false, false) { return } }
-		head := SNAP_HEADER_BITS + len(s.codec.kinds) + 7
-		ent := f32(packet_floor(s, 0) - head)
-		avail := f32(BPS * 8 / RATE - OVERHEAD * 8 - head)
-		est_s, est_d := op_estimate(s, 1, .S), op_estimate(s, 1, .D)
-		// The window moves d ids a tick: the present ones among the d it takes leave, those among
-		// the d it frees enter, for share of the budget at the current estimate (which runs high:
-		// the share taken is measured below).
-		present := 0
-		for id in 0 ..< u32(UNITS) { present += int(id_has(s.ids[1].present, id)) }
-		d := int(share * avail * UNITS / ((est_s + est_d) * w.peer.est_scale * f32(present)))
-		wait := [2][]int{make([]int, SHIPS), make([]int, UNITS)}
-		defer for wk in wait { delete(wk) }
-		rel := make([]u32, UNITS)
-		defer delete(rel)
-		left := make([]f32, TICKS + 1) // left[i]: the budget leaves and enters left, ticks 0 to i
-		defer delete(left)
-		held, worst, over := 0, 0, 0
-		ops := w.peer.stats.ops
-		c0 := ops[.C]
-		off := 0
-		for tick in 1 ..= TICKS {
-			world_step(&w, false, change = 3)
-			off = (off + d) % UNITS
-			nr := 0
-			for id in 0 ..< UNITS {
-				if (id - off + UNITS) % UNITS < WIN { continue }
-				rel[nr] = u32(id)
-				nr += 1
-			}
-			w.peer.kinds[1].relevant = rel[:nr]
-			if !link_tick(t, &w, &l, false, false, true) { return }
-			now := w.peer.stats.ops
-			sd := (f32(now[.S] - ops[.S]) * est_s + f32(now[.D] - ops[.D]) * est_d) * w.peer.est_scale
-			left[tick] = left[tick - 1] + max(avail - sd, 0)
-			ops = now
-			n := 0
-			for &pk, k in w.peer.kinds {
-				n += pk.n
-				for id in 0 ..< len(wait[k]) {
-					f := track_flags(&pk, u32(id))
-					in_rel := k == 0 || (id - off + UNITS) % UNITS >= WIN
-					stale := f & (FL_H | FL_X | FL_P | FL_U) == FL_H | FL_X
-					if stale && in_rel && id_has(s.ids[k].present, u32(id)) {
-						wait[k][id] += 1
-					} else {
-						wait[k][id] = 0
-					}
-					// The id was not sent in the encodes of its wait: what they left must not
-					// cover a walk of the ring and the id.
-					wt := wait[k][id]
-					worst = max(worst, wt)
-					if wt > 1 && left[tick - 1] - left[tick - wt] > f32(held + 1) * ent { over += 1 }
-				}
-			}
-			held = max(held, n)
-		}
-		taken := 1 - left[TICKS] / TICKS / avail
-		testing.expectf(t, over == 0, "share %v: %d waits past the budget left for a walk of %d ids", share, over, held)
+	for share, i in ([4]f32{0.84, 0.88, 1.2, 1.3}) {
+		seed := 97 + u64(i)
+		run := new(Lag_Run)
+		defer free(run)
+		d: int
+		bps := LAG_BPS
+		base: f32
 		if share < 1 {
-			testing.expectf(t, taken > 0.8 && taken < 0.92, "share %v: churn took %v of the budget", share, taken)
-			testing.expectf(t, worst >= 1 && worst < TICKS / 4, "share %v: an id waited %d ticks", share, worst)
-			testing.expectf(t, ops[.C] - c0 > 0, "share %v: no fresh op went out", share)
+			// Precondition: the world's own changes (its standing C demand: base less the floor of
+			// a world with none, headers and empty id sets) leave fresh ops room under the highest
+			// share below the budget.
+			_, floor, fok := lag_run(t, seed, 0, run, change = 0)
+			if !fok { return }
+			avail, b, bok := lag_run(t, seed, 0, run)
+			if !bok { return }
+			base = b
+			if !testing.expectf(t, base - floor < 0.5 * (1 - 0.88) * avail, "share %v: the standing world takes %v bits (floor %v) of %v, no room for fresh ops", share, base, floor, avail) { return }
+			dok: bool
+			if d, dok = lag_find_d(t, seed, share); !dok { return }
 		} else {
-			testing.expectf(t, taken > 0.94, "share %v: churn took only %v of the budget", share, taken)
-			testing.expectf(t, worst >= TICKS / 2, "share %v: an id waited only %d ticks", share, worst)
+			dok: bool
+			if d, dok = lag_find_d(t, seed, 0.88); !dok { return }
+			bps = int(f32(LAG_BPS) * 0.88 / share)
+		}
+		c := new(Lag_Checks)
+		defer free(c)
+		c.wait = {make([]int, SHIPS), make([]int, UNITS)}
+		defer for wk in c.wait { delete(wk) }
+		c.perm = lag_perm(seed)
+		{
+			w: World
+			if !testing.expect(t, world_init(t, &w, seed)) { return }
+			s := &w.server
+			c.ent = f32(packet_floor(s, 0) - (SNAP_HEADER_BITS + len(s.codec.kinds) + 7))
+			world_destroy(&w)
+		}
+		avail, _, rok := lag_run(t, seed, d, run, lag_checks, c, bps = bps)
+		if !rok { return }
+		taken, fresh := run.taken, run.fresh
+		testing.expectf(t, c.over == 0, "share %v (d %d, bps %d, base %v of %v): %d waits past the budget left for a walk of %d ids", share, d, bps, base, avail, c.over, c.held)
+		testing.expectf(t, !c.absent, "share %v: a never-spawned unit is held", share)
+		if share < 1 {
+			testing.expectf(t, taken > 0.8 && taken < 0.92, "share %v (d %d, base %v of %v): churn took %v of the budget", share, d, base, avail, taken)
+			testing.expectf(t, c.worst >= 1 && c.worst < LAG_TICKS / 4, "share %v (d %d, base %v of %v): an id waited %d ticks", share, d, base, avail, c.worst)
+			testing.expectf(t, fresh > 0, "share %v (d %d, base %v of %v): no fresh op went out", share, d, base, avail)
+		} else {
+			testing.expectf(t, taken > 0.94, "share %v (d %d, bps %d, avail %v): churn took only %v of the budget", share, d, bps, avail, taken)
+			testing.expectf(t, c.worst >= LAG_TICKS / 2, "share %v (d %d, bps %d, avail %v): an id waited only %d ticks", share, d, bps, avail, c.worst)
 		}
 		testing.expect_value(t, errors, 0)
 	}
@@ -1772,6 +1917,82 @@ snap_owned :: proc(t: ^testing.T) {
 	testing.expectf(t, w.peer.stats.trims > 0 && low < 0, "%d trims, credit down to %d", w.peer.stats.trims, low)
 	testing.expect_value(t, w.peer.stats.owned_late, 0)
 	testing.expect_value(t, errors, 0)
+}
+
+// Owned ids in deltas under a budget the other changes saturate (every id changes each tick),
+// with the owned ops alone well inside it: the walk reserves the owned ops' estimate before the
+// rest, so every owned op goes the tick it is due, and once est_scale has settled (from tick 15)
+// at most a quarter of the packets pass the budget and are trimmed, the credit never below zero.
+// A single est_scale learned from the last packet still overshoots on some ticks as the op mix
+// varies; without the reserve every packet is trimmed, and learning from a trimmed packet against
+// the untrimmed estimate (sel_used) trims about half. Two owned ships and one owned unit are
+// outside the relevant lists, one of each inside.
+@(test)
+snap_owned_delta :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 93))
+	defer world_destroy(&w)
+	for _ in 0 ..< 60 { world_step(&w, true, false, nil, 0) }
+	peer_destroy(&w.server, &w.peer)
+	testing.expect(t, peer_init(&w.server, &w.peer, 16000, 60))
+	owned: [2][dynamic]u32
+	rel: [2][dynamic]u32
+	defer for k in 0 ..< 2 { delete(owned[k]); delete(rel[k]) }
+	for k in 0 ..< 2 {
+		ids := &w.server.ids[k]
+		for id in 0 ..< u32(ids.max_n) {
+			if !id_has(ids.present, id) { continue }
+			if id % 2 == 0 { append(&rel[k], id) }
+			if len(owned[k]) < 3 - k && (id % 2 == 1 || len(owned[k]) == 2 - k) { append(&owned[k], id) }
+		}
+		testing.expect_value(t, len(owned[k]), 3 - k)
+		w.peer.kinds[k].relevant = rel[k][:]
+		for id in owned[k] { testing.expect(t, peer_own(&w.server, &w.peer, k, id)) }
+	}
+	TICKS :: 120
+	lagged, low, trims := 0, 0, 0
+	for tick in 1 ..= TICKS {
+		if tick == 15 { trims = w.peer.stats.trims }
+		world_step(&w, false, change = 100)
+		for id in owned[0] { w.ships[id].pos.x = clamp(w.ships[id].pos.x + 0.5, -4096, 4096) if tick % 2 == 0 else w.ships[id].pos.x - 0.25 }
+		for id in owned[1] { w.units[id].hp = f32(tick % 1000) }
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !testing.expectf(t, pkt != nil, "tick %d: no packet", tick) { return }
+		if !world_apply(t, &w, pkt) { return }
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+		for id in owned[0] {
+			d := abs(w.got_ships[id].pos.x - w.ships[id].pos.x)
+			if !testing.expectf(t, d <= 0.006, "tick %d: owned ship %d at %v, want %v", tick, id, w.got_ships[id].pos.x, w.ships[id].pos.x) { return }
+		}
+		for id in owned[1] {
+			if !testing.expectf(t, w.got_units[id].hp == w.units[id].hp, "tick %d: owned unit %d hp %v, want %v", tick, id, w.got_units[id].hp, w.units[id].hp) { return }
+		}
+		for id in rel[0] { lagged += int(abs(w.got_ships[id].pos.x - w.ships[id].pos.x) > 0.006) }
+		if tick >= 15 { low = min(low, w.peer.credit) }
+	}
+	// Saturated: ships lag.
+	testing.expectf(t, lagged > 0, "the budget sent every ship: not saturated")
+	trims = w.peer.stats.trims - trims
+	testing.expectf(t, trims <= (TICKS - 14) / 4 && low >= 0, "from tick 15: %d trims of %d ticks, credit down to %d", trims, TICKS - 14, low)
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	testing.expect_value(t, errors, 0)
+}
+
+// A codec with more kinds than KINDS_MAX is refused at init, before any fixed per-kind array is
+// sized: the flight masks, the commit's op offsets and sel_used's per-tag counts.
+@(test)
+snap_kinds_max :: proc(t: ^testing.T) {
+	cd: Codec
+	cd.kinds = make([]Kind, KINDS_MAX + 1)
+	defer delete(cd.kinds)
+	max_n: [KINDS_MAX + 1]int
+	src: [KINDS_MAX + 1]rawptr
+	for k in 0 ..< KINDS_MAX + 1 { max_n[k], src[k] = 1, &max_n[k] }
+	errors = 0
+	s: Server
+	testing.expect(t, !server_init(&s, &cd, max_n[:], src[:], context.allocator, count_errors))
+	testing.expect_value(t, errors, 1)
 }
 
 // OWNED_MAX owned ids in each kind, with the hold list full of other ids and every packet past

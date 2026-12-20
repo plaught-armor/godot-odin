@@ -17,7 +17,7 @@ import "../transport"
 
 // Makes a worker's scratch, sized for s. Free it with worker_destroy before server_destroy.
 worker_init :: proc(s: ^Server, wk: ^Worker) -> bool {
-	assert(len(s.codec.kinds) <= 64, "wire: codec.worker_init: more than 64 kinds")
+	assert(len(s.codec.kinds) <= KINDS_MAX, "wire: codec.worker_init: more than KINDS_MAX kinds")
 	wk^ = {}
 	if !worker_scratch(s, wk) {
 		worker_free(wk)

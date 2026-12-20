@@ -1252,6 +1252,15 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		if kept > 0 { wk.stop_at = v.sel_id[kept - 1] + 1 }
 		nb = encode_ops(s, wk, p, cur, base, full, count)
 		assert(nb >= 0 && (nb * 8 <= avail || kept == 0), "wire: codec.server_encode: an empty packet past the cap")
+		// The ratio below compares the bits sent with the estimate of the ops sent: select's used
+		// counts the ops the trim dropped too, so the ratio read low and est_scale fell under the
+		// truth, and the next walk took too much and was trimmed again, every saturated tick.
+		used = sel_used(s, wk, count, p.est_scale)
+	} else {
+		when ODIN_DEBUG {
+			u := sel_used(s, wk, count, p.est_scale)
+			assert(abs(u - used) <= 1e-3 * max(used, 1), "wire: codec: select's used is not the estimate of its ops")
+		}
 	}
 	if count > 0 && used > 0 {
 		ratio := f32(nb * 8 - empty + wk.mask_saved) / used * p.est_scale
@@ -1276,6 +1285,19 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	return wk.out[:nb], full
 }
 
+
+// The estimate of the first count selected ops at scale, as select_ops adds it for each.
+@(private)
+sel_used :: proc "contextless" (s: ^Server, wk: ^Worker, count: int, scale: f32) -> f32 {
+	#assert(len(Op) == 4) // a tag is kind << 2 | op
+	n: [KINDS_MAX * len(Op)]int // by tag; common_init refuses more kinds
+	for tag in wk.sel_tag[:count] { n[tag] += 1 }
+	used: f32
+	for c, tag in n {
+		if c != 0 { used += op_estimate(s, tag >> 2, Op(tag & 3)) * scale * f32(c) }
+	}
+	return used
+}
 
 // A trim with owned ids selected: the longest prefix of the walk's ops, below pre, that fits
 // avail with every owned op after it kept too (in walk order, past the prefix). Owned ops alone
@@ -1416,8 +1438,8 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 		counts[v.sel_tag[i]] += i32(j - i)
 		i = j
 	}
-	offs: [64]i32 = ---
-	assert(nk * len(Op) <= len(offs), "wire: codec: more than 16 kinds")
+	offs: [KINDS_MAX * len(Op)]i32 = ---
+	assert(nk * len(Op) <= len(offs), "wire: codec: more than KINDS_MAX kinds")
 	at: i32
 	for c, i in counts {
 		offs[i] = at
