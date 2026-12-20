@@ -36,6 +36,7 @@ import "base:intrinsics"
 import "core:mem"
 import "../bits"
 import "../endpoint"
+import "../transport"
 
 FLY :: 32 // packets in flight per client; the ack mask covers them
 FLY_OP_BITS :: 20 // the cap on ops per packet is cap_bits / FLY_OP_BITS (in-flight memory)
@@ -53,11 +54,18 @@ CLASS_OPS :: [4]Op{.D, .S, .DS, .C}
 @(private) FL_P :: u8(4)
 @(private) FL_U :: u8(8)
 
+// A kind's tracked ids are a sorted list (sparse) or four bitsets over max_n (dense), chosen per
+// kind at peer_init by its hold cap: see DENSE_MIN_PERCENT.
 Peer_Kind :: struct {
 	relevant: []u32, // the game's: nil for every id; else sorted unique ids, read at each encode
+	dense:    bool,
+	cap:      int, // the hold cap: tracked ids at most
+	n:        int, // tracked ids (H or P)
+	// sparse
 	ids:      []u32, // tracked ids, ascending, the first n; len is the hold cap
 	fl:       []u8, // their flags, FL_H | FL_X | FL_P | FL_U
-	n:        int,
+	// dense: one bit per id of each flag, max_n bits each
+	h, x, p, u: []u64,
 	cursor:   [Op]int,
 	rewind:   [Op]int, // within one fold: how far back a lost op moves the cursor
 }
@@ -91,6 +99,7 @@ Peer :: struct {
 	stats:      Peer_Stats,
 	track_ids:  []u32, // every kind's tracked ids, one block
 	track_fl:   []u8,
+	dense_words: []u64, // every dense kind's h, x, p, u, one block
 	allocator:  mem.Allocator,
 }
 
@@ -111,7 +120,15 @@ View_Server :: struct {
 	kind_at: []int,
 	// Kinds whose masks a full filled in one dense pass, a bit each: commit clears them all.
 	dense: u64,
+	scr:    []u64, // dense layout scratch, the largest kind's words
+	logged: u64, // bit 2k (sparse) or 2k+1 (dense): kind k's layout was logged
 }
+
+// Tests only: -define:WIRE_CODEC_LAYOUT=sparse or =dense makes every kind take that layout, so
+// the codec suite runs on each.
+@(private)
+FORCE_LAYOUT :: #config(WIRE_CODEC_LAYOUT, "")
+#assert(FORCE_LAYOUT == "" || FORCE_LAYOUT == "sparse" || FORCE_LAYOUT == "dense")
 
 @(private)
 view_server_init :: proc(s: ^Server) -> bool {
@@ -140,6 +157,10 @@ view_server_init :: proc(s: ^Server) -> bool {
 	v.sel_tag, errs[6] = make([]u8, v.sum_n, s.allocator)
 	v.cand, errs[7] = make([]u32, v.sum_n * len(Op), s.allocator)
 	for e in errs[5:] { if e != nil { return false } }
+	mw := 0
+	for n in s.max_n { mw = max(mw, (n + 63) / 64) }
+	v.scr, errs[0] = make([]u64, mw, s.allocator)
+	if errs[0] != nil { return false }
 	return true
 }
 
@@ -159,6 +180,7 @@ view_server_destroy :: proc(s: ^Server) {
 	delete(v.sel_id, s.allocator)
 	delete(v.sel_tag, s.allocator)
 	delete(v.cand, s.allocator)
+	delete(v.scr, s.allocator)
 	delete(v.cand_n, s.allocator)
 	delete(v.kind_at, s.allocator)
 }
@@ -194,7 +216,7 @@ view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind) {
 }
 
 @(private)
-hold_inc :: #force_inline proc(s: ^Server, k: int, id: u32) {
+hold_inc :: #force_inline proc(s: ^Server, k: int, id: u32) #no_bounds_check {
 	h := &s.view.holds[k][id]
 	assert(h^ < max(u16), "wire: codec: more than 65535 clients hold one id")
 	h^ += 1
@@ -227,25 +249,45 @@ peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, 
 	assert(max_held == nil || len(max_held) == len(s.max_n), "wire: codec.peer_init: max_held needs one cap per kind")
 	p^ = {allocator = s.allocator, est_scale = 1}
 	nk := len(s.codec.kinds)
-	total := 0
-	for k in 0 ..< len(s.max_n) { total += held_cap(s, max_held, k) }
-	errs: [4]mem.Allocator_Error
+	total, words := 0, 0
+	for k in 0 ..< len(s.max_n) {
+		c := held_cap(s, max_held, k)
+		if layout_dense(s, c, k) { words += 4 * ((s.max_n[k] + 63) / 64) } else { total += c }
+	}
+	errs: [5]mem.Allocator_Error
 	p.kinds, errs[0] = make([]Peer_Kind, nk, s.allocator)
 	p.track_ids, errs[1] = make([]u32, total, s.allocator)
 	p.track_fl, errs[2] = make([]u8, total, s.allocator)
 	p.fly_n, errs[3] = make([]i32, FLY * nk * len(Op), s.allocator)
+	p.dense_words, errs[4] = make([]u64, words, s.allocator)
 	for e in errs {
 		if e != nil {
 			peer_destroy(s, p)
 			return false
 		}
 	}
-	at := 0
+	at, wat := 0, 0
 	for k in 0 ..< nk {
+		pk := &p.kinds[k]
 		c := held_cap(s, max_held, k)
-		p.kinds[k].ids = p.track_ids[at:][:c]
-		p.kinds[k].fl = p.track_fl[at:][:c]
-		at += c
+		pk.cap = c
+		pk.dense = layout_dense(s, c, k)
+		if bit := u64(1) << uint(2 * k + int(pk.dense)); s.view.logged & bit == 0 {
+			s.view.logged |= bit
+			transport.logf(s.log, .Info, "wire: codec: kind %d tracks ids %s (hold cap %d of %d)", k, "dense" if pk.dense else "sparse", c, s.max_n[k])
+		}
+		if pk.dense {
+			w := (s.max_n[k] + 63) / 64
+			pk.h = p.dense_words[wat:][:w]
+			pk.x = p.dense_words[wat + w:][:w]
+			pk.p = p.dense_words[wat + 2 * w:][:w]
+			pk.u = p.dense_words[wat + 3 * w:][:w]
+			wat += 4 * w
+		} else {
+			pk.ids = p.track_ids[at:][:c]
+			pk.fl = p.track_fl[at:][:c]
+			at += c
+		}
 	}
 	if _, _, ok := set_budget(s, p, bytes_per_second, tick_rate, overhead_bytes); !ok {
 		peer_destroy(s, p)
@@ -254,17 +296,29 @@ peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, 
 	return true
 }
 
+// The dense layout costs 0.5 bytes an id of max_n, the sparse 5 bytes an id of cap and a slower
+// walk: a kind goes dense when its hold cap is at least this share of max_n.
+DENSE_MIN_PERCENT :: 10
+
+@(private)
+layout_dense :: proc "contextless" (s: ^Server, cap, k: int) -> bool {
+	when FORCE_LAYOUT == "sparse" { return false }
+	when FORCE_LAYOUT == "dense" { return true }
+	return cap * 100 >= s.max_n[k] * DENSE_MIN_PERCENT
+}
+
 @(private)
 held_cap :: proc "contextless" (s: ^Server, max_held: []int, k: int) -> int {
 	if max_held == nil || max_held[k] <= 0 { return s.max_n[k] }
 	return min(max_held[k], s.max_n[k])
 }
 
-// The bytes p holds: the tracked lists, 5 bytes an id of hold cap, and the in-flight lists. A
+// The bytes p holds: the tracked lists, 5 bytes an id of hold cap (sparse) or 0.5 an id of max_n
+// (dense), and the in-flight lists. A
 // budget of B bytes a tick holds FLY x 8B / FLY_OP_BITS ids in flight; no budget holds as many as
 // MAX_MESSAGE allows.
 peer_memory :: proc "contextless" (p: ^Peer) -> int {
-	return len(p.kinds) * size_of(Peer_Kind) + len(p.track_ids) * 5 + len(p.fly_n) * 4 + len(p.fly_ids) * 4
+	return len(p.kinds) * size_of(Peer_Kind) + len(p.track_ids) * 5 + len(p.dense_words) * 8 + len(p.fly_n) * 4 + len(p.fly_ids) * 4
 }
 
 // The bytes the server's view state holds, past its peers.
@@ -278,11 +332,12 @@ view_memory :: proc "contextless" (s: ^Server) -> int {
 // Releases the client's holds: ids only it held and that despawned become free.
 peer_destroy :: proc(s: ^Server, p: ^Peer) {
 	for &pk, k in p.kinds {
-		for id in pk.ids[:pk.n] { hold_dec(s, k, id) }
+		if pk.dense { dense_release(s, &pk, k) } else { for id in pk.ids[:pk.n] { hold_dec(s, k, id) } }
 	}
 	delete(p.kinds, p.allocator)
 	delete(p.track_ids, p.allocator)
 	delete(p.track_fl, p.allocator)
+	delete(p.dense_words, p.allocator)
 	delete(p.fly_n, p.allocator)
 	delete(p.fly_ids, p.allocator)
 	p^ = {}
@@ -348,6 +403,7 @@ lose_flight :: proc(p: ^Peer, now: u32) {
 // Ids the client holds that are stale, per kind: refreshes waiting for budget.
 peer_stale :: proc(p: ^Peer, kind: int) -> int {
 	pk := &p.kinds[kind]
+	if pk.dense { return words_count(pk.x) }
 	n := 0
 	for f in pk.fl[:pk.n] { n += int(f & FL_X != 0) }
 	return n
@@ -356,6 +412,7 @@ peer_stale :: proc(p: ^Peer, kind: int) -> int {
 // Ids the client holds, per kind (adopted, not only in flight).
 peer_held :: proc(p: ^Peer, kind: int) -> int {
 	pk := &p.kinds[kind]
+	if pk.dense { return words_count(pk.h) }
 	n := 0
 	for f in pk.fl[:pk.n] { n += int(f & FL_H != 0) }
 	return n
@@ -411,6 +468,7 @@ lower_bound :: proc "contextless" (a: []u32, id: u32) -> int #no_bounds_check {
 // id's tracked flags, 0 when untracked.
 @(private)
 track_flags :: proc "contextless" (pk: ^Peer_Kind, id: u32) -> u8 {
+	if pk.dense { return dense_flags(pk, id) }
 	i := track_find(pk, id)
 	return pk.fl[i] if i >= 0 else 0
 }
@@ -453,9 +511,16 @@ cand_list :: #force_inline proc "contextless" (v: ^View_Server, k: int, op: Op) 
 // first loses the ids that changed this tick.
 @(private)
 find_cands :: proc(s: ^Server, p: ^Peer, cur: ^Snap, full: bool) {
+	for &pk, k in p.kinds {
+		if pk.dense { find_cands_dense(s, p, &pk, k, cur, full) } else { find_cands_sparse(s, p, &pk, k, cur, full) }
+	}
+}
+
+@(private)
+find_cands_sparse :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
 	v := &s.view
 	t := s.tick
-	for &pk, k in p.kinds {
+	{
 		ck := &cur.kinds[k]
 		pres := ck.present
 		rel := pk.relevant
@@ -564,7 +629,7 @@ select_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, budget: f
 			dense := v.dense & (u64(1) << uint(k)) != 0
 			// S needs room in the tracked list; a full replaces it.
 			hold_room := na
-			if op == .S { hold_room = len(pk.ids) if full else len(pk.ids) - pk.n }
+			if op == .S { hold_room = pk.cap if full else pk.cap - pk.n }
 			j0 := lower_bound(cands, u32(pk.cursor[op] % n))
 			if j0 == na { j0 = 0 }
 			tag := u8(k << 2) | u8(op)
@@ -578,12 +643,11 @@ select_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, budget: f
 				if room <= 0 { return }
 				room = min(room, hold_room, na - i)
 				if room <= 0 { break }
-				ids := sc.c[:room]
-				#no_bounds_check for &id, q in ids {
-					idx := j0 + i + q
-					if idx >= na { idx -= na }
-					id = cands[idx]
-				}
+				// A chunk stops at the last candidate, so it is a slice of them: the run from the
+				// cursor, then the one from the lowest id.
+				at := j0 + i if j0 + i < na else j0 + i - na
+				room = min(room, na - at)
+				ids := cands[at:][:room]
 				i += room
 				if diff { s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks) }
 				if !(diff && op == .C) && used + est * f32(room) <= budget && count + room <= p.cap_ids {
@@ -595,8 +659,28 @@ select_ops :: proc(s: ^Server, p: ^Peer, cur, base: ^Snap, full: bool, budget: f
 					hold_room -= room
 					continue
 				}
+				if diff && op == .C {
+					// The changed ids first, compacted without a branch where they go (each class's
+					// ids of a kind are disjoint from the rest, so sel_id has room); then the same
+					// budget walk over them.
+					c0 := count
+					m := 0
+					#no_bounds_check for id in ids {
+						v.sel_id[c0 + m] = id
+						m += int(sc.masks[id] != 0)
+					}
+					#no_bounds_check for q in 0 ..< m {
+						if used + est > budget || count == p.cap_ids {
+							for rest in v.sel_id[c0 + q:c0 + m] { sc.masks[rest] = 0 }
+							return
+						}
+						v.sel_tag[count] = tag
+						count += 1
+						used += est
+					}
+					continue
+				}
 				#no_bounds_check for id, j in ids {
-					if diff && op == .C && sc.masks[id] == 0 { continue }
 					if used + est > budget || count == p.cap_ids {
 						if diff { for rest in ids[j:] { sc.masks[rest] = 0 } }
 						return
@@ -742,6 +826,13 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 @(private)
 run_end :: #force_inline proc "contextless" (tags: []u8, i: int) -> int #no_bounds_check {
 	j := i + 1
+	// Eight tags a step: runs are long (a class of a kind each).
+	rep := u64(tags[i]) * 0x0101010101010101
+	for j + 8 <= len(tags) {
+		d := intrinsics.unaligned_load((^u64)(&tags[j])) ~ rep
+		if d != 0 { return j + int(intrinsics.count_trailing_zeros(d) >> 3) }
+		j += 8
+	}
 	for j < len(tags) && tags[j] == tags[i] { j += 1 }
 	return j
 }
@@ -760,7 +851,7 @@ commit_ops :: proc(s: ^Server, p: ^Peer, full: bool, count: int) {
 		counts[v.sel_tag[i]] += i32(j - i)
 		i = j
 	}
-	offs: [64]i32
+	offs: [64]i32 = ---
 	assert(nk * len(Op) <= len(offs), "wire: codec: more than 16 kinds")
 	at: i32
 	for c, i in counts {
@@ -778,26 +869,35 @@ commit_ops :: proc(s: ^Server, p: ^Peer, full: bool, count: int) {
 		k, op := tag >> 2, Op(tag & 3)
 		pk := &p.kinds[k]
 		masks := s.scratch[k].masks
-		#no_bounds_check switch op {
-		case .S:
-			track_enter(s, pk, k, run)
-			for id in run { masks[id] = 0 }
-		case .D:
-			w: Track_Walk
-			for id in run { pk.fl[track_next(pk, &w, id)] |= FL_P }
-		case .DS, .C:
-			w: Track_Walk
-			for id in run {
-				pk.fl[track_next(pk, &w, id)] |= FL_U
-				masks[id] = 0
-			}
+		if pk.dense {
+			dense_commit(s, pk, k, op, run)
+		} else {
+			commit_sparse(s, pk, k, op, run)
 		}
+		// A kind a full diffed in one pass is zeroed whole after commit.
+		if op != .D && v.dense & (u64(1) << uint(k)) == 0 { #no_bounds_check for id in run { masks[id] = 0 } }
 		p.stats.ops[op] += j - i
 		pk.cursor[op] = (int(run[len(run) - 1]) + 1) % s.max_n[k]
 		i = j
 	}
 	p.fly_tick[slot] = s.tick
 	p.fly_full[slot] = full
+}
+
+@(private)
+commit_sparse :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
+	{
+		#no_bounds_check switch op {
+		case .S:
+			track_enter(s, pk, k, run)
+		case .D:
+			w: Track_Walk
+			for id in run { pk.fl[track_next(pk, &w, id)] |= FL_P }
+		case .DS, .C:
+			w: Track_Walk
+			for id in run { pk.fl[track_next(pk, &w, id)] |= FL_U }
+		}
+	}
 }
 
 // The length of the ascending head of run, which is in cursor order: an ascending run from the
@@ -878,6 +978,10 @@ fold_x :: proc(s: ^Server, p: ^Peer, from, to: u32) {
 	if from == 0 { return }
 	for t := from + 1; t <= to; t += 1 {
 		for &pk, k in p.kinds {
+			if pk.dense {
+				dense_fold_x(s, &pk, k, t)
+				continue
+			}
 			ids, fl := pk.ids[:pk.n], pk.fl[:pk.n]
 			if s.tick - t >= SNAP_RING {
 				for &f in fl { if f & FL_H != 0 { f |= FL_X } }
@@ -939,7 +1043,7 @@ server_ack :: proc(s: ^Server, p: ^Peer, ack: Ack) -> bool {
 	}
 	fold_x(s, p, f, n)
 	for &pk, k in p.kinds {
-		track_compact(&pk)
+		if !pk.dense { track_compact(&pk) }
 		nk := s.max_n[k]
 		for op in Op { pk.cursor[op] = (pk.cursor[op] - pk.rewind[op] + nk) % nk }
 	}
@@ -953,16 +1057,25 @@ fold_delta :: proc(s: ^Server, p: ^Peer, slot: int, applied: bool) {
 	for &pk, k in p.kinds {
 		n := s.max_n[k]
 		for op in Op {
-			w: Track_Walk
-			for id in fly_list(p, slot, k, op) {
-				if !applied {
-					p.stats.lost[op] += 1
-					if op == .S || op == .D {
-						back := (pk.cursor[op] - int(id) + n) % n
-						pk.rewind[op] = max(pk.rewind[op], back)
-					}
+			run := fly_list(p, slot, k, op)
+			if !applied && len(run) > 0 {
+				p.stats.lost[op] += len(run)
+				if op == .S || op == .D {
+					for id in run { pk.rewind[op] = max(pk.rewind[op], (pk.cursor[op] - int(id) + n) % n) }
 				}
-				i := track_next(&pk, &w, id)
+			}
+			if pk.dense { dense_fold(s, &pk, k, op, run, applied) } else { fold_sparse(s, &pk, k, op, run, applied) }
+		}
+	}
+}
+
+@(private)
+fold_sparse :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32, applied: bool) {
+	{
+		{
+			w: Track_Walk
+			for id in run {
+				i := track_next(pk, &w, id)
 				switch op {
 				case .S:
 					assert(i >= 0 && pk.fl[i] & FL_P != 0, "wire: codec: an S in flight for an untracked id")
@@ -998,6 +1111,10 @@ fold_full :: proc(s: ^Server, p: ^Peer, slot: int, t: u32) {
 	for ft, i in p.fly_tick { assert(!(ft > t && p.fly_full[i]), "wire: codec: two fulls in flight") }
 	for &pk, k in p.kinds {
 		run := fly_list(p, slot, k, .S)
+		if pk.dense {
+			dense_fold_full(s, &pk, k, run)
+			continue
+		}
 		assert(len(run) <= len(pk.ids), "wire: codec: a full past the tracked list's cap")
 		// run sorted, into scratch: its tail, then its head.
 		w := wrap_at(run)

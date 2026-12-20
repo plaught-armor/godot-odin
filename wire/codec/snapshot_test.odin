@@ -36,7 +36,7 @@ World :: struct {
 errors: int
 
 @(private = "file")
-count_errors :: proc(level: transport.Log_Level, msg: string) { errors += 1 }
+count_errors :: proc(level: transport.Log_Level, msg: string) { errors += int(level != .Info) }
 
 @(private = "file")
 world_init :: proc(t: ^testing.T, w: ^World, seed: u64, make_codec := test_codec) -> bool {
@@ -1148,7 +1148,7 @@ snap_hold_cap :: proc(t: ^testing.T) {
 			if pkt != nil && !world_apply(t, w, pkt) { return false }
 			if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
 			if !held_check(t, w) { return false }
-			if !testing.expect(t, len(w.peer.kinds[0].ids) == CAP && w.peer.kinds[0].n <= CAP) { return false }
+			if !testing.expect(t, w.peer.kinds[0].cap == CAP && w.peer.kinds[0].n <= CAP) { return false }
 		}
 		return true
 	}
