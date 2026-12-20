@@ -51,6 +51,7 @@ Sim :: struct {
 	g:          int,
 	draw:       #soa[]Test_Ship, // the drawn ships, with smooth: predict_draw around each reconcile
 	smooth:     bool,
+	paused:     bool, // the client runs no live tick (its process stalled)
 	jump:       f32, // the most a drawn owned ship moved across one reconcile
 	lag:        f32, // the most a drawn owned ship stood off the state just after a reconcile
 	gen:        rand.Generator,
@@ -184,7 +185,7 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 		s.move.stick = {rand.float32(s.gen) * 1.4 - 0.7, rand.float32(s.gen) * 1.4 - 0.7}
 		s.move.yaw = rand.float32(s.gen) * 6.28
 	}
-	if s.g + s.lead >= 1 && !testing.expect(t, predict_tick(&s.pred, u32(s.g + s.lead))) { return false }
+	if !s.paused && s.g + s.lead >= 1 && !testing.expect(t, predict_tick(&s.pred, u32(s.g + s.lead))) { return false }
 	queue(s, &s.upq, input_client_encode(&s.icl, client_ack(&s.client)), s.up, s.loss_up)
 	// Server: take the inputs due, step tick g, capture, send.
 	for due(s, &s.upq, &buf) {
@@ -378,6 +379,34 @@ predict_too_far :: proc(t: ^testing.T) {
 	st := s.pred.stats
 	testing.expectf(t, st.too_far > 300 && st.checks == 0 && st.replayed == 0 && st.forced == 0, "%v", st)
 	testing.expect_value(t, s.isrv.stats.ahead, 0)
+	testing.expect_value(t, perrors, 0)
+}
+
+// A round trip past the ring marks every row stale; then the client stalls past the ring, and its
+// next live tick starts the history over. The rows after the reset are not stale: the first
+// snapshot onto one compares and catches the stalled state (the server stepped on without the
+// client's inputs), the one misprediction; none is forced. The snapshots onto the ticks before the reset are
+// lost (the round trip shortened to lead 40 + down 3), so none is taken too far.
+@(test)
+predict_reset_stale :: proc(t: ^testing.T) {
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 63, lead = 40, up = 2, down = PRED_RING - 40) { return }
+	if !sim_run(t, &s, 200) { return }
+	b := s.pred.stats
+	testing.expectf(t, b.too_far > 100 && b.checks == 0 && b.forced == 0 && b.resets == 0, "%v", b)
+	s.down, s.paused = 3, true
+	clear(&s.downq)
+	for i in 0 ..< PRED_RING + 10 + 40 {
+		if i == PRED_RING + 10 { s.paused = false }
+		if !sim_tick(t, &s) { return }
+		clear(&s.downq)
+	}
+	r := s.pred.stats
+	testing.expectf(t, r.resets == 1 && r.too_far == b.too_far && r.checks == 0, "%v", r)
+	if !sim_run(t, &s, 200) { return }
+	st := s.pred.stats
+	testing.expectf(t, st.forced == 0 && st.too_far == b.too_far && st.checks > 150 && st.mispredicts == 1 && st.resets == 1, "%v", st)
 	testing.expect_value(t, perrors, 0)
 }
 

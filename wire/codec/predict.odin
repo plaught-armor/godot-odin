@@ -269,7 +269,8 @@ predict_tick :: proc(p: ^Predict, tick: u32) -> bool {
 	}
 	if p.newest != 0 && tick != p.newest + 1 {
 		p.stats.resets += 1
-		p.ticks = {}
+		// The history starts over: no row is stale, none was taken ahead.
+		p.ticks, p.stale, p.taken = {}, {}, 0
 	}
 	return pred_live(p, tick)
 }
