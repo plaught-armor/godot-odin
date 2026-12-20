@@ -361,6 +361,35 @@ peer_held :: proc(p: ^Peer, kind: int) -> int {
 	return n
 }
 
+// Finds the ids of a run in cursor order (an ascending run, then one ascending from a lower id)
+// in pk's tracked list, galloping on from the last find, so a run of r ids over a list of n costs
+// about r log(n / r), not r log n.
+@(private)
+Track_Walk :: struct {
+	i:    int,
+	last: u32,
+}
+
+// The index of id in pk's tracked list, or -1; ids must come in the run's order.
+@(private)
+track_next :: #force_inline proc "contextless" (pk: ^Peer_Kind, w: ^Track_Walk, id: u32) -> int #no_bounds_check {
+	if id < w.last { w.i = 0 } // the run wrapped: start over
+	w.last = id
+	ids := pk.ids[:pk.n]
+	lo := w.i
+	if lo < len(ids) && ids[lo] < id {
+		// ids[lo] < id: double the step until ids[lo + step] >= id, then search the last step.
+		step := 1
+		for lo + step < len(ids) && ids[lo + step] < id {
+			lo += step
+			step <<= 1
+		}
+		lo = lo + 1 + lower_bound(ids[lo + 1:min(lo + step, len(ids))], id)
+	}
+	w.i = lo
+	return lo if lo < len(ids) && ids[lo] == id else -1
+}
+
 // The index of id in pk's tracked list, or -1.
 @(private)
 track_find :: proc "contextless" (pk: ^Peer_Kind, id: u32) -> int {
@@ -490,11 +519,15 @@ find_cands :: proc(s: ^Server, p: ^Peer, cur: ^Snap, full: bool) {
 				// Every present id the walk of the tracked list does not meet.
 				j := 0
 				#no_bounds_check for wi in 0 ..< len(pres) {
-					for m := pres[wi]; m != 0; m &= m - 1 {
-						id := u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m))
-						for j < len(ids) && ids[j] < id { j += 1 }
-						if j < len(ids) && ids[j] == id { continue }
-						cs[ns] = id
+					m := pres[wi]
+					base := u32(wi << 6)
+					// The tracked ids of this word come off its mask; ids is ascending.
+					for j < len(ids) && ids[j] < base + 64 {
+						m &~= u64(1) << (ids[j] - base)
+						j += 1
+					}
+					for ; m != 0; m &= m - 1 {
+						cs[ns] = base + u32(intrinsics.count_trailing_zeros(m))
 						ns += 1
 					}
 				}
@@ -750,10 +783,12 @@ commit_ops :: proc(s: ^Server, p: ^Peer, full: bool, count: int) {
 			track_enter(s, pk, k, run)
 			for id in run { masks[id] = 0 }
 		case .D:
-			for id in run { pk.fl[track_find(pk, id)] |= FL_P }
+			w: Track_Walk
+			for id in run { pk.fl[track_next(pk, &w, id)] |= FL_P }
 		case .DS, .C:
+			w: Track_Walk
 			for id in run {
-				pk.fl[track_find(pk, id)] |= FL_U
+				pk.fl[track_next(pk, &w, id)] |= FL_U
 				masks[id] = 0
 			}
 		}
@@ -783,6 +818,16 @@ track_enter :: proc(s: ^Server, pk: ^Peer_Kind, k: int, run: []u32) {
 		return tail[q] if q < len(tail) else head[q - len(tail)]
 	}
 	ids, fl := pk.ids, pk.fl
+	if pk.n == 0 {
+		// Nothing tracked (a new client's full): the run sorted is the list.
+		assert(len(run) <= len(ids), "wire: codec: S past the tracked list's cap")
+		copy(ids, tail)
+		copy(ids[len(tail):], head)
+		for &f in fl[:len(run)] { f = FL_P }
+		#no_bounds_check for id in run { hold_inc(s, k, id) }
+		pk.n = len(run)
+		return
+	}
 	add := 0
 	i := 0
 	#no_bounds_check for q in 0 ..< len(run) {
@@ -816,10 +861,13 @@ track_enter :: proc(s: ^Server, pk: ^Peer_Kind, k: int, run: []u32) {
 // Drops the tracked ids with neither H nor P.
 @(private)
 track_compact :: proc(pk: ^Peer_Kind) {
+	// Most acks drop nothing: a read-only scan finds the first dead id before any copy.
 	n := 0
-	#no_bounds_check for i in 0 ..< pk.n {
-		pk.ids[n], pk.fl[n] = pk.ids[i], pk.fl[i]
-		n += int(pk.fl[i] & (FL_H | FL_P) != 0)
+	#no_bounds_check for n < pk.n && pk.fl[n] & (FL_H | FL_P) != 0 { n += 1 }
+	#no_bounds_check for i in n ..< pk.n {
+		f := pk.fl[i]
+		pk.ids[n], pk.fl[n] = pk.ids[i], f
+		n += int(f & (FL_H | FL_P) != 0)
 	}
 	pk.n = n
 }
@@ -836,8 +884,11 @@ fold_x :: proc(s: ^Server, p: ^Peer, from, to: u32) {
 				continue
 			}
 			ch := tick_words(s.view.changed[k], (s.max_n[k] + 63) / 64, t)
+			// Branchless: FL_X is FL_H shifted up one, so X |= H & changed.
+			#assert(FL_X == FL_H << 1)
 			#no_bounds_check for id, i in ids {
-				if fl[i] & FL_H != 0 && id_has(ch, id) { fl[i] |= FL_X }
+				bit := u8(ch[id >> 6] >> (id & 63)) & FL_H
+				fl[i] |= (fl[i] & bit) << 1
 			}
 		}
 	}
@@ -902,6 +953,7 @@ fold_delta :: proc(s: ^Server, p: ^Peer, slot: int, applied: bool) {
 	for &pk, k in p.kinds {
 		n := s.max_n[k]
 		for op in Op {
+			w: Track_Walk
 			for id in fly_list(p, slot, k, op) {
 				if !applied {
 					p.stats.lost[op] += 1
@@ -910,7 +962,7 @@ fold_delta :: proc(s: ^Server, p: ^Peer, slot: int, applied: bool) {
 						pk.rewind[op] = max(pk.rewind[op], back)
 					}
 				}
-				i := track_find(&pk, id)
+				i := track_next(&pk, &w, id)
 				switch op {
 				case .S:
 					assert(i >= 0 && pk.fl[i] & FL_P != 0, "wire: codec: an S in flight for an untracked id")
