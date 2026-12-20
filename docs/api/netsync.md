@@ -285,22 +285,21 @@ carries them and the prologue binds them; a server refuses a client whose settin
 
 `.Plaintext` has no tag to catch a seq placed wrong, so it uses the 1-byte form only where packets
 cannot arrive out of order: on the ring transport without the conditioner, whose rings are strictly
-FIFO. Everywhere else (UDP, or the ring with the conditioner on) it uses a 2-byte form with 13 seq
-bits. It places a packet exactly up to 8168 packets late, past the 1024-packet replay window, so
-one more than 1024 late is dropped and counted (`replayed`). Only a packet more than 8168 late, which
-a LAN does not produce, is misplaced as a newer one, since there is no tag to catch it. `.Encrypted` uses 1 byte everywhere: a misplaced seq
-fails the tag. A packet that arrives more than 8 late is placed a multiple of 32 too high, fails there, and is
-tried at each lower seq of its residue that the window has not seen, nearest first, so it lands
-at its true seq up to 1023 late (`short_retries` counts the extra tries). A legit packet never
-counts in `auth_failed`. A copy of a packet already taken counts as `replayed`, not
-`auth_failed`: the receiver keeps the first 4 tag bytes of each packet it took, and a short-form
-packet whose tag prefix matches one taken at a seq of its residue is a duplicate. That costs no
-try when the packet is placed at a seq already seen, and one try, charged to the key, when its
-residue places it ahead of the highest seq: a prefix match never accepts a packet, so a forgery
-that keeps a real prefix gains nothing. A late packet whose prefix matches another by chance
-(about 2^-27) is dropped, which is plain loss. A packet more than 1023 late is refused as
-`replayed`, or after one failed try when its residue places it ahead of the highest seq: it
-cannot be told from a forgery then.
+FIFO. Everywhere else (UDP, or the ring with the conditioner on) it sends the 9-byte long form on
+every packet, whose 32 seq bits place a packet exactly up to 2^31 late: one more than 1024 late is
+dropped and counted (`replayed`), never taken at a wrong seq, and a short-form packet there is
+dropped (`bad_seq`). `.Encrypted` uses 1 byte everywhere: a misplaced seq fails the tag. A packet
+that arrives more than 8 late is placed a multiple of 32 too high, fails there, and is tried at each
+lower seq of its residue that the window has not seen, nearest first, so it lands at its true seq up
+to 1023 late (`short_retries` counts the extra tries). A legit packet never counts in `auth_failed`.
+A copy of a packet already taken counts as `replayed`, not `auth_failed`: the receiver keeps the
+first 4 tag bytes of each packet it took, and a short-form packet whose tag prefix matches one taken
+at a seq of its residue is a duplicate. That costs no try when the packet is placed at a seq already
+seen, and one try, charged to the key, when its residue places it ahead of the highest seq: a prefix
+match never accepts a packet, so a forgery that keeps a real prefix gains nothing. A late packet
+whose prefix matches another by chance (about 2^-27) is dropped, which is plain loss. A packet more
+than 1023 late is refused as `replayed`, or after one failed try when its residue places it ahead of
+the highest seq: it cannot be told from a forgery then.
 
 ## A tick
 

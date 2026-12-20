@@ -75,7 +75,7 @@ package endpoint
 // Packets (integers little-endian; see channel.odin for what a data packet carries):
 //
 //   hello      u8 version, u8 type, u8 mode, u8 cipher, u64 client_id, [16]u8 cookie, u16 body_len,
-//              u8 shape (bit 0 8-byte tags, bit 1 header .Long, bit 2 the 2-byte short form), u8 0,
+//              u8 shape (bit 0 8-byte tags, bit 1 the long form on every packet), u8 0,
 //              u64 build_hash, body (Encrypted: Noise message 1 with the client's payload; Plaintext: the
 //              payload), zero padding to HELLO_BYTES. A shorter hello is dropped, so no server
 //              reply is ever larger than the request (anti-amplification).
@@ -89,7 +89,7 @@ package endpoint
 //   data       a header, body, tag (none in Plaintext). The header is the tag's associated data.
 //              Its first byte: bit 7 L, bit 6 1 (the data marker; a handshake packet's version
 //              byte has it clear), bit 5 D, bits 4..0 seq mod 32.
-//                short  the byte (Plaintext off the Ring: then u8 seq bits 5..12)
+//                short  the byte
 //                long   L set: the byte, u32 connection id, u32 seq bits 0..31
 //              The receiver places the seq near the highest one it accepted (see data_in), so
 //              the high bits never cross the wire. An Encrypted short form that fails its tag
@@ -145,12 +145,10 @@ HDR_LONG :: 0x80
 HDR_DISCONNECT :: 0x20
 HDR_SEQ :: 0x1f
 SHORT_HEADER :: 1
-WIDE_HEADER :: 2 // Plaintext short form off the Ring: a second byte carries seq bits 5..12
 LONG_HEADER :: 9 // the byte, u32 connection id, u32 seq low bits
 DATA_HEADER_MAX :: LONG_HEADER
 // A short-form seq is placed in (top - behind, top + SHORT_AHEAD], top the highest accepted.
 SHORT_BEHIND :: 8
-WIDE_BEHIND :: 8192 - SHORT_AHEAD
 SHORT_AHEAD :: 24
 // An Encrypted short form that fails its tag is tried again at the placed seq less 32, 64, ...,
 // at each such seq that is a hole in the replay window. The placed seq is at most top +
@@ -256,8 +254,7 @@ Event :: struct {
 @(private)
 Header_Form :: enum u8 {
 	Short, // 1 byte, 5 seq bits: Encrypted (the tag catches a misplaced seq), or Plaintext on a FIFO link
-	Wide, // 2 bytes, 13 seq bits: Plaintext on a link that can reorder
-	Long, // always the long form
+	Long, // always the long form: header .Long, or Plaintext on a link that can reorder
 }
 
 Event_Proc :: #type proc(user: rawptr, e: ^Endpoint, ev: Event)
@@ -294,7 +291,7 @@ Stats :: struct {
 	unknown_conn:     int,
 	unknown_addr:     int, // server: short form from an address no connection has
 	wrong_addr:       int,
-	bad_seq:          int, // seq 0, at SEQ_LIMIT, or not placeable
+	bad_seq:          int, // seq 0, at SEQ_LIMIT, or a short form where every packet is long
 	replayed:         int,
 	unpadded_hello:   int,
 	// tags
@@ -484,10 +481,10 @@ tag_len :: #force_inline proc "contextless" (e: ^Endpoint) -> int {
 }
 
 // Hello byte 30, and prologue bytes 15 and 16 in another form: what both sides must share for
-// a data packet to parse. Bit 0: 8-byte tags; bit 1: header .Long; bit 2: the wide short form.
+// a data packet to parse. Bit 0: 8-byte tags; bit 1: the long form on every packet.
 @(private)
 shape_byte :: proc(e: ^Endpoint) -> u8 {
-	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1 | u8(e.form == .Wide) << 2
+	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1
 }
 
 // Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
@@ -541,12 +538,11 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	e.tag = c.tag if c.security == .Encrypted else 0
 	// Five seq bits place a packet exactly unless it arrives more than SHORT_BEHIND late. Encrypted
 	// drops a misplaced packet at its tag. Plaintext has no tag, so it uses 5 bits only on the
-	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and 13 bits elsewhere.
+	// Ring without the conditioner, whose SPSC rings are strictly FIFO, and the long form (32 seq
+	// bits) elsewhere.
 	e.form = .Short
-	if c.header == .Long {
+	if c.header == .Long || (c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled)) {
 		e.form = .Long
-	} else if c.security == .Plaintext && (c.transport.backend != .Ring || c.transport.cond.enabled) {
-		e.form = .Wide
 	}
 	e.migrate_ns = i64(max(c.migrate_ms, 0)) * 1_000_000
 	prologue := [7]u8{'w', 'i', 'r', 'e', WIRE_VERSION, u8(c.security), 0}
@@ -909,7 +905,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	h := p[0]
 	typ := Packet_Type.Disconnect if h & HDR_DISCONNECT != 0 else .Data
 	long := h & HDR_LONG != 0
-	hl := LONG_HEADER if long else (WIDE_HEADER if e.form == .Wide else SHORT_HEADER)
+	hl := LONG_HEADER if long else SHORT_HEADER
 	tl := tag_len(e)
 	min_body := ACK_BYTES if typ == .Data else 1
 	if len(p) < hl + min_body + tl { e.stats.short += 1; return }
@@ -943,8 +939,11 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	seq: u64
 	if long {
 		seq = seq_place(top, u64(endian.unchecked_get_u32le(p[5:])), 1 << 31 - 1, 32)
-	} else if e.form == .Wide {
-		seq = seq_place(top, u64(h & HDR_SEQ) | u64(p[1]) << 5, WIDE_BEHIND - 1, 13)
+	} else if e.form == .Long {
+		// The peer sends only the long form: a short one is not the peer's, and five bits cannot
+		// place a Plaintext packet on a link that reorders.
+		e.stats.bad_seq += 1
+		return
 	} else {
 		seq = seq_place(top, u64(h & HDR_SEQ), SHORT_BEHIND - 1, 5)
 	}
@@ -1491,7 +1490,6 @@ shape_name :: proc(b: u8) -> string {
 	case 1: return "8-byte tags, short header"
 	case 2: return "16-byte tags or none, long header"
 	case 3: return "8-byte tags, long header"
-	case 4: return "no tags, wide short header"
 	}
 	return "unknown"
 }
@@ -1608,9 +1606,6 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 		endian.unchecked_put_u32le(b[5:], u32(seq))
 		n = LONG_HEADER
 		c.last_long_ns = e.now
-	} else if e.form == .Wide {
-		b[1] = u8(seq >> 5)
-		n = WIDE_HEADER
 	}
 	hdr := n
 	if typ == .Data {
