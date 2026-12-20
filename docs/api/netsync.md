@@ -424,7 +424,7 @@ A delta leaves out every kind and every field that has no change. The endpoint's
 | Name | Value | Meaning |
 |---|---|---|
 | `codec.SNAP_RING` | 64 | ticks kept on both sides; the oldest baseline a delta can use |
-| `codec.INPUT_RING` | 64 | input ticks the server keeps per client |
+| `codec.INPUT_RING` | 128 | input ticks the server keeps per client |
 | `endpoint.MAX_MESSAGE` | 64 KiB | the largest message; a snapshot never passes it, and what does not fit goes in later ticks |
 | `codec.FLY` | 32 | snapshots in flight per client; the ack mask covers them, and one unacked this long brings a full snapshot |
 | `transport.MTU_DEFAULT` | 1200 | the largest datagram |

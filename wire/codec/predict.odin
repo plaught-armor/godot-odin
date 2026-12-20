@@ -1,0 +1,399 @@
+package codec
+
+// Client prediction and reconciliation over a snapshot Client and an Input_Client.
+//
+// Ticks are the server's. Snapshot T is the server's state after it stepped with the inputs of
+// tick T, captured with write_back (the server default), so it stepped from quantized values. The
+// client runs ahead: at its tick N it sets its input structs, and predict_tick captures them
+// (written back, as the server will see them), steps the game with them, and captures the
+// predicted ids' state, written back too. Every client step, live or replayed, quantizes the same
+// way the server's does, so with the same inputs and the same snapshot state the client's step
+// lands on the server's values exactly.
+//
+// When snapshot T is applied, predict_reconcile compares each id predicted at T with the
+// snapshot's value at T. All equal: the predicted ids get their tick N values back (the apply
+// wrote the snapshot over them). Any one differs: every predicted id is set to its value at T and
+// the inputs T+1 to N are replayed, because the game's step may couple them; one wrong id costs a
+// replay of all. A snapshot more than PRED_RING - 1 ticks behind N has no inputs left to replay:
+// the predicted ids take its values, counted in too_far.
+//
+// What the step sees: the predicted ids at the tick it steps; every other id (remote entities, and
+// the world the game keeps outside the codec) as it is at N, which is the newest snapshot applied,
+// in replay as in a live step. A step that reads a remote id that moves therefore mispredicts
+// whenever the remote id's motion changes the result; the snapshot corrects it. The step must
+// write only predicted ids.
+//
+// Slots: each predicted kind has up to max ids (at most PRED_MAX), each in a stable slot from
+// predict_add to predict_remove. A tick's row records which slots it holds (valid); taking or
+// freeing a slot clears that slot from every recorded tick, so an id is compared only at ticks it
+// was predicted at itself.
+//
+// Memory is fixed at init: PRED_RING input rows; per predicted kind PRED_RING blocks of max slots
+// and two blocks of max_n (capture scratch). Nothing allocates after init.
+
+import "base:intrinsics"
+import "core:mem"
+import "../transport"
+
+PRED_RING :: 64
+PRED_MAX :: 64 // the most ids one kind predicts: a tick's valid slots are one u64
+
+#assert(PRED_RING <= SNAP_RING)
+#assert(PRED_RING <= INPUT_RING / 2) // a lead of PRED_RING - 1 is never ahead on the server
+
+// Steps the game one tick: the predicted ids, from the input structs given to predict_init.
+// replay is true when it re-steps a tick after a misprediction.
+Predict_Step :: #type proc(user: rawptr, tick: u32, replay: bool)
+
+Predict_Stats :: struct {
+	ticks:       int, // live steps
+	checks:      int, // snapshots compared
+	mispredicts: int, // snapshots that differed: a rollback and replay
+	wrong:       int, // predicted ids that differed, over all mispredicts
+	replayed:    int, // ticks replayed
+	too_far:     int, // snapshots more than PRED_RING - 1 ticks behind: taken, no replay
+	ahead:       int, // snapshots past the predicted tick: taken, nothing to compare
+	gone:        int, // predicted ids absent from a snapshot: freed
+	resets:      int, // live ticks not after the one before: the history starts over
+}
+
+@(private)
+Pred_Kind :: struct {
+	max:    int, // slots, 0 for a kind not predicted
+	ids:    [PRED_MAX]u32, // the id of each taken slot
+	used:   u64, // taken slots
+	valid:  [PRED_RING]u64, // per ring tick: the slots its row holds
+	rows:   []u8, // PRED_RING blocks of max slots, the block of tick t at t % PRED_RING
+	cur:    []u8, // max_n slots: capture output
+	prev:   []u8, // max_n slots: capture's fallback for a NaN or Inf field
+	list:   [PRED_MAX]u32, // scratch id list
+	cap:    Capture_Stats,
+}
+
+Predict :: struct {
+	client:    ^Client,
+	input:     ^Input_Client,
+	inputs:    []rawptr, // the game's input structs, as input_client_capture takes them
+	step:      Predict_Step,
+	user:      rawptr,
+	kinds:     []Pred_Kind,
+	ticks:     [PRED_RING]u32, // the tick each ring entry holds, 0 for none
+	in_rows:   []u8, // PRED_RING input rows
+	newest:    u32, // the newest predicted tick N, 0 for none
+	store:     []u8,
+	stats:     Predict_Stats,
+	log:       transport.Log_Proc,
+	allocator: mem.Allocator,
+}
+
+// max_pred: per kind of the client's codec, the most ids it predicts, 0 to PRED_MAX (0: none).
+// p keeps its own copy of inputs; the structs it points to must outlive p, as must c and ic.
+predict_init :: proc(p: ^Predict, c: ^Client, ic: ^Input_Client, inputs: []rawptr, max_pred: []int, step: Predict_Step, user: rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
+	p^ = {client = c, input = ic, step = step, user = user, log = log, allocator = allocator}
+	cd := c.codec
+	if len(max_pred) != len(cd.kinds) || step == nil || cd.input.fields == 0 || len(inputs) == 0 {
+		transport.logf(log, .Error, "wire: codec.predict_init: needs one max per kind (%d, got %d), a step proc and the codec's input structs", len(cd.kinds), len(max_pred))
+		return false
+	}
+	total := pred_align(PRED_RING * cd.input.row) + pred_align(len(inputs) * size_of(rawptr))
+	for m, k in max_pred {
+		if m < 0 || m > PRED_MAX {
+			transport.logf(log, .Error, "wire: codec.predict_init: kind %d predicts %d ids, not 0 to %d", k, m, PRED_MAX)
+			return false
+		}
+		if m > 0 { total += pred_align(PRED_RING * m * cd.kinds[k].row) + 2 * pred_align(c.max_n[k] * cd.kinds[k].row) }
+	}
+	err1, err2: mem.Allocator_Error
+	p.kinds, err1 = make([]Pred_Kind, len(cd.kinds), allocator)
+	p.store, err2 = mem.make_aligned([]u8, total, 16, allocator)
+	if err1 != nil || err2 != nil {
+		transport.logf(log, .Error, "wire: codec.predict_init: out of memory")
+		predict_destroy(p)
+		return false
+	}
+	at := 0
+	take := proc(store: []u8, at: ^int, n: int) -> []u8 {
+		b := store[at^:][:n]
+		at^ += pred_align(n)
+		return b
+	}
+	p.in_rows = take(p.store, &at, PRED_RING * cd.input.row)
+	p.inputs = ([^]rawptr)(raw_data(take(p.store, &at, len(inputs) * size_of(rawptr))))[:len(inputs)]
+	copy(p.inputs, inputs)
+	for m, k in max_pred {
+		if m == 0 { continue }
+		pk := &p.kinds[k]
+		row := cd.kinds[k].row
+		pk.max = m
+		pk.rows = take(p.store, &at, PRED_RING * m * row)
+		pk.cur = take(p.store, &at, c.max_n[k] * row)
+		pk.prev = take(p.store, &at, c.max_n[k] * row)
+	}
+	return true
+}
+
+predict_destroy :: proc(p: ^Predict) {
+	delete(p.kinds, p.allocator)
+	delete(p.store, p.allocator)
+	p^ = {}
+}
+
+// Predicts id of kind k from the next live tick on. False, logged, when the kind predicts no
+// ids, is full, or already predicts id.
+predict_add :: proc(p: ^Predict, k: int, id: u32) -> bool {
+	if k < 0 || k >= len(p.kinds) || p.kinds[k].max == 0 || int(id) >= p.client.max_n[k] {
+		transport.logf(p.log, .Error, "wire: codec.predict_add: kind %d id %d: not a predicted kind, or past max_n", k, id)
+		return false
+	}
+	pk := &p.kinds[k]
+	if _, has := pred_slot(pk, id); has {
+		transport.logf(p.log, .Error, "wire: codec.predict_add: kind %d already predicts id %d", k, id)
+		return false
+	}
+	free := ~pk.used & pred_all(pk.max)
+	if free == 0 {
+		transport.logf(p.log, .Error, "wire: codec.predict_add: kind %d predicts its most ids, %d", k, pk.max)
+		return false
+	}
+	slot := int(intrinsics.count_trailing_zeros(free))
+	pred_forget(pk, slot)
+	pk.ids[slot] = id
+	pk.used |= u64(1) << uint(slot)
+	return true
+}
+
+// Stops predicting id of kind k: it follows the snapshots again. False, logged, when not predicted.
+predict_remove :: proc(p: ^Predict, k: int, id: u32) -> bool {
+	if k >= 0 && k < len(p.kinds) {
+		pk := &p.kinds[k]
+		if slot, has := pred_slot(pk, id); has {
+			pred_free(pk, slot)
+			return true
+		}
+	}
+	transport.logf(p.log, .Error, "wire: codec.predict_remove: kind %d does not predict id %d", k, id)
+	return false
+}
+
+// Is id of kind k predicted?
+predict_has :: proc "contextless" (p: ^Predict, k: int, id: u32) -> bool {
+	if k < 0 || k >= len(p.kinds) { return false }
+	_, has := pred_slot(&p.kinds[k], id)
+	return has
+}
+
+// One live tick: captures the game's input structs as tick (written back), steps the game with
+// them, and captures the predicted ids. tick should be the one after the last; any other starts
+// the history over (counted in resets). False when the input capture was refused (logged).
+predict_tick :: proc(p: ^Predict, tick: u32) -> bool {
+	if !input_client_capture(p.input, tick, p.inputs) { return false }
+	if p.newest != 0 && tick != p.newest + 1 {
+		p.stats.resets += 1
+		p.ticks = {}
+	}
+	row := p.client.codec.input.row
+	copy(p.in_rows[int(tick % PRED_RING) * row:][:row], input_row(p.input.blks, row, int(tick % INPUT_COPIES)))
+	p.step(p.user, tick, false)
+	pred_capture(p, tick)
+	p.newest = tick
+	p.stats.ticks += 1
+	return true
+}
+
+// After client_apply took a snapshot: compares, and on a misprediction rolls back and replays.
+// Call it after every applied snapshot, before the next predict_tick.
+predict_reconcile :: proc(p: ^Predict) {
+	c := p.client
+	cd := c.codec
+	tt := c.newest
+	snap := ring_find(&c.ring, tt)
+	if snap == nil { return }
+	for &pk, k in p.kinds {
+		for m := pk.used; m != 0; m &= m - 1 {
+			slot := int(intrinsics.count_trailing_zeros(m))
+			if !id_has(snap.kinds[k].present, pk.ids[slot]) {
+				pred_free(&pk, slot)
+				p.stats.gone += 1
+			}
+		}
+	}
+	e := int(tt % PRED_RING)
+	if p.newest == 0 || tt > p.newest {
+		p.stats.ahead += 1
+		pred_take_snap(p, snap)
+		return
+	}
+	if p.newest - tt >= PRED_RING || p.ticks[e] != tt {
+		p.stats.too_far += 1
+		pred_take_snap(p, snap)
+		return
+	}
+	p.stats.checks += 1
+	wrong := 0
+	for &pk, k in p.kinds {
+		kd := &cd.kinds[k]
+		blk := pred_rows(&pk, kd, e)
+		for m := pk.valid[e] & pk.used; m != 0; m &= m - 1 {
+			slot := u32(intrinsics.count_trailing_zeros(m))
+			wrong += int(!slot_xfer(kd, blk, pk.max, slot, snap.kinds[k].blk, c.max_n[k], pk.ids[slot], true))
+		}
+	}
+	n := e if p.newest == tt else int(p.newest % PRED_RING)
+	if wrong == 0 {
+		// The apply wrote the snapshot over the predicted ids: their tick N values go back.
+		for &pk, k in p.kinds {
+			kd := &cd.kinds[k]
+			blk := pred_rows(&pk, kd, n)
+			nl := 0
+			for m := pk.valid[n] & pk.used; m != 0; m &= m - 1 {
+				slot := u32(intrinsics.count_trailing_zeros(m))
+				slot_xfer(kd, pk.cur, c.max_n[k], pk.ids[slot], blk, pk.max, slot, false)
+				pk.list[nl] = pk.ids[slot]
+				nl += 1
+			}
+			if nl > 0 { kd.apply(c.ptrs[k:][:1], pk.cur, c.max_n[k], pk.list[:nl], nil) }
+		}
+		return
+	}
+	p.stats.mispredicts += 1
+	p.stats.wrong += wrong
+	pred_take_snap(p, snap)
+	// The snapshot is the row at T now, the fallback of T + 1's capture.
+	for &pk, k in p.kinds {
+		kd := &cd.kinds[k]
+		blk := pred_rows(&pk, kd, e)
+		for m := pk.used; m != 0; m &= m - 1 {
+			slot := u32(intrinsics.count_trailing_zeros(m))
+			slot_xfer(kd, blk, pk.max, slot, snap.kinds[k].blk, c.max_n[k], pk.ids[slot], false)
+		}
+		pk.valid[e] = pk.used
+	}
+	ik := &cd.input
+	ids := [1]u32{0}
+	for t := tt + 1; t <= p.newest; t += 1 {
+		ik.apply(p.inputs, p.in_rows[int(t % PRED_RING) * ik.row:][:ik.row], 1, ids[:], nil)
+		p.step(p.user, t, true)
+		pred_capture(p, t)
+		p.stats.replayed += 1
+	}
+}
+
+// Every predicted id takes its value in snap, all fields.
+@(private)
+pred_take_snap :: proc(p: ^Predict, snap: ^Snap) {
+	c := p.client
+	for &pk, k in p.kinds {
+		nl := pred_ids(&pk, pk.used)
+		if nl > 0 { c.codec.kinds[k].apply(c.ptrs[k:][:1], snap.kinds[k].blk, c.max_n[k], pk.list[:nl], nil) }
+	}
+}
+
+// Captures the predicted ids of every kind as tick t, written back.
+@(private)
+pred_capture :: proc(p: ^Predict, t: u32) {
+	c := p.client
+	e := int(t % PRED_RING)
+	pe := int((t - 1) % PRED_RING)
+	have_prev := t > 1 && p.ticks[pe] == t - 1
+	for &pk, k in p.kinds {
+		if pk.max == 0 { continue }
+		kd := &c.codec.kinds[k]
+		n := c.max_n[k]
+		nl := pred_ids(&pk, pk.used)
+		pblk := pred_rows(&pk, kd, pe)
+		for i in 0 ..< nl {
+			id := pk.list[i]
+			slot, _ := pred_slot(&pk, id)
+			slot_zero(kd, pk.cur, n, id)
+			if have_prev && pk.valid[pe] & (u64(1) << uint(slot)) != 0 {
+				slot_xfer(kd, pk.prev, n, id, pblk, pk.max, u32(slot), false)
+			} else {
+				slot_zero(kd, pk.prev, n, id)
+			}
+		}
+		if nl > 0 { kd.capture(c.ptrs[k:][:1], pk.cur, pk.prev, n, pk.list[:nl], true, &pk.cap, p.log) }
+		blk := pred_rows(&pk, kd, e)
+		for m := pk.used; m != 0; m &= m - 1 {
+			slot := u32(intrinsics.count_trailing_zeros(m))
+			slot_xfer(kd, blk, pk.max, slot, pk.cur, n, pk.ids[slot], false)
+		}
+		pk.valid[e] = pk.used
+	}
+	p.ticks[e] = t
+}
+
+// The ids of the slots in m, in slot order, into pk.list.
+@(private)
+pred_ids :: proc "contextless" (pk: ^Pred_Kind, m: u64) -> int {
+	nl := 0
+	for b := m; b != 0; b &= b - 1 {
+		pk.list[nl] = pk.ids[intrinsics.count_trailing_zeros(b)]
+		nl += 1
+	}
+	return nl
+}
+
+// Blocks start on 16 bytes, for their u32 lanes.
+@(private)
+pred_align :: #force_inline proc "contextless" (n: int) -> int { return (n + 15) &~ 15 }
+
+@(private)
+pred_rows :: #force_inline proc "contextless" (pk: ^Pred_Kind, kd: ^Kind, e: int) -> []u8 {
+	size := pk.max * kd.row
+	return pk.rows[e * size:][:size]
+}
+
+@(private)
+pred_all :: #force_inline proc "contextless" (n: int) -> u64 {
+	return max(u64) if n >= 64 else u64(1) << uint(n) - 1
+}
+
+@(private)
+pred_slot :: proc "contextless" (pk: ^Pred_Kind, id: u32) -> (int, bool) {
+	for m := pk.used; m != 0; m &= m - 1 {
+		slot := int(intrinsics.count_trailing_zeros(m))
+		if pk.ids[slot] == id { return slot, true }
+	}
+	return 0, false
+}
+
+// The slot leaves every recorded tick: rows from before belong to another id.
+@(private)
+pred_forget :: proc "contextless" (pk: ^Pred_Kind, slot: int) {
+	for &v in pk.valid { v &~= u64(1) << uint(slot) }
+}
+
+@(private)
+pred_free :: proc "contextless" (pk: ^Pred_Kind, slot: int) {
+	pk.used &~= u64(1) << uint(slot)
+	pred_forget(pk, slot)
+}
+
+// Copies one slot between two blocks of a kind with their own slot counts (dst slot di of dn,
+// src slot si of sn), or with cmp only says whether they are equal. Lanes as slot_copy.
+@(private)
+slot_xfer :: proc "contextless" (kd: ^Kind, dst: []u8, dn: int, di: u32, src: []u8, sn: int, si: u32, $CMP: bool) -> bool {
+	da, sa := 0, 0
+	for size, z in ([3]int{4, 2, 1}) {
+		for l in 0 ..< kd.lanes[z] {
+			do_ := da + (l * dn + int(di)) * size
+			so := sa + (l * sn + int(si)) * size
+			when CMP {
+				switch size {
+				case 4: if (^u32)(&dst[do_])^ != (^u32)(&src[so])^ { return false }
+				case 2: if (^u16)(&dst[do_])^ != (^u16)(&src[so])^ { return false }
+				case: if dst[do_] != src[so] { return false }
+				}
+			} else {
+				switch size {
+				case 4: (^u32)(&dst[do_])^ = (^u32)(&src[so])^
+				case 2: (^u16)(&dst[do_])^ = (^u16)(&src[so])^
+				case: dst[do_] = src[so]
+				}
+			}
+		}
+		da += kd.lanes[z] * size * dn
+		sa += kd.lanes[z] * size * sn
+	}
+	return true
+}

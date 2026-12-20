@@ -29,7 +29,7 @@ import "core:mem"
 import "../bits"
 import "../transport"
 
-INPUT_RING :: 64
+INPUT_RING :: 128 // the lead may reach PRED_RING - 1 inside the ahead limit, INPUT_RING/2
 INPUT_COPIES :: 7 // the most inputs one packet carries: a 3-bit count
 
 Input_Stats :: struct {
