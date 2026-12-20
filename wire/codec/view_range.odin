@@ -2,11 +2,13 @@ package codec
 
 // Ack folds and encodes over ranges of clients, for a tick split across threads. Each thread
 // takes one Worker (worker_init) and a range of peers no other thread has; while the ranges run,
-// the server and every other peer are read only. Then the main thread calls worker_replay on each
+// the server and every other peer are read only (a debug build counts the running ranges in the
+// server, atomically). Then the main thread calls worker_replay on each
 // worker in range order, which applies the hold counts and stats the ranges changed as the serial
 // calls would have: the server ends bit-identical to server_ack then server_encode on each of the
 // same peers in the same order. The server's allocator must be safe to call from those threads (the
-// heap and the engine's are): a packet buffer or a log can grow there.
+// heap and the engine's are): a packet buffer or a log can grow there. The in-flight mask tables
+// never grow there: worker_replay grows the ones that asked.
 
 import "base:intrinsics"
 import "core:mem"
@@ -58,14 +60,19 @@ server_step_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) 
 	assert(!wk.direct, "wire: codec.server_step_range: give it a worker from worker_init")
 	assert(acks == nil || len(acks) == len(peers), "wire: codec.server_step_range: one ack per peer")
 	wk.stats = &wk.own
+	wk.range = peers
+	when ODIN_DEBUG { intrinsics.atomic_add(&s.view.ranges, 1) }
+	ok := true
 	for p, i in peers {
 		if acks != nil && acks[i].newest != 0 { ack_one(s, wk, p, acks[i]) }
 		if !encode_into(s, wk, p) {
 			wk.failed = i
-			return false
+			ok = false
+			break
 		}
 	}
-	return true
+	when ODIN_DEBUG { intrinsics.atomic_sub(&s.view.ranges, 1) }
+	return ok
 }
 
 // One peer's encode into its own buffer; false when the buffer or wk's log could not grow.
@@ -90,7 +97,8 @@ encode_into :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> bool {
 }
 
 // On the main thread, after the ranges: applies wk's hold changes and stats to s, in the order
-// the range made them, and empties wk for the next one.
+// the range made them, grows the in-flight mask tables its peers asked to, and empties wk for the
+// next one.
 worker_replay :: proc(s: ^Server, wk: ^Worker) {
 	assert(!wk.direct, "wire: codec.worker_replay: give it a worker from worker_init")
 	holds := s.view.holds
@@ -104,6 +112,8 @@ worker_replay :: proc(s: ^Server, wk: ^Worker) {
 		}
 	}
 	clear(&wk.log)
+	for p in wk.range { if p.want_grow { fm_grow_peer(s, p) } }
+	wk.range = nil
 	o := &wk.own
 	st := &s.stats
 	st.fulls += o.fulls

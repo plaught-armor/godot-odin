@@ -879,90 +879,132 @@ snap_change_in_flight :: proc(t: ^testing.T) {
 // that left out a field some C in flight carries would leave the client with that C's value.
 @(test)
 snap_aba_in_flight :: proc(t: ^testing.T) {
+	for seed in 0 ..< u64(8) { aba_run(t, 300 + seed, 1, 0, true) }
+}
+
+// The same with 12 ships and in-flight mask tables of 4 slots (2 entries): most C and D+S ops go
+// unrecorded, and the ids they leave out of the table go to D+S when they change. Grown between
+// ticks (server_encode) and never grown (encode_one, the table stays at 4 slots).
+@(test)
+snap_aba_tiny_table :: proc(t: ^testing.T) {
+	for seed in 0 ..< u64(6) {
+		aba_run(t, 400 + seed, 12, 4, true)
+		aba_run(t, 500 + seed, 12, 4, false)
+	}
+}
+
+@(private = "file")
+aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool) {
 	HIST :: 64
-	for seed in 0 ..< u64(8) {
-		w: World
-		testing.expect(t, world_init(t, &w, 300 + seed))
-		defer world_destroy(&w)
-		s := &w.server
-		id, _ := server_spawn(s, 0)
+	w: World
+	testing.expect(t, world_init(t, &w, seed))
+	defer world_destroy(&w)
+	s := &w.server
+	if slots != 0 {
+		// Remake the peer's tables at the test's start size.
+		s.view.flight_slots = slots
+		fm_destroy(&w.peer)
+		if !testing.expect(t, fm_alloc(s, &w.peer)) { return }
+	}
+	ids := make([]u32, nships)
+	defer delete(ids)
+	for &id in ids {
+		id, _ = server_spawn(s, 0)
 		new_ship(&w, id)
-		Flight :: struct { at: u32, pkt: []u8, ack: Ack }
-		down, up: [dynamic]Flight
-		defer {
-			for f in down { delete(f.pkt) }
-			delete(down)
-			delete(up)
-		}
-		hist: [HIST]Test_Ship
-		a, b: Test_Ship
-		checked, stale := 0, 0
-		for tick in 0 ..< 400 {
+	}
+	Flight :: struct { at: u32, pkt: []u8, ack: Ack }
+	down, up: [dynamic]Flight
+	defer {
+		for f in down { delete(f.pkt) }
+		delete(down)
+		delete(up)
+	}
+	hist := make([][HIST]Test_Ship, nships)
+	defer delete(hist)
+	a := make([]Test_Ship, nships)
+	b := make([]Test_Ship, nships)
+	defer { delete(a); delete(b) }
+	checked, stale := 0, 0
+	for tick in 0 ..< 400 {
+		for id, n in ids {
 			if tick == 3 {
 				// Two values a field: A as captured, B a little off (quantized at its first capture).
-				a = w.ships[id]
-				b = a
-				b.hp = (a.hp + 100) % 1000
-				b.pos.x = -a.pos.x
-				b.heat = a.heat + 1
-				b.score = a.score ~ 0x55
-				b.yaw = a.yaw * 0.5
+				a[n] = w.ships[id]
+				b[n] = a[n]
+				b[n].hp = (a[n].hp + 100) % 1000
+				b[n].pos.x = -a[n].pos.x
+				b[n].heat = a[n].heat + 1
+				b[n].score = a[n].score ~ 0x55
+				b[n].yaw = a[n].yaw * 0.5
 			}
 			if tick >= 3 {
 				sh := &w.ships[id]
+				A, B := a[n], b[n]
 				flip := rand.uint32(w.g) % 31 + 1
-				if flip & 1 != 0 { sh.hp = b.hp if sh.hp == a.hp else a.hp }
-				if flip & 2 != 0 { sh.pos.x = b.pos.x if sh.pos.x == a.pos.x else a.pos.x }
-				if flip & 4 != 0 { sh.heat = b.heat if sh.heat == a.heat else a.heat }
-				if flip & 8 != 0 { sh.score = b.score if sh.score == a.score else a.score }
-				if flip & 16 != 0 { sh.yaw = b.yaw if sh.yaw == a.yaw else a.yaw }
+				if flip & 1 != 0 { sh.hp = B.hp if sh.hp == A.hp else A.hp }
+				if flip & 2 != 0 { sh.pos.x = B.pos.x if sh.pos.x == A.pos.x else A.pos.x }
+				if flip & 4 != 0 { sh.heat = B.heat if sh.heat == A.heat else A.heat }
+				if flip & 8 != 0 { sh.score = B.score if sh.score == A.score else A.score }
+				if flip & 16 != 0 { sh.yaw = B.yaw if sh.yaw == A.yaw else A.yaw }
 				// A field that changes every tick, so every packet has a C of the ship.
 				sh.vel.x = f32(tick % 64) * 0.5
 			}
-			if !testing.expect(t, server_capture(s)) { return }
-			now := s.tick
-			hist[now % HIST] = w.ships[id]
-			pkt, _ := server_encode(s, &w.peer)
-			if !fly_check(t, s, &w.peer) { return }
-			// Delay 1..6 ticks, so up to 6 packets in flight and reordered; a third lost.
-			if pkt != nil && rand.uint32(w.g) % 3 != 0 {
-				append(&down, Flight{at = now + 1 + rand.uint32(w.g) % 6, pkt = slice.clone(pkt)})
-			}
-			for i := 0; i < len(down); {
-				f := down[i]
-				if f.at > now {
-					i += 1
-					continue
-				}
-				unordered_remove(&down, i)
-				r := client_apply(&w.client, f.pkt)
-				delete(f.pkt)
-				if r == .Stale {
-					stale += 1
-					continue
-				}
-				if !testing.expect_value(t, r, Refusal.None) { return }
-				c := w.client.newest
-				if tick > 6 && now - c < HIST {
-					if !testing.expectf(t, w.got_ships[id] == hist[c % HIST], "seed %d tick %d: client %v, server %v", seed, c, w.got_ships[id], hist[c % HIST]) { return }
-					checked += 1
-				}
-				if rand.uint32(w.g) % 4 != 0 { append(&up, Flight{at = now + 1 + rand.uint32(w.g) % 3, ack = client_ack(&w.client)}) }
-			}
-			for i := 0; i < len(up); {
-				f := up[i]
-				if f.at > now {
-					i += 1
-					continue
-				}
-				unordered_remove(&up, i)
-				if !testing.expect(t, server_ack(s, &w.peer, f.ack)) { return }
-			}
 		}
-		testing.expectf(t, checked > 100 && stale > 10, "seed %d: %d checked, %d stale", seed, checked, stale)
-		testing.expectf(t, w.peer.stats.ops[.C] > 200, "seed %d: %d C", seed, w.peer.stats.ops[.C])
-		testing.expect_value(t, errors, 0)
+		if !testing.expect(t, server_capture(s)) { return }
+		now := s.tick
+		for id, n in ids { hist[n][now % HIST] = w.ships[id] }
+		pkt: []u8
+		if grow { pkt, _ = server_encode(s, &w.peer) } else { pkt, _ = encode_one(s, main_worker(s), &w.peer) }
+		if !fly_check(t, s, &w.peer) { return }
+		// Delay 1..6 ticks, so up to 6 packets in flight and reordered; a third lost.
+		if pkt != nil && rand.uint32(w.g) % 3 != 0 {
+			append(&down, Flight{at = now + 1 + rand.uint32(w.g) % 6, pkt = slice.clone(pkt)})
+		}
+		for i := 0; i < len(down); {
+			f := down[i]
+			if f.at > now {
+				i += 1
+				continue
+			}
+			unordered_remove(&down, i)
+			r := client_apply(&w.client, f.pkt)
+			delete(f.pkt)
+			if r == .Stale {
+				stale += 1
+				continue
+			}
+			if !testing.expect_value(t, r, Refusal.None) { return }
+			c := w.client.newest
+			if tick > 6 && now - c < HIST {
+				for id, n in ids {
+					if !testing.expectf(t, w.got_ships[id] == hist[n][c % HIST], "seed %d tick %d ship %d: client %v, server %v", seed, c, id, w.got_ships[id], hist[n][c % HIST]) { return }
+				}
+				checked += 1
+			}
+			if rand.uint32(w.g) % 4 != 0 { append(&up, Flight{at = now + 1 + rand.uint32(w.g) % 3, ack = client_ack(&w.client)}) }
+		}
+		for i := 0; i < len(up); {
+			f := up[i]
+			if f.at > now {
+				i += 1
+				continue
+			}
+			unordered_remove(&up, i)
+			if !testing.expect(t, server_ack(s, &w.peer, f.ack)) { return }
+		}
 	}
+	st := &w.peer.stats
+	testing.expectf(t, checked > 100 && stale > 10, "seed %d: %d checked, %d stale", seed, checked, stale)
+	// Every tick a C or D+S of each ship; never grown, most go D+S.
+	testing.expectf(t, st.ops[.C] + st.ops[.DS] > 200 * nships && st.ops[.C] > (200 if grow else 20), "seed %d: %d C, %d D+S", seed, st.ops[.C], st.ops[.DS])
+	if slots != 0 {
+		slots_now := len(w.peer.kinds[0].flight.keys)
+		testing.expectf(t, st.unrecorded > 0 && st.forced_ds > 0, "seed %d: %d unrecorded, %d forced D+S", seed, st.unrecorded, st.forced_ds)
+		testing.expectf(t, (slots_now > slots) == grow, "seed %d: %d slots, grow %v", seed, slots_now, grow)
+	} else {
+		testing.expectf(t, st.unrecorded == 0, "seed %d: %d unrecorded", seed, st.unrecorded)
+	}
+	testing.expect_value(t, errors, 0)
 }
 
 // R4: a packet refused as Stale (it came after a newer one) has bit 0 in the ack mask and folds
@@ -1521,6 +1563,8 @@ snap_run_ids_threshold :: proc(t: ^testing.T) {
 snap_range_1_vs_n :: proc(t: ^testing.T) {
 	for n in ([3]int{2, 7, 16}) { range_twin(t, n, 13) }
 	range_twin(t, 3, 0)
+	// In-flight mask tables of 4 slots: ops go unrecorded, and only worker_replay grows tables.
+	for n in ([2]int{1, 7}) { range_twin(t, n, 13, 4) }
 }
 
 @(private = "file")
@@ -1549,7 +1593,7 @@ range_run :: proc(jobs: []Range_Job) {
 }
 
 @(private = "file")
-range_twin :: proc(t: ^testing.T, nw, np: int) {
+range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 	RTT :: 3
 	w: World
 	testing.expect(t, world_init(t, &w, u64(70 + nw)))
@@ -1557,6 +1601,7 @@ range_twin :: proc(t: ^testing.T, nw, np: int) {
 	par: Server
 	testing.expect(t, server_init(&par, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors))
 	defer server_destroy(&par)
+	w.server.view.flight_slots, par.view.flight_slots = slots, slots
 	a := make([]Peer, np)
 	b := make([]Peer, np)
 	bp := make([]^Peer, np)
@@ -1629,10 +1674,22 @@ range_twin :: proc(t: ^testing.T, nw, np: int) {
 		}
 		split(&w, cuts, np)
 		for &j, r in jobs { j = {s = &par, peers = bp[cuts[r]:cuts[r + 1]], acks = acks[cuts[r]:cuts[r + 1]], wk = &wks[r]} }
+		before: [64]int
+		for i in 0 ..< np { before[i] = len(b[i].kinds[0].flight.keys) + len(b[i].kinds[1].flight.keys) << 32 }
 		range_run(jobs)
+		for i in 0 ..< np {
+			now_slots := len(b[i].kinds[0].flight.keys) + len(b[i].kinds[1].flight.keys) << 32
+			if !testing.expectf(t, now_slots == before[i], "tick %d, client %d: a table grew during the ranges", tick, i) { return }
+		}
 		for &j in jobs {
 			testing.expect(t, j.ok)
 			worker_replay(&par, j.wk)
+		}
+		for i in 0 ..< np {
+			for k in 0 ..< 2 {
+				fa, fb := &a[i].kinds[k].flight, &b[i].kinds[k].flight
+				if !testing.expectf(t, slice.equal(fa.keys, fb.keys) && fa.unrec == fb.unrec && !b[i].want_grow, "tick %d, client %d, kind %d: in-flight tables differ", tick, i, k) { return }
+			}
 		}
 		for i in 0 ..< np {
 			if !testing.expectf(t, slice.equal(b[i].pkt, want[i][:]), "%d workers, tick %d, client %d: %d B, want %d B", nw, tick, i, len(b[i].pkt), len(want[i])) { return }
@@ -1644,5 +1701,11 @@ range_twin :: proc(t: ^testing.T, nw, np: int) {
 		}
 	}
 	testing.expect_value(t, par.stats, w.server.stats)
+	unrecorded := 0
+	for i in 0 ..< np {
+		testing.expect_value(t, b[i].stats, a[i].stats)
+		unrecorded += b[i].stats.unrecorded
+	}
+	if slots != 0 { testing.expectf(t, unrecorded > 0, "%d workers: no op went unrecorded", nw) }
 	testing.expect_value(t, errors, 0)
 }

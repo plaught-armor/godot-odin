@@ -10,7 +10,8 @@ package codec
 //             every id.
 //   tracked:  h | p, ascending, with a flag byte each:
 //   H: held by the client at acked, the newest tick it acked (exact under loss and reorder).
-//   X: held but stale: the client's value differs from the server's at acked.
+//   X: held but stale: the client's value differs from the server's at acked; also an id that
+//      changed with an op in flight its in-flight mask table had no room for (view_flight.odin).
 //   P: a presence op (S or D) is in flight, fate unknown; the id gets no other op meanwhile.
 //   U: a refresh (D+S) or C is in flight and the id has not changed since.
 //
@@ -85,6 +86,8 @@ Peer_Stats :: struct {
 	trims:       int, // packets re-encoded smaller to fit the cap
 	ops:         [Op]int, // ops sent
 	lost:        [Op]int, // ops whose packet was not applied
+	unrecorded:  int, // C and D+S ops past a full in-flight mask table (view_flight.odin)
+	forced_ds:   int, // ids sent a D+S, not a C, as their in-flight fields went unrecorded
 }
 
 // The server's state for one client (peer_init, peer_destroy).
@@ -94,6 +97,7 @@ Peer :: struct {
 	full_tick:  u32, // the newest full snapshot in flight while need_full, 0 for none
 	cands_tick: u32, // the tick of the last find_cands, 0 for none: U loses what changed since
 	need_full:  bool,
+	want_grow:  bool, // an in-flight mask table left ops unrecorded: grow it between ticks
 	lost_below: u32, // acks of untracked ticks below this are of dropped packets, not bogus
 	fly_tick:   [FLY]u32, // the packet in each slot, 0 for a free slot; tick t at t % FLY
 	fly_full:   [FLY]bool,
@@ -129,6 +133,10 @@ View_Server :: struct {
 	kind_at: []int, // kind k's run in a Worker's cand blocks starts at kind_at[k]
 	logged:  u64, // bit 2k (sparse) or 2k+1 (dense): kind k's layout was logged
 	main:    Worker, // the one server_encode and server_ack use
+	// The slots each in-flight mask table starts with, 0 for FM_SLOTS (view_flight.odin); set
+	// before the first set_budget.
+	flight_slots: int,
+	ranges:  int, // server_step_range calls running, counted in debug builds only (atomic)
 }
 
 // One thread's scratch for encoding and folding acks, and its share of what they change in the
@@ -160,6 +168,7 @@ Worker :: struct {
 	direct:  bool,
 	failed:  int, // the range index of the first peer that could not be done, -1 for none
 	log_failed: bool, // the log could not grow
+	range:   []^Peer, // the last range's peers, for worker_replay's table growth
 	lists:   []u32, // own scratch lists and words (worker_init)
 	words:   []u64,
 	allocator: mem.Allocator,
@@ -481,7 +490,7 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 	if ids != p.cap_ids {
 		fresh, err := make([]u32, FLY * ids, p.allocator)
 		if err != nil { return 0, false, false }
-		if !fm_alloc(s, p, ids) {
+		if !fm_alloc(s, p) {
 			delete(fresh, p.allocator)
 			return 0, false, false
 		}
@@ -640,6 +649,7 @@ find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 	}
 	defer p.cands_tick = s.tick
 	for &pk, k in p.kinds {
+		if pk.flight.unrec != 0 { fm_mark_x(s, p, &pk, k) }
 		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
 	}
 }
@@ -914,7 +924,9 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 // budget has no room yet or a full is in flight; it is valid until the next encode; full picks
 // its channel.
 server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
-	return encode_one(s, main_worker(s), p)
+	pkt, full = encode_one(s, main_worker(s), p)
+	if p.want_grow { fm_grow_peer(s, p) }
+	return
 }
 
 @(private)
@@ -1032,11 +1044,19 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 		k, op := tag >> 2, Op(tag & 3)
 		pk := &p.kinds[k]
 		masks := wk.scratch[k].masks
-		if op == .C {
-			#no_bounds_check for id in run { fm_add(&pk.flight, id, masks[id], p.allocator) }
-		} else if op == .DS {
+		if op == .C || op == .DS {
+			// An op the table has no room for goes unrecorded; the main thread grows it later.
 			every := ~u64(0) >> uint(64 - s.codec.kinds[k].fields)
-			for id in run { fm_add(&pk.flight, id, every, p.allocator) }
+			kept := 0
+			if op == .C {
+				#no_bounds_check for id in run { kept += int(fm_add(&pk.flight, id, masks[id])) }
+			} else {
+				for id in run { kept += int(fm_add(&pk.flight, id, every)) }
+			}
+			if kept != len(run) {
+				p.want_grow = true
+				p.stats.unrecorded += len(run) - kept
+			}
 		}
 		if pk.dense {
 			dense_commit(s, wk, pk, k, op, run)

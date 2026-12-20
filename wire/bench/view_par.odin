@@ -138,7 +138,7 @@ bench_view_par :: proc(counts: []int) {
 			}
 			r := runs[:]
 			fmt.printfln(
-				"view-par %s %d workers, %d clients x %d entities: tick %.2f ms (p99 %.2f), interest.update %.2f ms, acks and encodes %.2f ms (p99 %.2f), replays %.3f ms, %.0f B a client a tick",
+				"view-par %s %d workers, %d clients x %d entities: tick %.2f ms (p99 %.2f), interest.update %.2f ms, acks and encodes %.2f ms (p99 %.2f), replays %.3f ms, %.0f B a client a tick; run 1: %d C, %d D+S, %d unrecorded, %d forced D+S",
 				"exact" if exact else "grid", n, VIEW_CLIENTS, VIEW_N,
 				med(r, proc(r: View_Run) -> f64 { return r.tick_med }),
 				med(r, proc(r: View_Run) -> f64 { return r.tick_p99 }),
@@ -147,6 +147,7 @@ bench_view_par :: proc(counts: []int) {
 				med(r, proc(r: View_Run) -> f64 { return r.encode_p99 }),
 				med(r, proc(r: View_Run) -> f64 { return r.replay_med }),
 				med(r, proc(r: View_Run) -> f64 { return r.bytes }),
+				r[0].ops_c, r[0].ops_ds, r[0].unrecorded, r[0].forced_ds,
 			)
 		}
 	}

@@ -48,6 +48,9 @@ View_Run :: struct {
 	stale_max:              int, // the most stale ids any client held at the end
 	held_mean:              f64, // ids a client held at the end
 	peers, view, it:        int, // bytes: every peer, the server's view state, interest
+	// Every client's, over the whole run: C and D+S ops sent, and of those, ops past a full
+	// in-flight mask table and the ids sent a D+S for it.
+	ops_c, ops_ds, unrecorded, forced_ds: int,
 }
 
 // once: one grid run only, for profiling. full: max_relevant = max_n and no hold cap.
@@ -288,6 +291,10 @@ view_run :: proc(cd: ^codec.Codec, exact: bool, seed: u32, rel: int, out: ^View_
 		out.stale_max = max(out.stale_max, codec.peer_stale(&p, 0))
 		held += codec.peer_held(&p, 0)
 		out.peers += codec.peer_memory(&p)
+		out.ops_c += p.stats.ops[.C]
+		out.ops_ds += p.stats.ops[.DS]
+		out.unrecorded += p.stats.unrecorded
+		out.forced_ds += p.stats.forced_ds
 	}
 	out.held_mean = f64(held) / VIEW_CLIENTS
 	out.view = codec.view_memory(&server)
