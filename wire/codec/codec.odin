@@ -26,8 +26,11 @@ package codec
 //
 // A Delta or Wrap lane's changed values in a packet form one block: 1 bit, then
 //   1: every value absolute, or
-//   0: 5 bits k, then per value 1 bit and either (0) bits.zigzag(delta) ~ (xor & (2^k - 1)) in k bits
-//      or (1) the absolute value.
+//   0: 1 mode bit, 5 bits k (k below the lane's width), then
+//      mode 0 (escape): per value 1 bit and either (0) bits.zigzag(delta) ~ (xor & (2^k - 1)) in
+//      k bits or (1) the absolute value;
+//      mode 1 (plain): per value bits.zigzag(delta) ~ (xor & (2^k - 1)) in k bits, no escape bit,
+//      when every value fits k bits. k = 0 is legal: the field changed, this lane did not.
 // bits.width_pick chooses k from a histogram of the values' bit lengths, so slow movers cost a few bits
 // and one teleport does not widen the whole lane.
 //
@@ -546,9 +549,9 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 			count += 1
 		}
 		if count == 0 { return }
-		k := bits.width_pick(&hist, BITS, count)
+		k, plain := bits.width_pick(&hist, BITS, count)
 		when WIRE_BIT_TRACE {
-			bit_trace.lane_head += 1 if k < 0 else 6
+			bit_trace.lane_head += 1 if k < 0 else 7
 			bit_trace.lane_vals += count
 		}
 		if k < 0 {
@@ -558,8 +561,14 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 			}
 			return
 		}
-		bits.put(w, u32(k) << 1, 6)
+		bits.put(w, u32(k) << 2 | u32(plain) << 1, 7)
 		km := u32(u64(1) << uint(k) - 1)
+		if plain {
+			for id in c_ids {
+				if masks[id] & BIT != 0 { bits.put(w, lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE) ~ (XOR & km), uint(k)) }
+			}
+			return
+		}
 		for id in c_ids {
 			if masks[id] & BIT == 0 { continue }
 			z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE)
@@ -608,9 +617,19 @@ lane_get :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids,
 			}
 			return ok
 		}
+		plain := bits.get(r, 1) == 1
 		k := uint(bits.get(r, 5))
 		if k >= BITS { return false }
 		km := u32(u64(1) << k - 1)
+		if plain {
+			for id in c_ids {
+				if masks[id] & BIT == 0 { continue }
+				v, good := lane_unzz(u32(blk[id]), bits.get(r, k) ~ (XOR & km), STEPS, CODE)
+				ok &= good
+				blk[id] = T(v)
+			}
+			return ok
+		}
 		for id in c_ids {
 			if masks[id] & BIT == 0 { continue }
 			v: u32

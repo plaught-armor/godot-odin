@@ -250,3 +250,53 @@ quant_wrap_edges :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, bad == 0, "%d wrap quantizations differ from math.floor's", bad)
 }
+
+// One lane block in each form (plain, escape, full width) for a Delta and a Wrap lane: it
+// round-trips, its header names the form, and every single bit flip of it, the mode bit and k
+// included, decodes total: a refusal or every value in range, never a read past the block's end.
+@(private = "file")
+lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, $STEPS: u64, $BITS: uint, $CODE: Lane_Code) {
+	n := len(cur)
+	ids := make([]u32, n, context.temp_allocator)
+	masks := make([]u64, n, context.temp_allocator)
+	for i in 0 ..< n { ids[i], masks[i] = u32(i), 1 }
+	buf: [512]u8
+	w := bits.writer(buf[:])
+	lane_put(&w, cur, base, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
+	nb, wok := bits.finish(&w)
+	testing.expect(t, wok)
+	head_bits := uint(1 if want_head == 1 else 2)
+	testing.expect_value(t, u32(buf[0]) & (u32(1) << head_bits - 1), want_head)
+	blk := make([]u32, n, context.temp_allocator)
+	copy(blk, base)
+	r := bits.reader(buf[:nb])
+	testing.expect(t, lane_get(&r, blk, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE) && !r.bad)
+	for i in 0 ..< n { testing.expect_value(t, blk[i], cur[i]) }
+	for b in 0 ..< nb * 8 {
+		buf[b / 8] ~= 1 << uint(b % 8)
+		copy(blk, base)
+		r = bits.reader(buf[:nb])
+		_ = lane_get(&r, blk, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
+		testing.expect(t, r.pos <= r.end)
+		for v in blk { testing.expect(t, u64(v) < STEPS) }
+		buf[b / 8] ~= 1 << uint(b % 8)
+	}
+}
+
+@(test)
+lane_forms_flip :: proc(t: ^testing.T) {
+	n :: 24
+	cur, base: [n]u32
+	// Delta, 819201 steps in 20 bits: plain (moves of 0..3), escape (one teleport), full width.
+	for i in 0 ..< n { base[i] = u32(400000 + 37 * i); cur[i] = base[i] + u32(i % 4) }
+	lane_flips(t, cur[:], base[:], 0b10, 819201, 20, .Delta)
+	cur[5] = 800000
+	lane_flips(t, cur[:], base[:], 0b00, 819201, 20, .Delta)
+	for i in 0 ..< n { cur[i] = u32(i * 34000) }
+	lane_flips(t, cur[:], base[:], 0b1, 819201, 20, .Delta)
+	// Wrap, 4096 steps in 12 bits: plain across the wrap, and k = 0 (the lane did not move).
+	for i in 0 ..< n { base[i] = 4094; cur[i] = u32(i % 3) }
+	lane_flips(t, cur[:], base[:], 0b10, 4096, 12, .Wrap)
+	for i in 0 ..< n { cur[i] = base[i] }
+	lane_flips(t, cur[:], base[:], 0b10, 4096, 12, .Wrap)
+}

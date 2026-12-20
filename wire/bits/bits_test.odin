@@ -71,13 +71,48 @@ test_bits_width_pick :: proc(t: ^testing.T) {
 	hist: [33]u32
 	hist[3] = 100 // 100 small values, 2 outliers at 20 bits
 	hist[20] = 2
-	testing.expect_value(t, width_pick(&hist, 20, 102), 3)
+	k, plain := width_pick(&hist, 20, 102)
+	testing.expect_value(t, k, 3)
+	testing.expect_value(t, plain, false)
 	hist = {}
 	hist[20] = 10 // all wide: the full-width form wins
-	testing.expect_value(t, width_pick(&hist, 20, 10), -1)
+	k, plain = width_pick(&hist, 20, 10)
+	testing.expect_value(t, k, -1)
 	hist = {}
-	hist[0] = 50 // all zero deltas: 1 bit each
-	testing.expect_value(t, width_pick(&hist, 20, 50), 0)
+	hist[0] = 50 // all zero deltas: the plain form, 0 bits each
+	k, plain = width_pick(&hist, 20, 50)
+	testing.expect_value(t, k, 0)
+	testing.expect_value(t, plain, true)
+	hist = {}
+	hist[2] = 30 // uniform motion: plain at 3 bits, no escape bit
+	hist[3] = 30
+	k, plain = width_pick(&hist, 20, 60)
+	testing.expect_value(t, k, 3)
+	testing.expect_value(t, plain, true)
+	hist = {}
+	hist[5] = 1 // one value: plain 7 + 5 = 12 bits beats full 20
+	k, plain = width_pick(&hist, 20, 1)
+	testing.expect_value(t, k, 5)
+	testing.expect_value(t, plain, true)
+	hist = {}
+	hist[7] = 1 // 7 + 7 = 14 ties 1 + 13: the full-width form wins the tie
+	k, plain = width_pick(&hist, 13, 1)
+	testing.expect_value(t, k, -1)
+	hist = {}
+	hist[6] = 1 // 7 + 6 = 13 under 1 + 13: plain
+	k, plain = width_pick(&hist, 13, 1)
+	testing.expect_value(t, k, 6)
+	testing.expect_value(t, plain, true)
+	hist = {}
+	hist[0] = 9 // escape at 0: 7 + 9 + 14 = 30; plain at 1: 7 + 10 = 17
+	hist[1] = 1
+	k, plain = width_pick(&hist, 13, 10)
+	testing.expect_value(t, k, 1)
+	testing.expect_value(t, plain, true)
+	hist = {}
+	hist[12] = 3 // the widest bucket is full: plain never picked
+	k, plain = width_pick(&hist, 12, 3)
+	testing.expect_value(t, k, -1)
 }
 
 @(test)

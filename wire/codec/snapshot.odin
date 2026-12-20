@@ -158,7 +158,7 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 	for kd, k in codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		space := 1 << id_map_make(kd.id_map, max_n[k]).bits
-		bits += 1 + 3 * (1 + space) + 6 * lanes + max_n[k] * (kd.full_bits + lanes + kd.fields + 1)
+		bits += 1 + 3 * (1 + space) + 7 * lanes + max_n[k] * (kd.full_bits + lanes + kd.fields + 1)
 	}
 	return bits
 }

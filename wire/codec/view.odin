@@ -612,7 +612,7 @@ owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 		if m == 0 { continue }
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		b := int(s.maps[k].bits)
-		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 6 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
+		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 7 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
 	}
 	return total
 }
