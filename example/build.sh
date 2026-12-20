@@ -185,6 +185,7 @@ codecs=(
 	"codec/codec_gen_test.odin|../wire/codec --package codec --wire ../ --prefix test_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eed"
 	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
 	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
+	"codec/codec_gen_wide_test.odin|../wire/codec --package codec --wire ../ --prefix wide_ --state Test_Wide --state Test_Unit --seed 0x77de"
 	"codec/codec_gen_msg_test.odin|../wire/codec --package codec --wire ../ --prefix msg_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d73"
 	"codec/codec_gen_msg_seed_test.odin|../wire/codec --package codec --wire ../ --prefix msgseed_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d74"
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"

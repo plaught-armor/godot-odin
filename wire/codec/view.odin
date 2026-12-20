@@ -143,6 +143,8 @@ View_Server :: struct {
 	// The slots each in-flight mask table starts with, 0 for FM_SLOTS (view_flight.odin); set
 	// before the first set_budget.
 	flight_slots: int,
+	// The bits peer_own lets the owned ops alone take, 0 for OWNED_BITS_MAX; tests lower it.
+	owned_bits_max: int,
 	ranges:  int, // server_step_range calls running, counted in debug builds only (atomic)
 }
 
@@ -580,8 +582,9 @@ peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
 			transport.logf(s.log, .Error, "wire: codec.peer_own: kind %d: no hold room kept for owned id %d (hold cap %d, %d tracked, %d owned)", kind, id, pk.cap, pk.n, pk.n_owned)
 			return false
 		}
-		if b := owned_bits(s, p, kind); b > OWNED_BITS_MAX {
-			transport.logf(s.log, .Error, "wire: codec.peer_own: kind %d: owned id %d would take the owned ops to %d bits, past %d", kind, id, b, OWNED_BITS_MAX)
+		most := s.view.owned_bits_max if s.view.owned_bits_max != 0 else OWNED_BITS_MAX
+		if b := owned_bits(s, p, kind); b > most {
+			transport.logf(s.log, .Error, "wire: codec.peer_own: kind %d: owned id %d would take the owned ops to %d bits, past %d", kind, id, b, most)
 			return false
 		}
 		copy(pk.owned[i + 1:pk.n_owned + 1], pk.owned[i:pk.n_owned])
@@ -871,8 +874,10 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	// keeps the untracked ids at most the hold cap less n_owned, so the room is always there.
 	ohold: [16]int
 	bud, cap_ids := budget, p.cap_ids
+	owns := false // with no owned ids, the walk ends at its first stop
 	for &pk, k in p.kinds {
 		if pk.n_owned == 0 { continue }
+		owns = true
 		for op in CLASS_OPS {
 			if full && op != .S { continue }
 			cands := cand_list(v, k, op)
@@ -895,6 +900,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		// The ring: the turn kind from its cursor to its last id, every other kind whole, then the
 		// turn kind from its lowest id up to the cursor.
 		for step in 0 ..= nk {
+			if owned_only && !owns { break }
 			k := (int(p.turn[op]) + step) % nk
 			pk := &p.kinds[k]
 			cands := cand_list(v, k, op)
@@ -1201,6 +1207,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		ratio := f32(nb * 8 - empty) / used * p.est_scale
 		p.est_scale = clamp(ratio * 1.05, 1.0 / 64, 1)
 	}
+	when ODIN_TEST { if owns { owned_seen_bits = owned_ops_bits(s, wk, p, cur, base, full, count) } }
 	commit_ops(s, wk, p, full, count)
 	for k in 0 ..< len(p.kinds) {
 		if v.dense & (u64(1) << uint(k)) != 0 { mem.zero_slice(wk.scratch[k].masks[:s.max_n[k]]) }
@@ -1286,6 +1293,43 @@ trim_owned :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	copy(v.sel_id[lo:], oid[f:to])
 	copy(v.sel_tag[lo:], otag[f:to])
 	return lo + max(to - f, 0), lo
+}
+
+// Tests only: the bits of the last packet's owned ops encoded alone (owned_ops_bits), on the
+// encoding thread. Declared outside the when, as odin check reads the test files without ODIN_TEST.
+@(private, thread_local)
+owned_seen_bits: int
+
+when ODIN_TEST {
+	// The bits the owned ops among the count selected take in a packet of their own, header
+	// included; wk.out holds the whole packet again after.
+	@(private)
+	owned_ops_bits :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, count: int) -> int {
+		v := wk
+		MAX :: OWNED_MAX * 16
+		bk_id: [MAX]u32
+		bk_tag: [MAX]u8
+		oid: [MAX]u32
+		otag: [MAX]u8
+		no := 0
+		for i in 0 ..< count {
+			pk := &p.kinds[v.sel_tag[i] >> 2]
+			o := pk.owned[:pk.n_owned]
+			j := lower_bound(o, v.sel_id[i])
+			if j == len(o) || o[j] != v.sel_id[i] { continue }
+			oid[no], otag[no] = v.sel_id[i], v.sel_tag[i]
+			no += 1
+		}
+		copy(bk_id[:no], v.sel_id[:no])
+		copy(bk_tag[:no], v.sel_tag[:no])
+		copy(v.sel_id[:no], oid[:no])
+		copy(v.sel_tag[:no], otag[:no])
+		b := encode_ops(s, wk, p, cur, base, full, no)
+		copy(v.sel_id[:no], bk_id[:no])
+		copy(v.sel_tag[:no], bk_tag[:no])
+		encode_ops(s, wk, p, cur, base, full, count)
+		return b * 8
+	}
 }
 
 // The end of the run of tags equal to tags[i].

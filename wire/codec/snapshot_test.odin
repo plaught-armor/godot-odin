@@ -1824,9 +1824,12 @@ snap_owned_full :: proc(t: ^testing.T) {
 			}
 		}
 		testing.expect(t, server_capture(&w.server))
+		owned_seen_bits = -1
 		pkt, _ := server_encode(&w.server, &w.peer)
 		if !testing.expectf(t, pkt != nil, "tick %d: no packet", tick) { return }
-		most := max(w.peer.cap - w.peer.overhead, owned_bits(&w.server, &w.peer))
+		ob := owned_bits(&w.server, &w.peer)
+		if !testing.expectf(t, 0 < owned_seen_bits && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits alone, owned_bits says %d", tick, owned_seen_bits, ob) { return }
+		most := max(w.peer.cap - w.peer.overhead, ob)
 		if !testing.expectf(t, len(pkt) * 8 <= most, "tick %d: %d bits, past %d", tick, len(pkt) * 8, most) { return }
 		if !world_apply(t, &w, pkt) { return }
 		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
@@ -1853,6 +1856,106 @@ snap_owned_full :: proc(t: ^testing.T) {
 		testing.expect(t, peer_own(&w.server, &w.peer, k, owned[k][0]))
 	}
 	testing.expect_value(t, errors, 3)
+	errors = 0
+}
+
+// owned_bits holds for a wide kind (many lanes and fields, near every bit of a row changing each
+// tick) with owned ids spread over the id space: the owned ops of each packet, encoded alone, take
+// at most owned_bits. And peer_own refuses exactly the id that would pass the limit.
+@(test)
+snap_owned_bound :: proc(t: ^testing.T) {
+	codec, ok := wide_codec()
+	testing.expect(t, ok)
+	W, U :: 4096, 4096
+	wide := make(#soa[]Test_Wide, W)
+	defer delete(wide)
+	units := make(#soa[]Test_Unit, U)
+	defer delete(units)
+	got_wide := make(#soa[]Test_Wide, W)
+	defer delete(got_wide)
+	for &e in wide { e.r0, e.r1 = 1, 1 }
+	got_units := make(#soa[]Test_Unit, U)
+	defer delete(got_units)
+	max_n := []int{W, U}
+	errors = 0
+	s: Server
+	testing.expect(t, server_init(&s, &codec, max_n, {&wide, &units}, context.allocator, count_errors))
+	defer server_destroy(&s)
+	c: Client
+	testing.expect(t, client_init(&c, &codec, max_n, {&got_wide, &got_units}, context.allocator, count_errors))
+	defer client_destroy(&c)
+	r := rand.create(17)
+	g := rand.default_random_generator(&r)
+	for k in 0 ..< 2 {
+		for _ in 0 ..< max_n[k] {
+			_, sok := server_spawn(&s, k)
+			testing.expect(t, sok)
+		}
+	}
+	p: Peer
+	testing.expect(t, peer_init(&s, &p, 3000, 60))
+	defer peer_destroy(&s, &p)
+	owned: [2][OWNED_MAX]u32
+	for k in 0 ..< 2 {
+		for i in 0 ..< OWNED_MAX {
+			owned[k][i] = u32(i * (max_n[k] - 1) / (OWNED_MAX - 1))
+			testing.expect(t, peer_own(&s, &p, k, owned[k][i]))
+		}
+	}
+	quat :: proc(g: rand.Generator) -> quaternion128 {
+		q := [4]f32{f32_in(g, -1, 1), f32_in(g, -1, 1), f32_in(g, -1, 1), f32_in(g, -1, 1)}
+		q /= math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+		return transmute(quaternion128)q
+	}
+	raw :: proc(g: rand.Generator) -> f32 { return f32_in(g, -1, 1) * 3e38 }
+	for tick in 1 ..= 60 {
+		// Every id changes some; the owned ids change in every field, to values far apart.
+		for id in 0 ..< W { wide[id].h0 = raw(g) }
+		for id in 0 ..< U { units[id].hp = f32_in(g, 0, 1000) }
+		for id in owned[0] {
+			e := &wide[id]
+			for &v in ([]^[3]f32{&e.p0, &e.p1, &e.p2, &e.p3}) { for c in 0 ..< 3 { v[c] = f32_in(g, -100000, 100000) } }
+			e.r0, e.r1 = quat(g), quat(g)
+			for &v in ([]^f32{&e.h0, &e.h1, &e.h2, &e.h3, &e.h4, &e.h5, &e.h6, &e.h7}) { v^ = raw(g) }
+			for &v in ([]^i32{&e.s0, &e.s1, &e.s2, &e.s3, &e.s4, &e.s5, &e.s6, &e.s7}) { v^ = i32(rand.uint32(g)) }
+			e.team = Test_Team((int(e.team) + 1) % 3)
+			e.flags = transmute(bit_set[Test_Flag; u8])(transmute(u8)e.flags ~ 0x1f)
+			e.alive = !e.alive
+		}
+		for id in owned[1] {
+			u := &units[id]
+			for c in 0 ..< 3 { u.pos[c] = f32_in(g, -4096, 4096) }
+			u.kind += 1
+			u.alive = !u.alive
+		}
+		testing.expect(t, server_capture(&s))
+		owned_seen_bits = -1
+		pkt, _ := server_encode(&s, &p)
+		if !testing.expectf(t, pkt != nil, "tick %d: no packet", tick) { return }
+		ob := owned_bits(&s, &p)
+		if !testing.expectf(t, 0 < owned_seen_bits && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits alone, owned_bits says %d", tick, owned_seen_bits, ob) { return }
+		if !testing.expect_value(t, client_apply(&c, pkt), Refusal.None) { return }
+		testing.expect(t, server_ack(&s, &p, client_ack(&c)))
+		for id in owned[0] { if !testing.expectf(t, got_wide[id] == wide[id], "tick %d: owned wide %d differs", tick, id) { return } }
+		for id in owned[1] { if !testing.expectf(t, got_units[id] == units[id], "tick %d: owned unit %d differs", tick, id) { return } }
+	}
+	testing.expect_value(t, p.stats.owned_late, 0)
+	testing.expect_value(t, errors, 0)
+	// The limit: the bound of 5 owned ids of kind 0 (none of kind 1). The 6th is refused, logged.
+	q: Peer
+	testing.expect(t, peer_init(&s, &q))
+	defer peer_destroy(&s, &q)
+	for i in 0 ..< 5 { testing.expect(t, peer_own(&s, &q, 0, owned[0][i])) }
+	s.view.owned_bits_max = owned_bits(&s, &q)
+	testing.expect(t, owned_bits(&s, &q, 0) > s.view.owned_bits_max)
+	testing.expect(t, !peer_own(&s, &q, 0, owned[0][5]))
+	testing.expect_value(t, q.kinds[0].n_owned, 5)
+	testing.expect_value(t, errors, 1)
+	// One off makes room for exactly one.
+	testing.expect(t, peer_own(&s, &q, 0, owned[0][0], false))
+	testing.expect(t, peer_own(&s, &q, 0, owned[0][5]))
+	testing.expect(t, !peer_own(&s, &q, 0, owned[0][6]))
+	testing.expect_value(t, errors, 2)
 	errors = 0
 }
 
