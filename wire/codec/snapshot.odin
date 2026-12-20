@@ -350,7 +350,7 @@ server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
 // The memory is already zero (make zeroes); the write only makes the pages resident.
 @(private)
 commit_pages :: proc "contextless" (b: []u8) {
-	for i := 0; i < len(b); i += 4096 { (^u8)(&b[i])^ = 0 }
+	for i := 0; i < len(b); i += 4096 { intrinsics.volatile_store(&b[i], 0) }
 }
 
 @(private)

@@ -5,10 +5,12 @@ package codec
 // requantize of every present id gives.
 
 import "base:intrinsics"
+import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
 import "core:testing"
+import "core:sys/linux"
 
 @(private = "file")
 Filter_World :: struct {
@@ -213,4 +215,35 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	}
 	testing.expect(t, w.s.capture[0].clamped > 0 && w.s.capture[0].nonfinite > 0)
 	testing.expect(t, w.s.stats.quantized < 300 * 270)
+}
+
+// The ring's pages are mapped at init: 64 captures of a 4096-id server, a tenth moving each
+// tick, take few minor faults (12 here). Without the prefault each tick's first touch of its
+// ring slot faults in fresh pages: about 560 faults, or 56 when huge pages back the ring.
+@(test)
+filter_ring_prefault :: proc(t: ^testing.T) {
+	// The test runner's allocator zeroes each block itself, which faults the pages in; the heap
+	// allocator hands back fresh zero pages untouched, as a game's server gets them.
+	context.allocator = runtime.heap_allocator()
+	w: Filter_World
+	if !world_make(t, &w, 4096, 8, false) { return }
+	defer world_free(&w)
+	for i in 0 ..< 4096 {
+		id, ok := server_spawn(&w.s, 0)
+		if !testing.expect(t, ok) { return }
+		ship_set(&w, id, f32(i) * 3.3337 + 0.00123)
+	}
+	testing.expect(t, server_capture(&w.s))
+	before, after: linux.RUsage
+	testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE)
+	for tick in 0 ..< 64 {
+		for j in 0 ..< 410 {
+			id := u32((tick * 410 + j * 10) % 4096)
+			ship_set(&w, id, f32(tick) + f32(id) * 1.7)
+		}
+		testing.expect(t, server_capture(&w.s))
+	}
+	testing.expect_value(t, linux.getrusage(.THREAD, &after), linux.Errno.NONE)
+	faults := after.minflt_word - before.minflt_word
+	testing.expectf(t, faults <= 32, "64 captures took %d minor faults", faults)
 }
