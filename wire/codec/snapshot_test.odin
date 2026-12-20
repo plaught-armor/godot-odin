@@ -691,9 +691,9 @@ fly_check :: proc(t: ^testing.T, s: ^Server, p: ^Peer) -> bool {
 // One tick over the link. check0: ship 0 changes every tick and, once held, the client's ship 0
 // equals the server's at every applied tick (R2).
 @(private = "file")
-link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool) -> bool {
+link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool, still := false) -> bool {
 	s := &w.server
-	world_step(w, churn, check0)
+	if !still { world_step(w, churn, check0) }
 	if check0 { w.ships[0].yaw = f32(s.tick % 20) * 0.3 }
 	if !testing.expect(t, server_capture(s)) { return false }
 	tick := s.tick
@@ -1082,6 +1082,67 @@ snap_floor_churn :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, peak[2] <= max(2 * peak[1], 64), "stale peaks %v", peak)
 	testing.expect_value(t, errors, 0)
+}
+
+// Lag under loss (the starvation bound). An id held stale and not in flight waits for budget at
+// most k = ceil(cand x maxbits_entity / (bits a tick - header)) ticks, cand the peak count of such
+// ids, plus the tick its fate turns lost (a lost packet's ids retry first); the time in flight is
+// the RTT r. Once loss and changes stop, no id is stale within k + r, plus r + 1 for packets lost
+// just before.
+@(test)
+snap_lag_bound :: proc(t: ^testing.T) {
+	BPS :: 24000
+	RATE :: 60
+	OVERHEAD :: 17
+	for loss, i in ([3]u32{5, 25, 50}) {
+		w: World
+		testing.expect(t, world_init(t, &w, 90 + u64(i)))
+		defer world_destroy(&w)
+		s := &w.server
+		_, clamped, ok := set_budget(s, &w.peer, BPS, RATE, OVERHEAD)
+		testing.expect(t, ok && !clamped)
+		l := Link{delay = 4, jitter = 2, loss = loss}
+		defer link_destroy(&l)
+		wait := [2][]int{make([]int, SHIPS), make([]int, UNITS)}
+		defer for wk in wait { delete(wk) }
+		head := SNAP_HEADER_BITS + len(s.codec.kinds) + 7
+		ent := packet_floor(s, 0) - head
+		avail := BPS * 8 / RATE - OVERHEAD * 8 - head
+		peak, worst, waited := 0, 0, 0
+		for _ in 0 ..< 600 {
+			if !link_tick(t, &w, &l, true, false) { return }
+			cand := 0
+			for &pk, k in w.peer.kinds {
+				for id in 0 ..< len(wait[k]) {
+					f := track_flags(&pk, u32(id))
+					if f & (FL_H | FL_X | FL_P | FL_U) == FL_H | FL_X {
+						wait[k][id] += 1
+						cand += 1
+						waited += 1
+					} else {
+						wait[k][id] = 0
+					}
+					worst = max(worst, wait[k][id])
+				}
+			}
+			peak = max(peak, cand)
+		}
+		k := (peak * ent + avail - 1) / avail
+		testing.expectf(t, waited > 0 && worst >= 1, "loss %d: no id waited for budget", loss)
+		testing.expectf(t, worst <= k + 1, "loss %d: an id waited %d ticks, bound %d (peak %d)", loss, worst, k + 1, peak)
+		l.loss = 0
+		r := 2 * int(l.delay + l.jitter) + 1
+		settled := -1
+		for tick in 0 ..= k + 2 * r + 1 {
+			if !link_tick(t, &w, &l, false, false, true) { return }
+			if peer_stale(&w.peer, 0) + peer_stale(&w.peer, 1) == 0 {
+				settled = tick
+				break
+			}
+		}
+		testing.expectf(t, settled >= 0, "loss %d: still stale after %d ticks", loss, k + 2 * r + 1)
+		testing.expect_value(t, errors, 0)
+	}
 }
 
 // The ack mask: bit i is tick newest - 1 - i, set only for ticks applied; a jump forward shifts

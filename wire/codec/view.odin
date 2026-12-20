@@ -19,8 +19,11 @@ package codec
 //   enter   (S):   relevant & present & untracked, while the tracked list has room
 //   refresh (D+S): H & relevant & present & X & ~P & ~U, every field, absolute
 //   fresh   (C):   H & relevant & present & ~X & ~P & ~U & changed(a+1..T), a delta against ring[a]
-// Each class walks its own cursor, which never restarts, so every candidate goes out within a
-// bounded number of ticks; a lost S or D rewinds its class's cursor to the id, so retries go first.
+// Each class walks one ring over every kind's ids: from its turn kind, each kind from its cursor
+// round to it, then the next kinds. A kind's cursor never restarts, and the turn moves to the kind
+// where the budget ran out, so every candidate of every kind goes out within a bounded number of
+// ticks; a lost S or D rewinds its class's cursor to the id and moves the turn to its kind, so its
+// retries go first.
 // A client whose tracked list is full gets no S until a D it adopts makes room: leaves go first.
 //
 // The client applies an increasing subsequence of the packets and acks the newest with a mask
@@ -96,6 +99,7 @@ Peer :: struct {
 	per_tick:   int, // credit a tick, bits x rate
 	credit:     int, // bits x rate, at most cap x rate
 	est_scale:  f32, // actual over estimated op bits, from the last packet
+	turn:       [Op]u8, // per class, the kind its walk starts at
 	stats:      Peer_Stats,
 	track_ids:  []u32, // every kind's tracked ids, one block
 	track_fl:   []u8,
@@ -135,6 +139,9 @@ Worker :: struct {
 	sum_n:   int,
 	// Kinds whose masks a full filled in one dense pass, a bit each: commit clears them all.
 	dense:   u64,
+	// Where select_ops ran out of budget: kind << 2 | op, -1 for none, and the id to go on from.
+	stop:    int,
+	stop_at: u32,
 	scr:     []u64, // dense layout scratch, the largest kind's words
 	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
 	bits:    []u64, // bits.ids_put scratch
@@ -700,45 +707,54 @@ find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: 
 select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32) {
 	v := wk
 	v.dense = 0
+	v.stop = -1
 	find_cands(s, wk, p, cur, full)
+	nk := len(p.kinds)
+	held: [16]int // S ops picked per kind: the turn kind is visited twice
 	for op in CLASS_OPS {
 		if full && op != .S { continue }
-		for &pk, k in p.kinds {
+		// The ring: the turn kind from its cursor to its last id, every other kind whole, then the
+		// turn kind from its lowest id up to the cursor.
+		for step in 0 ..= nk {
+			k := (int(p.turn[op]) + step) % nk
+			pk := &p.kinds[k]
 			cands := cand_list(v, k, op)
 			na := len(cands)
 			if na == 0 { continue }
+			at := lower_bound(cands, u32(pk.cursor[op] % s.max_n[k])) if k == int(p.turn[op]) else 0
+			lo, hi := 0, na
+			if step == 0 { lo = at } else if step == nk { hi = at }
+			if lo == hi { continue }
 			n := s.max_n[k]
 			ck := &cur.kinds[k]
 			est := op_estimate(s, k, op) * p.est_scale
 			sc := &wk.scratch[k]
 			// A full that sends most of a kind diffs all its slots in one pass, which vectorizes,
 			// rather than a chunk at a time. Absent slots are zero, so their masks are too.
-			if full && pk.relevant == nil && est * f32(na) <= budget {
+			if step == 0 && full && pk.relevant == nil && est * f32(na) <= budget {
 				s.codec.kinds[k].diff(ck.blk, nil, n, nil, sc.masks)
 				v.dense |= u64(1) << uint(k)
 			}
 			dense := v.dense & (u64(1) << uint(k)) != 0
 			// S needs room in the tracked list; a full replaces it.
 			hold_room := na
-			if op == .S { hold_room = pk.cap if full else pk.cap - pk.n }
-			j0 := lower_bound(cands, u32(pk.cursor[op] % n))
-			if j0 == na { j0 = 0 }
+			if op == .S { hold_room = (pk.cap if full else pk.cap - pk.n) - held[k] }
+			room0 := hold_room
 			tag := u8(k << 2) | u8(op)
 			diff := op != .D && !dense
 			// In chunks of about what the budget has room for: the candidate ids in cursor order,
 			// then their masks in one diff (S and D+S against zero, the fields to send; C against
 			// the base, where an id whose values came back to the base's is no change), then the
 			// ops that fit.
-			for i := 0; i < na; {
+			for i := lo; i < hi; {
 				room := min(p.cap_ids - count, int((budget - used) / est) + 1)
-				if room <= 0 { return }
-				room = min(room, hold_room, na - i)
+				if room <= 0 {
+					v.stop, v.stop_at = int(tag), cands[i]
+					return
+				}
+				room = min(room, hold_room, hi - i)
 				if room <= 0 { break }
-				// A chunk stops at the last candidate, so it is a slice of them: the run from the
-				// cursor, then the one from the lowest id.
-				at := j0 + i if j0 + i < na else j0 + i - na
-				room = min(room, na - at)
-				ids := cands[at:][:room]
+				ids := cands[i:][:room]
 				i += room
 				if diff { s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks) }
 				if !(diff && op == .C) && used + est * f32(room) <= budget && count + room <= p.cap_ids {
@@ -762,6 +778,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 					}
 					#no_bounds_check for q in 0 ..< m {
 						if used + est > budget || count == p.cap_ids {
+							v.stop, v.stop_at = int(tag), v.sel_id[c0 + q]
 							for rest in v.sel_id[c0 + q:c0 + m] { sc.masks[rest] = 0 }
 							return
 						}
@@ -774,6 +791,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 				#no_bounds_check for id, j in ids {
 					if used + est > budget || count == p.cap_ids {
 						if diff { for rest in ids[j:] { sc.masks[rest] = 0 } }
+						v.stop, v.stop_at = int(tag), id
 						return
 					}
 					v.sel_id[count] = id
@@ -783,6 +801,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 					hold_room -= 1
 				}
 			}
+			held[k] += room0 - hold_room
 		}
 	}
 	return
@@ -807,8 +826,9 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	for k in s.codec.wire_order {
 		kd := &s.codec.kinds[k]
 		sc := &wk.scratch[k]
-		// Each class is one run of the selection (see commit_ops). A list of one run is read in
-		// place; S and D+S, or D and D+S, join in scratch.
+		// Each class of a kind is one run of the selection, or two for its turn kind (see
+		// commit_ops). A list of one run is read in place; more runs (two of a class, or S and
+		// D+S, or D and D+S) join in scratch.
 		ls, ld, lc: []u32
 		for i := 0; i < count; {
 			j := run_end(v.sel_tag[:count], i)
@@ -905,6 +925,9 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		}
 		for i in lo ..< count { wk.scratch[v.sel_tag[i] >> 2].masks[v.sel_id[i]] = 0 }
 		count = lo
+		// The walk now stops past the last op kept.
+		wk.stop = int(v.sel_tag[count - 1]) if count > 0 else -1
+		if count > 0 { wk.stop_at = v.sel_id[count - 1] + 1 }
 		nb = encode_ops(s, wk, p, cur, base, full, count)
 		assert(nb >= 0 && nb * 8 <= avail, "wire: codec.server_encode: an empty packet past the cap")
 	}
@@ -967,8 +990,8 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 		at += c
 	}
 	ids := p.fly_ids[slot * p.cap_ids:][:p.cap_ids]
-	// select_ops picks each class of each kind in one run, in cursor order: its ids go to the
-	// class's place in the slot, and its last id moves the cursor.
+	// select_ops picks each class of each kind in ring order, one run, or two for the turn kind
+	// (its ids from the cursor, then those below it): they go to the class's place in the slot.
 	for i := 0; i < count; {
 		tag := int(v.sel_tag[i])
 		j := run_end(v.sel_tag[:count], i)
@@ -985,11 +1008,20 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 		// A kind a full diffed in one pass is zeroed whole after commit.
 		if op != .D && v.dense & (u64(1) << uint(k)) == 0 { #no_bounds_check for id in run { masks[id] = 0 } }
 		p.stats.ops[op] += j - i
-		pk.cursor[op] = (int(run[len(run) - 1]) + 1) % s.max_n[k]
+		offs[tag] += i32(j - i)
 		i = j
 	}
 	p.fly_tick[slot] = s.tick
 	p.fly_full[slot] = full
+	// The ring goes on where the budget ran out; the kinds past the turn walk from their lowest id.
+	if v.stop >= 0 {
+		op, k := Op(v.stop & 3), v.stop >> 2
+		p.turn[op] = u8(k)
+		p.kinds[k].cursor[op] = int(v.stop_at) % s.max_n[k]
+	}
+	for &pk, k in p.kinds {
+		for op in Op { if k != int(p.turn[op]) { pk.cursor[op] = 0 } }
+	}
 }
 
 @(private)
@@ -1150,7 +1182,7 @@ ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
 				p.full_tick = 0
 			}
 		} else {
-			fold_delta(s, wk, p, slot, applied)
+			fold_delta(s, wk, p, slot, t, applied)
 		}
 		p.fly_tick[slot] = 0
 	}
@@ -1160,15 +1192,32 @@ ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
 		nk := s.max_n[k]
 		for op in Op { pk.cursor[op] = (pk.cursor[op] - pk.rewind[op] + nk) % nk }
 	}
+	// A lost S or D outside the turn kind moves the turn to it, from its lowest lost id (the other
+	// kinds' cursors are 0), so retries go first; every other kind then walks from its lowest id.
+	for op in ([2]Op{.S, .D}) {
+		t := int(p.turn[op])
+		if p.kinds[t].rewind[op] != 0 { continue }
+		for step in 1 ..< len(p.kinds) {
+			k := (t + step) % len(p.kinds)
+			if p.kinds[k].rewind[op] == 0 { continue }
+			p.turn[op] = u8(k)
+			for &pk, j in p.kinds { if j != k { pk.cursor[op] = 0 } }
+			break
+		}
+	}
 	p.acked = n
 	return true
 }
 
 
+// A packet's fate, folded into the tracked lists. Its D+S and C ids lose U only if they have not
+// changed since its tick t: a changed id's U, if set, belongs to a later packet still in flight.
+#assert(FLY < SNAP_RING) // a fold's tick is still in the changed-since ring
 @(private)
-fold_delta :: proc(s: ^Server, wk: ^Worker, p: ^Peer, slot: int, applied: bool) {
+fold_delta :: proc(s: ^Server, wk: ^Worker, p: ^Peer, slot: int, t: u32, applied: bool) {
 	for &pk, k in p.kinds {
 		n := s.max_n[k]
+		later := tick_words(s.view.since[k], len(s.view.since[k]) / SNAP_RING, t)
 		for op in Op {
 			run := fly_list(p, slot, k, op)
 			if !applied && len(run) > 0 {
@@ -1177,13 +1226,13 @@ fold_delta :: proc(s: ^Server, wk: ^Worker, p: ^Peer, slot: int, applied: bool) 
 					for id in run { pk.rewind[op] = max(pk.rewind[op], (pk.cursor[op] - int(id) + n) % n) }
 				}
 			}
-			if pk.dense { dense_fold(s, wk, &pk, k, op, run, applied) } else { fold_sparse(s, wk, &pk, k, op, run, applied) }
+			if pk.dense { dense_fold(s, wk, &pk, k, op, run, later, applied) } else { fold_sparse(s, wk, &pk, k, op, run, later, applied) }
 		}
 	}
 }
 
 @(private)
-fold_sparse :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, applied: bool) {
+fold_sparse :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, later: []u64, applied: bool) {
 	{
 		{
 			w: Track_Walk
@@ -1208,7 +1257,7 @@ fold_sparse :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run
 				case .DS, .C:
 					// A D adopted since dropped the id: nothing left to mark.
 					if i < 0 { continue }
-					pk.fl[i] &~= FL_U
+					if !id_has(later, id) { pk.fl[i] &~= FL_U }
 					if applied { pk.fl[i] &~= FL_X }
 				}
 			}

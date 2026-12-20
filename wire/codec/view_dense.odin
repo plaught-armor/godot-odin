@@ -212,7 +212,7 @@ or_bits :: proc "contextless" (w: []u64, run: []u32) #no_bounds_check {
 
 // fold_delta for one op's ids of a dense kind.
 @(private)
-dense_fold :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, applied: bool) {
+dense_fold :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, later: []u64, applied: bool) {
 	#no_bounds_check for id in run {
 		wi, b := id >> 6, u64(1) << (id & 63)
 		switch op {
@@ -241,7 +241,7 @@ dense_fold :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run:
 		case .DS, .C:
 			// A D adopted since dropped the id: nothing left to mark.
 			if (pk.h[wi] | pk.p[wi]) & b == 0 { continue }
-			pk.u[wi] &~= b
+			pk.u[wi] &~= b &~ later[wi]
 			if applied { pk.x[wi] &~= b }
 		}
 	}
