@@ -74,6 +74,23 @@ test_test_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+test_test_ship_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Test_Ship)(src[0])^
+	at := 0
+	at = raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.rot), raw, at, max_n, size_of([4]f32), ids, changed)
+	at = raw_field(op, raw_data(s0.vel), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.hp), raw, at, max_n, size_of(u16), ids, changed)
+	at = raw_field(op, raw_data(s0.team), raw, at, max_n, size_of(Test_Team), ids, changed)
+	at = raw_field(op, raw_data(s0.flags), raw, at, max_n, size_of(bit_set[Test_Flag; u8]), ids, changed)
+	at = raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	at = raw_field(op, raw_data(s0.heat), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.score), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.yaw), raw, at, max_n, 4, ids, changed)
+	return at
+}
+
+@(private = "file")
 test_test_ship_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Test_Ship)(src[0])^
 	d0 := (^#soa[]Test_Ship)(dst[0])^ if op == .Draw else s0
@@ -210,6 +227,17 @@ test_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), ids, cs, log, "Test_Unit.kind", 0x8, u8, 0xff)
 	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), ids, cs, log, "Test_Unit.alive", 0x2, u8, 0x1)
 	if write_back { test_test_unit_apply(src, cur, max_n, ids, nil) }
+}
+
+@(private = "file")
+test_test_unit_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Test_Unit)(src[0])^
+	at := 0
+	at = raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.hp), raw, at, max_n, 4, ids, changed)
+	at = raw_field(op, raw_data(s0.kind), raw, at, max_n, size_of(u8), ids, changed)
+	at = raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
 }
 
 @(private = "file")
@@ -383,9 +411,9 @@ test_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 @(private = "file")
 test_kinds := [?]Kind{
 	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, full_bits = 225, field_names = test_test_ship_names[:], id_map = {mul = 0x3f48b12d, xor = 0xb7b50e87},
-		capture = test_test_ship_capture, diff = test_test_ship_diff, put = test_test_ship_put, get = test_test_ship_get, apply = test_test_ship_apply, smooth_w = 11, smooth = test_test_ship_smooth},
+		capture = test_test_ship_capture, diff = test_test_ship_diff, put = test_test_ship_put, get = test_test_ship_get, apply = test_test_ship_apply, smooth_w = 11, smooth = test_test_ship_smooth, raw = test_test_ship_raw},
 	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = test_test_unit_names[:], id_map = {mul = 0x9eb0dcdb, xor = 0xe89cd156},
-		capture = test_test_unit_capture, diff = test_test_unit_diff, put = test_test_unit_put, get = test_test_unit_get, apply = test_test_unit_apply, smooth_w = 4, smooth = test_test_unit_smooth},
+		capture = test_test_unit_capture, diff = test_test_unit_diff, put = test_test_unit_put, get = test_test_unit_get, apply = test_test_unit_apply, smooth_w = 4, smooth = test_test_unit_smooth, raw = test_test_unit_raw},
 }
 
 @(private = "file")

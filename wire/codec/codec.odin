@@ -77,6 +77,7 @@ Capture_Stats :: struct {
 	nonfinite:        int,
 	logged_clamp:     u64, // field bits already logged
 	logged_nonfinite: u64,
+	bad:              []u64, // the server's: bit id set when a capture clamped or kept a field of id
 }
 
 Capture_Proc :: #type proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc)
@@ -84,10 +85,20 @@ Diff_Proc :: #type proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 Put_Proc :: #type proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
 Get_Proc :: #type proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Fault
 Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64)
+Raw_Proc :: #type proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int
+
+// The server's change filter (server_capture): raw holds each field's source bits as last
+// captured, one region of max_n values per field, each region 8-byte aligned.
+Raw_Op :: enum u8 {
+	Size, // the bytes raw takes; raw, ids and changed unused
+	Diff, // ORs into changed the bit of every one of the max_n ids whose source bits differ from raw, and copies them into raw
+	Store, // copies the source bits of ids into raw: after a write back
+}
 
 // One generated kind. The procs:
-//   capture  quantizes the game's fields of the present ids into cur (all zero on entry); prev is
-//            the previous tick's block, the value a NaN or Inf field falls back to. With write_back
+//   capture  quantizes the game's fields of ids into cur, which holds zero for an id spawned since
+//            prev; prev is the previous tick's block, the value a NaN or Inf field falls back to.
+//            The server passes only the ids its change filter picks (server_capture). With write_back
 //            it then dequantizes into the game's fields, so the server simulates what clients see.
 //   diff     ORs into masks[id] a bit per field whose lanes differ between cur and base (base nil:
 //            against zero, which is what a spawn is coded against). ids nil: sets masks[i] for every one
@@ -98,6 +109,7 @@ Apply_Proc :: #type proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 //            s_ids, and ends holding the new values. Then the field checks (quaternions, norms).
 //   apply    dequantizes into the game's fields the fields set in masks[id] (masks nil: all).
 //   smooth   the prediction's smoothing offsets of the float and quaternion fields (smooth.odin).
+//   raw      the server's change filter over the game's fields as it holds them (Raw_Op).
 // src and dst point at the game's storage: for a state kind one ^#soa[]Kind of max_n slots indexed
 // by id; for the input row one pointer per --input struct, in the order given to the generator.
 Kind :: struct {
@@ -115,6 +127,7 @@ Kind :: struct {
 	apply:       Apply_Proc,
 	smooth_w:    int, // offsets per predicted slot (smooth.odin): its float components, 4 per quaternion
 	smooth:      Smooth_Proc, // nil for the input row
+	raw:         Raw_Proc, // nil for the input row
 }
 
 // The id map's constants as the generator gives them; the driver masks them to the id space.
@@ -283,6 +296,7 @@ lane_region :: #force_inline proc "contextless" ($T: typeid, blk: []u8, at, lane
 @(private)
 log_clamp :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
 	cs.clamped += 1
+	if cs.bad != nil { cs.bad[id >> 6] |= u64(1) << (id & 63) }
 	if cs.logged_clamp & bit != 0 { return }
 	cs.logged_clamp |= bit
 	transport.logf(log, .Error, "wire: capture: %s of id %d is %v, outside its declared range: clamped (logged once per field, counted in Capture_Stats.clamped)", name, id, value)
@@ -291,9 +305,58 @@ log_clamp :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, name: s
 @(private)
 log_nonfinite :: proc(log: transport.Log_Proc, cs: ^Capture_Stats, bit: u64, name: string, id: u32, value: f64) {
 	cs.nonfinite += 1
+	if cs.bad != nil { cs.bad[id >> 6] |= u64(1) << (id & 63) }
 	if cs.logged_nonfinite & bit != 0 { return }
 	cs.logged_nonfinite |= bit
 	transport.logf(log, .Error, "wire: capture: %s of id %d is %v: sent its last value instead (logged once per field, counted in Capture_Stats.nonfinite)", name, id, value)
+}
+
+// One field of a Raw_Proc: W bytes per id at src, its region of raw at byte at; returns where the
+// next region starts. Compared as bits, so a NaN that keeps its bits is unchanged.
+raw_field :: #force_inline proc "contextless" (op: Raw_Op, src: rawptr, raw: []u8, at, max_n: int, $W: int, ids: []u32, changed: []u64) -> int #no_bounds_check {
+	U :: u32 when W % 4 == 0 else u16 when W % 2 == 0 else u8
+	C :: W / size_of(U)
+	next := at + (W * max_n + 7) &~ 7
+	if op == .Size { return next }
+	s := ([^]U)(src)
+	r := ([^]U)(raw_data(raw[at:next]))
+	if op == .Store {
+		for id in ids {
+			#unroll for c in 0 ..< C { r[int(id) * C + c] = s[int(id) * C + c] }
+		}
+		return next
+	}
+	base := 0
+	when C == 1 {
+		// 32 bytes at a time: one compare and one sign-bit gather per L ids.
+		L :: 32 / size_of(U)
+		M :: u8 when L == 8 else u16 when L == 16 else u32
+		for ; base + 64 <= max_n; base += 64 {
+			word: u64
+			#unroll for j in 0 ..< 64 / L {
+				a := intrinsics.unaligned_load((^#simd[L]U)(&s[base + j * L]))
+				b := intrinsics.unaligned_load((^#simd[L]U)(&r[base + j * L]))
+				word |= u64(transmute(M)intrinsics.simd_extract_msbs(intrinsics.simd_lanes_ne(a, b))) << uint(j * L)
+				intrinsics.unaligned_store((^#simd[L]U)(&r[base + j * L]), a)
+			}
+			changed[base >> 6] |= word
+		}
+	}
+	for ; base < max_n; base += 64 {
+		nb := min(64, max_n - base)
+		sc, rc := s[base * C:], r[base * C:]
+		word: u64
+		for b in 0 ..< nb {
+			d: U
+			#unroll for c in 0 ..< C {
+				d |= sc[b * C + c] ~ rc[b * C + c]
+				rc[b * C + c] = sc[b * C + c]
+			}
+			word |= u64(d != 0) << uint(b)
+		}
+		changed[base >> 6] |= word
+	}
+	return next
 }
 
 // A ranged float to its step index. WRAP takes it mod STEPS; otherwise an index outside [0, STEPS)

@@ -36,6 +36,16 @@ pred_bench_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids:
 }
 
 @(private = "file")
+pred_bench_ship_raw :: proc "contextless" (op: codec.Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Bench_Ship)(src[0])^
+	at := 0
+	at = codec.raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = codec.raw_field(op, raw_data(s0.rot), raw, at, max_n, size_of([4]f32), ids, changed)
+	at = codec.raw_field(op, raw_data(s0.vel), raw, at, max_n, 12, ids, changed)
+	return at
+}
+
+@(private = "file")
 pred_bench_ship_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Bench_Ship)(src[0])^
 	d0 := (^#soa[]Bench_Ship)(dst[0])^ if op == .Draw else s0
@@ -182,7 +192,7 @@ pred_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, id
 @(private = "file")
 pred_kinds := [?]codec.Kind{
 	{name = "Bench_Ship", fields = 3, row = 26, lanes = {3, 7, 0}, full_bits = 131, field_names = pred_bench_ship_names[:], id_map = {mul = 0x2c5d0485, xor = 0x5397b45c},
-		capture = pred_bench_ship_capture, diff = pred_bench_ship_diff, put = pred_bench_ship_put, get = pred_bench_ship_get, apply = pred_bench_ship_apply, smooth_w = 10, smooth = pred_bench_ship_smooth},
+		capture = pred_bench_ship_capture, diff = pred_bench_ship_diff, put = pred_bench_ship_put, get = pred_bench_ship_get, apply = pred_bench_ship_apply, smooth_w = 10, smooth = pred_bench_ship_smooth, raw = pred_bench_ship_raw},
 }
 
 @(private = "file")

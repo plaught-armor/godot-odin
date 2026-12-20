@@ -66,6 +66,7 @@ SLACK_NONE :: i8(-128) // the server holds no input for this client
 
 Stats :: struct {
 	captured:    int, // server ticks captured
+	quantized:   int, // ids the server quantized at capture: changed, spawned, or clamped or kept last time
 	fulls:       int, // full snapshots encoded
 	deltas:      int, // deltas encoded
 	fragmented:  int, // deltas over endpoint.FRAG_BYTES, sent fragmented
@@ -131,11 +132,20 @@ Server :: struct {
 	tick:         u32,
 	ids:          []Id_Set,
 	capture:      []Capture_Stats, // per kind
+	filter:       []Capture_Filter, // per kind
 	write_back:   bool,
 	out:          []u8, // endpoint.MAX_MESSAGE
 	view:         View_Server,
 }
 
+
+// A kind's change filter (server_capture): the game's fields as last captured, as Raw_Op lays
+// them out, and per id bitsets of max_n bits.
+@(private)
+Capture_Filter :: struct {
+	raw:      []u8,
+	sel, bad: []u64, // ids to quantize this tick; ids clamped or kept at their last capture
+}
 
 Client :: struct {
 	using common: Snap_Common,
@@ -266,9 +276,24 @@ server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allo
 	s.capture, err2 = make([]Capture_Stats, nk, allocator)
 	s.out, err3 = make([]u8, endpoint.MAX_MESSAGE, allocator)
 	ok := err1 == nil && err2 == nil && err3 == nil
-	for k in 0 ..< nk {
+	if ok { s.filter, err1 = make([]Capture_Filter, nk, allocator) }
+	ok = ok && err1 == nil
+	for &kd, k in codec.kinds {
 		if !ok { break }
+		if kd.raw == nil {
+			transport.logf(log, .Error, "wire: codec.server_init: kind %s has no raw proc: generate the codec again with tools/codecgen", kd.name)
+			server_destroy(s)
+			return false
+		}
 		ok = id_set_init(&s.ids[k], max_n[k], allocator)
+		if !ok { break }
+		f := &s.filter[k]
+		f.raw, err1 = make([]u8, kd.raw(.Size, src[k:][:1], nil, max_n[k], nil, nil), allocator)
+		words: []u64
+		words, err2 = make([]u64, 2 * ((max_n[k] + 63) >> 6), allocator)
+		ok = err1 == nil && err2 == nil
+		f.sel, f.bad = words[:len(words) / 2], words[len(words) / 2:]
+		s.capture[k].bad = f.bad
 	}
 	if ok { ok = view_server_init(s) }
 	if !ok {
@@ -283,6 +308,11 @@ server_destroy :: proc(s: ^Server) {
 	for &ids in s.ids { if ids.max_n != 0 { id_set_destroy(&ids) } }
 	delete(s.ids, s.allocator)
 	delete(s.capture, s.allocator)
+	for f in s.filter {
+		delete(f.raw, s.allocator)
+		if f.sel != nil { delete(raw_data(f.sel)[:2 * len(f.sel)], s.allocator) }
+	}
+	delete(s.filter, s.allocator)
 	delete(s.out, s.allocator)
 	view_server_destroy(s)
 	common_destroy(&s.common)
@@ -324,18 +354,42 @@ server_capture :: proc(s: ^Server) -> bool {
 		transport.logf(s.log, .Error, "wire: codec.server_capture: the tick would wrap past %d", max(u32))
 		return false
 	}
+	// The new tick starts as a copy of the last captured one, never an acked base: unchanged ids
+	// keep their values, and only the ids the filter picks are quantized again.
 	prev := &s.ring[s.tick % SNAP_RING]
+	assert(prev.tick == s.tick, "wire: codec.server_capture: the ring slot before the new tick is not the last captured tick")
 	s.tick += 1
 	snap := &s.ring[s.tick % SNAP_RING]
 	snap.tick = s.tick
 	for &kd, k in s.codec.kinds {
-		sk := &snap.kinds[k]
-		copy(sk.present, s.ids[k].present)
-		mem.zero_slice(sk.blk)
+		sk, pk, f := &snap.kinds[k], &prev.kinds[k], &s.filter[k]
+		n := s.max_n[k]
+		present := s.ids[k].present
+		copy(sk.blk, pk.blk)
+		// Absent slots stay zero (Kind.diff).
+		for wi in 0 ..< len(present) {
+			for m := pk.present[wi] &~ present[wi]; m != 0; m &= m - 1 {
+				slot_zero(&kd, sk.blk, n, u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m)))
+			}
+		}
+		copy(sk.present, present)
+		// The quantize params are constants of the generated codec, fixed per schema: an id whose
+		// source bits did not change quantizes to the value it holds. Quantized again: ids whose bits
+		// changed, spawned ids (their slot was zero, whatever their bits), and ids clamped or kept at
+		// their last capture, so Capture_Stats counts them every tick as before.
+		mem.zero_slice(f.sel)
+		kd.raw(.Diff, s.ptrs[k:][:1], f.raw, n, nil, f.sel)
+		for wi in 0 ..< len(present) {
+			f.sel[wi] = present[wi] & (f.sel[wi] | (present[wi] ~ pk.present[wi]) | f.bad[wi])
+			f.bad[wi] = 0
+		}
 		ids := s.scratch[k].s
-		n := id_list(sk.present, ids)
-		kd.capture(s.ptrs[k:][:1], sk.blk, prev.kinds[k].blk, s.max_n[k], ids[:n], s.write_back, &s.capture[k], s.log)
-		view_capture(s, k, sk, &prev.kinds[k])
+		nq := id_list(f.sel, ids)
+		kd.capture(s.ptrs[k:][:1], sk.blk, pk.blk, n, ids[:nq], s.write_back, &s.capture[k], s.log)
+		// The diff copied the bits it read; a write back changed them again.
+		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids[:nq], nil) }
+		s.stats.quantized += nq
+		view_capture(s, k, sk, pk)
 	}
 	s.stats.captured += 1
 	return true

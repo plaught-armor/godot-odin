@@ -44,6 +44,17 @@ net_net_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []
 }
 
 @(private = "file")
+net_net_unit_raw :: proc "contextless" (op: codec.Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Net_Unit)(src[0])^
+	at := 0
+	at = codec.raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = codec.raw_field(op, raw_data(s0.hp), raw, at, max_n, 4, ids, changed)
+	at = codec.raw_field(op, raw_data(s0.kind), raw, at, max_n, size_of(Net_Kind), ids, changed)
+	at = codec.raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
+}
+
+@(private = "file")
 net_net_unit_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Net_Unit)(src[0])^
 	d0 := (^#soa[]Net_Unit)(dst[0])^ if op == .Draw else s0
@@ -238,7 +249,7 @@ net_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Net_Msg, a: ^codec.Ms
 @(private = "file")
 net_kinds := [?]codec.Kind{
 	{name = "Net_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 74, field_names = net_net_unit_names[:], id_map = {mul = 0x30d22f7f, xor = 0x64d3362a},
-		capture = net_net_unit_capture, diff = net_net_unit_diff, put = net_net_unit_put, get = net_net_unit_get, apply = net_net_unit_apply, smooth_w = 4, smooth = net_net_unit_smooth},
+		capture = net_net_unit_capture, diff = net_net_unit_diff, put = net_net_unit_put, get = net_net_unit_get, apply = net_net_unit_apply, smooth_w = 4, smooth = net_net_unit_smooth, raw = net_net_unit_raw},
 }
 
 @(private = "file")

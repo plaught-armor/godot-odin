@@ -36,6 +36,17 @@ off_bench_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+off_bench_unit_raw :: proc "contextless" (op: codec.Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Bench_Unit)(src[0])^
+	at := 0
+	at = codec.raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = codec.raw_field(op, raw_data(s0.hp), raw, at, max_n, 4, ids, changed)
+	at = codec.raw_field(op, raw_data(s0.kind), raw, at, max_n, size_of(u8), ids, changed)
+	at = codec.raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
+}
+
+@(private = "file")
 off_bench_unit_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Bench_Unit)(src[0])^
 	d0 := (^#soa[]Bench_Unit)(dst[0])^ if op == .Draw else s0
@@ -115,7 +126,7 @@ off_bench_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 @(private = "file")
 off_kinds := [?]codec.Kind{
 	{name = "Bench_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = off_bench_unit_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
-		capture = off_bench_unit_capture, diff = off_bench_unit_diff, put = off_bench_unit_put, get = off_bench_unit_get, apply = off_bench_unit_apply, smooth_w = 4, smooth = off_bench_unit_smooth},
+		capture = off_bench_unit_capture, diff = off_bench_unit_diff, put = off_bench_unit_put, get = off_bench_unit_get, apply = off_bench_unit_apply, smooth_w = 4, smooth = off_bench_unit_smooth, raw = off_bench_unit_raw},
 }
 
 @(private = "file")

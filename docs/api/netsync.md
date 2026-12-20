@@ -64,7 +64,10 @@ logging both hashes, so packets carry no schema of their own.
 A value outside its tag's range is clamped when the server captures it, logged once per field
 and counted in `Capture_Stats.clamped`; a NaN or Inf sends the field's last value instead. The server
 writes every captured value back, quantized, so it simulates with exactly the values the clients
-see. Enums must have implicit values 0, 1, 2, and so on.
+see. A capture quantizes again only the entities whose fields changed bit for bit since their last
+capture, new ones, and ones clamped or sent their last value then; the rest keep their values, so a
+still entity costs a compare (`Stats.quantized` counts the ids quantized). Enums must have implicit
+values 0, 1, 2, and so on.
 
 The seed. By default codecgen seeds from a hash of `git rev-parse HEAD`, and the seed permutes
 kinds, fields and lanes and picks each lane's offset and xor mask, so the packet layout changes

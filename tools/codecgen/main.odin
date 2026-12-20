@@ -693,7 +693,7 @@ emit_entry :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind, indent := "
 	if lanes[0] * 4 + lanes[1] * 2 + lanes[2] != k.row { die("%s: row of %d bytes is not its lanes' %v", k.name, k.row, lanes) }
 	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.full_bits, p, k.map_mul, k.map_xor)
 	smooth := ""
-	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth", smooth_w(k), p) }
+	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth, raw = %sraw", smooth_w(k), p, p) }
 	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply%s}}%s", indent, p, p, p, p, p, smooth, "," if indent != "" else "")
 }
 
@@ -755,6 +755,19 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	}
 	fmt.sbprintfln(b, "\tif write_back {{ %sapply(src, cur, max_n, ids, nil) }}", p)
 	fmt.sbprintln(b, "}\n")
+
+	// raw: a state kind's fields as the game holds them, for the server's change filter
+	if k.name != "input" {
+		fmt.sbprintfln(b, "@(private = \"file\")\n%sraw :: proc \"contextless\" (op: %sRaw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {{", p, W)
+		emit_src(b, k, "src")
+		fmt.sbprintln(b, "\tat := 0")
+		for &f in k.fields {
+			width := fmt.tprintf("size_of(%s)", f.src_type) if f.form != .F32 else fmt.tprintf("%d", 4 * f.n)
+			fmt.sbprintfln(b, "\tat = %sraw_field(op, raw_data(s0.%s), raw, at, max_n, %s, ids, changed)", W, f.name, width)
+		}
+		fmt.sbprintln(b, "\treturn at")
+		fmt.sbprintln(b, "}\n")
+	}
 
 	// smooth: a state kind's float and quaternion fields, offsets in field order
 	if k.name != "input" {

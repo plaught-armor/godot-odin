@@ -30,6 +30,14 @@ pship_pred_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids:
 }
 
 @(private = "file")
+pship_pred_ship_raw :: proc "contextless" (op: codec.Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Pred_Ship)(src[0])^
+	at := 0
+	at = codec.raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	return at
+}
+
+@(private = "file")
 pship_pred_ship_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Pred_Ship)(src[0])^
 	d0 := (^#soa[]Pred_Ship)(dst[0])^ if op == .Draw else s0
@@ -149,7 +157,7 @@ pship_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, i
 @(private = "file")
 pship_kinds := [?]codec.Kind{
 	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 69, field_names = pship_pred_ship_names[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
-		capture = pship_pred_ship_capture, diff = pship_pred_ship_diff, put = pship_pred_ship_put, get = pship_pred_ship_get, apply = pship_pred_ship_apply, smooth_w = 3, smooth = pship_pred_ship_smooth},
+		capture = pship_pred_ship_capture, diff = pship_pred_ship_diff, put = pship_pred_ship_put, get = pship_pred_ship_get, apply = pship_pred_ship_apply, smooth_w = 3, smooth = pship_pred_ship_smooth, raw = pship_pred_ship_raw},
 }
 
 @(private = "file")

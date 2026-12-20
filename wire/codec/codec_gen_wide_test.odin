@@ -107,6 +107,38 @@ wide_test_wide_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+wide_test_wide_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Test_Wide)(src[0])^
+	at := 0
+	at = raw_field(op, raw_data(s0.p0), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.p1), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.p2), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.p3), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.r0), raw, at, max_n, size_of([4]f32), ids, changed)
+	at = raw_field(op, raw_data(s0.r1), raw, at, max_n, size_of([4]f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h0), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h1), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h2), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h3), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h4), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h5), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h6), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h7), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.s0), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s1), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s2), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s3), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s4), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s5), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s6), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s7), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.team), raw, at, max_n, size_of(Test_Team), ids, changed)
+	at = raw_field(op, raw_data(s0.flags), raw, at, max_n, size_of(bit_set[Test_Flag; u8]), ids, changed)
+	at = raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
+}
+
+@(private = "file")
 wide_test_wide_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Test_Wide)(src[0])^
 	d0 := (^#soa[]Test_Wide)(dst[0])^ if op == .Draw else s0
@@ -353,6 +385,17 @@ wide_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+wide_test_unit_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Test_Unit)(src[0])^
+	at := 0
+	at = raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.hp), raw, at, max_n, 4, ids, changed)
+	at = raw_field(op, raw_data(s0.kind), raw, at, max_n, size_of(u8), ids, changed)
+	at = raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
+}
+
+@(private = "file")
 wide_test_unit_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
 	d0 := (^#soa[]Test_Unit)(dst[0])^ if op == .Draw else s0
@@ -432,9 +475,9 @@ wide_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 @(private = "file")
 wide_kinds := [?]Kind{
 	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, full_bits = 986, field_names = wide_test_wide_names[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
-		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth},
+		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth, raw = wide_test_wide_raw},
 	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = wide_test_unit_names[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
-		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth},
+		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth, raw = wide_test_unit_raw},
 }
 
 @(private = "file")
