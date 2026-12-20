@@ -9,7 +9,8 @@ package codec
 // packet's inputs arrive in the next.
 //
 // A packet, a bit stream (bits.odin):
-//   ack 32 bits (the newest snapshot tick applied, 0 for none), newest input tick 32 bits, count 3
+//   ack 32 bits (the newest snapshot tick applied, 0 for none), applied mask 32 bits (bit i: the
+//   client applied snapshot tick ack - 1 - i), newest input tick 32 bits, count 3
 //   bits; then count inputs, ticks newest - count + 1 to newest, oldest first. The oldest is
 //   absolute: F mask bits (the fields not at their zero step), then the kind's put of a spawn.
 //   Each later one is a delta against the one before it: 1 bit for "the same", else 0, its
@@ -72,7 +73,7 @@ Input_Server :: struct {
 input_max_bytes :: proc "contextless" (codec: ^Codec) -> int {
 	kd := &codec.input
 	lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
-	return (67 + INPUT_COPIES * (1 + kd.fields + kd.full_bits + 7 * lanes) + 7) / 8
+	return (99 + INPUT_COPIES * (1 + kd.fields + kd.full_bits + 7 * lanes) + 7) / 8
 }
 
 // redundancy is how many of the last ticks each packet carries, 1 to INPUT_COPIES.
@@ -129,12 +130,13 @@ input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool
 }
 
 // The packet for this tick: the last captured inputs and ack. Valid until the next encode.
-input_client_encode :: proc(c: ^Input_Client, ack: u32) -> []u8 {
+input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 	kd := &c.codec.input
 	row := kd.row
 	n := min(c.have, c.redundancy)
 	w := bits.writer(c.out)
-	bits.put(&w, ack, 32)
+	bits.put(&w, ack.newest, 32)
+	bits.put(&w, ack.mask, 32)
 	bits.put(&w, c.newest if n > 0 else 0, 32)
 	bits.put(&w, u32(n), 3)
 	ids := [1]u32{0}
@@ -192,12 +194,13 @@ input_server_destroy :: proc(s: ^Input_Server) {
 
 // Checks pkt and files its inputs; now is the server's tick. Returns the client's ack, for
 // server_ack; ok false for a refused packet, which changes nothing.
-input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, ok: bool) {
+input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, ok: bool) {
 	s.stats.bytes_in += len(pkt)
 	kd := &s.codec.input
 	row := kd.row
 	r := bits.reader(pkt)
-	ack = bits.get(&r, 32)
+	ack.newest = bits.get(&r, 32)
+	ack.mask = bits.get(&r, 32)
 	newest := bits.get(&r, 32)
 	n := int(bits.get(&r, 3))
 	fault := Fault.None
@@ -236,7 +239,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: u32, o
 	if fault != .None {
 		s.stats.malformed += 1
 		s.stats.faults[fault] += 1
-		return 0, false
+		return {}, false
 	}
 	for i in 0 ..< n {
 		t := newest - u32(n - 1 - i)

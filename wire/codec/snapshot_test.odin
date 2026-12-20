@@ -416,17 +416,17 @@ snap_acks :: proc(t: ^testing.T) {
 	defer world_destroy(&w)
 	for _ in 0 ..< 100 { server_capture(&w.server) }
 	s := &w.server
-	testing.expect(t, !server_ack(s, &w.peer, 101))
-	testing.expect(t, server_ack(s, &w.peer, 100))
+	testing.expect(t, !server_ack(s, &w.peer, {101, 0}))
+	testing.expect(t, server_ack(s, &w.peer, {100, 0}))
 	testing.expect_value(t, w.peer.baseline, 100)
-	testing.expect(t, server_ack(s, &w.peer, 37)) // the oldest the ring holds
+	testing.expect(t, server_ack(s, &w.peer, {37, 0})) // the oldest the ring holds
 	testing.expect_value(t, w.peer.baseline, 37)
-	testing.expect(t, server_ack(s, &w.peer, 36))
+	testing.expect(t, server_ack(s, &w.peer, {36, 0}))
 	testing.expect_value(t, w.peer.baseline, 0)
 	testing.expect_value(t, s.stats.too_old, 1)
-	testing.expect(t, server_ack(s, &w.peer, 0))
+	testing.expect(t, server_ack(s, &w.peer, {0, 0}))
 	s.ring[90 % SNAP_RING].tick = 0 // a hole the ring should not have
-	testing.expect(t, !server_ack(s, &w.peer, 90))
+	testing.expect(t, !server_ack(s, &w.peer, {90, 0}))
 	testing.expect_value(t, s.stats.bad_acks, 2)
 	testing.expect_value(t, s.stats.acks, 4)
 }
@@ -448,7 +448,7 @@ snap_refusals :: proc(t: ^testing.T) {
 	testing.expect_value(t, client_apply(&w.client, full_copy), Refusal.None)
 	testing.expect(t, world_check(t, &w))
 	testing.expect_value(t, client_apply(&w.client, full_copy), Refusal.Stale)
-	server_ack(&w.server, &w.peer, 1)
+	server_ack(&w.server, &w.peer, {1, 0})
 	world_step(&w, true)
 	server_capture(&w.server)
 	delta, _ := server_encode(&w.server, &w.peer)
@@ -488,7 +488,7 @@ snap_fragmented :: proc(t: ^testing.T) {
 	pkt, _ := server_encode(&w.server, &w.peer)
 	testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None)
 	testing.expect(t, world_check(t, &w))
-	server_ack(&w.server, &w.peer, 1)
+	server_ack(&w.server, &w.peer, {1, 0})
 	for id in 0 ..< u32(SHIPS) { if id_has(w.server.ids[0].present, id) { w.ships[id].pos = -w.ships[id].pos } }
 	server_capture(&w.server)
 	pkt, _ = server_encode(&w.server, &w.peer)
