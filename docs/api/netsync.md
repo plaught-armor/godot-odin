@@ -520,16 +520,22 @@ Netsync.set_always(&server, UNITS, flag_id, true)
 The grid is the default: each distinct view cell is built once, and the views in it copy it.
 A client with no view, no groups and nothing always relevant gets none of a culled kind.
 
-Each client's relevant set is a sorted list of ids, at most `max_relevant`: past that it keeps
-the lowest ids, and the tick logs an error, so raise the cap. A client that connects after
+Each client's relevant set is a sorted list of ids, at most `max_relevant`: past that it keeps a
+window of `max_relevant` ids that rotates through the set, a quarter of the window a tick, so
+every relevant id still comes round, and the tick logs an error, so raise the cap. A client that connects after
 `server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those
 with a spawn or despawn in flight); while that list is full no new id enters, and despawns free
 room. So a client's memory and encode work follow its relevant set, not the kind's `max_n`. A
 group, and the always-relevant set, hold at most `max_n` ids each.
 
-A kind whose hold cap is under 5% of `max_n` stores each client's set sparsely, so its encode
-work follows the ids held. Games whose relevant sets really fill a 2–5% cap pay up to about 23%
-more encode on that sparse layout than a dense one would cost.
+A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
+stores each client's set sparsely, a sorted list of ids with their flags, so its encode work
+follows the ids held. At 5% and up it stores four bitsets over `max_n` and finds its candidates
+a 64-bit word at a time, taking spawns off the relevant list when it averages under `RUN_IDS`
+(8) ids a word. Games whose relevant sets really fill a 2–5% cap pay up to about 23% more encode
+on the sparse layout than the dense one would cost. The pick is per kind at connect, and the
+first client of each layout logs it once. The codec suite builds with
+`-define:WIRE_CODEC_LAYOUT=sparse` or `=dense` to run every kind on one layout.
 
 The budget is bytes a second, split over `tick_rate` ticks; what does not fit waits for later
 ticks, oldest change first, and unspent credit carries over, so a small rate sends a fuller
@@ -540,6 +546,41 @@ to it, logged as a warning. `set_budget` returns the cap in bytes a tick.
 A despawned id stays out of the free list while any client still holds it, and goes back once
 the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client
 still holds; past that, spawn fails, logged.
+
+### Threads
+
+`server_init`'s `workers` is the most threads `server_tick` uses (0, the default, for one per
+core); each holds its own scratch, sized at init. A tick runs in two parallel steps on the
+engine's worker pool, and the server ends each as one thread would leave it:
+
+- **Interest.** A culled kind with more than 64 connection slots splits `interest.update` into
+  three passes over ranges of the view bitset words, 64 views a word, one range per interest
+  worker: cell owners build their neighbourhood's set; the other views in a cell copy it; then
+  exact views filter and the always and group ids merge in. Each pass ends before the next
+  starts. A kind with 64 slots or fewer updates on the main thread.
+- **Acks and encodes.** The live clients split into ranges of at least 64 (`STEP_MIN`; a smaller
+  range costs more in the pool than it saves). Each range folds its clients' acks and encodes
+  their packets on one `codec.Worker`, which writes only that range's peers and a log of its hold
+  count changes. The main thread then replays the logs in range order and sends the packets.
+
+A game that drives `wire/codec` itself gets the same split from `codec.worker_init`,
+`codec.server_step_range(s, peers, acks, wk)` on each thread, and `codec.worker_replay(s, wk)`
+for each worker on the main thread, in range order. `server_step_range` returns false when a
+packet buffer or the log could not grow: `wk.failed` is the index of the peer it stopped at, and
+the tick should send nothing. `interest.update_begin`, `update_build_range`, `update_copy_range`,
+`update_finish_range` and `update_end` are the interest passes, with an `interest.Worker` per
+range.
+
+`wire/bench view-par` steps 4096 clients over 100,000 entities, each client holding at most 2048
+(tick ms, p99 in brackets, default layout, one run on a 16-thread host):
+
+| Workers | Grid views | Exact views |
+|---|---|---|
+| 1 | 29.49 (35.55) | 21.38 (23.54) |
+| 8 | 7.21 (7.92) | 5.61 (6.65) |
+| 16 | 6.86 (11.96) | 5.26 (6.84) |
+
+Gains flatten past 8 workers; the cause is not measured.
 
 ## Memory
 
