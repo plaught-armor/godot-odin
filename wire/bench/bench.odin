@@ -285,7 +285,10 @@ main :: proc() {
 	case "rekey": bench_rekey()
 	case "view": bench_view()
 	case "view-once": bench_view(true)
-	case "layout": bench_layout(strconv.atoi(os.args[2]) if len(os.args) >= 3 else 0)
+	case "layout":
+		only := 0
+		if len(os.args) >= 3 { only, _ = strconv.parse_int(os.args[2]) }
+		bench_layout(only)
 	case:
 		if arg != "snapshot" && arg != "messages" { bench_io() }
 		if arg == "" {

@@ -34,7 +34,7 @@ bench_layout :: proc(only := 0) {
 		gate_fail("layout: the codec did not build")
 		return
 	}
-	for pct in ([5]int{1, 5, 10, 25, 100}) {
+	for pct in ([7]int{1, 2, 3, 5, 10, 25, 100}) {
 		if only != 0 && pct != only { continue }
 		enc, ack, mem: [LAYOUT_RUNS]f64
 		for i in 0 ..< LAYOUT_RUNS {

@@ -297,8 +297,13 @@ peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, 
 }
 
 // The dense layout costs 0.5 bytes an id of max_n, the sparse 5 bytes an id of cap and a slower
-// walk: a kind goes dense when its hold cap is at least this share of max_n.
-DENSE_MIN_PERCENT :: 10
+// walk: a kind goes dense when its hold cap is at least this share of max_n. Measured with wbench
+// layout (100k ids, 256 clients, relevant half the cap, 1200 B a tick; server_encode plus
+// server_ack a client, us, sparse vs dense, 2026-12-20, Ryzen 7 7700X):
+//   1%:  9.9 vs 11.2    2%: 18.4 vs 16.8    3%: 20.6 vs 18.1    5%: 28.2 vs 20.4
+//   10%: 38.3 vs 25.4   25%: 36.4 vs 33.3   100%: 54.0 vs 46.0
+// Encode alone crosses near 3%, encode plus ack near 1.5%. Sparse holds less memory below 10%.
+DENSE_MIN_PERCENT :: 2
 
 @(private)
 layout_dense :: proc "contextless" (s: ^Server, cap, k: int) -> bool {
