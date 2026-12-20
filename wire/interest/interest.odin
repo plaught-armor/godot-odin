@@ -17,7 +17,8 @@ package interest
 //   groups, always:               a merge per view and group it is in, and one for always: the
 //                                 view's set plus the group's ids
 // So the work per view follows its set's size, not max_n. A view's set holds at most
-// max_relevant ids: past that it keeps the lowest and update logs an error (raise the cap).
+// max_relevant ids: past that it keeps a window of max_relevant ids that rotates through the
+// set, a quarter of the window an update, and update logs an error (raise the cap).
 // Memory is fixed at init; nothing allocates per tick.
 
 import "base:intrinsics"
@@ -71,6 +72,11 @@ Interest :: struct {
 	sets:        []u32, // max_views x max_relevant
 	set_n:       []int,
 	truncated:   int, // views whose set was cut to max_relevant, at the last update
+	// A cut set keeps the window of max_relevant ids from the first at or past cursor[v],
+	// wrapping; the cursor moves a quarter window at the end of each update that cut it.
+	cursor:      []u32, // per view
+	next_cursor: []u32, // per view, set by the last cut this update
+	cut:         []u64, // bitset over views: cut this update
 	scr_a:       []u32, // merge scratch, max_n each
 	scr_b:       []u32,
 	log:         transport.Log_Proc,
@@ -118,7 +124,7 @@ init :: proc(it: ^Interest, cfg: Config, allocator := context.allocator, log: tr
 	for space < 2 * cells { space <<= 1 }
 	it.slot_mask = u64(space - 1)
 	vw := (cfg.max_views + 63) / 64
-	errs: [22]mem.Allocator_Error
+	errs: [25]mem.Allocator_Error
 	it.slot_key, errs[0] = make([]u64, space, allocator)
 	it.slot_cell, errs[1] = make([]u32, space, allocator)
 	it.cell_count, errs[2] = make([]u32, cells, allocator)
@@ -139,6 +145,9 @@ init :: proc(it: ^Interest, cfg: Config, allocator := context.allocator, log: tr
 	it.group_n, errs[17] = make([]int, cfg.max_groups, allocator)
 	it.sets, errs[18] = make([]u32, cfg.max_views * it.max_relevant, allocator)
 	it.set_n, errs[19] = make([]int, cfg.max_views, allocator)
+	it.cursor, errs[22] = make([]u32, cfg.max_views, allocator)
+	it.next_cursor, errs[23] = make([]u32, cfg.max_views, allocator)
+	it.cut, errs[24] = make([]u64, (cfg.max_views + 63) / 64, allocator)
 	it.scr_a, errs[20] = make([]u32, cfg.max_n, allocator)
 	it.scr_b, errs[21] = make([]u32, cfg.max_n, allocator)
 	for e in errs {
@@ -158,6 +167,7 @@ destroy :: proc(it: ^Interest) {
 	delete(it.view_live, a); delete(it.view_exact, a); delete(it.view_grid, a); delete(it.view_pos, a)
 	delete(it.view_cell, a); delete(it.view_groups, a); delete(it.group_ids, a); delete(it.always_ids, a); delete(it.cell_key, a)
 	delete(it.group_n, a); delete(it.sets, a); delete(it.set_n, a); delete(it.scr_a, a); delete(it.scr_b, a)
+	delete(it.cursor, a); delete(it.next_cursor, a); delete(it.cut, a)
 	it^ = {}
 }
 
@@ -167,6 +177,7 @@ memory :: proc "contextless" (it: ^Interest) -> int {
 	b += (len(it.slot_cell) + len(it.cell_count) + len(it.cell_start) + len(it.built_by) + len(it.view_cell)) * 4
 	b += (len(it.ent_cell) + len(it.ent_id) + len(it.order)) * 4 + len(it.view_pos) * 12
 	b += (len(it.group_ids) + len(it.always_ids) + len(it.sets) + len(it.scr_a) + len(it.scr_b)) * 4
+	b += (len(it.cursor) + len(it.next_cursor)) * 4 + len(it.cut) * 8
 	return b + len(it.view_groups) * 8 + (len(it.group_n) + len(it.set_n)) * size_of(int)
 }
 
@@ -202,6 +213,7 @@ view_open :: proc(it: ^Interest, v: int) -> bool {
 	}
 	set_bit(it.view_live, v)
 	it.set_n[v] = 0
+	it.cursor[v] = 0
 	clear_bit(it.view_exact, v)
 	clear_bit(it.view_grid, v)
 	mem.zero_slice(it.view_groups[v * it.gwords:][:it.gwords])
@@ -279,7 +291,7 @@ update :: proc(it: ^Interest, present: []u64) -> bool {
 		transport.logf(it.log, .Error, "wire: interest.update: a view has the grid shape but no positions were set")
 		return false
 	}
-	it.truncated = 0
+	mem.zero_slice(it.cut)
 	bucket(it, present)
 	grid_build(it)
 	always := it.always_ids[:it.always_n]
@@ -302,19 +314,43 @@ update :: proc(it: ^Interest, present: []u64) -> bool {
 			set_put(it, v, acc[:n])
 		}
 	}
+	it.truncated = 0
+	for wi in 0 ..< len(it.cut) {
+		m := it.cut[wi] & it.view_live[wi]
+		it.truncated += int(intrinsics.count_ones(m))
+		for ; m != 0; m &= m - 1 {
+			v := wi << 6 + int(ctz(m))
+			it.cursor[v] = it.next_cursor[v]
+		}
+	}
 	if it.truncated > 0 {
-		transport.logf(it.log, .Error, "wire: interest.update: %d views past max_relevant %d ids, cut to their lowest ids", it.truncated, it.max_relevant)
+		transport.logf(it.log, .Error, "wire: interest.update: %d views past max_relevant %d ids, cut to a rotating window", it.truncated, it.max_relevant)
 	}
 	return true
 }
 
-// Writes ids, sorted, as view v's set, cut to max_relevant.
+// Writes ids, sorted, as view v's set. Past max_relevant it keeps the window of max_relevant ids
+// from the first at or past v's cursor, wrapping, still sorted: the wrapped head, then the tail.
 @(private)
 set_put :: proc(it: ^Interest, v: int, ids: []u32) {
-	n := min(len(ids), it.max_relevant)
-	it.truncated += int(len(ids) > n)
-	copy(it.sets[v * it.max_relevant:][:n], ids[:n])
-	it.set_n[v] = n
+	m, l := it.max_relevant, len(ids)
+	dst := it.sets[v * m:]
+	if l <= m {
+		copy(dst[:l], ids)
+		it.set_n[v] = l
+		return
+	}
+	s := lower_bound(ids, it.cursor[v])
+	if s == l { s = 0 }
+	if head := s + m - l; head > 0 {
+		copy(dst[:head], ids[:head])
+		copy(dst[head:m], ids[s:])
+	} else {
+		copy(dst[:m], ids[s:][:m])
+	}
+	it.set_n[v] = m
+	set_bit(it.cut, v)
+	it.next_cursor[v] = ids[(s + max(m / 4, 1)) % l]
 }
 
 // a | b, both sorted and unique, into dst; returns how many.
@@ -411,7 +447,12 @@ grid_build :: proc(it: ^Interest) {
 			v := wi << 6 + int(ctz(m))
 			c := it.view_cell[v]
 			if src := it.built_by[c]; src != NONE {
+				// A copy takes the owner's window, and its cut and cursor with it.
 				set_put(it, v, view_set(it, int(src)))
+				if has_bit(it.cut, int(src)) {
+					set_bit(it.cut, v)
+					it.next_cursor[v] = it.next_cursor[src]
+				}
 				continue
 			}
 			// Each cell's ids are ascending (bucket's sort is stable over an ascending scan): merge

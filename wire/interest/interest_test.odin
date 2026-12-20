@@ -185,7 +185,8 @@ test_interest_refusals :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 10)
 }
 
-// A set past max_relevant keeps its lowest ids and the update logs one error; a full group refuses.
+// A set past max_relevant keeps a window from its lowest ids at first and the update logs one
+// error; a full group refuses.
 @(test)
 test_interest_caps :: proc(t: ^testing.T) {
 	cap_errors = 0
@@ -216,8 +217,61 @@ test_interest_caps :: proc(t: ^testing.T) {
 	testing.expect_value(t, cap_errors, 3)
 }
 
+// A cut set rotates: each update keeps a sorted window of max_relevant ids that moves a quarter
+// window on, wrapping, so every id shows within ceil(L/step) updates and stays 4 updates a time.
+@(test)
+test_interest_rotate :: proc(t: ^testing.T) {
+	rot_errors = 0
+	L :: 40
+	M :: 16
+	STEP :: M / 4
+	ROUNDS :: 3 * (L + STEP - 1) / STEP
+	it: Interest
+	testing.expect(t, init(&it, {max_n = L, max_views = 1, max_groups = 1, dims = 2, radius = 100, max_relevant = M, group_cap = L}, log = rot_log))
+	defer destroy(&it)
+	present := []u64{1 << L - 1}
+	testing.expect(t, set_positions_2d(&it, make([][2]f32, L, context.temp_allocator)))
+	for id in u32(0) ..< L { testing.expect(t, group_add(&it, 0, id)) }
+	testing.expect(t, view_open(&it, 0))
+	testing.expect(t, view_join(&it, 0, 0))
+	first: [L]int
+	run: [L]int
+	for &f in first { f = -1 }
+	for r in 0 ..< ROUNDS {
+		testing.expect(t, update(&it, present))
+		testing.expect_value(t, it.truncated, 1)
+		testing.expect_value(t, rot_errors, r + 1)
+		a := view_set(&it, 0)
+		testing.expect_value(t, len(a), M)
+		seen: [L]bool
+		for id, i in a {
+			if i > 0 { testing.expect(t, a[i - 1] < id) }
+			seen[id] = true
+		}
+		for id in 0 ..< L {
+			if seen[id] {
+				if first[id] < 0 { first[id] = r }
+				run[id] += 1
+			} else {
+				// A run that started at update 0 may have begun before the cursor reached it.
+				if run[id] > 0 && first[id] != 0 { testing.expectf(t, run[id] >= 4, "id %d shown %d updates", id, run[id]) }
+				if run[id] > 0 { first[id] = max(first[id], 1) }
+				run[id] = 0
+			}
+		}
+	}
+	for id in 0 ..< L {
+		testing.expectf(t, first[id] >= 0 && first[id] < (L + STEP - 1) / STEP, "id %d first shown at update %d", id, first[id])
+	}
+}
+
 // Its own count: tests run on parallel threads.
 cap_errors: int
+rot_errors: int
+
+rot_log :: proc(level: transport.Log_Level, msg: string) {
+	if level == .Error { rot_errors += 1 }
+}
 
 cap_log :: proc(level: transport.Log_Level, msg: string) {
 	if level == .Error { cap_errors += 1 }
