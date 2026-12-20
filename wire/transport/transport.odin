@@ -142,7 +142,7 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	if t.tx, err = make([]Datagram, ntx, allocator); err != nil { return false }
 	if t.tx_mem, err = make([]u8, ntx * t.mtu, allocator); err != nil { return false }
 	for &d, i in t.tx { d = {buf = t.tx_mem[i * t.mtu:][:t.mtu], slot = -1} }
-	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, allocator) { return false }
+	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, len(t.tx), allocator) { return false }
 	ok := false
 	switch t.backend {
 	case .Udp:  ok = udp_open(t, cfg, nrx)
@@ -181,7 +181,7 @@ send_batch :: proc(t: ^Transport, k: int, now_ns: i64) -> int {
 		cond_flush(t, now_ns)
 		return queued
 	}
-	return backend_send(t, k)
+	return backend_send(t, t.tx[:k] if t.backend != .Ring else t.ring.held[:k])
 }
 
 // The datagrams that arrived, valid until recv_done. Runs a conditioner's due deliveries first.
@@ -205,16 +205,16 @@ recv_done :: proc(t: ^Transport) {
 }
 
 @(private)
-backend_send :: proc(t: ^Transport, k: int) -> int {
+backend_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	switch t.backend {
-	case .Udp:  return udp_send(t, t.tx[:k])
-	case .Ring: return ring_send(t, t.tx[:k] if t.cond.enabled else t.ring.held[:k])
+	case .Udp:  return udp_send(t, dgs)
+	case .Ring: return ring_send(t, dgs)
 	case .Uring:
 		if !thread_ok(t) {
-			tx_count(t, nil, k)
+			tx_count(t, nil, len(dgs))
 			return 0
 		}
-		return udp_send(t, t.tx[:k])
+		return udp_send(t, dgs)
 	}
 	return 0
 }

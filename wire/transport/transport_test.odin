@@ -1,6 +1,7 @@
 #+build linux
 package transport
 
+import "core:slice"
 import "core:testing"
 
 @(private)
@@ -112,6 +113,46 @@ udp_case :: proc(t: ^testing.T, gso, gro: bool, ba: Backend = .Udp, bb: Backend 
 
 @(test) test_udp_plain :: proc(t: ^testing.T) { udp_case(t, false, false) }
 @(test) test_udp_gso_gro :: proc(t: ^testing.T) { udp_case(t, true, true) }
+
+// A batch the caller is still building survives a receive that runs the conditioner's due
+// deliveries: those go out from the conditioner's own copies, not the tx buffers, so neither is
+// lost and none is sent twice.
+@(test)
+test_conditioner_keeps_tx :: proc(t: ^testing.T) {
+	link: Ring_Link
+	ring_link_init(&link, 64, 256, context.allocator)
+	defer ring_link_destroy(&link, context.allocator)
+	a, b: Transport
+	cond := Conditioner_Config{enabled = true, latency_ns = 1_000_000, seed = 1}
+	testing.expect(t, open(&a, {backend = .Ring, mtu = 256, link = &link, side = 0, cond = cond}, context.allocator))
+	testing.expect(t, open(&b, {backend = .Ring, mtu = 256, link = &link, side = 1}, context.allocator))
+	defer { close(&a); close(&b) }
+	tx := tx_begin(&a, 4)
+	for &d, i in tx { fill(&d, 40, i, {}) }
+	testing.expect_value(t, send_batch(&a, 4, 0), 4)
+	tx = tx_begin(&a, 4)
+	for &d, i in tx { fill(&d, 40, 10 + i, {}) }
+	recv_batch(&a, 1_000_000) // the first four fall due and go out
+	recv_done(&a)
+	testing.expect_value(t, send_batch(&a, 4, 1_000_000), 4)
+	rx := recv_batch(&b, 2_000_000)
+	recv_batch(&a, 2_000_000)
+	recv_done(&a)
+	rx = recv_batch(&b, 2_000_000) if len(rx) == 0 else rx
+	got: [dynamic]int
+	defer delete(got)
+	for d in rx {
+		for s in ([?]int{0, 1, 2, 3, 10, 11, 12, 13}) { if same(d, 40, s) { append(&got, s) } }
+	}
+	recv_done(&b)
+	rx = recv_batch(&b, 2_000_000)
+	for d in rx {
+		for s in ([?]int{0, 1, 2, 3, 10, 11, 12, 13}) { if same(d, 40, s) { append(&got, s) } }
+	}
+	recv_done(&b)
+	slice.sort(got[:]) // one due time: any order
+	testing.expectf(t, slice.equal(got[:], []int{0, 1, 2, 3, 10, 11, 12, 13}), "got %v", got[:])
+}
 
 @(test)
 test_conditioner :: proc(t: ^testing.T) {
