@@ -5,6 +5,7 @@ import "core:math/rand"
 import "core:mem"
 import "core:slice"
 import "core:testing"
+import "core:thread"
 import "../transport"
 import "../endpoint"
 
@@ -95,9 +96,10 @@ new_unit :: proc(w: ^World, id: u32) {
 	w.units[id] = u
 }
 
-// One game tick: some entities move, a few spawn and despawn.
+// One game tick: some entities move, a few spawn and despawn; mirror, when given, spawns and
+// despawns the same ids.
 @(private = "file")
-world_step :: proc(w: ^World, churn: bool, keep0 := false) {
+world_step :: proc(w: ^World, churn: bool, keep0 := false, mirror: ^Server = nil) {
 	g := w.g
 	for k in 0 ..< 2 {
 		ids := &w.server.ids[k]
@@ -106,6 +108,7 @@ world_step :: proc(w: ^World, churn: bool, keep0 := false) {
 			roll := rand.uint32(g) % 100
 			if churn && roll < 2 && !(keep0 && id == 0) {
 				server_despawn(&w.server, k, id)
+				if mirror != nil { server_despawn(mirror, k, id) }
 				continue
 			}
 			if roll >= 30 { continue }
@@ -127,6 +130,10 @@ world_step :: proc(w: ^World, churn: bool, keep0 := false) {
 			if ids.nfree < max_n / 2 { break }
 			id, ok := server_spawn(&w.server, k)
 			if !ok { break }
+			if mirror != nil {
+				mid, mok := server_spawn(mirror, k)
+				assert(mok && mid == id, "the mirror server spawned another id")
+			}
 			if k == 0 { new_ship(w, id) } else { new_unit(w, id) }
 		}
 	}
@@ -1208,5 +1215,145 @@ snap_run_ids_threshold :: proc(t: ^testing.T) {
 	clear(&l.down)
 	clear(&l.up)
 	testing.expect(t, world_settle(t, &w, 2 * FLY))
+	testing.expect_value(t, errors, 0)
+}
+
+// 1 vs N: clients of one server folded and encoded in order on this thread, and the same clients
+// of a twin server split into uneven ranges (some empty, more ranges than clients) over N threads,
+// then replayed in range order: every packet, hold count, despawned id, free id and stat matches.
+@(test)
+snap_range_1_vs_n :: proc(t: ^testing.T) {
+	for n in ([3]int{2, 7, 16}) { range_twin(t, n, 13) }
+	range_twin(t, 3, 0)
+}
+
+@(private = "file")
+Range_Job :: struct {
+	s:     ^Server,
+	peers: []^Peer,
+	acks:  []Ack,
+	wk:    ^Worker,
+	ok:    bool,
+}
+
+// Runs each job on a thread of its own, encoding (acks nil) or folding acks.
+@(private = "file")
+range_run :: proc(jobs: []Range_Job) {
+	ths := make([]^thread.Thread, len(jobs))
+	defer delete(ths)
+	for &j, i in jobs {
+		ths[i] = thread.create_and_start_with_poly_data(&j, proc(j: ^Range_Job) {
+			j.ok = server_encode_range(j.s, j.peers, j.wk) if j.acks == nil else server_ack_range(j.s, j.peers, j.acks, j.wk)
+		})
+	}
+	for th in ths {
+		thread.join(th)
+		thread.destroy(th)
+	}
+}
+
+@(private = "file")
+range_twin :: proc(t: ^testing.T, nw, np: int) {
+	RTT :: 3
+	w: World
+	testing.expect(t, world_init(t, &w, u64(70 + nw)))
+	defer world_destroy(&w)
+	par: Server
+	testing.expect(t, server_init(&par, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors))
+	defer server_destroy(&par)
+	a := make([]Peer, np)
+	b := make([]Peer, np)
+	bp := make([]^Peer, np)
+	defer { delete(a); delete(b); delete(bp) }
+	rels := make([][]u32, np)
+	defer { for r in rels { delete(r) }; delete(rels) }
+	for i in 0 ..< np {
+		held := [2]int{16 + i, 64}
+		for side in ([2]^Server{&w.server, &par}) {
+			p := &a[i] if side == &w.server else &b[i]
+			switch i % 3 {
+			case 0: testing.expect(t, peer_init(side, p))
+			case 1: testing.expect(t, peer_init(side, p, 1200 * 60, 60))
+			case 2: testing.expect(t, peer_init(side, p, 400 * 60, 60, 0, held[:]))
+			}
+		}
+		bp[i] = &b[i]
+		// Each client sees its own third or fifth of the ships, so the last hold on an id drops in
+		// one range or another and the replay order shows in the free id queue.
+		if i != np - 1 {
+			r := make([dynamic]u32)
+			for id in 0 ..< u32(SHIPS) {
+				if (i % 2 == 1 && (id + u32(i)) % 3 == 0) || (i % 2 == 0 && (id + u32(i)) % 5 < 2) { append(&r, id) }
+			}
+			rels[i] = r[:]
+		}
+		a[i].kinds[0].relevant, b[i].kinds[0].relevant = rels[i], rels[i]
+	}
+	defer for i in 0 ..< np {
+		peer_destroy(&w.server, &a[i])
+		peer_destroy(&par, &b[i])
+	}
+	wks := make([]Worker, nw)
+	defer { for &wk in wks { worker_destroy(&wk) }; delete(wks) }
+	for &wk in wks { testing.expect(t, worker_init(&par, &wk)) }
+	jobs := make([]Range_Job, nw)
+	defer delete(jobs)
+	acks := make([]Ack, np)
+	defer delete(acks)
+	sent := make([][RTT + 1]u32, np)
+	defer delete(sent)
+	want := make([][dynamic]u8, np)
+	defer { for x in want { delete(x) }; delete(want) }
+	cuts := make([]int, nw + 1)
+	defer delete(cuts)
+	// Uneven ranges: nw - 1 random cuts in 0 ..= np, sorted, so some ranges are empty.
+	split :: proc(w: ^World, cuts: []int, np: int) {
+		cuts[0], cuts[len(cuts) - 1] = 0, np
+		for &c in cuts[1:len(cuts) - 1] { c = int(rand.uint32(w.g) % u32(np + 1)) }
+		slice.sort(cuts)
+	}
+	for tick in 1 ..= 200 {
+		if !testing.expect(t, errors == 0) { return }
+		// Acks RTT ticks late, about a quarter of the older packets lost.
+		for i in 0 ..< np {
+			n := sent[i][(tick + 1) % (RTT + 1)]
+			acks[i] = {newest = n, mask = rand.uint32(w.g) | rand.uint32(w.g)}
+			// server_ack_range takes newest 0 as no ack queued and skips it.
+			if n != 0 { testing.expect(t, server_ack(&w.server, &a[i], acks[i])) }
+		}
+		split(&w, cuts, np)
+		for &j, r in jobs { j = {s = &par, peers = bp[cuts[r]:cuts[r + 1]], acks = acks[cuts[r]:cuts[r + 1]], wk = &wks[r]} }
+		range_run(jobs)
+		for &j in jobs {
+			testing.expect(t, j.ok)
+			worker_replay(&par, j.wk)
+		}
+		world_step(&w, true, false, &par)
+		testing.expect(t, server_capture(&w.server))
+		testing.expect(t, server_capture(&par))
+		for i in 0 ..< np {
+			pkt, full := server_encode(&w.server, &a[i])
+			clear(&want[i])
+			append(&want[i], ..pkt)
+			sent[i][tick % (RTT + 1)] = par.tick if pkt != nil else 0
+			_ = full
+		}
+		split(&w, cuts, np)
+		for &j, r in jobs { j = {s = &par, peers = bp[cuts[r]:cuts[r + 1]], wk = &wks[r]} }
+		range_run(jobs)
+		for &j in jobs {
+			testing.expect(t, j.ok)
+			worker_replay(&par, j.wk)
+		}
+		for i in 0 ..< np {
+			if !testing.expectf(t, slice.equal(b[i].pkt, want[i][:]), "%d workers, tick %d, client %d: %d B, want %d B", nw, tick, i, len(b[i].pkt), len(want[i])) { return }
+		}
+		for k in 0 ..< 2 {
+			if !testing.expectf(t, slice.equal(par.view.holds[k], w.server.view.holds[k]) && slice.equal(par.view.waiting[k], w.server.view.waiting[k]), "%d workers, tick %d, kind %d: holds differ", nw, tick, k) { return }
+			ia, ib := &w.server.ids[k], &par.ids[k]
+			if !testing.expectf(t, ia.head == ib.head && ia.nfree == ib.nfree && slice.equal(ia.queue, ib.queue) && slice.equal(ia.freed, ib.freed), "%d workers, tick %d, kind %d: free ids differ", nw, tick, k) { return }
+		}
+	}
+	testing.expect_value(t, par.stats, w.server.stats)
 	testing.expect_value(t, errors, 0)
 }

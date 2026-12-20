@@ -27,10 +27,10 @@ dense_flags :: proc "contextless" (pk: ^Peer_Kind, id: u32) -> u8 {
 
 // Drops every hold pk has (peer_destroy).
 @(private)
-dense_release :: proc(s: ^Server, pk: ^Peer_Kind, k: int) {
+dense_release :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int) {
 	for wi in 0 ..< len(pk.h) {
 		for m := pk.h[wi] | pk.p[wi]; m != 0; m &= m - 1 {
-			hold_dec(s, k, u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m)))
+			hold_dec(s, wk, k, u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m)))
 		}
 	}
 }
@@ -64,11 +64,11 @@ RUN_IDS :: 8
 // the present relevant ids and T = H | P: S rp & ~T, and of H & ~P: D ~rp, D+S rp & X & ~U,
 // C rp & ~X & ~U & since. A full's S is every rp id. U first loses the ids that changed this tick.
 @(private)
-find_cands_dense :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
-	v := &s.view
+find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
+	v := wk
 	pres := cur.kinds[k].present
 	w := len(pres)
-	ch := tick_words(v.changed[k], w, s.tick)
+	ch := tick_words(s.view.changed[k], w, s.tick)
 	at := v.kind_at[k]
 	cs := v.cand[int(Op.S) * v.sum_n + at:]
 	cd := v.cand[int(Op.D) * v.sum_n + at:]
@@ -118,7 +118,7 @@ find_cands_dense :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Sna
 				#no_bounds_check for id in rel { rb[id >> 6] |= u64(1) << (id & 63) }
 			}
 		}
-		since := tick_words(v.since[k], w, p.acked)
+		since := tick_words(s.view.since[k], w, p.acked)
 		#no_bounds_check for wi in 0 ..< w {
 			r := rb[wi] & pres[wi]
 			hw, pw := h[wi], pp[wi]
@@ -142,12 +142,12 @@ find_cands_dense :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Sna
 // commit_ops for one run of a dense kind: S sets P, entering untracked ids; D sets P; D+S and C
 // set U.
 @(private)
-dense_commit :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
+dense_commit :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
 	#no_bounds_check switch op {
 	case .S:
 		if pk.n == 0 {
 			// Nothing tracked (a new client's full): every id enters.
-			holds_add(s, k, run)
+			holds_add(s, wk, k, run)
 			or_bits(pk.p, run)
 			pk.n = len(run)
 			assert(pk.n <= pk.cap, "wire: codec: S past the hold cap")
@@ -155,14 +155,14 @@ dense_commit :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
 		}
 		// The untracked ids, gathered without a branch while P still lacks them; then the bits,
 		// then their holds in one pass.
-		fresh := s.view.cand[:len(run)]
+		fresh := wk.cand[:len(run)]
 		nf := 0
 		for id in run {
 			fresh[nf] = id
 			nf += int((pk.h[id >> 6] | pk.p[id >> 6]) >> (id & 63) & 1 == 0)
 		}
 		or_bits(pk.p, run)
-		holds_add(s, k, fresh[:nf])
+		holds_add(s, wk, k, fresh[:nf])
 		pk.n += nf
 		assert(pk.n <= pk.cap, "wire: codec: S past the hold cap")
 	case .D:
@@ -174,7 +174,11 @@ dense_commit :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32) {
 
 // A hold more on each of ids, in one pass.
 @(private)
-holds_add :: proc(s: ^Server, k: int, ids: []u32) {
+holds_add :: proc(s: ^Server, wk: ^Worker, k: int, ids: []u32) {
+	if !wk.direct {
+		for id in ids { log_hold(wk, u32(k) << 25 | id) }
+		return
+	}
 	holds := s.view.holds[k]
 	wrapped := false
 	#no_bounds_check for id in ids {
@@ -208,7 +212,7 @@ or_bits :: proc "contextless" (w: []u64, run: []u32) #no_bounds_check {
 
 // fold_delta for one op's ids of a dense kind.
 @(private)
-dense_fold :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32, applied: bool) {
+dense_fold :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, applied: bool) {
 	#no_bounds_check for id in run {
 		wi, b := id >> 6, u64(1) << (id & 63)
 		switch op {
@@ -221,7 +225,7 @@ dense_fold :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32, appli
 			} else if pk.h[wi] & b == 0 {
 				pk.x[wi] &~= b
 				pk.u[wi] &~= b
-				hold_dec(s, k, id)
+				hold_dec(s, wk, k, id)
 				pk.n -= 1
 			}
 		case .D:
@@ -231,7 +235,7 @@ dense_fold :: proc(s: ^Server, pk: ^Peer_Kind, k: int, op: Op, run: []u32, appli
 				pk.h[wi] &~= b
 				pk.x[wi] &~= b
 				pk.u[wi] &~= b
-				hold_dec(s, k, id)
+				hold_dec(s, wk, k, id)
 				pk.n -= 1
 			}
 		case .DS, .C:
@@ -256,16 +260,16 @@ dense_fold_x :: proc(s: ^Server, pk: ^Peer_Kind, k: int, t: u32) {
 
 // fold_full for a dense kind: the client holds exactly run, fresh; hold counts follow the change.
 @(private)
-dense_fold_full :: proc(s: ^Server, pk: ^Peer_Kind, k: int, run: []u32) {
+dense_fold_full :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, run: []u32) {
 	assert(len(run) <= pk.cap, "wire: codec: a full past the hold cap")
 	w := len(pk.h)
-	nb := s.view.scr[:w]
+	nb := wk.scr[:w]
 	#no_bounds_check for id in run { nb[id >> 6] |= u64(1) << (id & 63) }
 	#no_bounds_check for wi in 0 ..< w {
 		t, now := pk.h[wi] | pk.p[wi], nb[wi]
 		base := u32(wi << 6)
-		for m := t &~ now; m != 0; m &= m - 1 { hold_dec(s, k, base + u32(intrinsics.count_trailing_zeros(m))) }
-		for m := now &~ t; m != 0; m &= m - 1 { hold_inc(s, k, base + u32(intrinsics.count_trailing_zeros(m))) }
+		for m := t &~ now; m != 0; m &= m - 1 { hold_dec(s, wk, k, base + u32(intrinsics.count_trailing_zeros(m))) }
+		for m := now &~ t; m != 0; m &= m - 1 { hold_inc(s, wk, k, base + u32(intrinsics.count_trailing_zeros(m))) }
 		pk.h[wi] = now
 		pk.x[wi], pk.p[wi], pk.u[wi] = 0, 0, 0
 		nb[wi] = 0
