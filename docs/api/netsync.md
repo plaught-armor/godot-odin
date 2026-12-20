@@ -510,20 +510,22 @@ packing per tick, not the moves (4.9-dev, one run):
 | 256 | A MultiplayerSynchronizer | 895 | 26.8 | 67.3 |
 | 256 | B GDScript | 479 | 14.4 | 22.3 |
 | 256 | C UDP, encrypted | 195 | 5.9 | 14.4 |
-| 256 | C UDP, plaintext | 181 | 5.4 | 13.0 |
+| 256 | C UDP, plaintext | 195 | 5.9 | 13.0 |
 | 256 | D ring, encrypted | 195 | 5.9 | 7.1 |
 | 256 | D ring, plaintext | 179 | 5.4 | 6.2 |
 | 1024 | A MultiplayerSynchronizer | 2291 | 68.7 | 187.1 |
 | 1024 | B GDScript | 2624 | 78.7 | 61.2 |
 | 1024 | C UDP, encrypted | 537 | 16.1 | 28.7 |
-| 1024 | C UDP, plaintext | 522 | 15.7 | 27.6 |
+| 1024 | C UDP, plaintext | 536 | 16.1 | 27.6 |
 | 1024 | D ring, encrypted | 537 | 16.1 | 21.5 |
 | 1024 | D ring, plaintext | 520 | 15.6 | 20.4 |
 
 The generated codec and the short header cut C's bytes to 37% of stage 1's bit-exact rows at 256
 entities and to about a third at 1024 (524 and 1688 bytes encrypted). The header and the 8-byte
 tag alone took 55 bytes a tick off the encrypted rows (250 and 592 bytes before), and 36 to 39 off
-plaintext. Sync time rose: 14.4 against 11.8 µs at 256 encrypted over UDP, 28.7 against 20.0 at
+ring plaintext. UDP plaintext sends the 9-byte long form (no tag to tell a stale short seq from a
+fresh one), 7 bytes a packet more than the 2-byte form it used before: 14 bytes a tick, level with
+the encrypted rows. Sync time rose: 14.4 against 11.8 µs at 256 encrypted over UDP, 28.7 against 20.0 at
 1024: the codec quantizes every field on
 capture and checks every field on apply, where stage 1 compared and copied bytes.
 
