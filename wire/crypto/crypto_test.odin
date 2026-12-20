@@ -265,13 +265,13 @@ test_crypto_short_keys :: proc(t: ^testing.T) {
 		if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
 		session_set_tag(&cli, cipher, SHORT_TAG_BYTES)
 		session_set_tag(&srv, cipher, SHORT_TAG_BYTES)
-		testing.expect(t, cli.tx_key != cli.rx_key)
-		testing.expect(t, cli.tx_key == srv.rx_key && cli.rx_key == srv.tx_key)
+		testing.expect(t, cli.tx_key != cli.rk.key)
+		testing.expect(t, cli.tx_key == srv.rk.key && cli.rk.key == srv.tx_key)
 		for seal_dir in ([?]bool{true, false}) {
 			cs := cli.cs
 			testing.expect_value(t, noise.cipherstates_rekey(&cs, seal_dir), noise.Status.Ok)
 			ctx := &cs.c1_i_to_r.ctx if seal_dir else &cs.c2_r_to_i.ctx
-			key := cli.tx_key if seal_dir else cli.rx_key
+			key := cli.tx_key if seal_dir else cli.rk.key
 			msg := "rekey check"
 			iv := test_nonce(5)
 			a, b: [11]u8
@@ -284,6 +284,85 @@ test_crypto_short_keys :: proc(t: ^testing.T) {
 		}
 		session_destroy(&cli)
 		session_destroy(&srv)
+	}
+}
+
+// Rekey: the sender's session_rekey_tx and the receiver's begin, open_next and commit agree, and
+// each step is Noise REKEY (rev 34 §4.2) as core:crypto/noise computes it: the receiver's noise
+// state after commit seals as a copy rekeyed by cipherstates_rekey does, and a tag-8 data key is
+// REKEY of the new noise key. A packet under one key never opens under the other.
+@(test)
+test_crypto_rekey :: proc(t: ^testing.T) {
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		for tag in ([?]int{SHORT_TAG_BYTES, TAG_BYTES}) {
+			kp, _ := keypair_generate()
+			cli, srv: Session
+			if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
+			session_set_tag(&cli, cipher, tag)
+			session_set_tag(&srv, cipher, tag)
+			tl := session_tag_bytes(&cli)
+			msg := "rekeyed payload"
+			aad := [?]u8{0x81, 1, 2}
+			seal :: proc(s: ^Session, seq: u64, aad: []u8, msg: string, ct: []u8, tg: []u8) {
+				session_seal(s, seq, aad, transmute([]u8)msg, ct, tg)
+			}
+			for round in 0 ..< 3 {
+				seq := u64(10 + round * 10)
+				ct, out: [15]u8
+				tg: [TAG_BYTES]u8
+				// begin then drop changes nothing.
+				session_rekey_rx_begin(&srv)
+				session_rekey_rx_drop(&srv)
+				testing.expect(t, !srv.next_ready)
+				ref := srv.cs // the receiver's noise state before the switch
+				old_rk := srv.rk.key
+				// A packet under the old key, one seq below the switch.
+				oct: [15]u8
+				otg: [TAG_BYTES]u8
+				seal(&cli, seq - 1, aad[:], msg, oct[:], otg[:tl])
+				session_rekey_tx(&cli)
+				testing.expect_value(t, cli.tx_epoch, u32(round + 1))
+				seal(&cli, seq, aad[:], msg, ct[:], tg[:tl])
+				testing.expect(t, !session_open(&srv, seq, aad[:], ct[:], tg[:tl], out[:]))
+				session_rekey_rx_begin(&srv)
+				testing.expect(t, session_open_next(&srv, seq, aad[:], ct[:], tg[:tl], out[:]))
+				testing.expect(t, string(out[:]) == msg)
+				// The old-key packet opens under the current key only.
+				testing.expect(t, !session_open_next(&srv, seq - 1, aad[:], oct[:], otg[:tl], out[:]))
+				testing.expect(t, session_open(&srv, seq - 1, aad[:], oct[:], otg[:tl], out[:]))
+				session_rekey_rx_commit(&srv)
+				testing.expect(t, !srv.next_ready)
+				testing.expect_value(t, srv.rx_epoch, u32(round + 1))
+				out = {}
+				testing.expect(t, session_open(&srv, seq, aad[:], ct[:], tg[:tl], out[:]))
+				testing.expect(t, string(out[:]) == msg)
+				// The noise state is the one cipherstates_rekey gives.
+				testing.expect_value(t, noise.cipherstates_rekey(&ref, false), noise.Status.Ok)
+				rctx := &ref.c2_r_to_i.ctx if ref.initiator else &ref.c1_i_to_r.ctx
+				a, b: [15]u8
+				ta, tb: [TAG_BYTES]u8
+				iv := test_nonce(7)
+				aead.seal_ctx(rctx, a[:], ta[:], iv[:], nil, transmute([]u8)msg)
+				aead.seal_ctx(session_open_ctx(&srv), b[:], tb[:], iv[:], nil, transmute([]u8)msg)
+				testing.expect(t, a == b && ta == tb)
+				if tag == SHORT_TAG_BYTES {
+					testing.expect(t, cli.tx_key == srv.rk.key && srv.rk.key != old_rk)
+					// The data key is REKEY of the new noise key.
+					testing.expect_value(t, noise.cipherstates_rekey(&ref, false), noise.Status.Ok)
+					c, d: [15]u8
+					tc, td: [TAG_BYTES]u8
+					aead.seal_ctx(rctx, c[:], tc[:], iv[:], nil, transmute([]u8)msg)
+					aead.seal_oneshot(aead.algorithm(rctx), d[:], td[:], srv.rk.key[:], iv[:], nil, transmute([]u8)msg)
+					testing.expect(t, c == d && tc == td)
+				}
+				aead.reset(&ref.c1_i_to_r.ctx)
+				aead.reset(&ref.c2_r_to_i.ctx)
+				// After the commit the old key is gone.
+				testing.expect(t, !session_open(&srv, seq - 1, aad[:], oct[:], otg[:tl], out[:]))
+			}
+			session_destroy(&cli)
+			session_destroy(&srv)
+		}
 	}
 }
 
@@ -326,7 +405,7 @@ test_crypto_short_construction :: proc(t: ^testing.T) {
 	pt: [200]u8
 	for i in 0 ..< len(pt) { pt[i] = u8(i * 7) }
 	for cipher in ([?]Cipher{.ChaCha, .AES}) {
-		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key, rx_key = key}
+		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key, rk = {key = key}}
 		if cipher == .AES { gcm8_init(&s) }
 		for n in ([?]int{0, 1, 15, 16, 17, 64, 200}) {
 			for seq in ([?]u64{1, 2, 1 << 40 + 3}) {

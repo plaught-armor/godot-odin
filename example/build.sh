@@ -168,6 +168,8 @@ for pkg in ../wire ../wire/*/; do
 	fi
 	printf '%s\n' "$test_out" | tail -3
 done
+# The endpoint again with rekey_at cut to 1024 failed tags, so its floods rekey on their own.
+odin test ../wire/endpoint -o:speed -define:WIRE_REKEY_AT=1024 2>&1 | tail -3
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
 # are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet

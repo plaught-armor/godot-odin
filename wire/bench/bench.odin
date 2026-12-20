@@ -271,15 +271,17 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES)
 main :: proc() {
 	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
 	// profiling them, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
-	// (flood.odin). Every row runs even when a gate before it failed; the failures are printed
+	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin). Every row runs even when a gate before it failed; the failures are printed
 	// together at the end, and any fails the run.
 	arg := os.args[1] if len(os.args) >= 2 else ""
 	switch arg {
 	case "uring": bench_uring()
 	case "flood": bench_flood()
+	case "rekey": bench_rekey()
 	case:
 		if arg != "snapshot" && arg != "messages" { bench_io() }
 		if arg == "" {
+			bench_rekey()
 			bench_uring()
 			bench_flood()
 		}

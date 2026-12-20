@@ -47,6 +47,13 @@ Channel_Kind :: enum u8 {
 }
 
 MAX_CHANNELS :: 8
+// Channel index CONTROL_CHANNEL is wire's own, never a game channel: its frames carry control
+// messages. The only one is a rekey request, CONTROL_BYTES of payload: u8 CONTROL_REKEY, u32 the
+// receive epoch the asker opens with now (crypto.Session.rx_epoch). Not fragmented, msg id 0.
+CONTROL_CHANNEL :: u8(0xFF)
+CONTROL_REKEY :: u8(1)
+CONTROL_BYTES :: 5
+#assert(MAX_CHANNELS <= int(CONTROL_CHANNEL))
 WINDOW :: 256
 MAX_MESSAGE :: 65536
 ACK_BYTES :: 16
@@ -313,7 +320,7 @@ frame_next :: proc "contextless" (p: []u8, off: ^int, nchan: int, f: ^Frame) -> 
 	rest := p[off^:]
 	if len(rest) < FRAME_HEADER { return false }
 	f.chan, f.frag = rest[0], rest[1] == 1
-	if int(f.chan) >= nchan || rest[1] > 1 { return false }
+	if (int(f.chan) >= nchan && f.chan != CONTROL_CHANNEL) || rest[1] > 1 { return false }
 	f.id = endian.unchecked_get_u16le(rest[2:])
 	n := int(endian.unchecked_get_u16le(rest[4:]))
 	h := FRAME_HEADER
@@ -448,6 +455,10 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 	f: Frame
 	for off := 0; off < len(frames); {
 		if !frame_next(frames, &off, cs.nchan, &f) { e.stats.bad_frames += 1; return }
+		if f.chan == CONTROL_CHANNEL {
+			if !control_valid(&conn.sess, &f) { e.stats.control_bad += 1; return }
+			continue
+		}
 		ch := &cs.chans[f.chan]
 		if ch.kind == .Reliable {
 			reliable = true
@@ -462,6 +473,11 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 	gen := conn.gen
 	for off := 0; off < len(frames); {
 		frame_next(frames, &off, cs.nchan, &f)
+		if f.chan == CONTROL_CHANNEL {
+			rekey_answer(e, ci, endian.unchecked_get_u32le(f.data[1:]))
+			if conn.gen != gen { return }
+			continue
+		}
 		ch := &cs.chans[f.chan]
 		switch ch.kind {
 		case .Reliable:
@@ -499,6 +515,15 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			if conn.gen != gen { return }
 		}
 	}
+}
+
+// A control frame is a well-formed rekey request: unfragmented, msg id 0, CONTROL_BYTES, and the
+// epoch the sender seals under now or the one before (a request it already answered).
+@(private)
+control_valid :: proc "contextless" (s: ^crypto.Session, f: ^Frame) -> bool {
+	if f.frag || f.id != 0 || len(f.data) != CONTROL_BYTES || f.data[0] != CONTROL_REKEY { return false }
+	epoch := endian.unchecked_get_u32le(f.data[1:])
+	return epoch == s.tx_epoch || (s.tx_epoch > 0 && epoch == s.tx_epoch - 1)
 }
 
 // Adds an unreliable fragment; returns the whole message (in e.scratch) once complete. reserve

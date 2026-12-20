@@ -196,8 +196,9 @@ on the client's migration timers, a packet uses the 9-byte long form instead, wh
 connection id and the low 32 seq bits.
 
 - `tag` is 8 (the default) or 16 bytes, `.Encrypted` only. Each cipher builds its tag as the
-  table below shows. A connection closes with `.Integrity_Limit` after its cipher's limit of
-  failed tags (`integrity_closed`), and the endpoint logs the close.
+  table below shows. At half its cipher's limit of failed tags a key moves on (see Rekey
+  below); a key at the full limit closes the connection with `.Integrity_Limit`
+  (`integrity_closed`), and the endpoint logs the close.
 - `header` is `.Short` (the default) or `.Long`, which sends the long form on every packet.
 - `migrate_ms` (default 1000; -1 off) is how often a client sends the long form, so a server can
   follow it when a NAT gives it a new address. A long-form packet from a new address that is ahead
@@ -205,7 +206,7 @@ connection id and the low 32 seq bits.
   until one more packet from the new one verifies, and until then the server sends the new address
   at most 3 times the bytes it received from it. `.Plaintext` never migrates.
 
-| Cipher | Tag | Construction | Failed tags before close |
+| Cipher | Tag | Construction | Failed tags a key takes (rekey at half) |
 |---|---|---|---|
 | ChaCha | 16 | ChaCha20-Poly1305 (RFC 8439) | 2^32 |
 | AES | 16 | AES-256-GCM | 2^32 |
@@ -218,28 +219,57 @@ ChaCha forgery needs a full Poly1305 collision or a SipHash guess: about 2^-64 p
 loss as tries add up. A truncated GCM tag is weaker: per try a forgery succeeds with odds of about
 (n + 1) / 2^64 for a packet of n 16-byte blocks, and n is at most about 2^7 at a 1200-byte
 datagram. Each success also leaks bits of the GHASH key, which makes the next forgery easier
-(SP 800-38D Appendix C; Ferguson, "Authentication weaknesses in GCM", 2005). So an AES tag-8
-connection closes after 2^26 failed tags, which keeps the forgery odds over its whole life near
-2^26 × 2^7 / 2^64 = 2^-31. Closing at the limit is what holds that bound. `.Auto` picks AES only
-on a CPU with AES-NI and PCLMULQDQ, so on such a CPU an Auto connection at tag 8 has the 2^26
+(SP 800-38D Appendix C; Ferguson, "Authentication weaknesses in GCM", 2005). So one AES tag-8
+key takes at most 2^26 failed tags, which keeps the forgery odds under that key near
+2^26 × 2^7 / 2^64 = 2^-31; a ChaCha tag-8 key stays under 2^32 × 2^-64 = 2^-32. `.Auto` picks AES
+only on a CPU with AES-NI and PCLMULQDQ, so on such a CPU an Auto connection at tag 8 has the 2^26
 limit; pin `.ChaCha` or set `tag = 16` for the larger one.
 
-Spoofed packets count toward the limit too, and that turns it into a way to close a connection.
-A forgery needs only the connection id, which every long-form header carries in the clear. Anyone
-who sees a connection's packets can send long-form packets naming it, from any address and ahead
-of its seqs, and the migration path takes each one to the tag check, where it fails and counts.
-The attack closes the connection with `.Integrity_Limit`; it never gets a packet accepted.
-Measured on one core over loopback (`test_worst_fail_limit` in `wire/endpoint`, `-o:speed`, both
-socket backends alike), a server checks about 430,000 such forgeries a second with AES and 357,000
-with ChaCha. At that rate an attacker on the path closes an AES tag-8 connection in about 2.6
-minutes (2^26) and a ChaCha one in about 3.3 hours (2^32); `tag = 16` gives AES the 2^32 limit too,
-about 2.8 hours. An attacker off the path must guess the 32-bit id first: a wrong id lands in
-`unknown_conn` and costs no tag check. Where an on-path attacker is a concern, pin `.ChaCha` or set
-`tag = 16`, and watch `auth_failed`: a connection that is meant to be quiet and climbs fast is
-under attack.
+### Rekey
 
-A fix is coming: instead of closing at the limit, the endpoint will rekey the direction under
-attack (Noise `REKEY`) and reset its count, so spoofed packets can no longer close a connection.
+Each side counts the failed tags under the key it receives with. At half its cipher's limit (2^25
+for AES at tag 8, 2^31 otherwise) it asks the peer, in a control frame inside an authenticated
+packet, to move its send key on: Noise `REKEY` of that direction's key, then at tag 8 a new data
+key from it, so a new GHASH key that nothing learned about the old one applies to. Through the
+switch the receiver tries each packet under the old key, the new one or both, by where its seq lies
+against the seq the sender moved at. A packet counts as one failed tag only when every key it was
+tried under fails it, charged to each of those keys; a real packet under the new key never counts.
+The old key goes one second after the first packet under the new one verifies (a later packet
+below that seq is dropped untried, `rekey_stale`), and the count goes on under the new key alone.
+If no packet under the new key verifies within max(4 RTT, 250 ms), the receiver keeps the old key,
+stops trying the new one, logs a warning and asks again in a later window. A side asks at most once
+a second, and a sender moves at most once a second (`rekey_refused`); a request for a key already
+moved on is a no-op (`rekey_dup`). A malformed control frame drops its packet (`control_bad`), and
+games cannot send on its channel (0xFF; `send` returns `.Bad_Channel`). A key that reaches the full
+limit still closes the connection with `.Integrity_Limit` (`integrity_closed`): that takes a peer
+that never answers, or a flood of about 2^24 forgeries a second. Stats: `rekey_requests`, `rekeys`
+(receive keys switched), `rekeys_tx` (send keys moved), `rekey_timeouts`, `rekey_trials` (second tag
+checks). The seq goes on across a rekey; at 2^60 packets one way the connection closes.
+
+Spoofed packets count toward the limit too. A forgery needs only the connection id, which every
+long-form header carries in the clear. Anyone who sees a connection's packets can send long-form
+packets naming it, from any address and ahead of its seqs, and the migration path takes each one
+to the tag check, where it fails and counts. Measured on one core over loopback
+(`test_worst_fail_limit` in `wire/endpoint`, `-o:speed`, both socket backends alike), a server
+checks about 460,000 such forgeries a second with AES and 400,000 with ChaCha: 2^25 in about 72
+seconds. At that point the server rekeys and the flood starts over against a new key: the full
+2^25-forgery AES tag-8 flood (`-define:WIRE_LONG_TESTS=true`) rekeys once, with reliable traffic
+through it intact, and the connection stays up.
+
+- Only the authenticated peer moves a key. Forgeries can make a receiver ask; the request itself is
+  sealed, so they cannot make a sender move, and a replayed request fails the replay window.
+- Over 24 hours at 430,000 forgeries a second, about 2^35 tries in all, the odds that any one of
+  them is accepted are at most about 2^35 × 2^7 / 2^64 = 2^-22 at AES tag 8 and 2^35 / 2^64 = 2^-29
+  at ChaCha tag 8 (each key's bound holds on its own, so they add).
+- The cost left to the attacker is CPU. During a switch window, about one RTT and then one second,
+  a forgery whose seq lies below the switch seq is checked under both keys. A window opens at most
+  once per 2^25 failed tags, so the extra verify work is at most window × rate / 2^25: 1.25 s ×
+  430,000 / 2^25 ≈ 1.6% (1.7% at 460,000). Forgeries above the switch seq, like those of the
+  measured flood, are checked once.
+
+An attacker off the path must guess the 32-bit id first: a wrong id lands in `unknown_conn` and
+costs no tag check. Watch `auth_failed` and `rekeys`: a connection that is meant to be quiet and
+climbs fast is under attack.
 
 `tag` and `header` change how a packet parses, so both sides must set them the same. The hello
 carries them and the prologue binds them; a server refuses a client whose settings differ with
