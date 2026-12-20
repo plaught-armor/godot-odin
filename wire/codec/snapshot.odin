@@ -229,6 +229,11 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 			return false
 		}
 	}
+	// Touch every page now: a fresh large allocation maps its pages on first write, and the ring's
+	// slots are first written over the first SNAP_RING ticks, a page fault (and a page zeroed)
+	// per 4 KiB in each of those ticks. Kes n4096: about 900 faults, 10 to 20 us a tick.
+	commit_pages(mem.slice_to_bytes(c.words))
+	commit_pages(mem.slice_to_bytes(c.lists))
 	at := 0
 	for sn, i in snaps[:nsnap] {
 		sn.kinds = c.kinds[i * nk:][:nk]
@@ -294,6 +299,7 @@ server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allo
 		ok = err1 == nil && err2 == nil
 		f.sel, f.bad = words[:len(words) / 2], words[len(words) / 2:]
 		s.capture[k].bad = f.bad
+		if ok { commit_pages(f.raw) }
 	}
 	if ok { ok = view_server_init(s) }
 	if !ok {
@@ -338,6 +344,13 @@ server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
 	}
 	if held { s.view.waiting[kind][id >> 6] |= u64(1) << (id & 63) }
 	return true
+}
+
+// Writes one zero byte per page, so the kernel maps each page now rather than on first use.
+// The memory is already zero (make zeroes); the write only makes the pages resident.
+@(private)
+commit_pages :: proc "contextless" (b: []u8) {
+	for i := 0; i < len(b); i += 4096 { (^u8)(&b[i])^ = 0 }
 }
 
 @(private)
