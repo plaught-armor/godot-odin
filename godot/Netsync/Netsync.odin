@@ -20,6 +20,7 @@
 package Netsync
 
 import "core:mem"
+import "core:os"
 import "../../godot"
 import "wire:transport"
 import "wire:endpoint"
@@ -177,13 +178,25 @@ Server :: struct {
 	// index, whose set it builds each tick), and the ids a client holds of it (0 for max_n).
 	interest:  []interest.Interest,
 	max_held:  []int,
+	// The newest ack each connection sent since the last tick (newest 0 for none), by connection
+	// index; server_tick folds each just before that client's encode.
+	acks:      []codec.Ack,
+	// server_tick's ranges: one Worker each, made at init; the live peers and their acks, by
+	// position, with each one's connection index.
+	workers:   []codec.Worker,
+	ranges:    int, // this tick's ranges, over tick_n live clients
+	tick_n:    int,
+	tick_peer: []^codec.Peer,
+	tick_ack:  []codec.Ack,
+	tick_conn: []int,
 }
 
 // cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
 // endpoint.Config.max_conns (0 for 64). tick_rate is server_tick's calls a second, for set_budget.
-// Every kind goes whole to every client until server_interest culls it.
-server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator, tick_rate := 60) -> bool {
+// workers is the most threads server_tick encodes on (0 for one per core); each holds its own
+// scratch. Every kind goes whole to every client until server_interest culls it.
+server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, max_conns: int, allocator := context.allocator, tick_rate := 60, workers := 0) -> bool {
 	assert(tick_rate >= 1, "odin: Netsync.server_init: tick_rate below 1")
 	s^ = {allocator = allocator, cd = cd, tick_rate = tick_rate}
 	n := max_conns if max_conns > 0 else 64
@@ -192,7 +205,7 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 		server_destroy(s)
 		return false
 	}
-	err1, err2, err3, err4, err5, err6, err7: mem.Allocator_Error
+	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12: mem.Allocator_Error
 	s.peers, err1 = make([]codec.Peer, n, allocator)
 	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
@@ -200,7 +213,12 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 	s.msgs, err5 = make([]Msg_Conn, n, allocator)
 	s.interest, err6 = make([]interest.Interest, len(max_n), allocator)
 	s.max_held, err7 = make([]int, len(max_n), allocator)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil {
+	s.acks, err8 = make([]codec.Ack, n, allocator)
+	s.workers, err9 = make([]codec.Worker, workers if workers > 0 else max(os.get_processor_core_count(), 1), allocator)
+	s.tick_peer, err10 = make([]^codec.Peer, n, allocator)
+	s.tick_ack, err11 = make([]codec.Ack, n, allocator)
+	s.tick_conn, err12 = make([]int, n, allocator)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil {
 		server_destroy(s)
 		godot.error("odin: Netsync.server_init: out of memory")
 		return false
@@ -208,6 +226,13 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 	for &in_s in s.inputs {
 		if !codec.input_server_init(&in_s, cd, allocator, engine_log) {
 			server_destroy(s)
+			return false
+		}
+	}
+	for &wk in s.workers {
+		if !codec.worker_init(&s.snap, &wk) {
+			server_destroy(s)
+			godot.error("odin: Netsync.server_init: out of memory")
 			return false
 		}
 	}
@@ -219,6 +244,12 @@ server_destroy :: proc(s: ^Server) {
 	for &it in s.interest { interest.destroy(&it) }
 	delete(s.interest, s.allocator)
 	delete(s.max_held, s.allocator)
+	for &wk in s.workers { codec.worker_destroy(&wk) }
+	delete(s.workers, s.allocator)
+	delete(s.acks, s.allocator)
+	delete(s.tick_peer, s.allocator)
+	delete(s.tick_ack, s.allocator)
+	delete(s.tick_conn, s.allocator)
 	codec.server_destroy(&s.snap)
 	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
@@ -254,7 +285,7 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 			// Empty, not nil (nil is every id), until the next server_tick builds it.
 			s.peers[i].kinds[k].relevant = interest.view_set(&it, i)
 		}
-		s.live[i], s.is_live[i] = ev.conn, true
+		s.live[i], s.is_live[i], s.acks[i] = ev.conn, true, {}
 		codec.input_server_reset(&s.inputs[i])
 		msg_conn_init(&s.msgs[i], s.cd, &s.inbox, ev.conn)
 	case .Disconnected, .Timed_Out:
@@ -267,8 +298,14 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 		}
 		if ev.channel != CHANNEL_INPUT { return false }
 		// A refused packet is counted in the client's Input_Stats; the next one carries its inputs.
+		// The newest ack waits for server_tick; one for the same tick adds its applied ticks.
 		if ack, ok := codec.input_server_take(&s.inputs[i], ev.data, s.snap.tick); ok {
-			codec.server_ack(&s.snap, &s.peers[i], ack)
+			q := &s.acks[i]
+			if ack.newest > q.newest {
+				q^ = ack
+			} else if ack.newest == q.newest {
+				q.mask |= ack.mask
+			}
 		}
 		return true
 	}
@@ -280,7 +317,7 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 conn_drop :: proc(s: ^Server, i: int) {
 	codec.peer_destroy(&s.snap, &s.peers[i])
 	for &it in s.interest { if it.max_n != 0 { interest.view_close(&it, i) } }
-	s.is_live[i] = false
+	s.is_live[i], s.acks[i] = false, {}
 }
 
 // Writes conn's input for tick into the game's input structs (dst, one pointer per --input
@@ -315,12 +352,32 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 			if live { s.peers[i].kinds[k].relevant = interest.view_set(&it, i) }
 		}
 	}
+	// Each live client's queued ack and encode, in ranges of clients over the workers; then the
+	// workers' hold changes in range order, so the server ends as one thread would leave it.
+	n := 0
 	for live, i in s.is_live {
 		if !live { continue }
+		s.tick_peer[n], s.tick_ack[n], s.tick_conn[n] = &s.peers[i], s.acks[i], i
+		s.acks[i] = {}
+		n += 1
+	}
+	// A range of fewer than STEP_MIN clients costs more in the pool than it saves.
+	s.ranges, s.tick_n = clamp(n / STEP_MIN, 1, len(s.workers)), n
+	godot.parallel_for(step_ranges, s, s.ranges, 1)
+	ok := true
+	for &wk, w in s.workers[:s.ranges] {
+		if wk.failed >= 0 {
+			lo := w * n / s.ranges
+			godot.error("odin: Netsync.server_tick: out of memory encoding for connection %d: the tick sends nothing", s.tick_conn[lo + wk.failed])
+			ok = false
+		}
+		codec.worker_replay(&s.snap, &wk)
+	}
+	if !ok { return false }
+	for p, j in s.tick_peer[:n] {
 		// nil: nothing the budget lets go this tick, or a full snapshot still on its way.
-		pkt, full := codec.server_encode(&s.snap, &s.peers[i])
-		if pkt == nil { continue }
-		if endpoint.send(e, s.live[i], CHANNEL_FULL if full else CHANNEL_DELTA, pkt, now_ns) != .Ok {
+		if p.pkt == nil { continue }
+		if endpoint.send(e, s.live[s.tick_conn[j]], CHANNEL_FULL if p.pkt_full else CHANNEL_DELTA, p.pkt, now_ns) != .Ok {
 			// Never acked, so the server folds it as lost and sends what it held again.
 			s.dropped += 1
 		}
@@ -328,13 +385,24 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	return true
 }
 
+STEP_MIN :: 64
+
+// parallel_for's body: ranges begin ..< end of this tick's live clients, one worker each.
+@(private)
+step_ranges :: proc(s: ^Server, begin, end: int) {
+	for w in begin ..< end {
+		lo, hi := w * s.tick_n / s.ranges, (w + 1) * s.tick_n / s.ranges
+		codec.server_step_range(&s.snap, s.tick_peer[lo:hi], s.tick_ack[lo:hi], &s.workers[w])
+	}
+}
+
 // Culls kind: from now each client gets only the kind's entities relevant to it, those in its
 // view's grid neighbourhood (set_view), in a group it joined (join_group), or always relevant
 // (set_always); a client with none of these gets none of the kind. dims is 2 or 3, radius the view
 // radius and the grid's cell size (a neighbourhood is the 3x3 or 3x3x3 cells around the view, or
 // within radius with set_view's exact). The kind's positions come from set_positions_2d or _3d.
-// A client's set holds at most max_relevant ids (past that it keeps the lowest and logs an
-// error), and a client connecting from now on holds at most twice that of the kind, so its
+// A client's set holds at most max_relevant ids (past that it holds a window of them that moves
+// each tick, and logs an error), and a client connecting from now on holds at most twice that of the kind, so its
 // memory follows max_relevant, not the kind's max_n.
 server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 0, max_relevant := 1024) -> bool {
 	if kind < 0 || kind >= len(s.interest) || s.interest[kind].max_n != 0 {

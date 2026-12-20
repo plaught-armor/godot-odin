@@ -773,13 +773,6 @@ net_case_udp :: proc(security: endpoint.Security) -> (string, bool) {
 		endpoint.flush(&s.ce, s.now)
 		endpoint.poll(&s.se, s.now)
 	}
-	// The acks of the last ticks.
-	for _ in 0 ..< 20 {
-		if s.server.snap.stats.acks >= NET_UDP_TICKS { break }
-		time.sleep(100 * time.Microsecond)
-		s.now = time.tick_now()._nsec
-		endpoint.poll(&s.se, s.now)
-	}
 	c, v := s.client.snap.stats, s.server.snap.stats
 	bytes := s.se.t.stats.tx_bytes + s.ce.t.stats.tx_bytes - bytes0
 	share := 100 * f64(s.apply) / max(f64(poll), 1)
