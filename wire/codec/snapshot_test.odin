@@ -831,6 +831,47 @@ snap_refresh :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
+// An id that changes while its C is in flight goes as D+S, every field: the client may hold the
+// C, and a C against acked would leave out a field back at acked's value, so the client would keep
+// the in-flight value beside the new ones. Also when the change comes on a tick with no encode:
+// the next one still sees it.
+@(test)
+snap_change_in_flight :: proc(t: ^testing.T) {
+	for skip in 0 ..= 1 {
+		w: World
+		testing.expect(t, world_init(t, &w, 80))
+		defer world_destroy(&w)
+		s := &w.server
+		id, _ := server_spawn(s, 0)
+		new_ship(&w, id)
+		for _ in 0 ..< 3 {
+			testing.expect(t, server_capture(s))
+			pkt, _ := server_encode(s, &w.peer)
+			if pkt != nil { testing.expect(t, world_apply(t, &w, pkt)) }
+			testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+		}
+		testing.expect(t, track_flags(&w.peer.kinds[0], id) & FL_H != 0)
+		hp := w.ships[id].hp
+		// A C of hp, applied and not acked.
+		w.ships[id].hp = (hp + 100) % 1000
+		testing.expect(t, server_capture(s))
+		pkt, _ := server_encode(s, &w.peer)
+		testing.expect_value(t, w.peer.stats.ops[.C], 1)
+		testing.expect(t, world_apply(t, &w, pkt))
+		// hp back to acked's value and pos changed, with or without an encode on that tick.
+		w.ships[id].hp = hp
+		w.ships[id].pos.x = -w.ships[id].pos.x
+		testing.expect(t, server_capture(s))
+		if skip == 1 { testing.expect(t, server_capture(s)) }
+		pkt, _ = server_encode(s, &w.peer)
+		testing.expectf(t, w.peer.stats.ops[.DS] == 1, "skip %d: %d D+S", skip, w.peer.stats.ops[.DS])
+		testing.expect(t, world_apply(t, &w, pkt))
+		testing.expectf(t, world_check(t, &w), "skip %d", skip)
+		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+		testing.expect_value(t, errors, 0)
+	}
+}
+
 // R4: a packet refused as Stale (it came after a newer one) has bit 0 in the ack mask and folds
 // exactly as lost: its S leaves no hold, and the S goes again.
 @(test)

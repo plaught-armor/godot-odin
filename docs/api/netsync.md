@@ -452,7 +452,9 @@ while the client's budget lasts:
 | fresh | held, relevant, not stale, and changed since the acked tick | a delta against the acked tick's value |
 
 An id with a spawn or despawn in flight gets no other op until its fate is known, and an id
-whose refresh or delta is in flight is not sent again until it changes once more. Each class
+whose refresh or delta is in flight is not sent again until it changes once more; then it goes
+as a refresh, since the client may hold the packet in flight and a delta against the acked tick
+would leave out a field that came back to that tick's value. Each class
 walks one ring over every kind's ids, with a cursor per kind that never restarts and a turn that
 moves to the kind where the budget ran out, so every candidate goes out within a bounded number
 of ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the

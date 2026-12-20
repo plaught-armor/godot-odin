@@ -62,13 +62,14 @@ RUN_IDS :: 8
 
 // find_cands for a dense kind: the same classes as find_cands_sparse, a word at a time. With rp
 // the present relevant ids and T = H | P: S rp & ~T, and of H & ~P: D ~rp, D+S rp & X & ~U,
-// C rp & ~X & ~U & since. A full's S is every rp id. U first loses the ids that changed this tick.
+// C rp & ~X & ~U & since. A full's S is every rp id. U first loses the ids that changed since the
+// last find_cands, which gain X, as in find_cands.
 @(private)
 find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
 	v := wk
 	pres := cur.kinds[k].present
 	w := len(pres)
-	ch := tick_words(s.view.changed[k], w, s.tick)
+	ch := tick_words(s.view.since[k], w, p.cands_tick)
 	at := v.kind_at[k]
 	cs := v.cand[int(Op.S) * v.sum_n + at:]
 	cd := v.cand[int(Op.D) * v.sum_n + at:]
@@ -81,7 +82,10 @@ find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: i
 	rb := pres
 	h, x, pp, u := pk.h[:w], pk.x[:w], pk.p[:w], pk.u[:w]
 	if full {
-		#no_bounds_check for wi in 0 ..< w { u[wi] &~= ch[wi] }
+		#no_bounds_check for wi in 0 ..< w {
+			x[wi] |= u[wi] & ch[wi]
+			u[wi] &~= ch[wi]
+		}
 		if rel == nil {
 			#no_bounds_check for wi in 0 ..< w { ns = put_bits(cs, ns, pres[wi], u32(wi << 6)) }
 		} else {
@@ -123,6 +127,7 @@ find_cands_dense :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: i
 			r := rb[wi] & pres[wi]
 			hw, pw := h[wi], pp[wi]
 			if r | hw | pw == 0 { continue }
+			x[wi] |= u[wi] & ch[wi]
 			uu := u[wi] &~ ch[wi]
 			u[wi] = uu
 			base := u32(wi << 6)

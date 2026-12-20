@@ -10,7 +10,8 @@ package codec
 //             every id.
 //   tracked:  h | p, ascending, with a flag byte each:
 //   H: held by the client at acked, the newest tick it acked (exact under loss and reorder).
-//   X: held but stale: the client's value differs from the server's at acked.
+//   X: held but stale: the client's value differs from the server's at acked, or the id changed
+//      while U (the client may hold the in-flight values, which a C against acked would mix).
 //   P: a presence op (S or D) is in flight, fate unknown; the id gets no other op meanwhile.
 //   U: a refresh (D+S) or C is in flight and the id has not changed since.
 //
@@ -89,6 +90,7 @@ Peer :: struct {
 	kinds:      []Peer_Kind,
 	acked:      u32, // the newest tick the client acked and the server folded, 0 for none
 	full_tick:  u32, // the newest full snapshot in flight while need_full, 0 for none
+	cands_tick: u32, // the tick of the last find_cands, 0 for none: U loses what changed since
 	need_full:  bool,
 	lost_below: u32, // acks of untracked ticks below this are of dropped packets, not bogus
 	fly_tick:   [FLY]u32, // the packet in each slot, 0 for a free slot; tick t at t % FLY
@@ -609,9 +611,27 @@ cand_list :: #force_inline proc "contextless" (v: ^Worker, k: int, op: Op) -> []
 // Every class's candidates, per kind, in one walk of the tracked list beside the relevant list
 // (with rp the present relevant ids): S rp untracked, and of the tracked ids without P: D ~rp,
 // D+S rp & X & ~U, C rp & ~X & ~U & since (changed after acked). A full's S is every rp id. U
-// first loses the ids that changed this tick.
+// first loses the ids that changed since the last find_cands (an encode can skip it: a full in
+// flight, no budget), and they gain X: the client may hold the values of the refresh or C in
+// flight, so a C against acked, applied onto them, would mix two ticks' fields; a D+S has every
+// field. Past the changed-since ring, every U id counts as changed.
 @(private)
 find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
+	if p.cands_tick == 0 || s.tick - p.cands_tick >= SNAP_RING {
+		for &pk in p.kinds {
+			if pk.dense {
+				for &uw, wi in pk.u {
+					pk.x[wi] |= uw
+					uw = 0
+				}
+			} else {
+				#assert(FL_U == FL_X << 2)
+				for &f in pk.fl[:pk.n] { f = (f | (f & FL_U) >> 2) &~ FL_U }
+			}
+		}
+		p.cands_tick = s.tick
+	}
+	defer p.cands_tick = s.tick
 	for &pk, k in p.kinds {
 		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
 	}
@@ -620,13 +640,12 @@ find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 @(private)
 find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: int, cur: ^Snap, full: bool) {
 	v := wk
-	t := s.tick
 	{
 		ck := &cur.kinds[k]
 		pres := ck.present
 		rel := pk.relevant
 		ids, fl := pk.ids[:pk.n], pk.fl[:pk.n]
-		ch := tick_words(s.view.changed[k], len(pres), t)
+		ch := tick_words(s.view.since[k], len(pres), p.cands_tick)
 		at := v.kind_at[k]
 		cs := v.cand[int(Op.S) * v.sum_n + at:]
 		cd := v.cand[int(Op.D) * v.sum_n + at:]
@@ -634,7 +653,7 @@ find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: 
 		cc := v.cand[int(Op.C) * v.sum_n + at:]
 		ns, nd, nds, nc := 0, 0, 0, 0
 		if full {
-			#no_bounds_check for id, i in ids { if fl[i] & FL_U != 0 && id_has(ch, id) { fl[i] &~= FL_U } }
+			#no_bounds_check for id, i in ids { if fl[i] & FL_U != 0 && id_has(ch, id) { fl[i] = fl[i] &~ FL_U | FL_X } }
 			if rel == nil {
 				ns = id_list(pres, cs)
 			} else {
@@ -649,7 +668,7 @@ find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: 
 			#no_bounds_check for id, i in ids {
 				f := fl[i]
 				if f & FL_U != 0 && id_has(ch, id) {
-					f &~= FL_U
+					f = f &~ FL_U | FL_X
 					fl[i] = f
 				}
 				in_rel := true
