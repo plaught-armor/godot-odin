@@ -953,49 +953,94 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 }
 
 // Reads one lane in place: blk holds zero for s_ids and the baseline for c_ids. False on a value
-// out of range; the caller checks the reader for truncation.
-lane_get :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) -> bool {
+// out of range; the caller checks the reader for truncation. Each list's widest read count bounds
+// its bits, so one fits check per list picks a loop without per-read end checks; near the end of
+// the packet the checked loop runs, and sets bad as before.
+lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) -> bool {
+	// A local copy: blk's stores may alias *rp as far as the compiler knows, so reading through rp
+	// would store pos and reload buf every value. The deferred copy-back covers every return.
+	rr := rp^
+	r := &rr
+	defer rp^ = rr
 	ok := true
-	for id in s_ids {
-		v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
-		ok &= good
-		blk[id] = T(v)
+	if bits.fits(r, len(s_ids) * int(BITS)) {
+		ok = lane_abs(r, blk, s_ids, BITS, STEPS, OFF, true)
+	} else {
+		ok = lane_abs(r, blk, s_ids, BITS, STEPS, OFF, false)
 	}
 	when CODE == .Raw {
 		ok &= raw_get(r, blk, c_ids, BITS, STEPS, OFF)
 	} else {
 		if len(c_ids) == 0 { return ok }
 		if bits.get(r, 1) == 1 {
-			for id in c_ids {
-				v, good := abs_dec(bits.get(r, BITS), STEPS, OFF)
-				ok &= good
-				blk[id] = T(v)
+			if bits.fits(r, len(c_ids) * int(BITS)) {
+				return ok & lane_abs(r, blk, c_ids, BITS, STEPS, OFF, true)
 			}
-			return ok
+			return ok & lane_abs(r, blk, c_ids, BITS, STEPS, OFF, false)
 		}
 		plain := bits.get(r, 1) == 1
 		k := uint(bits.get(r, 5))
 		if k >= BITS { return false }
-		km := u32(u64(1) << k - 1)
 		if plain {
-			for id in c_ids {
-				v, good := lane_unzz(u32(blk[id]), bits.get(r, k) ~ (XOR & km), STEPS, CODE)
-				ok &= good
-				blk[id] = T(v)
+			if bits.fits(r, len(c_ids) * int(k)) {
+				return ok & lane_plain(r, blk, c_ids, k, STEPS, XOR, CODE, true)
 			}
-			return ok
+			return ok & lane_plain(r, blk, c_ids, k, STEPS, XOR, CODE, false)
 		}
-		for id in c_ids {
-			v: u32
-			good: bool
-			if bits.get(r, 1) == 0 {
-				v, good = lane_unzz(u32(blk[id]), bits.get(r, k) ~ (XOR & km), STEPS, CODE)
-			} else {
-				v, good = abs_dec(bits.get(r, BITS), STEPS, OFF)
-			}
-			ok &= good
-			blk[id] = T(v)
+		if bits.fits(r, len(c_ids) * int(1 + BITS)) {
+			return ok & lane_mixed(r, blk, c_ids, k, BITS, STEPS, OFF, XOR, CODE, true)
 		}
+		return ok & lane_mixed(r, blk, c_ids, k, BITS, STEPS, OFF, XOR, CODE, false)
+	}
+	return ok
+}
+
+// lane_read is get, or get_fast in a loop a fits check has covered.
+@(private)
+lane_read :: #force_inline proc "contextless" (r: ^bits.Reader, n: uint, $FAST: bool) -> u32 {
+	when FAST { return bits.get_fast(r, n) } else { return bits.get(r, n) }
+}
+
+// lane_abs reads BITS-wide absolute values into blk at ids.
+@(private)
+lane_abs :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, ids: []u32, $BITS: uint, $STEPS: u64, $OFF: u32, $FAST: bool) -> bool {
+	ok := true
+	for id in ids {
+		v, good := abs_dec(lane_read(r, BITS, FAST), STEPS, OFF)
+		ok &= good
+		blk[id] = T(v)
+	}
+	return ok
+}
+
+// lane_plain reads k-bit deltas against blk at ids.
+@(private)
+lane_plain :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, ids: []u32, k: uint, $STEPS: u64, $XOR: u32, $CODE: Lane_Code, $FAST: bool) -> bool {
+	km := u32(u64(1) << k - 1)
+	ok := true
+	for id in ids {
+		v, good := lane_unzz(u32(blk[id]), lane_read(r, k, FAST) ~ (XOR & km), STEPS, CODE)
+		ok &= good
+		blk[id] = T(v)
+	}
+	return ok
+}
+
+// lane_mixed reads a flag per id, then a k-bit delta (0) or a BITS-wide absolute value (1).
+@(private)
+lane_mixed :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, ids: []u32, k: uint, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, $FAST: bool) -> bool {
+	km := u32(u64(1) << k - 1)
+	ok := true
+	for id in ids {
+		v: u32
+		good: bool
+		if lane_read(r, 1, FAST) == 0 {
+			v, good = lane_unzz(u32(blk[id]), lane_read(r, k, FAST) ~ (XOR & km), STEPS, CODE)
+		} else {
+			v, good = abs_dec(lane_read(r, BITS, FAST), STEPS, OFF)
+		}
+		ok &= good
+		blk[id] = T(v)
 	}
 	return ok
 }
