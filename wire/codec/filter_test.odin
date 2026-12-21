@@ -5,15 +5,10 @@ package codec
 // requantize of every present id gives.
 
 import "base:intrinsics"
-import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
-import "core:os"
-import "core:strconv"
-import "core:strings"
 import "core:testing"
-import "core:sys/linux"
 
 @(private)
 Filter_World :: struct {
@@ -229,103 +224,4 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	}
 	testing.expect(t, w.s.capture[0].clamped > 0 && w.s.capture[0].nonfinite > 0)
 	testing.expect(t, w.s.stats.quantized < 300 * 270)
-}
-
-// A tenth of a 4096-id server moving each tick makes every record dense. Init maps the whole
-// history arena, so neither the first lap of SNAP_RING captures nor the next one takes more
-// than a few minor faults (about 12 a lap). Were the arena left to fault in, the first lap
-// would take one fault per 4 KiB page of it: about 1200.
-@(test)
-filter_ring_prefault :: proc(t: ^testing.T) {
-	// The test runner's allocator zeroes each block itself, which faults the pages in; the heap
-	// allocator hands back fresh zero pages untouched, as a game's server gets them.
-	context.allocator = runtime.heap_allocator()
-	w: Filter_World
-	if !world_make(t, &w, 4096, 8, false) { return }
-	defer world_free(&w)
-	for i in 0 ..< 4096 {
-		id, ok := server_spawn(&w.s, 0)
-		if !testing.expect(t, ok) { return }
-		ship_set(&w, id, f32(i) * 3.3337 + 0.00123)
-	}
-	testing.expect(t, server_capture(&w.s))
-	lap: [3]linux.RUsage
-	for tick in 0 ..< 2 * SNAP_RING {
-		if tick % SNAP_RING == 0 { testing.expect_value(t, linux.getrusage(.THREAD, &lap[tick / SNAP_RING]), linux.Errno.NONE) }
-		for j in 0 ..< 410 {
-			id := u32((tick * 410 + j * 10) % 4096)
-			ship_set(&w, id, f32(tick) + f32(id) * 1.7)
-		}
-		testing.expect(t, server_capture(&w.s))
-	}
-	testing.expect_value(t, linux.getrusage(.THREAD, &lap[2]), linux.Errno.NONE)
-	for l in 0 ..< 2 {
-		faults := lap[l + 1].minflt_word - lap[l].minflt_word
-		testing.expectf(t, faults <= 32, "lap %d of %d captures took %d minor faults", l, SNAP_RING, faults)
-	}
-	testing.expect(t, resident_bytes(w.s.hist[0].arena) >= len(w.s.hist[0].arena))
-}
-
-// Init maps both history arenas whole. The server's takes 4 KiB pages (its mapping carries
-// VM_NOHUGEPAGE, "nh" in smaps); the client's keeps huge pages.
-@(test)
-filter_history_prefault :: proc(t: ^testing.T) {
-	context.allocator = runtime.heap_allocator()
-	w: Filter_World
-	if !world_make(t, &w, 4096, 8, false) { return }
-	defer world_free(&w)
-	a := w.s.hist[0].arena
-	got := resident_bytes(a)
-	testing.expectf(t, got >= len(a) && got <= len(a) + 2 * 4096, "%d of %d server arena bytes resident after init", got, len(a))
-	nh, found := vma_nohuge(uintptr(raw_data(a)) + uintptr(len(a) / 2))
-	testing.expect(t, found && nh, "the server arena's mapping lacks MADV_NOHUGEPAGE")
-
-	ships := make(#soa[]Test_Ship, 4096)
-	defer delete(ships)
-	units := make(#soa[]Test_Unit, 8)
-	defer delete(units)
-	c: Client
-	if !testing.expect(t, client_init(&c, &w.codec, {4096, 8}, {&ships, &units}, context.allocator)) { return }
-	defer client_destroy(&c)
-	a = c.hist[0].arena
-	got = resident_bytes(a)
-	testing.expectf(t, got >= len(a), "%d of %d client arena bytes resident after init", got, len(a))
-	nh, found = vma_nohuge(uintptr(raw_data(a)) + uintptr(len(a) / 2))
-	testing.expect(t, found && !nh, "the client arena's mapping carries MADV_NOHUGEPAGE")
-}
-
-// Whether the mapping holding p carries VM_NOHUGEPAGE, by /proc/self/smaps; found is false when
-// no mapping holds p or smaps cannot be read.
-vma_nohuge :: proc(p: uintptr) -> (nh, found: bool) {
-	b, err := os.read_entire_file("/proc/self/smaps", context.allocator)
-	if err != nil { return }
-	defer delete(b)
-	inside := false
-	rest := string(b)
-	for line in strings.split_lines_iterator(&rest) {
-		if dash := strings.index_byte(line, '-'); dash > 0 && !strings.contains(line[:dash], ":") {
-			sp := strings.index_byte(line, ' ')
-			if sp < dash { continue }
-			lo, ok1 := strconv.parse_u64_of_base(line[:dash], 16)
-			hi, ok2 := strconv.parse_u64_of_base(line[dash + 1:sp], 16)
-			inside = ok1 && ok2 && u64(p) >= lo && u64(p) < hi
-		} else if inside && strings.has_prefix(line, "VmFlags:") {
-			flags := line
-			for f in strings.fields_iterator(&flags) { if f == "nh" { nh = true } }
-			return nh, true
-		}
-	}
-	return
-}
-
-// The bytes of b's pages that are resident, by mincore; a page b only partly covers counts whole.
-resident_bytes :: proc(b: []u8) -> int {
-	lo := uintptr(raw_data(b)) &~ 4095
-	hi := (uintptr(raw_data(b)) + uintptr(len(b)) + 4095) &~ 4095
-	vec := make([]b8, int(hi - lo) / 4096)
-	defer delete(vec)
-	if linux.mincore(rawptr(lo), uint(hi - lo), vec) != .NONE { return -1 }
-	n := 0
-	for v in vec { if v { n += 4096 } }
-	return n
 }

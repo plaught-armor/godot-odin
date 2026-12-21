@@ -16,7 +16,6 @@ package codec
 
 import "base:intrinsics"
 import "core:mem"
-import "core:sys/linux"
 
 import "../transport"
 
@@ -94,14 +93,7 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allo
 	// they would round its tail up to 2 MiB. The advice
 	// goes on whole pages inside the arena, so it never reaches a neighbor's. The client's keeps
 	// huge pages: its decode walks a record per packet, and 4 KiB pages cost that walk TLB misses.
-	if !spare && len(h.arena) > 0 {
-		lo := (uintptr(raw_data(h.arena)) + 4095) &~ 4095
-		hi := (uintptr(raw_data(h.arena)) + uintptr(len(h.arena))) &~ 4095
-		// EINVAL is a kernel built without transparent huge pages: nothing to advise.
-		if err := linux.madvise(rawptr(lo), uint(hi - lo), .NOHUGEPAGE); hi > lo && err != .NONE && err != .EINVAL {
-			transport.logf(log, .Error, "wire: codec: madvise(MADV_NOHUGEPAGE) on a history arena failed: %v", err)
-		}
-	}
+	if !spare { arena_no_huge_pages(h.arena, log) }
 	// Both arenas are made resident now, whole. The server's capture writes a record every tick,
 	// and a client's decode one per packet; a first lap that faults page by page costs more than
 	// either. Leaving most of it to fault in on use cut a lightly churning kind's residency, but
