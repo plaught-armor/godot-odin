@@ -149,6 +149,7 @@ input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 	bits.put(&w, u32(n), 3)
 	ids := [1]u32{0}
 	masks: [1]u64
+	lane_ids: [64]u32 // Lanes.ids of one id: at most 64 fields
 	for i in 0 ..< n {
 		t := c.newest - u32(n - 1 - i)
 		cur := input_row(c.blks, row, int(t % INPUT_COPIES))
@@ -156,7 +157,8 @@ input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 		if i == 0 {
 			kd.diff(cur, nil, 1, ids[:], masks[:])
 			mask_put(&w, masks[0], kd.fields)
-			kd.put(&w, cur, nil, 1, ids[:], nil, masks[:])
+			l := Lanes{s_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
+			kd.put(&w, cur, nil, 1, &l)
 			continue
 		}
 		prev := input_row(c.blks, row, int((t - 1) % INPUT_COPIES))
@@ -167,7 +169,8 @@ input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 		}
 		bits.put(&w, 0, 1)
 		mask_put(&w, masks[0], kd.fields)
-		kd.put(&w, cur, prev, 1, nil, ids[:], masks[:])
+		l := Lanes{c_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
+		kd.put(&w, cur, prev, 1, &l)
 	}
 	bytes, ok := bits.finish(&w)
 	assert(ok, "wire: codec.input_client_encode: a packet past input_max_bytes")
@@ -223,13 +226,15 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 	}
 	ids := [1]u32{0}
 	masks: [1]u64
+	lane_ids: [64]u32 // Lanes.ids of one id: at most 64 fields
 	for i in 0 ..< n {
 		if fault != .None { break }
 		cur := input_row(s.decoded, row, i)
 		if i == 0 {
 			mem.zero_slice(cur)
 			masks[0] = mask_get(&r, kd.fields)
-			fault = kd.get(&r, cur, 1, ids[:], nil, masks[:])
+			l := Lanes{s_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
+			fault = kd.get(&r, cur, 1, &l)
 			continue
 		}
 		copy(cur, input_row(s.decoded, row, i - 1))
@@ -239,7 +244,8 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 			fault = .Truncated if r.bad else .Mask
 			break
 		}
-		fault = kd.get(&r, cur, 1, nil, ids[:], masks[:])
+		l := Lanes{c_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
+		fault = kd.get(&r, cur, 1, &l)
 	}
 	if fault == .None {
 		if r.bad {
@@ -295,7 +301,7 @@ inputs_for :: proc(s: ^Input_Server, tick: u32, dst: []rawptr) -> (fresh: bool) 
 	s.given = max(s.given, tick)
 	if s.have_last && s.codec.input.fields > 0 {
 		ids := [1]u32{0}
-		s.codec.input.apply(dst, s.last, 1, ids[:], nil)
+		s.codec.input.apply(dst, s.last, 1, &Lanes{s_ids = ids[:]})
 	}
 	return
 }

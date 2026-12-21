@@ -33,7 +33,7 @@ netsync_netsync_ent_names := [?]string{"Netsync_Ent.pos"}
 netsync_netsync_ent_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Netsync_Ent)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
-	if write_back { netsync_netsync_ent_apply(src, cur, max_n, ids, nil) }
+	if write_back { l := codec.Lanes{s_ids = ids}; netsync_netsync_ent_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
@@ -108,28 +108,37 @@ netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids
 }
 
 @(private = "file")
-netsync_netsync_ent_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+netsync_netsync_ent_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^codec.Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 656339, 0x3a095, .Delta)
+	li := codec.lanes_split(l, max_n, 1)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 485112, 0x46204, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 85580, 0x86072, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 656339, 0x3a095, .Delta)
 }
 
 @(private = "file")
-netsync_netsync_ent_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> codec.Fault {
+netsync_netsync_ent_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^codec.Lanes) -> codec.Fault {
+	li := codec.lanes_split(l, max_n, 1)
 	ok := true
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 485112, 0x46204, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 85580, 0x86072, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 656339, 0x3a095, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 485112, 0x46204, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 85580, 0x86072, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 656339, 0x3a095, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
 }
 
 @(private = "file")
-netsync_netsync_ent_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
+netsync_netsync_ent_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^codec.Lanes) {
 	s0 := (^#soa[]Netsync_Ent)(dst[0])^
-	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.01)
+	if l.masks == nil {
+		codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), l.s_ids, max_n, 3, -4096.0, 0.01)
+		codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), l.c_ids, max_n, 3, -4096.0, 0.01)
+		return
+	}
+	li := codec.lanes_split(l, max_n, 1)
+	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), li.s[0], max_n, 3, -4096.0, 0.01)
+	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), li.c[0], max_n, 3, -4096.0, 0.01)
 }
 
 // ---- Messages ----
@@ -285,7 +294,7 @@ netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: boo
 		if log != nil { log(.Error, "wire: Netsync_Chat.channel's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 3}
+	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 4}
 	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = netsync_msg_put_any, get = netsync_msg_get_any, leaf_names = netsync_msg_leaves[:], stride = size_of(Netsync_Msg), arena = NETSYNC_MSG_ARENA}
 	return c, true
 }

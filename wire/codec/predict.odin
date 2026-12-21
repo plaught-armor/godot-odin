@@ -413,7 +413,7 @@ pred_replay :: proc(p: ^Predict, tt: u32) {
 	ik := &cd.input
 	ids := [1]u32{0}
 	for t := tt + 1; t <= p.newest; t += 1 {
-		ik.apply(p.inputs, p.in_rows[int(t % PRED_RING) * ik.row:][:ik.row], 1, ids[:], nil)
+		ik.apply(p.inputs, p.in_rows[int(t % PRED_RING) * ik.row:][:ik.row], 1, &Lanes{s_ids = ids[:]})
 		p.step(p.user, t, true)
 		pred_capture(p, t, false)
 		p.stats.replayed += 1
@@ -429,7 +429,7 @@ pred_restore :: proc(p: ^Predict, e: int) {
 		blk := pred_rows(&pk, kd, e)
 		nl := pred_ids(&pk, pk.valid[e] & pk.used)
 		for i in 0 ..< nl { slot_xfer(kd, pk.cur, c.max_n[k], pk.list[i], blk, pk.max, pk.slots[i], false) }
-		if nl > 0 { kd.apply(c.ptrs[k:][:1], pk.cur, c.max_n[k], pk.list[:nl], nil) }
+		if nl > 0 { kd.apply(c.ptrs[k:][:1], pk.cur, c.max_n[k], &Lanes{s_ids = pk.list[:nl]}) }
 	}
 }
 
@@ -448,7 +448,7 @@ pred_take_snap :: proc(p: ^Predict) {
 	c := p.client
 	for &pk, k in p.kinds {
 		nl := pred_ids(&pk, pk.used)
-		if nl > 0 { c.codec.kinds[k].apply(c.ptrs[k:][:1], c.hist[k].cur, c.max_n[k], pk.list[:nl], nil) }
+		if nl > 0 { c.codec.kinds[k].apply(c.ptrs[k:][:1], c.hist[k].cur, c.max_n[k], &Lanes{s_ids = pk.list[:nl]}) }
 	}
 }
 

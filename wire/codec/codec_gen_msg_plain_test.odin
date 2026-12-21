@@ -313,7 +313,7 @@ plainmsg_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Wrap.s's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = nil, build_hash = PLAINMSG_BUILD_HASH, gen_version = 3}
+	c = Codec{kinds = nil, build_hash = PLAINMSG_BUILD_HASH, gen_version = 4}
 	c.msgs = Msg_Table{count = 3, id_bits = 2, put = plainmsg_msg_put_any, get = plainmsg_msg_get_any, leaf_names = plainmsg_msg_leaves[:], stride = size_of(Plainmsg_Msg), arena = PLAINMSG_MSG_ARENA}
 	return c, true
 }

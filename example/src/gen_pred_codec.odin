@@ -26,7 +26,7 @@ pship_pred_ship_names := [?]string{"Pred_Ship.pos"}
 pship_pred_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Pred_Ship)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Pred_Ship.pos", 3, 0x1, -4096.0, 0.001, 1000.0, 8192001, false, 0.0)
-	if write_back { pship_pred_ship_apply(src, cur, max_n, ids, nil) }
+	if write_back { l := codec.Lanes{s_ids = ids}; pship_pred_ship_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
@@ -101,28 +101,37 @@ pship_pred_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []
 }
 
 @(private = "file")
-pship_pred_ship_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+pship_pred_ship_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^codec.Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 23, 8192001, 6180346, 0x138c9e, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 23, 8192001, 3991951, 0x5c220a, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 23, 8192001, 1297621, 0xccf44, .Delta)
+	li := codec.lanes_split(l, max_n, 1)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 6180346, 0x138c9e, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 3991951, 0x5c220a, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 1297621, 0xccf44, .Delta)
 }
 
 @(private = "file")
-pship_pred_ship_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> codec.Fault {
+pship_pred_ship_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^codec.Lanes) -> codec.Fault {
+	li := codec.lanes_split(l, max_n, 1)
 	ok := true
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 23, 8192001, 6180346, 0x138c9e, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 23, 8192001, 3991951, 0x5c220a, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 23, 8192001, 1297621, 0xccf44, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 6180346, 0x138c9e, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 3991951, 0x5c220a, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 1297621, 0xccf44, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
 }
 
 @(private = "file")
-pship_pred_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
+pship_pred_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^codec.Lanes) {
 	s0 := (^#soa[]Pred_Ship)(dst[0])^
-	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.001)
+	if l.masks == nil {
+		codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), l.s_ids, max_n, 3, -4096.0, 0.001)
+		codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), l.c_ids, max_n, 3, -4096.0, 0.001)
+		return
+	}
+	li := codec.lanes_split(l, max_n, 1)
+	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), li.s[0], max_n, 3, -4096.0, 0.001)
+	codec.apply_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, blk, 0, 3, max_n), li.c[0], max_n, 3, -4096.0, 0.001)
 }
 
 @(private = "file")
@@ -132,7 +141,7 @@ pship_input_names := [?]string{"Pred_Move.stick"}
 pship_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Pred_Move)(src[0])
 	codec.cap_f32(([^]f32)(&s0.stick), codec.lane_region(u8, cur, 0, 2, max_n), masks, ids, sel, max_n, cs, log, "Pred_Move.stick", 2, 0x1, -1.0, 0.008, 125.0, 251, false, 0.0)
-	if write_back { pship_input_apply(src, cur, max_n, ids, nil) }
+	if write_back { l := codec.Lanes{s_ids = ids}; pship_input_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
@@ -192,26 +201,35 @@ pship_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32,
 }
 
 @(private = "file")
-pship_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+pship_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^codec.Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[0 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 8, 251, 231, 0xc6, .Delta)
-	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[1 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 8, 251, 156, 0x5e, .Delta)
+	li := codec.lanes_split(l, max_n, 1)
+	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[0 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 231, 0xc6, .Delta)
+	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[1 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 156, 0x5e, .Delta)
 }
 
 @(private = "file")
-pship_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> codec.Fault {
+pship_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^codec.Lanes) -> codec.Fault {
+	li := codec.lanes_split(l, max_n, 1)
 	ok := true
-	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 8, 251, 231, 0xc6, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 8, 251, 156, 0x5e, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 231, 0xc6, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 156, 0x5e, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
 }
 
 @(private = "file")
-pship_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
+pship_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^codec.Lanes) {
 	s0 := (^Pred_Move)(dst[0])
-	codec.apply_f32(([^]f32)(&s0.stick), codec.lane_region(u8, blk, 0, 2, max_n), ids, masks, max_n, 2, 0x1, -1.0, 0.008)
+	if l.masks == nil {
+		codec.apply_f32(([^]f32)(&s0.stick), codec.lane_region(u8, blk, 0, 2, max_n), l.s_ids, max_n, 2, -1.0, 0.008)
+		codec.apply_f32(([^]f32)(&s0.stick), codec.lane_region(u8, blk, 0, 2, max_n), l.c_ids, max_n, 2, -1.0, 0.008)
+		return
+	}
+	li := codec.lanes_split(l, max_n, 1)
+	codec.apply_f32(([^]f32)(&s0.stick), codec.lane_region(u8, blk, 0, 2, max_n), li.s[0], max_n, 2, -1.0, 0.008)
+	codec.apply_f32(([^]f32)(&s0.stick), codec.lane_region(u8, blk, 0, 2, max_n), li.c[0], max_n, 2, -1.0, 0.008)
 }
 
 @(private = "file")
@@ -235,7 +253,7 @@ pship_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool)
 		if log != nil { log(.Error, "wire: Pred_Move.stick's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 3}
+	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 4}
 	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
 	capture = pship_input_capture, diff = pship_input_diff, put = pship_input_put, get = pship_input_get, apply = pship_input_apply}
 	return c, true

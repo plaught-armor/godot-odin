@@ -108,6 +108,7 @@ Kind_Scratch :: struct {
 	s, d, c:    []u32,
 	ns, nd, nc: int,
 	masks:      []u64,
+	lanes:      []u32, // Lanes.ids: fields * max_n
 }
 
 // Spawned and despawned ids of one kind at the last applied packet, against the tick applied
@@ -128,6 +129,7 @@ Snap_Common :: struct {
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
+	lanes:     []u32, // every kind's Lanes.ids, fields * max_n; its own allocation, made last
 	hist:      []History, // per kind: the newest block and the records (the ring's snaps hold presence only)
 	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
@@ -223,14 +225,15 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 		snaps[SNAP_RING] = extra
 		nsnap += 1
 	}
-	per, lists, space, masks := 0, 0, 0, 0
+	per, lists, lanes, space, masks := 0, 0, 0, 0, 0
 	for kd, k in codec.kinds {
 		per += (kd.row * max_n[k] + 7) / 8 * int(blocks) + (max_n[k] + 63) / 64
 		lists += 3 * max_n[k]
+		lanes += kd.fields * max_n[k]
 		masks += max_n[k]
 		space = max(space, 1 << id_map_make(kd.id_map, max_n[k]).bits)
 	}
-	err: [7]mem.Allocator_Error
+	err: [8]mem.Allocator_Error
 	c.words, err[0] = make([]u64, per * nsnap + masks + (space + 63) / 64, allocator)
 	c.kinds, err[1] = make([]Snap_Kind, nk * nsnap, allocator)
 	c.lists, err[2] = make([]u32, lists, allocator)
@@ -238,6 +241,7 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	c.maps, err[4] = make([]bits.Id_Map, nk, allocator)
 	c.max_n, err[5] = slice.clone(max_n, allocator)
 	c.ptrs, err[6] = slice.clone(ptrs, allocator)
+	c.lanes, err[7] = make([]u32, lanes, allocator)
 	for e in err {
 		if e != nil {
 			common_destroy(c)
@@ -250,6 +254,7 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	// per 4 KiB in each of those ticks. Kes n4096: about 900 faults, 10 to 20 us a tick.
 	commit_pages(mem.slice_to_bytes(c.words))
 	commit_pages(mem.slice_to_bytes(c.lists))
+	commit_pages(mem.slice_to_bytes(c.lanes))
 	at := 0
 	for sn, i in snaps[:nsnap] {
 		sn.kinds = c.kinds[i * nk:][:nk]
@@ -264,12 +269,13 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 			at += pw
 		}
 	}
-	la := 0
+	la, ln := 0, 0
 	for kd, k in codec.kinds {
 		n := max_n[k]
 		c.maps[k] = id_map_make(kd.id_map, n)
-		c.scratch[k] = {s = c.lists[la:][:n], d = c.lists[la + n:][:n], c = c.lists[la + 2 * n:][:n], masks = c.words[at:][:n]}
+		c.scratch[k] = {s = c.lists[la:][:n], d = c.lists[la + n:][:n], c = c.lists[la + 2 * n:][:n], masks = c.words[at:][:n], lanes = c.lanes[ln:][:kd.fields * n]}
 		la += 3 * n
+		ln += kd.fields * n
 		at += n
 	}
 	c.bits = c.words[at:]
@@ -281,6 +287,7 @@ common_destroy :: proc(c: ^Snap_Common) {
 	delete(c.words, c.allocator)
 	delete(c.kinds, c.allocator)
 	delete(c.lists, c.allocator)
+	delete(c.lanes, c.allocator)
 	delete(c.scratch, c.allocator)
 	delete(c.maps, c.allocator)
 	delete(c.max_n, c.allocator)
@@ -736,7 +743,8 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 		}
 	}
 	if r.bad { return .Truncated }
-	if f := kd.get(r, h.cur, n, sc.s[:sc.ns], sc.c[:sc.nc], sc.masks); f != .None { return f }
+	l := Lanes{s_ids = sc.s[:sc.ns], c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes}
+	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
 	// and C holds neither (a C id must be present, a D id was not), so C has room.
 	// An id in both S and D is a change of every field, with no events (the lists are in id map
@@ -840,7 +848,8 @@ game_apply :: proc(c: ^Client, k: int, cur, prev: ^Snap_Kind, same_base: bool) {
 		for id in sc.c[:sc.nc] { sc.masks[id] = 0 }
 		if sc.nc > 0 { kd.diff(cur.blk, prev.blk, n, sc.c[:sc.nc], sc.masks) }
 	}
-	kd.apply(dst, cur.blk, n, sc.s[:sc.ns], nil)
-	kd.apply(dst, cur.blk, n, sc.c[:sc.nc], sc.masks)
+	// Spawns take every field; changes walk each field's list. sc.lanes is free here (get is done).
+	kd.apply(dst, cur.blk, n, &Lanes{s_ids = sc.s[:sc.ns]})
+	kd.apply(dst, cur.blk, n, &Lanes{c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes})
 	c.events[k] = {spawned = sc.s[:sc.ns], despawned = sc.d[:sc.nd]}
 }

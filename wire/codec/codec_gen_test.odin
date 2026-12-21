@@ -70,7 +70,7 @@ test_test_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: in
 	cap_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, cur, 12, 1, max_n), masks, ids, cs, log, "Test_Ship.heat", 0x200, u32, 0xffffffff)
 	cap_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, cur, 16, 1, max_n), masks, ids, cs, log, "Test_Ship.score", 0x4, u32, 0xffffffff)
 	cap_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, cur, 36, 1, max_n), masks, ids, sel, max_n, cs, log, "Test_Ship.yaw", 1, 0x20, 0.0, 0.0016, 625.0, 3927, true, 0.0)
-	if write_back { test_test_ship_apply(src, cur, max_n, ids, nil) }
+	if write_back { l := Lanes{s_ids = ids}; test_test_ship_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
@@ -175,66 +175,102 @@ test_test_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 }
 
 @(private = "file")
-test_test_ship_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+test_test_ship_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 38835, 0x87eb0, .Delta)
-	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 2448, 0x1aba, .Delta)
-	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 133, 0x11ac, .Delta)
-	lane_put(w, lane_region(u8, cur, 39, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 39, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x100, 5, 32, 18, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 10, 1024, 477, 0x29e, .Delta)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 189236, 0x63089, .Delta)
-	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 6788, 0x6d9, .Delta)
-	lane_put(w, lane_region(u32, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x200, 32, 4294967296, 531964108, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 608116, 0x7b3c9, .Delta)
-	lane_put(w, lane_region(u32, cur, 16, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 16, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 32, 4294967296, 4143558001, 0x0, .Raw)
-	lane_put(w, lane_region(u8, cur, 38, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 38, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x40, 2, 3, 0, 0x2, .Delta)
-	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[3 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[3 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 10, 1024, 905, 0x18d, .Delta)
-	lane_put(w, lane_region(u16, cur, 36, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 36, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x20, 12, 3927, 1851, 0x4be, .Wrap)
-	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 2, 4, 2, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 10, 1024, 666, 0x176, .Delta)
-	lane_put(w, lane_region(u16, cur, 34, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 34, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 10, 1001, 120, 0x2cc, .Delta)
-	lane_put(w, lane_region(u8, cur, 40, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 40, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 1, 2, 0, 0x0, .Raw)
+	li := lanes_split(l, max_n, 10)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 38835, 0x87eb0, .Delta)
+	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[1 * max_n:][:max_n], li.s[7], li.c[7], 13, 8001, 2448, 0x1aba, .Delta)
+	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[2 * max_n:][:max_n], li.s[7], li.c[7], 13, 8001, 133, 0x11ac, .Delta)
+	lane_put(w, lane_region(u8, cur, 39, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 39, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 5, 32, 18, 0x0, .Raw)
+	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[2 * max_n:][:max_n], li.s[4], li.c[4], 10, 1024, 477, 0x29e, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 189236, 0x63089, .Delta)
+	lane_put(w, lane_region(u16, cur, 28, 3, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 28, 3, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 13, 8001, 6788, 0x6d9, .Delta)
+	lane_put(w, lane_region(u32, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 12, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 531964108, 0x0, .Raw)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 608116, 0x7b3c9, .Delta)
+	lane_put(w, lane_region(u32, cur, 16, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 16, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 32, 4294967296, 4143558001, 0x0, .Raw)
+	lane_put(w, lane_region(u8, cur, 38, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 38, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 2, 3, 0, 0x2, .Delta)
+	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[3 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[3 * max_n:][:max_n], li.s[4], li.c[4], 10, 1024, 905, 0x18d, .Delta)
+	lane_put(w, lane_region(u16, cur, 36, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 36, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 12, 3927, 1851, 0x4be, .Wrap)
+	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 2, 0x0, .Raw)
+	lane_put(w, lane_region(u16, cur, 20, 4, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 20, 4, max_n)[1 * max_n:][:max_n], li.s[4], li.c[4], 10, 1024, 666, 0x176, .Delta)
+	lane_put(w, lane_region(u16, cur, 34, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 34, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 1001, 120, 0x2cc, .Delta)
+	lane_put(w, lane_region(u8, cur, 40, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 40, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 1, 2, 0, 0x0, .Raw)
 }
 
 @(private = "file")
-test_test_ship_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Fault {
+test_test_ship_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
+	li := lanes_split(l, max_n, 10)
 	ok := true
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 38835, 0x87eb0, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 2448, 0x1aba, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 133, 0x11ac, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 39, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x100, 5, 32, 18, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 10, 1024, 477, 0x29e, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 189236, 0x63089, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x80, 13, 8001, 6788, 0x6d9, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x200, 32, 4294967296, 531964108, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 608116, 0x7b3c9, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 16, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 32, 4294967296, 4143558001, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u8, blk, 38, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x40, 2, 3, 0, 0x2, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[3 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 10, 1024, 905, 0x18d, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 36, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x20, 12, 3927, 1851, 0x4be, .Wrap)
-	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 2, 4, 2, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 10, 1024, 666, 0x176, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 34, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 10, 1001, 120, 0x2cc, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 40, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 1, 2, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 38835, 0x87eb0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[1 * max_n:][:max_n], li.s[7], li.c[7], 13, 8001, 2448, 0x1aba, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[2 * max_n:][:max_n], li.s[7], li.c[7], 13, 8001, 133, 0x11ac, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 39, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 5, 32, 18, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[2 * max_n:][:max_n], li.s[4], li.c[4], 10, 1024, 477, 0x29e, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 189236, 0x63089, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 28, 3, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 13, 8001, 6788, 0x6d9, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 12, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 531964108, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 608116, 0x7b3c9, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 16, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 32, 4294967296, 4143558001, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u8, blk, 38, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 2, 3, 0, 0x2, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[3 * max_n:][:max_n], li.s[4], li.c[4], 10, 1024, 905, 0x18d, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 36, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 12, 3927, 1851, 0x4be, .Wrap)
+	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 2, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u16, blk, 20, 4, max_n)[1 * max_n:][:max_n], li.s[4], li.c[4], 10, 1024, 666, 0x176, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 34, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 1001, 120, 0x2cc, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 40, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 1, 2, 0, 0x0, .Raw)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
-	if !check_quat(lane_region(u16, blk, 20, 4, max_n), s_ids, c_ids, masks, max_n, 0x10, 10) { return .Quat }
+	if !check_quat(lane_region(u16, blk, 20, 4, max_n), li.s[4], li.c[4], max_n, 10) { return .Quat }
 	return .None
 }
 
 @(private = "file")
-test_test_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
+test_test_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^Lanes) {
 	s0 := (^#soa[]Test_Ship)(dst[0])^
-	apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.01)
-	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, blk, 20, 4, max_n), ids, masks, max_n, 0x10, 10)
-	apply_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, blk, 28, 3, max_n), ids, masks, max_n, 3, 0x80, -40.0, 0.01)
-	apply_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, blk, 34, 1, max_n), ids, masks, 0x2, 0)
-	apply_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, blk, 38, 1, max_n), ids, masks, 0x40, 0)
-	apply_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, blk, 39, 1, max_n), ids, masks, 0x100, u8)
-	apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 40, 1, max_n), ids, masks, 0x8, u8)
-	apply_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, blk, 12, 1, max_n), ids, masks, 0x200, u32)
-	apply_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, blk, 16, 1, max_n), ids, masks, 0x4, u32)
-	apply_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, blk, 36, 1, max_n), ids, masks, max_n, 1, 0x20, 0.0, 0.0016)
+	if l.masks == nil {
+		apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), l.s_ids, max_n, 3, -4096.0, 0.01)
+		apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, blk, 20, 4, max_n), l.s_ids, max_n, 10)
+		apply_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, blk, 28, 3, max_n), l.s_ids, max_n, 3, -40.0, 0.01)
+		apply_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, blk, 34, 1, max_n), l.s_ids, 0)
+		apply_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, blk, 38, 1, max_n), l.s_ids, 0)
+		apply_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, blk, 39, 1, max_n), l.s_ids, u8)
+		apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 40, 1, max_n), l.s_ids, u8)
+		apply_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, blk, 12, 1, max_n), l.s_ids, u32)
+		apply_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, blk, 16, 1, max_n), l.s_ids, u32)
+		apply_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, blk, 36, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.0016)
+		apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), l.c_ids, max_n, 3, -4096.0, 0.01)
+		apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, blk, 20, 4, max_n), l.c_ids, max_n, 10)
+		apply_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, blk, 28, 3, max_n), l.c_ids, max_n, 3, -40.0, 0.01)
+		apply_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, blk, 34, 1, max_n), l.c_ids, 0)
+		apply_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, blk, 38, 1, max_n), l.c_ids, 0)
+		apply_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, blk, 39, 1, max_n), l.c_ids, u8)
+		apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 40, 1, max_n), l.c_ids, u8)
+		apply_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, blk, 12, 1, max_n), l.c_ids, u32)
+		apply_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, blk, 16, 1, max_n), l.c_ids, u32)
+		apply_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, blk, 36, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.0016)
+		return
+	}
+	li := lanes_split(l, max_n, 10)
+	apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), li.s[0], max_n, 3, -4096.0, 0.01)
+	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, blk, 20, 4, max_n), li.s[4], max_n, 10)
+	apply_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, blk, 28, 3, max_n), li.s[7], max_n, 3, -40.0, 0.01)
+	apply_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, blk, 34, 1, max_n), li.s[1], 0)
+	apply_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, blk, 38, 1, max_n), li.s[6], 0)
+	apply_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, blk, 39, 1, max_n), li.s[8], u8)
+	apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 40, 1, max_n), li.s[3], u8)
+	apply_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, blk, 12, 1, max_n), li.s[9], u32)
+	apply_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, blk, 16, 1, max_n), li.s[2], u32)
+	apply_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, blk, 36, 1, max_n), li.s[5], max_n, 1, 0.0, 0.0016)
+	apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), li.c[0], max_n, 3, -4096.0, 0.01)
+	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, blk, 20, 4, max_n), li.c[4], max_n, 10)
+	apply_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, blk, 28, 3, max_n), li.c[7], max_n, 3, -40.0, 0.01)
+	apply_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, blk, 34, 1, max_n), li.c[1], 0)
+	apply_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, blk, 38, 1, max_n), li.c[6], 0)
+	apply_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, blk, 39, 1, max_n), li.c[8], u8)
+	apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 40, 1, max_n), li.c[3], u8)
+	apply_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, blk, 12, 1, max_n), li.c[9], u32)
+	apply_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, blk, 16, 1, max_n), li.c[2], u32)
+	apply_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, blk, 36, 1, max_n), li.c[5], max_n, 1, 0.0, 0.0016)
 }
 
 @(private = "file")
@@ -247,7 +283,7 @@ test_test_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: in
 	cap_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, cur, 12, 1, max_n), masks, ids, sel, max_n, cs, log, "Test_Unit.hp", 1, 0x4, 0.0, 0.1, 10.0, 10001, false, 0.0)
 	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), masks, ids, cs, log, "Test_Unit.kind", 0x8, u8, 0xff)
 	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), masks, ids, cs, log, "Test_Unit.alive", 0x2, u8, 0x1)
-	if write_back { test_test_unit_apply(src, cur, max_n, ids, nil) }
+	if write_back { l := Lanes{s_ids = ids}; test_test_unit_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
@@ -332,37 +368,55 @@ test_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 }
 
 @(private = "file")
-test_test_unit_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+test_test_unit_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 14, 10001, 8416, 0x1a84, .Delta)
-	lane_put(w, lane_region(u8, cur, 14, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 14, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 8, 256, 64, 0x0, .Raw)
-	lane_put(w, lane_region(u8, cur, 15, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 15, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 1, 2, 0, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 15085, 0x66bc3, .Delta)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 756384, 0xbf3aa, .Delta)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 364314, 0x5c4d5, .Delta)
+	li := lanes_split(l, max_n, 4)
+	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 14, 10001, 8416, 0x1a84, .Delta)
+	lane_put(w, lane_region(u8, cur, 14, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 14, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 8, 256, 64, 0x0, .Raw)
+	lane_put(w, lane_region(u8, cur, 15, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 15, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 1, 2, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 15085, 0x66bc3, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 756384, 0xbf3aa, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 364314, 0x5c4d5, .Delta)
 }
 
 @(private = "file")
-test_test_unit_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Fault {
+test_test_unit_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
+	li := lanes_split(l, max_n, 4)
 	ok := true
-	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 14, 10001, 8416, 0x1a84, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 14, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 8, 256, 64, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u8, blk, 15, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 1, 2, 0, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 15085, 0x66bc3, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 756384, 0xbf3aa, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 20, 819201, 364314, 0x5c4d5, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 14, 10001, 8416, 0x1a84, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 14, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 8, 256, 64, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u8, blk, 15, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 1, 2, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 15085, 0x66bc3, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 756384, 0xbf3aa, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 364314, 0x5c4d5, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
 }
 
 @(private = "file")
-test_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
+test_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^Lanes) {
 	s0 := (^#soa[]Test_Unit)(dst[0])^
-	apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), ids, masks, max_n, 3, 0x1, -4096.0, 0.01)
-	apply_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, blk, 12, 1, max_n), ids, masks, max_n, 1, 0x4, 0.0, 0.1)
-	apply_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, blk, 14, 1, max_n), ids, masks, 0x8, u8)
-	apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 15, 1, max_n), ids, masks, 0x2, u8)
+	if l.masks == nil {
+		apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), l.s_ids, max_n, 3, -4096.0, 0.01)
+		apply_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, blk, 12, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.1)
+		apply_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, blk, 14, 1, max_n), l.s_ids, u8)
+		apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 15, 1, max_n), l.s_ids, u8)
+		apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), l.c_ids, max_n, 3, -4096.0, 0.01)
+		apply_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, blk, 12, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.1)
+		apply_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, blk, 14, 1, max_n), l.c_ids, u8)
+		apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 15, 1, max_n), l.c_ids, u8)
+		return
+	}
+	li := lanes_split(l, max_n, 4)
+	apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), li.s[0], max_n, 3, -4096.0, 0.01)
+	apply_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, blk, 12, 1, max_n), li.s[2], max_n, 1, 0.0, 0.1)
+	apply_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, blk, 14, 1, max_n), li.s[3], u8)
+	apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 15, 1, max_n), li.s[1], u8)
+	apply_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, blk, 0, 3, max_n), li.c[0], max_n, 3, -4096.0, 0.01)
+	apply_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, blk, 12, 1, max_n), li.c[2], max_n, 1, 0.0, 0.1)
+	apply_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, blk, 14, 1, max_n), li.c[3], u8)
+	apply_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, blk, 15, 1, max_n), li.c[1], u8)
 }
 
 @(private = "file")
@@ -377,7 +431,7 @@ test_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, i
 	cap_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, cur, 6, 1, max_n), masks, ids, cs, log, "Test_Move.keys", 0x1, u16, 0x1f)
 	cap_int(([^]u16)(&s1.target), lane_region(u16, cur, 2, 1, max_n), masks, ids, cs, log, "Test_Aim.target", 0x10, 0, 4096)
 	cap_bits(([^]bool)(&s1.fire), lane_region(u8, cur, 7, 1, max_n), masks, ids, cs, log, "Test_Aim.fire", 0x4, u8, 0x1)
-	if write_back { test_input_apply(src, cur, max_n, ids, nil) }
+	if write_back { l := Lanes{s_ids = ids}; test_input_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
@@ -445,40 +499,61 @@ test_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 }
 
 @(private = "file")
-test_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {
+test_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	lane_put(w, lane_region(u8, cur, 4, 2, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 4, 2, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 13, 0x24, .Delta)
-	lane_put(w, lane_region(u8, cur, 4, 2, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 4, 2, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 226, 0x25, .Delta)
-	lane_put(w, lane_region(u8, cur, 7, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 7, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 1, 2, 1, 0x0, .Raw)
-	lane_put(w, lane_region(u8, cur, 6, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 6, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 5, 32, 19, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 2, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 2, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 12, 4096, 1134, 0x7e3, .Delta)
-	lane_put(w, lane_region(u16, cur, 0, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 0, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 12, 3927, 1631, 0xbfb, .Wrap)
+	li := lanes_split(l, max_n, 5)
+	lane_put(w, lane_region(u8, cur, 4, 2, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 4, 2, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 8, 251, 13, 0x24, .Delta)
+	lane_put(w, lane_region(u8, cur, 4, 2, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 4, 2, max_n)[1 * max_n:][:max_n], li.s[1], li.c[1], 8, 251, 226, 0x25, .Delta)
+	lane_put(w, lane_region(u8, cur, 7, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 7, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 1, 2, 1, 0x0, .Raw)
+	lane_put(w, lane_region(u8, cur, 6, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 6, 1, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 5, 32, 19, 0x0, .Raw)
+	lane_put(w, lane_region(u16, cur, 2, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 2, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 12, 4096, 1134, 0x7e3, .Delta)
+	lane_put(w, lane_region(u16, cur, 0, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 0, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 12, 3927, 1631, 0xbfb, .Wrap)
 }
 
 @(private = "file")
-test_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Fault {
+test_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
+	li := lanes_split(l, max_n, 5)
 	ok := true
-	ok &= lane_get(r, lane_region(u8, blk, 4, 2, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 13, 0x24, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 4, 2, max_n)[1 * max_n:][:max_n], s_ids, c_ids, masks, 0x2, 8, 251, 226, 0x25, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 7, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x4, 1, 2, 1, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u8, blk, 6, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x1, 5, 32, 19, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 2, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x10, 12, 4096, 1134, 0x7e3, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 0, 1, max_n)[0 * max_n:][:max_n], s_ids, c_ids, masks, 0x8, 12, 3927, 1631, 0xbfb, .Wrap)
+	ok &= lane_get(r, lane_region(u8, blk, 4, 2, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 8, 251, 13, 0x24, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 4, 2, max_n)[1 * max_n:][:max_n], li.s[1], li.c[1], 8, 251, 226, 0x25, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 7, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 1, 2, 1, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u8, blk, 6, 1, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 5, 32, 19, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u16, blk, 2, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 12, 4096, 1134, 0x7e3, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 0, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 12, 3927, 1631, 0xbfb, .Wrap)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
-	if !check_norm(lane_region(u8, blk, 4, 2, max_n), s_ids, c_ids, masks, max_n, 2, 0x2, -1.0, 0.008, 1.0) { return .Norm }
+	if !check_norm(lane_region(u8, blk, 4, 2, max_n), li.s[1], li.c[1], max_n, 2, -1.0, 0.008, 1.0) { return .Norm }
 	return .None
 }
 
 @(private = "file")
-test_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {
+test_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^Lanes) {
 	s0 := (^Test_Move)(dst[0])
 	s1 := (^Test_Aim)(dst[1])
-	apply_f32(([^]f32)(&s0.stick), lane_region(u8, blk, 4, 2, max_n), ids, masks, max_n, 2, 0x2, -1.0, 0.008)
-	apply_f32(([^]f32)(&s0.yaw), lane_region(u16, blk, 0, 1, max_n), ids, masks, max_n, 1, 0x8, 0.0, 0.0016)
-	apply_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, blk, 6, 1, max_n), ids, masks, 0x1, u16)
-	apply_int(([^]u16)(&s1.target), lane_region(u16, blk, 2, 1, max_n), ids, masks, 0x10, 0)
-	apply_bits(([^]bool)(&s1.fire), lane_region(u8, blk, 7, 1, max_n), ids, masks, 0x4, u8)
+	if l.masks == nil {
+		apply_f32(([^]f32)(&s0.stick), lane_region(u8, blk, 4, 2, max_n), l.s_ids, max_n, 2, -1.0, 0.008)
+		apply_f32(([^]f32)(&s0.yaw), lane_region(u16, blk, 0, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.0016)
+		apply_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, blk, 6, 1, max_n), l.s_ids, u16)
+		apply_int(([^]u16)(&s1.target), lane_region(u16, blk, 2, 1, max_n), l.s_ids, 0)
+		apply_bits(([^]bool)(&s1.fire), lane_region(u8, blk, 7, 1, max_n), l.s_ids, u8)
+		apply_f32(([^]f32)(&s0.stick), lane_region(u8, blk, 4, 2, max_n), l.c_ids, max_n, 2, -1.0, 0.008)
+		apply_f32(([^]f32)(&s0.yaw), lane_region(u16, blk, 0, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.0016)
+		apply_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, blk, 6, 1, max_n), l.c_ids, u16)
+		apply_int(([^]u16)(&s1.target), lane_region(u16, blk, 2, 1, max_n), l.c_ids, 0)
+		apply_bits(([^]bool)(&s1.fire), lane_region(u8, blk, 7, 1, max_n), l.c_ids, u8)
+		return
+	}
+	li := lanes_split(l, max_n, 5)
+	apply_f32(([^]f32)(&s0.stick), lane_region(u8, blk, 4, 2, max_n), li.s[1], max_n, 2, -1.0, 0.008)
+	apply_f32(([^]f32)(&s0.yaw), lane_region(u16, blk, 0, 1, max_n), li.s[3], max_n, 1, 0.0, 0.0016)
+	apply_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, blk, 6, 1, max_n), li.s[0], u16)
+	apply_int(([^]u16)(&s1.target), lane_region(u16, blk, 2, 1, max_n), li.s[4], 0)
+	apply_bits(([^]bool)(&s1.fire), lane_region(u8, blk, 7, 1, max_n), li.s[2], u8)
+	apply_f32(([^]f32)(&s0.stick), lane_region(u8, blk, 4, 2, max_n), li.c[1], max_n, 2, -1.0, 0.008)
+	apply_f32(([^]f32)(&s0.yaw), lane_region(u16, blk, 0, 1, max_n), li.c[3], max_n, 1, 0.0, 0.0016)
+	apply_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, blk, 6, 1, max_n), li.c[0], u16)
+	apply_int(([^]u16)(&s1.target), lane_region(u16, blk, 2, 1, max_n), li.c[4], 0)
+	apply_bits(([^]bool)(&s1.fire), lane_region(u8, blk, 7, 1, max_n), li.c[2], u8)
 }
 
 @(private = "file")
@@ -572,7 +647,7 @@ test_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Aim.fire's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = test_kinds[:], wire_order = test_wire_order[:], build_hash = TEST_BUILD_HASH, gen_version = 3}
+	c = Codec{kinds = test_kinds[:], wire_order = test_wire_order[:], build_hash = TEST_BUILD_HASH, gen_version = 4}
 	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, full_bits = 46, field_names = test_input_names[:], id_map = {mul = 0xb91b6ee5, xor = 0x1fcb806f},
 	capture = test_input_capture, diff = test_input_diff, put = test_input_put, get = test_input_get, apply = test_input_apply}
 	return c, true

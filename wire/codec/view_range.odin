@@ -24,22 +24,27 @@ worker_init :: proc(s: ^Server, wk: ^Worker) -> bool {
 		return false
 	}
 	sum_n := s.view.sum_n
-	errs: [5]mem.Allocator_Error
+	lanes := 0
+	for kd, k in s.codec.kinds { lanes += kd.fields * s.max_n[k] }
+	errs: [6]mem.Allocator_Error
 	wk.scratch, errs[0] = make([]Kind_Scratch, len(s.max_n), s.allocator)
 	wk.lists, errs[1] = make([]u32, 3 * sum_n, s.allocator)
 	wk.words, errs[2] = make([]u64, sum_n + len(s.bits), s.allocator)
 	wk.out, errs[3] = make([]u8, endpoint.MAX_MESSAGE, s.allocator)
 	wk.log, errs[4] = make([dynamic]u32, 0, sum_n, s.allocator)
+	wk.lanes, errs[5] = make([]u32, lanes, s.allocator)
 	for e in errs {
 		if e != nil {
 			worker_free(wk)
 			return false
 		}
 	}
-	la, at := 0, 0
+	la, at, ln := 0, 0, 0
 	for n, k in s.max_n {
-		wk.scratch[k] = {s = wk.lists[la:][:n], d = wk.lists[la + n:][:n], c = wk.lists[la + 2 * n:][:n], masks = wk.words[at:][:n]}
+		f := s.codec.kinds[k].fields
+		wk.scratch[k] = {s = wk.lists[la:][:n], d = wk.lists[la + n:][:n], c = wk.lists[la + 2 * n:][:n], masks = wk.words[at:][:n], lanes = wk.lanes[ln:][:f * n]}
 		la += 3 * n
+		ln += f * n
 		at += n
 	}
 	wk.bits = wk.words[at:]

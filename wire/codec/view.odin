@@ -184,6 +184,7 @@ Worker :: struct {
 	log_failed: bool, // the log could not grow
 	range:   []^Peer, // the last range's peers, for worker_replay's table growth
 	lists:   []u32, // own scratch lists and words (worker_init)
+	lanes:   []u32, // own Lanes.ids, every kind's fields * max_n (worker_init)
 	words:   []u64,
 	// An encode's snaps: cur's blocks are the history's newest, base's a dense record's or this
 	// worker's gather blocks, which select_ops fills with the base rows of the C candidates
@@ -303,6 +304,7 @@ worker_free :: proc(wk: ^Worker) {
 	if !wk.direct {
 		delete(wk.scratch, wk.allocator)
 		delete(wk.lists, wk.allocator)
+		delete(wk.lanes, wk.allocator)
 		delete(wk.words, wk.allocator)
 		delete(wk.out, wk.allocator)
 		delete(wk.log)
@@ -1205,7 +1207,8 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		}
 		w = lw
 		when WIRE_BIT_TRACE { bit_trace.masks += bits.written(&w) - at; at = bits.written(&w) }
-		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], sc.s[:ns], sc.c[:nc], sc.masks)
+		l := Lanes{s_ids = sc.s[:ns], c_ids = sc.c[:nc], masks = sc.masks, ids = sc.lanes}
+		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], &l)
 		when WIRE_BIT_TRACE { bit_trace.fields += bits.written(&w) - at }
 	}
 	when WIRE_BIT_TRACE { bit_trace.total += bits.written(&w) }
