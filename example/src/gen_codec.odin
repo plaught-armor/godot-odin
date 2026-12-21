@@ -34,10 +34,10 @@ NET_BUILD_HASH :: u64(0xaa3bee2b5329952e)
 net_net_unit_names := [?]string{"Net_Unit.pos", "Net_Unit.hp", "Net_Unit.kind", "Net_Unit.alive"}
 
 @(private = "file")
-net_net_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+net_net_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Net_Unit)(src[0])^
-	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Net_Unit.pos", 3, 0x8, -4096.0, 0.01, 100.0, 819201, false, 0.0)
-	codec.cap_f32(([^]f32)(raw_data(s0.hp)), codec.lane_region(u16, cur, 12, 1, max_n), masks, ids, max_n, cs, log, "Net_Unit.hp", 1, 0x2, 0.0, 0.5, 2.0, 2001, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Net_Unit.pos", 3, 0x8, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.hp)), codec.lane_region(u16, cur, 12, 1, max_n), masks, ids, sel, max_n, cs, log, "Net_Unit.hp", 1, 0x2, 0.0, 0.5, 2.0, 2001, false, 0.0)
 	codec.cap_int(([^]Net_Kind)(raw_data(s0.kind)), codec.lane_region(u8, cur, 14, 1, max_n), masks, ids, cs, log, "Net_Unit.kind", 0x1, 0, 3)
 	codec.cap_bits(([^]bool)(raw_data(s0.alive)), codec.lane_region(u8, cur, 15, 1, max_n), masks, ids, cs, log, "Net_Unit.alive", 0x4, u8, 0x1)
 	if write_back { net_net_unit_apply(src, cur, max_n, ids, nil) }
@@ -314,7 +314,7 @@ net_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Net_Say.text's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH, gen_version = 2}
+	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH, gen_version = 3}
 	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = net_msg_put_any, get = net_msg_get_any, leaf_names = net_msg_leaves[:], stride = size_of(Net_Msg), arena = NET_MSG_ARENA}
 	return c, true
 }

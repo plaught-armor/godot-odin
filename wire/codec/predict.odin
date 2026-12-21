@@ -475,7 +475,7 @@ pred_capture :: proc(p: ^Predict, t: u32, stale: bool) {
 			}
 		}
 		// In place over the fallback; old aliases cur, as capture saves each slot before it writes it.
-		if nl > 0 { kd.capture(c.ptrs[k:][:1], pk.cur, pk.masks, n, pk.list[:nl], true, &pk.cap, p.log) }
+		if nl > 0 { kd.capture(c.ptrs[k:][:1], pk.cur, pk.masks, n, pk.list[:nl], nil, true, &pk.cap, p.log) }
 		blk := pred_rows(&pk, kd, e)
 		for m := pk.used; m != 0; m &= m - 1 {
 			slot := u32(intrinsics.count_trailing_zeros(m))

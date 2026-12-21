@@ -26,10 +26,10 @@ OFF_BUILD_HASH :: u64(0x124dbc88a2d7a5f0)
 off_bench_unit_names := [?]string{"Bench_Unit.pos", "Bench_Unit.hp", "Bench_Unit.kind", "Bench_Unit.alive"}
 
 @(private = "file")
-off_bench_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+off_bench_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Bench_Unit)(src[0])^
-	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Bench_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
-	codec.cap_f32(([^]f32)(raw_data(s0.hp)), codec.lane_region(u16, cur, 12, 1, max_n), masks, ids, max_n, cs, log, "Bench_Unit.hp", 1, 0x2, 0.0, 0.1, 10.0, 10001, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Bench_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.hp)), codec.lane_region(u16, cur, 12, 1, max_n), masks, ids, sel, max_n, cs, log, "Bench_Unit.hp", 1, 0x2, 0.0, 0.1, 10.0, 10001, false, 0.0)
 	codec.cap_bits(([^]u8)(raw_data(s0.kind)), codec.lane_region(u8, cur, 14, 1, max_n), masks, ids, cs, log, "Bench_Unit.kind", 0x4, u8, 0xff)
 	codec.cap_bits(([^]bool)(raw_data(s0.alive)), codec.lane_region(u8, cur, 15, 1, max_n), masks, ids, cs, log, "Bench_Unit.alive", 0x8, u8, 0x1)
 	if write_back { off_bench_unit_apply(src, cur, max_n, ids, nil) }
@@ -179,6 +179,6 @@ off_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Bench_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = off_kinds[:], wire_order = off_wire_order[:], build_hash = OFF_BUILD_HASH, gen_version = 2}
+	c = codec.Codec{kinds = off_kinds[:], wire_order = off_wire_order[:], build_hash = OFF_BUILD_HASH, gen_version = 3}
 	return c, true
 }

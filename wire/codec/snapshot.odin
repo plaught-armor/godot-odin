@@ -59,6 +59,12 @@ import "../transport"
 import "../endpoint"
 
 SNAP_RING :: 64
+
+// server_capture hands a capture the selection's bitset as well as its list when the selection
+// misses at most 1 / CAPTURE_DENSE of the slots: then quantizing whole blocks of 4 contiguous lanes
+// beats gathering the listed ones. Measured at n 4096 (x86-64-v3): the bitset is 13% faster at
+// every slot, 8% at 15 in 16, 4% at 7 in 8, and 2% slower at 3 in 4, 17% at 1 in 2.
+CAPTURE_DENSE :: 8
 SNAP_BACK_BITS :: 6
 SNAP_SLACK_BITS :: 8
 SLACK_NONE :: i8(-128) // the server holds no input for this client
@@ -455,7 +461,10 @@ server_capture :: proc(s: ^Server) -> bool {
 			}
 		}
 		rec := h.rec[t % SNAP_RING]
-		kd.capture(s.ptrs[k:][:1], h.cur, nil if rec.dense else masks, n, ids, s.write_back, &s.capture[k], s.log)
+		// A selection of nearly every slot goes as its bitset too: the float fields then walk it
+		// in blocks of 4 contiguous lanes.
+		sel := f.sel if rec.dense && len(ids) * CAPTURE_DENSE >= n * (CAPTURE_DENSE - 1) else nil
+		kd.capture(s.ptrs[k:][:1], h.cur, nil if rec.dense else masks, n, ids, sel, s.write_back, &s.capture[k], s.log)
 		if rec.dense { kd.diff(h.cur, h.arena[rec.at:][:n * kd.row], n, ids, masks) }
 		// The diff copied the bits it read; a write back changed them again.
 		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids, nil) }

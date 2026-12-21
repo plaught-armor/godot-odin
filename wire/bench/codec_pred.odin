@@ -27,11 +27,11 @@ PRED_BUILD_HASH :: u64(0x2650021fb3c3029c)
 pred_bench_ship_names := [?]string{"Bench_Ship.pos", "Bench_Ship.rot", "Bench_Ship.vel"}
 
 @(private = "file")
-pred_bench_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+pred_bench_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Bench_Ship)(src[0])^
-	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Bench_Ship.pos", 3, 0x2, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Bench_Ship.pos", 3, 0x2, -4096.0, 0.01, 100.0, 819201, false, 0.0)
 	codec.cap_quat(([^][4]f32)(raw_data(s0.rot)), codec.lane_region(u16, cur, 12, 4, max_n), masks, ids, max_n, cs, log, "Bench_Ship.rot", 0x4, 10)
-	codec.cap_f32(([^]f32)(raw_data(s0.vel)), codec.lane_region(u16, cur, 20, 3, max_n), masks, ids, max_n, cs, log, "Bench_Ship.vel", 3, 0x1, -40.0, 0.01, 100.0, 8001, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.vel)), codec.lane_region(u16, cur, 20, 3, max_n), masks, ids, sel, max_n, cs, log, "Bench_Ship.vel", 3, 0x1, -40.0, 0.01, 100.0, 8001, false, 0.0)
 	if write_back { pred_bench_ship_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -160,9 +160,9 @@ pred_bench_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: in
 pred_input_names := [?]string{"Bench_Move.stick"}
 
 @(private = "file")
-pred_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+pred_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Bench_Move)(src[0])
-	codec.cap_f32(([^]f32)(&s0.stick), codec.lane_region(u8, cur, 0, 2, max_n), masks, ids, max_n, cs, log, "Bench_Move.stick", 2, 0x1, -1.0, 0.008, 125.0, 251, false, 1.0)
+	codec.cap_f32(([^]f32)(&s0.stick), codec.lane_region(u8, cur, 0, 2, max_n), masks, ids, sel, max_n, cs, log, "Bench_Move.stick", 2, 0x1, -1.0, 0.008, 125.0, 251, false, 1.0)
 	if write_back { pred_input_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -275,7 +275,7 @@ pred_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) 
 		if log != nil { log(.Error, "wire: Bench_Move.stick's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = pred_kinds[:], wire_order = pred_wire_order[:], build_hash = PRED_BUILD_HASH, gen_version = 2}
+	c = codec.Codec{kinds = pred_kinds[:], wire_order = pred_wire_order[:], build_hash = PRED_BUILD_HASH, gen_version = 3}
 	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, full_bits = 16, field_names = pred_input_names[:], id_map = {mul = 0x6270cafb, xor = 0xa295f8c9},
 	capture = pred_input_capture, diff = pred_input_diff, put = pred_input_put, get = pred_input_get, apply = pred_input_apply}
 	return c, true

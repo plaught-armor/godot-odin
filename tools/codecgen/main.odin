@@ -723,7 +723,7 @@ emit_src :: proc(b: ^strings.Builder, k: ^Kind, arg: string) {
 }
 
 // wire/codec's CODEC_GEN_VERSION: the contract of the procs this writes. Bump both together.
-CODEC_GEN_VERSION :: 2
+CODEC_GEN_VERSION :: 3
 
 region :: proc(W: string, f: ^Field, blk: string) -> string {
 	return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)", W, f.storage, blk, f.at, f.n)
@@ -736,7 +736,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintln(b, "}\n")
 
 	// capture
-	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
 	emit_src(b, k, "src")
 	for &f in k.fields {
 		bit := u64(1) << uint(f.bit)
@@ -744,7 +744,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 		sp := src_ptr(k, &f)
 		switch f.form {
 		case .F32:
-			fmt.sbprintfln(b, "\t%scap_f32(%s, %s, masks, ids, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %v, %s)", W, sp, region(W, &f, "cur"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.wrap, flt(f.norm))
+			fmt.sbprintfln(b, "\t%scap_f32(%s, %s, masks, ids, sel, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %v, %s)", W, sp, region(W, &f, "cur"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.wrap, flt(f.norm))
 		case .Int:
 			fmt.sbprintfln(b, "\t%scap_int(%s, %s, masks, ids, cs, log, %s, 0x%x, %d, %d)", W, sp, region(W, &f, "cur"), name, bit, f.imin, f.steps)
 		case .Bits:

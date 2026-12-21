@@ -43,6 +43,7 @@ package codec
 import "base:intrinsics"
 import "core:math"
 import "core:mem"
+import "core:simd"
 import "../bits"
 import "../transport"
 
@@ -80,7 +81,7 @@ Capture_Stats :: struct {
 	bad:              []u64, // the server's: bit id set when a capture clamped or kept a field of id
 }
 
-Capture_Proc :: #type proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc)
+Capture_Proc :: #type proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc)
 Diff_Proc :: #type proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64)
 Put_Proc :: #type proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64)
 Get_Proc :: #type proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> Fault
@@ -99,7 +100,9 @@ Raw_Op :: enum u8 {
 //   capture  quantizes the game's fields of ids into cur, in place: cur holds each id's previous
 //            value (zero for an id spawned since), which a NaN or Inf field keeps. Unless masks is
 //            nil, it ORs into masks[id] the bit of every field whose lanes it changed. The server
-//            passes only the ids its change filter picks (server_capture). With write_back it then dequantizes into the game's fields, so
+//            passes only the ids its change filter picks (server_capture). sel, when not nil, is
+//            the bitset of ids (max_n bits) and masks is nil: a field may then walk the bitset in
+//            blocks instead of the list. With write_back it then dequantizes into the game's fields, so
 //            the server simulates what clients see.
 //   diff     ORs into masks[id] a bit per field whose lanes differ between cur and base (base nil:
 //            against zero, which is what a spawn is coded against). ids nil: sets masks[i] for every one
@@ -151,7 +154,7 @@ Codec :: struct {
 
 // The generated procs' contract: tools/codecgen writes it into every Codec, and bumps it with
 // any change to what a generated proc takes or does.
-CODEC_GEN_VERSION :: 2
+CODEC_GEN_VERSION :: 3
 
 // The id map for ids < max_n: a bijection on 2^b, b the bits of max_n - 1.
 id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> bits.Id_Map {
@@ -416,55 +419,166 @@ dequant_f32 :: #force_inline proc "contextless" (k: u32, $MIN, $Q: f64) -> f32 {
 // non-finite keeps all its components' previous values. With LIMIT above zero the field carries a
 // norm<= bound: after quantizing, a vector whose norm is past LIMIT is scaled onto it and quantized
 // again, rounding toward zero, and reported as clamped. The field's bit in masks compares the final
-// lanes against the previous ones.
-cap_f32 :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64) {
+// lanes against the previous ones. sel (the bitset of ids, masks nil) takes the dense path.
+cap_f32 :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, ids: []u32, sel: []u64, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64) {
+	when LIMIT == 0 && STEPS <= 1 << 31 {
+		if sel != nil {
+			assert(masks == nil, "wire: capture: a bitset of ids comes without masks")
+			cap_f32_sel(src, dst, sel, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP)
+			return
+		}
+	}
 	if masks == nil { cap_f32_ids(src, dst, masks, ids, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, LIMIT, false) } else { cap_f32_ids(src, dst, masks, ids, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, LIMIT, true) }
 }
 
 @(private = "file")
 cap_f32_ids :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64, $TRACK: bool) {
-	for id in ids {
-		x := src[int(id) * N:][:N]
-		finite := true
-		for c in 0 ..< N { finite &= is_finite(x[c]) }
-		if !finite {
-			bad := x[0]
-			for c in 0 ..< N { if !is_finite(x[c]) { bad = x[c] } }
-			log_nonfinite(log, cs, BIT, name, id, f64(bad))
+	i := 0
+	// Four ids at a time, every lane quantized at once. A block with a lane the vector path does
+	// not finish (non-finite, clamped, or a wrap past 2^31) runs the scalar path on all its ids in
+	// order, so the logs, the counts and the kept values are the scalar path's.
+	when LIMIT == 0 && STEPS <= 1 << 31 {
+		#no_bounds_check for ; i + 4 <= len(ids); i += 4 {
+			id4 := ids[i:][:4]
+			q: [N]#simd[4]u32
+			bad: #simd[4]u64
+			for c in 0 ..< N {
+				x := #simd[4]f32{src[int(id4[0]) * N + c], src[int(id4[1]) * N + c], src[int(id4[2]) * N + c], src[int(id4[3]) * N + c]}
+				k, b := quant_f32x4(x, MIN, INV_Q, STEPS, WRAP)
+				q[c] = k
+				bad |= b
+			}
+			if simd.reduce_or(bad) != 0 {
+				for id in id4 { cap_f32_id(src, dst, masks, id, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, LIMIT, TRACK) }
+				continue
+			}
+			for j in 0 ..< 4 {
+				id := int(id4[j])
+				when TRACK {
+					diff: T
+					for c in 0 ..< N { diff |= dst[c * max_n + id] ~ T(simd.extract(q[c], j)) }
+					masks[id] |= BIT if diff != 0 else 0
+				}
+				for c in 0 ..< N { dst[c * max_n + id] = T(simd.extract(q[c], j)) }
+			}
+		}
+	}
+	for id in ids[i:] { cap_f32_id(src, dst, masks, id, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, LIMIT, TRACK) }
+}
+
+// The dense path of cap_f32: the ids are the bits of sel, walked 4 at a time from the source's
+// contiguous lanes. A block's unselected lanes are read, and then their old values stored back. A
+// selected lane the vector path does not finish sends the block's selected ids, in order, down the
+// scalar path, as cap_f32_ids.
+@(private = "file")
+cap_f32_sel :: #force_no_inline proc(src: [^]f32, dst: []$T, sel: []u64, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool) {
+	V :: #simd[4]T
+	n4 := max_n &~ 3
+	assert(len(sel) * 64 >= max_n && len(dst) >= N * max_n)
+	#no_bounds_check for i := 0; i < n4; i += 4 {
+		m := (sel[i >> 6] >> uint(i & 63)) & 0xf
+		if m == 0 { continue }
+		q: [N]#simd[4]u32
+		bad: #simd[4]u64
+		for c in 0 ..< N {
+			x := #simd[4]f32{src[i * N + c], src[(i + 1) * N + c], src[(i + 2) * N + c], src[(i + 3) * N + c]}
+			k, b := quant_f32x4(x, MIN, INV_Q, STEPS, WRAP)
+			q[c] = k
+			bad |= b
+		}
+		if simd.reduce_or(bad & cast(#simd[4]u64)simd.lanes_ne(#simd[4]u64{1, 2, 4, 8} & u64(m), 0)) != 0 {
+			for j in 0 ..< 4 {
+				if m >> uint(j) & 1 != 0 { cap_f32_id(src, dst, nil, u32(i + j), max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, 0, false) }
+			}
 			continue
 		}
-		q: [N]T
+		pick := simd.lanes_ne(V{1, 2, 4, 8} & V(T(m)), 0)
 		for c in 0 ..< N {
-			k, clamped := quant_f32(x[c], MIN, INV_Q, STEPS, WRAP)
-			if clamped { log_clamp(log, cs, BIT, name, id, f64(x[c])) }
-			q[c] = T(k)
+			at := (^V)(&dst[c * max_n + i])
+			intrinsics.unaligned_store(at, simd.select(pick, cast(V)q[c], intrinsics.unaligned_load(at)))
 		}
-		when LIMIT > 0 {
-			v: [N]f64
-			sum: f64
-			for c in 0 ..< N {
-				v[c] = f64(dequant_f32(u32(q[c]), MIN, Q))
-				sum += v[c] * v[c]
-			}
-			if sum > LIMIT * LIMIT {
-				log_clamp(log, cs, BIT, name, id, math.sqrt(sum))
-				s := LIMIT / math.sqrt(sum)
-				for c in 0 ..< N {
-					// Round toward zero, so the scaled vector stays inside the bound.
-					t := (v[c] * s - MIN) * INV_Q
-					zero := -MIN * INV_Q
-					k := floor_f64(t) if t >= zero else ceil_f64(t)
-					q[c] = T(clamp(k, 0, f64(STEPS - 1)))
-				}
-			}
-		}
-		when TRACK {
-			diff: T
-			for c in 0 ..< N { diff |= dst[c * max_n + int(id)] ~ q[c] }
-			masks[id] |= BIT if diff != 0 else 0
-		}
-		for c in 0 ..< N { dst[c * max_n + int(id)] = q[c] }
 	}
+	for i in n4 ..< max_n {
+		if sel[i >> 6] >> uint(i & 63) & 1 != 0 { cap_f32_id(src, dst, nil, u32(i), max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, 0, false) }
+	}
+}
+
+// quant_f32 on 4 lanes, for every lane that is finite and lands inside [0, STEPS) (WRAP: whose
+// index before the wrap is inside [-2^31, 2^31)). bad is nonzero on the other lanes, whose k is
+// not defined. The same f64 operations as quant_f32, in the same order, so the same results.
+quant_f32x4 :: #force_inline proc "contextless" (x: #simd[4]f32, $MIN, $INV_Q: f64, $STEPS: u64, $WRAP: bool) -> (k: #simd[4]u32, bad: #simd[4]u64) {
+	F :: #simd[4]f64
+	I :: #simd[4]i32
+	#assert(STEPS <= 1 << 31)
+	xb := simd.to_bits(x)
+	bad = cast(#simd[4]u64)simd.lanes_eq(xb & 0x7f80_0000, 0x7f80_0000)
+	t := (cast(F)x - F(MIN)) * F(INV_Q) + 0.5
+	when WRAP {
+		// floor by the truncating convert, one less where that rounded up, as quant_f32.
+		bad |= ~(simd.lanes_ge(t, -2147483648.0) & simd.lanes_lt(t, 2147483648.0))
+		i := cast(I)t
+		i += cast(I)simd.lanes_gt(cast(F)i, t)
+		when STEPS & (STEPS - 1) == 0 {
+			k = cast(#simd[4]u32)(i & I(STEPS - 1))
+		} else {
+			// The floored remainder, in f64, exact: a and STEPS are integers below 2^31, and a
+			// quotient off an integer is at least 1 / STEPS from it, far more than its rounding.
+			a := cast(F)i
+			d := a / F(STEPS)
+			f := cast(I)d
+			f += cast(I)simd.lanes_gt(cast(F)f, d)
+			k = cast(#simd[4]u32)cast(I)(a - F(STEPS) * cast(F)f)
+		}
+	} else {
+		bad |= simd.lanes_lt(t, 0) | simd.lanes_ge(t, F(STEPS))
+		k = cast(#simd[4]u32)cast(I)t
+	}
+	return
+}
+
+// One id of cap_f32: the scalar path, and the oracle of the vector paths' tests.
+@(private)
+cap_f32_id :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, id: u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64, $TRACK: bool) {
+	x := src[int(id) * N:][:N]
+	finite := true
+	for c in 0 ..< N { finite &= is_finite(x[c]) }
+	if !finite {
+		bad := x[0]
+		for c in 0 ..< N { if !is_finite(x[c]) { bad = x[c] } }
+		log_nonfinite(log, cs, BIT, name, id, f64(bad))
+		return
+	}
+	q: [N]T
+	for c in 0 ..< N {
+		k, clamped := quant_f32(x[c], MIN, INV_Q, STEPS, WRAP)
+		if clamped { log_clamp(log, cs, BIT, name, id, f64(x[c])) }
+		q[c] = T(k)
+	}
+	when LIMIT > 0 {
+		v: [N]f64
+		sum: f64
+		for c in 0 ..< N {
+			v[c] = f64(dequant_f32(u32(q[c]), MIN, Q))
+			sum += v[c] * v[c]
+		}
+		if sum > LIMIT * LIMIT {
+			log_clamp(log, cs, BIT, name, id, math.sqrt(sum))
+			s := LIMIT / math.sqrt(sum)
+			for c in 0 ..< N {
+				// Round toward zero, so the scaled vector stays inside the bound.
+				t := (v[c] * s - MIN) * INV_Q
+				zero := -MIN * INV_Q
+				k := floor_f64(t) if t >= zero else ceil_f64(t)
+				q[c] = T(clamp(k, 0, f64(STEPS - 1)))
+			}
+		}
+	}
+	when TRACK {
+		diff: T
+		for c in 0 ..< N { diff |= dst[c * max_n + int(id)] ~ q[c] }
+		masks[id] |= BIT if diff != 0 else 0
+	}
+	for c in 0 ..< N { dst[c * max_n + int(id)] = q[c] }
 }
 
 apply_f32 :: #force_inline proc "contextless" (dst: [^]f32, src: []$T, ids: []u32, masks: []u64, max_n: int, $N: int, $BIT: u64, $MIN, $Q: f64) {

@@ -30,9 +30,9 @@ NETSYNC_BUILD_HASH :: u64(0xbe93a1e973fe1642)
 netsync_netsync_ent_names := [?]string{"Netsync_Ent.pos"}
 
 @(private = "file")
-netsync_netsync_ent_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+netsync_netsync_ent_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Netsync_Ent)(src[0])^
-	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
 	if write_back { netsync_netsync_ent_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -285,7 +285,7 @@ netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: boo
 		if log != nil { log(.Error, "wire: Netsync_Chat.channel's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 2}
+	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 3}
 	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = netsync_msg_put_any, get = netsync_msg_get_any, leaf_names = netsync_msg_leaves[:], stride = size_of(Netsync_Msg), arena = NETSYNC_MSG_ARENA}
 	return c, true
 }

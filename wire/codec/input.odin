@@ -131,7 +131,7 @@ input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool
 	// Capture works in place and keeps a field's old value on NaN or Inf: start from the
 	// previous tick's row. old aliases cur; capture saves each slot before it writes it.
 	copy(cur, prev)
-	kd.capture(src, cur, masks[:], 1, ids[:], true, &c.capture, c.log)
+	kd.capture(src, cur, masks[:], 1, ids[:], nil, true, &c.capture, c.log)
 	c.have = min(c.have + 1, INPUT_COPIES) if tick == c.newest + 1 else 1
 	c.newest = tick
 	return true
