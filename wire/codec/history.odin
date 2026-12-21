@@ -34,8 +34,11 @@ History :: struct {
 	ids:     []u32, // max_n: a record's ids while it is packed
 	masks:   []u64, // max_n: per id, the fields the newest capture changed; zero for an id it did not quantize
 	rec:     [SNAP_RING]Record,
-	arena:   []u8, // the records: one slot of max_n rows each
-	slot:    int, // bytes per arena slot
+	arena:   []u8, // the records: one slot of max_n rows each, or capped a ring of bytes
+	slot:    int, // bytes per arena slot (a dense record's, rounded up to 64)
+	capped:  bool, // the server's, opt-in: records take their own size from a ring of bytes
+	head:    int, // capped: the byte past the newest record
+	oldest:  u32, // capped: the oldest tick whose record the arena still holds
 	w:       int, // words of max_n bits
 	spare:   int, // the client's: the slot no ring tick holds, where a packet's record goes until it applies; -1 on the server
 }
@@ -52,14 +55,17 @@ HISTORY_DENSE_CLIENT :: 4
 
 @(private)
 // A slot per ring tick, record t in slot t % SNAP_RING; with spare (the client's) one more, and a
-// ring tick's slot moves as records commit.
-history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, allocator: mem.Allocator) -> bool {
+// ring tick's slot moves as records commit. Capped (cap bytes, the server's, at least a slot), the
+// arena is a ring of cap bytes instead (history_place).
+history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allocator: mem.Allocator) -> bool {
 	h^ = {}
 	w := (n + 63) / 64
 	bw := kd.row * n
 	slots := SNAP_RING + int(spare)
 	h.w = w
 	h.slot = (bw + 63) &~ 63
+	assert(cap == 0 || (!spare && cap >= h.slot), "wire: codec: a history cap below a dense record")
+	h.capped = cap > 0
 	h.spare = SNAP_RING if spare else -1
 	for &r, i in h.rec { r.j = i }
 	errs: [6]mem.Allocator_Error
@@ -68,7 +74,7 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, allocator: mem
 	h.rank, errs[2] = make([]u32, slots * w, allocator)
 	h.ids, errs[3] = make([]u32, n, allocator)
 	h.masks, errs[5] = make([]u64, n, allocator)
-	h.arena, errs[4] = mem.make_aligned([]u8, slots * h.slot, 64, allocator)
+	h.arena, errs[4] = mem.make_aligned([]u8, cap &~ 63 if h.capped else slots * h.slot, 64, allocator)
 	for e in errs {
 		if e != nil {
 			history_destroy(h, allocator)
@@ -114,14 +120,14 @@ history_set :: #force_inline proc "contextless" (h: ^History, j: int) -> []u64 {
 @(private)
 history_put :: proc(h: ^History, kd: ^Kind, n: int, t: u32) {
 	ti := t % SNAP_RING
-	h.rec[ti] = history_pack(h, kd, n, h.rec[ti].j)
+	h.rec[ti] = history_pack(h, kd, n, h.rec[ti].j, t)
 	h.rec[ti].tick = t
 }
 
-// Packs a record into slot j from cur: the rows of the ids set in slot j's bitset. Its tick is 0
-// until the caller sets it.
+// Packs record t into slot j from cur: the rows of the ids set in slot j's bitset; capped, at the
+// bytes history_place gives it. Its tick is 0 until the caller sets it.
 @(private)
-history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int) -> Record {
+history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int, t: u32) -> Record {
 	ch := h.has[j * h.w:][:h.w]
 	rank := h.rank[j * h.w:][:h.w]
 	acc := 0
@@ -130,10 +136,11 @@ history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int) -> Record {
 		acc += int(intrinsics.count_ones(word))
 	}
 	m := acc
-	at := j * h.slot
-	// A slot per ring tick, so a record never straddles another.
-	assert(m <= n && at + n * kd.row <= len(h.arena), "wire: codec: a history record runs past its arena slot")
 	dense := m * HISTORY_DENSE >= n
+	at := history_place(h, kd, n, t, n if dense else m) if h.capped else j * h.slot
+	// A slot per ring tick, or capped no record left past history_place's, so a record never
+	// straddles another.
+	assert(m <= n && at + (n if dense else m) * kd.row <= len(h.arena), "wire: codec: a history record runs past its arena slot")
 	if dense {
 		copy(h.arena[at:][:n * kd.row], h.cur)
 	} else {
@@ -141,6 +148,28 @@ history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int) -> Record {
 		rows_move(kd, h.arena[at:][:m * kd.row], m, nil, h.cur, n, h.ids[:m])
 	}
 	return {m = m, at = at, dense = dense, j = j}
+}
+
+// Capped: the byte offset for record t of rows rows, at the head of the ring of bytes, or at its
+// start when it would run past the end. The records it overlaps go, and on a wrap those past the
+// head too: they are the oldest, as records go in tick order, so the records left are those of
+// every tick from h.oldest. A base below h.oldest - 1 takes a full (Server.reach).
+@(private)
+history_place :: proc(h: ^History, kd: ^Kind, n: int, t: u32, rows: int) -> int {
+	sz := (rows * kd.row + 63) &~ 63
+	if h.oldest == 0 { h.oldest = t }
+	if t - h.oldest >= SNAP_RING { h.oldest = t - (SNAP_RING - 1) } // the ring's tick t - SNAP_RING goes too
+	at := h.head
+	wrap := at + sz > len(h.arena)
+	if wrap { at = 0 }
+	for ; h.oldest < t; h.oldest += 1 {
+		r := h.rec[h.oldest % SNAP_RING]
+		if r.tick != h.oldest { continue }
+		end := r.at + (n if r.dense else r.m) * kd.row
+		if !(wrap && r.at >= h.head) && !(r.at < at + sz && at < end) { break }
+	}
+	h.head = at + sz
+	return at
 }
 
 // The client's: rec (packed in the spare slot) becomes ring tick t's record, and the slot it

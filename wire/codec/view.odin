@@ -235,11 +235,24 @@ view_server_init :: proc(s: ^Server) -> bool {
 	s.hist, err = make([]History, nk, s.allocator)
 	if err != nil { return false }
 	for &kd, k in s.codec.kinds {
-		if !history_init(&s.hist[k], &kd, s.max_n[k], false, s.allocator) { return false }
+		cap, _ := history_share(s, k)
+		if !history_init(&s.hist[k], &kd, s.max_n[k], false, cap, s.allocator) { return false }
 	}
 	wk := &v.main
 	wk.scratch, wk.bits, wk.out, wk.direct = s.scratch, s.bits, s.out, true
 	return worker_scratch(s, wk)
+}
+
+// Kind k's share of the history cap, its part of the uncapped arenas' bytes, and its dense
+// record's bytes; 0 uncapped. server_init refuses a share under the record.
+@(private)
+history_share :: proc(s: ^Server, k: int) -> (cap, slot: int) {
+	full := 0
+	for &kd, i in s.codec.kinds { full += SNAP_RING * ((kd.row * s.max_n[i] + 63) &~ 63) }
+	slot = (s.codec.kinds[k].row * s.max_n[k] + 63) &~ 63
+	if s.history_cap == 0 || full == 0 { return 0, slot }
+	// Past every ring tick's dense record, more bytes would go unused.
+	return min(int(i128(s.history_cap) * i128(SNAP_RING * slot) / i128(full)), SNAP_RING * slot), slot
 }
 
 // The scratch every worker owns: sel_id, sel_tag, cand, cand_n, scr and rel.
@@ -1231,7 +1244,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		p.stats.fate_lost += 1
 		lose_flight(p, t)
 	}
-	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING) {
+	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING || p.acked + 1 < s.reach) {
 		if p.acked != 0 { wk.stats.too_old += 1 }
 		// Deltas in flight no longer matter: the full replaces what they did.
 		for ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { p.fly_tick[i] = 0 } }

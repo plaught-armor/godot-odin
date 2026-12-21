@@ -135,6 +135,10 @@ Server :: struct {
 	capture:      []Capture_Stats, // per kind
 	filter:       []Capture_Filter, // per kind
 	write_back:   bool,
+	// With a history cap, the oldest tick whose record every kind holds: a base whose next tick is
+	// below it takes a full (too_old). 0 uncapped, where the ring bounds the bases.
+	reach:        u32,
+	history_cap:  int, // server_init's: bytes for every kind's records; 0 for no cap
 	out:          []u8, // endpoint.MAX_MESSAGE
 	view:         View_Server,
 }
@@ -280,11 +284,27 @@ common_destroy :: proc(c: ^Snap_Common) {
 }
 
 // src holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
-// the server. write_back quantizes the game's own values at capture (codec.odin).
-server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true) -> bool {
+// the server. write_back quantizes the game's own values at capture (codec.odin). history_cap,
+// opt-in, bounds the bytes of the records every kind keeps for its bases: each kind takes a share
+// as big as its part of the uncapped arenas, at least a whole block. Past it the oldest records
+// go, and a peer whose base they held takes a full (Stats.too_old). 0, the default, keeps a
+// record of every ring tick: SNAP_RING blocks a kind at most.
+server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true, history_cap := 0) -> bool {
 	s^ = {}
+	if history_cap < 0 {
+		transport.logf(log, .Error, "wire: codec.server_init: history_cap %d below 0", history_cap)
+		return false
+	}
 	if !common_init(&s.common, codec, max_n, src, nil, false, allocator, log, "codec.server_init") { return false }
 	s.write_back = write_back
+	s.history_cap = history_cap
+	for &kd, k in codec.kinds {
+		if cap, slot := history_share(s, k); history_cap > 0 && cap < slot {
+			transport.logf(log, .Error, "wire: codec.server_init: history_cap %d leaves kind %s %d bytes, under its block's %d", history_cap, kd.name, cap, slot)
+			server_destroy(s)
+			return false
+		}
+	}
 	nk := len(codec.kinds)
 	err1, err2, err3: mem.Allocator_Error
 	s.ids, err1 = make([]Id_Set, nk, allocator)
@@ -465,6 +485,7 @@ server_capture :: proc(s: ^Server) -> bool {
 			for wi in 0 ..< w { sn[wi] |= ch[wi] }
 		}
 		mem.zero_slice(tick_words(s.view.since[k], w, t))
+		if h.capped { s.reach = max(s.reach, h.oldest) }
 	}
 	s.stats.captured += 1
 	return true
@@ -500,7 +521,7 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 	ok := err == nil && herr == nil
 	for &kd, k in codec.kinds {
 		if !ok { break }
-		ok = history_init(&c.hist[k], &kd, max_n[k], true, allocator)
+		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator)
 	}
 	if !ok {
 		transport.logf(log, .Error, "wire: codec.client_init: out of memory")
