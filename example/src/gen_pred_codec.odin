@@ -30,6 +30,14 @@ pship_pred_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids:
 }
 
 @(private = "file")
+pship_pred_ship_raw :: proc "contextless" (op: codec.Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Pred_Ship)(src[0])^
+	at := 0
+	at = codec.raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	return at
+}
+
+@(private = "file")
 pship_pred_ship_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Pred_Ship)(src[0])^
 	d0 := (^#soa[]Pred_Ship)(dst[0])^ if op == .Draw else s0
@@ -38,9 +46,9 @@ pship_pred_ship_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []r
 
 @(private = "file")
 pship_pred_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
+	b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
-		b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -59,7 +67,37 @@ pship_pred_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []
 		}
 		return
 	}
-	codec.diff_field(codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
+	if codec.diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0
+		}
+	}
 }
 
 @(private = "file")
@@ -99,9 +137,9 @@ pship_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u
 
 @(private = "file")
 pship_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(codec.lane_region(u8, cur, 0, 2, max_n))
+	b0 := raw_data(codec.lane_region(u8, base, 0, 2, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(codec.lane_region(u8, cur, 0, 2, max_n))
-		b0 := raw_data(codec.lane_region(u8, base, 0, 2, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -120,7 +158,37 @@ pship_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32,
 		}
 		return
 	}
-	codec.diff_field(codec.lane_region(u8, cur, 0, 2, max_n), codec.lane_region(u8, base, 0, 2, max_n), ids, masks, max_n, 2, 0x1)
+	if codec.diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] != 0) << 0
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) != 0) << 0
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] != 0) << 0
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) != 0) << 0
+		}
+	}
 }
 
 @(private = "file")
@@ -149,7 +217,7 @@ pship_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, i
 @(private = "file")
 pship_kinds := [?]codec.Kind{
 	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 69, field_names = pship_pred_ship_names[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
-		capture = pship_pred_ship_capture, diff = pship_pred_ship_diff, put = pship_pred_ship_put, get = pship_pred_ship_get, apply = pship_pred_ship_apply, smooth_w = 3, smooth = pship_pred_ship_smooth},
+		capture = pship_pred_ship_capture, diff = pship_pred_ship_diff, put = pship_pred_ship_put, get = pship_pred_ship_get, apply = pship_pred_ship_apply, smooth_w = 3, smooth = pship_pred_ship_smooth, raw = pship_pred_ship_raw},
 }
 
 @(private = "file")

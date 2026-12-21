@@ -335,7 +335,7 @@ mput_f32 :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, x: [^]f32, $N: int,
 				// Round toward zero, so the scaled vector stays inside the bound.
 				t := (v * s - MIN) * INV_Q
 				zero := -MIN * INV_Q
-				kk := math.floor(t) if t >= zero else math.ceil(t)
+				kk := floor_f64(t) if t >= zero else ceil_f64(t)
 				k[c] = u32(clamp(kk, 0, f64(STEPS - 1)))
 			}
 		}

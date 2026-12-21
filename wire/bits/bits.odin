@@ -253,30 +253,47 @@ egk_get :: #force_inline proc "contextless" (r: ^Reader, k: uint) -> u32 {
 	return hi << k | get(r, k)
 }
 
-// A lane block of n values that are each `full` bits wide goes out in one of two forms, chosen by
-// size: 1 bit 1, then every value at full width; or 1 bit 0, 5 bits k, then per value 1 bit 0 and
-// k bits when it fits k bits, else 1 bit 1 and the full width. hist[b] counts the values of bit
-// length b. width_pick returns k, or -1 for the full-width form.
-width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> int {
-	best := count * int(full)
-	pick := -1
+// A lane block of n values that are each `full` bits wide goes out in one of three forms, chosen
+// by size: 1 bit 1, then every value at full width; or 1 bit 0, 1 mode bit, 5 bits k, then
+// - mode 0 (escape): per value 1 bit 0 and k bits when it fits k bits, else 1 bit 1 and the full
+//   width;
+// - mode 1 (plain): every value in exactly k bits, where every value fits k bits.
+// hist[b] counts the values of bit length b. width_pick returns k, or -1 for the full-width form,
+// and whether k is the plain form. On a tie the full-width form wins, then the plain form. The
+// plain form only takes a k below full (else the full-width form costs no more), so k < 32. The
+// pick never costs more than the full-width form, 1 + count * full bits.
+width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> (k: int, plain: bool) {
+	best := 1 + count * int(full)
+	k = -1
 	above := count
 	below := 0
-	for k in 0 ..< int(full) {
-		below += int(hist[k])
-		above -= int(hist[k])
-		cost := 5 + below * (1 + k) + above * (1 + int(full))
+	for j in 0 ..< int(full) {
+		below += int(hist[j])
+		above -= int(hist[j])
+		if above == 0 {
+			// Every value fits j bits: the plain form at j beats the escape form at any j' >= j,
+			// so the walk ends here.
+			cost := 7 + count * j
+			if cost < best || (cost == best && k >= 0) {
+				k, plain = j, true
+			}
+			return
+		}
+		cost := 7 + below * (1 + j) + above * (1 + int(full))
 		if cost < best {
 			best = cost
-			pick = k
+			k = j
 		}
 	}
-	return pick
+	return
 }
 
 // Sets of ids, each id < 2^b after the per-build id map. 1 bit form, then either a bitmap of 2^b
-// bits (form 1), or (form 0) gamma(count + 1), and when count > 0, 5 bits k and the gaps between
-// sorted ids (first id, then id - previous - 1) in exp-Golomb of order k.
+// bits (form 1), or (form 0) gamma(count + 1), and when count > 0, the gaps between sorted ids
+// (first id, then id - previous - 1) in one of two gap forms, whichever is cheaper: a 0 bit, 5 bits
+// k and each gap in exp-Golomb of order k (any spread), or a 1 bit, 5 bits w and each gap in w
+// bits, w the width of the largest gap (evenly spaced ids: every 10th id costs 4 bits a gap, not
+// 6; a run of ids costs 0).
 //
 // The encoder first sets the mapped ids in `scratch` (2^b bits, all clear on entry and on return),
 // so the list it writes is sorted by mapped id, and `order` receives the original ids in that
@@ -315,6 +332,40 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		ids_put_sparse(w, m, ids, scratch[:count], order)
 		return
 	}
+	if count == space {
+		ids_put_all(w, m, order)
+		return
+	}
+	ids_put_scan(w, m, ids, scratch, order)
+}
+
+// ids_put for every id of the space (a tick where everything changed): the bits the scan writes,
+// without it. Every gap is 0, so the fixed gap form at width 0 wins, unless the bitmap is
+// shorter still.
+@(private)
+ids_put_all :: proc "contextless" (w: ^Writer, m: Id_Map, order: []u32) {
+	space := 1 << m.bits
+	if gamma_bits(u32(space) + 1) + 6 > space {
+		put(w, 1, 1)
+		for left := space; left > 0; left -= 32 {
+			nb := uint(min(left, 32))
+			put(w, u32(u64(1) << nb - 1), nb)
+		}
+	} else {
+		put(w, 0, 1)
+		gamma_put(w, u32(space) + 1)
+		put(w, 1, 1)
+		put(w, 0, 5)
+	}
+	#no_bounds_check for v in 0 ..< space { order[v] = id_unmap(m, u32(v)) }
+}
+
+// ids_put through scratch: the mapped ids set as bits, one walk to size the forms, one to write.
+@(private)
+ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+	words := (1 << m.bits + 63) / 64
+	count := len(ids)
+	space := 1 << m.bits
 	for id in ids {
 		v := id_map(m, id)
 		scratch[v >> 6] |= 1 << (v & 63)
@@ -324,27 +375,30 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		mean := (space - count) / count
 		k = length(u32(max(mean, 1))) - 1
 	}
-	gaps := gamma_bits(u32(count) + 1)
-	if count > 0 {
-		gaps += 5
-		prev := -1
-		for wi in 0 ..< words {
-			word := scratch[wi]
-			for word != 0 {
-				v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
-				word &= word - 1
-				gaps += egk_bits(u32(v - prev - 1), k)
-				prev = v
-			}
+	eg := 0
+	widest: u32
+	prev := -1
+	for wi in 0 ..< words {
+		word := scratch[wi]
+		for word != 0 {
+			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+			word &= word - 1
+			g := u32(v - prev - 1)
+			eg += egk_bits(g, k)
+			widest |= g
+			prev = v
 		}
 	}
-	bitmap := gaps > space
+	fixed, kw := gap_form(count, eg, widest, k)
+	gap := count * int(kw) if fixed else eg
+	bitmap := gamma_bits(u32(count) + 1) + 6 + gap > space
 	put(w, u32(bitmap), 1)
 	if !bitmap {
 		gamma_put(w, u32(count) + 1)
-		if count > 0 { put(w, u32(k), 5) }
+		put(w, u32(fixed), 1)
+		put(w, u32(kw), 5)
 	}
-	prev := -1
+	prev = -1
 	at := 0
 	for wi in 0 ..< words {
 		word := scratch[wi]
@@ -357,12 +411,30 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		for word != 0 {
 			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
 			word &= word - 1
-			if !bitmap { egk_put(w, u32(v - prev - 1), k) }
+			if !bitmap {
+				if fixed { put(w, u32(v - prev - 1), kw) } else { egk_put(w, u32(v - prev - 1), kw) }
+			}
 			prev = v
 			order[at] = id_unmap(m, u32(v))
 			at += 1
 		}
 	}
+}
+
+// gap_form picks the cheaper gap form for count gaps: exp-Golomb of order k at eg bits, or fixed
+// width, the width of widest (the gaps ORed), at count * width bits. Ties keep exp-Golomb. It
+// returns whether the fixed form wins and the 5-bit k or width.
+@(private)
+gap_form :: #force_inline proc "contextless" (count, eg: int, widest: u32, k: uint) -> (fixed: bool, kw: uint) {
+	wd := length(widest)
+	if count * int(wd) < eg { return true, wd }
+	return false, k
+}
+
+// The bits of a set of count > 0 ids before its gaps, in the gap form: the form bit,
+// gamma(count + 1), the gap form bit and 5 bits of k or w. A bound on a set's size starts here.
+ids_head_bits :: #force_inline proc "contextless" (count: int) -> int {
+	return 1 + gamma_bits(u32(count) + 1) + 6
 }
 
 // A set of at most 1/SPARSE_IDS as many ids as scratch has words is sorted in place, not
@@ -389,13 +461,25 @@ ids_put_sparse :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, keys: [
 	space := 1 << m.bits
 	mean := (space - count) / count
 	k := length(u32(max(mean, 1))) - 1
+	eg := 0
+	widest: u32
+	prev := -1
+	for key in keys {
+		v := int(key >> 32)
+		g := u32(v - prev - 1)
+		eg += egk_bits(g, k)
+		widest |= g
+		prev = v
+	}
+	fixed, kw := gap_form(count, eg, widest, k)
 	put(w, 0, 1)
 	gamma_put(w, u32(count) + 1)
-	put(w, u32(k), 5)
-	prev := -1
+	put(w, u32(fixed), 1)
+	put(w, u32(kw), 5)
+	prev = -1
 	for key, i in keys {
 		v := int(key >> 32)
-		egk_put(w, u32(v - prev - 1), k)
+		if fixed { put(w, u32(v - prev - 1), kw) } else { egk_put(w, u32(v - prev - 1), kw) }
 		prev = v
 		order[i] = u32(key)
 		keys[i] = 0
@@ -426,10 +510,11 @@ ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) ->
 	count := int(c - 1)
 	if count > len(out) || count > space { return 0, false }
 	if count == 0 { return 0, true }
-	k := uint(get(r, 5))
+	fixed := get(r, 1) == 1
+	kw := uint(get(r, 5))
 	prev := -1
 	for i in 0 ..< count {
-		v := prev + 1 + int(egk_get(r, k))
+		v := prev + 1 + int(get(r, kw) if fixed else egk_get(r, kw))
 		if r.bad || v >= space { return i, false }
 		id := id_unmap(m, u32(v))
 		if int(id) >= max_n { return i, false }

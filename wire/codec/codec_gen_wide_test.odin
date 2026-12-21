@@ -107,6 +107,38 @@ wide_test_wide_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+wide_test_wide_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Test_Wide)(src[0])^
+	at := 0
+	at = raw_field(op, raw_data(s0.p0), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.p1), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.p2), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.p3), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.r0), raw, at, max_n, size_of([4]f32), ids, changed)
+	at = raw_field(op, raw_data(s0.r1), raw, at, max_n, size_of([4]f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h0), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h1), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h2), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h3), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h4), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h5), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h6), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.h7), raw, at, max_n, size_of(f32), ids, changed)
+	at = raw_field(op, raw_data(s0.s0), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s1), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s2), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s3), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s4), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s5), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s6), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.s7), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.team), raw, at, max_n, size_of(Test_Team), ids, changed)
+	at = raw_field(op, raw_data(s0.flags), raw, at, max_n, size_of(bit_set[Test_Flag; u8]), ids, changed)
+	at = raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
+}
+
+@(private = "file")
 wide_test_wide_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Test_Wide)(src[0])^
 	d0 := (^#soa[]Test_Wide)(dst[0])^ if op == .Draw else s0
@@ -120,57 +152,57 @@ wide_test_wide_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, 
 
 @(private = "file")
 wide_test_wide_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
+	c1 := raw_data(lane_region(u32, cur, 12, 3, max_n))
+	c2 := raw_data(lane_region(u32, cur, 24, 3, max_n))
+	c3 := raw_data(lane_region(u32, cur, 36, 3, max_n))
+	c4 := raw_data(lane_region(u16, cur, 112, 4, max_n))
+	c5 := raw_data(lane_region(u16, cur, 120, 4, max_n))
+	c6 := raw_data(lane_region(u32, cur, 48, 1, max_n))
+	c7 := raw_data(lane_region(u32, cur, 52, 1, max_n))
+	c8 := raw_data(lane_region(u32, cur, 56, 1, max_n))
+	c9 := raw_data(lane_region(u32, cur, 60, 1, max_n))
+	c10 := raw_data(lane_region(u32, cur, 64, 1, max_n))
+	c11 := raw_data(lane_region(u32, cur, 68, 1, max_n))
+	c12 := raw_data(lane_region(u32, cur, 72, 1, max_n))
+	c13 := raw_data(lane_region(u32, cur, 76, 1, max_n))
+	c14 := raw_data(lane_region(u32, cur, 80, 1, max_n))
+	c15 := raw_data(lane_region(u32, cur, 84, 1, max_n))
+	c16 := raw_data(lane_region(u32, cur, 88, 1, max_n))
+	c17 := raw_data(lane_region(u32, cur, 92, 1, max_n))
+	c18 := raw_data(lane_region(u32, cur, 96, 1, max_n))
+	c19 := raw_data(lane_region(u32, cur, 100, 1, max_n))
+	c20 := raw_data(lane_region(u32, cur, 104, 1, max_n))
+	c21 := raw_data(lane_region(u32, cur, 108, 1, max_n))
+	c22 := raw_data(lane_region(u8, cur, 128, 1, max_n))
+	c23 := raw_data(lane_region(u8, cur, 129, 1, max_n))
+	c24 := raw_data(lane_region(u8, cur, 130, 1, max_n))
+	b0 := raw_data(lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
+	b1 := raw_data(lane_region(u32, base, 12, 3, max_n)) if base != nil else nil
+	b2 := raw_data(lane_region(u32, base, 24, 3, max_n)) if base != nil else nil
+	b3 := raw_data(lane_region(u32, base, 36, 3, max_n)) if base != nil else nil
+	b4 := raw_data(lane_region(u16, base, 112, 4, max_n)) if base != nil else nil
+	b5 := raw_data(lane_region(u16, base, 120, 4, max_n)) if base != nil else nil
+	b6 := raw_data(lane_region(u32, base, 48, 1, max_n)) if base != nil else nil
+	b7 := raw_data(lane_region(u32, base, 52, 1, max_n)) if base != nil else nil
+	b8 := raw_data(lane_region(u32, base, 56, 1, max_n)) if base != nil else nil
+	b9 := raw_data(lane_region(u32, base, 60, 1, max_n)) if base != nil else nil
+	b10 := raw_data(lane_region(u32, base, 64, 1, max_n)) if base != nil else nil
+	b11 := raw_data(lane_region(u32, base, 68, 1, max_n)) if base != nil else nil
+	b12 := raw_data(lane_region(u32, base, 72, 1, max_n)) if base != nil else nil
+	b13 := raw_data(lane_region(u32, base, 76, 1, max_n)) if base != nil else nil
+	b14 := raw_data(lane_region(u32, base, 80, 1, max_n)) if base != nil else nil
+	b15 := raw_data(lane_region(u32, base, 84, 1, max_n)) if base != nil else nil
+	b16 := raw_data(lane_region(u32, base, 88, 1, max_n)) if base != nil else nil
+	b17 := raw_data(lane_region(u32, base, 92, 1, max_n)) if base != nil else nil
+	b18 := raw_data(lane_region(u32, base, 96, 1, max_n)) if base != nil else nil
+	b19 := raw_data(lane_region(u32, base, 100, 1, max_n)) if base != nil else nil
+	b20 := raw_data(lane_region(u32, base, 104, 1, max_n)) if base != nil else nil
+	b21 := raw_data(lane_region(u32, base, 108, 1, max_n)) if base != nil else nil
+	b22 := raw_data(lane_region(u8, base, 128, 1, max_n)) if base != nil else nil
+	b23 := raw_data(lane_region(u8, base, 129, 1, max_n)) if base != nil else nil
+	b24 := raw_data(lane_region(u8, base, 130, 1, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
-		c1 := raw_data(lane_region(u32, cur, 12, 3, max_n))
-		c2 := raw_data(lane_region(u32, cur, 24, 3, max_n))
-		c3 := raw_data(lane_region(u32, cur, 36, 3, max_n))
-		c4 := raw_data(lane_region(u16, cur, 112, 4, max_n))
-		c5 := raw_data(lane_region(u16, cur, 120, 4, max_n))
-		c6 := raw_data(lane_region(u32, cur, 48, 1, max_n))
-		c7 := raw_data(lane_region(u32, cur, 52, 1, max_n))
-		c8 := raw_data(lane_region(u32, cur, 56, 1, max_n))
-		c9 := raw_data(lane_region(u32, cur, 60, 1, max_n))
-		c10 := raw_data(lane_region(u32, cur, 64, 1, max_n))
-		c11 := raw_data(lane_region(u32, cur, 68, 1, max_n))
-		c12 := raw_data(lane_region(u32, cur, 72, 1, max_n))
-		c13 := raw_data(lane_region(u32, cur, 76, 1, max_n))
-		c14 := raw_data(lane_region(u32, cur, 80, 1, max_n))
-		c15 := raw_data(lane_region(u32, cur, 84, 1, max_n))
-		c16 := raw_data(lane_region(u32, cur, 88, 1, max_n))
-		c17 := raw_data(lane_region(u32, cur, 92, 1, max_n))
-		c18 := raw_data(lane_region(u32, cur, 96, 1, max_n))
-		c19 := raw_data(lane_region(u32, cur, 100, 1, max_n))
-		c20 := raw_data(lane_region(u32, cur, 104, 1, max_n))
-		c21 := raw_data(lane_region(u32, cur, 108, 1, max_n))
-		c22 := raw_data(lane_region(u8, cur, 128, 1, max_n))
-		c23 := raw_data(lane_region(u8, cur, 129, 1, max_n))
-		c24 := raw_data(lane_region(u8, cur, 130, 1, max_n))
-		b0 := raw_data(lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
-		b1 := raw_data(lane_region(u32, base, 12, 3, max_n)) if base != nil else nil
-		b2 := raw_data(lane_region(u32, base, 24, 3, max_n)) if base != nil else nil
-		b3 := raw_data(lane_region(u32, base, 36, 3, max_n)) if base != nil else nil
-		b4 := raw_data(lane_region(u16, base, 112, 4, max_n)) if base != nil else nil
-		b5 := raw_data(lane_region(u16, base, 120, 4, max_n)) if base != nil else nil
-		b6 := raw_data(lane_region(u32, base, 48, 1, max_n)) if base != nil else nil
-		b7 := raw_data(lane_region(u32, base, 52, 1, max_n)) if base != nil else nil
-		b8 := raw_data(lane_region(u32, base, 56, 1, max_n)) if base != nil else nil
-		b9 := raw_data(lane_region(u32, base, 60, 1, max_n)) if base != nil else nil
-		b10 := raw_data(lane_region(u32, base, 64, 1, max_n)) if base != nil else nil
-		b11 := raw_data(lane_region(u32, base, 68, 1, max_n)) if base != nil else nil
-		b12 := raw_data(lane_region(u32, base, 72, 1, max_n)) if base != nil else nil
-		b13 := raw_data(lane_region(u32, base, 76, 1, max_n)) if base != nil else nil
-		b14 := raw_data(lane_region(u32, base, 80, 1, max_n)) if base != nil else nil
-		b15 := raw_data(lane_region(u32, base, 84, 1, max_n)) if base != nil else nil
-		b16 := raw_data(lane_region(u32, base, 88, 1, max_n)) if base != nil else nil
-		b17 := raw_data(lane_region(u32, base, 92, 1, max_n)) if base != nil else nil
-		b18 := raw_data(lane_region(u32, base, 96, 1, max_n)) if base != nil else nil
-		b19 := raw_data(lane_region(u32, base, 100, 1, max_n)) if base != nil else nil
-		b20 := raw_data(lane_region(u32, base, 104, 1, max_n)) if base != nil else nil
-		b21 := raw_data(lane_region(u32, base, 108, 1, max_n)) if base != nil else nil
-		b22 := raw_data(lane_region(u8, base, 128, 1, max_n)) if base != nil else nil
-		b23 := raw_data(lane_region(u8, base, 129, 1, max_n)) if base != nil else nil
-		b24 := raw_data(lane_region(u8, base, 130, 1, max_n)) if base != nil else nil
 		m: [64]u32
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -189,31 +221,37 @@ wide_test_wide_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 		}
 		return
 	}
-	diff_field(lane_region(u32, cur, 0, 3, max_n), lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x80000)
-	diff_field(lane_region(u32, cur, 12, 3, max_n), lane_region(u32, base, 12, 3, max_n), ids, masks, max_n, 3, 0x80)
-	diff_field(lane_region(u32, cur, 24, 3, max_n), lane_region(u32, base, 24, 3, max_n), ids, masks, max_n, 3, 0x400)
-	diff_field(lane_region(u32, cur, 36, 3, max_n), lane_region(u32, base, 36, 3, max_n), ids, masks, max_n, 3, 0x10000)
-	diff_field(lane_region(u16, cur, 112, 4, max_n), lane_region(u16, base, 112, 4, max_n), ids, masks, max_n, 4, 0x4000)
-	diff_field(lane_region(u16, cur, 120, 4, max_n), lane_region(u16, base, 120, 4, max_n), ids, masks, max_n, 4, 0x100000)
-	diff_field(lane_region(u32, cur, 48, 1, max_n), lane_region(u32, base, 48, 1, max_n), ids, masks, max_n, 1, 0x40000)
-	diff_field(lane_region(u32, cur, 52, 1, max_n), lane_region(u32, base, 52, 1, max_n), ids, masks, max_n, 1, 0x20000)
-	diff_field(lane_region(u32, cur, 56, 1, max_n), lane_region(u32, base, 56, 1, max_n), ids, masks, max_n, 1, 0x1000000)
-	diff_field(lane_region(u32, cur, 60, 1, max_n), lane_region(u32, base, 60, 1, max_n), ids, masks, max_n, 1, 0x200)
-	diff_field(lane_region(u32, cur, 64, 1, max_n), lane_region(u32, base, 64, 1, max_n), ids, masks, max_n, 1, 0x8)
-	diff_field(lane_region(u32, cur, 68, 1, max_n), lane_region(u32, base, 68, 1, max_n), ids, masks, max_n, 1, 0x20)
-	diff_field(lane_region(u32, cur, 72, 1, max_n), lane_region(u32, base, 72, 1, max_n), ids, masks, max_n, 1, 0x1)
-	diff_field(lane_region(u32, cur, 76, 1, max_n), lane_region(u32, base, 76, 1, max_n), ids, masks, max_n, 1, 0x2000)
-	diff_field(lane_region(u32, cur, 80, 1, max_n), lane_region(u32, base, 80, 1, max_n), ids, masks, max_n, 1, 0x40)
-	diff_field(lane_region(u32, cur, 84, 1, max_n), lane_region(u32, base, 84, 1, max_n), ids, masks, max_n, 1, 0x2)
-	diff_field(lane_region(u32, cur, 88, 1, max_n), lane_region(u32, base, 88, 1, max_n), ids, masks, max_n, 1, 0x800)
-	diff_field(lane_region(u32, cur, 92, 1, max_n), lane_region(u32, base, 92, 1, max_n), ids, masks, max_n, 1, 0x200000)
-	diff_field(lane_region(u32, cur, 96, 1, max_n), lane_region(u32, base, 96, 1, max_n), ids, masks, max_n, 1, 0x4)
-	diff_field(lane_region(u32, cur, 100, 1, max_n), lane_region(u32, base, 100, 1, max_n), ids, masks, max_n, 1, 0x400000)
-	diff_field(lane_region(u32, cur, 104, 1, max_n), lane_region(u32, base, 104, 1, max_n), ids, masks, max_n, 1, 0x10)
-	diff_field(lane_region(u32, cur, 108, 1, max_n), lane_region(u32, base, 108, 1, max_n), ids, masks, max_n, 1, 0x800000)
-	diff_field(lane_region(u8, cur, 128, 1, max_n), lane_region(u8, base, 128, 1, max_n), ids, masks, max_n, 1, 0x8000)
-	diff_field(lane_region(u8, cur, 129, 1, max_n), lane_region(u8, base, 129, 1, max_n), ids, masks, max_n, 1, 0x1000)
-	diff_field(lane_region(u8, cur, 130, 1, max_n), lane_region(u8, base, 130, 1, max_n), ids, masks, max_n, 1, 0x100)
+	if diff_sweeps(ids) {
+		m: [64]u32
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u32(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 19 | u32(c1[i] | c1[1 * max_n + i] | c1[2 * max_n + i] != 0) << 7 | u32(c2[i] | c2[1 * max_n + i] | c2[2 * max_n + i] != 0) << 10 | u32(c3[i] | c3[1 * max_n + i] | c3[2 * max_n + i] != 0) << 16 | u32(c4[i] | c4[1 * max_n + i] | c4[2 * max_n + i] | c4[3 * max_n + i] != 0) << 14 | u32(c5[i] | c5[1 * max_n + i] | c5[2 * max_n + i] | c5[3 * max_n + i] != 0) << 20 | u32(c6[i] != 0) << 18 | u32(c7[i] != 0) << 17 | u32(c8[i] != 0) << 24 | u32(c9[i] != 0) << 9 | u32(c10[i] != 0) << 3 | u32(c11[i] != 0) << 5 | u32(c12[i] != 0) << 0 | u32(c13[i] != 0) << 13 | u32(c14[i] != 0) << 6 | u32(c15[i] != 0) << 1 | u32(c16[i] != 0) << 11 | u32(c17[i] != 0) << 21 | u32(c18[i] != 0) << 2 | u32(c19[i] != 0) << 22 | u32(c20[i] != 0) << 4 | u32(c21[i] != 0) << 23 | u32(c22[i] != 0) << 15 | u32(c23[i] != 0) << 12 | u32(c24[i] != 0) << 8
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u32((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 19 | u32((c1[i] ~ b1[i]) | (c1[1 * max_n + i] ~ b1[1 * max_n + i]) | (c1[2 * max_n + i] ~ b1[2 * max_n + i]) != 0) << 7 | u32((c2[i] ~ b2[i]) | (c2[1 * max_n + i] ~ b2[1 * max_n + i]) | (c2[2 * max_n + i] ~ b2[2 * max_n + i]) != 0) << 10 | u32((c3[i] ~ b3[i]) | (c3[1 * max_n + i] ~ b3[1 * max_n + i]) | (c3[2 * max_n + i] ~ b3[2 * max_n + i]) != 0) << 16 | u32((c4[i] ~ b4[i]) | (c4[1 * max_n + i] ~ b4[1 * max_n + i]) | (c4[2 * max_n + i] ~ b4[2 * max_n + i]) | (c4[3 * max_n + i] ~ b4[3 * max_n + i]) != 0) << 14 | u32((c5[i] ~ b5[i]) | (c5[1 * max_n + i] ~ b5[1 * max_n + i]) | (c5[2 * max_n + i] ~ b5[2 * max_n + i]) | (c5[3 * max_n + i] ~ b5[3 * max_n + i]) != 0) << 20 | u32((c6[i] ~ b6[i]) != 0) << 18 | u32((c7[i] ~ b7[i]) != 0) << 17 | u32((c8[i] ~ b8[i]) != 0) << 24 | u32((c9[i] ~ b9[i]) != 0) << 9 | u32((c10[i] ~ b10[i]) != 0) << 3 | u32((c11[i] ~ b11[i]) != 0) << 5 | u32((c12[i] ~ b12[i]) != 0) << 0 | u32((c13[i] ~ b13[i]) != 0) << 13 | u32((c14[i] ~ b14[i]) != 0) << 6 | u32((c15[i] ~ b15[i]) != 0) << 1 | u32((c16[i] ~ b16[i]) != 0) << 11 | u32((c17[i] ~ b17[i]) != 0) << 21 | u32((c18[i] ~ b18[i]) != 0) << 2 | u32((c19[i] ~ b19[i]) != 0) << 22 | u32((c20[i] ~ b20[i]) != 0) << 4 | u32((c21[i] ~ b21[i]) != 0) << 23 | u32((c22[i] ~ b22[i]) != 0) << 15 | u32((c23[i] ~ b23[i]) != 0) << 12 | u32((c24[i] ~ b24[i]) != 0) << 8
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 19 | u64(c1[i] | c1[1 * max_n + i] | c1[2 * max_n + i] != 0) << 7 | u64(c2[i] | c2[1 * max_n + i] | c2[2 * max_n + i] != 0) << 10 | u64(c3[i] | c3[1 * max_n + i] | c3[2 * max_n + i] != 0) << 16 | u64(c4[i] | c4[1 * max_n + i] | c4[2 * max_n + i] | c4[3 * max_n + i] != 0) << 14 | u64(c5[i] | c5[1 * max_n + i] | c5[2 * max_n + i] | c5[3 * max_n + i] != 0) << 20 | u64(c6[i] != 0) << 18 | u64(c7[i] != 0) << 17 | u64(c8[i] != 0) << 24 | u64(c9[i] != 0) << 9 | u64(c10[i] != 0) << 3 | u64(c11[i] != 0) << 5 | u64(c12[i] != 0) << 0 | u64(c13[i] != 0) << 13 | u64(c14[i] != 0) << 6 | u64(c15[i] != 0) << 1 | u64(c16[i] != 0) << 11 | u64(c17[i] != 0) << 21 | u64(c18[i] != 0) << 2 | u64(c19[i] != 0) << 22 | u64(c20[i] != 0) << 4 | u64(c21[i] != 0) << 23 | u64(c22[i] != 0) << 15 | u64(c23[i] != 0) << 12 | u64(c24[i] != 0) << 8
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 19 | u64((c1[i] ~ b1[i]) | (c1[1 * max_n + i] ~ b1[1 * max_n + i]) | (c1[2 * max_n + i] ~ b1[2 * max_n + i]) != 0) << 7 | u64((c2[i] ~ b2[i]) | (c2[1 * max_n + i] ~ b2[1 * max_n + i]) | (c2[2 * max_n + i] ~ b2[2 * max_n + i]) != 0) << 10 | u64((c3[i] ~ b3[i]) | (c3[1 * max_n + i] ~ b3[1 * max_n + i]) | (c3[2 * max_n + i] ~ b3[2 * max_n + i]) != 0) << 16 | u64((c4[i] ~ b4[i]) | (c4[1 * max_n + i] ~ b4[1 * max_n + i]) | (c4[2 * max_n + i] ~ b4[2 * max_n + i]) | (c4[3 * max_n + i] ~ b4[3 * max_n + i]) != 0) << 14 | u64((c5[i] ~ b5[i]) | (c5[1 * max_n + i] ~ b5[1 * max_n + i]) | (c5[2 * max_n + i] ~ b5[2 * max_n + i]) | (c5[3 * max_n + i] ~ b5[3 * max_n + i]) != 0) << 20 | u64((c6[i] ~ b6[i]) != 0) << 18 | u64((c7[i] ~ b7[i]) != 0) << 17 | u64((c8[i] ~ b8[i]) != 0) << 24 | u64((c9[i] ~ b9[i]) != 0) << 9 | u64((c10[i] ~ b10[i]) != 0) << 3 | u64((c11[i] ~ b11[i]) != 0) << 5 | u64((c12[i] ~ b12[i]) != 0) << 0 | u64((c13[i] ~ b13[i]) != 0) << 13 | u64((c14[i] ~ b14[i]) != 0) << 6 | u64((c15[i] ~ b15[i]) != 0) << 1 | u64((c16[i] ~ b16[i]) != 0) << 11 | u64((c17[i] ~ b17[i]) != 0) << 21 | u64((c18[i] ~ b18[i]) != 0) << 2 | u64((c19[i] ~ b19[i]) != 0) << 22 | u64((c20[i] ~ b20[i]) != 0) << 4 | u64((c21[i] ~ b21[i]) != 0) << 23 | u64((c22[i] ~ b22[i]) != 0) << 15 | u64((c23[i] ~ b23[i]) != 0) << 12 | u64((c24[i] ~ b24[i]) != 0) << 8
+		}
+	}
 }
 
 @(private = "file")
@@ -353,6 +391,17 @@ wide_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: 
 }
 
 @(private = "file")
+wide_test_unit_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Test_Unit)(src[0])^
+	at := 0
+	at = raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	at = raw_field(op, raw_data(s0.hp), raw, at, max_n, 4, ids, changed)
+	at = raw_field(op, raw_data(s0.kind), raw, at, max_n, size_of(u8), ids, changed)
+	at = raw_field(op, raw_data(s0.alive), raw, at, max_n, size_of(bool), ids, changed)
+	return at
+}
+
+@(private = "file")
 wide_test_unit_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
 	d0 := (^#soa[]Test_Unit)(dst[0])^ if op == .Draw else s0
@@ -362,15 +411,15 @@ wide_test_unit_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, 
 
 @(private = "file")
 wide_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
+	c1 := raw_data(lane_region(u16, cur, 12, 1, max_n))
+	c2 := raw_data(lane_region(u8, cur, 14, 1, max_n))
+	c3 := raw_data(lane_region(u8, cur, 15, 1, max_n))
+	b0 := raw_data(lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
+	b1 := raw_data(lane_region(u16, base, 12, 1, max_n)) if base != nil else nil
+	b2 := raw_data(lane_region(u8, base, 14, 1, max_n)) if base != nil else nil
+	b3 := raw_data(lane_region(u8, base, 15, 1, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(lane_region(u32, cur, 0, 3, max_n))
-		c1 := raw_data(lane_region(u16, cur, 12, 1, max_n))
-		c2 := raw_data(lane_region(u8, cur, 14, 1, max_n))
-		c3 := raw_data(lane_region(u8, cur, 15, 1, max_n))
-		b0 := raw_data(lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
-		b1 := raw_data(lane_region(u16, base, 12, 1, max_n)) if base != nil else nil
-		b2 := raw_data(lane_region(u8, base, 14, 1, max_n)) if base != nil else nil
-		b3 := raw_data(lane_region(u8, base, 15, 1, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -389,10 +438,37 @@ wide_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 		}
 		return
 	}
-	diff_field(lane_region(u32, cur, 0, 3, max_n), lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
-	diff_field(lane_region(u16, cur, 12, 1, max_n), lane_region(u16, base, 12, 1, max_n), ids, masks, max_n, 1, 0x4)
-	diff_field(lane_region(u8, cur, 14, 1, max_n), lane_region(u8, base, 14, 1, max_n), ids, masks, max_n, 1, 0x2)
-	diff_field(lane_region(u8, cur, 15, 1, max_n), lane_region(u8, base, 15, 1, max_n), ids, masks, max_n, 1, 0x8)
+	if diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 2 | u8(c2[i] != 0) << 1 | u8(c3[i] != 0) << 3
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 2 | u8((c2[i] ~ b2[i]) != 0) << 1 | u8((c3[i] ~ b3[i]) != 0) << 3
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0 | u64(c1[i] != 0) << 2 | u64(c2[i] != 0) << 1 | u64(c3[i] != 0) << 3
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0 | u64((c1[i] ~ b1[i]) != 0) << 2 | u64((c2[i] ~ b2[i]) != 0) << 1 | u64((c3[i] ~ b3[i]) != 0) << 3
+		}
+	}
 }
 
 @(private = "file")
@@ -432,9 +508,9 @@ wide_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 @(private = "file")
 wide_kinds := [?]Kind{
 	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, full_bits = 986, field_names = wide_test_wide_names[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
-		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth},
+		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth, raw = wide_test_wide_raw},
 	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = wide_test_unit_names[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
-		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth},
+		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth, raw = wide_test_unit_raw},
 }
 
 @(private = "file")

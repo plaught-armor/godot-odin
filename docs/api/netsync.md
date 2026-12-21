@@ -64,7 +64,10 @@ logging both hashes, so packets carry no schema of their own.
 A value outside its tag's range is clamped when the server captures it, logged once per field
 and counted in `Capture_Stats.clamped`; a NaN or Inf sends the field's last value instead. The server
 writes every captured value back, quantized, so it simulates with exactly the values the clients
-see. Enums must have implicit values 0, 1, 2, and so on.
+see. A capture quantizes again only the entities whose fields changed bit for bit since their last
+capture, new ones, and ones clamped or sent their last value then; the rest keep their values, so a
+still entity costs a compare (`Stats.quantized` counts the ids quantized). Enums must have implicit
+values 0, 1, 2, and so on.
 
 The seed. By default codecgen seeds from a hash of `git rev-parse HEAD`, and the seed permutes
 kinds, fields and lanes and picks each lane's offset and xor mask, so the packet layout changes
@@ -77,6 +80,8 @@ The game keeps each kind in a `#soa[]` slice of `max_n` id slots. The server spa
 through `codec.server_spawn` and `codec.server_despawn` and keeps an entity's values at
 its id; a client sees the same ids. A released id is reused no sooner than `SNAP_RING` ticks
 later, so `max_n` must cover the live entities plus those released in the last `SNAP_RING` ticks.
+A codec has at most `codec.KINDS_MAX` (16) kinds; `codec.server_init` and `codec.client_init`
+refuse more and log an error.
 
 ## Endpoints
 

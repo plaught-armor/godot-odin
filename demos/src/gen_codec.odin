@@ -37,6 +37,14 @@ netsync_netsync_ent_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, 
 }
 
 @(private = "file")
+netsync_netsync_ent_raw :: proc "contextless" (op: codec.Raw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {
+	s0 := (^#soa[]Netsync_Ent)(src[0])^
+	at := 0
+	at = codec.raw_field(op, raw_data(s0.pos), raw, at, max_n, 12, ids, changed)
+	return at
+}
+
+@(private = "file")
 netsync_netsync_ent_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst: []rawptr, ids, slots: []u32, offs, save: []f32, snap, decay: f32) {
 	s0 := (^#soa[]Netsync_Ent)(src[0])^
 	d0 := (^#soa[]Netsync_Ent)(dst[0])^ if op == .Draw else s0
@@ -45,9 +53,9 @@ netsync_netsync_ent_smooth :: proc "contextless" (op: codec.Smooth_Op, src, dst:
 
 @(private = "file")
 netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
+	c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
+	b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
 	if ids == nil {
-		c0 := raw_data(codec.lane_region(u32, cur, 0, 3, max_n))
-		b0 := raw_data(codec.lane_region(u32, base, 0, 3, max_n)) if base != nil else nil
 		m: [64]u8
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
@@ -66,7 +74,37 @@ netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids
 		}
 		return
 	}
-	codec.diff_field(codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, base, 0, 3, max_n), ids, masks, max_n, 3, 0x1)
+	if codec.diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
+	if base == nil {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0
+		}
+	} else {
+		#no_bounds_check for id in ids {
+			i := int(id)
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0
+		}
+	}
 }
 
 @(private = "file")
@@ -217,7 +255,7 @@ netsync_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Netsync_Msg, a: ^
 @(private = "file")
 netsync_kinds := [?]codec.Kind{
 	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
-		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply, smooth_w = 3, smooth = netsync_netsync_ent_smooth},
+		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply, smooth_w = 3, smooth = netsync_netsync_ent_smooth, raw = netsync_netsync_ent_raw},
 }
 
 @(private = "file")

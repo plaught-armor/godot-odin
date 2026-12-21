@@ -198,3 +198,234 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 	testing.expect_value(t, cs.clamped, 1)
 	testing.expect(t, move.stick.x * move.stick.x + move.stick.y * move.stick.y <= 1.0001)
 }
+
+// floor_f64 and ceil_f64 equal math.floor and math.ceil bit for bit: -0.0, exact negative
+// integers, fractions on both sides of zero, the 2^52 edge, huge values, the infinities, NaN.
+@(test)
+floor_in_house :: proc(t: ^testing.T) {
+	vals := [?]f64{
+		0, -0.0, 0.5, -0.5, 1, -1, 1.5, -1.5, -2, -3, -1024, -1e9, 0.999999999, -0.999999999,
+		-1e-300, 1e-300, 4503599627370495.5, -4503599627370495.5, 4503599627370496, -4503599627370496,
+		4503599627370497, -4503599627370497, 1e30, -1e30, 3.4e38 * 163, -3.4e38 * 163,
+		math.inf_f64(1), math.inf_f64(-1),
+	}
+	for v in vals {
+		testing.expectf(t, transmute(u64)floor_f64(v) == transmute(u64)math.floor(v), "floor(%v): %v, want %v", v, floor_f64(v), math.floor(v))
+		testing.expectf(t, transmute(u64)ceil_f64(v) == transmute(u64)math.ceil(v), "ceil(%v): %v, want %v", v, ceil_f64(v), math.ceil(v))
+	}
+	testing.expect(t, math.is_nan(floor_f64(math.nan_f64())) && math.is_nan(ceil_f64(math.nan_f64())), "floor of NaN is NaN")
+	g := rand.create(0xf100)
+	for _ in 0 ..< 100_000 {
+		v := (rand.float64(rand.default_random_generator(&g)) - 0.5) * 1e6
+		testing.expectf(t, floor_f64(v) == math.floor(v) && ceil_f64(v) == math.ceil(v), "floor/ceil(%v)", v)
+	}
+}
+
+// The wrap quantizer gives what math.floor gives, for a power-of-two step count (the integer
+// fast path's mask) and another (its remainder): on each side of every rounding boundary
+// (t = j + 0.5) over four turns either side of zero, on each side of the fast path's 2^52 edge,
+// at random, and far out.
+@(private = "file")
+wrap_edges :: proc(t: ^testing.T, $STEPS: u64) {
+	MIN :: 0.0
+	INV_Q :: 162.97466575118366
+	want :: proc(x: f32) -> u32 {
+		// math.mod is exact, as fmod is: the remainder of the true floor.
+		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
+		if math.is_nan(t) || math.is_inf(t) { return 0 }
+		r := math.mod(t, f64(STEPS))
+		return u32(i64(r + f64(STEPS) if r < 0 else r))
+	}
+	bad := 0
+	check :: proc(x: f32, bad: ^int) {
+		k, _ := quant_f32(x, MIN, INV_Q, STEPS, true)
+		if k != want(x) || u64(k) >= STEPS { bad^ += 1 }
+	}
+	for j in -4 * int(STEPS) ..= 4 * int(STEPS) {
+		edge := f32(MIN + (f64(j) - 0.5) / INV_Q)
+		for x in ([?]f32{edge, math.nextafter(edge, -max(f32)), math.nextafter(edge, max(f32))}) { check(x, &bad) }
+	}
+	for sign in ([?]f32{1, -1}) {
+		x := sign * f32(4503599627370496.0 / INV_Q)
+		for _ in 0 ..< 64 { x = math.nextafter(x, 0) }
+		for _ in 0 ..< 128 {
+			check(x, &bad)
+			x = math.nextafter(x, sign * max(f32))
+		}
+	}
+	g := rand.create(0x3a9)
+	for _ in 0 ..< 100_000 { check((rand.float32(rand.default_random_generator(&g)) - 0.5) * 2e5, &bad) }
+	// Every 997th float from just under 2^52 / INV_Q to the largest, each sign: the f64 remainder
+	// left 1 in 63 of these out of range at STEPS 1000.
+	for b := transmute(u32)f32(4503599627370496.0 / INV_Q) - 64; b < 0x7f800000; b += 997 {
+		check(transmute(f32)b, &bad)
+		check(-transmute(f32)b, &bad)
+	}
+	for x in ([?]f32{0, -0.0, -1, -6.2831855, 6.2831855, 1e30, -1e30, max(f32), -max(f32), math.inf_f32(1), math.inf_f32(-1), math.nan_f32()}) { check(x, &bad) }
+	testing.expectf(t, bad == 0, "STEPS %d: %d wrap quantizations differ from math.floor's", STEPS, bad)
+}
+
+@(test)
+quant_wrap_edges :: proc(t: ^testing.T) {
+	wrap_edges(t, 1024)
+	wrap_edges(t, 1000)
+}
+
+// One lane block in each form (plain, escape, full width) for a Delta and a Wrap lane: it
+// round-trips, its header names the form, and every single bit flip of it, the mode bit and k
+// included, decodes total: a refusal or every value in range, never a read past the block's end.
+@(private = "file")
+lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, head_bits: uint, $STEPS: u64, $BITS: uint, $CODE: Lane_Code) {
+	n := len(cur)
+	ids := make([]u32, n, context.temp_allocator)
+	masks := make([]u64, n, context.temp_allocator)
+	for i in 0 ..< n { ids[i], masks[i] = u32(i), 1 }
+	buf: [512]u8
+	w := bits.writer(buf[:])
+	lane_put(&w, cur, base, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
+	nb, wok := bits.finish(&w)
+	testing.expect(t, wok)
+	testing.expect_value(t, u32(buf[0]) & (u32(1) << head_bits - 1), want_head)
+	blk := make([]u32, n, context.temp_allocator)
+	copy(blk, base)
+	r := bits.reader(buf[:nb])
+	testing.expect(t, lane_get(&r, blk, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE) && !r.bad)
+	for i in 0 ..< n { testing.expect_value(t, blk[i], cur[i]) }
+	for b in 0 ..< nb * 8 {
+		buf[b / 8] ~= 1 << uint(b % 8)
+		copy(blk, base)
+		r = bits.reader(buf[:nb])
+		_ = lane_get(&r, blk, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
+		testing.expect(t, r.pos <= r.end)
+		for v in blk { testing.expect(t, u64(v) < STEPS) }
+		buf[b / 8] ~= 1 << uint(b % 8)
+	}
+}
+
+@(test)
+lane_forms_flip :: proc(t: ^testing.T) {
+	n :: 24
+	cur, base: [n]u32
+	// Delta, 819201 steps in 20 bits: plain (moves of 0..3), escape (one teleport), full width.
+	for i in 0 ..< n { base[i] = u32(400000 + 37 * i); cur[i] = base[i] + u32(i % 4) }
+	lane_flips(t, cur[:], base[:], 0b10, 2, 819201, 20, .Delta)
+	cur[5] = 800000
+	lane_flips(t, cur[:], base[:], 0b00, 2, 819201, 20, .Delta)
+	for i in 0 ..< n { cur[i] = u32(i * 34000) }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 819201, 20, .Delta)
+	// Wrap, 4096 steps in 12 bits: plain across the wrap, and k = 0 (the lane did not move).
+	for i in 0 ..< n { base[i] = 4094; cur[i] = u32(i % 3) }
+	lane_flips(t, cur[:], base[:], 0b10, 2, 4096, 12, .Wrap)
+	for i in 0 ..< n { cur[i] = base[i] }
+	lane_flips(t, cur[:], base[:], 0b10, 2, 4096, 12, .Wrap)
+	// Raw, 2 steps: every value flipped (no value bits), then one that flipped back in flight.
+	for i in 0 ..< n { base[i] = u32(i & 1); cur[i] = 1 - base[i] }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 2, 1, .Raw)
+	cur[7] = base[7]
+	lane_flips(t, cur[:], base[:], 0b0, 1, 2, 1, .Raw)
+	// Raw, 2^12 steps: one or two flags flip (the flipped-bit list), then random words (absolute),
+	// then a quaternion-index-like lane whose value stays put (an empty list).
+	for i in 0 ..< n { base[i] = u32(i * 977) & 0xfff; cur[i] = base[i] ~ (u32(1) << uint(i % 12)) ~ (u32(i & 1) << 11) }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 4096, 12, .Raw)
+	for i in 0 ..< n { cur[i] = u32(i * 2731 + 1234) & 0xfff }
+	lane_flips(t, cur[:], base[:], 0b0, 1, 4096, 12, .Raw)
+	for i in 0 ..< n { base[i] = u32(i & 3); cur[i] = base[i] }
+	lane_flips(t, cur[:], base[:], 0b1, 1, 4, 2, .Raw)
+	// Raw, 819201 steps: absolute only, no form bit.
+	for i in 0 ..< n { base[i] = u32(i * 31); cur[i] = u32(i * 34000) }
+	lane_flips(t, cur[:], base[:], u32(cur[0]) & 1, 1, 819201, 20, .Raw)
+}
+
+// A diff of listed ids, through the 64-slot sweep (ascending, dense) or the gather (sparse,
+// unordered, short), ORs into each listed id's mask what the every-slot diff gives it, and
+// leaves every other mask as it was: against a base and against zero, on a max_n that ends
+// mid-chunk.
+@(test)
+diff_ids_paths :: proc(t: ^testing.T) {
+	c, ok := test_codec()
+	if !testing.expect(t, ok) { return }
+	MAX_N :: 300
+	kd := &c.kinds[0]
+	n := kd.row * MAX_N
+	cur := make([]u8, n, context.temp_allocator)
+	base := make([]u8, n, context.temp_allocator)
+	zcur := make([]u8, n, context.temp_allocator)
+	full := make([]u64, MAX_N, context.temp_allocator)
+	zfull := make([]u64, MAX_N, context.temp_allocator)
+	masks := make([]u64, MAX_N, context.temp_allocator)
+	g := rand.create(0xd1ff)
+	gen := rand.default_random_generator(&g)
+	for &x in cur { x = u8(rand.uint32(gen)) }
+	copy(base, cur)
+	for _ in 0 ..< n / 40 { base[rand.int_max(n, gen)] ~= 1 << uint(rand.int_max(8, gen)) }
+	// Against zero: every slot not a multiple of 3 cleared.
+	copy(zcur, cur)
+	for i in 0 ..< n {
+		if (i % kd.row) % 3 != 0 { zcur[i] = 0 }
+	}
+	kd.diff(cur, base, MAX_N, nil, full)
+	kd.diff(zcur, nil, MAX_N, nil, zfull)
+	lists: [dynamic]u32
+	lists.allocator = context.temp_allocator
+	bad := 0
+	for trial in 0 ..< 400 {
+		clear(&lists)
+		lo := rand.int_max(MAX_N, gen)
+		switch trial % 4 {
+		case 0: // a run, often up to the end
+			for id in lo ..< min(MAX_N, lo + 32 + rand.int_max(MAX_N, gen)) { append(&lists, u32(id)) }
+		case 1: // ascending, about 3 in 4 kept
+			for id in lo ..< MAX_N {
+				if rand.int_max(4, gen) != 0 { append(&lists, u32(id)) }
+			}
+		case 2: // ascending, sparse
+			for id in lo ..< MAX_N {
+				if rand.int_max(9, gen) == 0 { append(&lists, u32(id)) }
+			}
+		case 3: // dense, out of order
+			for id in lo ..< MAX_N { append(&lists, u32(id)) }
+			rand.shuffle(lists[:], gen)
+		}
+		for &m, i in masks { m = u64(i) << 40 }
+		against := trial % 8 < 4
+		if against { kd.diff(cur, base, MAX_N, lists[:], masks) } else { kd.diff(zcur, nil, MAX_N, lists[:], masks) }
+		want := full if against else zfull
+		listed := make([]bool, MAX_N, context.temp_allocator)
+		for id in lists { listed[id] = true }
+		for m, i in masks {
+			if m != u64(i) << 40 | (want[i] if listed[i] else 0) { bad += 1 }
+		}
+	}
+	testing.expectf(t, bad == 0, "%d masks differ from the every-slot diff", bad)
+	free_all(context.temp_allocator)
+}
+
+// A plain-form delta that lands outside [0, STEPS) fails the decode, at either end; the same
+// block with in-range deltas decodes.
+@(test)
+lane_plain_range :: proc(t: ^testing.T) {
+	ids := [?]u32{0, 1}
+	masks := [?]u64{1, 1}
+	cases := [?]struct {
+		zz:   [2]u32,
+		ok:   bool,
+		want: [2]u32,
+	}{
+		{{2, 0}, false, {}}, // 819200 + 1
+		{{0, 1}, false, {}}, // 0 - 1
+		{{1, 2}, true, {819199, 1}},
+	}
+	for c in cases {
+		buf: [16]u8
+		w := bits.writer(buf[:])
+		bits.put(&w, u32(2) << 2 | 1 << 1, 7) // a k = 2 plain block
+		for z in c.zz { bits.put(&w, z, 2) }
+		n, wok := bits.finish(&w)
+		testing.expect(t, wok)
+		blk := [2]u32{819200, 0}
+		r := bits.reader(buf[:n])
+		got := lane_get(&r, blk[:], nil, ids[:], masks[:], 0x1, 20, 819201, 0, 0, .Delta)
+		testing.expectf(t, got == c.ok, "zz %v: decode ok %v, want %v", c.zz, got, c.ok)
+		if c.ok { testing.expect_value(t, blk, c.want) }
+	}
+}

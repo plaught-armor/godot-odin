@@ -171,6 +171,10 @@ Worker :: struct {
 	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
 	bits:    []u64, // bits.ids_put scratch
 	out:     []u8, // the packet being written, endpoint.MAX_MESSAGE
+	// The bits the last encode_ops' shared masks saved over the per-id masks (one less per kind
+	// that sent per-id masks): est_scale learns from the per-id cost, so a packet whose masks
+	// differ never runs past the estimate a shared one taught.
+	mask_saved: int,
 	stats:   ^Stats, // the server's for main_worker, else own
 	own:     Stats,
 	// Hold count changes in order, dec << 31 | kind << 25 | id; main_worker's go straight in.
@@ -288,22 +292,39 @@ tick_words :: #force_inline proc "contextless" (all: []u64, words: int, t: u32) 
 	return all[int(t % SNAP_RING) * words:][:words]
 }
 
-// After a capture: which ids changed at the new tick, and changed-since for every ring tick.
+// view_capture sweeps every slot once the touched ids reach 1/VIEW_SWEEP_RATIO of them (Kes rows: 1024 at 100% went 28 to 31 µs on the gather).
 @(private)
-view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind) {
+VIEW_SWEEP_RATIO :: 4
+
+// After a capture: which ids changed at the new tick, and changed-since for every ring tick.
+// touched holds every id whose slot may differ from prev; the rest are equal.
+@(private)
+view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind, touched: []u64) {
 	kd := &s.codec.kinds[k]
 	sc := &s.scratch[k]
 	n := s.max_n[k]
 	w := len(cur.present)
 	t := s.tick
-	kd.diff(cur.blk, prev.blk, n, nil, sc.masks)
+	ids := sc.s[:id_list(touched, sc.s)]
 	ch := tick_words(s.view.changed[k], w, t)
-	for wi in 0 ..< w {
-		ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
-		word: u64
-		#no_bounds_check for mask, b in ms { word |= u64(mask != 0) << uint(b) }
-		ch[wi] = word
-		mem.zero_slice(ms)
+	if len(ids) * VIEW_SWEEP_RATIO >= n {
+		// Dense: one sweep of every slot beats a gather of the touched ones. kd.diff reads a nil ids as every slot.
+		kd.diff(cur.blk, prev.blk, n, nil, sc.masks)
+		for wi in 0 ..< w {
+			ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
+			word: u64
+			#no_bounds_check for mask, b in ms { word |= u64(mask != 0) << uint(b) }
+			ch[wi] = word
+			mem.zero_slice(ms)
+		}
+	} else {
+		// Sparse: diff only the touched ids. A tick with none skips the call, as an empty ids must not reach kd.diff as nil.
+		if len(ids) > 0 { kd.diff(cur.blk, prev.blk, n, ids, sc.masks) }
+		mem.zero_slice(ch)
+		#no_bounds_check for id in ids {
+			ch[id >> 6] |= u64(sc.masks[id] != 0) << (id & 63)
+			sc.masks[id] = 0
+		}
 	}
 	for back in u32(1) ..< SNAP_RING {
 		if back >= t { break }
@@ -481,8 +502,9 @@ packet_floor :: proc "contextless" (s: ^Server, overhead_bytes: int) -> int {
 	for kd, k in s.codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		idb := int(s.maps[k].bits)
-		// three id sets (form bit, gamma count, k, one coded gap), mask, values with width headers
-		e := 3 * (1 + 3 + 5) + 2 * (2 * idb + 2) + 1 + kd.fields + kd.full_bits + 7 * lanes
+		// three id sets (form bit, gamma count, gap form bit, k, one coded gap), mask, values with
+		// width headers
+		e := 3 * (1 + 3 + 6) + 2 * (2 * idb + 2) + 1 + kd.fields + kd.full_bits + 7 * lanes
 		ent = max(ent, e)
 	}
 	return overhead_bytes * 8 + SNAP_HEADER_BITS + len(s.codec.kinds) + 7 + ent
@@ -602,8 +624,9 @@ OWNED_BITS_MAX :: endpoint.MAX_MESSAGE * 8 / 2
 
 // The most bits a packet of p's owned ops alone can take, with one more id of kind (-1 for none):
 // the header, then per kind its present bit, and for a kind with owned ids three id sets of
-// them (form bit, gamma count, k, an exp-Golomb gap of at most 2b + 1 bits per id as k < b, and
-// an id in two sets for a D+S), the width headers and each id's full values, as in max_bits.
+// them (form bit, gamma count, gap form bit, k, an exp-Golomb gap of at most 2b + 1 bits per id
+// as k < b, which the fixed gap form, taken only when cheaper, never exceeds, and an id in two
+// sets for a D+S), the width headers and each id's full values, as in max_bits.
 owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 	total := SNAP_HEADER_BITS + 7
 	for kd, k in s.codec.kinds {
@@ -612,7 +635,7 @@ owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 		if m == 0 { continue }
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		b := int(s.maps[k].bits)
-		total += 3 * (1 + bits.gamma_bits(u32(m) + 1) + 5) + 6 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
+		total += 3 * bits.ids_head_bits(m) + 1 + 7 * lanes + m * (2 * (2 * b + 1) + kd.full_bits + lanes + kd.fields + 1)
 	}
 	return total
 }
@@ -863,7 +886,7 @@ find_cands_sparse :: proc(s: ^Server, wk: ^Worker, p: ^Peer, pk: ^Peer_Kind, k: 
 // candidate are kept back from the walk, so an owned op always fits; the owned ids the walk meets
 // spend from the walk's share, which leaves a little of the reserve unused.
 @(private)
-select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget: f32) -> (count: int, used: f32, pre: int) {
+select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, budget, scale: f32) -> (count: int, used: f32, pre: int) {
 	v := wk
 	v.dense = 0
 	v.stop = -1
@@ -886,7 +909,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 				i := lower_bound(cands, o)
 				no += int(i < len(cands) && cands[i] == o)
 			}
-			bud -= op_estimate(s, k, op) * p.est_scale * f32(no)
+			bud -= op_estimate(s, k, op) * scale * f32(no)
 			cap_ids -= no
 		}
 		ohold[k] = pk.n_owned if full else pk.n_owned - owned_tracked(&pk)
@@ -912,7 +935,7 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			if lo == hi { continue }
 			n := s.max_n[k]
 			ck := &cur.kinds[k]
-			est := op_estimate(s, k, op) * p.est_scale
+			est := op_estimate(s, k, op) * scale
 			sc := &wk.scratch[k]
 			// A full that sends most of a kind diffs all its slots in one pass, which vectorizes,
 			// rather than a chunk at a time. Absent slots are zero, so their masks are too.
@@ -1072,10 +1095,17 @@ join_run :: #force_inline proc "contextless" (list, buf, run: []u32) -> []u32 {
 @(private)
 encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bool, count: int) -> int {
 	v := wk
+	v.mask_saved = 0
+	when ODIN_TEST { shared_mask_at = -1 }
 	w := bits.writer(wk.out)
 	bits.put(&w, cur.tick, 32)
 	bits.put(&w, u32(u8(p.slack)), SNAP_SLACK_BITS)
 	bits.put(&w, 0 if full else cur.tick - p.acked, SNAP_BACK_BITS)
+	when WIRE_BIT_TRACE {
+		bit_trace.packets += 1
+		bit_trace.header += bits.written(&w)
+		at := bits.written(&w)
+	}
 	for k in s.codec.wire_order {
 		kd := &s.codec.kinds[k]
 		sc := &wk.scratch[k]
@@ -1101,31 +1131,70 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		ns, nd, nc := len(ls), len(ld), len(lc)
 		if ns + nd + nc == 0 {
 			bits.put(&w, 0, 1)
+			when WIRE_BIT_TRACE { bit_trace.header += 1 }
 			continue
 		}
 		bits.put(&w, 1, 1)
 		m := s.maps[k]
+		when WIRE_BIT_TRACE {
+			bit_trace.header += 1
+			bit_trace.ids[0] += ns
+			bit_trace.ids[1] += nd
+			bit_trace.ids[2] += nc
+			at = bits.written(&w)
+		}
 		// Each list's wire order goes to its scratch list, which the masks and fields then follow.
 		bits.ids_put(&w, m, ls, wk.bits, sc.s)
+		when WIRE_BIT_TRACE { bit_trace.id_bits[0] += bits.written(&w) - at; at = bits.written(&w) }
 		bits.ids_put(&w, m, ld, wk.bits, sc.d)
+		when WIRE_BIT_TRACE { bit_trace.id_bits[1] += bits.written(&w) - at; at = bits.written(&w) }
 		bits.ids_put(&w, m, lc, wk.bits, sc.c)
-		prev: u64
+		when WIRE_BIT_TRACE { bit_trace.id_bits[2] += bits.written(&w) - at; at = bits.written(&w) }
 		lw := w // in registers: see lane_put
-		for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
-			for id in list {
-				mask := sc.masks[id]
-				if mask == prev {
-					bits.put(&lw, 1, 1)
-					continue
+		if ns + nc > 0 {
+			// 1 and one mask when every S and C id has it and that is the smaller form, else 0 and
+			// the per-id masks.
+			shared := sc.masks[sc.s[0] if ns > 0 else sc.c[0]]
+			same := true
+			for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
+				for id in list {
+					if sc.masks[id] != shared {
+						same = false
+						break
+					}
 				}
-				bits.put(&lw, 0, 1)
-				mask_put(&lw, mask, kd.fields)
-				prev = mask
+			}
+			// The per-id form of one shared mask: F + 1 bits for the first, 1 for each after, or 1
+			// for each when it is 0 (only S ids: "the same as" the 0 before the first).
+			per := ns + nc + (kd.fields if shared != 0 else 0)
+			same &= kd.fields < per
+			bits.put(&lw, u32(same), 1)
+			v.mask_saved += per - 1 - kd.fields if same else -1
+			if same {
+				when ODIN_TEST { if nc > 0 { shared_mask_at = bits.written(&lw) } }
+				mask_put(&lw, shared, kd.fields)
+			} else {
+				prev: u64
+				for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
+					for id in list {
+						mask := sc.masks[id]
+						if mask == prev {
+							bits.put(&lw, 1, 1)
+							continue
+						}
+						bits.put(&lw, 0, 1)
+						mask_put(&lw, mask, kd.fields)
+						prev = mask
+					}
+				}
 			}
 		}
 		w = lw
+		when WIRE_BIT_TRACE { bit_trace.masks += bits.written(&w) - at; at = bits.written(&w) }
 		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], sc.s[:ns], sc.c[:nc], sc.masks)
+		when WIRE_BIT_TRACE { bit_trace.fields += bits.written(&w) - at }
 	}
+	when WIRE_BIT_TRACE { bit_trace.total += bits.written(&w) }
 	n, ok := bits.finish(&w)
 	return n if ok else -1
 }
@@ -1140,6 +1209,9 @@ server_encode :: proc(s: ^Server, p: ^Peer) -> (pkt: []u8, full: bool) {
 	if p.want_grow { fm_grow_peer(s, p) }
 	return
 }
+
+// The lowest est_scale: what a packet's ratio may teach, and what a full selects at.
+EST_SCALE_MIN :: 1.0 / 64
 
 @(private)
 encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool) {
@@ -1180,7 +1252,13 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		if wk.direct { transport.logf(s.log, .Error, "wire: codec: %d owned ops could not go this tick", d) }
 		when ODIN_DEBUG { panic("wire: codec: an owned op could not go") }
 	}
-	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty))
+	// A full selects at the lowest scale, so it takes every candidate that could fit, and the
+	// trim below keeps what does: sized by the estimate (est_scale starts at 1, and a spawn's
+	// estimate runs about 1.4x its real bits), a full at join left a seventh of 4096 spawns to
+	// the next delta. The packet's ratio then sets est_scale as for any other; the lowest scale
+	// is never stored on the peer, so a full that teaches nothing leaves est_scale as it was.
+	scale := EST_SCALE_MIN if full else p.est_scale
+	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty), scale)
 	if count == 0 && avail < empty { return nil, full }
 	nb := encode_ops(s, wk, p, cur, base, full, count)
 	if nb < 0 || nb * 8 > avail {
@@ -1202,10 +1280,19 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 		if kept > 0 { wk.stop_at = v.sel_id[kept - 1] + 1 }
 		nb = encode_ops(s, wk, p, cur, base, full, count)
 		assert(nb >= 0 && (nb * 8 <= avail || kept == 0), "wire: codec.server_encode: an empty packet past the cap")
+		// The ratio below compares the bits sent with the estimate of the ops sent: select's used
+		// counts the ops the trim dropped too, so the ratio read low and est_scale fell under the
+		// truth, and the next walk took too much and was trimmed again, every saturated tick.
+		used = sel_used(s, wk, count, scale)
+	} else {
+		when ODIN_DEBUG {
+			u := sel_used(s, wk, count, scale)
+			assert(abs(u - used) <= 1e-3 * max(used, 1), "wire: codec: select's used is not the estimate of its ops")
+		}
 	}
 	if count > 0 && used > 0 {
-		ratio := f32(nb * 8 - empty) / used * p.est_scale
-		p.est_scale = clamp(ratio * 1.05, 1.0 / 64, 1)
+		ratio := f32(nb * 8 - empty + wk.mask_saved) / used * scale
+		p.est_scale = clamp(ratio * 1.05, EST_SCALE_MIN, 1)
 	}
 	when ODIN_TEST { if owns { owned_seen_bits = owned_ops_bits(s, wk, p, cur, base, full, count) } }
 	commit_ops(s, wk, p, full, count)
@@ -1226,6 +1313,19 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	return wk.out[:nb], full
 }
 
+
+// The estimate of the first count selected ops at scale, as select_ops adds it for each.
+@(private)
+sel_used :: proc "contextless" (s: ^Server, wk: ^Worker, count: int, scale: f32) -> f32 {
+	#assert(len(Op) == 4) // a tag is kind << 2 | op
+	n: [KINDS_MAX * len(Op)]int // by tag; common_init refuses more kinds
+	for tag in wk.sel_tag[:count] { n[tag] += 1 }
+	used: f32
+	for c, tag in n {
+		if c != 0 { used += op_estimate(s, tag >> 2, Op(tag & 3)) * scale * f32(c) }
+	}
+	return used
+}
 
 // A trim with owned ids selected: the longest prefix of the walk's ops, below pre, that fits
 // avail with every owned op after it kept too (in walk order, past the prefix). Owned ops alone
@@ -1295,6 +1395,11 @@ trim_owned :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	return lo + max(to - f, 0), lo
 }
 
+// Tests only: the bit where the last encode_ops wrote a shared mask, of the last kind that sent
+// one with C ids, -1 for none; on the encoding thread. Declared as owned_seen_bits is.
+@(private, thread_local)
+shared_mask_at: int
+
 // Tests only: the bits of the last packet's owned ops encoded alone (owned_ops_bits), on the
 // encoding thread. Declared outside the when, as odin check reads the test files without ODIN_TEST.
 @(private, thread_local)
@@ -1361,8 +1466,8 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 		counts[v.sel_tag[i]] += i32(j - i)
 		i = j
 	}
-	offs: [64]i32 = ---
-	assert(nk * len(Op) <= len(offs), "wire: codec: more than 16 kinds")
+	offs: [KINDS_MAX * len(Op)]i32 = ---
+	assert(nk * len(Op) <= len(offs), "wire: codec: more than KINDS_MAX kinds")
 	at: i32
 	for c, i in counts {
 		offs[i] = at

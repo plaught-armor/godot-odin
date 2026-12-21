@@ -558,6 +558,8 @@ shuffle_kind :: proc(k: ^Kind, rng: ^Rng, shuffle: bool) {
 				l.code = .Raw if c == 0 else .Delta
 				if c == 0 { l.bits, l.steps = 2, 4 }
 			}
+			// codec.raw_put's flip form reads a 2-step Raw lane's mask bit as its own.
+			if l.code == .Raw && l.steps == 2 && f.n != 1 { die("%s: a 2-step raw lane shares its field", f.name) }
 			append(&all, l)
 			k.full_bits += l.bits
 		}
@@ -691,7 +693,7 @@ emit_entry :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind, indent := "
 	if lanes[0] * 4 + lanes[1] * 2 + lanes[2] != k.row { die("%s: row of %d bytes is not its lanes' %v", k.name, k.row, lanes) }
 	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.full_bits, p, k.map_mul, k.map_xor)
 	smooth := ""
-	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth", smooth_w(k), p) }
+	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth, raw = %sraw", smooth_w(k), p, p) }
 	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply%s}}%s", indent, p, p, p, p, p, smooth, "," if indent != "" else "")
 }
 
@@ -754,6 +756,19 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintfln(b, "\tif write_back {{ %sapply(src, cur, max_n, ids, nil) }}", p)
 	fmt.sbprintln(b, "}\n")
 
+	// raw: a state kind's fields as the game holds them, for the server's change filter
+	if k.name != "input" {
+		fmt.sbprintfln(b, "@(private = \"file\")\n%sraw :: proc \"contextless\" (op: %sRaw_Op, src: []rawptr, raw: []u8, max_n: int, ids: []u32, changed: []u64) -> int {{", p, W)
+		emit_src(b, k, "src")
+		fmt.sbprintln(b, "\tat := 0")
+		for &f in k.fields {
+			width := fmt.tprintf("size_of(%s)", f.src_type) if f.form != .F32 else fmt.tprintf("%d", 4 * f.n)
+			fmt.sbprintfln(b, "\tat = %sraw_field(op, raw_data(s0.%s), raw, at, max_n, %s, ids, changed)", W, f.name, width)
+		}
+		fmt.sbprintln(b, "\treturn at")
+		fmt.sbprintln(b, "}\n")
+	}
+
 	// smooth: a state kind's float and quaternion fields, offsets in field order
 	if k.name != "input" {
 		w := smooth_w(k)
@@ -781,15 +796,16 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 
 	// diff
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sdiff :: proc \"contextless\" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {{", p)
+	// The lane pointers serve both forms; a nil base is never read.
+	for &f, j in k.fields {
+		fmt.sbprintfln(b, "\tc%d := raw_data(%s)", j, region(W, &f, "cur"))
+	}
+	for &f, j in k.fields {
+		fmt.sbprintfln(b, "\tb%d := raw_data(%s) if base != nil else nil", j, region(W, &f, "base"))
+	}
 	// ids nil: every slot, in chunks of 64. Each chunk's masks are built in the narrowest type
 	// that holds F bits, so the pass runs wide, then widened into masks.
 	fmt.sbprintln(b, "\tif ids == nil {")
-	for &f, j in k.fields {
-		fmt.sbprintfln(b, "\t\tc%d := raw_data(%s)", j, region(W, &f, "cur"))
-	}
-	for &f, j in k.fields {
-		fmt.sbprintfln(b, "\t\tb%d := raw_data(%s) if base != nil else nil", j, region(W, &f, "base"))
-	}
 	nf := len(k.fields)
 	mt := "u8" if nf <= 8 else "u16" if nf <= 16 else "u32" if nf <= 32 else "u64"
 	fmt.sbprintfln(b, "\t\tm: [64]%s", mt)
@@ -800,16 +816,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 		fmt.sbprintln(b, "\t\t\t\t#no_bounds_check for j in 0 ..< nb {")
 		fmt.sbprintln(b, "\t\t\t\t\ti := at + j")
 		fmt.sbprint(b, "\t\t\t\t\tm[j] = ")
-		for &f, j in k.fields {
-			if j > 0 { fmt.sbprint(b, " | ") }
-			fmt.sbprintf(b, "%s(", mt)
-			for l in 0 ..< f.n {
-				if l > 0 { fmt.sbprint(b, " | ") }
-				at := fmt.tprintf("%d * max_n + i", l) if l > 0 else "i"
-				if pass == 0 { fmt.sbprintf(b, "c%d[%s]", j, at) } else { fmt.sbprintf(b, "(c%d[%s] ~ b%d[%s])", j, at, j, at) }
-			}
-			fmt.sbprintf(b, " != 0) << %d", f.bit)
-		}
+		diff_expr(b, k, pass == 1, mt)
 		fmt.sbprintln(b, "")
 		fmt.sbprintln(b, "\t\t\t\t}")
 	}
@@ -818,9 +825,38 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintln(b, "\t\t}")
 	fmt.sbprintln(b, "\t\treturn")
 	fmt.sbprintln(b, "\t}")
-	for &f in k.fields {
-		fmt.sbprintfln(b, "\t%sdiff_field(%s, %s, ids, masks, max_n, %d, 0x%x)", W, region(W, &f, "cur"), region(W, &f, "base"), f.n, u64(1) << uint(f.bit))
+	// ids ascending and dense (codec.diff_sweeps): each chunk of 64 slots that holds one is
+	// built as above, then its ids' masks ORed in from it.
+	fmt.sbprintfln(b, "\tif %sdiff_sweeps(ids) {{", W)
+	fmt.sbprintfln(b, "\t\tm: [64]%s", mt)
+	fmt.sbprintln(b, "\t\tfor q := 0; q < len(ids); {")
+	fmt.sbprintln(b, "\t\t\tat := int(ids[q]) &~ 63")
+	fmt.sbprintln(b, "\t\t\tnb := min(64, max_n - at)")
+	for pass in 0 ..< 2 {
+		fmt.sbprintln(b, "\t\t\tif base == nil {" if pass == 0 else "\t\t\t} else {")
+		fmt.sbprintln(b, "\t\t\t\t#no_bounds_check for j in 0 ..< nb {")
+		fmt.sbprintln(b, "\t\t\t\t\ti := at + j")
+		fmt.sbprint(b, "\t\t\t\t\tm[j] = ")
+		diff_expr(b, k, pass == 1, mt)
+		fmt.sbprintln(b, "")
+		fmt.sbprintln(b, "\t\t\t\t}")
 	}
+	fmt.sbprintln(b, "\t\t\t}")
+	fmt.sbprintln(b, "\t\t\t#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }")
+	fmt.sbprintln(b, "\t\t}")
+	fmt.sbprintln(b, "\t\treturn")
+	fmt.sbprintln(b, "\t}")
+	// ids given otherwise: one pass over them, every field per id, ORed into masks.
+	for pass in 0 ..< 2 {
+		fmt.sbprintln(b, "\tif base == nil {" if pass == 0 else "\t} else {")
+		fmt.sbprintln(b, "\t\t#no_bounds_check for id in ids {")
+		fmt.sbprintln(b, "\t\t\ti := int(id)")
+		fmt.sbprint(b, "\t\t\tmasks[i] |= ")
+		diff_expr(b, k, pass == 1, "u64")
+		fmt.sbprintln(b, "")
+		fmt.sbprintln(b, "\t\t}")
+	}
+	fmt.sbprintln(b, "\t}")
 	fmt.sbprintln(b, "}\n")
 
 	// put and get, lane by lane in wire order
@@ -872,4 +908,19 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 		}
 	}
 	fmt.sbprintln(b, "}\n")
+}
+
+// diff_expr writes the mask of slot i in type mt: bit f.bit set where field f is nonzero (no base)
+// or differs from base, over all its lanes.
+diff_expr :: proc(b: ^strings.Builder, k: ^Kind, with_base: bool, mt: string) {
+	for &f, j in k.fields {
+		if j > 0 { fmt.sbprint(b, " | ") }
+		fmt.sbprintf(b, "%s(", mt)
+		for l in 0 ..< f.n {
+			if l > 0 { fmt.sbprint(b, " | ") }
+			at := fmt.tprintf("%d * max_n + i", l) if l > 0 else "i"
+			if with_base { fmt.sbprintf(b, "(c%d[%s] ~ b%d[%s])", j, at, j, at) } else { fmt.sbprintf(b, "c%d[%s]", j, at) }
+		}
+		fmt.sbprintf(b, " != 0) << %d", f.bit)
+	}
 }
