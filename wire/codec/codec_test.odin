@@ -230,10 +230,11 @@ wrap_edges :: proc(t: ^testing.T, $STEPS: u64) {
 	MIN :: 0.0
 	INV_Q :: 162.97466575118366
 	want :: proc(x: f32) -> u32 {
+		// math.mod is exact, as fmod is: the remainder of the true floor.
 		t := math.floor((f64(x) - MIN) * INV_Q + 0.5)
-		t -= math.floor(t / f64(STEPS)) * f64(STEPS)
-		if t >= f64(STEPS) { t = 0 }
-		return u32(i64(t))
+		if math.is_nan(t) || math.is_inf(t) { return 0 }
+		r := math.mod(t, f64(STEPS))
+		return u32(i64(r + f64(STEPS) if r < 0 else r))
 	}
 	bad := 0
 	check :: proc(x: f32, bad: ^int) {
@@ -254,7 +255,13 @@ wrap_edges :: proc(t: ^testing.T, $STEPS: u64) {
 	}
 	g := rand.create(0x3a9)
 	for _ in 0 ..< 100_000 { check((rand.float32(rand.default_random_generator(&g)) - 0.5) * 2e5, &bad) }
-	for x in ([?]f32{0, -0.0, -1, -6.2831855, 6.2831855, 1e30, -1e30, max(f32), -max(f32)}) { check(x, &bad) }
+	// Every 997th float from just under 2^52 / INV_Q to the largest, each sign: the f64 remainder
+	// left 1 in 63 of these out of range at STEPS 1000.
+	for b := transmute(u32)f32(4503599627370496.0 / INV_Q) - 64; b < 0x7f800000; b += 997 {
+		check(transmute(f32)b, &bad)
+		check(-transmute(f32)b, &bad)
+	}
+	for x in ([?]f32{0, -0.0, -1, -6.2831855, 6.2831855, 1e30, -1e30, max(f32), -max(f32), math.inf_f32(1), math.inf_f32(-1), math.nan_f32()}) { check(x, &bad) }
 	testing.expectf(t, bad == 0, "STEPS %d: %d wrap quantizations differ from math.floor's", STEPS, bad)
 }
 

@@ -377,10 +377,18 @@ quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS
 				return u32(r + i64(STEPS) if r < 0 else r), false
 			}
 		}
-		t := floor_f64(u)
-		t -= floor_f64(t / f64(STEPS)) * f64(STEPS)
-		if t >= f64(STEPS) { t = 0 } // rounding of the line above
-		return u32(i64(t)), false
+		// |u| >= 2^52: u is the integer m * 2^e, m < 2^53 and e >= 0, and its remainder is m's,
+		// shifted up e bits mod STEPS. An f64 remainder is not exact here: at STEPS 1000 it gave an
+		// index below 0 or at STEPS and above for 1 in 63 such floats. NaN and infinity take 0.
+		#assert(STEPS <= 1 << 32)
+		if !(abs(u) <= max(f64)) { return 0, false }
+		ub := transmute(u64)u
+		r := ((ub & (1 << 52 - 1)) | 1 << 52) % STEPS
+		for e := int((ub >> 52) & 0x7ff) - 1075; e > 0; e -= 31 {
+			r = (r << uint(min(e, 31))) % STEPS
+		}
+		if ub >> 63 != 0 && r != 0 { r = STEPS - r }
+		return u32(r), false
 	} else {
 		// floor(t) < 0 exactly when t < 0, and floor(t) > STEPS - 1 when t >= STEPS; in between
 		// t >= 0, where the truncating convert is floor. math.floor is a call on baseline x86-64.
