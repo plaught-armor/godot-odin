@@ -80,6 +80,10 @@ input_max_bytes :: proc "contextless" (codec: ^Codec) -> int {
 // redundancy is how many of the last ticks each packet carries, 1 to INPUT_COPIES.
 input_client_init :: proc(c: ^Input_Client, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil, redundancy := 3) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator, redundancy = redundancy}
+	if codec.gen_version != CODEC_GEN_VERSION {
+		transport.logf(log, .Error, "wire: codec.input_client_init: codec made by tools/codecgen version %d, this wire needs %d: rerun tools/codecgen", codec.gen_version, CODEC_GEN_VERSION)
+		return false
+	}
 	if redundancy < 1 || redundancy > INPUT_COPIES {
 		transport.logf(log, .Error, "wire: codec.input_client_init: redundancy %d, not 1 to %d", redundancy, INPUT_COPIES)
 		return false
@@ -123,8 +127,11 @@ input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool
 	cur := input_row(c.blks, row, int(tick % INPUT_COPIES))
 	prev := input_row(c.blks, row, int((tick - 1) % INPUT_COPIES))
 	ids := [1]u32{0}
-	mem.zero_slice(cur)
-	kd.capture(src, cur, prev, 1, ids[:], true, &c.capture, c.log)
+	masks := [1]u64{}
+	// Capture works in place and keeps a field's old value on NaN or Inf: start from the
+	// previous tick's row. old aliases cur; capture saves each slot before it writes it.
+	copy(cur, prev)
+	kd.capture(src, cur, masks[:], 1, ids[:], true, &c.capture, c.log)
 	c.have = min(c.have + 1, INPUT_COPIES) if tick == c.newest + 1 else 1
 	c.newest = tick
 	return true
@@ -169,6 +176,10 @@ input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 
 input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	s^ = {codec = codec, allocator = allocator}
+	if codec.gen_version != CODEC_GEN_VERSION {
+		transport.logf(log, .Error, "wire: codec.input_server_init: codec made by tools/codecgen version %d, this wire needs %d: rerun tools/codecgen", codec.gen_version, CODEC_GEN_VERSION)
+		return false
+	}
 	err: mem.Allocator_Error
 	row := codec.input.row
 	s.store, err = make([]u8, (INPUT_RING + INPUT_COPIES + 1) * row, allocator)

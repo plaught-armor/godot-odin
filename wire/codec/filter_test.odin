@@ -5,14 +5,12 @@ package codec
 // requantize of every present id gives.
 
 import "base:intrinsics"
-import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
 import "core:testing"
-import "core:sys/linux"
 
-@(private = "file")
+@(private)
 Filter_World :: struct {
 	codec: Codec,
 	ships: #soa[]Test_Ship,
@@ -20,7 +18,7 @@ Filter_World :: struct {
 	s:     Server,
 }
 
-@(private = "file")
+@(private)
 world_make :: proc(t: ^testing.T, w: ^Filter_World, n_ships, n_units: int, write_back: bool) -> bool {
 	ok: bool
 	w.codec, ok = test_codec()
@@ -30,14 +28,14 @@ world_make :: proc(t: ^testing.T, w: ^Filter_World, n_ships, n_units: int, write
 	return testing.expect(t, server_init(&w.s, &w.codec, {n_ships, n_units}, {&w.ships, &w.units}, context.allocator, nil, write_back))
 }
 
-@(private = "file")
+@(private)
 world_free :: proc(w: ^Filter_World) {
 	server_destroy(&w.s)
 	delete(w.ships)
 	delete(w.units)
 }
 
-@(private = "file")
+@(private)
 ship_set :: proc(w: ^Filter_World, id: u32, x: f32) {
 	w.ships[id].pos = {x, -x, x * 0.5}
 	w.ships[id].rot = 1
@@ -62,7 +60,9 @@ filter_no_move :: proc(t: ^testing.T) {
 	testing.expect_value(t, w.s.stats.quantized, 40)
 	testing.expect(t, server_capture(&w.s))
 	testing.expect_value(t, w.s.stats.quantized, 40)
-	a, b := w.s.ring[1].kinds[0].blk, w.s.ring[2].kinds[0].blk
+	a, b := server_block_make(&w.s, 0), server_block_make(&w.s, 0)
+	defer { delete(a); delete(b) }
+	testing.expect(t, server_block(&w.s, 0, 1, a) && server_block(&w.s, 0, 2, b))
 	testing.expect(t, mem.compare(a, b) == 0)
 	for word in tick_words(w.s.view.changed[0], len(w.s.ring[2].kinds[0].present), 2) { testing.expect_value(t, word, 0) }
 	w.ships[7].pos.y += 1
@@ -81,12 +81,12 @@ filter_respawn_equal_bits :: proc(t: ^testing.T) {
 	testing.expect(t, ok && id == 0)
 	w.units[0] = {pos = {12.34, 5, -6}, hp = 100, kind = 3, alive = true}
 	testing.expect(t, server_capture(&w.s))
-	want := make([]u8, len(w.s.ring[1].kinds[1].blk))
+	want := server_block_make(&w.s, 1)
 	defer delete(want)
-	copy(want, w.s.ring[1].kinds[1].blk)
+	copy(want, w.s.hist[1].cur)
 	testing.expect(t, server_despawn(&w.s, 1, 0))
 	testing.expect(t, server_capture(&w.s))
-	for b in w.s.ring[2].kinds[1].blk { testing.expect_value(t, b, 0) }
+	for b in w.s.hist[1].cur { testing.expect_value(t, b, 0) }
 	for _ in 0 ..< SNAP_RING {
 		if id, ok = server_spawn(&w.s, 1); ok { break }
 		testing.expect(t, server_capture(&w.s))
@@ -95,7 +95,7 @@ filter_respawn_equal_bits :: proc(t: ^testing.T) {
 	q := w.s.stats.quantized
 	testing.expect(t, server_capture(&w.s))
 	testing.expect_value(t, w.s.stats.quantized, q + 1)
-	testing.expect(t, mem.compare(want, w.s.ring[w.s.tick % SNAP_RING].kinds[1].blk) == 0)
+	testing.expect(t, mem.compare(want, w.s.hist[1].cur) == 0)
 }
 
 // A NaN that keeps its bits is unchanged to the filter: a raw float field quantizes nothing, and a
@@ -139,9 +139,14 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	rs := rand.create(seed)
 	g := rand.default_random_generator(&rs)
 	max_n := [2]int{200, 70}
-	scratch: [2][]u8
-	for k in 0 ..< 2 { scratch[k] = make([]u8, len(w.s.ring[0].kinds[k].blk)) }
-	defer for b in scratch { delete(b) }
+	scratch, prev: [2][]u8
+	for k in 0 ..< 2 {
+		scratch[k] = server_block_make(&w.s, k)
+		prev[k] = server_block_make(&w.s, k)
+	}
+	defer for k in 0 ..< 2 { delete(scratch[k]); delete(prev[k]) }
+	cm := make([]u64, 200)
+	defer delete(cm)
 	ids := make([]u32, 200)
 	defer delete(ids)
 	masks := make([]u64, 200)
@@ -189,21 +194,25 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 				}
 			}
 		}
-		// The oracle: the old capture, every present id into a zeroed block, before the server's.
+		// The oracle: every present id captured again over the last block, the absent ones zero,
+		// before the server's.
 		before: [2]Capture_Stats
 		oracle: [2]Capture_Stats
 		for k in 0 ..< 2 {
+			kd := &w.codec.kinds[k]
 			before[k] = w.s.capture[k]
-			mem.zero_slice(scratch[k])
+			copy(prev[k], w.s.hist[k].cur)
+			copy(scratch[k], w.s.hist[k].cur)
+			for id in 0 ..< u32(max_n[k]) { if !id_has(w.s.ids[k].present, id) { slot_zero(kd, scratch[k], max_n[k], id) } }
 			n := id_list(w.s.ids[k].present, ids)
-			w.codec.kinds[k].capture(w.s.ptrs[k:][:1], scratch[k], w.s.ring[w.s.tick % SNAP_RING].kinds[k].blk, max_n[k], ids[:n], false, &oracle[k], nil)
+			kd.capture(w.s.ptrs[k:][:1], scratch[k], cm, max_n[k], ids[:n], false, &oracle[k], nil)
 		}
 		if !testing.expect(t, server_capture(&w.s)) { return }
 		for k in 0 ..< 2 {
-			got := w.s.ring[w.s.tick % SNAP_RING].kinds[k].blk
+			got := w.s.hist[k].cur
 			if !testing.expectf(t, mem.compare(got, scratch[k]) == 0, "write_back %v tick %d kind %d: the block differs from a full requantize", write_back, tick, k) { return }
 			// The changed bits match a diff of every slot against the tick before.
-			w.codec.kinds[k].diff(got, w.s.ring[(w.s.tick - 1) % SNAP_RING].kinds[k].blk, max_n[k], nil, masks)
+			w.codec.kinds[k].diff(got, prev[k], max_n[k], nil, masks)
 			ch := tick_words(w.s.view.changed[k], len(w.s.ids[k].present), w.s.tick)
 			for m, id in masks[:max_n[k]] {
 				if !testing.expectf(t, (m != 0) == (ch[id >> 6] >> uint(id & 63) & 1 != 0), "tick %d kind %d id %d: changed bit wrong", tick, k, id) { return }
@@ -215,35 +224,4 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	}
 	testing.expect(t, w.s.capture[0].clamped > 0 && w.s.capture[0].nonfinite > 0)
 	testing.expect(t, w.s.stats.quantized < 300 * 270)
-}
-
-// The ring's pages are mapped at init: 64 captures of a 4096-id server, a tenth moving each
-// tick, take few minor faults (12 here). Without the prefault each tick's first touch of its
-// ring slot faults in fresh pages: about 560 faults, or 56 when huge pages back the ring.
-@(test)
-filter_ring_prefault :: proc(t: ^testing.T) {
-	// The test runner's allocator zeroes each block itself, which faults the pages in; the heap
-	// allocator hands back fresh zero pages untouched, as a game's server gets them.
-	context.allocator = runtime.heap_allocator()
-	w: Filter_World
-	if !world_make(t, &w, 4096, 8, false) { return }
-	defer world_free(&w)
-	for i in 0 ..< 4096 {
-		id, ok := server_spawn(&w.s, 0)
-		if !testing.expect(t, ok) { return }
-		ship_set(&w, id, f32(i) * 3.3337 + 0.00123)
-	}
-	testing.expect(t, server_capture(&w.s))
-	before, after: linux.RUsage
-	testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE)
-	for tick in 0 ..< 64 {
-		for j in 0 ..< 410 {
-			id := u32((tick * 410 + j * 10) % 4096)
-			ship_set(&w, id, f32(tick) + f32(id) * 1.7)
-		}
-		testing.expect(t, server_capture(&w.s))
-	}
-	testing.expect_value(t, linux.getrusage(.THREAD, &after), linux.Errno.NONE)
-	faults := after.minflt_word - before.minflt_word
-	testing.expectf(t, faults <= 32, "64 captures took %d minor faults", faults)
 }

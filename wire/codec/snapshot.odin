@@ -122,6 +122,7 @@ Snap_Common :: struct {
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
+	hist:      []History, // per kind: the newest block and the records (the ring's snaps hold presence only)
 	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
 	stats:     Stats,
@@ -134,6 +135,10 @@ Server :: struct {
 	capture:      []Capture_Stats, // per kind
 	filter:       []Capture_Filter, // per kind
 	write_back:   bool,
+	// With a history cap, the oldest tick whose record every kind holds: a base whose next tick is
+	// below it takes a full (too_old). 0 uncapped, where the ring bounds the bases.
+	reach:        u32,
+	history_cap:  int, // server_init's: bytes for every kind's records; 0 for no cap
 	out:          []u8, // endpoint.MAX_MESSAGE
 	view:         View_Server,
 }
@@ -179,7 +184,8 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 KINDS_MAX :: 16
 
 @(private)
-common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
+// blocks false: the ring's snaps get presence only, their values live in the history.
+common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, blocks: bool, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator}
 	nk := len(codec.kinds)
 	if nk == 0 || len(max_n) != nk || len(ptrs) != nk {
@@ -188,6 +194,10 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	}
 	if nk > KINDS_MAX {
 		transport.logf(log, .Error, "wire: %s: %d kinds, more than %d", who, nk, KINDS_MAX)
+		return false
+	}
+	if codec.gen_version != CODEC_GEN_VERSION {
+		transport.logf(log, .Error, "wire: %s: codec made by tools/codecgen version %d, this wire needs %d: rerun tools/codecgen", who, codec.gen_version, CODEC_GEN_VERSION)
 		return false
 	}
 	for n, k in max_n {
@@ -209,7 +219,7 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	}
 	per, lists, space, masks := 0, 0, 0, 0
 	for kd, k in codec.kinds {
-		per += (kd.row * max_n[k] + 7) / 8 + (max_n[k] + 63) / 64
+		per += (kd.row * max_n[k] + 7) / 8 * int(blocks) + (max_n[k] + 63) / 64
 		lists += 3 * max_n[k]
 		masks += max_n[k]
 		space = max(space, 1 << id_map_make(kd.id_map, max_n[k]).bits)
@@ -238,9 +248,11 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	for sn, i in snaps[:nsnap] {
 		sn.kinds = c.kinds[i * nk:][:nk]
 		for kd, k in codec.kinds {
-			bw := (kd.row * max_n[k] + 7) / 8
-			sn.kinds[k].blk = mem.slice_to_bytes(c.words[at:][:bw])[:kd.row * max_n[k]]
-			at += bw
+			if blocks {
+				bw := (kd.row * max_n[k] + 7) / 8
+				sn.kinds[k].blk = mem.slice_to_bytes(c.words[at:][:bw])[:kd.row * max_n[k]]
+				at += bw
+			}
 			pw := (max_n[k] + 63) / 64
 			sn.kinds[k].present = c.words[at:][:pw]
 			at += pw
@@ -267,14 +279,32 @@ common_destroy :: proc(c: ^Snap_Common) {
 	delete(c.maps, c.allocator)
 	delete(c.max_n, c.allocator)
 	delete(c.ptrs, c.allocator)
+	for &h in c.hist { history_destroy(&h, c.allocator) }
+	delete(c.hist, c.allocator)
 }
 
 // src holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
-// the server. write_back quantizes the game's own values at capture (codec.odin).
-server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true) -> bool {
+// the server. write_back quantizes the game's own values at capture (codec.odin). history_cap,
+// opt-in, bounds the bytes of the records every kind keeps for its bases: each kind takes a share
+// as big as its part of the uncapped arenas, at least a whole block. Past it the oldest records
+// go, and a peer whose base they held takes a full (Stats.too_old). 0, the default, keeps a
+// record of every ring tick: SNAP_RING blocks a kind at most.
+server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true, history_cap := 0) -> bool {
 	s^ = {}
-	if !common_init(&s.common, codec, max_n, src, nil, allocator, log, "codec.server_init") { return false }
+	if history_cap < 0 {
+		transport.logf(log, .Error, "wire: codec.server_init: history_cap %d below 0", history_cap)
+		return false
+	}
+	if !common_init(&s.common, codec, max_n, src, nil, false, allocator, log, "codec.server_init") { return false }
 	s.write_back = write_back
+	s.history_cap = history_cap
+	for &kd, k in codec.kinds {
+		if cap, slot := history_share(s, k); history_cap > 0 && cap < slot {
+			transport.logf(log, .Error, "wire: codec.server_init: history_cap %d leaves kind %s %d bytes, under its block's %d", history_cap, kd.name, cap, slot)
+			server_destroy(s)
+			return false
+		}
+	}
 	nk := len(codec.kinds)
 	err1, err2, err3: mem.Allocator_Error
 	s.ids, err1 = make([]Id_Set, nk, allocator)
@@ -367,44 +397,95 @@ server_capture :: proc(s: ^Server) -> bool {
 		transport.logf(s.log, .Error, "wire: codec.server_capture: the tick would wrap past %d", max(u32))
 		return false
 	}
-	// The new tick starts as a copy of the last captured one, never an acked base: unchanged ids
-	// keep their values, and only the ids the filter picks are quantized again.
+	// Encode workers read the history; none may run while it changes (server_step_range).
+	when ODIN_DEBUG { assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run") }
 	prev := &s.ring[s.tick % SNAP_RING]
-	assert(prev.tick == s.tick, "wire: codec.server_capture: the ring slot before the new tick is not the last captured tick")
+	assert(prev.tick == s.tick, "wire: codec: server_capture: the ring slot before the new tick is not the last captured tick")
 	s.tick += 1
-	snap := &s.ring[s.tick % SNAP_RING]
-	snap.tick = s.tick
+	t := s.tick
+	snap := &s.ring[t % SNAP_RING]
+	snap.tick = t
 	for &kd, k in s.codec.kinds {
-		sk, pk, f := &snap.kinds[k], &prev.kinds[k], &s.filter[k]
+		sk, pk, f, h := &snap.kinds[k], &prev.kinds[k], &s.filter[k], &s.hist[k]
 		n := s.max_n[k]
+		w := len(sk.present)
 		present := s.ids[k].present
-		copy(sk.blk, pk.blk)
-		// Absent slots stay zero (Kind.diff).
-		for wi in 0 ..< len(present) {
-			for m := pk.present[wi] &~ present[wi]; m != 0; m &= m - 1 {
-				slot_zero(&kd, sk.blk, n, u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m)))
-			}
-		}
-		copy(sk.present, present)
 		// The quantize params are constants of the generated codec, fixed per schema: an id whose
 		// source bits did not change quantizes to the value it holds. Quantized again: ids whose bits
 		// changed, spawned ids (their slot was zero, whatever their bits), and ids clamped or kept at
 		// their last capture, so Capture_Stats counts them every tick as before.
 		mem.zero_slice(f.sel)
 		kd.raw(.Diff, s.ptrs[k:][:1], f.raw, n, nil, f.sel)
-		for wi in 0 ..< len(present) {
+		// Record t holds the rows as they were of every id the tick touches: the ids it quantizes
+		// again and the ids gone absent, a superset of the ids it changes.
+		has := history_has(h, t)
+		for wi in 0 ..< w {
+			gone := pk.present[wi] &~ present[wi]
 			f.sel[wi] = present[wi] & (f.sel[wi] | (present[wi] ~ pk.present[wi]) | f.bad[wi])
 			f.bad[wi] = 0
+			has[wi] = f.sel[wi] | gone
 		}
-		ids := s.scratch[k].s
-		nq := id_list(f.sel, ids)
-		kd.capture(s.ptrs[k:][:1], sk.blk, pk.blk, n, ids[:nq], s.write_back, &s.capture[k], s.log)
+		history_put(h, &kd, n, t)
+		// The ids whose rows the new tick changes, exactly (view.changed, since).
+		ch := tick_words(s.view.changed[k], w, t)
+		// Absent slots are zero (Kind.diff): an id gone absent changed if its row was not.
+		for wi in 0 ..< w {
+			word: u64
+			for m := pk.present[wi] &~ present[wi]; m != 0; m &= m - 1 {
+				id := u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m))
+				if !slot_is_zero(&kd, h.cur, n, id) { word |= u64(1) << (id & 63) }
+				slot_zero(&kd, h.cur, n, id)
+			}
+			ch[wi] = word
+		}
+		copy(sk.present, present)
+		sc := &s.scratch[k]
+		ids := sc.s[:id_list(f.sel, sc.s)]
+		// The fields of ids that tick t changed go to the history's masks, kept for the encodes
+		// against tick t - 1, which take them for a diff. The last capture's ids are a subset of
+		// has[t - 1]: zero theirs first. Against a dense record (the whole block at t - 1), one
+		// diff after the capture, which vectorizes; else the capture sets them, as it changes the
+		// few rows a sparse record holds.
+		masks := h.masks
+		if t > 1 && h.rec[(t - 1) % SNAP_RING].dense {
+			mem.zero_slice(masks)
+		} else if t > 1 {
+			for word, wi in history_has(h, t - 1) {
+				for m := word; m != 0; m &= m - 1 { masks[wi << 6 + int(intrinsics.count_trailing_zeros(m))] = 0 }
+			}
+		}
+		rec := h.rec[t % SNAP_RING]
+		kd.capture(s.ptrs[k:][:1], h.cur, nil if rec.dense else masks, n, ids, s.write_back, &s.capture[k], s.log)
+		if rec.dense { kd.diff(h.cur, h.arena[rec.at:][:n * kd.row], n, ids, masks) }
 		// The diff copied the bits it read; a write back changed them again.
-		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids[:nq], nil) }
-		s.stats.quantized += nq
-		// Only these slots can differ from prev: the quantized ids and the ids gone absent.
-		for wi in 0 ..< len(present) { f.sel[wi] |= pk.present[wi] &~ present[wi] }
-		view_capture(s, k, sk, pk, f.sel)
+		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids, nil) }
+		s.stats.quantized += len(ids)
+		// The masks of ids not captured are zero. A dense record's ids: every word of ch from its
+		// 64 masks, which vectorizes; else ids ascending, one word of ch at a time, in a register.
+		if rec.dense {
+			#no_bounds_check for wi in 0 ..< n >> 6 {
+				word: u64
+				for b in 0 ..< 64 { word |= u64(masks[wi << 6 + b] != 0) << uint(b) }
+				ch[wi] |= word
+			}
+			#no_bounds_check for id in n &~ 63 ..< n { ch[id >> 6] |= u64(masks[id] != 0) << uint(id & 63) }
+		} else do #no_bounds_check for i := 0; i < len(ids); {
+			wi := ids[i] >> 6
+			word: u64
+			for i < len(ids) && ids[i] >> 6 == wi {
+				id := ids[i]
+				word |= u64(masks[id] != 0) << (id & 63)
+				i += 1
+			}
+			ch[wi] |= word
+		}
+		for back in u32(1) ..< SNAP_RING {
+			if back >= t { break }
+			sn := tick_words(s.view.since[k], w, t - back)
+			for wi in 0 ..< w { sn[wi] |= ch[wi] }
+		}
+		mem.zero_slice(tick_words(s.view.since[k], w, t))
+		if h.capped { s.reach = max(s.reach, h.oldest) }
 	}
 	s.stats.captured += 1
 	return true
@@ -433,10 +514,16 @@ mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 // the client. An applied packet writes its spawned and changed entities there.
 client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	c^ = {}
-	if !common_init(&c.common, codec, max_n, dst, &c.build, allocator, log, "codec.client_init") { return false }
-	err: mem.Allocator_Error
+	if !common_init(&c.common, codec, max_n, dst, &c.build, false, allocator, log, "codec.client_init") { return false }
+	err, herr: mem.Allocator_Error
 	c.events, err = make([]Events, len(codec.kinds), allocator)
-	if err != nil {
+	c.hist, herr = make([]History, len(codec.kinds), allocator)
+	ok := err == nil && herr == nil
+	for &kd, k in codec.kinds {
+		if !ok { break }
+		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator, log)
+	}
+	if !ok {
 		transport.logf(log, .Error, "wire: codec.client_init: out of memory")
 		client_destroy(c)
 		return false
@@ -516,19 +603,29 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	prev := ring_find(&c.ring, c.newest)
 	b := &c.build
 	b.tick = tick
+	// Each kind decodes in place into its history's newest block, after packing the rows it
+	// overwrites into a record in the spare slot: the record of this tick once it applies, the
+	// rows to put back if it is refused.
+	recs: [KINDS_MAX]Record
+	packed: u32 // kinds with a record in recs
 	for &bk, k in b.kinds {
 		if !full {
-			copy(bk.blk, prev.kinds[k].blk)
 			copy(bk.present, prev.kinds[k].present)
 		} else {
-			mem.zero_slice(bk.blk)
+			// A full snapshot replaces every slot: the record holds the whole block.
 			mem.zero_slice(bk.present)
+			h := &c.hist[k]
+			n := c.max_n[k]
+			copy(h.arena[h.spare * h.slot:][:len(h.cur)], h.cur)
+			recs[k] = {m = n, at = h.spare * h.slot, dense = true, j = h.spare}
+			packed |= 1 << uint(k)
+			mem.zero_slice(h.cur)
 		}
 		c.scratch[k].ns, c.scratch[k].nd, c.scratch[k].nc = 0, 0, 0
 	}
 	fault := Fault.None
 	for k in c.codec.wire_order {
-		fault = decode_kind(c, k, base, base == prev, &r)
+		fault = decode_kind(c, k, base, base == prev, &r, &recs[k], &packed)
 		if fault != .None { break }
 	}
 	if fault == .None {
@@ -536,12 +633,25 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		if left >= 8 || bits.get(&r, uint(left)) != 0 { fault = .Range }
 	}
 	if fault != .None {
+		// Refused: every kind takes back the rows it overwrote, so nothing changed.
+		for k in 0 ..< len(c.codec.kinds) {
+			if packed & (1 << uint(k)) != 0 { history_unpack(&c.hist[k], &c.codec.kinds[k], c.max_n[k], recs[k]) }
+		}
 		c.stats.malformed += 1
 		c.stats.faults[fault] += 1
 		return .Malformed
 	}
 	for k in 0 ..< len(c.codec.kinds) {
-		game_apply(c, k, &b.kinds[k], &prev.kinds[k] if prev != nil else nil, !full)
+		h := &c.hist[k]
+		cur := Snap_Kind{blk = h.cur, present = b.kinds[k].present}
+		old: Snap_Kind
+		if prev != nil {
+			// A full snapshot's record is the whole block as it was at prev.
+			old.present = prev.kinds[k].present
+			if full { old.blk = h.arena[recs[k].at:][:len(h.cur)] }
+		}
+		game_apply(c, k, &cur, &old if prev != nil else nil, !full)
+		if packed & (1 << uint(k)) != 0 { history_commit(h, tick, recs[k]) }
 	}
 	slot := &c.ring[tick % SNAP_RING]
 	slot^, c.build = c.build, slot^
@@ -558,13 +668,15 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 }
 
 @(private)
-// on_prev: the base is the tick the build was copied from, so its C slots are already there.
-decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader) -> Fault {
+// on_prev: the base is the newest applied tick, so its C slots are already there. A delta's kind
+// packs the rows its lists touch into rec (and sets its bit in packed) before it writes any.
+decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader, rec: ^Record, packed: ^u32) -> Fault {
 	full := base == nil
 	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
 	sc := &c.scratch[k]
 	bk := &c.build.kinds[k]
+	h := &c.hist[k]
 	n := c.max_n[k]
 	m := c.maps[k]
 	ok1, ok2, ok3: bool
@@ -573,16 +685,24 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 	sc.nc, ok3 = bits.ids_get(r, m, n, sc.c)
 	if r.bad { return .Truncated }
 	if !ok1 || !ok2 || !ok3 || (full && sc.nd + sc.nc != 0) { return .Id }
+	if !full {
+		rec^ = history_pack_lists(h, kd, n, {sc.s[:sc.ns], sc.d[:sc.nd], sc.c[:sc.nc]})
+		packed^ |= 1 << uint(k)
+	}
 	for id in sc.d[:sc.nd] {
 		if !id_has(bk.present, id) { return .Id }
 		bk.present[id >> 6] &~= u64(1) << (id & 63)
-		slot_zero(kd, bk.blk, n, id)
+		slot_zero(kd, h.cur, n, id)
 	}
 	if !full {
 		bb := &base.kinds[k]
 		for id in sc.c[:sc.nc] {
 			if !id_has(bk.present, id) || !id_has(bb.present, id) { return .Id }
-			if !on_prev { slot_copy(kd, bk.blk, bb.blk, n, id) }
+		}
+		if !on_prev && sc.nc > 0 {
+			// Each C applies to its row at the base: gathered from the records past it.
+			for id in sc.c[:sc.nc] { c.bits[id >> 6] |= u64(1) << (id & 63) }
+			history_gather_lists(h, kd, n, sc.c[:sc.nc], c.bits, base.tick, c.newest)
 		}
 	}
 	for id in sc.s[:sc.ns] {
@@ -607,7 +727,7 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 		}
 	}
 	if r.bad { return .Truncated }
-	if f := kd.get(r, bk.blk, n, sc.s[:sc.ns], sc.c[:sc.nc], sc.masks); f != .None { return f }
+	if f := kd.get(r, h.cur, n, sc.s[:sc.ns], sc.c[:sc.nc], sc.masks); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
 	// and C holds neither (a C id must be present, a D id was not), so C has room.
 	// An id in both S and D is a change of every field, with no events (the lists are in id map
@@ -651,6 +771,25 @@ slot_copy :: proc "contextless" (kd: ^Kind, dst, src: []u8, max_n: int, id: u32)
 		}
 		at += kd.lanes[si] * size * max_n
 	}
+}
+
+// Whether id's slot in a kind's block is all zero.
+@(private)
+slot_is_zero :: proc "contextless" (kd: ^Kind, blk: []u8, max_n: int, id: u32) -> bool {
+	at := 0
+	acc: u32
+	for size, si in ([3]int{4, 2, 1}) {
+		for l in 0 ..< kd.lanes[si] {
+			o := at + (l * max_n + int(id)) * size
+			switch size {
+			case 4: acc |= (^u32)(&blk[o])^
+			case 2: acc |= u32((^u16)(&blk[o])^)
+			case: acc |= u32(blk[o])
+			}
+		}
+		at += kd.lanes[si] * size * max_n
+	}
+	return acc == 0
 }
 
 // Zeroes id's slot in a kind's block: every u32 lane, then u16, then u8.

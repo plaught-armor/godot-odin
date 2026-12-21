@@ -8,6 +8,7 @@ import "core:testing"
 import "core:thread"
 import "../transport"
 import "../endpoint"
+import "../bits"
 
 @(private = "file")
 SHIPS :: 300
@@ -226,13 +227,16 @@ held_check :: proc(t: ^testing.T, w: ^World) -> bool {
 		kd := &w.codec.kinds[k]
 		pk := &p.kinds[k]
 		n := s.max_n[k]
+		sb := server_block_make(s, k)
+		defer delete(sb)
+		if !testing.expect(t, server_block(s, k, p.acked, sb)) { return false }
 		for id in 0 ..< u32(n) {
 			held := track_flags(pk, id) & FL_H != 0
 			if id_has(cs.kinds[k].present, id) != held {
 				testing.expectf(t, false, "tick %d kind %d id %d: held %v, client present %v", p.acked, k, id, held, !held)
 				return false
 			}
-			if held && track_flags(pk, id) & FL_X == 0 && !slot_equal(kd, cs.kinds[k].blk, ss.kinds[k].blk, n, id) {
+			if held && track_flags(pk, id) & FL_X == 0 && !slot_equal(kd, c.hist[k].cur, sb, n, id) {
 				testing.expectf(t, false, "tick %d kind %d id %d: held, not stale, and unequal", p.acked, k, id)
 				return false
 			}
@@ -722,8 +726,10 @@ link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool, still
 		c := &w.client
 		if check0 && l.first_held != 0 && c.newest > l.first_held + l.delay + l.jitter {
 			kd := &w.codec.kinds[0]
-			cs, ss := ring_find(&c.ring, c.newest), ring_find(&s.ring, c.newest)
-			if !testing.expectf(t, slot_equal(kd, cs.kinds[0].blk, ss.kinds[0].blk, SHIPS, 0), "tick %d: ship 0 unequal", c.newest) { return false }
+			sb := server_block_make(s, 0)
+			defer delete(sb)
+			if !testing.expect(t, server_block(s, 0, c.newest, sb)) { return false }
+			if !testing.expectf(t, slot_equal(kd, c.hist[0].cur, sb, SHIPS, 0), "tick %d: ship 0 unequal", c.newest) { return false }
 			l.r2_checked += 1
 		}
 	}
@@ -2403,4 +2409,140 @@ snap_full_fill :: proc(t: ^testing.T) {
 		}
 		testing.expect_value(t, errors, 0)
 	}
+}
+
+// Tests only: a copy of everything a refused packet must leave alone in c.
+@(private = "file")
+Client_Copy :: struct {
+	cur, arena: [2][]u8,
+	rec:        [2][SNAP_RING]Record,
+	spare:      [2]int,
+	present:    [2][SNAP_RING][]u64,
+	ticks:      [SNAP_RING]u32,
+	newest:     u32,
+	applied:    u32,
+	slack:      i8,
+}
+
+@(private = "file")
+client_copy :: proc(c: ^Client) -> (cc: Client_Copy) {
+	for k in 0 ..< 2 {
+		cc.cur[k] = clone_bytes(c.hist[k].cur)
+		cc.arena[k] = clone_bytes(c.hist[k].arena)
+		cc.rec[k] = c.hist[k].rec
+		cc.spare[k] = c.hist[k].spare
+		for &sn, i in c.ring { cc.present[k][i] = clone_words(sn.kinds[k].present) }
+	}
+	for &sn, i in c.ring { cc.ticks[i] = sn.tick }
+	cc.newest, cc.applied, cc.slack = c.newest, c.applied, c.slack
+	return
+}
+
+@(private = "file")
+clone_bytes :: proc(b: []u8) -> []u8 {
+	d := make([]u8, len(b))
+	copy(d, b)
+	return d
+}
+
+@(private = "file")
+clone_words :: proc(b: []u64) -> []u64 {
+	d := make([]u64, len(b))
+	copy(d, b)
+	return d
+}
+
+@(private = "file")
+client_copy_free :: proc(cc: ^Client_Copy) {
+	for k in 0 ..< 2 {
+		delete(cc.cur[k])
+		delete(cc.arena[k])
+		for p in cc.present[k] { delete(p) }
+	}
+}
+
+@(private = "file")
+client_same :: proc(t: ^testing.T, c: ^Client, cc: ^Client_Copy, what: string) -> bool {
+	for k in 0 ..< 2 {
+		h := &c.hist[k]
+		if !testing.expectf(t, mem.compare(h.cur, cc.cur[k]) == 0, "%s: kind %d: newest block changed", what, k) { return false }
+		// The spare slot is the refused packet's scratch; every other slot is a ring tick's record.
+		for j in 0 ..= SNAP_RING {
+			if j == h.spare { continue }
+			a, b := h.arena[j * h.slot:][:h.slot], cc.arena[k][j * h.slot:][:h.slot]
+			if !testing.expectf(t, mem.compare(a, b) == 0, "%s: kind %d: record slot %d changed", what, k, j) { return false }
+		}
+		if !testing.expectf(t, h.rec == cc.rec[k] && h.spare == cc.spare[k], "%s: kind %d: record table changed", what, k) { return false }
+		for &sn, i in c.ring {
+			if !testing.expectf(t, mem.compare(mem.slice_to_bytes(sn.kinds[k].present), mem.slice_to_bytes(cc.present[k][i])) == 0, "%s: kind %d: ring %d presence changed", what, k, i) { return false }
+		}
+	}
+	for &sn, i in c.ring {
+		if !testing.expectf(t, sn.tick == cc.ticks[i], "%s: ring %d tick changed", what, i) { return false }
+	}
+	return testing.expectf(t, c.newest == cc.newest && c.applied == cc.applied && c.slack == cc.slack, "%s: newest, applied or slack changed", what)
+}
+
+// A refused packet leaves the client bit-identical: its newest blocks, records, record table,
+// ring and acks (the spare slot is scratch). The packets are deltas on a base older than the newest tick (each C
+// is gathered from the records) and are refused at their last kind, truncated, or after every
+// kind decoded, a trailing byte. A client that did not put the overwritten rows back fails.
+@(test)
+client_rollback_exact :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 31))
+	defer world_destroy(&w)
+	world_step(&w, true)
+	server_capture(&w.server)
+	full, is_full := server_encode(&w.server, &w.peer)
+	testing.expect(t, is_full)
+	// A twin that never sees a refused packet: the client must match it after every tick.
+	twin: Client
+	twin_ships := make(#soa[]Test_Ship, SHIPS)
+	twin_units := make(#soa[]Test_Unit, UNITS)
+	defer delete(twin_ships)
+	defer delete(twin_units)
+	testing.expect(t, client_init(&twin, &w.codec, {SHIPS, UNITS}, {&twin_ships, &twin_units}, context.allocator))
+	defer client_destroy(&twin)
+	testing.expect_value(t, client_apply(&w.client, full), Refusal.None)
+	testing.expect_value(t, client_apply(&twin, full), Refusal.None)
+	testing.expect(t, world_check(t, &w))
+	server_ack(&w.server, &w.peer, {1, 0})
+	old_base := 0 // deltas on a base older than the newest tick
+	for tick in u32(2) ..= 12 {
+		world_step(&w, true)
+		server_capture(&w.server)
+		pkt, f := server_encode(&w.server, &w.peer)
+		testing.expect(t, !f)
+		buf := make([]u8, len(pkt) + 1)
+		defer delete(buf)
+		copy(buf, pkt)
+		r := bits.reader(pkt)
+		_ = bits.get(&r, 32 + SNAP_SLACK_BITS)
+		old_base += int(tick - bits.get(&r, SNAP_BACK_BITS) < w.client.newest)
+		if tick > 2 {
+			buf[len(pkt)] = 0x5a
+			for cut in ([2]int{len(pkt) - 1, len(pkt) + 1}) {
+				cc := client_copy(&w.client)
+				defer client_copy_free(&cc)
+				testing.expect_value(t, client_apply(&w.client, buf[:cut]), Refusal.Malformed)
+				if !client_same(t, &w.client, &cc, "refused") { return }
+			}
+		}
+		// Acks go out every third tick: the deltas between are on a base older than the newest.
+		testing.expect_value(t, client_apply(&w.client, buf[:len(pkt)]), Refusal.None)
+		testing.expect_value(t, client_apply(&twin, buf[:len(pkt)]), Refusal.None)
+		tc := client_copy(&twin)
+		defer client_copy_free(&tc)
+		if !client_same(t, &w.client, &tc, "against the twin") { return }
+		for id in 0 ..< SHIPS {
+			if !testing.expectf(t, w.got_ships[id] == twin_ships[id], "tick %d ship %d: %v != %v", tick, id, w.got_ships[id], twin_ships[id]) { return }
+		}
+		for id in 0 ..< UNITS {
+			if !testing.expectf(t, w.got_units[id] == twin_units[id], "tick %d unit %d: %v != %v", tick, id, w.got_units[id], twin_units[id]) { return }
+		}
+		if tick % 3 == 0 { server_ack(&w.server, &w.peer, client_ack(&w.client)) }
+	}
+	testing.expect(t, w.client.stats.faults[.Range] > 0 && w.client.stats.faults[.Truncated] > 0)
+	testing.expectf(t, old_base >= 5, "%d deltas on an older base", old_base)
 }
