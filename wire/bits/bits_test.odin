@@ -501,3 +501,71 @@ test_bits_ids_head :: proc(t: ^testing.T) {
 		testing.expectf(t, written(&w) == ids_head_bits(count), "%d ids: %d bits, ids_head_bits %d", count, written(&w), ids_head_bits(count))
 	}
 }
+
+// Each id set form forced by its set (empty, the sorted sparse path, the bitmap, Elias-gamma
+// gaps, fixed-width gaps, every id), then every single bit flip, 3000 random double flips and
+// every truncation of it: ids_get stays total, each id read is in the space, and a set it
+// accepts has no repeats.
+@(test)
+test_bits_id_sets_flip_forms :: proc(t: ^testing.T) {
+	B :: 12
+	MAX :: 1 << B
+	r := rand.create(0x51f)
+	g := rand.default_random_generator(&r)
+	m := Id_Map{bits = B, mul = 0x2f5, xor = 0x1a3}
+	m.inv = id_inverse(m.mul, B)
+	scratch := make([]u64, MAX / 64)
+	defer delete(scratch)
+	ids, order, got: [MAX]u32
+	buf, bad: [1024]u8
+	// form: 0 the gap form, 1 the bitmap; gap: the gap form's bit (EG 0, fixed 1), or -1 for none.
+	Case :: struct { count, step, form, gap: int }
+	for c in ([?]Case{{0, 0, 0, -1}, {3, 0, 0, -1}, {2048, 0, 1, -1}, {200, 0, 0, 0}, {409, 10, 0, 1}, {MAX, 1, 0, 1}}) {
+		if c.step > 0 {
+			// Evenly spaced on the wire: the map scatters them in id order.
+			for i in 0 ..< c.count { ids[i] = id_unmap(m, u32(MAX - 1 - i * c.step)) }
+		} else {
+			// A random set: the first count of a shuffled space.
+			for i in 0 ..< MAX { got[i] = u32(i) }
+			rand.shuffle(got[:], g)
+			copy(ids[:c.count], got[:c.count])
+		}
+		w := writer(buf[:])
+		ids_put(&w, m, ids[:c.count], scratch, order[:])
+		at := written(&w)
+		n, ok := finish(&w)
+		testing.expect(t, ok)
+		rd := reader(buf[:n])
+		testing.expectf(t, int(get(&rd, 1)) == c.form, "%d ids: form", c.count)
+		if c.gap >= 0 {
+			_ = gamma_get(&rd)
+			testing.expectf(t, int(get(&rd, 1)) == c.gap, "%d ids: gap form", c.count)
+		}
+		rd = reader(buf[:n])
+		k, ok2 := ids_get(&rd, m, MAX, got[:])
+		testing.expect(t, ok2 && k == c.count && slice.equal(got[:k], order[:c.count]))
+		check :: proc(t: ^testing.T, data: []u8, m: Id_Map, got: []u32) {
+			rb := reader(data)
+			fk, fok := ids_get(&rb, m, MAX, got)
+			testing.expect(t, fk <= MAX && rb.pos <= rb.end + 64)
+			seen: [MAX / 64]u64
+			for id in got[:fk] {
+				testing.expect(t, id < MAX)
+				if !fok || id >= MAX { continue }
+				testing.expect(t, seen[id >> 6] & (1 << (id & 63)) == 0)
+				seen[id >> 6] |= 1 << (id & 63)
+			}
+		}
+		for bit in 0 ..< at {
+			copy(bad[:n], buf[:n])
+			bad[bit >> 3] ~= 1 << uint(bit & 7)
+			check(t, bad[:n], m, got[:])
+		}
+		for _ in 0 ..< 3000 {
+			copy(bad[:n], buf[:n])
+			for _ in 0 ..< 2 { bit := rand.int_max(at, g); bad[bit >> 3] ~= 1 << uint(bit & 7) }
+			check(t, bad[:n], m, got[:])
+		}
+		for cut in 0 ..< n { check(t, buf[:cut], m, got[:]) }
+	}
+}
