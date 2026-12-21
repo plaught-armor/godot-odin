@@ -649,7 +649,22 @@ cap_f32_id :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, id: u32, 
 }
 
 apply_f32 :: #force_inline proc "contextless" (dst: [^]f32, src: []$T, ids: []u32, max_n: int, $N: int, $MIN, $Q: f64) {
-	for id in ids {
+	i := 0
+	for ; i + 4 <= len(ids); i += 4 {
+		a, b, d, e := int(ids[i]), int(ids[i + 1]), int(ids[i + 2]), int(ids[i + 3])
+		for c in 0 ..< N {
+			o := c * max_n
+			k := #simd[4]u32{u32(src[o + a]), u32(src[o + b]), u32(src[o + d]), u32(src[o + e])}
+			x := cast(#simd[4]f64)k * (#simd[4]f64)(f64(Q)) + (#simd[4]f64)(f64(MIN))
+			y := cast(#simd[4]f32)x
+			dst[a * N + c] = simd.extract(y, 0)
+			dst[b * N + c] = simd.extract(y, 1)
+			dst[d * N + c] = simd.extract(y, 2)
+			dst[e * N + c] = simd.extract(y, 3)
+		}
+	}
+	for ; i < len(ids); i += 1 {
+		id := ids[i]
 		for c in 0 ..< N { dst[int(id) * N + c] = dequant_f32(u32(src[c * max_n + int(id)]), MIN, Q) }
 	}
 }
