@@ -61,8 +61,9 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	prev := make([]u8, k.row * MAX_N)
 	blk := make([]u8, k.row * MAX_N)
 	masks := make([]u64, MAX_N)
+	cm := make([]u64, MAX_N) // capture's changed fields
 	buf := make([]u8, 65536)
-	defer { delete(cur); delete(prev); delete(blk); delete(masks); delete(buf) }
+	defer { delete(cur); delete(prev); delete(blk); delete(masks); delete(cm); delete(buf) }
 	ids: [dynamic]u32
 	c_ids: [dynamic]u32
 	defer { delete(ids); delete(c_ids) }
@@ -71,7 +72,7 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	src := []rawptr{&ships}
 	dst := []rawptr{&got}
 	cs: Capture_Stats
-	k.capture(src, cur, prev, MAX_N, ids[:], true, &cs, nil)
+	k.capture(src, cur, cm, MAX_N, ids[:], true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 0)
 	testing.expect_value(t, cs.nonfinite, 0)
 
@@ -99,10 +100,13 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 		}
 		ships[id] = s
 	}
-	mem.zero_slice(cur)
-	k.capture(src, cur, prev, MAX_N, ids[:], true, &cs, nil)
+	// Capture works in place: masks takes the fields it changed, which are the fields a diff
+	// against the old rows finds.
+	mem.zero_slice(cm)
+	k.capture(src, cur, cm, MAX_N, ids[:], true, &cs, nil)
 	mem.zero_slice(masks)
 	k.diff(cur, prev, MAX_N, ids[:], masks)
+	for id in ids { testing.expectf(t, cm[id] == masks[id], "id %d: capture mask %x, diff %x", id, cm[id], masks[id]) }
 	for id in ids { if masks[id] != 0 { append(&c_ids, id) } }
 	testing.expect(t, len(c_ids) > 0 && len(c_ids) < len(ids))
 	w = bits.writer(buf)
@@ -132,18 +136,21 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	defer delete(ships)
 	cur := make([]u8, k.row * 4)
 	prev := make([]u8, k.row * 4)
-	defer { delete(cur); delete(prev) }
+	cm := make([]u64, 4)
+	defer { delete(cur); delete(prev); delete(cm) }
 	ids := []u32{0, 1, 2}
 	for i in 0 ..< 3 { ships[i].rot = 1 }
 	cs: Capture_Stats
-	k.capture({&ships}, prev, cur, 4, ids, true, &cs, nil)
+	k.capture({&ships}, prev, cm, 4, ids, true, &cs, nil)
 	ships[0].pos.x = 5000
 	ships[1].pos.y = -9000
 	ships[2].hp = 2000
 	ships[1].vel.z = math.nan_f32()
 	ships[2].rot = 0
 	fault_logs = 0
-	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
+	// In place over the last capture: a non-finite field keeps its value there.
+	copy(cur, prev)
+	k.capture({&ships}, cur, cm, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
 	testing.expect_value(t, cs.clamped, 3)
 	testing.expect_value(t, cs.nonfinite, 2)
 	testing.expect_value(t, ships[0].pos.x, 4096)
@@ -153,7 +160,7 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(r.w - 1) < 1e-3, "rot %v", r)
 	// pos twice, hp, vel, rot: one log per field.
 	testing.expect_value(t, fault_logs, 4)
-	k.capture({&ships}, cur, prev, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
+	k.capture({&ships}, cur, cm, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
 	testing.expect_value(t, fault_logs, 4)
 }
 
@@ -173,10 +180,10 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 	blk := make([]u8, k.row)
 	buf := make([]u8, 256)
 	defer { delete(cur); delete(prev); delete(blk); delete(buf) }
-	masks: [1]u64
+	masks, cm: [1]u64
 	ids := []u32{0}
 	cs: Capture_Stats
-	k.capture({&move, &aim}, cur, prev, 1, ids, true, &cs, nil)
+	k.capture({&move, &aim}, cur, cm[:], 1, ids, true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 0)
 	k.diff(cur, nil, 1, ids, masks[:])
 	w := bits.writer(buf)
@@ -194,7 +201,8 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 
 	// A stick outside the unit disc: clamped onto it, counted.
 	move.stick = {1, 1}
-	k.capture({&move, &aim}, prev, cur, 1, ids, true, &cs, nil)
+	copy(prev, cur)
+	k.capture({&move, &aim}, prev, cm[:], 1, ids, true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 1)
 	testing.expect(t, move.stick.x * move.stick.x + move.stick.y * move.stick.y <= 1.0001)
 }

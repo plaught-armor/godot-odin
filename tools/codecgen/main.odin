@@ -672,9 +672,9 @@ emit :: proc(pkg, prefix, root: string, seed: u64, shuffle: bool, kinds: []Kind,
 	}
 	if msgs != nil { emit_msg_tag_checks(&b, msgs) }
 	if len(kinds) > 0 {
-		fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = %skinds[:], wire_order = %swire_order[:], build_hash = %sBUILD_HASH}}", W, prefix, prefix, strings.to_upper(prefix))
+		fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = %skinds[:], wire_order = %swire_order[:], build_hash = %sBUILD_HASH, gen_version = %d}}", W, prefix, prefix, strings.to_upper(prefix), CODEC_GEN_VERSION)
 	} else {
-		fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = nil, build_hash = %sBUILD_HASH}}", W, strings.to_upper(prefix))
+		fmt.sbprintfln(&b, "\tc = %sCodec{{kinds = nil, build_hash = %sBUILD_HASH, gen_version = %d}}", W, strings.to_upper(prefix), CODEC_GEN_VERSION)
 	}
 	if have_input {
 		fmt.sbprint(&b, "\tc.input = ")
@@ -722,6 +722,9 @@ emit_src :: proc(b: ^strings.Builder, k: ^Kind, arg: string) {
 	}
 }
 
+// wire/codec's CODEC_GEN_VERSION: the contract of the procs this writes. Bump both together.
+CODEC_GEN_VERSION :: 2
+
 region :: proc(W: string, f: ^Field, blk: string) -> string {
 	return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)", W, f.storage, blk, f.at, f.n)
 }
@@ -733,7 +736,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintln(b, "}\n")
 
 	// capture
-	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
 	emit_src(b, k, "src")
 	for &f in k.fields {
 		bit := u64(1) << uint(f.bit)
@@ -741,16 +744,13 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 		sp := src_ptr(k, &f)
 		switch f.form {
 		case .F32:
-			fmt.sbprintfln(b, "\t%scap_f32(%s, %s, %s, ids, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %v)", W, sp, region(W, &f, "cur"), region(W, &f, "prev"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.wrap)
-			if f.norm > 0 {
-				fmt.sbprintfln(b, "\t%scap_norm(%s, %s, ids, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %s)", W, sp, region(W, &f, "cur"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, flt(f.norm))
-			}
+			fmt.sbprintfln(b, "\t%scap_f32(%s, %s, masks, ids, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %v, %s)", W, sp, region(W, &f, "cur"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.wrap, flt(f.norm))
 		case .Int:
-			fmt.sbprintfln(b, "\t%scap_int(%s, %s, ids, cs, log, %s, 0x%x, %d, %d)", W, sp, region(W, &f, "cur"), name, bit, f.imin, f.steps)
+			fmt.sbprintfln(b, "\t%scap_int(%s, %s, masks, ids, cs, log, %s, 0x%x, %d, %d)", W, sp, region(W, &f, "cur"), name, bit, f.imin, f.steps)
 		case .Bits:
-			fmt.sbprintfln(b, "\t%scap_bits(%s, %s, ids, cs, log, %s, 0x%x, %s, 0x%x)", W, sp, region(W, &f, "cur"), name, bit, f.bits_type, f.valid)
+			fmt.sbprintfln(b, "\t%scap_bits(%s, %s, masks, ids, cs, log, %s, 0x%x, %s, 0x%x)", W, sp, region(W, &f, "cur"), name, bit, f.bits_type, f.valid)
 		case .Quat:
-			fmt.sbprintfln(b, "\t%scap_quat(%s, %s, %s, ids, max_n, cs, log, %s, 0x%x, %d)", W, sp, region(W, &f, "cur"), region(W, &f, "prev"), name, bit, f.bits)
+			fmt.sbprintfln(b, "\t%scap_quat(%s, %s, masks, ids, max_n, cs, log, %s, 0x%x, %d)", W, sp, region(W, &f, "cur"), name, bit, f.bits)
 		}
 	}
 	fmt.sbprintfln(b, "\tif write_back {{ %sapply(src, cur, max_n, ids, nil) }}", p)

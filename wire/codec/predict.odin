@@ -92,8 +92,8 @@ Pred_Kind :: struct {
 	used:   u64, // taken slots
 	valid:  [PRED_RING]u64, // per ring tick: the slots its row holds
 	rows:   []u8, // PRED_RING blocks of max slots, the block of tick t at t % PRED_RING
-	cur:    []u8, // max_n slots: capture output
-	prev:   []u8, // max_n slots: capture's fallback for a NaN or Inf field
+	cur:    []u8, // max_n slots: capture works here in place, from the fallback for a NaN or Inf field
+	masks:  []u64, // max_n: capture's changed-field masks, unread
 	list:   [PRED_MAX]u32, // scratch id list
 	slots:  [PRED_MAX]u32, // the slot of each id in list
 	offs:   []f32, // max slots of the kind's smooth_w smoothing offsets
@@ -137,7 +137,7 @@ predict_init :: proc(p: ^Predict, c: ^Client, ic: ^Input_Client, inputs: []rawpt
 			transport.logf(log, .Error, "wire: codec.predict_init: kind %d predicts %d ids, not 0 to %d", k, m, PRED_MAX)
 			return false
 		}
-		if m > 0 { total += pred_align(PRED_RING * m * cd.kinds[k].row) + 2 * pred_align(c.max_n[k] * cd.kinds[k].row) + 2 * pred_align(m * cd.kinds[k].smooth_w * size_of(f32)) }
+		if m > 0 { total += pred_align(PRED_RING * m * cd.kinds[k].row) + pred_align(c.max_n[k] * cd.kinds[k].row) + pred_align(c.max_n[k] * size_of(u64)) + 2 * pred_align(m * cd.kinds[k].smooth_w * size_of(f32)) }
 	}
 	err1, err2: mem.Allocator_Error
 	p.kinds, err1 = make([]Pred_Kind, len(cd.kinds), allocator)
@@ -163,7 +163,7 @@ predict_init :: proc(p: ^Predict, c: ^Client, ic: ^Input_Client, inputs: []rawpt
 		pk.max = m
 		pk.rows = take(p.store, &at, PRED_RING * m * row)
 		pk.cur = take(p.store, &at, c.max_n[k] * row)
-		pk.prev = take(p.store, &at, c.max_n[k] * row)
+		pk.masks = ([^]u64)(raw_data(take(p.store, &at, c.max_n[k] * size_of(u64))))[:c.max_n[k]]
 		w := cd.kinds[k].smooth_w
 		pk.offs = ([^]f32)(raw_data(take(p.store, &at, m * w * size_of(f32))))[:m * w]
 		pk.save = ([^]f32)(raw_data(take(p.store, &at, m * w * size_of(f32))))[:m * w]
@@ -468,14 +468,14 @@ pred_capture :: proc(p: ^Predict, t: u32, stale: bool) {
 		for i in 0 ..< nl {
 			id := pk.list[i]
 			slot, _ := pred_slot(&pk, id)
-			slot_zero(kd, pk.cur, n, id)
 			if have_prev && pk.valid[pe] & (u64(1) << uint(slot)) != 0 {
-				slot_xfer(kd, pk.prev, n, id, pblk, pk.max, u32(slot), false)
+				slot_xfer(kd, pk.cur, n, id, pblk, pk.max, u32(slot), false)
 			} else {
-				slot_zero(kd, pk.prev, n, id)
+				slot_zero(kd, pk.cur, n, id)
 			}
 		}
-		if nl > 0 { kd.capture(c.ptrs[k:][:1], pk.cur, pk.prev, n, pk.list[:nl], true, &pk.cap, p.log) }
+		// In place over the fallback; old aliases cur, as capture saves each slot before it writes it.
+		if nl > 0 { kd.capture(c.ptrs[k:][:1], pk.cur, pk.masks, n, pk.list[:nl], true, &pk.cap, p.log) }
 		blk := pred_rows(&pk, kd, e)
 		for m := pk.used; m != 0; m &= m - 1 {
 			slot := u32(intrinsics.count_trailing_zeros(m))

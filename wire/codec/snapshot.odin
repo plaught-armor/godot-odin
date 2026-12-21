@@ -122,6 +122,7 @@ Snap_Common :: struct {
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
+	hist:      []History, // per kind (the server's; the ring's snaps hold presence only)
 	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
 	stats:     Stats,
@@ -179,7 +180,8 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 KINDS_MAX :: 16
 
 @(private)
-common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
+// blocks false: the ring's snaps get presence only, their values live in the history.
+common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr, extra: ^Snap, blocks: bool, allocator: mem.Allocator, log: transport.Log_Proc, who: string) -> bool {
 	c^ = {codec = codec, log = log, allocator = allocator}
 	nk := len(codec.kinds)
 	if nk == 0 || len(max_n) != nk || len(ptrs) != nk {
@@ -188,6 +190,10 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	}
 	if nk > KINDS_MAX {
 		transport.logf(log, .Error, "wire: %s: %d kinds, more than %d", who, nk, KINDS_MAX)
+		return false
+	}
+	if codec.gen_version != CODEC_GEN_VERSION {
+		transport.logf(log, .Error, "wire: %s: codec made by tools/codecgen version %d, this wire needs %d: rerun tools/codecgen", who, codec.gen_version, CODEC_GEN_VERSION)
 		return false
 	}
 	for n, k in max_n {
@@ -209,7 +215,7 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	}
 	per, lists, space, masks := 0, 0, 0, 0
 	for kd, k in codec.kinds {
-		per += (kd.row * max_n[k] + 7) / 8 + (max_n[k] + 63) / 64
+		per += (kd.row * max_n[k] + 7) / 8 * int(blocks) + (max_n[k] + 63) / 64
 		lists += 3 * max_n[k]
 		masks += max_n[k]
 		space = max(space, 1 << id_map_make(kd.id_map, max_n[k]).bits)
@@ -238,9 +244,11 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 	for sn, i in snaps[:nsnap] {
 		sn.kinds = c.kinds[i * nk:][:nk]
 		for kd, k in codec.kinds {
-			bw := (kd.row * max_n[k] + 7) / 8
-			sn.kinds[k].blk = mem.slice_to_bytes(c.words[at:][:bw])[:kd.row * max_n[k]]
-			at += bw
+			if blocks {
+				bw := (kd.row * max_n[k] + 7) / 8
+				sn.kinds[k].blk = mem.slice_to_bytes(c.words[at:][:bw])[:kd.row * max_n[k]]
+				at += bw
+			}
 			pw := (max_n[k] + 63) / 64
 			sn.kinds[k].present = c.words[at:][:pw]
 			at += pw
@@ -267,13 +275,15 @@ common_destroy :: proc(c: ^Snap_Common) {
 	delete(c.maps, c.allocator)
 	delete(c.max_n, c.allocator)
 	delete(c.ptrs, c.allocator)
+	for &h in c.hist { history_destroy(&h, c.allocator) }
+	delete(c.hist, c.allocator)
 }
 
 // src holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the server. write_back quantizes the game's own values at capture (codec.odin).
 server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, write_back := true) -> bool {
 	s^ = {}
-	if !common_init(&s.common, codec, max_n, src, nil, allocator, log, "codec.server_init") { return false }
+	if !common_init(&s.common, codec, max_n, src, nil, false, allocator, log, "codec.server_init") { return false }
 	s.write_back = write_back
 	nk := len(codec.kinds)
 	err1, err2, err3: mem.Allocator_Error
@@ -367,44 +377,80 @@ server_capture :: proc(s: ^Server) -> bool {
 		transport.logf(s.log, .Error, "wire: codec.server_capture: the tick would wrap past %d", max(u32))
 		return false
 	}
-	// The new tick starts as a copy of the last captured one, never an acked base: unchanged ids
-	// keep their values, and only the ids the filter picks are quantized again.
+	// Encode workers read the history; none may run while it changes (server_step_range).
+	when ODIN_DEBUG { assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run") }
 	prev := &s.ring[s.tick % SNAP_RING]
-	assert(prev.tick == s.tick, "wire: codec.server_capture: the ring slot before the new tick is not the last captured tick")
+	assert(prev.tick == s.tick, "wire: codec: server_capture: the ring slot before the new tick is not the last captured tick")
 	s.tick += 1
-	snap := &s.ring[s.tick % SNAP_RING]
-	snap.tick = s.tick
+	t := s.tick
+	snap := &s.ring[t % SNAP_RING]
+	snap.tick = t
 	for &kd, k in s.codec.kinds {
-		sk, pk, f := &snap.kinds[k], &prev.kinds[k], &s.filter[k]
+		sk, pk, f, h := &snap.kinds[k], &prev.kinds[k], &s.filter[k], &s.hist[k]
 		n := s.max_n[k]
+		w := len(sk.present)
 		present := s.ids[k].present
-		copy(sk.blk, pk.blk)
-		// Absent slots stay zero (Kind.diff).
-		for wi in 0 ..< len(present) {
-			for m := pk.present[wi] &~ present[wi]; m != 0; m &= m - 1 {
-				slot_zero(&kd, sk.blk, n, u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m)))
-			}
-		}
-		copy(sk.present, present)
 		// The quantize params are constants of the generated codec, fixed per schema: an id whose
 		// source bits did not change quantizes to the value it holds. Quantized again: ids whose bits
 		// changed, spawned ids (their slot was zero, whatever their bits), and ids clamped or kept at
 		// their last capture, so Capture_Stats counts them every tick as before.
 		mem.zero_slice(f.sel)
 		kd.raw(.Diff, s.ptrs[k:][:1], f.raw, n, nil, f.sel)
-		for wi in 0 ..< len(present) {
+		// Record t holds the rows as they were of every id the tick touches: the ids it quantizes
+		// again and the ids gone absent, a superset of the ids it changes.
+		has := history_has(h, t)
+		for wi in 0 ..< w {
+			gone := pk.present[wi] &~ present[wi]
 			f.sel[wi] = present[wi] & (f.sel[wi] | (present[wi] ~ pk.present[wi]) | f.bad[wi])
 			f.bad[wi] = 0
+			has[wi] = f.sel[wi] | gone
 		}
-		ids := s.scratch[k].s
-		nq := id_list(f.sel, ids)
-		kd.capture(s.ptrs[k:][:1], sk.blk, pk.blk, n, ids[:nq], s.write_back, &s.capture[k], s.log)
+		history_put(h, &kd, n, t)
+		// The ids whose rows the new tick changes, exactly (view.changed, since).
+		ch := tick_words(s.view.changed[k], w, t)
+		// Absent slots are zero (Kind.diff): an id gone absent changed if its row was not.
+		for wi in 0 ..< w {
+			word: u64
+			for m := pk.present[wi] &~ present[wi]; m != 0; m &= m - 1 {
+				id := u32(wi << 6) + u32(intrinsics.count_trailing_zeros(m))
+				if !slot_is_zero(&kd, h.cur, n, id) { word |= u64(1) << (id & 63) }
+				slot_zero(&kd, h.cur, n, id)
+			}
+			ch[wi] = word
+		}
+		copy(sk.present, present)
+		sc := &s.scratch[k]
+		ids := sc.s[:id_list(f.sel, sc.s)]
+		// In place: capture sets the fields it changed in the history's masks, kept for the
+		// encodes against tick t - 1, which take them for a diff. The last capture's ids are a
+		// subset of has[t - 1]: zero theirs first.
+		masks := h.masks
+		if t > 1 {
+			for word, wi in history_has(h, t - 1) {
+				for m := word; m != 0; m &= m - 1 { masks[wi << 6 + int(intrinsics.count_trailing_zeros(m))] = 0 }
+			}
+		}
+		kd.capture(s.ptrs[k:][:1], h.cur, masks, n, ids, s.write_back, &s.capture[k], s.log)
 		// The diff copied the bits it read; a write back changed them again.
-		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids[:nq], nil) }
-		s.stats.quantized += nq
-		// Only these slots can differ from prev: the quantized ids and the ids gone absent.
-		for wi in 0 ..< len(present) { f.sel[wi] |= pk.present[wi] &~ present[wi] }
-		view_capture(s, k, sk, pk, f.sel)
+		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids, nil) }
+		s.stats.quantized += len(ids)
+		// ids ascending: one word of ch at a time, in a register.
+		#no_bounds_check for i := 0; i < len(ids); {
+			wi := ids[i] >> 6
+			word: u64
+			for i < len(ids) && ids[i] >> 6 == wi {
+				id := ids[i]
+				word |= u64(masks[id] != 0) << (id & 63)
+				i += 1
+			}
+			ch[wi] |= word
+		}
+		for back in u32(1) ..< SNAP_RING {
+			if back >= t { break }
+			sn := tick_words(s.view.since[k], w, t - back)
+			for wi in 0 ..< w { sn[wi] |= ch[wi] }
+		}
+		mem.zero_slice(tick_words(s.view.since[k], w, t))
 	}
 	s.stats.captured += 1
 	return true
@@ -433,7 +479,7 @@ mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 // the client. An applied packet writes its spawned and changed entities there.
 client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	c^ = {}
-	if !common_init(&c.common, codec, max_n, dst, &c.build, allocator, log, "codec.client_init") { return false }
+	if !common_init(&c.common, codec, max_n, dst, &c.build, true, allocator, log, "codec.client_init") { return false }
 	err: mem.Allocator_Error
 	c.events, err = make([]Events, len(codec.kinds), allocator)
 	if err != nil {
@@ -651,6 +697,25 @@ slot_copy :: proc "contextless" (kd: ^Kind, dst, src: []u8, max_n: int, id: u32)
 		}
 		at += kd.lanes[si] * size * max_n
 	}
+}
+
+// Whether id's slot in a kind's block is all zero.
+@(private)
+slot_is_zero :: proc "contextless" (kd: ^Kind, blk: []u8, max_n: int, id: u32) -> bool {
+	at := 0
+	acc: u32
+	for size, si in ([3]int{4, 2, 1}) {
+		for l in 0 ..< kd.lanes[si] {
+			o := at + (l * max_n + int(id)) * size
+			switch size {
+			case 4: acc |= (^u32)(&blk[o])^
+			case 2: acc |= u32((^u16)(&blk[o])^)
+			case: acc |= u32(blk[o])
+			}
+		}
+		at += kd.lanes[si] * size * max_n
+	}
+	return acc == 0
 }
 
 // Zeroes id's slot in a kind's block: every u32 lane, then u16, then u8.

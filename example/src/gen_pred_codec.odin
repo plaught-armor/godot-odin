@@ -23,9 +23,9 @@ PSHIP_BUILD_HASH :: u64(0x9655b670e582519e)
 pship_pred_ship_names := [?]string{"Pred_Ship.pos"}
 
 @(private = "file")
-pship_pred_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+pship_pred_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Pred_Ship)(src[0])^
-	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Pred_Ship.pos", 3, 0x1, -4096.0, 0.001, 1000.0, 8192001, false)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Pred_Ship.pos", 3, 0x1, -4096.0, 0.001, 1000.0, 8192001, false, 0.0)
 	if write_back { pship_pred_ship_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -129,9 +129,9 @@ pship_pred_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: in
 pship_input_names := [?]string{"Pred_Move.stick"}
 
 @(private = "file")
-pship_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+pship_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Pred_Move)(src[0])
-	codec.cap_f32(([^]f32)(&s0.stick), codec.lane_region(u8, cur, 0, 2, max_n), codec.lane_region(u8, prev, 0, 2, max_n), ids, max_n, cs, log, "Pred_Move.stick", 2, 0x1, -1.0, 0.008, 125.0, 251, false)
+	codec.cap_f32(([^]f32)(&s0.stick), codec.lane_region(u8, cur, 0, 2, max_n), masks, ids, max_n, cs, log, "Pred_Move.stick", 2, 0x1, -1.0, 0.008, 125.0, 251, false, 0.0)
 	if write_back { pship_input_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -235,7 +235,7 @@ pship_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool)
 		if log != nil { log(.Error, "wire: Pred_Move.stick's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH}
+	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 2}
 	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
 	capture = pship_input_capture, diff = pship_input_diff, put = pship_input_put, get = pship_input_get, apply = pship_input_apply}
 	return c, true

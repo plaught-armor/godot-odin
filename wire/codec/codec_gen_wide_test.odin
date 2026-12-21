@@ -76,33 +76,33 @@ WIDE_BUILD_HASH :: u64(0x12180a0f8bcc4d75)
 wide_test_wide_names := [?]string{"Test_Wide.p0", "Test_Wide.p1", "Test_Wide.p2", "Test_Wide.p3", "Test_Wide.r0", "Test_Wide.r1", "Test_Wide.h0", "Test_Wide.h1", "Test_Wide.h2", "Test_Wide.h3", "Test_Wide.h4", "Test_Wide.h5", "Test_Wide.h6", "Test_Wide.h7", "Test_Wide.s0", "Test_Wide.s1", "Test_Wide.s2", "Test_Wide.s3", "Test_Wide.s4", "Test_Wide.s5", "Test_Wide.s6", "Test_Wide.s7", "Test_Wide.team", "Test_Wide.flags", "Test_Wide.alive"}
 
 @(private = "file")
-wide_test_wide_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
+wide_test_wide_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Wide)(src[0])^
-	cap_f32(([^]f32)(raw_data(s0.p0)), lane_region(u32, cur, 0, 3, max_n), lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Test_Wide.p0", 3, 0x80000, -100000.0, 0.0001, 10000.0, 2000000001, false)
-	cap_f32(([^]f32)(raw_data(s0.p1)), lane_region(u32, cur, 12, 3, max_n), lane_region(u32, prev, 12, 3, max_n), ids, max_n, cs, log, "Test_Wide.p1", 3, 0x80, -100000.0, 0.0001, 10000.0, 2000000001, false)
-	cap_f32(([^]f32)(raw_data(s0.p2)), lane_region(u32, cur, 24, 3, max_n), lane_region(u32, prev, 24, 3, max_n), ids, max_n, cs, log, "Test_Wide.p2", 3, 0x400, -100000.0, 0.0001, 10000.0, 2000000001, false)
-	cap_f32(([^]f32)(raw_data(s0.p3)), lane_region(u32, cur, 36, 3, max_n), lane_region(u32, prev, 36, 3, max_n), ids, max_n, cs, log, "Test_Wide.p3", 3, 0x10000, -100000.0, 0.0001, 10000.0, 2000000001, false)
-	cap_quat(([^][4]f32)(raw_data(s0.r0)), lane_region(u16, cur, 112, 4, max_n), lane_region(u16, prev, 112, 4, max_n), ids, max_n, cs, log, "Test_Wide.r0", 0x4000, 15)
-	cap_quat(([^][4]f32)(raw_data(s0.r1)), lane_region(u16, cur, 120, 4, max_n), lane_region(u16, prev, 120, 4, max_n), ids, max_n, cs, log, "Test_Wide.r1", 0x100000, 15)
-	cap_bits(([^]f32)(raw_data(s0.h0)), lane_region(u32, cur, 48, 1, max_n), ids, cs, log, "Test_Wide.h0", 0x40000, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h1)), lane_region(u32, cur, 52, 1, max_n), ids, cs, log, "Test_Wide.h1", 0x20000, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h2)), lane_region(u32, cur, 56, 1, max_n), ids, cs, log, "Test_Wide.h2", 0x1000000, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h3)), lane_region(u32, cur, 60, 1, max_n), ids, cs, log, "Test_Wide.h3", 0x200, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h4)), lane_region(u32, cur, 64, 1, max_n), ids, cs, log, "Test_Wide.h4", 0x8, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h5)), lane_region(u32, cur, 68, 1, max_n), ids, cs, log, "Test_Wide.h5", 0x20, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h6)), lane_region(u32, cur, 72, 1, max_n), ids, cs, log, "Test_Wide.h6", 0x1, u32, 0xffffffff)
-	cap_bits(([^]f32)(raw_data(s0.h7)), lane_region(u32, cur, 76, 1, max_n), ids, cs, log, "Test_Wide.h7", 0x2000, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s0)), lane_region(u32, cur, 80, 1, max_n), ids, cs, log, "Test_Wide.s0", 0x40, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s1)), lane_region(u32, cur, 84, 1, max_n), ids, cs, log, "Test_Wide.s1", 0x2, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s2)), lane_region(u32, cur, 88, 1, max_n), ids, cs, log, "Test_Wide.s2", 0x800, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s3)), lane_region(u32, cur, 92, 1, max_n), ids, cs, log, "Test_Wide.s3", 0x200000, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s4)), lane_region(u32, cur, 96, 1, max_n), ids, cs, log, "Test_Wide.s4", 0x4, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s5)), lane_region(u32, cur, 100, 1, max_n), ids, cs, log, "Test_Wide.s5", 0x400000, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s6)), lane_region(u32, cur, 104, 1, max_n), ids, cs, log, "Test_Wide.s6", 0x10, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.s7)), lane_region(u32, cur, 108, 1, max_n), ids, cs, log, "Test_Wide.s7", 0x800000, u32, 0xffffffff)
-	cap_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, cur, 128, 1, max_n), ids, cs, log, "Test_Wide.team", 0x8000, 0, 3)
-	cap_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, cur, 129, 1, max_n), ids, cs, log, "Test_Wide.flags", 0x1000, u8, 0x1f)
-	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 130, 1, max_n), ids, cs, log, "Test_Wide.alive", 0x100, u8, 0x1)
+	cap_f32(([^]f32)(raw_data(s0.p0)), lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Test_Wide.p0", 3, 0x80000, -100000.0, 0.0001, 10000.0, 2000000001, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.p1)), lane_region(u32, cur, 12, 3, max_n), masks, ids, max_n, cs, log, "Test_Wide.p1", 3, 0x80, -100000.0, 0.0001, 10000.0, 2000000001, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.p2)), lane_region(u32, cur, 24, 3, max_n), masks, ids, max_n, cs, log, "Test_Wide.p2", 3, 0x400, -100000.0, 0.0001, 10000.0, 2000000001, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.p3)), lane_region(u32, cur, 36, 3, max_n), masks, ids, max_n, cs, log, "Test_Wide.p3", 3, 0x10000, -100000.0, 0.0001, 10000.0, 2000000001, false, 0.0)
+	cap_quat(([^][4]f32)(raw_data(s0.r0)), lane_region(u16, cur, 112, 4, max_n), masks, ids, max_n, cs, log, "Test_Wide.r0", 0x4000, 15)
+	cap_quat(([^][4]f32)(raw_data(s0.r1)), lane_region(u16, cur, 120, 4, max_n), masks, ids, max_n, cs, log, "Test_Wide.r1", 0x100000, 15)
+	cap_bits(([^]f32)(raw_data(s0.h0)), lane_region(u32, cur, 48, 1, max_n), masks, ids, cs, log, "Test_Wide.h0", 0x40000, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h1)), lane_region(u32, cur, 52, 1, max_n), masks, ids, cs, log, "Test_Wide.h1", 0x20000, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h2)), lane_region(u32, cur, 56, 1, max_n), masks, ids, cs, log, "Test_Wide.h2", 0x1000000, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h3)), lane_region(u32, cur, 60, 1, max_n), masks, ids, cs, log, "Test_Wide.h3", 0x200, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h4)), lane_region(u32, cur, 64, 1, max_n), masks, ids, cs, log, "Test_Wide.h4", 0x8, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h5)), lane_region(u32, cur, 68, 1, max_n), masks, ids, cs, log, "Test_Wide.h5", 0x20, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h6)), lane_region(u32, cur, 72, 1, max_n), masks, ids, cs, log, "Test_Wide.h6", 0x1, u32, 0xffffffff)
+	cap_bits(([^]f32)(raw_data(s0.h7)), lane_region(u32, cur, 76, 1, max_n), masks, ids, cs, log, "Test_Wide.h7", 0x2000, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s0)), lane_region(u32, cur, 80, 1, max_n), masks, ids, cs, log, "Test_Wide.s0", 0x40, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s1)), lane_region(u32, cur, 84, 1, max_n), masks, ids, cs, log, "Test_Wide.s1", 0x2, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s2)), lane_region(u32, cur, 88, 1, max_n), masks, ids, cs, log, "Test_Wide.s2", 0x800, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s3)), lane_region(u32, cur, 92, 1, max_n), masks, ids, cs, log, "Test_Wide.s3", 0x200000, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s4)), lane_region(u32, cur, 96, 1, max_n), masks, ids, cs, log, "Test_Wide.s4", 0x4, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s5)), lane_region(u32, cur, 100, 1, max_n), masks, ids, cs, log, "Test_Wide.s5", 0x400000, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s6)), lane_region(u32, cur, 104, 1, max_n), masks, ids, cs, log, "Test_Wide.s6", 0x10, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.s7)), lane_region(u32, cur, 108, 1, max_n), masks, ids, cs, log, "Test_Wide.s7", 0x800000, u32, 0xffffffff)
+	cap_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, cur, 128, 1, max_n), masks, ids, cs, log, "Test_Wide.team", 0x8000, 0, 3)
+	cap_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, cur, 129, 1, max_n), masks, ids, cs, log, "Test_Wide.flags", 0x1000, u8, 0x1f)
+	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 130, 1, max_n), masks, ids, cs, log, "Test_Wide.alive", 0x100, u8, 0x1)
 	if write_back { wide_test_wide_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -381,12 +381,12 @@ wide_test_wide_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 wide_test_unit_names := [?]string{"Test_Unit.pos", "Test_Unit.hp", "Test_Unit.kind", "Test_Unit.alive"}
 
 @(private = "file")
-wide_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
+wide_test_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
-	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
-	cap_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, cur, 12, 1, max_n), lane_region(u16, prev, 12, 1, max_n), ids, max_n, cs, log, "Test_Unit.hp", 1, 0x4, 0.0, 0.1, 10.0, 10001, false)
-	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), ids, cs, log, "Test_Unit.kind", 0x2, u8, 0xff)
-	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), ids, cs, log, "Test_Unit.alive", 0x8, u8, 0x1)
+	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, cur, 12, 1, max_n), masks, ids, max_n, cs, log, "Test_Unit.hp", 1, 0x4, 0.0, 0.1, 10.0, 10001, false, 0.0)
+	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), masks, ids, cs, log, "Test_Unit.kind", 0x2, u8, 0xff)
+	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), masks, ids, cs, log, "Test_Unit.alive", 0x8, u8, 0x1)
 	if write_back { wide_test_unit_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -636,6 +636,6 @@ wide_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH}
+	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 2}
 	return c, true
 }

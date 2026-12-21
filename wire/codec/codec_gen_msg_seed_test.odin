@@ -475,7 +475,7 @@ msgseed_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Bulk.yaw's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = nil, build_hash = MSGSEED_BUILD_HASH}
+	c = Codec{kinds = nil, build_hash = MSGSEED_BUILD_HASH, gen_version = 2}
 	c.msgs = Msg_Table{count = 3, id_bits = 2, put = msgseed_msg_put_any, get = msgseed_msg_get_any, leaf_names = msgseed_msg_leaves[:], stride = size_of(Msgseed_Msg), arena = MSGSEED_MSG_ARENA}
 	return c, true
 }

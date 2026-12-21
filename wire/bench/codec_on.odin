@@ -26,12 +26,12 @@ ON_BUILD_HASH :: u64(0xd453e8112e3cdbba)
 on_bench_unit_names := [?]string{"Bench_Unit.pos", "Bench_Unit.hp", "Bench_Unit.kind", "Bench_Unit.alive"}
 
 @(private = "file")
-on_bench_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
+on_bench_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Bench_Unit)(src[0])^
-	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), codec.lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Bench_Unit.pos", 3, 0x2, -4096.0, 0.01, 100.0, 819201, false)
-	codec.cap_f32(([^]f32)(raw_data(s0.hp)), codec.lane_region(u16, cur, 12, 1, max_n), codec.lane_region(u16, prev, 12, 1, max_n), ids, max_n, cs, log, "Bench_Unit.hp", 1, 0x1, 0.0, 0.1, 10.0, 10001, false)
-	codec.cap_bits(([^]u8)(raw_data(s0.kind)), codec.lane_region(u8, cur, 14, 1, max_n), ids, cs, log, "Bench_Unit.kind", 0x8, u8, 0xff)
-	codec.cap_bits(([^]bool)(raw_data(s0.alive)), codec.lane_region(u8, cur, 15, 1, max_n), ids, cs, log, "Bench_Unit.alive", 0x4, u8, 0x1)
+	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Bench_Unit.pos", 3, 0x2, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	codec.cap_f32(([^]f32)(raw_data(s0.hp)), codec.lane_region(u16, cur, 12, 1, max_n), masks, ids, max_n, cs, log, "Bench_Unit.hp", 1, 0x1, 0.0, 0.1, 10.0, 10001, false, 0.0)
+	codec.cap_bits(([^]u8)(raw_data(s0.kind)), codec.lane_region(u8, cur, 14, 1, max_n), masks, ids, cs, log, "Bench_Unit.kind", 0x8, u8, 0xff)
+	codec.cap_bits(([^]bool)(raw_data(s0.alive)), codec.lane_region(u8, cur, 15, 1, max_n), masks, ids, cs, log, "Bench_Unit.alive", 0x4, u8, 0x1)
 	if write_back { on_bench_unit_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -179,6 +179,6 @@ on_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Bench_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = on_kinds[:], wire_order = on_wire_order[:], build_hash = ON_BUILD_HASH}
+	c = codec.Codec{kinds = on_kinds[:], wire_order = on_wire_order[:], build_hash = ON_BUILD_HASH, gen_version = 2}
 	return c, true
 }

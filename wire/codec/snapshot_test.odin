@@ -226,13 +226,16 @@ held_check :: proc(t: ^testing.T, w: ^World) -> bool {
 		kd := &w.codec.kinds[k]
 		pk := &p.kinds[k]
 		n := s.max_n[k]
+		sb := server_block_make(s, k)
+		defer delete(sb)
+		if !testing.expect(t, server_block(s, k, p.acked, sb)) { return false }
 		for id in 0 ..< u32(n) {
 			held := track_flags(pk, id) & FL_H != 0
 			if id_has(cs.kinds[k].present, id) != held {
 				testing.expectf(t, false, "tick %d kind %d id %d: held %v, client present %v", p.acked, k, id, held, !held)
 				return false
 			}
-			if held && track_flags(pk, id) & FL_X == 0 && !slot_equal(kd, cs.kinds[k].blk, ss.kinds[k].blk, n, id) {
+			if held && track_flags(pk, id) & FL_X == 0 && !slot_equal(kd, cs.kinds[k].blk, sb, n, id) {
 				testing.expectf(t, false, "tick %d kind %d id %d: held, not stale, and unequal", p.acked, k, id)
 				return false
 			}
@@ -722,8 +725,11 @@ link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool, still
 		c := &w.client
 		if check0 && l.first_held != 0 && c.newest > l.first_held + l.delay + l.jitter {
 			kd := &w.codec.kinds[0]
-			cs, ss := ring_find(&c.ring, c.newest), ring_find(&s.ring, c.newest)
-			if !testing.expectf(t, slot_equal(kd, cs.kinds[0].blk, ss.kinds[0].blk, SHIPS, 0), "tick %d: ship 0 unequal", c.newest) { return false }
+			cs := ring_find(&c.ring, c.newest)
+			sb := server_block_make(s, 0)
+			defer delete(sb)
+			if !testing.expect(t, server_block(s, 0, c.newest, sb)) { return false }
+			if !testing.expectf(t, slot_equal(kd, cs.kinds[0].blk, sb, SHIPS, 0), "tick %d: ship 0 unequal", c.newest) { return false }
 			l.r2_checked += 1
 		}
 	}

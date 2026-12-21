@@ -185,6 +185,12 @@ Worker :: struct {
 	range:   []^Peer, // the last range's peers, for worker_replay's table growth
 	lists:   []u32, // own scratch lists and words (worker_init)
 	words:   []u64,
+	// An encode's snaps: cur's blocks are the history's newest, base's a dense record's or this
+	// worker's gather blocks, which select_ops fills with the base rows of the C candidates
+	// (history_base).
+	cur, base: Snap,
+	snap_kinds: []Snap_Kind, // 2 x kinds: cur's, then base's
+	gather:  []u8,
 	allocator: mem.Allocator,
 }
 
@@ -224,6 +230,13 @@ view_server_init :: proc(s: ^Server) -> bool {
 		v.since[k], errs[3] = make([]u64, SNAP_RING * w, s.allocator)
 		for e in errs[:4] { if e != nil { return false } }
 	}
+	// The history's records follow changed; worker_scratch points the encode snaps at it.
+	err: mem.Allocator_Error
+	s.hist, err = make([]History, nk, s.allocator)
+	if err != nil { return false }
+	for &kd, k in s.codec.kinds {
+		if !history_init(&s.hist[k], &kd, s.max_n[k], s.allocator) { return false }
+	}
 	wk := &v.main
 	wk.scratch, wk.bits, wk.out, wk.direct = s.scratch, s.bits, s.out, true
 	return worker_scratch(s, wk)
@@ -240,7 +253,12 @@ worker_scratch :: proc(s: ^Server, wk: ^Worker) -> bool {
 		mw = max(mw, (n + 63) / 64)
 		mn = max(mn, n)
 	}
-	errs: [6]mem.Allocator_Error
+	nk := len(s.max_n)
+	gb := 0
+	for kd, k in s.codec.kinds { gb += kd.row * s.max_n[k] }
+	errs: [8]mem.Allocator_Error
+	wk.snap_kinds, errs[6] = make([]Snap_Kind, 2 * nk, s.allocator)
+	wk.gather, errs[7] = make([]u8, gb, s.allocator)
 	wk.sel_id, errs[0] = make([]u32, v.sum_n, s.allocator)
 	wk.sel_tag, errs[1] = make([]u8, v.sum_n, s.allocator)
 	wk.cand, errs[2] = make([]u32, v.sum_n * len(Op), s.allocator)
@@ -248,6 +266,13 @@ worker_scratch :: proc(s: ^Server, wk: ^Worker) -> bool {
 	wk.scr, errs[4] = make([]u64, mw, s.allocator)
 	wk.rel, errs[5] = make([]u32, mn + OWNED_MAX, s.allocator)
 	for e in errs { if e != nil { return false } }
+	wk.cur.kinds, wk.base.kinds = wk.snap_kinds[:nk], wk.snap_kinds[nk:]
+	at := 0
+	for kd, k in s.codec.kinds {
+		wk.cur.kinds[k].blk = s.hist[k].cur
+		wk.base.kinds[k].blk = wk.gather[at:][:kd.row * s.max_n[k]]
+		at += kd.row * s.max_n[k]
+	}
 	return true
 }
 
@@ -260,6 +285,8 @@ worker_free :: proc(wk: ^Worker) {
 	delete(wk.cand_n, wk.allocator)
 	delete(wk.scr, wk.allocator)
 	delete(wk.rel, wk.allocator)
+	delete(wk.snap_kinds, wk.allocator)
+	delete(wk.gather, wk.allocator)
 	if !wk.direct {
 		delete(wk.scratch, wk.allocator)
 		delete(wk.lists, wk.allocator)
@@ -290,48 +317,6 @@ view_server_destroy :: proc(s: ^Server) {
 @(private)
 tick_words :: #force_inline proc "contextless" (all: []u64, words: int, t: u32) -> []u64 {
 	return all[int(t % SNAP_RING) * words:][:words]
-}
-
-// view_capture sweeps every slot once the touched ids reach 1/VIEW_SWEEP_RATIO of them (Kes rows: 1024 at 100% went 28 to 31 µs on the gather).
-@(private)
-VIEW_SWEEP_RATIO :: 4
-
-// After a capture: which ids changed at the new tick, and changed-since for every ring tick.
-// touched holds every id whose slot may differ from prev; the rest are equal.
-@(private)
-view_capture :: proc(s: ^Server, k: int, cur, prev: ^Snap_Kind, touched: []u64) {
-	kd := &s.codec.kinds[k]
-	sc := &s.scratch[k]
-	n := s.max_n[k]
-	w := len(cur.present)
-	t := s.tick
-	ids := sc.s[:id_list(touched, sc.s)]
-	ch := tick_words(s.view.changed[k], w, t)
-	if len(ids) * VIEW_SWEEP_RATIO >= n {
-		// Dense: one sweep of every slot beats a gather of the touched ones. kd.diff reads a nil ids as every slot.
-		kd.diff(cur.blk, prev.blk, n, nil, sc.masks)
-		for wi in 0 ..< w {
-			ms := sc.masks[wi << 6:][:min(64, n - (wi << 6))]
-			word: u64
-			#no_bounds_check for mask, b in ms { word |= u64(mask != 0) << uint(b) }
-			ch[wi] = word
-			mem.zero_slice(ms)
-		}
-	} else {
-		// Sparse: diff only the touched ids. A tick with none skips the call, as an empty ids must not reach kd.diff as nil.
-		if len(ids) > 0 { kd.diff(cur.blk, prev.blk, n, ids, sc.masks) }
-		mem.zero_slice(ch)
-		#no_bounds_check for id in ids {
-			ch[id >> 6] |= u64(sc.masks[id] != 0) << (id & 63)
-			sc.masks[id] = 0
-		}
-	}
-	for back in u32(1) ..< SNAP_RING {
-		if back >= t { break }
-		sn := tick_words(s.view.since[k], w, t - back)
-		for wi in 0 ..< w { sn[wi] |= ch[wi] }
-	}
-	mem.zero_slice(tick_words(s.view.since[k], w, t))
 }
 
 @(private)
@@ -892,6 +877,16 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	v.stop = -1
 	find_cands(s, wk, p, cur, full)
 	nk := len(p.kinds)
+	// C diffs and puts against the base: its rows, for the C candidates only (history_base).
+	if !full {
+		at := 0
+		for k in 0 ..< nk {
+			kd := &s.codec.kinds[k]
+			bw := kd.row * s.max_n[k]
+			base.kinds[k].blk = history_base(&s.hist[k], kd, s.max_n[k], cand_list(v, k, .C), base.tick, cur.tick, wk.gather[at:][:bw])
+			at += bw
+		}
+	}
 	held: [16]int // S ops picked per kind (only S takes hold room): the turn kind is visited twice
 	// Hold room kept per kind for the owned ids not tracked yet (all of them in a full): peer_own
 	// keeps the untracked ids at most the hold cap less n_owned, so the room is always there.
@@ -977,7 +972,13 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 				}
 				ids := cands[i:][:room]
 				i += room
-				if diff { s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks) }
+				if diff && op == .C && base.tick + 1 == s.tick && cur.tick == s.tick {
+					// Against the tick before: the fields its capture changed are the diff.
+					hm := s.hist[k].masks
+					#no_bounds_check for id in ids { sc.masks[id] |= hm[id] }
+				} else if diff {
+					s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks)
+				}
 				// The client may hold the values of a C or D+S in flight: those fields go too.
 				if diff && op == .C && pk.flight.n > 0 { #no_bounds_check for id in ids { sc.masks[id] |= fm_get(&pk.flight, id) } }
 				if !(diff && op == .C) && used + est * f32(room) <= bud && count + room <= cap_ids {
@@ -1218,7 +1219,10 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	assert(s.tick != 0, "codec.server_encode before the first capture")
 	v := wk
 	t := s.tick
-	cur := &s.ring[t % SNAP_RING]
+	// The ring's snaps hold presence; the values come from the history (worker_scratch).
+	cur := &wk.cur
+	cur.tick = t
+	for &sk, k in cur.kinds { sk.present = s.ring[t % SNAP_RING].kinds[k].present }
 	if p.rate != 0 { p.credit = min(p.credit + p.per_tick, p.cap * p.rate) }
 	// Without a branch a slot, so it vectorizes: a lost fate is rare.
 	late := false
@@ -1244,7 +1248,12 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	owns := false
 	for &pk in p.kinds { owns |= pk.n_owned > 0 }
 	if avail < empty && !owns { return nil, full }
-	base := ring_find(&s.ring, p.acked) if !full else nil
+	base: ^Snap
+	if rb := ring_find(&s.ring, p.acked); rb != nil && !full {
+		base = &wk.base
+		base.tick = rb.tick
+		for &sk, k in base.kinds { sk.present = rb.kinds[k].present }
+	}
 	// peer_own's refusals keep owned ops from going late: one that does is a bug, logged.
 	late0 := p.stats.owned_late
 	defer if d := p.stats.owned_late - late0; d > 0 {

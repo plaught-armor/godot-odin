@@ -58,18 +58,18 @@ SEED_BUILD_HASH :: u64(0x38c52d1687cb313f)
 seed_test_ship_names := [?]string{"Test_Ship.pos", "Test_Ship.rot", "Test_Ship.vel", "Test_Ship.hp", "Test_Ship.team", "Test_Ship.flags", "Test_Ship.alive", "Test_Ship.heat", "Test_Ship.score", "Test_Ship.yaw"}
 
 @(private = "file")
-seed_test_ship_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
+seed_test_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Ship)(src[0])^
-	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Test_Ship.pos", 3, 0x10, -4096.0, 0.01, 100.0, 819201, false)
-	cap_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, cur, 20, 4, max_n), lane_region(u16, prev, 20, 4, max_n), ids, max_n, cs, log, "Test_Ship.rot", 0x2, 10)
-	cap_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, cur, 28, 3, max_n), lane_region(u16, prev, 28, 3, max_n), ids, max_n, cs, log, "Test_Ship.vel", 3, 0x100, -40.0, 0.01, 100.0, 8001, false)
-	cap_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, cur, 34, 1, max_n), ids, cs, log, "Test_Ship.hp", 0x40, 0, 1001)
-	cap_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, cur, 38, 1, max_n), ids, cs, log, "Test_Ship.team", 0x1, 0, 3)
-	cap_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, cur, 39, 1, max_n), ids, cs, log, "Test_Ship.flags", 0x200, u8, 0x1f)
-	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 40, 1, max_n), ids, cs, log, "Test_Ship.alive", 0x8, u8, 0x1)
-	cap_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, cur, 12, 1, max_n), ids, cs, log, "Test_Ship.heat", 0x20, u32, 0xffffffff)
-	cap_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, cur, 16, 1, max_n), ids, cs, log, "Test_Ship.score", 0x4, u32, 0xffffffff)
-	cap_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, cur, 36, 1, max_n), lane_region(u16, prev, 36, 1, max_n), ids, max_n, cs, log, "Test_Ship.yaw", 1, 0x80, 0.0, 0.0016, 625.0, 3927, true)
+	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Test_Ship.pos", 3, 0x10, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	cap_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u16, cur, 20, 4, max_n), masks, ids, max_n, cs, log, "Test_Ship.rot", 0x2, 10)
+	cap_f32(([^]f32)(raw_data(s0.vel)), lane_region(u16, cur, 28, 3, max_n), masks, ids, max_n, cs, log, "Test_Ship.vel", 3, 0x100, -40.0, 0.01, 100.0, 8001, false, 0.0)
+	cap_int(([^]u16)(raw_data(s0.hp)), lane_region(u16, cur, 34, 1, max_n), masks, ids, cs, log, "Test_Ship.hp", 0x40, 0, 1001)
+	cap_int(([^]Test_Team)(raw_data(s0.team)), lane_region(u8, cur, 38, 1, max_n), masks, ids, cs, log, "Test_Ship.team", 0x1, 0, 3)
+	cap_bits(([^]bit_set[Test_Flag; u8])(raw_data(s0.flags)), lane_region(u8, cur, 39, 1, max_n), masks, ids, cs, log, "Test_Ship.flags", 0x200, u8, 0x1f)
+	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 40, 1, max_n), masks, ids, cs, log, "Test_Ship.alive", 0x8, u8, 0x1)
+	cap_bits(([^]f32)(raw_data(s0.heat)), lane_region(u32, cur, 12, 1, max_n), masks, ids, cs, log, "Test_Ship.heat", 0x20, u32, 0xffffffff)
+	cap_bits(([^]i32)(raw_data(s0.score)), lane_region(u32, cur, 16, 1, max_n), masks, ids, cs, log, "Test_Ship.score", 0x4, u32, 0xffffffff)
+	cap_f32(([^]f32)(raw_data(s0.yaw)), lane_region(u16, cur, 36, 1, max_n), masks, ids, max_n, cs, log, "Test_Ship.yaw", 1, 0x80, 0.0, 0.0016, 625.0, 3927, true, 0.0)
 	if write_back { seed_test_ship_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -241,12 +241,12 @@ seed_test_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 seed_test_unit_names := [?]string{"Test_Unit.pos", "Test_Unit.hp", "Test_Unit.kind", "Test_Unit.alive"}
 
 @(private = "file")
-seed_test_unit_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
+seed_test_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
-	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), lane_region(u32, prev, 0, 3, max_n), ids, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false)
-	cap_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, cur, 12, 1, max_n), lane_region(u16, prev, 12, 1, max_n), ids, max_n, cs, log, "Test_Unit.hp", 1, 0x4, 0.0, 0.1, 10.0, 10001, false)
-	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), ids, cs, log, "Test_Unit.kind", 0x8, u8, 0xff)
-	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), ids, cs, log, "Test_Unit.alive", 0x2, u8, 0x1)
+	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.hp)), lane_region(u16, cur, 12, 1, max_n), masks, ids, max_n, cs, log, "Test_Unit.hp", 1, 0x4, 0.0, 0.1, 10.0, 10001, false, 0.0)
+	cap_bits(([^]u8)(raw_data(s0.kind)), lane_region(u8, cur, 14, 1, max_n), masks, ids, cs, log, "Test_Unit.kind", 0x8, u8, 0xff)
+	cap_bits(([^]bool)(raw_data(s0.alive)), lane_region(u8, cur, 15, 1, max_n), masks, ids, cs, log, "Test_Unit.alive", 0x2, u8, 0x1)
 	if write_back { seed_test_unit_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -369,15 +369,14 @@ seed_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 seed_input_names := [?]string{"Test_Move.stick", "Test_Move.yaw", "Test_Move.keys", "Test_Aim.target", "Test_Aim.fire"}
 
 @(private = "file")
-seed_input_capture :: proc(src: []rawptr, cur, prev: []u8, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
+seed_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Test_Move)(src[0])
 	s1 := (^Test_Aim)(src[1])
-	cap_f32(([^]f32)(&s0.stick), lane_region(u8, cur, 4, 2, max_n), lane_region(u8, prev, 4, 2, max_n), ids, max_n, cs, log, "Test_Move.stick", 2, 0x10, -1.0, 0.008, 125.0, 251, false)
-	cap_norm(([^]f32)(&s0.stick), lane_region(u8, cur, 4, 2, max_n), ids, max_n, cs, log, "Test_Move.stick", 2, 0x10, -1.0, 0.008, 125.0, 251, 1.0)
-	cap_f32(([^]f32)(&s0.yaw), lane_region(u16, cur, 0, 1, max_n), lane_region(u16, prev, 0, 1, max_n), ids, max_n, cs, log, "Test_Move.yaw", 1, 0x1, 0.0, 0.0016, 625.0, 3927, true)
-	cap_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, cur, 6, 1, max_n), ids, cs, log, "Test_Move.keys", 0x8, u16, 0x1f)
-	cap_int(([^]u16)(&s1.target), lane_region(u16, cur, 2, 1, max_n), ids, cs, log, "Test_Aim.target", 0x4, 0, 4096)
-	cap_bits(([^]bool)(&s1.fire), lane_region(u8, cur, 7, 1, max_n), ids, cs, log, "Test_Aim.fire", 0x2, u8, 0x1)
+	cap_f32(([^]f32)(&s0.stick), lane_region(u8, cur, 4, 2, max_n), masks, ids, max_n, cs, log, "Test_Move.stick", 2, 0x10, -1.0, 0.008, 125.0, 251, false, 1.0)
+	cap_f32(([^]f32)(&s0.yaw), lane_region(u16, cur, 0, 1, max_n), masks, ids, max_n, cs, log, "Test_Move.yaw", 1, 0x1, 0.0, 0.0016, 625.0, 3927, true, 0.0)
+	cap_bits(([^]bit_set[Test_Flag; u16])(&s0.keys), lane_region(u8, cur, 6, 1, max_n), masks, ids, cs, log, "Test_Move.keys", 0x8, u16, 0x1f)
+	cap_int(([^]u16)(&s1.target), lane_region(u16, cur, 2, 1, max_n), masks, ids, cs, log, "Test_Aim.target", 0x4, 0, 4096)
+	cap_bits(([^]bool)(&s1.fire), lane_region(u8, cur, 7, 1, max_n), masks, ids, cs, log, "Test_Aim.fire", 0x2, u8, 0x1)
 	if write_back { seed_input_apply(src, cur, max_n, ids, nil) }
 }
 
@@ -573,7 +572,7 @@ seed_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Aim.fire's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = seed_kinds[:], wire_order = seed_wire_order[:], build_hash = SEED_BUILD_HASH}
+	c = Codec{kinds = seed_kinds[:], wire_order = seed_wire_order[:], build_hash = SEED_BUILD_HASH, gen_version = 2}
 	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, full_bits = 46, field_names = seed_input_names[:], id_map = {mul = 0x4ce3c26b, xor = 0x15c3bf36},
 	capture = seed_input_capture, diff = seed_input_diff, put = seed_input_put, get = seed_input_get, apply = seed_input_apply}
 	return c, true
