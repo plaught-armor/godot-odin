@@ -90,7 +90,8 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allo
 	commit_pages(mem.slice_to_bytes(h.ids))
 	commit_pages(mem.slice_to_bytes(h.masks))
 	// The server's arena takes 4 KiB pages: it is made resident whole just below, so huge pages
-	// would save no faults, only TLB misses, and they would round its tail up to 2 MiB. The advice
+	// would save no faults; their one gain, fewer TLB misses, measured as no warm gain here, and
+	// they would round its tail up to 2 MiB. The advice
 	// goes on whole pages inside the arena, so it never reaches a neighbor's. The client's keeps
 	// huge pages: its decode walks a record per packet, and 4 KiB pages cost that walk TLB misses.
 	if !spare && len(h.arena) > 0 {
