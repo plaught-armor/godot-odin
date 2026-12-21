@@ -1,6 +1,8 @@
 package codec
 
+import "core:math/rand"
 import "core:mem"
+import "core:slice"
 import "core:testing"
 import "../transport"
 
@@ -226,4 +228,132 @@ history_cap_refused :: proc(t: ^testing.T) {
 	errors = 0
 	testing.expect(t, !server_init(&s, &codec, {1024, 8}, {&ships, &units}, context.allocator, count_errors, true, -1))
 	testing.expect_value(t, errors, 1)
+}
+
+// The worst bases, four peers on one server over mixed churn with ids despawned and, SNAP_RING
+// ticks on, taken again: oldest, sent to every 63 ticks, so each delta's base is SNAP_RING - 1
+// back; burst, losing 24-tick bursts (under FLY less the round trip, so no full); reorder, each
+// packet 1 to 6 ticks late; lossy, sent to every other tick, a third lost. Uncapped, then capped
+// at half the arena. Every packet decodes; each the oldest peer applies (nothing in flight past
+// its base) leaves its client's blocks equal to the server's at that tick, and once the links
+// clear every client converges to them. Uncapped no base goes too old.
+@(test)
+history_worst_bases :: proc(t: ^testing.T) {
+	N :: 1024
+	U :: 8
+	TICKS :: 1200
+	// A period prime to SNAP_RING - 1, so the oldest peer's base record is dense at some sends and
+	// sparse at others.
+	MIXES :: [5]int{N, 5, 31, N, 12}
+	Delayed :: struct { at: int, pkt: []u8 }
+	Link :: struct { p: Peer, c: Client, ships: #soa[]Test_Ship, units: #soa[]Test_Unit, q: [dynamic]Delayed }
+	SETTLE :: 2 * FLY
+	for capped in ([]bool{false, true}) {
+		w: Filter_World
+		ok: bool
+		w.codec, ok = test_codec()
+		if !testing.expect(t, ok) { return }
+		w.ships = make(#soa[]Test_Ship, N)
+		w.units = make(#soa[]Test_Unit, U)
+		max_n := [2]int{N, U}
+		slots := 0
+		for kd, k in w.codec.kinds { slots += (kd.row * max_n[k] + 63) &~ 63 }
+		errors = 0
+		cap := SNAP_RING / 2 * slots if capped else 0
+		if !testing.expect(t, server_init(&w.s, &w.codec, max_n[:], {&w.ships, &w.units}, context.allocator, count_errors, true, cap)) { return }
+		defer world_free(&w)
+		links: [4]Link
+		for &l in links {
+			l.ships = make(#soa[]Test_Ship, N)
+			l.units = make(#soa[]Test_Unit, U)
+			if !testing.expect(t, peer_init(&w.s, &l.p)) { return }
+			if !testing.expect(t, client_init(&l.c, &w.codec, max_n[:], {&l.ships, &l.units}, context.allocator, count_errors)) { return }
+		}
+		defer for &l in links {
+			for d in l.q { delete(d.pkt) }
+			delete(l.q)
+			peer_destroy(&w.s, &l.p)
+			client_destroy(&l.c)
+			delete(l.ships)
+			delete(l.units)
+		}
+		for i in 0 ..< N {
+			id, sok := server_spawn(&w.s, 0)
+			if !testing.expect(t, sok) { return }
+			ship_set(&w, id, f32(i) * 1.37 + 0.5)
+		}
+		for _ in 0 ..< U { _, _ = server_spawn(&w.s, 1) }
+		refs: [2][SNAP_RING][]u8
+		for k in 0 ..< 2 { for &r in refs[k] { r = server_block_make(&w.s, k) } }
+		defer for k in 0 ..< 2 { for r in refs[k] { delete(r) } }
+		gone: [dynamic][2]u32 // despawned ids and their ticks, oldest first
+		defer delete(gone)
+		reused, refused, oldest_age, applied := 0, 0, u32(0), 0
+		r := rand.create(7)
+		g := rand.default_random_generator(&r)
+		for tick in 0 ..< TICKS + SETTLE {
+			calm := tick >= TICKS
+			mixes := MIXES
+			for j in 0 ..< (0 if calm else mixes[tick % 5]) {
+				id := u32((tick * 131 + j * 17) % N)
+				if id_has(w.s.ids[0].present, id) { ship_set(&w, id, f32(tick) * 0.75 + f32(j)) }
+			}
+			if tick % 5 == 2 && !calm {
+				id := u32((tick * 37) % N)
+				if server_despawn(&w.s, 0, id) { append(&gone, [2]u32{id, w.s.tick}) }
+			}
+			if len(gone) > 0 && w.s.tick - gone[0][1] > SNAP_RING {
+				// Refused, logged, while a client still holds a despawned id (the oldest peer's
+				// despawns wait for its next packet).
+				if id, sok := server_spawn(&w.s, 0); sok {
+					reused += int(id == gone[0][0])
+					ship_set(&w, id, f32(tick) * 2.25)
+					ordered_remove(&gone, 0)
+				} else {
+					refused += 1
+				}
+			}
+			if !testing.expect(t, server_capture(&w.s)) { return }
+			ct := w.s.tick
+			for k in 0 ..< 2 { copy(refs[k][ct % SNAP_RING], w.s.hist[k].cur) }
+			for &l, li in links {
+				send := calm || [4]bool{tick % (SNAP_RING - 1) == 0, true, true, tick % 2 == 0}[li]
+				if send {
+					if li == 0 && l.p.acked != 0 { oldest_age = max(oldest_age, ct - l.p.acked) }
+					pkt, full := server_encode(&w.s, &l.p)
+					lost := !full && !calm && ((li == 1 && tick % 60 >= 36) || (li == 3 && rand.uint32(g) % 3 == 0))
+					delay := 1 + int(rand.uint32(g) % 6) if li == 2 && !calm else 0
+					if pkt != nil && !lost { append(&l.q, Delayed{tick + delay, slice.clone(pkt)}) }
+				}
+				for i := 0; i < len(l.q); {
+					if l.q[i].at > tick { i += 1; continue }
+					res := client_apply(&l.c, l.q[i].pkt)
+					delete(l.q[i].pkt)
+					ordered_remove(&l.q, i)
+					if res == .Stale { continue }
+					if !testing.expect_value(t, res, Refusal.None) { return }
+					applied += 1
+					if li != 0 { continue }
+					for k in 0 ..< 2 {
+						if !testing.expectf(t, mem.compare(l.c.hist[k].cur, refs[k][l.c.newest % SNAP_RING]) == 0, "cap %v peer %d tick %d: kind %d block of tick %d differs", capped, li, ct, k, l.c.newest) { return }
+					}
+				}
+				testing.expect(t, server_ack(&w.s, &l.p, client_ack(&l.c)))
+			}
+		}
+		for &l, li in links {
+			if !testing.expectf(t, l.c.newest == w.s.tick, "cap %v peer %d: newest %d at tick %d", capped, li, l.c.newest, w.s.tick) { return }
+			for k in 0 ..< 2 {
+				testing.expectf(t, mem.compare(l.c.hist[k].cur, w.s.hist[k].cur) == 0, "cap %v peer %d: kind %d did not converge", capped, li, k)
+			}
+		}
+		st := w.s.stats
+		testing.expectf(t, reused > 20 && applied > 2000, "cap %v: %d ids reused, %d applied", capped, reused, applied)
+		if !capped {
+			testing.expect_value(t, oldest_age, SNAP_RING - 1)
+			testing.expect_value(t, st.too_old, 0)
+		}
+		testing.expectf(t, st.fulls == len(links) + st.too_old, "cap %v: %d fulls, %d too old", capped, st.fulls, st.too_old)
+		testing.expect_value(t, errors, refused)
+	}
 }

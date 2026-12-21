@@ -315,6 +315,32 @@ predict_reorder :: proc(t: ^testing.T) {
 	testing.expect_value(t, perrors, 0)
 }
 
+// Snapshot loss bursts of BURST ticks (fulls excepted, inputs and acks still up), under FLY less the
+// round trip (a longer one loses the fates in flight, so a full): the delta after each is from a
+// base some 29 ticks back, which the server rebuilds from its history and the client from its ring. A misprediction only where the server lacked an input, and
+// none from the rebuild: the run after each burst predicts as before it.
+@(test)
+predict_rebuild :: proc(t: ^testing.T) {
+	BURST :: 24
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 30) { return }
+	if !sim_run(t, &s, 100) { return }
+	for burst in 0 ..< 5 {
+		s.loss_down = 1
+		if !sim_run(t, &s, BURST) { return }
+		s.loss_down = 0
+		if !sim_run(t, &s, 20) { return }
+		before := s.pred.stats.mispredicts
+		if !sim_run(t, &s, 100) { return }
+		testing.expectf(t, s.pred.stats.mispredicts == before, "burst %d: %d mispredicts after it", burst, s.pred.stats.mispredicts - before)
+	}
+	testing.expectf(t, s.pred.stats.mispredicts <= s.isrv.stats.missing, "%v, server missing %d", s.pred.stats, s.isrv.stats.missing)
+	testing.expect_value(t, s.server.stats.too_old, 0)
+	testing.expect_value(t, s.server.stats.fulls, 1)
+	testing.expect_value(t, perrors, 0)
+}
+
 // Slots: an id removed and another added into its slot is never compared at ticks before it was
 // added, so the slot reuse alone causes no misprediction.
 @(test)
