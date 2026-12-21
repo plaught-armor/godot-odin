@@ -726,7 +726,6 @@ link_tick :: proc(t: ^testing.T, w: ^World, l: ^Link, churn, check0: bool, still
 		c := &w.client
 		if check0 && l.first_held != 0 && c.newest > l.first_held + l.delay + l.jitter {
 			kd := &w.codec.kinds[0]
-			cs := ring_find(&c.ring, c.newest)
 			sb := server_block_make(s, 0)
 			defer delete(sb)
 			if !testing.expect(t, server_block(s, 0, c.newest, sb)) { return false }

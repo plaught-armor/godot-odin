@@ -421,21 +421,35 @@ server_capture :: proc(s: ^Server) -> bool {
 		copy(sk.present, present)
 		sc := &s.scratch[k]
 		ids := sc.s[:id_list(f.sel, sc.s)]
-		// In place: capture sets the fields it changed in the history's masks, kept for the
-		// encodes against tick t - 1, which take them for a diff. The last capture's ids are a
-		// subset of has[t - 1]: zero theirs first.
+		// The fields of ids that tick t changed go to the history's masks, kept for the encodes
+		// against tick t - 1, which take them for a diff. The last capture's ids are a subset of
+		// has[t - 1]: zero theirs first. Against a dense record (the whole block at t - 1), one
+		// diff after the capture, which vectorizes; else the capture sets them, as it changes the
+		// few rows a sparse record holds.
 		masks := h.masks
-		if t > 1 {
+		if t > 1 && h.rec[(t - 1) % SNAP_RING].dense {
+			mem.zero_slice(masks)
+		} else if t > 1 {
 			for word, wi in history_has(h, t - 1) {
 				for m := word; m != 0; m &= m - 1 { masks[wi << 6 + int(intrinsics.count_trailing_zeros(m))] = 0 }
 			}
 		}
-		kd.capture(s.ptrs[k:][:1], h.cur, masks, n, ids, s.write_back, &s.capture[k], s.log)
+		rec := h.rec[t % SNAP_RING]
+		kd.capture(s.ptrs[k:][:1], h.cur, nil if rec.dense else masks, n, ids, s.write_back, &s.capture[k], s.log)
+		if rec.dense { kd.diff(h.cur, h.arena[rec.at:][:n * kd.row], n, ids, masks) }
 		// The diff copied the bits it read; a write back changed them again.
 		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids, nil) }
 		s.stats.quantized += len(ids)
-		// ids ascending: one word of ch at a time, in a register.
-		#no_bounds_check for i := 0; i < len(ids); {
+		// The masks of ids not captured are zero. A dense record's ids: every word of ch from its
+		// 64 masks, which vectorizes; else ids ascending, one word of ch at a time, in a register.
+		if rec.dense {
+			#no_bounds_check for wi in 0 ..< n >> 6 {
+				word: u64
+				for b in 0 ..< 64 { word |= u64(masks[wi << 6 + b] != 0) << uint(b) }
+				ch[wi] |= word
+			}
+			#no_bounds_check for id in n &~ 63 ..< n { ch[id >> 6] |= u64(masks[id] != 0) << uint(id & 63) }
+		} else do #no_bounds_check for i := 0; i < len(ids); {
 			wi := ids[i] >> 6
 			word: u64
 			for i < len(ids) && ids[i] >> 6 == wi {

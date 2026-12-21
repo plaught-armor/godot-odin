@@ -97,9 +97,9 @@ Raw_Op :: enum u8 {
 
 // One generated kind. The procs:
 //   capture  quantizes the game's fields of ids into cur, in place: cur holds each id's previous
-//            value (zero for an id spawned since), which a NaN or Inf field keeps. It ORs into
-//            masks[id] the bit of every field whose lanes it changed. The server passes only the ids its change filter
-//            picks (server_capture). With write_back it then dequantizes into the game's fields, so
+//            value (zero for an id spawned since), which a NaN or Inf field keeps. Unless masks is
+//            nil, it ORs into masks[id] the bit of every field whose lanes it changed. The server
+//            passes only the ids its change filter picks (server_capture). With write_back it then dequantizes into the game's fields, so
 //            the server simulates what clients see.
 //   diff     ORs into masks[id] a bit per field whose lanes differ between cur and base (base nil:
 //            against zero, which is what a spawn is coded against). ids nil: sets masks[i] for every one
@@ -418,6 +418,11 @@ dequant_f32 :: #force_inline proc "contextless" (k: u32, $MIN, $Q: f64) -> f32 {
 // again, rounding toward zero, and reported as clamped. The field's bit in masks compares the final
 // lanes against the previous ones.
 cap_f32 :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64) {
+	if masks == nil { cap_f32_ids(src, dst, masks, ids, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, LIMIT, false) } else { cap_f32_ids(src, dst, masks, ids, max_n, cs, log, name, N, BIT, MIN, Q, INV_Q, STEPS, WRAP, LIMIT, true) }
+}
+
+@(private = "file")
+cap_f32_ids :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64, $TRACK: bool) {
 	for id in ids {
 		x := src[int(id) * N:][:N]
 		finite := true
@@ -453,12 +458,12 @@ cap_f32 :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, ids: []u32, 
 				}
 			}
 		}
-		diff: T
-		for c in 0 ..< N {
-			diff |= dst[c * max_n + int(id)] ~ q[c]
-			dst[c * max_n + int(id)] = q[c]
+		when TRACK {
+			diff: T
+			for c in 0 ..< N { diff |= dst[c * max_n + int(id)] ~ q[c] }
+			masks[id] |= BIT if diff != 0 else 0
 		}
-		masks[id] |= BIT if diff != 0 else 0
+		for c in 0 ..< N { dst[c * max_n + int(id)] = q[c] }
 	}
 }
 
@@ -488,14 +493,18 @@ check_norm :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, 
 
 // A ranged integer field of source type S: v - MIN, clamped into STEPS.
 cap_int :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64) {
+	if masks == nil { cap_int_ids(src, dst, masks, ids, cs, log, name, BIT, MIN, STEPS, false) } else { cap_int_ids(src, dst, masks, ids, cs, log, name, BIT, MIN, STEPS, true) }
+}
+
+@(private = "file")
+cap_int_ids :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64, $TRACK: bool) {
 	for id in ids {
 		v := i64(src[id]) - MIN
 		if v < 0 || v > i64(STEPS - 1) {
 			log_clamp(log, cs, BIT, name, id, f64(src[id]))
 			v = clamp(v, 0, i64(STEPS - 1))
 		}
-		o := dst[id]
-		masks[id] |= BIT if o != T(v) else 0
+		when TRACK { masks[id] |= BIT if dst[id] != T(v) else 0 }
 		dst[id] = T(v)
 	}
 }
@@ -511,6 +520,11 @@ apply_int :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u32
 // bits) a bit_set, whose bits past its card are clamped off and reported. An enum is a ranged
 // integer of its index.
 cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64) {
+	if masks == nil { cap_bits_ids(src, dst, masks, ids, cs, log, name, BIT, U, VALID, false) } else { cap_bits_ids(src, dst, masks, ids, cs, log, name, BIT, U, VALID, true) }
+}
+
+@(private = "file")
+cap_bits_ids :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64, $TRACK: bool) {
 	#assert(size_of(S) == size_of(U))
 	for id in ids {
 		v := u64(transmute(U)src[id])
@@ -518,8 +532,7 @@ cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, 
 			log_clamp(log, cs, BIT, name, id, f64(v))
 			v &= VALID
 		}
-		o := dst[id]
-		masks[id] |= BIT if o != T(v) else 0
+		when TRACK { masks[id] |= BIT if dst[id] != T(v) else 0 }
 		dst[id] = T(v)
 	}
 }
@@ -535,6 +548,11 @@ apply_bits :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u3
 // each. Off unit length by more than 1e-3 squared is normalized and reported as clamped; zero or
 // non-finite keeps the previous value.
 cap_quat :: #force_inline proc(src: [^][4]f32, dst: []$T, masks: []u64, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $BITS: uint) {
+	if masks == nil { cap_quat_ids(src, dst, masks, ids, max_n, cs, log, name, BIT, BITS, false) } else { cap_quat_ids(src, dst, masks, ids, max_n, cs, log, name, BIT, BITS, true) }
+}
+
+@(private = "file")
+cap_quat_ids :: #force_inline proc(src: [^][4]f32, dst: []$T, masks: []u64, ids: []u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $BITS: uint, $TRACK: bool) {
 	for id in ids {
 		q := src[id]
 		n2 := q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
@@ -547,13 +565,13 @@ cap_quat :: #force_inline proc(src: [^][4]f32, dst: []$T, masks: []u64, ids: []u
 			q /= math.sqrt(n2)
 		}
 		index, c := bits.quat_pack(q, BITS)
-		diff := dst[int(id)] ~ T(index)
-		dst[int(id)] = T(index)
-		for j in 0 ..< 3 {
-			diff |= dst[(j + 1) * max_n + int(id)] ~ T(c[j])
-			dst[(j + 1) * max_n + int(id)] = T(c[j])
+		when TRACK {
+			diff := dst[int(id)] ~ T(index)
+			for j in 0 ..< 3 { diff |= dst[(j + 1) * max_n + int(id)] ~ T(c[j]) }
+			masks[id] |= BIT if diff != 0 else 0
 		}
-		masks[id] |= BIT if diff != 0 else 0
+		dst[int(id)] = T(index)
+		for j in 0 ..< 3 { dst[(j + 1) * max_n + int(id)] = T(c[j]) }
 	}
 }
 

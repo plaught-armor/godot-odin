@@ -129,7 +129,7 @@ history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int) -> Record {
 		rank[wi] = u32(acc)
 		acc += int(intrinsics.count_ones(word))
 	}
-	m := id_list(ch, h.ids)
+	m := acc
 	at := j * h.slot
 	// A slot per ring tick, so a record never straddles another.
 	assert(m <= n && at + n * kd.row <= len(h.arena), "wire: codec: a history record runs past its arena slot")
@@ -137,6 +137,7 @@ history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int) -> Record {
 	if dense {
 		copy(h.arena[at:][:n * kd.row], h.cur)
 	} else {
+		id_list(ch, h.ids)
 		rows_move(kd, h.arena[at:][:m * kd.row], m, nil, h.cur, n, h.ids[:m])
 	}
 	return {m = m, at = at, dense = dense, j = j}
