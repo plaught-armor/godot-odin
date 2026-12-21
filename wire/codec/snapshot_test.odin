@@ -893,6 +893,16 @@ snap_aba_in_flight :: proc(t: ^testing.T) {
 // The same with 12 ships and in-flight mask tables of 4 slots (2 entries): most C and D+S ops go
 // unrecorded, and the ids they leave out of the table go to D+S when they change. Grown between
 // ticks (server_encode) and never grown (encode_one, the table stays at 4 slots).
+// The same with owned ships among the others, so the owned pick, past the budget stop, ORs the in-flight masks too:
+// from the dense form and from the hash tables.
+@(test)
+snap_aba_owned :: proc(t: ^testing.T) {
+	for seed in 0 ..< u64(8) {
+		aba_run(t, 600 + seed, 24, 0, true, true)
+		aba_run(t, 700 + seed, 24, 0, true, true, true)
+	}
+}
+
 @(test)
 snap_aba_tiny_table :: proc(t: ^testing.T) {
 	for seed in 0 ..< u64(6) {
@@ -902,7 +912,7 @@ snap_aba_tiny_table :: proc(t: ^testing.T) {
 }
 
 @(private = "file")
-aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool) {
+aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own := false, table_only := false) {
 	HIST :: 64
 	w: World
 	testing.expect(t, world_init(t, &w, seed))
@@ -911,6 +921,12 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool) {
 	if slots != 0 {
 		// Remake the peer's tables at the test's start size.
 		s.view.flight_slots = slots
+		s.view.flight_table_only = true // the dense kinds' ops too go unrecorded
+		fm_destroy(&w.peer)
+		if !testing.expect(t, fm_alloc(s, &w.peer)) { return }
+	} else if table_only {
+		// The dense kinds' masks in hash tables of the start size, which hold every op here.
+		s.view.flight_table_only = true
 		fm_destroy(&w.peer)
 		if !testing.expect(t, fm_alloc(s, &w.peer)) { return }
 	}
@@ -919,6 +935,14 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool) {
 	for &id in ids {
 		id, _ = server_spawn(s, 0)
 		new_ship(&w, id)
+	}
+	// Owned ships go through the owned pick ahead of the budget, every other one here.
+	// A budget well under a packet of every ship's C, so the walk stops each tick and the owned
+	// ones past the stop come from the owned pick; only those, every sixth ship, are sent every tick.
+	if own {
+		for id, n in ids { if n % 6 == 0 { testing.expect(t, peer_own(s, &w.peer, 0, id)) } }
+		_, _, ok := set_budget(s, &w.peer, 80 * 60, 60, 0)
+		testing.expect(t, ok)
 	}
 	Flight :: struct { at: u32, pkt: []u8, ack: Ack }
 	down, up: [dynamic]Flight
@@ -985,6 +1009,7 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool) {
 			c := w.client.newest
 			if tick > 6 && now - c < HIST {
 				for id, n in ids {
+					if own && n % 6 != 0 { continue }
 					if !testing.expectf(t, w.got_ships[id] == hist[n][c % HIST], "seed %d tick %d ship %d: client %v, server %v", seed, c, id, w.got_ships[id], hist[n][c % HIST]) { return }
 				}
 				checked += 1
@@ -1004,7 +1029,7 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool) {
 	st := &w.peer.stats
 	testing.expectf(t, checked > 100 && stale > 10, "seed %d: %d checked, %d stale", seed, checked, stale)
 	// Every tick a C or D+S of each ship; never grown, most go D+S.
-	testing.expectf(t, st.ops[.C] + st.ops[.DS] > 200 * nships && st.ops[.C] > (200 if grow else 20), "seed %d: %d C, %d D+S", seed, st.ops[.C], st.ops[.DS])
+	testing.expectf(t, st.ops[.C] + st.ops[.DS] > 200 * ((nships + 5) / 6 if own else nships) && st.ops[.C] > (200 if grow else 20), "seed %d: %d C, %d D+S", seed, st.ops[.C], st.ops[.DS])
 	if slots != 0 {
 		slots_now := len(w.peer.kinds[0].flight.keys)
 		testing.expectf(t, st.unrecorded > 0 && st.forced_ds > 0, "seed %d: %d unrecorded, %d forced D+S", seed, st.unrecorded, st.forced_ds)
@@ -1782,6 +1807,8 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 	testing.expect(t, server_init(&par, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors))
 	defer server_destroy(&par)
 	w.server.view.flight_slots, par.view.flight_slots = slots, slots
+	// A tiny table holds the dense kinds' masks too, so their ops go unrecorded as well.
+	w.server.view.flight_table_only, par.view.flight_table_only = slots != 0, slots != 0
 	a := make([]Peer, np)
 	b := make([]Peer, np)
 	bp := make([]^Peer, np)
@@ -2545,4 +2572,93 @@ client_rollback_exact :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, w.client.stats.faults[.Range] > 0 && w.client.stats.faults[.Truncated] > 0)
 	testing.expectf(t, old_base >= 5, "%d deltas on an older base", old_base)
+}
+
+// A whole view with the dense kinds' in-flight masks in the dense form against the same view with
+// them in hash tables big enough that no op goes unrecorded: the same packets, byte for byte, and
+// the same stats, through churn, ownership, held ids, budgets and lost acks.
+@(test)
+snap_dense_vs_table :: proc(t: ^testing.T) {
+	RTT :: 3
+	NP :: 7
+	w: World
+	testing.expect(t, world_init(t, &w, 91))
+	defer world_destroy(&w)
+	tab: Server
+	testing.expect(t, server_init(&tab, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors))
+	defer server_destroy(&tab)
+	// 4096 slots hold every id of either kind under half full.
+	tab.view.flight_slots, tab.view.flight_table_only = 4096, true
+	a: [NP]Peer
+	b: [NP]Peer
+	rels: [NP][dynamic]u32
+	defer for r in rels { delete(r) }
+	for i in 0 ..< NP {
+		held := [2]int{16 + i, 64}
+		for side in ([2]^Server{&w.server, &tab}) {
+			p := &a[i] if side == &w.server else &b[i]
+			switch i % 3 {
+			case 0: testing.expect(t, peer_init(side, p))
+			case 1: testing.expect(t, peer_init(side, p, 1200 * 60, 60))
+			case 2: testing.expect(t, peer_init(side, p, 400 * 60, 60, 0, held[:]))
+			}
+		}
+		if i != NP - 1 {
+			for id in 0 ..< u32(SHIPS) {
+				if (i % 2 == 1 && (id + u32(i)) % 3 == 0) || (i % 2 == 0 && (id + u32(i)) % 5 < 2) { append(&rels[i], id) }
+			}
+			a[i].kinds[0].relevant, b[i].kinds[0].relevant = rels[i][:], rels[i][:]
+		}
+		if i % 3 != 0 {
+			for side in ([2]^Peer{&a[i], &b[i]}) {
+				for id in ([3]u32{u32(i), u32(i) + 40, 7}) { testing.expect(t, peer_own(&w.server, side, 0, id)) }
+				testing.expect(t, peer_own(&w.server, side, 1, u32(i * 3)))
+			}
+		}
+	}
+	defer for i in 0 ..< NP {
+		peer_destroy(&w.server, &a[i])
+		peer_destroy(&tab, &b[i])
+	}
+	dense_kinds := 0
+	for k in 0 ..< 2 {
+		pa, pb := &a[0].kinds[k], &b[0].kinds[k]
+		if pa.dense { dense_kinds += 1 }
+		testing.expectf(t, (pa.fd.width != 0) == pa.dense && pb.fd.width == 0 && len(pb.flight.keys) == 4096, "kind %d: in-flight forms not as set", k)
+	}
+	if !testing.expect(t, dense_kinds > 0) { return }
+	sent: [NP][RTT + 1]u32
+	peak := 0
+	for tick in 1 ..= 300 {
+		if !testing.expect(t, errors == 0) { return }
+		world_step(&w, true, false, &tab)
+		testing.expect(t, server_capture(&w.server))
+		testing.expect(t, server_capture(&tab))
+		for i in 0 ..< NP {
+			// Acks RTT ticks late, about a quarter of the older packets lost.
+			n := sent[i][(tick + 1) % (RTT + 1)]
+			ack := Ack{newest = n, mask = rand.uint32(w.g) | rand.uint32(w.g)}
+			if n != 0 {
+				testing.expect(t, server_ack(&w.server, &a[i], ack))
+				testing.expect(t, server_ack(&tab, &b[i], ack))
+			}
+			pa, _ := server_encode(&w.server, &a[i])
+			pb, _ := server_encode(&tab, &b[i])
+			if !testing.expectf(t, slice.equal(pa, pb), "tick %d, client %d: %d B dense, %d B table", tick, i, len(pa), len(pb)) { return }
+			sent[i][tick % (RTT + 1)] = tab.tick if pa != nil else 0
+			for k in 0 ..< 2 {
+				pk, pt := &a[i].kinds[k], &b[i].kinds[k]
+				if pk.fd.width == 0 { continue }
+				if !testing.expectf(t, pk.fd.n == pt.flight.n, "tick %d, client %d, kind %d: %d ids in flight dense, %d in the table", tick, i, k, pk.fd.n, pt.flight.n) { return }
+				peak = max(peak, pk.fd.n)
+			}
+		}
+	}
+	testing.expect_value(t, tab.stats, w.server.stats)
+	for i in 0 ..< NP {
+		testing.expect_value(t, b[i].stats, a[i].stats)
+		testing.expect_value(t, b[i].stats.unrecorded, 0)
+	}
+	testing.expectf(t, peak > 0, "no dense id was ever in flight")
+	testing.expect_value(t, errors, 0)
 }

@@ -181,6 +181,20 @@ get :: #force_inline proc "contextless" (r: ^Reader, n: uint) -> u32 {
 	return v
 }
 
+// fits reports whether the next bound bits can be read with get_fast: the eight bytes from the
+// byte of every position up to pos + bound lie in buf. One check stands for a whole loop of reads.
+fits :: #force_inline proc "contextless" (r: ^Reader, bound: int) -> bool {
+	return r.pos + bound + 64 <= len(r.buf) * 8
+}
+
+// get_fast is get without the end check, for reads a fits check has covered: a read past fits'
+// bound loads memory outside buf.
+get_fast :: #force_inline proc "contextless" (r: ^Reader, n: uint) -> u32 #no_bounds_check {
+	v := u64(intrinsics.unaligned_load((^u64le)(&raw_data(r.buf)[r.pos >> 3]))) >> uint(r.pos & 7)
+	r.pos += int(n)
+	return u32(v & ((u64(1) << n) - 1))
+}
+
 // left is the number of unread bits.
 left :: #force_inline proc "contextless" (r: ^Reader) -> int {
 	return r.end - r.pos

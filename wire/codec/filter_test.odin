@@ -205,7 +205,7 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 			copy(scratch[k], w.s.hist[k].cur)
 			for id in 0 ..< u32(max_n[k]) { if !id_has(w.s.ids[k].present, id) { slot_zero(kd, scratch[k], max_n[k], id) } }
 			n := id_list(w.s.ids[k].present, ids)
-			kd.capture(w.s.ptrs[k:][:1], scratch[k], cm, max_n[k], ids[:n], false, &oracle[k], nil)
+			kd.capture(w.s.ptrs[k:][:1], scratch[k], cm, max_n[k], ids[:n], nil, false, &oracle[k], nil)
 		}
 		if !testing.expect(t, server_capture(&w.s)) { return }
 		for k in 0 ..< 2 {

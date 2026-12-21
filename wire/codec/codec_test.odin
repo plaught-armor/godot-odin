@@ -72,21 +72,27 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	src := []rawptr{&ships}
 	dst := []rawptr{&got}
 	cs: Capture_Stats
-	k.capture(src, cur, cm, MAX_N, ids[:], true, &cs, nil)
+	k.capture(src, cur, cm, MAX_N, ids[:], nil, true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 0)
 	testing.expect_value(t, cs.nonfinite, 0)
 
 	// Full: everything a spawn, against zero.
 	k.diff(cur, nil, MAX_N, ids[:], masks)
 	w := bits.writer(buf)
-	k.put(&w, cur, nil, MAX_N, ids[:], nil, masks)
+	k.put(&w, cur, nil, MAX_N, test_lanes(ids[:], nil, masks, MAX_N))
 	n, wok := bits.finish(&w)
 	testing.expect(t, wok)
 	rd := bits.reader(buf[:n])
-	testing.expect_value(t, k.get(&rd, blk, MAX_N, ids[:], nil, masks), Fault.None)
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, test_lanes(ids[:], nil, masks, MAX_N)), Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
-	k.apply(dst, blk, MAX_N, ids[:], nil)
+	// masks nil: every field of both lists.
+	k.apply(dst, blk, MAX_N, &Lanes{s_ids = ids[:len(ids) / 2], c_ids = ids[len(ids) / 2:]})
 	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "id %d: %v != %v", id, got[id], ships[id]) }
+	// Masked: each field walks its own s and c lists, into cleared storage. A field zero in
+	// every ship has no bit and stays zero.
+	for i in 0 ..< MAX_N { got[i] = {} }
+	k.apply(dst, blk, MAX_N, test_lanes(ids[:len(ids) / 2], ids[len(ids) / 2:], masks, MAX_N))
+	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "masked id %d: %v != %v", id, got[id], ships[id]) }
 	full_bytes := n
 
 	// Delta: a few move a little, one teleports, one changes team.
@@ -103,28 +109,28 @@ codec_kind_round_trip :: proc(t: ^testing.T) {
 	// Capture works in place: masks takes the fields it changed, which are the fields a diff
 	// against the old rows finds.
 	mem.zero_slice(cm)
-	k.capture(src, cur, cm, MAX_N, ids[:], true, &cs, nil)
+	k.capture(src, cur, cm, MAX_N, ids[:], nil, true, &cs, nil)
 	mem.zero_slice(masks)
 	k.diff(cur, prev, MAX_N, ids[:], masks)
 	for id in ids { testing.expectf(t, cm[id] == masks[id], "id %d: capture mask %x, diff %x", id, cm[id], masks[id]) }
 	for id in ids { if masks[id] != 0 { append(&c_ids, id) } }
 	testing.expect(t, len(c_ids) > 0 && len(c_ids) < len(ids))
 	w = bits.writer(buf)
-	k.put(&w, cur, prev, MAX_N, nil, c_ids[:], masks)
+	k.put(&w, cur, prev, MAX_N, test_lanes(nil, c_ids[:], masks, MAX_N))
 	n, wok = bits.finish(&w)
 	testing.expect(t, wok)
 	testing.expectf(t, n < full_bytes / 4, "delta %d B, full %d B", n, full_bytes)
 	copy(blk, prev)
 	rd = bits.reader(buf[:n])
-	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Fault.None)
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, test_lanes(nil, c_ids[:], masks, MAX_N)), Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
-	k.apply(dst, blk, MAX_N, c_ids[:], masks)
+	k.apply(dst, blk, MAX_N, test_lanes(nil, c_ids[:], masks, MAX_N))
 	for id in ids { testing.expectf(t, ship_eq(got[id], ships[id]), "id %d: %v != %v", id, got[id], ships[id]) }
 
 	// Truncated by a byte: refused as truncated.
 	copy(blk, prev)
 	rd = bits.reader(buf[:n - 1])
-	testing.expect_value(t, k.get(&rd, blk, MAX_N, nil, c_ids[:], masks), Fault.Truncated)
+	testing.expect_value(t, k.get(&rd, blk, MAX_N, test_lanes(nil, c_ids[:], masks, MAX_N)), Fault.Truncated)
 }
 
 // Out of range and non-finite at capture: clamped, or the last value, counted, logged once a field.
@@ -141,7 +147,7 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	ids := []u32{0, 1, 2}
 	for i in 0 ..< 3 { ships[i].rot = 1 }
 	cs: Capture_Stats
-	k.capture({&ships}, prev, cm, 4, ids, true, &cs, nil)
+	k.capture({&ships}, prev, cm, 4, ids, nil, true, &cs, nil)
 	ships[0].pos.x = 5000
 	ships[1].pos.y = -9000
 	ships[2].hp = 2000
@@ -150,7 +156,7 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	fault_logs = 0
 	// In place over the last capture: a non-finite field keeps its value there.
 	copy(cur, prev)
-	k.capture({&ships}, cur, cm, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
+	k.capture({&ships}, cur, cm, 4, ids, nil, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
 	testing.expect_value(t, cs.clamped, 3)
 	testing.expect_value(t, cs.nonfinite, 2)
 	testing.expect_value(t, ships[0].pos.x, 4096)
@@ -160,7 +166,7 @@ codec_capture_faults :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(r.w - 1) < 1e-3, "rot %v", r)
 	// pos twice, hp, vel, rot: one log per field.
 	testing.expect_value(t, fault_logs, 4)
-	k.capture({&ships}, cur, cm, 4, ids, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
+	k.capture({&ships}, cur, cm, 4, ids, nil, true, &cs, proc(level: transport.Log_Level, msg: string) { fault_logs += 1 })
 	testing.expect_value(t, fault_logs, 4)
 }
 
@@ -183,26 +189,26 @@ codec_input_round_trip :: proc(t: ^testing.T) {
 	masks, cm: [1]u64
 	ids := []u32{0}
 	cs: Capture_Stats
-	k.capture({&move, &aim}, cur, cm[:], 1, ids, true, &cs, nil)
+	k.capture({&move, &aim}, cur, cm[:], 1, ids, nil, true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 0)
 	k.diff(cur, nil, 1, ids, masks[:])
 	w := bits.writer(buf)
-	k.put(&w, cur, nil, 1, ids, nil, masks[:])
+	k.put(&w, cur, nil, 1, test_lanes(ids, nil, masks[:], 1))
 	n, ok := bits.finish(&w)
 	testing.expect(t, ok)
 	rd := bits.reader(buf[:n])
-	testing.expect_value(t, k.get(&rd, blk, 1, ids, nil, masks[:]), Fault.None)
+	testing.expect_value(t, k.get(&rd, blk, 1, test_lanes(ids, nil, masks[:], 1)), Fault.None)
 	testing.expect(t, mem.compare(blk, cur) == 0)
 	m2: Test_Move
 	a2: Test_Aim
-	k.apply({&m2, &a2}, blk, 1, ids, nil)
+	k.apply({&m2, &a2}, blk, 1, &Lanes{s_ids = ids})
 	testing.expect_value(t, m2, move)
 	testing.expect_value(t, a2, aim)
 
 	// A stick outside the unit disc: clamped onto it, counted.
 	move.stick = {1, 1}
 	copy(prev, cur)
-	k.capture({&move, &aim}, prev, cm[:], 1, ids, true, &cs, nil)
+	k.capture({&move, &aim}, prev, cm[:], 1, ids, nil, true, &cs, nil)
 	testing.expect_value(t, cs.clamped, 1)
 	testing.expect(t, move.stick.x * move.stick.x + move.stick.y * move.stick.y <= 1.0001)
 }
@@ -282,28 +288,35 @@ quant_wrap_edges :: proc(t: ^testing.T) {
 // One lane block in each form (plain, escape, full width) for a Delta and a Wrap lane: it
 // round-trips, its header names the form, and every single bit flip of it, the mode bit and k
 // included, decodes total: a refusal or every value in range, never a read past the block's end.
+// The Lanes of one put or get, its scratch in the temp allocator.
+@(private = "file")
+test_lanes :: proc(s_ids, c_ids: []u32, masks: []u64, max_n: int) -> ^Lanes {
+	l := new(Lanes, context.temp_allocator)
+	l^ = {s_ids = s_ids, c_ids = c_ids, masks = masks, ids = make([]u32, 64 * max_n, context.temp_allocator)}
+	return l
+}
+
 @(private = "file")
 lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, head_bits: uint, $STEPS: u64, $BITS: uint, $CODE: Lane_Code) {
 	n := len(cur)
 	ids := make([]u32, n, context.temp_allocator)
-	masks := make([]u64, n, context.temp_allocator)
-	for i in 0 ..< n { ids[i], masks[i] = u32(i), 1 }
+	for i in 0 ..< n { ids[i] = u32(i) }
 	buf: [512]u8
 	w := bits.writer(buf[:])
-	lane_put(&w, cur, base, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
+	lane_put(&w, cur, base, nil, ids, BITS, STEPS, 0, 0x15, CODE)
 	nb, wok := bits.finish(&w)
 	testing.expect(t, wok)
 	testing.expect_value(t, u32(buf[0]) & (u32(1) << head_bits - 1), want_head)
 	blk := make([]u32, n, context.temp_allocator)
 	copy(blk, base)
 	r := bits.reader(buf[:nb])
-	testing.expect(t, lane_get(&r, blk, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE) && !r.bad)
+	testing.expect(t, lane_get(&r, blk, nil, ids, BITS, STEPS, 0, 0x15, CODE) && !r.bad)
 	for i in 0 ..< n { testing.expect_value(t, blk[i], cur[i]) }
 	for b in 0 ..< nb * 8 {
 		buf[b / 8] ~= 1 << uint(b % 8)
 		copy(blk, base)
 		r = bits.reader(buf[:nb])
-		_ = lane_get(&r, blk, nil, ids, masks, 1, BITS, STEPS, 0, 0x15, CODE)
+		_ = lane_get(&r, blk, nil, ids, BITS, STEPS, 0, 0x15, CODE)
 		testing.expect(t, r.pos <= r.end)
 		for v in blk { testing.expect(t, u64(v) < STEPS) }
 		buf[b / 8] ~= 1 << uint(b % 8)
@@ -413,7 +426,6 @@ diff_ids_paths :: proc(t: ^testing.T) {
 @(test)
 lane_plain_range :: proc(t: ^testing.T) {
 	ids := [?]u32{0, 1}
-	masks := [?]u64{1, 1}
 	cases := [?]struct {
 		zz:   [2]u32,
 		ok:   bool,
@@ -432,7 +444,7 @@ lane_plain_range :: proc(t: ^testing.T) {
 		testing.expect(t, wok)
 		blk := [2]u32{819200, 0}
 		r := bits.reader(buf[:n])
-		got := lane_get(&r, blk[:], nil, ids[:], masks[:], 0x1, 20, 819201, 0, 0, .Delta)
+		got := lane_get(&r, blk[:], nil, ids[:], 20, 819201, 0, 0, .Delta)
 		testing.expectf(t, got == c.ok, "zz %v: decode ok %v, want %v", c.zz, got, c.ok)
 		if c.ok { testing.expect_value(t, blk, c.want) }
 	}

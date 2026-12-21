@@ -723,7 +723,7 @@ emit_src :: proc(b: ^strings.Builder, k: ^Kind, arg: string) {
 }
 
 // wire/codec's CODEC_GEN_VERSION: the contract of the procs this writes. Bump both together.
-CODEC_GEN_VERSION :: 2
+CODEC_GEN_VERSION :: 4
 
 region :: proc(W: string, f: ^Field, blk: string) -> string {
 	return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)", W, f.storage, blk, f.at, f.n)
@@ -736,7 +736,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintln(b, "}\n")
 
 	// capture
-	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
 	emit_src(b, k, "src")
 	for &f in k.fields {
 		bit := u64(1) << uint(f.bit)
@@ -744,7 +744,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 		sp := src_ptr(k, &f)
 		switch f.form {
 		case .F32:
-			fmt.sbprintfln(b, "\t%scap_f32(%s, %s, masks, ids, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %v, %s)", W, sp, region(W, &f, "cur"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.wrap, flt(f.norm))
+			fmt.sbprintfln(b, "\t%scap_f32(%s, %s, masks, ids, sel, max_n, cs, log, %s, %d, 0x%x, %s, %s, %s, %d, %v, %s)", W, sp, region(W, &f, "cur"), name, f.n, bit, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.wrap, flt(f.norm))
 		case .Int:
 			fmt.sbprintfln(b, "\t%scap_int(%s, %s, masks, ids, cs, log, %s, 0x%x, %d, %d)", W, sp, region(W, &f, "cur"), name, bit, f.imin, f.steps)
 		case .Bits:
@@ -753,7 +753,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 			fmt.sbprintfln(b, "\t%scap_quat(%s, %s, masks, ids, max_n, cs, log, %s, 0x%x, %d)", W, sp, region(W, &f, "cur"), name, bit, f.bits)
 		}
 	}
-	fmt.sbprintfln(b, "\tif write_back {{ %sapply(src, cur, max_n, ids, nil) }}", p)
+	fmt.sbprintfln(b, "\tif write_back {{ l := %sLanes{{s_ids = ids}}; %sapply(src, cur, max_n, &l) }}", W, p)
 	fmt.sbprintln(b, "}\n")
 
 	// raw: a state kind's fields as the game holds them, for the server's change filter
@@ -861,53 +861,65 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 
 	// put and get, lane by lane in wire order
 	lane_args :: proc(f: ^Field, l: Lane) -> string {
-		return fmt.tprintf("0x%x, %d, %d, %d, 0x%x, .%v", u64(1) << uint(f.bit), l.bits, l.steps, l.off, l.xor, l.code)
+		return fmt.tprintf("%d, %d, %d, 0x%x, .%v", l.bits, l.steps, l.off, l.xor, l.code)
 	}
 	lane_of :: proc(W: string, f: ^Field, blk: string, c: int) -> string {
 		return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)[%d * max_n:][:max_n]", W, f.storage, blk, f.at, f.n, c)
 	}
-	fmt.sbprintfln(b, "@(private = \"file\")\n%sput :: proc \"contextless\" (w: ^%sWriter, cur, base: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) {{", p, B)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%sput :: proc \"contextless\" (w: ^%sWriter, cur, base: []u8, max_n: int, l: ^%sLanes) {{", p, B, W)
 	fmt.sbprintln(b, "\tbase := base if base != nil else cur // c_ids is empty with no base")
+	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
 	for l in k.lanes {
 		f := &k.fields[l.field]
-		fmt.sbprintfln(b, "\t%slane_put(w, %s, %s, s_ids, c_ids, masks, %s)", W, lane_of(W, f, "cur", l.comp), lane_of(W, f, "base", l.comp), lane_args(f, l))
+		fmt.sbprintfln(b, "\t%slane_put(w, %s, %s, li.s[%d], li.c[%d], %s)", W, lane_of(W, f, "cur", l.comp), lane_of(W, f, "base", l.comp), f.bit, f.bit, lane_args(f, l))
 	}
 	fmt.sbprintln(b, "}\n")
 
-	fmt.sbprintfln(b, "@(private = \"file\")\n%sget :: proc \"contextless\" (r: ^%sReader, blk: []u8, max_n: int, s_ids, c_ids: []u32, masks: []u64) -> %sFault {{", p, B, W)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%sget :: proc \"contextless\" (r: ^%sReader, blk: []u8, max_n: int, l: ^%sLanes) -> %sFault {{", p, B, W, W)
+	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
 	fmt.sbprintln(b, "\tok := true")
 	for l in k.lanes {
 		f := &k.fields[l.field]
-		fmt.sbprintfln(b, "\tok &= %slane_get(r, %s, s_ids, c_ids, masks, %s)", W, lane_of(W, f, "blk", l.comp), lane_args(f, l))
+		fmt.sbprintfln(b, "\tok &= %slane_get(r, %s, li.s[%d], li.c[%d], %s)", W, lane_of(W, f, "blk", l.comp), f.bit, f.bit, lane_args(f, l))
 	}
 	fmt.sbprintln(b, "\tif r.bad { return .Truncated }")
 	fmt.sbprintln(b, "\tif !ok { return .Range }")
 	for &f in k.fields {
-		bit := u64(1) << uint(f.bit)
 		if f.form == .Quat {
-			fmt.sbprintfln(b, "\tif !%scheck_quat(%s, s_ids, c_ids, masks, max_n, 0x%x, %d) {{ return .Quat }}", W, region(W, &f, "blk"), bit, f.bits)
+			fmt.sbprintfln(b, "\tif !%scheck_quat(%s, li.s[%d], li.c[%d], max_n, %d) {{ return .Quat }}", W, region(W, &f, "blk"), f.bit, f.bit, f.bits)
 		}
 		if f.norm > 0 {
-			fmt.sbprintfln(b, "\tif !%scheck_norm(%s, s_ids, c_ids, masks, max_n, %d, 0x%x, %s, %s, %s) {{ return .Norm }}", W, region(W, &f, "blk"), f.n, bit, flt(f.min), flt(f.q), flt(f.norm))
+			fmt.sbprintfln(b, "\tif !%scheck_norm(%s, li.s[%d], li.c[%d], max_n, %d, %s, %s, %s) {{ return .Norm }}", W, region(W, &f, "blk"), f.bit, f.bit, f.n, flt(f.min), flt(f.q), flt(f.norm))
 		}
 	}
 	fmt.sbprintln(b, "\treturn .None")
 	fmt.sbprintln(b, "}\n")
 
 	// apply
-	fmt.sbprintfln(b, "@(private = \"file\")\n%sapply :: proc \"contextless\" (dst: []rawptr, blk: []u8, max_n: int, ids: []u32, masks: []u64) {{", p)
+	fmt.sbprintfln(b, "@(private = \"file\")\n%sapply :: proc \"contextless\" (dst: []rawptr, blk: []u8, max_n: int, l: ^%sLanes) {{", p, W)
 	emit_src(b, k, "dst")
-	for &f in k.fields {
-		bit := u64(1) << uint(f.bit)
-		sp := src_ptr(k, &f)
-		switch f.form {
-		case .F32:  fmt.sbprintfln(b, "\t%sapply_f32(%s, %s, ids, masks, max_n, %d, 0x%x, %s, %s)", W, sp, region(W, &f, "blk"), f.n, bit, flt(f.min), flt(f.q))
-		case .Int:  fmt.sbprintfln(b, "\t%sapply_int(%s, %s, ids, masks, 0x%x, %d)", W, sp, region(W, &f, "blk"), bit, f.imin)
-		case .Bits: fmt.sbprintfln(b, "\t%sapply_bits(%s, %s, ids, masks, 0x%x, %s)", W, sp, region(W, &f, "blk"), bit, f.bits_type)
-		case .Quat: fmt.sbprintfln(b, "\t%sapply_quat(%s, %s, ids, masks, max_n, 0x%x, %d)", W, sp, region(W, &f, "blk"), bit, f.bits)
-		}
+	// masks nil: every field of every id. Else each field walks its own lists (lanes_split).
+	fmt.sbprintln(b, "\tif l.masks == nil {")
+	for list in ([2]string{"l.s_ids", "l.c_ids"}) {
+		for &f in k.fields { emit_apply(b, W, k, &f, list, "\t\t") }
+	}
+	fmt.sbprintln(b, "\t\treturn\n\t}")
+	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
+	for half in ([2]string{"s", "c"}) {
+		for &f in k.fields { emit_apply(b, W, k, &f, fmt.tprintf("li.%s[%d]", half, f.bit), "\t") }
 	}
 	fmt.sbprintln(b, "}\n")
+}
+
+// emit_apply writes field f's apply call over the id list named by ids.
+emit_apply :: proc(b: ^strings.Builder, W: string, k: ^Kind, f: ^Field, ids, indent: string) {
+	sp := src_ptr(k, f)
+	switch f.form {
+	case .F32:  fmt.sbprintfln(b, "%s%sapply_f32(%s, %s, %s, max_n, %d, %s, %s)", indent, W, sp, region(W, f, "blk"), ids, f.n, flt(f.min), flt(f.q))
+	case .Int:  fmt.sbprintfln(b, "%s%sapply_int(%s, %s, %s, %d)", indent, W, sp, region(W, f, "blk"), ids, f.imin)
+	case .Bits: fmt.sbprintfln(b, "%s%sapply_bits(%s, %s, %s, %s)", indent, W, sp, region(W, f, "blk"), ids, f.bits_type)
+	case .Quat: fmt.sbprintfln(b, "%s%sapply_quat(%s, %s, %s, max_n, %d)", indent, W, sp, region(W, f, "blk"), ids, f.bits)
+	}
 }
 
 // diff_expr writes the mask of slot i in type mt: bit f.bit set where field f is nonzero (no base)
