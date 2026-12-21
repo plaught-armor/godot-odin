@@ -86,9 +86,11 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allo
 	commit_pages(mem.slice_to_bytes(h.rank))
 	commit_pages(mem.slice_to_bytes(h.ids))
 	commit_pages(mem.slice_to_bytes(h.masks))
-	// The whole arena is made resident now: a dense record fills its slot, and any churn past
-	// 1 / HISTORY_DENSE of the ids makes one, so no capture faults.
-	commit_pages(h.arena)
+	// Only the first quarter of the arena is made resident now. The rest faults in on first use:
+	// a kind that churns little writes small sparse records and never maps most of its slots,
+	// while one that churns past 1 / HISTORY_DENSE of its ids maps the whole arena within the
+	// first SNAP_RING ticks and takes no faults after that.
+	commit_pages(h.arena[:len(h.arena) / 4])
 	return true
 }
 

@@ -228,9 +228,11 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	testing.expect(t, w.s.stats.quantized < 300 * 270)
 }
 
-// The ring's pages are mapped at init: 64 captures of a 4096-id server, a tenth moving each
-// tick, take few minor faults (12 here). Without the prefault each tick's first touch of its
-// ring slot faults in fresh pages: about 560 faults, or 56 when huge pages back the ring.
+// A tenth of a 4096-id server moving each tick makes every record dense, so the first SNAP_RING
+// captures map the whole history arena; init maps only its first quarter. After that warm-up,
+// 64 more captures take few minor faults (about 12). Were the arena never reused, each tick's
+// first touch of a fresh record would fault in its pages: about 560 faults, or 56 when huge
+// pages back it.
 @(test)
 filter_ring_prefault :: proc(t: ^testing.T) {
 	// The test runner's allocator zeroes each block itself, which faults the pages in; the heap
@@ -246,8 +248,17 @@ filter_ring_prefault :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, server_capture(&w.s))
 	before, after: linux.RUsage
-	testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE)
-	for tick in 0 ..< 64 {
+	// The records of the first SNAP_RING / 4 - 2 ticks lie in the quarter mapped at init.
+	COLD :: SNAP_RING / 4 - 2
+	cold: linux.RUsage
+	testing.expect_value(t, linux.getrusage(.THREAD, &cold), linux.Errno.NONE)
+	for tick in 0 ..< 2 * SNAP_RING {
+		if tick == COLD {
+			testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE)
+			faults := before.minflt_word - cold.minflt_word
+			testing.expectf(t, faults <= 32, "%d cold captures took %d minor faults", COLD, faults)
+		}
+		if tick == SNAP_RING { testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE) }
 		for j in 0 ..< 410 {
 			id := u32((tick * 410 + j * 10) % 4096)
 			ship_set(&w, id, f32(tick) + f32(id) * 1.7)
@@ -257,4 +268,31 @@ filter_ring_prefault :: proc(t: ^testing.T) {
 	testing.expect_value(t, linux.getrusage(.THREAD, &after), linux.Errno.NONE)
 	faults := after.minflt_word - before.minflt_word
 	testing.expectf(t, faults <= 32, "64 captures took %d minor faults", faults)
+	testing.expect(t, resident_bytes(w.s.hist[0].arena) >= len(w.s.hist[0].arena))
+}
+
+// Init maps the first quarter of each history arena and leaves the rest to fault in on first
+// use. Transparent huge pages can widen what one touch maps to 2 MiB, so that is the slack.
+@(test)
+filter_history_prefault :: proc(t: ^testing.T) {
+	context.allocator = runtime.heap_allocator()
+	w: Filter_World
+	if !world_make(t, &w, 4096, 8, false) { return }
+	defer world_free(&w)
+	a := w.s.hist[0].arena
+	got := resident_bytes(a)
+	testing.expectf(t, got >= len(a) / 4 && got <= len(a) / 4 + 2 * mem.Megabyte + 2 * 4096,
+		"%d of %d arena bytes resident after init", got, len(a))
+}
+
+// The bytes of b's pages that are resident, by mincore; a page b only partly covers counts whole.
+resident_bytes :: proc(b: []u8) -> int {
+	lo := uintptr(raw_data(b)) &~ 4095
+	hi := (uintptr(raw_data(b)) + uintptr(len(b)) + 4095) &~ 4095
+	vec := make([]b8, int(hi - lo) / 4096)
+	defer delete(vec)
+	if linux.mincore(rawptr(lo), uint(hi - lo), vec) != .NONE { return -1 }
+	n := 0
+	for v in vec { if v { n += 4096 } }
+	return n
 }
