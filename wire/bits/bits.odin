@@ -332,6 +332,40 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		ids_put_sparse(w, m, ids, scratch[:count], order)
 		return
 	}
+	if count == space {
+		ids_put_all(w, m, order)
+		return
+	}
+	ids_put_scan(w, m, ids, scratch, order)
+}
+
+// ids_put for every id of the space (a tick where everything changed): the bits the scan writes,
+// without it. Every gap is 0, so the fixed gap form at width 0 wins, unless the bitmap is
+// shorter still.
+@(private)
+ids_put_all :: proc "contextless" (w: ^Writer, m: Id_Map, order: []u32) {
+	space := 1 << m.bits
+	if gamma_bits(u32(space) + 1) + 6 > space {
+		put(w, 1, 1)
+		for left := space; left > 0; left -= 32 {
+			nb := uint(min(left, 32))
+			put(w, u32(u64(1) << nb - 1), nb)
+		}
+	} else {
+		put(w, 0, 1)
+		gamma_put(w, u32(space) + 1)
+		put(w, 1, 1)
+		put(w, 0, 5)
+	}
+	#no_bounds_check for v in 0 ..< space { order[v] = id_unmap(m, u32(v)) }
+}
+
+// ids_put through scratch: the mapped ids set as bits, one walk to size the forms, one to write.
+@(private)
+ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+	words := (1 << m.bits + 63) / 64
+	count := len(ids)
+	space := 1 << m.bits
 	for id in ids {
 		v := id_map(m, id)
 		scratch[v >> 6] |= 1 << (v & 63)

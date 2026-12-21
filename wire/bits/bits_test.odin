@@ -453,3 +453,32 @@ test_bits_id_sets_fixed :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// Every id of the space (ids_put_all) gives the bits and the order the scan gives, for each id
+// space from 1 id to 2^12, the bitmap form on the smallest.
+@(test)
+test_bits_id_sets_all :: proc(t: ^testing.T) {
+	scratch := make([]u64, (1 << 12) / 64 + 1)
+	defer delete(scratch)
+	ids := make([]u32, 1 << 12)
+	defer delete(ids)
+	order, ref_order := make([]u32, 1 << 12), make([]u32, 1 << 12)
+	defer delete(order)
+	defer delete(ref_order)
+	buf, ref: [1024]u8
+	for b in uint(0) ..= 12 {
+		space := 1 << b
+		m := Id_Map{bits = b, mul = 0x2f5 & (1 << b - 1) | 1, xor = 0x1a3 & (1 << b - 1)}
+		m.inv = id_inverse(m.mul, b)
+		for i in 0 ..< space { ids[i] = u32(space - 1 - i) }
+		w, rw := writer(buf[:]), writer(ref[:])
+		ids_put(&w, m, ids[:space], scratch, order)
+		ids_put_scan(&rw, m, ids[:space], scratch, ref_order)
+		for s in scratch { testing.expect_value(t, s, 0) }
+		n, ok := finish(&w)
+		rn, rok := finish(&rw)
+		testing.expect(t, ok && rok)
+		testing.expectf(t, n == rn && slice.equal(buf[:n], ref[:rn]), "2^%d ids: %d bytes, the scan %d", b, n, rn)
+		testing.expectf(t, slice.equal(order[:space], ref_order[:space]), "2^%d ids: order differs", b)
+	}
+}
