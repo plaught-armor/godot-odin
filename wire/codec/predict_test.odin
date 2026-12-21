@@ -105,8 +105,8 @@ sim_destroy :: proc(s: ^Sim) {
 	input_server_destroy(&s.isrv)
 	peer_destroy(&s.server, &s.peer)
 	server_destroy(&s.server)
-	for &d in s.upq { delete(d.pkt) }
-	for &d in s.downq { delete(d.pkt) }
+	drop_all(&s.upq)
+	drop_all(&s.downq)
 	delete(s.upq)
 	delete(s.downq)
 	delete(s.owned)
@@ -157,6 +157,13 @@ queue :: proc(s: ^Sim, q: ^[dynamic]Delayed, pkt: []u8, delay: int, loss: f32) {
 	d := Delayed{at = s.g + delay + (int(rand.uint32(s.gen) % u32(s.jitter + 1)) if s.jitter > 0 else 0)}
 	append(&d.pkt, ..pkt)
 	append(q, d)
+}
+
+// Drops every queued packet, freeing each.
+@(private = "file")
+drop_all :: proc(q: ^[dynamic]Delayed) {
+	for &d in q { delete(d.pkt) }
+	clear(q)
 }
 
 // The next due packet of q, in the order queued; false when none is due.
@@ -396,11 +403,11 @@ predict_reset_stale :: proc(t: ^testing.T) {
 	b := s.pred.stats
 	testing.expectf(t, b.too_far > 100 && b.checks == 0 && b.forced == 0 && b.resets == 0, "%v", b)
 	s.down, s.paused = 3, true
-	clear(&s.downq)
+	drop_all(&s.downq)
 	for i in 0 ..< PRED_RING + 10 + 40 {
 		if i == PRED_RING + 10 { s.paused = false }
 		if !sim_tick(t, &s) { return }
-		clear(&s.downq)
+		drop_all(&s.downq)
 	}
 	r := s.pred.stats
 	testing.expectf(t, r.resets == 1 && r.too_far == b.too_far && r.checks == 0, "%v", r)
@@ -440,10 +447,10 @@ predict_too_far_recover :: proc(t: ^testing.T) {
 		b = s.pred.stats
 		testing.expectf(t, b.too_far > st.too_far + 100 && b.checks < st.checks + 30 && b.forced == 1 && b.mispredicts == 0, "%v", b)
 		s.down = 3
-		clear(&s.downq)
+		drop_all(&s.downq)
 		for _ in 0 ..< 45 {
 			if !sim_tick(t, &s) { return }
-			clear(&s.downq)
+			drop_all(&s.downq)
 		}
 		testing.expectf(t, s.pred.stats.too_far == b.too_far && s.pred.stats.checks == b.checks, "%v %v", b, s.pred.stats)
 		b = s.pred.stats
