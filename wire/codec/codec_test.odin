@@ -392,3 +392,33 @@ diff_ids_paths :: proc(t: ^testing.T) {
 	testing.expectf(t, bad == 0, "%d masks differ from the every-slot diff", bad)
 	free_all(context.temp_allocator)
 }
+
+// A plain-form delta that lands outside [0, STEPS) fails the decode, at either end; the same
+// block with in-range deltas decodes.
+@(test)
+lane_plain_range :: proc(t: ^testing.T) {
+	ids := [?]u32{0, 1}
+	masks := [?]u64{1, 1}
+	cases := [?]struct {
+		zz:   [2]u32,
+		ok:   bool,
+		want: [2]u32,
+	}{
+		{{2, 0}, false, {}}, // 819200 + 1
+		{{0, 1}, false, {}}, // 0 - 1
+		{{1, 2}, true, {819199, 1}},
+	}
+	for c in cases {
+		buf: [16]u8
+		w := bits.writer(buf[:])
+		bits.put(&w, u32(2) << 2 | 1 << 1, 7) // a k = 2 plain block
+		for z in c.zz { bits.put(&w, z, 2) }
+		n, wok := bits.finish(&w)
+		testing.expect(t, wok)
+		blk := [2]u32{819200, 0}
+		r := bits.reader(buf[:n])
+		got := lane_get(&r, blk[:], nil, ids[:], masks[:], 0x1, 20, 819201, 0, 0, .Delta)
+		testing.expectf(t, got == c.ok, "zz %v: decode ok %v, want %v", c.zz, got, c.ok)
+		if c.ok { testing.expect_value(t, blk, c.want) }
+	}
+}

@@ -482,3 +482,22 @@ test_bits_id_sets_all :: proc(t: ^testing.T) {
 		testing.expectf(t, slice.equal(order[:space], ref_order[:space]), "2^%d ids: order differs", b)
 	}
 }
+
+// ids_head_bits is the whole size of a gap-form set whose gaps are all 0 (ids 0 .. count - 1
+// under the identity map take the fixed form at width 0), so it is exact, not a bound.
+@(test)
+test_bits_ids_head :: proc(t: ^testing.T) {
+	m := Id_Map{bits = 12, mul = 1, inv = 1}
+	scratch := make([]u64, (1 << 12) / 64 + 1)
+	defer delete(scratch)
+	ids, order := make([]u32, 300), make([]u32, 300)
+	defer delete(ids)
+	defer delete(order)
+	buf: [256]u8
+	for count in 1 ..= 300 {
+		for i in 0 ..< count { ids[i] = u32(i) }
+		w := writer(buf[:])
+		ids_put(&w, m, ids[:count], scratch, order)
+		testing.expectf(t, written(&w) == ids_head_bits(count), "%d ids: %d bits, ids_head_bits %d", count, written(&w), ids_head_bits(count))
+	}
+}

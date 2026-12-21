@@ -431,6 +431,12 @@ gap_form :: #force_inline proc "contextless" (count, eg: int, widest: u32, k: ui
 	return false, k
 }
 
+// The bits of a set of count > 0 ids before its gaps, in the gap form: the form bit,
+// gamma(count + 1), the gap form bit and 5 bits of k or w. A bound on a set's size starts here.
+ids_head_bits :: #force_inline proc "contextless" (count: int) -> int {
+	return 1 + gamma_bits(u32(count) + 1) + 6
+}
+
 // A set of at most 1/SPARSE_IDS as many ids as scratch has words is sorted in place, not
 // scanned as a bitmap: a culled client's packet lists a few dozen ids of 2^b.
 SPARSE_IDS :: 16
