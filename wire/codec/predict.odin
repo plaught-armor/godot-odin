@@ -311,7 +311,7 @@ predict_reconcile :: proc(p: ^Predict) {
 		p.stats.ahead += 1
 		// Not folded: the take moves the state on in time, it is no error. The drawn values follow
 		// the state, the old offsets keep decaying.
-		pred_take_snap(p, snap)
+		pred_take_snap(p)
 		// The state is now tick tt's: record it so the live ticks resume after it.
 		pred_capture(p, tt, false)
 		p.newest, p.taken = tt, tt
@@ -322,7 +322,7 @@ predict_reconcile :: proc(p: ^Predict) {
 		// the ones the server applies, but every predicted row is from before the take.
 		p.stats.too_far += 1
 		pred_hold(p)
-		pred_take_snap(p, snap)
+		pred_take_snap(p)
 		p.stale = true
 		// Row N holds the state as it now is, the old side of whatever reconcile does next.
 		pred_capture(p, p.newest, true)
@@ -333,8 +333,8 @@ predict_reconcile :: proc(p: ^Predict) {
 		// Nothing to compare against: the snapshot is the state, replayed up to N.
 		p.stats.forced += 1
 		pred_hold(p)
-		pred_take_snap(p, snap)
-		pred_replay(p, snap, tt)
+		pred_take_snap(p)
+		pred_replay(p, tt)
 		pred_fold(p)
 		return
 	}
@@ -345,7 +345,7 @@ predict_reconcile :: proc(p: ^Predict) {
 		blk := pred_rows(&pk, kd, e)
 		for m := pk.valid[e] & pk.used; m != 0; m &= m - 1 {
 			slot := u32(intrinsics.count_trailing_zeros(m))
-			wrong += int(!slot_xfer(kd, blk, pk.max, slot, snap.kinds[k].blk, c.max_n[k], pk.ids[slot], true))
+			wrong += int(!slot_xfer(kd, blk, pk.max, slot, c.hist[k].cur, c.max_n[k], pk.ids[slot], true))
 		}
 	}
 	n := e if p.newest == tt else int(p.newest % PRED_RING)
@@ -357,8 +357,8 @@ predict_reconcile :: proc(p: ^Predict) {
 	pred_save(p, n)
 	p.stats.mispredicts += 1
 	p.stats.wrong += wrong
-	pred_take_snap(p, snap)
-	pred_replay(p, snap, tt)
+	pred_take_snap(p)
+	pred_replay(p, tt)
 	pred_fold(p)
 }
 
@@ -395,7 +395,7 @@ pred_fold :: proc(p: ^Predict) {
 // After the snapshot at tt was taken into the state: records it as tt's row and replays the ticks
 // after it up to N from the input ring.
 @(private)
-pred_replay :: proc(p: ^Predict, snap: ^Snap, tt: u32) {
+pred_replay :: proc(p: ^Predict, tt: u32) {
 	c := p.client
 	cd := c.codec
 	e := int(tt % PRED_RING)
@@ -405,7 +405,7 @@ pred_replay :: proc(p: ^Predict, snap: ^Snap, tt: u32) {
 		blk := pred_rows(&pk, kd, e)
 		for m := pk.used; m != 0; m &= m - 1 {
 			slot := u32(intrinsics.count_trailing_zeros(m))
-			slot_xfer(kd, blk, pk.max, slot, snap.kinds[k].blk, c.max_n[k], pk.ids[slot], false)
+			slot_xfer(kd, blk, pk.max, slot, c.hist[k].cur, c.max_n[k], pk.ids[slot], false)
 		}
 		pk.valid[e] = pk.used
 	}
@@ -442,13 +442,13 @@ pred_smooth :: proc(p: ^Predict, k: int, op: Smooth_Op, nl: int, dst: []rawptr, 
 	kd.smooth(op, p.client.ptrs[k:][:1], dst, pk.list[:nl], pk.slots[:nl], pk.offs, pk.save, x if op == .Fold else 0, x if op == .Decay else 1)
 }
 
-// Every predicted id takes its value in snap, all fields.
+// Every predicted id takes its value at the newest applied snapshot, all fields.
 @(private)
-pred_take_snap :: proc(p: ^Predict, snap: ^Snap) {
+pred_take_snap :: proc(p: ^Predict) {
 	c := p.client
 	for &pk, k in p.kinds {
 		nl := pred_ids(&pk, pk.used)
-		if nl > 0 { c.codec.kinds[k].apply(c.ptrs[k:][:1], snap.kinds[k].blk, c.max_n[k], pk.list[:nl], nil) }
+		if nl > 0 { c.codec.kinds[k].apply(c.ptrs[k:][:1], c.hist[k].cur, c.max_n[k], pk.list[:nl], nil) }
 	}
 }
 

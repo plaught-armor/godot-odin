@@ -122,7 +122,7 @@ Snap_Common :: struct {
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
-	hist:      []History, // per kind (the server's; the ring's snaps hold presence only)
+	hist:      []History, // per kind: the newest block and the records (the ring's snaps hold presence only)
 	log:       transport.Log_Proc,
 	allocator: mem.Allocator,
 	stats:     Stats,
@@ -479,10 +479,16 @@ mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 // the client. An applied packet writes its spawned and changed entities there.
 client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
 	c^ = {}
-	if !common_init(&c.common, codec, max_n, dst, &c.build, true, allocator, log, "codec.client_init") { return false }
-	err: mem.Allocator_Error
+	if !common_init(&c.common, codec, max_n, dst, &c.build, false, allocator, log, "codec.client_init") { return false }
+	err, herr: mem.Allocator_Error
 	c.events, err = make([]Events, len(codec.kinds), allocator)
-	if err != nil {
+	c.hist, herr = make([]History, len(codec.kinds), allocator)
+	ok := err == nil && herr == nil
+	for &kd, k in codec.kinds {
+		if !ok { break }
+		ok = history_init(&c.hist[k], &kd, max_n[k], true, allocator)
+	}
+	if !ok {
 		transport.logf(log, .Error, "wire: codec.client_init: out of memory")
 		client_destroy(c)
 		return false
@@ -562,19 +568,29 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	prev := ring_find(&c.ring, c.newest)
 	b := &c.build
 	b.tick = tick
+	// Each kind decodes in place into its history's newest block, after packing the rows it
+	// overwrites into a record in the spare slot: the record of this tick once it applies, the
+	// rows to put back if it is refused.
+	recs: [KINDS_MAX]Record
+	packed: u32 // kinds with a record in recs
 	for &bk, k in b.kinds {
 		if !full {
-			copy(bk.blk, prev.kinds[k].blk)
 			copy(bk.present, prev.kinds[k].present)
 		} else {
-			mem.zero_slice(bk.blk)
+			// A full snapshot replaces every slot: the record holds the whole block.
 			mem.zero_slice(bk.present)
+			h := &c.hist[k]
+			n := c.max_n[k]
+			copy(h.arena[h.spare * h.slot:][:len(h.cur)], h.cur)
+			recs[k] = {m = n, at = h.spare * h.slot, dense = true, j = h.spare}
+			packed |= 1 << uint(k)
+			mem.zero_slice(h.cur)
 		}
 		c.scratch[k].ns, c.scratch[k].nd, c.scratch[k].nc = 0, 0, 0
 	}
 	fault := Fault.None
 	for k in c.codec.wire_order {
-		fault = decode_kind(c, k, base, base == prev, &r)
+		fault = decode_kind(c, k, base, base == prev, &r, &recs[k], &packed)
 		if fault != .None { break }
 	}
 	if fault == .None {
@@ -582,12 +598,25 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		if left >= 8 || bits.get(&r, uint(left)) != 0 { fault = .Range }
 	}
 	if fault != .None {
+		// Refused: every kind takes back the rows it overwrote, so nothing changed.
+		for k in 0 ..< len(c.codec.kinds) {
+			if packed & (1 << uint(k)) != 0 { history_unpack(&c.hist[k], &c.codec.kinds[k], c.max_n[k], recs[k]) }
+		}
 		c.stats.malformed += 1
 		c.stats.faults[fault] += 1
 		return .Malformed
 	}
 	for k in 0 ..< len(c.codec.kinds) {
-		game_apply(c, k, &b.kinds[k], &prev.kinds[k] if prev != nil else nil, !full)
+		h := &c.hist[k]
+		cur := Snap_Kind{blk = h.cur, present = b.kinds[k].present}
+		old: Snap_Kind
+		if prev != nil {
+			// A full snapshot's record is the whole block as it was at prev.
+			old.present = prev.kinds[k].present
+			if full { old.blk = h.arena[recs[k].at:][:len(h.cur)] }
+		}
+		game_apply(c, k, &cur, &old if prev != nil else nil, !full)
+		if packed & (1 << uint(k)) != 0 { history_commit(h, tick, recs[k]) }
 	}
 	slot := &c.ring[tick % SNAP_RING]
 	slot^, c.build = c.build, slot^
@@ -604,13 +633,15 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 }
 
 @(private)
-// on_prev: the base is the tick the build was copied from, so its C slots are already there.
-decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader) -> Fault {
+// on_prev: the base is the newest applied tick, so its C slots are already there. A delta's kind
+// packs the rows its lists touch into rec (and sets its bit in packed) before it writes any.
+decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader, rec: ^Record, packed: ^u32) -> Fault {
 	full := base == nil
 	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
 	sc := &c.scratch[k]
 	bk := &c.build.kinds[k]
+	h := &c.hist[k]
 	n := c.max_n[k]
 	m := c.maps[k]
 	ok1, ok2, ok3: bool
@@ -619,16 +650,24 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 	sc.nc, ok3 = bits.ids_get(r, m, n, sc.c)
 	if r.bad { return .Truncated }
 	if !ok1 || !ok2 || !ok3 || (full && sc.nd + sc.nc != 0) { return .Id }
+	if !full {
+		rec^ = history_pack_lists(h, kd, n, {sc.s[:sc.ns], sc.d[:sc.nd], sc.c[:sc.nc]})
+		packed^ |= 1 << uint(k)
+	}
 	for id in sc.d[:sc.nd] {
 		if !id_has(bk.present, id) { return .Id }
 		bk.present[id >> 6] &~= u64(1) << (id & 63)
-		slot_zero(kd, bk.blk, n, id)
+		slot_zero(kd, h.cur, n, id)
 	}
 	if !full {
 		bb := &base.kinds[k]
 		for id in sc.c[:sc.nc] {
 			if !id_has(bk.present, id) || !id_has(bb.present, id) { return .Id }
-			if !on_prev { slot_copy(kd, bk.blk, bb.blk, n, id) }
+		}
+		if !on_prev && sc.nc > 0 {
+			// Each C applies to its row at the base: gathered from the records past it.
+			for id in sc.c[:sc.nc] { c.bits[id >> 6] |= u64(1) << (id & 63) }
+			history_gather_lists(h, kd, n, sc.c[:sc.nc], c.bits, base.tick, c.newest)
 		}
 	}
 	for id in sc.s[:sc.ns] {
@@ -653,7 +692,7 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 		}
 	}
 	if r.bad { return .Truncated }
-	if f := kd.get(r, bk.blk, n, sc.s[:sc.ns], sc.c[:sc.nc], sc.masks); f != .None { return f }
+	if f := kd.get(r, h.cur, n, sc.s[:sc.ns], sc.c[:sc.nc], sc.masks); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
 	// and C holds neither (a C id must be present, a D id was not), so C has room.
 	// An id in both S and D is a change of every field, with no events (the lists are in id map

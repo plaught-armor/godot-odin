@@ -23,39 +23,52 @@ Record :: struct {
 	m:    int, // rows
 	at:   int, // byte offset in the arena
 	dense: bool, // a copy of the whole block: row r of id r
+	j:    int, // its slot: its bitset in has, its ranks and its arena slot
 }
 
 @(private)
 History :: struct {
 	cur:     []u8, // the newest tick's block, max_n slots, written in place
-	has:     []u64, // SNAP_RING x w: per ring tick, the ids its record holds
-	rank:    []u32, // SNAP_RING x w: per ring tick and word, the record rows of the words before
+	has:     []u64, // slots x w: per slot, the ids its record holds
+	rank:    []u32, // slots x w: per slot and word, the record rows of the words before
 	ids:     []u32, // max_n: a record's ids while it is packed
 	masks:   []u64, // max_n: per id, the fields the newest capture changed; zero for an id it did not quantize
 	rec:     [SNAP_RING]Record,
-	arena:   []u8, // the records: one slot of max_n rows per ring tick
+	arena:   []u8, // the records: one slot of max_n rows each
 	slot:    int, // bytes per arena slot
 	w:       int, // words of max_n bits
+	spare:   int, // the client's: the slot no ring tick holds, where a packet's record goes until it applies; -1 on the server
 }
 
 // A record of at least max_n / HISTORY_DENSE rows is dense.
 @(private)
 HISTORY_DENSE :: 32
 
+// The client's: a record of at least max_n / HISTORY_DENSE_CLIENT rows is dense (or one whose
+// ids would not fit its slot). Packing a packet's rows beats a block copy further than on the
+// server: the rows are listed already. Kes n4096: 1 / 4 measured best of 1 / 32 to 1 / 2.
 @(private)
-history_init :: proc(h: ^History, kd: ^Kind, n: int, allocator: mem.Allocator) -> bool {
+HISTORY_DENSE_CLIENT :: 4
+
+@(private)
+// A slot per ring tick, record t in slot t % SNAP_RING; with spare (the client's) one more, and a
+// ring tick's slot moves as records commit.
+history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, allocator: mem.Allocator) -> bool {
 	h^ = {}
 	w := (n + 63) / 64
 	bw := kd.row * n
+	slots := SNAP_RING + int(spare)
 	h.w = w
 	h.slot = (bw + 63) &~ 63
+	h.spare = SNAP_RING if spare else -1
+	for &r, i in h.rec { r.j = i }
 	errs: [6]mem.Allocator_Error
 	h.cur, errs[0] = make([]u8, bw, allocator)
-	h.has, errs[1] = make([]u64, SNAP_RING * w, allocator)
-	h.rank, errs[2] = make([]u32, SNAP_RING * w, allocator)
+	h.has, errs[1] = make([]u64, slots * w, allocator)
+	h.rank, errs[2] = make([]u32, slots * w, allocator)
 	h.ids, errs[3] = make([]u32, n, allocator)
 	h.masks, errs[5] = make([]u64, n, allocator)
-	h.arena, errs[4] = mem.make_aligned([]u8, SNAP_RING * h.slot, 64, allocator)
+	h.arena, errs[4] = mem.make_aligned([]u8, slots * h.slot, 64, allocator)
 	for e in errs {
 		if e != nil {
 			history_destroy(h, allocator)
@@ -84,25 +97,40 @@ history_destroy :: proc(h: ^History, allocator: mem.Allocator) {
 	h^ = {}
 }
 
-// Tick t's bitset in has, for the caller to fill before history_put.
+// Tick t's bitset in has (the slot ring tick t % SNAP_RING holds), for the server to fill
+// before history_put.
 @(private)
 history_has :: #force_inline proc "contextless" (h: ^History, t: u32) -> []u64 {
-	return h.has[int(t % SNAP_RING) * h.w:][:h.w]
+	return history_set(h, h.rec[t % SNAP_RING].j)
+}
+
+// Slot j's bitset in has.
+@(private)
+history_set :: #force_inline proc "contextless" (h: ^History, j: int) -> []u64 {
+	return h.has[j * h.w:][:h.w]
 }
 
 // Packs record t from cur before tick t writes it: the rows of the ids set in has[t], in id order.
 @(private)
 history_put :: proc(h: ^History, kd: ^Kind, n: int, t: u32) {
-	ti := int(t % SNAP_RING)
-	ch := h.has[ti * h.w:][:h.w]
-	rank := h.rank[ti * h.w:][:h.w]
+	ti := t % SNAP_RING
+	h.rec[ti] = history_pack(h, kd, n, h.rec[ti].j)
+	h.rec[ti].tick = t
+}
+
+// Packs a record into slot j from cur: the rows of the ids set in slot j's bitset. Its tick is 0
+// until the caller sets it.
+@(private)
+history_pack :: proc(h: ^History, kd: ^Kind, n: int, j: int) -> Record {
+	ch := h.has[j * h.w:][:h.w]
+	rank := h.rank[j * h.w:][:h.w]
 	acc := 0
 	for word, wi in ch {
 		rank[wi] = u32(acc)
 		acc += int(intrinsics.count_ones(word))
 	}
 	m := id_list(ch, h.ids)
-	at := ti * h.slot
+	at := j * h.slot
 	// A slot per ring tick, so a record never straddles another.
 	assert(m <= n && at + n * kd.row <= len(h.arena), "wire: codec: a history record runs past its arena slot")
 	dense := m * HISTORY_DENSE >= n
@@ -111,7 +139,106 @@ history_put :: proc(h: ^History, kd: ^Kind, n: int, t: u32) {
 	} else {
 		rows_move(kd, h.arena[at:][:m * kd.row], m, nil, h.cur, n, h.ids[:m])
 	}
-	h.rec[ti] = {tick = t, m = m, at = at, dense = dense}
+	return {m = m, at = at, dense = dense, j = j}
+}
+
+// The client's: rec (packed in the spare slot) becomes ring tick t's record, and the slot it
+// replaces is the spare.
+@(private)
+history_commit :: proc "contextless" (h: ^History, t: u32, rec: Record) {
+	ti := t % SNAP_RING
+	old := h.rec[ti].j
+	h.rec[ti] = rec
+	h.rec[ti].tick = t
+	h.spare = old
+}
+
+// The client's records hold their ids as a list, not a bitset: a packet's lists come in id map
+// order, and setting their bits costs more than packing the rows. A sparse record of m rows lays
+// out its m slots, then its m ids (u32, at the first multiple of 4 past the rows) in row order;
+// an id may appear twice (a D+S is in both lists), with the same row. A dense record is the
+// whole block as it was at the tick applied before: it holds every id, since an id no older
+// record past a base holds did not change from the base to that tick.
+
+// The client's: packs a record into the spare slot from cur, the rows of the ids in lists.
+@(private)
+history_pack_lists :: proc(h: ^History, kd: ^Kind, n: int, lists: [3][]u32) -> Record {
+	m := len(lists[0]) + len(lists[1]) + len(lists[2])
+	at := h.spare * h.slot
+	ia := (m * kd.row + 3) &~ 3
+	if m * HISTORY_DENSE_CLIENT >= n || ia + 4 * m > h.slot {
+		copy(h.arena[at:][:n * kd.row], h.cur)
+		return {m = n, at = at, dense = true, j = h.spare}
+	}
+	ids := ([^]u32)(raw_data(h.arena[at + ia:]))[:m]
+	o := 0
+	for l in lists {
+		copy(ids[o:], l)
+		o += len(l)
+	}
+	rows_move(kd, h.arena[at:][:m * kd.row], m, nil, h.cur, n, ids)
+	return {m = m, at = at, j = h.spare}
+}
+
+// The ids of a client's sparse record, in row order.
+@(private = "file")
+record_ids :: #force_inline proc "contextless" (h: ^History, kd: ^Kind, rec: Record) -> []u32 {
+	ia := (rec.m * kd.row + 3) &~ 3
+	return ([^]u32)(raw_data(h.arena[rec.at + ia:]))[:rec.m]
+}
+
+// The client's: writes rec's rows back into cur, cur as it was when rec was packed.
+@(private)
+history_unpack :: proc(h: ^History, kd: ^Kind, n: int, rec: Record) {
+	if rec.dense {
+		copy(h.cur, h.arena[rec.at:][:n * kd.row])
+		return
+	}
+	rows_move(kd, h.cur, n, record_ids(h, kd, rec), h.arena[rec.at:][:rec.m * kd.row], rec.m, nil)
+}
+
+// The client's: the rows of ids at tick b into cur, from the history at the newest applied tick t
+// (b < t, t - b < SNAP_RING). set holds the bits of ids and is all zero after. A ring tick in
+// (b, t] with no record of its own was never applied, so no id changed there: it is skipped.
+// An id no record past b holds keeps its row in cur.
+@(private)
+history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []u64, b, t: u32) {
+	assert(b < t && t - b < SNAP_RING, "wire: codec: history_gather past the ring")
+	di, si: [64]u32
+	left := len(ids)
+	for tt := b + 1; tt <= t && left > 0; tt += 1 {
+		rec := h.rec[tt % SNAP_RING]
+		if rec.tick != tt { continue }
+		if rec.dense {
+			c := 0
+			for id in ids {
+				if !id_has(set, id) { continue }
+				di[c] = id
+				c += 1
+				if c == len(di) {
+					rows_move(kd, h.cur, n, di[:], h.arena[rec.at:][:n * kd.row], n, di[:])
+					c = 0
+				}
+			}
+			rows_move(kd, h.cur, n, di[:c], h.arena[rec.at:][:n * kd.row], n, di[:c])
+			left = 0
+			break
+		}
+		c := 0
+		for id, r in record_ids(h, kd, rec) {
+			if !id_has(set, id) { continue }
+			set[id >> 6] &~= u64(1) << (id & 63)
+			left -= 1
+			di[c], si[c] = id, u32(r)
+			c += 1
+			if c == len(di) {
+				rows_move(kd, h.cur, n, di[:], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:])
+				c = 0
+			}
+		}
+		rows_move(kd, h.cur, n, di[:c], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:c])
+	}
+	for id in ids { set[id >> 6] = 0 }
 }
 
 // A block holding the rows of ids (ascending) at tick b, from the history at tick t (b < t,
@@ -132,8 +259,6 @@ history_base :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, b, t: u32, dst:
 @(private)
 history_gather :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, b, t: u32, dst: []u8) {
 	assert(b < t && t - b < SNAP_RING, "wire: codec: history_gather past the ring")
-	di, si: [64]u32
-	w := h.w
 	for i := 0; i < len(ids); {
 		wi := int(ids[i] >> 6)
 		word: u64
@@ -142,43 +267,51 @@ history_gather :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, b, t: u32, ds
 			word |= u64(1) << (ids[j] & 63)
 			j += 1
 		}
-		todo := word
-		for tt := b + 1; tt <= t && todo != 0; tt += 1 {
-			ti := int(tt % SNAP_RING)
-			cw := h.has[ti * w + wi]
-			m := todo & cw
-			if m == 0 { continue }
-			rec := h.rec[ti]
-			assert(rec.tick == tt, "wire: codec: history_gather: a ring tick has no record")
-			c := 0
-			if rec.dense {
-				for mm := m; mm != 0; mm &= mm - 1 {
-					di[c] = u32(wi << 6) | u32(intrinsics.count_trailing_zeros(mm))
-					c += 1
-				}
-				rows_move(kd, dst, n, di[:c], h.arena[rec.at:][:n * kd.row], n, di[:c])
-			} else {
-				r0 := h.rank[ti * w + wi]
-				for mm := m; mm != 0; mm &= mm - 1 {
-					bit := intrinsics.count_trailing_zeros(mm)
-					di[c] = u32(wi << 6) | u32(bit)
-					si[c] = r0 + u32(intrinsics.count_ones(cw & (u64(1) << bit - 1)))
-					c += 1
-				}
-				rows_move(kd, dst, n, di[:c], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:c])
-			}
-			todo &~= m
-		}
-		if todo != 0 {
-			// Unchanged since b: the newest block's row.
-			c := 0
-			for mm := todo; mm != 0; mm &= mm - 1 {
+		gather_word(h, kd, n, wi, word, b, t, dst)
+		i = j
+	}
+}
+
+// The rows at tick b of the ids in word wi, into dst's slots: each from the oldest record past b
+// that holds it, or else from cur.
+@(private = "file")
+gather_word :: proc(h: ^History, kd: ^Kind, n: int, wi: int, word: u64, b, t: u32, dst: []u8) {
+	di, si: [64]u32
+	w := h.w
+	todo := word
+	for tt := b + 1; tt <= t && todo != 0; tt += 1 {
+		rec := h.rec[tt % SNAP_RING]
+		assert(rec.tick == tt, "wire: codec: history_gather: a ring tick has no record")
+		cw := h.has[rec.j * w + wi]
+		m := todo & cw
+		if m == 0 { continue }
+		c := 0
+		if rec.dense {
+			for mm := m; mm != 0; mm &= mm - 1 {
 				di[c] = u32(wi << 6) | u32(intrinsics.count_trailing_zeros(mm))
 				c += 1
 			}
-			rows_move(kd, dst, n, di[:c], h.cur, n, di[:c])
+			rows_move(kd, dst, n, di[:c], h.arena[rec.at:][:n * kd.row], n, di[:c])
+		} else {
+			r0 := h.rank[rec.j * w + wi]
+			for mm := m; mm != 0; mm &= mm - 1 {
+				bit := intrinsics.count_trailing_zeros(mm)
+				di[c] = u32(wi << 6) | u32(bit)
+				si[c] = r0 + u32(intrinsics.count_ones(cw & (u64(1) << bit - 1)))
+				c += 1
+			}
+			rows_move(kd, dst, n, di[:c], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:c])
 		}
-		i = j
+		todo &~= m
+	}
+	if todo != 0 {
+		// Unchanged since b: the newest block's row.
+		c := 0
+		for mm := todo; mm != 0; mm &= mm - 1 {
+			di[c] = u32(wi << 6) | u32(intrinsics.count_trailing_zeros(mm))
+			c += 1
+		}
+		rows_move(kd, dst, n, di[:c], h.cur, n, di[:c])
 	}
 }
 
