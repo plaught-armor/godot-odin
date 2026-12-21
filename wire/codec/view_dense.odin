@@ -213,40 +213,59 @@ or_bits :: proc "contextless" (w: []u64, run: []u32) #no_bounds_check {
 	w[wi] |= acc
 }
 
-// fold_delta for one op's ids of a dense kind.
+// fold_delta for one op's ids of a dense kind. A fly run is one or two ascending segments, so its
+// ids gather per word: the bits of one word go in a mask and its flags change once a word. A group
+// ends at a word change or where the ids stop ascending (a segment break inside one word), so
+// hold_dec still runs in run order: the order ids are freed in stays the per-id order.
 @(private)
 dense_fold :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, run: []u32, later: []u64, applied: bool) {
-	#no_bounds_check for id in run {
-		wi, b := id >> 6, u64(1) << (id & 63)
-		switch op {
-		case .S:
-			assert(pk.p[wi] & b != 0, "wire: codec: an S in flight for an untracked id")
-			pk.p[wi] &~= b
-			if applied {
-				pk.h[wi] |= b
-				pk.x[wi] &~= b
-			} else if pk.h[wi] & b == 0 {
-				pk.x[wi] &~= b
-				pk.u[wi] &~= b
-				hold_dec(s, wk, k, id)
-				pk.n -= 1
-			}
-		case .D:
-			assert(pk.p[wi] & b != 0, "wire: codec: a D in flight for an untracked id")
-			pk.p[wi] &~= b
-			if applied {
-				pk.h[wi] &~= b
-				pk.x[wi] &~= b
-				pk.u[wi] &~= b
-				hold_dec(s, wk, k, id)
-				pk.n -= 1
-			}
-		case .DS, .C:
-			// A D adopted since dropped the id: nothing left to mark.
-			if (pk.h[wi] | pk.p[wi]) & b == 0 { continue }
-			pk.u[wi] &~= b &~ later[wi]
-			if applied { pk.x[wi] &~= b }
+	if len(run) == 0 { return }
+	wi, prev := run[0] >> 6, run[0]
+	bm := u64(1) << (prev & 63)
+	#no_bounds_check for id in run[1:] {
+		// A repeat starts a group of its own, where the in-flight assert sees it.
+		if id >> 6 != wi || id <= prev {
+			dense_fold_word(s, wk, pk, k, op, wi, bm, later, applied)
+			wi, bm = id >> 6, 0
 		}
+		bm |= u64(1) << (id & 63)
+		prev = id
+	}
+	dense_fold_word(s, wk, pk, k, op, wi, bm, later, applied)
+}
+
+// dense_fold for the ids of bm in word wi, all of one op.
+@(private)
+dense_fold_word :: #force_no_inline proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, wi: u32, bm: u64, later: []u64, applied: bool) #no_bounds_check {
+	base := wi << 6
+	switch op {
+	case .S:
+		assert(pk.p[wi] & bm == bm, "wire: codec: an S in flight for an untracked id")
+		pk.p[wi] &~= bm
+		if applied {
+			pk.h[wi] |= bm
+			pk.x[wi] &~= bm
+			return
+		}
+		sel := bm &~ pk.h[wi]
+		pk.x[wi] &~= sel
+		pk.u[wi] &~= sel
+		pk.n -= int(intrinsics.count_ones(sel))
+		for m := sel; m != 0; m &= m - 1 { hold_dec(s, wk, k, base + u32(intrinsics.count_trailing_zeros(m))) }
+	case .D:
+		assert(pk.p[wi] & bm == bm, "wire: codec: a D in flight for an untracked id")
+		pk.p[wi] &~= bm
+		if !applied { return }
+		pk.h[wi] &~= bm
+		pk.x[wi] &~= bm
+		pk.u[wi] &~= bm
+		pk.n -= int(intrinsics.count_ones(bm))
+		for m := bm; m != 0; m &= m - 1 { hold_dec(s, wk, k, base + u32(intrinsics.count_trailing_zeros(m))) }
+	case .DS, .C:
+		// A D adopted since dropped the id: nothing left to mark.
+		live := bm & (pk.h[wi] | pk.p[wi])
+		pk.u[wi] &~= live &~ later[wi]
+		if applied { pk.x[wi] &~= live }
 	}
 }
 
