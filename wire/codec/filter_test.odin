@@ -9,6 +9,9 @@ import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
+import "core:os"
+import "core:strconv"
+import "core:strings"
 import "core:testing"
 import "core:sys/linux"
 
@@ -263,8 +266,8 @@ filter_ring_prefault :: proc(t: ^testing.T) {
 	testing.expect(t, resident_bytes(w.s.hist[0].arena) >= len(w.s.hist[0].arena))
 }
 
-// Init maps the server's history arena whole and the client's first quarter, both in 4 KiB
-// pages: one touch past the client's quarter maps one page, where a huge page would map 2 MiB.
+// Init maps both history arenas whole. The server's takes 4 KiB pages (its mapping carries
+// VM_NOHUGEPAGE, "nh" in smaps); the client's keeps huge pages.
 @(test)
 filter_history_prefault :: proc(t: ^testing.T) {
 	context.allocator = runtime.heap_allocator()
@@ -274,26 +277,45 @@ filter_history_prefault :: proc(t: ^testing.T) {
 	a := w.s.hist[0].arena
 	got := resident_bytes(a)
 	testing.expectf(t, got >= len(a) && got <= len(a) + 2 * 4096, "%d of %d server arena bytes resident after init", got, len(a))
+	nh, found := vma_nohuge(uintptr(raw_data(a)) + uintptr(len(a) / 2))
+	testing.expect(t, found && nh, "the server arena's mapping lacks MADV_NOHUGEPAGE")
 
-	// Big enough that its untouched part holds a whole 2 MiB-aligned span.
-	ships := make(#soa[]Test_Ship, 16384)
+	ships := make(#soa[]Test_Ship, 4096)
 	defer delete(ships)
 	units := make(#soa[]Test_Unit, 8)
 	defer delete(units)
 	c: Client
-	if !testing.expect(t, client_init(&c, &w.codec, {16384, 8}, {&ships, &units}, context.allocator)) { return }
+	if !testing.expect(t, client_init(&c, &w.codec, {4096, 8}, {&ships, &units}, context.allocator)) { return }
 	defer client_destroy(&c)
 	a = c.hist[0].arena
 	got = resident_bytes(a)
-	testing.expectf(t, got >= len(a) / 4 && got <= len(a) / 4 + 2 * 4096, "%d of %d client arena bytes resident after init", got, len(a))
-	// A 2 MiB-aligned span in the arena's untouched part, where a huge page could back it.
-	huge := uintptr(2 * mem.Megabyte)
-	p := (uintptr(raw_data(a)) + uintptr(len(a) / 4) + huge - 1) &~ (huge - 1)
-	if !testing.expect(t, p + huge <= uintptr(raw_data(a)) + uintptr(len(a)), "the client arena holds no 2 MiB-aligned span past its quarter") { return }
-	span := ([^]u8)(rawptr(p))[:huge]
-	before := resident_bytes(span)
-	intrinsics.volatile_store(&span[0], 1)
-	testing.expectf(t, before == 0 && resident_bytes(span) == 4096, "one touch mapped %d bytes (%d before)", resident_bytes(span) - before, before)
+	testing.expectf(t, got >= len(a), "%d of %d client arena bytes resident after init", got, len(a))
+	nh, found = vma_nohuge(uintptr(raw_data(a)) + uintptr(len(a) / 2))
+	testing.expect(t, found && !nh, "the client arena's mapping carries MADV_NOHUGEPAGE")
+}
+
+// Whether the mapping holding p carries VM_NOHUGEPAGE, by /proc/self/smaps; found is false when
+// no mapping holds p or smaps cannot be read.
+vma_nohuge :: proc(p: uintptr) -> (nh, found: bool) {
+	b, err := os.read_entire_file("/proc/self/smaps", context.allocator)
+	if err != nil { return }
+	defer delete(b)
+	inside := false
+	rest := string(b)
+	for line in strings.split_lines_iterator(&rest) {
+		if dash := strings.index_byte(line, '-'); dash > 0 && !strings.contains(line[:dash], ":") {
+			sp := strings.index_byte(line, ' ')
+			if sp < dash { continue }
+			lo, ok1 := strconv.parse_u64_of_base(line[:dash], 16)
+			hi, ok2 := strconv.parse_u64_of_base(line[dash + 1:sp], 16)
+			inside = ok1 && ok2 && u64(p) >= lo && u64(p) < hi
+		} else if inside && strings.has_prefix(line, "VmFlags:") {
+			flags := line
+			for f in strings.fields_iterator(&flags) { if f == "nh" { nh = true } }
+			return nh, true
+		}
+	}
+	return
 }
 
 // The bytes of b's pages that are resident, by mincore; a page b only partly covers counts whole.

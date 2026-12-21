@@ -89,10 +89,11 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allo
 	commit_pages(mem.slice_to_bytes(h.rank))
 	commit_pages(mem.slice_to_bytes(h.ids))
 	commit_pages(mem.slice_to_bytes(h.masks))
-	// The arena takes 4 KiB pages: under transparent huge pages one touched byte maps 2 MiB, and
-	// a kind that churns little writes small sparse records into a handful of pages per slot.
-	// The advice goes on whole pages inside the arena, so it never reaches a neighbor's.
-	if len(h.arena) > 0 {
+	// The server's arena takes 4 KiB pages: it is made resident whole just below, so huge pages
+	// would save no faults, only TLB misses, and they would round its tail up to 2 MiB. The advice
+	// goes on whole pages inside the arena, so it never reaches a neighbor's. The client's keeps
+	// huge pages: its decode walks a record per packet, and 4 KiB pages cost that walk TLB misses.
+	if !spare && len(h.arena) > 0 {
 		lo := (uintptr(raw_data(h.arena)) + 4095) &~ 4095
 		hi := (uintptr(raw_data(h.arena)) + uintptr(len(h.arena))) &~ 4095
 		// EINVAL is a kernel built without transparent huge pages: nothing to advise.
@@ -100,10 +101,11 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allo
 			transport.logf(log, .Error, "wire: codec: madvise(MADV_NOHUGEPAGE) on a history arena failed: %v", err)
 		}
 	}
-	// The server's arena is made resident now, whole: its capture writes a record every tick,
-	// and a first lap that faults page by page costs more than the capture itself. The client's
-	// is a quarter: it writes only the records its packets carry, and the rest faults in on use.
-	commit_pages(h.arena if !spare else h.arena[:len(h.arena) / 4])
+	// Both arenas are made resident now, whole. The server's capture writes a record every tick,
+	// and a client's decode one per packet; a first lap that faults page by page costs more than
+	// either. Leaving most of it to fault in on use cut a lightly churning kind's residency, but
+	// only by paying those faults inside the first SNAP_RING ticks' decodes.
+	commit_pages(h.arena)
 	return true
 }
 
