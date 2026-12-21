@@ -15,6 +15,9 @@ package codec
 // which carries every field. An unrecorded op's fold finds no entry, or one a later D+S made, so
 // the D+S's entry may go first; either way a missing entry while unrec > 0 means X, and unrec
 // counts the folds still to find none.
+//
+// A kind with the dense layout keeps its masks by id instead (Flight_Dense): a mask and a count
+// for each id of max_n, made with the peer's tables, so it never fills and no op goes unrecorded.
 
 import "base:intrinsics"
 import "core:mem"
@@ -40,6 +43,19 @@ Flight_Masks :: struct {
 	unrec: int, // C and D+S ops in flight with no entry of their own, their folds still to come
 	want:  int, // ops left unrecorded since the last growth: the table grows to hold them too
 }
+
+// A dense kind's in-flight masks, by id: id's entry is live while count[id] > 0.
+@(private)
+Flight_Dense :: struct {
+	block: []u8, // masks, then counts
+	mask:  []u8, // width bytes an id
+	count: []u8, // C and D+S ops of the id in flight
+	width: int, // 0 while the kind has no dense form
+	n:     int, // ids with an entry
+}
+
+// An id has at most one op of a packet in flight, so FLY a count.
+#assert(FLY < 256)
 
 // Bytes a slot takes at mask width w.
 @(private)
@@ -81,14 +97,31 @@ fm_alloc :: proc(s: ^Server, p: ^Peer) -> bool {
 	fresh: [KINDS_MAX]Flight_Masks
 	assert(len(p.kinds) <= len(fresh), "wire: codec: more than KINDS_MAX kinds")
 	slots := s.view.flight_slots if s.view.flight_slots != 0 else FM_SLOTS
+	dense: [KINDS_MAX]Flight_Dense
 	for &pk, k in p.kinds {
-		if pk.flight.width != 0 { continue }
-		if !fm_make(&fresh[k], fm_width(s.codec.kinds[k].fields), slots, p.allocator) {
-			for &fm in fresh[:k] { delete(fm.block, p.allocator) }
+		w := fm_width(s.codec.kinds[k].fields)
+		ok := true
+		if pk.dense && !s.view.flight_table_only {
+			if pk.fd.width != 0 { continue }
+			n := s.max_n[k]
+			block, err := make([]u8, n * (w + 1), p.allocator)
+			ok = err == nil
+			if ok { dense[k] = {block = block, mask = block[:n * w], count = block[n * w:], width = w} }
+		} else if pk.flight.width == 0 {
+			ok = fm_make(&fresh[k], w, slots, p.allocator)
+		}
+		if !ok {
+			for j in 0 ..< k {
+				delete(fresh[j].block, p.allocator)
+				delete(dense[j].block, p.allocator)
+			}
 			return false
 		}
 	}
-	for &pk, k in p.kinds { if pk.flight.width == 0 { pk.flight = fresh[k] } }
+	for &pk, k in p.kinds {
+		if fresh[k].width != 0 { pk.flight = fresh[k] }
+		if dense[k].width != 0 { pk.fd = dense[k] }
+	}
 	return true
 }
 
@@ -97,7 +130,8 @@ fm_alloc :: proc(s: ^Server, p: ^Peer) -> bool {
 fm_destroy :: proc(p: ^Peer) {
 	for &pk in p.kinds {
 		delete(pk.flight.block, p.allocator)
-		pk.flight = {}
+		delete(pk.fd.block, p.allocator)
+		pk.flight, pk.fd = {}, {}
 	}
 }
 
@@ -105,7 +139,7 @@ fm_destroy :: proc(p: ^Peer) {
 @(private)
 fm_memory :: proc "contextless" (p: ^Peer) -> int {
 	b := 0
-	for &pk in p.kinds { b += len(pk.flight.block) }
+	for &pk in p.kinds { b += len(pk.flight.block) + len(pk.fd.block) }
 	return b
 }
 
@@ -134,7 +168,7 @@ fm_grow_peer :: proc(s: ^Server, p: ^Peer) {
 			j := fm_home(fm, key)
 			for fm.keys[j] != FM_EMPTY { j = (j + 1) & last }
 			fm.keys[j], fm.count[j] = key, old.count[i]
-			fm_mask_set(fm, j, fm_mask_get(&old, i))
+			flight_mask_set(fm.mask, fm.width, j, flight_mask_get(old.mask, old.width, i))
 		}
 		fm.n, fm.unrec = old.n, old.unrec
 		delete(old.block, p.allocator)
@@ -145,6 +179,10 @@ fm_grow_peer :: proc(s: ^Server, p: ^Peer) {
 @(private)
 fm_clear :: proc "contextless" (p: ^Peer) {
 	for &pk in p.kinds {
+		if pk.fd.n > 0 {
+			mem.zero_slice(pk.fd.block)
+			pk.fd.n = 0
+		}
 		fm := &pk.flight
 		fm.unrec = 0
 		if fm.n == 0 { continue }
@@ -158,10 +196,11 @@ fm_home :: #force_inline proc "contextless" (fm: ^Flight_Masks, id: u32) -> int 
 	return int((id * 0x9E3779B1) >> fm.shift)
 }
 
+// Slot or id i's mask in an array of masks w bytes each.
 @(private)
-fm_mask_get :: #force_inline proc "contextless" (fm: ^Flight_Masks, i: int) -> u64 #no_bounds_check {
-	m := &fm.mask[i * fm.width]
-	switch fm.width {
+flight_mask_get :: #force_inline proc "contextless" (mask: []u8, w, i: int) -> u64 #no_bounds_check {
+	m := &mask[i * w]
+	switch w {
 	case 1: return u64(m^)
 	case 2: return u64((^u16)(m)^)
 	case 4: return u64((^u32)(m)^)
@@ -170,9 +209,9 @@ fm_mask_get :: #force_inline proc "contextless" (fm: ^Flight_Masks, i: int) -> u
 }
 
 @(private)
-fm_mask_set :: #force_inline proc "contextless" (fm: ^Flight_Masks, i: int, v: u64) #no_bounds_check {
-	m := &fm.mask[i * fm.width]
-	switch fm.width {
+flight_mask_set :: #force_inline proc "contextless" (mask: []u8, w, i: int, v: u64) #no_bounds_check {
+	m := &mask[i * w]
+	switch w {
 	case 1: m^ = u8(v)
 	case 2: (^u16)(m)^ = u16(v)
 	case 4: (^u32)(m)^ = u32(v)
@@ -186,7 +225,7 @@ fm_get :: #force_inline proc "contextless" (fm: ^Flight_Masks, id: u32) -> u64 #
 	last := len(fm.keys) - 1
 	for i := fm_home(fm, id); ; i = (i + 1) & last {
 		key := fm.keys[i]
-		if key == id { return fm_mask_get(fm, i) }
+		if key == id { return flight_mask_get(fm.mask, fm.width, i) }
 		if key == FM_EMPTY { return 0 }
 	}
 }
@@ -198,6 +237,7 @@ fm_get :: #force_inline proc "contextless" (fm: ^Flight_Masks, id: u32) -> u64 #
 fm_mark_x :: proc(s: ^Server, p: ^Peer, pk: ^Peer_Kind, k: int) {
 	fm := &pk.flight
 	marked := 0
+	assert(pk.fd.width == 0, "wire: codec: a kind with a dense in-flight form left an op unrecorded")
 	if pk.dense {
 		w := len(s.view.since[k]) / SNAP_RING
 		ch := tick_words(s.view.since[k], w, p.cands_tick)
@@ -244,7 +284,7 @@ fm_add :: proc "contextless" (fm: ^Flight_Masks, id: u32, mask: u64) -> bool #no
 		key := fm.keys[i]
 		if key == id {
 			fm.count[i] += 1
-			fm_mask_set(fm, i, fm_mask_get(fm, i) | mask)
+			flight_mask_set(fm.mask, fm.width, i, flight_mask_get(fm.mask, fm.width, i) | mask)
 			return true
 		}
 		if key == FM_EMPTY {
@@ -254,7 +294,7 @@ fm_add :: proc "contextless" (fm: ^Flight_Masks, id: u32, mask: u64) -> bool #no
 				return false
 			}
 			fm.keys[i], fm.count[i] = id, 1
-			fm_mask_set(fm, i, mask)
+			flight_mask_set(fm.mask, fm.width, i, mask)
 			fm.n += 1
 			return true
 		}
@@ -284,9 +324,40 @@ fm_drop :: proc(fm: ^Flight_Masks, id: u32) #no_bounds_check {
 		// j's entry may move to i unless its home lies cyclically in (i, j].
 		if (j > i && (h <= i || h > j)) || (j < i && (h <= i && h > j)) {
 			fm.keys[i], fm.count[i] = fm.keys[j], fm.count[j]
-			fm_mask_set(fm, i, fm_mask_get(fm, j))
+			flight_mask_set(fm.mask, fm.width, i, flight_mask_get(fm.mask, fm.width, j))
 			i = j
 		}
 	}
 	fm.keys[i] = FM_EMPTY
+}
+
+// The fields of id's C and D+S ops in flight in a dense form, 0 for none.
+@(private)
+fd_get :: #force_inline proc(fd: ^Flight_Dense, id: u32) -> u64 {
+	when ODIN_DEBUG || ODIN_TEST { assert(int(id) < len(fd.count), "wire: codec: an id past the dense in-flight form") }
+	return flight_mask_get(fd.mask, fd.width, int(id))
+}
+
+// One more C or D+S of id in flight, with fields mask.
+@(private)
+fd_add :: #force_inline proc(fd: ^Flight_Dense, id: u32, mask: u64) #no_bounds_check {
+	when ODIN_DEBUG || ODIN_TEST { assert(int(id) < len(fd.count), "wire: codec: an id past the dense in-flight form") }
+	c := fd.count[id]
+	assert(c < FLY, "wire: codec: more C and D+S ops of an id in flight than packets")
+	fd.n += int(c == 0)
+	fd.count[id] = c + 1
+	flight_mask_set(fd.mask, fd.width, int(id), flight_mask_get(fd.mask, fd.width, int(id)) | mask)
+}
+
+// One fewer C or D+S of id in flight, its fate known; the last one clears the mask.
+@(private)
+fd_drop :: #force_inline proc(fd: ^Flight_Dense, id: u32) #no_bounds_check {
+	when ODIN_DEBUG || ODIN_TEST { assert(int(id) < len(fd.count), "wire: codec: an id past the dense in-flight form") }
+	c := fd.count[id]
+	assert(c > 0, "wire: codec: a C or D+S folded with no in-flight mask")
+	fd.count[id] = c - 1
+	if c == 1 {
+		flight_mask_set(fd.mask, fd.width, int(id), 0)
+		fd.n -= 1
+	}
 }

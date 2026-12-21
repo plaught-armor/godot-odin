@@ -78,6 +78,7 @@ Peer_Kind :: struct {
 	cursor:   [Op]int,
 	rewind:   [Op]int, // within one fold: how far back a lost op moves the cursor
 	flight:   Flight_Masks, // the fields of each id's C and D+S ops in flight (view_flight.odin)
+	fd:       Flight_Dense, // the same by id, for a dense kind, in place of flight
 	owned:    [OWNED_MAX]u32, // the ids this client owns, ascending, the first n_owned (peer_own)
 	n_owned:  int,
 }
@@ -143,6 +144,9 @@ View_Server :: struct {
 	// The slots each in-flight mask table starts with, 0 for FM_SLOTS (view_flight.odin); set
 	// before the first set_budget.
 	flight_slots: int,
+	// Every kind's in-flight masks in a table, the dense kinds' too; tests set it, before the
+	// first set_budget, to check the dense form against the table.
+	flight_table_only: bool,
 	// The bits peer_own lets the owned ops alone take, 0 for OWNED_BITS_MAX; tests lower it.
 	owned_bits_max: int,
 	ranges:  int, // server_step_range calls running, counted in debug builds only (atomic)
@@ -995,7 +999,13 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 					s.codec.kinds[k].diff(ck.blk, base.kinds[k].blk if op == .C else nil, n, ids, sc.masks)
 				}
 				// The client may hold the values of a C or D+S in flight: those fields go too.
-				if diff && op == .C && pk.flight.n > 0 { #no_bounds_check for id in ids { sc.masks[id] |= fm_get(&pk.flight, id) } }
+				if diff && op == .C {
+					if pk.fd.n > 0 {
+						#no_bounds_check for id in ids { sc.masks[id] |= fd_get(&pk.fd, id) }
+					} else if pk.flight.n > 0 {
+						#no_bounds_check for id in ids { sc.masks[id] |= fm_get(&pk.flight, id) }
+					}
+				}
 				if diff && op == .C {
 					// The changed ids first, compacted without a branch where they go (each class's
 					// ids of a kind are disjoint from the rest, so sel_id has room); then the same
@@ -1099,7 +1109,7 @@ pick_owned :: proc(o: ^Owned_Pick, cands: []u32, count: ^int, used: ^f32, hold_r
 		if o.op != .D && !o.dense {
 			o.s.codec.kinds[k].diff(o.ck.blk, o.base.kinds[k].blk if o.op == .C else nil, n, one, sc.masks)
 			if o.op == .C {
-				if pk.flight.n > 0 { sc.masks[id] |= fm_get(&pk.flight, id) }
+				if pk.fd.n > 0 { sc.masks[id] |= fd_get(&pk.fd, id) } else if pk.flight.n > 0 { sc.masks[id] |= fm_get(&pk.flight, id) }
 				if sc.masks[id] == 0 { continue }
 			}
 		}
@@ -1538,7 +1548,14 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 			// An op the table has no room for goes unrecorded; the main thread grows it later.
 			every := ~u64(0) >> uint(64 - s.codec.kinds[k].fields)
 			kept := 0
-			if op == .C {
+			if pk.fd.width != 0 {
+				if op == .C {
+					#no_bounds_check for id in run { fd_add(&pk.fd, id, masks[id]) }
+				} else {
+					for id in run { fd_add(&pk.fd, id, every) }
+				}
+				kept = len(run)
+			} else if op == .C {
 				#no_bounds_check for id in run { kept += int(fm_add(&pk.flight, id, masks[id])) }
 			} else {
 				for id in run { kept += int(fm_add(&pk.flight, id, every)) }
@@ -1776,7 +1793,9 @@ fold_delta :: proc(s: ^Server, wk: ^Worker, p: ^Peer, slot: int, t: u32, applied
 			}
 			if pk.dense { dense_fold(s, wk, &pk, k, op, run, later, applied) } else { fold_sparse(s, wk, &pk, k, op, run, later, applied) }
 			// Applied or lost, the op's fate is known: its fields leave the in-flight masks.
-			if op == .C || op == .DS { for id in run { fm_drop(&pk.flight, id) } }
+			if op == .C || op == .DS {
+				if pk.fd.width != 0 { for id in run { fd_drop(&pk.fd, id) } } else { for id in run { fm_drop(&pk.flight, id) } }
+			}
 		}
 	}
 }
