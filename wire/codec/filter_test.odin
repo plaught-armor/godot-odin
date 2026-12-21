@@ -228,11 +228,10 @@ filter_run :: proc(t: ^testing.T, write_back: bool, seed: u64) {
 	testing.expect(t, w.s.stats.quantized < 300 * 270)
 }
 
-// A tenth of a 4096-id server moving each tick makes every record dense, so the first SNAP_RING
-// captures map the whole history arena; init maps only its first quarter. After that warm-up,
-// 64 more captures take few minor faults (about 12). Were the arena never reused, each tick's
-// first touch of a fresh record would fault in its pages: about 560 faults, or 56 when huge
-// pages back it.
+// A tenth of a 4096-id server moving each tick makes every record dense. Init maps the whole
+// history arena, so neither the first lap of SNAP_RING captures nor the next one takes more
+// than a few minor faults (about 12 a lap). Were the arena left to fault in, the first lap
+// would take one fault per 4 KiB page of it: about 1200.
 @(test)
 filter_ring_prefault :: proc(t: ^testing.T) {
 	// The test runner's allocator zeroes each block itself, which faults the pages in; the heap
@@ -247,32 +246,25 @@ filter_ring_prefault :: proc(t: ^testing.T) {
 		ship_set(&w, id, f32(i) * 3.3337 + 0.00123)
 	}
 	testing.expect(t, server_capture(&w.s))
-	before, after: linux.RUsage
-	// The records of the first SNAP_RING / 4 - 2 ticks lie in the quarter mapped at init.
-	COLD :: SNAP_RING / 4 - 2
-	cold: linux.RUsage
-	testing.expect_value(t, linux.getrusage(.THREAD, &cold), linux.Errno.NONE)
+	lap: [3]linux.RUsage
 	for tick in 0 ..< 2 * SNAP_RING {
-		if tick == COLD {
-			testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE)
-			faults := before.minflt_word - cold.minflt_word
-			testing.expectf(t, faults <= 32, "%d cold captures took %d minor faults", COLD, faults)
-		}
-		if tick == SNAP_RING { testing.expect_value(t, linux.getrusage(.THREAD, &before), linux.Errno.NONE) }
+		if tick % SNAP_RING == 0 { testing.expect_value(t, linux.getrusage(.THREAD, &lap[tick / SNAP_RING]), linux.Errno.NONE) }
 		for j in 0 ..< 410 {
 			id := u32((tick * 410 + j * 10) % 4096)
 			ship_set(&w, id, f32(tick) + f32(id) * 1.7)
 		}
 		testing.expect(t, server_capture(&w.s))
 	}
-	testing.expect_value(t, linux.getrusage(.THREAD, &after), linux.Errno.NONE)
-	faults := after.minflt_word - before.minflt_word
-	testing.expectf(t, faults <= 32, "64 captures took %d minor faults", faults)
+	testing.expect_value(t, linux.getrusage(.THREAD, &lap[2]), linux.Errno.NONE)
+	for l in 0 ..< 2 {
+		faults := lap[l + 1].minflt_word - lap[l].minflt_word
+		testing.expectf(t, faults <= 32, "lap %d of %d captures took %d minor faults", l, SNAP_RING, faults)
+	}
 	testing.expect(t, resident_bytes(w.s.hist[0].arena) >= len(w.s.hist[0].arena))
 }
 
-// Init maps the first quarter of each history arena and leaves the rest to fault in on first
-// use. Transparent huge pages can widen what one touch maps to 2 MiB, so that is the slack.
+// Init maps the server's history arena whole and the client's first quarter, both in 4 KiB
+// pages: one touch past the client's quarter maps one page, where a huge page would map 2 MiB.
 @(test)
 filter_history_prefault :: proc(t: ^testing.T) {
 	context.allocator = runtime.heap_allocator()
@@ -281,8 +273,27 @@ filter_history_prefault :: proc(t: ^testing.T) {
 	defer world_free(&w)
 	a := w.s.hist[0].arena
 	got := resident_bytes(a)
-	testing.expectf(t, got >= len(a) / 4 && got <= len(a) / 4 + 2 * mem.Megabyte + 2 * 4096,
-		"%d of %d arena bytes resident after init", got, len(a))
+	testing.expectf(t, got >= len(a) && got <= len(a) + 2 * 4096, "%d of %d server arena bytes resident after init", got, len(a))
+
+	// Big enough that its untouched part holds a whole 2 MiB-aligned span.
+	ships := make(#soa[]Test_Ship, 16384)
+	defer delete(ships)
+	units := make(#soa[]Test_Unit, 8)
+	defer delete(units)
+	c: Client
+	if !testing.expect(t, client_init(&c, &w.codec, {16384, 8}, {&ships, &units}, context.allocator)) { return }
+	defer client_destroy(&c)
+	a = c.hist[0].arena
+	got = resident_bytes(a)
+	testing.expectf(t, got >= len(a) / 4 && got <= len(a) / 4 + 2 * 4096, "%d of %d client arena bytes resident after init", got, len(a))
+	// A 2 MiB-aligned span in the arena's untouched part, where a huge page could back it.
+	huge := uintptr(2 * mem.Megabyte)
+	p := (uintptr(raw_data(a)) + uintptr(len(a) / 4) + huge - 1) &~ (huge - 1)
+	if !testing.expect(t, p + huge <= uintptr(raw_data(a)) + uintptr(len(a)), "the client arena holds no 2 MiB-aligned span past its quarter") { return }
+	span := ([^]u8)(rawptr(p))[:huge]
+	before := resident_bytes(span)
+	intrinsics.volatile_store(&span[0], 1)
+	testing.expectf(t, before == 0 && resident_bytes(span) == 4096, "one touch mapped %d bytes (%d before)", resident_bytes(span) - before, before)
 }
 
 // The bytes of b's pages that are resident, by mincore; a page b only partly covers counts whole.

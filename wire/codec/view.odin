@@ -236,7 +236,7 @@ view_server_init :: proc(s: ^Server) -> bool {
 	if err != nil { return false }
 	for &kd, k in s.codec.kinds {
 		cap, _ := history_share(s, k)
-		if !history_init(&s.hist[k], &kd, s.max_n[k], false, cap, s.allocator) { return false }
+		if !history_init(&s.hist[k], &kd, s.max_n[k], false, cap, s.allocator, s.log) { return false }
 	}
 	wk := &v.main
 	wk.scratch, wk.bits, wk.out, wk.direct = s.scratch, s.bits, s.out, true

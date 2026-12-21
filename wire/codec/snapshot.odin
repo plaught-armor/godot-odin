@@ -521,7 +521,7 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 	ok := err == nil && herr == nil
 	for &kd, k in codec.kinds {
 		if !ok { break }
-		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator)
+		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator, log)
 	}
 	if !ok {
 		transport.logf(log, .Error, "wire: codec.client_init: out of memory")

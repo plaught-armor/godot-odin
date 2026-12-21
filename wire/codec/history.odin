@@ -16,6 +16,9 @@ package codec
 
 import "base:intrinsics"
 import "core:mem"
+import "core:sys/linux"
+
+import "../transport"
 
 @(private)
 Record :: struct {
@@ -57,7 +60,7 @@ HISTORY_DENSE_CLIENT :: 4
 // A slot per ring tick, record t in slot t % SNAP_RING; with spare (the client's) one more, and a
 // ring tick's slot moves as records commit. Capped (cap bytes, the server's, at least a slot), the
 // arena is a ring of cap bytes instead (history_place).
-history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allocator: mem.Allocator) -> bool {
+history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allocator: mem.Allocator, log: transport.Log_Proc) -> bool {
 	h^ = {}
 	w := (n + 63) / 64
 	bw := kd.row * n
@@ -86,11 +89,21 @@ history_init :: proc(h: ^History, kd: ^Kind, n: int, spare: bool, cap: int, allo
 	commit_pages(mem.slice_to_bytes(h.rank))
 	commit_pages(mem.slice_to_bytes(h.ids))
 	commit_pages(mem.slice_to_bytes(h.masks))
-	// Only the first quarter of the arena is made resident now. The rest faults in on first use:
-	// a kind that churns little writes small sparse records and never maps most of its slots,
-	// while one that churns past 1 / HISTORY_DENSE of its ids maps the whole arena within the
-	// first SNAP_RING ticks and takes no faults after that.
-	commit_pages(h.arena[:len(h.arena) / 4])
+	// The arena takes 4 KiB pages: under transparent huge pages one touched byte maps 2 MiB, and
+	// a kind that churns little writes small sparse records into a handful of pages per slot.
+	// The advice goes on whole pages inside the arena, so it never reaches a neighbor's.
+	if len(h.arena) > 0 {
+		lo := (uintptr(raw_data(h.arena)) + 4095) &~ 4095
+		hi := (uintptr(raw_data(h.arena)) + uintptr(len(h.arena))) &~ 4095
+		// EINVAL is a kernel built without transparent huge pages: nothing to advise.
+		if err := linux.madvise(rawptr(lo), uint(hi - lo), .NOHUGEPAGE); hi > lo && err != .NONE && err != .EINVAL {
+			transport.logf(log, .Error, "wire: codec: madvise(MADV_NOHUGEPAGE) on a history arena failed: %v", err)
+		}
+	}
+	// The server's arena is made resident now, whole: its capture writes a record every tick,
+	// and a first lap that faults page by page costs more than the capture itself. The client's
+	// is a quarter: it writes only the records its packets carry, and the rest faults in on use.
+	commit_pages(h.arena if !spare else h.arena[:len(h.arena) / 4])
 	return true
 }
 
