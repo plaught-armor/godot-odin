@@ -67,6 +67,26 @@ pship_pred_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []
 		}
 		return
 	}
+	if codec.diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
 	if base == nil {
 		#no_bounds_check for id in ids {
 			i := int(id)
@@ -135,6 +155,26 @@ pship_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32,
 				}
 			}
 			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
+		}
+		return
+	}
+	if codec.diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] != 0) << 0
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) != 0) << 0
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
 		}
 		return
 	}

@@ -328,3 +328,67 @@ lane_forms_flip :: proc(t: ^testing.T) {
 	for i in 0 ..< n { base[i] = u32(i * 31); cur[i] = u32(i * 34000) }
 	lane_flips(t, cur[:], base[:], u32(cur[0]) & 1, 1, 819201, 20, .Raw)
 }
+
+// A diff of listed ids, through the 64-slot sweep (ascending, dense) or the gather (sparse,
+// unordered, short), ORs into each listed id's mask what the every-slot diff gives it, and
+// leaves every other mask as it was: against a base and against zero, on a max_n that ends
+// mid-chunk.
+@(test)
+diff_ids_paths :: proc(t: ^testing.T) {
+	c, ok := test_codec()
+	if !testing.expect(t, ok) { return }
+	MAX_N :: 300
+	kd := &c.kinds[0]
+	n := kd.row * MAX_N
+	cur := make([]u8, n, context.temp_allocator)
+	base := make([]u8, n, context.temp_allocator)
+	zcur := make([]u8, n, context.temp_allocator)
+	full := make([]u64, MAX_N, context.temp_allocator)
+	zfull := make([]u64, MAX_N, context.temp_allocator)
+	masks := make([]u64, MAX_N, context.temp_allocator)
+	g := rand.create(0xd1ff)
+	gen := rand.default_random_generator(&g)
+	for &x in cur { x = u8(rand.uint32(gen)) }
+	copy(base, cur)
+	for _ in 0 ..< n / 40 { base[rand.int_max(n, gen)] ~= 1 << uint(rand.int_max(8, gen)) }
+	// Against zero: every slot not a multiple of 3 cleared.
+	copy(zcur, cur)
+	for i in 0 ..< n {
+		if (i % kd.row) % 3 != 0 { zcur[i] = 0 }
+	}
+	kd.diff(cur, base, MAX_N, nil, full)
+	kd.diff(zcur, nil, MAX_N, nil, zfull)
+	lists: [dynamic]u32
+	lists.allocator = context.temp_allocator
+	bad := 0
+	for trial in 0 ..< 400 {
+		clear(&lists)
+		lo := rand.int_max(MAX_N, gen)
+		switch trial % 4 {
+		case 0: // a run, often up to the end
+			for id in lo ..< min(MAX_N, lo + 32 + rand.int_max(MAX_N, gen)) { append(&lists, u32(id)) }
+		case 1: // ascending, about 3 in 4 kept
+			for id in lo ..< MAX_N {
+				if rand.int_max(4, gen) != 0 { append(&lists, u32(id)) }
+			}
+		case 2: // ascending, sparse
+			for id in lo ..< MAX_N {
+				if rand.int_max(9, gen) == 0 { append(&lists, u32(id)) }
+			}
+		case 3: // dense, out of order
+			for id in lo ..< MAX_N { append(&lists, u32(id)) }
+			rand.shuffle(lists[:], gen)
+		}
+		for &m, i in masks { m = u64(i) << 40 }
+		against := trial % 8 < 4
+		if against { kd.diff(cur, base, MAX_N, lists[:], masks) } else { kd.diff(zcur, nil, MAX_N, lists[:], masks) }
+		want := full if against else zfull
+		listed := make([]bool, MAX_N, context.temp_allocator)
+		for id in lists { listed[id] = true }
+		for m, i in masks {
+			if m != u64(i) << 40 | (want[i] if listed[i] else 0) { bad += 1 }
+		}
+	}
+	testing.expectf(t, bad == 0, "%d masks differ from the every-slot diff", bad)
+	free_all(context.temp_allocator)
+}

@@ -565,6 +565,20 @@ abs_dec :: #force_inline proc "contextless" (e: u32, $STEPS: u64, $OFF: u32) -> 
 	}
 }
 
+// Whether a generated diff takes its ids through 64-slot chunks: the ids ascend and fill at
+// least half the slots they span, so a wide pass over each chunk that holds one, then a pick of
+// its ids, beats a gather of every field per id.
+diff_sweeps :: proc "contextless" (ids: []u32) -> bool {
+	n := len(ids)
+	if n < DIFF_SWEEP_MIN || int(ids[n - 1]) - int(ids[0]) + 1 > 2 * n { return false }
+	up := true
+	#no_bounds_check for j in 1 ..< n { up &= ids[j] > ids[j - 1] }
+	return up
+}
+
+@(private)
+DIFF_SWEEP_MIN :: 32 // below this many ids the gather is as cheap
+
 // bits.zigzag of the coded difference of a Delta or Wrap lane.
 lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE: Lane_Code) -> u32 {
 	d := i64(cur) - i64(base)

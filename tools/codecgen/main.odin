@@ -825,7 +825,28 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintln(b, "\t\t}")
 	fmt.sbprintln(b, "\t\treturn")
 	fmt.sbprintln(b, "\t}")
-	// ids given: one pass over them, every field per id, ORed into masks.
+	// ids ascending and dense (codec.diff_sweeps): each chunk of 64 slots that holds one is
+	// built as above, then its ids' masks ORed in from it.
+	fmt.sbprintfln(b, "\tif %sdiff_sweeps(ids) {{", W)
+	fmt.sbprintfln(b, "\t\tm: [64]%s", mt)
+	fmt.sbprintln(b, "\t\tfor q := 0; q < len(ids); {")
+	fmt.sbprintln(b, "\t\t\tat := int(ids[q]) &~ 63")
+	fmt.sbprintln(b, "\t\t\tnb := min(64, max_n - at)")
+	for pass in 0 ..< 2 {
+		fmt.sbprintln(b, "\t\t\tif base == nil {" if pass == 0 else "\t\t\t} else {")
+		fmt.sbprintln(b, "\t\t\t\t#no_bounds_check for j in 0 ..< nb {")
+		fmt.sbprintln(b, "\t\t\t\t\ti := at + j")
+		fmt.sbprint(b, "\t\t\t\t\tm[j] = ")
+		diff_expr(b, k, pass == 1, mt)
+		fmt.sbprintln(b, "")
+		fmt.sbprintln(b, "\t\t\t\t}")
+	}
+	fmt.sbprintln(b, "\t\t\t}")
+	fmt.sbprintln(b, "\t\t\t#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }")
+	fmt.sbprintln(b, "\t\t}")
+	fmt.sbprintln(b, "\t\treturn")
+	fmt.sbprintln(b, "\t}")
+	// ids given otherwise: one pass over them, every field per id, ORed into masks.
 	for pass in 0 ..< 2 {
 		fmt.sbprintln(b, "\tif base == nil {" if pass == 0 else "\t} else {")
 		fmt.sbprintln(b, "\t\t#no_bounds_check for id in ids {")

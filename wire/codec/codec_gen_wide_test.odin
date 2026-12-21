@@ -221,6 +221,26 @@ wide_test_wide_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 		}
 		return
 	}
+	if diff_sweeps(ids) {
+		m: [64]u32
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u32(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 19 | u32(c1[i] | c1[1 * max_n + i] | c1[2 * max_n + i] != 0) << 7 | u32(c2[i] | c2[1 * max_n + i] | c2[2 * max_n + i] != 0) << 10 | u32(c3[i] | c3[1 * max_n + i] | c3[2 * max_n + i] != 0) << 16 | u32(c4[i] | c4[1 * max_n + i] | c4[2 * max_n + i] | c4[3 * max_n + i] != 0) << 14 | u32(c5[i] | c5[1 * max_n + i] | c5[2 * max_n + i] | c5[3 * max_n + i] != 0) << 20 | u32(c6[i] != 0) << 18 | u32(c7[i] != 0) << 17 | u32(c8[i] != 0) << 24 | u32(c9[i] != 0) << 9 | u32(c10[i] != 0) << 3 | u32(c11[i] != 0) << 5 | u32(c12[i] != 0) << 0 | u32(c13[i] != 0) << 13 | u32(c14[i] != 0) << 6 | u32(c15[i] != 0) << 1 | u32(c16[i] != 0) << 11 | u32(c17[i] != 0) << 21 | u32(c18[i] != 0) << 2 | u32(c19[i] != 0) << 22 | u32(c20[i] != 0) << 4 | u32(c21[i] != 0) << 23 | u32(c22[i] != 0) << 15 | u32(c23[i] != 0) << 12 | u32(c24[i] != 0) << 8
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u32((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 19 | u32((c1[i] ~ b1[i]) | (c1[1 * max_n + i] ~ b1[1 * max_n + i]) | (c1[2 * max_n + i] ~ b1[2 * max_n + i]) != 0) << 7 | u32((c2[i] ~ b2[i]) | (c2[1 * max_n + i] ~ b2[1 * max_n + i]) | (c2[2 * max_n + i] ~ b2[2 * max_n + i]) != 0) << 10 | u32((c3[i] ~ b3[i]) | (c3[1 * max_n + i] ~ b3[1 * max_n + i]) | (c3[2 * max_n + i] ~ b3[2 * max_n + i]) != 0) << 16 | u32((c4[i] ~ b4[i]) | (c4[1 * max_n + i] ~ b4[1 * max_n + i]) | (c4[2 * max_n + i] ~ b4[2 * max_n + i]) | (c4[3 * max_n + i] ~ b4[3 * max_n + i]) != 0) << 14 | u32((c5[i] ~ b5[i]) | (c5[1 * max_n + i] ~ b5[1 * max_n + i]) | (c5[2 * max_n + i] ~ b5[2 * max_n + i]) | (c5[3 * max_n + i] ~ b5[3 * max_n + i]) != 0) << 20 | u32((c6[i] ~ b6[i]) != 0) << 18 | u32((c7[i] ~ b7[i]) != 0) << 17 | u32((c8[i] ~ b8[i]) != 0) << 24 | u32((c9[i] ~ b9[i]) != 0) << 9 | u32((c10[i] ~ b10[i]) != 0) << 3 | u32((c11[i] ~ b11[i]) != 0) << 5 | u32((c12[i] ~ b12[i]) != 0) << 0 | u32((c13[i] ~ b13[i]) != 0) << 13 | u32((c14[i] ~ b14[i]) != 0) << 6 | u32((c15[i] ~ b15[i]) != 0) << 1 | u32((c16[i] ~ b16[i]) != 0) << 11 | u32((c17[i] ~ b17[i]) != 0) << 21 | u32((c18[i] ~ b18[i]) != 0) << 2 | u32((c19[i] ~ b19[i]) != 0) << 22 | u32((c20[i] ~ b20[i]) != 0) << 4 | u32((c21[i] ~ b21[i]) != 0) << 23 | u32((c22[i] ~ b22[i]) != 0) << 15 | u32((c23[i] ~ b23[i]) != 0) << 12 | u32((c24[i] ~ b24[i]) != 0) << 8
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
+		}
+		return
+	}
 	if base == nil {
 		#no_bounds_check for id in ids {
 			i := int(id)
@@ -415,6 +435,26 @@ wide_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 				}
 			}
 			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
+		}
+		return
+	}
+	if diff_sweeps(ids) {
+		m: [64]u8
+		for q := 0; q < len(ids); {
+			at := int(ids[q]) &~ 63
+			nb := min(64, max_n - at)
+			if base == nil {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 2 | u8(c2[i] != 0) << 1 | u8(c3[i] != 0) << 3
+				}
+			} else {
+				#no_bounds_check for j in 0 ..< nb {
+					i := at + j
+					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 2 | u8((c2[i] ~ b2[i]) != 0) << 1 | u8((c3[i] ~ b3[i]) != 0) << 3
+				}
+			}
+			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
 		}
 		return
 	}
