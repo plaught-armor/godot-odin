@@ -5,7 +5,7 @@ import "core:math/rand"
 import "core:slice"
 import "core:testing"
 
-import "wire:bits"
+import "../bits"
 
 // norm<=L: what an honest encoder sends is always taken, and nothing longer than L is.
 

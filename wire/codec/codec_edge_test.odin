@@ -5,7 +5,7 @@ import "core:slice"
 import "core:strings"
 import "core:testing"
 
-import "wire:transport"
+import "../transport"
 
 // What a tag's edges let through, end to end in the edge codec (codec_edge_types_test.odin): each
 // value in a whole snapshot, a whole input packet and a whole batch of messages.
