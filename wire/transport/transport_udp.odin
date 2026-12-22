@@ -310,6 +310,7 @@ udp_recv :: proc(t: ^Transport) -> int {
 	r := linux.syscall(linux.SYS_recvmmsg, uintptr(u.fd), &u.rmsg[0], uintptr(nrx), uintptr(MSG_DONTWAIT), uintptr(0))
 	t.stats.rx_calls += 1
 	if r <= 0 { return 0 }
+	t.rx_raw = r
 	n := 0
 	for j in 0 ..< r {
 		h := &u.rmsg[j]

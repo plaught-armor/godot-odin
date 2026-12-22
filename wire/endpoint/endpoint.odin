@@ -822,7 +822,7 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 	e.now = now_ns
 	for _ in 0 ..< 64 {
 		rx := transport.recv_batch(&e.t, now_ns)
-		if len(rx) == 0 { break }
+		if e.t.rx_raw == 0 { break } // not len(rx) == 0: a batch of dropped datagrams is empty too
 		for &d in rx { packet_in(e, &d) }
 		transport.recv_done(&e.t)
 	}
