@@ -45,6 +45,15 @@ class ErrorCounter:
 		return n
 
 
+# Taker's typed fields as a script has them: what `_check_field_twins` wants of Taker's.
+class Twin:
+	extends Node
+	@export var ints: Array[int] = []
+	@export var team: Array[Node] = []
+	@export var posts: Dictionary[String, Node] = {}
+	@export var list: Array = []
+
+
 const PORT: int = 45917
 const REFUSED: String = "-"
 
@@ -57,6 +66,7 @@ func _initialize() -> void:
 	OS.add_logger(_counter)
 	_check_objects()
 	_check_containers()
+	_check_field_twins()
 	await _check_rpcs()
 	OS.remove_logger(_counter)
 	if _failures == 0:
@@ -424,6 +434,10 @@ func _check_growth(t: Taker, node: Node) -> void:
 		"a refused wait": func() -> void:
 			t.wait_nodes()
 			t.sent_nodes.emit(good, bad_dict),
+		"a field": func() -> void: t.set_team(good),
+		"a refused field": func() -> void: t.set_team(bad),
+		"a dictionary field": func() -> void: t.set_posts(good_dict),
+		"a refused dictionary field": func() -> void: t.set_posts(bad_dict),
 	}
 	for way: String in ways:
 		var run: Callable = ways[way]
@@ -457,6 +471,177 @@ func _check_container_fields(t: Taker, node: Node) -> void:
 	before = _counter.count()
 	t.posts = posts
 	_expect("typed posts = a freed Node", t.posts, {"a": node}, _counter.count() - before, 1)
+
+
+# A set field holds the container it was given, as a script's variable does, and lets go of the one
+# it held without changing it.
+func _check_field_twins() -> void:
+	var twin: Twin = Twin.new()
+	var taker: Taker = Taker.new()
+	_check_field_ways("a script's", twin, twin.set)
+	_check_field_ways("set, Taker's", taker, taker.set)
+	_check_field_ways("typed, Taker's", taker, _set_typed.bind(taker))
+	_check_field_types(taker, taker.set, 1)
+	_check_field_types(taker, _set_typed.bind(taker), 1)
+	twin.free()
+	taker.free()
+
+
+# The setter as a script calls it on a variable of the class: by ptrcall.
+func _set_typed(field: StringName, value: Variant, t: Taker) -> void:
+	match field:
+		&"ints":
+			var a: Array = value
+			t.set_ints(a)
+		&"team":
+			var a: Array = value
+			t.set_team(a)
+		&"list":
+			var a: Array = value
+			t.set_list(a)
+		&"kept":
+			var a: Array = value
+			t.set_kept(a)
+		&"act":
+			var c: Callable = value
+			t.set_act(c)
+		&"posts":
+			var d: Dictionary = value
+			t.set_posts(d)
+
+
+func _check_field_ways(who: String, o: Node, put: Callable) -> void:
+	var one: Array[int] = [1]
+	var two: Array[int] = [2, 2]
+	put.call(&"ints", one)
+	var old: Array = o.get(&"ints")
+	put.call(&"ints", two)
+	_expect(who + " old array after a new one is set", [old, one, o.get(&"ints")], [[1], [1], [2, 2]], 0, 0)
+	two.append(9)
+	_expect(who + " array after an append to the one set", o.get(&"ints"), [2, 2, 9], 0, 0)
+	put.call(&"ints", o.get(&"ints"))
+	_expect(who + " array set to itself", [o.get(&"ints"), is_same(o.get(&"ints"), two)], [[2, 2, 9], true], 0, 0)
+	var locked: Array[int] = [3]
+	locked.make_read_only()
+	put.call(&"ints", locked)
+	var got: Array = o.get(&"ints")
+	_expect(who + " read-only array", got.is_read_only(), true, 0, 0)
+
+	var first: Dictionary[String, Node] = {"a": null}
+	var next: Dictionary[String, Node] = {"b": null}
+	put.call(&"posts", first)
+	var old_posts: Dictionary = o.get(&"posts")
+	put.call(&"posts", next)
+	_expect(who + " old dictionary after a new one is set", [old_posts, first], [{"a": null}, {"a": null}], 0, 0)
+	next["c"] = null
+	_expect(who + " dictionary after a key is added to the one set", o.get(&"posts"), {"b": null, "c": null}, 0, 0)
+	put.call(&"posts", o.get(&"posts"))
+	_expect(who + " dictionary set to itself", o.get(&"posts"), {"b": null, "c": null}, 0, 0)
+
+	put.call(&"list", [1])
+	var old_list: Array = o.get(&"list")
+	put.call(&"list", [2])
+	_expect(who + " old untyped array", [old_list, o.get(&"list")], [[1], [2]], 0, 0)
+
+	var five: Array[int] = [5]
+	var six: Array[int] = [6, 6]
+	put.call(&"ints", five)
+	var undo: UndoRedo = UndoRedo.new()
+	undo.create_action("edit")
+	undo.add_do_method(_put.bind(put, &"ints", six))
+	undo.add_undo_method(_put.bind(put, &"ints", o.get(&"ints")))
+	undo.commit_action()
+	_expect(who + " array after an edit", o.get(&"ints"), [6, 6], 0, 0)
+	undo.undo()
+	_expect(who + " array after its undo", o.get(&"ints"), [5], 0, 0)
+	undo.free()
+
+	# The engine copies the arrays of a scene for each instance of it.
+	var packed: PackedScene = PackedScene.new()
+	packed.pack(o)
+	var a: Node = packed.instantiate()
+	var b: Node = packed.instantiate()
+	var a_ints: Array = a.get(&"ints")
+	a_ints.append(7)
+	_expect(who + " array in two instances of a scene", [a.get(&"ints"), b.get(&"ints")], [[5, 7], [5]], 0, 0)
+	a.free()
+	b.free()
+
+
+func _put(put: Callable, field: StringName, value: Variant) -> void:
+	put.call(field, value)
+
+
+# What a field makes of a container that is not typed exactly as it is: one that converts is
+# copied, and one that does not leaves the field, and what was read from it, as they were.
+func _check_field_types(t: Taker, put: Callable, errors: int) -> void:
+	var ints: Array[int] = [1]
+	put.call(&"ints", ints)
+	var before: int = _counter.count()
+	put.call(&"ints", ["x"])
+	_expect("ints = a String", [t.ints, ints, is_same(t.ints, ints)], [[1], [1], true], _counter.count() - before, errors)
+	var loose: Array = [2, 3.0]
+	put.call(&"ints", loose)
+	_expect("ints = an untyped array", [_shape(t.ints), ints], [[TYPE_INT, &"", 2, [2, 3]], [1]], 0, 0)
+	loose.append(4)
+	_expect("ints after an append to the untyped array", t.ints, [2, 3], 0, 0)
+	put.call(&"ints", [])
+	_expect("ints = an untyped empty array", _shape(t.ints), [TYPE_INT, &"", 0, []], 0, 0)
+	var posts: Dictionary[String, Node] = {"a": null}
+	put.call(&"posts", posts)
+	before = _counter.count()
+	put.call(&"posts", {5: null})
+	_expect("posts = an int key", [t.posts, is_same(t.posts, posts)], [{"a": null}, true], _counter.count() - before, errors)
+	put.call(&"posts", {&"b": null})
+	_expect("posts = an untyped dictionary", [t.posts, t.posts.is_typed(), posts], [{"b": null}, true, {"a": null}], 0, 0)
+	put.call(&"posts", {})
+	_expect("posts = an untyped empty dictionary", [t.posts, t.posts.is_typed()], [{}, true], 0, 0)
+	# A script's class is part of the type, and Array[Node] is another: its nodes are copied over.
+	var twin: Twin = Twin.new()
+	var twins: Array[Twin] = [twin]
+	put.call(&"team", twins)
+	_expect("team = an array of a script's class", [_shape(t.team), t.team.get_typed_script() == null, is_same(t.team, twins)], [[TYPE_OBJECT, &"Node", 1, [twin]], true, false], 0, 0)
+	put.call(&"team", [])
+	twin.free()
+	_check_field_release(t, put)
+
+
+# The old container's last reference goes after the new one is stored: what its elements run as
+# they are freed reads the new one.
+func _check_field_release(t: Taker, put: Callable) -> void:
+	var seen: Array = []
+	put.call(&"list", [Last.new(func() -> void: seen.append(t.list.size()))])
+	put.call(&"list", [1, 2])
+	_expect("list read as its old elements are freed", seen, [2], 0, 0)
+	seen.clear()
+	var kept: Array[RefCounted] = [Last.new(func() -> void: seen.append(t.kept.size()))]
+	put.call(&"kept", kept)
+	kept = [null, null]
+	put.call(&"kept", kept)
+	_expect("kept read as its old elements are freed", seen, [2], 0, 0)
+	seen.clear()
+	_put_bound(t, put, seen)
+	put.call(&"act", Callable(t, &"wait_nodes"))
+	_expect("act read as what its old value bound is freed", seen, [true], 0, 0)
+	put.call(&"act", Callable())
+
+
+# A proc of its own, as a script proc holds what a call in it returned until it ends.
+func _put_bound(t: Taker, put: Callable, seen: Array) -> void:
+	put.call(&"act", _put.bind(Last.new(func() -> void: seen.append(t.act == Callable(t, &"wait_nodes")))))
+
+
+# Calls `look` when it is freed.
+class Last:
+	extends RefCounted
+	var _look: Callable
+
+	func _init(look: Callable) -> void:
+		_look = look
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			_look.call()
 
 
 # The same methods called by a client over ENet. The engine sends an object as an

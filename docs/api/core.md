@@ -161,8 +161,8 @@ container of its type, after the error.
 | `godot:"storage"` | Saved with the object but not shown in the inspector. |
 | `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
 | `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
-| `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). |
-| `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. |
+| `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). Set to an array typed the same, the field holds that array itself, as a script's variable does; one of another type is converted to a new array, or refused with an error and the field left as it was. |
+| `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. Set as an `array` field is. |
 | `class:"Name"` | Types an Object field to an extension class. Read it back with `instance_of`. |
 | `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |

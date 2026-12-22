@@ -25,7 +25,7 @@ class AudioCheck
 class Bag
   str "Bag(0, 0, 0, 0)"
   property marks: 0 then 3
-  property counts: {"w1": 1, "w2": 2} then {"w1": 1, "w2": 2}
+  property counts: {} then {"w1": 1, "w2": 2}
   property level: 0 then 3
   property note: 0 then 3
   property show_note: false then true
@@ -321,11 +321,17 @@ class Taker
   property list: Array() then Array(1, 2, 3)
   property dict: {} then {"a": 1, "b": 2}
   property team: Array[Node]() then Array[Node]()
-  property posts: {"w1": <Node>, "w2": <Node>} then {"w1": <Node>, "w2": <Node>}
+  property posts: {} then {"w1": <Node>, "w2": <Node>}
+  property ints: Array[int]() then Array[int](1, 2, 3)
+  property kept: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  property act: Callable(invalid) then Callable(2) -> 2
   both_callable() = Callable(2, 3) -> null
   dropped() = 0
+  get_act() = Callable(2) -> 2
   get_dict() = {"a": 1, "b": 2}
   get_held() = <Node>
+  get_ints() = Array[int](1, 2, 3)
+  get_kept() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
   get_list() = Array(1, 2, 3)
   get_posts() = {"w1": <Node>, "w2": <Node>}
   get_saw() = "Ab, cd ef"
@@ -333,8 +339,11 @@ class Taker
   ghost_callable() = Callable(2) -> null
   listen() = null
   node_callable() = Callable(2) -> null
+  set_act(Callable(2) -> 2) = null
   set_dict({"a": 1, "b": 2}) = null
   set_held(<Node>) = null
+  set_ints(Array[int](1, 2, 3)) = null
+  set_kept(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
   set_list(Array(1, 2, 3)) = null
   set_posts({"w1": <Node>, "w2": <Node>}) = null
   set_saw("Ab, cd ef") = null

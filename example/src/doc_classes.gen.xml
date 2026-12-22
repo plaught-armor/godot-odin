@@ -153,6 +153,9 @@
 		<member name="dict" type=""></member>
 		<member name="team" type=""></member>
 		<member name="posts" type=""></member>
+		<member name="ints" type=""></member>
+		<member name="kept" type=""></member>
+		<member name="act" type=""></member>
 	</members>
 	<constants>
 	</constants>

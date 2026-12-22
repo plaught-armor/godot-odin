@@ -19,6 +19,9 @@ Taker :: struct {
 	dict:  godot.Dictionary,
 	team:  godot.Array `array:"Node"`,
 	posts: godot.Dictionary `dict:"String,Node"`,
+	ints:  godot.Array `array:"int"`,
+	kept:  godot.Array `array:"RefCounted"`,
+	act:   godot.Callable,
 }
 
 // How many waits of any Taker answered false. Not a field: such a wait may not touch its object.
