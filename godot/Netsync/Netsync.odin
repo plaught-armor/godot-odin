@@ -462,9 +462,10 @@ step_ranges :: proc(s: ^Server, begin, end: int) {
 // (set_always); a client with none of these gets none of the kind. dims is 2 or 3, radius the view
 // radius and the grid's cell size (a neighbourhood is the 3x3 or 3x3x3 cells around the view, or
 // within radius with set_view's exact). The kind's positions come from set_positions_2d or _3d.
-// A client's set holds at most max_relevant ids (past that it holds a window of them that moves
-// each tick, and logs an error), and a client connecting from now on holds at most twice that of the kind, so its
-// memory follows max_relevant, not the kind's max_n.
+// A client's set holds at most max_relevant ids (past that it holds every always-relevant id and,
+// in the places left, a window of the others that moves each tick, and logs an error), and a client
+// connecting from now on holds at most twice that of the kind, so its memory follows max_relevant,
+// not the kind's max_n.
 server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 0, max_relevant := 1024) -> bool {
 	if kind < 0 || kind >= len(s.interest) || s.interest[kind].max_n != 0 {
 		godot.error("odin: Netsync.server_interest: kind %d out of range or already culled", kind)

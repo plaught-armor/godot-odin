@@ -17,8 +17,9 @@ package interest
 //   groups, always:               a merge per view and group it is in, and one for always: the
 //                                 view's set plus the group's ids
 // So the work per view follows its set's size, not max_n. A view's set holds at most
-// max_relevant ids: past that it keeps a window of max_relevant ids that rotates through the
-// set, a quarter of the window an update, and update logs an error (raise the cap).
+// max_relevant ids: past that it keeps every always id, and the others take turns in the places
+// left, a window that moves on by a quarter of itself an update, and update logs an error (raise
+// the cap). With max_relevant always ids or more there is no place left: they alone take turns.
 // Memory is fixed at init; nothing allocates per tick.
 
 import "base:intrinsics"
@@ -72,10 +73,12 @@ Interest :: struct {
 	sets:        []u32, // max_views x max_relevant
 	set_n:       []int,
 	truncated:   int, // views whose set was cut to max_relevant, at the last update
-	// A cut set keeps the window of max_relevant ids from the first at or past cursor[v],
-	// wrapping; the cursor moves a quarter window at the end of each update that cut it.
+	// A cut set keeps always's ids and, in the places left, the window of the others from the first
+	// at or past cursor[v], wrapping; the cursor moves a quarter window at the end of each update
+	// that cut it. Views that share a cut grid set share its owner's cursor too, and it moves only
+	// as far as the slowest of them, so no id is passed over that one of them has yet to show.
 	cursor:      []u32, // per view
-	next_cursor: []u32, // per view, set by the last cut this update
+	next_cursor: []u32, // per view, set by the cuts of this update
 	cut:         []u64, // bitset over views: cut this update
 	cut_copy:    []u64, // bitset over views: copied a cut set this update, merged into cut by update_end
 	scr_a:       []u32, // merge scratch, max_n each
@@ -428,7 +431,7 @@ update_finish_range :: proc(it: ^Interest, lo, hi: int, wk: ^Worker) {
 					acc, other = other, acc
 				}
 			}
-			set_put(it, v, acc[:n])
+			set_put_all(it, v, acc[:n], other)
 		}
 	}
 }
@@ -436,42 +439,104 @@ update_finish_range :: proc(it: ^Interest, lo, hi: int, wk: ^Worker) {
 // Moves the cut views' cursors and counts them, logging when any was cut.
 update_end :: proc(it: ^Interest) {
 	it.truncated = 0
+	for wi in 0 ..< len(it.cut_copy) {
+		for m := it.cut_copy[wi] & it.view_live[wi]; m != 0; m &= m - 1 {
+			v := wi << 6 + int(ctz(m))
+			src := cut_source(it, v)
+			it.next_cursor[src] = first_from(it.cursor[src], it.next_cursor[src], it.next_cursor[v])
+		}
+	}
 	for wi in 0 ..< len(it.cut) {
 		it.cut[wi] |= it.cut_copy[wi]
 		m := it.cut[wi] & it.view_live[wi]
 		it.truncated += int(intrinsics.count_ones(m))
 		for ; m != 0; m &= m - 1 {
 			v := wi << 6 + int(ctz(m))
-			it.cursor[v] = it.next_cursor[v]
+			it.cursor[v] = it.next_cursor[cut_source(it, v)]
 		}
 	}
-	if it.truncated > 0 {
+	if it.truncated > 0 && it.always_n >= it.max_relevant {
+		transport.logf(it.log, .Error, "wire: interest.update: %d always ids leave no place in max_relevant %d: %d views hold a window of the always ids and no other id", it.always_n, it.max_relevant, it.truncated)
+	} else if it.truncated > 0 {
 		transport.logf(it.log, .Error, "wire: interest.update: %d views past max_relevant %d ids, cut to a rotating window", it.truncated, it.max_relevant)
 	}
 }
 
-// Writes ids, sorted, as view v's set. Past max_relevant it keeps the window of max_relevant ids
-// from the first at or past v's cursor, wrapping, still sorted: the wrapped head, then the tail.
+// Writes ids, sorted, as view v's set, cut past max_relevant to the window from v's cursor.
 @(private)
 set_put :: proc(it: ^Interest, v: int, ids: []u32) {
 	m, l := it.max_relevant, len(ids)
-	dst := it.sets[v * m:]
+	dst := it.sets[v * m:][:m]
+	it.set_n[v] = min(l, m)
 	if l <= m {
-		copy(dst[:l], ids)
-		it.set_n[v] = l
+		copy(dst, ids)
 		return
 	}
-	s := lower_bound(ids, it.cursor[v])
-	if s == l { s = 0 }
-	if head := s + m - l; head > 0 {
-		copy(dst[:head], ids[:head])
-		copy(dst[head:m], ids[s:])
+	it.next_cursor[v] = window_put(dst, ids, it.cursor[v])
+	set_bit(it.cut, v)
+}
+
+// set_put for the whole set, always's ids among ids. A cut keeps those and gives the others the
+// places left. When the grid set in ids was cut before, the window starts at the cursor of that
+// cut, and the owner's next one is no further on than that cut's: past it, ids it left out are not
+// in ids (update_end holds the copies to the owner's). Both ids and tmp are scratch.
+@(private)
+set_put_all :: proc(it: ^Interest, v: int, ids, tmp: []u32) {
+	m := it.max_relevant
+	if len(ids) <= m {
+		set_put(it, v, ids)
+		return
+	}
+	dst := it.sets[v * m:][:m]
+	always := it.always_ids[:it.always_n]
+	c := it.cursor[cut_source(it, v)]
+	if len(always) >= m {
+		it.next_cursor[v] = window_put(dst, always, c)
 	} else {
-		copy(dst[:m], ids[s:][:m])
+		others := tmp[:diff_into(tmp, ids, always)]
+		win := ids[:m - len(always)]
+		next := window_put(win, others, c)
+		union_into(dst, win, always)
+		if has_bit(it.cut, v) { next = first_from(c, next, it.next_cursor[v]) }
+		it.next_cursor[v] = next
 	}
 	it.set_n[v] = m
 	set_bit(it.cut, v)
-	it.next_cursor[v] = ids[(s + max(m / 4, 1)) % l]
+}
+
+// The view whose cursor v's window starts at: its cell's owner if v copied a cut set, else v.
+@(private)
+cut_source :: #force_inline proc "contextless" (it: ^Interest, v: int) -> int {
+	return int(it.built_by[it.view_cell[v]]) if has_bit(it.cut_copy, v) else v
+}
+
+// Of ids a and b, the one a scan up from c, wrapping, meets first.
+@(private)
+first_from :: #force_inline proc "contextless" (c, a, b: u32) -> u32 { return a if a - c <= b - c else b }
+
+// Fills dst with the window of ids, sorted and at least as many, from the first at or past cursor,
+// wrapping, still sorted: the wrapped head, then the tail. Returns the id a quarter window on.
+@(private)
+window_put :: proc(dst, ids: []u32, cursor: u32) -> u32 {
+	m, l := len(dst), len(ids)
+	s := lower_bound(ids, cursor)
+	if s == l { s = 0 }
+	head := max(s + m - l, 0)
+	copy(dst[:head], ids[:head])
+	copy(dst[head:], ids[s:])
+	return ids[(s + max(m / 4, 1)) % l]
+}
+
+// a without b's ids, both sorted and unique, into dst; returns how many.
+@(private)
+diff_into :: proc "contextless" (dst, a, b: []u32) -> int #no_bounds_check {
+	j, n := 0, 0
+	for id in a {
+		for j < len(b) && b[j] < id { j += 1 }
+		dst[n] = id
+		n += int(j == len(b) || b[j] != id)
+	}
+	return n
 }
 
 // a | b, both sorted and unique, into dst; returns how many.

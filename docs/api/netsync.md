@@ -624,13 +624,18 @@ Netsync.set_always(&server, UNITS, flag_id, true)
 The grid is the default: each distinct view cell is built once, and the views in it copy it.
 A client with no view, no groups and nothing always relevant gets none of a culled kind.
 
-Each client's relevant set is a sorted list of ids, at most `max_relevant`: past that it keeps a
-window of `max_relevant` ids that rotates through the set, a quarter of the window a tick, so
-every relevant id still comes round, and the tick logs an error, so raise the cap. A client that connects after
-`server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those
-with a spawn or despawn in flight); while that list is full no new id enters, and despawns free
-room. So a client's memory and encode work follow its relevant set, not the kind's `max_n`. A
-group, and the always-relevant set, hold at most `max_n` ids each.
+Each client's relevant set is a sorted list of ids, at most `max_relevant`. Past that every
+always-relevant id stays in it, and the others take turns in the places left: a window that rotates
+through them, a quarter of the window a tick, so every relevant id still comes round. The tick logs
+an error, so raise the cap. With `max_relevant` always-relevant ids or more there is no place left
+for the others: the always-relevant ids alone take turns, and the error names both counts. An
+always-relevant id takes its place even while its entity does not exist, so call
+`set_always(..., false)` when the entity goes for good. Views in one grid cell share a rotation,
+which moves at the pace of the slowest of them. A client that connects after `server_interest`
+tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
+in flight); while that list is full no new id enters, and despawns free room. So a client's memory
+and encode work follow its relevant set, not the kind's `max_n`. A group, and the always-relevant
+set, hold at most `max_n` ids each.
 
 A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
 stores each client's set sparsely, a sorted list of ids with their flags, so its encode work
