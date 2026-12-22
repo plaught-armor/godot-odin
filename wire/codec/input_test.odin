@@ -248,3 +248,48 @@ input_no_kind :: proc(t: ^testing.T) {
 	testing.expect(t, !ok)
 	testing.expect_value(t, sv.stats.faults[.Range], 1)
 }
+
+// A slot whose last client sent a huge tick, reset for the next one: nothing of that tick may be
+// left in the slack the next client steers its clock by, or it stops sending inputs.
+@(test)
+input_reset_forgets_newest :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	for old_tick in ([?]u32{0, 1010, 5_000, 0xffff_fff0}) {
+		sv: Input_Server
+		testing.expect(t, input_server_init(&sv, &c, context.allocator))
+		defer input_server_destroy(&sv)
+		move: Test_Move
+		aim: Test_Aim
+		if old_tick != 0 {
+			old: Input_Client
+			testing.expect(t, input_client_init(&old, &c, context.allocator))
+			defer input_client_destroy(&old)
+			testing.expect(t, input_client_capture(&old, old_tick, {&move, &aim}))
+			_, ok := input_server_take(&sv, input_client_encode(&old, {0, 0}), 1000)
+			testing.expect(t, ok)
+		}
+		input_server_reset(&sv)
+		testing.expect_value(t, input_slack(&sv, 1001), SLACK_NONE)
+
+		next: Input_Client
+		testing.expect(t, input_client_init(&next, &c, context.allocator))
+		defer input_client_destroy(&next)
+		cl: Clock
+		testing.expect(t, clock_init(&cl, 60))
+		seen: Client // only newest and slack are read
+		ran, fresh := 0, 0
+		for i in 0 ..< 600 {
+			now := u32(1001 + i)
+			seen.newest = now
+			seen.slack = input_slack(&sv, now)
+			n := client_clock(&cl, &seen, i64(i + 1) * cl.period)
+			for k in 0 ..< n {
+				input_client_capture(&next, cl.tick - u32(n - 1 - k), {&move, &aim})
+				ran += 1
+			}
+			if n > 0 { input_server_take(&sv, input_client_encode(&next, {0, 0}), now) }
+			if inputs_for(&sv, now + 1, {&move, &aim}) { fresh += 1 }
+		}
+		testing.expectf(t, ran >= 595 && fresh >= 595, "after tick %d: ran %d ticks, %d server ticks had an input, of 600", old_tick, ran, fresh)
+	}
+}
