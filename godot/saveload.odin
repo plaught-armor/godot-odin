@@ -364,7 +364,7 @@ save_store :: proc(path: string, data: []u8, loc: runtime.Source_Code_Location) 
 		return false
 	}
 	// Until the directory is on the disk too, a power cut can bring the old file back.
-	when ODIN_OS == .Linux {
+	when ODIN_OS == .Linux { // saveload_linux.odin
 		if err = save_directory_sync(target); err != nil {
 			error("odin: save_write: %s is saved, but its directory cannot be synced: %s", path, os.error_string(err), loc = loc)
 		}
@@ -396,20 +396,6 @@ save_file_write :: proc(name: string, data: []u8) -> (step: string, err: os.Erro
 	closed := os.close(f)
 	if err == nil && closed != nil { return "close", closed }
 	return
-}
-
-when ODIN_OS == .Linux {
-	// Puts the directory of the file `name` on the disk, so a rename in it survives a power cut.
-	@(private)
-	save_directory_sync :: proc(name: string) -> os.Error {
-		slash := strings.last_index_byte(name, '/')
-		dir := name[:max(slash, 1)] if slash >= 0 else "."
-		f, err := os.open(dir)
-		if err != nil { return err }
-		err = os.sync(f)
-		closed := os.close(f)
-		return err if err != nil else closed
-	}
 }
 
 // One directory entry as read, its strings inside the file's bytes.
