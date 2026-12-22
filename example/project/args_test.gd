@@ -57,6 +57,9 @@ class Twin:
 const PORT: int = 45917
 const REFUSED: String = "-"
 
+# The engine errors for a container with an object of the wrong class in it. Before 4.9 the engine's
+# check of the object logged one too, ahead of the one from the assign that asked for it.
+var _wrong_class: int = 1 if Engine.get_version_info().hex >= 0x040900 else 2
 var _counter: ErrorCounter = ErrorCounter.new()
 var _failures: int = 0
 var _checks: int = 0
@@ -212,12 +215,12 @@ func _container_cases(node: Node, ghost: Ghost) -> Array[Array]:
 		["nodes", nodes_2d, [node], 0],
 		["nodes", ghosts, [ghost], 0],
 		["nodes", [node, null, ghost], [node, null, ghost], 0],
-		["nodes", [res], null, 1],
+		["nodes", [res], null, _wrong_class],
 		["nodes", [5], null, 1],
 		["nodes", [node, _freed()], null, 1],
 		["ghosts", ghosts, ghosts, 0],
 		["ghosts", [ghost], [ghost], 0],
-		["ghosts", [node], null, 1],
+		["ghosts", [node], null, _wrong_class],
 		["ghosts", [_freed()], null, 1],
 		["dicts", [{"a": 1}], [{"a": 1}], 0],
 		["dicts", [5], null, 1],
@@ -232,7 +235,7 @@ func _container_cases(node: Node, ghost: Ghost) -> Array[Array]:
 		["roles", roles, roles, 0],
 		["roles", roles_2d, {"a": node}, 0],
 		["roles", {"a": node, "b": null}, {"a": node, "b": null}, 0],
-		["roles", {"a": res}, null, 1],
+		["roles", {"a": res}, null, _wrong_class],
 		["roles", {"a": _freed()}, null, 1],
 		["homes", {node: 1}, {node: 1}, 0],
 		["homes", {_freed(): 1}, null, 1],
@@ -679,10 +682,10 @@ func _check_rpcs() -> void:
 	await _check_rpc(client, server, &"take_ghost", client, "null")
 	await _check_rpc(client, server, &"take_strings", ["a"], "list")
 	await _check_rpc(client, server, &"take_strings", [5], REFUSED, 2)
-	await _check_rpc(client, server, &"take_nodes", [client], REFUSED, 2)
+	await _check_rpc(client, server, &"take_nodes", [client], REFUSED, _wrong_class + 1)
 	await _check_rpc(client, server, &"take_scores", {"a": 1}, "dict")
 	await _check_rpc(client, server, &"take_scores", {5: 1}, REFUSED, 2)
-	await _check_rpc(client, server, &"take_roles", {"a": client}, REFUSED, 2)
+	await _check_rpc(client, server, &"take_roles", {"a": client}, REFUSED, _wrong_class + 1)
 	client_peer.close()
 	server_peer.close()
 	set_multiplayer(null, ^"/root/Server")
