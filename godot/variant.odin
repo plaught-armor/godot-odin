@@ -659,6 +659,8 @@ Variant_Iter :: struct {
 	self: ^Variant,
 	iter: Variant,
 	more: bool,
+	// Whether `iter` stands at a value already given, so that the next one is a step away.
+	begun: bool,
 }
 
 // An iterator over `v`, which must outlive it, and false when `v` cannot be walked. Free it with
@@ -675,17 +677,32 @@ variant_iter :: proc "contextless" (v: ^Variant) -> (it: Variant_Iter, ok: bool)
 	return it, valid != 0
 }
 
-// The next value of `it`, which the caller destroys, and false once there are none.
+// The next value of `it`, which the caller destroys, and false once there are none. The step to it is
+// taken here, after the loop's body has run, as GDScript's `for` takes it, so the body may change what
+// is walked, and the walk goes on from what is there then: an element appended or a key added is
+// reached, an Array made shorter ends sooner, a later key erased is passed over, and a Dictionary
+// whose current key is erased ends, as no key follows one that is gone. A body that adds one for
+// each it gets never ends. It may not free an object that is walked. A value that can no longer be
+// stepped or read, such as an object with no `_iter_next`, logs an error and ends the walk.
 variant_next :: proc "contextless" (it: ^Variant_Iter) -> (value: Variant, more: bool) {
 	if !it.more { return {}, false }
 	valid: gde.Bool
+	if it.begun {
+		it.more = gde.variant_iter_next(it.self, &it.iter, &valid) != 0
+		if valid == 0 {
+			it.more = false
+			raw_error("odin: a value being walked cannot be stepped", "variant_next", #file, #line, 0)
+		}
+		if !it.more { return {}, false }
+	}
+	it.begun = true
 	gde.variant_iter_get(it.self, &it.iter, &value, &valid)
 	if valid == 0 {
 		gde.variant_destroy(&value)
 		it.more = false
+		raw_error("odin: a value being walked cannot be read", "variant_next", #file, #line, 0)
 		return {}, false
 	}
-	it.more = gde.variant_iter_next(it.self, &it.iter, &valid) != 0 && valid != 0
 	return value, true
 }
 

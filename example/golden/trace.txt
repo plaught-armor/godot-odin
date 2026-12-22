@@ -305,6 +305,9 @@ class Hints
   set_secret("Ab, cd ef") = null
   set_stance(3) = null
   set_target(NodePath("Body")) = null
+class Looper
+  str "<Looper#id>"
+  walk(7, Callable(2) -> 2) = 7
 class Swarm
   str "<Swarm#id>"
   property count: 1000 then 3

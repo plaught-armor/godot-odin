@@ -407,6 +407,13 @@ if [ $# -gt 0 ]; then
 	errors args "$args"
 	grep '^args:' <<<"$args"
 	grep -q '^args: PASS' <<<"$args" || exit 1
+	# A loop body that changes what variant_next walks sees what GDScript's own `for` sees. Two engine
+	# errors: a walk that cannot be stepped, and one that cannot be read.
+	walk=$("$1" --headless --path project -s walk_test.gd 2>&1) || { printf '%s\n' "$walk"; echo "walk: FAIL exit"; exit 1; }
+	leaks walk "$walk"
+	errors walk "$walk"
+	grep '^walk:' <<<"$walk"
+	grep -q '^walk: PASS' <<<"$walk" || exit 1
 	# Netsync over wire: the Ring link with loss, duplication and reordering, the fuzz, and UDP over
 	# 127.0.0.1 encrypted and plaintext. No engine errors.
 	netsync=$("$1" --headless --path project -s netsync_test.gd 2>&1) || { printf '%s\n' "$netsync"; echo "netsync: FAIL exit"; exit 1; }

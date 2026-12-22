@@ -70,6 +70,7 @@ register :: proc() {
 	register_swarm()
 	register_waits()
 	register_args()
+	register_walk()
 	register_audio()
 }
 

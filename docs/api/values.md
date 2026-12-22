@@ -59,7 +59,7 @@ Speeds of the helpers are in [Timings](#timings) at the end.
 |---|---|
 | `variant_get(&v, key) -> (Variant, bool)` / `variant_set(&v, key, value) -> bool` | `v[key]`: a Dictionary's value, an Array's element, an Object's property, a Vector2's `"x"`. A Dictionary, Array or Object shares its storage, so a set reaches every holder. `variant_get`'s answer is new. |
 | `variant_eval(op, &a, &b) -> (Variant, bool)` | `a op b` for any `gde.VariantOperator`: `.ADD`, `.EQUAL`, `.IN`. False when the types do not take it. A unary operator ignores `b`. |
-| `variant_iter(&v) -> (Variant_Iter, bool)`, `variant_next(&it) -> (Variant, bool)`, `variant_iter_end(&it)` | GDScript's `for`: `for x in godot.variant_next(&it)`. `variant_iter` is false when `v` cannot be walked. Destroy each value, and end the iterator either way. |
+| `variant_iter(&v) -> (Variant_Iter, bool)`, `variant_next(&it) -> (Variant, bool)`, `variant_iter_end(&it)` | GDScript's `for`: `for x in godot.variant_next(&it)`. `variant_iter` is false when `v` cannot be walked. As in GDScript, the body may change what is walked: an element it appends is reached, and one it removes is not. It may not free an object that is walked. Destroy each value, and end the iterator either way. |
 | `variant_call(&v, method, ..args)`, `variant_call_static(type, method, ..args) -> (Variant, gde.CallError)` | A method by name on any Variant, or a builtin type's static method, such as `Color.html`. |
 | `variant_has_method(&v, name)`, `variant_has_member(type, name)`, `variant_has_key(&v, &key) -> (has, valid)` | What a Variant answers to. `has_key` is not valid for a type that takes no keys. |
 | `variant_get_named` / `_set_named(&v, name, ...)` | `v.name` for a builtin's member or an object's property. |

@@ -1401,3 +1401,14 @@
 	<constants>
 	</constants>
 </class>
+<class name="Looper" inherits="RefCounted">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+		<method name="walk">
+			<description>Calls [code]body[/code] with each value of [code]over[/code], and answers how many there were, -1 when [code]over[/code] cannot be walked.</description>
+		</method>
+	</methods>
+	<constants>
+	</constants>
+</class>
