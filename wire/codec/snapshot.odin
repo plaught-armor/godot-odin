@@ -59,6 +59,8 @@ import "../bits"
 import "../transport"
 import "../endpoint"
 
+_ :: runtime // used only in generic procs, which a program may make none of
+
 SNAP_RING :: 64
 
 // server_capture hands a capture the selection's bitset as well as its list when the selection
