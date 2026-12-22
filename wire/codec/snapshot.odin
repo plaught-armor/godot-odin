@@ -81,6 +81,7 @@ Stats :: struct {
 	acks:        int, // acks taken
 	bad_acks:    int, // acks refused: a future tick, or one the ring should hold and lacks
 	too_old:     int, // baselines past the ring's 63-tick reach: a full snapshot follows
+	held_late:   int, // clients made to take a full for a despawned id they held too long (peer_free_held)
 	owned_late:  int, // owned ops that could not go the tick they were due: a bug, logged
 	applied:     int, // packets applied
 	stale:       int, // packets refused for a tick not past the newest applied
@@ -389,7 +390,10 @@ server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
 		transport.logf(s.log, .Error, "wire: codec.server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
 		return false
 	}
-	if held { s.view.waiting[kind][id >> 6] |= u64(1) << (id & 63) }
+	if held {
+		s.view.waiting[kind][id >> 6] |= u64(1) << (id & 63)
+		s.ids[kind].gone[id] = s.tick + 1
+	}
 	return true
 }
 

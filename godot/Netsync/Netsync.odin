@@ -38,6 +38,11 @@ CHANNEL_DELTA :: 1
 CHANNEL_INPUT :: 2
 CHANNEL_MSG :: 3
 
+// The furthest a client's acks may fall behind before it is dropped, and the longest it may hold a
+// despawned id before it is sent a full snapshot, in seconds of the server's ticks (cut_silent,
+// refresh_holders).
+ACK_LIMIT_S :: 10
+
 // The channels an endpoint that carries a snapshot opens, first in its list: pass CHANNELS[:] as
 // endpoint.Config.channels, or start a longer list with these four.
 CHANNELS := [4]endpoint.Channel_Kind{CHANNEL_FULL = .Reliable, CHANNEL_DELTA = .Sequenced, CHANNEL_INPUT = .Unreliable, CHANNEL_MSG = .Reliable}
@@ -180,6 +185,7 @@ Server :: struct {
 	is_live:   []bool,
 	allocator: mem.Allocator,
 	dropped:   int, // snapshots endpoint.send refused (a full window or table)
+	cut:       int, // clients dropped over ACK_LIMIT_S (cut_silent)
 	msgs:      []Msg_Conn, // by connection index
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
@@ -191,6 +197,7 @@ Server :: struct {
 	// The newest ack each connection sent since the last tick (newest 0 for none), by connection
 	// index; server_tick folds each just before that client's encode.
 	acks:      []codec.Ack,
+	joined:    []u32, // by connection index: the server's tick when it connected
 	// server_tick's ranges: one Worker each, made at init; the live peers and their acks, by
 	// position, with each one's connection index.
 	workers:   []codec.Worker,
@@ -224,7 +231,7 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 		server_destroy(s)
 		return false
 	}
-	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13: mem.Allocator_Error
+	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14: mem.Allocator_Error
 	s.peers, err1 = make([]codec.Peer, n, allocator)
 	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
@@ -238,7 +245,8 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 	s.tick_peer, err10 = make([]^codec.Peer, n, allocator)
 	s.tick_ack, err11 = make([]codec.Ack, n, allocator)
 	s.tick_conn, err12 = make([]int, n, allocator)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil || err13 != nil {
+	s.joined, err14 = make([]u32, n, allocator)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil || err13 != nil || err14 != nil {
 		server_destroy(s)
 		godot.error("odin: Netsync.server_init: out of memory")
 		return false
@@ -275,6 +283,7 @@ server_destroy :: proc(s: ^Server) {
 	delete(s.tick_peer, s.allocator)
 	delete(s.tick_ack, s.allocator)
 	delete(s.tick_conn, s.allocator)
+	delete(s.joined, s.allocator)
 	codec.server_destroy(&s.snap)
 	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
@@ -310,7 +319,7 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 			// Empty, not nil (nil is every id), until the next server_tick builds it.
 			s.peers[i].kinds[k].relevant = interest.view_set(&it, i)
 		}
-		s.live[i], s.is_live[i], s.acks[i] = ev.conn, true, {}
+		s.live[i], s.is_live[i], s.acks[i], s.joined[i] = ev.conn, true, {}, s.snap.tick
 		codec.input_server_reset(&s.inputs[i])
 		msg_conn_init(&s.msgs[i], s.cd, &s.inbox, ev.conn)
 	case .Disconnected, .Timed_Out:
@@ -364,8 +373,56 @@ server_msg :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle
 	return msg_queue(&s.msgs[i], e, m, s.inbox.stride, size_of(T), now_ns)
 }
 
+// Drops each client whose newest acked snapshot, or its connect while it acked none, is more than
+// ACK_LIMIT_S of ticks behind. A client holds the ids it was sent until it acks their despawn, so
+// one that never acks would keep every id from being used again. Counted in ticks, a server that
+// stands still drops nobody. The game's on_event gets Disconnected, as for a connection the
+// endpoint closes itself.
+@(private)
+cut_silent :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) {
+	limit := ACK_LIMIT_S * s.tick_rate
+	for i in s.tick_conn[:s.tick_n] {
+		if !s.is_live[i] { continue } // an event below may have dropped it
+		acked := s.peers[i].acked
+		behind := int(s.snap.tick - max(acked, s.joined[i]))
+		if behind <= limit { continue }
+		godot.warn("odin: Netsync.server_tick: connection %d dropped: it acked no snapshot for %d ticks (its newest ack: %d; the limit: %d s)", i, behind, acked, ACK_LIMIT_S)
+		cut_conn(s, e, i, now_ns)
+	}
+}
+
+// Sends a full snapshot to each client that still holds an id ACK_LIMIT_S of ticks after its
+// despawn. Its ack of the full frees every such id. On a bad link that is one late snapshot; a
+// client that claimed each despawn's packet lost to keep the ids has nothing else left to ack, so
+// cut_silent drops it if it does not ack the full either. Once a second of ticks, and it looks at
+// the clients only when such an id exists.
+@(private)
+refresh_holders :: proc(s: ^Server) {
+	limit := ACK_LIMIT_S * s.tick_rate
+	if s.snap.tick % u32(s.tick_rate) != 0 || codec.held_despawned_age(&s.snap) <= limit { return }
+	for live, i in s.is_live {
+		if !live { continue }
+		age, kind, id, forced := codec.peer_free_held(&s.snap, &s.peers[i], limit)
+		if !forced { continue }
+		godot.print("odin: Netsync.server_tick: connection %d gets a full snapshot: it holds kind %s's id %d, despawned %d ticks ago (the limit: %d s)", i, s.cd.kinds[kind].name, id, age, ACK_LIMIT_S)
+	}
+}
+
+// Ends live connection index i from the server's side, and tells the game. Its on_event may itself
+// end or take in connections, or spawn and despawn.
+@(private)
+cut_conn :: proc(s: ^Server, e: ^endpoint.Endpoint, i: int, now_ns: i64) {
+	conn := s.live[i]
+	s.cut += 1
+	endpoint.disconnect(e, conn, now_ns)
+	if e.cfg.on_event != nil { e.cfg.on_event(e.cfg.user, e, {kind = .Disconnected, conn = conn}) }
+	if s.is_live[i] && s.live[i] == conn { conn_drop(s, i) }
+}
+
 // Captures the game's state as the next tick (s.snap.tick) and queues it for every connected
-// client, then sends each client's queued messages. False when the capture was refused (logged).
+// client, then sends each client's queued messages. A client whose acks fell ACK_LIMIT_S behind
+// is dropped, and on_event gets its Disconnected from inside this call (cut_silent). False when
+// the capture was refused (logged).
 server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	for live, i in s.is_live {
 		if live { msg_send_queued(&s.msgs[i], e, now_ns) }
@@ -411,6 +468,8 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 			s.dropped += 1
 		}
 	}
+	cut_silent(s, e, now_ns)
+	refresh_holders(s)
 	return true
 }
 

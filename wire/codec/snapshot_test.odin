@@ -1,5 +1,6 @@
 package codec
 
+import "core:log"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
@@ -1868,7 +1869,8 @@ snap_full_hold_cap :: proc(t: ^testing.T) {
 }
 
 // The same under random play: a random view within the hold cap that moves at random times, ids
-// owned and let go, spawns and despawns, and stretches with no packet, no ack or neither.
+// owned and let go, spawns and despawns, stretches with no packet, no ack or neither, and fulls
+// forced at random times.
 @(test)
 snap_full_hold_cap_random :: proc(t: ^testing.T) {
 	for seed in u64(0) ..< 40 {
@@ -1901,6 +1903,11 @@ snap_full_hold_cap_random :: proc(t: ^testing.T) {
 			}
 			if rand.uint32(w.g) % 100 == 0 { lose_pkt = !lose_pkt }
 			if rand.uint32(w.g) % 100 == 0 { lose_ack = !lose_ack }
+			if rand.uint32(w.g) % 40 == 0 {
+				waits := w.peer.need_full
+				_, _, _, forced := peer_free_held(&w.server, &w.peer, -1)
+				testing.expect(t, forced != waits && w.peer.need_full)
+			}
 			if rand.uint32(w.g) % 16 == 0 {
 				id := u32(rand.uint32(w.g) % 64)
 				if pk.n_owned > 0 && rand.uint32(w.g) % 2 == 0 {
@@ -3007,4 +3014,106 @@ snap_since_refs_vs_full :: proc(t: ^testing.T) {
 	testing.expect_value(t, w.server.view.main.stale, 0)
 	for c in w.server.view.main.refs { testing.expect_value(t, c, 0) }
 	testing.expect_value(t, w.server.view.oldest, w.server.tick)
+}
+
+// A held id's age counts from its own despawn: 0 before the next capture, one more each capture,
+// and from the new despawn once the id was freed, reused and despawned again. An id no client
+// holds has none.
+@(test)
+snap_despawned_age :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 86))
+	defer world_destroy(&w)
+	s, p := &w.server, &w.peer
+	sync :: proc(t: ^testing.T, w: ^World, ack: bool) -> bool {
+		testing.expect(t, server_capture(&w.server)) or_return
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !ack || pkt == nil { return true }
+		return testing.expect(t, server_ack(&w.server, &w.peer, Ack{newest = w.server.tick}))
+	}
+	free, _ := server_spawn(s, 1)
+	testing.expect(t, server_despawn(s, 1, free)) // never sent
+	testing.expect_value(t, held_despawned_age(s), 0)
+	first, _ := server_spawn(s, 0)
+	new_ship(&w, first)
+	later, _ := server_spawn(s, 1)
+	new_unit(&w, later)
+	for _ in 0 ..< 4 { if !sync(t, &w, true) { return } }
+	start := s.tick
+	// Ids are taken in turn: despawn and spawn until the first comes round again.
+	id, rounds := first, 0
+	for {
+		testing.expect(t, server_despawn(s, 0, id))
+		testing.expect_value(t, held_despawned_age(s), 0)
+		if rounds > 0 && id == first { break }
+		for _ in 0 ..< 4 { if !sync(t, &w, true) { return } }
+		testing.expect_value(t, held_despawned_age(s), 0)
+		ok: bool
+		id, ok = server_spawn(s, 0)
+		if !testing.expect(t, ok) { return }
+		new_ship(&w, id)
+		for _ in 0 ..< 4 { if !sync(t, &w, true) { return } }
+		rounds += 1
+	}
+	testing.expect(t, int(s.tick - start) > 8 * (SHIPS - 1))
+	other: Peer // holds nothing
+	testing.expect(t, peer_init(s, &other))
+	defer peer_destroy(s, &other)
+	masks :: proc(p: ^Peer) -> (n: int) { // ids with a C or D+S in flight
+		for pk in p.kinds { n += int(pk.fd.n) + int(pk.flight.n) }
+		return
+	}
+	for i in 1 ..= 20 {
+		w.units[later].hp = f32(i)
+		if i == 10 { testing.expect(t, server_despawn(s, 1, later)) } // the oldest still counts
+		if !sync(t, &w, false) { return }
+		testing.expect_value(t, held_despawned_age(s), i)
+		age, kind, at := oldest_waiting(s, p)
+		testing.expect(t, age == i && kind == 0 && at == first)
+	}
+	// Past the limit, and only then, p takes a full, once; the other client does not. Its ack of
+	// that full, not of the delta before it, frees both ids.
+	_, _, _, forced := peer_free_held(s, p, 20)
+	testing.expect(t, !forced && !p.need_full && masks(p) > 0)
+	age, kind, at, _ := peer_free_held(s, p, 19)
+	testing.expect(t, age == 20 && kind == 0 && at == first && p.need_full)
+	_, _, _, forced = peer_free_held(s, p, 19)
+	testing.expect(t, !forced)
+	_, _, _, forced = peer_free_held(s, &other, 19)
+	testing.expect(t, !forced && !other.need_full)
+	testing.expect_value(t, s.stats.held_late, 1)
+	testing.expect(t, masks(p) == 0)
+	testing.expect(t, server_ack(s, p, Ack{newest = s.tick}))
+	testing.expect_value(t, held_despawned_age(s), 20)
+	testing.expect_value(t, s.stats.bad_acks, 0)
+	testing.expect(t, server_capture(s))
+	_, full := server_encode(s, p)
+	testing.expect(t, full)
+	testing.expect(t, server_ack(s, p, Ack{newest = s.tick}))
+	testing.expect_value(t, held_despawned_age(s), 0)
+	testing.expect(t, held_despawned(s, 0) == 0 && held_despawned(s, 1) == 0 && !p.need_full)
+}
+
+// How long an honest client holds a despawned id under 30 percent loss both ways, with heavy churn
+// and a tight budget: under 5 s, half of what Netsync sends a full snapshot for (ACK_LIMIT_S).
+@(test)
+snap_despawned_age_honest :: proc(t: ^testing.T) {
+	RATE :: 60
+	worst: [4]int
+	for q, i in ([4]struct { bps: int, delay, jitter: u32 }{{24000, 4, 2}, {9000, 4, 2}, {9000, 12, 3}, {6000, 12, 3}}) {
+		w: World
+		testing.expect(t, world_init(t, &w, 870 + u64(i)))
+		defer world_destroy(&w)
+		_, clamped, ok := set_budget(&w.server, &w.peer, q.bps, RATE, 17)
+		testing.expectf(t, ok && !clamped, "%d bytes a second", q.bps)
+		l := Link{delay = q.delay, jitter = q.jitter, loss = 30}
+		defer link_destroy(&l)
+		for _ in 0 ..< 3000 {
+			if !link_tick(t, &w, &l, true, false) { return }
+			worst[i] = max(worst[i], held_despawned_age(&w.server))
+		}
+		testing.expectf(t, w.peer.stats.ops[.D] > 1500, "%d despawns sent", w.peer.stats.ops[.D])
+		testing.expectf(t, worst[i] > 0 && worst[i] < 5 * RATE, "%v: an id held %d ticks", q, worst[i])
+	}
+	log.infof("a despawned id held at most %v ticks", worst)
 }

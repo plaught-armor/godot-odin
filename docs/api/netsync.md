@@ -78,8 +78,10 @@ example and demos do, for their goldens); `--no-shuffle` keeps declared order.
 
 The game keeps each kind in a `#soa[]` slice of `max_n` id slots. The server spawns and despawns
 through `codec.server_spawn` and `codec.server_despawn` and keeps an entity's values at
-its id; a client sees the same ids. A released id is reused no sooner than `SNAP_RING` ticks
-later, so `max_n` must cover the live entities plus those released in the last `SNAP_RING` ticks.
+its id; a client sees the same ids. A despawned id is released once no client holds it, and reused
+no sooner than `SNAP_RING` ticks after that, so `max_n` must cover the live entities plus the recent
+despawns: about 1 s of them with honest clients on good links, about 21 s if the game wants to
+survive a hostile client ([why](#despawned-ids)).
 A codec has at most `codec.KINDS_MAX` (16) kinds; `codec.server_init` and `codec.client_init`
 refuse more and log an error.
 
@@ -584,6 +586,18 @@ reliable channel, and no deltas until the client applies one. A bogus ack (for a
 never got) is refused and counted; the client's next real one heals it. Acks ride on the input
 packets, so a client sends one every tick, a spectator too.
 
+The round trip must stay under 31 server ticks: 517 ms at 60 Hz, 242 ms at 128 Hz. At 31 or more
+an ack comes back too late to count, the server takes every delta for lost and sends full snapshots
+in their place, and clients fall up to 48 ticks behind.
+
+A client whose newest acked snapshot, or whose connect while it acked none, is more than 10 s of
+server ticks behind (`Netsync.ACK_LIMIT_S`) is dropped: logged as a warning, counted in
+`Server.cut`, and the game's `on_event` gets its `.Disconnected` from inside `server_tick`, where it
+may despawn, disconnect others or take in new ones. So a client that calls neither
+`client_send_input` nor `client_frame` for 10 s loses its connection. The limit counts ticks: a
+server that stands still drops nobody for it, and `tick_rate` in `server_init` must be the rate at
+which the game calls `server_tick`. A dropped client may connect again.
+
 Under loss an entity's value can lag the server's by about one round trip: a change whose packet
 is lost or unacked is sent again only once its fate is known. Once the loss stops and the world
 rests, the client converges to exactly the server's relevant entities and values.
@@ -666,9 +680,18 @@ would pass the hold cap, or one that would take the owned ops alone past half th
 goes; one that could not would count in `Peer_Stats.owned_late` and `Stats.owned_late`, logged
 as an error.
 
+### Despawned ids
+
 A despawned id stays out of the free list while any client still holds it, and goes back once
-the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client
-still holds; past that, spawn fails, logged.
+the last holder acked its despawn or dropped. So `max_n` must also cover the ids clients still
+hold; past that, spawn fails, logged.
+
+A client that still holds an id 10 s of ticks after its despawn is sent a full snapshot, and no
+delta until it acks one: that ack frees every despawned id it held. On a bad link this is one late
+snapshot, and the client stays. It is logged and counted in `codec.Stats.held_late`. A client that
+does not ack the full either is dropped by the 10 s ack limit. So no id is held past about 21 s,
+however many clients misbehave: 10 s to the limit, up to 1 s until the check, which runs once a
+second, and 10 s for the ack. That is the room `max_n` needs to survive a hostile client.
 
 ### Threads
 

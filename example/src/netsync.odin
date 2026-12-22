@@ -222,6 +222,22 @@ Net_Sim :: struct {
 	heard_s: [dynamic]Net_Msg, // messages the server got, their strings cloned
 	heard_c: [dynamic]Net_Msg, // and the client
 	echoed:  int, // heard_s sent back to the client
+	acks:    Net_Acks,
+	claimed: u32, // .Creep: the tick it acked last, and the server's tick then
+	crept:   u32,
+	joined:  u32, // the server's tick at its Connected event, and at its Disconnected
+	left:    u32,
+	gone:    int, // Disconnected and Timed_Out events the server's game got
+}
+
+// How the client acks: as it should, never, one tick further every 9 s, or as it should but with
+// the claim that every packet a despawn came in was lost, but for a full snapshot, or that one too.
+Net_Acks :: enum u8 {
+	Each,
+	None,
+	Creep,
+	Claim_Lost,
+	Claim_Full_Lost,
 }
 
 // Keeps the inbox's messages: they live only until the next event.
@@ -242,6 +258,13 @@ net_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Even
 	s := (^Net_Sim)(user)
 	Netsync.server_event(&s.server, ev)
 	net_keep(&s.heard_s, &s.server.inbox)
+	#partial switch ev.kind {
+	case .Connected:
+		s.joined = s.server.snap.tick
+	case .Disconnected, .Timed_Out:
+		s.left = s.server.snap.tick
+		s.gone += 1
+	}
 }
 
 net_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
@@ -338,7 +361,30 @@ net_sim_connect :: proc(s: ^Net_Sim) -> bool {
 // echo of each message it got (sent with the next tick), and flushes, at s.now.
 net_sim_pump :: proc(s: ^Net_Sim) {
 	endpoint.poll(&s.ce, s.now)
-	Netsync.client_send_input(&s.client, &s.ce, nil, s.client.snap.newest, s.now)
+	switch s.acks {
+	case .Each:
+		Netsync.client_send_input(&s.client, &s.ce, nil, s.client.snap.newest, s.now)
+	case .None:
+	case .Creep:
+		if s.client.connected && s.server.snap.tick - s.crept >= 9 * 60 {
+			s.claimed += 1
+			s.crept = s.server.snap.tick
+			pkt := codec.input_client_encode(&s.client.input, {newest = s.claimed})
+			if endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_INPUT, pkt, s.now) != .Ok { s.bad += 1 }
+		}
+	case .Claim_Lost, .Claim_Full_Lost:
+		c := &s.client.snap
+		full := c.newest == s.server.peers[0].full_tick
+		if s.client.connected && c.newest != s.claimed && (s.acks == .Claim_Lost if full else len(c.events[0].despawned) == 0) {
+			ack := codec.Ack{newest = c.newest}
+			for t in 1 ..= u32(32) {
+				if c.newest > t && c.newest - t == s.claimed { ack.mask |= 1 << (t - 1) }
+			}
+			s.claimed = c.newest
+			pkt := codec.input_client_encode(&s.client.input, ack)
+			if endpoint.send(&s.ce, s.client.conn, Netsync.CHANNEL_INPUT, pkt, s.now) != .Ok { s.bad += 1 }
+		}
+	}
 	endpoint.flush(&s.ce, s.now)
 	endpoint.poll(&s.se, s.now)
 	for ; s.echoed < len(s.heard_s); s.echoed += 1 {
@@ -1087,6 +1133,228 @@ net_case_message_edges :: proc() -> (string, bool) {
 	return line, ok
 }
 
+// Who the server drops for its acks: a client 10 s of ticks behind, and no other. A spectator that
+// joins a server long up stays, also over 8 s without acks around 15 s in which the server stands
+// still. One that never acks, one that acks a tick further every 9 s, and one whose downlink died
+// go once they are 600 ticks behind, and the server's game gets one Disconnected for each.
+net_case_silent_acks :: proc() -> (string, bool) {
+	name :: "silent acks"
+	LIMIT :: 10 * 60
+	all := true
+	out := strings.builder_make(context.temp_allocator)
+	strings.write_string(&out, name)
+	for how, h in ([4]string{"spectator", "never", "creeping", "dead downlink"}) {
+		s := new(Net_Sim)
+		defer free(s)
+		defer net_sim_close(s)
+		if !net_sim_open(s, u64(20 + h), .Encrypted, 0, 0, false) { return name + ": open refused", false }
+		if h == 0 { for _ in 0 ..< LIMIT + 100 { net_sim_tick(s, 64, 4) } }
+		if h == 1 { s.acks = .None }
+		if _, ok := net_sim_join(s, 64, 4, 200); !ok { return name + ": no connection", false }
+		since := s.joined // the last tick the server knows the client got
+		ok := true
+		switch h {
+		case 0:
+			for _ in 0 ..< LIMIT + 100 { net_sim_tick(s, 64, 4) }
+			s.acks = .None
+			for _ in 0 ..< LIMIT / 2 { net_sim_tick(s, 64, 4) }
+			for _ in 0 ..< 15 * 60 {
+				s.now += NET_TICK_NS
+				net_sim_pump(s)
+			}
+			for _ in 0 ..< LIMIT / 2 - 20 { net_sim_tick(s, 64, 4) }
+			s.acks = .Each
+			for _ in 0 ..< LIMIT + 100 { net_sim_tick(s, 64, 4) }
+			ok = s.gone == 0 && s.server.cut == 0 && s.server.is_live[0] && s.client.connected && net_sim_converged(s, 1, 64, 4)
+		case 1:
+		case 2:
+			for _ in 0 ..< 60 { net_sim_tick(s, 64, 4) }
+			s.acks = .Creep
+			s.claimed, s.crept = s.server.peers[0].acked, s.server.snap.tick
+			since = s.claimed + 1 // it creeps once before the limit
+		case 3:
+			for _ in 0 ..< 60 { net_sim_tick(s, 64, 4) }
+			transport.conditioner_set_rates(&s.se.t, 1000, 0)
+			since = s.server.peers[0].acked
+		}
+		if h != 0 {
+			for t := 0; t < 3 * LIMIT && s.gone == 0; t += 1 { net_sim_tick(s, 64, 4) }
+			behind := int(s.left) - int(since)
+			ok = s.gone == 1 && s.server.cut == 1 && !s.server.is_live[0] && endpoint.conn_count(&s.se) == 0
+			ok = ok && behind > LIMIT && behind <= LIMIT + (4 if h == 3 else 1) // acks on their way when it died
+			for _ in 0 ..< 60 { net_sim_tick(s, 64, 4) }
+			ok = ok && s.gone == 1 && s.server.cut == 1 && !s.client.connected
+			fmt.sbprintf(&out, "%s %s %s after %d ticks", "," if h > 1 else ";", how, "gone" if ok else "FAIL", behind)
+		} else {
+			fmt.sbprintf(&out, " %s %s", how, "stays" if ok else "FAIL")
+		}
+		ok = ok && s.bad == 0
+		all = all && ok
+	}
+	fmt.sbprintf(&out, " (%s)", "ok" if all else "FAIL")
+	return strings.to_string(out), all
+}
+
+// The game of net_case_cut_events: at the first Disconnected it despawns entities, ends the other
+// two clients and takes in two that wait, all inside the server_tick that dropped the first.
+Net_Cut_Game :: struct {
+	s:       ^Net_Sim,
+	clients: [4]endpoint.Endpoint, // the second and third client, then the two that wait
+	live:    [4]endpoint.Conn_Handle, // the server's connections by index
+	joined:  int,
+	gone:    int,
+	held:    int, // despawned ids still held right after the game's despawns
+}
+
+net_cut_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
+	g := (^Net_Cut_Game)(user)
+	s := g.s
+	Netsync.server_event(&s.server, ev)
+	#partial switch ev.kind {
+	case .Connected:
+		g.joined += 1
+		g.live[ev.conn.index] = ev.conn
+	case .Disconnected, .Timed_Out:
+		g.gone += 1
+		if g.gone != 1 { return }
+		if !net_world_step(&s.server.snap, &s.sw, &s.world, 40, 0) { s.bad += 1 }
+		g.held = codec.held_despawned(&s.server.snap, 0)
+		for other in g.live[:3] {
+			if other == ev.conn { continue }
+			endpoint.disconnect(e, other, s.now)
+			Netsync.server_event(&s.server, {kind = .Disconnected, conn = other})
+		}
+		for &c in g.clients[2:] {
+			if !endpoint.connect(&c, transport.addr4(127, 0, 0, 1, transport.local(&e.t).port), nil, s.now) { s.bad += 1 }
+			for _ in 0 ..< 8 {
+				endpoint.poll(&c, s.now)
+				endpoint.poll(e, s.now)
+			}
+		}
+	}
+}
+
+// Three clients fall behind on the same tick, and the game's handler for the first changes who is
+// connected and what lives: the two the game ended are not dropped again, the two that took
+// connection indices of the three stay, and every despawned id comes back.
+net_case_cut_events :: proc() -> (string, bool) {
+	name :: "cut events"
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 30, .Encrypted, 0, 0, false, backend = .Udp) { return name + ": open refused", false }
+	g := new(Net_Cut_Game)
+	defer free(g)
+	g.s = s
+	s.se.cfg.on_event, s.se.cfg.user = net_cut_events, g
+	s.ce.cfg.on_event = nil // no client acks
+	s.acks = .None
+	opened := 0
+	defer for &c in g.clients[:opened] { endpoint.close(&c, s.now) }
+	for &c in g.clients {
+		if !endpoint.open(&c, s.ce.cfg, context.allocator) { return name + ": open refused", false }
+		opened += 1
+	}
+	to := transport.addr4(127, 0, 0, 1, transport.local(&s.se.t).port)
+	for &c in g.clients[:2] {
+		if !endpoint.connect(&c, to, nil, s.now) { return name + ": connect refused", false }
+	}
+	if !net_sim_connect(s) { return name + ": connect refused", false }
+	for _ in 0 ..< 200 {
+		if g.joined == 3 { break }
+		s.now += NET_TICK_NS
+		for &c in g.clients[:2] { endpoint.poll(&c, s.now) }
+		net_sim_pump(s)
+	}
+	if g.joined != 3 { return name + ": no connection", false }
+	ticks := 0
+	for ; ticks < 2 * 600 && g.gone == 0; ticks += 1 {
+		for &c in g.clients { endpoint.poll(&c, s.now) }
+		net_sim_tick(s, 64, 4)
+	}
+	held := codec.held_despawned(&s.server.snap, 0)
+	for _ in 0 ..< 60 {
+		for &c in g.clients { endpoint.poll(&c, s.now) }
+		net_sim_tick(s, 64, 4)
+	}
+	v := &s.server
+	ok := s.bad == 0 && ticks == 601 && v.cut == 1 && g.gone == 1 && g.joined == 5 && g.held == 24 && held == 0
+	ok = ok && v.is_live[0] && v.is_live[1] && !v.is_live[2] && endpoint.conn_count(&s.se) == 2
+	return fmt.tprintf(
+		"%s %s (dropped after %d ticks: %d by the server, %d events, %d joined, %d live; despawned ids held %d, then %d)",
+		name, "ok" if ok else "FAIL", ticks, v.cut, g.gone, g.joined, endpoint.conn_count(&s.se), g.held, held,
+	), ok
+}
+
+// Who keeps despawned ids, in a game that spawns and despawns one every other tick and must never
+// run out. An honest client stays, also over 9.5 s in which nothing gets through. One that acks in
+// time, but claims lost every packet a despawn came in, is sent a full snapshot 10 to 11 s after
+// the first of them, and again as often as it goes on: its ack of the full frees the ids, and it
+// stays. One that acks no full either is dropped for its acks, so no id is held past 21 s.
+net_case_pinned_ids :: proc() -> (string, bool) {
+	name :: "pinned ids"
+	LIMIT :: 10 * 60
+	OUTAGE :: LIMIT - 30
+	all := true
+	out := strings.builder_make(context.temp_allocator)
+	strings.write_string(&out, name)
+	for how, h in ([4]string{"honest", "outage", "claiming losses", "claiming the full lost"}) {
+		s := new(Net_Sim)
+		defer free(s)
+		defer net_sim_close(s)
+		if !net_sim_open(s, u64(40 + h), .Encrypted, 0, 0, false) { return name + ": open refused", false }
+		if _, ok := net_sim_join(s, 64, 4, 200); !ok { return name + ": no connection", false }
+		for _ in 0 ..< 10 { net_sim_tick(s, 64, 4) }
+		if h == 2 { s.acks = .Claim_Lost }
+		if h == 3 { s.acks = .Claim_Full_Lost }
+		v := &s.server
+		most, age := 0, 0
+		for i in 0 ..< 5 * LIMIT {
+			if h == 1 && (i == 100 || i == 100 + OUTAGE) {
+				transport.conditioner_set_rates(&s.se.t, 1000 if i == 100 else 0, 0)
+				transport.conditioner_set_rates(&s.ce.t, 1000 if i == 100 else 0, 0)
+			}
+			// Every 16th tick the 8 oldest go; the tick after, net_world_step spawns 8 in their place.
+			n := 56 if v.snap.tick % 16 == 0 else 64
+			if n == 56 {
+				for id in s.sw.live[:8] { if !codec.server_despawn(&v.snap, 0, id) { s.bad += 1 } }
+				remove_range(&s.sw.live, 0, 8)
+			}
+			net_sim_tick(s, n, 4)
+			most = max(most, codec.held_despawned(&v.snap, 0))
+			age = max(age, codec.held_despawned_age(&v.snap))
+			if s.bad != 0 { break }
+		}
+		// Honest again, the liar still refuses the despawns it claimed lost, since it applied them:
+		// the next full frees their ids too.
+		if h == 2 {
+			s.acks = .Each
+			for _ in 0 ..< LIMIT + 70 { net_sim_tick(s, 64, 4) }
+		}
+		forced := v.snap.stats.held_late
+		ok := s.bad == 0 && v.snap.stats.bad_acks == 0
+		if h == 3 {
+			ok = ok && s.gone == 1 && v.cut == 1 && forced == 1 && age > 2 * LIMIT && age <= 21 * 60
+		} else {
+			ok = ok && s.gone == 0 && v.cut == 0 && s.client.connected && net_sim_converged(s, 1, 64, 4)
+			switch h {
+			case 0: ok = ok && forced == 0 && age < 30
+			case 1: ok = ok && forced == 0 && age >= OUTAGE - 16 && age <= LIMIT
+			case 2: ok = ok && forced == 5 && age > LIMIT && age <= LIMIT + 70
+			}
+		}
+		held := codec.held_despawned(&v.snap, 0)
+		ok = ok && held == 0
+		all = all && ok
+		fmt.sbprintf(
+			&out, "%s %s %s %s (%d fulls forced, at most %d ids held and %d ticks long, then %d)",
+			"," if h > 0 else "", how, "dropped" if s.gone > 0 else "stays", "ok" if ok else "FAIL", forced, most, age, held,
+		)
+	}
+	fmt.sbprintf(&out, " (%s)", "ok" if all else "FAIL")
+	return strings.to_string(out), all
+}
+
 // Runs every netsync case: "PASS" and a line per case, or "FAIL" and the same lines.
 bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 	cases := [?]proc() -> (string, bool) {
@@ -1099,6 +1367,9 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_messages_uring,
 		net_case_messages_silent,
 		net_case_message_edges,
+		net_case_silent_acks,
+		net_case_cut_events,
+		net_case_pinned_ids,
 		net_case_udp_encrypted,
 		net_case_udp_plaintext,
 		net_case_predict,

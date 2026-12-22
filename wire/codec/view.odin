@@ -394,6 +394,29 @@ held_despawned :: proc(s: ^Server, kind: int) -> int {
 	return n
 }
 
+// The age in ticks of the oldest despawn a client still holds the id of, over every kind; 0 for
+// none. Only a client's acks, or its end, let such an id go.
+held_despawned_age :: proc(s: ^Server) -> int {
+	age, _, _ := oldest_waiting(s, nil)
+	return age
+}
+
+// The oldest waiting id that p tracks, or of all for a nil p. The age counts to the next capture,
+// as server_despawn's tick does, so a despawn since the last capture has age 0.
+@(private)
+oldest_waiting :: proc(s: ^Server, p: ^Peer) -> (age, kind: int, id: u32) {
+	for words, k in s.view.waiting {
+		for w, wi in words {
+			for rest := w; rest != 0; rest &= rest - 1 {
+				at := u32(wi) << 6 + u32(intrinsics.count_trailing_zeros(rest))
+				a := int(s.tick + 1 - s.ids[k].gone[at])
+				if a <= age || p != nil && track_flags(&p.kinds[k], at) & (FL_H | FL_P) == 0 { continue }
+				age, kind, id = a, k, at
+			}
+		}
+	}
+	return
+}
 
 // bytes_per_second 0 for no budget. tick_rate is the server's ticks a second; overhead_bytes what
 // each packet costs outside the snapshot (the endpoint's header and AEAD tag). max_held, one per
@@ -598,6 +621,30 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 	p.per_tick = bytes_per_second * 8
 	p.credit = cap * p.rate
 	return (cap + 7) / 8, clamped, true
+}
+
+// Makes p's next packet a full. Deltas in flight no longer matter: the full replaces what they did.
+@(private)
+full_next :: proc(s: ^Server, wk: ^Worker, p: ^Peer) {
+	for &ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { ref_move(s, wk, &ft, 0) } }
+	fm_clear(p)
+	p.lost_below = s.tick + 1
+	p.need_full = true
+}
+
+// When client p holds an id more than limit ticks after its despawn, sends it nothing but a full
+// snapshot from its next encode until it acks one: that ack frees every despawned id p holds.
+// True when it does, counted in Stats.held_late, with the age, kind and id of the oldest; false,
+// and nothing changes, when p holds none that old or waits for a full already. On the main
+// thread, with no range of the tick running or unreplayed.
+peer_free_held :: proc(s: ^Server, p: ^Peer, limit: int) -> (age, kind: int, id: u32, forced: bool) {
+	when ODIN_DEBUG { assert(intrinsics.atomic_load(&s.view.ranges) == 0 && intrinsics.atomic_load(&s.view.unreplayed) == 0, "wire: codec.peer_free_held: a range is running or unreplayed") }
+	if p.need_full { return }
+	age, kind, id = oldest_waiting(s, p)
+	if age <= limit { return }
+	s.stats.held_late += 1
+	full_next(s, main_worker(s), p)
+	return age, kind, id, true
 }
 
 // Forgets every packet in flight (its fate can no longer be learned); a full snapshot follows.
@@ -1353,11 +1400,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	}
 	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING || p.acked + 1 < s.reach) {
 		if p.acked != 0 { wk.stats.too_old += 1 }
-		// Deltas in flight no longer matter: the full replaces what they did.
-		for &ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { ref_move(s, wk, &ft, 0) } }
-		fm_clear(p)
-		p.lost_below = t + 1
-		p.need_full = true
+		full_next(s, wk, p)
 	}
 	full = p.need_full
 	if full && p.full_tick != 0 && t - p.full_tick < SNAP_RING { return nil, true }

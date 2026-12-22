@@ -235,14 +235,15 @@ id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> bits.Id_Map
 }
 
 // Net ids of one kind: the game allocates an id when an entity spawns and releases it when it
-// despawns. present is the set the server captures; spawn[id] is the tick the id was last
-// allocated. A released id waits in a first-in first-out queue and is taken again no sooner than
-// SNAP_RING ticks after its release, so no snapshot baseline a client can still use sees an id
-// despawn and spawn again: a client tells a spawn and a despawn apart by presence alone. max_n
-// must cover the live entities plus those released in the last SNAP_RING ticks.
+// despawns. present is the set the server captures. A released id waits in a first-in first-out
+// queue and is taken again no sooner than SNAP_RING ticks after its release, so no snapshot
+// baseline a client can still use sees an id despawn and spawn again: a client tells a spawn and a
+// despawn apart by presence alone. An id that clients still hold is released, and queued, only once
+// the last of them lets it go; until then gone[id] is the tick it despawned (server_despawn).
+// max_n must cover the live entities, those released in the last SNAP_RING ticks and those held.
 Id_Set :: struct {
 	present:   []u64,
-	spawn:     []u32,
+	gone:      []u32,
 	queue:     []u32, // free ids, oldest release first, from head
 	freed:     []u32, // the tick each queued id was released, 0 for never allocated
 	head:      int,
@@ -255,7 +256,7 @@ id_set_init :: proc(s: ^Id_Set, max_n: int, allocator: mem.Allocator) -> bool {
 	s^ = {max_n = max_n, allocator = allocator}
 	err1, err2, err3, err4: mem.Allocator_Error
 	s.present, err1 = make([]u64, (max_n + 63) / 64, allocator)
-	s.spawn, err2 = make([]u32, max_n, allocator)
+	s.gone, err2 = make([]u32, max_n, allocator)
 	s.queue, err3 = make([]u32, max_n, allocator)
 	s.freed, err4 = make([]u32, max_n, allocator)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
@@ -269,13 +270,13 @@ id_set_init :: proc(s: ^Id_Set, max_n: int, allocator: mem.Allocator) -> bool {
 
 id_set_destroy :: proc(s: ^Id_Set) {
 	delete(s.present, s.allocator)
-	delete(s.spawn, s.allocator)
+	delete(s.gone, s.allocator)
 	delete(s.queue, s.allocator)
 	delete(s.freed, s.allocator)
 	s^ = {}
 }
 
-// The free id released longest ago, marked present and spawned at tick; ok false when every free
+// The free id released longest ago, marked present, to spawn at tick; ok false when every free
 // id was released less than SNAP_RING ticks before tick, or none is free.
 id_alloc :: proc "contextless" (s: ^Id_Set, tick: u32) -> (id: u32, ok: bool) {
 	if s.nfree == 0 { return 0, false }
@@ -284,7 +285,6 @@ id_alloc :: proc "contextless" (s: ^Id_Set, tick: u32) -> (id: u32, ok: bool) {
 	s.head = (s.head + 1) % s.max_n
 	s.nfree -= 1
 	s.present[id >> 6] |= u64(1) << (id & 63)
-	s.spawn[id] = tick
 	return id, true
 }
 
