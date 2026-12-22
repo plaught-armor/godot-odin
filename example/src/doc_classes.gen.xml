@@ -1402,8 +1402,16 @@
 		<member name="loose" type=""></member>
 		<member name="bytes" type=""></member>
 		<member name="refs" type="">A class with no picker, which GDScript does not export.</member>
+		<member name="temper" type="">Out of the inspector or out of the scene, an enum keeps its name.</member>
+		<member name="seen" type=""></member>
+		<member name="traits" type=""></member>
+		<member name="marked" type=""></member>
 	</members>
 	<constants>
+		<constant name="CALM" value="0" enum="Temper"></constant>
+		<constant name="CROSS" value="0" enum="Temper"></constant>
+		<constant name="SHY" value="0" enum="Trait"></constant>
+		<constant name="LOUD" value="0" enum="Trait"></constant>
 	</constants>
 </class>
 <class name="Sleeper" inherits="Node">

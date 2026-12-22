@@ -545,6 +545,8 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		arguments_info     = &arg_info,
 		arguments_metadata = &meta,
 	}
+	// Whatever a tag below leaves of the usage, an enum stays an enum and a bit_set a bitfield.
+	names := info.usage & u32(PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_ENUM | PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD)
 	// `godot:"readonly"`: no setter, so a script's assignment fails and `set` leaves the value. It is
 	// shown, not saved: a saved value would be refused at load for want of a setter.
 	f.readonly = reflect.struct_tag_get(sf.tag, "godot") == "readonly"
@@ -552,7 +554,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	if f.readonly {
 		destroy[.STRING_NAME](&set_sn)
 		set_sn = name_of("")
-		info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR | PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY)
+		info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR | PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY) | names
 	} else {
 		gde.classdb_register_extension_class_method(library, class, &setter)
 	}
@@ -561,7 +563,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	// default, so the property is neither. Scripts still read and write it.
 	if f.fresh != nil { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
 	// `godot:"storage"`, GDScript's `@export_storage`: saved with the object, not shown in the inspector.
-	if reflect.struct_tag_get(sf.tag, "godot") == "storage" { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_STORAGE) }
+	if reflect.struct_tag_get(sf.tag, "godot") == "storage" { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_STORAGE) | names }
 	gde.classdb_register_extension_class_property(library, class, &info, &set_sn, &get_sn)
 	destroy[.STRING_NAME](&get_sn)
 	destroy[.STRING_NAME](&set_sn)

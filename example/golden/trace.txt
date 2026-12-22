@@ -328,6 +328,10 @@ class Tagged
   property loose: {} then {"w1": null, "w2": null}
   property bytes: PackedByteArray() then PackedByteArray(1, 2, 250)
   property refs: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  property temper: 0 then 3
+  property seen: 0 then 0
+  property traits: 0 then 3
+  property marked: 0 then 0
   get_by_name() = {"w1": <Node2D>, "w2": <Node2D>}
   get_by_node() = {<Node2D>: 1, <Node2D>: 2}
   get_bytes() = PackedByteArray(1, 2, 250)
@@ -335,8 +339,12 @@ class Tagged
   get_ints() = Array[int](1, 2, 3)
   get_looks() = {"w1": <Curve>, "w2": <Curve>}
   get_loose() = {"w1": null, "w2": null}
+  get_marked() = 0
   get_nodes() = Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
   get_refs() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  get_seen() = 0
+  get_temper() = 3
+  get_traits() = 3
   set_by_name({"w1": <Node2D>, "w2": <Node2D>}) = null
   set_by_node({<Node2D>: 1, <Node2D>: 2}) = null
   set_bytes(PackedByteArray(1, 2, 250)) = null
@@ -346,6 +354,8 @@ class Tagged
   set_loose({"w1": null, "w2": null}) = null
   set_nodes(Array[Node2D](<Node2D>, <Node2D>, <Node2D>)) = null
   set_refs(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
+  set_temper(3) = null
+  set_traits(3) = null
 class Taker
   str "<Taker#id>"
   property saw: "" then "Ab, cd ef"

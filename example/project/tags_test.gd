@@ -15,6 +15,7 @@ class Twin:
 	@export var looks: Dictionary[String, Curve] = {}
 	@export var loose: Dictionary[String, Variant] = {}
 	@export var bytes: PackedByteArray = []
+	@export_storage var temper: Tagged.Temper = Tagged.CALM
 
 	func get_nodes() -> Array[Node2D]:
 		return nodes
@@ -74,6 +75,7 @@ var _checks: int = 0
 
 func _initialize() -> void:
 	_check_hints()
+	_check_usage()
 	_check_analyzer()
 	_check_scene()
 	if _failures == 0:
@@ -132,6 +134,22 @@ func _check_hints() -> void:
 		_stated(_named(tagged.get_method_list(), "get_refs")["return"]),
 		[TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "RefCounted", &""],
 	)
+	twin.free()
+	tagged.free()
+
+
+# A property out of the inspector or out of the scene still says that it is an enum or a bitfield.
+func _check_usage() -> void:
+	var twin: Twin = Twin.new()
+	var tagged: Tagged = Tagged.new()
+	var mine: Array[Dictionary] = tagged.get_property_list()
+	var stored: Dictionary = _named(twin.get_property_list(), "temper")
+	_expect("temper", _named(mine, "temper").class_name, stored.class_name)
+	_expect("temper usage", _named(mine, "temper").usage, stored.usage & ~PROPERTY_USAGE_SCRIPT_VARIABLE)
+	var shown: int = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY
+	_expect("seen usage", _named(mine, "seen").usage, shown | PROPERTY_USAGE_CLASS_IS_ENUM)
+	_expect("traits usage", _named(mine, "traits").usage, PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CLASS_IS_BITFIELD)
+	_expect("marked usage", _named(mine, "marked").usage, shown | PROPERTY_USAGE_CLASS_IS_BITFIELD)
 	twin.free()
 	tagged.free()
 

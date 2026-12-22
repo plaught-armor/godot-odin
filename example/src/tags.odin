@@ -4,6 +4,16 @@ package example
 
 import "../../godot"
 
+Temper :: enum {
+	CALM,
+	CROSS,
+}
+
+Trait :: enum {
+	SHY,
+	LOUD,
+}
+
 Tagged :: struct {
 	nodes:   godot.Array `array:"Node2D"`,
 	curves:  godot.Array `array:"Curve"`,
@@ -15,9 +25,16 @@ Tagged :: struct {
 	bytes:   godot.PackedByteArray,
 	// A class with no picker, which GDScript does not export.
 	refs:    godot.Array `array:"RefCounted"`,
+	// Out of the inspector or out of the scene, an enum keeps its name.
+	temper:  Temper `godot:"storage"`,
+	seen:    Temper `godot:"readonly"`,
+	traits:  bit_set[Trait] `godot:"storage"`,
+	marked:  bit_set[Trait] `godot:"readonly"`,
 }
 
 register_tags :: proc() {
 	t := godot.class(Tagged, "Tagged", "Node")
+	godot.enumerate(t, "Temper", Temper)
+	godot.enumerate_flags(t, "Trait", Trait)
 	godot.fields(t)
 }
