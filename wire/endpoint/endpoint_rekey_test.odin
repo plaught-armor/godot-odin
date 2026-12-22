@@ -12,7 +12,7 @@ import "../transport"
 
 // Feeds n long-form packets with junk tags to connection ci of e, as if from its own address, at
 // seqs off and up ahead of everything it has seen.
-@(private = "file")
+@(private)
 forge :: proc(e: ^Endpoint, ci: int, n: int, now: i64, off: u64 = 1 << 20) {
 	c := &e.conns[ci]
 	b: [80]u8

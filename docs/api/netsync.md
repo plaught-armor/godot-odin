@@ -207,9 +207,12 @@ connection id and the low 32 seq bits.
 - `header` is `.Short` (the default) or `.Long`, which sends the long form on every packet.
 - `migrate_ms` (default 1000; -1 off) is how often a client sends the long form, so a server can
   follow it when a NAT gives it a new address. A long-form packet from a new address that is ahead
-  of every seq seen and passes its tag moves the connection there. The old address stays valid
-  until one more packet from the new one verifies, and until then the server sends the new address
-  at most 3 times the bytes it received from it. `.Plaintext` never migrates.
+  of every seq seen and passes its tag moves the connection there, on probation: the server keeps
+  sending to the old address until the client acks a probe, a small empty packet sent to the new
+  one. So a client whose address changed hears from the server again about one more round trip
+  later. A packet from the old address moves the connection back. A client that acks a probe it
+  never got, to aim the server's traffic at somebody else, has to guess a number; a wrong guess
+  closes the connection with an error in the log (`probe_guessed`). `.Plaintext` never migrates.
 
 | Cipher | Tag | Construction | Failed tags a key takes (rekey at half) |
 |---|---|---|---|
