@@ -187,3 +187,25 @@ edge_top_step :: proc(t: ^testing.T) {
 	}
 	free_all(context.temp_allocator)
 }
+
+// Every integer type takes a range as wide as itself, and a 64 bit one bounds up to 2^53 - 1: both
+// ends come back as they were, and so does everything between.
+@(test)
+edge_int_limits :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	BIG :: 1 << 53 - 1
+	rows := [?]Edge_Row {
+		{rot = 1, b = min(u8), sb = min(i8), h = min(u16), sh = min(i16), w = min(u32), sw = min(i32), d = 9007199254740000, sd = -BIG},
+		{rot = 1, b = max(u8), sb = max(i8), h = max(u16), sh = max(i16), w = max(u32), sw = max(i32), d = BIG, sd = -9007199254740000},
+		{rot = 1, b = 200, sb = -56, h = 40000, sh = -25536, w = 3e9, sw = -1294967296, d = BIG - 1, sd = 1 - BIG},
+	}
+	for row in rows {
+		for got, way in edge_trips(t, &c, row) {
+			g, w := got, row
+			g.rot, w.rot = 0, 0
+			g.turn, g.part, g.low, g.dip = 0, 0, 0, 0
+			testing.expectf(t, g == w, "way %d: %v comes back as %v", way, w, g)
+		}
+	}
+	free_all(context.temp_allocator)
+}

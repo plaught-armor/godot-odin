@@ -9,9 +9,9 @@ import "../transport"
 
 // The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
-EDGE_BUILD_HASH :: u64(0x63877bb1f1e6bc92)
+EDGE_BUILD_HASH :: u64(0xd18c308aacc7142a)
 
-#assert(intrinsics.type_struct_field_count(Edge_Row) == 5, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Edge_Row) == 13, "Edge_Row changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Row, "rot") == 0, "Edge_Row changed: rerun tools/codecgen")
 #assert(type_of(Edge_Row{}.rot) == quaternion128, "Edge_Row changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Row, "turn") == 1, "Edge_Row changed: rerun tools/codecgen")
@@ -22,7 +22,23 @@ EDGE_BUILD_HASH :: u64(0x63877bb1f1e6bc92)
 #assert(type_of(Edge_Row{}.low) == f32, "Edge_Row changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Row, "dip") == 4, "Edge_Row changed: rerun tools/codecgen")
 #assert(type_of(Edge_Row{}.dip) == f32, "Edge_Row changed: rerun tools/codecgen")
-#assert(intrinsics.type_struct_field_count(Edge_Input) == 5, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "b") == 5, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.b) == u8, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "sb") == 6, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.sb) == i8, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "h") == 7, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.h) == u16, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "sh") == 8, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.sh) == i16, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "w") == 9, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.w) == u32, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "sw") == 10, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.sw) == i32, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "d") == 11, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.d) == u64, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Row, "sd") == 12, "Edge_Row changed: rerun tools/codecgen")
+#assert(type_of(Edge_Row{}.sd) == i64, "Edge_Row changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Edge_Input) == 13, "Edge_Input changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Input, "rot") == 0, "Edge_Input changed: rerun tools/codecgen")
 #assert(type_of(Edge_Input{}.rot) == quaternion128, "Edge_Input changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Input, "turn") == 1, "Edge_Input changed: rerun tools/codecgen")
@@ -33,7 +49,23 @@ EDGE_BUILD_HASH :: u64(0x63877bb1f1e6bc92)
 #assert(type_of(Edge_Input{}.low) == f32, "Edge_Input changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Input, "dip") == 4, "Edge_Input changed: rerun tools/codecgen")
 #assert(type_of(Edge_Input{}.dip) == f32, "Edge_Input changed: rerun tools/codecgen")
-#assert(intrinsics.type_struct_field_count(Edge_Note) == 5, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "b") == 5, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.b) == u8, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "sb") == 6, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.sb) == i8, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "h") == 7, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.h) == u16, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "sh") == 8, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.sh) == i16, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "w") == 9, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.w) == u32, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "sw") == 10, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.sw) == i32, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "d") == 11, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.d) == u64, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Input, "sd") == 12, "Edge_Input changed: rerun tools/codecgen")
+#assert(type_of(Edge_Input{}.sd) == i64, "Edge_Input changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Edge_Note) == 13, "Edge_Note changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Note, "rot") == 0, "Edge_Note changed: rerun tools/codecgen")
 #assert(type_of(Edge_Note{}.rot) == quaternion128, "Edge_Note changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Note, "turn") == 1, "Edge_Note changed: rerun tools/codecgen")
@@ -44,18 +76,42 @@ EDGE_BUILD_HASH :: u64(0x63877bb1f1e6bc92)
 #assert(type_of(Edge_Note{}.low) == f32, "Edge_Note changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Note, "dip") == 4, "Edge_Note changed: rerun tools/codecgen")
 #assert(type_of(Edge_Note{}.dip) == f32, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "b") == 5, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.b) == u8, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "sb") == 6, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.sb) == i8, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "h") == 7, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.h) == u16, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "sh") == 8, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.sh) == i16, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "w") == 9, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.w) == u32, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "sw") == 10, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.sw) == i32, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "d") == 11, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.d) == u64, "Edge_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Note, "sd") == 12, "Edge_Note changed: rerun tools/codecgen")
+#assert(type_of(Edge_Note{}.sd) == i64, "Edge_Note changed: rerun tools/codecgen")
 
 @(private = "file")
-edge_edge_row_names := [?]string{"Edge_Row.rot", "Edge_Row.turn", "Edge_Row.part", "Edge_Row.low", "Edge_Row.dip"}
+edge_edge_row_names := [?]string{"Edge_Row.rot", "Edge_Row.turn", "Edge_Row.part", "Edge_Row.low", "Edge_Row.dip", "Edge_Row.b", "Edge_Row.sb", "Edge_Row.h", "Edge_Row.sh", "Edge_Row.w", "Edge_Row.sw", "Edge_Row.d", "Edge_Row.sd"}
 
 @(private = "file")
 edge_edge_row_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Edge_Row)(src[0])^
-	cap_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, cur, 2, 4, max_n), masks, ids, max_n, cs, log, "Edge_Row.rot", 0x1, 3)
-	cap_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, cur, 0, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.turn", 1, 0x2, 0.0, 0.00998916613672496, 100.10845613264163, 629, true, 0.0)
-	cap_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, cur, 6, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.part", 1, 0x4, 0.0, 0.5, 2.0, 3, false, 0.0)
-	cap_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, cur, 7, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.low", 1, 0x8, -3.1, 0.5166666666666666, 1.9354838709677422, 7, false, 0.0)
-	cap_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, cur, 8, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.dip", 1, 0x10, -0.3, 0.09999999999999999, 10.0, 4, false, 0.0)
+	cap_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, cur, 18, 4, max_n), masks, ids, max_n, cs, log, "Edge_Row.rot", 0x1, 3)
+	cap_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, cur, 8, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.turn", 1, 0x2, 0.0, 0.00998916613672496, 100.10845613264163, 629, true, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, cur, 22, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.part", 1, 0x4, 0.0, 0.5, 2.0, 3, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, cur, 23, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.low", 1, 0x8, -3.1, 0.5166666666666666, 1.9354838709677422, 7, false, 0.0)
+	cap_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, cur, 24, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Row.dip", 1, 0x10, -0.3, 0.09999999999999999, 10.0, 4, false, 0.0)
+	cap_int(([^]u8)(raw_data(s0.b)), lane_region(u8, cur, 25, 1, max_n), masks, ids, cs, log, "Edge_Row.b", 0x20, 0, 256)
+	cap_int(([^]i8)(raw_data(s0.sb)), lane_region(u8, cur, 26, 1, max_n), masks, ids, cs, log, "Edge_Row.sb", 0x40, -128, 256)
+	cap_int(([^]u16)(raw_data(s0.h)), lane_region(u16, cur, 10, 1, max_n), masks, ids, cs, log, "Edge_Row.h", 0x80, 0, 65536)
+	cap_int(([^]i16)(raw_data(s0.sh)), lane_region(u16, cur, 12, 1, max_n), masks, ids, cs, log, "Edge_Row.sh", 0x100, -32768, 65536)
+	cap_int(([^]u32)(raw_data(s0.w)), lane_region(u32, cur, 0, 1, max_n), masks, ids, cs, log, "Edge_Row.w", 0x200, 0, 4294967296)
+	cap_int(([^]i32)(raw_data(s0.sw)), lane_region(u32, cur, 4, 1, max_n), masks, ids, cs, log, "Edge_Row.sw", 0x400, -2147483648, 4294967296)
+	cap_int(([^]u64)(raw_data(s0.d)), lane_region(u16, cur, 14, 1, max_n), masks, ids, cs, log, "Edge_Row.d", 0x800, 9007199254740000, 992)
+	cap_int(([^]i64)(raw_data(s0.sd)), lane_region(u16, cur, 16, 1, max_n), masks, ids, cs, log, "Edge_Row.sd", 0x1000, -9007199254740991, 992)
 	if write_back { l := Lanes{s_ids = ids}; edge_edge_row_apply(src, cur, max_n, &l) }
 }
 
@@ -68,6 +124,14 @@ edge_edge_row_raw :: proc "contextless" (op: Raw_Op, src: []rawptr, raw: []u8, m
 	at = raw_field(op, raw_data(s0.part), raw, at, max_n, 4, ids, changed)
 	at = raw_field(op, raw_data(s0.low), raw, at, max_n, 4, ids, changed)
 	at = raw_field(op, raw_data(s0.dip), raw, at, max_n, 4, ids, changed)
+	at = raw_field(op, raw_data(s0.b), raw, at, max_n, size_of(u8), ids, changed)
+	at = raw_field(op, raw_data(s0.sb), raw, at, max_n, size_of(i8), ids, changed)
+	at = raw_field(op, raw_data(s0.h), raw, at, max_n, size_of(u16), ids, changed)
+	at = raw_field(op, raw_data(s0.sh), raw, at, max_n, size_of(i16), ids, changed)
+	at = raw_field(op, raw_data(s0.w), raw, at, max_n, size_of(u32), ids, changed)
+	at = raw_field(op, raw_data(s0.sw), raw, at, max_n, size_of(i32), ids, changed)
+	at = raw_field(op, raw_data(s0.d), raw, at, max_n, size_of(u64), ids, changed)
+	at = raw_field(op, raw_data(s0.sd), raw, at, max_n, size_of(i64), ids, changed)
 	return at
 }
 
@@ -84,29 +148,45 @@ edge_edge_row_smooth :: proc "contextless" (op: Smooth_Op, src, dst: []rawptr, i
 
 @(private = "file")
 edge_edge_row_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
-	c0 := raw_data(lane_region(u8, cur, 2, 4, max_n))
-	c1 := raw_data(lane_region(u16, cur, 0, 1, max_n))
-	c2 := raw_data(lane_region(u8, cur, 6, 1, max_n))
-	c3 := raw_data(lane_region(u8, cur, 7, 1, max_n))
-	c4 := raw_data(lane_region(u8, cur, 8, 1, max_n))
-	b0 := raw_data(lane_region(u8, base, 2, 4, max_n)) if base != nil else nil
-	b1 := raw_data(lane_region(u16, base, 0, 1, max_n)) if base != nil else nil
-	b2 := raw_data(lane_region(u8, base, 6, 1, max_n)) if base != nil else nil
-	b3 := raw_data(lane_region(u8, base, 7, 1, max_n)) if base != nil else nil
-	b4 := raw_data(lane_region(u8, base, 8, 1, max_n)) if base != nil else nil
+	c0 := raw_data(lane_region(u8, cur, 18, 4, max_n))
+	c1 := raw_data(lane_region(u16, cur, 8, 1, max_n))
+	c2 := raw_data(lane_region(u8, cur, 22, 1, max_n))
+	c3 := raw_data(lane_region(u8, cur, 23, 1, max_n))
+	c4 := raw_data(lane_region(u8, cur, 24, 1, max_n))
+	c5 := raw_data(lane_region(u8, cur, 25, 1, max_n))
+	c6 := raw_data(lane_region(u8, cur, 26, 1, max_n))
+	c7 := raw_data(lane_region(u16, cur, 10, 1, max_n))
+	c8 := raw_data(lane_region(u16, cur, 12, 1, max_n))
+	c9 := raw_data(lane_region(u32, cur, 0, 1, max_n))
+	c10 := raw_data(lane_region(u32, cur, 4, 1, max_n))
+	c11 := raw_data(lane_region(u16, cur, 14, 1, max_n))
+	c12 := raw_data(lane_region(u16, cur, 16, 1, max_n))
+	b0 := raw_data(lane_region(u8, base, 18, 4, max_n)) if base != nil else nil
+	b1 := raw_data(lane_region(u16, base, 8, 1, max_n)) if base != nil else nil
+	b2 := raw_data(lane_region(u8, base, 22, 1, max_n)) if base != nil else nil
+	b3 := raw_data(lane_region(u8, base, 23, 1, max_n)) if base != nil else nil
+	b4 := raw_data(lane_region(u8, base, 24, 1, max_n)) if base != nil else nil
+	b5 := raw_data(lane_region(u8, base, 25, 1, max_n)) if base != nil else nil
+	b6 := raw_data(lane_region(u8, base, 26, 1, max_n)) if base != nil else nil
+	b7 := raw_data(lane_region(u16, base, 10, 1, max_n)) if base != nil else nil
+	b8 := raw_data(lane_region(u16, base, 12, 1, max_n)) if base != nil else nil
+	b9 := raw_data(lane_region(u32, base, 0, 1, max_n)) if base != nil else nil
+	b10 := raw_data(lane_region(u32, base, 4, 1, max_n)) if base != nil else nil
+	b11 := raw_data(lane_region(u16, base, 14, 1, max_n)) if base != nil else nil
+	b12 := raw_data(lane_region(u16, base, 16, 1, max_n)) if base != nil else nil
 	if ids == nil {
-		m: [64]u8
+		m: [64]u16
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
 			if base == nil {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 1 | u8(c2[i] != 0) << 2 | u8(c3[i] != 0) << 3 | u8(c4[i] != 0) << 4
+					m[j] = u16(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u16(c1[i] != 0) << 1 | u16(c2[i] != 0) << 2 | u16(c3[i] != 0) << 3 | u16(c4[i] != 0) << 4 | u16(c5[i] != 0) << 5 | u16(c6[i] != 0) << 6 | u16(c7[i] != 0) << 7 | u16(c8[i] != 0) << 8 | u16(c9[i] != 0) << 9 | u16(c10[i] != 0) << 10 | u16(c11[i] != 0) << 11 | u16(c12[i] != 0) << 12
 				}
 			} else {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 1 | u8((c2[i] ~ b2[i]) != 0) << 2 | u8((c3[i] ~ b3[i]) != 0) << 3 | u8((c4[i] ~ b4[i]) != 0) << 4
+					m[j] = u16((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u16((c1[i] ~ b1[i]) != 0) << 1 | u16((c2[i] ~ b2[i]) != 0) << 2 | u16((c3[i] ~ b3[i]) != 0) << 3 | u16((c4[i] ~ b4[i]) != 0) << 4 | u16((c5[i] ~ b5[i]) != 0) << 5 | u16((c6[i] ~ b6[i]) != 0) << 6 | u16((c7[i] ~ b7[i]) != 0) << 7 | u16((c8[i] ~ b8[i]) != 0) << 8 | u16((c9[i] ~ b9[i]) != 0) << 9 | u16((c10[i] ~ b10[i]) != 0) << 10 | u16((c11[i] ~ b11[i]) != 0) << 11 | u16((c12[i] ~ b12[i]) != 0) << 12
 				}
 			}
 			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
@@ -114,19 +194,19 @@ edge_edge_row_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u3
 		return
 	}
 	if diff_sweeps(ids) {
-		m: [64]u8
+		m: [64]u16
 		for q := 0; q < len(ids); {
 			at := int(ids[q]) &~ 63
 			nb := min(64, max_n - at)
 			if base == nil {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 1 | u8(c2[i] != 0) << 2 | u8(c3[i] != 0) << 3 | u8(c4[i] != 0) << 4
+					m[j] = u16(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u16(c1[i] != 0) << 1 | u16(c2[i] != 0) << 2 | u16(c3[i] != 0) << 3 | u16(c4[i] != 0) << 4 | u16(c5[i] != 0) << 5 | u16(c6[i] != 0) << 6 | u16(c7[i] != 0) << 7 | u16(c8[i] != 0) << 8 | u16(c9[i] != 0) << 9 | u16(c10[i] != 0) << 10 | u16(c11[i] != 0) << 11 | u16(c12[i] != 0) << 12
 				}
 			} else {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 1 | u8((c2[i] ~ b2[i]) != 0) << 2 | u8((c3[i] ~ b3[i]) != 0) << 3 | u8((c4[i] ~ b4[i]) != 0) << 4
+					m[j] = u16((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u16((c1[i] ~ b1[i]) != 0) << 1 | u16((c2[i] ~ b2[i]) != 0) << 2 | u16((c3[i] ~ b3[i]) != 0) << 3 | u16((c4[i] ~ b4[i]) != 0) << 4 | u16((c5[i] ~ b5[i]) != 0) << 5 | u16((c6[i] ~ b6[i]) != 0) << 6 | u16((c7[i] ~ b7[i]) != 0) << 7 | u16((c8[i] ~ b8[i]) != 0) << 8 | u16((c9[i] ~ b9[i]) != 0) << 9 | u16((c10[i] ~ b10[i]) != 0) << 10 | u16((c11[i] ~ b11[i]) != 0) << 11 | u16((c12[i] ~ b12[i]) != 0) << 12
 				}
 			}
 			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
@@ -136,12 +216,12 @@ edge_edge_row_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u3
 	if base == nil {
 		#no_bounds_check for id in ids {
 			i := int(id)
-			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u64(c1[i] != 0) << 1 | u64(c2[i] != 0) << 2 | u64(c3[i] != 0) << 3 | u64(c4[i] != 0) << 4
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u64(c1[i] != 0) << 1 | u64(c2[i] != 0) << 2 | u64(c3[i] != 0) << 3 | u64(c4[i] != 0) << 4 | u64(c5[i] != 0) << 5 | u64(c6[i] != 0) << 6 | u64(c7[i] != 0) << 7 | u64(c8[i] != 0) << 8 | u64(c9[i] != 0) << 9 | u64(c10[i] != 0) << 10 | u64(c11[i] != 0) << 11 | u64(c12[i] != 0) << 12
 		}
 	} else {
 		#no_bounds_check for id in ids {
 			i := int(id)
-			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u64((c1[i] ~ b1[i]) != 0) << 1 | u64((c2[i] ~ b2[i]) != 0) << 2 | u64((c3[i] ~ b3[i]) != 0) << 3 | u64((c4[i] ~ b4[i]) != 0) << 4
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u64((c1[i] ~ b1[i]) != 0) << 1 | u64((c2[i] ~ b2[i]) != 0) << 2 | u64((c3[i] ~ b3[i]) != 0) << 3 | u64((c4[i] ~ b4[i]) != 0) << 4 | u64((c5[i] ~ b5[i]) != 0) << 5 | u64((c6[i] ~ b6[i]) != 0) << 6 | u64((c7[i] ~ b7[i]) != 0) << 7 | u64((c8[i] ~ b8[i]) != 0) << 8 | u64((c9[i] ~ b9[i]) != 0) << 9 | u64((c10[i] ~ b10[i]) != 0) << 10 | u64((c11[i] ~ b11[i]) != 0) << 11 | u64((c12[i] ~ b12[i]) != 0) << 12
 		}
 	}
 }
@@ -149,32 +229,48 @@ edge_edge_row_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u3
 @(private = "file")
 edge_edge_row_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	li := lanes_split(l, max_n, 5)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[2 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[3 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u16, cur, 0, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 0, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
-	lane_put(w, lane_region(u8, cur, 6, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 6, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 7, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 7, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 8, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 8, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	li := lanes_split(l, max_n, 13)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[2 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[3 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 8, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 8, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
+	lane_put(w, lane_region(u8, cur, 22, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 22, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 23, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 23, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 24, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 24, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 25, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 25, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 8, 256, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 26, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 26, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 8, 256, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 10, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 10, 1, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 16, 65536, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 16, 65536, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u32, cur, 4, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 4, 1, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 32, 4294967296, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u16, cur, 14, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 14, 1, max_n)[0 * max_n:][:max_n], li.s[11], li.c[11], 10, 992, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 16, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 16, 1, max_n)[0 * max_n:][:max_n], li.s[12], li.c[12], 10, 992, 0, 0x0, .Delta)
 }
 
 @(private = "file")
 edge_edge_row_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
-	li := lanes_split(l, max_n, 5)
+	li := lanes_split(l, max_n, 13)
 	ok := true
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 0, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
-	ok &= lane_get(r, lane_region(u8, blk, 6, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 7, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 8, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 8, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
+	ok &= lane_get(r, lane_region(u8, blk, 22, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 23, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 24, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 25, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 8, 256, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 26, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 8, 256, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 10, 1, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 16, 65536, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 16, 65536, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u32, blk, 4, 1, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 32, 4294967296, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u16, blk, 14, 1, max_n)[0 * max_n:][:max_n], li.s[11], li.c[11], 10, 992, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 16, 1, max_n)[0 * max_n:][:max_n], li.s[12], li.c[12], 10, 992, 0, 0x0, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
-	if !check_quat(lane_region(u8, blk, 2, 4, max_n), li.s[0], li.c[0], max_n, 3) { return .Quat }
+	if !check_quat(lane_region(u8, blk, 18, 4, max_n), li.s[0], li.c[0], max_n, 3) { return .Quat }
 	return .None
 }
 
@@ -182,70 +278,126 @@ edge_edge_row_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int,
 edge_edge_row_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^Lanes) {
 	s0 := (^#soa[]Edge_Row)(dst[0])^
 	if l.masks == nil {
-		apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 2, 4, max_n), l.s_ids, max_n, 3)
-		apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 0, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.00998916613672496)
-		apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 6, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.5)
-		apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 7, 1, max_n), l.s_ids, max_n, 1, -3.1, 0.5166666666666666)
-		apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 8, 1, max_n), l.s_ids, max_n, 1, -0.3, 0.09999999999999999)
-		apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 2, 4, max_n), l.c_ids, max_n, 3)
-		apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 0, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.00998916613672496)
-		apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 6, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.5)
-		apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 7, 1, max_n), l.c_ids, max_n, 1, -3.1, 0.5166666666666666)
-		apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 8, 1, max_n), l.c_ids, max_n, 1, -0.3, 0.09999999999999999)
+		apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 18, 4, max_n), l.s_ids, max_n, 3)
+		apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 8, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.00998916613672496)
+		apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 22, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.5)
+		apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 23, 1, max_n), l.s_ids, max_n, 1, -3.1, 0.5166666666666666)
+		apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 24, 1, max_n), l.s_ids, max_n, 1, -0.3, 0.09999999999999999)
+		apply_int(([^]u8)(raw_data(s0.b)), lane_region(u8, blk, 25, 1, max_n), l.s_ids, 0)
+		apply_int(([^]i8)(raw_data(s0.sb)), lane_region(u8, blk, 26, 1, max_n), l.s_ids, -128)
+		apply_int(([^]u16)(raw_data(s0.h)), lane_region(u16, blk, 10, 1, max_n), l.s_ids, 0)
+		apply_int(([^]i16)(raw_data(s0.sh)), lane_region(u16, blk, 12, 1, max_n), l.s_ids, -32768)
+		apply_int(([^]u32)(raw_data(s0.w)), lane_region(u32, blk, 0, 1, max_n), l.s_ids, 0)
+		apply_int(([^]i32)(raw_data(s0.sw)), lane_region(u32, blk, 4, 1, max_n), l.s_ids, -2147483648)
+		apply_int(([^]u64)(raw_data(s0.d)), lane_region(u16, blk, 14, 1, max_n), l.s_ids, 9007199254740000)
+		apply_int(([^]i64)(raw_data(s0.sd)), lane_region(u16, blk, 16, 1, max_n), l.s_ids, -9007199254740991)
+		apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 18, 4, max_n), l.c_ids, max_n, 3)
+		apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 8, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.00998916613672496)
+		apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 22, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.5)
+		apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 23, 1, max_n), l.c_ids, max_n, 1, -3.1, 0.5166666666666666)
+		apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 24, 1, max_n), l.c_ids, max_n, 1, -0.3, 0.09999999999999999)
+		apply_int(([^]u8)(raw_data(s0.b)), lane_region(u8, blk, 25, 1, max_n), l.c_ids, 0)
+		apply_int(([^]i8)(raw_data(s0.sb)), lane_region(u8, blk, 26, 1, max_n), l.c_ids, -128)
+		apply_int(([^]u16)(raw_data(s0.h)), lane_region(u16, blk, 10, 1, max_n), l.c_ids, 0)
+		apply_int(([^]i16)(raw_data(s0.sh)), lane_region(u16, blk, 12, 1, max_n), l.c_ids, -32768)
+		apply_int(([^]u32)(raw_data(s0.w)), lane_region(u32, blk, 0, 1, max_n), l.c_ids, 0)
+		apply_int(([^]i32)(raw_data(s0.sw)), lane_region(u32, blk, 4, 1, max_n), l.c_ids, -2147483648)
+		apply_int(([^]u64)(raw_data(s0.d)), lane_region(u16, blk, 14, 1, max_n), l.c_ids, 9007199254740000)
+		apply_int(([^]i64)(raw_data(s0.sd)), lane_region(u16, blk, 16, 1, max_n), l.c_ids, -9007199254740991)
 		return
 	}
-	li := lanes_split(l, max_n, 5)
-	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 2, 4, max_n), li.s[0], max_n, 3)
-	apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 0, 1, max_n), li.s[1], max_n, 1, 0.0, 0.00998916613672496)
-	apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 6, 1, max_n), li.s[2], max_n, 1, 0.0, 0.5)
-	apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 7, 1, max_n), li.s[3], max_n, 1, -3.1, 0.5166666666666666)
-	apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 8, 1, max_n), li.s[4], max_n, 1, -0.3, 0.09999999999999999)
-	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 2, 4, max_n), li.c[0], max_n, 3)
-	apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 0, 1, max_n), li.c[1], max_n, 1, 0.0, 0.00998916613672496)
-	apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 6, 1, max_n), li.c[2], max_n, 1, 0.0, 0.5)
-	apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 7, 1, max_n), li.c[3], max_n, 1, -3.1, 0.5166666666666666)
-	apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 8, 1, max_n), li.c[4], max_n, 1, -0.3, 0.09999999999999999)
+	li := lanes_split(l, max_n, 13)
+	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 18, 4, max_n), li.s[0], max_n, 3)
+	apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 8, 1, max_n), li.s[1], max_n, 1, 0.0, 0.00998916613672496)
+	apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 22, 1, max_n), li.s[2], max_n, 1, 0.0, 0.5)
+	apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 23, 1, max_n), li.s[3], max_n, 1, -3.1, 0.5166666666666666)
+	apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 24, 1, max_n), li.s[4], max_n, 1, -0.3, 0.09999999999999999)
+	apply_int(([^]u8)(raw_data(s0.b)), lane_region(u8, blk, 25, 1, max_n), li.s[5], 0)
+	apply_int(([^]i8)(raw_data(s0.sb)), lane_region(u8, blk, 26, 1, max_n), li.s[6], -128)
+	apply_int(([^]u16)(raw_data(s0.h)), lane_region(u16, blk, 10, 1, max_n), li.s[7], 0)
+	apply_int(([^]i16)(raw_data(s0.sh)), lane_region(u16, blk, 12, 1, max_n), li.s[8], -32768)
+	apply_int(([^]u32)(raw_data(s0.w)), lane_region(u32, blk, 0, 1, max_n), li.s[9], 0)
+	apply_int(([^]i32)(raw_data(s0.sw)), lane_region(u32, blk, 4, 1, max_n), li.s[10], -2147483648)
+	apply_int(([^]u64)(raw_data(s0.d)), lane_region(u16, blk, 14, 1, max_n), li.s[11], 9007199254740000)
+	apply_int(([^]i64)(raw_data(s0.sd)), lane_region(u16, blk, 16, 1, max_n), li.s[12], -9007199254740991)
+	apply_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, blk, 18, 4, max_n), li.c[0], max_n, 3)
+	apply_f32(([^]f32)(raw_data(s0.turn)), lane_region(u16, blk, 8, 1, max_n), li.c[1], max_n, 1, 0.0, 0.00998916613672496)
+	apply_f32(([^]f32)(raw_data(s0.part)), lane_region(u8, blk, 22, 1, max_n), li.c[2], max_n, 1, 0.0, 0.5)
+	apply_f32(([^]f32)(raw_data(s0.low)), lane_region(u8, blk, 23, 1, max_n), li.c[3], max_n, 1, -3.1, 0.5166666666666666)
+	apply_f32(([^]f32)(raw_data(s0.dip)), lane_region(u8, blk, 24, 1, max_n), li.c[4], max_n, 1, -0.3, 0.09999999999999999)
+	apply_int(([^]u8)(raw_data(s0.b)), lane_region(u8, blk, 25, 1, max_n), li.c[5], 0)
+	apply_int(([^]i8)(raw_data(s0.sb)), lane_region(u8, blk, 26, 1, max_n), li.c[6], -128)
+	apply_int(([^]u16)(raw_data(s0.h)), lane_region(u16, blk, 10, 1, max_n), li.c[7], 0)
+	apply_int(([^]i16)(raw_data(s0.sh)), lane_region(u16, blk, 12, 1, max_n), li.c[8], -32768)
+	apply_int(([^]u32)(raw_data(s0.w)), lane_region(u32, blk, 0, 1, max_n), li.c[9], 0)
+	apply_int(([^]i32)(raw_data(s0.sw)), lane_region(u32, blk, 4, 1, max_n), li.c[10], -2147483648)
+	apply_int(([^]u64)(raw_data(s0.d)), lane_region(u16, blk, 14, 1, max_n), li.c[11], 9007199254740000)
+	apply_int(([^]i64)(raw_data(s0.sd)), lane_region(u16, blk, 16, 1, max_n), li.c[12], -9007199254740991)
 }
 
 @(private = "file")
-edge_input_names := [?]string{"Edge_Input.rot", "Edge_Input.turn", "Edge_Input.part", "Edge_Input.low", "Edge_Input.dip"}
+edge_input_names := [?]string{"Edge_Input.rot", "Edge_Input.turn", "Edge_Input.part", "Edge_Input.low", "Edge_Input.dip", "Edge_Input.b", "Edge_Input.sb", "Edge_Input.h", "Edge_Input.sh", "Edge_Input.w", "Edge_Input.sw", "Edge_Input.d", "Edge_Input.sd"}
 
 @(private = "file")
 edge_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Edge_Input)(src[0])
-	cap_quat(([^][4]f32)(&s0.rot), lane_region(u8, cur, 2, 4, max_n), masks, ids, max_n, cs, log, "Edge_Input.rot", 0x1, 3)
-	cap_f32(([^]f32)(&s0.turn), lane_region(u16, cur, 0, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.turn", 1, 0x2, 0.0, 0.00998916613672496, 100.10845613264163, 629, true, 0.0)
-	cap_f32(([^]f32)(&s0.part), lane_region(u8, cur, 6, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.part", 1, 0x4, 0.0, 0.5, 2.0, 3, false, 0.0)
-	cap_f32(([^]f32)(&s0.low), lane_region(u8, cur, 7, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.low", 1, 0x8, -3.1, 0.5166666666666666, 1.9354838709677422, 7, false, 0.0)
-	cap_f32(([^]f32)(&s0.dip), lane_region(u8, cur, 8, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.dip", 1, 0x10, -0.3, 0.09999999999999999, 10.0, 4, false, 0.0)
+	cap_quat(([^][4]f32)(&s0.rot), lane_region(u8, cur, 18, 4, max_n), masks, ids, max_n, cs, log, "Edge_Input.rot", 0x1, 3)
+	cap_f32(([^]f32)(&s0.turn), lane_region(u16, cur, 8, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.turn", 1, 0x2, 0.0, 0.00998916613672496, 100.10845613264163, 629, true, 0.0)
+	cap_f32(([^]f32)(&s0.part), lane_region(u8, cur, 22, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.part", 1, 0x4, 0.0, 0.5, 2.0, 3, false, 0.0)
+	cap_f32(([^]f32)(&s0.low), lane_region(u8, cur, 23, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.low", 1, 0x8, -3.1, 0.5166666666666666, 1.9354838709677422, 7, false, 0.0)
+	cap_f32(([^]f32)(&s0.dip), lane_region(u8, cur, 24, 1, max_n), masks, ids, sel, max_n, cs, log, "Edge_Input.dip", 1, 0x10, -0.3, 0.09999999999999999, 10.0, 4, false, 0.0)
+	cap_int(([^]u8)(&s0.b), lane_region(u8, cur, 25, 1, max_n), masks, ids, cs, log, "Edge_Input.b", 0x20, 0, 256)
+	cap_int(([^]i8)(&s0.sb), lane_region(u8, cur, 26, 1, max_n), masks, ids, cs, log, "Edge_Input.sb", 0x40, -128, 256)
+	cap_int(([^]u16)(&s0.h), lane_region(u16, cur, 10, 1, max_n), masks, ids, cs, log, "Edge_Input.h", 0x80, 0, 65536)
+	cap_int(([^]i16)(&s0.sh), lane_region(u16, cur, 12, 1, max_n), masks, ids, cs, log, "Edge_Input.sh", 0x100, -32768, 65536)
+	cap_int(([^]u32)(&s0.w), lane_region(u32, cur, 0, 1, max_n), masks, ids, cs, log, "Edge_Input.w", 0x200, 0, 4294967296)
+	cap_int(([^]i32)(&s0.sw), lane_region(u32, cur, 4, 1, max_n), masks, ids, cs, log, "Edge_Input.sw", 0x400, -2147483648, 4294967296)
+	cap_int(([^]u64)(&s0.d), lane_region(u16, cur, 14, 1, max_n), masks, ids, cs, log, "Edge_Input.d", 0x800, 9007199254740000, 992)
+	cap_int(([^]i64)(&s0.sd), lane_region(u16, cur, 16, 1, max_n), masks, ids, cs, log, "Edge_Input.sd", 0x1000, -9007199254740991, 992)
 	if write_back { l := Lanes{s_ids = ids}; edge_input_apply(src, cur, max_n, &l) }
 }
 
 @(private = "file")
 edge_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, masks: []u64) {
-	c0 := raw_data(lane_region(u8, cur, 2, 4, max_n))
-	c1 := raw_data(lane_region(u16, cur, 0, 1, max_n))
-	c2 := raw_data(lane_region(u8, cur, 6, 1, max_n))
-	c3 := raw_data(lane_region(u8, cur, 7, 1, max_n))
-	c4 := raw_data(lane_region(u8, cur, 8, 1, max_n))
-	b0 := raw_data(lane_region(u8, base, 2, 4, max_n)) if base != nil else nil
-	b1 := raw_data(lane_region(u16, base, 0, 1, max_n)) if base != nil else nil
-	b2 := raw_data(lane_region(u8, base, 6, 1, max_n)) if base != nil else nil
-	b3 := raw_data(lane_region(u8, base, 7, 1, max_n)) if base != nil else nil
-	b4 := raw_data(lane_region(u8, base, 8, 1, max_n)) if base != nil else nil
+	c0 := raw_data(lane_region(u8, cur, 18, 4, max_n))
+	c1 := raw_data(lane_region(u16, cur, 8, 1, max_n))
+	c2 := raw_data(lane_region(u8, cur, 22, 1, max_n))
+	c3 := raw_data(lane_region(u8, cur, 23, 1, max_n))
+	c4 := raw_data(lane_region(u8, cur, 24, 1, max_n))
+	c5 := raw_data(lane_region(u8, cur, 25, 1, max_n))
+	c6 := raw_data(lane_region(u8, cur, 26, 1, max_n))
+	c7 := raw_data(lane_region(u16, cur, 10, 1, max_n))
+	c8 := raw_data(lane_region(u16, cur, 12, 1, max_n))
+	c9 := raw_data(lane_region(u32, cur, 0, 1, max_n))
+	c10 := raw_data(lane_region(u32, cur, 4, 1, max_n))
+	c11 := raw_data(lane_region(u16, cur, 14, 1, max_n))
+	c12 := raw_data(lane_region(u16, cur, 16, 1, max_n))
+	b0 := raw_data(lane_region(u8, base, 18, 4, max_n)) if base != nil else nil
+	b1 := raw_data(lane_region(u16, base, 8, 1, max_n)) if base != nil else nil
+	b2 := raw_data(lane_region(u8, base, 22, 1, max_n)) if base != nil else nil
+	b3 := raw_data(lane_region(u8, base, 23, 1, max_n)) if base != nil else nil
+	b4 := raw_data(lane_region(u8, base, 24, 1, max_n)) if base != nil else nil
+	b5 := raw_data(lane_region(u8, base, 25, 1, max_n)) if base != nil else nil
+	b6 := raw_data(lane_region(u8, base, 26, 1, max_n)) if base != nil else nil
+	b7 := raw_data(lane_region(u16, base, 10, 1, max_n)) if base != nil else nil
+	b8 := raw_data(lane_region(u16, base, 12, 1, max_n)) if base != nil else nil
+	b9 := raw_data(lane_region(u32, base, 0, 1, max_n)) if base != nil else nil
+	b10 := raw_data(lane_region(u32, base, 4, 1, max_n)) if base != nil else nil
+	b11 := raw_data(lane_region(u16, base, 14, 1, max_n)) if base != nil else nil
+	b12 := raw_data(lane_region(u16, base, 16, 1, max_n)) if base != nil else nil
 	if ids == nil {
-		m: [64]u8
+		m: [64]u16
 		for at := 0; at < max_n; at += 64 {
 			nb := min(64, max_n - at)
 			if base == nil {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 1 | u8(c2[i] != 0) << 2 | u8(c3[i] != 0) << 3 | u8(c4[i] != 0) << 4
+					m[j] = u16(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u16(c1[i] != 0) << 1 | u16(c2[i] != 0) << 2 | u16(c3[i] != 0) << 3 | u16(c4[i] != 0) << 4 | u16(c5[i] != 0) << 5 | u16(c6[i] != 0) << 6 | u16(c7[i] != 0) << 7 | u16(c8[i] != 0) << 8 | u16(c9[i] != 0) << 9 | u16(c10[i] != 0) << 10 | u16(c11[i] != 0) << 11 | u16(c12[i] != 0) << 12
 				}
 			} else {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 1 | u8((c2[i] ~ b2[i]) != 0) << 2 | u8((c3[i] ~ b3[i]) != 0) << 3 | u8((c4[i] ~ b4[i]) != 0) << 4
+					m[j] = u16((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u16((c1[i] ~ b1[i]) != 0) << 1 | u16((c2[i] ~ b2[i]) != 0) << 2 | u16((c3[i] ~ b3[i]) != 0) << 3 | u16((c4[i] ~ b4[i]) != 0) << 4 | u16((c5[i] ~ b5[i]) != 0) << 5 | u16((c6[i] ~ b6[i]) != 0) << 6 | u16((c7[i] ~ b7[i]) != 0) << 7 | u16((c8[i] ~ b8[i]) != 0) << 8 | u16((c9[i] ~ b9[i]) != 0) << 9 | u16((c10[i] ~ b10[i]) != 0) << 10 | u16((c11[i] ~ b11[i]) != 0) << 11 | u16((c12[i] ~ b12[i]) != 0) << 12
 				}
 			}
 			#no_bounds_check for j in 0 ..< nb { masks[at + j] = u64(m[j]) }
@@ -253,19 +405,19 @@ edge_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 		return
 	}
 	if diff_sweeps(ids) {
-		m: [64]u8
+		m: [64]u16
 		for q := 0; q < len(ids); {
 			at := int(ids[q]) &~ 63
 			nb := min(64, max_n - at)
 			if base == nil {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u8(c1[i] != 0) << 1 | u8(c2[i] != 0) << 2 | u8(c3[i] != 0) << 3 | u8(c4[i] != 0) << 4
+					m[j] = u16(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u16(c1[i] != 0) << 1 | u16(c2[i] != 0) << 2 | u16(c3[i] != 0) << 3 | u16(c4[i] != 0) << 4 | u16(c5[i] != 0) << 5 | u16(c6[i] != 0) << 6 | u16(c7[i] != 0) << 7 | u16(c8[i] != 0) << 8 | u16(c9[i] != 0) << 9 | u16(c10[i] != 0) << 10 | u16(c11[i] != 0) << 11 | u16(c12[i] != 0) << 12
 				}
 			} else {
 				#no_bounds_check for j in 0 ..< nb {
 					i := at + j
-					m[j] = u8((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u8((c1[i] ~ b1[i]) != 0) << 1 | u8((c2[i] ~ b2[i]) != 0) << 2 | u8((c3[i] ~ b3[i]) != 0) << 3 | u8((c4[i] ~ b4[i]) != 0) << 4
+					m[j] = u16((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u16((c1[i] ~ b1[i]) != 0) << 1 | u16((c2[i] ~ b2[i]) != 0) << 2 | u16((c3[i] ~ b3[i]) != 0) << 3 | u16((c4[i] ~ b4[i]) != 0) << 4 | u16((c5[i] ~ b5[i]) != 0) << 5 | u16((c6[i] ~ b6[i]) != 0) << 6 | u16((c7[i] ~ b7[i]) != 0) << 7 | u16((c8[i] ~ b8[i]) != 0) << 8 | u16((c9[i] ~ b9[i]) != 0) << 9 | u16((c10[i] ~ b10[i]) != 0) << 10 | u16((c11[i] ~ b11[i]) != 0) << 11 | u16((c12[i] ~ b12[i]) != 0) << 12
 				}
 			}
 			#no_bounds_check for ; q < len(ids) && int(ids[q]) < at + 64; q += 1 { masks[ids[q]] |= u64(m[int(ids[q]) - at]) }
@@ -275,12 +427,12 @@ edge_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 	if base == nil {
 		#no_bounds_check for id in ids {
 			i := int(id)
-			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u64(c1[i] != 0) << 1 | u64(c2[i] != 0) << 2 | u64(c3[i] != 0) << 3 | u64(c4[i] != 0) << 4
+			masks[i] |= u64(c0[i] | c0[1 * max_n + i] | c0[2 * max_n + i] | c0[3 * max_n + i] != 0) << 0 | u64(c1[i] != 0) << 1 | u64(c2[i] != 0) << 2 | u64(c3[i] != 0) << 3 | u64(c4[i] != 0) << 4 | u64(c5[i] != 0) << 5 | u64(c6[i] != 0) << 6 | u64(c7[i] != 0) << 7 | u64(c8[i] != 0) << 8 | u64(c9[i] != 0) << 9 | u64(c10[i] != 0) << 10 | u64(c11[i] != 0) << 11 | u64(c12[i] != 0) << 12
 		}
 	} else {
 		#no_bounds_check for id in ids {
 			i := int(id)
-			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u64((c1[i] ~ b1[i]) != 0) << 1 | u64((c2[i] ~ b2[i]) != 0) << 2 | u64((c3[i] ~ b3[i]) != 0) << 3 | u64((c4[i] ~ b4[i]) != 0) << 4
+			masks[i] |= u64((c0[i] ~ b0[i]) | (c0[1 * max_n + i] ~ b0[1 * max_n + i]) | (c0[2 * max_n + i] ~ b0[2 * max_n + i]) | (c0[3 * max_n + i] ~ b0[3 * max_n + i]) != 0) << 0 | u64((c1[i] ~ b1[i]) != 0) << 1 | u64((c2[i] ~ b2[i]) != 0) << 2 | u64((c3[i] ~ b3[i]) != 0) << 3 | u64((c4[i] ~ b4[i]) != 0) << 4 | u64((c5[i] ~ b5[i]) != 0) << 5 | u64((c6[i] ~ b6[i]) != 0) << 6 | u64((c7[i] ~ b7[i]) != 0) << 7 | u64((c8[i] ~ b8[i]) != 0) << 8 | u64((c9[i] ~ b9[i]) != 0) << 9 | u64((c10[i] ~ b10[i]) != 0) << 10 | u64((c11[i] ~ b11[i]) != 0) << 11 | u64((c12[i] ~ b12[i]) != 0) << 12
 		}
 	}
 }
@@ -288,32 +440,48 @@ edge_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32, 
 @(private = "file")
 edge_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
-	li := lanes_split(l, max_n, 5)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[2 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 2, 4, max_n)[3 * max_n:][:max_n], lane_region(u8, base, 2, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u16, cur, 0, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 0, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
-	lane_put(w, lane_region(u8, cur, 6, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 6, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 7, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 7, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
-	lane_put(w, lane_region(u8, cur, 8, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 8, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	li := lanes_split(l, max_n, 13)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[1 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[2 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 18, 4, max_n)[3 * max_n:][:max_n], lane_region(u8, base, 18, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 8, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 8, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
+	lane_put(w, lane_region(u8, cur, 22, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 22, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 23, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 23, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 24, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 24, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 25, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 25, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 8, 256, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u8, cur, 26, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 26, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 8, 256, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 10, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 10, 1, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 16, 65536, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 16, 65536, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u32, cur, 4, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 4, 1, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 32, 4294967296, 0, 0x0, .Raw)
+	lane_put(w, lane_region(u16, cur, 14, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 14, 1, max_n)[0 * max_n:][:max_n], li.s[11], li.c[11], 10, 992, 0, 0x0, .Delta)
+	lane_put(w, lane_region(u16, cur, 16, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 16, 1, max_n)[0 * max_n:][:max_n], li.s[12], li.c[12], 10, 992, 0, 0x0, .Delta)
 }
 
 @(private = "file")
 edge_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
-	li := lanes_split(l, max_n, 5)
+	li := lanes_split(l, max_n, 13)
 	ok := true
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 2, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 0, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
-	ok &= lane_get(r, lane_region(u8, blk, 6, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 7, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
-	ok &= lane_get(r, lane_region(u8, blk, 8, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 2, 4, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 18, 4, max_n)[3 * max_n:][:max_n], li.s[0], li.c[0], 3, 8, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 8, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 10, 629, 0, 0x0, .Wrap)
+	ok &= lane_get(r, lane_region(u8, blk, 22, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 2, 3, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 23, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 3, 7, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 24, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 2, 4, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 25, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 8, 256, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 26, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 8, 256, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 10, 1, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 16, 65536, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 16, 65536, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u32, blk, 4, 1, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 32, 4294967296, 0, 0x0, .Raw)
+	ok &= lane_get(r, lane_region(u16, blk, 14, 1, max_n)[0 * max_n:][:max_n], li.s[11], li.c[11], 10, 992, 0, 0x0, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 16, 1, max_n)[0 * max_n:][:max_n], li.s[12], li.c[12], 10, 992, 0, 0x0, .Delta)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
-	if !check_quat(lane_region(u8, blk, 2, 4, max_n), li.s[0], li.c[0], max_n, 3) { return .Quat }
+	if !check_quat(lane_region(u8, blk, 18, 4, max_n), li.s[0], li.c[0], max_n, 3) { return .Quat }
 	return .None
 }
 
@@ -321,29 +489,61 @@ edge_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l:
 edge_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: ^Lanes) {
 	s0 := (^Edge_Input)(dst[0])
 	if l.masks == nil {
-		apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 2, 4, max_n), l.s_ids, max_n, 3)
-		apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 0, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.00998916613672496)
-		apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 6, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.5)
-		apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 7, 1, max_n), l.s_ids, max_n, 1, -3.1, 0.5166666666666666)
-		apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 8, 1, max_n), l.s_ids, max_n, 1, -0.3, 0.09999999999999999)
-		apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 2, 4, max_n), l.c_ids, max_n, 3)
-		apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 0, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.00998916613672496)
-		apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 6, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.5)
-		apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 7, 1, max_n), l.c_ids, max_n, 1, -3.1, 0.5166666666666666)
-		apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 8, 1, max_n), l.c_ids, max_n, 1, -0.3, 0.09999999999999999)
+		apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 18, 4, max_n), l.s_ids, max_n, 3)
+		apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 8, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.00998916613672496)
+		apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 22, 1, max_n), l.s_ids, max_n, 1, 0.0, 0.5)
+		apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 23, 1, max_n), l.s_ids, max_n, 1, -3.1, 0.5166666666666666)
+		apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 24, 1, max_n), l.s_ids, max_n, 1, -0.3, 0.09999999999999999)
+		apply_int(([^]u8)(&s0.b), lane_region(u8, blk, 25, 1, max_n), l.s_ids, 0)
+		apply_int(([^]i8)(&s0.sb), lane_region(u8, blk, 26, 1, max_n), l.s_ids, -128)
+		apply_int(([^]u16)(&s0.h), lane_region(u16, blk, 10, 1, max_n), l.s_ids, 0)
+		apply_int(([^]i16)(&s0.sh), lane_region(u16, blk, 12, 1, max_n), l.s_ids, -32768)
+		apply_int(([^]u32)(&s0.w), lane_region(u32, blk, 0, 1, max_n), l.s_ids, 0)
+		apply_int(([^]i32)(&s0.sw), lane_region(u32, blk, 4, 1, max_n), l.s_ids, -2147483648)
+		apply_int(([^]u64)(&s0.d), lane_region(u16, blk, 14, 1, max_n), l.s_ids, 9007199254740000)
+		apply_int(([^]i64)(&s0.sd), lane_region(u16, blk, 16, 1, max_n), l.s_ids, -9007199254740991)
+		apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 18, 4, max_n), l.c_ids, max_n, 3)
+		apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 8, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.00998916613672496)
+		apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 22, 1, max_n), l.c_ids, max_n, 1, 0.0, 0.5)
+		apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 23, 1, max_n), l.c_ids, max_n, 1, -3.1, 0.5166666666666666)
+		apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 24, 1, max_n), l.c_ids, max_n, 1, -0.3, 0.09999999999999999)
+		apply_int(([^]u8)(&s0.b), lane_region(u8, blk, 25, 1, max_n), l.c_ids, 0)
+		apply_int(([^]i8)(&s0.sb), lane_region(u8, blk, 26, 1, max_n), l.c_ids, -128)
+		apply_int(([^]u16)(&s0.h), lane_region(u16, blk, 10, 1, max_n), l.c_ids, 0)
+		apply_int(([^]i16)(&s0.sh), lane_region(u16, blk, 12, 1, max_n), l.c_ids, -32768)
+		apply_int(([^]u32)(&s0.w), lane_region(u32, blk, 0, 1, max_n), l.c_ids, 0)
+		apply_int(([^]i32)(&s0.sw), lane_region(u32, blk, 4, 1, max_n), l.c_ids, -2147483648)
+		apply_int(([^]u64)(&s0.d), lane_region(u16, blk, 14, 1, max_n), l.c_ids, 9007199254740000)
+		apply_int(([^]i64)(&s0.sd), lane_region(u16, blk, 16, 1, max_n), l.c_ids, -9007199254740991)
 		return
 	}
-	li := lanes_split(l, max_n, 5)
-	apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 2, 4, max_n), li.s[0], max_n, 3)
-	apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 0, 1, max_n), li.s[1], max_n, 1, 0.0, 0.00998916613672496)
-	apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 6, 1, max_n), li.s[2], max_n, 1, 0.0, 0.5)
-	apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 7, 1, max_n), li.s[3], max_n, 1, -3.1, 0.5166666666666666)
-	apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 8, 1, max_n), li.s[4], max_n, 1, -0.3, 0.09999999999999999)
-	apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 2, 4, max_n), li.c[0], max_n, 3)
-	apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 0, 1, max_n), li.c[1], max_n, 1, 0.0, 0.00998916613672496)
-	apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 6, 1, max_n), li.c[2], max_n, 1, 0.0, 0.5)
-	apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 7, 1, max_n), li.c[3], max_n, 1, -3.1, 0.5166666666666666)
-	apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 8, 1, max_n), li.c[4], max_n, 1, -0.3, 0.09999999999999999)
+	li := lanes_split(l, max_n, 13)
+	apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 18, 4, max_n), li.s[0], max_n, 3)
+	apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 8, 1, max_n), li.s[1], max_n, 1, 0.0, 0.00998916613672496)
+	apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 22, 1, max_n), li.s[2], max_n, 1, 0.0, 0.5)
+	apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 23, 1, max_n), li.s[3], max_n, 1, -3.1, 0.5166666666666666)
+	apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 24, 1, max_n), li.s[4], max_n, 1, -0.3, 0.09999999999999999)
+	apply_int(([^]u8)(&s0.b), lane_region(u8, blk, 25, 1, max_n), li.s[5], 0)
+	apply_int(([^]i8)(&s0.sb), lane_region(u8, blk, 26, 1, max_n), li.s[6], -128)
+	apply_int(([^]u16)(&s0.h), lane_region(u16, blk, 10, 1, max_n), li.s[7], 0)
+	apply_int(([^]i16)(&s0.sh), lane_region(u16, blk, 12, 1, max_n), li.s[8], -32768)
+	apply_int(([^]u32)(&s0.w), lane_region(u32, blk, 0, 1, max_n), li.s[9], 0)
+	apply_int(([^]i32)(&s0.sw), lane_region(u32, blk, 4, 1, max_n), li.s[10], -2147483648)
+	apply_int(([^]u64)(&s0.d), lane_region(u16, blk, 14, 1, max_n), li.s[11], 9007199254740000)
+	apply_int(([^]i64)(&s0.sd), lane_region(u16, blk, 16, 1, max_n), li.s[12], -9007199254740991)
+	apply_quat(([^][4]f32)(&s0.rot), lane_region(u8, blk, 18, 4, max_n), li.c[0], max_n, 3)
+	apply_f32(([^]f32)(&s0.turn), lane_region(u16, blk, 8, 1, max_n), li.c[1], max_n, 1, 0.0, 0.00998916613672496)
+	apply_f32(([^]f32)(&s0.part), lane_region(u8, blk, 22, 1, max_n), li.c[2], max_n, 1, 0.0, 0.5)
+	apply_f32(([^]f32)(&s0.low), lane_region(u8, blk, 23, 1, max_n), li.c[3], max_n, 1, -3.1, 0.5166666666666666)
+	apply_f32(([^]f32)(&s0.dip), lane_region(u8, blk, 24, 1, max_n), li.c[4], max_n, 1, -0.3, 0.09999999999999999)
+	apply_int(([^]u8)(&s0.b), lane_region(u8, blk, 25, 1, max_n), li.c[5], 0)
+	apply_int(([^]i8)(&s0.sb), lane_region(u8, blk, 26, 1, max_n), li.c[6], -128)
+	apply_int(([^]u16)(&s0.h), lane_region(u16, blk, 10, 1, max_n), li.c[7], 0)
+	apply_int(([^]i16)(&s0.sh), lane_region(u16, blk, 12, 1, max_n), li.c[8], -32768)
+	apply_int(([^]u32)(&s0.w), lane_region(u32, blk, 0, 1, max_n), li.c[9], 0)
+	apply_int(([^]i32)(&s0.sw), lane_region(u32, blk, 4, 1, max_n), li.c[10], -2147483648)
+	apply_int(([^]u64)(&s0.d), lane_region(u16, blk, 14, 1, max_n), li.c[11], 9007199254740000)
+	apply_int(([^]i64)(&s0.sd), lane_region(u16, blk, 16, 1, max_n), li.c[12], -9007199254740991)
 }
 
 // ---- Messages ----
@@ -366,6 +566,14 @@ edge_mput_Edge_Note :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Edge
 	if !mput_f32(w, o, ([^]f32)(&m.part), 1, 0.0, 0.5, 2.0, 3, 2, 0, false, 0.0, 2) { return false }
 	if !mput_f32(w, o, ([^]f32)(&m.low), 1, -3.1, 0.5166666666666666, 1.9354838709677422, 7, 3, 0, false, 0.0, 3) { return false }
 	if !mput_f32(w, o, ([^]f32)(&m.dip), 1, -0.3, 0.09999999999999999, 10.0, 4, 2, 0, false, 0.0, 4) { return false }
+	mput_int(w, o, i64(m.b), 0, 256, 8, 0, 5)
+	mput_int(w, o, i64(m.sb), -128, 256, 8, 0, 6)
+	mput_int(w, o, i64(m.h), 0, 65536, 16, 0, 7)
+	mput_int(w, o, i64(m.sh), -32768, 65536, 16, 0, 8)
+	mput_int(w, o, i64(m.w), 0, 4294967296, 32, 0, 9)
+	mput_int(w, o, i64(m.sw), -2147483648, 4294967296, 32, 0, 10)
+	mput_int(w, o, i64(m.d), 9007199254740000, 992, 10, 0, 11)
+	mput_int(w, o, i64(m.sd), -9007199254740991, 992, 10, 0, 12)
 	return true
 }
 
@@ -376,6 +584,30 @@ edge_mget_Edge_Note :: #force_inline proc(r: ^bits.Reader, m: ^Edge_Note, a: ^Ms
 	if !mget_f32(r, ([^]f32)(&m.part), 1, 0.0, 0.5, 3, 2, 0, 0.0) { return .Range }
 	if !mget_f32(r, ([^]f32)(&m.low), 1, -3.1, 0.5166666666666666, 7, 3, 0, 0.0) { return .Range }
 	if !mget_f32(r, ([^]f32)(&m.dip), 1, -0.3, 0.09999999999999999, 4, 2, 0, 0.0) { return .Range }
+	v19, ok19 := mget_int(r, 0, 256, 8, 0)
+	if !ok19 { return .Range }
+	m.b = auto_cast v19
+	v20, ok20 := mget_int(r, -128, 256, 8, 0)
+	if !ok20 { return .Range }
+	m.sb = auto_cast v20
+	v21, ok21 := mget_int(r, 0, 65536, 16, 0)
+	if !ok21 { return .Range }
+	m.h = auto_cast v21
+	v22, ok22 := mget_int(r, -32768, 65536, 16, 0)
+	if !ok22 { return .Range }
+	m.sh = auto_cast v22
+	v23, ok23 := mget_int(r, 0, 4294967296, 32, 0)
+	if !ok23 { return .Range }
+	m.w = auto_cast v23
+	v24, ok24 := mget_int(r, -2147483648, 4294967296, 32, 0)
+	if !ok24 { return .Range }
+	m.sw = auto_cast v24
+	v25, ok25 := mget_int(r, 9007199254740000, 992, 10, 0)
+	if !ok25 { return .Range }
+	m.d = auto_cast v25
+	v26, ok26 := mget_int(r, -9007199254740991, 992, 10, 0)
+	if !ok26 { return .Range }
+	m.sd = auto_cast v26
 	return .None
 }
 
@@ -385,7 +617,7 @@ edge_msg_put_any :: proc(o: ^Msg_Out, msg: rawptr) -> bool {
 	staged, ok: bool
 	switch &v in (^Edge_Msg)(msg)^ {
 	case Edge_Note:
-		w, staged = msg_begin(o, 29)
+		w, staged = msg_begin(o, 161)
 		mput_tag(&w, 0, 0)
 		ok = edge_mput_Edge_Note(&w, o, &v)
 	case:
@@ -415,6 +647,14 @@ edge_msg_leaves := [?]string{
 	"Edge_Note.part",
 	"Edge_Note.low",
 	"Edge_Note.dip",
+	"Edge_Note.b",
+	"Edge_Note.sb",
+	"Edge_Note.h",
+	"Edge_Note.sh",
+	"Edge_Note.w",
+	"Edge_Note.sw",
+	"Edge_Note.d",
+	"Edge_Note.sd",
 }
 
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
@@ -430,7 +670,7 @@ edge_msg_decode :: proc(c: ^Codec, data: []u8, out: []Edge_Msg, a: ^Msg_Arena, s
 
 @(private = "file")
 edge_kinds := [?]Kind{
-	{name = "Edge_Row", fields = 5, row = 9, lanes = {0, 1, 7}, full_bits = 28, field_names = edge_edge_row_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
+	{name = "Edge_Row", fields = 13, row = 27, lanes = {2, 5, 9}, full_bits = 160, field_names = edge_edge_row_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 		capture = edge_edge_row_capture, diff = edge_edge_row_diff, put = edge_edge_row_put, get = edge_edge_row_get, apply = edge_edge_row_apply, smooth_w = 8, smooth = edge_edge_row_smooth, raw = edge_edge_row_raw},
 }
 
@@ -461,6 +701,38 @@ edge_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Edge_Row.dip's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
+	if string(reflect.struct_field_by_name(Edge_Row, "b").tag) != `wire:"min=0,max=255"` {
+		if log != nil { log(.Error, "wire: Edge_Row.b's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "sb").tag) != `wire:"min=-128,max=127"` {
+		if log != nil { log(.Error, "wire: Edge_Row.sb's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "h").tag) != `wire:"min=0,max=65535"` {
+		if log != nil { log(.Error, "wire: Edge_Row.h's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "sh").tag) != `wire:"min=-32768,max=32767"` {
+		if log != nil { log(.Error, "wire: Edge_Row.sh's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "w").tag) != `wire:"min=0,max=4294967295"` {
+		if log != nil { log(.Error, "wire: Edge_Row.w's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "sw").tag) != `wire:"min=-2147483648,max=2147483647"` {
+		if log != nil { log(.Error, "wire: Edge_Row.sw's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "d").tag) != `wire:"min=9007199254740000,max=9007199254740991"` {
+		if log != nil { log(.Error, "wire: Edge_Row.d's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Row, "sd").tag) != `wire:"min=-9007199254740991,max=-9007199254740000"` {
+		if log != nil { log(.Error, "wire: Edge_Row.sd's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
 	if string(reflect.struct_field_by_name(Edge_Input, "rot").tag) != `wire:"quat=3"` {
 		if log != nil { log(.Error, "wire: Edge_Input.rot's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
@@ -479,6 +751,38 @@ edge_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 	}
 	if string(reflect.struct_field_by_name(Edge_Input, "dip").tag) != `wire:"min=-0.3,max=0,q=0.1"` {
 		if log != nil { log(.Error, "wire: Edge_Input.dip's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "b").tag) != `wire:"min=0,max=255"` {
+		if log != nil { log(.Error, "wire: Edge_Input.b's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "sb").tag) != `wire:"min=-128,max=127"` {
+		if log != nil { log(.Error, "wire: Edge_Input.sb's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "h").tag) != `wire:"min=0,max=65535"` {
+		if log != nil { log(.Error, "wire: Edge_Input.h's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "sh").tag) != `wire:"min=-32768,max=32767"` {
+		if log != nil { log(.Error, "wire: Edge_Input.sh's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "w").tag) != `wire:"min=0,max=4294967295"` {
+		if log != nil { log(.Error, "wire: Edge_Input.w's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "sw").tag) != `wire:"min=-2147483648,max=2147483647"` {
+		if log != nil { log(.Error, "wire: Edge_Input.sw's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "d").tag) != `wire:"min=9007199254740000,max=9007199254740991"` {
+		if log != nil { log(.Error, "wire: Edge_Input.d's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Input, "sd").tag) != `wire:"min=-9007199254740991,max=-9007199254740000"` {
+		if log != nil { log(.Error, "wire: Edge_Input.sd's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
 	if string(reflect.struct_field_by_name(Edge_Note, "rot").tag) != `wire:"quat=3"` {
@@ -501,8 +805,40 @@ edge_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Edge_Note.dip's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
+	if string(reflect.struct_field_by_name(Edge_Note, "b").tag) != `wire:"min=0,max=255"` {
+		if log != nil { log(.Error, "wire: Edge_Note.b's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "sb").tag) != `wire:"min=-128,max=127"` {
+		if log != nil { log(.Error, "wire: Edge_Note.sb's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "h").tag) != `wire:"min=0,max=65535"` {
+		if log != nil { log(.Error, "wire: Edge_Note.h's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "sh").tag) != `wire:"min=-32768,max=32767"` {
+		if log != nil { log(.Error, "wire: Edge_Note.sh's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "w").tag) != `wire:"min=0,max=4294967295"` {
+		if log != nil { log(.Error, "wire: Edge_Note.w's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "sw").tag) != `wire:"min=-2147483648,max=2147483647"` {
+		if log != nil { log(.Error, "wire: Edge_Note.sw's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "d").tag) != `wire:"min=9007199254740000,max=9007199254740991"` {
+		if log != nil { log(.Error, "wire: Edge_Note.d's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Note, "sd").tag) != `wire:"min=-9007199254740991,max=-9007199254740000"` {
+		if log != nil { log(.Error, "wire: Edge_Note.sd's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
 	c = Codec{kinds = edge_kinds[:], wire_order = edge_wire_order[:], build_hash = EDGE_BUILD_HASH, gen_version = 4}
-	c.input = {name = "input", fields = 5, row = 9, lanes = {0, 1, 7}, full_bits = 28, field_names = edge_input_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
+	c.input = {name = "input", fields = 13, row = 27, lanes = {2, 5, 9}, full_bits = 160, field_names = edge_input_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 	capture = edge_input_capture, diff = edge_input_diff, put = edge_input_put, get = edge_input_get, apply = edge_input_apply}
 	c.msgs = Msg_Table{count = 1, id_bits = 0, put = edge_msg_put_any, get = edge_msg_get_any, leaf_names = edge_msg_leaves[:], stride = size_of(Edge_Msg), arena = EDGE_MSG_ARENA}
 	return c, true

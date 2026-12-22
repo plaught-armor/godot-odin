@@ -236,6 +236,17 @@ Bad :: struct { u: U `wire:"nil"` }'
 	'quat=24: 3 to 23 bits|Bad :: struct { r: quaternion128 `wire:"quat=24"` }'
 	'needs zero on the grid|Bad :: struct { v: [2]f32 `wire:"min=-1,max=1,q=0.3,norm<=1"` }'
 	'needs zero in the range|Bad :: struct { v: [2]f32 `wire:"min=1,max=3,q=0.5,norm<=2"` }'
+	'max=256 does not fit a u8, 0 to 255|Bad :: struct { v: u8 `wire:"min=1,max=256"` }'
+	'max=255 does not fit an i8, -128 to 127|Bad :: struct { v: i8 `wire:"min=0,max=255"` }'
+	'min=-1 does not fit a u8, 0 to 255|Bad :: struct { v: u8 `wire:"min=-1,max=1"` }'
+	'min=-129 does not fit an i8, -128 to 127|Bad :: struct { v: i8 `wire:"min=-129,max=0"` }'
+	'max=65536 does not fit a u16, 0 to 65535|Bad :: struct { v: u16 `wire:"min=1,max=65536"` }'
+	'max=32768 does not fit an i16, -32768 to 32767|Bad :: struct { v: i16 `wire:"min=0,max=32768"` }'
+	'max=4294967296 does not fit a u32, 0 to 4294967295|Bad :: struct { v: u32 `wire:"min=1,max=4294967296"` }'
+	'min=-2147483649 does not fit an i32, -2147483648 to 2147483647|Bad :: struct { v: i32 `wire:"min=-2147483649,max=0"` }'
+	'min=-1 does not fit a u64|Bad :: struct { v: u64 `wire:"min=-1,max=1"` }'
+	'max=9007199254740992 is past 2^53 - 1|Bad :: struct { v: u64 `wire:"min=9007199254740000,max=9007199254740993"` }'
+	'min=-9007199254740992 is past 2^53 - 1|Bad :: struct { v: i64 `wire:"min=-9007199254740992,max=-9007199254740000"` }'
 )
 badpkg=$(mktemp -d "$scratch/badmsg.XXXXXX")
 for entry in "${bad_msgs[@]}"; do

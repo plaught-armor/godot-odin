@@ -9,6 +9,14 @@ Edge_Row :: struct {
 	part: f32 `wire:"min=0,max=1,q=0.6"`, // 1.7
 	low:  f32 `wire:"min=-3.1,max=0,q=0.6"`, // 5.2, and 3.1 / 6 * 6 rounds past 3.1
 	dip:  f32 `wire:"min=-0.3,max=0,q=0.1"`, // 3, and 0.1 * 3 rounds past 0.3
+	b:    u8  `wire:"min=0,max=255"`, // every integer type at its limits
+	sb:   i8  `wire:"min=-128,max=127"`,
+	h:    u16 `wire:"min=0,max=65535"`,
+	sh:   i16 `wire:"min=-32768,max=32767"`,
+	w:    u32 `wire:"min=0,max=4294967295"`,
+	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
+	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
+	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
 }
 
 Edge_Input :: struct {
@@ -17,6 +25,14 @@ Edge_Input :: struct {
 	part: f32 `wire:"min=0,max=1,q=0.6"`, // 1.7
 	low:  f32 `wire:"min=-3.1,max=0,q=0.6"`, // 5.2, and 3.1 / 6 * 6 rounds past 3.1
 	dip:  f32 `wire:"min=-0.3,max=0,q=0.1"`, // 3, and 0.1 * 3 rounds past 0.3
+	b:    u8  `wire:"min=0,max=255"`, // every integer type at its limits
+	sb:   i8  `wire:"min=-128,max=127"`,
+	h:    u16 `wire:"min=0,max=65535"`,
+	sh:   i16 `wire:"min=-32768,max=32767"`,
+	w:    u32 `wire:"min=0,max=4294967295"`,
+	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
+	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
+	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
 }
 
 Edge_Note :: struct {
@@ -25,4 +41,12 @@ Edge_Note :: struct {
 	part: f32 `wire:"min=0,max=1,q=0.6"`, // 1.7
 	low:  f32 `wire:"min=-3.1,max=0,q=0.6"`, // 5.2, and 3.1 / 6 * 6 rounds past 3.1
 	dip:  f32 `wire:"min=-0.3,max=0,q=0.1"`, // 3, and 0.1 * 3 rounds past 0.3
+	b:    u8  `wire:"min=0,max=255"`, // every integer type at its limits
+	sb:   i8  `wire:"min=-128,max=127"`,
+	h:    u16 `wire:"min=0,max=65535"`,
+	sh:   i16 `wire:"min=-32768,max=32767"`,
+	w:    u32 `wire:"min=0,max=4294967295"`,
+	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
+	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
+	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
 }

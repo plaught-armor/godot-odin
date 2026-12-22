@@ -73,6 +73,9 @@ values 0, 1, 2, and so on.
 `wrap` field wraps at `max - min`: `min=0,max=1,q=0.6` sends 0, 0.5 and 1. A value comes back at
 most `q / 2` off.
 
+An integer's `min` and `max` must fit its type, or codecgen stops: `u8` with `min=1,max=256` would
+come back as 0 at the top. A 64-bit one takes bounds up to 2^53 - 1 either way.
+
 `norm<=L` holds a vector to a length of `L`. A longer one is shortened when it is captured or put in a
 message, logged and counted as a clamp; one that arrives longer than `L` is refused with its packet,
 so a client cannot send a stick that moves it faster. Zero must be a step of the field's grid, a whole

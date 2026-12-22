@@ -18,6 +18,7 @@
 //   quaternion:         quat=N                 smallest-three, 2 + 3N bits, N 3 to 23 (quaternion128,
 //                                              Quaternion or [4]f32 in x, y, z, w order)
 //   integer:            min=A,max=B            v - A in bits(B - A), Delta coded
+//                                              (both must fit the type and 2^53 - 1)
 //   untagged integer, f32, bool, enum, bit_set: sent as their bits (enums as their index,
 //                       bit_sets as card(E) bits), Raw coded
 // Godot's Vector2, Vector3, Vector4 and Quaternion take the same tags as [N]f32.
@@ -526,6 +527,15 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 			if ranged {
 				if !tag.has_min || !tag.has_max || tag.has_q || tag.wrap { die("%s: a ranged integer takes min and max only", pos) }
 				if tag.min != math.floor(tag.min) || tag.max != math.floor(tag.max) || tag.max <= tag.min { die("%s: integer min < max", pos) }
+				// A bound the type cannot hold would decode as another value, and one past 2^53 - 1 may
+				// already have been rounded when it was parsed.
+				lo := -math.ldexp(f64(1), size * 8 - 1) if signed else 0
+				hi := math.ldexp(f64(1), size * 8 - (1 if signed else 0)) - 1
+				for bound, i in ([2]f64{tag.min, tag.max}) {
+					key := "min" if i == 0 else "max"
+					if bound < lo || bound > hi { die("%s: %s=%.0f does not fit %s %s, %.0f to %.0f", pos, key, bound, "an" if v.name[0] == 'i' else "a", v.name, lo, hi) }
+					if abs(bound) > 1 << 53 - 1 { die("%s: %s=%.0f is past 2^53 - 1, where a tag's numbers stop being exact", pos, key, bound) }
+				}
 				steps := u64(i64(tag.max) - i64(tag.min)) + 1
 				if steps > u64(1) << 32 { die("%s: range past 32 bits", pos) }
 				f.form, f.steps, f.imin = .Int, steps, i64(tag.min)
@@ -534,7 +544,6 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 				if size > 4 { die("%s: an untagged %s is past 32 bits: give it min and max", pos, v.name) }
 				f.form, f.bits, f.steps, f.bits_type = .Bits, size * 8, u64(1) << uint(size * 8), unsigned_of(size)
 				f.valid = f.steps - 1
-				_ = signed
 			}
 		case ^ast.Enum_Type:
 			count, size := enum_info(d, v, pos)
