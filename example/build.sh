@@ -187,6 +187,7 @@ codecs=(
 	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
 	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
 	"codec/codec_gen_wide_test.odin|../wire/codec --package codec --wire ../ --prefix wide_ --state Test_Wide --state Test_Unit --seed 0x77de"
+	"codec/codec_gen_edge_test.odin|../wire/codec --package codec --wire ../ --prefix edge_ --state Edge_Row --input Edge_Input --message Edge_Note --no-shuffle"
 	"codec/codec_gen_msg_test.odin|../wire/codec --package codec --wire ../ --prefix msg_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d73"
 	"codec/codec_gen_msg_seed_test.odin|../wire/codec --package codec --wire ../ --prefix msgseed_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d74"
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
@@ -231,6 +232,8 @@ Bad :: struct { u: U `wire:"nil"` }'
 	'use []T with max=N|Bad :: struct { v: [dynamic]u8 }'
 	'has no fields|Bad :: struct {}'
 	'given twice|Bad :: struct { x: u8 }|--message Bad'
+	'quat=2: 3 to 23 bits|Bad :: struct { r: quaternion128 `wire:"quat=2"` }'
+	'quat=24: 3 to 23 bits|Bad :: struct { r: quaternion128 `wire:"quat=24"` }'
 	'needs zero on the grid|Bad :: struct { v: [2]f32 `wire:"min=-1,max=1,q=0.3,norm<=1"` }'
 	'needs zero in the range|Bad :: struct { v: [2]f32 `wire:"min=1,max=3,q=0.5,norm<=2"` }'
 )

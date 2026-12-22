@@ -540,7 +540,7 @@ ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) ->
 
 // Smallest-three quaternions: the largest of x, y, z, w (by magnitude) is left out, its sign made
 // positive by negating the whole quaternion, and the other three, each in [-1/sqrt 2, 1/sqrt 2],
-// go out in `bits` bits each. index is the left-out component, 0 to 3 in x, y, z, w order.
+// go out in `bits` bits each, 3 to 23. index is the left-out component, 0 to 3 in x, y, z, w order.
 QUAT_RANGE :: 0.70710678118654752
 
 quat_pack :: proc "contextless" (q: [4]f32, bits: uint) -> (index: u32, c: [3]u32) {
@@ -559,8 +559,9 @@ quat_pack :: proc "contextless" (q: [4]f32, bits: uint) -> (index: u32, c: [3]u3
 	return
 }
 
-// quat_unpack rebuilds a unit quaternion; ok is false when the three sent components square-sum
-// past 1 by more than the rounding of `bits` bits allows.
+// quat_unpack rebuilds a unit quaternion; ok is false when the three sent components square-sum past
+// 1, which no part left out could make a length of 1. quat_pack never sends such a one from 3 bits
+// up: it leaves out the largest, so the other three sum to 3/4 at most, 0.847 with 3 bits' rounding.
 quat_unpack :: proc "contextless" (index: u32, c: [3]u32, bits: uint) -> (q: [4]f32, ok: bool) {
 	steps := f32(u32(1) << bits - 1)
 	sum: f32
@@ -572,8 +573,7 @@ quat_unpack :: proc "contextless" (index: u32, c: [3]u32, bits: uint) -> (q: [4]
 		sum += v * v
 		j += 1
 	}
-	eps := 3 * (2 * QUAT_RANGE / steps)
-	if index > 3 || sum > 1 + eps { return {}, false }
-	q[index] = intrinsics.sqrt(max(1 - sum, 0))
+	if index > 3 || sum > 1 { return {}, false }
+	q[index] = intrinsics.sqrt(1 - sum)
 	return q, true
 }

@@ -193,6 +193,75 @@ test_bits_quat :: proc(t: ^testing.T) {
 	testing.expect(t, !ok)
 }
 
+// At every width a quat tag takes, 3 to 23 bits: each unit quaternion comes back near itself, half
+// turns between two axes and four equal parts included, and each component fits its bits.
+@(test)
+test_bits_quat_widths :: proc(t: ^testing.T) {
+	r := rand.create(5)
+	g := rand.default_random_generator(&r)
+	h := f32(QUAT_RANGE)
+	fixed := [?][4]f32{{1, 0, 0, 0}, {0, 0, 0, -1}, {0, h, 0, h}, {h, 0, 0, -h}, {-h, h, 0, 0}, {0, 0, h, h}, {0.5, 0.5, 0.5, 0.5}, {-0.5, 0.5, -0.5, 0.5}}
+	for width in uint(3) ..= 23 {
+		q_step := 2 * QUAT_RANGE / f64(u32(1) << width - 1)
+		for i in 0 ..< 20000 {
+			q: [4]f32
+			if i < len(fixed) {
+				q = fixed[i]
+			} else {
+				for &x in q { x = rand.float32_range(-1, 1, g) }
+				l := math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+				if l < 0.01 { continue }
+				q /= l
+			}
+			index, c := quat_pack(q, width)
+			u, ok := quat_unpack(index, c, width)
+			// Each sent part is off by half a step at most, and the part left out, at least 0.5, by
+			// under twice the three together.
+			d, d2: f64
+			for x, j in q { d += f64(x) * f64(u[j]) }
+			s: f64 = -1 if d < 0 else 1
+			for x, j in q { d2 += (f64(x) - s * f64(u[j])) * (f64(x) - s * f64(u[j])) }
+			if !testing.expectf(t, ok && c[0] | c[1] | c[2] < 1 << width && math.sqrt(d2) <= 3.5 * q_step + 1e-6, "%d bits: %v packs to %d %v and comes back %v, %v", width, q, index, c, u, ok) { return }
+		}
+	}
+}
+
+// Whatever quat_unpack takes has length 1: every triple at 3 to 6 bits, random ones at 10 and 23.
+@(test)
+test_bits_quat_length :: proc(t: ^testing.T) {
+	check :: proc(t: ^testing.T, c: [3]u32, width: uint, taken, refused: ^int) -> bool {
+		steps := f64(u32(1) << width - 1)
+		sum: f64
+		for k in c {
+			v := f64(k) / steps * (2 * QUAT_RANGE) - QUAT_RANGE
+			sum += v * v
+		}
+		q, ok := quat_unpack(c[0] & 3, c, width)
+		n2: f64
+		for x in q { n2 += f64(x) * f64(x) }
+		if ok { taken^ += 1 } else { refused^ += 1 }
+		good := abs(n2 - 1) < 1e-6 && sum < 1 + 1e-6 if ok else sum > 1 - 1e-6
+		return testing.expectf(t, good, "%d bits: %v, squares %v, taken %v with length squared %v", width, c, sum, ok, n2)
+	}
+	for width in uint(3) ..= 6 {
+		taken, refused := 0, 0
+		n := u32(1) << width
+		for a in 0 ..< n { for b in 0 ..< n { for c in 0 ..< n { if !check(t, {a, b, c}, width, &taken, &refused) { return } } } }
+		testing.expect(t, taken > 0 && refused > 0)
+	}
+	r := rand.create(6)
+	g := rand.default_random_generator(&r)
+	for width in ([2]uint{10, 23}) {
+		taken, refused := 0, 0
+		for _ in 0 ..< 200000 {
+			c: [3]u32
+			for &k in c { k = rand.uint32(g) & (1 << width - 1) }
+			if !check(t, c, width, &taken, &refused) { return }
+		}
+		testing.expect(t, taken > 0 && refused > 0)
+	}
+}
+
 // id_inverse is the inverse of an odd mul modulo 2^bits (Newton's iteration).
 @(private = "file")
 id_inverse :: proc(mul: u32, bits: uint) -> u32 {

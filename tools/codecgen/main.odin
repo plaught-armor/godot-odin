@@ -14,7 +14,7 @@
 //                       ...,wrap               an angle: taken mod the range, Wrap coded
 //                       ...,norm<=L            a vector whose norm is checked against L
 //                                              (zero must be a step of its grid)
-//   quaternion:         quat=N                 smallest-three, 2 + 3N bits (quaternion128,
+//   quaternion:         quat=N                 smallest-three, 2 + 3N bits, N 3 to 23 (quaternion128,
 //                                              Quaternion or [4]f32 in x, y, z, w order)
 //   integer:            min=A,max=B            v - A in bits(B - A), Delta coded
 //   untagged integer, f32, bool, enum, bit_set: sent as their bits (enums as their index,
@@ -334,7 +334,9 @@ parse_tag :: proc(raw: string, pos: string) -> (t: Tag, whole: string) {
 			t.q, t.has_q = num(it[2:], pos, "q"), true
 		case strings.has_prefix(it, "quat="):
 			t.quat = int(num(it[5:], pos, "quat"))
-			if t.quat < 2 || t.quat > 24 { die("%s: quat=%d: 2 to 24 bits per component", pos, t.quat) }
+			// At 2 bits an honest rotation can round to a length past 1, which decode refuses; at 24
+			// a part of 1/sqrt 2 rounds up to 2^24, past its bits, and comes back with its sign turned.
+			if t.quat < 3 || t.quat > 23 { die("%s: quat=%d: 3 to 23 bits per component", pos, t.quat) }
 		case it == "enum":
 		// accepted for readability; enums are found by type
 		case:
