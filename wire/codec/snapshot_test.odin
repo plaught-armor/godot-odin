@@ -295,6 +295,38 @@ snap_round_trip :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
+// The capture's masks in every selection form (capture_check, ODIN_TEST): a bitset of nearly every
+// slot, a selection diff_sweeps takes and an id list against a dense record, a sparse record after
+// a dense one, and gone ids in a dense record's tick. Nearly every slot present, so the bitset form
+// comes; churn only on the few-change ticks, so presence stays high.
+@(test)
+snap_capture_masks :: proc(t: ^testing.T) {
+	w: World
+	if !testing.expect(t, world_init(t, &w, 23)) { return }
+	defer world_destroy(&w)
+	for k in 0 ..< 2 {
+		max_n := SHIPS if k == 0 else UNITS
+		for _ in 0 ..< max_n * 19 / 20 {
+			id, ok := server_spawn(&w.server, k)
+			if !testing.expect(t, ok) { return }
+			if k == 0 { new_ship(&w, id) } else { new_unit(&w, id) }
+		}
+	}
+	capture_forms = {}
+	changes := [?]int{100, 60, 5, 1, 5, 1, 100, 1, 60, 5, 60, 1}
+	for _ in 0 ..< 3 {
+		for c in changes {
+			world_step(&w, c <= 5, change = c)
+			if !testing.expect(t, server_capture(&w.server)) { return }
+			pkt, _ := server_encode(&w.server, &w.peer)
+			if pkt != nil && !world_apply(t, &w, pkt) { return }
+			testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+		}
+	}
+	for c, i in capture_forms { testing.expectf(t, c > 0, "form %d never came (%v)", i, capture_forms) }
+	testing.expect_value(t, errors, 0)
+}
+
 // The round trip as a property over builds and play: each build of the schema (two shuffle seeds
 // and none) under several game seeds decodes every applied tick to the server's quantized state.
 @(test)
