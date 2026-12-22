@@ -734,6 +734,7 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 			pred_bind(c)
 			codec.predict_reset(&c.pred)
 			codec.clock_reset(&c.clock)
+			c.acked = 0
 		}
 	case .Disconnected, .Timed_Out:
 		if ev.conn == c.conn { c.connected = false } // else an old connection, replaced since

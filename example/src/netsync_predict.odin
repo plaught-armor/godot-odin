@@ -7,7 +7,9 @@
 // Every misprediction must have a cause in the ticks it judges: a knock, or a tick the server
 // stepped from a repeated input (inputs_for not fresh) that differs from the client's. Repeats in a
 // row fall in one misprediction. A misprediction with no cause is a determinism bug and fails the
-// case, as does a cause with none. The snapshot headers must carry the server's input slack.
+// case, and so does one whose ship was where the server had it, or a ship elsewhere with none (an
+// input may differ by too little to move the ship one step of its codec: no cause, counted apart).
+// The snapshot headers must carry the server's input slack.
 // net_case_restart replaces the server mid-game with a new one, which the client reconnects to.
 // src/gen_pred_codec.odin is the codec (tools/codecgen, build.sh checks it is current).
 package example
@@ -16,6 +18,7 @@ import "base:intrinsics"
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
+import "core:strings"
 import "wire:transport"
 import "wire:crypto"
 import "wire:endpoint"
@@ -79,14 +82,18 @@ Pred_Sim :: struct {
 	repeat:     [PRED_LOG]bool,
 	knocked:    [PRED_LOG]bool,
 	held:       [PRED_LOG]bool,
+	// The ship after each tick's step, the server's and the client's last one of that tick.
+	spos, cpos: [PRED_LOG][3]f32,
 	// Each compared snapshot T judges the ticks after base (the last tick the prediction took the
-	// server's state at) up to T: it must mispredict if and only if one of them was knocked or
-	// stepped from another input than the client's.
+	// server's state at) up to T: it must mispredict if and only if the two ships differ at T in
+	// the codec's steps, and then one of those ticks was knocked or stepped from another input than
+	// the client's.
 	base:       u32,
 	knock_w:    int, // mispredicts with a knock in their ticks
 	input_w:    int, // mispredicts with no knock, a repeated input differing from the client's
-	unexplained: int, // mispredicts with no cause
-	missed:     int, // causes with no mispredict
+	unexplained: int, // mispredicts with no cause, or of a ship that was right
+	missed:     int, // no mispredict, of a ship that was wrong
+	diff_small: int, // repeated inputs differing from the client's that left the ship right
 	fresh_diff: int, // fresh inputs differing from the client's: a codec or capture bug
 	same_rep:   int, // repeated inputs equal to the client's: no cause
 	diff_rep:   int, // repeated inputs differing from the client's
@@ -118,6 +125,13 @@ pred_client_step :: proc(user: rawptr, tick: u32, replay: bool) {
 		s.bad += 1 // a replay must step from the input the live step took
 	}
 	if codec.predict_has(&s.client.pred, 0, s.ship) { pred_ship_step(s.cw, s.ship, s.cmove) }
+	if tick < PRED_LOG { s.cpos[tick] = s.cw.pos[s.ship] }
+}
+
+// A position in the steps of Pred_Ship.pos, as the codec sends it.
+pred_steps :: proc(pos: [3]f32) -> (k: [3]u32) {
+	for x, c in pos { k[c], _ = codec.quant_f32(x, -4096, 1000, 8192000, false) }
+	return
 }
 
 pred_server_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
@@ -153,12 +167,14 @@ pred_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 	if after.checks > before.checks {
 		input := differ > 0
 		got := after.mispredicts > before.mispredicts
-		if got { s.diff_in_w += differ }
+		same := pred_steps(s.spos[tt]) == pred_steps(s.cpos[tt])
+		if got { s.diff_in_w += differ } else { s.diff_small += differ }
 		switch {
-		case got && knock:   s.knock_w += 1
-		case got && input:   s.input_w += 1
-		case got:            s.unexplained += 1
-		case knock || input: s.missed += 1
+		case got && same:  s.unexplained += 1
+		case got && knock: s.knock_w += 1
+		case got && input: s.input_w += 1
+		case got:          s.unexplained += 1
+		case !same:        s.missed += 1
 		}
 	}
 	if after.checks > before.checks || after.ahead > before.ahead || after.too_far > before.too_far || after.forced > before.forced {
@@ -258,6 +274,7 @@ pred_server_tick :: proc(s: ^Pred_Sim) {
 			s.knocks += 1
 		}
 		if tick < PRED_LOG {
+			s.spos[tick] = s.sw.pos[s.ship]
 			s.sin[tick], s.repeat[tick], s.knocked[tick] = s.smove.stick, !fresh, knock
 			s.held[tick] = s.server.inputs[conn.index].newest != 0 // any input received, late ones too
 		} else {
@@ -277,8 +294,8 @@ pred_client_frame :: proc(s: ^Pred_Sim) {
 			s.rejoin, s.first = false, true
 			// The new server counts its ticks from 1. Not before: the old one's last snapshots, in
 			// flight when it went, are still checked against its log.
-			s.cin, s.cset, s.base = {}, {}, 0
-			s.sin, s.repeat, s.knocked, s.held = {}, {}, {}, {}
+			s.cin, s.cset, s.cpos, s.base = {}, {}, {}, 0
+			s.sin, s.spos, s.repeat, s.knocked, s.held = {}, {}, {}, {}, {}
 		}
 		endpoint.flush(&s.ce, s.now) // the handshake
 		return
@@ -384,11 +401,33 @@ pred_stall :: proc(stall_ns: i64, polls: bool) -> (string, bool) {
 	), ok
 }
 
+// Seeds of the two cases below. Those past the first of each lose the ship's last change before
+// it rests (8, 15, 20; 3, 5) or a packet whose repeated input moves the ship less than one step (31).
+PRED_SEEDS :: [?]u64{7, 8, 15, 20, 31}
+RESTART_SEEDS :: [?]u64{11, 3, 5, 31}
+
+// A line for every seed, all of which must pass.
+pred_seeds :: proc(seeds: []u64, run: proc(seed: u64) -> (string, bool)) -> (string, bool) {
+	b := strings.builder_make(context.temp_allocator)
+	all := true
+	for seed, i in seeds {
+		line, ok := run(seed)
+		all = all && ok
+		fmt.sbprintf(&b, "%sseed %d: %s", "\n  " if i > 0 else "", seed, line)
+	}
+	return strings.to_string(b), all
+}
+
 net_case_predict :: proc() -> (string, bool) {
+	seeds := PRED_SEEDS
+	return pred_seeds(seeds[:], predict_seed)
+}
+
+predict_seed :: proc(seed: u64) -> (string, bool) {
 	s := new(Pred_Sim)
 	defer free(s)
 	defer pred_sim_close(s)
-	if !pred_sim_open(s, 7) { return "predict: open refused", false }
+	if !pred_sim_open(s, seed) { return "predict: open refused", false }
 	pred_run(s, 30)
 	if !s.client.connected { return "predict: no connection", false }
 	transport.conditioner_set_rates(&s.se.t, 100, 0)
@@ -422,7 +461,7 @@ net_case_predict :: proc() -> (string, bool) {
 		s.unexplained == 0 &&
 		s.missed == 0 &&
 		s.fresh_diff == 0 &&
-		s.diff_in_w + s.diff_taken == s.diff_rep &&
+		s.diff_in_w + s.diff_taken + s.diff_small == s.diff_rep &&
 		s.slack_seen > 0 &&
 		s.slack_none == 0 &&
 		s.raw_jumps >= s.knocks &&
@@ -433,7 +472,7 @@ net_case_predict :: proc() -> (string, bool) {
 		exact &&
 		settled
 	line := fmt.tprintf(
-		"predict %s (ticks %d, knocks %d, checks %d, mispredicts %d = %d knocked + %d repeated input, unexplained %d, missed %d, repeats %d differing (%d in mispredicted ticks, %d taken over) + %d equal, fresh differing %d, slack set %d of %d, replayed %d, too far %d, resets %d, state jumps %d up to %.3f, drawn up to %.3f past the motion, clock jumps %d, exact %v, settled %v)",
+		"predict %s (ticks %d, knocks %d, checks %d, mispredicts %d = %d knocked + %d repeated input, unexplained %d, missed %d, repeats %d differing (%d in mispredicted ticks, %d taken over, %d too small to show) + %d equal, fresh differing %d, slack set %d of %d, replayed %d, too far %d, resets %d, state jumps %d up to %.3f, drawn up to %.3f past the motion, clock jumps %d, exact %v, settled %v)",
 		"ok" if ok else "FAIL",
 		ps.ticks,
 		s.knocks,
@@ -446,6 +485,7 @@ net_case_predict :: proc() -> (string, bool) {
 		s.diff_rep,
 		s.diff_in_w,
 		s.diff_taken,
+		s.diff_small,
 		s.same_rep,
 		s.fresh_diff,
 		s.slack_seen - s.slack_none,
@@ -473,10 +513,15 @@ PRED_REJOIN :: 700 // ticks of the second by which the client is back: the timeo
 // ship was predicted throughout, and must be again: no misprediction without a cause, and
 // the server's state exactly once the loss stops and the ship rests.
 net_case_restart :: proc() -> (string, bool) {
+	seeds := RESTART_SEEDS
+	return pred_seeds(seeds[:], restart_seed)
+}
+
+restart_seed :: proc(seed: u64) -> (string, bool) {
 	s := new(Pred_Sim)
 	defer free(s)
 	defer pred_sim_close(s)
-	if !pred_sim_open(s, 11) { return "restart: open refused", false }
+	if !pred_sim_open(s, seed) { return "restart: open refused", false }
 	pred_run(s, 30)
 	if !s.client.connected { return "restart: no connection", false }
 	for id in 1 ..< u32(PRED_SHIPS) {

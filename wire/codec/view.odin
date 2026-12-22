@@ -13,7 +13,8 @@ package codec
 //   X: held but stale: the client's value differs from the server's at acked; also an id that
 //      changed with an op in flight its in-flight mask table had no room for (view_flight.odin).
 //   P: a presence op (S or D) is in flight, fate unknown; the id gets no other op meanwhile.
-//   U: a refresh (D+S) or C is in flight and the id has not changed since.
+//   U: a refresh (D+S) or C is in flight and the id has not changed since. It holds the id's next op
+//      back, but not an owned id's: that one is repeated until acked (lift_owned).
 //
 // A packet at tick T against base a = acked lists, in this order while the budget lasts:
 //   leave   (D):   H & ~(relevant & present) & ~P
@@ -839,11 +840,12 @@ cand_list :: #force_inline proc "contextless" (v: ^Worker, k: int, op: Op) -> []
 }
 
 // Every class's candidates, per kind, in one walk of the tracked list beside the relevant list
-// (with rp the present relevant ids): S rp untracked, and of the tracked ids without P: D ~rp,
-// D+S rp & X & ~U, C rp & ~X & ~U & since (changed after acked). A full's S is every rp id. U
-// first loses the ids that changed since the last find_cands (an encode can skip it: a full in
-// flight, no budget); past the changed-since ring, every U id counts as changed and becomes X,
-// since what changed is no longer known.
+// (with rp the present relevant ids): S rp untracked, and of the tracked ids without P: D ~rp, D+S
+// rp & X & ~U, C rp & ~X & ~U & since (changed after acked). A full's S is every rp id. lift_owned
+// took U off the owned ids before, so theirs repeat until acked. U first loses the ids that changed
+// since the last find_cands (an encode can skip it: a full in flight, no budget); past the
+// changed-since ring, every U id counts as changed and becomes X, since what changed is no longer
+// known.
 @(private)
 find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 	if p.cands_tick == 0 || s.tick - p.cands_tick >= SNAP_RING {
@@ -869,6 +871,34 @@ find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 		if rel != nil && pk.n_owned > 0 { pk.relevant = join_owned(rel, pk.owned[:pk.n_owned], wk.rel) }
 		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
 		if full { full_hold_room(wk, &pk, k) }
+	}
+}
+
+// An owned id goes every tick until its last change is acked, not once: a client predicts it, and a
+// snapshot without the change, applied while the packet that has it is lost or late, would show the
+// prediction the old value. So U does not hold an owned id back: it comes off before select_ops, and
+// commit_ops sets it again with the op. That op always goes: a U left by the fold means acked is
+// from before the id's last change, so the id is due. Called by encode_one, not find_cands: a call
+// inside the walks cost a client that owns nothing up to 2,000 instructions an encode in spilled
+// registers.
+@(private)
+lift_owned :: #force_no_inline proc(p: ^Peer) {
+	for &pk in p.kinds {
+		for id in pk.owned[:pk.n_owned] {
+			if track_flags(&pk, id) & FL_U == 0 { continue }
+			// As in fm_mark_x, which finds no U here now: after an op the table has no entry for, only
+			// a D+S may make one, since a C's entry would pass for all the fields in flight.
+			x := pk.flight.unrec != 0 && !fm_has(&pk.flight, id)
+			p.stats.forced_ds += int(x)
+			if pk.dense {
+				m := u64(1) << (id & 63)
+				pk.u[id >> 6] &~= m
+				if x { pk.x[id >> 6] |= m }
+			} else {
+				f := &pk.fl[track_find(&pk, id)]
+				f^ = (f^ | (FL_X if x else 0)) &~ FL_U
+			}
+		}
 	}
 }
 
@@ -1430,6 +1460,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	// the next delta. The packet's ratio then sets est_scale as for any other; the lowest scale
 	// is never stored on the peer, so a full that teaches nothing leaves est_scale as it was.
 	scale := EST_SCALE_MIN if full else p.est_scale
+	if owns && !full { lift_owned(p) }
 	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty), scale)
 	if count == 0 && avail < empty { return nil, full }
 	nb := encode_ops(s, wk, p, cur, base, full, count)

@@ -563,15 +563,16 @@ while the client's budget lasts:
 | refresh | held, relevant and stale | a despawn plus a spawn on one id: every field, absolute, with no spawn or despawn event on the client |
 | fresh | held, relevant, not stale, and changed since the acked tick | a delta against the acked tick's value |
 
-An id with a spawn or despawn in flight gets no other op until its fate is known, and an id
-whose refresh or delta is in flight is not sent again until it changes once more. The client
-may hold the packet in flight, so a later delta against the acked tick also carries every field
-that a refresh or delta still in flight carries, even one that came back to the acked tick's
-value; the server keeps those fields per id until each packet's fate is known. Each class
-walks one ring over every kind's ids, with a cursor per kind that never restarts and a turn that
-moves to the kind where the budget ran out, so every candidate goes out within a bounded number
-of ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the
-retry goes first.
+An id with a spawn or despawn in flight gets no other op until its fate is known, and an id whose
+refresh or delta is in flight is not sent again until it changes once more, except an id the
+client owns, which is repeated every tick until the change is acked (see `set_owned` below). The
+client may hold the packet in flight, so a later delta against the acked tick also carries every
+field that a refresh or delta still in flight carries, even one that came back to the acked tick's
+value; the server keeps those fields per id until each packet's fate is known. Each class walks
+one ring over every kind's ids, with a cursor per kind that never restarts and a turn that moves
+to the kind where the budget ran out, so every candidate goes out within a bounded number of
+ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the retry
+goes first.
 
 The classes go in order: despawns, spawns, refreshes, deltas. A class gets only what the ones
 before it leave of the budget, so the bound holds while the despawn and spawn rate stays below
@@ -677,17 +678,21 @@ to it, logged as a warning. `set_budget` returns the cap in bytes a tick.
 
 A client's own entities (its avatar, its projectiles) go the tick they change, whatever the
 budget: `Netsync.set_owned(s, conn, kind, id, on)` marks up to `OWNED_MAX` (8) ids of each kind.
-An owned id is relevant even when the culled set lacks it, and its ops come out of a reserve
-the rest of the packet cannot spend: budget, packet ids and room in the hold list. A packet
-trimmed to the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB
-message cap; the credit then goes below zero, at most one packet's worth, and later ticks pay it
-back. A full snapshot in flight still holds every op back, owned ones too, until it is acked or
-lost, and the full carries them. `set_owned` refuses, logged as an error, an id that would break
-the reserve: a ninth of a kind, an untracked id when the other tracked ids and the owned ones
-would pass the hold cap, or one that would take the owned ops alone past half the message cap
-(`owned_bits` against `OWNED_BITS_MAX`). Turning ownership off never fails. So every owned op
-goes; one that could not would count in `Peer_Stats.owned_late` and `Stats.owned_late`, logged
-as an error.
+An owned id is relevant even when the culled set lacks it, and its ops come out of a reserve the
+rest of the packet cannot spend: budget, packet ids and room in the hold list. A packet trimmed to
+the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB message cap;
+the credit then goes below zero, at most one packet's worth, and later ticks pay it back. An owned
+id's change is not sent once but every tick until the client acks it, so for one round trip after
+its last change: a predicting client would otherwise take a snapshot that lacks the change,
+because the packet with it was lost or is late, and correct its prediction to the old value. An id
+the client predicts but does not own has no such repeat, and can still be corrected to an old
+value for a round trip: mark the ids a client predicts as its own. A full snapshot in flight still
+holds every op back, owned ones too, until it is acked or lost, and the full carries them.
+`set_owned` refuses, logged as an error, an id that would break the reserve: a ninth of a kind, an
+untracked id when the other tracked ids and the owned ones would pass the hold cap, or one that
+would take the owned ops alone past half the message cap (`owned_bits` against `OWNED_BITS_MAX`).
+Turning ownership off never fails. So every owned op goes; one that could not would count in
+`Peer_Stats.owned_late` and `Stats.owned_late`, logged as an error.
 
 ### Despawned ids
 
