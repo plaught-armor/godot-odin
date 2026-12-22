@@ -154,7 +154,7 @@ container of its type, after the error.
 
 | Tag | Effect |
 |---|---|
-| `range:"min,max,step"` | An inspector slider. |
+| `range:"min,max,step"` | An inspector slider, on a number or a builtin made of numbers (a Vector3, a Rect2, a Transform3D). Not on an enum or a bit_set, nor yet on the elements of an array. |
 | `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). |
 | `category:"Name"` | Opens an inspector category before this field. |
 | `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
@@ -166,6 +166,9 @@ container of its type, after the error.
 | `class:"Name"` | Types an Object field to an extension class. Read it back with `instance_of`. |
 | `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
+
+A field takes one of `range`, `hint`, `array` and `dict`, since a property has one hint. A second one,
+or one that does not fit the field's type, stops registration with an error that names the field.
 
 | Hint kind | Field types | Text |
 |---|---|---|

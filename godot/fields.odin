@@ -448,6 +448,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		hint_string = &empty_string,
 		usage       = u32(PropertyUsageFlags_PROPERTY_USAGE_DEFAULT),
 	}
+	check_tags(sf, f.type)
 	hint_text := ""
 	// What the getter and the setter state of a container's elements, by name, where the property
 	// states them as a TYPE_STRING.
@@ -461,7 +462,6 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		// A tool button is a Callable the inspector calls, not a value to save.
 		if info.hint == u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON) { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR) }
 	} else if a, has_array := reflect.struct_tag_lookup(sf.tag, "array"); has_array {
-		assert(f.type == .ARRAY, "godot_odin: an array tag on a field that is not an Array")
 		f.element, f.array_of = element_type(a)
 		assert(f.element != .NIL, "godot_odin: an array tag of Variant; an Array field with no tag holds any value")
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
@@ -481,7 +481,6 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		append(&owned, class_sn)
 		info.class_name = class_sn
 	} else if d, has_dict := reflect.struct_tag_lookup(sf.tag, "dict"); has_dict {
-		assert(f.type == .DICTIONARY, "godot_odin: a dict tag on a field that is not a Dictionary")
 		comma := strings.index_byte(d, ',')
 		assert(comma > 0, "godot_odin: a dict tag is \"Key,Value\"")
 		key_text := strings.trim_space(d[:comma])
@@ -570,6 +569,37 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	destroy[.STRING](&typed_string)
 	destroy[.STRING](hint_string)
 	free(hint_string)
+}
+
+// The types the inspector reads a range on (editor_properties.cpp, get_editor_for_property).
+@(private)
+RANGE_TYPES :: bit_set[gde.VariantType]{
+	.INT, .FLOAT, .VECTOR2, .VECTOR2I, .VECTOR3, .VECTOR3I, .VECTOR4, .VECTOR4I, .RECT2, .RECT2I,
+	.TRANSFORM2D, .PLANE, .QUATERNION, .AABB, .BASIS, .TRANSFORM3D, .PROJECTION,
+}
+
+// Refuses field `sf`, crossing as `type`, whose `range`, `hint`, `array` and `dict` tags do not fit
+// it. A property has one hint, so one tag decides it, and any other would be dropped unseen. A
+// range on an enum or a bit_set would drop its names.
+@(private)
+check_tags :: proc(sf: reflect.Struct_Field, type: gde.VariantType) {
+	_, range := reflect.struct_tag_lookup(sf.tag, "range")
+	_, hint := reflect.struct_tag_lookup(sf.tag, "hint")
+	_, array := reflect.struct_tag_lookup(sf.tag, "array")
+	_, dict := reflect.struct_tag_lookup(sf.tag, "dict")
+	if array { fmt.assertf(type == .ARRAY, "godot_odin: field %s: an array tag on a field that is not an Array", sf.name) }
+	if dict { fmt.assertf(type == .DICTIONARY, "godot_odin: field %s: a dict tag on a field that is not a Dictionary", sf.name) }
+	if array || dict {
+		fmt.assertf(!range, "godot_odin: field %s: a range on the elements of an Array or a Dictionary is not supported yet", sf.name)
+	}
+	fmt.assertf(int(range) + int(hint) + int(array) + int(dict) <= 1, "godot_odin: field %s: a hint tag beside a range, array or dict tag; a property has one hint", sf.name)
+	if range {
+		#partial switch _ in runtime.type_info_base(sf.type).variant {
+		case ^runtime.Type_Info_Enum, ^runtime.Type_Info_Bit_Set:
+			fmt.panicf("godot_odin: field %s: a range on an enum or a bit_set, whose hint is its names", sf.name)
+		}
+		fmt.assertf(type in RANGE_TYPES, "godot_odin: field %s: a range does not fit a field of type %v", sf.name, type)
+	}
 }
 
 // One `hint:"kind"` or `hint:"kind:text"` of a field: the engine hint, the Variant types it fits,
