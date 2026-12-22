@@ -450,7 +450,9 @@ class Hints : RefCounted
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
 class Sleeper : Node
   method cancel() -> Nil usage=6 flags=1
+  method kept() -> Nil usage=131078 flags=1
   method state(which: int usage=6) -> int usage=6 flags=33
+  method wait_kept(source: Object usage=6, type: int usage=6) -> Nil usage=6 flags=1
   method wait_time(seconds: float usage=6) -> Nil usage=6 flags=1
   method wait_toggled(button: Object usage=6) -> Nil usage=6 flags=1
   method wait_unload() -> Nil usage=6 flags=33

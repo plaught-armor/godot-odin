@@ -15,6 +15,8 @@ Sleeper :: struct {
 	co:      ^godot.Coroutine,
 	// How long `wait_time` waits (s).
 	seconds: f64,
+	// The value `wait_kept`'s last wait brought, until `kept` hands it over.
+	seen:    godot.Variant,
 }
 
 // What the waits saw, for `Sleeper.state`: a wait answers into these, not into its Sleeper, which
@@ -29,6 +31,8 @@ register_waits :: proc() {
 	godot.method(s, "wait_walker", sleeper_wait_walker, {"walker"})
 	godot.method(s, "wait_toggled", sleeper_wait_toggled, {"button"})
 	godot.method(s, "wait_time", sleeper_wait_time, {"seconds"})
+	godot.method(s, "wait_kept", sleeper_wait_kept, {"source", "type"})
+	godot.method(s, "kept", sleeper_kept)
 	godot.method(s, "cancel", sleeper_cancel)
 	godot.method(s, "waiting", sleeper_waiting)
 	godot.method(s, "state", waits_state, {"which"})
@@ -85,6 +89,85 @@ sleeper_wait_time :: proc(self: ^Sleeper, seconds: f64) {
 	}
 	self.seconds = seconds
 	self.co = godot.start(self, run)
+}
+
+// Waits for `source`'s signal `value`, whose one value has Variant type `type` (0 takes any), keeps
+// the value while it waits for `source`'s `done`, then hands a copy to `kept` and destroys its own.
+sleeper_wait_kept :: proc(self: ^Sleeper, source: godot.Object, type: i64) {
+	kept_wait :: proc($A: typeid) -> proc(self: ^Sleeper) {
+		return proc(self: ^Sleeper) {
+			value, done := godot.intern("value"), godot.intern("done")
+			a, ok := godot.await(self.source, godot.TypedSignal(proc(v: A)){&value})
+			if !ok {
+				waits_dropped += 1
+				return
+			}
+			came := godot.await(self.source, godot.TypedSignal(proc()){&done})
+			if came { self.seen = godot.variant(a) }
+			when A == godot.Variant {
+				gde.variant_destroy(&a)
+			} else {
+				type := godot.variant_type(A)
+				if godot.counted(type) { godot.destroy[type](auto_cast &a) }
+			}
+			if !came {
+				waits_dropped += 1
+				return
+			}
+			self.co, self.source = nil, nil
+		}
+	}
+	run: proc(self: ^Sleeper)
+	#partial switch gde.VariantType(type) {
+	case .NIL: run = kept_wait(godot.Variant)
+	case .BOOL: run = kept_wait(bool)
+	case .INT: run = kept_wait(i64)
+	case .FLOAT: run = kept_wait(f64)
+	case .STRING: run = kept_wait(godot.String)
+	case .VECTOR2: run = kept_wait(godot.Vector2)
+	case .VECTOR2I: run = kept_wait(godot.Vector2i)
+	case .RECT2: run = kept_wait(godot.Rect2)
+	case .RECT2I: run = kept_wait(godot.Rect2i)
+	case .VECTOR3: run = kept_wait(godot.Vector3)
+	case .VECTOR3I: run = kept_wait(godot.Vector3i)
+	case .TRANSFORM2D: run = kept_wait(godot.Transform2D)
+	case .VECTOR4: run = kept_wait(godot.Vector4)
+	case .VECTOR4I: run = kept_wait(godot.Vector4i)
+	case .PLANE: run = kept_wait(godot.Plane)
+	case .QUATERNION: run = kept_wait(godot.Quaternion)
+	case .AABB: run = kept_wait(godot.AABB)
+	case .BASIS: run = kept_wait(godot.Basis)
+	case .TRANSFORM3D: run = kept_wait(godot.Transform3D)
+	case .PROJECTION: run = kept_wait(godot.Projection)
+	case .COLOR: run = kept_wait(godot.Color)
+	case .STRING_NAME: run = kept_wait(godot.StringName)
+	case .NODE_PATH: run = kept_wait(godot.NodePath)
+	case .RID: run = kept_wait(godot.RID)
+	case .OBJECT: run = kept_wait(godot.Object)
+	case .CALLABLE: run = kept_wait(godot.Callable)
+	case .SIGNAL: run = kept_wait(godot.Signal)
+	case .DICTIONARY: run = kept_wait(godot.Dictionary)
+	case .ARRAY: run = kept_wait(godot.Array)
+	case .PACKED_BYTE_ARRAY: run = kept_wait(godot.PackedByteArray)
+	case .PACKED_INT32_ARRAY: run = kept_wait(godot.PackedInt32Array)
+	case .PACKED_INT64_ARRAY: run = kept_wait(godot.PackedInt64Array)
+	case .PACKED_FLOAT32_ARRAY: run = kept_wait(godot.PackedFloat32Array)
+	case .PACKED_FLOAT64_ARRAY: run = kept_wait(godot.PackedFloat64Array)
+	case .PACKED_STRING_ARRAY: run = kept_wait(godot.PackedStringArray)
+	case .PACKED_VECTOR2_ARRAY: run = kept_wait(godot.PackedVector2Array)
+	case .PACKED_VECTOR3_ARRAY: run = kept_wait(godot.PackedVector3Array)
+	case .PACKED_COLOR_ARRAY: run = kept_wait(godot.PackedColorArray)
+	case .PACKED_VECTOR4_ARRAY: run = kept_wait(godot.PackedVector4Array)
+	case: return
+	}
+	self.source = source
+	self.co = godot.start(self, run)
+}
+
+// The value the last `wait_kept` kept, handed over: null when it is asked again.
+sleeper_kept :: proc(self: ^Sleeper) -> (seen: godot.Variant) {
+	seen, self.seen = self.seen, {}
+	return
 }
 
 // Cancels the running wait, which answers false.

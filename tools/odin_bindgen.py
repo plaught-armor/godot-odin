@@ -902,6 +902,11 @@ class Api:
         elif ret == "Variant":
             body += "\treturn __ret\n"
         else:
+            # `from_variant` borrows: a value that needs a reference of its own, as a String, an
+            # Array or an object, would be freed with `__ret` before the caller sees it.
+            api = m["return_value"]["type"]
+            if api not in ("bool", "int", "float") and not api.startswith(("enum::", "bitfield::")):
+                raise SystemExit(f"odin_bindgen: vararg method {cls}.{m['name']} returns {api}, which nothing here keeps alive")
             body += f"\tdefer gde.variant_destroy(&__ret)\n\treturn from_variant({ret}, &__ret)\n"
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
         head = lazy_word("__mb", "gde.MethodBindPtr", "method_bind_once", f"\"{cls}\", \"{m['name']}\", {m['hash']}")

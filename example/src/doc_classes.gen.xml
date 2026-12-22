@@ -1288,6 +1288,12 @@
 		<method name="wait_time">
 			<description>Waits [code]seconds[/code] of the tree's time; the Sleeper must be in the tree.</description>
 		</method>
+		<method name="wait_kept">
+			<description>Waits for [code]source[/code]'s signal [code]value[/code], whose one value has Variant type [code]type[/code] (0 takes any), keeps the value while it waits for [code]source[/code]'s [code]done[/code], then hands a copy to [code]kept[/code] and destroys its own.</description>
+		</method>
+		<method name="kept">
+			<description>The value the last [code]wait_kept[/code] kept, handed over: null when it is asked again.</description>
+		</method>
 		<method name="cancel">
 			<description>Cancels the running wait, which answers false.</description>
 		</method>

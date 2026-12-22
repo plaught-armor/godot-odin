@@ -189,14 +189,27 @@ await_release :: proc "c" (userdata: rawptr) {
 	free(w)
 }
 
-// Signal value `v`, which `await_call` checked against `A`'s Variant type, as `A`. A counted
-// value keeps the Variant's reference, which passes to the caller; an object, or an Odin `string`
-// copied into temp memory, does not need it, and the Variant is destroyed.
+// Signal value `v`, which `await_call` checked against `A`'s Variant type, as `A`, and the end of
+// `v`: nothing is left to destroy in it. A `Variant` passes whole. A type that is one counted
+// pointer or an id beside one, and lies in the Variant itself, passes with the Variant's reference.
+// Every other value is copied out and the Variant destroyed, since the reference is not the
+// value's: the Variant holds a packed array in a counted box that other Variants share, and a
+// transform, an AABB, a basis or a projection in pool memory.
 @(private)
-await_take :: #force_inline proc "contextless" ($A: typeid, v: ^Variant) -> A {
-	a := from_variant(A, v)
-	when A == string || intrinsics.type_base_type(A) == rawptr || intrinsics.type_is_pointer(A) {
+await_take :: #force_inline proc "contextless" ($A: typeid, v: ^Variant) -> (a: A) {
+	when A == Variant || A == String || A == StringName || A == NodePath || A == Callable || A == Signal ||
+	     A == Dictionary || A == Array || intrinsics.type_is_specialization_of(A, TypedDictionary) ||
+	     intrinsics.type_is_specialization_of(A, TypedArray) {
+		return from_variant(A, v)
+	} else {
+		type := variant_type(A)
+		if type >= .PACKED_BYTE_ARRAY {
+			from := gde.ConstTypePtr(internal[type](v))
+			copy_from[type](&a, &from)
+		} else {
+			a = from_variant(A, v)
+		}
 		gde.variant_destroy(v)
+		return a
 	}
-	return a
 }
