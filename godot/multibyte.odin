@@ -71,6 +71,14 @@ Iconv_Cache :: struct {
 	next:  int,
 }
 
+// Closes the descriptors of `c`, nil included, and frees it, when its thread ends.
+@(private)
+iconv_close_all :: proc "contextless" (c: ^Iconv_Cache) {
+	if c == nil { return }
+	for slot in c.slots { if slot.cd != nil { posix.iconv_close(slot.cd) } }
+	static_free(c)
+}
+
 // Whether `name` with its terminator is the name stored in `stored`.
 @(private)
 iconv_same :: proc "contextless" (stored: []u8, name: []u8) -> bool {
@@ -84,8 +92,8 @@ iconv_same :: proc "contextless" (stored: []u8, name: []u8) -> bool {
 iconv_descriptor :: proc "contextless" (to, from: cstring) -> (cd: posix.iconv_t, cached: bool) {
 	t := ([^]u8)(to)[:len(to) + 1]
 	f := ([^]u8)(from)[:len(from) + 1]
-	// The thread's cache hangs off its record, not off a thread-local of its own. A thread that ends
-	// leaves its cache and its descriptors behind.
+	// The thread's cache hangs off its record, not off a thread-local of its own, and goes with it
+	// (`iconv_close_all`).
 	thread := this_thread()
 	c := thread.iconv
 	if c == nil {

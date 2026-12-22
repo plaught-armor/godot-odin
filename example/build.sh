@@ -357,6 +357,12 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
 	leaks "main loop" "$out"
 	errors main "$out"
+	# A thread that called the library and ended leaves nothing behind.
+	status=0
+	run=$("$1" --headless --path project -s thread_end_test.gd 2>&1) || status=$?
+	clean "thread end" "$run"
+	grep '^thread end:' <<<"$run" || no_verdict "thread end"
+	grep -qx 'thread end: PASS' <<<"$run" || exit 1
 	# A worker task that starts a coroutine, which only the main thread may do, stops the process with
 	# the library's own message, logged as an engine error, so the editor's Output shows it.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
@@ -505,6 +511,20 @@ if [ $# -gt 0 ]; then
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "coroutine overflow report: PASS"
+	# The same on a pool thread and on a script's Thread. Each gets its alternate signal stack at its
+	# first call into the library.
+	for mode in pool_overflow thread_overflow; do
+		crash=$(timeout 60 "$1" --headless --path project -s crash_test.gd -- "$mode" 2>&1 || true)
+		clean "$mode crash" "$crash"
+		if [ "$(grep -c '^odin: fatal signal SIGSEGV,' <<<"$crash")" -ne 1 ] ||
+			! grep -q '^0x[0-9a-f]*: example::\[extras.odin\]::overflow_frame at .*/extras.odin:[0-9]' <<<"$crash" ||
+			! grep -q '^odin: the frame above repeats [0-9]* more times$' <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "$mode report: FAIL"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "$mode report: PASS"
+	done
 	# The engine's own handler hides two failures an exported game has, which runs without one, so these
 	# leave it out. Every call of a worker group writes through a null pointer, on many threads at once:
 	# the first one's report is whole, and there is no second. That is a race, so it runs three times. A

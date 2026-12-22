@@ -74,13 +74,14 @@ crash_busy: i32
 crash_lib: [4096]byte
 @(private = "file")
 crash_base: uintptr
-// An alternate stack for the thread that installs the handler, so a stack overflow there reports.
-// SIGSTKSZ is too small: the kernel's signal frame, with the AVX-512 state, takes about 3 KiB of
-// it, and the handler and dladdr overran the rest into the globals below it.
+// The bytes of an alternate stack, which lets a stack overflow report. SIGSTKSZ is too small: the
+// kernel's signal frame, with the AVX-512 state, takes about 3 KiB of it, and the handler and dladdr
+// overran the rest. The page below, CRASH_GUARD bytes, takes no access, so an overrun ends the
+// process there and never writes into a neighbor.
 @(private = "file")
-crash_stack: [64 * 1024]byte
+CRASH_STACK :: 64 * 1024
 @(private = "file")
-crash_own_stack: bool
+CRASH_GUARD :: 4096
 
 // The report file, its name while the game writes it, and its name once the editor has shown it,
 // each NUL-terminated: `res://.godot/odin_crash.<library file>.log` for a game the editor runs under
@@ -118,11 +119,6 @@ crash_report_install :: proc() {
 	crash_lib[len(path)] = 0
 	crash_base = uintptr(info.fbase)
 	crash_lines_load(cstring(&crash_lib[0]))
-	old: posix.stack_t
-	if posix.sigaltstack(nil, &old) == .OK && .DISABLE in old.ss_flags {
-		stack := posix.stack_t{ss_sp = &crash_stack[0], ss_size = len(crash_stack)}
-		crash_own_stack = posix.sigaltstack(&stack, nil) == .OK
-	}
 	for sig, i in CRASH_SIGNALS {
 		act := posix.sigaction_t{sa_flags = {.SIGINFO, .ONSTACK}}
 		act.sa_sigaction = crash_handler
@@ -141,6 +137,38 @@ crash_report_install :: proc() {
 	warm: [4]rawptr
 	backtrace(&warm[0], len(warm))
 	crash_installed = true
+	// The main thread keeps its stack for the life of the process. A second library, and this one
+	// after a hot reload, finds it there and uses it.
+	crash_stack_make()
+}
+
+// Gives this thread an alternate signal stack when the report is on and the thread has none, and
+// returns its mapping, which `crash_stack_free` takes. Nil when there is nothing to free: another
+// library's stack, or the engine's, serves as well. The install runs before the first class is
+// registered, so no thread can join before it.
+crash_stack_make :: proc "contextless" () -> rawptr {
+	old: posix.stack_t
+	if !crash_installed || posix.sigaltstack(nil, &old) != .OK || .DISABLE not_in old.ss_flags { return nil }
+	at := posix.mmap(nil, CRASH_GUARD + CRASH_STACK, {.READ, .WRITE}, {.PRIVATE, .ANONYMOUS})
+	if at != posix.MAP_FAILED {
+		stack := posix.stack_t{ss_sp = rawptr(uintptr(at) + CRASH_GUARD), ss_size = CRASH_STACK}
+		if posix.mprotect(at, CRASH_GUARD, {}) == .OK && posix.sigaltstack(&stack, nil) == .OK { return at }
+		posix.munmap(at, CRASH_GUARD + CRASH_STACK)
+	}
+	raw_error("odin: no alternate signal stack for this thread: a stack overflow on it goes unreported", "crash_stack_make", #file, #line, 1)
+	return nil
+}
+
+// Frees `at`, from `crash_stack_make` on this thread, nil included. Another library may have put its
+// own stack over ours since: that one stays.
+crash_stack_free :: proc "contextless" (at: rawptr) {
+	if at == nil { return }
+	old: posix.stack_t
+	if posix.sigaltstack(nil, &old) == .OK && old.ss_sp == rawptr(uintptr(at) + CRASH_GUARD) {
+		off := posix.stack_t{ss_flags = {.DISABLE}}
+		posix.sigaltstack(&off, nil)
+	}
+	posix.munmap(at, CRASH_GUARD + CRASH_STACK)
 }
 
 // Sets up the report file, after `crash_report_install` and the variant procs: the editor watches
@@ -222,7 +250,8 @@ Crash_Place :: enum u8 {
 @(private = "file")
 CRASH_LIBRARIES :: 64
 
-// Puts back the handlers and the alternate stack the install replaced, before the library unloads.
+// Puts back the handlers the install replaced, before the library unloads. The alternate stacks stay:
+// they hold none of this library's code, and another library may rely on them.
 // A library that installed later has its handler in front, and keeps a pointer to this one's for a
 // fault that is not its own. An Odin library's copy of that pointer is replaced here, so the chain
 // closes over this library. Other code's copy is out of reach, and may be called at any later fault.
@@ -257,11 +286,6 @@ crash_report_uninstall :: proc "contextless" () {
 	}
 	crash_lines_free()
 	crash_writing, crash_kept, crash_watching = false, false, false
-	if crash_own_stack {
-		stack := posix.stack_t{ss_flags = {.DISABLE}}
-		posix.sigaltstack(&stack, nil)
-		crash_own_stack = false
-	}
 }
 
 // Finds the action that names this library's handler for `sig`: the process's, or the one an Odin

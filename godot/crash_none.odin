@@ -10,4 +10,6 @@ crash_report_install :: proc() {}
 crash_file_install :: proc() {}
 crash_watch :: proc() {}
 crash_report_uninstall :: proc "contextless" () {}
+crash_stack_make :: proc "contextless" () -> rawptr { return nil }
+crash_stack_free :: proc "contextless" (at: rawptr) {}
 crash_stayed :: false

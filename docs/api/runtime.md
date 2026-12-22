@@ -63,6 +63,10 @@ Each thread's `context.temp_allocator` is that thread's own arena, not the runti
 only the global arena, so inside a call they do nothing: temps are freed when the call returns.
 Use `enter`/`leave` for a mark of your own.
 
+On Linux, a thread that ends, such as a script's `Thread`, gives back its temp arena and the rest of
+what the library keeps for it. Each thread that calls Odin also gets a 64 KiB signal stack while the
+crash report is on, so a stack overflow on a worker or on a script's `Thread` is reported as well.
+
 Static TLS: never use the initial-exec model (`@(thread_local = "initialexec")`) in an extension.
 One initial-exec access puts the library's whole thread-local block, the Odin runtime's included,
 in the small static TLS surplus glibc keeps for libraries loaded after start. That surplus holds

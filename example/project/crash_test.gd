@@ -6,6 +6,7 @@ extends SceneTree
 #   null      a write through a null pointer
 #   overflow  a recursion past the end of the main thread's stack
 #   co_overflow  the same recursion past the end of a coroutine's stack
+#   pool_overflow, thread_overflow  the same past the end of a pool thread's stack, and of a script's Thread's
 #   mix_panic an Odin `panic` inside a real-time `_mix` on the audio thread, logged first too
 #   group     a write through a null pointer by every call of a worker group, on many threads, microseconds apart
 #   overrun   a write past the end of a heap block, which glibc stops with `abort`
@@ -35,6 +36,12 @@ func _initialize() -> void:
 			print(b.misuse_overflow(1 << 20))
 		"co_overflow":
 			print(b.misuse_co_overflow(1 << 20))
+		"pool_overflow":
+			WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(b.misuse_overflow.bind(1 << 20)))
+		"thread_overflow":
+			var thread: Thread = Thread.new()
+			thread.start(b.misuse_overflow.bind(1 << 20))
+			thread.wait_to_finish()
 		"mix_panic":
 			_mix_panic()
 			return

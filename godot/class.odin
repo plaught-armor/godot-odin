@@ -313,6 +313,7 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	mark := enter()
 	context = call_context(mark)
 	crash_report_install()
+	thread_end_open()
 	load_variants()
 	crash_file_install()
 	if crash_watching { main_loop_register() }
@@ -454,6 +455,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	}
 	clear(&owned_rpcs)
 	name_cache_close()
+	thread_end_close()
 	crash_report_uninstall()
 }
 
