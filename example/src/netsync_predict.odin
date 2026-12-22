@@ -57,6 +57,7 @@ Pred_Sim :: struct {
 	now:       i64,
 	next_tick:  i64, // the host times of the server's next tick and the client's next frame
 	next_frame: i64,
+	idle_until: i64, // until this host time the server polls its endpoint but runs no tick
 	ship:      u32,
 	spawned:   bool,
 	steering:  bool, // the client moves its stick; false once the ship is to rest
@@ -165,7 +166,7 @@ pred_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 	}
 }
 
-pred_sim_open :: proc(s: ^Pred_Sim, seed: u64) -> bool {
+pred_sim_open :: proc(s: ^Pred_Sim, seed: u64, latency_ns: i64 = 0, jitter_ns: i64 = PRED_JITTER_NS) -> bool {
 	s.now = 1_000_000_000
 	s.next_tick, s.next_frame = s.now, s.now
 	s.steering = true
@@ -199,9 +200,10 @@ pred_sim_open :: proc(s: ^Pred_Sim, seed: u64) -> bool {
 	ccfg.role, ccfg.server_public, ccfg.on_event = .Client, kp.public, pred_client_events
 	// The handshake runs with the loss off; pred_case turns it on once connected.
 	cond := transport.Conditioner_Config {
-		enabled   = true,
-		jitter_ns = PRED_JITTER_NS,
-		seed      = seed,
+		enabled    = true,
+		latency_ns = latency_ns,
+		jitter_ns  = jitter_ns,
+		seed       = seed,
 	}
 	transport.ring_link_init(&s.link, 1024, transport.MTU_DEFAULT, context.allocator) or_return
 	s.opened += {.Link}
@@ -236,6 +238,10 @@ pred_sim_close :: proc(s: ^Pred_Sim) {
 // capture and send.
 pred_server_tick :: proc(s: ^Pred_Sim) {
 	endpoint.poll(&s.se, s.now)
+	if s.now < s.idle_until {
+		endpoint.flush(&s.se, s.now)
+		return
+	}
 	conn := s.server.live[0]
 	if s.server.is_live[0] && !s.spawned {
 		id, ok := codec.server_spawn(&s.server.snap, 0)
@@ -312,6 +318,70 @@ pred_run :: proc(s: ^Pred_Sim, until: u32) {
 			s.next_tick += NET_TICK_NS
 		}
 	}
+}
+
+PRED_STALL_AT :: 300 // the tick at which the server of net_case_stall stands still
+PRED_STALL_NS :: 8_000_000_000 // of a server that does nothing: short of the endpoints' timeout
+PRED_IDLE_NS :: 20_000_000_000 // of one that polls but runs no tick: past Netsync.ACK_LIMIT_S
+PRED_STALL_RUN :: 420 // ticks run after it, the last 120 with the ship at rest
+
+// A server that stands still at a round trip of 300 ms, then goes on: for 8 s with its whole host,
+// and for 20 s while it still polls, so the connection stays up. The client's clock stops
+// PRED_RING - 1 ticks in and jumps back once the server runs again; it acks every snapshot also
+// while the jumps run no tick, so the server takes none for lost, sends no full and drops nobody.
+// The clock has settled and the ship lands on the server's.
+net_case_stall :: proc() -> (string, bool) {
+	line1, ok1 := pred_stall(PRED_STALL_NS, false)
+	line2, ok2 := pred_stall(PRED_IDLE_NS, true)
+	return fmt.tprintf("stall %s (8 s: %s; 20 s, polling: %s)", "ok" if ok1 && ok2 else "FAIL", line1, line2), ok1 && ok2
+}
+
+pred_stall :: proc(stall_ns: i64, polls: bool) -> (string, bool) {
+	s := new(Pred_Sim)
+	defer free(s)
+	defer pred_sim_close(s)
+	if !pred_sim_open(s, 7, 150_000_000, 0) { return "open refused", false }
+	pred_run(s, PRED_SETTLE)
+	if !s.client.connected { return "no connection", false }
+	// A frame is shorter than a tick, so each tick run is one input packet. Only an ack in a jump
+	// adds to them, one a snapshot.
+	taken, ran := &s.server.inputs[s.server.live[0].index].stats.packets, &s.client.clock.stats.ticks
+	extra := taken^ - ran^
+	pred_run(s, PRED_STALL_AT)
+	extra = taken^ - ran^ - extra
+	peer := &s.server.peers[s.server.live[0].index]
+	lost, fulls := peer.stats.fate_lost, peer.stats.fulls
+	held := s.client.clock.stats.stalled
+	acks := taken^ - ran^
+	if polls { s.idle_until = s.next_tick + stall_ns } else { s.next_tick += stall_ns }
+	pred_run(s, PRED_STALL_AT + 1)
+	lead := int(s.client.clock.tick) - int(s.server.snap.tick)
+	pred_run(s, PRED_STALL_AT + PRED_STALL_RUN - 120)
+	s.steering = false
+	pred_run(s, PRED_STALL_AT + PRED_STALL_RUN)
+	cl := &s.client.clock
+	lost, fulls = peer.stats.fate_lost - lost, peer.stats.fulls - fulls
+	held = cl.stats.stalled - held
+	acks = taken^ - ran^ - acks
+	exact := s.cw.pos[s.ship] == s.sw.pos[s.ship]
+	ok :=
+		s.bad == 0 &&
+		s.client.connected &&
+		s.server.cut == 0 &&
+		lost == 0 &&
+		fulls == 0 &&
+		held > codec.CLOCK_JUMP && // more than one jump, so ticks passed with no input to carry an ack
+		abs(extra) <= 2 &&
+		acks > 0 &&
+		acks <= held + 2 &&
+		lead < 100 &&
+		abs(cl.err) <= 1 &&
+		!cl.jumping &&
+		exact
+	return fmt.tprintf(
+		"lead %d, %d ticks held in jumps, %d acks in them, %d extra packets before, %d dropped, snapshots taken for lost %d, fulls %d, cut %d, clock error %d, jumping %v, exact %v, bad %d",
+		lead, held, acks, extra, cl.stats.lagged, lost, fulls, s.server.cut, cl.err, cl.jumping, exact, s.bad,
+	), ok
 }
 
 net_case_predict :: proc() -> (string, bool) {

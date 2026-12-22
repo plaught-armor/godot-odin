@@ -388,7 +388,16 @@ keeps jumping until it is within a tick. After a jump it holds its pace until th
 input sent after it. A host frame longer than `CLOCK_JUMP + 1` ticks drops the rest of its time
 and skips forward, so one frame runs at most `2 × CLOCK_JUMP + 2` ticks. `clock.stats` counts
 the ticks run, skipped, stalled, run short and long, and the host time dropped. At 60 Hz the clock
-settles within 2 s plus a round trip of the join, and within 2 s of a 300 ms route change or a 2 s stall.
+settles within 2 s plus a round trip of the join, and within 2 s of a 300 ms route change or a 2 s
+stall of the client.
+
+When the snapshots stop, prediction freezes `PRED_RING - 1` ticks (about 1 s at 60 Hz) later: the
+client runs no tick and sends no new input until one arrives, and `clock.stats.lagged` counts the
+time dropped. So when the server stood still, the clock settles as fast after a minute as after a
+few seconds: within 1.6 s at a round trip of 60 ms, 2.4 s at 200 ms and 5 s at 500 ms. The price is
+paid when only the way down is cut: the server then repeats the client's last input after that
+second, though the way up still works. While a jump holds and no tick runs, `client_frame` still
+acks each new snapshot, in an input packet with no new input.
 
 ### Prediction
 

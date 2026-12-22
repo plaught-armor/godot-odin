@@ -27,6 +27,15 @@ package codec
 // forward. So one frame runs at most 2 * CLOCK_JUMP + 2 ticks. A frame longer than CLOCK_FRAME_MAX
 // ticks takes no arrival sample: it saw its snapshots late by its own length.
 //
+// The clock runs at most PRED_RING - 1 ticks after the newest snapshot arrived, and drops the time
+// beyond them (counted in lagged). So while the server stands still the client stops too, and when
+// the server goes on a few jumps settle the clock, however long the stall was. Without that limit
+// the client would run on into ticks the server refuses, more than INPUT_RING / 2 ahead of its own,
+// where the slack, which stops at 127, no longer says how far to come back. The ticks count from
+// the snapshot's arrival, not from its tick, which trails by the way down and more on a slow link.
+// The price: when the snapshots stop, prediction freezes PRED_RING - 1 ticks (about 1 s at 60 Hz)
+// later: the client runs no tick and sends no new input until one arrives.
+//
 // Ticks are u32, so the clock is good for 2^32 ticks, about 2.2 years at 60 Hz; capture refuses
 // to go past the last tick rather than wrap (snapshot.odin).
 
@@ -43,7 +52,7 @@ Clock_Stats :: struct {
 	skipped: int, // ticks run ahead in jumps
 	stalled: int, // ticks of time a jump ran no tick for
 	jumps:   int,
-	lagged:  int, // ticks of host time dropped by a long frame
+	lagged:  int, // ticks of host time dropped by a long frame, or with no snapshot for too long
 	fast:    int, // ticks run short (slack under target)
 	slow:    int, // ticks run long (slack over target)
 }
@@ -54,6 +63,7 @@ Clock :: struct {
 	acc:     i64, // ns of host time not yet run; negative during a stall
 	last:    i64, // the host time of the previous call, 0 for none
 	seen:    u32, // the newest snapshot sampled
+	fresh:   u32, // the clock's tick when that snapshot arrived
 	arrival: [CLOCK_SAMPLES]i64, // a snapshot's arrival time minus its tick's nominal time, ns
 	n:       int, // samples taken, up to CLOCK_SAMPLES
 	hold:    u32, // the first tick run after the last jump: slack before it is stale; 0 for none
@@ -105,7 +115,7 @@ client_clock :: proc "contextless" (cl: ^Clock, c: ^Client, now_ns: i64) -> (n: 
 		cl.jitter = min(int((hi - lo + cl.period - 1) / cl.period), CLOCK_JITTER_MAX)
 		cl.target = 1 + cl.jitter
 	}
-	cl.seen = max(cl.seen, c.newest)
+	if c.newest > cl.seen { cl.seen, cl.fresh = c.newest, cl.tick }
 	cl.acc += dt
 	if cl.acc > (CLOCK_JUMP + 1) * cl.period {
 		over := cl.acc / cl.period - (CLOCK_JUMP + 1)
@@ -135,6 +145,11 @@ client_clock :: proc "contextless" (cl: ^Clock, c: ^Client, now_ns: i64) -> (n: 
 	if cl.acc <= 0 { return 0 }
 	n = int(cl.acc / period) // at most 2 * CLOCK_JUMP + 2: the host's cap, a jump, a short tick
 	cl.acc -= i64(n) * period
+	// The time past the limit is dropped, not kept: it would run off later as a burst.
+	if room := PRED_RING - 1 - int(cl.tick - cl.fresh); n > room {
+		cl.stats.lagged += n - room
+		n = room
+	}
 	if cl.err < 0 && cl.hold == 0 { cl.stats.fast += n }
 	if cl.err > 0 && cl.hold == 0 { cl.stats.slow += n }
 	cl.tick += u32(n)

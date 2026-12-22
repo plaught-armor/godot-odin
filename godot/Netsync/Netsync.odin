@@ -683,6 +683,7 @@ Client :: struct {
 	pred:       codec.Predict,
 	clock:      codec.Clock,
 	predicting: bool,
+	acked:      u32, // the newest snapshot client_frame sent an ack for
 }
 
 // cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
@@ -803,8 +804,11 @@ client_predict :: proc(c: ^Client, inputs: []rawptr, max_pred: []int, step: code
 // the time since the last frame, runs the ticks codec.client_clock says are due through
 // codec.predict_tick, each from the input structs as they are now, and sends the queued messages
 // and the input packets: one every redundancy ticks and one after the last, so no tick's input is
-// skipped. No tick runs before the first snapshot. Returns the ticks run; false when not predicting
-// or connected, or a capture or send was refused.
+// skipped. While the clock waits out a jump and runs no tick, each new snapshot is still acked, in a
+// packet with no new input: the ticks of a few jumps without an ack could cost a full snapshot. No
+// tick runs before the first snapshot. When the snapshots stop, prediction freezes PRED_RING - 1
+// ticks (about 1 s at 60 Hz) later, until the next one (codec/clock.odin). Returns the ticks run;
+// false when not predicting or connected, or a capture or send was refused.
 client_frame :: proc(c: ^Client, e: ^endpoint.Endpoint, now_ns: i64) -> (ticks: int, ok: bool) {
 	if !c.predicting {
 		godot.error("odin: Netsync.client_frame: the client does not predict; call client_predict")
@@ -821,7 +825,13 @@ client_frame :: proc(c: ^Client, e: ^endpoint.Endpoint, now_ns: i64) -> (ticks: 
 		if (i + 1) % c.input.redundancy == 0 || i == ticks - 1 {
 			pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
 			ok = endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok && ok
+			c.acked = c.snap.newest
 		}
+	}
+	if ticks == 0 && c.clock.acc < 0 && c.acked != c.snap.newest {
+		pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
+		ok = endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok && ok
+		c.acked = c.snap.newest
 	}
 	return ticks, ok
 }
