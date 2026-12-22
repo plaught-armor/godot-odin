@@ -124,15 +124,23 @@ hold is refused before `f` runs, and the engine logs which argument it was.
   engine class, `node: Node`, takes that class and those that inherit it, as a typed GDScript
   parameter does. `Object` takes any live object. `^T` of a registered class is nil for an object
   of another class, so check it for nil.
+- A `TypedArray` or `TypedDictionary` parameter takes a container typed exactly so as it is. Any
+  other is converted to a new one, element by element, as the engine's own methods do: what the
+  proc writes to it, the caller does not see. One element that does not fit, or a freed object,
+  refuses the whole container.
 - An object sent over the network arrives as an `EncodedObjectAsID`, whatever it was: a `Node`
-  parameter refuses it.
+  parameter refuses it, and so does a container of nodes.
 - A refused value ends an `await`, which answers false.
 - An integer is cut to the size of the parameter and an enum takes any number, so check the range
-  of what a stranger sends. The `rest: []Variant` of a vararg method is not checked at all.
+  of what a stranger sends. The `rest: []Variant` of a vararg method and the elements of an untyped
+  `Array` or `Dictionary` are not checked at all: a method open to any peer checks each itself.
+- A container typed exactly so is not walked, so a node in it may have been freed since.
 
 Script code whose types the GDScript compiler knows calls by ptrcall, which skips these checks as it
 does for the engine's own methods: the compiler has checked the classes, but a freed object still
-gets through.
+gets through. Typed containers are converted by this way in too, as the compiler lets an untyped
+`Array` pass for a typed one. A ptrcall cannot be refused, so the proc then runs with an empty
+container of its type, after the error.
 
 ## Fields
 

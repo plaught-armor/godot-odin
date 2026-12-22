@@ -159,8 +159,14 @@ await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: g
 		err.expected = w.n
 		return
 	}
+	made: [MAX_ARGS]Variant = ---
+	built: u32
+	defer made_drop(&made[0], built)
 	for i in 0 ..< w.n {
-		if !converts(variant_tag(args[i]), w.types[i]) || (w.fits[i] != nil && !w.fits[i](args[i])) {
+		took := Arg_Take.SAME if converts(variant_tag(args[i]), w.types[i]) else .REFUSED
+		if took == .SAME && w.fits[i] != nil { took = w.fits[i](args[i], &made[i]) }
+		if took == .MADE { built |= 1 << u32(i) }
+		if took == .REFUSED {
 			err.error = .ERROR_INVALID_ARGUMENT
 			err.argument = i
 			err.expected = i32(w.types[i])
@@ -170,7 +176,11 @@ await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: g
 	err.error = .OK
 	co := w.co
 	if co == nil { return }
-	for i in 0 ..< w.n { gde.variant_new_copy(&w.out[i], args[i]) }
+	// A converted container is the coroutine's: the value it waits for, not a copy.
+	for i in 0 ..< w.n {
+		if built & (1 << u32(i)) != 0 { w.out[i] = made[i] } else { gde.variant_new_copy(&w.out[i], args[i]) }
+	}
+	built = 0
 	w.co = nil
 	w.fired = true
 	coroutine_resume(co)

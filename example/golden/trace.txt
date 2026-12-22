@@ -318,21 +318,46 @@ class Taker
   str "<Taker#id>"
   property saw: "" then "Ab, cd ef"
   property held: null then <Node>
+  property list: Array() then Array(1, 2, 3)
+  property dict: {} then {"a": 1, "b": 2}
+  property team: Array[Node]() then Array[Node]()
+  property posts: {"w1": <Node>, "w2": <Node>} then {"w1": <Node>, "w2": <Node>}
+  both_callable() = Callable(2, 3) -> null
   dropped() = 0
+  get_dict() = {"a": 1, "b": 2}
   get_held() = <Node>
+  get_list() = Array(1, 2, 3)
+  get_posts() = {"w1": <Node>, "w2": <Node>}
   get_saw() = "Ab, cd ef"
+  get_team() = Array[Node]()
   ghost_callable() = Callable(2) -> null
   listen() = null
   node_callable() = Callable(2) -> null
+  set_dict({"a": 1, "b": 2}) = null
   set_held(<Node>) = null
+  set_list(Array(1, 2, 3)) = null
+  set_posts({"w1": <Node>, "w2": <Node>}) = null
   set_saw("Ab, cd ef") = null
+  set_team(Array(1, 2, 3)) = null
+  take_any({null: <Node>}) = null
+  take_both(3, Array[Node](<Node>, <Node>, <Node>), 3, {"w1": <Node>, "w2": <Node>}) = 6
+  take_dicts(Array(null, null, null)) = null
+  take_first(Array[Node](<Node>, <Node>, <Node>)) = null
   take_ghost(<Ghost>) = null
+  take_ghosts(Array[Ghost](<Ghost>, <Ghost>, <Ghost>)) = null
+  take_homes({<Node>: 2}) = null
+  take_ints(Array[int](1, 2, 3)) = null
   take_listed(Array(1, 2, 3), <Node>) = null
   take_node(<Node>) = null
+  take_nodes(Array[Node](<Node>, <Node>, <Node>)) = null
   take_object(null) = null
   take_rest(<Node>) = null
+  take_roles({"w1": <Node>, "w2": <Node>}) = null
+  take_scores({"w1": 1, "w2": 2}) = null
+  take_strings(Array[String]("w1", "w2", "w3")) = null
   wait_ghost() = null
   wait_node() = null
+  wait_nodes() = null
 class Tally
   str "<Tally#id>"
   bump() = 1

@@ -1172,14 +1172,22 @@ def emit_calls():
     for k in range(MOST_PARAMS - 1):
         out.append(f"\twhen N > FIRST + {k} {{ describe_param(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, d) }}\n")
     out.append("}\n\n")
-    out.append("// Whether each argument in `filled` is a value the parameter of `P` it is for can hold, by\n"
-               "// `check_arg`; if not, names the first that is not in `err`. `filled[0]` is for the parameter at\n"
-               "// index `FIRST`, and `COUNT` parameters from there are asked.\n")
+    out.append("// Whether each argument in `filled` is a value the parameter of `P` it is for can hold, or becomes\n"
+               "// one, by `check_arg`; if not, names the first that is not in `err`. `filled[0]` is for the\n"
+               "// parameter at index `FIRST`, and `COUNT` parameters from there are asked. `made_drop` ends what\n"
+               "// was built, on either result.\n")
     out.append("@(private)\nargs_fit :: #force_inline proc \"contextless\" ($P: typeid, $FIRST, $COUNT: int, "
-               "filled: [^]gde.ConstVariantPtr, err: ^gde.CallError) -> bool {\n")
+               "filled: [^]gde.ConstVariantPtr, made: [^]Variant, built: ^u32, err: ^gde.CallError) -> bool {\n")
     for k in range(MOST_PARAMS - 1):
-        out.append(f"\twhen COUNT > {k} {{ if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, filled[{k}], err) {{ return false }} }}\n")
-    out.append("\treturn true\n}\n")
+        out.append(f"\twhen COUNT > {k} {{ if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, filled, made, built, err) {{ return false }} }}\n")
+    out.append("\treturn true\n}\n\n")
+    out.append("// Puts a converted container in place of each ptrcall argument in `slots` that is one the parameter\n"
+               "// of `P` it is for cannot hold, by `take_slot`.\n")
+    out.append("@(private)\nslots_take :: #force_inline proc \"contextless\" ($P: typeid, $FIRST, $COUNT: int, "
+               "slots: ^[^]gde.ConstTypePtr, own: ^[MAX_ARGS]gde.ConstTypePtr, made: [^]Variant, built: ^u32) {\n")
+    for k in range(MOST_PARAMS - 1):
+        out.append(f"\twhen COUNT > {k} {{ take_slot(intrinsics.type_proc_parameter_type(P, FIRST + {k}), COUNT, {k}, slots, own, made, built) }}\n")
+    out.append("}\n")
     out.append(emit_signal_calls())
     return "".join(out)
 

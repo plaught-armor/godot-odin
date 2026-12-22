@@ -959,7 +959,14 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	ptrcall :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
 		mark := enter()
 		context = call_context(mark)
-		c := Call{self = self_of(T, instance) if SELF else nil, slots = args}
+		// Typed containers only: any other parameter leaves `slots` as it came, and none of this code.
+		slots := args
+		own: [MAX_ARGS]gde.ConstTypePtr = ---
+		made: [MAX_ARGS]Variant = ---
+		built: u32
+		slots_take(P, FIRST, ARGS, &slots, &own, &made[0], &built)
+		defer made_drop(&made[0], built)
+		c := Call{self = self_of(T, instance) if SELF else nil, slots = slots}
 		when RET == 1 {
 			R :: intrinsics.type_proc_return_type(P, 0)
 			to_slot(ret, invoke_ret(f, R, SELF, true, &c))
@@ -972,21 +979,19 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 		context = call_context(mark)
 		when ODIN_DEBUG { intrinsics.atomic_add_explicit(&variant_calls, 1, .Relaxed) }
 		m := (^Method)(userdata)
-		// fill_args writes `filled` for every parameter and `made[i]` only where it sets `built[i]`,
-		// so only `built` needs zeroing.
+		// fill_args writes `filled` for every parameter and `made[i]` only where it marks bit `i` of
+		// `built`, and args_fit after it.
 		filled: [MAX_ARGS + 1]gde.ConstVariantPtr = ---
 		made: [MAX_ARGS + 1]Variant = ---
-		built: [MAX_ARGS + 1]bool
-		defer for i in 0 ..< m.count {
-			if built[i] { gde.variant_destroy(&made[i]) }
-		}
-		if !fill_args(m, args, count, &filled[0], &made[0], &built[0], err, false) { return }
-		if !args_fit(P, FIRST, ARGS, &filled[0], err) { return }
+		built: u32
+		defer made_drop(&made[0], built)
+		if !fill_args(m, args, count, &filled[0], &made[0], &built, err, false) { return }
+		if !args_fit(P, FIRST, ARGS, &filled[0], &made[0], &built, err) { return }
 		finish(m, instance, &filled[0], nil, ret)
 		err.error = .OK
 	}
-	// `call` for a method no argument of which can need a new value built: none is an Array or a
-	// packed array, so each argument is passed as it came or not at all.
+	// `call` for a method no argument of which can need a new value built: none is an Array, a packed
+	// array or a typed Dictionary, so each argument is passed as it came or not at all.
 	call_plain :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
 		mark := enter()
 		context = call_context(mark)
@@ -994,7 +999,8 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 		m := (^Method)(userdata)
 		filled: [MAX_ARGS + 1]gde.ConstVariantPtr = ---
 		if !fill_args(m, args, count, &filled[0], nil, nil, err, true) { return }
-		if !args_fit(P, FIRST, ARGS, &filled[0], err) { return }
+		built: u32
+		if !args_fit(P, FIRST, ARGS, &filled[0], nil, &built, err) { return }
 		finish(m, instance, &filled[0], nil, ret)
 		err.error = .OK
 	}
@@ -1007,13 +1013,11 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 		m := (^Method)(userdata)
 		filled: [MAX_ARGS + 1]gde.ConstVariantPtr = ---
 		made: [MAX_ARGS + 1]Variant = ---
-		built: [MAX_ARGS + 1]bool
-		defer for i in 0 ..< m.count {
-			if built[i] { gde.variant_destroy(&made[i]) }
-		}
+		built: u32
+		defer made_drop(&made[0], built)
 		fixed := min(count, gde.Int(m.count))
-		if !fill_args(m, args, fixed, &filled[0], &made[0], &built[0], err, false) { return }
-		if !args_fit(P, FIRST, ARGS, &filled[0], err) { return }
+		if !fill_args(m, args, fixed, &filled[0], &made[0], &built, err, false) { return }
+		if !args_fit(P, FIRST, ARGS, &filled[0], &made[0], &built, err) { return }
 		rest: []Variant
 		if count > fixed {
 			rest = make([]Variant, int(count - fixed), context.temp_allocator)
@@ -1046,7 +1050,7 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	m.types = d.types
 	plain := true
 	for i in 0 ..< int(m.count) {
-		if m.types[i] == .ARRAY || reshapes(.ARRAY, m.types[i]) { plain = false }
+		if m.types[i] == .ARRAY || reshapes(.ARRAY, m.types[i]) || d.infos[i].hint == u32(PropertyHint.PROPERTY_HINT_DICTIONARY_TYPE) { plain = false }
 	}
 	for d, k in defaults {
 		at := int(m.required) + k
@@ -1493,11 +1497,11 @@ Call :: struct {
 }
 
 // Checks a Variant call's `args` against `m` and fills `filled` with them and the defaults past
-// `count`. An argument that `reshapes` to its parameter is built into `made`, its `built` flag set;
+// `count`. An argument that `reshapes` to its parameter is built into `made`, its bit of `built` set;
 // the caller destroys those after the call, on either result. False, with `err` naming the first
 // misfit, when they do not fit. `PLAIN` leaves that step out, for a method `call_plain` serves.
 @(private)
-fill_args :: #force_inline proc "contextless" (m: ^Method, args: [^]gde.ConstVariantPtr, count: gde.Int, filled: [^]gde.ConstVariantPtr, made: [^]Variant, built: [^]bool, err: ^gde.CallError, $PLAIN: bool) -> bool {
+fill_args :: #force_inline proc "contextless" (m: ^Method, args: [^]gde.ConstVariantPtr, count: gde.Int, filled: [^]gde.ConstVariantPtr, made: [^]Variant, built: ^u32, err: ^gde.CallError, $PLAIN: bool) -> bool {
 	n := i32(count)
 	if n > m.count || n < m.required {
 		err.error = .ERROR_TOO_MANY_ARGUMENTS if n > m.count else .ERROR_TOO_FEW_ARGUMENTS
@@ -1517,9 +1521,11 @@ fill_args :: #force_inline proc "contextless" (m: ^Method, args: [^]gde.ConstVar
 		}
 		when !PLAIN {
 			if reshapes(have, m.types[i]) {
-				built[i] = reshape(args[i], m.types[i], &made[i])
-				filled[i] = &made[i]
-				if built[i] { continue }
+				if reshape(args[i], m.types[i], &made[i]) {
+					filled[i] = &made[i]
+					built^ |= 1 << u32(i)
+					continue
+				}
 			}
 		}
 		err.error = .ERROR_INVALID_ARGUMENT

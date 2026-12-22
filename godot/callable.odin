@@ -127,7 +127,10 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 				return
 			}
 		}
-		if !args_fit(P, FIRST, N, &filled[0], err) { return }
+		made: [MAX_ARGS]Variant = ---
+		built: u32
+		defer made_drop(&made[0], built)
+		if !args_fit(P, FIRST, N, &filled[0], &made[0], &built, err) { return }
 		c := Call{self = h.self, variants = &filled[0]}
 		invoke_void(P(h.f), SELF, false, &c)
 		err.error = .OK

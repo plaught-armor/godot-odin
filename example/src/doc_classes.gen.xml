@@ -103,6 +103,45 @@
 		<method name="wait_ghost">
 			<description>Waits for one [code]sent_ghost[/code].</description>
 		</method>
+		<method name="take_strings">
+			<description></description>
+		</method>
+		<method name="take_ints">
+			<description></description>
+		</method>
+		<method name="take_nodes">
+			<description></description>
+		</method>
+		<method name="take_ghosts">
+			<description></description>
+		</method>
+		<method name="take_dicts">
+			<description></description>
+		</method>
+		<method name="take_scores">
+			<description></description>
+		</method>
+		<method name="take_roles">
+			<description></description>
+		</method>
+		<method name="take_homes">
+			<description></description>
+		</method>
+		<method name="take_any">
+			<description></description>
+		</method>
+		<method name="take_both">
+			<description>Answers [code]n[/code] + [code]more[/code], which sit between two containers that a call may each convert.</description>
+		</method>
+		<method name="take_first">
+			<description></description>
+		</method>
+		<method name="both_callable">
+			<description></description>
+		</method>
+		<method name="wait_nodes">
+			<description>Waits for one [code]sent_nodes[/code], whose containers are the coroutine's own to destroy.</description>
+		</method>
 		<method name="dropped">
 			<description></description>
 		</method>
@@ -110,6 +149,10 @@
 	<members>
 		<member name="saw" type="">The class of the object the last call brought, "null" for none, or for a [code]^Ghost[/code] parameter an object that is not a Ghost. The test sets it to "-" before each call, so "-" afterwards says that the call never ran.</member>
 		<member name="held" type=""></member>
+		<member name="list" type="">The container the last call brought, as it came.</member>
+		<member name="dict" type=""></member>
+		<member name="team" type=""></member>
+		<member name="posts" type=""></member>
 	</members>
 	<constants>
 	</constants>

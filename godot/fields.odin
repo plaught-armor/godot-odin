@@ -923,7 +923,7 @@ field_set_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 	case .DICTIONARY:
 		// As a typed Array: assign converts the entries or refuses and leaves the field.
 		if f.array_of != nil {
-			dictionary_assign((^Dictionary)(p), (^Dictionary)(a)^)
+			dict_assign_live((^Dictionary)(p), (^Dictionary)(a)^)
 		} else {
 			tmp: Dictionary
 			src := [1]gde.ConstTypePtr{a}
@@ -934,7 +934,7 @@ field_set_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 	case .ARRAY:
 		// A typed field keeps its type: assign converts the elements or refuses and leaves it.
 		if f.array_of != nil {
-			array_assign((^Array)(p), (^Array)(a)^)
+			array_assign_live((^Array)(p), (^Array)(a)^)
 		} else {
 			tmp: Array
 			src := [1]gde.ConstTypePtr{a}
@@ -1042,10 +1042,10 @@ field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr,
 		#assert(MOST_VALUE >= size_of(Projection))
 		to_type[f.type](&tmp, auto_cast v)
 		if f.type == .ARRAY && f.array_of != nil {
-			array_assign((^Array)(p), (^Array)(&tmp)^)
+			array_assign_live((^Array)(p), (^Array)(&tmp)^)
 			destroy[.ARRAY](&tmp)
 		} else if f.type == .DICTIONARY && f.array_of != nil {
-			dictionary_assign((^Dictionary)(p), (^Dictionary)(&tmp)^)
+			dict_assign_live((^Dictionary)(p), (^Dictionary)(&tmp)^)
 			destroy[.DICTIONARY](&tmp)
 		} else {
 			if counted(f.type) { destroy[f.type](p) }
