@@ -13,7 +13,8 @@ func _init() -> void:
 		quit(1)
 		return
 	if OS.get_environment("REFUSED") != "fits":
-		print("refused: FAIL registered")
+		var f: Dictionary = ClassDB.class_get_property_list("Refused", true).back()
+		print("refused: FAIL registered with hint %d \"%s\"" % [f.hint, f.hint_string])
 		quit(1)
 		return
 	var types: Dictionary[int, bool] = { }

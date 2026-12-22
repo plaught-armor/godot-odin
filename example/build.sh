@@ -462,6 +462,7 @@ if [ $# -gt 0 ]; then
 	one='field f: a hint tag beside a range, array or dict tag; a property has one hint'
 	no_array='field f: an array tag on a field that is not an Array'
 	no_dict='field f: a dict tag on a field that is not a Dictionary'
+	unknown='field f: its tag names Later, which is no registered class\. Call godot\.class for every class before godot\.fields for any; a script'"'"'s class_name does not count'
 	declare -A refused=(
 		[range_string]="$unfit STRING" [range_color]="$unfit COLOR" [range_bool]="$unfit BOOL"
 		[range_packed]="$unfit PACKED_FLOAT32_ARRAY" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
@@ -469,6 +470,8 @@ if [ $# -gt 0 ]; then
 		[range_hint]="$one" [hint_array]="$one" [hint_dict]="$one"
 		[array_packed]="$no_array" [array_object]="$no_array"
 		[array_dict]="$no_dict" [dict_packed]="$no_dict" [dict_object]="$no_dict"
+		[class_unknown]="$unknown" [array_unknown]="$unknown" [array_late]="$unknown"
+		[dict_key_unknown]="$unknown" [dict_value_unknown]="$unknown"
 	)
 	for case in "${!refused[@]}" fits; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done

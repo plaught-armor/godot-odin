@@ -168,7 +168,16 @@ container of its type, after the error.
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
 
 A field takes one of `range`, `hint`, `array` and `dict`, since a property has one hint. A second one,
-or one that does not fit the field's type, stops registration with an error that names the field.
+or one that does not fit the field's type, stops registration with an error that names the field. A
+`hint` tag of kind `enum` or `flags` on a field of an Odin enum or `bit_set` replaces the names taken
+from the type, to show other names or only some of them.
+
+A class named by `array`, `dict` or `class` must be registered before the field is, or registration
+stops with an error that names both. Call `godot.class` for every class first, then `godot.fields` for
+each: two classes can then name each other. A script's `class_name` is not a registered class; type
+the field to the engine class the script extends. Only the editor binary checks this, headless runs
+included. In an exported game a field that names a class the export template lacks, such as an editor
+class, registers without a picker, and the game runs.
 
 | Hint kind | Field types | Text |
 |---|---|---|

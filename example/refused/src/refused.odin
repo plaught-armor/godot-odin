@@ -43,6 +43,11 @@ Fits :: struct {
 	projection:  godot.Projection `range:"0,9"`,
 }
 
+// A class that `array_late` registers after a field that names it.
+Later :: struct {
+	n: i64,
+}
+
 register :: proc() {
 	switch os.get_env("REFUSED", context.temp_allocator) {
 	case "fits": refuse(Fits)
@@ -64,6 +69,13 @@ register :: proc() {
 	case "array_object": refuse(struct { f: godot.Object `class:"Curve" array:"Curve"` })
 	case "dict_packed": refuse(struct { f: godot.PackedInt32Array `dict:"int,int"` })
 	case "dict_object": refuse(struct { f: godot.Object `class:"Curve" dict:"int,int"` })
+	case "class_unknown": refuse(struct { f: godot.Object `class:"Later"` })
+	case "array_unknown": refuse(struct { f: godot.Array `array:"Later"` })
+	case "dict_key_unknown": refuse(struct { f: godot.Dictionary `dict:"Later,int"` })
+	case "dict_value_unknown": refuse(struct { f: godot.Dictionary `dict:"String, Later"` })
+	case "array_late":
+		refuse(struct { f: godot.Array `array:"Later"` })
+		godot.fields(godot.class(Later, "Later", "Node"))
 	case: panic("refused: REFUSED names no case")
 	}
 }

@@ -504,6 +504,14 @@ class Tagged : Node
     get get_traits set set_traits
   property marked: int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=268435972
     get get_marked set 
+  property shown: int hint=2 "Quiet:0,Loud:1" usage=6
+    get get_shown set set_shown
+  property picked: int hint=6 "Timid:1" usage=6
+    get get_picked set set_picked
+  property peer: Object class=TaggedPeer hint=34 "TaggedPeer" usage=6
+    get get_peer set set_peer
+  property peers: Array hint=23 "24/34:TaggedPeer" usage=6
+    get get_peers set set_peers
   method get_by_name() -> Dictionary hint=38 "String;Node2D" usage=6 flags=5
   method get_by_node() -> Dictionary hint=38 "Node2D;int" usage=6 flags=5
   method get_bytes() -> PackedByteArray usage=6 flags=5
@@ -513,8 +521,12 @@ class Tagged : Node
   method get_loose() -> Dictionary hint=38 "String;Variant" usage=6 flags=5
   method get_marked() -> int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=518 flags=5
   method get_nodes() -> Array hint=31 "Node2D" usage=6 flags=5
+  method get_peer() -> Object class=TaggedPeer hint=34 "TaggedPeer" usage=6 flags=5
+  method get_peers() -> Array hint=31 "TaggedPeer" usage=6 flags=5
+  method get_picked() -> int hint=6 "Timid:1" usage=6 flags=5
   method get_refs() -> Array hint=31 "RefCounted" usage=6 flags=5
   method get_seen() -> int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542 flags=5
+  method get_shown() -> int hint=2 "Quiet:0,Loud:1" usage=6 flags=5
   method get_temper() -> int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542 flags=5
   method get_traits() -> int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=518 flags=5
   method set_by_name(value: Dictionary hint=38 "String;Node2D" usage=6) -> Nil usage=6 flags=1
@@ -525,7 +537,11 @@ class Tagged : Node
   method set_looks(value: Dictionary hint=38 "String;Curve" usage=6) -> Nil usage=6 flags=1
   method set_loose(value: Dictionary hint=38 "String;Variant" usage=6) -> Nil usage=6 flags=1
   method set_nodes(value: Array hint=31 "Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_peer(value: Object class=TaggedPeer hint=34 "TaggedPeer" usage=6) -> Nil usage=6 flags=1
+  method set_peers(value: Array hint=31 "TaggedPeer" usage=6) -> Nil usage=6 flags=1
+  method set_picked(value: int hint=6 "Timid:1" usage=6) -> Nil usage=6 flags=1
   method set_refs(value: Array hint=31 "RefCounted" usage=6) -> Nil usage=6 flags=1
+  method set_shown(value: int hint=2 "Quiet:0,Loud:1" usage=6) -> Nil usage=6 flags=1
   method set_temper(value: int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542) -> Nil usage=6 flags=1
   method set_traits(value: int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=518) -> Nil usage=6 flags=1
   enum Temper: CALM, CROSS
@@ -534,6 +550,15 @@ class Tagged : Node
   constant CROSS = 1
   constant LOUD = 2
   constant SHY = 1
+class TaggedPeer : Node
+  property owned_by: Object class=Tagged hint=34 "Tagged" usage=6
+    get get_owned_by set set_owned_by
+  property by_owner: Dictionary hint=23 "24/34:Tagged;24/34:TaggedPeer" usage=6
+    get get_by_owner set set_by_owner
+  method get_by_owner() -> Dictionary hint=38 "Tagged;TaggedPeer" usage=6 flags=5
+  method get_owned_by() -> Object class=Tagged hint=34 "Tagged" usage=6 flags=5
+  method set_by_owner(value: Dictionary hint=38 "Tagged;TaggedPeer" usage=6) -> Nil usage=6 flags=1
+  method set_owned_by(value: Object class=Tagged hint=34 "Tagged" usage=6) -> Nil usage=6 flags=1
 class Taker : Node
   property saw: String usage=6
     get get_saw set set_saw

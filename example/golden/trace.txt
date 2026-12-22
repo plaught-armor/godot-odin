@@ -332,6 +332,10 @@ class Tagged
   property seen: 0 then 0
   property traits: 0 then 3
   property marked: 0 then 0
+  property shown: 0 then 3
+  property picked: 0 then 3
+  property peer: null then <TaggedPeer>
+  property peers: Array[TaggedPeer]() then Array[TaggedPeer](<TaggedPeer>, <TaggedPeer>, <TaggedPeer>)
   get_by_name() = {"w1": <Node2D>, "w2": <Node2D>}
   get_by_node() = {<Node2D>: 1, <Node2D>: 2}
   get_bytes() = PackedByteArray(1, 2, 250)
@@ -341,8 +345,12 @@ class Tagged
   get_loose() = {"w1": null, "w2": null}
   get_marked() = 0
   get_nodes() = Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  get_peer() = <TaggedPeer>
+  get_peers() = Array[TaggedPeer](<TaggedPeer>, <TaggedPeer>, <TaggedPeer>)
+  get_picked() = 3
   get_refs() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
   get_seen() = 0
+  get_shown() = 3
   get_temper() = 3
   get_traits() = 3
   set_by_name({"w1": <Node2D>, "w2": <Node2D>}) = null
@@ -353,9 +361,21 @@ class Tagged
   set_looks({"w1": <Curve>, "w2": <Curve>}) = null
   set_loose({"w1": null, "w2": null}) = null
   set_nodes(Array[Node2D](<Node2D>, <Node2D>, <Node2D>)) = null
+  set_peer(<TaggedPeer>) = null
+  set_peers(Array[TaggedPeer](<TaggedPeer>, <TaggedPeer>, <TaggedPeer>)) = null
+  set_picked(3) = null
   set_refs(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
+  set_shown(3) = null
   set_temper(3) = null
   set_traits(3) = null
+class TaggedPeer
+  str "<TaggedPeer#id>"
+  property owned_by: null then <Tagged>
+  property by_owner: {} then {<Tagged>: <TaggedPeer>, <Tagged>: <TaggedPeer>}
+  get_by_owner() = {<Tagged>: <TaggedPeer>, <Tagged>: <TaggedPeer>}
+  get_owned_by() = <Tagged>
+  set_by_owner({<Tagged>: <TaggedPeer>, <Tagged>: <TaggedPeer>}) = null
+  set_owned_by(<Tagged>) = null
 class Taker
   str "<Taker#id>"
   property saw: "" then "Ab, cd ef"

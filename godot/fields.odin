@@ -462,7 +462,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		// A tool button is a Callable the inspector calls, not a value to save.
 		if info.hint == u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON) { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR) }
 	} else if a, has_array := reflect.struct_tag_lookup(sf.tag, "array"); has_array {
-		f.element, f.array_of = element_type(a)
+		f.element, f.array_of = element_type(sf.name, a)
 		assert(f.element != .NIL, "godot_odin: an array tag of Variant; an Array field with no tag holds any value")
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
 		hint_text = element_hint(f.element, f.array_of, a)
@@ -474,6 +474,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		class_text := object_class(sf)
 		class_sn := new(StringName)
 		class_sn^ = name_of(class_text)
+		if f.exact != nil { check_class(sf.name, class_sn^, class_text) }
 		if picker := class_picker(class_sn^); picker != .PROPERTY_HINT_NONE {
 			info.hint = u32(picker)
 			hint_text = class_text
@@ -485,8 +486,8 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		assert(comma > 0, "godot_odin: a dict tag is \"Key,Value\"")
 		key_text := strings.trim_space(d[:comma])
 		value_text := strings.trim_space(d[comma + 1:])
-		f.key, f.key_of = element_type(key_text)
-		f.element, f.array_of = element_type(value_text)
+		f.key, f.key_of = element_type(sf.name, key_text)
+		f.element, f.array_of = element_type(sf.name, value_text)
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
 		hint_text = fmt.tprintf("%s;%s", element_hint(f.key, f.key_of, key_text), element_hint(f.element, f.array_of, value_text))
 		typed_hint, typed_text = .PROPERTY_HINT_DICTIONARY_TYPE, fmt.tprintf("%s;%s", key_text, value_text)
@@ -686,16 +687,33 @@ class_picker :: proc(class: StringName) -> PropertyHint {
 	return .PROPERTY_HINT_NONE
 }
 
-// The element type an `array` tag, or one side of a `dict` tag, names: a builtin type, NIL for
-// `Variant`, or OBJECT and the class. The class name is empty for the first two.
+// Refuses `field`, whose tag names `class`, when ClassDB has no such class. The field would get no
+// picker, and a saved scene would hold a copy of a node in place of its path. Only the editor binary
+// refuses, headless or not, so the author learns of a misspelled or late name before exporting. An
+// export template may leave out an editor class, which must not stop a shipped game: there the field
+// registers with no picker and no message. An engine type the field itself is typed as is never
+// checked, for the same reason.
 @(private)
-element_type :: proc(text: string) -> (gde.VariantType, ^StringName) {
+check_class :: proc(field: string, class: StringName, name: string) {
+	if class_db_class_exists(class_db_singleton(), class) { return }
+	fmt.assertf(
+		!editor_build(),
+		"godot_odin: field %s: its tag names %s, which is no registered class. Call godot.class for every class before godot.fields for any; a script's class_name does not count",
+		field, name,
+	)
+}
+
+// The element type an `array` tag of `field`, or one side of its `dict` tag, names: a builtin type,
+// NIL for `Variant`, or OBJECT and the class. The class name is empty for the first two.
+@(private)
+element_type :: proc(field, text: string) -> (gde.VariantType, ^StringName) {
 	if text == "Variant" { return .NIL, &empty_name }
 	t := builtin_named(text)
 	if t != .NIL { return t, &empty_name }
 	class_sn := new(StringName)
 	class_sn^ = name_of(text)
 	append(&owned, class_sn)
+	check_class(field, class_sn^, text)
 	return .OBJECT, class_sn
 }
 

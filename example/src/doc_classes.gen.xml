@@ -1392,20 +1392,17 @@
 	<description></description>
 	<methods>
 	</methods>
+	<constants>
+	</constants>
+</class>
+<class name="TaggedPeer" inherits="Node">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+	</methods>
 	<members>
-		<member name="nodes" type=""></member>
-		<member name="curves" type=""></member>
-		<member name="ints" type=""></member>
-		<member name="by_name" type=""></member>
-		<member name="by_node" type=""></member>
-		<member name="looks" type=""></member>
-		<member name="loose" type=""></member>
-		<member name="bytes" type=""></member>
-		<member name="refs" type="">A class with no picker, which GDScript does not export.</member>
-		<member name="temper" type="">Out of the inspector or out of the scene, an enum keeps its name.</member>
-		<member name="seen" type=""></member>
-		<member name="traits" type=""></member>
-		<member name="marked" type=""></member>
+		<member name="owned_by" type=""></member>
+		<member name="by_owner" type=""></member>
 	</members>
 	<constants>
 		<constant name="CALM" value="0" enum="Temper"></constant>

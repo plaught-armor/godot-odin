@@ -134,6 +134,18 @@ func _check_hints() -> void:
 		_stated(_named(tagged.get_method_list(), "get_refs")["return"]),
 		[TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "RefCounted", &""],
 	)
+	# A hint tag on an enum or a bit_set field gives its own names, not the type's.
+	var mine: Array[Dictionary] = tagged.get_property_list()
+	_expect("shown", _stated(_named(mine, "shown")), [TYPE_INT, PROPERTY_HINT_ENUM, "Quiet:0,Loud:1", &""])
+	_expect("picked", _stated(_named(mine, "picked")), [TYPE_INT, PROPERTY_HINT_FLAGS, "Timid:1", &""])
+	# Two classes that name each other, both registered before their fields, each find the other.
+	var peer: TaggedPeer = TaggedPeer.new()
+	var theirs: Array[Dictionary] = peer.get_property_list()
+	_expect("peer", _stated(_named(mine, "peer")), [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE, "TaggedPeer", &"TaggedPeer"])
+	_expect("peers", _stated(_named(mine, "peers")), [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "24/34:TaggedPeer", &""])
+	_expect("owned_by", _stated(_named(theirs, "owned_by")), [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE, "Tagged", &"Tagged"])
+	_expect("by_owner", _stated(_named(theirs, "by_owner")), [TYPE_DICTIONARY, PROPERTY_HINT_TYPE_STRING, "24/34:Tagged;24/34:TaggedPeer", &""])
+	peer.free()
 	twin.free()
 	tagged.free()
 

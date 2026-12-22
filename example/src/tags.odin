@@ -30,11 +30,24 @@ Tagged :: struct {
 	seen:    Temper `godot:"readonly"`,
 	traits:  bit_set[Trait] `godot:"storage"`,
 	marked:  bit_set[Trait] `godot:"readonly"`,
+	// The tag's own names, over the enum's.
+	shown:   Temper `hint:"enum:Quiet:0,Loud:1"`,
+	picked:  bit_set[Trait] `hint:"flags:Timid:1"`,
+	// Two classes that name each other: both are registered before the fields of either.
+	peer:    godot.Object `class:"TaggedPeer"`,
+	peers:   godot.Array `array:"TaggedPeer"`,
+}
+
+Tagged_Peer :: struct {
+	owned_by: godot.Object `class:"Tagged"`,
+	by_owner: godot.Dictionary `dict:"Tagged,TaggedPeer"`,
 }
 
 register_tags :: proc() {
 	t := godot.class(Tagged, "Tagged", "Node")
+	p := godot.class(Tagged_Peer, "TaggedPeer", "Node")
 	godot.enumerate(t, "Temper", Temper)
 	godot.enumerate_flags(t, "Trait", Trait)
 	godot.fields(t)
+	godot.fields(p)
 }
