@@ -115,7 +115,10 @@ package endpoint
 // Handshake: the client sends its hello at once, then again after 250 ms, doubling the gap, and
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
 // the same welcome. Hellos are rate limited per source IP (a keyed hash into HELLO_BUCKETS token
-// buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst).
+// buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst). A
+// source IP can be spoofed, so a hello whose bucket is empty is answered with a cookie (below), and
+// one with a valid cookie draws from a second bucket of the same size and rate, which only a client
+// that receives at its address can empty.
 // When the global bucket is under half full, or half of the slots no confirmed connection holds are
 // pending, the server is under load and answers a hello that has no valid cookie with a cookie (a
 // keyed MAC of the address, client id and time), doing no Diffie-Hellman until the client proves it
@@ -320,7 +323,7 @@ Stats :: struct {
 	bad_ack:          int,
 	no_memory:        int, // reliable frames that found no chunk; their packets are not acked
 	// handshake
-	hello_limited:    int, // per-IP bucket empty
+	hello_limited:    int, // hellos with a valid cookie whose IP has both buckets empty
 	global_limited:   int,
 	cookies_sent:     int,
 	cookie_bad:       int,
@@ -467,7 +470,8 @@ Endpoint :: struct {
 	hello:      []u8, // client: HELLO_BYTES, resent as is
 	prologue:   [PROLOGUE_FIXED + MAX_PROLOGUE]u8,
 	prolen:     int,
-	buckets:    []Bucket,
+	buckets:    []Bucket, // server: per source IP, see ip_bucket
+	proven_buckets: []Bucket, // server: the same for hellos with a valid cookie whose IP has none left in buckets
 	global:     Bucket,
 	bucket_key: [siphash.KEY_SIZE]u8,
 	cookie_key: [siphash.KEY_SIZE]u8,
@@ -592,6 +596,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if ok && c.security == .Encrypted { if e.tags, err = make([]u32, c.max_conns * crypto.REPLAY_BITS, allocator); err != nil { ok = false } }
 	if ok && c.role == .Client { if e.hello, err = make([]u8, HELLO_BYTES, allocator); err != nil { ok = false } }
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
+	if ok && c.role == .Server { if e.proven_buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
 	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) && id_table_init(&e.addrs, c.max_conns, allocator) }
 	if !ok {
 		transport.logf(log, .Error, "wire: endpoint.open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
@@ -600,6 +605,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	}
 	for &conn, i in e.conns { chan_init(&conn.cs, c.channels, c.chunks_per_conn, c.sent_packets, e.block[i * per:][:per]) }
 	for &b in e.buckets { b.tokens = f64(c.hello_burst) }
+	for &b in e.proven_buckets { b.tokens = f64(c.hello_burst) }
 	e.global.tokens = f64(c.global_burst)
 	crypto.random_bytes(e.bucket_key[:])
 	crypto.random_bytes(e.cookie_key[:])
@@ -633,7 +639,8 @@ endpoint_free :: proc(e: ^Endpoint) {
 	delete(e.tags, e.allocator)
 	delete(e.hello, e.allocator)
 	delete(e.buckets, e.allocator)
-	e.conns, e.block, e.scratch, e.hello, e.buckets = nil, nil, nil, nil, nil
+	delete(e.proven_buckets, e.allocator)
+	e.conns, e.block, e.scratch, e.hello, e.buckets, e.proven_buckets = nil, nil, nil, nil, nil, nil
 }
 
 // Connections ----------------------------------------------------------------------------------
@@ -1356,9 +1363,14 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	body_len := int(endian.unchecked_get_u16le(p[28:]))
 	if HELLO_HEADER + body_len > len(p) || client_id == 0 { e.stats.short += 1; return }
 	body := p[HELLO_HEADER:][:body_len]
-	if !bucket_take(&e.buckets[ip_bucket(e, from)], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
-		e.stats.hello_limited += 1
-		return
+	slot := ip_bucket(e, from)
+	if !bucket_take(&e.buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
+		// Anyone can empty the bucket of an IP it spoofs, so the client gets to prove its address.
+		if !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, client_id, cookie); return }
+		if !bucket_take(&e.proven_buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
+			e.stats.hello_limited += 1
+			return
+		}
 	}
 	key := hello_key(e, from, client_id)
 	if ci := id_table_find(&e.hellos, key); ci >= 0 {
@@ -1418,11 +1430,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	}
 	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
 	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending * 2 >= len(e.conns) - e.nconfirmed
-	if loaded && !cookie_valid(e, from, client_id, cookie) {
-		if cookie[0] | cookie[1] | cookie[2] | cookie[3] != 0 { e.stats.cookie_bad += 1 }
-		send_cookie(e, from, client_id)
-		return
-	}
+	if loaded && !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, client_id, cookie); return }
 	if !bucket_take(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now) { e.stats.global_limited += 1; return }
 	ci, oldest := -1, -1
 	for c, i in e.conns {
@@ -1625,6 +1633,13 @@ send_cookie :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64) {
 	endian.unchecked_put_u64le(b[16:], cookie_mac(e, to, client_id, epoch))
 	raw_send(e, to, b[:])
 	e.stats.cookies_sent += 1
+}
+
+// Answers a hello that carries no valid cookie with one. `cookie` is what it carried.
+@(private)
+cookie_ask :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, cookie: []u8) {
+	if endian.unchecked_get_u64le(cookie[4:]) != 0 { e.stats.cookie_bad += 1 }
+	send_cookie(e, to, client_id)
 }
 
 @(private)

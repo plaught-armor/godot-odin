@@ -134,6 +134,11 @@ and expires after 5 s. Once half of the slots that are not confirmed are pending
 cookie first, which a spoofer cannot do. With no slot free, a hello takes the oldest pending slot,
 never a confirmed one. A server whose slots are all confirmed refuses a hello as `Full` at once.
 
+Hellos are limited per source IP, `hello_rate` a second with a burst of `hello_burst`. A source IP can
+be spoofed too, so a hello over the limit is answered with a cookie, and one that echoes a valid
+cookie has a second limit of the same size: a flood that spoofs a player's IP does not keep that
+player out.
+
 ### Transport backends
 
 `cfg.transport.backend` picks how datagrams move:

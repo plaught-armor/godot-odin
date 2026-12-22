@@ -197,3 +197,120 @@ test_flood_confirmed_count :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, p.s.stats.conns_full, 0)
 }
+
+// A flood spoofed from the client's own IP empties that IP's bucket, but not the one of sources
+// that echo a cookie.
+@(test)
+test_flood_own_ip :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // answers go to made-up addresses
+	for seed in 1 ..= 5 {
+		connected, st := flood_run(t, 64, 0, 400, true, u64(seed))
+		testing.expectf(t, connected, "seed %d: the client did not connect", seed)
+		testing.expect(t, st.cookies_sent > 0)
+		testing.expect_value(t, st.hello_limited, 0)
+	}
+	testing.expect_value(t, nlogged, 0)
+}
+
+// Feeds the server one hello and returns the type and the bytes of its answer, copied to `answer`,
+// or false when it gives none.
+@(private)
+hello_answer :: proc(t: ^testing.T, p: ^Pair, hello: []u8, from: transport.Addr, answer: []u8) -> (type: Packet_Type, n: int, ok: bool) {
+	d := transport.Datagram{buf = hello, len = len(hello), addr = from}
+	p.s.now = p.now
+	packet_in(&p.s, &d)
+	tx_flush(&p.s)
+	rx := transport.recv_batch(&p.c.t, p.now)
+	defer transport.recv_done(&p.c.t)
+	if len(rx) == 0 { return }
+	testing.expect_value(t, len(rx), 1)
+	n = copy(answer, rx[0].buf[:rx[0].len])
+	return Packet_Type(answer[1]), n, true
+}
+
+// A cookie counts only from the address it was sent to, whether the server asked for it because the
+// IP's bucket was empty or because it is under load.
+@(test)
+test_flood_cookie_address :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // answers go to made-up addresses
+	for empty_bucket in ([?]bool{true, false}) {
+		p: Pair
+		testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+		defer pair_close(&p)
+		f: Forger
+		forger_open(t, &f, &p)
+		defer forger_close(&f, p.now)
+		from := flood_client_addr()
+		other_port, other_ip := from, from
+		other_port.port += 1
+		other_ip.ip[3] += 1
+		LATER :: 1_000_000_000 // no refill during the test
+		if empty_bucket {
+			for a in ([?]transport.Addr{from, other_ip}) { p.s.buckets[ip_bucket(&p.s, a)] = {last_ns = p.now + LATER} }
+		} else {
+			p.s.global = {tokens = 10, last_ns = p.now + LATER}
+		}
+		hello, _ := forger_hello(t, &f, p.now)
+		defer delete(hello)
+		buf: [HELLO_BYTES]u8
+		type, _, ok := hello_answer(t, &p, hello, from, buf[:])
+		testing.expect(t, ok)
+		testing.expect_value(t, type, Packet_Type.Cookie)
+		testing.expect_value(t, p.s.stats.cookie_bad, 0)
+		copy(hello[12:28], buf[12:28])
+		for a, i in ([?]transport.Addr{other_port, other_ip}) {
+			type, _, ok = hello_answer(t, &p, hello, a, buf[:])
+			testing.expect(t, ok)
+			testing.expect_value(t, type, Packet_Type.Cookie)
+			testing.expect_value(t, p.s.stats.cookie_bad, i + 1)
+		}
+		testing.expect_value(t, p.s.npending, 0)
+		type, _, ok = hello_answer(t, &p, hello, from, buf[:])
+		testing.expect(t, ok)
+		testing.expect_value(t, type, Packet_Type.Welcome)
+		testing.expect_value(t, p.s.npending, 1)
+	}
+}
+
+// With its IP's bucket empty, a client that repeats its hello with its cookie gets the same welcome
+// each time, until its second bucket is empty too.
+@(test)
+test_flood_repeated_hello :: proc(t: ^testing.T) {
+	if TEST_BACKEND != .Ring { return } // answers go to made-up addresses
+	p: Pair
+	testing.expect(t, pair_open(&p, {channels = CHANS[:]}, {channels = CHANS[:]}))
+	defer pair_close(&p)
+	f: Forger
+	forger_open(t, &f, &p)
+	defer forger_close(&f, p.now)
+	from := flood_client_addr()
+	hello, _ := forger_hello(t, &f, p.now)
+	defer delete(hello)
+	first, again: [HELLO_BYTES]u8
+	burst := p.s.cfg.hello_burst
+	type, n, ok := hello_answer(t, &p, hello, from, first[:])
+	testing.expect(t, ok)
+	testing.expect_value(t, type, Packet_Type.Welcome)
+	m: int
+	for _ in 1 ..< burst {
+		type, m, ok = hello_answer(t, &p, hello, from, again[:])
+		testing.expect(t, ok && slice.equal(first[:n], again[:m]))
+	}
+	type, _, ok = hello_answer(t, &p, hello, from, again[:])
+	testing.expect(t, ok)
+	testing.expect_value(t, type, Packet_Type.Cookie)
+	copy(hello[12:28], again[12:28])
+	for _ in 0 ..< burst {
+		type, m, ok = hello_answer(t, &p, hello, from, again[:])
+		testing.expect(t, ok && slice.equal(first[:n], again[:m]))
+	}
+	testing.expect_value(t, p.s.stats.hello_limited, 0)
+	_, _, ok = hello_answer(t, &p, hello, from, again[:])
+	testing.expect(t, !ok)
+	testing.expect_value(t, p.s.stats.hello_limited, 1)
+	testing.expect_value(t, p.s.npending, 1)
+	// Both fill at hello_rate.
+	p.now += 1_000_000_000 / i64(p.s.cfg.hello_rate)
+	type, m, ok = hello_answer(t, &p, hello, from, again[:])
+	testing.expect(t, ok && slice.equal(first[:n], again[:m]))
+}
