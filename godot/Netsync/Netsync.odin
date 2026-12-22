@@ -652,21 +652,32 @@ client_destroy :: proc(c: ^Client) {
 // ack goes out with the next client_send_input. A message batch fills c.inbox. Returns true when
 // the event was a snapshot or a message batch, which the game does not see as such; applied says
 // whether the state changed. A predicting client reconciles its predicted ids with each snapshot
-// applied (codec.predict_reconcile).
+// applied (codec.predict_reconcile). A new connection may be to a new server, whose ticks and
+// ids mean something else, so .Connected restarts the snapshots, the inputs, the clock and the
+// prediction (codec.client_reset): the game keeps the old state until the first snapshot applies,
+// which despawns every old id and spawns every new one.
 client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 	c.inbox.n = 0
 	#partial switch ev.kind {
 	case .Connected:
 		c.conn, c.connected = ev.conn, true
 		msg_conn_init(c.msgs, c.cd, &c.inbox, ev.conn)
+		codec.client_reset(&c.snap)
+		codec.input_client_reset(&c.input)
+		if c.predicting {
+			pred_bind(c)
+			codec.predict_reset(&c.pred)
+			codec.clock_reset(&c.clock)
+		}
 	case .Disconnected, .Timed_Out:
-		c.connected = false
+		if ev.conn == c.conn { c.connected = false } // else an old connection, replaced since
 	case .Message:
 		if ev.channel == CHANNEL_MSG {
 			if c.connected && ev.conn == c.conn { msg_take(c.cd, &c.inbox, c.msgs, ev) }
 			return true, false
 		}
 		if ev.channel != CHANNEL_FULL && ev.channel != CHANNEL_DELTA { return false, false }
+		if !c.connected || ev.conn != c.conn { return true, false } // an old connection's
 		applied = codec.client_apply(&c.snap, ev.data) == .None
 		if applied && c.predicting {
 			pred_bind(c)

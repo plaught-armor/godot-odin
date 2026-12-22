@@ -548,6 +548,98 @@ predict_gone :: proc(t: ^testing.T) {
 	testing.expect_value(t, perrors, 0)
 }
 
+// The server restarts under a predicting client, its ticks from 1 again: with the client, inputs
+// and prediction reset, the ids the new server also has stay predicted, one it lacks is freed, and
+// once the new run has settled the prediction is exact again and ends on the server's state.
+@(test)
+predict_restart :: proc(t: ^testing.T) {
+	for n1, i in ([?]int{40, 64, 100, 700}) {
+		s: Sim
+		defer sim_destroy(&s)
+		if !sim_init(t, &s, 90 + u64(i)) { return }
+		if !sim_run(t, &s, n1) { return }
+		peer_destroy(&s.server, &s.peer)
+		server_destroy(&s.server)
+		drop_all(&s.upq)
+		drop_all(&s.downq)
+		if !server_init(&s.server, &s.codec, {PSHIPS, 8}, {&s.ships, &s.units}, context.allocator, pcount) { return }
+		if !peer_init(&s.server, &s.peer) { return }
+		input_server_reset(&s.isrv)
+		gone := pop(&s.owned) // not on the new server
+		for j in 0 ..< 3 {
+			id, ok := server_spawn(&s.server, 0)
+			testing.expect(t, ok && id == s.owned[j])
+			s.ships[id] = Test_Ship{pos = {f32(j) * 15, 5, 0}, rot = 1, hp = 50, alive = true}
+		}
+		s.remote = 5
+		for {
+			id, ok := server_spawn(&s.server, 0)
+			testing.expect(t, ok)
+			if id == s.remote { break }
+			server_despawn(&s.server, 0, id)
+		}
+		s.ships[s.remote] = Test_Ship{pos = {0, 30, 0}, rot = 1, alive = true}
+
+		client_reset(&s.client)
+		input_client_reset(&s.icl)
+		predict_reset(&s.pred)
+		for id in s.owned { testing.expect(t, predict_has(&s.pred, 0, id)) }
+		testing.expect(t, predict_has(&s.pred, 0, gone))
+		s.g = 0
+		was := s.pred.stats
+		s.paused = true // as client_clock: no tick before a snapshot
+		for s.client.newest == 0 { if !sim_tick(t, &s) { return } }
+		s.paused = false
+		testing.expect(t, !predict_has(&s.pred, 0, gone))
+		// The state is taken as at the start, not as a snapshot too far behind.
+		testing.expect_value(t, s.pred.stats.ahead, was.ahead + 1)
+		testing.expect_value(t, s.pred.stats.too_far, was.too_far)
+		if !sim_run(t, &s, 100) { return }
+		base, missing := s.pred.stats, s.isrv.stats.missing
+		if !sim_run(t, &s, 500) { return }
+		st := s.pred.stats
+		testing.expectf(t, st.mispredicts == base.mispredicts && st.too_far == base.too_far && st.checks - base.checks > 490, "%d ticks before: %v, at the start %v", n1, st, base)
+		testing.expect_value(t, s.isrv.stats.missing, missing)
+		testing.expect_value(t, s.client.stats.stale, 0)
+		// The inputs stop, and the client with them: it ends where the server does.
+		s.move.stick = 0
+		s.paused = true
+		if !sim_run(t, &s, 60, false) { return }
+		for id in s.owned {
+			testing.expectf(t, ship_dist(s.got[id], s.ships[id]) < 1, "ship %d: %v, the server has %v", id, s.got[id], s.ships[id])
+		}
+		testing.expect_value(t, perrors, 0)
+	}
+}
+
+// predict_reset forgets the rows and the offsets: the next tick is recorded as the first of a new
+// history (a NaN falls back to the field's lowest value, as with no row before it; the old rows'
+// staleness does not carry over), and a ship drawn away from its state is drawn at it.
+@(test)
+predict_reset_rows :: proc(t: ^testing.T) {
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 95) { return }
+	s.draw = make(#soa[]Test_Ship, PSHIPS)
+	s.smooth = true
+	if !sim_run(t, &s, 60) { return }
+	id := s.owned[0]
+	s.ships.pos[id].x += 7
+	for n := 0; n < 20 && ship_dist(s.draw[id], s.got[id]) < 1; n += 1 { if !sim_tick(t, &s) { return } }
+	testing.expect(t, ship_dist(s.draw[id], s.got[id]) >= 1)
+	newest := s.pred.newest
+	s.pred.stale = true
+
+	predict_reset(&s.pred)
+	input_client_reset(&s.icl)
+	predict_draw(&s.pred, {&s.draw, nil})
+	testing.expectf(t, ship_dist(s.draw[id], s.got[id]) < 1e-5, "drawn %v, state %v", s.draw[id], s.got[id])
+	s.got.pos[id].x = math.nan_f32()
+	testing.expect(t, predict_tick(&s.pred, newest + 1))
+	testing.expect_value(t, s.got.pos[id].x, -4096)
+	testing.expect(t, !s.pred.stale[int((newest + 1) % PRED_RING)])
+}
+
 // Smoothing: the server moves and turns every owned ship twice, 3 ticks (50 ms) apart. The drawn
 // ships do not move across any reconcile (the corrections, both stacked, go into the offsets),
 // then draw where the state is once the offsets decay. With a snap distance under the jump, the

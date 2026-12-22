@@ -105,6 +105,12 @@ input_client_destroy :: proc(c: ^Input_Client) {
 	c^ = {}
 }
 
+// For a new connection, whose server may count its ticks from 1 again: the next capture takes any
+// tick, and no input from before goes out.
+input_client_reset :: proc "contextless" (c: ^Input_Client) {
+	c.newest, c.have = 0, 0
+}
+
 @(private)
 input_row :: #force_inline proc "contextless" (blks: []u8, row: int, i: int) -> []u8 {
 	return blks[i * row:][:row]

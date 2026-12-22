@@ -73,6 +73,12 @@ clock_init :: proc "contextless" (cl: ^Clock, rate: int) -> bool {
 	return true
 }
 
+// For a new connection: the clock starts over at the first snapshot after it, as after clock_init
+// at the same rate. The stats count on.
+clock_reset :: proc "contextless" (cl: ^Clock) {
+	cl^ = {period = cl.period, target = 1, stats = cl.stats}
+}
+
 // The ticks to run now, at host time now_ns (monotonic): the caller runs cl.tick - n + 1 to
 // cl.tick, in order, through predict_tick. 0 until the first snapshot is applied.
 client_clock :: proc "contextless" (cl: ^Clock, c: ^Client, now_ns: i64) -> (n: int) {

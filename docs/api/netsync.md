@@ -362,6 +362,13 @@ After an applied snapshot, `codec.client_present(&client.snap, kind)` is the pre
 by id, and `client.snap.events[kind]` lists the ids that spawned and despawned. The client writes
 its captured input back quantized, so it predicts with the values the server will see.
 
+A client that connects again, to the same server or a new one, keeps the entities it holds until
+the new connection's first snapshot applies. That one snapshot replaces the whole world: every
+id held is in `despawned` and every id the server sent is in `spawned`, so an id can be in both.
+Handle `despawned` first. The inputs, the clock and the prediction start again with it, and no
+tick runs until then. Ids added with `predict_add` stay predicted: once the snapshot has applied,
+call `predict_remove` for one that is no longer the client's.
+
 A predicting client runs ahead of the server, at the tick its input must reach the server by.
 `codec.client_clock(&clock, &client.snap, now_ns)` (after `codec.clock_init(&clock, rate)`) says
 how many ticks to run this frame: the client runs ticks `clock.tick - n + 1` to `clock.tick`. Each

@@ -8,9 +8,11 @@
 // stepped from a repeated input (inputs_for not fresh) that differs from the client's. Repeats in a
 // row fall in one misprediction. A misprediction with no cause is a determinism bug and fails the
 // case, as does a cause with none. The snapshot headers must carry the server's input slack.
+// net_case_restart replaces the server mid-game with a new one, which the client reconnects to.
 // src/gen_pred_codec.odin is the codec (tools/codecgen, build.sh checks it is current).
 package example
 
+import "base:intrinsics"
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
@@ -92,6 +94,13 @@ Pred_Sim :: struct {
 	                 // (a snapshot ahead of it): with diff_in_w all of them, none slip by
 	slack_seen: int, // snapshots applied that the server encoded once it held an input
 	slack_none: int, // of those, with SLACK_NONE in the header
+	// net_case_restart: the server endpoint's config, to open it again; whether the client is to
+	// connect again once it finds the old connection dead; and, by id, what the first snapshot of
+	// the new connection despawned and spawned.
+	scfg:       endpoint.Config,
+	rejoin:     bool,
+	first:      bool, // that snapshot has not applied yet
+	gone, came: u32,
 }
 
 pred_ship_step :: proc "contextless" (ships: #soa[]Pred_Ship, id: u32, mv: Pred_Move) {
@@ -119,6 +128,11 @@ pred_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 	before := s.client.pred.stats
 	_, applied := Netsync.client_event(&s.client, ev)
 	if !applied { return }
+	if s.first {
+		s.first = false
+		for id in s.client.snap.events[0].despawned { s.gone |= 1 << id }
+		for id in s.client.snap.events[0].spawned { s.came |= 1 << id }
+	}
 	tt := s.client.snap.newest
 	if tt >= PRED_LOG {
 		s.bad += 1
@@ -192,6 +206,7 @@ pred_sim_open :: proc(s: ^Pred_Sim, seed: u64) -> bool {
 	transport.ring_link_init(&s.link, 1024, transport.MTU_DEFAULT, context.allocator) or_return
 	s.opened += {.Link}
 	scfg.transport.cond, scfg.transport.link, scfg.transport.side = cond, &s.link, 0
+	s.scfg = scfg
 	cond.seed = seed ~ 0xabcdef
 	ccfg.transport.cond, ccfg.transport.link, ccfg.transport.side = cond, &s.link, 1
 	endpoint.open(&s.se, scfg, context.allocator) or_return
@@ -252,6 +267,13 @@ pred_server_tick :: proc(s: ^Pred_Sim) {
 pred_client_frame :: proc(s: ^Pred_Sim) {
 	endpoint.poll(&s.ce, s.now)
 	if !s.client.connected {
+		if s.rejoin && endpoint.connect(&s.ce, {}, nil, s.now) {
+			s.rejoin, s.first = false, true
+			// The new server counts its ticks from 1. Not before: the old one's last snapshots, in
+			// flight when it went, are still checked against its log.
+			s.cin, s.cset, s.base = {}, {}, 0
+			s.sin, s.repeat, s.knocked, s.held = {}, {}, {}, {}
+		}
 		endpoint.flush(&s.ce, s.now) // the handshake
 		return
 	}
@@ -367,6 +389,105 @@ net_case_predict :: proc() -> (string, bool) {
 		cl.jumps,
 		exact,
 		settled,
+	)
+	return line, ok
+}
+
+PRED_LIFE :: 260 // ticks the first server of net_case_restart runs
+PRED_REJOIN :: 700 // ticks of the second by which the client is back: the timeout is 600 of them
+
+// A server replaced mid-game: the first runs PRED_LIFE ticks with the client's ship (id 0) and
+// three ships at rest, then is gone without a word, and a new one with fresh ticks opens in its
+// place with another ship 0 and one ship at rest. The client times out, connects again and keeps the
+// old ships until the new server's first snapshot, which despawns all four and spawns the two. Its
+// ship was predicted throughout, and must be again: no misprediction without a cause, and
+// the server's state exactly once the loss stops and the ship rests.
+net_case_restart :: proc() -> (string, bool) {
+	s := new(Pred_Sim)
+	defer free(s)
+	defer pred_sim_close(s)
+	if !pred_sim_open(s, 11) { return "restart: open refused", false }
+	pred_run(s, 30)
+	if !s.client.connected { return "restart: no connection", false }
+	for id in 1 ..< u32(PRED_SHIPS) {
+		got, ok := codec.server_spawn(&s.server.snap, 0)
+		if !ok || got != id { return "restart: spawn refused", false }
+		s.sw.pos[id] = {f32(id), 1, 0}
+	}
+	transport.conditioner_set_rates(&s.se.t, 100, 0)
+	transport.conditioner_set_rates(&s.ce.t, 100, 0)
+	pred_run(s, PRED_LIFE)
+	before := intrinsics.count_ones(codec.client_present(&s.client.snap, 0)[0])
+	ticks, far := s.client.pred.stats.ticks, s.client.pred.stats.too_far
+
+	// All of the server's last packets are lost, its disconnects too: a crash.
+	s.opened -= {.Server}
+	transport.conditioner_set_rates(&s.se.t, 1000, 0)
+	endpoint.close(&s.se, s.now)
+	Netsync.server_destroy(&s.server)
+	max_n := [1]int{PRED_SHIPS}
+	if !Netsync.server_init(&s.server, &s.codec, max_n[:], {&s.sw}, 1) {
+		s.opened -= {.Sides}
+		Netsync.client_destroy(&s.client)
+		return "restart: server refused", false
+	}
+	if !endpoint.open(&s.se, s.scfg, context.allocator) { return "restart: endpoint refused", false }
+	s.opened += {.Server}
+	transport.conditioner_set_rates(&s.ce.t, 0, 0)
+	s.spawned, s.rejoin = false, true
+	s.sw.pos[0], s.sw.pos[1] = {100, 0, 50}, {-7, 2, 3}
+	pred_run(s, 2)
+	unaware := s.client.connected // no disconnect reached it
+	for s.server.snap.tick < PRED_REJOIN && !s.spawned { pred_run(s, s.server.snap.tick + 1) }
+	joined := s.server.snap.tick
+	if !s.spawned || s.ship != 0 { return fmt.tprintf("restart: no connection to the new server by tick %d", joined), false }
+	if id, ok := codec.server_spawn(&s.server.snap, 0); !ok || id != 1 { return "restart: second spawn refused", false }
+	pred_run(s, joined + 20)
+	transport.conditioner_set_rates(&s.se.t, 100, 0)
+	transport.conditioner_set_rates(&s.ce.t, 100, 0)
+	pred_run(s, joined + 200)
+	transport.conditioner_set_rates(&s.se.t, 0, 0)
+	transport.conditioner_set_rates(&s.ce.t, 0, 0)
+	s.steering = false
+	pred_run(s, joined + 380)
+
+	present := codec.client_present(&s.client.snap, 0)[0]
+	ps := s.client.pred.stats
+	exact := s.cw.pos[0] == s.sw.pos[0] && s.cw.pos[1] == s.sw.pos[1]
+	settled := linalg.length(s.drawn.pos[0] - s.cw.pos[0]) < 1e-3
+	lead := i64(s.client.clock.tick) - i64(s.server.snap.tick)
+	ok :=
+		s.bad == 0 &&
+		before == PRED_SHIPS &&
+		unaware &&
+		s.gone == 0b1111 &&
+		s.came & 1 == 1 &&
+		present == 0b11 &&
+		s.unexplained == 0 &&
+		s.missed == 0 &&
+		ps.too_far == far &&
+		ps.ticks > ticks + 200 &&
+		lead > 0 && lead < 30 &&
+		exact &&
+		settled
+	line := fmt.tprintf(
+		"restart %s (ships %d before, joined the new server at its tick %d, first snapshot despawned %4b spawned %4b, present %4b, ticks predicted %d then %d, lead %d, mispredicts %d, unexplained %d, missed %d, too far %d, exact %v, settled %v, bad %d)",
+		"ok" if ok else "FAIL",
+		before,
+		joined,
+		s.gone,
+		s.came,
+		present,
+		ticks,
+		ps.ticks - ticks,
+		lead,
+		ps.mispredicts,
+		s.unexplained,
+		s.missed,
+		ps.too_far - far,
+		exact,
+		settled,
+		s.bad,
 	)
 	return line, ok
 }

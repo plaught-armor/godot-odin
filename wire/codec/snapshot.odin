@@ -113,7 +113,9 @@ Kind_Scratch :: struct {
 }
 
 // Spawned and despawned ids of one kind at the last applied packet, against the tick applied
-// before it, in no particular order. Valid until the next apply.
+// before it, in no particular order. Valid until the next apply. After client_reset the first
+// snapshot replaces another server's world: every id held is in despawned and every id it holds
+// in spawned, so an id can be in both lists. Take despawned first.
 Events :: struct {
 	spawned, despawned: []u32,
 }
@@ -163,8 +165,9 @@ Capture_Filter :: struct {
 
 Client :: struct {
 	using common: Snap_Common,
-	newest:       u32,
+	newest:       u32, // the newest applied tick, 0 for none since init or client_reset
 	applied:      u32, // bit i: tick newest - 1 - i was applied
+	held:         u32, // after client_reset, until a full applies: the tick of the state kept from before it, 0 for none
 	build:        Snap,
 	events:       []Events,
 	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
@@ -577,6 +580,15 @@ client_destroy :: proc(c: ^Client) {
 	c^ = {}
 }
 
+// For a new connection, whose server may count its ticks from 1 again: nothing applied so far is
+// acked or taken as a baseline, and only a full snapshot applies, at any tick. The state from
+// before stays, in the game's slots and in client_present, until that full replaces all of it in
+// one step (Events).
+client_reset :: proc "contextless" (c: ^Client) {
+	if c.newest != 0 { c.held = c.newest }
+	c.newest, c.applied, c.slack = 0, 0, SLACK_NONE
+}
+
 // A client's ack: the newest applied tick (0 for none), and which of the 32 ticks before it were
 // applied (bit i: tick newest - 1 - i). It rides on the input packet.
 Ack :: struct {
@@ -595,10 +607,17 @@ server_present :: proc "contextless" (s: ^Server, kind: int) -> []u64 {
 	return sn.kinds[kind].present if sn != nil else nil
 }
 
-// The presence of kind at the newest applied tick; nil before the first.
+// The presence of kind at the newest applied tick; nil before the first. After client_reset it is
+// the state kept from before, until a full applies.
 client_present :: proc "contextless" (c: ^Client, kind: int) -> []u64 {
-	sn := ring_find(&c.ring, c.newest)
+	sn := client_newest(c)
 	return sn.kinds[kind].present if sn != nil else nil
+}
+
+// The snapshot the game's slots hold: the newest applied, or the one client_reset kept.
+@(private)
+client_newest :: #force_inline proc "contextless" (c: ^Client) -> ^Snap {
+	return ring_find(&c.ring, c.newest if c.newest != 0 else c.held)
 }
 
 // Checks all of pkt, then applies it onto the newest applied tick: the ring takes the new tick, the
@@ -608,7 +627,9 @@ client_present :: proc "contextless" (c: ^Client, kind: int) -> []u64 {
 // A delta's S, D and D+S act on the newest presence; its baseline only gives the base slot that a
 // C applies to, so each C is self-contained and two in flight for one id both land. An id in both
 // D and S is a value change (all fields) with no events. A full snapshot replaces the whole state:
-// its events and changes come from a diff against the tick applied before.
+// its events and changes come from a diff against the tick applied before. The first full after
+// client_reset is not diffed: ids mean other entities on another server, so all of the state kept
+// despawns and all of the full spawns.
 client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	c.stats.bytes_in += len(pkt)
 	if len(pkt) > endpoint.MAX_MESSAGE {
@@ -630,16 +651,17 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		return .Stale
 	}
 	full := back == 0
+	anew := c.newest == 0 // the first since init or client_reset: no tick in the ring is a baseline
 	base: ^Snap
 	if !full {
-		base = ring_find(&c.ring, tick - back)
+		base = ring_find(&c.ring, tick - back) if !anew else nil
 		if base == nil {
 			c.stats.no_baseline += 1
 			return .No_Baseline
 		}
 	}
 	// The base is in the ring, so the newest tick is too: it went in last.
-	prev := ring_find(&c.ring, c.newest)
+	prev := client_newest(c)
 	b := &c.build
 	b.tick = tick
 	// Each kind decodes in place into its history's newest block, after packing the rows it
@@ -689,11 +711,17 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 			old.present = prev.kinds[k].present
 			if full { old.blk = h.arena[recs[k].at:][:len(h.cur)] }
 		}
-		game_apply(c, k, &cur, &old if prev != nil else nil, !full)
+		game_apply(c, k, &cur, &old if prev != nil else nil, !full, anew)
 		if packed & (1 << uint(k)) != 0 { history_commit(h, tick, recs[k]) }
 	}
 	slot := &c.ring[tick % SNAP_RING]
 	slot^, c.build = c.build, slot^
+	if c.held != 0 {
+		// The ticks from before client_reset are another server's: the new ones may count over them.
+		for &sn in c.ring { if sn.tick != tick { sn.tick = 0 } }
+		for &h in c.hist { for &rec in h.rec { if rec.tick != tick { rec.tick = 0 } } }
+		c.held = 0
+	}
 	gap := tick - c.newest
 	if c.newest == 0 || gap > 32 {
 		c.applied = 0
@@ -913,9 +941,9 @@ slot_zero :: proc "contextless" (kd: ^Kind, blk: []u8, max_n: int, id: u32) {
 
 // Writes the new tick's kind into the game's slots against the tick applied before (prev, nil for
 // none). A delta's own lists and masks are the changes (it applied onto prev); a full snapshot's
-// come from presence and a diff.
+// come from presence and a diff, or with anew every id of prev despawns and every id of cur spawns.
 @(private)
-game_apply :: proc(c: ^Client, k: int, cur, prev: ^Snap_Kind, same_base: bool) {
+game_apply :: proc(c: ^Client, k: int, cur, prev: ^Snap_Kind, same_base, anew: bool) {
 	kd := &c.codec.kinds[k]
 	sc := &c.scratch[k]
 	n := c.max_n[k]
@@ -925,10 +953,11 @@ game_apply :: proc(c: ^Client, k: int, cur, prev: ^Snap_Kind, same_base: bool) {
 		for wi in 0 ..< len(cur.present) {
 			cw := cur.present[wi]
 			pw := prev.present[wi] if prev != nil else 0
+			kept := cw & pw if !anew else 0
 			id0 := u32(wi << 6)
-			for m := cw &~ pw; m != 0; m &= m - 1 { sc.s[sc.ns] = id0 + u32(intrinsics.count_trailing_zeros(m)); sc.ns += 1 }
-			for m := pw &~ cw; m != 0; m &= m - 1 { sc.d[sc.nd] = id0 + u32(intrinsics.count_trailing_zeros(m)); sc.nd += 1 }
-			for m := cw & pw; m != 0; m &= m - 1 { sc.c[sc.nc] = id0 + u32(intrinsics.count_trailing_zeros(m)); sc.nc += 1 }
+			for m := cw &~ kept; m != 0; m &= m - 1 { sc.s[sc.ns] = id0 + u32(intrinsics.count_trailing_zeros(m)); sc.ns += 1 }
+			for m := pw &~ kept; m != 0; m &= m - 1 { sc.d[sc.nd] = id0 + u32(intrinsics.count_trailing_zeros(m)); sc.nd += 1 }
+			for m := kept; m != 0; m &= m - 1 { sc.c[sc.nc] = id0 + u32(intrinsics.count_trailing_zeros(m)); sc.nc += 1 }
 		}
 		for id in sc.c[:sc.nc] { sc.masks[id] = 0 }
 		if sc.nc > 0 { kd.diff(cur.blk, prev.blk, n, sc.c[:sc.nc], sc.masks) }
