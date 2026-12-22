@@ -212,7 +212,9 @@ connection id and the low 32 seq bits.
   one. So a client whose address changed hears from the server again about one more round trip
   later. A packet from the old address moves the connection back. A client that acks a probe it
   never got, to aim the server's traffic at somebody else, has to guess a number; a wrong guess
-  closes the connection with an error in the log (`probe_guessed`). `.Plaintext` never migrates.
+  closes the connection with an error in the log (`probe_guessed`). An address that another
+  connection already has stays that connection's until the probe is acked, so naming another
+  player's address takes nothing from them. `.Plaintext` never migrates.
 
 | Cipher | Tag | Construction | Failed tags a key takes (rekey at half) |
 |---|---|---|---|

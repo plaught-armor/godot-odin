@@ -409,3 +409,107 @@ test_migrate_slow :: proc(t: ^testing.T) {
 	testing.expect_value(t, p.s.stats.migrations, 1)
 	testing.expect_value(t, nlogged, 0)
 }
+
+// A hostile client names a silent player's address as its own, twenty times over four seconds: the
+// player's table entry stays, so its short forms count from the first one after the silence.
+@(test)
+test_migrate_steal :: proc(t: ^testing.T) {
+	x: Trio
+	defer trio_close(&x)
+	if !trio_open(t, &x) { return }
+	ci, hi := conn_of(&x.s, x.hv), conn_of(&x.s, x.hm)
+	va := x.s.conns[ci].addr
+	sent := numbers(t, &x, 0, 50)
+	unknown, failed := x.s.stats.unknown_addr, x.s.stats.auth_failed
+	for i in 0 ..< 250 { // the player's program hangs: it neither reads nor sends
+		x.now += 16_000_000
+		poll(&x.m, x.now)
+		poll(&x.s, x.now)
+		if i % 12 == 0 {
+			spoof(&x, va)
+			testing.expect(t, x.s.conns[hi].probation && x.s.conns[hi].addr == va)
+			testing.expect_value(t, addr_find(&x.s, va), ci)
+		}
+	}
+	sent = numbers(t, &x, sent, 300)
+	for _ in 0 ..< 50 { tick(&x) }
+	testing.expect(t, x.at_s == sent && x.at_v == sent && x.bad == 0 && x.gone == 0)
+	testing.expect_value(t, x.s.stats.unknown_addr, unknown)
+	testing.expect_value(t, x.s.stats.auth_failed, failed)
+	testing.expect(t, addr_find(&x.s, va) == ci && !x.s.conns[ci].probation && x.s.conns[ci].addr == va)
+	testing.expect_value(t, nlogged, 0)
+}
+
+// A client's new port was that of a client that went away without a word: the dead connection
+// keeps the entry until a probe's ack confirms the new owner, and its end takes nothing with it.
+@(test)
+test_migrate_inherit :: proc(t: ^testing.T) {
+	x: Trio
+	defer trio_close(&x)
+	if !trio_open(t, &x) { return }
+	ci, di := conn_of(&x.s, x.hv), conn_of(&x.s, x.hm)
+	c := &x.s.conns[ci]
+	sent := numbers(t, &x, 0, 50)
+	cfg, dead := x.v.cfg.transport, x.m.cfg.transport
+	cfg.bind = transport.local(&x.m.t)
+	transport.close(&x.v.t)
+	transport.close(&x.m.t)
+	testing.expect(t, transport.open(&x.m.t, dead, context.allocator)) // so that m can close at the end
+	testing.expect(t, transport.open(&x.v.t, cfg, context.allocator))
+	held, taken := 0, 0 // ticks on probation with the entry the dead one's, and at the confirm
+	h, _ := server(&x.v)
+	for _ in 0 ..< 1000 {
+		b: [8]u8
+		endian.unchecked_put_u64le(b[:], sent)
+		testing.expect_value(t, send(&x.v, h, 0, b[:], x.now), Send_Result.Ok)
+		testing.expect_value(t, send(&x.s, x.hv, 0, b[:], x.now), Send_Result.Ok)
+		sent += 1
+		x.now += 16_000_000
+		poll(&x.v, x.now)
+		was := c.probation
+		poll(&x.s, x.now)
+		if c.probation {
+			held += int(addr_find(&x.s, cfg.bind) == di)
+		} else if was {
+			taken += int(addr_find(&x.s, cfg.bind) == ci && conn_of(&x.s, x.hm) == di)
+		}
+	}
+	for _ in 0 ..< 50 { x.now += 16_000_000; poll(&x.v, x.now); poll(&x.s, x.now) }
+	testing.expectf(t, held > 0 && held < 40 && taken == 1, "held %d ticks, taken %d", held, taken)
+	testing.expectf(t, x.at_s == sent && x.at_v == sent && x.bad == 0, "%d sent, server got %d, client %d", sent, x.at_s, x.at_v)
+	testing.expect(t, x.gone == 1 && conn_of(&x.s, x.hm) < 0 && conn_of(&x.s, x.hv) == ci)
+	testing.expect(t, addr_find(&x.s, cfg.bind) == ci && c.addr == cfg.bind)
+}
+
+// A connection whose entry another one took, and then left, gets it back with its first long form.
+@(test)
+test_migrate_heal :: proc(t: ^testing.T) {
+	x: Trio
+	defer trio_close(&x)
+	if !trio_open(t, &x) { return }
+	ci := conn_of(&x.s, x.hv)
+	va := x.s.conns[ci].addr
+	sent := numbers(t, &x, 0, 50)
+	addr_remove(&x.s, ci, va)
+	unknown := x.s.stats.unknown_addr
+	sent = numbers(t, &x, sent, 200)
+	for _ in 0 ..< 50 { tick(&x) }
+	testing.expect_value(t, addr_find(&x.s, va), ci)
+	testing.expect(t, x.at_s == sent && x.at_v == sent && x.bad == 0 && x.gone == 0 && nlogged == 0)
+	lost := x.s.stats.unknown_addr - unknown
+	testing.expectf(t, lost > 0 && lost <= SHORT_AHEAD + 1, "%d short forms lost", lost)
+}
+
+// n ticks with one numbered reliable message each way between v and the server, from number at on.
+@(private = "file")
+numbers :: proc(t: ^testing.T, x: ^Trio, at: u64, n: int) -> u64 {
+	h, _ := server(&x.v)
+	for i in 0 ..< n {
+		b: [8]u8
+		endian.unchecked_put_u64le(b[:], at + u64(i))
+		testing.expect_value(t, send(&x.v, h, 0, b[:], x.now), Send_Result.Ok)
+		testing.expect_value(t, send(&x.s, x.hv, 0, b[:], x.now), Send_Result.Ok)
+		tick(x)
+	}
+	return at + u64(n)
+}

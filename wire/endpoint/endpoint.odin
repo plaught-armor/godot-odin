@@ -169,6 +169,9 @@ SHORT_TRIES :: (crypto.REPLAY_BITS - 1 + SHORT_AHEAD) / SHORT_SPAN + 1
 MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing for this long
 // Probes of a migrated connection's new address: the seqs one takes, and how long after the last
 // probe, of any address, the first may go. Each one sent doubles the wait for the next.
+//
+// Short forms find their connection by address. One on probation at an address whose entry another
+// connection holds leaves that entry alone, and takes it only when a probe's ack confirms it there.
 PROBE_SKIP :: 1 << 8
 PROBE_FIRST_NS :: 100_000_000
 // The gap in the seqs a probe leaves must stay well inside the peer's replay window.
@@ -684,8 +687,8 @@ addr_find :: proc(e: ^Endpoint, a: transport.Addr) -> int {
 	return ci
 }
 
-// The last connection placed at an address owns its entry; an older one at the same address
-// loses its short-form path and times out.
+// The last connection proven at an address (its handshake or a probe's ack) owns its entry; an
+// older one at the same address loses its short-form path and times out.
 @(private)
 addr_insert :: proc(e: ^Endpoint, ci: int) {
 	id_table_insert(&e.addrs, addr_key(e, e.conns[ci].addr), ci)
@@ -1009,6 +1012,10 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		h := handle_of(e, ci)
 		emit(e, {kind = .Connected, conn = h, data = c.payload[:c.payload_len]})
 		if conn_of(e, h) < 0 { return } // the game closed it in the callback
+	} else if long && e.cfg.role == .Server && e.form == .Short {
+		// The entry of its address, if no connection has it: it just moved there, or another took the
+		// entry and left.
+		if id_table_find(&e.addrs, addr_key(e, c.addr)) < 0 { addr_insert(e, ci) }
 	}
 	if typ == .Disconnect {
 		h := handle_of(e, ci)
@@ -1035,6 +1042,7 @@ path_in :: proc(e: ^Endpoint, ci: int, from: transport.Addr, typ: Packet_Type, b
 	} else if acked {
 		addr_remove(e, ci, c.old_addr)
 		c.probation, c.probe_lo = false, 0
+		addr_insert(e, ci) // from whoever held it: the address is this client's now
 	}
 	c.probe_due = c.probation
 	return true
@@ -1057,7 +1065,6 @@ addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr) {
 		c.old_addr = c.addr
 	}
 	c.addr, c.probation = to, true
-	addr_insert(e, ci)
 	e.stats.migrations += 1
 }
 
