@@ -470,8 +470,16 @@ connection.
 
 On the wire a batch is `{1, message}* 0`, zero bits to the byte; a message is its id and its fields
 in the seed's order (layout at the top of `wire/codec/message.odin`). A 64 KiB message takes 57 of
-the 128 chunks a connection has by default, which its full snapshots share, so two in flight take
-most of them; send large data in smaller pieces.
+the 128 chunks a connection has by default, which its full snapshots share, so two of them cannot
+be in flight at once; send large data in smaller pieces.
+
+Each side keeps chunks free for the peer's next reliable message: half its pool, at most 57. That
+way two peers that both send large messages always finish, however full their pools are. A reliable
+send that would use those chunks gets `.No_Memory`; try it again later. Small sends (one packet)
+may use them while no large one is ahead of them on their channel. In a pool under 114 chunks
+(`chunks_per_conn`) this does not cover a reliable message that needs more than half the pool:
+two such messages, one from each side, can block each other for good. The default pool is not
+affected.
 
 ## Wire format
 

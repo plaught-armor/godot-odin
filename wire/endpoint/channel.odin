@@ -33,8 +33,10 @@ package endpoint
 //
 // The receiver checks every frame of a packet before it acts on any, and drops the whole packet
 // (counted in Stats.bad_frames) when one is malformed. A packet is acked only when every
-// reliable frame in it could be stored, so an ack always means delivered or buffered.
+// reliable frame in it was delivered or stored, so an ack always means delivered or buffered. What
+// finds no chunk (Stats.no_memory) comes again on resend; the rest of its packet still counts.
 
+import "base:intrinsics"
 import "core:encoding/endian"
 import "core:mem"
 import "../transport"
@@ -102,6 +104,7 @@ Held_Msg :: struct {
 	live:     bool,
 	chan:     u8,
 	nfrag:    u8,
+	drains:   bool, // sender: one fragment, and no fragmented message was ahead of it (see reserve_size)
 	id:       u16,
 	last_len: u16, // bytes in the last fragment
 	mask:     u64, // sender: fragments acked; receiver: fragments stored
@@ -114,6 +117,7 @@ Chan :: struct {
 	kind:     Channel_Kind,
 	tx_id:    u16, // next msg id to send (.Reliable: next new message)
 	tx_base:  u16, // .Reliable: oldest unacked msg id
+	tx_big:   u16, // .Reliable: fragmented messages not yet acked
 	rx_next:  u16, // .Reliable: next msg id to deliver
 	rx_last:  u16, // .Sequenced: newest delivered
 	rx_have:  bool,
@@ -137,7 +141,8 @@ Chan_Set :: struct {
 	rx_top:     u64, // highest packet seq received
 	rx_mask:    u64,
 	ack_due:    bool, // a packet with a reliable frame arrived since our last packet
-	rx_need:    int, // chunks the packet being received still needs: a send from a callback leaves them free
+	tx_drain:   int, // chunks held by our sends that drain
+	rx_big:     int, // 1 + the channel whose head message holds the reserve, 0 for none (see reserve_left)
 }
 
 @(private)
@@ -190,7 +195,7 @@ chan_reset :: proc(cs: ^Chan_Set) {
 	cs.nfree = n
 	cs.reasm = {}
 	cs.srtt_ns, cs.rtt_seq, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, 0, false
-	cs.rx_need = 0
+	cs.tx_drain, cs.rx_big = 0, 0
 }
 
 @(private)
@@ -294,6 +299,8 @@ ref_acked :: proc "contextless" (cs: ^Chan_Set, r: Ref) {
 	m.mask |= u64(1) << uint(r.frag)
 	if m.mask != (u64(1) << uint(m.nfrag)) - 1 { return }
 	held_release(cs, m, true)
+	if m.nfrag > 1 { c.tx_big -= 1 }
+	if m.drains { cs.tx_drain -= 1 }
 	for c.tx_base != c.tx_id && !c.tx_msgs[c.tx_base % WINDOW].live { c.tx_base += 1 }
 }
 
@@ -376,7 +383,15 @@ chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
 		return .Ok
 	}
 	if ch.tx_id - ch.tx_base >= WINDOW { return .Window_Full }
-	if cs.nfree < nfrag + cs.rx_need { return .No_Memory }
+	if cs.nfree < nfrag { return .No_Memory }
+	drains := nfrag == 1 && ch.tx_big == 0
+	if !drains || cs.rx_big != 0 {
+		// Leave the reserve free (see reserve_size). What drains counts as free until the peer's
+		// fragmented head is waiting for it.
+		have := cs.nfree
+		if cs.rx_big == 0 { have += cs.tx_drain }
+		if have < nfrag + min(reserve_left(cs), len(cs.chunk_free) - nfrag) { return .No_Memory }
+	}
 	// Every packet this message may need must have a usable sent table slot: the open packet (or
 	// the next one) and one more per fragment, for when a packet fills up.
 	first := conn.sess.tx_seq + 1
@@ -386,7 +401,7 @@ chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
 	}
 	id := ch.tx_id
 	m := &ch.tx_msgs[id % WINDOW]
-	m^ = {live = true, chan = u8(chan), nfrag = u8(nfrag), id = id, when_ns = e.now}
+	m^ = {live = true, chan = u8(chan), nfrag = u8(nfrag), drains = drains, id = id, when_ns = e.now}
 	m.last_len = u16(len(data) - (nfrag - 1) * FRAG_BYTES)
 	for f in 0 ..< nfrag {
 		k, _ := chunk_take(cs)
@@ -394,6 +409,8 @@ chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
 		copy(chunk(cs, k), frag_piece(data, f))
 	}
 	ch.tx_id += 1
+	if nfrag > 1 { ch.tx_big += 1 }
+	if drains { cs.tx_drain += 1 }
 	// The message is stored: a frame that does not go out now goes out on resend.
 	gen := conn.gen
 	for f in 0 ..< nfrag {
@@ -408,13 +425,15 @@ held_piece :: #force_inline proc "contextless" (cs: ^Chan_Set, m: ^Held_Msg, f: 
 	return chunk(cs, m.chunks[f])[:n]
 }
 
-// Resends every unacked fragment of reliable messages last sent 1.25 RTT + 10 ms ago.
+// Resends every unacked fragment of reliable messages last sent 1.25 RTT + 10 ms ago. What drains
+// and what may not go in packets of their own (see reserve_size).
 @(private)
 chan_resend :: proc(e: ^Endpoint, ci: int) {
 	conn := &e.conns[ci]
 	cs := &conn.cs
 	gen := conn.gen
 	wait := cs.srtt_ns * 5 / 4 + 10_000_000
+	first, drains := true, false // the kind of message the open packet carries
 	for i in 0 ..< cs.nchan {
 		ch := &cs.chans[i]
 		if ch.kind != .Reliable { continue }
@@ -422,6 +441,10 @@ chan_resend :: proc(e: ^Endpoint, ci: int) {
 			m := &ch.tx_msgs[id % WINDOW]
 			if !m.live || m.id != id || e.now - m.when_ns < wait { continue }
 			m.when_ns = e.now
+			if first || m.drains != drains {
+				if e.op.nrefs > 0 { pkt_end(e) }
+				first, drains = false, m.drains
+			}
 			for f in 0 ..< int(m.nfrag) {
 				if m.mask & (u64(1) << uint(f)) != 0 { continue }
 				if pkt_frame(e, ci, u8(i), id, held_piece(cs, m, f), f, int(m.nfrag), true) != .Ok || conn.gen != gen { return }
@@ -433,13 +456,86 @@ chan_resend :: proc(e: ^Endpoint, ci: int) {
 
 // Receive --------------------------------------------------------------------------------------
 
-// Whether reliable frame f would take a chunk if stored now.
+// The reserve: chunks kept for the head message (rx_next) of one reliable channel at a time, so a
+// fragmented message can always complete. Without it two peers that fill their pools with unacked
+// fragmented sends could not take in each other's, and so would never ack.
+//
+// A one-fragment head needs no chunk, it is delivered straight from the packet. So a send of one
+// fragment with only such sends ahead of it in its channel always gets acked in the end: it drains,
+// and its chunk counts as free for what follows. The rest leaves the reserve free: frames ahead of
+// the head, always; our own sends that may not drain; and every send while the peer's head is known
+// to be fragmented. Resends keep what drains out of packets with the rest (chan_resend): one frame
+// without a chunk leaves its whole packet unacked. Unreliable reassembly may use the reserve,
+// because the head can throw it out.
+//
+// A message of more than reserve_size fragments, possible only in a pool under 2 * MAX_FRAGS
+// chunks, has no such guarantee.
 @(private)
-rel_needs_chunk :: proc "contextless" (ch: ^Chan, f: ^Frame) -> bool {
-	if f.id - ch.rx_next >= WINDOW { return false }
+reserve_size :: #force_inline proc "contextless" (cs: ^Chan_Set) -> int {
+	return min(MAX_FRAGS, len(cs.chunk_free) / 2)
+}
+
+// The part of the reserve its holder has not filled yet.
+@(private)
+reserve_left :: proc "contextless" (cs: ^Chan_Set) -> int {
+	n := reserve_size(cs)
+	if cs.rx_big == 0 { return n }
+	ch := &cs.chans[cs.rx_big - 1]
+	m := &ch.rx_msgs[ch.rx_next % WINDOW]
+	return max(n, int(m.nfrag)) - int(intrinsics.count_ones(m.mask))
+}
+
+// Whether channel ch's head message is fragmented, as far as we have seen.
+@(private)
+head_big :: #force_inline proc "contextless" (ch: ^Chan) -> bool {
+	if ch.kind != .Reliable { return false }
+	m := &ch.rx_msgs[ch.rx_next % WINDOW]
+	return m.live && m.nfrag > 1
+}
+
+// Channel c's head message is out: the next one is the head. The reserve passes on, in turn, to
+// the next channel whose head is fragmented.
+@(private)
+head_advance :: proc "contextless" (cs: ^Chan_Set, c: int) {
+	cs.chans[c].rx_next += 1
+	if cs.rx_big == c + 1 {
+		cs.rx_big = 0
+		for i in 1 ..= cs.nchan {
+			k := (c + i) % cs.nchan
+			if head_big(&cs.chans[k]) { cs.rx_big = k + 1; return }
+		}
+	} else if cs.rx_big == 0 && head_big(&cs.chans[c]) {
+		cs.rx_big = c + 1
+	}
+}
+
+// Stores reliable frame f, whose id is in the window. False when there is no chunk for it: the
+// packet must not be acked then. A fragment is remembered even so (the message is live with an
+// empty mask), which is how our sends learn that the peer's head is fragmented.
+@(private)
+rel_store :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame) -> bool {
+	c := int(f.chan)
+	ch := &cs.chans[c]
 	m := &ch.rx_msgs[f.id % WINDOW]
-	if !m.live { return true }
-	return m.id == f.id && m.nfrag == f.count && m.mask & (u64(1) << uint(f.index)) == 0
+	if m.live {
+		if m.nfrag != f.count || m.mask & (u64(1) << uint(f.index)) != 0 { return true }
+	} else if f.count > 1 {
+		m^ = {live = true, chan = f.chan, nfrag = f.count, id = f.id}
+		if cs.rx_big == 0 && f.id == ch.rx_next { cs.rx_big = c + 1 }
+	}
+	if cs.rx_big == c + 1 && f.id == ch.rx_next {
+		for cs.nfree == 0 && reasm_drop_oldest(e, cs, nil) {}
+		if cs.nfree == 0 { return false }
+	} else if cs.nfree <= reserve_left(cs) {
+		return false
+	}
+	if !m.live { m^ = {live = true, chan = f.chan, nfrag = 1, id = f.id} }
+	k, _ := chunk_take(cs)
+	m.chunks[f.index] = k
+	copy(chunk(cs, k), f.data)
+	m.mask |= u64(1) << uint(f.index)
+	if f.index == f.count - 1 { m.last_len = u16(len(f.data)) }
+	return true
 }
 
 // One decrypted data packet body: the ack block, then frames.
@@ -451,11 +547,8 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 	ack_mask := endian.unchecked_get_u64le(body[8:])
 	if ack_top > conn.sess.tx_seq { e.stats.bad_ack += 1; return }
 	frames := body[ACK_BYTES:]
-	// Pass 1: every frame well formed, and room for every reliable frame to be stored. A reliable id
-	// past the window is not one an honest peer sends: it never has more than WINDOW messages open
-	// past the last one we stored. Such an id could come into the window while pass 2 delivers, and
-	// need a chunk that was not counted here.
-	need := 0
+	// Pass 1: every frame well formed. A reliable id past the window is not one an honest peer
+	// sends: it never has more than WINDOW messages open past the last one we delivered.
 	reliable := false
 	f: Frame
 	for off := 0; off < len(frames); {
@@ -468,17 +561,14 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		if ch.kind == .Reliable {
 			if d := f.id - ch.rx_next; d >= WINDOW && d < 0x8000 { e.stats.bad_frames += 1; return }
 			reliable = true
-			if rel_needs_chunk(ch, &f) { need += 1 }
 		}
 	}
-	if need > cs.nfree { e.stats.no_memory += 1; return }
+	// The acks count even when the frames find no room: they may free the very chunks that lack.
 	ack_apply(cs, ack_top, ack_mask, e.now)
-	ack_note(cs, seq)
-	if reliable { cs.ack_due = true }
-	// Pass 2: store and deliver. A callback may end the connection: stop when gen moves (chan_reset
-	// has cleared rx_need then).
+	// Pass 2: store and deliver, frame by frame. A callback may send, which takes chunks, or end the
+	// connection: stop when gen moves.
 	gen := conn.gen
-	cs.rx_need = need
+	stored := true
 	for off := 0; off < len(frames); {
 		frame_next(frames, &off, cs.nchan, &f)
 		if f.chan == CONTROL_CHANNEL {
@@ -489,30 +579,23 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		ch := &cs.chans[f.chan]
 		switch ch.kind {
 		case .Reliable:
-			if rel_needs_chunk(ch, &f) {
-				k, ok := chunk_take(cs)
-				if !ok {
-					// Pass 1 counted this chunk and chan_send leaves it alone, so this is a bug here.
-					// The packet is already acked: the message is lost and its channel stops.
-					transport.logf(e.t.log, .Error, "wire: endpoint: no chunk for a counted reliable frame (channel %d, id %d)", f.chan, f.id)
+			if f.id - ch.rx_next < WINDOW {
+				if f.id == ch.rx_next && f.count == 1 && !ch.rx_msgs[f.id % WINDOW].live {
+					head_advance(cs, int(f.chan))
+					emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = f.data})
+					if conn.gen != gen { return }
+				} else if !rel_store(e, cs, &f) {
 					e.stats.no_memory += 1
-					continue
+					stored = false
 				}
-				cs.rx_need -= 1
-				m := &ch.rx_msgs[f.id % WINDOW]
-				if !m.live { m^ = {live = true, chan = f.chan, nfrag = f.count, id = f.id} }
-				m.chunks[f.index] = k
-				copy(chunk(cs, k), f.data)
-				m.mask |= u64(1) << uint(f.index)
-				if f.index == f.count - 1 { m.last_len = u16(len(f.data)) }
 			}
 			// Deliver what is now in order.
 			for {
 				m := &ch.rx_msgs[ch.rx_next % WINDOW]
-				if !m.live || m.id != ch.rx_next || m.mask != (u64(1) << uint(m.nfrag)) - 1 { break }
+				if !m.live || m.mask != (u64(1) << uint(m.nfrag)) - 1 { break }
 				msg := held_gather(cs, m, e.scratch)
 				held_release(cs, m, false)
-				ch.rx_next += 1
+				head_advance(cs, int(f.chan))
 				emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
 				if conn.gen != gen { return }
 			}
@@ -520,7 +603,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			msg := f.data
 			if f.count > 1 {
 				ok: bool
-				if msg, ok = reasm_add(e, cs, &f, cs.rx_need); !ok { continue }
+				if msg, ok = reasm_add(e, cs, &f); !ok { continue }
 			}
 			if ch.kind == .Sequenced {
 				if ch.rx_have && !newer(f.id, ch.rx_last) { continue }
@@ -530,7 +613,12 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			if conn.gen != gen { return }
 		}
 	}
-	cs.rx_need = 0 // a frame sent twice in the packet was counted twice
+	// Acked only when every reliable frame is delivered or stored. The ack block is written when a
+	// packet is sealed, so a reply still open carries this one.
+	if stored {
+		ack_note(cs, seq)
+		if reliable { cs.ack_due = true }
+	}
 }
 
 // A control frame is a well-formed rekey request: unfragmented, msg id 0, CONTROL_BYTES, and the
@@ -542,34 +630,42 @@ control_valid :: proc "contextless" (s: ^crypto.Session, f: ^Frame) -> bool {
 	return epoch == s.tx_epoch || (s.tx_epoch > 0 && epoch == s.tx_epoch - 1)
 }
 
-// Adds an unreliable fragment; returns the whole message (in e.scratch) once complete. reserve
-// chunks stay free for the packet's reliable frames.
+// Frees the oldest reassembly but not; false when there is no other.
 @(private)
-reasm_add :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame, reserve: int) -> ([]u8, bool) {
-	slot, oldest := -1, 0
-	for &m, i in cs.reasm {
-		if m.live && m.chan == f.chan && m.id == f.id {
-			if m.nfrag != f.count { e.stats.reasm_dropped += 1; return nil, false }
-			slot = i
-			break
-		}
-		if !m.live { if slot < 0 { slot = i } } else if cs.reasm[oldest].live && m.when_ns < cs.reasm[oldest].when_ns { oldest = i }
+reasm_drop_oldest :: proc "contextless" (e: ^Endpoint, cs: ^Chan_Set, but: ^Held_Msg) -> bool {
+	old: ^Held_Msg
+	for &m in cs.reasm {
+		if m.live && &m != but && (old == nil || m.when_ns < old.when_ns) { old = &m }
 	}
-	m: ^Held_Msg
-	if slot >= 0 && cs.reasm[slot].live {
-		m = &cs.reasm[slot]
-	} else {
-		if slot < 0 {
-			slot = oldest
-			held_release(cs, &cs.reasm[slot], false)
-			e.stats.reasm_dropped += 1
+	if old == nil { return false }
+	held_release(cs, old, false)
+	e.stats.reasm_dropped += 1
+	return true
+}
+
+// Adds an unreliable fragment; returns the whole message (in e.scratch) once complete. When its
+// slots or the chunks run out, the oldest other reassembly goes.
+@(private)
+reasm_add :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame) -> ([]u8, bool) {
+	m, free: ^Held_Msg
+	for &r in cs.reasm {
+		if !r.live { free = &r } else if r.chan == f.chan && r.id == f.id { m = &r; break }
+	}
+	if m == nil {
+		if free == nil {
+			reasm_drop_oldest(e, cs, nil)
+			for &r in cs.reasm { if !r.live { free = &r } }
 		}
-		m = &cs.reasm[slot]
+		m = free
 		m^ = {live = true, chan = f.chan, nfrag = f.count, id = f.id, when_ns = e.now}
+	} else if m.nfrag != f.count {
+		e.stats.reasm_dropped += 1
+		return nil, false
 	}
 	bit := u64(1) << uint(f.index)
 	if m.mask & bit != 0 { return nil, false }
-	if cs.nfree <= reserve { e.stats.reasm_dropped += 1; return nil, false }
+	for cs.nfree == 0 && reasm_drop_oldest(e, cs, m) {}
+	if cs.nfree == 0 { e.stats.reasm_dropped += 1; return nil, false }
 	k, _ := chunk_take(cs)
 	m.chunks[f.index] = k
 	copy(chunk(cs, k), f.data)

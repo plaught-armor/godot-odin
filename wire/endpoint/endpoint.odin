@@ -273,7 +273,10 @@ Config :: struct {
 	prologue:        []u8, // the game's own bytes, mixed into the handshake; at most MAX_PROLOGUE
 	channels:        []Channel_Kind, // the same list on both sides
 	max_conns:       int, // server; 0 for 64
-	chunks_per_conn: int, // 0 for 128: FRAG_BYTES each
+	// 0 for 128: FRAG_BYTES each. Half of them, at most MAX_FRAGS, stay free for the peer's next
+	// reliable message, so two full peers cannot block each other. A pool under 2 * MAX_FRAGS (114)
+	// gives no such guarantee for a reliable message of more fragments than that half.
+	chunks_per_conn: int,
 	sent_packets:    int, // sent packet table entries per connection, a power of two; 0 for 512
 	hello_rate:      int, // per source IP per second; 0 for 4
 	hello_burst:     int, // 0 for 8
@@ -300,7 +303,7 @@ Stats :: struct {
 	// dropped after decrypt
 	bad_frames:       int,
 	bad_ack:          int,
-	no_memory:        int, // packets dropped (and not acked) for want of chunks
+	no_memory:        int, // reliable frames that found no chunk; their packets are not acked
 	// handshake
 	hello_limited:    int, // per-IP bucket empty
 	global_limited:   int,
@@ -1618,9 +1621,7 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 	}
 	hdr := n
 	if typ == .Data {
-		endian.unchecked_put_u64le(b[n:], c.cs.rx_top)
-		endian.unchecked_put_u64le(b[n + 8:], c.cs.rx_mask)
-		n += ACK_BYTES
+		n += ACK_BYTES // written by pkt_end, so a packet acks what came in while it was open
 	}
 	e.op = {d = d, ci = ci, len = n, seq = seq, typ = typ, hdr = hdr}
 	return true
@@ -1664,6 +1665,10 @@ pkt_end :: proc(e: ^Endpoint) {
 		copy(s.refs[:], op.refs[:op.nrefs])
 	}
 	b := op.d.buf
+	if op.typ == .Data {
+		endian.unchecked_put_u64le(b[op.hdr:], c.cs.rx_top)
+		endian.unchecked_put_u64le(b[op.hdr + 8:], c.cs.rx_mask)
+	}
 	switch e.cfg.security {
 	case .Encrypted:
 		tl := crypto.session_tag_bytes(&c.sess)
