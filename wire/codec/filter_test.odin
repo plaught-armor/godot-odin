@@ -98,8 +98,8 @@ filter_respawn_equal_bits :: proc(t: ^testing.T) {
 	testing.expect(t, mem.compare(want, w.s.hist[1].cur) == 0)
 }
 
-// A NaN that keeps its bits is unchanged to the filter: a raw float field quantizes nothing, and a
-// ranged field, kept at its last value, is quantized and counted every tick as before.
+// A field left NaN, raw or ranged, is kept at its last value, and its entity is quantized and counted
+// again every tick, though its bits do not change.
 @(test)
 filter_nan_equal_bits :: proc(t: ^testing.T) {
 	w: Filter_World
@@ -108,16 +108,17 @@ filter_nan_equal_bits :: proc(t: ^testing.T) {
 	id, _ := server_spawn(&w.s, 0)
 	ship_set(&w, id, 1)
 	testing.expect(t, server_capture(&w.s))
-	w.ships[id].heat = math.nan_f32()
 	testing.expect(t, server_capture(&w.s))
-	testing.expect_value(t, w.s.stats.quantized, 2)
-	testing.expect(t, server_capture(&w.s))
-	testing.expect_value(t, w.s.stats.quantized, 2)
-	w.ships[id].pos.x = math.nan_f32()
-	for i in 1 ..= 3 {
-		testing.expect(t, server_capture(&w.s))
-		testing.expect_value(t, w.s.capture[0].nonfinite, i)
-		testing.expect_value(t, w.s.stats.quantized, 2 + i)
+	testing.expect_value(t, w.s.stats.quantized, 1)
+	for field in 0 ..< 2 {
+		ship_set(&w, id, 1)
+		if field == 0 { w.ships[id].heat = math.nan_f32() } else { w.ships[id].pos.x = math.nan_f32() }
+		quantized, nonfinite := w.s.stats.quantized, w.s.capture[0].nonfinite
+		for i in 1 ..= 3 {
+			testing.expect(t, server_capture(&w.s))
+			testing.expect_value(t, w.s.capture[0].nonfinite, nonfinite + i)
+			testing.expect_value(t, w.s.stats.quantized, quantized + i)
+		}
 	}
 }
 

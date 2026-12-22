@@ -30,12 +30,18 @@ rand_ship :: proc(g: rand.Generator, s: ^Test_Ship) {
 	s.team = Test_Team(rand.uint32(g) % 3)
 	s.flags = transmute(bit_set[Test_Flag; u8])u8(rand.uint32(g) & 0x1f)
 	s.alive = rand.uint32(g) & 1 == 1
-	s.heat = transmute(f32)rand.uint32(g)
+	s.heat = rand_finite(g)
 	s.score = i32(rand.uint32(g))
 	s.yaw = f(g, -10, 10) // wraps
 }
 
-// ship_eq compares heat (a raw f32, often a NaN here) by its bits.
+// Any bits but those of a NaN or an infinity, which no encoder sends.
+rand_finite :: proc(g: rand.Generator) -> f32 {
+	v := rand.uint32(g)
+	return transmute(f32)(v if is_finite(transmute(f32)v) else v ~ 0x0080_0000)
+}
+
+// ship_eq compares heat (a raw f32, so -0 too) by its bits.
 @(private = "file")
 ship_eq :: proc(a, b: Test_Ship) -> bool {
 	a, b := a, b

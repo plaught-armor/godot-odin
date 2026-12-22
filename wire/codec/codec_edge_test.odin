@@ -2,6 +2,7 @@ package codec
 
 import "core:math"
 import "core:slice"
+import "core:strings"
 import "core:testing"
 
 import "wire:transport"
@@ -70,7 +71,7 @@ edge_take :: proc(t: ^testing.T, c: ^Codec, pkt: []u8) -> bool {
 }
 
 @(private = "file")
-edge_batch :: proc(t: ^testing.T, c: ^Codec, m: Edge_Note) -> []u8 {
+edge_batch :: proc(t: ^testing.T, c: ^Codec, m: Edge_Msg) -> []u8 {
 	send :: proc(user: rawptr, batch: []u8) -> bool {
 		(^[]u8)(user)^ = slice.clone(batch, context.temp_allocator)
 		return true
@@ -87,7 +88,7 @@ edge_batch :: proc(t: ^testing.T, c: ^Codec, m: Edge_Note) -> []u8 {
 
 @(private = "file")
 edge_open :: proc(c: ^Codec, batch: []u8) -> Fault {
-	a: Msg_Arena
+	a := Msg_Arena{buf = make([]u8, 256, context.temp_allocator)}
 	out: [2]Edge_Msg
 	st: Msg_Stats
 	_, f := edge_msg_decode(c, batch, out[:], &a, &st)
@@ -108,7 +109,7 @@ edge_quat_past_one :: proc(t: ^testing.T) {
 	}
 	snap, input, batch: [3][]u8
 	for q, i in turns {
-		snap[i], input[i], batch[i] = edge_snap(t, &c, {rot = q}), edge_input(t, &c, {rot = q}), edge_batch(t, &c, {rot = q})
+		snap[i], input[i], batch[i] = edge_snap(t, &c, {rot = q}), edge_input(t, &c, {rot = q}), edge_batch(t, &c, Edge_Note{rot = q})
 		_, f := edge_apply(t, &c, snap[i])
 		testing.expect_value(t, f, Fault.None)
 		testing.expect(t, edge_take(t, &c, input[i]))
@@ -140,7 +141,7 @@ edge_trips :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row) -> (got: [3]Edge_Row
 	m = {}
 	testing.expect(t, inputs_for(&sv, 1, {&m}))
 	got[1] = Edge_Row(m)
-	a: Msg_Arena
+	a := Msg_Arena{buf = make([]u8, 256, context.temp_allocator)}
 	out: [2]Edge_Msg
 	st: Msg_Stats
 	n: int
@@ -189,15 +190,16 @@ edge_top_step :: proc(t: ^testing.T) {
 }
 
 // Every integer type takes a range as wide as itself, and a 64 bit one bounds up to 2^53 - 1: both
-// ends come back as they were, and so does everything between.
+// ends come back as they were, and so does everything between. So do the largest floats sent as their
+// bits, and the smallest.
 @(test)
 edge_int_limits :: proc(t: ^testing.T) {
 	c := edge_make(t)
 	BIG :: 1 << 53 - 1
 	rows := [?]Edge_Row {
-		{rot = 1, b = min(u8), sb = min(i8), h = min(u16), sh = min(i16), w = min(u32), sw = min(i32), d = 9007199254740000, sd = -BIG},
-		{rot = 1, b = max(u8), sb = max(i8), h = max(u16), sh = max(i16), w = max(u32), sw = max(i32), d = BIG, sd = -9007199254740000},
-		{rot = 1, b = 200, sb = -56, h = 40000, sh = -25536, w = 3e9, sw = -1294967296, d = BIG - 1, sd = 1 - BIG},
+		{rot = 1, raw = max(f32), b = min(u8), sb = min(i8), h = min(u16), sh = min(i16), w = min(u32), sw = min(i32), d = 9007199254740000, sd = -BIG},
+		{rot = 1, raw = -max(f32), b = max(u8), sb = max(i8), h = max(u16), sh = max(i16), w = max(u32), sw = max(i32), d = BIG, sd = -9007199254740000},
+		{rot = 1, raw = transmute(f32)u32(1), b = 200, sb = -56, h = 40000, sh = -25536, w = 3e9, sw = -1294967296, d = BIG - 1, sd = 1 - BIG},
 	}
 	for row in rows {
 		for got, way in edge_trips(t, &c, row) {
@@ -208,4 +210,167 @@ edge_int_limits :: proc(t: ^testing.T) {
 		}
 	}
 	free_all(context.temp_allocator)
+}
+
+// What no honest end sends in a float that goes as its bits.
+@(private = "file", rodata)
+EDGE_BAD := [3]u32{0x7fd5_5555, 0x7f80_0000, 0xff80_0000} // a NaN, +Inf, -Inf
+
+// Writes bad over the one raw float in row that is SENTINEL.
+@(private = "file")
+edge_poke :: proc(t: ^testing.T, row: []u8, bad: u32) {
+	at := -1
+	for i := 0; i + 4 <= len(row); i += 4 {
+		if (^u32)(&row[i])^ == transmute(u32)f32(SENTINEL) { at = i }
+	}
+	if testing.expect(t, at >= 0) { (^u32)(&row[at])^ = bad }
+}
+
+@(private = "file")
+SENTINEL :: 1234.5678
+
+// A client that sends NaN or infinity in an input has the whole packet refused, whether the input is
+// the packet's first or a changed later one, sent whole or as the bits that flipped.
+@(test)
+edge_input_nonfinite :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	row := c.input.row
+	for bad in EDGE_BAD {
+		for before in ([?]f32{0, 1.5, -7.25e-20}) { // 0: only one input
+			cl: Input_Client
+			sv: Input_Server
+			if !testing.expect(t, input_client_init(&cl, &c, context.allocator)) { return }
+			defer input_client_destroy(&cl)
+			if !testing.expect(t, input_server_init(&sv, &c, context.allocator)) { return }
+			defer input_server_destroy(&sv)
+			tick := u32(1)
+			if before != 0 {
+				testing.expect(t, input_client_capture(&cl, tick, {&Edge_Input{rot = 1, raw = before}}))
+				tick += 1
+			}
+			testing.expect(t, input_client_capture(&cl, tick, {&Edge_Input{rot = 1, raw = SENTINEL}}))
+			_, ok := input_server_take(&sv, input_client_encode(&cl, {}), 1)
+			testing.expect(t, ok)
+			input_server_reset(&sv)
+			edge_poke(t, input_row(cl.blks, row, int(tick % INPUT_COPIES)), bad)
+			_, ok = input_server_take(&sv, input_client_encode(&cl, {}), 1)
+			testing.expectf(t, !ok && sv.stats.faults[.Range] == 1, "%x after %v is taken: %v", bad, before, sv.stats.faults)
+			testing.expect_value(t, sv.newest, 0)
+		}
+	}
+}
+
+// The same in a message, through the fast get (pair, the first of many), the field-by-field get, and
+// in a slice: refused with its batch.
+@(test)
+edge_msg_nonfinite :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	// x ~ y ~ z of the three finite floats is bad.
+	make_msg :: proc(place: int, x: f32) -> Edge_Msg {
+		many := make([]Edge_Pair, 4, context.temp_allocator)
+		for &p in many { p = {1, 2, 3} }
+		rest := make([]Edge_Meters, 3, context.temp_allocator)
+		for &m in rest { m = 5 }
+		h := Edge_Heat{{1, 2, 3}, many, 4, rest}
+		m := Edge_Meters(x)
+		switch place {
+		case 0: return Edge_Note{rot = 1, raw = x}
+		case 1: return Edge_Pair{m, 2, 3}
+		case 2: return Edge_Pair{1, 2, m}
+		case 3: h.pair.a = m
+		case 4: h.pair.b = m
+		case 5: h.many[0].b = m
+		case 6: h.many[3].a = m
+		case 7: h.one = x
+		case 8: h.rest[2] = m
+		}
+		return h
+	}
+	for bad in EDGE_BAD {
+		for place in 0 ..< 9 {
+			parts: [3][]u8
+			for bits, i in ([3]u32{bad ~ 0x4000_0000, 0x7f00_0000, 0x3f00_0000}) {
+				parts[i] = edge_batch(t, &c, make_msg(place, transmute(f32)bits))
+				testing.expect_value(t, edge_open(&c, parts[i]), Fault.None)
+			}
+			f := edge_open(&c, norm_splice(t, parts[0], parts[1], parts[2]))
+			testing.expectf(t, f == .Range, "%x at place %d: %v", bad, place, f)
+
+			// And no honest end sends it: refused at the put, logged and counted, nothing queued.
+			o: Msg_Out
+			lg: Msg_Log
+			buf := make([]u8, MSG_BUF_BYTES, context.temp_allocator)
+			big := make([]u8, MSG_MAX_BYTES + 8, context.temp_allocator)
+			edge_logs = 0
+			msg_out_init(&o, &c, buf, big, &lg, edge_log_nan, proc(user: rawptr, batch: []u8) -> bool { return true }, nil)
+			for _ in 0 ..< 2 { testing.expectf(t, !edge_msg_put(&o, make_msg(place, transmute(f32)bad)), "%x at place %d is sent", bad, place) }
+			testing.expectf(t, lg.refused == 2 && edge_logs == 1 && o.count == 0, "%x at place %d: refused %d, logged %d, queued %d", bad, place, lg.refused, edge_logs, o.count)
+		}
+		free_all(context.temp_allocator)
+	}
+}
+
+@(private = "file", thread_local)
+edge_logs: int
+
+@(private = "file")
+edge_log_nan :: proc(level: transport.Log_Level, msg: string) {
+	if strings.contains(msg, "is NaN or Inf") || strings.contains(msg, "sent its last value") { edge_logs += 1 }
+}
+
+// Game code that leaves NaN or infinity in a raw float: the input or the entity goes with the
+// field's last value, zero when it had none, and game code gets that value back too.
+@(test)
+edge_capture_nonfinite :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	for bad in EDGE_BAD {
+		x := transmute(f32)bad
+		edge_logs = 0
+		cl: Input_Client
+		sv: Input_Server
+		if !testing.expect(t, input_client_init(&cl, &c, context.allocator, log = edge_log_nan)) { return }
+		defer input_client_destroy(&cl)
+		if !testing.expect(t, input_server_init(&sv, &c, context.allocator)) { return }
+		defer input_server_destroy(&sv)
+		for raw, i in ([?]f32{x, 2.5, x, x}) {
+			want: f32 = 0 if i == 0 else 2.5
+			tick := u32(i + 1)
+			m := Edge_Input{rot = 1, raw = raw}
+			testing.expect(t, input_client_capture(&cl, tick, {&m}))
+			testing.expect_value(t, m.raw, want)
+			_, ok := input_server_take(&sv, input_client_encode(&cl, {}), tick)
+			testing.expect(t, ok)
+			got: Edge_Input
+			testing.expect(t, inputs_for(&sv, tick, {&got}))
+			testing.expect_value(t, got.raw, want)
+		}
+		testing.expect_value(t, cl.capture.nonfinite, 3)
+		testing.expect_value(t, edge_logs, 1)
+
+		edge_logs = 0
+		src, dst := make(#soa[]Edge_Row, 4, context.temp_allocator), make(#soa[]Edge_Row, 4, context.temp_allocator)
+		s: Server
+		p: Peer
+		v: Client
+		if !testing.expect(t, server_init(&s, &c, {4}, {&src}, context.allocator, log = edge_log_nan)) { return }
+		defer server_destroy(&s)
+		if !testing.expect(t, peer_init(&s, &p)) { return }
+		defer peer_destroy(&s, &p)
+		if !testing.expect(t, client_init(&v, &c, {4}, {&dst}, context.allocator)) { return }
+		defer client_destroy(&v)
+		id, _ := server_spawn(&s, 0)
+		for raw, i in ([?]f32{x, 2.5, x, x}) {
+			want: f32 = 0 if i == 0 else 2.5
+			src[id] = {rot = 1, raw = raw}
+			testing.expect(t, server_capture(&s))
+			testing.expect_value(t, src[id].raw, want)
+			pkt, _ := server_encode(&s, &p)
+			testing.expect_value(t, client_apply(&v, pkt), Refusal.None)
+			testing.expect(t, server_ack(&s, &p, client_ack(&v)))
+			testing.expect_value(t, dst[id].raw, want)
+		}
+		testing.expect_value(t, s.capture[0].nonfinite, 3)
+		testing.expect_value(t, edge_logs, 1)
+		free_all(context.temp_allocator)
+	}
 }

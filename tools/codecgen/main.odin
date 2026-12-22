@@ -362,6 +362,11 @@ int_size :: proc(name: string) -> (size: int, signed, ok: bool) {
 	return 0, false, false
 }
 
+// An untagged f32, sent as its bits: the one form that can carry a NaN or an infinity.
+raw_f32 :: proc(f: ^Field) -> bool {
+	return f.form == .Bits && f.src_type == "f32"
+}
+
 unsigned_of :: proc(size: int) -> string {
 	switch size {
 	case 1: return "u8"
@@ -919,6 +924,11 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	for &f in k.fields {
 		if f.form == .Quat {
 			fmt.sbprintfln(b, "\tif !%scheck_quat(%s, li.s[%d], li.c[%d], max_n, %d) {{ return .Quat }}", W, region(W, &f, "blk"), f.bit, f.bit, f.bits)
+		}
+		// An input comes from a client, so its raw floats are checked. A state block comes from the
+		// server, whose capture never stores one that is not finite.
+		if k.name == "input" && raw_f32(&f) {
+			fmt.sbprintfln(b, "\tif !%scheck_finite(%s, li.s[%d], li.c[%d]) {{ return .Range }}", W, region(W, &f, "blk"), f.bit, f.bit)
 		}
 		if f.norm > 0 {
 			fmt.sbprintfln(b, "\tif !%scheck_norm(%s, li.s[%d], li.c[%d], max_n, %d, %s, %s, %s) {{ return .Norm }}", W, region(W, &f, "blk"), f.bit, f.bit, f.n, flt(f.min), flt(f.q), flt(f.norm))

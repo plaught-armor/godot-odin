@@ -138,7 +138,7 @@ rand_bulk :: proc(g: rand.Generator) -> Test_Bulk {
 	for &e in b.shapes { e = rand_shape(g) }
 	b.flags = transmute(bit_set[Test_Flag; u8])u8(rand.uint32(g) & 0x1f)
 	b.alive = rand.uint32(g) & 1 == 1
-	b.heat = transmute(f32)rand.uint32(g)
+	b.heat = rand_finite(g)
 	b.score = i32(rand.uint32(g))
 	b.yaw = f(g, 0, 6.28)
 	return b

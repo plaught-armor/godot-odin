@@ -721,7 +721,8 @@ apply_int :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u32
 
 // A field sent as its bits: an untagged integer, bool, raw f32, or (with VALID narrower than the
 // bits) a bit_set, whose bits past its card are clamped off and reported. An enum is a ranged
-// integer of its index.
+// integer of its index. A raw f32 that is NaN or an infinity keeps its last value, as a ranged one
+// does.
 cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64) {
 	if masks == nil { cap_bits_ids(src, dst, masks, ids, cs, log, name, BIT, U, VALID, false) } else { cap_bits_ids(src, dst, masks, ids, cs, log, name, BIT, U, VALID, true) }
 }
@@ -730,6 +731,12 @@ cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, 
 cap_bits_ids :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64, $TRACK: bool) {
 	#assert(size_of(S) == size_of(U))
 	for id in ids {
+		when S == f32 {
+			if !is_finite(src[id]) {
+				log_nonfinite(log, cs, BIT, name, id, f64(src[id]))
+				continue
+			}
+		}
 		v := u64(transmute(U)src[id])
 		if v & ~VALID != 0 {
 			log_clamp(log, cs, BIT, name, id, f64(v))
@@ -744,6 +751,18 @@ apply_bits :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u3
 	for id in ids {
 		dst[id] = transmute(S)U(src[id])
 	}
+}
+
+// The decode side of a raw f32 in an input: refuses NaN and the infinities, which a game's own range
+// checks can let through.
+check_finite :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32) -> bool {
+	#assert(size_of(T) == size_of(f32))
+	for list in ([2][]u32{s_ids, c_ids}) {
+		for id in list {
+			if !is_finite(transmute(f32)blk[int(id)]) { return false }
+		}
+	}
+	return true
 }
 
 // A unit quaternion in smallest-three: lane 0 the left-out index, lanes 1 to 3 the components, BITS

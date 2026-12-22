@@ -15,8 +15,9 @@ package codec
 // (permuted by the seed) and the variant.
 //
 // Decode refuses the whole batch on any fault: a length past max=, a tag or id past the table, a
-// value past its range, a string that is not UTF-8, the packet ending early, more than one byte of
-// zero padding or a padding bit set, more messages than the caller's slice holds, or an empty batch.
+// value past its range, a raw f32 that is NaN or Inf, a string that is not UTF-8, the packet ending
+// early, more than one byte of zero padding or a padding bit set, more messages than the caller's
+// slice holds, or an empty batch.
 // A batch rides a reliable channel, so loss and reordering never reach decode: a refused batch is a
 // broken or hostile peer, never packet loss. Its slots of out are zeroed and the arena is given
 // back.
@@ -284,6 +285,11 @@ msg_refused :: proc(o: ^Msg_Out, leaf: int, why: string) -> bool {
 
 msg_refuse_nil :: proc(o: ^Msg_Out, leaf: int) -> bool {
 	return msg_refused(o, leaf, "is nil, and its union takes no nil (tag it wire:\"nil\")")
+}
+
+// Refuses a message with a raw f32 that is NaN or an infinity.
+msg_refuse_nan :: proc(o: ^Msg_Out, leaf: int) -> bool {
+	return msg_refused(o, leaf, "is NaN or Inf")
 }
 
 // An absolute value k < STEPS on the wire: xor with OFF when STEPS is a power of two, else OFF added

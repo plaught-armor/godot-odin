@@ -17,6 +17,7 @@ Edge_Row :: struct {
 	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
 	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
 	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	raw:  f32, // sent as its bits, NaN and infinity never
 }
 
 Edge_Input :: struct {
@@ -33,6 +34,7 @@ Edge_Input :: struct {
 	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
 	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
 	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	raw:  f32, // sent as its bits, NaN and infinity never
 }
 
 Edge_Note :: struct {
@@ -49,4 +51,22 @@ Edge_Note :: struct {
 	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
 	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
 	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	raw:  f32, // sent as its bits, NaN and infinity never
+}
+
+// Fixed width, so its put and get have a fast path. On its own it is too short for the fast get.
+// Raw floats of a distinct type, in both messages.
+Edge_Meters :: distinct f32
+
+Edge_Pair :: struct {
+	a: Edge_Meters,
+	n: u8,
+	b: Edge_Meters,
+}
+
+Edge_Heat :: struct {
+	pair: Edge_Pair,
+	many: []Edge_Pair `wire:"max=4"`,
+	one:  f32,
+	rest: []Edge_Meters `wire:"max=3"`,
 }
