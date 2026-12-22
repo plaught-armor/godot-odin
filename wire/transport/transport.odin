@@ -93,6 +93,7 @@ Stats :: struct {
 	rx_datagrams: int,
 	rx_bytes:     int,
 	rx_truncated: int,
+	rx_port0:     int, // received buffers dropped: source port 0, which the kernel sends nothing to
 	rx_calls:     int,
 	gro_batches:  int, // received buffers the kernel had coalesced
 	cond_dropped: int, // lost by the conditioner, or its queue full
@@ -121,6 +122,7 @@ Transport :: struct {
 	tx_mem:    []u8,
 	rx:        []Datagram, // views returned by recv_batch
 	rx_n:      int,
+	rx_raw:    int, // what the last recv_batch took off the socket or ring, dropped datagrams too
 	udp:       Udp,
 	ring:      Ring_End,
 	uring:     Uring,
@@ -185,11 +187,15 @@ send_batch :: proc(t: ^Transport, k: int, now_ns: i64) -> int {
 }
 
 // The datagrams that arrived, valid until recv_done. Runs a conditioner's due deliveries first.
+// A batch can be empty with more waiting: empty, truncated and malformed datagrams are dropped
+// here. Only rx_raw == 0 means nothing is left. Call recv_done after an empty batch too: .Uring
+// holds a buffer for each dropped datagram until then.
 recv_batch :: proc(t: ^Transport, now_ns: i64) -> []Datagram {
 	if t.cond.enabled { cond_flush(t, now_ns) }
+	t.rx_raw = 0
 	switch t.backend {
 	case .Udp:  t.rx_n = udp_recv(t)
-	case .Ring: t.rx_n = ring_recv(t)
+	case .Ring: t.rx_n = ring_recv(t); t.rx_raw = t.rx_n
 	case .Uring: t.rx_n = uring_recv(t)
 	}
 	return t.rx[:t.rx_n]

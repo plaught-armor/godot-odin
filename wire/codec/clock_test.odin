@@ -39,6 +39,8 @@ Clock_Sim :: struct {
 	saim:       Test_Aim,
 	up, down:   i64, // one-way delays, ns
 	jitter:     i64, // extra delay 0 to jitter, each packet, ns
+	lost:       i64, // host time the server lost to stalls
+	stall_to:   i64, // the server stands still until this host time
 	frame:      i64, // the client's frame, ns
 	hitch:      i64, // the client's next frame instead, when not 0
 	now:        i64,
@@ -127,7 +129,8 @@ csim_run :: proc(t: ^testing.T, s: ^Clock_Sim, ms: int) -> bool {
 	for _ in 0 ..< ms {
 		s.now += MS
 		// Server: tick k at k periods.
-		for i64(s.server.tick + 1) * s.clock.period <= s.now {
+		if s.now < s.stall_to { s.lost += MS }
+		for i64(s.server.tick + 1) * s.clock.period <= s.now - s.lost {
 			for recv(s, &s.upq, &buf) {
 				ack, ok := input_server_take(&s.isrv, buf[:], s.server.tick)
 				if ok { server_ack(&s.server, &s.peer, ack) }
@@ -250,6 +253,77 @@ clock_recovery :: proc(t: ^testing.T) {
 	testing.expectf(t, took >= 0 && took < 2000, "hitch: %d ms, %v", took, s.clock.stats)
 	testing.expect_value(t, s.isrv.stats.ahead, 0)
 	testing.expect_value(t, cerrors, 0)
+}
+
+// The server stands still for up to a minute: the client stops PRED_RING - 1 ticks after the last
+// snapshot, and once the server goes on the clock settles, in a time that depends on the round trip
+// and not on the stall. The server repeats the input of only the ticks the client ran further ahead
+// than it takes them.
+@(test)
+clock_server_stall :: proc(t: ^testing.T) {
+	Case :: struct { rtt: i64, settle, missing: int }
+	for c in ([4]Case{{60, 1600, 4}, {200, 2400, 14}, {300, 3800, 20}, {500, 5000, 32}}) {
+		for stall in ([4]int{2000, 8000, 20_000, 60_000}) {
+			s: Clock_Sim
+			defer csim_destroy(&s)
+			if !csim_init(t, &s, 9, c.rtt / 2 * MS, c.rtt / 2 * MS) { return }
+			if !testing.expect(t, settle(t, &s, 500, 8000) >= 0) { return }
+			before := s.clock.stats
+			s.missing = 0
+			s.stall_to = s.now + i64(stall) * MS
+			if !csim_run(t, &s, stall) { return }
+			testing.expect_value(t, s.clock.tick, s.clock.fresh + PRED_RING - 1)
+			ran, dropped := s.clock.stats.ticks - before.ticks, s.clock.stats.lagged - before.lagged
+			testing.expectf(t, abs(ran + dropped - stall * CRATE / 1000) <= 2, "round trip %d ms, stall %d ms: %d ticks run, %d dropped", c.rtt, stall, ran, dropped)
+			took := settle(t, &s, 500, 20_000)
+			testing.expectf(t, took >= 0 && took < c.settle, "round trip %d ms, stall %d ms: settled after %d ms, %v", c.rtt, stall, took, s.clock.stats)
+			testing.expectf(t, s.missing <= c.missing, "round trip %d ms, stall %d ms: %d missing", c.rtt, stall, s.missing)
+			testing.expect_value(t, cerrors, 0)
+		}
+	}
+}
+
+// While snapshots arrive the limit leaves the clock alone: no time is dropped and no input missing,
+// also past the round trip of 31 ticks where the snapshots the client holds trail far behind.
+@(test)
+clock_limit_unused :: proc(t: ^testing.T) {
+	for ticks in ([6]int{18, 28, 30, 32, 40, 50}) {
+		for jitter in ([2]i64{0, 50}) {
+			s: Clock_Sim
+			defer csim_destroy(&s)
+			half := i64(ticks) * 1_000_000_000 / CRATE / 2
+			if !csim_init(t, &s, 9, half, half, jitter = jitter * MS) { return }
+			if !csim_run(t, &s, 8000) { return }
+			s.missing = 0
+			if !csim_run(t, &s, 20_000) { return }
+			testing.expectf(t, s.missing == 0 && s.clock.stats.lagged == 0, "round trip %d ticks, jitter %d ms: %d missing, %v", ticks, jitter, s.missing, s.clock.stats)
+			testing.expect_value(t, cerrors, 0)
+		}
+	}
+}
+
+// The limit by hand: the clock stops PRED_RING - 1 ticks after the snapshot's arrival, counts what
+// it dropped and keeps none of it; the next snapshot gives as many ticks again. Across the wrap of
+// u32 too.
+@(test)
+clock_limit :: proc(t: ^testing.T) {
+	for start in ([2]u32{100, max(u32) - 20}) {
+		cl: Clock
+		testing.expect(t, clock_init(&cl, CRATE))
+		c := Client{newest = 90, slack = SLACK_NONE}
+		cl.tick, cl.last, cl.seen, cl.fresh = start + PRED_RING - 4, 1, 90, start
+		testing.expect_value(t, client_clock(&cl, &c, 1 + 10 * cl.period), 3)
+		testing.expect_value(t, cl.tick, start + PRED_RING - 1)
+		testing.expect_value(t, cl.stats.lagged, 7)
+		testing.expect_value(t, cl.stats.ticks, 3)
+		testing.expect_value(t, client_clock(&cl, &c, 1 + 12 * cl.period), 0)
+		testing.expect_value(t, cl.stats.lagged, 9)
+		testing.expect_value(t, client_clock(&cl, &c, 1 + 12 * cl.period), 0)
+		c.newest += 1
+		testing.expect_value(t, client_clock(&cl, &c, 1 + 13 * cl.period), 1)
+		testing.expect_value(t, cl.fresh, start + PRED_RING - 1)
+		testing.expect_value(t, cl.stats.lagged, 9)
+	}
 }
 
 // The slack is the newest input tick received less the server's tick, clamped to ±127 and

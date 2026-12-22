@@ -135,21 +135,25 @@ history_disjoint :: proc(h: ^History, kd: ^Kind, n: int, t: u32) -> bool {
 }
 
 // A capped history over a peer that acks every ACK_EVERY ticks: at a churn whose records fit the
-// cap, no base goes too old; at full churn (a dense record a tick, or two of 7) the arena holds a few, so bases
-// past them take fulls, which Stats.too_old counts; uncapped, full churn takes none. Every
-// applied packet leaves the client's block equal to the server's, the capped records never
-// overlap, and each base the arena still holds rebuilds exactly while one it lost is refused.
+// cap, no base goes too old; at full churn (a dense record a tick, or two or three of 7) the arena
+// holds a few, so bases past them take fulls, which Stats.too_old counts; uncapped, full churn
+// takes none. Every applied packet leaves the client's block equal to the server's, the capped
+// records never overlap, and each base the arena still holds rebuilds exactly while one it lost is
+// refused.
 @(test)
 history_cap_fulls :: proc(t: ^testing.T) {
 	N :: 1024
 	ACK_EVERY :: 20
 	KEEP :: 6 // dense records the cap holds
-	// mixed: churn from MIXES, dense records and sparse ones (under N / HISTORY_DENSE ids) of a
-	// period no lap of the arena divides, so a wrap leaves records past the head.
-	MIXES :: [7]int{N, 5, 31, 20, N, 12, 3}
-	Row :: struct { churn: int, mixed, cap, too_old: bool }
+	// mix, unless all zero: the churn of each tick in turn, dense records and sparse ones (under
+	// N / HISTORY_DENSE ids) of a period no lap of the arena divides, so a wrap leaves records past
+	// the head.
+	MIXED :: [7]int{N, 5, 31, 20, N, 12, 3}
+	// Ticks where nothing changes between dense ones: records of no rows.
+	IDLE :: [7]int{N, 0, N, 0, N, 0, 0}
+	Row :: struct { churn: int, mix: [7]int, cap, too_old: bool }
 	// 25 ids: sparse records, which wrap the arena in 300 ticks with every base past ACK_EVERY kept.
-	rows := []Row{{25, false, true, false}, {N, false, true, true}, {N, true, true, true}, {N, false, false, false}}
+	rows := []Row{{25, {}, true, false}, {N, {}, true, true}, {N, MIXED, true, true}, {N, IDLE, true, true}, {N, {}, false, false}}
 	for row in rows {
 		w: Filter_World
 		ok: bool
@@ -185,19 +189,18 @@ history_cap_fulls :: proc(t: ^testing.T) {
 		got := server_block_make(&w.s, 0)
 		defer { for r in refs { delete(r) }; delete(got) }
 		for tick in 0 ..< 300 {
-			mixes := MIXES
-			churn := mixes[tick % 7] if row.mixed else row.churn
+			churn := row.mix[tick % 7] if row.mix != {} else row.churn
 			for j in 0 ..< churn { ship_set(&w, u32((tick * 131 + j * 17) % N), f32(tick) * 0.75 + f32(j)) }
 			if !testing.expect(t, server_capture(&w.s)) { return }
 			ct := w.s.tick
 			copy(refs[ct % SNAP_RING], h.cur)
 			if row.cap {
-				if !testing.expectf(t, history_disjoint(h, kd, N, ct), "churn %d tick %d: capped records overlap", row.churn, ct) { return }
+				if !testing.expectf(t, history_disjoint(h, kd, N, ct), "churn %d mix %v tick %d: capped records overlap", row.churn, row.mix, ct) { return }
 				for back in u32(1) ..< min(ct, SNAP_RING) {
 					b := ct - back
 					held := server_block(&w.s, 0, b, got)
 					if !testing.expect_value(t, held, b + 1 >= h.oldest) { return }
-					if held && !testing.expectf(t, mem.compare(got, refs[b % SNAP_RING]) == 0, "churn %d tick %d: base %d rebuilt wrong", row.churn, ct, b) { return }
+					if held && !testing.expectf(t, mem.compare(got, refs[b % SNAP_RING]) == 0, "churn %d mix %v tick %d: base %d rebuilt wrong", row.churn, row.mix, ct, b) { return }
 				}
 			}
 			if pkt, _ := server_encode(&w.s, &p); pkt != nil {

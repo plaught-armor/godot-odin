@@ -2,6 +2,7 @@ package interest
 
 import "core:math/rand"
 import "core:slice"
+import "core:strings"
 import "core:testing"
 import "core:thread"
 import "../transport"
@@ -285,6 +286,228 @@ par_log :: proc(level: transport.Log_Level, msg: string) {
 	if level == .Error { par_errors += 1 }
 }
 
+@(private = "file")
+always_errors: int
+@(private = "file")
+always_log :: proc(level: transport.Log_Level, msg: string) { if level == .Error { always_errors += 1 } }
+
+// Always ids stay in every set, and every other id a view may see still comes round, when a set is
+// past max_relevant: views that share a cut grid set, with their own groups on top, a view with a
+// radius filter, one with groups only, and the first of a cell leaving it. The even ids are in the
+// grid, the odd ones only in groups, so a view's groups fall between the ids of the shared set.
+@(test)
+test_interest_always_cut :: proc(t: ^testing.T) {
+	always_errors = 0
+	N :: 256
+	M :: 16
+	V :: 5
+	ALWAYS := [?]u32{0, 6, 41, 130, 255} // two in the grid
+	it: Interest
+	testing.expect(t, init(&it, {max_n = N, max_views = V, max_groups = 2, dims = 2, radius = 100, max_relevant = M}, log = always_log))
+	defer destroy(&it)
+	pos := make([][2]f32, N, context.temp_allocator)
+	present := make([]u64, it.words, context.temp_allocator)
+	for id in 0 ..< 80 {
+		if id % 2 == 0 {
+			set_bit(present, id)
+			if id % 8 == 4 { pos[id] = {120, 0} } // in the cells around the views, past the radius
+		} else if id < 60 {
+			testing.expect(t, group_add(&it, 0, u32(id)))
+		}
+	}
+	for id in u32(200) ..< 230 { testing.expect(t, group_add(&it, 1, id)) }
+	for id in ALWAYS { testing.expect(t, set_always(&it, id, true)) }
+	testing.expect(t, set_positions_2d(&it, pos))
+	for v in 0 ..< V {
+		testing.expect(t, view_open(&it, v))
+		if v < 4 { testing.expect(t, view_set_grid(&it, v, {1, 1, 0}, v == 3)) }
+	}
+	testing.expect(t, view_join(&it, 1, 0))
+	testing.expect(t, view_join(&it, 2, 1))
+	testing.expect(t, view_join(&it, 3, 0))
+	testing.expect(t, view_join(&it, 4, 0))
+	// A round takes the ids of every view of the cell over the step: 40 + 30 + 30 over (16 - 5) / 4.
+	ROUND :: 50
+	last: [V][N]int
+	for r in 1 ..= 6 * ROUND {
+		first := 0 if r <= 3 * ROUND else 1 // then the view that built the cell's set is gone
+		if r == 3 * ROUND + 1 { view_close(&it, 0) }
+		testing.expect(t, update(&it, present))
+		testing.expect_value(t, always_errors, r)
+		testing.expect_value(t, it.truncated, V - first)
+		for v in first ..< V {
+			testing.expect_value(t, len(view_set(&it, v)), M)
+			for id in ALWAYS { testing.expectf(t, in_set(t, &it, v, id), "update %d view %d: always id %d is out", r, v, id) }
+			for id in view_set(&it, v) { last[v][id] = r }
+			for id in 0 ..< N {
+				may := v < 4 && id < 80 && id % 2 == 0 && (v != 3 || pos[id].x == 0)
+				may |= (v == 1 || v == 3 || v == 4) && id < 60 && id % 2 == 1
+				may |= v == 2 && id >= 200 && id < 230
+				may |= slice.contains(ALWAYS[:], u32(id))
+				if !may { testing.expectf(t, last[v][id] == 0, "update %d view %d: id %d is in", r, v, id) }
+				if may && r - last[v][id] >= ROUND {
+					testing.expectf(t, false, "update %d view %d: id %d not shown since update %d", r, v, id, last[v][id])
+					return
+				}
+			}
+		}
+	}
+}
+
+// The same over random caps, id sets, groups and filters, for views of one cell and one with groups
+// only: from any cursors, no id goes unseen for longer than one round takes, also while the
+// views of the cell close one by one.
+@(test)
+test_interest_always_random :: proc(t: ^testing.T) {
+	N :: 192
+	V :: 6
+	G :: 3
+	g := rand.create(0x9abc)
+	ctx := rand.default_random_generator(&g)
+	pick :: proc(ctx: rand.Generator, n: int) -> int { return int(rand.int31_max(i32(n), ctx)) }
+	fars := [3]f32{0, 0.3, 0.95}
+	pos: [N][2]f32
+	cuts := 0
+	for trial in 0 ..< 300 {
+		m := 1 + pick(ctx, 24)
+		it: Interest
+		if !testing.expect(t, init(&it, {max_n = N, max_views = V, max_groups = G, dims = 2, radius = 100, max_relevant = m})) { return }
+		defer destroy(&it)
+		present: [N / 64]u64
+		fill := rand.float32(ctx)
+		far := fars[pick(ctx, 3)]
+		in_group: [G][N]bool
+		always: [N]bool
+		for id in 0 ..< N {
+			pos[id] = {120, 0} if rand.float32(ctx) < far else {} // past the radius, in the next cell
+			if rand.float32(ctx) < fill { set_bit(present[:], id) }
+		}
+		for gi in 0 ..< G {
+			lo, n := pick(ctx, N), pick(ctx, 60)
+			for id in lo ..< min(lo + n, N) {
+				if rand.float32(ctx) < 0.7 { in_group[gi][id] = group_add(&it, gi, u32(id)) }
+			}
+		}
+		for _ in 0 ..< pick(ctx, m) {
+			id := pick(ctx, N)
+			always[id] = set_always(&it, u32(id), true)
+		}
+		testing.expect(t, set_positions_2d(&it, pos[:]))
+		may: [V][N]bool
+		either: [N]bool
+		for v in 0 ..< V {
+			testing.expect(t, view_open(&it, v))
+			exact := rand.float32(ctx) < 0.4
+			if v < V - 1 { testing.expect(t, view_set_grid(&it, v, {1, 1, 0}, exact)) }
+			joins: [G]bool
+			for &j, gi in joins {
+				j = rand.float32(ctx) < 0.4
+				if j { testing.expect(t, view_join(&it, v, gi)) }
+			}
+			it.cursor[v] = u32(pick(ctx, N))
+			for id in 0 ..< N {
+				near := v < V - 1 && has_bit(present[:], id)
+				see := near && (!exact || pos[id].x == 0)
+				for j, gi in joins { see |= j && in_group[gi][id] }
+				may[v][id] = see || always[id]
+				either[id] |= see || near // the grid set is cut before the filter, always ids among it
+			}
+		}
+		step := max((m - it.always_n) / 4, 1)
+		round := (slice.count(either[:], true) + step - 1) / step
+		last: [V][N]int
+		for r in 1 ..= V * (round + 3) {
+			gone := r / (round + 3)
+			if gone > 0 { view_close(&it, gone - 1) }
+			if !testing.expect(t, update(&it, present[:])) { return }
+			cuts += it.truncated
+			for v in gone ..< V {
+				want := min(slice.count(may[v][:], true), m)
+				got := len(view_set(&it, v))
+				testing.expectf(t, got == want || (got < want && has_bit(it.view_exact, v)), "trial %d update %d view %d: %d ids, not %d", trial, r, v, got, want)
+				for id in view_set(&it, v) {
+					last[v][id] = r
+					testing.expectf(t, may[v][id], "trial %d update %d view %d: id %d is in", trial, r, v, id)
+				}
+				for id in 0 ..< N {
+					limit := 1 if always[id] else max(round, 1)
+					if may[v][id] && r - last[v][id] >= limit {
+						testing.expectf(t, false, "trial %d update %d view %d: id %d not shown since %d, a round takes %d (always %v, max_relevant %d)", trial, r, v, id, last[v][id], round, always[id], m)
+						return
+					}
+				}
+			}
+		}
+	}
+	testing.expect(t, cuts > 10_000)
+}
+
+@(private = "file")
+over_errors: int
+@(private = "file")
+over_named: int
+@(private = "file")
+over_log :: proc(level: transport.Log_Level, msg: string) {
+	if level != .Error { return }
+	over_errors += 1
+	if strings.contains(msg, "20 always ids") && strings.contains(msg, "max_relevant 8") { over_named += 1 }
+	if strings.contains(msg, " 8 always ids") && strings.contains(msg, "max_relevant 8") { over_named += 1 }
+}
+
+// As many always ids as places, or more, leave none for the others: the always ids alone rotate,
+// and the error says so with both counts.
+@(test)
+test_interest_always_over :: proc(t: ^testing.T) {
+	over_errors, over_named = 0, 0
+	N :: 64
+	M :: 8
+	A :: 20
+	it: Interest
+	testing.expect(t, init(&it, {max_n = N, max_views = 3, max_groups = 1, dims = 2, radius = 100, max_relevant = M}, log = over_log))
+	defer destroy(&it)
+	present := []u64{~u64(0)}
+	testing.expect(t, set_positions_2d(&it, make([][2]f32, N, context.temp_allocator)))
+	for i in u32(0) ..< A { testing.expect(t, set_always(&it, 3 * i, true)) }
+	for v in 0 ..< 3 { testing.expect(t, view_open(&it, v)) }
+	testing.expect(t, view_set_grid(&it, 0, {}))
+	testing.expect(t, view_set_grid(&it, 1, {}))
+	last: [3][A]int
+	for r in 1 ..= 40 {
+		testing.expect(t, update(&it, present))
+		testing.expect_value(t, over_errors, r)
+		testing.expect_value(t, over_named, r)
+		testing.expect_value(t, it.truncated, 3)
+		for v in 0 ..< 3 {
+			testing.expect_value(t, len(view_set(&it, v)), M)
+			for i in 0 ..< A {
+				if in_set(t, &it, v, u32(3 * i)) { last[v][i] = r }
+				testing.expectf(t, r - last[v][i] < A / (M / 4), "update %d view %d: always id %d last shown at %d", r, v, 3 * i, last[v][i])
+			}
+			for id in view_set(&it, v) { testing.expectf(t, id % 3 == 0 && id < 3 * A, "update %d view %d: id %d is not an always id", r, v, id) }
+		}
+	}
+	// Exactly max_relevant of them: all stay, an error only where another id has no place.
+	for i in u32(M) ..< A { testing.expect(t, set_always(&it, 3 * i, false)) }
+	for _ in 0 ..< 10 {
+		testing.expect(t, update(&it, present))
+		testing.expect_value(t, it.truncated, 2)
+		for v in 0 ..< 3 {
+			testing.expect_value(t, len(view_set(&it, v)), M)
+			for i in 0 ..< M { testing.expect(t, in_set(t, &it, v, u32(3 * i))) }
+		}
+	}
+	testing.expect_value(t, over_errors, 50)
+	testing.expect_value(t, over_named, 50)
+	// One place left: the others take it in turns.
+	testing.expect(t, set_always(&it, 21, false))
+	shown: [N]bool
+	for _ in 0 ..< N {
+		testing.expect(t, update(&it, present))
+		for id in view_set(&it, 1) { shown[id] = true }
+	}
+	testing.expect(t, !slice.contains(shown[:], false))
+}
+
 // One update split over n range workers, at random uneven cuts of the view words (some ranges
 // empty), against the serial update on a twin: every set, cut, cursor and truncated count match,
 // over rounds that move the ids so cuts and cursors change.
@@ -390,10 +613,13 @@ range_twin :: proc(t: ^testing.T, workers: int, seed: u64) {
 		testing.expectf(t, a.truncated > 0, "workers %d round %d: no view was cut", workers, round)
 		testing.expectf(t, slice.equal(a.cut, b.cut), "workers %d round %d: cut bits differ", workers, round)
 		testing.expectf(t, slice.equal(a.cursor, b.cursor), "workers %d round %d: cursors differ", workers, round)
-		bad := 0
+		bad, out := 0, 0
 		for v in 0 ..< V {
 			if !slice.equal(view_set(&a, v), view_set(&b, v)) { bad += 1 }
+			if !has_bit(a.view_live, v) { continue }
+			for id in a.always_ids[:a.always_n] { out += int(!in_set(t, &a, v, id)) }
 		}
 		testing.expectf(t, bad == 0, "workers %d round %d: %d view sets differ", workers, round, bad)
+		testing.expectf(t, out == 0, "workers %d round %d: %d always ids out of a set", workers, round, out)
 	}
 }

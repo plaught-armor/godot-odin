@@ -1,5 +1,6 @@
 package codec
 
+import "base:runtime"
 import "core:math/rand"
 import "core:testing"
 import "../bits"
@@ -167,6 +168,14 @@ input_refusals :: proc(t: ^testing.T) {
 // every input the server files is in range, whatever packet it came from.
 @(test)
 input_fuzz :: proc(t: ^testing.T) {
+	// 8000 ticks of seed 202 reach a stick longer than 1 by less than a step.
+	for s in ([?][2]u64{{23, 300}, {202, 8000}, {1, 2000}, {2, 2000}, {3, 2000}, {4, 2000}}) {
+		if !input_fuzz_seed(t, s[0], u32(s[1])) { return }
+	}
+}
+
+@(private = "file")
+input_fuzz_seed :: proc(t: ^testing.T, seed: u64, ticks: u32) -> bool {
 	c, _ := test_codec()
 	cl: Input_Client
 	sv: Input_Server
@@ -174,18 +183,18 @@ input_fuzz :: proc(t: ^testing.T) {
 	testing.expect(t, input_server_init(&sv, &c, context.allocator))
 	defer input_client_destroy(&cl)
 	defer input_server_destroy(&sv)
-	r := rand.create(23)
+	r := rand.create(seed)
 	g := rand.default_random_generator(&r)
 	buf := make([]u8, input_max_bytes(&c) + 16)
 	defer delete(buf)
 	in_range :: proc(p: Pair) -> bool {
 		s := p.move.stick
-		return s.x * s.x + s.y * s.y <= 1.0001 && p.move.yaw >= 0 && p.move.yaw <= 6.2832 &&
+		return f64(s.x) * f64(s.x) + f64(s.y) * f64(s.y) <= 1.000002 && p.move.yaw >= 0 && p.move.yaw <= 6.2832 &&
 			transmute(u16)p.move.keys < 32 && p.aim.target <= 4095
 	}
 	p, got: Pair
 	accepted, wrong := 0, 0
-	for tick in u32(1) ..= 300 {
+	for tick in u32(1) ..= ticks {
 		rand_input(g, &p.move, &p.aim)
 		testing.expect(t, input_client_capture(&cl, tick, {&p.move, &p.aim}))
 		pkt := input_client_encode(&cl, {tick - 1, 0})
@@ -204,7 +213,10 @@ input_fuzz :: proc(t: ^testing.T) {
 			case 7:
 				for &b in buf[12:n] { b = u8(rand.uint32(g)) }
 			}
-			if _, ok := input_server_take(&sv, buf[:n], tick); !ok { continue }
+			data := exact_copy(buf[:n])
+			_, ok := input_server_take(&sv, data, tick)
+			delete(data, runtime.heap_allocator())
+			if !ok { continue }
 			accepted += 1
 			for k in tick - min(tick - 1, 8) ..= tick + 8 {
 				if inputs_for(&sv, k, {&got.move, &got.aim}) && !in_range(got) { wrong += 1 }
@@ -213,8 +225,7 @@ input_fuzz :: proc(t: ^testing.T) {
 		_, ok := input_server_take(&sv, pkt, tick)
 		_ = ok
 	}
-	testing.expect_value(t, wrong, 0)
-	testing.expectf(t, accepted > 0 && sv.stats.malformed > 0, "accepted %d, %v", accepted, sv.stats)
+	return testing.expectf(t, wrong == 0 && accepted > 0 && sv.stats.malformed > 0, "seed %d: %d wrong, accepted %d, %v", seed, wrong, accepted, sv.stats)
 }
 
 // A codec with no input kind (a game whose clients only watch) still carries the ack: the
@@ -247,4 +258,49 @@ input_no_kind :: proc(t: ^testing.T) {
 	_, ok = input_server_take(&sv, input_client_encode(&fc, {1, 0}), 3)
 	testing.expect(t, !ok)
 	testing.expect_value(t, sv.stats.faults[.Range], 1)
+}
+
+// A slot whose last client sent a huge tick, reset for the next one: nothing of that tick may be
+// left in the slack the next client steers its clock by, or it stops sending inputs.
+@(test)
+input_reset_forgets_newest :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	for old_tick in ([?]u32{0, 1010, 5_000, 0xffff_fff0}) {
+		sv: Input_Server
+		testing.expect(t, input_server_init(&sv, &c, context.allocator))
+		defer input_server_destroy(&sv)
+		move: Test_Move
+		aim: Test_Aim
+		if old_tick != 0 {
+			old: Input_Client
+			testing.expect(t, input_client_init(&old, &c, context.allocator))
+			defer input_client_destroy(&old)
+			testing.expect(t, input_client_capture(&old, old_tick, {&move, &aim}))
+			_, ok := input_server_take(&sv, input_client_encode(&old, {0, 0}), 1000)
+			testing.expect(t, ok)
+		}
+		input_server_reset(&sv)
+		testing.expect_value(t, input_slack(&sv, 1001), SLACK_NONE)
+
+		next: Input_Client
+		testing.expect(t, input_client_init(&next, &c, context.allocator))
+		defer input_client_destroy(&next)
+		cl: Clock
+		testing.expect(t, clock_init(&cl, 60))
+		seen: Client // only newest and slack are read
+		ran, fresh := 0, 0
+		for i in 0 ..< 600 {
+			now := u32(1001 + i)
+			seen.newest = now
+			seen.slack = input_slack(&sv, now)
+			n := client_clock(&cl, &seen, i64(i + 1) * cl.period)
+			for k in 0 ..< n {
+				input_client_capture(&next, cl.tick - u32(n - 1 - k), {&move, &aim})
+				ran += 1
+			}
+			if n > 0 { input_server_take(&sv, input_client_encode(&next, {0, 0}), now) }
+			if inputs_for(&sv, now + 1, {&move, &aim}) { fresh += 1 }
+		}
+		testing.expectf(t, ran >= 595 && fresh >= 595, "after tick %d: ran %d ticks, %d server ticks had an input, of 600", old_tick, ran, fresh)
+	}
 }

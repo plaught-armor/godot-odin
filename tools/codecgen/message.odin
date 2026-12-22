@@ -356,10 +356,14 @@ emit_put :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 		case .F32:
 			fmt.sbprintfln(b, "%sif !%smput_f32(w, o, ([^]f32)(&%s), %d, %s, %s, %s, %d, %d, %d, %s, %s, %d) {{ return false }}", ind, W, x, f.n, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.bits, nd.off, flag(f.wrap), flt(f.norm), nd.leaf)
 		case .Int:
-			fmt.sbprintfln(b, "%s%smput_int(w, o, i64(%s), %d, %d, %d, %d, %d)", ind, W, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
+			// A u64 past the end of an i64 has to reach the clamp as it is.
+			size, signed, _ := int_size(f.src_type)
+			v := "u64" if size == 8 && !signed else "i64"
+			fmt.sbprintfln(b, "%s%smput_int(w, o, %s(%s), %d, %d, %d, %d, %d)", ind, W, v, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
 		case .Bits:
 			_, _, is_int := int_size(f.src_type)
 			v := fmt.tprintf("%s(%s)", f.bits_type, x) if is_int else fmt.tprintf("transmute(%s)%s", f.bits_type, x)
+			if raw_f32(f) { fmt.sbprintfln(b, "%sif !%sis_finite(f32(%s)) {{ return %smsg_refuse_nan(o, %d) }}", ind, W, x, W, nd.leaf) }
 			fmt.sbprintfln(b, "%s%smput_bits(w, u32(%s), 0x%x, %d, %d, %d)", ind, W, v, f.valid, f.bits, nd.off, nd.leaf)
 		case .Quat:
 			fmt.sbprintfln(b, "%sif !%smput_quat(w, o, ([^]f32)(&%s), %d, %d, %d, %d) {{ return false }}", ind, W, x, f.bits, nd.off, nd.idx_off, nd.leaf)
@@ -413,6 +417,7 @@ emit_get :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 			fmt.sbprintfln(b, "%s%s = auto_cast v%d", ind, x, t)
 		case .Bits:
 			fmt.sbprintfln(b, "%s(^%s)(&%s)^ = %s(%smget_bits(r, %d, %d))", ind, f.bits_type, x, f.bits_type, W, f.bits, nd.off)
+			if raw_f32(f) { fmt.sbprintfln(b, "%sif !%sis_finite(f32(%s)) {{ return .Range }}", ind, W, x) }
 		case .Quat:
 			fmt.sbprintfln(b, "%sif !%smget_quat(r, ([^]f32)(&%s), %d, %d, %d) {{ return .Quat }}", ind, W, x, f.bits, nd.off, nd.idx_off)
 		}
@@ -517,6 +522,10 @@ emit_put_fast :: proc(b: ^strings.Builder, m: ^Msgs, W, B: string, s: ^Msg_Struc
 				_, _, is_int := int_size(sc.src_type)
 				v := fmt.tprintf("%s(%s)", sc.bits_type, x) if is_int else fmt.tprintf("transmute(%s)%s", sc.bits_type, x)
 				fmt.sbprintfln(b, "\t\tk%d := %smq_bits(u32(%s), 0x%x, %d)", k, W, v, sc.valid, f.node.off)
+				if raw_f32(sc) {
+					fmt.sbprintfln(b, "\t\tb%d := !%sis_finite(f32(%s))", k, W, x)
+					append(&bads, fmt.tprintf("b%d", k))
+				}
 			case .Quat:
 			}
 			append(&word, fmt.tprintf("k%d", k) if at == 0 else fmt.tprintf("k%d << %d", k, at))
@@ -566,6 +575,10 @@ emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) 
 				append(&bads, bad)
 			}
 			fmt.sbprintfln(b, "\t\tk%d, %s := %smfield(w%d, %d, %d, %d, %d)", k, bad, W, win, at, sc.bits, f.node.off, steps)
+			if raw_f32(sc) {
+				fmt.sbprintfln(b, "\t\tb%d := !%sis_finite(transmute(f32)k%d)", k, W, k)
+				append(&bads, fmt.tprintf("b%d", k))
+			}
 			at += sc.bits
 			k += 1
 		}

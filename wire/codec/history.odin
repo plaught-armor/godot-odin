@@ -175,7 +175,9 @@ history_place :: proc(h: ^History, kd: ^Kind, n: int, t: u32, rows: int) -> int 
 	for ; h.oldest < t; h.oldest += 1 {
 		r := h.rec[h.oldest % SNAP_RING]
 		if r.tick != h.oldest { continue }
-		end := r.at + (n if r.dense else r.m) * kd.row
+		// A record of no rows (an idle tick) counts as a byte: it must not stop the walk where it
+		// lies under the new record, or the older ones past it would stay.
+		end := r.at + max((n if r.dense else r.m) * kd.row, 1)
 		if !(wrap && r.at >= h.head) && !(r.at < at + sz && at < end) { break }
 	}
 	h.head = at + sz

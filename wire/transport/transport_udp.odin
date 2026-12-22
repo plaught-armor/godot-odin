@@ -205,11 +205,14 @@ udp_close :: proc(t: ^Transport) {
 	u^ = {}
 }
 
+// Sends dgs in order; returns how many left. An entry the kernel refuses for itself (an address it
+// cannot send to: port 0, a broadcast address, no route, a firewall rule) is dropped alone, with
+// its whole GSO run, and the rest still goes. A full socket buffer drops the rest.
 @(private)
 udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	u := &t.udp
 	m := udp_build(t, dgs)
-	sent, done := 0, 0
+	sent, done, pos := 0, 0, 0 // entry done starts at dgs[pos]
 	for done < m {
 		vlen := m - done
 		r: int
@@ -227,15 +230,25 @@ udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 		if r < 0 {
 			if linux.Errno(-r) == .EIO && u.gso && u.scount[done] > 1 {
 				gso_refused(t)
-				tx_count(t, dgs[:sent], len(dgs[:sent]))
-				return sent + udp_send(t, dgs[sent:])
+				return sent + udp_send(t, dgs[pos:])
 			}
-			break // EAGAIN (the socket buffer is full) or a refused address: the rest is lost
+			#partial switch linux.Errno(-r) {
+			case .EAGAIN, .ENOBUFS: // no room: the rest is lost
+				tx_count(t, nil, len(dgs) - pos)
+				return sent
+			}
+			tx_count(t, nil, u.scount[done])
+			pos += u.scount[done]
+			done += 1
+			continue
 		}
-		for k in done ..< done + r { sent += u.scount[k] }
+		n := 0
+		for k in done ..< done + r { n += u.scount[k] }
+		tx_count(t, dgs[pos:pos + n], n)
+		sent += n
+		pos += n
 		done += r
 	}
-	tx_count(t, dgs[:sent], len(dgs))
 	return sent
 }
 
@@ -310,6 +323,7 @@ udp_recv :: proc(t: ^Transport) -> int {
 	r := linux.syscall(linux.SYS_recvmmsg, uintptr(u.fd), &u.rmsg[0], uintptr(nrx), uintptr(MSG_DONTWAIT), uintptr(0))
 	t.stats.rx_calls += 1
 	if r <= 0 { return 0 }
+	t.rx_raw = r
 	n := 0
 	for j in 0 ..< r {
 		h := &u.rmsg[j]
@@ -339,12 +353,13 @@ cmsg_gro :: proc "contextless" (ctrl: []u8) -> (seg: int, ok: bool) {
 }
 
 // Appends the datagrams of one received buffer to t.rx from index n, cut at seg bytes (a GRO
-// buffer) or whole; returns the new count.
+// buffer) or whole; returns the new count. A buffer from port 0, where no answer can go, is dropped.
 @(private)
 rx_split :: proc(t: ^Transport, buf: []u8, addr: Addr, seg: int, n: int) -> int {
 	n := n
 	size := len(buf)
 	seg := seg
+	if addr.port == 0 { t.stats.rx_port0 += 1; return n }
 	if seg <= 0 || seg > size { seg = size }
 	if seg < size { t.stats.gro_batches += 1 }
 	for off := 0; off < size && n < len(t.rx); off += seg {

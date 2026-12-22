@@ -1,5 +1,7 @@
 package codec
 
+import "base:runtime"
+import "core:log"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
@@ -454,7 +456,10 @@ snap_fuzz :: proc(t: ^testing.T) {
 				// The tick and the back-offset byte, then random bits of the packet's length.
 				for &b in buf[5:n] { b = u8(rand.uint32(w.g)) }
 			}
-			if client_apply(&fz, buf[:n]) == .None {
+			data := exact_copy(buf[:n])
+			refusal := client_apply(&fz, data)
+			delete(data, runtime.heap_allocator())
+			if refusal == .None {
 				accepted += 1
 				if !in_range(&fz, ships, units) { wrong += 1 }
 			}
@@ -935,6 +940,20 @@ snap_aba_owned :: proc(t: ^testing.T) {
 	}
 }
 
+// Owned ships that rest most ticks: a change goes again until it is acked, so at each applied tick
+// the client has the server's value though the packet that had the change first was lost or came
+// late. With the in-flight masks in the dense form, in hash tables, and in tables of 4 slots,
+// where an owned id's op in flight may be unrecorded.
+@(test)
+snap_owned_rest :: proc(t: ^testing.T) {
+	for seed in 0 ..< u64(8) {
+		aba_run(t, 800 + seed, 24, 0, true, true, rest = true)
+		aba_run(t, 900 + seed, 24, 0, true, true, true, rest = true)
+		aba_run(t, 1000 + seed, 24, 4, true, true, rest = true)
+		aba_run(t, 1100 + seed, 24, 4, false, true, rest = true)
+	}
+}
+
 @(test)
 snap_aba_tiny_table :: proc(t: ^testing.T) {
 	for seed in 0 ..< u64(6) {
@@ -944,7 +963,7 @@ snap_aba_tiny_table :: proc(t: ^testing.T) {
 }
 
 @(private = "file")
-aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own := false, table_only := false) {
+aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own := false, table_only := false, rest := false) {
 	HIST :: 64
 	w: World
 	testing.expect(t, world_init(t, &w, seed))
@@ -1001,7 +1020,7 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own :=
 				b[n].score = a[n].score ~ 0x55
 				b[n].yaw = a[n].yaw * 0.5
 			}
-			if tick >= 3 {
+			if tick >= 3 && (!rest || rand.uint32(w.g) % 4 == 0) {
 				sh := &w.ships[id]
 				A, B := a[n], b[n]
 				flip := rand.uint32(w.g) % 31 + 1
@@ -1011,7 +1030,7 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own :=
 				if flip & 8 != 0 { sh.score = B.score if sh.score == A.score else A.score }
 				if flip & 16 != 0 { sh.yaw = B.yaw if sh.yaw == A.yaw else A.yaw }
 				// A field that changes every tick, so every packet has a C of the ship.
-				sh.vel.x = f32(tick % 64) * 0.5
+				if !rest { sh.vel.x = f32(tick % 64) * 0.5 }
 			}
 		}
 		if !testing.expect(t, server_capture(s)) { return }
@@ -1056,9 +1075,11 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own :=
 			}
 			unordered_remove(&up, i)
 			if !testing.expect(t, server_ack(s, &w.peer, f.ack)) { return }
+			if rest && !held_check(t, &w) { return }
 		}
 	}
 	st := &w.peer.stats
+	testing.expect_value(t, st.owned_late, 0)
 	testing.expectf(t, checked > 100 && stale > 10, "seed %d: %d checked, %d stale", seed, checked, stale)
 	// Every tick a C or D+S of each ship; never grown, most go D+S.
 	testing.expectf(t, st.ops[.C] + st.ops[.DS] > 200 * ((nships + 5) / 6 if own else nships) && st.ops[.C] > (200 if grow else 20), "seed %d: %d C, %d D+S", seed, st.ops[.C], st.ops[.DS])
@@ -1069,6 +1090,103 @@ aba_run :: proc(t: ^testing.T, seed: u64, nships, slots: int, grow: bool, own :=
 	} else {
 		testing.expectf(t, st.unrecorded == 0, "seed %d: %d unrecorded", seed, st.unrecorded)
 	}
+	testing.expect_value(t, errors, 0)
+}
+
+// An owned id's op, C or D+S, goes every tick until its change is acked, in both layouts, and stops
+// then, also when the id is no longer owned. The packets' fates come one at a time and out of
+// order: whichever of the packets with the same value is applied, and whatever becomes of the
+// others, the id ends held, not stale, not pending and not sent again.
+@(test)
+snap_owned_repeat :: proc(t: ^testing.T) {
+	Case :: struct {
+		got:  [3]bool, // which of the three packets with the change arrive
+		acks: []int, // the acks the server gets, by packet, in this order
+	}
+	cases := [?]Case {
+		{{true, false, false}, {0}},
+		{{false, true, false}, {1}},
+		{{false, false, true}, {2}},
+		{{true, false, true}, {0, 2}}, // the first acked, then the second lost
+		{{true, false, true}, {2, 0}}, // the acks out of order
+		{{true, true, true}, {2, 1, 0}},
+		{{true, true, true}, {0, 1, 2}},
+		{{false, true, true}, {1, 2}},
+	}
+	for c, ci in cases {
+		for refresh in ([2]bool{false, true}) {
+			for sparse in ([2]bool{false, true}) {
+				for drop in ([2]bool{false, true}) {
+					owned_repeat_run(t, c.got, c.acks, refresh, sparse, drop, ci)
+				}
+			}
+		}
+	}
+}
+
+// drop: the id is no longer owned once its three packets are out.
+@(private = "file")
+owned_repeat_run :: proc(t: ^testing.T, got: [3]bool, acks: []int, refresh, sparse, drop: bool, ci: int) {
+	w: World
+	testing.expect(t, world_init(t, &w, 81))
+	defer world_destroy(&w)
+	s, p := &w.server, &w.peer
+	peer_destroy(s, p)
+	testing.expect(t, peer_init(s, p, 0, 60, 0, {8, 8} if sparse else nil))
+	when #config(WIRE_CODEC_LAYOUT, "") == "" { testing.expect_value(t, p.kinds[0].dense, !sparse) }
+	id, _ := server_spawn(s, 0)
+	new_ship(&w, id)
+	pk := &p.kinds[0]
+	// The op the newest packet has for the ship.
+	op_of :: proc(s: ^Server, p: ^Peer, id: u32) -> Maybe(Op) {
+		slot := int(s.tick % FLY)
+		if p.fly_tick[slot] != s.tick { return nil }
+		for op in Op { if slice.contains(fly_list(p, slot, 0, op), id) { return op } }
+		return nil
+	}
+	send :: proc(t: ^testing.T, w: ^World, arrives: bool) -> Ack {
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if arrives { testing.expect(t, world_apply(t, w, pkt)) }
+		return client_ack(&w.client)
+	}
+	for _ in 0 ..< 3 { testing.expect(t, server_ack(s, p, send(t, &w, true))) }
+	want := Op.C
+	if refresh {
+		// Stale: a change of the ship while nobody owns it, lost, then a packet that is applied.
+		w.ships[id].hp = (w.ships[id].hp + 100) % 1000
+		send(t, &w, false)
+		testing.expect(t, server_ack(s, p, send(t, &w, true)))
+		testing.expect(t, track_flags(pk, id) & FL_X != 0)
+		want = .DS
+	} else {
+		w.ships[id].hp = (w.ships[id].hp + 100) % 1000
+	}
+	testing.expect(t, peer_own(s, p, 0, id))
+	sent: [3]Ack
+	for &a, i in sent {
+		a = send(t, &w, got[i])
+		op := op_of(s, p, id)
+		testing.expectf(t, op == want, "case %d, refresh %v, sparse %v: packet %d has %v", ci, refresh, sparse, i, op)
+		testing.expect(t, track_flags(pk, id) & FL_U != 0)
+	}
+	if drop { testing.expect(t, peer_own(s, p, 0, id, false)) }
+	for i in acks {
+		testing.expect(t, server_ack(s, p, sent[i]))
+		held_check(t, &w)
+		f := track_flags(pk, id)
+		testing.expectf(t, f & (FL_H | FL_X | FL_P) == FL_H, "case %d, refresh %v, sparse %v, after ack %d: flags %d", ci, refresh, sparse, i, f)
+	}
+	testing.expect_value(t, w.got_ships[id].hp, w.ships[id].hp)
+	for i in 0 ..< 3 {
+		a := send(t, &w, true)
+		op := op_of(s, p, id)
+		testing.expectf(t, op == nil, "case %d, refresh %v, sparse %v, drop %v: sent again as %v after its ack", ci, refresh, sparse, drop, op)
+		testing.expect(t, server_ack(s, p, a))
+		held_check(t, &w)
+	}
+	testing.expect(t, world_check(t, &w))
+	testing.expect_value(t, p.stats.owned_late, 0)
 	testing.expect_value(t, errors, 0)
 }
 
@@ -1751,6 +1869,190 @@ snap_hold_cap :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
+// A client that stops acking while its view moves: each full it is sent leaves the ids of the
+// fulls before it tracked, so a full takes only the untracked ids the hold cap has room for. Once
+// the acks return, every id the client should hold arrives.
+@(private = "file")
+Quiet_Case :: struct {
+	name:    string,
+	cap:     int, // kind 0's hold cap
+	rel:     int, // relevant ids at a time; 0 for a nil list (every id)
+	owned:   int, // ids 36.. owned from the start of the quiet time, in no relevant list
+	budget:  int, // bytes a tick, 0 for none
+	applied: bool, // the client gets the packets and only its acks are lost
+}
+
+// A full of kind 0 carries every present id that is owned, or relevant and tracked. It leaves a
+// relevant untracked id out only where the hold cap, less the room kept for owned ids, is reached.
+@(private = "file")
+full_check :: proc(t: ^testing.T, w: ^World, name: string, tick: int) -> bool {
+	pk := &w.peer.kinds[0]
+	pres := w.server.ring[w.server.tick % SNAP_RING].kinds[0].present
+	sent := fly_list(&w.peer, int(w.server.tick % FLY), 0, .S)
+	for id in 0 ..< u32(w.server.max_n[0]) {
+		owned := slice.contains(pk.owned[:pk.n_owned], id)
+		if !id_has(pres, id) || !(owned || pk.relevant == nil || rel_has(pk.relevant, id)) { continue }
+		if slice.contains(sent, id) { continue }
+		if owned || track_flags(pk, id) & (FL_H | FL_P) != 0 || pk.n + pk.n_owned - owned_tracked(pk) < pk.cap {
+			testing.expectf(t, false, "%s: tick %d: id %d not in a full (owned %v, %d of %d tracked)", name, tick, id, owned, pk.n, pk.cap)
+			return false
+		}
+	}
+	return true
+}
+
+@(private = "file")
+quiet_run :: proc(t: ^testing.T, q: Quiet_Case) -> bool {
+	IDS :: 40
+	w: World
+	if !testing.expect(t, world_init(t, &w, 85)) { return false }
+	defer world_destroy(&w)
+	for _ in 0 ..< IDS {
+		id, ok := server_spawn(&w.server, 0)
+		if !testing.expect(t, ok) { return false }
+		new_ship(&w, id)
+	}
+	peer_destroy(&w.server, &w.peer)
+	if !testing.expect(t, peer_init(&w.server, &w.peer, max_held = []int{q.cap, 0})) { return false }
+	if q.budget > 0 {
+		_, _, ok := set_budget(&w.server, &w.peer, q.budget * 60, 60, 0)
+		if !testing.expect(t, ok) { return false }
+	}
+	pk := &w.peer.kinds[0]
+	all: [IDS]u32
+	none: [1]u32
+	for &id, i in all { id = u32(i) }
+	pk.relevant = all[:q.rel] if q.rel > 0 else nil
+	w.peer.kinds[1].relevant = none[:0]
+	for _ in 0 ..< 2 * FLY {
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if pkt != nil && !world_apply(t, &w, pkt) { return false }
+		if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+	}
+	fulls := 0
+	// Untracked here: peer_own refuses an id it can keep no room for.
+	for i in 0 ..< q.owned { if !testing.expect(t, peer_own(&w.server, &w.peer, 0, u32(IDS - q.owned + i))) { return false } }
+	for i in 0 ..< 40 * SNAP_RING {
+		if q.rel > 0 { pk.relevant = all[(1 + i / SNAP_RING) * q.rel % (IDS - q.owned - q.rel + 1):][:q.rel] }
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, full := server_encode(&w.server, &w.peer)
+		full = full && pkt != nil
+		fulls += int(full)
+		// A budget cuts a full short.
+		if full && q.budget == 0 && !full_check(t, &w, q.name, i) { return false }
+		if pkt != nil && q.applied && !world_apply(t, &w, pkt) { return false }
+		if pk.n > q.cap {
+			testing.expectf(t, false, "%s: tick %d: %d ids tracked past the hold cap %d", q.name, i, pk.n, q.cap)
+			return false
+		}
+	}
+	testing.expectf(t, fulls >= 20, "%s: %d fulls", q.name, fulls)
+	// The acks return, on a clean link.
+	for _ in 0 ..< 4 * SNAP_RING {
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if pkt != nil && !world_apply(t, &w, pkt) { return false }
+		if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+		if !held_check(t, &w) { return false }
+	}
+	want := min(q.cap, (q.rel if q.rel > 0 else IDS - q.owned) + q.owned)
+	testing.expectf(t, peer_held(&w.peer, 0) == want, "%s: %d ids held, want %d", q.name, peer_held(&w.peer, 0), want)
+	for o in pk.owned[:pk.n_owned] {
+		testing.expectf(t, track_flags(pk, o) & FL_H != 0, "%s: owned id %d not held", q.name, o)
+	}
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	if want == q.rel && q.owned == 0 { return world_check(t, &w) }
+	return true
+}
+
+@(test)
+snap_full_hold_cap :: proc(t: ^testing.T) {
+	cases := [?]Quiet_Case {
+		{name = "tight", cap = 8, rel = 8},
+		{name = "tight, applied", cap = 8, rel = 8, applied = true},
+		{name = "loose", cap = 20, rel = 8},
+		{name = "loose, applied", cap = 20, rel = 8, applied = true},
+		{name = "owned", cap = 20, rel = 8, owned = 4},
+		{name = "owned, tight", cap = 12, rel = 8, owned = 4},
+		{name = "owned, tight, applied", cap = 12, rel = 8, owned = 4, applied = true},
+		{name = "every id", cap = 8},
+		{name = "every id, applied", cap = 8, applied = true},
+		{name = "budget", cap = 20, rel = 8, budget = 60},
+		{name = "budget, applied", cap = 20, rel = 8, budget = 60, applied = true},
+	}
+	for q in cases { quiet_run(t, q) }
+	testing.expect_value(t, errors, 0)
+}
+
+// The same under random play: a random view within the hold cap that moves at random times, ids
+// owned and let go, spawns and despawns, stretches with no packet, no ack or neither, and fulls
+// forced at random times.
+@(test)
+snap_full_hold_cap_random :: proc(t: ^testing.T) {
+	for seed in u64(0) ..< 40 {
+		w: World
+		if !testing.expect(t, world_init(t, &w, 900 + seed, units = 70)) { return }
+		defer world_destroy(&w)
+		for _ in 0 ..< 60 {
+			id, ok := server_spawn(&w.server, 0)
+			if !testing.expect(t, ok) { return }
+			new_ship(&w, id)
+		}
+		cap := 1 + int(rand.uint32(w.g) % 30)
+		peer_destroy(&w.server, &w.peer)
+		if !testing.expect(t, peer_init(&w.server, &w.peer, max_held = []int{cap, 0})) { return }
+		pk := &w.peer.kinds[0]
+		rel: [64]u32
+		none: [1]u32
+		n_rel := 0
+		pk.relevant = rel[:0]
+		w.peer.kinds[1].relevant = none[:0]
+		lose_pkt, lose_ack := false, false
+		for i in 0 ..< 14 * SNAP_RING {
+			if rand.uint32(w.g) % 48 == 0 || i == 0 {
+				// Each id with the odds that fill the cap less OWNED_MAX: a list within it.
+				n_rel = 0
+				room := max(cap - pk.n_owned, 0)
+				for id in 0 ..< u32(len(rel)) {
+					if n_rel < room && int(rand.uint32(w.g) % 64) < 2 * room { rel[n_rel] = id; n_rel += 1 }
+				}
+			}
+			if rand.uint32(w.g) % 100 == 0 { lose_pkt = !lose_pkt }
+			if rand.uint32(w.g) % 100 == 0 { lose_ack = !lose_ack }
+			if rand.uint32(w.g) % 40 == 0 {
+				waits := w.peer.need_full
+				_, _, _, forced := peer_free_held(&w.server, &w.peer, -1)
+				testing.expect(t, forced != waits && w.peer.need_full)
+			}
+			if rand.uint32(w.g) % 16 == 0 {
+				id := u32(rand.uint32(w.g) % 64)
+				if pk.n_owned > 0 && rand.uint32(w.g) % 2 == 0 {
+					peer_own(&w.server, &w.peer, 0, pk.owned[0], false)
+				} else if pk.n_owned < OWNED_MAX && pk.n - owned_tracked(pk) + pk.n_owned < cap {
+					if !testing.expect(t, peer_own(&w.server, &w.peer, 0, id)) { return }
+				}
+			}
+			pk.relevant = rel[:n_rel]
+			world_step(&w, rand.uint32(w.g) % 8 == 0)
+			if !testing.expect(t, server_capture(&w.server)) { return }
+			pkt, full := server_encode(&w.server, &w.peer)
+			if full && pkt != nil && !full_check(t, &w, "random", int(seed) * 10000 + i) { return }
+			if pkt != nil && !lose_pkt && !world_apply(t, &w, pkt) { return }
+			if !lose_ack && !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return }
+			if pk.n > cap || pk.n - owned_tracked(pk) + pk.n_owned > cap {
+				testing.expectf(t, false, "seed %d tick %d: %d tracked, %d owned, hold cap %d", seed, i, pk.n, pk.n_owned, cap)
+				return
+			}
+		}
+		for pk.n_owned > 0 { peer_own(&w.server, &w.peer, 0, pk.owned[0], false) }
+		pk.relevant = rel[:min(n_rel, cap)]
+		if !world_settle(t, &w, 4 * SNAP_RING) { return }
+		testing.expect_value(t, w.peer.stats.owned_late, 0)
+		if !testing.expect_value(t, errors, 0) { return }
+	}
+}
+
 // RUN_IDS: a relevant list, and so the runs folded into the bit sets, whose length crosses
 // RUN_IDS ids a word every tick. Both the listed and the per-id paths of the dense candidate scan
 // and of or_bits run, and the client still converges to the relevant present set.
@@ -2263,6 +2565,82 @@ snap_owned_full :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, errors, 3)
 	errors = 0
+}
+
+// OWNED_MAX owned ids of each kind change in one tick and then rest, their acks held back for ten
+// ticks, with every other id moving and a budget far too small: all of them go again in each packet
+// until the ack, never late and never past owned_bits, so the client has them from the first packet
+// that arrives. Then none of them goes.
+@(test)
+snap_owned_unacked :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 94))
+	defer world_destroy(&w)
+	for _ in 0 ..< 60 { world_step(&w, true, false, nil, 0) }
+	peer_destroy(&w.server, &w.peer)
+	testing.expect(t, peer_init(&w.server, &w.peer, 0, 60, 0))
+	owned: [2][OWNED_MAX]u32
+	ships: [OWNED_MAX]type_of(w.ships[0])
+	units: [OWNED_MAX]type_of(w.units[0])
+	for k in 0 ..< 2 {
+		n := 0
+		for id := u32(w.server.ids[k].max_n - 1); n < OWNED_MAX; id -= 1 {
+			if !id_has(w.server.ids[k].present, id) { continue }
+			owned[k][n] = id
+			n += 1
+			testing.expect(t, peer_own(&w.server, &w.peer, k, id))
+		}
+	}
+	for id, i in owned[0] { ships[i] = w.ships[id] }
+	for id, i in owned[1] { units[i] = w.units[id] }
+	ROUND, HELD :: 16, 10
+	EMPTY :: SNAP_HEADER_BITS + 2 // a packet with no op, rounded to 48 bits
+	#assert(EMPTY <= 48)
+	again := 0
+	// The first round takes the full at join and the one that follows a new budget.
+	for tick in 0 ..< 11 * ROUND {
+		if tick == 1 {
+			_, _, ok := set_budget(&w.server, &w.peer, 9000, 60, 0)
+			testing.expect(t, ok)
+		}
+		at := tick % ROUND
+		world_step(&w, false)
+		for i in 0 ..< OWNED_MAX {
+			if at == 1 && tick > ROUND {
+				ships[i].pos.x = f32(tick + i)
+				ships[i].vel.y = f32(tick % 40 + i)
+				ships[i].score += 1
+				units[i].hp = f32(tick + i)
+			}
+			w.ships[owned[0][i]], w.units[owned[1][i]] = ships[i], units[i]
+		}
+		if !testing.expect(t, server_capture(&w.server)) { return }
+		owned_seen_bits = -1
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if tick >= ROUND {
+			ob := owned_bits(&w.server, &w.peer)
+			due := at >= 1 && at <= HELD
+			if !testing.expectf(t, (owned_seen_bits > 48) == due && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits, due %v, owned_bits says %d", tick, owned_seen_bits, due, ob) { return }
+			again += int(due && at > 1)
+		}
+		// nil: no owned op due, and no credit.
+		if pkt == nil { continue }
+		// The packet the change goes in first is lost.
+		if at == 1 && tick > ROUND { continue }
+		if !world_apply(t, &w, pkt) { return }
+		if tick < ROUND || at == 0 || at >= HELD { testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) }
+		for i in 0 ..< OWNED_MAX {
+			s, u := w.got_ships[owned[0][i]], w.got_units[owned[1][i]]
+			if !testing.expectf(t, abs(s.pos.x - ships[i].pos.x) <= 0.006 && s.vel.y == ships[i].vel.y && s.score == ships[i].score, "tick %d: owned ship %d is %v, want %v", tick, i, s, ships[i]) { return }
+			if !testing.expectf(t, abs(u.hp - units[i].hp) <= 0.06, "tick %d: owned unit %d is %v, want %v", tick, i, u, units[i]) { return }
+		}
+	}
+	testing.expect_value(t, again, 10 * (HELD - 1))
+	testing.expect_value(t, w.peer.stats.fulls, 2)
+	testing.expect(t, w.peer.stats.trims > 0)
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	testing.expect_value(t, w.server.stats.owned_late, 0)
+	testing.expect_value(t, errors, 0)
 }
 
 // owned_bits holds for a wide kind (many lanes and fields, near every bit of a row changing each
@@ -2829,4 +3207,106 @@ snap_since_refs_vs_full :: proc(t: ^testing.T) {
 	testing.expect_value(t, w.server.view.main.stale, 0)
 	for c in w.server.view.main.refs { testing.expect_value(t, c, 0) }
 	testing.expect_value(t, w.server.view.oldest, w.server.tick)
+}
+
+// A held id's age counts from its own despawn: 0 before the next capture, one more each capture,
+// and from the new despawn once the id was freed, reused and despawned again. An id no client
+// holds has none.
+@(test)
+snap_despawned_age :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 86))
+	defer world_destroy(&w)
+	s, p := &w.server, &w.peer
+	sync :: proc(t: ^testing.T, w: ^World, ack: bool) -> bool {
+		testing.expect(t, server_capture(&w.server)) or_return
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !ack || pkt == nil { return true }
+		return testing.expect(t, server_ack(&w.server, &w.peer, Ack{newest = w.server.tick}))
+	}
+	free, _ := server_spawn(s, 1)
+	testing.expect(t, server_despawn(s, 1, free)) // never sent
+	testing.expect_value(t, held_despawned_age(s), 0)
+	first, _ := server_spawn(s, 0)
+	new_ship(&w, first)
+	later, _ := server_spawn(s, 1)
+	new_unit(&w, later)
+	for _ in 0 ..< 4 { if !sync(t, &w, true) { return } }
+	start := s.tick
+	// Ids are taken in turn: despawn and spawn until the first comes round again.
+	id, rounds := first, 0
+	for {
+		testing.expect(t, server_despawn(s, 0, id))
+		testing.expect_value(t, held_despawned_age(s), 0)
+		if rounds > 0 && id == first { break }
+		for _ in 0 ..< 4 { if !sync(t, &w, true) { return } }
+		testing.expect_value(t, held_despawned_age(s), 0)
+		ok: bool
+		id, ok = server_spawn(s, 0)
+		if !testing.expect(t, ok) { return }
+		new_ship(&w, id)
+		for _ in 0 ..< 4 { if !sync(t, &w, true) { return } }
+		rounds += 1
+	}
+	testing.expect(t, int(s.tick - start) > 8 * (SHIPS - 1))
+	other: Peer // holds nothing
+	testing.expect(t, peer_init(s, &other))
+	defer peer_destroy(s, &other)
+	masks :: proc(p: ^Peer) -> (n: int) { // ids with a C or D+S in flight
+		for pk in p.kinds { n += int(pk.fd.n) + int(pk.flight.n) }
+		return
+	}
+	for i in 1 ..= 20 {
+		w.units[later].hp = f32(i)
+		if i == 10 { testing.expect(t, server_despawn(s, 1, later)) } // the oldest still counts
+		if !sync(t, &w, false) { return }
+		testing.expect_value(t, held_despawned_age(s), i)
+		age, kind, at := oldest_waiting(s, p)
+		testing.expect(t, age == i && kind == 0 && at == first)
+	}
+	// Past the limit, and only then, p takes a full, once; the other client does not. Its ack of
+	// that full, not of the delta before it, frees both ids.
+	_, _, _, forced := peer_free_held(s, p, 20)
+	testing.expect(t, !forced && !p.need_full && masks(p) > 0)
+	age, kind, at, _ := peer_free_held(s, p, 19)
+	testing.expect(t, age == 20 && kind == 0 && at == first && p.need_full)
+	_, _, _, forced = peer_free_held(s, p, 19)
+	testing.expect(t, !forced)
+	_, _, _, forced = peer_free_held(s, &other, 19)
+	testing.expect(t, !forced && !other.need_full)
+	testing.expect_value(t, s.stats.held_late, 1)
+	testing.expect(t, masks(p) == 0)
+	testing.expect(t, server_ack(s, p, Ack{newest = s.tick}))
+	testing.expect_value(t, held_despawned_age(s), 20)
+	testing.expect_value(t, s.stats.bad_acks, 0)
+	testing.expect(t, server_capture(s))
+	_, full := server_encode(s, p)
+	testing.expect(t, full)
+	testing.expect(t, server_ack(s, p, Ack{newest = s.tick}))
+	testing.expect_value(t, held_despawned_age(s), 0)
+	testing.expect(t, held_despawned(s, 0) == 0 && held_despawned(s, 1) == 0 && !p.need_full)
+}
+
+// How long an honest client holds a despawned id under 30 percent loss both ways, with heavy churn
+// and a tight budget: under 5 s, half of what Netsync sends a full snapshot for (ACK_LIMIT_S).
+@(test)
+snap_despawned_age_honest :: proc(t: ^testing.T) {
+	RATE :: 60
+	worst: [4]int
+	for q, i in ([4]struct { bps: int, delay, jitter: u32 }{{24000, 4, 2}, {9000, 4, 2}, {9000, 12, 3}, {6000, 12, 3}}) {
+		w: World
+		testing.expect(t, world_init(t, &w, 870 + u64(i)))
+		defer world_destroy(&w)
+		_, clamped, ok := set_budget(&w.server, &w.peer, q.bps, RATE, 17)
+		testing.expectf(t, ok && !clamped, "%d bytes a second", q.bps)
+		l := Link{delay = q.delay, jitter = q.jitter, loss = 30}
+		defer link_destroy(&l)
+		for _ in 0 ..< 3000 {
+			if !link_tick(t, &w, &l, true, false) { return }
+			worst[i] = max(worst[i], held_despawned_age(&w.server))
+		}
+		testing.expectf(t, w.peer.stats.ops[.D] > 1500, "%d despawns sent", w.peer.stats.ops[.D])
+		testing.expectf(t, worst[i] > 0 && worst[i] < 5 * RATE, "%v: an id held %d ticks", q, worst[i])
+	}
+	log.infof("a despawned id held at most %v ticks", worst)
 }

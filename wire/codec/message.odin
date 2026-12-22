@@ -15,8 +15,9 @@ package codec
 // (permuted by the seed) and the variant.
 //
 // Decode refuses the whole batch on any fault: a length past max=, a tag or id past the table, a
-// value past its range, a string that is not UTF-8, the packet ending early, more than one byte of
-// zero padding or a padding bit set, more messages than the caller's slice holds, or an empty batch.
+// value past its range, a raw f32 that is NaN or Inf, a string that is not UTF-8, the packet ending
+// early, more than one byte of zero padding or a padding bit set, more messages than the caller's
+// slice holds, or an empty batch.
 // A batch rides a reliable channel, so loss and reordering never reach decode: a refused batch is a
 // broken or hostile peer, never packet loss. Its slots of out are zeroed and the arena is given
 // back.
@@ -68,7 +69,7 @@ Msg_Log :: struct {
 
 Msg_Send_Proc :: #type proc(user: rawptr, batch: []u8) -> bool
 
-// The batch being built for one peer.
+// The batch being built for one peer. A batch whose send is refused stays open, to be sent again.
 Msg_Out :: struct {
 	w:     bits.Writer,
 	count: int,
@@ -100,7 +101,8 @@ msg_arena_reset :: #force_inline proc "contextless" (a: ^Msg_Arena) {
 }
 
 // Queues one message (a pointer to the generated Msg union). A batch that it would overflow is sent
-// first. False when the message was refused (logged) or a send failed.
+// first. True: the message is in the open batch or sent. False: it was not taken, being refused
+// itself (logged) or because a send was; the messages taken before it are kept.
 msg_put :: proc(o: ^Msg_Out, m: rawptr) -> bool {
 	// A batch holds at most MSG_BATCH_MAX messages: decode refuses more (Fault.Length).
 	if o.count == MSG_BATCH_MAX && !msg_flush(o) { return false }
@@ -148,10 +150,10 @@ msg_end :: #force_inline proc(o: ^Msg_Out, w: bits.Writer, staged, ok: bool) -> 
 }
 
 // A message written onto the open batch that ran past it: the batch is sent without it, then the
-// message's bits move to the front of the buffer as the new batch's first.
+// message's bits move to the front of the buffer as the new batch's first. When the send is refused
+// the batch stays as it was, open, and the message is not taken: o.w still ends before it.
 @(private = "file", cold)
 msg_split :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
-	o.split += 1
 	start := bits.written(&o.w)
 	n := bits.written(w) - start
 	bits.finish(w)
@@ -164,14 +166,16 @@ msg_split :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	buf[b] &= u8((1 << uint(start % 8)) - 1)
 	sent := o.send(o.user, buf[:b + 1])
 	buf[b] = keep
+	if !sent { return false }
+	o.split += 1
 	bits.move_down(buf, start, n)
 	o.w = bits.writer_at(buf, n)
 	o.count = 1
-	return sent
+	return true
 }
 
 // A staged message: onto the open batch if it fits, else onto a new one, else alone, as its own
-// batch straight from the scratch buffer.
+// batch straight from the scratch buffer. Not taken when a send is refused.
 @(private = "file")
 msg_stage :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	o.staged += 1
@@ -200,15 +204,17 @@ msg_stage :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	return o.send(o.user, o.big[:size])
 }
 
-// Sends the open batch, if any.
+// Sends the open batch, if any. False when the send was refused: the batch stays open with all its
+// messages, for the next flush.
 msg_flush :: proc(o: ^Msg_Out) -> bool {
 	if o.count == 0 { return true }
-	bits.put(&o.w, 0, 1)
-	n, _ := bits.finish(&o.w)
-	buf := o.w.buf
-	o.w = bits.writer(buf)
+	w := o.w // o.w keeps the batch's bits; only the bytes past them are written here
+	bits.put(&w, 0, 1)
+	n, _ := bits.finish(&w)
+	if !o.send(o.user, w.buf[:n]) { return false }
+	o.w = bits.writer(w.buf)
 	o.count = 0
-	return o.send(o.user, buf[:n])
+	return true
 }
 
 // Decodes one batch into out (cap slots of c.msgs.stride bytes). On a fault nothing is kept: n is 0,
@@ -281,6 +287,11 @@ msg_refuse_nil :: proc(o: ^Msg_Out, leaf: int) -> bool {
 	return msg_refused(o, leaf, "is nil, and its union takes no nil (tag it wire:\"nil\")")
 }
 
+// Refuses a message with a raw f32 that is NaN or an infinity.
+msg_refuse_nan :: proc(o: ^Msg_Out, leaf: int) -> bool {
+	return msg_refused(o, leaf, "is NaN or Inf")
+}
+
 // An absolute value k < STEPS on the wire: xor with OFF when STEPS is a power of two, else OFF added
 // mod STEPS, so every k maps to a value < STEPS and back.
 @(private = "file")
@@ -331,12 +342,7 @@ mput_f32 :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, x: [^]f32, $N: int,
 			msg_clamped(o, leaf, math.sqrt(sum))
 			s := LIMIT / math.sqrt(sum)
 			for c in 0 ..< N {
-				v := f64(dequant_f32(k[c], MIN, Q))
-				// Round toward zero, so the scaled vector stays inside the bound.
-				t := (v * s - MIN) * INV_Q
-				zero := -MIN * INV_Q
-				kk := floor_f64(t) if t >= zero else ceil_f64(t)
-				k[c] = u32(clamp(kk, 0, f64(STEPS - 1)))
+				k[c] = norm_step(f64(dequant_f32(k[c], MIN, Q)) * s, MIN, INV_Q, STEPS)
 			}
 		}
 	}
@@ -351,7 +357,7 @@ mget_f32 :: #force_inline proc "contextless" (r: ^bits.Reader, x: [^]f32, $N: in
 		x[c] = dequant_f32(k, MIN, Q)
 	}
 	when LIMIT > 0 {
-		bound := LIMIT + Q * math.sqrt(f64(N))
+		bound := norm_max(LIMIT)
 		sum: f64
 		for c in 0 ..< N { sum += f64(x[c]) * f64(x[c]) }
 		if sum > bound * bound { return false }
@@ -359,8 +365,9 @@ mget_f32 :: #force_inline proc "contextless" (r: ^bits.Reader, x: [^]f32, $N: in
 	return true
 }
 
-// A ranged integer or an enum's index: v - MIN, clamped into STEPS.
-mput_int :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, v: i64, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32, leaf: int) {
+// A ranged integer or an enum's index: v - MIN, clamped into STEPS. V is i64, or u64 for a field of an
+// unsigned 64 bit type, whose upper half an i64 would take for negative.
+mput_int :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, v: $V, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32, leaf: int) {
 	d := i128(v) - i128(MIN)
 	if d < 0 || d > i128(STEPS - 1) {
 		msg_clamped(o, leaf, f64(v))
@@ -402,7 +409,8 @@ mq_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u
 	}
 }
 
-// A ranged integer in its wire form; bad when it would be clamped.
+// A ranged integer in its wire form; bad when it would be clamped. A u64 of 2^63 or more is negative
+// here, so it is always bad and mput_int clamps it.
 mq_int :: #force_inline proc "contextless" (v: i64, $MIN: i64, $STEPS: u64, $OFF: u32) -> (k: u64, bad: bool) {
 	d := i128(v) - i128(MIN)
 	bad = d < 0 || d > i128(STEPS - 1)

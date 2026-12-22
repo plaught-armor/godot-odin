@@ -10,12 +10,15 @@
 // #asserts that fail the build when a struct changes and the codec was not regenerated.
 //
 // Tags, per field:
-//   f32 or [N]f32:      min=A,max=B,q=S        quantized to round((x - A) / S), Delta coded
+//   f32 or [N]f32:      min=A,max=B,q=S        quantized to round((x - A) / S), Delta coded; S is
+//                                              rounded down to fit B - A a whole number of times
 //                       ...,wrap               an angle: taken mod the range, Wrap coded
 //                       ...,norm<=L            a vector whose norm is checked against L
-//   quaternion:         quat=N                 smallest-three, 2 + 3N bits (quaternion128,
+//                                              (zero must be a step of its grid)
+//   quaternion:         quat=N                 smallest-three, 2 + 3N bits, N 3 to 23 (quaternion128,
 //                                              Quaternion or [4]f32 in x, y, z, w order)
 //   integer:            min=A,max=B            v - A in bits(B - A), Delta coded
+//                                              (both must fit the type and 2^53 - 1)
 //   untagged integer, f32, bool, enum, bit_set: sent as their bits (enums as their index,
 //                       bit_sets as card(E) bits), Raw coded
 // Godot's Vector2, Vector3, Vector4 and Quaternion take the same tags as [N]f32.
@@ -333,7 +336,9 @@ parse_tag :: proc(raw: string, pos: string) -> (t: Tag, whole: string) {
 			t.q, t.has_q = num(it[2:], pos, "q"), true
 		case strings.has_prefix(it, "quat="):
 			t.quat = int(num(it[5:], pos, "quat"))
-			if t.quat < 2 || t.quat > 24 { die("%s: quat=%d: 2 to 24 bits per component", pos, t.quat) }
+			// At 2 bits an honest rotation can round to a length past 1, which decode refuses; at 24
+			// a part of 1/sqrt 2 rounds up to 2^24, past its bits, and comes back with its sign turned.
+			if t.quat < 3 || t.quat > 23 { die("%s: quat=%d: 3 to 23 bits per component", pos, t.quat) }
 		case it == "enum":
 		// accepted for readability; enums are found by type
 		case:
@@ -355,6 +360,11 @@ int_size :: proc(name: string) -> (size: int, signed, ok: bool) {
 	case "i64", "int": return 8, true, true
 	}
 	return 0, false, false
+}
+
+// An untagged f32, sent as its bits: the one form that can carry a NaN or an infinity.
+raw_f32 :: proc(f: ^Field) -> bool {
+	return f.form == .Bits && f.src_type == "f32"
 }
 
 unsigned_of :: proc(size: int) -> string {
@@ -474,15 +484,33 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 		if quat_type { die("%s: a quaternion takes quat=N, not a range", pos) }
 		if !tag.has_min || !tag.has_max || !tag.has_q { die("%s: a ranged float needs min, max and q", pos) }
 		if tag.max <= tag.min || tag.q <= 0 { die("%s: needs min < max and q > 0", pos) }
-		steps := math.round((tag.max - tag.min) / tag.q)
-		if !tag.wrap { steps += 1 }
+		// q has to divide the range, so a wrap tag wraps at its range and the last step of any other
+		// is max. One that does not is made a little smaller: the range over the next whole count.
+		range, q := tag.max - tag.min, tag.q
+		cuts := math.round(range / q)
+		fits := abs(range / q - cuts) <= 1e-9 * cuts
+		if !fits { cuts = math.ceil(range / q) }
+		steps := cuts if tag.wrap else cuts + 1
 		if steps < 2 || steps > f64(u64(1) << 31) { die("%s: %v steps: 2 to 2^31", pos, steps) }
+		past :: proc(tag: Tag, cuts, q: f64) -> bool { return !tag.wrap && f32(tag.min + cuts * q) > f32(tag.max) }
+		if !fits || past(tag, cuts, q) {
+			q = range / cuts
+			for past(tag, cuts, q) { q = transmute(f64)(transmute(u64)q - 1) } // by a rounding
+		}
 		f.form, f.n, f.steps = .F32, n, u64(steps)
 		f.bits = bit_len(f.steps - 1)
-		f.min, f.q, f.wrap = tag.min, tag.q, tag.wrap
+		f.min, f.q, f.wrap = tag.min, q, tag.wrap
 		f.src_type = "f32"
 		if tag.norm > 0 {
 			if n < 2 { die("%s: norm<= is for vectors", pos) }
+			// The encoder shortens a long vector by rounding each component toward zero, so zero must
+			// be a step of the grid: from one between two steps, a zero component would round away.
+			zero := -tag.min / q
+			whole := math.round(zero)
+			if abs(zero - whole) > 1e-12 * max(1, abs(zero)) {
+				die("%s: norm<= needs zero on the grid, and min=%v is %v steps of %v from it: make min and max whole numbers of q, like min=%v,max=%v", pos, tag.min, zero, q, math.floor(tag.min / tag.q) * tag.q, math.ceil(tag.max / tag.q) * tag.q)
+			}
+			if whole < 0 || whole > steps - 1 { die("%s: norm<= needs zero in the range, and min=%v max=%v leaves it out: widen the range", pos, tag.min, tag.max) }
 			f.norm = tag.norm
 		}
 	case n == 1 && !quat_type:
@@ -504,6 +532,15 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 			if ranged {
 				if !tag.has_min || !tag.has_max || tag.has_q || tag.wrap { die("%s: a ranged integer takes min and max only", pos) }
 				if tag.min != math.floor(tag.min) || tag.max != math.floor(tag.max) || tag.max <= tag.min { die("%s: integer min < max", pos) }
+				// A bound the type cannot hold would decode as another value, and one past 2^53 - 1 may
+				// already have been rounded when it was parsed.
+				lo := -math.ldexp(f64(1), size * 8 - 1) if signed else 0
+				hi := math.ldexp(f64(1), size * 8 - (1 if signed else 0)) - 1
+				for bound, i in ([2]f64{tag.min, tag.max}) {
+					key := "min" if i == 0 else "max"
+					if bound < lo || bound > hi { die("%s: %s=%.0f does not fit %s %s, %.0f to %.0f", pos, key, bound, "an" if v.name[0] == 'i' else "a", v.name, lo, hi) }
+					if abs(bound) > 1 << 53 - 1 { die("%s: %s=%.0f is past 2^53 - 1, where a tag's numbers stop being exact", pos, key, bound) }
+				}
 				steps := u64(i64(tag.max) - i64(tag.min)) + 1
 				if steps > u64(1) << 32 { die("%s: range past 32 bits", pos) }
 				f.form, f.steps, f.imin = .Int, steps, i64(tag.min)
@@ -512,7 +549,6 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 				if size > 4 { die("%s: an untagged %s is past 32 bits: give it min and max", pos, v.name) }
 				f.form, f.bits, f.steps, f.bits_type = .Bits, size * 8, u64(1) << uint(size * 8), unsigned_of(size)
 				f.valid = f.steps - 1
-				_ = signed
 			}
 		case ^ast.Enum_Type:
 			count, size := enum_info(d, v, pos)
@@ -597,6 +633,7 @@ hash_kind :: proc(h: ^u64, k: ^Kind) {
 flt :: proc(v: f64) -> string {
 	s := fmt.tprintf("%v", v)
 	if !strings.contains_any(s, ".en") { s = fmt.tprintf("%s.0", s) }
+	if back, ok := strconv.parse_f64(s); !ok || back != v { die("%s does not read back as the number it was printed from", s) }
 	return s
 }
 
@@ -887,6 +924,11 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	for &f in k.fields {
 		if f.form == .Quat {
 			fmt.sbprintfln(b, "\tif !%scheck_quat(%s, li.s[%d], li.c[%d], max_n, %d) {{ return .Quat }}", W, region(W, &f, "blk"), f.bit, f.bit, f.bits)
+		}
+		// An input comes from a client, so its raw floats are checked. A state block comes from the
+		// server, whose capture never stores one that is not finite.
+		if k.name == "input" && raw_f32(&f) {
+			fmt.sbprintfln(b, "\tif !%scheck_finite(%s, li.s[%d], li.c[%d]) {{ return .Range }}", W, region(W, &f, "blk"), f.bit, f.bit)
 		}
 		if f.norm > 0 {
 			fmt.sbprintfln(b, "\tif !%scheck_norm(%s, li.s[%d], li.c[%d], max_n, %d, %s, %s, %s) {{ return .Norm }}", W, region(W, &f, "blk"), f.bit, f.bit, f.n, flt(f.min), flt(f.q), flt(f.norm))

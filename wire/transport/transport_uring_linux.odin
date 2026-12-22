@@ -433,9 +433,15 @@ uring_parse :: proc "contextless" (buf: []u8, res: i32) -> (p: Rx_Parsed, cause:
 uring_recv :: proc(t: ^Transport) -> int {
 	if !thread_ok(t) { return 0 }
 	n := reap(t, 0)
-	// The multishot ended in this batch (ENOBUFS, once the last recv_done gave buffers back) and
-	// nothing came: arm it again now rather than return empty with datagrams waiting.
-	if n == 0 && !t.uring.armed && t.backend == .Uring { n = reap(t, 0) }
+	// The multishot ended in this batch: with ENOBUFS, once the last recv_done gave buffers back, or
+	// with an empty datagram, on each of which it was seen to end (kernel 7.3.8). Arm it again now,
+	// while buffers are left: not to return empty with datagrams waiting, nor to take one datagram a
+	// batch from a stranger who sends empty ones. A flood of those costs one enter call each: at most
+	// nbufs a batch, 64 * nbufs a poll.
+	for _ in 0 ..< t.uring.nbufs {
+		if t.uring.armed || t.backend != .Uring || t.uring.nheld == t.uring.nbufs { break }
+		n = reap(t, n)
+	}
 	return n
 }
 
@@ -476,6 +482,7 @@ reap :: proc(t: ^Transport, n: int) -> int {
 			uring_fail(t, "the multishot receive", linux.Errno(-c.res))
 			return n
 		}
+		t.rx_raw += 1
 		bid := int(c.flags >> 16)
 		if c.flags & CQE_F_BUFFER == 0 || bid >= r.nbufs {
 			t.stats.rx_malformed[.Buffer] += 1

@@ -179,6 +179,15 @@ predict_destroy :: proc(p: ^Predict) {
 	p^ = {}
 }
 
+// For a new connection, beside client_reset and input_client_reset: drops the recorded ticks and
+// the smoothing offsets. The predicted ids stay registered, and start over from the first snapshot
+// that holds them; ones it does not hold are freed, as ever.
+predict_reset :: proc(p: ^Predict) {
+	p.ticks, p.stale = {}, {}
+	p.newest, p.taken = 0, 0
+	for &pk, k in p.kinds { pred_smooth(p, k, .Reset, pred_ids(&pk, pk.used), nil, 0) }
+}
+
 // Predicts id of kind k from the next live tick on. False, logged, when the kind predicts no
 // ids, is full, or already predicts id.
 predict_add :: proc(p: ^Predict, k: int, id: u32) -> bool {

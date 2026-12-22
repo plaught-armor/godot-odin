@@ -9,6 +9,7 @@ package codec
 // codec_gen_msg_plain_test.odin is --prefix plainmsg_ --message Test_Purchase --message Test_Chat
 // --message Test_Wrap --no-shuffle. example/build.sh checks all four are current.
 
+import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
@@ -137,7 +138,7 @@ rand_bulk :: proc(g: rand.Generator) -> Test_Bulk {
 	for &e in b.shapes { e = rand_shape(g) }
 	b.flags = transmute(bit_set[Test_Flag; u8])u8(rand.uint32(g) & 0x1f)
 	b.alive = rand.uint32(g) & 1 == 1
-	b.heat = transmute(f32)rand.uint32(g)
+	b.heat = rand_finite(g)
 	b.score = i32(rand.uint32(g))
 	b.yaw = f(g, 0, 6.28)
 	return b
@@ -434,6 +435,49 @@ msg_batches :: proc(t: ^testing.T) {
 	testing.expect(t, !msg_flush(&r.o))
 }
 
+// A send that is refused loses nothing: the open batch stays, and the message that needed the send
+// is not taken. Each message is queued again until it is, flushes refused in between: the batches
+// are to the byte those of a sender that is never refused. Small messages, a batch full by count,
+// and messages staged, that split a batch, or that go alone.
+@(test)
+msg_send_refused :: proc(t: ^testing.T) {
+	c := codec_of(t, msg_codec)
+	rs := rand.create(21)
+	g := rand.default_random_generator(&rs)
+	r := rig_make(c)
+	defer rig_free(r)
+	msgs := make([]Msg_Msg, 1400, context.temp_allocator)
+	refused, lone := 0, 0
+	for &m, i in msgs {
+		switch {
+		case i < 600: m = Test_Chat{team = Test_Team(i % 3)}
+		case i % 50 < 2: m = Test_Bulk{blob = make([]u8, 2500 + i / 4, context.temp_allocator), need = Test_Item{}, shape = Test_Id{}, rot = 1}
+		case: m = rand_msg(g)
+		}
+		taken := false
+		for tries := 0; !taken; tries += 1 {
+			if tries == 200 { testing.expectf(t, false, "message %d never taken", i); return }
+			count, n, at := r.o.count, len(r.sink.batches), bits.written(&r.o.w)
+			r.sink.fail = true
+			testing.expect_value(t, msg_flush(&r.o), count == 0)
+			r.sink.fail = rand.uint32(g) % 4 != 0
+			taken = msg_msg_put(&r.o, m)
+			if taken { continue }
+			refused += 1
+			testing.expect(t, r.sink.fail && len(r.sink.batches) == n)
+			testing.expect(t, r.o.count == count && bits.written(&r.o.w) == at)
+			lone += int(count == 0)
+		}
+	}
+	r.sink.fail = false
+	testing.expect(t, msg_flush(&r.o))
+	want, ok := encode(c, msgs)
+	testing.expect(t, ok)
+	testing.expectf(t, same_batches(r.sink.batches[:], want), "%d batches, %d without a refusal", len(r.sink.batches), len(want))
+	testing.expectf(t, refused > 100 && lone > 10, "%d refused, %d of them a message alone", refused, lone)
+	free_all(context.temp_allocator)
+}
+
 // Small messages fill a batch by count before bytes: each batch stops at MSG_BATCH_MAX and decodes.
 @(test)
 msg_batch_count :: proc(t: ^testing.T) {
@@ -506,6 +550,32 @@ msg_encode_refuses :: proc(t: ^testing.T) {
 	testing.expect_value(t, out[0].(Test_Purchase).count, 1)
 	pos := out[2].(Test_Bulk).pos
 	testing.expect(t, math.sqrt(pos.x * pos.x + pos.y * pos.y) <= 50.0001)
+	free_all(context.temp_allocator)
+}
+
+// A vector past a norm<= limit is refused, the whole batch with it (norm_splice). {50, 0.08} is the
+// shortest on this grid that f32 rounding cannot account for: {50, 0.07} is 0.98e-6 past 50.
+@(test)
+msg_norm_past_limit :: proc(t: ^testing.T) {
+	c := codec_of(t, msg_codec)
+	batch :: proc(t: ^testing.T, c: Codec, pos: [3]f32) -> []u8 {
+		b, ok := encode(c, {Test_Bulk{need = Test_Item{}, shape = Test_Id{}, rot = 1, pos = pos}})
+		testing.expect(t, ok && len(b) == 1)
+		return b[0]
+	}
+	fault :: proc(c: ^Codec, pkt: []u8) -> Fault {
+		mem := make([]u8, MSG_MSG_ARENA, context.temp_allocator)
+		a := Msg_Arena{buf = mem}
+		out: [8]Msg_Msg
+		st: Msg_Stats
+		_, f := msg_msg_decode(c, pkt, out[:], &a, &st)
+		return f
+	}
+	ma, mb, mz := batch(t, c, {50, 0, 0}), batch(t, c, {49.99, 0, 0}), batch(t, c, {49.99, 0.08, 0})
+	testing.expect_value(t, fault(&c, ma), Fault.None)
+	testing.expect_value(t, fault(&c, mb), Fault.None)
+	testing.expect_value(t, fault(&c, mz), Fault.None)
+	testing.expect_value(t, fault(&c, norm_splice(t, ma, mb, mz)), Fault.Range)
 	free_all(context.temp_allocator)
 }
 
@@ -684,8 +754,8 @@ msg_fuzz :: proc(t: ^testing.T) {
 				for _ in 0 ..< 1 + rand.uint32(g) % 3 { append(&pkt, u8(rand.uint32(g))) }
 			}
 		}
-		// The packet in a buffer of its exact length, so a read past its end is caught.
-		data := slice.clone(pkt[:], context.temp_allocator)
+		data := exact_copy(pkt[:])
+		defer delete(data, runtime.heap_allocator())
 		ar.a.used = int(rand.uint32(g) % 8)
 		mark := ar.a.used
 		st: Msg_Stats

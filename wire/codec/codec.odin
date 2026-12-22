@@ -235,14 +235,15 @@ id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> bits.Id_Map
 }
 
 // Net ids of one kind: the game allocates an id when an entity spawns and releases it when it
-// despawns. present is the set the server captures; spawn[id] is the tick the id was last
-// allocated. A released id waits in a first-in first-out queue and is taken again no sooner than
-// SNAP_RING ticks after its release, so no snapshot baseline a client can still use sees an id
-// despawn and spawn again: a client tells a spawn and a despawn apart by presence alone. max_n
-// must cover the live entities plus those released in the last SNAP_RING ticks.
+// despawns. present is the set the server captures. A released id waits in a first-in first-out
+// queue and is taken again no sooner than SNAP_RING ticks after its release, so no snapshot
+// baseline a client can still use sees an id despawn and spawn again: a client tells a spawn and a
+// despawn apart by presence alone. An id that clients still hold is released, and queued, only once
+// the last of them lets it go; until then gone[id] is the tick it despawned (server_despawn).
+// max_n must cover the live entities, those released in the last SNAP_RING ticks and those held.
 Id_Set :: struct {
 	present:   []u64,
-	spawn:     []u32,
+	gone:      []u32,
 	queue:     []u32, // free ids, oldest release first, from head
 	freed:     []u32, // the tick each queued id was released, 0 for never allocated
 	head:      int,
@@ -255,7 +256,7 @@ id_set_init :: proc(s: ^Id_Set, max_n: int, allocator: mem.Allocator) -> bool {
 	s^ = {max_n = max_n, allocator = allocator}
 	err1, err2, err3, err4: mem.Allocator_Error
 	s.present, err1 = make([]u64, (max_n + 63) / 64, allocator)
-	s.spawn, err2 = make([]u32, max_n, allocator)
+	s.gone, err2 = make([]u32, max_n, allocator)
 	s.queue, err3 = make([]u32, max_n, allocator)
 	s.freed, err4 = make([]u32, max_n, allocator)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
@@ -269,13 +270,13 @@ id_set_init :: proc(s: ^Id_Set, max_n: int, allocator: mem.Allocator) -> bool {
 
 id_set_destroy :: proc(s: ^Id_Set) {
 	delete(s.present, s.allocator)
-	delete(s.spawn, s.allocator)
+	delete(s.gone, s.allocator)
 	delete(s.queue, s.allocator)
 	delete(s.freed, s.allocator)
 	s^ = {}
 }
 
-// The free id released longest ago, marked present and spawned at tick; ok false when every free
+// The free id released longest ago, marked present, to spawn at tick; ok false when every free
 // id was released less than SNAP_RING ticks before tick, or none is free.
 id_alloc :: proc "contextless" (s: ^Id_Set, tick: u32) -> (id: u32, ok: bool) {
 	if s.nfree == 0 { return 0, false }
@@ -284,7 +285,6 @@ id_alloc :: proc "contextless" (s: ^Id_Set, tick: u32) -> (id: u32, ok: bool) {
 	s.head = (s.head + 1) % s.max_n
 	s.nfree -= 1
 	s.present[id >> 6] |= u64(1) << (id & 63)
-	s.spawn[id] = tick
 	return id, true
 }
 
@@ -603,6 +603,22 @@ quant_f32x4 :: #force_inline proc "contextless" (x: #simd[4]f32, $MIN, $INV_Q: f
 	return
 }
 
+// The step of one component of a vector scaled onto its norm<= limit, rounded toward zero so the
+// vector stays inside it. Zero's own step is rounded to a whole number first (codecgen takes no
+// other grid): -MIN * INV_Q can fall just under it, and a zero component would then step to -Q.
+@(private)
+norm_step :: #force_inline proc "contextless" (v: f64, $MIN, $INV_Q: f64, $STEPS: u64) -> u32 {
+	zero: f64 = -MIN * INV_Q + 0.5
+	return u32(clamp(i64(zero) + i64(v * INV_Q), 0, i64(STEPS - 1)))
+}
+
+// The longest vector a norm<= check takes: LIMIT and the rounding of its components to f32, which
+// adds under 2e-7 of it. The encoders round toward zero, so an honest vector is never longer.
+@(private)
+norm_max :: #force_inline proc "contextless" ($LIMIT: f64) -> f64 {
+	return LIMIT * (1 + 1e-6)
+}
+
 // One id of cap_f32: the scalar path, and the oracle of the vector paths' tests.
 @(private)
 cap_f32_id :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, id: u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64, $TRACK: bool) {
@@ -631,13 +647,7 @@ cap_f32_id :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, id: u32, 
 		if sum > LIMIT * LIMIT {
 			log_clamp(log, cs, BIT, name, id, math.sqrt(sum))
 			s := LIMIT / math.sqrt(sum)
-			for c in 0 ..< N {
-				// Round toward zero, so the scaled vector stays inside the bound.
-				t := (v[c] * s - MIN) * INV_Q
-				zero := -MIN * INV_Q
-				k := floor_f64(t) if t >= zero else ceil_f64(t)
-				q[c] = T(clamp(k, 0, f64(STEPS - 1)))
-			}
+			for c in 0 ..< N { q[c] = T(norm_step(v[c] * s, MIN, INV_Q, STEPS)) }
 		}
 	}
 	when TRACK {
@@ -669,9 +679,9 @@ apply_f32 :: #force_inline proc "contextless" (dst: [^]f32, src: []$T, ids: []u3
 	}
 }
 
-// The decode side of norm<=: refuses a vector whose norm is past LIMIT by more than its rounding.
+// The decode side of norm<=: refuses a vector longer than LIMIT (norm_max).
 check_norm :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, max_n: int, $N: int, $MIN, $Q: f64, $LIMIT: f64) -> bool {
-	bound := LIMIT + Q * math.sqrt(f64(N))
+	bound := norm_max(LIMIT)
 	for list in ([2][]u32{s_ids, c_ids}) {
 		for id in list {
 			sum: f64
@@ -693,10 +703,22 @@ cap_int :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, c
 @(private = "file")
 cap_int_ids :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64, $TRACK: bool) {
 	for id in ids {
-		v := i64(src[id]) - MIN
-		if v < 0 || v > i64(STEPS - 1) {
-			log_clamp(log, cs, BIT, name, id, f64(src[id]))
-			v = clamp(v, 0, i64(STEPS - 1))
+		when size_of(S) == 8 {
+			// Compared in the source's own type: past the ends of an i64 the difference, or a u64 made
+			// an i64, wraps to the other side and would come back as the far end of the range.
+			v: i64
+			if x := src[id]; x < S(MIN) || x > S(MIN + i64(STEPS - 1)) {
+				log_clamp(log, cs, BIT, name, id, f64(x))
+				v = 0 if x < S(MIN) else i64(STEPS - 1)
+			} else {
+				v = i64(x) - MIN
+			}
+		} else {
+			v := i64(src[id]) - MIN
+			if v < 0 || v > i64(STEPS - 1) {
+				log_clamp(log, cs, BIT, name, id, f64(src[id]))
+				v = clamp(v, 0, i64(STEPS - 1))
+			}
 		}
 		when TRACK { masks[id] |= BIT if dst[id] != T(v) else 0 }
 		dst[id] = T(v)
@@ -711,7 +733,8 @@ apply_int :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u32
 
 // A field sent as its bits: an untagged integer, bool, raw f32, or (with VALID narrower than the
 // bits) a bit_set, whose bits past its card are clamped off and reported. An enum is a ranged
-// integer of its index.
+// integer of its index. A raw f32 that is NaN or an infinity keeps its last value, as a ranged one
+// does.
 cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64) {
 	if masks == nil { cap_bits_ids(src, dst, masks, ids, cs, log, name, BIT, U, VALID, false) } else { cap_bits_ids(src, dst, masks, ids, cs, log, name, BIT, U, VALID, true) }
 }
@@ -720,6 +743,12 @@ cap_bits :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, 
 cap_bits_ids :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $U: typeid, $VALID: u64, $TRACK: bool) {
 	#assert(size_of(S) == size_of(U))
 	for id in ids {
+		when S == f32 {
+			if !is_finite(src[id]) {
+				log_nonfinite(log, cs, BIT, name, id, f64(src[id]))
+				continue
+			}
+		}
 		v := u64(transmute(U)src[id])
 		if v & ~VALID != 0 {
 			log_clamp(log, cs, BIT, name, id, f64(v))
@@ -734,6 +763,18 @@ apply_bits :: #force_inline proc "contextless" (dst: [^]$S, src: []$T, ids: []u3
 	for id in ids {
 		dst[id] = transmute(S)U(src[id])
 	}
+}
+
+// The decode side of a raw f32 in an input: refuses NaN and the infinities, which a game's own range
+// checks can let through.
+check_finite :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32) -> bool {
+	#assert(size_of(T) == size_of(f32))
+	for list in ([2][]u32{s_ids, c_ids}) {
+		for id in list {
+			if !is_finite(transmute(f32)blk[int(id)]) { return false }
+		}
+	}
+	return true
 }
 
 // A unit quaternion in smallest-three: lane 0 the left-out index, lanes 1 to 3 the components, BITS

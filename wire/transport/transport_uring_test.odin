@@ -227,3 +227,43 @@ test_uring_wrong_thread :: proc(t: ^testing.T) {
 		testing.expect_value(t, b.backend, Backend.Uring)
 	}
 }
+
+// Every buffer taken by datagrams that are dropped, empty ones and then ones over the mtu: each
+// batch is empty with rx_raw set, recv_done gives the buffers back, and a real datagram arrives.
+@(test)
+test_uring_dropped_batches :: proc(t: ^testing.T) {
+	log_errors = 0
+	a, b: Transport
+	lo := addr4(127, 0, 0, 1, 0)
+	if !testing.expect(t, open(&a, {backend = .Udp, mtu = MTU_MAX, bind = lo}, context.allocator)) { return }
+	defer close(&a)
+	if !testing.expect(t, open(&b, {backend = .Uring, bind = lo, rx_slots = 4, log = count_log}, context.allocator)) { return }
+	defer close(&b)
+	if !expect_uring(t, &b) { return }
+	nbufs := b.uring.nbufs
+	for size in ([?]int{0, MTU_DEFAULT + 1}) {
+		for sent := 0; sent < nbufs; {
+			tx := tx_begin(&a, min(nbufs - sent, 16))
+			for &d in tx { fill(&d, size, 0, local(&b)) }
+			testing.expect_value(t, send_batch(&a, len(tx), 0), len(tx))
+			sent += len(tx)
+		}
+		raw := 0
+		for spin := 0; raw < nbufs && spin < 100000; spin += 1 {
+			testing.expect_value(t, len(recv_batch(&b, 0)), 0)
+			// Loopback has them all waiting, so one batch takes them all, though each empty datagram
+			// ends the multishot.
+			testing.expect(t, b.rx_raw == 0 || b.rx_raw == nbufs)
+			raw += b.rx_raw
+			recv_done(&b)
+		}
+		testing.expect_value(t, raw, nbufs)
+		testing.expect_value(t, b.uring.nheld, 0)
+	}
+	testing.expect_value(t, b.stats.rx_truncated, nbufs)
+	tx := tx_begin(&a, 1)
+	fill(&tx[0], 100, 7, local(&b))
+	testing.expect_value(t, send_batch(&a, 1, 0), 1)
+	testing.expect_value(t, drain_into(t, &b, 1, 100, 7), 1)
+	testing.expect_value(t, log_errors, 0)
+}

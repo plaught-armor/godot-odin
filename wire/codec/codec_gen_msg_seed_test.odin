@@ -223,6 +223,7 @@ msgseed_mput_Test_Bulk :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^T
 	}
 	if !mput_f32(w, o, ([^]f32)(&m.pos), 3, -100.0, 0.01, 100.0, 20001, 15, 794, false, 50.0, 9) { return false }
 	if !mput_quat(w, o, ([^]f32)(&m.rot), 12, 1811, 3, 10) { return false }
+	if !is_finite(f32(m.heat)) { return msg_refuse_nan(o, 20) }
 	mput_bits(w, u32(transmute(u32)m.heat), 0xffffffff, 32, 1669009451, 20)
 	return true
 }
@@ -297,6 +298,7 @@ msgseed_mget_Test_Bulk :: #force_inline proc(r: ^bits.Reader, m: ^Test_Bulk, a: 
 	if !mget_f32(r, ([^]f32)(&m.pos), 3, -100.0, 0.01, 20001, 15, 794, 50.0) { return .Range }
 	if !mget_quat(r, ([^]f32)(&m.rot), 12, 1811, 3) { return .Quat }
 	(^u32)(&m.heat)^ = u32(mget_bits(r, 32, 1669009451))
+	if !is_finite(f32(m.heat)) { return .Range }
 	return .None
 }
 

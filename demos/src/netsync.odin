@@ -277,7 +277,7 @@ netsync_finish :: proc(self: ^NetsyncOdin) -> bool {
 
 // After the snapshot ticks: `ticks` more ticks with nothing moving, the client queuing `per_tick`
 // messages a tick, then up to 500 ms for the last echo. Whether every message reached the server
-// and every chat line came back, each in order and equal, none refused or dropped. The time and
+// and every chat line came back, each in order and equal, no batch and no send refused. The time and
 // the bytes on the wire cover the whole run, the idle ticks included.
 netsync_messages :: proc(self: ^NetsyncOdin, ticks: i64, per_tick: i64) -> bool {
 	if .Client not_in self.opened { return false }
@@ -302,12 +302,12 @@ netsync_messages :: proc(self: ^NetsyncOdin, ticks: i64, per_tick: i64) -> bool 
 	self.msg_time = time.tick_since(start)
 	self.msg_bytes = self.se.t.stats.tx_bytes + self.ce.t.stats.tx_bytes - bytes0
 	refused := self.client.msgs.refused + self.server.msgs[0].refused
-	dropped := self.client.msgs.dropped + self.server.msgs[0].dropped
-	ok := self.msg_got_s == self.msg_sent && self.msg_got_c == want_c && self.msg_bad == 0 && refused == 0 && dropped == 0
+	blocked := self.client.msgs.blocked + self.server.msgs[0].blocked
+	ok := self.msg_got_s == self.msg_sent && self.msg_got_c == want_c && self.msg_bad == 0 && refused == 0 && blocked == 0
 	if !ok {
 		godot.error(
-			"odin: NetsyncOdin.messages: sent %d, server took %d, client took %d of %d, %d wrong, %d refused, %d dropped",
-			self.msg_sent, self.msg_got_s, self.msg_got_c, want_c, self.msg_bad, refused, dropped,
+			"odin: NetsyncOdin.messages: sent %d, server took %d, client took %d of %d, %d wrong, %d refused, %d sends blocked",
+			self.msg_sent, self.msg_got_s, self.msg_got_c, want_c, self.msg_bad, refused, blocked,
 		)
 	}
 	return ok

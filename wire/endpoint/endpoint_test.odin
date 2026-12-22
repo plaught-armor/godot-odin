@@ -1092,20 +1092,35 @@ test_endpoint_migration :: proc(t: ^testing.T) {
 	testing.expect_value(t, server_addr_of(&p), moved)
 	ci := conn_of(&p.s, p.rs.conn)
 	testing.expect(t, p.s.conns[ci].probation)
-	// The unconfirmed address gets at most MIGRATE_AMPLIFY times what it sent; the rest goes home.
+	// The unconfirmed address gets nothing but the probe; the rest goes home.
 	data: [64]u8
-	to_moved, to_home := 0, 0
 	for _ in 0 ..< 8 {
 		send(&p.s, p.rs.conn, 1, data[:], p.now)
 		pkt_end(&p.s)
-		d := &p.s.txb[p.s.txn - 1]
-		if d.addr == moved { to_moved += d.len } else if d.addr == home { to_home += d.len }
+		testing.expect_value(t, p.s.txb[p.s.txn - 1].addr, home)
 	}
-	tx_flush(&p.s)
-	testing.expect(t, to_moved > 0 && to_home > 0)
-	testing.expect(t, to_moved <= MIGRATE_AMPLIFY * len(pm))
-	for rx := transport.recv_batch(&p.c.t, p.now); len(rx) > 0; rx = transport.recv_batch(&p.c.t, p.now) { transport.recv_done(&p.c.t) }
-	// A second packet from the new address confirms it: the short form works there, not at home.
+	p.now += PROBE_FIRST_NS
+	p.s.now = p.now
+	send(&p.s, p.rs.conn, 1, data[:], p.now) // still open when the probe goes out
+	open := p.s.txn
+	probe_tick(&p.s, ci)
+	testing.expect_value(t, p.s.stats.probes, 1)
+	testing.expect_value(t, p.s.txb[p.s.txn - 1].addr, moved)
+	testing.expect_value(t, p.s.txb[p.s.txn - 2].addr, home)
+	testing.expect(t, p.s.txn >= open)
+	// Packets from the new address that do not ack the probe confirm nothing, the short form too.
+	for _ in 0 ..< 2 {
+		pn2 := capture(&p, false)
+		defer delete(pn2)
+		testing.expect_value(t, pn2[0] & HDR_LONG, 0)
+		deliver(&p, pn2, moved)
+		testing.expect(t, p.s.conns[ci].probation)
+	}
+	probe_tick(&p.s, ci)
+	testing.expect_value(t, p.s.stats.probes, 1) // not before its time
+	// The ack of the probe confirms: the short form works there, not at home.
+	flush(&p.s, p.now)
+	poll(&p.c, p.now)
 	pc := capture(&p, false)
 	defer delete(pc)
 	deliver(&p, pc, moved)
@@ -1115,7 +1130,7 @@ test_endpoint_migration :: proc(t: ^testing.T) {
 	deliver(&p, pz, home)
 	testing.expect_value(t, p.s.stats.unknown_addr, 2)
 	deliver(&p, pz, moved)
-	testing.expect_value(t, len(p.rs.msgs), msgs + 8)
+	testing.expect_value(t, len(p.rs.msgs), msgs + 10)
 	st := p.s.stats
 	testing.expect_value(t, st.tag_checks - st.auth_failed, st.rx_packets)
 	testing.expect_value(t, nlogged, 0)

@@ -69,6 +69,26 @@ capture, new ones, and ones clamped or sent their last value then; the rest keep
 still entity costs a compare (`Stats.quantized` counts the ids quantized). Enums must have implicit
 values 0, 1, 2, and so on.
 
+`q` is rounded down to fit the range a whole number of times, so the last step is `max` and a
+`wrap` field wraps at `max - min`: `min=0,max=1,q=0.6` sends 0, 0.5 and 1. A value comes back at
+most `q / 2` off.
+
+An integer's `min` and `max` must fit its type, or codecgen stops: `u8` with `min=1,max=256` would
+come back as 0 at the top. A 64-bit one takes bounds up to 2^53 - 1 either way.
+
+`norm<=L` holds a vector to a length of `L`. A longer one is shortened when it is captured or put in a
+message, logged and counted as a clamp; one that arrives longer than `L` is refused with its packet,
+so a client cannot send a stick that moves it faster. Zero must be a step of the field's grid, a whole
+number of steps from `min` and inside the range, or codecgen stops and says what to change.
+
+`quat=N` sends a rotation as its three smaller parts in `N` bits each, 3 to 23, and 2 bits more for
+which part is left out. A packet whose three parts no unit quaternion has is refused, so a decoded
+rotation always has length 1.
+
+An `f32` with no tag is sent as its 32 bits, so any finite value arrives exactly. A NaN or Inf in an
+input or a message is refused with its whole packet or batch, so game code never gets one from a
+client.
+
 The seed. By default codecgen seeds from a hash of `git rev-parse HEAD`, and the seed permutes
 kinds, fields and lanes and picks each lane's offset and xor mask, so the packet layout changes
 every release. **This is obfuscation, not security:** it makes a packet sniffer for one build
@@ -78,8 +98,10 @@ example and demos do, for their goldens); `--no-shuffle` keeps declared order.
 
 The game keeps each kind in a `#soa[]` slice of `max_n` id slots. The server spawns and despawns
 through `codec.server_spawn` and `codec.server_despawn` and keeps an entity's values at
-its id; a client sees the same ids. A released id is reused no sooner than `SNAP_RING` ticks
-later, so `max_n` must cover the live entities plus those released in the last `SNAP_RING` ticks.
+its id; a client sees the same ids. A despawned id is released once no client holds it, and reused
+no sooner than `SNAP_RING` ticks after that, so `max_n` must cover the live entities plus the recent
+despawns: about 1 s of them with honest clients on good links, about 21 s if the game wants to
+survive a hostile client ([why](#despawned-ids)).
 A codec has at most `codec.KINDS_MAX` (16) kinds; `codec.server_init` and `codec.client_init`
 refuse more and log an error.
 
@@ -207,9 +229,14 @@ connection id and the low 32 seq bits.
 - `header` is `.Short` (the default) or `.Long`, which sends the long form on every packet.
 - `migrate_ms` (default 1000; -1 off) is how often a client sends the long form, so a server can
   follow it when a NAT gives it a new address. A long-form packet from a new address that is ahead
-  of every seq seen and passes its tag moves the connection there. The old address stays valid
-  until one more packet from the new one verifies, and until then the server sends the new address
-  at most 3 times the bytes it received from it. `.Plaintext` never migrates.
+  of every seq seen and passes its tag moves the connection there, on probation: the server keeps
+  sending to the old address until the client acks a probe, a small empty packet sent to the new
+  one. So a client whose address changed hears from the server again about one more round trip
+  later. A packet from the old address moves the connection back. A client that acks a probe it
+  never got, to aim the server's traffic at somebody else, has to guess a number; a wrong guess
+  closes the connection with an error in the log (`probe_guessed`). An address that another
+  connection already has stays that connection's until the probe is acked, so naming another
+  player's address takes nothing from them. `.Plaintext` never migrates.
 
 | Cipher | Tag | Construction | Failed tags a key takes (rekey at half) |
 |---|---|---|---|
@@ -362,6 +389,13 @@ After an applied snapshot, `codec.client_present(&client.snap, kind)` is the pre
 by id, and `client.snap.events[kind]` lists the ids that spawned and despawned. The client writes
 its captured input back quantized, so it predicts with the values the server will see.
 
+A client that connects again, to the same server or a new one, keeps the entities it holds until
+the new connection's first snapshot applies. That one snapshot replaces the whole world: every
+id held is in `despawned` and every id the server sent is in `spawned`, so an id can be in both.
+Handle `despawned` first. The inputs, the clock and the prediction start again with it, and no
+tick runs until then. Ids added with `predict_add` stay predicted: once the snapshot has applied,
+call `predict_remove` for one that is no longer the client's.
+
 A predicting client runs ahead of the server, at the tick its input must reach the server by.
 `codec.client_clock(&clock, &client.snap, now_ns)` (after `codec.clock_init(&clock, rate)`) says
 how many ticks to run this frame: the client runs ticks `clock.tick - n + 1` to `clock.tick`. Each
@@ -374,7 +408,16 @@ keeps jumping until it is within a tick. After a jump it holds its pace until th
 input sent after it. A host frame longer than `CLOCK_JUMP + 1` ticks drops the rest of its time
 and skips forward, so one frame runs at most `2 × CLOCK_JUMP + 2` ticks. `clock.stats` counts
 the ticks run, skipped, stalled, run short and long, and the host time dropped. At 60 Hz the clock
-settles within 2 s plus a round trip of the join, and within 2 s of a 300 ms route change or a 2 s stall.
+settles within 2 s plus a round trip of the join, and within 2 s of a 300 ms route change or a 2 s
+stall of the client.
+
+When the snapshots stop, prediction freezes `PRED_RING - 1` ticks (about 1 s at 60 Hz) later: the
+client runs no tick and sends no new input until one arrives, and `clock.stats.lagged` counts the
+time dropped. So when the server stood still, the clock settles as fast after a minute as after a
+few seconds: within 1.6 s at a round trip of 60 ms, 2.4 s at 200 ms and 5 s at 500 ms. The price is
+paid when only the way down is cut: the server then repeats the client's last input after that
+second, though the way up still works. While a jump holds and no tick runs, `client_frame` still
+acks each new snapshot, in an input packet with no new input.
 
 ### Prediction
 
@@ -451,15 +494,20 @@ Netsync.server_msg(&server, e, conn, &m, now_ns) // or Netsync.client_msg(&clien
 
 `server_msg` and `client_msg` queue a message; `server_tick` and `client_send_input` send what is
 queued, as one batch on `CHANNEL_MSG`. A batch that fills (1 KiB) goes out at once, and a message
-larger than a batch goes alone, up to 64 KiB. Read what came in after a `server_event` or
+larger than a batch goes alone, up to 64 KiB. When the endpoint takes no more (the peer is silent
+and the reliable window is full) the open batch waits and goes with a later send; once it is full
+too, `server_msg` and `client_msg` return false and the message was not taken: queue it again later.
+They also return false for a message that is itself refused (logged; see below), where trying again
+never works, and for a connection that is gone. `blocked` in the connection's `Msg_Conn` tells them
+apart: it rises only when the endpoint took no more. A message for which they returned true arrives,
+once and in order, as long as the connection lasts. Read what came in after a `server_event` or
 `client_event` with `Netsync.inbox(&server.inbox, Net_Msg)`; the slice, and the strings in it, are
 valid until the next event.
 
 Each side has one Inbox: `MSG_BATCH_MAX` (256) decode slots, the codec's arena (its bound for one
 batch, so a valid peer never runs out) and a 64 KiB scratch for a lone large message, shared by
-every connection. Each connection has a `Msg_Conn`: its batch, `dropped` (batches `endpoint.send`
-refused: a full reliable window, or the peer gone), `stats` (batches and messages decoded, and
-faults) and `refused`.
+every connection. Each connection has a `Msg_Conn`: its batch, `blocked` (sends `endpoint.send`
+refused, the first of them logged), `stats` (batches and messages decoded, and faults) and `refused`.
 
 Encode never sends what decode would refuse: an out-of-range number is clamped and a NaN, an
 overlong string or slice, a string that is not UTF-8 or a disallowed nil is refused, each logged
@@ -470,8 +518,16 @@ connection.
 
 On the wire a batch is `{1, message}* 0`, zero bits to the byte; a message is its id and its fields
 in the seed's order (layout at the top of `wire/codec/message.odin`). A 64 KiB message takes 57 of
-the 128 chunks a connection has by default, which its full snapshots share, so two in flight take
-most of them; send large data in smaller pieces.
+the 128 chunks a connection has by default, which its full snapshots share, so two of them cannot
+be in flight at once; send large data in smaller pieces.
+
+Each side keeps chunks free for the peer's next reliable message: half its pool, at most 57. That
+way two peers that both send large messages always finish, however full their pools are. A reliable
+send that would use those chunks gets `.No_Memory`; try it again later. Small sends (one packet)
+may use them while no large one is ahead of them on their channel. In a pool under 114 chunks
+(`chunks_per_conn`) this does not cover a reliable message that needs more than half the pool:
+two such messages, one from each side, can block each other for good. The default pool is not
+affected.
 
 ## Wire format
 
@@ -527,15 +583,16 @@ while the client's budget lasts:
 | refresh | held, relevant and stale | a despawn plus a spawn on one id: every field, absolute, with no spawn or despawn event on the client |
 | fresh | held, relevant, not stale, and changed since the acked tick | a delta against the acked tick's value |
 
-An id with a spawn or despawn in flight gets no other op until its fate is known, and an id
-whose refresh or delta is in flight is not sent again until it changes once more. The client
-may hold the packet in flight, so a later delta against the acked tick also carries every field
-that a refresh or delta still in flight carries, even one that came back to the acked tick's
-value; the server keeps those fields per id until each packet's fate is known. Each class
-walks one ring over every kind's ids, with a cursor per kind that never restarts and a turn that
-moves to the kind where the budget ran out, so every candidate goes out within a bounded number
-of ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the
-retry goes first.
+An id with a spawn or despawn in flight gets no other op until its fate is known, and an id whose
+refresh or delta is in flight is not sent again until it changes once more, except an id the
+client owns, which is repeated every tick until the change is acked (see `set_owned` below). The
+client may hold the packet in flight, so a later delta against the acked tick also carries every
+field that a refresh or delta still in flight carries, even one that came back to the acked tick's
+value; the server keeps those fields per id until each packet's fate is known. Each class walks
+one ring over every kind's ids, with a cursor per kind that never restarts and a turn that moves
+to the kind where the budget ran out, so every candidate goes out within a bounded number of
+ticks, and a lost spawn or despawn moves its cursor back and the turn to its kind so the retry
+goes first.
 
 The classes go in order: despawns, spawns, refreshes, deltas. A class gets only what the ones
 before it leave of the budget, so the bound holds while the despawn and spawn rate stays below
@@ -558,6 +615,18 @@ A packet goes at most 32 ticks (`codec.FLY`) without an ack. Past that, or when 
 reliable channel, and no deltas until the client applies one. A bogus ack (for a tick the client
 never got) is refused and counted; the client's next real one heals it. Acks ride on the input
 packets, so a client sends one every tick, a spectator too.
+
+The round trip must stay under 31 server ticks: 517 ms at 60 Hz, 242 ms at 128 Hz. At 31 or more
+an ack comes back too late to count, the server takes every delta for lost and sends full snapshots
+in their place, and clients fall up to 48 ticks behind.
+
+A client whose newest acked snapshot, or whose connect while it acked none, is more than 10 s of
+server ticks behind (`Netsync.ACK_LIMIT_S`) is dropped: logged as a warning, counted in
+`Server.cut`, and the game's `on_event` gets its `.Disconnected` from inside `server_tick`, where it
+may despawn, disconnect others or take in new ones. So a client that calls neither
+`client_send_input` nor `client_frame` for 10 s loses its connection. The limit counts ticks: a
+server that stands still drops nobody for it, and `tick_rate` in `server_init` must be the rate at
+which the game calls `server_tick`. A dropped client may connect again.
 
 Under loss an entity's value can lag the server's by about one round trip: a change whose packet
 is lost or unacked is sent again only once its fate is known. Once the loss stops and the world
@@ -599,13 +668,18 @@ Netsync.set_always(&server, UNITS, flag_id, true)
 The grid is the default: each distinct view cell is built once, and the views in it copy it.
 A client with no view, no groups and nothing always relevant gets none of a culled kind.
 
-Each client's relevant set is a sorted list of ids, at most `max_relevant`: past that it keeps a
-window of `max_relevant` ids that rotates through the set, a quarter of the window a tick, so
-every relevant id still comes round, and the tick logs an error, so raise the cap. A client that connects after
-`server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those
-with a spawn or despawn in flight); while that list is full no new id enters, and despawns free
-room. So a client's memory and encode work follow its relevant set, not the kind's `max_n`. A
-group, and the always-relevant set, hold at most `max_n` ids each.
+Each client's relevant set is a sorted list of ids, at most `max_relevant`. Past that every
+always-relevant id stays in it, and the others take turns in the places left: a window that rotates
+through them, a quarter of the window a tick, so every relevant id still comes round. The tick logs
+an error, so raise the cap. With `max_relevant` always-relevant ids or more there is no place left
+for the others: the always-relevant ids alone take turns, and the error names both counts. An
+always-relevant id takes its place even while its entity does not exist, so call
+`set_always(..., false)` when the entity goes for good. Views in one grid cell share a rotation,
+which moves at the pace of the slowest of them. A client that connects after `server_interest`
+tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
+in flight); while that list is full no new id enters, and despawns free room. So a client's memory
+and encode work follow its relevant set, not the kind's `max_n`. A group, and the always-relevant
+set, hold at most `max_n` ids each.
 
 A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
 stores each client's set sparsely, a sorted list of ids with their flags, so its encode work
@@ -624,21 +698,34 @@ to it, logged as a warning. `set_budget` returns the cap in bytes a tick.
 
 A client's own entities (its avatar, its projectiles) go the tick they change, whatever the
 budget: `Netsync.set_owned(s, conn, kind, id, on)` marks up to `OWNED_MAX` (8) ids of each kind.
-An owned id is relevant even when the culled set lacks it, and its ops come out of a reserve
-the rest of the packet cannot spend: budget, packet ids and room in the hold list. A packet
-trimmed to the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB
-message cap; the credit then goes below zero, at most one packet's worth, and later ticks pay it
-back. A full snapshot in flight still holds every op back, owned ones too, until it is acked or
-lost, and the full carries them. `set_owned` refuses, logged as an error, an id that would break
-the reserve: a ninth of a kind, an untracked id when the other tracked ids and the owned ones
-would pass the hold cap, or one that would take the owned ops alone past half the message cap
-(`owned_bits` against `OWNED_BITS_MAX`). Turning ownership off never fails. So every owned op
-goes; one that could not would count in `Peer_Stats.owned_late` and `Stats.owned_late`, logged
-as an error.
+An owned id is relevant even when the culled set lacks it, and its ops come out of a reserve the
+rest of the packet cannot spend: budget, packet ids and room in the hold list. A packet trimmed to
+the cap keeps them, so owned ops alone may pass the budget, though never the 64 KiB message cap;
+the credit then goes below zero, at most one packet's worth, and later ticks pay it back. An owned
+id's change is not sent once but every tick until the client acks it, so for one round trip after
+its last change: a predicting client would otherwise take a snapshot that lacks the change,
+because the packet with it was lost or is late, and correct its prediction to the old value. An id
+the client predicts but does not own has no such repeat, and can still be corrected to an old
+value for a round trip: mark the ids a client predicts as its own. A full snapshot in flight still
+holds every op back, owned ones too, until it is acked or lost, and the full carries them.
+`set_owned` refuses, logged as an error, an id that would break the reserve: a ninth of a kind, an
+untracked id when the other tracked ids and the owned ones would pass the hold cap, or one that
+would take the owned ops alone past half the message cap (`owned_bits` against `OWNED_BITS_MAX`).
+Turning ownership off never fails. So every owned op goes; one that could not would count in
+`Peer_Stats.owned_late` and `Stats.owned_late`, logged as an error.
+
+### Despawned ids
 
 A despawned id stays out of the free list while any client still holds it, and goes back once
-the last holder applied its despawn or dropped. So `max_n` must also cover the ids a slow client
-still holds; past that, spawn fails, logged.
+the last holder acked its despawn or dropped. So `max_n` must also cover the ids clients still
+hold; past that, spawn fails, logged.
+
+A client that still holds an id 10 s of ticks after its despawn is sent a full snapshot, and no
+delta until it acks one: that ack frees every despawned id it held. On a bad link this is one late
+snapshot, and the client stays. It is logged and counted in `codec.Stats.held_late`. A client that
+does not ack the full either is dropped by the 10 s ack limit. So no id is held past about 21 s,
+however many clients misbehave: 10 s to the limit, up to 1 s until the check, which runs once a
+second, and 10 s for the ack. That is the room `max_n` needs to survive a hostile client.
 
 ### Threads
 

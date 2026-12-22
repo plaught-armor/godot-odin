@@ -46,11 +46,19 @@ package endpoint
 // Migration (Config.migrate_ms, .Encrypted only): a NAT may rebind a client to a new address. The
 // client sends the long form at least every migrate_ms (default 1000) and after receiving nothing
 // for MIGRATE_SILENT_NS. A long-form packet from a new address that is ahead of every seq seen
-// and whose tag verifies moves the connection there, on probation: the old address stays
-// valid, the server sends to the new one at most MIGRATE_AMPLIFY times the bytes it received
-// from it, and one more verified packet from the new address confirms it. A packet from the old
-// address while on probation moves it back (Stats.migrations, migrations_reverted). -1 turns
-// migration off on either side. .Plaintext never migrates: without a tag anyone could move it.
+// and whose tag verifies moves the connection there, on probation: the server keeps sending to the
+// old address, and sends the new one only probes. A packet from the old address while on probation
+// moves it back (Stats.migrations, migrations_reverted). -1 turns migration off on either side.
+// .Plaintext never migrates: without a tag anyone could move it.
+//
+// A source address can be forged, so packets from the new address prove nothing: only an ack of a
+// probe does, since it shows that what goes there reaches the client. A probe is an empty data
+// packet under a random seq of the next PROBE_SKIP, and the others of that block are never sent.
+// So a client that acks a probe it did not get, to have the server send its stream to a
+// stranger, must guess, and an ack naming a skipped seq closes the connection (Stats.probe_guessed).
+// Probes answer packets from the new address. A move's first one goes PROBE_FIRST_NS after the last
+// probe at the earliest, and each one sent doubles that wait: an ack that comes after the next probe
+// left no longer confirms, so the wait must outgrow the round trip.
 //
 // Integrity limit and rekey: each receiver counts failed tag checks under its current key
 // (Conn.auth_fails). The limit is per key and per cipher (crypto.session_fail_limit): 2^26 for
@@ -159,9 +167,15 @@ SHORT_SPAN :: 32
 SHORT_TRIES :: (crypto.REPLAY_BITS - 1 + SHORT_AHEAD) / SHORT_SPAN + 1
 #assert(SHORT_BEHIND + SHORT_AHEAD == SHORT_SPAN)
 MIGRATE_SILENT_NS :: 250_000_000 // client: a long form after receiving nothing for this long
-// Until a migrated connection's new address is confirmed, the server sends there at most this
-// many times the bytes it received from it; past that it sends to the old address.
-MIGRATE_AMPLIFY :: 3
+// Probes of a migrated connection's new address: the seqs one takes, and how long after the last
+// probe, of any address, the first may go. Each one sent doubles the wait for the next.
+//
+// Short forms find their connection by address. One on probation at an address whose entry another
+// connection holds leaves that entry alone, and takes it only when a probe's ack confirms it there.
+PROBE_SKIP :: 1 << 8
+PROBE_FIRST_NS :: 100_000_000
+// The gap in the seqs a probe leaves must stay well inside the peer's replay window.
+#assert(2 * PROBE_SKIP <= crypto.REPLAY_BITS)
 MAX_HELLO_PAYLOAD :: HELLO_BYTES - HELLO_HEADER - crypto.HANDSHAKE_OVERHEAD
 MAX_PROLOGUE :: 256
 PROLOGUE_FIXED :: 17 // "wire", version, mode, cipher, build hash, tag bytes, header form
@@ -273,7 +287,10 @@ Config :: struct {
 	prologue:        []u8, // the game's own bytes, mixed into the handshake; at most MAX_PROLOGUE
 	channels:        []Channel_Kind, // the same list on both sides
 	max_conns:       int, // server; 0 for 64
-	chunks_per_conn: int, // 0 for 128: FRAG_BYTES each
+	// 0 for 128: FRAG_BYTES each. Half of them, at most MAX_FRAGS, stay free for the peer's next
+	// reliable message, so two full peers cannot block each other. A pool under 2 * MAX_FRAGS (114)
+	// gives no such guarantee for a reliable message of more fragments than that half.
+	chunks_per_conn: int,
 	sent_packets:    int, // sent packet table entries per connection, a power of two; 0 for 512
 	hello_rate:      int, // per source IP per second; 0 for 4
 	hello_burst:     int, // 0 for 8
@@ -300,7 +317,7 @@ Stats :: struct {
 	// dropped after decrypt
 	bad_frames:       int,
 	bad_ack:          int,
-	no_memory:        int, // packets dropped (and not acked) for want of chunks
+	no_memory:        int, // reliable frames that found no chunk; their packets are not acked
 	// handshake
 	hello_limited:    int, // per-IP bucket empty
 	global_limited:   int,
@@ -328,6 +345,8 @@ Stats :: struct {
 	// migration
 	migrations:       int, // server: a connection moved to a new address
 	migrations_reverted: int, // server: moved back on a packet from the old address
+	probes:           int, // server: probes sent to a new address
+	probe_guessed:    int, // server: connections closed for an ack of a seq a probe skipped
 	integrity_closed: int, // connections closed at crypto.session_fail_limit failed tags
 	// rekey (receiver: asks, switches, times out; sender: answers)
 	rekey_requests:   int, // requests sent, resends included
@@ -371,12 +390,15 @@ Conn :: struct {
 	welcome_len:  int,
 	payload:      [MAX_HELLO_PAYLOAD]u8, // server, while pending: the hello payload, for Connected; client: for a retry
 	payload_len:  int,
-	// server, migration: while on probation the new address is unconfirmed and old_addr still
-	// routes; probe_rx and probe_tx count bytes from and to the new address
+	// server, migration: while on probation the new address is unconfirmed, and all but the
+	// probes goes to old_addr
 	old_addr:     transport.Addr,
 	probation:    bool,
-	probe_rx:     int,
-	probe_tx:     int,
+	probe_due:    bool, // a packet came from the new address since the last probe
+	probe_lo:     u64, // the last probe's block of seqs, 0 before the first one to this address
+	probe_seq:    u64, // the one it was sent under
+	probe_ns:     i64, // when it was sent; kept over moves, so moving often buys no more probes
+	probe_gap:    i64, // least time from it to the next; doubles with each
 	auth_fails:   u64, // failed tags under the current receive key
 	rk:           Rekey,
 	cs:           Chan_Set,
@@ -422,6 +444,7 @@ Open_Packet :: struct {
 	seq:   u64,
 	typ:   Packet_Type, // .Data or .Disconnect
 	hdr:   int, // header bytes
+	probe: bool, // goes to an address on probation
 	nrefs: int,
 	refs:  [MAX_REFS]Ref,
 }
@@ -664,8 +687,8 @@ addr_find :: proc(e: ^Endpoint, a: transport.Addr) -> int {
 	return ci
 }
 
-// The last connection placed at an address owns its entry; an older one at the same address
-// loses its short-form path and times out.
+// The last connection proven at an address (its handshake or a probe's ack) owns its entry; an
+// older one at the same address loses its short-form path and times out.
 @(private)
 addr_insert :: proc(e: ^Endpoint, ci: int) {
 	id_table_insert(&e.addrs, addr_key(e, e.conns[ci].addr), ci)
@@ -822,7 +845,7 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 	e.now = now_ns
 	for _ in 0 ..< 64 {
 		rx := transport.recv_batch(&e.t, now_ns)
-		if len(rx) == 0 { break }
+		if e.t.rx_raw == 0 { break } // not len(rx) == 0: a batch of dropped datagrams is empty too
 		for &d in rx { packet_in(e, &d) }
 		transport.recv_done(&e.t)
 	}
@@ -853,6 +876,7 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 			reasm_expire(e, &c.cs)
 			chan_resend(e, i)
 			if c.rk.state != .None && c.state == .Connected { rekey_tick(e, i) }
+			if c.probation && c.state == .Connected { probe_tick(e, i) }
 			if c.state == .Connected && (c.cs.ack_due || now_ns - c.last_send_ns >= KEEPALIVE_NS) {
 				if pkt_begin(e, i, .Data) { pkt_end(e) }
 			}
@@ -974,15 +998,9 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	case .Plaintext:
 	}
 	crypto.replay_mark(&c.sess.rx, seq)
-	if moved {
-		addr_move(e, ci, from, len(p))
-	} else if c.probation {
-		// A second packet from the new address confirms it.
-		addr_remove(e, ci, c.old_addr)
-		c.probation = false
-	}
 	e.stats.rx_packets += 1
 	c.last_recv_ns = e.now
+	if (moved || c.probation) && !path_in(e, ci, from, typ, body) { return }
 	if c.state == .Pending {
 		// The client read the welcome: the connection is real. A pending peer that says goodbye
 		// was never seen by the game, so it goes without an event.
@@ -994,6 +1012,10 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		h := handle_of(e, ci)
 		emit(e, {kind = .Connected, conn = h, data = c.payload[:c.payload_len]})
 		if conn_of(e, h) < 0 { return } // the game closed it in the callback
+	} else if long && e.cfg.role == .Server && e.form == .Short {
+		// The entry of its address, if no connection has it: it just moved there, or another took the
+		// entry and left.
+		if id_table_find(&e.addrs, addr_key(e, c.addr)) < 0 { addr_insert(e, ci) }
 	}
 	if typ == .Disconnect {
 		h := handle_of(e, ci)
@@ -1004,10 +1026,33 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	chan_receive(e, ci, seq, body)
 }
 
-// Moves connection ci to address to after a packet of n bytes from it verified.
+// A verified packet from an address on probation, or from another than the connection's: confirms
+// the address, moves the connection, or closes it (false).
 @(private)
-addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
+path_in :: proc(e: ^Endpoint, ci: int, from: transport.Addr, typ: Packet_Type, body: []u8) -> bool {
 	c := &e.conns[ci]
+	acked := false
+	if c.probe_lo != 0 && typ == .Data {
+		guessed: bool
+		acked, guessed = probe_acked(c, body)
+		if guessed { probe_close(e, ci); return false }
+	}
+	if from != c.addr {
+		addr_move(e, ci, from)
+	} else if acked {
+		addr_remove(e, ci, c.old_addr)
+		c.probation, c.probe_lo = false, 0
+		addr_insert(e, ci) // from whoever held it: the address is this client's now
+	}
+	c.probe_due = c.probation
+	return true
+}
+
+// Moves connection ci to address to after a packet from it verified: back home, or on probation.
+@(private)
+addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr) {
+	c := &e.conns[ci]
+	c.probe_lo, c.probe_gap = 0, PROBE_FIRST_NS
 	if c.probation && to == c.old_addr {
 		addr_remove(e, ci, c.addr)
 		c.addr, c.probation = to, false
@@ -1019,9 +1064,59 @@ addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, n: int) {
 	} else {
 		c.old_addr = c.addr
 	}
-	c.addr, c.probation, c.probe_rx, c.probe_tx = to, true, n, 0
-	addr_insert(e, ci)
+	c.addr, c.probation = to, true
 	e.stats.migrations += 1
+}
+
+// Whether the ack block of a packet names the last probe, and whether it names a seq that probe
+// skipped, which was never sent.
+@(private)
+probe_acked :: proc "contextless" (c: ^Conn, body: []u8) -> (acked, guessed: bool) {
+	top := endian.unchecked_get_u64le(body)
+	mask := endian.unchecked_get_u64le(body[8:])
+	for i in 0 ..= u64(64) {
+		if i > 0 && mask & (u64(1) << (i - 1)) == 0 { continue }
+		seq := top - i
+		if seq - c.probe_lo >= PROBE_SKIP { continue } // below the block wraps to a huge number
+		if seq == c.probe_seq { acked = true } else { guessed = true }
+	}
+	return
+}
+
+// Probes connection ci's new address when it is time.
+@(private)
+probe_tick :: proc(e: ^Endpoint, ci: int) {
+	c := &e.conns[ci]
+	if !c.probe_due || e.now - c.probe_ns < c.probe_gap { return }
+	pkt_end(e) // what is open goes to the old address
+	r: [1]u8
+	crypto.random_bytes(r[:])
+	last := c.sess.tx_seq
+	c.sess.tx_seq += u64(r[0])
+	gen := c.gen
+	if !pkt_begin(e, ci, .Data) {
+		if c.gen == gen { c.sess.tx_seq = last } // no send slot: at the next poll
+		return
+	}
+	c.probe_lo, c.probe_seq = last + 1, e.op.seq
+	c.sess.tx_seq = last + PROBE_SKIP
+	c.probe_due, c.probe_ns = false, e.now
+	c.probe_gap *= 2
+	e.op.probe = true
+	pkt_end(e)
+	e.stats.probes += 1
+}
+
+// Closes connection ci: its client acked a seq that was never sent.
+@(private)
+probe_close :: proc(e: ^Endpoint, ci: int) {
+	c := &e.conns[ci]
+	transport.logf(e.t.log, .Error, "wire: connection %d closed: it acked a packet that was never sent, to have its traffic sent to an address it may not own", c.id)
+	e.stats.probe_guessed += 1
+	h := handle_of(e, ci)
+	send_disconnect(e, ci, .Closed)
+	conn_free(e, ci)
+	emit(e, {kind = .Disconnected, conn = h})
 }
 
 // One failed try of a packet: charged to each key it was tried under (each try is a forgery
@@ -1618,9 +1713,7 @@ pkt_begin :: proc(e: ^Endpoint, ci: int, typ: Packet_Type) -> bool {
 	}
 	hdr := n
 	if typ == .Data {
-		endian.unchecked_put_u64le(b[n:], c.cs.rx_top)
-		endian.unchecked_put_u64le(b[n + 8:], c.cs.rx_mask)
-		n += ACK_BYTES
+		n += ACK_BYTES // written by pkt_end, so a packet acks what came in while it was open
 	}
 	e.op = {d = d, ci = ci, len = n, seq = seq, typ = typ, hdr = hdr}
 	return true
@@ -1664,6 +1757,10 @@ pkt_end :: proc(e: ^Endpoint) {
 		copy(s.refs[:], op.refs[:op.nrefs])
 	}
 	b := op.d.buf
+	if op.typ == .Data {
+		endian.unchecked_put_u64le(b[op.hdr:], c.cs.rx_top)
+		endian.unchecked_put_u64le(b[op.hdr + 8:], c.cs.rx_mask)
+	}
 	switch e.cfg.security {
 	case .Encrypted:
 		tl := crypto.session_tag_bytes(&c.sess)
@@ -1673,16 +1770,11 @@ pkt_end :: proc(e: ^Endpoint) {
 	case .Plaintext:
 	}
 	op.d.len, op.d.addr = op.len, c.addr
-	if c.probation {
-		// An unconfirmed address gets at most MIGRATE_AMPLIFY times what it sent.
-		if c.probe_tx + op.len > MIGRATE_AMPLIFY * c.probe_rx {
-			op.d.addr = c.old_addr
-		} else {
-			c.probe_tx += op.len
-		}
+	if !op.probe {
+		if c.probation { op.d.addr = c.old_addr }
+		c.last_send_ns = e.now
+		c.cs.ack_due = false
 	}
-	c.last_send_ns = e.now
-	c.cs.ack_due = false
 	e.stats.tx_packets += 1
 	op^ = {ci = -1}
 }

@@ -13,7 +13,8 @@ package codec
 //   X: held but stale: the client's value differs from the server's at acked; also an id that
 //      changed with an op in flight its in-flight mask table had no room for (view_flight.odin).
 //   P: a presence op (S or D) is in flight, fate unknown; the id gets no other op meanwhile.
-//   U: a refresh (D+S) or C is in flight and the id has not changed since.
+//   U: a refresh (D+S) or C is in flight and the id has not changed since. It holds the id's next op
+//      back, but not an owned id's: that one is repeated until acked (lift_owned).
 //
 // A packet at tick T against base a = acked lists, in this order while the budget lasts:
 //   leave   (D):   H & ~(relevant & present) & ~P
@@ -43,6 +44,7 @@ package codec
 
 import "base:intrinsics"
 import "core:mem"
+import "core:slice"
 import "../bits"
 import "../endpoint"
 import "../transport"
@@ -393,6 +395,29 @@ held_despawned :: proc(s: ^Server, kind: int) -> int {
 	return n
 }
 
+// The age in ticks of the oldest despawn a client still holds the id of, over every kind; 0 for
+// none. Only a client's acks, or its end, let such an id go.
+held_despawned_age :: proc(s: ^Server) -> int {
+	age, _, _ := oldest_waiting(s, nil)
+	return age
+}
+
+// The oldest waiting id that p tracks, or of all for a nil p. The age counts to the next capture,
+// as server_despawn's tick does, so a despawn since the last capture has age 0.
+@(private)
+oldest_waiting :: proc(s: ^Server, p: ^Peer) -> (age, kind: int, id: u32) {
+	for words, k in s.view.waiting {
+		for w, wi in words {
+			for rest := w; rest != 0; rest &= rest - 1 {
+				at := u32(wi) << 6 + u32(intrinsics.count_trailing_zeros(rest))
+				a := int(s.tick + 1 - s.ids[k].gone[at])
+				if a <= age || p != nil && track_flags(&p.kinds[k], at) & (FL_H | FL_P) == 0 { continue }
+				age, kind, id = a, k, at
+			}
+		}
+	}
+	return
+}
 
 // bytes_per_second 0 for no budget. tick_rate is the server's ticks a second; overhead_bytes what
 // each packet costs outside the snapshot (the endpoint's header and AEAD tag). max_held, one per
@@ -599,6 +624,30 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 	return (cap + 7) / 8, clamped, true
 }
 
+// Makes p's next packet a full. Deltas in flight no longer matter: the full replaces what they did.
+@(private)
+full_next :: proc(s: ^Server, wk: ^Worker, p: ^Peer) {
+	for &ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { ref_move(s, wk, &ft, 0) } }
+	fm_clear(p)
+	p.lost_below = s.tick + 1
+	p.need_full = true
+}
+
+// When client p holds an id more than limit ticks after its despawn, sends it nothing but a full
+// snapshot from its next encode until it acks one: that ack frees every despawned id p holds.
+// True when it does, counted in Stats.held_late, with the age, kind and id of the oldest; false,
+// and nothing changes, when p holds none that old or waits for a full already. On the main
+// thread, with no range of the tick running or unreplayed.
+peer_free_held :: proc(s: ^Server, p: ^Peer, limit: int) -> (age, kind: int, id: u32, forced: bool) {
+	when ODIN_DEBUG { assert(intrinsics.atomic_load(&s.view.ranges) == 0 && intrinsics.atomic_load(&s.view.unreplayed) == 0, "wire: codec.peer_free_held: a range is running or unreplayed") }
+	if p.need_full { return }
+	age, kind, id = oldest_waiting(s, p)
+	if age <= limit { return }
+	s.stats.held_late += 1
+	full_next(s, main_worker(s), p)
+	return age, kind, id, true
+}
+
 // Forgets every packet in flight (its fate can no longer be learned); a full snapshot follows.
 // p and the hold counts keep their bits until that full is applied.
 @(private)
@@ -791,11 +840,12 @@ cand_list :: #force_inline proc "contextless" (v: ^Worker, k: int, op: Op) -> []
 }
 
 // Every class's candidates, per kind, in one walk of the tracked list beside the relevant list
-// (with rp the present relevant ids): S rp untracked, and of the tracked ids without P: D ~rp,
-// D+S rp & X & ~U, C rp & ~X & ~U & since (changed after acked). A full's S is every rp id. U
-// first loses the ids that changed since the last find_cands (an encode can skip it: a full in
-// flight, no budget); past the changed-since ring, every U id counts as changed and becomes X,
-// since what changed is no longer known.
+// (with rp the present relevant ids): S rp untracked, and of the tracked ids without P: D ~rp, D+S
+// rp & X & ~U, C rp & ~X & ~U & since (changed after acked). A full's S is every rp id. lift_owned
+// took U off the owned ids before, so theirs repeat until acked. U first loses the ids that changed
+// since the last find_cands (an encode can skip it: a full in flight, no budget); past the
+// changed-since ring, every U id counts as changed and becomes X, since what changed is no longer
+// known.
 @(private)
 find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 	if p.cands_tick == 0 || s.tick - p.cands_tick >= SNAP_RING {
@@ -820,7 +870,59 @@ find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 		defer pk.relevant = rel
 		if rel != nil && pk.n_owned > 0 { pk.relevant = join_owned(rel, pk.owned[:pk.n_owned], wk.rel) }
 		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
+		if full { full_hold_room(wk, &pk, k) }
 	}
+}
+
+// An owned id goes every tick until its last change is acked, not once: a client predicts it, and a
+// snapshot without the change, applied while the packet that has it is lost or late, would show the
+// prediction the old value. So U does not hold an owned id back: it comes off before select_ops, and
+// commit_ops sets it again with the op. That op always goes: a U left by the fold means acked is
+// from before the id's last change, so the id is due. Called by encode_one, not find_cands: a call
+// inside the walks cost a client that owns nothing up to 2,000 instructions an encode in spilled
+// registers.
+@(private)
+lift_owned :: #force_no_inline proc(p: ^Peer) {
+	for &pk in p.kinds {
+		for id in pk.owned[:pk.n_owned] {
+			if track_flags(&pk, id) & FL_U == 0 { continue }
+			// As in fm_mark_x, which finds no U here now: after an op the table has no entry for, only
+			// a D+S may make one, since a C's entry would pass for all the fields in flight.
+			x := pk.flight.unrec != 0 && !fm_has(&pk.flight, id)
+			p.stats.forced_ds += int(x)
+			if pk.dense {
+				m := u64(1) << (id & 63)
+				pk.u[id >> 6] &~= m
+				if x { pk.x[id >> 6] |= m }
+			} else {
+				f := &pk.fl[track_find(&pk, id)]
+				f^ = (f^ | (FL_X if x else 0)) &~ FL_U
+			}
+		}
+	}
+}
+
+// Drops the ids a full has no hold room for from its S candidates. The tracked list keeps the ids
+// of the fulls sent before it until one of them is acked, so a full may send every tracked and
+// every owned id again, but only as many others as the hold cap has room for, lowest ids first.
+// The full, once acked, frees the ids it lacks, and the ones dropped here follow as deltas.
+@(private)
+full_hold_room :: proc(wk: ^Worker, pk: ^Peer_Kind, k: int) {
+	room := pk.cap - pk.n - (pk.n_owned - owned_tracked(pk))
+	assert(room >= 0, "wire: codec: no hold room for the owned ids")
+	cands := cand_list(wk, k, .S)
+	if len(cands) <= room { return }
+	owned := pk.owned[:pk.n_owned]
+	n := 0
+	for id in cands {
+		if track_flags(pk, id) & (FL_H | FL_P) == 0 && !slice.contains(owned, id) {
+			if room == 0 { continue }
+			room -= 1
+		}
+		cands[n] = id
+		n += 1
+	}
+	wk.cand_n[k * len(Op) + int(Op.S)] = n
 }
 
 // rel with the owned ids it lacks: rel itself when it has them all, else the union in buf.
@@ -958,8 +1060,8 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		}
 	}
 	held: [16]int // S ops picked per kind (only S takes hold room): the turn kind is visited twice
-	// Hold room kept per kind for the owned ids not tracked yet (all of them in a full): peer_own
-	// keeps the untracked ids at most the hold cap less n_owned, so the room is always there.
+	// Hold room kept per kind for the owned ids not tracked yet: peer_own keeps the untracked ids
+	// at most the hold cap less n_owned, so the room is always there.
 	ohold: [16]int
 	bud, cap_ids := budget, p.cap_ids
 	owns := false // with no owned ids, the walk ends at its first stop
@@ -977,8 +1079,8 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			bud -= op_estimate(s, k, op) * scale * f32(no)
 			cap_ids -= no
 		}
-		ohold[k] = pk.n_owned if full else pk.n_owned - owned_tracked(&pk)
-		assert(ohold[k] <= (pk.cap if full else pk.cap - pk.n), "wire: codec: no hold room for the owned ids")
+		ohold[k] = pk.n_owned - owned_tracked(&pk)
+		assert(ohold[k] <= pk.cap - pk.n, "wire: codec: no hold room for the owned ids")
 	}
 	// Past the first stop, the walk goes on for owned ids only.
 	owned_only := false
@@ -1009,11 +1111,10 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 				v.dense |= u64(1) << uint(k)
 			}
 			dense := v.dense & (u64(1) << uint(k)) != 0
-			// S needs room in the tracked list; a full replaces it.
-			hold_room := na
-			if op == .S { hold_room = (pk.cap if full else pk.cap - pk.n) - held[k] }
+			// S needs room in the tracked list. A full's candidates have it (full_hold_room).
+			hold_room, hres := na, 0
+			if op == .S && !full { hold_room, hres = pk.cap - pk.n - held[k], ohold[k] }
 			room0 := hold_room
-			hres := ohold[k] if op == .S else 0
 			tag := u8(k << 2) | u8(op)
 			diff := op != .D && !dense
 			o := Owned_Pick{s, v, p, pk, k, op, tag, ck, base, dense, est}
@@ -1329,11 +1430,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	}
 	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING || p.acked + 1 < s.reach) {
 		if p.acked != 0 { wk.stats.too_old += 1 }
-		// Deltas in flight no longer matter: the full replaces what they did.
-		for &ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { ref_move(s, wk, &ft, 0) } }
-		fm_clear(p)
-		p.lost_below = t + 1
-		p.need_full = true
+		full_next(s, wk, p)
 	}
 	full = p.need_full
 	if full && p.full_tick != 0 && t - p.full_tick < SNAP_RING { return nil, true }
@@ -1363,6 +1460,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	// the next delta. The packet's ratio then sets est_scale as for any other; the lowest scale
 	// is never stored on the peer, so a full that teaches nothing leaves est_scale as it was.
 	scale := EST_SCALE_MIN if full else p.est_scale
+	if owns && !full { lift_owned(p) }
 	count, used, pre := select_ops(s, wk, p, cur, base, full, f32(avail - empty), scale)
 	if count == 0 && avail < empty { return nil, full }
 	nb := encode_ops(s, wk, p, cur, base, full, count)

@@ -38,6 +38,11 @@ CHANNEL_DELTA :: 1
 CHANNEL_INPUT :: 2
 CHANNEL_MSG :: 3
 
+// The furthest a client's acks may fall behind before it is dropped, and the longest it may hold a
+// despawned id before it is sent a full snapshot, in seconds of the server's ticks (cut_silent,
+// refresh_holders).
+ACK_LIMIT_S :: 10
+
 // The channels an endpoint that carries a snapshot opens, first in its list: pass CHANNELS[:] as
 // endpoint.Config.channels, or start a longer list with these four.
 CHANNELS := [4]endpoint.Channel_Kind{CHANNEL_FULL = .Reliable, CHANNEL_DELTA = .Sequenced, CHANNEL_INPUT = .Unreliable, CHANNEL_MSG = .Reliable}
@@ -55,7 +60,7 @@ Msg_Conn :: struct {
 	e:            ^endpoint.Endpoint, // for the send proc, set before each put and flush
 	conn:         endpoint.Conn_Handle,
 	now_ns:       i64,
-	dropped:      int, // batches endpoint.send refused (a full reliable window, or the peer gone)
+	blocked:      int, // sends endpoint.send refused (a full reliable window): the batch waits for the next
 	// Incoming batches, and the ones refused. The sender is a codec of the same build_hash, so a
 	// refused batch is never packet loss (the channel is reliable): the peer is broken or hostile.
 	stats:        codec.Msg_Stats,
@@ -118,8 +123,12 @@ msg_conn_init :: proc(mc: ^Msg_Conn, cd: ^codec.Codec, ib: ^Inbox, conn: endpoin
 @(private)
 msg_conn_send :: proc(user: rawptr, batch: []u8) -> bool {
 	mc := (^Msg_Conn)(user)
-	if endpoint.send(mc.e, mc.conn, CHANNEL_MSG, batch, mc.now_ns) == .Ok { return true }
-	mc.dropped += 1
+	err := endpoint.send(mc.e, mc.conn, CHANNEL_MSG, batch, mc.now_ns)
+	if err == .Ok { return true }
+	mc.blocked += 1
+	if mc.blocked == 1 {
+		godot.warn("odin: Netsync: connection %d takes no messages for now (%v): the queued ones wait, a full batch refuses more (logged once a connection)", mc.conn.index, err)
+	}
 	return false
 }
 
@@ -176,6 +185,7 @@ Server :: struct {
 	is_live:   []bool,
 	allocator: mem.Allocator,
 	dropped:   int, // snapshots endpoint.send refused (a full window or table)
+	cut:       int, // clients dropped over ACK_LIMIT_S (cut_silent)
 	msgs:      []Msg_Conn, // by connection index
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
@@ -187,6 +197,7 @@ Server :: struct {
 	// The newest ack each connection sent since the last tick (newest 0 for none), by connection
 	// index; server_tick folds each just before that client's encode.
 	acks:      []codec.Ack,
+	joined:    []u32, // by connection index: the server's tick when it connected
 	// server_tick's ranges: one Worker each, made at init; the live peers and their acks, by
 	// position, with each one's connection index.
 	workers:   []codec.Worker,
@@ -220,7 +231,7 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 		server_destroy(s)
 		return false
 	}
-	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13: mem.Allocator_Error
+	err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14: mem.Allocator_Error
 	s.peers, err1 = make([]codec.Peer, n, allocator)
 	s.inputs, err2 = make([]codec.Input_Server, n, allocator)
 	s.live, err3 = make([]endpoint.Conn_Handle, n, allocator)
@@ -234,7 +245,8 @@ server_init :: proc(s: ^Server, cd: ^codec.Codec, max_n: []int, src: []rawptr, m
 	s.tick_peer, err10 = make([]^codec.Peer, n, allocator)
 	s.tick_ack, err11 = make([]codec.Ack, n, allocator)
 	s.tick_conn, err12 = make([]int, n, allocator)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil || err13 != nil {
+	s.joined, err14 = make([]u32, n, allocator)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || err6 != nil || err7 != nil || err8 != nil || err9 != nil || err10 != nil || err11 != nil || err12 != nil || err13 != nil || err14 != nil {
 		server_destroy(s)
 		godot.error("odin: Netsync.server_init: out of memory")
 		return false
@@ -271,6 +283,7 @@ server_destroy :: proc(s: ^Server) {
 	delete(s.tick_peer, s.allocator)
 	delete(s.tick_ack, s.allocator)
 	delete(s.tick_conn, s.allocator)
+	delete(s.joined, s.allocator)
 	codec.server_destroy(&s.snap)
 	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
@@ -306,7 +319,7 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 			// Empty, not nil (nil is every id), until the next server_tick builds it.
 			s.peers[i].kinds[k].relevant = interest.view_set(&it, i)
 		}
-		s.live[i], s.is_live[i], s.acks[i] = ev.conn, true, {}
+		s.live[i], s.is_live[i], s.acks[i], s.joined[i] = ev.conn, true, {}, s.snap.tick
 		codec.input_server_reset(&s.inputs[i])
 		msg_conn_init(&s.msgs[i], s.cd, &s.inbox, ev.conn)
 	case .Disconnected, .Timed_Out:
@@ -351,16 +364,65 @@ server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []r
 }
 
 // Queues message m (a pointer to the codec's Msg union) for conn; server_tick sends it. A batch
-// it fills goes out now. False when m was refused (logged), conn is gone, or a send failed
-// (counted in s.msgs[conn.index].dropped).
+// it fills goes out now. False when m was not taken: refused (logged), conn is gone, or the batch
+// is full and its send was refused (counted in s.msgs[conn.index].blocked), so queue it again
+// later. One that was taken arrives, once and in order, as long as the connection lasts.
 server_msg :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle, m: ^$T, now_ns: i64) -> bool {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return false }
 	return msg_queue(&s.msgs[i], e, m, s.inbox.stride, size_of(T), now_ns)
 }
 
+// Drops each client whose newest acked snapshot, or its connect while it acked none, is more than
+// ACK_LIMIT_S of ticks behind. A client holds the ids it was sent until it acks their despawn, so
+// one that never acks would keep every id from being used again. Counted in ticks, a server that
+// stands still drops nobody. The game's on_event gets Disconnected, as for a connection the
+// endpoint closes itself.
+@(private)
+cut_silent :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) {
+	limit := ACK_LIMIT_S * s.tick_rate
+	for i in s.tick_conn[:s.tick_n] {
+		if !s.is_live[i] { continue } // an event below may have dropped it
+		acked := s.peers[i].acked
+		behind := int(s.snap.tick - max(acked, s.joined[i]))
+		if behind <= limit { continue }
+		godot.warn("odin: Netsync.server_tick: connection %d dropped: it acked no snapshot for %d ticks (its newest ack: %d; the limit: %d s)", i, behind, acked, ACK_LIMIT_S)
+		cut_conn(s, e, i, now_ns)
+	}
+}
+
+// Sends a full snapshot to each client that still holds an id ACK_LIMIT_S of ticks after its
+// despawn. Its ack of the full frees every such id. On a bad link that is one late snapshot; a
+// client that claimed each despawn's packet lost to keep the ids has nothing else left to ack, so
+// cut_silent drops it if it does not ack the full either. Once a second of ticks, and it looks at
+// the clients only when such an id exists.
+@(private)
+refresh_holders :: proc(s: ^Server) {
+	limit := ACK_LIMIT_S * s.tick_rate
+	if s.snap.tick % u32(s.tick_rate) != 0 || codec.held_despawned_age(&s.snap) <= limit { return }
+	for live, i in s.is_live {
+		if !live { continue }
+		age, kind, id, forced := codec.peer_free_held(&s.snap, &s.peers[i], limit)
+		if !forced { continue }
+		godot.print("odin: Netsync.server_tick: connection %d gets a full snapshot: it holds kind %s's id %d, despawned %d ticks ago (the limit: %d s)", i, s.cd.kinds[kind].name, id, age, ACK_LIMIT_S)
+	}
+}
+
+// Ends live connection index i from the server's side, and tells the game. Its on_event may itself
+// end or take in connections, or spawn and despawn.
+@(private)
+cut_conn :: proc(s: ^Server, e: ^endpoint.Endpoint, i: int, now_ns: i64) {
+	conn := s.live[i]
+	s.cut += 1
+	endpoint.disconnect(e, conn, now_ns)
+	if e.cfg.on_event != nil { e.cfg.on_event(e.cfg.user, e, {kind = .Disconnected, conn = conn}) }
+	if s.is_live[i] && s.live[i] == conn { conn_drop(s, i) }
+}
+
 // Captures the game's state as the next tick (s.snap.tick) and queues it for every connected
-// client, then sends each client's queued messages. False when the capture was refused (logged).
+// client, then sends each client's queued messages. A client whose acks fell ACK_LIMIT_S behind
+// is dropped, and on_event gets its Disconnected from inside this call (cut_silent). False when
+// the capture was refused (logged).
 server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	for live, i in s.is_live {
 		if live { msg_send_queued(&s.msgs[i], e, now_ns) }
@@ -406,6 +468,8 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 			s.dropped += 1
 		}
 	}
+	cut_silent(s, e, now_ns)
+	refresh_holders(s)
 	return true
 }
 
@@ -457,9 +521,10 @@ step_ranges :: proc(s: ^Server, begin, end: int) {
 // (set_always); a client with none of these gets none of the kind. dims is 2 or 3, radius the view
 // radius and the grid's cell size (a neighbourhood is the 3x3 or 3x3x3 cells around the view, or
 // within radius with set_view's exact). The kind's positions come from set_positions_2d or _3d.
-// A client's set holds at most max_relevant ids (past that it holds a window of them that moves
-// each tick, and logs an error), and a client connecting from now on holds at most twice that of the kind, so its
-// memory follows max_relevant, not the kind's max_n.
+// A client's set holds at most max_relevant ids (past that it holds every always-relevant id and,
+// in the places left, a window of the others that moves each tick, and logs an error), and a client
+// connecting from now on holds at most twice that of the kind, so its memory follows max_relevant,
+// not the kind's max_n.
 server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 0, max_relevant := 1024) -> bool {
 	if kind < 0 || kind >= len(s.interest) || s.interest[kind].max_n != 0 {
 		godot.error("odin: Netsync.server_interest: kind %d out of range or already culled", kind)
@@ -618,6 +683,7 @@ Client :: struct {
 	pred:       codec.Predict,
 	clock:      codec.Clock,
 	predicting: bool,
+	acked:      u32, // the newest snapshot client_frame sent an ack for
 }
 
 // cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
@@ -652,21 +718,33 @@ client_destroy :: proc(c: ^Client) {
 // ack goes out with the next client_send_input. A message batch fills c.inbox. Returns true when
 // the event was a snapshot or a message batch, which the game does not see as such; applied says
 // whether the state changed. A predicting client reconciles its predicted ids with each snapshot
-// applied (codec.predict_reconcile).
+// applied (codec.predict_reconcile). A new connection may be to a new server, whose ticks and
+// ids mean something else, so .Connected restarts the snapshots, the inputs, the clock and the
+// prediction (codec.client_reset): the game keeps the old state until the first snapshot applies,
+// which despawns every old id and spawns every new one.
 client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 	c.inbox.n = 0
 	#partial switch ev.kind {
 	case .Connected:
 		c.conn, c.connected = ev.conn, true
 		msg_conn_init(c.msgs, c.cd, &c.inbox, ev.conn)
+		codec.client_reset(&c.snap)
+		codec.input_client_reset(&c.input)
+		if c.predicting {
+			pred_bind(c)
+			codec.predict_reset(&c.pred)
+			codec.clock_reset(&c.clock)
+			c.acked = 0
+		}
 	case .Disconnected, .Timed_Out:
-		c.connected = false
+		if ev.conn == c.conn { c.connected = false } // else an old connection, replaced since
 	case .Message:
 		if ev.channel == CHANNEL_MSG {
 			if c.connected && ev.conn == c.conn { msg_take(c.cd, &c.inbox, c.msgs, ev) }
 			return true, false
 		}
 		if ev.channel != CHANNEL_FULL && ev.channel != CHANNEL_DELTA { return false, false }
+		if !c.connected || ev.conn != c.conn { return true, false } // an old connection's
 		applied = codec.client_apply(&c.snap, ev.data) == .None
 		if applied && c.predicting {
 			pred_bind(c)
@@ -678,8 +756,9 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 }
 
 // Queues message m (a pointer to the codec's Msg union) for the server; client_send_input sends
-// it. A batch it fills goes out now. False when m was refused (logged), not connected, or a send
-// failed (counted in c.msgs.dropped).
+// it. A batch it fills goes out now. False when m was not taken: refused (logged), not connected,
+// or the batch is full and its send was refused (counted in c.msgs.blocked), so queue it again
+// later. One that was taken arrives, once and in order, as long as the connection lasts.
 client_msg :: proc(c: ^Client, e: ^endpoint.Endpoint, m: ^$T, now_ns: i64) -> bool {
 	if !c.connected { return false }
 	return msg_queue(c.msgs, e, m, c.inbox.stride, size_of(T), now_ns)
@@ -726,8 +805,11 @@ client_predict :: proc(c: ^Client, inputs: []rawptr, max_pred: []int, step: code
 // the time since the last frame, runs the ticks codec.client_clock says are due through
 // codec.predict_tick, each from the input structs as they are now, and sends the queued messages
 // and the input packets: one every redundancy ticks and one after the last, so no tick's input is
-// skipped. No tick runs before the first snapshot. Returns the ticks run; false when not predicting
-// or connected, or a capture or send was refused.
+// skipped. While the clock waits out a jump and runs no tick, each new snapshot is still acked, in a
+// packet with no new input: the ticks of a few jumps without an ack could cost a full snapshot. No
+// tick runs before the first snapshot. When the snapshots stop, prediction freezes PRED_RING - 1
+// ticks (about 1 s at 60 Hz) later, until the next one (codec/clock.odin). Returns the ticks run;
+// false when not predicting or connected, or a capture or send was refused.
 client_frame :: proc(c: ^Client, e: ^endpoint.Endpoint, now_ns: i64) -> (ticks: int, ok: bool) {
 	if !c.predicting {
 		godot.error("odin: Netsync.client_frame: the client does not predict; call client_predict")
@@ -744,7 +826,13 @@ client_frame :: proc(c: ^Client, e: ^endpoint.Endpoint, now_ns: i64) -> (ticks: 
 		if (i + 1) % c.input.redundancy == 0 || i == ticks - 1 {
 			pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
 			ok = endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok && ok
+			c.acked = c.snap.newest
 		}
+	}
+	if ticks == 0 && c.clock.acc < 0 && c.acked != c.snap.newest {
+		pkt := codec.input_client_encode(&c.input, codec.client_ack(&c.snap))
+		ok = endpoint.send(e, c.conn, CHANNEL_INPUT, pkt, now_ns) == .Ok && ok
+		c.acked = c.snap.newest
 	}
 	return ticks, ok
 }

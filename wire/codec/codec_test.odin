@@ -9,6 +9,7 @@ package codec
 // --out wire/codec/codec_gen_plain_test.odin --prefix plain_ --no-shuffle (and no --seed).
 // example/build.sh checks all three are current.
 
+import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
@@ -29,12 +30,18 @@ rand_ship :: proc(g: rand.Generator, s: ^Test_Ship) {
 	s.team = Test_Team(rand.uint32(g) % 3)
 	s.flags = transmute(bit_set[Test_Flag; u8])u8(rand.uint32(g) & 0x1f)
 	s.alive = rand.uint32(g) & 1 == 1
-	s.heat = transmute(f32)rand.uint32(g)
+	s.heat = rand_finite(g)
 	s.score = i32(rand.uint32(g))
 	s.yaw = f(g, -10, 10) // wraps
 }
 
-// ship_eq compares heat (a raw f32, often a NaN here) by its bits.
+// Any bits but those of a NaN or an infinity, which no encoder sends.
+rand_finite :: proc(g: rand.Generator) -> f32 {
+	v := rand.uint32(g)
+	return transmute(f32)(v if is_finite(transmute(f32)v) else v ~ 0x0080_0000)
+}
+
+// ship_eq compares heat (a raw f32, so -0 too) by its bits.
 @(private = "file")
 ship_eq :: proc(a, b: Test_Ship) -> bool {
 	a, b := a, b
@@ -513,4 +520,11 @@ lane_plain_range :: proc(t: ^testing.T) {
 		testing.expectf(t, got == c.ok, "zz %v: decode ok %v, want %v", c.zz, got, c.ok)
 		if c.ok { testing.expect_value(t, blk, c.want) }
 	}
+}
+
+// A packet in a heap block of its exact length, not in the test runner's own allocators, so
+// AddressSanitizer catches a read past its end. The caller frees it, with the heap allocator.
+@(private)
+exact_copy :: proc(pkt: []u8) -> []u8 {
+	return slice.clone(pkt, runtime.heap_allocator())
 }
