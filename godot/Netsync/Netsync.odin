@@ -55,7 +55,7 @@ Msg_Conn :: struct {
 	e:            ^endpoint.Endpoint, // for the send proc, set before each put and flush
 	conn:         endpoint.Conn_Handle,
 	now_ns:       i64,
-	dropped:      int, // batches endpoint.send refused (a full reliable window, or the peer gone)
+	blocked:      int, // sends endpoint.send refused (a full reliable window): the batch waits for the next
 	// Incoming batches, and the ones refused. The sender is a codec of the same build_hash, so a
 	// refused batch is never packet loss (the channel is reliable): the peer is broken or hostile.
 	stats:        codec.Msg_Stats,
@@ -118,8 +118,12 @@ msg_conn_init :: proc(mc: ^Msg_Conn, cd: ^codec.Codec, ib: ^Inbox, conn: endpoin
 @(private)
 msg_conn_send :: proc(user: rawptr, batch: []u8) -> bool {
 	mc := (^Msg_Conn)(user)
-	if endpoint.send(mc.e, mc.conn, CHANNEL_MSG, batch, mc.now_ns) == .Ok { return true }
-	mc.dropped += 1
+	err := endpoint.send(mc.e, mc.conn, CHANNEL_MSG, batch, mc.now_ns)
+	if err == .Ok { return true }
+	mc.blocked += 1
+	if mc.blocked == 1 {
+		godot.warn("odin: Netsync: connection %d takes no messages for now (%v): the queued ones wait, a full batch refuses more (logged once a connection)", mc.conn.index, err)
+	}
 	return false
 }
 
@@ -351,8 +355,9 @@ server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []r
 }
 
 // Queues message m (a pointer to the codec's Msg union) for conn; server_tick sends it. A batch
-// it fills goes out now. False when m was refused (logged), conn is gone, or a send failed
-// (counted in s.msgs[conn.index].dropped).
+// it fills goes out now. False when m was not taken: refused (logged), conn is gone, or the batch
+// is full and its send was refused (counted in s.msgs[conn.index].blocked), so queue it again
+// later. One that was taken arrives, once and in order, as long as the connection lasts.
 server_msg :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle, m: ^$T, now_ns: i64) -> bool {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return false }
@@ -689,8 +694,9 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 }
 
 // Queues message m (a pointer to the codec's Msg union) for the server; client_send_input sends
-// it. A batch it fills goes out now. False when m was refused (logged), not connected, or a send
-// failed (counted in c.msgs.dropped).
+// it. A batch it fills goes out now. False when m was not taken: refused (logged), not connected,
+// or the batch is full and its send was refused (counted in c.msgs.blocked), so queue it again
+// later. One that was taken arrives, once and in order, as long as the connection lasts.
 client_msg :: proc(c: ^Client, e: ^endpoint.Endpoint, m: ^$T, now_ns: i64) -> bool {
 	if !c.connected { return false }
 	return msg_queue(c.msgs, e, m, c.inbox.stride, size_of(T), now_ns)

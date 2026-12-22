@@ -924,8 +924,8 @@ net_case_messages_on :: proc(name: string, backend: transport.Backend, jitter_ns
 		mc.refused == 1 &&
 		mc.stats.faults[.Length] == 1 &&
 		mc.stats.messages == NET_MSGS &&
-		mc.dropped == 0 &&
-		s.client.msgs.dropped == 0 &&
+		mc.blocked == 0 &&
+		s.client.msgs.blocked == 0 &&
 		s.client.msgs.refused == 0 &&
 		s.client.msgs.stats.messages == NET_MSGS
 	line := fmt.tprintf(
@@ -943,6 +943,63 @@ net_case_messages_on :: proc(name: string, backend: transport.Backend, jitter_ns
 		v.bad_acks,
 		s.se.t.stats.cond_dropped + s.ce.t.stats.cond_dropped,
 		s.se.t.stats.cond_duped + s.ce.t.stats.cond_duped,
+	)
+	return line, ok
+}
+
+// 3 seconds in which nothing arrives either way, the client queuing 8 messages a tick all along and
+// queuing one again until it is taken: its reliable window fills, sends are refused, and once the
+// link is back every message that was taken arrives, once and in order, and so does its echo. The
+// first refusal is one warning.
+net_case_messages_silent :: proc() -> (string, bool) {
+	name := "messages over 3 s of silence"
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 9, .Encrypted, 0, 0, false) { return fmt.tprintf("%s: open refused", name), false }
+	if _, ok := net_sim_join(s, 64, 4, 200); !ok { return fmt.tprintf("%s: no connection", name), false }
+	sent, waited := 0, 0
+	for t in 0 ..< 240 {
+		if t == 30 || t == 210 {
+			loss := 1000 if t == 30 else 0
+			transport.conditioner_set_rates(&s.se.t, loss, 0)
+			transport.conditioner_set_rates(&s.ce.t, loss, 0)
+		}
+		for _ in 0 ..< 8 {
+			m := net_msg_want(sent)
+			if !Netsync.client_msg(&s.client, &s.ce, &m, s.now) {
+				waited += 1
+				break
+			}
+			sent += 1
+		}
+		net_sim_tick(s, 64, 4)
+	}
+	for t := 0; t < 600 && len(s.heard_c) < sent; t += 1 { net_sim_tick(s, 64, 4) }
+	mc := &s.server.msgs[s.server.live[0].index]
+	ok :=
+		net_sim_converged(s, 1, 64, 4) &&
+		s.client.connected &&
+		s.bad == 0 &&
+		waited > 0 &&
+		s.client.msgs.blocked > 0 &&
+		mc.blocked == 0 &&
+		len(s.heard_s) == sent &&
+		len(s.heard_c) == sent &&
+		net_msgs_in_order(s.heard_s[:]) &&
+		net_msgs_in_order(s.heard_c[:]) &&
+		mc.refused == 0 &&
+		s.client.msgs.refused == 0
+	line := fmt.tprintf(
+		"%s %s (sent %d, server got %d, client got %d; %d sends refused, %d ticks waited; server's refused %d)",
+		name,
+		"ok" if ok else "FAIL",
+		sent,
+		len(s.heard_s),
+		len(s.heard_c),
+		s.client.msgs.blocked,
+		waited,
+		mc.blocked,
 	)
 	return line, ok
 }
@@ -1009,7 +1066,7 @@ net_case_message_edges :: proc() -> (string, bool) {
 		over == .Too_Big &&
 		mc.refused == 2 &&
 		mc.stats.faults[.Length] == 2 &&
-		mc.dropped == 0 &&
+		mc.blocked == 0 &&
 		same(s.heard_s[:], want[:]) &&
 		same(s.heard_c[:], want[:]) &&
 		s.client.msgs.refused == 0 &&
@@ -1040,6 +1097,7 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_fuzz,
 		net_case_messages,
 		net_case_messages_uring,
+		net_case_messages_silent,
 		net_case_message_edges,
 		net_case_udp_encrypted,
 		net_case_udp_plaintext,

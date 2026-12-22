@@ -458,15 +458,20 @@ Netsync.server_msg(&server, e, conn, &m, now_ns) // or Netsync.client_msg(&clien
 
 `server_msg` and `client_msg` queue a message; `server_tick` and `client_send_input` send what is
 queued, as one batch on `CHANNEL_MSG`. A batch that fills (1 KiB) goes out at once, and a message
-larger than a batch goes alone, up to 64 KiB. Read what came in after a `server_event` or
+larger than a batch goes alone, up to 64 KiB. When the endpoint takes no more (the peer is silent
+and the reliable window is full) the open batch waits and goes with a later send; once it is full
+too, `server_msg` and `client_msg` return false and the message was not taken: queue it again later.
+They also return false for a message that is itself refused (logged; see below), where trying again
+never works, and for a connection that is gone. `blocked` in the connection's `Msg_Conn` tells them
+apart: it rises only when the endpoint took no more. A message for which they returned true arrives,
+once and in order, as long as the connection lasts. Read what came in after a `server_event` or
 `client_event` with `Netsync.inbox(&server.inbox, Net_Msg)`; the slice, and the strings in it, are
 valid until the next event.
 
 Each side has one Inbox: `MSG_BATCH_MAX` (256) decode slots, the codec's arena (its bound for one
 batch, so a valid peer never runs out) and a 64 KiB scratch for a lone large message, shared by
-every connection. Each connection has a `Msg_Conn`: its batch, `dropped` (batches `endpoint.send`
-refused: a full reliable window, or the peer gone), `stats` (batches and messages decoded, and
-faults) and `refused`.
+every connection. Each connection has a `Msg_Conn`: its batch, `blocked` (sends `endpoint.send`
+refused, the first of them logged), `stats` (batches and messages decoded, and faults) and `refused`.
 
 Encode never sends what decode would refuse: an out-of-range number is clamped and a NaN, an
 overlong string or slice, a string that is not UTF-8 or a disallowed nil is refused, each logged

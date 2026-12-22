@@ -434,6 +434,49 @@ msg_batches :: proc(t: ^testing.T) {
 	testing.expect(t, !msg_flush(&r.o))
 }
 
+// A send that is refused loses nothing: the open batch stays, and the message that needed the send
+// is not taken. Each message is queued again until it is, flushes refused in between: the batches
+// are to the byte those of a sender that is never refused. Small messages, a batch full by count,
+// and messages staged, that split a batch, or that go alone.
+@(test)
+msg_send_refused :: proc(t: ^testing.T) {
+	c := codec_of(t, msg_codec)
+	rs := rand.create(21)
+	g := rand.default_random_generator(&rs)
+	r := rig_make(c)
+	defer rig_free(r)
+	msgs := make([]Msg_Msg, 1400, context.temp_allocator)
+	refused, lone := 0, 0
+	for &m, i in msgs {
+		switch {
+		case i < 600: m = Test_Chat{team = Test_Team(i % 3)}
+		case i % 50 < 2: m = Test_Bulk{blob = make([]u8, 2500 + i / 4, context.temp_allocator), need = Test_Item{}, shape = Test_Id{}, rot = 1}
+		case: m = rand_msg(g)
+		}
+		taken := false
+		for tries := 0; !taken; tries += 1 {
+			if tries == 200 { testing.expectf(t, false, "message %d never taken", i); return }
+			count, n, at := r.o.count, len(r.sink.batches), bits.written(&r.o.w)
+			r.sink.fail = true
+			testing.expect_value(t, msg_flush(&r.o), count == 0)
+			r.sink.fail = rand.uint32(g) % 4 != 0
+			taken = msg_msg_put(&r.o, m)
+			if taken { continue }
+			refused += 1
+			testing.expect(t, r.sink.fail && len(r.sink.batches) == n)
+			testing.expect(t, r.o.count == count && bits.written(&r.o.w) == at)
+			lone += int(count == 0)
+		}
+	}
+	r.sink.fail = false
+	testing.expect(t, msg_flush(&r.o))
+	want, ok := encode(c, msgs)
+	testing.expect(t, ok)
+	testing.expectf(t, same_batches(r.sink.batches[:], want), "%d batches, %d without a refusal", len(r.sink.batches), len(want))
+	testing.expectf(t, refused > 100 && lone > 10, "%d refused, %d of them a message alone", refused, lone)
+	free_all(context.temp_allocator)
+}
+
 // Small messages fill a batch by count before bytes: each batch stops at MSG_BATCH_MAX and decodes.
 @(test)
 msg_batch_count :: proc(t: ^testing.T) {

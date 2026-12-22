@@ -68,7 +68,7 @@ Msg_Log :: struct {
 
 Msg_Send_Proc :: #type proc(user: rawptr, batch: []u8) -> bool
 
-// The batch being built for one peer.
+// The batch being built for one peer. A batch whose send is refused stays open, to be sent again.
 Msg_Out :: struct {
 	w:     bits.Writer,
 	count: int,
@@ -100,7 +100,8 @@ msg_arena_reset :: #force_inline proc "contextless" (a: ^Msg_Arena) {
 }
 
 // Queues one message (a pointer to the generated Msg union). A batch that it would overflow is sent
-// first. False when the message was refused (logged) or a send failed.
+// first. True: the message is in the open batch or sent. False: it was not taken, being refused
+// itself (logged) or because a send was; the messages taken before it are kept.
 msg_put :: proc(o: ^Msg_Out, m: rawptr) -> bool {
 	// A batch holds at most MSG_BATCH_MAX messages: decode refuses more (Fault.Length).
 	if o.count == MSG_BATCH_MAX && !msg_flush(o) { return false }
@@ -148,10 +149,10 @@ msg_end :: #force_inline proc(o: ^Msg_Out, w: bits.Writer, staged, ok: bool) -> 
 }
 
 // A message written onto the open batch that ran past it: the batch is sent without it, then the
-// message's bits move to the front of the buffer as the new batch's first.
+// message's bits move to the front of the buffer as the new batch's first. When the send is refused
+// the batch stays as it was, open, and the message is not taken: o.w still ends before it.
 @(private = "file", cold)
 msg_split :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
-	o.split += 1
 	start := bits.written(&o.w)
 	n := bits.written(w) - start
 	bits.finish(w)
@@ -164,14 +165,16 @@ msg_split :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	buf[b] &= u8((1 << uint(start % 8)) - 1)
 	sent := o.send(o.user, buf[:b + 1])
 	buf[b] = keep
+	if !sent { return false }
+	o.split += 1
 	bits.move_down(buf, start, n)
 	o.w = bits.writer_at(buf, n)
 	o.count = 1
-	return sent
+	return true
 }
 
 // A staged message: onto the open batch if it fits, else onto a new one, else alone, as its own
-// batch straight from the scratch buffer.
+// batch straight from the scratch buffer. Not taken when a send is refused.
 @(private = "file")
 msg_stage :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	o.staged += 1
@@ -200,15 +203,17 @@ msg_stage :: proc(o: ^Msg_Out, w: ^bits.Writer) -> bool {
 	return o.send(o.user, o.big[:size])
 }
 
-// Sends the open batch, if any.
+// Sends the open batch, if any. False when the send was refused: the batch stays open with all its
+// messages, for the next flush.
 msg_flush :: proc(o: ^Msg_Out) -> bool {
 	if o.count == 0 { return true }
-	bits.put(&o.w, 0, 1)
-	n, _ := bits.finish(&o.w)
-	buf := o.w.buf
-	o.w = bits.writer(buf)
+	w := o.w // o.w keeps the batch's bits; only the bytes past them are written here
+	bits.put(&w, 0, 1)
+	n, _ := bits.finish(&w)
+	if !o.send(o.user, w.buf[:n]) { return false }
+	o.w = bits.writer(w.buf)
 	o.count = 0
-	return o.send(o.user, buf[:n])
+	return true
 }
 
 // Decodes one batch into out (cap slots of c.msgs.stride bytes). On a fault nothing is kept: n is 0,
