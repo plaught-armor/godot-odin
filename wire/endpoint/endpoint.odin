@@ -116,17 +116,18 @@ package endpoint
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
 // the same welcome. Hellos are rate limited per source IP (a keyed hash into HELLO_BUCKETS token
 // buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst).
-// When the global bucket is under half full, or half of max_conns are pending, the server is
-// under load and answers a hello that has no valid cookie with a cookie (a keyed MAC of the
-// address, client id and time), doing no Diffie-Hellman until the client proves it receives at
-// its address.
+// When the global bucket is under half full, or half of the slots no confirmed connection holds are
+// pending, the server is under load and answers a hello that has no valid cookie with a cookie (a
+// keyed MAC of the address, client id and time), doing no Diffie-Hellman until the client proves it
+// receives at its address. A server whose slots are all confirmed refuses Full at once.
 //
 // A welcomed connection is pending until the first authenticated data packet from the client (the
 // client sends one as soon as it reads the welcome). Anyone holding the server's public key can
 // forge a valid hello from a spoofed address, so a pending slot is no connection: it emits no
 // Connected event, the game cannot send on it, and it expires PENDING_TIMEOUT_NS after its welcome.
-// A spoofer cannot echo a cookie, so it holds at most half the slots. When no slot is free, a
-// hello takes the oldest pending slot, never a confirmed one, before the server refuses Full.
+// A spoofer cannot echo a cookie, so it holds at most half, rounded up, of the slots that are not
+// confirmed. When no slot is free, a hello takes the oldest pending slot, never a confirmed one; it
+// always has a valid cookie then, since every slot left is pending.
 //
 // A connected peer that has sent nothing for KEEPALIVE_NS gets an empty data packet; one that
 // has received nothing for TIMEOUT_NS times out.
@@ -476,6 +477,7 @@ Endpoint :: struct {
 	txn:        int,
 	op:         Open_Packet,
 	npending:   int, // server: conns in .Pending
+	nconfirmed: int, // server: conns in .Connected
 	now:        i64,
 	thread:     int,
 	offer:      crypto.Cipher, // .Encrypted: what a client offers, and what a server names in a refuse
@@ -711,6 +713,7 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 	if c.state == .Connected && e.cfg.role == .Server {
 		addr_remove(e, ci, c.addr)
 		if c.probation { addr_remove(e, ci, c.old_addr) }
+		e.nconfirmed -= 1
 	}
 	if c.state == .Pending {
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
@@ -1007,6 +1010,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		if typ == .Disconnect { conn_free(e, ci); return }
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
 		e.npending -= 1
+		e.nconfirmed += 1
 		c.state = .Connected
 		addr_insert(e, ci)
 		h := handle_of(e, ci)
@@ -1407,8 +1411,13 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		send_refuse(e, from, client_id, .Cipher_Mismatch)
 		return
 	}
+	if e.nconfirmed == len(e.conns) {
+		e.stats.conns_full += 1
+		send_refuse(e, from, client_id, .Full)
+		return
+	}
 	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
-	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending >= max(1, e.cfg.max_conns / 2)
+	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending * 2 >= len(e.conns) - e.nconfirmed
 	if loaded && !cookie_valid(e, from, client_id, cookie) {
 		if cookie[0] | cookie[1] | cookie[2] | cookie[3] != 0 { e.stats.cookie_bad += 1 }
 		send_cookie(e, from, client_id)
@@ -1420,11 +1429,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		if c.state == .Free { ci = i; break }
 		if c.state == .Pending && (oldest < 0 || c.start_ns < e.conns[oldest].start_ns) { oldest = i }
 	}
-	if ci < 0 && oldest < 0 {
-		e.stats.conns_full += 1
-		send_refuse(e, from, client_id, .Full)
-		return
-	}
+	assert(ci >= 0 || (oldest >= 0 && loaded), "wire: a slot was taken from a pending client for a hello without a cookie")
 	// Message 1 is read into a local state first, so a hello that fails evicts nobody.
 	hs: crypto.Handshake
 	payload := body
