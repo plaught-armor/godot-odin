@@ -27,6 +27,8 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.misuse_odin_parent": "logs a refusal on purpose; parent_test.gd runs it",
 	"Bag.misuse_null": "stops the build on purpose; crash_test.gd runs it",
 	"Bag.misuse_overflow": "stops the build on purpose; crash_test.gd runs it",
+	"Bag.misuse_overrun": "stops the build on purpose; crash_test.gd runs it",
+	"Bag.misuse_heap": "stops the build on purpose; crash_test.gd runs it",
 	"Bag.lib_path": "the absolute path of the build",
 	"Bag.scene_paths": "needs the scenepaths scenes; test.gd runs it",
 	"Bag.scene_paths_broken": "logs errors on purpose; test.gd runs it",

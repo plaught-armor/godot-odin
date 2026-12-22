@@ -461,6 +461,12 @@
 		<method name="misuse_co_overflow">
 			<description>The same recursion in a coroutine, whose stack is 1 MiB with a guard page below it: the fault on the guard page reaches the same report.</description>
 		</method>
+		<method name="misuse_overrun">
+			<description>Writes past the end of a heap block, as example/build.sh checks with crash_test.gd: glibc finds the next block's size gone when this one is freed and calls [code]abort[/code], whose SIGABRT reaches the fatal-signal report. The block is too big for the thread's cache, which checks less. A block freed twice ends the same way, but not each time: the allocator then reads a pointer glibc wrote over.</description>
+		</method>
+		<method name="misuse_heap">
+			<description>Writes over the links of a freed block, as example/build.sh checks with crash_test.gd: the next allocation faults inside [code]malloc[/code], with the heap's lock held, and the report must not need it.</description>
+		</method>
 		<method name="misuse_odin_parent">
 			<description></description>
 		</method>

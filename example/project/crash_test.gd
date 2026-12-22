@@ -7,6 +7,9 @@ extends SceneTree
 #   overflow  a recursion past the end of the main thread's stack
 #   co_overflow  the same recursion past the end of a coroutine's stack
 #   mix_panic an Odin `panic` inside a real-time `_mix` on the audio thread, logged first too
+#   group     a write through a null pointer by every call of a worker group, on many threads, microseconds apart
+#   overrun   a write past the end of a heap block, which glibc stops with `abort`
+#   heap      a corrupted heap on a pool thread, which faults inside `malloc` with its lock held
 # Reaching the end is the failure.
 
 
@@ -26,6 +29,19 @@ func _initialize() -> void:
 		"mix_panic":
 			_mix_panic()
 			return
+		"group":
+			# The threads meet at one moment, then fault 20 microseconds apart: some fault while the
+			# first one's report is written.
+			var start: int = Time.get_ticks_usec() + 20000
+			var each: Callable = func(i: int) -> void:
+				while Time.get_ticks_usec() < start + i * 20:
+					pass
+				b.misuse_null(0)
+			WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(each, 64))
+		"overrun":
+			b.misuse_overrun()
+		"heap":
+			WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(b.misuse_heap))
 		_:
 			print("crash: FAIL unknown mode '%s'" % mode)
 			quit(1)

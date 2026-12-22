@@ -504,6 +504,37 @@ if [ $# -gt 0 ]; then
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "coroutine overflow report: PASS"
+	# The engine's own handler hides two failures an exported game has, which runs without one, so these
+	# leave it out. Every call of a worker group writes through a null pointer, on many threads at once:
+	# the first one's report is whole, and there is no second. That is a race, so it runs three times. A
+	# write past a heap block ends in glibc's abort. A heap broken on a pool thread faults inside malloc,
+	# with the heap's lock held.
+	for row in "group 139 SIGSEGV null" "group 139 SIGSEGV null" "group 139 SIGSEGV null" "overrun 134 SIGABRT overrun" "heap 139 SIGSEGV heap"; do
+		read -r mode code signal proc <<<"$row"
+		status=0
+		crash=$(timeout 60 "$1" --disable-crash-handler --headless --path project -s crash_test.gd -- "$mode" 2>&1) || status=$?
+		clean "$mode crash" "$crash"
+		if [ "$status" -ne "$code" ] ||
+			[ "$(grep -c '^odin: fatal signal' <<<"$crash")" -ne 1 ] ||
+			! grep -q "^odin: fatal signal $signal," <<<"$crash" ||
+			! grep -q "^0x[0-9a-f]*: example::bag_misuse_$proc at .*/extras.odin:[0-9]" <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "$mode report: FAIL exit $status"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "$mode report: PASS"
+	done
+	# The same broken heap with the engine's handler in place, which waits for the heap's lock for good.
+	# The report's SIGALRM ends the process after two minutes, so this runs beside the steps below, and
+	# the end of this script looks at it.
+	timeout 240 "$1" --headless --path project -s crash_test.gd -- heap >"$scratch/hang.txt" 2>&1 &
+	hang_pid=$!
+	for _ in {1..200}; do
+		if grep -q '^odin: this report is also in .*\.log$' "$scratch/hang.txt"; then break; fi
+		sleep 0.1
+	done
+	kept=$(sed -n 's/^odin: this report is also in //p' "$scratch/hang.txt")
+	[ -n "$kept" ] && rm -f "$kept"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
 	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
@@ -844,4 +875,11 @@ while c.recv(65536): pass
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "optimized bounds report: PASS"
+	# The hang started above: the report is there, and SIGALRM (128 + 14) ended the process.
+	status=0
+	wait "$hang_pid" || status=$?
+	if [ "$status" -ne 142 ] || ! grep -q '^0x[0-9a-f]*: example::bag_misuse_heap at .*/extras.odin:[0-9]' "$scratch/hang.txt"; then
+		tail -30 "$scratch/hang.txt"; echo "hang after the report: FAIL exit $status"; exit 1
+	fi
+	echo "hang after the report: PASS"
 fi

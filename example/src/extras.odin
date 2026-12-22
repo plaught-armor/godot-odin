@@ -279,6 +279,8 @@ register_extras :: proc() {
 	godot.method(b, "misuse_null", bag_misuse_null, {"at"})
 	godot.method(b, "misuse_overflow", bag_misuse_overflow, {"depth"})
 	godot.method(b, "misuse_co_overflow", bag_misuse_co_overflow, {"depth"})
+	godot.method(b, "misuse_overrun", bag_misuse_overrun)
+	godot.method(b, "misuse_heap", bag_misuse_heap)
 	godot.method(b, "misuse_odin_parent", bag_misuse_odin_parent, {"child", "parent"})
 	godot.method(b, "bump_all", bag_bump_all, {"xs"})
 	godot.method(b, "range_of", bag_range_of, {"n"})
@@ -5716,6 +5718,31 @@ bag_misuse_null :: proc(self: ^Bag, at: i64) {
 	if p == nil {
 		p^ = 1
 	}
+}
+
+// Writes past the end of a heap block, as example/build.sh checks with crash_test.gd: glibc finds the
+// next block's size gone when this one is freed and calls `abort`, whose SIGABRT reaches the
+// fatal-signal report. The block is too big for the thread's cache, which checks less. A block freed
+// twice ends the same way, but not each time: the allocator then reads a pointer glibc wrote over.
+bag_misuse_overrun :: proc(self: ^Bag) {
+	block := make([]u8, 5000)
+	past := ([^]u8)(raw_data(block))
+	for i in len(block) ..< len(block) + 64 { intrinsics.volatile_store(&past[i], 0xff) }
+	delete(block)
+}
+
+// Writes over the links of a freed block, as example/build.sh checks with crash_test.gd: the next
+// allocation faults inside `malloc`, with the heap's lock held, and the report must not need it.
+bag_misuse_heap :: proc(self: ^Bag) {
+	freed := make([]u8, 5000)
+	guard := make([]u8, 5000)
+	links := ([^]u64)(raw_data(freed))
+	delete(freed)
+	intrinsics.volatile_store(&links[0], 0x4141414141414141)
+	intrinsics.volatile_store(&links[1], 0x4141414141414141)
+	next := make([]u8, 9000)
+	delete(next)
+	delete(guard)
 }
 
 // Recurses `depth` times, 4 KiB of stack each, which overflows the main thread's stack for a depth

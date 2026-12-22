@@ -191,12 +191,18 @@ The library's context sends Odin's own reporting to the engine too:
 
 ### Crash reports
 
-On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's frames
+On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT), `godot/crash.odin` prints this library's frames
 with their Odin file and line to stderr, then hands the signal to the engine's crash handler, which
 prints its report as before.
 
 - The trap that ends a failed assert, a `panic` or a bounds check raises SIGILL, so those report
   too. In a `-debug` build the report of a bounds check says so.
+- SIGABRT is how glibc stops a program whose heap it found broken, by a double `delete` or a write
+  past a block's end. The report shows where it was found, which may be long after the bug.
+- A fault on a worker thread reports as one on the main thread does. When several threads fault at
+  once, as one bug in a `run_group` or `parallel_for` makes them do, the first one reports.
+- A fault inside `malloc` hangs the engine's own handler, which allocates. So 120 seconds after the
+  fault a SIGALRM ends the process, if nothing else has. The report is on stderr long before that.
 - Lines need a `-debug` build. No outside tool runs: at install, `godot/crash_lines.odin` reads the
   library's ELF symbol table and DWARF 2 to 5 line table into memory, and the handler looks the
   frames up there.
