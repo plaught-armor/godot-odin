@@ -86,8 +86,13 @@ report, ok := godot.save_load("user://slot1.save", cols[:])
 Column names are unique within a table and at most 255 bytes. A pool's handles stay valid across
 a save and load, so handle columns keep pointing at the same entities.
 
-`save_write` writes the file to `<path>.tmp`, flushes it, checks it for errors and renames it over
-`path`: a save that fails part way leaves the old file whole.
+`save_write` writes the file to `<path>.tmp`, syncs it to the disk and renames it over `path`. When
+any of these steps fails, as on a full disk, it logs one engine error that names the step, removes
+`<path>.tmp` and returns false, and the old file is still whole. A power cut leaves the old file or
+the new one, never a part of one. On Linux the directory is synced after the rename too, so a save
+that returned true is still there after a power cut; if only that last sync fails, the new save is
+in place, an error is logged and the result is true. The syncs wait for the disk, which can take
+many milliseconds: save where a hitch does not show.
 
 `save_load(path, cols, max_bytes, allocator)` refuses a file over `max_bytes` (256 MiB by default)
 before it reads it. It then checks, in order: the header, the checksum over everything after it,

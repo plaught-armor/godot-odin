@@ -155,7 +155,7 @@ The `_text` procs take Odin text and compare in place, with no String made. Inva
 | `image_read(img) -> []u8` | An Image's pixel bytes, borrowed, laid out as `image_get_format` says. |
 | `image_write(img) -> []u8` | The same, writable. A texture made from `img` sees the writes only once updated from it. |
 | `file_read(f, dst) -> int` | Reads up to `len(dst)` bytes of `f` into `dst` and returns how many, without a PackedByteArray. |
-| `file_write(f, src)` | Writes `src` to `f`. `file_access_get_error` reports a failure. |
+| `file_write(f, src)` | Writes `src` to `f`. `file_access_get_error` reports a failed write, but not one of the last 4095 bytes: the C library holds those until the flush or close, and the engine drops their result. To be sure of a file, read its length back after the close, or write it with `core:os`. |
 
 ## Timings
 
