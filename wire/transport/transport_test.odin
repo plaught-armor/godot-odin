@@ -191,3 +191,88 @@ test_conditioner :: proc(t: ^testing.T) {
 	// 10000 sent, 20% lost, 5% of the rest doubled: about 8400.
 	testing.expect(t, d1 > 8100 && d1 < 8700)
 }
+
+// Refused addresses inside a batch cost only their own datagrams. Loopback delivers in order, so the
+// others arrive in order; port 0 is refused with EINVAL.
+@(test)
+test_udp_send_refused :: proc(t: ^testing.T) {
+	for sb in ([2]Backend{.Udp, .Uring}) {
+		a, b: Transport
+		if !udp_pair(t, &a, &b, false, false, sb, .Udp) { return }
+		defer { close(&a); close(&b) }
+		to := local(&b)
+		bad := [?]int{0, 20, 21, 49}
+		bytes := 0
+		tx := tx_begin(&a, 50)
+		for &d, i in tx {
+			fill(&d, 100 + i, i, to)
+			if slice.contains(bad[:], i) { d.addr.port = 0 } else { bytes += d.len }
+		}
+		testing.expect_value(t, send_batch(&a, 50, 0), 46)
+		testing.expect_value(t, a.stats.tx_datagrams, 46)
+		testing.expect_value(t, a.stats.tx_dropped, 4)
+		testing.expect_value(t, a.stats.tx_bytes, bytes)
+		testing.expect_value(t, refused_drain(t, &b, 100, 1, bad[:]), 46)
+	}
+}
+
+// The same for GSO runs: a refused run is dropped whole, and a run the kernel answers with EIO
+// after it goes out datagram by datagram.
+@(test)
+test_udp_send_refused_gso :: proc(t: ^testing.T) {
+	for eio in ([2]bool{false, true}) {
+		a, b: Transport
+		if !udp_pair(t, &a, &b, true, false, .Udp, .Udp) { return }
+		defer { close(&a); close(&b) }
+		to := local(&b)
+		bad: [10]int
+		for &x, i in bad { x = i }
+		if !eio { for &x in bad { x += 10 } } // the middle run of three; with eio the first
+		tx := tx_begin(&a, 30)
+		for &d, i in tx {
+			fill(&d, 200, i, to)
+			if slice.contains(bad[:], i) { d.addr.port = 0 }
+		}
+		if eio { udp_send_fault = {.EIO, 1} }
+		testing.expect_value(t, send_batch(&a, 30, 0), 20)
+		testing.expect_value(t, a.udp.gso, !eio)
+		testing.expect_value(t, a.stats.tx_datagrams, 20)
+		testing.expect_value(t, a.stats.tx_dropped, 10)
+		testing.expect_value(t, a.stats.tx_bytes, 20 * 200)
+		testing.expect_value(t, refused_drain(t, &b, 200, 0, bad[:]), 20)
+	}
+}
+
+// Receives what a refused-address test sent: datagram i is base + step * i bytes, those in bad never
+// arrive, the rest come in order.
+@(private = "file")
+refused_drain :: proc(t: ^testing.T, b: ^Transport, base, step: int, bad: []int) -> int {
+	got, i := 0, 0
+	for idle := 0; idle < 2000; {
+		rx := recv_batch(b, 0)
+		for d in rx {
+			for slice.contains(bad, i) { i += 1 }
+			testing.expectf(t, same(d, base + step * i, i), "datagram %d differs", i)
+			i += 1
+			got += 1
+		}
+		recv_done(b)
+		idle = 0 if len(rx) > 0 else idle + 1
+	}
+	return got
+}
+
+// A buffer from port 0 is dropped and counted, whole or cut by GRO; one from any other port is not.
+@(test)
+test_rx_port0 :: proc(t: ^testing.T) {
+	a, b: Transport
+	if !udp_pair(t, &a, &b, false, false, .Udp, .Udp) { return }
+	defer { close(&a); close(&b) }
+	buf: [300]u8
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), 0, 0), 0)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), 100, 0), 0)
+	testing.expect_value(t, b.stats.rx_port0, 2)
+	testing.expect_value(t, b.stats.rx_datagrams, 0)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 1), 100, 0), 3)
+	testing.expect_value(t, b.stats.rx_port0, 2)
+}

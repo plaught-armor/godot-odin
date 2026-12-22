@@ -93,6 +93,7 @@ Stats :: struct {
 	rx_datagrams: int,
 	rx_bytes:     int,
 	rx_truncated: int,
+	rx_port0:     int, // received buffers dropped: source port 0, which the kernel sends nothing to
 	rx_calls:     int,
 	gro_batches:  int, // received buffers the kernel had coalesced
 	cond_dropped: int, // lost by the conditioner, or its queue full

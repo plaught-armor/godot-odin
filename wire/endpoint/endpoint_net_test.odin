@@ -118,3 +118,31 @@ empties_case :: proc(t: ^testing.T, backend: transport.Backend) {
 
 @(test) test_net_empties_uring :: proc(t: ^testing.T) { empties_case(t, .Uring) }
 @(test) test_net_empties_udp :: proc(t: ^testing.T) { empties_case(t, .Udp) }
+
+// A client whose address the kernel refuses to send to (port 0: the transport drops it on receive,
+// so the test hands the packet to the endpoint) must not cost the other client its packets, which
+// share the send batch.
+@(test)
+test_net_refused_address :: proc(t: ^testing.T) {
+	x: Trio
+	if !trio_open(t, &x, .Udp) { return }
+	defer { close(&x.a, x.now); close(&x.b, x.now); close(&x.s, x.now); logs_reset() }
+	flush(&x.a, x.now)
+	for _ in 0 ..< 2 {
+		x.a.conns[0].last_long_ns = min(i64) / 2
+		pkt_begin(&x.a, 0, .Data)
+		d := x.a.op.d
+		pkt_end(&x.a)
+		b: [2048]u8
+		n := copy(b[:], d.buf[:d.len])
+		x.a.txn -= 1
+		dg := transport.Datagram{buf = b[:], len = n, addr = transport.addr4(127, 0, 0, 1, 0)}
+		x.s.now = x.now
+		packet_in(&x.s, &dg)
+	}
+	dropped := x.s.t.stats.tx_dropped
+	up, down := run(&x)
+	testing.expect_value(t, up, 600)
+	testing.expect_value(t, down, 600)
+	testing.expect(t, x.s.t.stats.tx_dropped > dropped) // the server did send to port 0
+}
