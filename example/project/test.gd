@@ -394,10 +394,23 @@ func _check_extras() -> int:
 	if b2.shout("hé") != "hé!¡?hé" or b2.shout("") != "!¡?":
 		print("FAIL: Bag.shout gave %s and %s" % [b2.shout("hé"), b2.shout("")])
 		failures += 1
-	for case: Array in [[0, 64], [1, 64], [63, 64], [64, 64], [65, 64], [100003, 1000], [5, 1]]:
+	for case: Array in [[0, 64], [1, 64], [63, 64], [64, 64], [65, 64], [100003, 1000], [5, 1], [5, 9223372036854775807]]:
 		if not b2.parallel_visits(case[0], case[1]):
 			print("FAIL: Bag.parallel_visits(%d, %d) missed or repeated an index" % [case[0], case[1]])
 			failures += 1
+	for outer: int in [2, 64, 200]:
+		if not b2.nested_visits(outer, false) or not b2.nested_visits(outer, true):
+			print("FAIL: parallel_for on worker threads missed or repeated an index under %d calls" % outer)
+			failures += 1
+	# As many low-priority tasks as the engine runs at once.
+	var pool: int = OS.get_processor_count()
+	var ratio: float = ProjectSettings.get_setting("threading/worker_pool/low_priority_thread_ratio")
+	if not b2.nested_buried(pool, clampi(int(pool * ratio), 1, pool - 1)):
+		print("FAIL: the tasks of nested_buried did not run in the order it needs")
+		failures += 1
+	if b2.wait_older():
+		print("FAIL: wait_task told a task that an older one it cannot wait for had finished")
+		failures += 1
 	var physics_bad: int = b2.physics_mismatches(get_root().world_3d.space, get_root().world_2d.space)
 	if physics_bad != 0:
 		print("FAIL: the bulk physics procs got %d values wrong" % physics_bad)

@@ -371,6 +371,18 @@
 		<method name="parallel_visits">
 			<description>Whether [code]parallel_for[/code] over [code]count[/code] items in chunks of [code]chunk[/code] visits each index once, in whole ranges.</description>
 		</method>
+		<method name="nested_visits">
+			<description>Whether [code]parallel_for[/code] on worker threads returns and visits every leaf once, under more outer calls than the pool has threads: one group's calls, or, with [code]single[/code], tasks of both priorities in turn, more of the low ones than the pool gives threads to.</description>
+		</method>
+		<method name="nested_buried">
+			<description>Whether [code]parallel_for[/code] returns when no thread is left that would start a low-priority helper. The pool has [code]threads[/code] threads and lets [code]low[/code] of them run low tasks. That many low tasks each wait in a [code]parallel_for[/code], and the engine starts a high task on top of each. Once nothing else is queued, those high tasks call [code]parallel_for[/code]. False also when the steps do not happen as described.</description>
+		</method>
+		<method name="wait_older">
+			<description>What [code]wait_task[/code] answers a task that waits for an older one, which the engine refuses: false, with an engine error. The older task runs until then.</description>
+		</method>
+		<method name="misuse_tasks">
+			<description>Asks for a group on no threads at all, which would never finish.</description>
+		</method>
 		<method name="physics_mismatches">
 			<description>How many values the bulk physics procs got wrong, checked against the server's own [code]body_set_state[/code], [code]body_get_state[/code] and [code]body_apply_central_impulse[/code] on a twin of each body, in [code]space_3d[/code] and [code]space_2d[/code], whichever physics engine the project uses. 0 when all match.</description>
 		</method>

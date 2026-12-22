@@ -9,6 +9,7 @@ extends SceneTree
 #   mix_panic an Odin `panic` inside a real-time `_mix` on the audio thread, logged first too
 #   group     a write through a null pointer by every call of a worker group, on many threads, microseconds apart
 #   overrun   a write past the end of a heap block, which glibc stops with `abort`
+#   tasks     a worker group on no threads, which an assert refuses
 #   heap      a corrupted heap on a pool thread, which faults inside `malloc` with its lock held
 # Reaching the end is the failure.
 
@@ -40,6 +41,8 @@ func _initialize() -> void:
 			WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(each, 64))
 		"overrun":
 			b.misuse_overrun()
+		"tasks":
+			b.misuse_tasks()
 		"heap":
 			WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(b.misuse_heap))
 		_:

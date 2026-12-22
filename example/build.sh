@@ -508,12 +508,13 @@ if [ $# -gt 0 ]; then
 	# leave it out. Every call of a worker group writes through a null pointer, on many threads at once:
 	# the first one's report is whole, and there is no second. That is a race, so it runs three times. A
 	# write past a heap block ends in glibc's abort. A heap broken on a pool thread faults inside malloc,
-	# with the heap's lock held.
-	for row in "group 139 SIGSEGV null" "group 139 SIGSEGV null" "group 139 SIGSEGV null" "overrun 134 SIGABRT overrun" "heap 139 SIGSEGV heap"; do
+	# with the heap's lock held. A group on no threads stops at an assert, which is also an engine error,
+	# where the engine would wait for good.
+	for row in "group 139 SIGSEGV null" "group 139 SIGSEGV null" "group 139 SIGSEGV null" "overrun 134 SIGABRT overrun" "heap 139 SIGSEGV heap" "tasks 132 SIGILL tasks"; do
 		read -r mode code signal proc <<<"$row"
 		status=0
 		crash=$(timeout 60 "$1" --disable-crash-handler --headless --path project -s crash_test.gd -- "$mode" 2>&1) || status=$?
-		clean "$mode crash" "$crash"
+		if [ "$mode" = tasks ]; then errors tasks "$crash"; else clean "$mode crash" "$crash"; fi
 		if [ "$status" -ne "$code" ] ||
 			[ "$(grep -c '^odin: fatal signal' <<<"$crash")" -ne 1 ] ||
 			! grep -q "^odin: fatal signal $signal," <<<"$crash" ||

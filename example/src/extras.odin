@@ -67,6 +67,7 @@ import "base:runtime"
 import "core:fmt"
 import "core:math"
 import "core:strings"
+import "core:time"
 
 // The flags a Bag can carry; bit_set[Mark] crosses as their bitfield.
 Mark :: enum {
@@ -249,6 +250,10 @@ register_extras :: proc() {
 	godot.method(b, "shout", bag_shout, {"s"})
 	godot.method(b, "parallel_sum", bag_parallel_sum, {"n"})
 	godot.method(b, "parallel_visits", bag_parallel_visits, {"count", "chunk"})
+	godot.method(b, "nested_visits", bag_nested_visits, {"outer", "single"})
+	godot.method(b, "nested_buried", bag_nested_buried, {"threads", "low"})
+	godot.method(b, "wait_older", bag_wait_older)
+	godot.method(b, "misuse_tasks", bag_misuse_tasks)
 	godot.method(b, "physics_mismatches", bag_physics_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "ray_mismatches", bag_ray_mismatches, {"space_3d", "space_2d"})
 	godot.method(b, "shape_mismatches", bag_shape_mismatches, {"space_3d", "space_2d"})
@@ -801,6 +806,161 @@ bag_parallel_visits :: proc(self: ^Bag, count, chunk: i64) -> bool {
 visit_range :: proc(job: ^Visit_Job, begin, end: int) {
 	if begin % job.chunk != 0 || end <= begin || end - begin > job.chunk { intrinsics.atomic_store(&job.bad, true) }
 	for i in begin ..< end { job.seen[i] += 1 }
+}
+
+NEST_MID :: 6
+NEST_LEAF :: 8
+
+// Three levels of worker calls: each outer call runs `parallel_for` over NEST_MID items, each of
+// which runs it over NEST_LEAF, and every leaf counts its visit.
+Nest_Job :: struct {
+	seen: []u8,
+	bad:  bool,
+}
+
+// One call's place in the levels: the leaves below it start at `first`.
+Nest_Part :: struct {
+	job:   ^Nest_Job,
+	first: int,
+}
+
+// Whether `parallel_for` on worker threads returns and visits every leaf once, under more outer
+// calls than the pool has threads: one group's calls, or, with `single`, tasks of both priorities in
+// turn, more of the low ones than the pool gives threads to.
+bag_nested_visits :: proc(self: ^Bag, outer: i64, single: bool) -> bool {
+	job := Nest_Job{seen = make([]u8, int(outer) * NEST_MID * NEST_LEAF, context.temp_allocator)}
+	if single {
+		parts := make([]Nest_Part, int(outer), context.temp_allocator)
+		ids := make([]i64, int(outer), context.temp_allocator)
+		for &p, i in parts {
+			p = {&job, i * NEST_MID * NEST_LEAF}
+			ids[i] = godot.run_task(nest_outer, &p, i % 2 == 1, "Bag.nested_visits")
+		}
+		for id in ids { if !godot.wait_task(id) { return false } }
+	} else {
+		godot.wait_group(godot.run_group(nest_item, &job, int(outer), description = "Bag.nested_visits"))
+	}
+	for v in job.seen { if v != 1 { return false } }
+	return !intrinsics.atomic_load(&job.bad)
+}
+
+nest_item :: proc(job: ^Nest_Job, i: int) {
+	part := Nest_Part{job, i * NEST_MID * NEST_LEAF}
+	nest_outer(&part)
+}
+
+nest_outer :: proc(part: ^Nest_Part) {
+	// This call's temp memory must outlive the ranges `parallel_for` runs on this thread.
+	kept := make([]int, 32, context.temp_allocator)
+	for &k in kept { k = part.first }
+	godot.parallel_for(nest_mid, part, NEST_MID, 1)
+	for k in kept { if k != part.first { intrinsics.atomic_store(&part.job.bad, true) } }
+}
+
+nest_mid :: proc(part: ^Nest_Part, begin, end: int) {
+	for j in begin ..< end {
+		mid := Nest_Part{part.job, part.first + j * NEST_LEAF}
+		godot.parallel_for(nest_leaf, &mid, NEST_LEAF, 1)
+	}
+}
+
+nest_leaf :: proc(part: ^Nest_Part, begin, end: int) {
+	scratch := make([]int, 64, context.temp_allocator)
+	for &s in scratch { s = -1 }
+	time.sleep(10 * time.Microsecond)
+	for k in begin ..< end { intrinsics.atomic_add(&part.job.seen[part.first + k], 1) }
+}
+
+// The counters `bag_nested_buried` steps its tasks by.
+Buried_Job :: struct {
+	threads, low: int,
+	started:      int, // low tasks that run
+	queued:       bool, // every high task is queued
+	held:         int, // threads with a high task, on a low one or not
+	late:         bool, // a step did not come within its time
+}
+
+// Whether this thread runs a low-priority task of `bag_nested_buried`, maybe under others.
+@(thread_local, private = "file")
+low_below: bool
+
+// Whether `parallel_for` returns when no thread is left that would start a low-priority helper. The
+// pool has `threads` threads and lets `low` of them run low tasks. That many low tasks each wait in a
+// `parallel_for`, and the engine starts a high task on top of each. Once nothing else is queued,
+// those high tasks call `parallel_for`. False also when the steps do not happen as described.
+bag_nested_buried :: proc(self: ^Bag, threads, low: i64) -> bool {
+	job := Buried_Job{threads = int(threads), low = int(low)}
+	ids := make([]i64, job.low + job.threads, context.temp_allocator)
+	for &id in ids[:job.low] { id = godot.run_task(buried_low, &job) }
+	for &id in ids[job.low:] { id = godot.run_task(buried_high, &job, true) }
+	intrinsics.atomic_store(&job.queued, true)
+	for id in ids { godot.wait_task(id) }
+	return !intrinsics.atomic_load(&job.late)
+}
+
+buried_low :: proc(job: ^Buried_Job) {
+	low_below = true
+	defer low_below = false
+	intrinsics.atomic_add(&job.started, 1)
+	buried_wait(job, &job.started, job.low)
+	for !intrinsics.atomic_load(&job.queued) { time.sleep(100 * time.Microsecond) }
+	godot.parallel_for(buried_nothing, job, 2, 1, tasks = 2)
+}
+
+buried_high :: proc(job: ^Buried_Job) {
+	intrinsics.atomic_add(&job.held, 1)
+	buried_wait(job, &job.held, job.threads)
+	if !low_below { return }
+	// The other threads now run what the low tasks wait for, which leaves nothing queued.
+	time.sleep(50 * time.Millisecond)
+	godot.parallel_for(buried_nothing, job, 2, 1, tasks = 2)
+}
+
+buried_nothing :: proc(job: ^Buried_Job, begin, end: int) {}
+
+// Waits until `count` reaches `goal`, for ten seconds at most.
+buried_wait :: proc(job: ^Buried_Job, count: ^int, goal: int) {
+	for _ in 0 ..< 100_000 {
+		if intrinsics.atomic_load(count) >= goal { return }
+		time.sleep(100 * time.Microsecond)
+	}
+	intrinsics.atomic_store(&job.late, true)
+}
+
+// Two tasks, the newer of which waits for the older while that one still runs.
+Older_Job :: struct {
+	older:  i64,
+	posted: bool,
+	asked:  bool,
+	answer: bool,
+}
+
+// What `wait_task` answers a task that waits for an older one, which the engine refuses: false,
+// with an engine error. The older task runs until then.
+bag_wait_older :: proc(self: ^Bag) -> bool {
+	job := Older_Job{answer = true}
+	job.older = godot.run_task(older_task, &job, true)
+	intrinsics.atomic_store(&job.posted, true)
+	newer := godot.run_task(newer_task, &job, true)
+	godot.wait_task(newer)
+	godot.wait_task(job.older)
+	return job.answer
+}
+
+older_task :: proc(job: ^Older_Job) {
+	for !intrinsics.atomic_load(&job.asked) { time.sleep(100 * time.Microsecond) }
+}
+
+newer_task :: proc(job: ^Older_Job) {
+	for !intrinsics.atomic_load(&job.posted) { time.sleep(100 * time.Microsecond) }
+	job.answer = godot.wait_task(job.older)
+	intrinsics.atomic_store(&job.asked, true)
+}
+
+// Asks for a group on no threads at all, which would never finish.
+bag_misuse_tasks :: proc(self: ^Bag) {
+	job := Visit_Job{chunk = 1, seen = make([]u8, 4, context.temp_allocator)}
+	godot.parallel_for(visit_range, &job, 4, 1, tasks = 0)
 }
 
 PHYSICS_BODIES :: 37

@@ -7,8 +7,9 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | Proc | Use |
 |---|---|
 | `run_task(f, &data) -> id` | Runs `f(&data)` once on the engine's WorkerThreadPool. `f` is a compile-time constant proc. |
-| `run_group(f, &data, count) -> id` | Runs `f(&data, i)` for `i` in `0 ..< count`, spread over the pool. `tasks` caps the threads; -1 lets the engine choose. |
-| `wait_task(id)` / `wait_group(id)` | Waits for a task or group to finish. Wait before `data` goes out of scope. |
+| `run_group(f, &data, count) -> id` | Runs `f(&data, i)` for `i` in `0 ..< count`, spread over the pool. `tasks` caps the threads, 1 to 1024; -1 lets the engine choose. |
+| `wait_task(id) -> bool` | Waits for a task to finish. Wait before `data` goes out of scope. False, with an engine error, when the engine refuses: a task can wait only for tasks queued after it, and once for each. The task may then still be running, so keep its `data`. |
+| `wait_group(id)` | Waits for a group to finish. Never call it on a worker thread: see below. |
 | `parallel_for(f, &data, count, chunk)` | Runs `f(&data, begin, end)` over `0 ..< count` in ranges of `chunk` items, spread over the pool, and waits for all of them. One range runs on the calling thread with no pool round trip. |
 
 What `f` may do:
@@ -22,6 +23,10 @@ What `f` may do:
 - Coroutines and `await`, hot reload, editor plugins and the `ready` wiring stay on the main
   thread: a task that reaches one stops the process, in every build, with an engine error such as
   `odin: a coroutine started off the main thread`.
+
+`run_group` then `wait_group` inside a task or a group call can hang the game. The engine's wait for a
+group blocks its thread, and once every worker waits like this, no thread is left to run the groups.
+GDScript has the same limit. Use `parallel_for` there, which does not hang.
 
 Queueing and waiting cost the same as the engine's own `add_task` with a Callable, about 4 µs for
 one task and 23 ns per group call; `f` itself runs as plain Odin, with no Variant or Callable in
@@ -37,6 +42,10 @@ between.
   group call.
 - The one-range path calls `f` with the caller's context, so its temp memory is the caller's, and a
   debug build still stops when `f` calls into an Odin class.
+- It may be called on a worker thread: inside a task, a group call, another `parallel_for`, or the
+  `_process` of a node in a thread group of its own. That thread then takes ranges too, beside up to
+  63 helper tasks, which are high priority whatever `high_priority` says. While it waits for them it
+  may run other queued tasks, so hold no lock across the call.
 
 Moving 1M particles one step (position plus velocity times the step) takes 0.82 ns per particle in
 one loop and 0.24 ns with `parallel_for` in ranges of 16384, on 16 threads in Godot 4.7 and 4.8. The
