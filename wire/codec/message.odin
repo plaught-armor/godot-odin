@@ -365,8 +365,9 @@ mget_f32 :: #force_inline proc "contextless" (r: ^bits.Reader, x: [^]f32, $N: in
 	return true
 }
 
-// A ranged integer or an enum's index: v - MIN, clamped into STEPS.
-mput_int :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, v: i64, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32, leaf: int) {
+// A ranged integer or an enum's index: v - MIN, clamped into STEPS. V is i64, or u64 for a field of an
+// unsigned 64 bit type, whose upper half an i64 would take for negative.
+mput_int :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, v: $V, $MIN: i64, $STEPS: u64, $BITS: uint, $OFF: u32, leaf: int) {
 	d := i128(v) - i128(MIN)
 	if d < 0 || d > i128(STEPS - 1) {
 		msg_clamped(o, leaf, f64(v))
@@ -408,7 +409,8 @@ mq_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u
 	}
 }
 
-// A ranged integer in its wire form; bad when it would be clamped.
+// A ranged integer in its wire form; bad when it would be clamped. A u64 of 2^63 or more is negative
+// here, so it is always bad and mput_int clamps it.
 mq_int :: #force_inline proc "contextless" (v: i64, $MIN: i64, $STEPS: u64, $OFF: u32) -> (k: u64, bad: bool) {
 	d := i128(v) - i128(MIN)
 	bad = d < 0 || d > i128(STEPS - 1)

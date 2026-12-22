@@ -19,7 +19,7 @@ edge_make :: proc(t: ^testing.T) -> Codec {
 
 // A full snapshot with one row.
 @(private = "file")
-edge_snap :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row) -> []u8 {
+edge_snap :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row, clamped: ^int = nil) -> []u8 {
 	src := make(#soa[]Edge_Row, 4, context.temp_allocator)
 	s: Server
 	p: Peer
@@ -30,6 +30,7 @@ edge_snap :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row) -> []u8 {
 	id, _ := server_spawn(&s, 0)
 	src[id] = row
 	testing.expect(t, server_capture(&s))
+	if clamped != nil { clamped^ = s.capture[0].clamped }
 	pkt, full := server_encode(&s, &p)
 	testing.expect(t, full)
 	return slice.clone(pkt, context.temp_allocator)
@@ -71,7 +72,7 @@ edge_take :: proc(t: ^testing.T, c: ^Codec, pkt: []u8) -> bool {
 }
 
 @(private = "file")
-edge_batch :: proc(t: ^testing.T, c: ^Codec, m: Edge_Msg) -> []u8 {
+edge_batch :: proc(t: ^testing.T, c: ^Codec, m: Edge_Msg, clamped: ^int = nil) -> []u8 {
 	send :: proc(user: rawptr, batch: []u8) -> bool {
 		(^[]u8)(user)^ = slice.clone(batch, context.temp_allocator)
 		return true
@@ -83,6 +84,7 @@ edge_batch :: proc(t: ^testing.T, c: ^Codec, m: Edge_Msg) -> []u8 {
 	big := make([]u8, MSG_MAX_BYTES + 8, context.temp_allocator)
 	msg_out_init(&o, c, buf, big, &lg, proc(level: transport.Log_Level, msg: string) {}, send, &out)
 	testing.expect(t, edge_msg_put(&o, m) && msg_flush(&o))
+	if clamped != nil { clamped^ = lg.clamped }
 	return out
 }
 
@@ -151,6 +153,20 @@ edge_trips :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row) -> (got: [3]Edge_Row
 	return
 }
 
+// How many fields of row are clamped on each of the three ways.
+@(private = "file")
+edge_clamps :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row) -> (n: [3]int) {
+	edge_snap(t, c, row, &n[0])
+	in_c: Input_Client
+	if !testing.expect(t, input_client_init(&in_c, c, context.allocator)) { return }
+	defer input_client_destroy(&in_c)
+	m := Edge_Input(row)
+	testing.expect(t, input_client_capture(&in_c, 1, {&m}))
+	n[1] = in_c.capture.clamped
+	edge_batch(t, c, Edge_Note(row), &n[2])
+	return
+}
+
 // q does not divide turn's range: an angle still wraps at the range, not at the last whole step, so
 // after 500 turns it is as near as after none.
 @(test)
@@ -197,9 +213,9 @@ edge_int_limits :: proc(t: ^testing.T) {
 	c := edge_make(t)
 	BIG :: 1 << 53 - 1
 	rows := [?]Edge_Row {
-		{rot = 1, raw = max(f32), b = min(u8), sb = min(i8), h = min(u16), sh = min(i16), w = min(u32), sw = min(i32), d = 9007199254740000, sd = -BIG},
-		{rot = 1, raw = -max(f32), b = max(u8), sb = max(i8), h = max(u16), sh = max(i16), w = max(u32), sw = max(i32), d = BIG, sd = -9007199254740000},
-		{rot = 1, raw = transmute(f32)u32(1), b = 200, sb = -56, h = 40000, sh = -25536, w = 3e9, sw = -1294967296, d = BIG - 1, sd = 1 - BIG},
+		{rot = 1, raw = max(f32), b = min(u8), sb = min(i8), h = min(u16), sh = min(i16), w = min(u32), sw = min(i32), d = 9007199254740000, sd = -BIG, e = 0, se = 9007199254740000},
+		{rot = 1, raw = -max(f32), b = max(u8), sb = max(i8), h = max(u16), sh = max(i16), w = max(u32), sw = max(i32), d = BIG, sd = -9007199254740000, e = 1000, se = BIG},
+		{rot = 1, raw = transmute(f32)u32(1), b = 200, sb = -56, h = 40000, sh = -25536, w = 3e9, sw = -1294967296, d = BIG - 1, sd = 1 - BIG, e = 1, se = BIG - 1},
 	}
 	for row in rows {
 		for got, way in edge_trips(t, &c, row) {
@@ -208,6 +224,50 @@ edge_int_limits :: proc(t: ^testing.T) {
 			g.turn, g.part, g.low, g.dip = 0, 0, 0, 0
 			testing.expectf(t, g == w, "way %d: %v comes back as %v", way, w, g)
 		}
+		counts := edge_clamps(t, &c, row)
+		testing.expectf(t, counts == 0, "%v: clamps %v", row, counts)
+	}
+	free_all(context.temp_allocator)
+}
+
+// A 64 bit integer as far out of its range as its type goes comes back as the nearer end of the range
+// and counts one clamp, in state, an input and a message with and without a fast put.
+@(test)
+edge_int_far :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	BIG :: 1 << 53 - 1
+	LOW :: 9007199254740000
+	in_range := Edge_Row{rot = 1, d = LOW + 1, sd = -LOW - 1, e = 1, se = LOW + 1}
+	for i in 0 ..< 10 {
+		row, want := in_range, in_range
+		switch i {
+		case 0: row.d, want.d = max(u64), BIG
+		case 1: row.d, want.d = 1 << 63, BIG
+		case 2: row.d, want.d = 0, LOW
+		case 3: row.e, want.e = max(u64), 1000
+		case 4: row.e, want.e = 1 << 63, 1000
+		case 5: row.e, want.e = u64(max(i64)), 1000
+		case 6: row.sd, want.sd = max(i64), -LOW
+		case 7: row.sd, want.sd = min(i64), -BIG
+		case 8: row.se, want.se = max(i64), BIG
+		case 9: row.se, want.se = min(i64), LOW
+		}
+		clamped: int
+		fast := edge_batch(t, &c, Edge_Far{row.d, row.sd, row.e, row.se}, &clamped)
+		counts := edge_clamps(t, &c, row)
+		testing.expectf(t, counts == 1 && clamped == 1, "case %d: clamps %v, %d with a fast put", i, counts, clamped)
+
+		for got, way in edge_trips(t, &c, row) {
+			g, w := [4]i64{i64(got.d), got.sd, i64(got.e), got.se}, [4]i64{i64(want.d), want.sd, i64(want.e), want.se}
+			testing.expectf(t, g == w, "case %d way %d: %v, not %v", i, way, g, w)
+		}
+		a: Msg_Arena
+		out: [2]Edge_Msg
+		st: Msg_Stats
+		_, f := edge_msg_decode(&c, fast, out[:], &a, &st)
+		testing.expect_value(t, f, Fault.None)
+		far, _ := out[0].(Edge_Far)
+		testing.expectf(t, far == Edge_Far{want.d, want.sd, want.e, want.se}, "case %d in a message of fixed width: %v", i, far)
 	}
 	free_all(context.temp_allocator)
 }

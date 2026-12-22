@@ -356,7 +356,10 @@ emit_put :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 		case .F32:
 			fmt.sbprintfln(b, "%sif !%smput_f32(w, o, ([^]f32)(&%s), %d, %s, %s, %s, %d, %d, %d, %s, %s, %d) {{ return false }}", ind, W, x, f.n, flt(f.min), flt(f.q), flt(1 / f.q), f.steps, f.bits, nd.off, flag(f.wrap), flt(f.norm), nd.leaf)
 		case .Int:
-			fmt.sbprintfln(b, "%s%smput_int(w, o, i64(%s), %d, %d, %d, %d, %d)", ind, W, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
+			// A u64 past the end of an i64 has to reach the clamp as it is.
+			size, signed, _ := int_size(f.src_type)
+			v := "u64" if size == 8 && !signed else "i64"
+			fmt.sbprintfln(b, "%s%smput_int(w, o, %s(%s), %d, %d, %d, %d, %d)", ind, W, v, x, f.imin, f.steps, f.bits, nd.off, nd.leaf)
 		case .Bits:
 			_, _, is_int := int_size(f.src_type)
 			v := fmt.tprintf("%s(%s)", f.bits_type, x) if is_int else fmt.tprintf("transmute(%s)%s", f.bits_type, x)

@@ -703,10 +703,22 @@ cap_int :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, c
 @(private = "file")
 cap_int_ids :: #force_inline proc(src: [^]$S, dst: []$T, masks: []u64, ids: []u32, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $BIT: u64, $MIN: i64, $STEPS: u64, $TRACK: bool) {
 	for id in ids {
-		v := i64(src[id]) - MIN
-		if v < 0 || v > i64(STEPS - 1) {
-			log_clamp(log, cs, BIT, name, id, f64(src[id]))
-			v = clamp(v, 0, i64(STEPS - 1))
+		when size_of(S) == 8 {
+			// Compared in the source's own type: past the ends of an i64 the difference, or a u64 made
+			// an i64, wraps to the other side and would come back as the far end of the range.
+			v: i64
+			if x := src[id]; x < S(MIN) || x > S(MIN + i64(STEPS - 1)) {
+				log_clamp(log, cs, BIT, name, id, f64(x))
+				v = 0 if x < S(MIN) else i64(STEPS - 1)
+			} else {
+				v = i64(x) - MIN
+			}
+		} else {
+			v := i64(src[id]) - MIN
+			if v < 0 || v > i64(STEPS - 1) {
+				log_clamp(log, cs, BIT, name, id, f64(src[id]))
+				v = clamp(v, 0, i64(STEPS - 1))
+			}
 		}
 		when TRACK { masks[id] |= BIT if dst[id] != T(v) else 0 }
 		dst[id] = T(v)

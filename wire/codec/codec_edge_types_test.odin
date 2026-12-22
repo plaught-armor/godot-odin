@@ -17,6 +17,8 @@ Edge_Row :: struct {
 	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
 	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
 	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	e:    u64 `wire:"min=0,max=1000"`,
+	se:   i64 `wire:"min=9007199254740000,max=9007199254740991"`,
 	raw:  f32, // sent as its bits, NaN and infinity never
 }
 
@@ -34,6 +36,8 @@ Edge_Input :: struct {
 	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
 	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
 	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	e:    u64 `wire:"min=0,max=1000"`,
+	se:   i64 `wire:"min=9007199254740000,max=9007199254740991"`,
 	raw:  f32, // sent as its bits, NaN and infinity never
 }
 
@@ -51,6 +55,8 @@ Edge_Note :: struct {
 	sw:   i32 `wire:"min=-2147483648,max=2147483647"`,
 	d:    u64 `wire:"min=9007199254740000,max=9007199254740991"`, // to 2^53 - 1
 	sd:   i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	e:    u64 `wire:"min=0,max=1000"`,
+	se:   i64 `wire:"min=9007199254740000,max=9007199254740991"`,
 	raw:  f32, // sent as its bits, NaN and infinity never
 }
 
@@ -62,6 +68,14 @@ Edge_Pair :: struct {
 	a: Edge_Meters,
 	n: u8,
 	b: Edge_Meters,
+}
+
+// The 64 bit integers again, in a message with a fast put.
+Edge_Far :: struct {
+	d:  u64 `wire:"min=9007199254740000,max=9007199254740991"`,
+	sd: i64 `wire:"min=-9007199254740991,max=-9007199254740000"`,
+	e:  u64 `wire:"min=0,max=1000"`,
+	se: i64 `wire:"min=9007199254740000,max=9007199254740991"`,
 }
 
 Edge_Heat :: struct {
