@@ -918,6 +918,11 @@ raw_get :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, c_ids: 
 	return ok
 }
 
+// A lane of at most ZZB changed values keeps their zigzag differences on the stack between the
+// histogram walk and the writes (16 KiB); a longer one computes them again.
+@(private)
+ZZB :: 4096
+
 // Writes one lane: the values of s_ids absolute, then those of c_ids in the lane's code.
 lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code) {
 	// A local copy, so the writer's fields stay in registers: a store into its buffer could alias
@@ -934,7 +939,13 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		count := len(c_ids)
 		if count == 0 { return }
 		hist: [33]u32
-		for id in c_ids { hist[bits.length(lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE))] += 1 }
+		zb: [ZZB]u32 = ---
+		buffered := count <= ZZB
+		if buffered {
+			for id, i in c_ids { z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
+		} else {
+			for id in c_ids { hist[bits.length(lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE))] += 1 }
+		}
 		k, plain := bits.width_pick(&hist, BITS, count)
 		when WIRE_BIT_TRACE {
 			bit_trace.lane_head += 1 if k < 0 else 7
@@ -950,13 +961,17 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		bits.put(w, u32(k) << 2 | u32(plain) << 1, 7)
 		km := u32(u64(1) << uint(k) - 1)
 		if plain {
+			if buffered {
+				for z in zb[:count] { bits.put(w, z ~ (XOR & km), uint(k)) }
+				return
+			}
 			for id in c_ids {
 				bits.put(w, lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE) ~ (XOR & km), uint(k))
 			}
 			return
 		}
-		for id in c_ids {
-			z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE)
+		for id, i in c_ids {
+			z := zb[i] if buffered else lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE)
 			if z <= km {
 				bits.put(w, (z ~ (XOR & km)) << 1, uint(k) + 1)
 			} else {

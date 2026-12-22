@@ -12,6 +12,7 @@ package codec
 import "core:math"
 import "core:math/rand"
 import "core:mem"
+import "core:slice"
 import "core:testing"
 import "../bits"
 import "../transport"
@@ -355,6 +356,70 @@ lane_forms_flip :: proc(t: ^testing.T) {
 	// Raw, 819201 steps: absolute only, no form bit.
 	for i in 0 ..< n { base[i] = u32(i * 31); cur[i] = u32(i * 34000) }
 	lane_flips(t, cur[:], base[:], u32(cur[0]) & 1, 1, 819201, 20, .Raw)
+}
+
+// lane_put keeps the zigzag differences of up to ZZB values between its two walks and computes
+// them again for a longer lane: at ZZB - 1, ZZB and ZZB + 1 values, in the plain, escape and
+// full-width forms, its bits match the walk that always computes them, and decode.
+@(test)
+lane_zz_buffer_edges :: proc(t: ^testing.T) {
+	ref_put :: proc(w: ^bits.Writer, cur, base: []u32, c_ids: []u32) {
+		hist: [33]u32
+		for id in c_ids { hist[bits.length(lane_zz(cur[id], base[id], 819201, .Delta))] += 1 }
+		k, plain := bits.width_pick(&hist, 20, len(c_ids))
+		if k < 0 {
+			bits.put(w, 1, 1)
+			for id in c_ids { bits.put(w, abs_enc(cur[id], 819201, 0), 20) }
+			return
+		}
+		bits.put(w, u32(k) << 2 | u32(plain) << 1, 7)
+		km := u32(u64(1) << uint(k) - 1)
+		for id in c_ids {
+			z := lane_zz(cur[id], base[id], 819201, .Delta)
+			if plain {
+				bits.put(w, z, uint(k))
+			} else if z <= km {
+				bits.put(w, z << 1, uint(k) + 1)
+			} else {
+				bits.put(w, 1, 1)
+				bits.put(w, abs_enc(cur[id], 819201, 0), 20)
+			}
+		}
+	}
+	N :: ZZB + 1
+	cur := make([]u32, N)
+	base := make([]u32, N)
+	ids := make([]u32, N)
+	blk := make([]u32, N)
+	got := make([]u8, N * 4 + 64)
+	want := make([]u8, N * 4 + 64)
+	defer { delete(cur); delete(base); delete(ids); delete(blk); delete(got); delete(want) }
+	for i in 0 ..< N { ids[i] = u32(i); base[i] = u32(400000 + 37 * (i % 9000)) }
+	for count in ([?]int{ZZB - 1, ZZB, ZZB + 1}) {
+		for form in 0 ..< 3 {
+			for i in 0 ..< count {
+				switch form {
+				case 0: cur[i] = base[i] + u32(i % 4) // plain
+				case 1: cur[i] = base[i] + u32(i % 4) if i % 97 != 5 else 800000 // escape
+				case: cur[i] = u32(i * 199) % 819201 // full width
+				}
+			}
+			gw := bits.writer(got)
+			lane_put(&gw, cur, base, nil, ids[:count], 20, 819201, 0, 0, .Delta)
+			gn, gok := bits.finish(&gw)
+			ww := bits.writer(want)
+			ref_put(&ww, cur, base, ids[:count])
+			wn, wok := bits.finish(&ww)
+			testing.expectf(t, gok && wok && gn == wn && slice.equal(got[:gn], want[:wn]), "count %d form %d: lane_put bits differ from the reference", count, form)
+			// The first bits name the form: 1 full width; else 0, then 1 plain or 0 escape.
+			head := [3]u8{0b10, 0b00, 0b1}
+			testing.expectf(t, got[0] & (0b11 if form < 2 else 0b1) == head[form], "count %d form %d: header %b", count, form, got[0] & 0b11)
+			copy(blk, base)
+			r := bits.reader(got[:gn])
+			testing.expectf(t, lane_get(&r, blk[:], nil, ids[:count], 20, 819201, 0, 0, .Delta) && !r.bad, "count %d form %d: decode failed", count, form)
+			testing.expectf(t, slice.equal(blk[:count], cur[:count]), "count %d form %d: decoded values differ", count, form)
+		}
+	}
 }
 
 // A diff of listed ids, through the 64-slot sweep (ascending, dense) or the gather (sparse,
