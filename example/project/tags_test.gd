@@ -1,0 +1,188 @@
+extends SceneTree
+
+# What the field tags of Tagged (src/tags.odin) register, held against the same fields as GDScript
+# exports, and what a scene saved with them holds.
+
+
+# Tagged's fields as a script exports them, with the accessors a script would write for them.
+class Twin:
+	extends Node
+	@export var nodes: Array[Node2D] = []
+	@export var curves: Array[Curve] = []
+	@export var ints: Array[int] = []
+	@export var by_name: Dictionary[String, Node2D] = {}
+	@export var by_node: Dictionary[Node2D, int] = {}
+	@export var looks: Dictionary[String, Curve] = {}
+	@export var loose: Dictionary[String, Variant] = {}
+	@export var bytes: PackedByteArray = []
+
+	func get_nodes() -> Array[Node2D]:
+		return nodes
+
+	func set_nodes(value: Array[Node2D]) -> void:
+		nodes = value
+
+	func get_curves() -> Array[Curve]:
+		return curves
+
+	func set_curves(value: Array[Curve]) -> void:
+		curves = value
+
+	func get_ints() -> Array[int]:
+		return ints
+
+	func set_ints(value: Array[int]) -> void:
+		ints = value
+
+	func get_by_name() -> Dictionary[String, Node2D]:
+		return by_name
+
+	func set_by_name(value: Dictionary[String, Node2D]) -> void:
+		by_name = value
+
+	func get_by_node() -> Dictionary[Node2D, int]:
+		return by_node
+
+	func set_by_node(value: Dictionary[Node2D, int]) -> void:
+		by_node = value
+
+	func get_looks() -> Dictionary[String, Curve]:
+		return looks
+
+	func set_looks(value: Dictionary[String, Curve]) -> void:
+		looks = value
+
+	func get_loose() -> Dictionary[String, Variant]:
+		return loose
+
+	func set_loose(value: Dictionary[String, Variant]) -> void:
+		loose = value
+
+	func get_bytes() -> PackedByteArray:
+		return bytes
+
+	func set_bytes(value: PackedByteArray) -> void:
+		bytes = value
+
+
+const CONTAINERS: PackedStringArray = ["nodes", "curves", "ints", "by_name", "by_node", "looks", "loose", "bytes"]
+const SCENE: String = "user://tags_test.tscn"
+
+var _failures: int = 0
+var _checks: int = 0
+
+
+func _initialize() -> void:
+	_check_hints()
+	_check_analyzer()
+	_check_scene()
+	if _failures == 0:
+		print("tags: PASS %d checks" % _checks)
+	else:
+		print("tags: FAIL %d of %d checks" % [_failures, _checks])
+	quit()
+
+
+func _expect(what: String, got: Variant, want: Variant) -> void:
+	_checks += 1
+	if got == want:
+		return
+	_failures += 1
+	print("tags: %s gave %s, not %s" % [what, got, want])
+
+
+# What a property, an argument or a return states of its type.
+func _stated(p: Dictionary) -> Array:
+	return [p.type, p.hint, p.hint_string, p.class_name]
+
+
+func _named(list: Array[Dictionary], what: String) -> Dictionary:
+	for d: Dictionary in list:
+		if d.name == what:
+			return d
+	return {}
+
+
+# The property states what the inspector and a saved scene read, the getter and the setter what the
+# analyzer reads: each as GDScript states it.
+func _check_hints() -> void:
+	var twin: Twin = Twin.new()
+	var tagged: Tagged = Tagged.new()
+	for field: String in CONTAINERS:
+		_expect(
+			field,
+			_stated(_named(tagged.get_property_list(), field)),
+			_stated(_named(twin.get_property_list(), field)),
+		)
+		var getter: String = "get_" + field
+		_expect(
+			getter,
+			_stated(_named(tagged.get_method_list(), getter)["return"]),
+			_stated(_named(twin.get_method_list(), getter)["return"]),
+		)
+		var setter: String = "set_" + field
+		_expect(
+			setter,
+			_stated(_named(tagged.get_method_list(), setter).args[0]),
+			_stated(_named(twin.get_method_list(), setter).args[0]),
+		)
+	_expect("refs", _stated(_named(tagged.get_property_list(), "refs")), [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "24:RefCounted", &""])
+	_expect(
+		"get_refs",
+		_stated(_named(tagged.get_method_list(), "get_refs")["return"]),
+		[TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "RefCounted", &""],
+	)
+	twin.free()
+	tagged.free()
+
+
+# A script infers an element's type from the field, which the analyzer refuses for an element of
+# no known type.
+func _check_analyzer() -> void:
+	for line: String in [
+		"var v := t.nodes[0]",
+		"var v := t.curves[0]",
+		"var v := t.ints[0]",
+		"var v := t.by_name[\"a\"]",
+		"var v := t.looks[\"a\"]",
+	]:
+		var script: GDScript = GDScript.new()
+		script.source_code = "static func f(t: Tagged) -> void:\n\t%s\n\tprint(v)\n" % line
+		_expect(line, script.reload(), OK)
+
+
+# A scene keeps a node in a field as the path to it, and finds its own node there again.
+func _check_scene() -> void:
+	var before: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	var root: Node2D = Node2D.new()
+	var kid: Node2D = Node2D.new()
+	kid.name = "Kid"
+	root.add_child(kid)
+	kid.owner = root
+	var tagged: Tagged = Tagged.new()
+	tagged.name = "Tagged"
+	root.add_child(tagged)
+	tagged.owner = root
+	tagged.nodes = [kid]
+	tagged.by_name = {"kid": kid}
+	tagged.by_node = {kid: 3}
+	var packed: PackedScene = PackedScene.new()
+	_expect("pack", packed.pack(root), OK)
+	_expect("save", ResourceSaver.save(packed, SCENE), OK)
+	root.free()
+	packed = null
+	var text: String = FileAccess.get_file_as_string(SCENE)
+	_expect("node paths in the scene", text.count("NodePath(\"../Kid\")"), 3)
+	_expect("objects in the scene", text.count("Object("), 0)
+
+	packed = ResourceLoader.load(SCENE, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var back: Node = packed.instantiate()
+	packed = null
+	var own: Node = back.get_node(^"Kid")
+	var loaded: Tagged = back.get_node(^"Tagged")
+	_expect("nodes of the loaded scene", loaded.nodes, [own])
+	_expect("by_name of the loaded scene", loaded.by_name, {"kid": own})
+	_expect("by_node of the loaded scene", loaded.by_node, {own: 3})
+	back.free()
+	_expect("objects left", int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before, 0)
+	DirAccess.remove_absolute(SCENE)

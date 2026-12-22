@@ -1387,6 +1387,25 @@
 	<constants>
 	</constants>
 </class>
+<class name="Tagged" inherits="Node">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<members>
+		<member name="nodes" type=""></member>
+		<member name="curves" type=""></member>
+		<member name="ints" type=""></member>
+		<member name="by_name" type=""></member>
+		<member name="by_node" type=""></member>
+		<member name="looks" type=""></member>
+		<member name="loose" type=""></member>
+		<member name="bytes" type=""></member>
+		<member name="refs" type="">A class with no picker, which GDScript does not export.</member>
+	</members>
+	<constants>
+	</constants>
+</class>
 <class name="Sleeper" inherits="Node">
 	<brief_description>A node that runs one wait at a time as a coroutine of its own.</brief_description>
 	<description></description>

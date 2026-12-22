@@ -26,7 +26,7 @@ class AudioCheck : Object (not instantiable)
 class Bag : RefCounted
   property marks: int class=Bag.Mark hint=6 "Red:1,Green:2,Blue:4" usage=518
     get get_marks set set_marks
-  property counts: Dictionary hint=38 "String;int" usage=6
+  property counts: Dictionary hint=23 "4:;2:" usage=6
     get get_counts set set_counts
   property level: int usage=6
     get get_level set set_level
@@ -477,6 +477,43 @@ class Swarm : MultiMeshInstance3D
   method get_synced() -> int usage=6 flags=5
   method set_count(value: int hint=1 "1,100000" usage=6) -> Nil usage=6 flags=1
   method sync() -> Nil usage=6 flags=1
+class Tagged : Node
+  property nodes: Array hint=23 "24/34:Node2D" usage=6
+    get get_nodes set set_nodes
+  property curves: Array hint=23 "24/17:Curve" usage=6
+    get get_curves set set_curves
+  property ints: Array hint=23 "2:" usage=6
+    get get_ints set set_ints
+  property by_name: Dictionary hint=23 "4:;24/34:Node2D" usage=6
+    get get_by_name set set_by_name
+  property by_node: Dictionary hint=23 "24/34:Node2D;2:" usage=6
+    get get_by_node set set_by_node
+  property looks: Dictionary hint=23 "4:;24/17:Curve" usage=6
+    get get_looks set set_looks
+  property loose: Dictionary hint=23 "4:;0:" usage=6
+    get get_loose set set_loose
+  property bytes: PackedByteArray hint=23 "2:" usage=6
+    get get_bytes set set_bytes
+  property refs: Array hint=23 "24:RefCounted" usage=6
+    get get_refs set set_refs
+  method get_by_name() -> Dictionary hint=38 "String;Node2D" usage=6 flags=5
+  method get_by_node() -> Dictionary hint=38 "Node2D;int" usage=6 flags=5
+  method get_bytes() -> PackedByteArray usage=6 flags=5
+  method get_curves() -> Array hint=31 "Curve" usage=6 flags=5
+  method get_ints() -> Array hint=31 "int" usage=6 flags=5
+  method get_looks() -> Dictionary hint=38 "String;Curve" usage=6 flags=5
+  method get_loose() -> Dictionary hint=38 "String;Variant" usage=6 flags=5
+  method get_nodes() -> Array hint=31 "Node2D" usage=6 flags=5
+  method get_refs() -> Array hint=31 "RefCounted" usage=6 flags=5
+  method set_by_name(value: Dictionary hint=38 "String;Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_by_node(value: Dictionary hint=38 "Node2D;int" usage=6) -> Nil usage=6 flags=1
+  method set_bytes(value: PackedByteArray usage=6) -> Nil usage=6 flags=1
+  method set_curves(value: Array hint=31 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_ints(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_looks(value: Dictionary hint=38 "String;Curve" usage=6) -> Nil usage=6 flags=1
+  method set_loose(value: Dictionary hint=38 "String;Variant" usage=6) -> Nil usage=6 flags=1
+  method set_nodes(value: Array hint=31 "Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_refs(value: Array hint=31 "RefCounted" usage=6) -> Nil usage=6 flags=1
 class Taker : Node
   property saw: String usage=6
     get get_saw set set_saw
@@ -488,11 +525,11 @@ class Taker : Node
     get get_dict set set_dict
   property team: Array hint=23 "24/34:Node" usage=6
     get get_team set set_team
-  property posts: Dictionary hint=38 "String;Node" usage=6
+  property posts: Dictionary hint=23 "4:;24/34:Node" usage=6
     get get_posts set set_posts
-  property ints: Array hint=31 "int" usage=6
+  property ints: Array hint=23 "2:" usage=6
     get get_ints set set_ints
-  property kept: Array hint=31 "RefCounted" usage=6
+  property kept: Array hint=23 "24:RefCounted" usage=6
     get get_kept set set_kept
   property act: Callable usage=6
     get get_act set set_act
@@ -506,7 +543,7 @@ class Taker : Node
   method get_list() -> Array usage=6 flags=5
   method get_posts() -> Dictionary hint=38 "String;Node" usage=6 flags=5
   method get_saw() -> String usage=6 flags=5
-  method get_team() -> Array hint=23 "24/34:Node" usage=6 flags=5
+  method get_team() -> Array hint=31 "Node" usage=6 flags=5
   method ghost_callable() -> Callable usage=6 flags=1
   method listen() -> Nil usage=6 flags=1
   method node_callable() -> Callable usage=6 flags=1
@@ -518,7 +555,7 @@ class Taker : Node
   method set_list(value: Array usage=6) -> Nil usage=6 flags=1
   method set_posts(value: Dictionary hint=38 "String;Node" usage=6) -> Nil usage=6 flags=1
   method set_saw(value: String usage=6) -> Nil usage=6 flags=1
-  method set_team(value: Array hint=23 "24/34:Node" usage=6) -> Nil usage=6 flags=1
+  method set_team(value: Array hint=31 "Node" usage=6) -> Nil usage=6 flags=1
   method take_any(dict: Dictionary hint=38 "Variant;Node" usage=6) -> Nil usage=6 flags=1
   method take_both(n: int usage=6, nodes: Array hint=31 "Node" usage=6, more: int usage=6, roles: Dictionary hint=38 "String;Node" usage=6) -> int usage=6 flags=1
   method take_dicts(list: Array hint=31 "Dictionary" usage=6) -> Nil usage=6 flags=1

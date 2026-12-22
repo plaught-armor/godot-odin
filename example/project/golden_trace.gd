@@ -359,11 +359,15 @@ func _trace_class(c: String) -> void:
 # Sets each property ClassDB holds to a made value and reads it back, then reads each property
 # an instance adds.
 func _trace_properties(c: String, o: Object) -> void:
+	var returns: Dictionary[StringName, Dictionary] = { }
+	for m: Dictionary in ClassDB.class_get_method_list(c, true):
+		returns[m.name] = m.return
 	for p: Dictionary in ClassDB.class_get_property_list(c, true):
 		if p.usage & PROPERTY_USAGE_CATEGORY or p.usage & PROPERTY_USAGE_GROUP:
 			continue
 		var before: Variant = o.get(p.name)
-		o.set(p.name, _value_for(p))
+		# The getter names a container's element types; the property encodes them for the inspector.
+		o.set(p.name, _value_for(returns.get(ClassDB.class_get_property_getter(c, p.name), p)))
 		lines.append("  property %s: %s then %s" % [p.name, _show(before), _show(o.get(p.name))])
 	for p: Dictionary in o.get_property_list():
 		if String(p.name).begins_with("slot_") or String(p.name).begins_with("tint_"):

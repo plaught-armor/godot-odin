@@ -413,6 +413,11 @@ if [ $# -gt 0 ]; then
 	errors args "$args"
 	grep '^args:' <<<"$args"
 	grep -q '^args: PASS' <<<"$args" || exit 1
+	# What a field's tags register, against GDScript's exports, and a scene saved with such fields.
+	tags=$("$1" --headless --path project -s tags_test.gd 2>&1) || { printf '%s\n' "$tags"; echo "tags: FAIL exit"; exit 1; }
+	grep '^tags:' <<<"$tags"
+	clean tags "$tags"
+	grep -q '^tags: PASS' <<<"$tags" || exit 1
 	# A loop body that changes what variant_next walks sees what GDScript's own `for` sees. Two engine
 	# errors: a walk that cannot be stepped, and one that cannot be read.
 	walk=$("$1" --headless --path project -s walk_test.gd 2>&1) || { printf '%s\n' "$walk"; echo "walk: FAIL exit"; exit 1; }

@@ -317,13 +317,42 @@ class Swarm
   get_synced() = 0
   set_count(3) = null
   sync() = null
+class Tagged
+  str "<Tagged#id>"
+  property nodes: Array[Node2D]() then Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  property curves: Array[Curve]() then Array[Curve](<Curve>, <Curve>, <Curve>)
+  property ints: Array[int]() then Array[int](1, 2, 3)
+  property by_name: {} then {"w1": <Node2D>, "w2": <Node2D>}
+  property by_node: {} then {<Node2D>: 1, <Node2D>: 2}
+  property looks: {} then {"w1": <Curve>, "w2": <Curve>}
+  property loose: {} then {"w1": null, "w2": null}
+  property bytes: PackedByteArray() then PackedByteArray(1, 2, 250)
+  property refs: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  get_by_name() = {"w1": <Node2D>, "w2": <Node2D>}
+  get_by_node() = {<Node2D>: 1, <Node2D>: 2}
+  get_bytes() = PackedByteArray(1, 2, 250)
+  get_curves() = Array[Curve](<Curve>, <Curve>, <Curve>)
+  get_ints() = Array[int](1, 2, 3)
+  get_looks() = {"w1": <Curve>, "w2": <Curve>}
+  get_loose() = {"w1": null, "w2": null}
+  get_nodes() = Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  get_refs() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  set_by_name({"w1": <Node2D>, "w2": <Node2D>}) = null
+  set_by_node({<Node2D>: 1, <Node2D>: 2}) = null
+  set_bytes(PackedByteArray(1, 2, 250)) = null
+  set_curves(Array[Curve](<Curve>, <Curve>, <Curve>)) = null
+  set_ints(Array[int](1, 2, 3)) = null
+  set_looks({"w1": <Curve>, "w2": <Curve>}) = null
+  set_loose({"w1": null, "w2": null}) = null
+  set_nodes(Array[Node2D](<Node2D>, <Node2D>, <Node2D>)) = null
+  set_refs(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
 class Taker
   str "<Taker#id>"
   property saw: "" then "Ab, cd ef"
   property held: null then <Node>
   property list: Array() then Array(1, 2, 3)
   property dict: {} then {"a": 1, "b": 2}
-  property team: Array[Node]() then Array[Node]()
+  property team: Array[Node]() then Array[Node](<Node>, <Node>, <Node>)
   property posts: {} then {"w1": <Node>, "w2": <Node>}
   property ints: Array[int]() then Array[int](1, 2, 3)
   property kept: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
@@ -338,7 +367,7 @@ class Taker
   get_list() = Array(1, 2, 3)
   get_posts() = {"w1": <Node>, "w2": <Node>}
   get_saw() = "Ab, cd ef"
-  get_team() = Array[Node]()
+  get_team() = Array[Node](<Node>, <Node>, <Node>)
   ghost_callable() = Callable(2) -> null
   listen() = null
   node_callable() = Callable(2) -> null
@@ -350,7 +379,7 @@ class Taker
   set_list(Array(1, 2, 3)) = null
   set_posts({"w1": <Node>, "w2": <Node>}) = null
   set_saw("Ab, cd ef") = null
-  set_team(Array(1, 2, 3)) = null
+  set_team(Array[Node](<Node>, <Node>, <Node>)) = null
   take_any({null: <Node>}) = null
   take_both(3, Array[Node](<Node>, <Node>, <Node>), 3, {"w1": <Node>, "w2": <Node>}) = 6
   take_dicts(Array(null, null, null)) = null
