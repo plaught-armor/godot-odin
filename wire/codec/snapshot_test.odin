@@ -1751,6 +1751,184 @@ snap_hold_cap :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 }
 
+// A client that stops acking while its view moves: each full it is sent leaves the ids of the
+// fulls before it tracked, so a full takes only the untracked ids the hold cap has room for. Once
+// the acks return, every id the client should hold arrives.
+@(private = "file")
+Quiet_Case :: struct {
+	name:    string,
+	cap:     int, // kind 0's hold cap
+	rel:     int, // relevant ids at a time; 0 for a nil list (every id)
+	owned:   int, // ids 36.. owned from the start of the quiet time, in no relevant list
+	budget:  int, // bytes a tick, 0 for none
+	applied: bool, // the client gets the packets and only its acks are lost
+}
+
+// A full of kind 0 carries every present id that is owned, or relevant and tracked. It leaves a
+// relevant untracked id out only where the hold cap, less the room kept for owned ids, is reached.
+@(private = "file")
+full_check :: proc(t: ^testing.T, w: ^World, name: string, tick: int) -> bool {
+	pk := &w.peer.kinds[0]
+	pres := w.server.ring[w.server.tick % SNAP_RING].kinds[0].present
+	sent := fly_list(&w.peer, int(w.server.tick % FLY), 0, .S)
+	for id in 0 ..< u32(w.server.max_n[0]) {
+		owned := slice.contains(pk.owned[:pk.n_owned], id)
+		if !id_has(pres, id) || !(owned || pk.relevant == nil || rel_has(pk.relevant, id)) { continue }
+		if slice.contains(sent, id) { continue }
+		if owned || track_flags(pk, id) & (FL_H | FL_P) != 0 || pk.n + pk.n_owned - owned_tracked(pk) < pk.cap {
+			testing.expectf(t, false, "%s: tick %d: id %d not in a full (owned %v, %d of %d tracked)", name, tick, id, owned, pk.n, pk.cap)
+			return false
+		}
+	}
+	return true
+}
+
+@(private = "file")
+quiet_run :: proc(t: ^testing.T, q: Quiet_Case) -> bool {
+	IDS :: 40
+	w: World
+	if !testing.expect(t, world_init(t, &w, 85)) { return false }
+	defer world_destroy(&w)
+	for _ in 0 ..< IDS {
+		id, ok := server_spawn(&w.server, 0)
+		if !testing.expect(t, ok) { return false }
+		new_ship(&w, id)
+	}
+	peer_destroy(&w.server, &w.peer)
+	if !testing.expect(t, peer_init(&w.server, &w.peer, max_held = []int{q.cap, 0})) { return false }
+	if q.budget > 0 {
+		_, _, ok := set_budget(&w.server, &w.peer, q.budget * 60, 60, 0)
+		if !testing.expect(t, ok) { return false }
+	}
+	pk := &w.peer.kinds[0]
+	all: [IDS]u32
+	none: [1]u32
+	for &id, i in all { id = u32(i) }
+	pk.relevant = all[:q.rel] if q.rel > 0 else nil
+	w.peer.kinds[1].relevant = none[:0]
+	for _ in 0 ..< 2 * FLY {
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if pkt != nil && !world_apply(t, &w, pkt) { return false }
+		if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+	}
+	fulls := 0
+	// Untracked here: peer_own refuses an id it can keep no room for.
+	for i in 0 ..< q.owned { if !testing.expect(t, peer_own(&w.server, &w.peer, 0, u32(IDS - q.owned + i))) { return false } }
+	for i in 0 ..< 40 * SNAP_RING {
+		if q.rel > 0 { pk.relevant = all[(1 + i / SNAP_RING) * q.rel % (IDS - q.owned - q.rel + 1):][:q.rel] }
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, full := server_encode(&w.server, &w.peer)
+		full = full && pkt != nil
+		fulls += int(full)
+		// A budget cuts a full short.
+		if full && q.budget == 0 && !full_check(t, &w, q.name, i) { return false }
+		if pkt != nil && q.applied && !world_apply(t, &w, pkt) { return false }
+		if pk.n > q.cap {
+			testing.expectf(t, false, "%s: tick %d: %d ids tracked past the hold cap %d", q.name, i, pk.n, q.cap)
+			return false
+		}
+	}
+	testing.expectf(t, fulls >= 20, "%s: %d fulls", q.name, fulls)
+	// The acks return, on a clean link.
+	for _ in 0 ..< 4 * SNAP_RING {
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if pkt != nil && !world_apply(t, &w, pkt) { return false }
+		if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+		if !held_check(t, &w) { return false }
+	}
+	want := min(q.cap, (q.rel if q.rel > 0 else IDS - q.owned) + q.owned)
+	testing.expectf(t, peer_held(&w.peer, 0) == want, "%s: %d ids held, want %d", q.name, peer_held(&w.peer, 0), want)
+	for o in pk.owned[:pk.n_owned] {
+		testing.expectf(t, track_flags(pk, o) & FL_H != 0, "%s: owned id %d not held", q.name, o)
+	}
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	if want == q.rel && q.owned == 0 { return world_check(t, &w) }
+	return true
+}
+
+@(test)
+snap_full_hold_cap :: proc(t: ^testing.T) {
+	cases := [?]Quiet_Case {
+		{name = "tight", cap = 8, rel = 8},
+		{name = "tight, applied", cap = 8, rel = 8, applied = true},
+		{name = "loose", cap = 20, rel = 8},
+		{name = "loose, applied", cap = 20, rel = 8, applied = true},
+		{name = "owned", cap = 20, rel = 8, owned = 4},
+		{name = "owned, tight", cap = 12, rel = 8, owned = 4},
+		{name = "owned, tight, applied", cap = 12, rel = 8, owned = 4, applied = true},
+		{name = "every id", cap = 8},
+		{name = "every id, applied", cap = 8, applied = true},
+		{name = "budget", cap = 20, rel = 8, budget = 60},
+		{name = "budget, applied", cap = 20, rel = 8, budget = 60, applied = true},
+	}
+	for q in cases { quiet_run(t, q) }
+	testing.expect_value(t, errors, 0)
+}
+
+// The same under random play: a random view within the hold cap that moves at random times, ids
+// owned and let go, spawns and despawns, and stretches with no packet, no ack or neither.
+@(test)
+snap_full_hold_cap_random :: proc(t: ^testing.T) {
+	for seed in u64(0) ..< 40 {
+		w: World
+		if !testing.expect(t, world_init(t, &w, 900 + seed, units = 70)) { return }
+		defer world_destroy(&w)
+		for _ in 0 ..< 60 {
+			id, ok := server_spawn(&w.server, 0)
+			if !testing.expect(t, ok) { return }
+			new_ship(&w, id)
+		}
+		cap := 1 + int(rand.uint32(w.g) % 30)
+		peer_destroy(&w.server, &w.peer)
+		if !testing.expect(t, peer_init(&w.server, &w.peer, max_held = []int{cap, 0})) { return }
+		pk := &w.peer.kinds[0]
+		rel: [64]u32
+		none: [1]u32
+		n_rel := 0
+		pk.relevant = rel[:0]
+		w.peer.kinds[1].relevant = none[:0]
+		lose_pkt, lose_ack := false, false
+		for i in 0 ..< 14 * SNAP_RING {
+			if rand.uint32(w.g) % 48 == 0 || i == 0 {
+				// Each id with the odds that fill the cap less OWNED_MAX: a list within it.
+				n_rel = 0
+				room := max(cap - pk.n_owned, 0)
+				for id in 0 ..< u32(len(rel)) {
+					if n_rel < room && int(rand.uint32(w.g) % 64) < 2 * room { rel[n_rel] = id; n_rel += 1 }
+				}
+			}
+			if rand.uint32(w.g) % 100 == 0 { lose_pkt = !lose_pkt }
+			if rand.uint32(w.g) % 100 == 0 { lose_ack = !lose_ack }
+			if rand.uint32(w.g) % 16 == 0 {
+				id := u32(rand.uint32(w.g) % 64)
+				if pk.n_owned > 0 && rand.uint32(w.g) % 2 == 0 {
+					peer_own(&w.server, &w.peer, 0, pk.owned[0], false)
+				} else if pk.n_owned < OWNED_MAX && pk.n - owned_tracked(pk) + pk.n_owned < cap {
+					if !testing.expect(t, peer_own(&w.server, &w.peer, 0, id)) { return }
+				}
+			}
+			pk.relevant = rel[:n_rel]
+			world_step(&w, rand.uint32(w.g) % 8 == 0)
+			if !testing.expect(t, server_capture(&w.server)) { return }
+			pkt, full := server_encode(&w.server, &w.peer)
+			if full && pkt != nil && !full_check(t, &w, "random", int(seed) * 10000 + i) { return }
+			if pkt != nil && !lose_pkt && !world_apply(t, &w, pkt) { return }
+			if !lose_ack && !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return }
+			if pk.n > cap || pk.n - owned_tracked(pk) + pk.n_owned > cap {
+				testing.expectf(t, false, "seed %d tick %d: %d tracked, %d owned, hold cap %d", seed, i, pk.n, pk.n_owned, cap)
+				return
+			}
+		}
+		for pk.n_owned > 0 { peer_own(&w.server, &w.peer, 0, pk.owned[0], false) }
+		pk.relevant = rel[:min(n_rel, cap)]
+		if !world_settle(t, &w, 4 * SNAP_RING) { return }
+		testing.expect_value(t, w.peer.stats.owned_late, 0)
+		if !testing.expect_value(t, errors, 0) { return }
+	}
+}
+
 // RUN_IDS: a relevant list, and so the runs folded into the bit sets, whose length crosses
 // RUN_IDS ids a word every tick. Both the listed and the per-id paths of the dense candidate scan
 // and of or_bits run, and the client still converges to the relevant present set.

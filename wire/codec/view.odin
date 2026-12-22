@@ -43,6 +43,7 @@ package codec
 
 import "base:intrinsics"
 import "core:mem"
+import "core:slice"
 import "../bits"
 import "../endpoint"
 import "../transport"
@@ -820,7 +821,31 @@ find_cands :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur: ^Snap, full: bool) {
 		defer pk.relevant = rel
 		if rel != nil && pk.n_owned > 0 { pk.relevant = join_owned(rel, pk.owned[:pk.n_owned], wk.rel) }
 		if pk.dense { find_cands_dense(s, wk, p, &pk, k, cur, full) } else { find_cands_sparse(s, wk, p, &pk, k, cur, full) }
+		if full { full_hold_room(wk, &pk, k) }
 	}
+}
+
+// Drops the ids a full has no hold room for from its S candidates. The tracked list keeps the ids
+// of the fulls sent before it until one of them is acked, so a full may send every tracked and
+// every owned id again, but only as many others as the hold cap has room for, lowest ids first.
+// The full, once acked, frees the ids it lacks, and the ones dropped here follow as deltas.
+@(private)
+full_hold_room :: proc(wk: ^Worker, pk: ^Peer_Kind, k: int) {
+	room := pk.cap - pk.n - (pk.n_owned - owned_tracked(pk))
+	assert(room >= 0, "wire: codec: no hold room for the owned ids")
+	cands := cand_list(wk, k, .S)
+	if len(cands) <= room { return }
+	owned := pk.owned[:pk.n_owned]
+	n := 0
+	for id in cands {
+		if track_flags(pk, id) & (FL_H | FL_P) == 0 && !slice.contains(owned, id) {
+			if room == 0 { continue }
+			room -= 1
+		}
+		cands[n] = id
+		n += 1
+	}
+	wk.cand_n[k * len(Op) + int(Op.S)] = n
 }
 
 // rel with the owned ids it lacks: rel itself when it has them all, else the union in buf.
@@ -958,8 +983,8 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		}
 	}
 	held: [16]int // S ops picked per kind (only S takes hold room): the turn kind is visited twice
-	// Hold room kept per kind for the owned ids not tracked yet (all of them in a full): peer_own
-	// keeps the untracked ids at most the hold cap less n_owned, so the room is always there.
+	// Hold room kept per kind for the owned ids not tracked yet: peer_own keeps the untracked ids
+	// at most the hold cap less n_owned, so the room is always there.
 	ohold: [16]int
 	bud, cap_ids := budget, p.cap_ids
 	owns := false // with no owned ids, the walk ends at its first stop
@@ -977,8 +1002,8 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			bud -= op_estimate(s, k, op) * scale * f32(no)
 			cap_ids -= no
 		}
-		ohold[k] = pk.n_owned if full else pk.n_owned - owned_tracked(&pk)
-		assert(ohold[k] <= (pk.cap if full else pk.cap - pk.n), "wire: codec: no hold room for the owned ids")
+		ohold[k] = pk.n_owned - owned_tracked(&pk)
+		assert(ohold[k] <= pk.cap - pk.n, "wire: codec: no hold room for the owned ids")
 	}
 	// Past the first stop, the walk goes on for owned ids only.
 	owned_only := false
@@ -1009,11 +1034,10 @@ select_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 				v.dense |= u64(1) << uint(k)
 			}
 			dense := v.dense & (u64(1) << uint(k)) != 0
-			// S needs room in the tracked list; a full replaces it.
-			hold_room := na
-			if op == .S { hold_room = (pk.cap if full else pk.cap - pk.n) - held[k] }
+			// S needs room in the tracked list. A full's candidates have it (full_hold_room).
+			hold_room, hres := na, 0
+			if op == .S && !full { hold_room, hres = pk.cap - pk.n - held[k], ohold[k] }
 			room0 := hold_room
-			hres := ohold[k] if op == .S else 0
 			tag := u8(k << 2) | u8(op)
 			diff := op != .D && !dense
 			o := Owned_Pick{s, v, p, pk, k, op, tag, ck, base, dense, est}
