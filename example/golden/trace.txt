@@ -314,6 +314,25 @@ class Swarm
   get_synced() = 0
   set_count(3) = null
   sync() = null
+class Taker
+  str "<Taker#id>"
+  property saw: "" then "Ab, cd ef"
+  property held: null then <Node>
+  dropped() = 0
+  get_held() = <Node>
+  get_saw() = "Ab, cd ef"
+  ghost_callable() = Callable(2) -> null
+  listen() = null
+  node_callable() = Callable(2) -> null
+  set_held(<Node>) = null
+  set_saw("Ab, cd ef") = null
+  take_ghost(<Ghost>) = null
+  take_listed(Array(1, 2, 3), <Node>) = null
+  take_node(<Node>) = null
+  take_object(null) = null
+  take_rest(<Node>) = null
+  wait_ghost() = null
+  wait_node() = null
 class Tally
   str "<Tally#id>"
   bump() = 1

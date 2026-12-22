@@ -1157,7 +1157,7 @@ def emit_calls():
             lines.append(f"\t\t{'return ' if ret else ''}f({args})")
         lines.append('\t} else {\n\t\t#panic("godot_odin: too many parameters")\n\t}')
         return "\n".join(lines)
-    out = [HEADER, "package godot\n\nimport \"base:intrinsics\"\n\n"]
+    out = [HEADER, "package godot\n\nimport \"base:intrinsics\"\nimport gde \"../gdextension\"\n\n"]
     out.append("// Calls `f` with its parameters read from `c` by `arg`; returns what `f` returns, of type `R`.\n")
     out.append("@(private)\ninvoke_ret :: #force_inline proc(f: $P, $R: typeid, $SELF, $PTR: bool, c: ^Call) "
                "-> R {\n\tN :: intrinsics.type_proc_parameter_count(P)\n")
@@ -1171,7 +1171,15 @@ def emit_calls():
                "\tN :: intrinsics.type_proc_parameter_count(P)\n")
     for k in range(MOST_PARAMS - 1):
         out.append(f"\twhen N > FIRST + {k} {{ describe_param(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, d) }}\n")
-    out.append("}\n")
+    out.append("}\n\n")
+    out.append("// Whether each argument in `filled` is a value the parameter of `P` it is for can hold, by\n"
+               "// `check_arg`; if not, names the first that is not in `err`. `filled[0]` is for the parameter at\n"
+               "// index `FIRST`, and `COUNT` parameters from there are asked.\n")
+    out.append("@(private)\nargs_fit :: #force_inline proc \"contextless\" ($P: typeid, $FIRST, $COUNT: int, "
+               "filled: [^]gde.ConstVariantPtr, err: ^gde.CallError) -> bool {\n")
+    for k in range(MOST_PARAMS - 1):
+        out.append(f"\twhen COUNT > {k} {{ if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, filled[{k}], err) {{ return false }} }}\n")
+    out.append("\treturn true\n}\n")
     out.append(emit_signal_calls())
     return "".join(out)
 
@@ -1224,11 +1232,12 @@ def emit_await_calls():
         results = "".join(f"a{i}: A{i}, " for i in range(n))
         out.append(f"\n@(private)\nawait_{n} :: proc \"contextless\" (from: $F, s: TypedSignal(proc({types}))) -> ({results}ok: bool) {{\n")
         if n == 0:
-            out.append("\treturn await_signal(object_from(from), s.name, nil, nil)\n}\n")
+            out.append("\treturn await_signal(object_from(from), s.name, nil, nil, nil)\n}\n")
             continue
         out.append(f"\tv: [{n}]Variant\n")
         out.append(f"\tt := [{n}]Await_Type{{" + ", ".join(f"variant_type(A{i})" for i in range(n)) + "}\n")
-        out.append("\tif !await_signal(object_from(from), s.name, v[:], t[:]) { return }\n")
+        out.append(f"\tk := [{n}]Arg_Check{{" + ", ".join(f"arg_check(A{i})" for i in range(n)) + "}\n")
+        out.append("\tif !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }\n")
         for i in range(n):
             out.append(f"\ta{i} = await_take(A{i}, &v[{i}])\n")
         out.append("\tok = true\n\treturn\n}\n")

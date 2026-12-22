@@ -981,6 +981,7 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 			if built[i] { gde.variant_destroy(&made[i]) }
 		}
 		if !fill_args(m, args, count, &filled[0], &made[0], &built[0], err, false) { return }
+		if !args_fit(P, FIRST, ARGS, &filled[0], err) { return }
 		finish(m, instance, &filled[0], nil, ret)
 		err.error = .OK
 	}
@@ -993,6 +994,7 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 		m := (^Method)(userdata)
 		filled: [MAX_ARGS + 1]gde.ConstVariantPtr = ---
 		if !fill_args(m, args, count, &filled[0], nil, nil, err, true) { return }
+		if !args_fit(P, FIRST, ARGS, &filled[0], err) { return }
 		finish(m, instance, &filled[0], nil, ret)
 		err.error = .OK
 	}
@@ -1011,6 +1013,7 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 		}
 		fixed := min(count, gde.Int(m.count))
 		if !fill_args(m, args, fixed, &filled[0], &made[0], &built[0], err, false) { return }
+		if !args_fit(P, FIRST, ARGS, &filled[0], err) { return }
 		rest: []Variant
 		if count > fixed {
 			rest = make([]Variant, int(count - fixed), context.temp_allocator)

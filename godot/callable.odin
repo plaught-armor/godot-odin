@@ -127,6 +127,7 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 				return
 			}
 		}
+		if !args_fit(P, FIRST, N, &filled[0], err) { return }
 		c := Call{self = h.self, variants = &filled[0]}
 		invoke_void(P(h.f), SELF, false, &c)
 		err.error = .OK

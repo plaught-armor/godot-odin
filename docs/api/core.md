@@ -113,6 +113,27 @@ Ownership across a registered method:
 - Each `string` crossing costs a copy, about 20 ns more than a `String` for a short name: take
   `String` on a hot path.
 
+### What a caller can pass
+
+The engine hands a method, a signal handler, a Callable or a wait whatever the caller passed: a
+script's values, or with an RPC open to any peer, a stranger's. An argument the parameter cannot
+hold is refused before `f` runs, and the engine logs which argument it was.
+
+- The Variant type must fit, by the rules of `converts` and `reshapes`.
+- An object parameter takes null or a live object, never one already freed. A parameter of an
+  engine class, `node: Node`, takes that class and those that inherit it, as a typed GDScript
+  parameter does. `Object` takes any live object. `^T` of a registered class is nil for an object
+  of another class, so check it for nil.
+- An object sent over the network arrives as an `EncodedObjectAsID`, whatever it was: a `Node`
+  parameter refuses it.
+- A refused value ends an `await`, which answers false.
+- An integer is cut to the size of the parameter and an enum takes any number, so check the range
+  of what a stranger sends. The `rest: []Variant` of a vararg method is not checked at all.
+
+Script code whose types the GDScript compiler knows calls by ptrcall, which skips these checks as it
+does for the engine's own methods: the compiler has checked the classes, but a freed object still
+gets through.
+
 ## Fields
 
 | Proc | Use |

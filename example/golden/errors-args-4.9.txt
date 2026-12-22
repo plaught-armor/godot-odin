@@ -1,0 +1,3 @@
+      2 ERROR _process_rpc (modules/multiplayer/scene_rpc_interface.cpp)
+     11 ERROR callv (core/object/object.cpp)
+     12 ERROR emit_signalp (core/object/object.cpp)

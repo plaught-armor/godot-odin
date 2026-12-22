@@ -32,6 +32,8 @@ Waiter :: struct {
 	// arguments do.
 	out:   [^]Variant,
 	types: [MAX_ARGS]gde.VariantType,
+	// What a value must pass besides, or nil: see args.odin.
+	fits:  [MAX_ARGS]Arg_Check,
 	n:     i32,
 	// The signal came. Read by the waiting coroutine as it resumes, before the engine frees this.
 	fired: bool,
@@ -68,7 +70,7 @@ wait_seconds :: proc "contextless" (self: $S, seconds: f64) -> bool {
 	}
 	timer := scene_tree_create_timer(tree, seconds, true, false, false)
 	defer release(timer)
-	return await_signal(Object(timer), scene_tree_timer_signal_timeout().name, nil, nil)
+	return await_signal(Object(timer), scene_tree_timer_signal_timeout().name, nil, nil, nil)
 }
 
 // A value's Variant type, as `await_signal` takes them. Named here so gen_await.odin needs no import
@@ -80,7 +82,7 @@ Await_Type :: gde.VariantType
 // running coroutine, and answers true once the signal has written its values to `out`, false when
 // the wait cannot come. `types` holds the Variant type of each value.
 @(private)
-await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Variant, types: []gde.VariantType) -> bool {
+await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Variant, types: []gde.VariantType, fits: []Arg_Check) -> bool {
 	c := coroutine_running
 	if c == nil { fail("odin: a wait outside a coroutine; start one with `start`", "await") }
 	if c.cancelled { return false }
@@ -93,7 +95,7 @@ await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Vari
 	context = here()
 	w := new(Waiter)
 	w.co, w.out, w.n = c, raw_data(out), i32(len(out))
-	for t, i in types { w.types[i] = t }
+	for t, i in types { w.types[i], w.fits[i] = t, fits[i] }
 	cb := waiter_callable(w, c.owner, true)
 	err := object_connect(from, name^, cb, i64(Object_ConnectFlags_CONNECT_ONE_SHOT))
 	if err != .OK {
@@ -158,7 +160,7 @@ await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: g
 		return
 	}
 	for i in 0 ..< w.n {
-		if !converts(variant_tag(args[i]), w.types[i]) {
+		if !converts(variant_tag(args[i]), w.types[i]) || (w.fits[i] != nil && !w.fits[i](args[i])) {
 			err.error = .ERROR_INVALID_ARGUMENT
 			err.argument = i
 			err.expected = i32(w.types[i])

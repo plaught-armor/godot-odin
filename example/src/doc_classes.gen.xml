@@ -69,6 +69,51 @@
 	<constants>
 	</constants>
 </class>
+<class name="Taker" inherits="Node">
+	<brief_description>A node that notes the class of the last object it was given.</brief_description>
+	<description></description>
+	<methods>
+		<method name="take_node">
+			<description></description>
+		</method>
+		<method name="take_object">
+			<description></description>
+		</method>
+		<method name="take_ghost">
+			<description></description>
+		</method>
+		<method name="take_rest">
+			<description>The object rule holds for the named parameters of a vararg method too.</description>
+		</method>
+		<method name="take_listed">
+			<description>And beside an Array, which a caller's packed array would be converted to.</description>
+		</method>
+		<method name="listen">
+			<description>Connects the handlers of [code]sent[/code] and [code]sent_ghost[/code].</description>
+		</method>
+		<method name="node_callable">
+			<description></description>
+		</method>
+		<method name="ghost_callable">
+			<description></description>
+		</method>
+		<method name="wait_node">
+			<description>Waits for one [code]sent[/code].</description>
+		</method>
+		<method name="wait_ghost">
+			<description>Waits for one [code]sent_ghost[/code].</description>
+		</method>
+		<method name="dropped">
+			<description></description>
+		</method>
+	</methods>
+	<members>
+		<member name="saw" type="">The class of the object the last call brought, "null" for none, or for a [code]^Ghost[/code] parameter an object that is not a Ghost. The test sets it to "-" before each call, so "-" afterwards says that the call never ran.</member>
+		<member name="held" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
 <class name="ToneStream" inherits="AudioStream">
 	<brief_description>A stream that plays a triangle tone. Its playback copies the settings at instantiate and keeps no reference to the stream, so the stream can go while the playback plays.</brief_description>
 	<description></description>

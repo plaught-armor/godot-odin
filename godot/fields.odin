@@ -1015,8 +1015,9 @@ field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr,
 	fits := converts(have, f.type) || (f.type == .OBJECT && have == .OBJECT)
 	obj: rawptr
 	if fits && have == .OBJECT {
-		to_type[.OBJECT](&obj, auto_cast v)
-		fits = obj == nil || f.tag == nil || gde.object_cast_to(gde.ConstObjectPtr(obj), f.tag) != nil
+		seen: rawptr
+		fits = object_fits((^Variant)(v), f.tag, &seen)
+		if fits { to_type[.OBJECT](&obj, auto_cast v) }
 		fits = fits && (obj == nil || f.exact == nil || object_is_class(Object(obj), f.exact^))
 	}
 	if !fits {

@@ -468,6 +468,28 @@ class Swarm : MultiMeshInstance3D
   method get_synced() -> int usage=6 flags=5
   method set_count(value: int hint=1 "1,100000" usage=6) -> Nil usage=6 flags=1
   method sync() -> Nil usage=6 flags=1
+class Taker : Node
+  property saw: String usage=6
+    get get_saw set set_saw
+  property held: Object class=Node hint=34 "Node" usage=6
+    get get_held set set_held
+  method dropped() -> int usage=6 flags=33
+  method get_held() -> Object class=Node hint=34 "Node" usage=6 flags=5
+  method get_saw() -> String usage=6 flags=5
+  method ghost_callable() -> Callable usage=6 flags=1
+  method listen() -> Nil usage=6 flags=1
+  method node_callable() -> Callable usage=6 flags=1
+  method set_held(value: Object class=Node hint=34 "Node" usage=6) -> Nil usage=6 flags=1
+  method set_saw(value: String usage=6) -> Nil usage=6 flags=1
+  method take_ghost(ghost: Object class=Ghost usage=6) -> Nil usage=6 flags=1
+  method take_listed(list: Array usage=6, node: Object class=Node usage=6) -> Nil usage=6 flags=1
+  method take_node(node: Object class=Node usage=6) -> Nil usage=6 flags=1
+  method take_object(object: Object usage=6) -> Nil usage=6 flags=1
+  method take_rest(node: Object class=Node usage=6) -> Nil usage=6 flags=17
+  method wait_ghost() -> Nil usage=6 flags=1
+  method wait_node() -> Nil usage=6 flags=1
+  signal sent(node: Object class=Node usage=6) -> Nil usage=6 flags=1
+  signal sent_ghost(ghost: Object class=Ghost usage=6) -> Nil usage=6 flags=1
 class Tally : Object
   method bump() -> int usage=6 flags=1
 class Ticker : Node

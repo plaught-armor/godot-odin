@@ -3,6 +3,7 @@
 package godot
 
 import "base:intrinsics"
+import gde "../gdextension"
 
 // Calls `f` with its parameters read from `c` by `arg`; returns what `f` returns, of type `R`.
 @(private)
@@ -99,6 +100,27 @@ describe_params :: proc($P: typeid, $FIRST: int, d: ^Params) {
 	when N > FIRST + 10 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 10), 10, d) }
 	when N > FIRST + 11 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 11), 11, d) }
 	when N > FIRST + 12 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 12), 12, d) }
+}
+
+// Whether each argument in `filled` is a value the parameter of `P` it is for can hold, by
+// `check_arg`; if not, names the first that is not in `err`. `filled[0]` is for the parameter at
+// index `FIRST`, and `COUNT` parameters from there are asked.
+@(private)
+args_fit :: #force_inline proc "contextless" ($P: typeid, $FIRST, $COUNT: int, filled: [^]gde.ConstVariantPtr, err: ^gde.CallError) -> bool {
+	when COUNT > 0 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 0), 0, filled[0], err) { return false } }
+	when COUNT > 1 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 1), 1, filled[1], err) { return false } }
+	when COUNT > 2 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 2), 2, filled[2], err) { return false } }
+	when COUNT > 3 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 3), 3, filled[3], err) { return false } }
+	when COUNT > 4 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 4), 4, filled[4], err) { return false } }
+	when COUNT > 5 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 5), 5, filled[5], err) { return false } }
+	when COUNT > 6 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 6), 6, filled[6], err) { return false } }
+	when COUNT > 7 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 7), 7, filled[7], err) { return false } }
+	when COUNT > 8 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 8), 8, filled[8], err) { return false } }
+	when COUNT > 9 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 9), 9, filled[9], err) { return false } }
+	when COUNT > 10 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 10), 10, filled[10], err) { return false } }
+	when COUNT > 11 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 11), 11, filled[11], err) { return false } }
+	when COUNT > 12 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 12), 12, filled[12], err) { return false } }
+	return true
 }
 
 // Emits a signal from `self`'s object: an Odin instance, or an engine object such as a Button.
