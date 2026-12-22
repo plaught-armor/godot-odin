@@ -38,7 +38,13 @@ foreign libc {
 	backtrace :: proc "c" (buffer: [^]rawptr, size: i32) -> i32 ---
 	rename :: proc "c" (from: cstring, to: cstring) -> i32 ---
 	alarm :: proc "c" (seconds: u32) -> u32 ---
+	dlopen :: proc "c" (path: cstring, flags: i32) -> rawptr ---
+	dlsym :: proc "c" (lib: rawptr, name: cstring) -> rawptr ---
+	dlclose :: proc "c" (lib: rawptr) -> i32 ---
 }
+// RTLD_LAZY | RTLD_NOLOAD: another reference to a library that is loaded, or nil.
+@(private = "file")
+DLOPEN_LOADED :: 0x1 | 0x4
 
 @(private = "file")
 CRASH_SIGNALS :: [5]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE, .SIGABRT}
@@ -56,6 +62,8 @@ CRASH_ALARM :: 120
 crash_previous: [len(CRASH_SIGNALS)]posix.sigaction_t
 @(private = "file")
 crash_installed: bool
+// The library unloaded, but its code stays in the process (`crash_report_uninstall`).
+crash_stayed: bool
 // The id of the thread that reports, 0 for none. It goes back to 0 only when that thread's fault had
 // no frame of this library.
 @(private = "file")
@@ -202,9 +210,51 @@ crash_watch :: proc() {
 	error("a game this editor ran stopped on a fatal signal; its report, from %s:%s", cstring(&crash_file_shown[0]), string(crash_text[:n]))
 }
 
+// Where the action that names this library's handler for a signal is.
+@(private = "file")
+Crash_Place :: enum u8 {
+	None,    // nowhere: the signal has its default action again
+	Process, // the process's own
+	Library, // another Odin library's, kept as the one it replaced
+	Unknown, // kept by code this library cannot ask
+}
+// The most Odin libraries `crash_find` asks.
+@(private = "file")
+CRASH_LIBRARIES :: 64
+
 // Puts back the handlers and the alternate stack the install replaced, before the library unloads.
+// A library that installed later has its handler in front, and keeps a pointer to this one's for a
+// fault that is not its own. An Odin library's copy of that pointer is replaced here, so the chain
+// closes over this library. Other code's copy is out of reach, and may be called at any later fault.
+// This library's code then stays in the process, with its handlers, which find no frame of their own
+// and pass each fault on.
 crash_report_uninstall :: proc "contextless" () {
-	crash_restore()
+	kept: [len(CRASH_SIGNALS)]^posix.sigaction_t
+	places: [len(CRASH_SIGNALS)]Crash_Place
+	stay := false
+	if crash_installed {
+		for sig, i in CRASH_SIGNALS {
+			kept[i], places[i] = crash_find(sig)
+			stay ||= places[i] == .Unknown
+		}
+	}
+	if stay {
+		// The reference is never given back.
+		crash_stayed = true
+		if dlopen(cstring(&crash_lib[0]), DLOPEN_LOADED) != nil {
+			raw_warning("odin: this library stays loaded: another library's signal handler is over its own and may still call it. It cannot load again before a restart", "crash_report_uninstall", #file, #line, 1)
+		} else {
+			raw_error("odin: another library's signal handler may still call this one, which could not be kept loaded: a fatal signal may end without a report", "crash_report_uninstall", #file, #line, 1)
+		}
+	} else if crash_installed {
+		for sig, i in CRASH_SIGNALS {
+			#partial switch places[i] {
+			case .Process: posix.sigaction(sig, &crash_previous[i], nil)
+			case .Library: kept[i]^ = crash_previous[i]
+			}
+		}
+		crash_installed = false
+	}
 	crash_lines_free()
 	crash_writing, crash_kept, crash_watching = false, false, false
 	if crash_own_stack {
@@ -212,6 +262,44 @@ crash_report_uninstall :: proc "contextless" () {
 		posix.sigaltstack(&stack, nil)
 		crash_own_stack = false
 	}
+}
+
+// Finds the action that names this library's handler for `sig`: the process's, or the one an Odin
+// library in front of it keeps, whose address it returns.
+@(private = "file")
+crash_find :: proc "contextless" (sig: posix.Signal) -> (kept: ^posix.sigaction_t, place: Crash_Place) {
+	now: posix.sigaction_t
+	if posix.sigaction(sig, nil, &now) != .OK { return nil, .Unknown }
+	at := rawptr(now.sa_sigaction)
+	if at == rawptr(crash_handler) { return nil, .Process }
+	for _ in 0 ..< CRASH_LIBRARIES {
+		if at == rawptr(posix.SIG_DFL) || at == rawptr(posix.SIG_IGN) { return nil, .None }
+		info: Dl_info
+		if dladdr(at, &info) == 0 || info.fname == nil { break }
+		lib := dlopen(info.fname, DLOPEN_LOADED)
+		if lib == nil { break }
+		ask := (proc "c" (posix.Signal, rawptr) -> ^posix.sigaction_t)(dlsym(lib, CRASH_PREVIOUS))
+		dlclose(lib)
+		// The library is still loaded: this only gave back the reference taken above.
+		if ask == nil { break }
+		kept = ask(sig, at)
+		if kept == nil { break }
+		at = rawptr(kept.sa_sigaction)
+		if at == rawptr(crash_handler) { return kept, .Library }
+	}
+	return nil, .Unknown
+}
+
+@(private = "file")
+CRASH_PREVIOUS :: "godot_odin_crash_previous"
+
+// The action this library's handler for `sig` replaced, for another Odin library that unloads and
+// has its handler there (`crash_find`). Nil when `handler` is not this library's.
+@(export, link_name = CRASH_PREVIOUS)
+crash_previous_of :: proc "c" (sig: posix.Signal, handler: rawptr) -> ^posix.sigaction_t {
+	if handler != rawptr(crash_handler) { return nil }
+	for s, i in CRASH_SIGNALS { if s == sig { return &crash_previous[i] } }
+	return nil
 }
 
 @(private = "file")
@@ -234,7 +322,8 @@ crash_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawp
 	for {
 		who, first := intrinsics.atomic_compare_exchange_strong(&crash_busy, 0, me)
 		if first {
-			alarm(CRASH_ALARM)
+			// Another Odin library's handler, in front of this one, may have set it for its own report.
+			left := alarm(CRASH_ALARM)
 			// The faulting instruction, from the signal's ucontext: x86_64 keeps RIP at gregs[16], and
 			// gregs starts 40 bytes in, after uc_flags, uc_link and uc_stack.
 			pc: uintptr
@@ -242,7 +331,7 @@ crash_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawp
 				if uctx != nil { pc = (^uintptr)(uintptr(uctx) + 40 + 16 * 8)^ }
 			}
 			if !crash_report(sig, pc) {
-				alarm(0)
+				alarm(left)
 				crash_restore()
 				intrinsics.atomic_store(&crash_busy, 0)
 			} else {
@@ -266,7 +355,8 @@ crash_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawp
 	if (^i32)(uintptr(info) + 8)^ <= 0 { posix.raise(sig) }
 }
 
-// Writes the report of a fault at `pc`, 0 when that is not known. False, with nothing written, when no frame is this library's.
+// Writes the report of a fault at `pc`, 0 when that is not known. False, with nothing written, when no
+// frame is this library's.
 @(private = "file")
 crash_report :: proc "contextless" (sig: posix.Signal, pc: uintptr) -> bool {
 	frames: [CRASH_FRAMES]rawptr

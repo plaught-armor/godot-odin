@@ -425,7 +425,8 @@ if [ $# -gt 0 ]; then
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.
 	mkdir -p peer/bin
-	# The peer is built twice, so three Odin libraries share the process: none takes static TLS.
+	# The peer is built twice, so three Odin libraries share the process: none takes static TLS. The
+	# crash rows below load both again.
 	odin build peer/src -build-mode:shared -debug -out:peer/bin/libpeer.linux.x86_64.so
 	odin build peer/src -build-mode:shared -debug -define:PEER=2 -out:peer/bin/libpeer2.linux.x86_64.so
 	for lib in project/bin/libexample.linux.x86_64.so peer/bin/libpeer.linux.x86_64.so peer/bin/libpeer2.linux.x86_64.so; do
@@ -525,10 +526,30 @@ if [ $# -gt 0 ]; then
 		[ -n "$kept" ] && rm -f "$kept"
 		echo "$mode report: PASS"
 	done
+	# Three Odin libraries in the process, one of which unloads before another stops it. The handler
+	# of the one that stops still reports, once, and the engine's still runs last: none jumps into code
+	# that is gone. Under a handler of another kind the library stays loaded, says so, and refuses
+	# to load again.
+	for row in "under peer::peer_misuse_null peer2" "both example::bag_misuse_null example" "reload peer::peer_misuse_null peer" "foreign peer::peer_misuse_null peer"; do
+		read -r mode proc lib <<<"$row"
+		crash=$(timeout 60 "$1" --headless --path project -s crash_test.gd -- "peer_$mode" 2>&1 || true)
+		if [ "$mode" = foreign ]; then errors peer_foreign "$crash"; else clean "peer_$mode crash" "$crash"; fi
+		if [ "$(grep -c '^odin: fatal signal' <<<"$crash")" -ne 1 ] ||
+			! grep -q "^odin: fatal signal SIGSEGV,.*/lib$lib.linux" <<<"$crash" ||
+			! grep -q "^0x[0-9a-f]*: $proc at .*\.odin:[0-9]" <<<"$crash" ||
+			! grep -q 'handle_crash: Program crashed with signal 11' <<<"$crash" ||
+			grep -q '^crash.*FAIL' <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "peer_$mode report: FAIL"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "peer_$mode report: PASS"
+	done
 	# The same broken heap with the engine's handler in place, which waits for the heap's lock for good.
 	# The report's SIGALRM ends the process after two minutes, so this runs beside the steps below, and
-	# the end of this script looks at it.
-	timeout 240 "$1" --headless --path project -s crash_test.gd -- heap >"$scratch/hang.txt" 2>&1 &
+	# the end of this script looks at it. The library that breaks it is peer, so the alarm its handler
+	# sets must outlast the handler of this one, which runs next.
+	timeout 240 "$1" --headless --path project -s crash_test.gd -- peer_heap >"$scratch/hang.txt" 2>&1 &
 	hang_pid=$!
 	for _ in {1..200}; do
 		if grep -q '^odin: this report is also in .*\.log$' "$scratch/hang.txt"; then break; fi
@@ -879,7 +900,7 @@ while c.recv(65536): pass
 	# The hang started above: the report is there, and SIGALRM (128 + 14) ended the process.
 	status=0
 	wait "$hang_pid" || status=$?
-	if [ "$status" -ne 142 ] || ! grep -q '^0x[0-9a-f]*: example::bag_misuse_heap at .*/extras.odin:[0-9]' "$scratch/hang.txt"; then
+	if [ "$status" -ne 142 ] || ! grep -q '^0x[0-9a-f]*: peer::peer_misuse_heap at .*/peer.odin:[0-9]' "$scratch/hang.txt"; then
 		tail -30 "$scratch/hang.txt"; echo "hang after the report: FAIL exit $status"; exit 1
 	fi
 	echo "hang after the report: PASS"

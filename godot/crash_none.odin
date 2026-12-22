@@ -10,3 +10,4 @@ crash_report_install :: proc() {}
 crash_file_install :: proc() {}
 crash_watch :: proc() {}
 crash_report_uninstall :: proc "contextless" () {}
+crash_stayed :: false

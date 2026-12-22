@@ -1,7 +1,12 @@
 // A second extension library, loaded at run time by parent_test.gd only: its one class is the
 // parent the example library's OdinPeerChild is refused for, as an extension class of another
 // library. Built twice, as `PEER` 1 and 2, so the test loads two Odin libraries after start.
+// crash_test.gd loads both too, and unloads one to see what is left of the others' fatal-signal
+// reports.
 package peer
+
+import "base:intrinsics"
+import "core:sys/posix"
 
 import gde "../../../gdextension"
 import "../../../godot"
@@ -20,5 +25,40 @@ Peer_Parent :: struct {
 }
 
 register :: proc() {
-	godot.class(Peer_Parent, CLASS, "RefCounted")
+	b := godot.class(Peer_Parent, CLASS, "RefCounted")
+	godot.method(b, "misuse_null", peer_misuse_null)
+	godot.method(b, "misuse_heap", peer_misuse_heap)
+	godot.method(b, "take_signal", peer_take_signal)
+}
+
+// Writes through a null pointer in this library.
+peer_misuse_null :: proc(self: ^Peer_Parent) {
+	p: ^i64
+	intrinsics.volatile_store(p, 1)
+}
+
+// Breaks the heap, as the example's `bag_misuse_heap` does: the next allocation faults inside `malloc`.
+peer_misuse_heap :: proc(self: ^Peer_Parent) {
+	freed := make([]u8, 5000)
+	guard := make([]u8, 5000)
+	links := ([^]u64)(raw_data(freed))
+	delete(freed)
+	intrinsics.volatile_store(&links[0], 0x4141414141414141)
+	intrinsics.volatile_store(&links[1], 0x4141414141414141)
+	next := make([]u8, 9000)
+	delete(next)
+	delete(guard)
+}
+
+taken: posix.sigaction_t
+
+// Takes SIGSEGV with a handler the fatal-signal report knows nothing of, as a library in another
+// language does: it keeps the action it replaced and puts it back at a fault.
+peer_take_signal :: proc(self: ^Peer_Parent) {
+	act := posix.sigaction_t{sa_flags = {.SIGINFO, .ONSTACK}}
+	act.sa_sigaction = proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawptr) {
+		posix.sigaction(sig, &taken, nil)
+	}
+	posix.sigemptyset(&act.sa_mask)
+	posix.sigaction(.SIGSEGV, &act, &taken)
 }
