@@ -10,7 +10,8 @@
 // #asserts that fail the build when a struct changes and the codec was not regenerated.
 //
 // Tags, per field:
-//   f32 or [N]f32:      min=A,max=B,q=S        quantized to round((x - A) / S), Delta coded
+//   f32 or [N]f32:      min=A,max=B,q=S        quantized to round((x - A) / S), Delta coded; S is
+//                                              rounded down to fit B - A a whole number of times
 //                       ...,wrap               an angle: taken mod the range, Wrap coded
 //                       ...,norm<=L            a vector whose norm is checked against L
 //                                              (zero must be a step of its grid)
@@ -477,21 +478,31 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 		if quat_type { die("%s: a quaternion takes quat=N, not a range", pos) }
 		if !tag.has_min || !tag.has_max || !tag.has_q { die("%s: a ranged float needs min, max and q", pos) }
 		if tag.max <= tag.min || tag.q <= 0 { die("%s: needs min < max and q > 0", pos) }
-		steps := math.round((tag.max - tag.min) / tag.q)
-		if !tag.wrap { steps += 1 }
+		// q has to divide the range, so a wrap tag wraps at its range and the last step of any other
+		// is max. One that does not is made a little smaller: the range over the next whole count.
+		range, q := tag.max - tag.min, tag.q
+		cuts := math.round(range / q)
+		fits := abs(range / q - cuts) <= 1e-9 * cuts
+		if !fits { cuts = math.ceil(range / q) }
+		steps := cuts if tag.wrap else cuts + 1
 		if steps < 2 || steps > f64(u64(1) << 31) { die("%s: %v steps: 2 to 2^31", pos, steps) }
+		past :: proc(tag: Tag, cuts, q: f64) -> bool { return !tag.wrap && f32(tag.min + cuts * q) > f32(tag.max) }
+		if !fits || past(tag, cuts, q) {
+			q = range / cuts
+			for past(tag, cuts, q) { q = transmute(f64)(transmute(u64)q - 1) } // by a rounding
+		}
 		f.form, f.n, f.steps = .F32, n, u64(steps)
 		f.bits = bit_len(f.steps - 1)
-		f.min, f.q, f.wrap = tag.min, tag.q, tag.wrap
+		f.min, f.q, f.wrap = tag.min, q, tag.wrap
 		f.src_type = "f32"
 		if tag.norm > 0 {
 			if n < 2 { die("%s: norm<= is for vectors", pos) }
 			// The encoder shortens a long vector by rounding each component toward zero, so zero must
 			// be a step of the grid: from one between two steps, a zero component would round away.
-			zero := -tag.min / tag.q
+			zero := -tag.min / q
 			whole := math.round(zero)
 			if abs(zero - whole) > 1e-12 * max(1, abs(zero)) {
-				die("%s: norm<= needs zero on the grid, and min=%v is %v steps of q=%v from it: make min a whole number of steps, min=%v or min=%v", pos, tag.min, zero, tag.q, -math.ceil(zero) * tag.q, -math.floor(zero) * tag.q)
+				die("%s: norm<= needs zero on the grid, and min=%v is %v steps of %v from it: make min and max whole numbers of q, like min=%v,max=%v", pos, tag.min, zero, q, math.floor(tag.min / tag.q) * tag.q, math.ceil(tag.max / tag.q) * tag.q)
 			}
 			if whole < 0 || whole > steps - 1 { die("%s: norm<= needs zero in the range, and min=%v max=%v leaves it out: widen the range", pos, tag.min, tag.max) }
 			f.norm = tag.norm
@@ -608,6 +619,7 @@ hash_kind :: proc(h: ^u64, k: ^Kind) {
 flt :: proc(v: f64) -> string {
 	s := fmt.tprintf("%v", v)
 	if !strings.contains_any(s, ".en") { s = fmt.tprintf("%s.0", s) }
+	if back, ok := strconv.parse_f64(s); !ok || back != v { die("%s does not read back as the number it was printed from", s) }
 	return s
 }
 

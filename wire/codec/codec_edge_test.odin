@@ -1,5 +1,6 @@
 package codec
 
+import "core:math"
 import "core:slice"
 import "core:testing"
 
@@ -117,5 +118,72 @@ edge_quat_past_one :: proc(t: ^testing.T) {
 	testing.expectf(t, f == .Quat, "a snapshot with it: %v, %v", f, row)
 	testing.expect(t, !edge_take(t, &c, norm_splice(t, input[0], input[1], input[2])), "an input with it is taken")
 	testing.expect_value(t, edge_open(&c, norm_splice(t, batch[0], batch[1], batch[2])), Fault.Quat)
+	free_all(context.temp_allocator)
+}
+
+// row after a trip through a snapshot, an input and a message, each a new one.
+@(private = "file")
+edge_trips :: proc(t: ^testing.T, c: ^Codec, row: Edge_Row) -> (got: [3]Edge_Row) {
+	f: Fault
+	got[0], f = edge_apply(t, c, edge_snap(t, c, row))
+	testing.expect_value(t, f, Fault.None)
+	in_c: Input_Client
+	sv: Input_Server
+	if !testing.expect(t, input_client_init(&in_c, c, context.allocator)) { return }
+	defer input_client_destroy(&in_c)
+	if !testing.expect(t, input_server_init(&sv, c, context.allocator)) { return }
+	defer input_server_destroy(&sv)
+	m := Edge_Input(row)
+	testing.expect(t, input_client_capture(&in_c, 1, {&m}))
+	_, ok := input_server_take(&sv, input_client_encode(&in_c, {}), 1)
+	testing.expect(t, ok)
+	m = {}
+	testing.expect(t, inputs_for(&sv, 1, {&m}))
+	got[1] = Edge_Row(m)
+	a: Msg_Arena
+	out: [2]Edge_Msg
+	st: Msg_Stats
+	n: int
+	n, f = edge_msg_decode(c, edge_batch(t, c, Edge_Note(row)), out[:], &a, &st)
+	testing.expect_value(t, f, Fault.None)
+	if testing.expect_value(t, n, 1) { got[2] = Edge_Row(out[0].(Edge_Note)) }
+	return
+}
+
+// q does not divide turn's range: an angle still wraps at the range, not at the last whole step, so
+// after 500 turns it is as near as after none.
+@(test)
+edge_wrap_turns :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	RANGE :: 6.2831855
+	for turns in ([?]f64{0, 1, 100, 500, -1, -500}) {
+		for i in 0 ..< 40 {
+			x := f32(turns * RANGE + f64(i) * RANGE / 40)
+			for got, way in edge_trips(t, &c, {rot = 1, turn = x}) {
+				off := math.remainder(f64(got.turn) - f64(x), RANGE)
+				testing.expectf(t, abs(off) <= 0.005 + 1e-6 && got.turn >= 0 && got.turn < RANGE, "way %d: %v after %v turns comes back as %v, %v off", way, x, turns, got.turn, off)
+			}
+		}
+		free_all(context.temp_allocator)
+	}
+}
+
+// The top step of a range is max, never past it, not even by a rounding: neither where q does not
+// divide the range (part, low) nor where it does (dip). No value comes back further off than half
+// the q asked for.
+@(test)
+edge_top_step :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	N :: 62
+	for i in 0 ..= N {
+		u := f32(i) / N
+		part, low, dip := u, 3.1 * u - 3.1, 0.3 * u - 0.3
+		for got, way in edge_trips(t, &c, {rot = 1, part = part, low = low, dip = dip}) {
+			testing.expectf(t, abs(got.part - part) <= 0.300001 && got.part <= 1, "way %d: part %v comes back as %v", way, part, got.part)
+			testing.expectf(t, abs(got.low - low) <= 0.300001 && got.low <= 0, "way %d: low %v comes back as %v", way, low, got.low)
+			testing.expectf(t, abs(got.dip - dip) <= 0.050001 && got.dip <= 0, "way %d: dip %v comes back as %v", way, dip, got.dip)
+			if i == N { testing.expectf(t, got.part == 1 && got.low > -1e-15 && got.dip > -1e-15, "way %d: max comes back as %v, %v, %v", way, got.part, got.low, got.dip) }
+		}
+	}
 	free_all(context.temp_allocator)
 }

@@ -69,10 +69,14 @@ capture, new ones, and ones clamped or sent their last value then; the rest keep
 still entity costs a compare (`Stats.quantized` counts the ids quantized). Enums must have implicit
 values 0, 1, 2, and so on.
 
+`q` is rounded down to fit the range a whole number of times, so the last step is `max` and a
+`wrap` field wraps at `max - min`: `min=0,max=1,q=0.6` sends 0, 0.5 and 1. A value comes back at
+most `q / 2` off.
+
 `norm<=L` holds a vector to a length of `L`. A longer one is shortened when it is captured or put in a
 message, logged and counted as a clamp; one that arrives longer than `L` is refused with its packet,
 so a client cannot send a stick that moves it faster. Zero must be a step of the field's grid, a whole
-number of `q` from `min` and inside the range, or codecgen stops and says what to change.
+number of steps from `min` and inside the range, or codecgen stops and says what to change.
 
 `quat=N` sends a rotation as its three smaller parts in `N` bits each, 3 to 23, and 2 bits more for
 which part is left out. A packet whose three parts no unit quaternion has is refused, so a decoded
