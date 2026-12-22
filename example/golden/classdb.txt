@@ -150,17 +150,23 @@ class Bag : RefCounted
   method misuse_bounds(i: int usage=6) -> int usage=6 flags=1
   method misuse_bounds_contextless(i: int usage=6) -> int usage=6 flags=1
   method misuse_co_overflow(depth: int usage=6) -> int usage=6 flags=1
+  method misuse_heap() -> Nil usage=6 flags=1
   method misuse_null(at: int usage=6) -> Nil usage=6 flags=1
   method misuse_odin_parent(child: String usage=6, parent: String usage=6) -> Nil usage=6 flags=1
   method misuse_overflow(depth: int usage=6) -> int usage=6 flags=1
+  method misuse_overrun() -> Nil usage=6 flags=1
   method misuse_panic(what: String usage=6) -> Nil usage=6 flags=1
   method misuse_task() -> Nil usage=6 flags=1
+  method misuse_tasks() -> Nil usage=6 flags=1
   method multibyte(s: String usage=6, n: StringName usage=6, bytes: PackedByteArray usage=6, encoding: String usage=6) -> Array usage=6 flags=1
   method multimesh_done() -> Nil usage=6 flags=1
   method multimesh_fill(multimesh: RID usage=6, is_2d: bool usage=6, colors: bool usage=6, custom: bool usage=6, allocate: bool usage=6, interpolated: bool usage=6, axes: PackedVector3Array usage=6, tints: PackedColorArray usage=6, visible: int usage=6) -> Nil usage=6 flags=1
   method multimesh_move(origins: PackedVector3Array usage=6, visible: int usage=6, teleport: int usage=6) -> Nil usage=6 flags=1
   method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method named(s: String usage=6) -> StringName usage=6 flags=1
+  method nested_buried(threads: int usage=6, low: int usage=6) -> bool usage=6 flags=1
+  method nested_depth(tasks: int usage=6) -> int usage=6 flags=1
+  method nested_visits(outer: int usage=6, single: bool usage=6) -> bool usage=6 flags=1
   method netsync_check() -> String usage=6 flags=1
   method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
   method occluder_done() -> Nil usage=6 flags=1
@@ -374,6 +380,7 @@ class Bag : RefCounted
   method vowels(s: String usage=6) -> int usage=6 flags=1
   method voxel_gi_done() -> Nil usage=6 flags=1
   method voxel_gi_place(scenario: RID usage=6, second_scenario: RID usage=6, source: RID usage=6) -> Nil usage=6 flags=1
+  method wait_older() -> bool usage=6 flags=1
   method watch_button(button: Object class=Button usage=6) -> bool usage=6 flags=1
   method weighted(d: Dictionary usage=6) -> int usage=6 flags=1
   method which(s: String usage=6) -> int usage=6 flags=1

@@ -594,6 +594,10 @@ Call_Thread :: struct {
 	realtime:   bool,
 	// The thread's iconv descriptors, nil until its first conversion (see `iconv_descriptor`).
 	iconv:      ^Iconv_Cache,
+	// The mapping of the alternate signal stack this library made for the thread, or nil.
+	signal_stack: rawptr,
+	// How many waits of a `parallel_for` on a worker thread this thread is in (see `MAX_NESTED`).
+	nested:     int,
 }
 
 // Log lines refused inside a real-time call, which `audio_realtime_report` reports from main.
@@ -732,10 +736,8 @@ main_only :: #force_inline proc "contextless" (what: cstring) {
 
 // Makes the record of a thread other than the main one, on its first call from the engine: the
 // engine's worker pool, a resource loader's thread, a `Thread` a script started. Its context is
-// `ctx` with the record's temp arena. It is never freed: the pool's threads live for the process. A
-// thread that ends leaves behind its record (`size_of(Call_Thread)`, under 300 bytes), its list's
-// capacity and at most one arena block of `runtime.DEFAULT_ARENA_GROWING_MINIMUM_BLOCK_SIZE` bytes,
-// since `roll_back` empties the arena down to that once the thread's outermost call returns.
+// `ctx` with the record's temp arena. The thread's end frees it, with its arena, its iconv
+// descriptors and its signal stack (thread_end.odin).
 // Preserve-most: the call saves the registers it uses itself, so a trampoline that inlines
 // `this_thread` keeps its arguments in registers on the path that does not call it.
 @(private)
@@ -747,7 +749,9 @@ join_thread :: #force_no_inline proc "preserve/most" () -> ^Call_Thread {
 	t.own.temp_allocator = {procedure = runtime.default_temp_allocator_proc, data = &t.temp}
 	t.texts.allocator = ctx.allocator
 	t.ctx = &t.own
+	t.signal_stack = crash_stack_make()
 	this_call = t
+	thread_end_watch(t)
 	return t
 }
 

@@ -274,6 +274,11 @@ entry :: proc "contextless" (
 	ctx = context
 	join_main_thread()
 	gde.load_interface(get_proc_address)
+	if crash_stayed {
+		// The first load's state is still here, what it destroyed at its unload included.
+		error("odin: this library cannot load again: its first load stayed in the process, for another library's signal handler. Restart Godot to load it")
+		return 0
+	}
 	library = lib
 	on_register = register
 	on_unload = unload
@@ -308,6 +313,7 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	mark := enter()
 	context = call_context(mark)
 	crash_report_install()
+	thread_end_open()
 	load_variants()
 	crash_file_install()
 	if crash_watching { main_loop_register() }
@@ -449,6 +455,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	}
 	clear(&owned_rpcs)
 	name_cache_close()
+	thread_end_close()
 	crash_report_uninstall()
 }
 

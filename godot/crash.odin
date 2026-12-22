@@ -4,8 +4,9 @@
 // The engine's crash handler names this library's frames, such as `example::bump_from_task+0x6b`,
 // but runs addr2line only on its own executable, so it gives no file or line for them. The handler
 // here runs first: it unwinds, prints this library's frames with the file and line its own reader of
-// the library's symbol and DWARF line tables finds (crash_lines.odin), then puts back the handlers it replaced and returns. The fault happens again and reaches the engine's handler, which
-// prints its report as before. A failed `assert`, a `panic` and a failed bounds check all end in a
+// the library's symbol and DWARF line tables finds (crash_lines.odin), then puts back the handlers it
+// replaced and returns. The fault happens again and reaches the engine's handler, which prints its
+// report as before. A failed `assert`, a `panic` and a failed bounds check all end in a
 // trap, so they report here too.
 //
 // The editor shows none of a game's stderr, and a game that dies sends it nothing. So a game the
@@ -18,6 +19,7 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:fmt"
 import "core:strings"
+import "core:sys/linux"
 import "core:sys/posix"
 
 @(private = "file")
@@ -35,18 +37,35 @@ foreign libc {
 	dladdr :: proc "c" (addr: rawptr, info: ^Dl_info) -> i32 ---
 	backtrace :: proc "c" (buffer: [^]rawptr, size: i32) -> i32 ---
 	rename :: proc "c" (from: cstring, to: cstring) -> i32 ---
+	alarm :: proc "c" (seconds: u32) -> u32 ---
+	dlopen :: proc "c" (path: cstring, flags: i32) -> rawptr ---
+	dlsym :: proc "c" (lib: rawptr, name: cstring) -> rawptr ---
+	dlclose :: proc "c" (lib: rawptr) -> i32 ---
 }
+// RTLD_LAZY | RTLD_NOLOAD: another reference to a library that is loaded, or nil.
+@(private = "file")
+DLOPEN_LOADED :: 0x1 | 0x4
 
 @(private = "file")
-CRASH_SIGNALS :: [4]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE}
+CRASH_SIGNALS :: [5]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE, .SIGABRT}
 @(private = "file")
 CRASH_FRAMES :: 64
+// Seconds from the fault to the SIGALRM that ends a process its crash handlers hang. The engine's
+// handler allocates, so it waits for good when the fault came inside `malloc`, with the heap's lock
+// held. Its own pass must finish, though. It is mostly one addr2line run over the engine's executable:
+// a second for a stock engine, and 23 to 46 seconds for GNU addr2line on a 2 GB engine built with
+// debug symbols.
+@(private = "file")
+CRASH_ALARM :: 120
 
 @(private = "file")
 crash_previous: [len(CRASH_SIGNALS)]posix.sigaction_t
 @(private = "file")
 crash_installed: bool
-// Set by the first thread that reports; a second fault, on any thread, does not report again.
+// The library unloaded, but its code stays in the process (`crash_report_uninstall`).
+crash_stayed: bool
+// The id of the thread that reports, 0 for none. It goes back to 0 only when that thread's fault had
+// no frame of this library.
 @(private = "file")
 crash_busy: i32
 // This library's path, NUL-terminated, and its load address, found at install: the handler may not
@@ -55,13 +74,14 @@ crash_busy: i32
 crash_lib: [4096]byte
 @(private = "file")
 crash_base: uintptr
-// An alternate stack for the thread that installs the handler, so a stack overflow there reports.
-// SIGSTKSZ is too small: the kernel's signal frame, with the AVX-512 state, takes about 3 KiB of
-// it, and the handler and dladdr overran the rest into the globals below it.
+// The bytes of an alternate stack, which lets a stack overflow report. SIGSTKSZ is too small: the
+// kernel's signal frame, with the AVX-512 state, takes about 3 KiB of it, and the handler and dladdr
+// overran the rest. The page below, CRASH_GUARD bytes, takes no access, so an overrun ends the
+// process there and never writes into a neighbor.
 @(private = "file")
-crash_stack: [64 * 1024]byte
+CRASH_STACK :: 64 * 1024
 @(private = "file")
-crash_own_stack: bool
+CRASH_GUARD :: 4096
 
 // The report file, its name while the game writes it, and its name once the editor has shown it,
 // each NUL-terminated: `res://.godot/odin_crash.<library file>.log` for a game the editor runs under
@@ -82,8 +102,9 @@ crash_watch_frames: int
 @(private = "file")
 crash_text: [64 * 1024]byte
 
-// Installs the handler, at scene level. Logs an engine error and installs nothing when it cannot
-// find this library's path or a signal will not take the handler.
+// Installs the handler, at scene level, but not in the editor of a .NET build (`crash_editor_csharp`).
+// Logs an engine error and installs nothing when it cannot find this library's path or a signal will
+// not take the handler.
 crash_report_install :: proc() {
 	info: Dl_info
 	if dladdr(rawptr(crash_report_install), &info) == 0 || info.fname == nil {
@@ -98,12 +119,8 @@ crash_report_install :: proc() {
 	copy(crash_lib[:], path)
 	crash_lib[len(path)] = 0
 	crash_base = uintptr(info.fbase)
+	if crash_editor_csharp() { return }
 	crash_lines_load(cstring(&crash_lib[0]))
-	old: posix.stack_t
-	if posix.sigaltstack(nil, &old) == .OK && .DISABLE in old.ss_flags {
-		stack := posix.stack_t{ss_sp = &crash_stack[0], ss_size = len(crash_stack)}
-		crash_own_stack = posix.sigaltstack(&stack, nil) == .OK
-	}
 	for sig, i in CRASH_SIGNALS {
 		act := posix.sigaction_t{sa_flags = {.SIGINFO, .ONSTACK}}
 		act.sa_sigaction = crash_handler
@@ -117,17 +134,66 @@ crash_report_install :: proc() {
 			return
 		}
 	}
+	// The first `backtrace` of a process loads libgcc, which allocates. In the handler that would wait
+	// for good when the fault came inside `malloc`, so it happens here.
+	warm: [4]rawptr
+	backtrace(&warm[0], len(warm))
 	crash_installed = true
+	// The main thread keeps its stack for the life of the process. A second library, and this one
+	// after a hot reload, finds it there and uses it.
+	crash_stack_make()
+}
+
+// Whether this is the editor of a .NET build. Its runtime installs signal handlers after this library
+// has, and keeps a pointer to the ones it replaced. The library could then never leave the process
+// (`crash_report_uninstall`), and the first hot reload would fail. The engine registers the class
+// CSharpScript in those builds alone, before any library reaches scene level.
+@(private = "file")
+crash_editor_csharp :: proc "contextless" () -> bool {
+	if !engine_is_editor_hint(engine_singleton()) { return false }
+	name := static_name("CSharpScript")
+	return class_db_class_exists(class_db_singleton(), name)
+}
+
+// Gives this thread an alternate signal stack when the report is on and the thread has none, and
+// returns its mapping, which `crash_stack_free` takes. Nil when there is nothing to free: another
+// library's stack, or the engine's, serves as well. The install runs before the first class is
+// registered, so no thread can join before it.
+crash_stack_make :: proc "contextless" () -> rawptr {
+	old: posix.stack_t
+	if !crash_installed || posix.sigaltstack(nil, &old) != .OK || .DISABLE not_in old.ss_flags { return nil }
+	at := posix.mmap(nil, CRASH_GUARD + CRASH_STACK, {.READ, .WRITE}, {.PRIVATE, .ANONYMOUS})
+	if at != posix.MAP_FAILED {
+		stack := posix.stack_t{ss_sp = rawptr(uintptr(at) + CRASH_GUARD), ss_size = CRASH_STACK}
+		if posix.mprotect(at, CRASH_GUARD, {}) == .OK && posix.sigaltstack(&stack, nil) == .OK { return at }
+		posix.munmap(at, CRASH_GUARD + CRASH_STACK)
+	}
+	raw_error("odin: no alternate signal stack for this thread: a stack overflow on it goes unreported", "crash_stack_make", #file, #line, 1)
+	return nil
+}
+
+// Frees `at`, from `crash_stack_make` on this thread, nil included. Another library may have put its
+// own stack over ours since: that one stays.
+crash_stack_free :: proc "contextless" (at: rawptr) {
+	if at == nil { return }
+	old: posix.stack_t
+	if posix.sigaltstack(nil, &old) == .OK && old.ss_sp == rawptr(uintptr(at) + CRASH_GUARD) {
+		off := posix.stack_t{ss_flags = {.DISABLE}}
+		posix.sigaltstack(&off, nil)
+	}
+	posix.munmap(at, CRASH_GUARD + CRASH_STACK)
 }
 
 // Sets up the report file, after `crash_report_install` and the variant procs: the editor watches
-// for it, a game writes it, in `user://` unless the editor runs it under its debugger.
+// for it, a game writes it, in `user://` unless the editor runs it under its debugger. The editor
+// watches without a handler of its own too: the report is the game's.
 crash_file_install :: proc() {
-	if !crash_installed { return }
-	engine := engine_singleton()
 	lib := string(cstring(&crash_lib[0]))
-	if engine_is_editor_hint(engine) {
+	if lib == "" { return }
+	if engine_is_editor_hint(engine_singleton()) {
 		crash_watching = crash_file_find(lib, "res://.godot/")
+	} else if !crash_installed {
+		return
 	} else if engine_debugger_is_active(engine_debugger_singleton()) {
 		crash_writing = crash_file_find(lib, "res://.godot/")
 	} else {
@@ -187,16 +253,91 @@ crash_watch :: proc() {
 	error("a game this editor ran stopped on a fatal signal; its report, from %s:%s", cstring(&crash_file_shown[0]), string(crash_text[:n]))
 }
 
-// Puts back the handlers and the alternate stack the install replaced, before the library unloads.
+// Where the action that names this library's handler for a signal is.
+@(private = "file")
+Crash_Place :: enum u8 {
+	None,    // nowhere: the signal has its default action again
+	Process, // the process's own
+	Library, // another Odin library's, kept as the one it replaced
+	Unknown, // kept by code this library cannot ask
+}
+// The most Odin libraries `crash_find` asks.
+@(private = "file")
+CRASH_LIBRARIES :: 64
+
+// Puts back the handlers the install replaced, before the library unloads. The alternate stacks stay:
+// they hold none of this library's code, and another library may rely on them.
+// A library that installed later has its handler in front, and keeps a pointer to this one's for a
+// fault that is not its own. An Odin library's copy of that pointer is replaced here, so the chain
+// closes over this library. Other code's copy is out of reach, and may be called at any later fault.
+// This library's code then stays in the process, with its handlers, which find no frame of their own
+// and pass each fault on.
 crash_report_uninstall :: proc "contextless" () {
-	crash_restore()
+	kept: [len(CRASH_SIGNALS)]^posix.sigaction_t
+	places: [len(CRASH_SIGNALS)]Crash_Place
+	stay := false
+	if crash_installed {
+		for sig, i in CRASH_SIGNALS {
+			kept[i], places[i] = crash_find(sig)
+			stay ||= places[i] == .Unknown
+		}
+	}
+	if stay {
+		// The reference is never given back. Nothing is logged here, since every exit comes this way
+		// too: a load that is refused says why (`entry`).
+		crash_stayed = true
+		if dlopen(cstring(&crash_lib[0]), DLOPEN_LOADED) == nil {
+			raw_error("odin: another library's signal handler may still call this one, which could not be kept loaded: a fatal signal may end without a report", "crash_report_uninstall", #file, #line, 1)
+		}
+	} else if crash_installed {
+		for sig, i in CRASH_SIGNALS {
+			#partial switch places[i] {
+			case .Process: posix.sigaction(sig, &crash_previous[i], nil)
+			case .Library: kept[i]^ = crash_previous[i]
+			}
+		}
+		crash_installed = false
+	}
 	crash_lines_free()
 	crash_writing, crash_kept, crash_watching = false, false, false
-	if crash_own_stack {
-		stack := posix.stack_t{ss_flags = {.DISABLE}}
-		posix.sigaltstack(&stack, nil)
-		crash_own_stack = false
+}
+
+// Finds the action that names this library's handler for `sig`: the process's, or the one an Odin
+// library in front of it keeps, whose address it returns.
+@(private = "file")
+crash_find :: proc "contextless" (sig: posix.Signal) -> (kept: ^posix.sigaction_t, place: Crash_Place) {
+	now: posix.sigaction_t
+	if posix.sigaction(sig, nil, &now) != .OK { return nil, .Unknown }
+	at := rawptr(now.sa_sigaction)
+	if at == rawptr(crash_handler) { return nil, .Process }
+	for _ in 0 ..< CRASH_LIBRARIES {
+		if at == rawptr(posix.SIG_DFL) || at == rawptr(posix.SIG_IGN) { return nil, .None }
+		info: Dl_info
+		if dladdr(at, &info) == 0 || info.fname == nil { break }
+		lib := dlopen(info.fname, DLOPEN_LOADED)
+		if lib == nil { break }
+		ask := (proc "c" (posix.Signal, rawptr) -> ^posix.sigaction_t)(dlsym(lib, CRASH_PREVIOUS))
+		dlclose(lib)
+		// The library is still loaded: this only gave back the reference taken above.
+		if ask == nil { break }
+		kept = ask(sig, at)
+		if kept == nil { break }
+		at = rawptr(kept.sa_sigaction)
+		if at == rawptr(crash_handler) { return kept, .Library }
 	}
+	return nil, .Unknown
+}
+
+@(private = "file")
+CRASH_PREVIOUS :: "godot_odin_crash_previous"
+
+// The action this library's handler for `sig` replaced, for another Odin library that unloads and
+// has its handler there (`crash_find`). Nil when `handler` is not this library's.
+@(export, link_name = CRASH_PREVIOUS)
+crash_previous_of :: proc "c" (sig: posix.Signal, handler: rawptr) -> ^posix.sigaction_t {
+	if handler != rawptr(crash_handler) { return nil }
+	for s, i in CRASH_SIGNALS { if s == sig { return &crash_previous[i] } }
+	return nil
 }
 
 @(private = "file")
@@ -208,26 +349,56 @@ crash_restore :: proc "contextless" () {
 
 @(private = "file")
 crash_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawptr) {
-	// The replaced handlers go back first: the fault, when it happens again on return, reaches them,
-	// and so does a fault inside this report.
+	// One thread reports. The handlers stay in place meanwhile: one bug in a worker group faults on many
+	// threads at once, and the default action would end the process under the report. The others wait
+	// here for the process to end. Only a report that found no frame of this library lets the next
+	// thread try, as the handler that then takes the fault, such as a managed runtime's, may recover.
+	// This thread again is a fault of another signal inside the report: it goes to the replaced
+	// handlers. One of the same signal is blocked, so the kernel ends the process, with the part of
+	// the report written so far.
+	me := i32(linux.gettid())
+	for {
+		who, first := intrinsics.atomic_compare_exchange_strong(&crash_busy, 0, me)
+		if first {
+			// Another Odin library's handler, in front of this one, may have set it for its own report.
+			left := alarm(CRASH_ALARM)
+			// The faulting instruction, from the signal's ucontext: x86_64 keeps RIP at gregs[16], and
+			// gregs starts 40 bytes in, after uc_flags, uc_link and uc_stack.
+			pc: uintptr
+			when ODIN_ARCH == .amd64 {
+				if uctx != nil { pc = (^uintptr)(uintptr(uctx) + 40 + 16 * 8)^ }
+			}
+			if !crash_report(sig, pc) {
+				alarm(left)
+				crash_restore()
+				intrinsics.atomic_store(&crash_busy, 0)
+			} else {
+				// An instruction in no loaded module may be a managed runtime's compiled code, with an
+				// Odin proc further out on the stack. That runtime's handler can recover, and a game
+				// that goes on must not meet the alarm. A jump through a bad pointer looks the same:
+				// it has its report, and only loses the alarm.
+				module: Dl_info
+				if pc != 0 && dladdr(rawptr(pc), &module) == 0 { alarm(0) }
+			}
+			break
+		}
+		if who == me { break }
+		nap := posix.timespec{tv_nsec = 1_000_000}
+		posix.nanosleep(&nap, nil)
+	}
+	// The replaced handlers go back: the fault, when it happens again on return, reaches them.
 	crash_restore()
-	if intrinsics.atomic_exchange(&crash_busy, 1) == 0 { crash_report(sig, uctx) }
 	// A signal sent by kill or raise has no fault to repeat on return, so it is raised again. On
 	// Linux, si_code is the third int of siginfo_t, and is 0 or less for such a signal.
 	if (^i32)(uintptr(info) + 8)^ <= 0 { posix.raise(sig) }
 }
 
+// Writes the report of a fault at `pc`, 0 when that is not known. False, with nothing written, when no
+// frame is this library's.
 @(private = "file")
-crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
+crash_report :: proc "contextless" (sig: posix.Signal, pc: uintptr) -> bool {
 	frames: [CRASH_FRAMES]rawptr
 	n := backtrace(&frames[0], CRASH_FRAMES)
-	// The faulting instruction, from the signal's ucontext: x86_64 keeps RIP at gregs[16], and gregs
-	// starts 40 bytes in, after uc_flags, uc_link and uc_stack. Every other frame is a return address,
-	// and its line is the call's, the byte before it.
-	pc: uintptr
-	when ODIN_ARCH == .amd64 {
-		if uctx != nil { pc = (^uintptr)(uintptr(uctx) + 40 + 16 * 8)^ }
-	}
 	offsets: [CRASH_FRAMES]uintptr
 	// Frames above the fault are this handler's and the signal trampoline's.
 	first := 0
@@ -241,12 +412,14 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 	for f in frames[first:max(n, 0)] {
 		info: Dl_info
 		if dladdr(f, &info) == 0 || uintptr(info.fbase) != crash_base { continue }
+		// Every frame but the faulting instruction is a return address, and its line is the call's, the
+		// byte before it.
 		at := uintptr(f)
 		if at != pc { at -= 1 }
 		offsets[count] = at - crash_base
 		count += 1
 	}
-	if count == 0 { return }
+	if count == 0 { return false }
 	// The report goes where the engine's goes, stderr, and into the report file when there is one.
 	// The file has its final name only once whole, so the editor never shows half a report.
 	file := posix.FD(-1)
@@ -327,6 +500,7 @@ crash_report :: proc "contextless" (sig: posix.Signal, uctx: rawptr) {
 		crash_write(-1, string(cstring(&crash_file_part[0])))
 		crash_write(-1, "\n")
 	}
+	return true
 }
 
 @(private = "file")
@@ -336,6 +510,7 @@ crash_signal_name :: proc "contextless" (sig: posix.Signal) -> string {
 	case .SIGBUS: return "SIGBUS"
 	case .SIGILL: return "SIGILL, which a failed assert, panic or bounds check raises"
 	case .SIGFPE: return "SIGFPE"
+	case .SIGABRT: return "SIGABRT, which glibc raises for a double free or a heap overrun it found"
 	}
 	return "?"
 }

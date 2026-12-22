@@ -357,6 +357,12 @@ if [ $# -gt 0 ]; then
 	if ! grep -q '^main loop: PASS' <<<"$out"; then echo "main loop: FAIL"; exit 1; fi
 	leaks "main loop" "$out"
 	errors main "$out"
+	# A thread that called the library and ended leaves nothing behind.
+	status=0
+	run=$("$1" --headless --path project -s thread_end_test.gd 2>&1) || status=$?
+	clean "thread end" "$run"
+	grep '^thread end:' <<<"$run" || no_verdict "thread end"
+	grep -qx 'thread end: PASS' <<<"$run" || exit 1
 	# A worker task that starts a coroutine, which only the main thread may do, stops the process with
 	# the library's own message, logged as an engine error, so the editor's Output shows it.
 	guard=$("$1" --headless --path project -s task_guard_test.gd 2>&1 || true)
@@ -425,7 +431,8 @@ if [ $# -gt 0 ]; then
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.
 	mkdir -p peer/bin
-	# The peer is built twice, so three Odin libraries share the process: none takes static TLS.
+	# The peer is built twice, so three Odin libraries share the process: none takes static TLS. The
+	# crash rows below load both again.
 	odin build peer/src -build-mode:shared -debug -out:peer/bin/libpeer.linux.x86_64.so
 	odin build peer/src -build-mode:shared -debug -define:PEER=2 -out:peer/bin/libpeer2.linux.x86_64.so
 	for lib in project/bin/libexample.linux.x86_64.so peer/bin/libpeer.linux.x86_64.so peer/bin/libpeer2.linux.x86_64.so; do
@@ -504,6 +511,98 @@ if [ $# -gt 0 ]; then
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "coroutine overflow report: PASS"
+	# The same on a pool thread and on a script's Thread. Each gets its alternate signal stack at its
+	# first call into the library.
+	for mode in pool_overflow thread_overflow; do
+		crash=$(timeout 60 "$1" --headless --path project -s crash_test.gd -- "$mode" 2>&1 || true)
+		clean "$mode crash" "$crash"
+		if [ "$(grep -c '^odin: fatal signal SIGSEGV,' <<<"$crash")" -ne 1 ] ||
+			! grep -q '^0x[0-9a-f]*: example::\[extras.odin\]::overflow_frame at .*/extras.odin:[0-9]' <<<"$crash" ||
+			! grep -q '^odin: the frame above repeats [0-9]* more times$' <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "$mode report: FAIL"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "$mode report: PASS"
+	done
+	# The engine's own handler hides two failures an exported game has, which runs without one, so these
+	# leave it out. Every call of a worker group writes through a null pointer, on many threads at once:
+	# the first one's report is whole, and there is no second. That is a race, so it runs three times. A
+	# write past a heap block ends in glibc's abort. A heap broken on a pool thread faults inside malloc,
+	# with the heap's lock held. A group on no threads stops at an assert, which is also an engine error,
+	# where the engine would wait for good.
+	for row in "group 139 SIGSEGV null" "group 139 SIGSEGV null" "group 139 SIGSEGV null" "overrun 134 SIGABRT overrun" "heap 139 SIGSEGV heap" "tasks 132 SIGILL tasks"; do
+		read -r mode code signal proc <<<"$row"
+		status=0
+		crash=$(timeout 60 "$1" --disable-crash-handler --headless --path project -s crash_test.gd -- "$mode" 2>&1) || status=$?
+		if [ "$mode" = tasks ]; then errors tasks "$crash"; else clean "$mode crash" "$crash"; fi
+		if [ "$status" -ne "$code" ] ||
+			[ "$(grep -c '^odin: fatal signal' <<<"$crash")" -ne 1 ] ||
+			! grep -q "^odin: fatal signal $signal," <<<"$crash" ||
+			! grep -q "^0x[0-9a-f]*: example::bag_misuse_$proc at .*/extras.odin:[0-9]" <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "$mode report: FAIL exit $status"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "$mode report: PASS"
+	done
+	# Three Odin libraries in the process, one of which unloads before another stops it. The handler
+	# of the one that stops still reports, once, and the engine's still runs last: none jumps into code
+	# that is gone. Under a handler of another kind the library stays loaded and refuses
+	# to load again.
+	for row in "under peer::peer_misuse_null peer2" "both example::bag_misuse_null example" "reload peer::peer_misuse_null peer" "foreign peer::peer_misuse_null peer"; do
+		read -r mode proc lib <<<"$row"
+		crash=$(timeout 60 "$1" --headless --path project -s crash_test.gd -- "peer_$mode" 2>&1 || true)
+		if [ "$mode" = foreign ]; then errors peer_foreign "$crash"; else clean "peer_$mode crash" "$crash"; fi
+		if [ "$(grep -c '^odin: fatal signal' <<<"$crash")" -ne 1 ] ||
+			! grep -q "^odin: fatal signal SIGSEGV,.*/lib$lib.linux" <<<"$crash" ||
+			! grep -q "^0x[0-9a-f]*: $proc at .*\.odin:[0-9]" <<<"$crash" ||
+			! grep -q 'handle_crash: Program crashed with signal 11' <<<"$crash" ||
+			grep -q '^crash.*FAIL' <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "peer_$mode report: FAIL"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "peer_$mode report: PASS"
+	done
+	# A .NET build, told by the class CSharpScript, which peer stands in for. The editor's process has
+	# no report: peer2 reloads under a handler of another kind, shows the report a game left, and its
+	# fault reaches the engine's handler alone. A game's fault still reports.
+	run=$(PEER_CSHARP=1 timeout 60 "$1" --headless --editor --path project -s csharp_editor_test.gd 2>&1 || true)
+	errors csharp_editor "$run"
+	if ! grep -qx 'csharp: fault' <<<"$run" || grep -q '^csharp: FAIL\|^odin: fatal signal' <<<"$run" ||
+		! grep -q '^ERROR: a game this editor ran stopped on a fatal signal.*csharp_editor_test report' <<<"$run" ||
+		! grep -q 'handle_crash: Program crashed with signal 11' <<<"$run"; then
+		printf '%s\n' "$run" | tail -30; echo "csharp editor: FAIL"; exit 1
+	fi
+	echo "csharp editor: PASS"
+	run=$(PEER_CSHARP=1 timeout 60 "$1" --headless --path project -s csharp_editor_test.gd 2>&1 || true)
+	clean "csharp game" "$run"
+	if grep -q '^csharp: FAIL' <<<"$run" || [ "$(grep -c '^odin: fatal signal SIGSEGV,.*/libpeer2.linux' <<<"$run")" -ne 1 ]; then
+		printf '%s\n' "$run" | tail -30; echo "csharp game: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$run")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "csharp game: PASS"
+	# peer loads beside threads that allocate without a pause: the layout checks count only their own.
+	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1 || true)
+	clean "busy load" "$run"
+	if ! grep -qx 'busy load: PASS' <<<"$run"; then
+		printf '%s\n' "$run" | tail -30; echo "busy load: FAIL"; exit 1
+	fi
+	echo "busy load: PASS"
+	# The same broken heap with the engine's handler in place, which waits for the heap's lock for good.
+	# The report's SIGALRM ends the process after two minutes, so this runs beside the steps below, and
+	# the end of this script looks at it. The library that breaks it is peer, so the alarm its handler
+	# sets must outlast the handler of this one, which runs next.
+	timeout 240 "$1" --headless --path project -s crash_test.gd -- peer_heap >"$scratch/hang.txt" 2>&1 &
+	hang_pid=$!
+	for _ in {1..200}; do
+		if grep -q '^odin: this report is also in .*\.log$' "$scratch/hang.txt"; then break; fi
+		sleep 0.1
+	done
+	kept=$(sed -n 's/^odin: this report is also in //p' "$scratch/hang.txt")
+	[ -n "$kept" ] && rm -f "$kept"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
 	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
@@ -844,4 +943,11 @@ while c.recv(65536): pass
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$bounds")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "optimized bounds report: PASS"
+	# The hang started above: the report is there, and SIGALRM (128 + 14) ended the process.
+	status=0
+	wait "$hang_pid" || status=$?
+	if [ "$status" -ne 142 ] || ! grep -q '^0x[0-9a-f]*: peer::peer_misuse_heap at .*/peer.odin:[0-9]' "$scratch/hang.txt"; then
+		tail -30 "$scratch/hang.txt"; echo "hang after the report: FAIL exit $status"; exit 1
+	fi
+	echo "hang after the report: PASS"
 fi

@@ -7,8 +7,9 @@ Part of the [API outline](../api.md). The doc comment above each proc in the sou
 | Proc | Use |
 |---|---|
 | `run_task(f, &data) -> id` | Runs `f(&data)` once on the engine's WorkerThreadPool. `f` is a compile-time constant proc. |
-| `run_group(f, &data, count) -> id` | Runs `f(&data, i)` for `i` in `0 ..< count`, spread over the pool. `tasks` caps the threads; -1 lets the engine choose. |
-| `wait_task(id)` / `wait_group(id)` | Waits for a task or group to finish. Wait before `data` goes out of scope. |
+| `run_group(f, &data, count) -> id` | Runs `f(&data, i)` for `i` in `0 ..< count`, spread over the pool. `tasks` caps the threads, 1 to 1024; -1 lets the engine choose. |
+| `wait_task(id) -> bool` | Waits for a task to finish. Wait before `data` goes out of scope. False, with an engine error, when the engine refuses: a task can wait only for tasks queued after it, and once for each. The task may then still be running, so keep its `data`. |
+| `wait_group(id)` | Waits for a group to finish. Never call it on a worker thread: see below. |
 | `parallel_for(f, &data, count, chunk)` | Runs `f(&data, begin, end)` over `0 ..< count` in ranges of `chunk` items, spread over the pool, and waits for all of them. One range runs on the calling thread with no pool round trip. |
 
 What `f` may do:
@@ -22,6 +23,10 @@ What `f` may do:
 - Coroutines and `await`, hot reload, editor plugins and the `ready` wiring stay on the main
   thread: a task that reaches one stops the process, in every build, with an engine error such as
   `odin: a coroutine started off the main thread`.
+
+`run_group` then `wait_group` inside a task or a group call can hang the game. The engine's wait for a
+group blocks its thread, and once every worker waits like this, no thread is left to run the groups.
+GDScript has the same limit. Use `parallel_for` there, which does not hang.
 
 Queueing and waiting cost the same as the engine's own `add_task` with a Callable, about 4 µs for
 one task and 23 ns per group call; `f` itself runs as plain Odin, with no Variant or Callable in
@@ -37,6 +42,11 @@ between.
   group call.
 - The one-range path calls `f` with the caller's context, so its temp memory is the caller's, and a
   debug build still stops when `f` calls into an Odin class.
+- It may be called on a worker thread: inside a task, a group call, another `parallel_for`, or the
+  `_process` of a node in a thread group of its own. That thread then takes ranges too, beside up to
+  63 helper tasks, which are high priority whatever `high_priority` says. While it waits for them it
+  may run other queued tasks, so hold no lock across the call. When those tasks call `parallel_for`
+  too, their waits nest at most 8 deep on one thread; below that a call runs all its ranges itself.
 
 Moving 1M particles one step (position plus velocity times the step) takes 0.82 ns per particle in
 one loop and 0.24 ns with `parallel_for` in ranges of 16384, on 16 threads in Godot 4.7 and 4.8. The
@@ -53,6 +63,10 @@ Each thread's `context.temp_allocator` is that thread's own arena, not the runti
 `runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD` and `runtime.default_temp_allocator_temp_begin` mark
 only the global arena, so inside a call they do nothing: temps are freed when the call returns.
 Use `enter`/`leave` for a mark of your own.
+
+On Linux, a thread that ends, such as a script's `Thread`, gives back its temp arena and the rest of
+what the library keeps for it. Each thread that calls Odin also gets a 64 KiB signal stack while the
+crash report is on, so a stack overflow on a worker or on a script's `Thread` is reported as well.
 
 Static TLS: never use the initial-exec model (`@(thread_local = "initialexec")`) in an extension.
 One initial-exec access puts the library's whole thread-local block, the Odin runtime's included,
@@ -191,12 +205,24 @@ The library's context sends Odin's own reporting to the engine too:
 
 ### Crash reports
 
-On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE), `godot/crash.odin` prints this library's frames
+On a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT), `godot/crash.odin` prints this library's frames
 with their Odin file and line to stderr, then hands the signal to the engine's crash handler, which
 prints its report as before.
 
 - The trap that ends a failed assert, a `panic` or a bounds check raises SIGILL, so those report
   too. In a `-debug` build the report of a bounds check says so.
+- SIGABRT is how glibc stops a program whose heap it found broken, by a double `delete` or a write
+  past a block's end. The report shows where it was found, which may be long after the bug.
+- A fault on a worker thread reports as one on the main thread does. When several threads fault at
+  once, as one bug in a `run_group` or `parallel_for` makes them do, the first one reports.
+- A fault inside `malloc` hangs the engine's own handler, which allocates. So 120 seconds after the
+  fault a SIGALRM ends the process, if nothing else has. The report is on stderr long before that.
+- Several Odin libraries can share the process and unload in any order: the one whose code faulted
+  reports. When code of another kind took a signal after the library did, the library cannot leave
+  safely. It stays in memory at its unload, and a later load is refused with an error that asks for a
+  restart.
+- The editor of a .NET build has no report of its own, since the .NET runtime takes the signals after
+  the library did and no hot reload would work. Its games report, and that editor shows their reports.
 - Lines need a `-debug` build. No outside tool runs: at install, `godot/crash_lines.odin` reads the
   library's ELF symbol table and DWARF 2 to 5 line table into memory, and the handler looks the
   frames up there.

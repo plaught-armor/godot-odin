@@ -1,0 +1,2 @@
+      1 ERROR entry (godot/class.odin)
+      1 ERROR initialize (core/extension/gdextension_library_loader.cpp)
