@@ -67,7 +67,11 @@ server_step_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) 
 	assert(acks == nil || len(acks) == len(peers), "wire: codec.server_step_range: one ack per peer")
 	wk.stats = &wk.own
 	wk.range = peers
-	when ODIN_DEBUG { intrinsics.atomic_add(&s.view.ranges, 1) }
+	when ODIN_DEBUG {
+		intrinsics.atomic_add(&s.view.ranges, 1)
+		if !wk.ranged { intrinsics.atomic_add(&s.view.unreplayed, 1) }
+		wk.ranged = true
+	}
 	ok := true
 	for p, i in peers {
 		if acks != nil && acks[i].newest != 0 { ack_one(s, wk, p, acks[i]) }
@@ -119,7 +123,18 @@ worker_replay :: proc(s: ^Server, wk: ^Worker) {
 	}
 	clear(&wk.log)
 	for p in wk.range { if p.want_grow { fm_grow_peer(s, p) } }
+	when ODIN_DEBUG {
+		if wk.ranged { intrinsics.atomic_sub(&s.view.unreplayed, 1) }
+		wk.ranged = false
+	}
 	wk.range = nil
+	m := &s.view.main
+	for &c, i in wk.refs {
+		m.refs[i] += c
+		c = 0
+	}
+	m.stale += wk.stale
+	wk.stale = 0
 	o := &wk.own
 	st := &s.stats
 	st.fulls += o.fulls

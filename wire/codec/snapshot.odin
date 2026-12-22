@@ -411,11 +411,28 @@ server_capture :: proc(s: ^Server) -> bool {
 		return false
 	}
 	// Encode workers read the history; none may run while it changes (server_step_range).
-	when ODIN_DEBUG { assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run") }
+	when ODIN_DEBUG {
+		assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run")
+		assert(intrinsics.atomic_load(&s.view.unreplayed) == 0, "wire: codec: server_capture before worker_replay")
+	}
 	prev := &s.ring[s.tick % SNAP_RING]
 	assert(prev.tick == s.tick, "wire: codec: server_capture: the ring slot before the new tick is not the last captured tick")
 	s.tick += 1
 	t := s.tick
+	// The clients' ticks t - SNAP_RING lose their slot to t; then since is kept from the oldest
+	// tick a client reads still in the ring (peer_refs).
+	{
+		v, m := &s.view, &s.view.main
+		m.stale += m.refs[t % SNAP_RING]
+		m.refs[t % SNAP_RING] = 0
+		o := max(v.oldest, t - SNAP_RING + 1 if t >= SNAP_RING else 0)
+		for o < t && m.refs[o % SNAP_RING] == 0 { o += 1 }
+		v.oldest = 0 if v.since_full_ring else o
+		when ODIN_TEST {
+			assert(m.stale >= 0, "wire: codec.server_capture: a ref count below zero")
+			for c in m.refs { assert(c >= 0, "wire: codec.server_capture: a ref count below zero") }
+		}
+	}
 	snap := &s.ring[t % SNAP_RING]
 	snap.tick = t
 	for &kd, k in s.codec.kinds {
@@ -496,7 +513,7 @@ server_capture :: proc(s: ^Server) -> bool {
 			ch[wi] |= word
 		}
 		for back in u32(1) ..< SNAP_RING {
-			if back >= t { break }
+			if back >= t || t - back < s.view.oldest { break }
 			sn := tick_words(s.view.since[k], w, t - back)
 			for wi in 0 ..< w { sn[wi] |= ch[wi] }
 		}

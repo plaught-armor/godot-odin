@@ -1867,6 +1867,7 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 		for &c in cuts[1:len(cuts) - 1] { c = int(rand.uint32(w.g) % u32(np + 1)) }
 		slice.sort(cuts)
 	}
+	stale_seen := false
 	for tick in 1 ..= 200 {
 		if !testing.expect(t, errors == 0) { return }
 		// Acks RTT ticks late, about a quarter of the older packets lost.
@@ -1874,6 +1875,8 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 			n := sent[i][(tick + 1) % (RTT + 1)]
 			acks[i] = {newest = n, mask = rand.uint32(w.g) | rand.uint32(w.g)}
 		}
+		// Client 0 goes silent past the ring: its acked tick goes stale, then moves on.
+		if np > 0 && tick >= 50 && tick < 150 { acks[0] = {} }
 		world_step(&w, true, false, &par)
 		testing.expect(t, server_capture(&w.server))
 		testing.expect(t, server_capture(&par))
@@ -1908,6 +1911,11 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 		for i in 0 ..< np {
 			if !testing.expectf(t, slice.equal(b[i].pkt, want[i][:]), "%d workers, tick %d, client %d: %d B, want %d B", nw, tick, i, len(b[i].pkt), len(want[i])) { return }
 		}
+		// The ranges' since refs, replayed, are the serial ones (peer_refs).
+		ma, mb := &w.server.view.main, &par.view.main
+		if !testing.expectf(t, ma.refs == mb.refs && ma.stale == mb.stale && w.server.view.oldest == par.view.oldest, "%d workers, tick %d: since refs differ", nw, tick) { return }
+		stale_seen ||= ma.stale > 0
+		for &j in jobs { if !testing.expectf(t, j.wk.refs == {} && j.wk.stale == 0, "%d workers, tick %d: a worker kept refs past its replay", nw, tick) { return } }
 		for k in 0 ..< 2 {
 			if !testing.expectf(t, slice.equal(par.view.holds[k], w.server.view.holds[k]) && slice.equal(par.view.waiting[k], w.server.view.waiting[k]), "%d workers, tick %d, kind %d: holds differ", nw, tick, k) { return }
 			ia, ib := &w.server.ids[k], &par.ids[k]
@@ -1915,6 +1923,7 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 		}
 	}
 	testing.expect_value(t, par.stats, w.server.stats)
+	if np > 0 { testing.expectf(t, stale_seen, "%d workers: no ref went stale", nw) }
 	unrecorded := 0
 	for i in 0 ..< np {
 		testing.expect_value(t, b[i].stats, a[i].stats)
@@ -2418,7 +2427,7 @@ snap_full_fill :: proc(t: ^testing.T) {
 					testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
 				}
 				w.peer.est_scale = 1
-				lose_flight(&w.peer, s.tick)
+				lose_flight(s, main_worker(s), &w.peer, s.tick)
 			}
 			testing.expect(t, server_capture(s))
 			pkt, full := server_encode(s, &w.peer)
@@ -2661,4 +2670,131 @@ snap_dense_vs_table :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, peak > 0, "no dense id was ever in flight")
 	testing.expect_value(t, errors, 0)
+}
+
+// The since refs (peer_refs) against what the clients hold: every count at least zero, the counts
+// summing to the live clients' held ticks, each held tick one the server set, and each still in the
+// ring at or above the capture's oldest.
+@(private = "file")
+refs_check :: proc(t: ^testing.T, s: ^Server, peers: []Peer, live: []bool, tick: int) -> bool {
+	v, m := &s.view, &s.view.main
+	sum := m.stale
+	for c in m.refs {
+		if !testing.expectf(t, c >= 0, "tick %d: a ref count below zero", tick) { return false }
+		sum += c
+	}
+	if !testing.expectf(t, m.stale >= 0, "tick %d: stale below zero", tick) { return false }
+	want: i32
+	for &p, i in peers {
+		if !live[i] { continue }
+		if !testing.expectf(t, p.held == {p.acked, p.cands_tick}, "tick %d, client %d: holds %v for %d, %d", tick, i, p.held, p.acked, p.cands_tick) { return false }
+		ticks: [2 + FLY]u32
+		ticks[0], ticks[1] = p.acked, p.cands_tick
+		copy(ticks[2:], p.fly_tick[:])
+		for h in ticks {
+			if h == 0 { continue }
+			want += 1
+			if !testing.expectf(t, h <= s.tick && (h >= v.oldest || s.tick - h >= SNAP_RING), "tick %d, client %d: holds %d, oldest %d", tick, i, h, v.oldest) { return false }
+		}
+	}
+	return testing.expectf(t, sum == want, "tick %d: %d refs counted, %d held", tick, sum, want)
+}
+
+// A whole churn view with since kept only from the oldest tick a client reads against the same view
+// with since kept for the whole ring: the same packets, byte for byte, and the same stats, through
+// lossy acks, a client acking 60 ticks late, one silent past the ring, hostile acks (future,
+// ancient, repeated, out of order, of a tick never sent), and clients leaving and joining; the
+// refs checked every tick, and zero once every client is gone.
+@(test)
+snap_since_refs_vs_full :: proc(t: ^testing.T) {
+	NP :: 6
+	LAG :: 60
+	w: World
+	testing.expect(t, world_init(t, &w, 77))
+	defer world_destroy(&w)
+	full: Server
+	testing.expect(t, server_init(&full, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors))
+	defer server_destroy(&full)
+	full.view.since_full_ring = true
+	a: [NP]Peer
+	b: [NP]Peer
+	live: [NP]bool
+	join :: proc(t: ^testing.T, w: ^World, full: ^Server, a, b: ^Peer, live: ^bool) {
+		testing.expect(t, peer_init(&w.server, a))
+		testing.expect(t, peer_init(full, b))
+		live^ = true
+	}
+	leave :: proc(w: ^World, full: ^Server, a, b: ^Peer, live: ^bool) {
+		peer_destroy(&w.server, a)
+		peer_destroy(full, b)
+		live^ = false
+	}
+	for i in 0 ..< NP - 1 { join(t, &w, &full, &a[i], &b[i], &live[i]) }
+	defer for i in 0 ..< NP { if live[i] { leave(&w, &full, &a[i], &b[i], &live[i]) } }
+	sent: [NP][LAG + 1]u32
+	stale_seen := false
+	for tick in 1 ..= 400 {
+		if !testing.expect(t, errors == 0) { return }
+		world_step(&w, true, false, &full)
+		testing.expect(t, server_capture(&w.server))
+		testing.expect(t, server_capture(&full))
+		// Client 4 leaves and joins again; client 5 joins late.
+		switch tick {
+		case 100: leave(&w, &full, &a[4], &b[4], &live[4])
+		case 130: join(t, &w, &full, &a[4], &b[4], &live[4])
+		case 150: join(t, &w, &full, &a[5], &b[5], &live[5])
+		}
+		for i in 0 ..< NP {
+			if !live[i] { continue }
+			acks: [5]Ack
+			na := 0
+			switch i {
+			case 0, 4, 5: // three ticks late, about a quarter of the older packets lost
+				if n := sent[i][(tick + LAG - 3) % (LAG + 1)]; n != 0 {
+					acks[0] = {newest = n, mask = rand.uint32(w.g) | rand.uint32(w.g)}
+					na = 1
+				}
+			case 1: // LAG ticks late
+				if n := sent[i][(tick + 1) % (LAG + 1)]; n != 0 { acks[0], na = {newest = n, mask = ~u32(0)}, 1 }
+			case 2: // silent for ticks 50 ..< 150, past the ring
+				if tick < 50 || tick >= 150 {
+					if n := sent[i][(tick + LAG - 2) % (LAG + 1)]; n != 0 { acks[0], na = {newest = n, mask = ~u32(0)}, 1 }
+				}
+			case 3: // hostile; encoded on odd ticks only, so even ticks were never sent
+				st := u32(w.server.tick)
+				acks[0] = {newest = st + 5, mask = ~u32(0)} // future
+				acks[1] = {newest = 1, mask = ~u32(0)} // ancient
+				acks[2] = {newest = st - 1 if st % 2 == 0 else st - 2, mask = ~u32(0)} // never sent
+				if n := sent[i][(tick + LAG - 4) % (LAG + 1)]; n != 0 {
+					acks[3] = {newest = n, mask = rand.uint32(w.g)}
+					acks[4] = acks[3] // repeated
+				}
+				if o := sent[i][(tick + LAG - 9) % (LAG + 1)]; o != 0 && tick % 5 == 0 { acks[4] = {newest = o, mask = 0} } // out of order
+				na = 5
+			}
+			for ack in acks[:na] {
+				ra := server_ack(&w.server, &a[i], ack)
+				rb := server_ack(&full, &b[i], ack)
+				if !testing.expectf(t, ra == rb, "tick %d, client %d: ack %v taken %v, %v", tick, i, ack, ra, rb) { return }
+			}
+			sent[i][tick % (LAG + 1)] = 0
+			if i == 3 && tick % 2 == 0 { continue }
+			pa, _ := server_encode(&w.server, &a[i])
+			pb, _ := server_encode(&full, &b[i])
+			if !testing.expectf(t, slice.equal(pa, pb), "tick %d, client %d: %d B refs, %d B full ring", tick, i, len(pa), len(pb)) { return }
+			sent[i][tick % (LAG + 1)] = w.server.tick if pa != nil else 0
+		}
+		if !refs_check(t, &w.server, a[:], live[:], tick) { return }
+		stale_seen ||= w.server.view.main.stale > 0
+		testing.expect_value(t, full.view.oldest, 0)
+	}
+	testing.expect(t, stale_seen) // the late and silent clients held ticks past the ring
+	testing.expect(t, w.server.view.oldest > w.server.tick - SNAP_RING) // ... and since was trimmed
+	testing.expect_value(t, full.stats, w.server.stats)
+	for i in 0 ..< NP { testing.expect_value(t, b[i].stats, a[i].stats) }
+	for i in 0 ..< NP { if live[i] { leave(&w, &full, &a[i], &b[i], &live[i]) } }
+	testing.expect(t, server_capture(&w.server))
+	testing.expect_value(t, w.server.view.main.stale, 0)
+	for c in w.server.view.main.refs { testing.expect_value(t, c, 0) }
+	testing.expect_value(t, w.server.view.oldest, w.server.tick)
 }
