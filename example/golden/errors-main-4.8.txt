@@ -178,6 +178,7 @@
      24 ERROR to_int (core/string/ustring.cpp)
      16 ERROR unguarded_linear_insert (./core/templates/sort_array.h)
      24 ERROR unicode_at (core/string/ustring.cpp)
+      1 ERROR wait_task (godot/tasks.odin)
       1 SCRIPT ERROR jump (res://bag.gd)
   13150 UNICODE-FAILED Byte is not a correct continuation byte after
   60144 UNICODE-FAILED Invalid unicode codepoint, cannot represent as ASCII/Latin-1
