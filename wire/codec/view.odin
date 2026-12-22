@@ -103,6 +103,7 @@ Peer :: struct {
 	acked:      u32, // the newest tick the client acked and the server folded, 0 for none
 	full_tick:  u32, // the newest full snapshot in flight while need_full, 0 for none
 	cands_tick: u32, // the tick of the last find_cands, 0 for none: U loses what changed since
+	held:       [2]u32, // acked and cands_tick as counted in Worker.refs (peer_refs)
 	need_full:  bool,
 	slack:      i8, // sent in each packet: the game sets it from input_slack before server_encode
 	want_grow:  bool, // an in-flight mask table left ops unrecorded: grow it between ticks
@@ -136,7 +137,10 @@ View_Server :: struct {
 	holds:   [][]u16, // per kind, per id: clients tracking it
 	waiting: [][]u64, // per kind: despawned, held, not yet free
 	changed: [][]u64, // per kind: SNAP_RING x words, the ids whose values changed at tick t
-	since:   [][]u64, // per kind: SNAP_RING x words, changed(t+1..tick) for each ring tick t
+	since:   [][]u64, // per kind: SNAP_RING x words, changed(t+1..tick) for each ring tick t >= oldest
+	oldest:  u32, // the oldest ring tick the last capture kept since for
+	// Tests set it: the capture keeps since for every ring tick, as before refs.
+	since_full_ring: bool,
 	sum_n:   int,
 	kind_at: []int, // kind k's run in a Worker's cand blocks starts at kind_at[k]
 	logged:  u64, // bit 2k (sparse) or 2k+1 (dense): kind k's layout was logged
@@ -150,6 +154,7 @@ View_Server :: struct {
 	// The bits peer_own lets the owned ops alone take, 0 for OWNED_BITS_MAX; tests lower it.
 	owned_bits_max: int,
 	ranges:  int, // server_step_range calls running, counted in debug builds only (atomic)
+	unreplayed: int, // workers ranged and not yet replayed, counted in debug builds only (atomic)
 }
 
 // One thread's scratch for encoding and folding acks, and its share of what they change in the
@@ -196,6 +201,12 @@ Worker :: struct {
 	cur, base: Snap,
 	snap_kinds: []Snap_Kind, // 2 x kinds: cur's, then base's
 	gather:  []u8,
+	// The ticks the clients read since for (peer_refs), counted at tick % SNAP_RING while in the
+	// ring, else in stale: main_worker's are the server's counts, another worker's the changes its
+	// range made, which worker_replay adds in.
+	refs:    [SNAP_RING]i32,
+	stale:   i32,
+	ranged:  bool, // a range ran since the last worker_replay, kept in debug builds only
 	allocator: mem.Allocator,
 }
 
@@ -484,6 +495,7 @@ view_memory :: proc "contextless" (s: ^Server) -> int {
 
 // Releases the client's holds: ids only it held and that despawned become free.
 peer_destroy :: proc(s: ^Server, p: ^Peer) {
+	peer_refs(s, main_worker(s), p, release = true)
 	wk := main_worker(s)
 	for &pk, k in p.kinds {
 		if pk.dense { dense_release(s, wk, &pk, k) } else { for id in pk.ids[:pk.n] { hold_dec(s, wk, k, id) } }
@@ -497,6 +509,45 @@ peer_destroy :: proc(s: ^Server, p: ^Peer) {
 	delete(p.fly_ids, p.allocator)
 	delete(p.out, p.allocator)
 	p^ = {}
+}
+
+// The ticks a client reads since for: its acked tick (encode_one, find_cands_sparse,
+// find_cands_dense), its cands_tick (find_cands) and its in-flight packets' ticks (fold_delta).
+// Each is one the server set, at most s.tick: cands_tick and a packet's tick are the tick of the
+// encode that set them, whose since the capture zeroed; an acked tick was a packet's. Each counts
+// in Worker.refs while the client holds it (held mirrors the acked and cands_tick counted; a
+// packet's tick counts where fly_tick is written, by ref_move), so the capture ORs a tick's
+// changes only into since[oldest ..< t], oldest the oldest counted tick in the ring, and since[x] is
+// whole for every x a client reads. A new client holds none: its first encode reads none.
+// Ordering: an encode or ack changes refs at its end, in its worker's counts (no other thread
+// writes them); worker_replay adds a range's counts into the server's on the main thread, after
+// the ranges and before the next capture (a debug build asserts the capture finds no range
+// unreplayed), so the capture sees every ref, moves oldest on the main thread, and every since[x]
+// a worker reads is for an x counted before that capture.
+@(private)
+peer_refs :: proc(s: ^Server, wk: ^Worker, p: ^Peer, release := false) {
+	ref_move(s, wk, &p.held[0], 0 if release else p.acked)
+	ref_move(s, wk, &p.held[1], 0 if release else p.cands_tick)
+	if release { for &ft in p.fly_tick { ref_move(s, wk, &ft, 0) } }
+}
+
+// Moves a client's ref from h to r, and sets h to r.
+@(private)
+ref_move :: #force_inline proc(s: ^Server, wk: ^Worker, h: ^u32, r: u32) {
+	if h^ == r { return }
+	if h^ != 0 { refs_bucket(s, wk, h^)^ -= 1 }
+	if r != 0 {
+		assert(r <= s.tick && (r >= s.view.oldest || s.tick - r >= SNAP_RING), "wire: codec: a client reads since for a tick the capture passed")
+		refs_bucket(s, wk, r)^ += 1
+	}
+	h^ = r
+}
+
+// Where tick t counts: its ring slot, or stale once SNAP_RING ticks old (server_capture moves the
+// slot's count there as the slot takes the new tick).
+@(private)
+refs_bucket :: #force_inline proc "contextless" (s: ^Server, wk: ^Worker, t: u32) -> ^i32 {
+	return &wk.stale if s.tick - t >= SNAP_RING else &wk.refs[t % SNAP_RING]
 }
 
 // The fewest bits a packet cap may be: the overhead and the largest single op (D+S of the largest
@@ -539,7 +590,7 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 		}
 		delete(p.fly_ids, p.allocator)
 		p.fly_ids, p.cap_ids = fresh, ids
-		lose_flight(p, s.tick)
+		lose_flight(s, main_worker(s), p, s.tick)
 	}
 	p.cap, p.overhead = cap, overhead_bytes * 8
 	p.rate = tick_rate if bytes_per_second != 0 else 0
@@ -551,10 +602,10 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 // Forgets every packet in flight (its fate can no longer be learned); a full snapshot follows.
 // p and the hold counts keep their bits until that full is applied.
 @(private)
-lose_flight :: proc(p: ^Peer, now: u32) {
+lose_flight :: proc(s: ^Server, wk: ^Worker, p: ^Peer, now: u32) {
 	busy := false
 	for t in p.fly_tick { busy ||= t != 0 }
-	p.fly_tick = {}
+	for &ft in p.fly_tick { ref_move(s, wk, &ft, 0) }
 	p.fly_full = {}
 	p.lost_below = now + 1
 	p.full_tick = 0
@@ -1261,6 +1312,7 @@ EST_SCALE_MIN :: 1.0 / 64
 @(private)
 encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool) {
 	assert(s.tick != 0, "codec.server_encode before the first capture")
+	defer peer_refs(s, wk, p)
 	v := wk
 	t := s.tick
 	// The ring's snaps hold presence; the values come from the history (worker_scratch).
@@ -1273,12 +1325,12 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	for ft in p.fly_tick { late |= ft != 0 && t - ft >= FLY }
 	if late {
 		p.stats.fate_lost += 1
-		lose_flight(p, t)
+		lose_flight(s, wk, p, t)
 	}
 	if !p.need_full && (p.acked == 0 || t - p.acked >= SNAP_RING || p.acked + 1 < s.reach) {
 		if p.acked != 0 { wk.stats.too_old += 1 }
 		// Deltas in flight no longer matter: the full replaces what they did.
-		for ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { p.fly_tick[i] = 0 } }
+		for &ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { ref_move(s, wk, &ft, 0) } }
 		fm_clear(p)
 		p.lost_below = t + 1
 		p.need_full = true
@@ -1576,7 +1628,7 @@ commit_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, full: bool, count: int) {
 		offs[tag] += i32(j - i)
 		i = j
 	}
-	p.fly_tick[slot] = s.tick
+	ref_move(s, wk, &p.fly_tick[slot], s.tick)
 	p.fly_full[slot] = full
 	// The ring goes on where the budget ran out; the kinds past the turn walk from their lowest id.
 	if v.stop >= 0 {
@@ -1712,6 +1764,8 @@ server_ack :: proc(s: ^Server, p: ^Peer, ack: Ack) -> bool {
 
 @(private)
 ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
+	// After the checks below: refs take only ticks the server sent, never the raw ack.
+	defer peer_refs(s, wk, p)
 	n := ack.newest
 	if n > s.tick {
 		wk.stats.bad_acks += 1
@@ -1749,7 +1803,7 @@ ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
 		} else {
 			fold_delta(s, wk, p, slot, t, applied)
 		}
-		p.fly_tick[slot] = 0
+		ref_move(s, wk, &p.fly_tick[slot], 0)
 	}
 	fold_x(s, wk, p, f, n)
 	for &pk, k in p.kinds {

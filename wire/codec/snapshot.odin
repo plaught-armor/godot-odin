@@ -52,6 +52,7 @@ package codec
 // is never logged. Bad calls from the game are.
 
 import "base:intrinsics"
+import "base:runtime"
 import "core:mem"
 import "core:slice"
 import "../bits"
@@ -411,11 +412,28 @@ server_capture :: proc(s: ^Server) -> bool {
 		return false
 	}
 	// Encode workers read the history; none may run while it changes (server_step_range).
-	when ODIN_DEBUG { assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run") }
+	when ODIN_DEBUG {
+		assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run")
+		assert(intrinsics.atomic_load(&s.view.unreplayed) == 0, "wire: codec: server_capture before worker_replay")
+	}
 	prev := &s.ring[s.tick % SNAP_RING]
 	assert(prev.tick == s.tick, "wire: codec: server_capture: the ring slot before the new tick is not the last captured tick")
 	s.tick += 1
 	t := s.tick
+	// The clients' ticks t - SNAP_RING lose their slot to t; then since is kept from the oldest
+	// tick a client reads still in the ring (peer_refs).
+	{
+		v, m := &s.view, &s.view.main
+		m.stale += m.refs[t % SNAP_RING]
+		m.refs[t % SNAP_RING] = 0
+		o := max(v.oldest, t - SNAP_RING + 1 if t >= SNAP_RING else 0)
+		for o < t && m.refs[o % SNAP_RING] == 0 { o += 1 }
+		v.oldest = 0 if v.since_full_ring else o
+		when ODIN_TEST {
+			assert(m.stale >= 0, "wire: codec.server_capture: a ref count below zero")
+			for c in m.refs { assert(c >= 0, "wire: codec.server_capture: a ref count below zero") }
+		}
+	}
 	snap := &s.ring[t % SNAP_RING]
 	snap.tick = t
 	for &kd, k in s.codec.kinds {
@@ -456,9 +474,11 @@ server_capture :: proc(s: ^Server) -> bool {
 		ids := sc.s[:id_list(f.sel, sc.s)]
 		// The fields of ids that tick t changed go to the history's masks, kept for the encodes
 		// against tick t - 1, which take them for a diff. The last capture's ids are a subset of
-		// has[t - 1]: zero theirs first. Against a dense record (the whole block at t - 1), one
-		// diff after the capture, which vectorizes; else the capture sets them, as it changes the
-		// few rows a sparse record holds.
+		// has[t - 1]: zero theirs first. The capture sets them as it changes the rows: cur held the
+		// record's rows when it was packed, and only gone ids (none of them captured) changed since.
+		// Against a dense record, a selection that goes as its bitset (below) or that a diff sweeps
+		// (diff_sweeps) takes no masks: one diff after the capture, which vectorizes, costs less
+		// than a mask per field the capture sets.
 		masks := h.masks
 		if t > 1 && h.rec[(t - 1) % SNAP_RING].dense {
 			mem.zero_slice(masks)
@@ -471,8 +491,11 @@ server_capture :: proc(s: ^Server) -> bool {
 		// A selection of nearly every slot goes as its bitset too: the float fields then walk it
 		// in blocks of 4 contiguous lanes.
 		sel := f.sel if rec.dense && len(ids) * CAPTURE_DENSE >= n * (CAPTURE_DENSE - 1) else nil
-		kd.capture(s.ptrs[k:][:1], h.cur, nil if rec.dense else masks, n, ids, sel, s.write_back, &s.capture[k], s.log)
-		if rec.dense { kd.diff(h.cur, h.arena[rec.at:][:n * kd.row], n, ids, masks) }
+		swept := rec.dense && (sel != nil || diff_sweeps(ids))
+		when ODIN_TEST { pre := capture_check_pre(h.cur) }
+		kd.capture(s.ptrs[k:][:1], h.cur, nil if swept else masks, n, ids, sel, s.write_back, &s.capture[k], s.log)
+		if swept { kd.diff(h.cur, h.arena[rec.at:][:n * kd.row], n, ids, masks) }
+		when ODIN_TEST { capture_check(&kd, h, rec, pre, masks, n, ids, sel, swept, has, t) }
 		// The diff copied the bits it read; a write back changed them again.
 		if s.write_back { kd.raw(.Store, s.ptrs[k:][:1], f.raw, n, ids, nil) }
 		s.stats.quantized += len(ids)
@@ -496,7 +519,7 @@ server_capture :: proc(s: ^Server) -> bool {
 			ch[wi] |= word
 		}
 		for back in u32(1) ..< SNAP_RING {
-			if back >= t { break }
+			if back >= t || t - back < s.view.oldest { break }
 			sn := tick_words(s.view.since[k], w, t - back)
 			for wi in 0 ..< w { sn[wi] |= ch[wi] }
 		}
@@ -787,6 +810,68 @@ slot_copy :: proc "contextless" (kd: ^Kind, dst, src: []u8, max_n: int, id: u32)
 			}
 		}
 		at += kd.lanes[si] * size * max_n
+	}
+}
+
+// ODIN_TEST: which forms capture_check saw, per test thread: [0] bitset, [1] diff_sweeps, [2] the
+// id list against a dense record (the capture's own masks), [3] a sparse record after a dense one,
+// [4] a dense record with a gone id. Declared outside the when: the package's tests are checked
+// outside test builds too.
+@(private, thread_local)
+capture_forms: [5]int
+
+when ODIN_TEST {
+	// Scratch kept per test thread on the heap, reused: a fresh allocation each capture would
+	// fault pages in the captures filter_ring_prefault counts.
+	@(private, thread_local)
+	capture_scratch: struct {
+		pre:      [dynamic]u8,
+		ref, set: [dynamic]u64,
+	}
+
+	// ODIN_TEST: cur before the capture writes it.
+	@(private)
+	capture_check_pre :: proc(cur: []u8) -> []u8 {
+		sc := &capture_scratch
+		if sc.pre.allocator.procedure == nil { sc.pre.allocator = runtime.heap_allocator() }
+		resize(&sc.pre, len(cur))
+		copy(sc.pre[:], cur)
+		return sc.pre[:]
+	}
+
+	// ODIN_TEST: the masks the capture and the diff left equal a full diff of cur against cur before
+	// the capture, for every id; and a dense record equals cur before the capture outside the gone ids
+	// (the ids of has not captured), so the capture's masks equal a diff against the record.
+	@(private)
+	capture_check :: proc(kd: ^Kind, h: ^History, rec: Record, pre: []u8, masks: []u64, n: int, ids: []u32, sel: []u64, swept: bool, has: []u64, t: u32) {
+		sc := &capture_scratch
+		if sc.ref.allocator.procedure == nil { sc.ref.allocator, sc.set.allocator = runtime.heap_allocator(), runtime.heap_allocator() }
+		resize(&sc.ref, n)
+		ref := sc.ref[:]
+		kd.diff(h.cur, pre, n, nil, ref)
+		for id in 0 ..< n {
+			assert(ref[id] == masks[id], "wire: codec.server_capture: the masks differ from a diff against cur before the capture")
+		}
+		if !rec.dense {
+			if t > 1 && h.rec[(t - 1) % SNAP_RING].dense { capture_forms[3] += 1 }
+			return
+		}
+		resize(&sc.set, len(has))
+		captured := sc.set[:]
+		mem.zero_slice(captured)
+		for id in ids { captured[id >> 6] |= u64(1) << (id & 63) }
+		kd.diff(pre, h.arena[rec.at:][:n * kd.row], n, nil, ref)
+		gone := false
+		for id in 0 ..< n {
+			bit := u64(1) << uint(id & 63)
+			if has[id >> 6] & bit != 0 && captured[id >> 6] & bit == 0 {
+				gone = true
+				continue
+			}
+			assert(ref[id] == 0, "wire: codec.server_capture: cur before the capture differs from the dense record outside the gone ids")
+		}
+		capture_forms[0 if sel != nil else 1 if swept else 2] += 1
+		if gone { capture_forms[4] += 1 }
 	}
 }
 
