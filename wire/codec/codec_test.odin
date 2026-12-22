@@ -9,6 +9,7 @@ package codec
 // --out wire/codec/codec_gen_plain_test.odin --prefix plain_ --no-shuffle (and no --seed).
 // example/build.sh checks all three are current.
 
+import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
@@ -513,4 +514,11 @@ lane_plain_range :: proc(t: ^testing.T) {
 		testing.expectf(t, got == c.ok, "zz %v: decode ok %v, want %v", c.zz, got, c.ok)
 		if c.ok { testing.expect_value(t, blk, c.want) }
 	}
+}
+
+// A packet in a heap block of its exact length, not in the test runner's own allocators, so
+// AddressSanitizer catches a read past its end. The caller frees it, with the heap allocator.
+@(private)
+exact_copy :: proc(pkt: []u8) -> []u8 {
+	return slice.clone(pkt, runtime.heap_allocator())
 }

@@ -231,6 +231,8 @@ Bad :: struct { u: U `wire:"nil"` }'
 	'use []T with max=N|Bad :: struct { v: [dynamic]u8 }'
 	'has no fields|Bad :: struct {}'
 	'given twice|Bad :: struct { x: u8 }|--message Bad'
+	'needs zero on the grid|Bad :: struct { v: [2]f32 `wire:"min=-1,max=1,q=0.3,norm<=1"` }'
+	'needs zero in the range|Bad :: struct { v: [2]f32 `wire:"min=1,max=3,q=0.5,norm<=2"` }'
 )
 badpkg=$(mktemp -d "$scratch/badmsg.XXXXXX")
 for entry in "${bad_msgs[@]}"; do

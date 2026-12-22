@@ -1,5 +1,6 @@
 package codec
 
+import "base:runtime"
 import "core:math/rand"
 import "core:testing"
 import "../bits"
@@ -167,6 +168,14 @@ input_refusals :: proc(t: ^testing.T) {
 // every input the server files is in range, whatever packet it came from.
 @(test)
 input_fuzz :: proc(t: ^testing.T) {
+	// 8000 ticks of seed 202 reach a stick longer than 1 by less than a step.
+	for s in ([?][2]u64{{23, 300}, {202, 8000}, {1, 2000}, {2, 2000}, {3, 2000}, {4, 2000}}) {
+		if !input_fuzz_seed(t, s[0], u32(s[1])) { return }
+	}
+}
+
+@(private = "file")
+input_fuzz_seed :: proc(t: ^testing.T, seed: u64, ticks: u32) -> bool {
 	c, _ := test_codec()
 	cl: Input_Client
 	sv: Input_Server
@@ -174,18 +183,18 @@ input_fuzz :: proc(t: ^testing.T) {
 	testing.expect(t, input_server_init(&sv, &c, context.allocator))
 	defer input_client_destroy(&cl)
 	defer input_server_destroy(&sv)
-	r := rand.create(23)
+	r := rand.create(seed)
 	g := rand.default_random_generator(&r)
 	buf := make([]u8, input_max_bytes(&c) + 16)
 	defer delete(buf)
 	in_range :: proc(p: Pair) -> bool {
 		s := p.move.stick
-		return s.x * s.x + s.y * s.y <= 1.0001 && p.move.yaw >= 0 && p.move.yaw <= 6.2832 &&
+		return f64(s.x) * f64(s.x) + f64(s.y) * f64(s.y) <= 1.000002 && p.move.yaw >= 0 && p.move.yaw <= 6.2832 &&
 			transmute(u16)p.move.keys < 32 && p.aim.target <= 4095
 	}
 	p, got: Pair
 	accepted, wrong := 0, 0
-	for tick in u32(1) ..= 300 {
+	for tick in u32(1) ..= ticks {
 		rand_input(g, &p.move, &p.aim)
 		testing.expect(t, input_client_capture(&cl, tick, {&p.move, &p.aim}))
 		pkt := input_client_encode(&cl, {tick - 1, 0})
@@ -204,7 +213,10 @@ input_fuzz :: proc(t: ^testing.T) {
 			case 7:
 				for &b in buf[12:n] { b = u8(rand.uint32(g)) }
 			}
-			if _, ok := input_server_take(&sv, buf[:n], tick); !ok { continue }
+			data := exact_copy(buf[:n])
+			_, ok := input_server_take(&sv, data, tick)
+			delete(data, runtime.heap_allocator())
+			if !ok { continue }
 			accepted += 1
 			for k in tick - min(tick - 1, 8) ..= tick + 8 {
 				if inputs_for(&sv, k, {&got.move, &got.aim}) && !in_range(got) { wrong += 1 }
@@ -213,8 +225,7 @@ input_fuzz :: proc(t: ^testing.T) {
 		_, ok := input_server_take(&sv, pkt, tick)
 		_ = ok
 	}
-	testing.expect_value(t, wrong, 0)
-	testing.expectf(t, accepted > 0 && sv.stats.malformed > 0, "accepted %d, %v", accepted, sv.stats)
+	return testing.expectf(t, wrong == 0 && accepted > 0 && sv.stats.malformed > 0, "seed %d: %d wrong, accepted %d, %v", seed, wrong, accepted, sv.stats)
 }
 
 // A codec with no input kind (a game whose clients only watch) still carries the ack: the

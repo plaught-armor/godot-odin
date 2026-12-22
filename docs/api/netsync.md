@@ -69,6 +69,11 @@ capture, new ones, and ones clamped or sent their last value then; the rest keep
 still entity costs a compare (`Stats.quantized` counts the ids quantized). Enums must have implicit
 values 0, 1, 2, and so on.
 
+`norm<=L` holds a vector to a length of `L`. A longer one is shortened when it is captured or put in a
+message, logged and counted as a clamp; one that arrives longer than `L` is refused with its packet,
+so a client cannot send a stick that moves it faster. Zero must be a step of the field's grid, a whole
+number of `q` from `min` and inside the range, or codecgen stops and says what to change.
+
 The seed. By default codecgen seeds from a hash of `git rev-parse HEAD`, and the seed permutes
 kinds, fields and lanes and picks each lane's offset and xor mask, so the packet layout changes
 every release. **This is obfuscation, not security:** it makes a packet sniffer for one build

@@ -13,6 +13,7 @@
 //   f32 or [N]f32:      min=A,max=B,q=S        quantized to round((x - A) / S), Delta coded
 //                       ...,wrap               an angle: taken mod the range, Wrap coded
 //                       ...,norm<=L            a vector whose norm is checked against L
+//                                              (zero must be a step of its grid)
 //   quaternion:         quat=N                 smallest-three, 2 + 3N bits (quaternion128,
 //                                              Quaternion or [4]f32 in x, y, z, w order)
 //   integer:            min=A,max=B            v - A in bits(B - A), Delta coded
@@ -483,6 +484,14 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 		f.src_type = "f32"
 		if tag.norm > 0 {
 			if n < 2 { die("%s: norm<= is for vectors", pos) }
+			// The encoder shortens a long vector by rounding each component toward zero, so zero must
+			// be a step of the grid: from one between two steps, a zero component would round away.
+			zero := -tag.min / tag.q
+			whole := math.round(zero)
+			if abs(zero - whole) > 1e-12 * max(1, abs(zero)) {
+				die("%s: norm<= needs zero on the grid, and min=%v is %v steps of q=%v from it: make min a whole number of steps, min=%v or min=%v", pos, tag.min, zero, tag.q, -math.ceil(zero) * tag.q, -math.floor(zero) * tag.q)
+			}
+			if whole < 0 || whole > steps - 1 { die("%s: norm<= needs zero in the range, and min=%v max=%v leaves it out: widen the range", pos, tag.min, tag.max) }
 			f.norm = tag.norm
 		}
 	case n == 1 && !quat_type:

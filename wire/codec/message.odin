@@ -336,12 +336,7 @@ mput_f32 :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, x: [^]f32, $N: int,
 			msg_clamped(o, leaf, math.sqrt(sum))
 			s := LIMIT / math.sqrt(sum)
 			for c in 0 ..< N {
-				v := f64(dequant_f32(k[c], MIN, Q))
-				// Round toward zero, so the scaled vector stays inside the bound.
-				t := (v * s - MIN) * INV_Q
-				zero := -MIN * INV_Q
-				kk := floor_f64(t) if t >= zero else ceil_f64(t)
-				k[c] = u32(clamp(kk, 0, f64(STEPS - 1)))
+				k[c] = norm_step(f64(dequant_f32(k[c], MIN, Q)) * s, MIN, INV_Q, STEPS)
 			}
 		}
 	}
@@ -356,7 +351,7 @@ mget_f32 :: #force_inline proc "contextless" (r: ^bits.Reader, x: [^]f32, $N: in
 		x[c] = dequant_f32(k, MIN, Q)
 	}
 	when LIMIT > 0 {
-		bound := LIMIT + Q * math.sqrt(f64(N))
+		bound := norm_max(LIMIT)
 		sum: f64
 		for c in 0 ..< N { sum += f64(x[c]) * f64(x[c]) }
 		if sum > bound * bound { return false }

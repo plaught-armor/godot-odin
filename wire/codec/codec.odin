@@ -603,6 +603,22 @@ quant_f32x4 :: #force_inline proc "contextless" (x: #simd[4]f32, $MIN, $INV_Q: f
 	return
 }
 
+// The step of one component of a vector scaled onto its norm<= limit, rounded toward zero so the
+// vector stays inside it. Zero's own step is rounded to a whole number first (codecgen takes no
+// other grid): -MIN * INV_Q can fall just under it, and a zero component would then step to -Q.
+@(private)
+norm_step :: #force_inline proc "contextless" (v: f64, $MIN, $INV_Q: f64, $STEPS: u64) -> u32 {
+	zero: f64 = -MIN * INV_Q + 0.5
+	return u32(clamp(i64(zero) + i64(v * INV_Q), 0, i64(STEPS - 1)))
+}
+
+// The longest vector a norm<= check takes: LIMIT and the rounding of its components to f32, which
+// adds under 2e-7 of it. The encoders round toward zero, so an honest vector is never longer.
+@(private)
+norm_max :: #force_inline proc "contextless" ($LIMIT: f64) -> f64 {
+	return LIMIT * (1 + 1e-6)
+}
+
 // One id of cap_f32: the scalar path, and the oracle of the vector paths' tests.
 @(private)
 cap_f32_id :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, id: u32, max_n: int, cs: ^Capture_Stats, log: transport.Log_Proc, name: string, $N: int, $BIT: u64, $MIN, $Q, $INV_Q: f64, $STEPS: u64, $WRAP: bool, $LIMIT: f64, $TRACK: bool) {
@@ -631,13 +647,7 @@ cap_f32_id :: #force_inline proc(src: [^]f32, dst: []$T, masks: []u64, id: u32, 
 		if sum > LIMIT * LIMIT {
 			log_clamp(log, cs, BIT, name, id, math.sqrt(sum))
 			s := LIMIT / math.sqrt(sum)
-			for c in 0 ..< N {
-				// Round toward zero, so the scaled vector stays inside the bound.
-				t := (v[c] * s - MIN) * INV_Q
-				zero := -MIN * INV_Q
-				k := floor_f64(t) if t >= zero else ceil_f64(t)
-				q[c] = T(clamp(k, 0, f64(STEPS - 1)))
-			}
+			for c in 0 ..< N { q[c] = T(norm_step(v[c] * s, MIN, INV_Q, STEPS)) }
 		}
 	}
 	when TRACK {
@@ -669,9 +679,9 @@ apply_f32 :: #force_inline proc "contextless" (dst: [^]f32, src: []$T, ids: []u3
 	}
 }
 
-// The decode side of norm<=: refuses a vector whose norm is past LIMIT by more than its rounding.
+// The decode side of norm<=: refuses a vector longer than LIMIT (norm_max).
 check_norm :: #force_inline proc "contextless" (blk: []$T, s_ids, c_ids: []u32, max_n: int, $N: int, $MIN, $Q: f64, $LIMIT: f64) -> bool {
-	bound := LIMIT + Q * math.sqrt(f64(N))
+	bound := norm_max(LIMIT)
 	for list in ([2][]u32{s_ids, c_ids}) {
 		for id in list {
 			sum: f64

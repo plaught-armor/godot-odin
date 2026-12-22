@@ -9,6 +9,7 @@ package codec
 // codec_gen_msg_plain_test.odin is --prefix plainmsg_ --message Test_Purchase --message Test_Chat
 // --message Test_Wrap --no-shuffle. example/build.sh checks all four are current.
 
+import "base:runtime"
 import "core:math"
 import "core:math/rand"
 import "core:mem"
@@ -552,6 +553,32 @@ msg_encode_refuses :: proc(t: ^testing.T) {
 	free_all(context.temp_allocator)
 }
 
+// A vector past a norm<= limit is refused, the whole batch with it (norm_splice). {50, 0.08} is the
+// shortest on this grid that f32 rounding cannot account for: {50, 0.07} is 0.98e-6 past 50.
+@(test)
+msg_norm_past_limit :: proc(t: ^testing.T) {
+	c := codec_of(t, msg_codec)
+	batch :: proc(t: ^testing.T, c: Codec, pos: [3]f32) -> []u8 {
+		b, ok := encode(c, {Test_Bulk{need = Test_Item{}, shape = Test_Id{}, rot = 1, pos = pos}})
+		testing.expect(t, ok && len(b) == 1)
+		return b[0]
+	}
+	fault :: proc(c: ^Codec, pkt: []u8) -> Fault {
+		mem := make([]u8, MSG_MSG_ARENA, context.temp_allocator)
+		a := Msg_Arena{buf = mem}
+		out: [8]Msg_Msg
+		st: Msg_Stats
+		_, f := msg_msg_decode(c, pkt, out[:], &a, &st)
+		return f
+	}
+	ma, mb, mz := batch(t, c, {50, 0, 0}), batch(t, c, {49.99, 0, 0}), batch(t, c, {49.99, 0.08, 0})
+	testing.expect_value(t, fault(&c, ma), Fault.None)
+	testing.expect_value(t, fault(&c, mb), Fault.None)
+	testing.expect_value(t, fault(&c, mz), Fault.None)
+	testing.expect_value(t, fault(&c, norm_splice(t, ma, mb, mz)), Fault.Range)
+	free_all(context.temp_allocator)
+}
+
 // Hand-built packets for the --no-shuffle codec: ids 2 bits (Purchase 0, Chat 1, Wrap 2); Purchase
 // is item 10 bits, count - 1 7 bits, price 20 bits, sku length 6 bits and bytes; Chat is text length
 // 8 bits and bytes, team 2 bits; Wrap is p's tag 2 bits (Item 0, Chat 1, nil 2) and s's 1 bit.
@@ -727,8 +754,8 @@ msg_fuzz :: proc(t: ^testing.T) {
 				for _ in 0 ..< 1 + rand.uint32(g) % 3 { append(&pkt, u8(rand.uint32(g))) }
 			}
 		}
-		// The packet in a buffer of its exact length, so a read past its end is caught.
-		data := slice.clone(pkt[:], context.temp_allocator)
+		data := exact_copy(pkt[:])
+		defer delete(data, runtime.heap_allocator())
 		ar.a.used = int(rand.uint32(g) % 8)
 		mark := ar.a.used
 		st: Msg_Stats

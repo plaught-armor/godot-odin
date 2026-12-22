@@ -1,5 +1,6 @@
 package codec
 
+import "base:runtime"
 import "core:log"
 import "core:math"
 import "core:math/rand"
@@ -455,7 +456,10 @@ snap_fuzz :: proc(t: ^testing.T) {
 				// The tick and the back-offset byte, then random bits of the packet's length.
 				for &b in buf[5:n] { b = u8(rand.uint32(w.g)) }
 			}
-			if client_apply(&fz, buf[:n]) == .None {
+			data := exact_copy(buf[:n])
+			refusal := client_apply(&fz, data)
+			delete(data, runtime.heap_allocator())
+			if refusal == .None {
 				accepted += 1
 				if !in_range(&fz, ships, units) { wrong += 1 }
 			}
