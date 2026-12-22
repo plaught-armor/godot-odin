@@ -102,8 +102,9 @@ crash_watch_frames: int
 @(private = "file")
 crash_text: [64 * 1024]byte
 
-// Installs the handler, at scene level. Logs an engine error and installs nothing when it cannot
-// find this library's path or a signal will not take the handler.
+// Installs the handler, at scene level, but not in the editor of a .NET build (`crash_editor_csharp`).
+// Logs an engine error and installs nothing when it cannot find this library's path or a signal will
+// not take the handler.
 crash_report_install :: proc() {
 	info: Dl_info
 	if dladdr(rawptr(crash_report_install), &info) == 0 || info.fname == nil {
@@ -118,6 +119,7 @@ crash_report_install :: proc() {
 	copy(crash_lib[:], path)
 	crash_lib[len(path)] = 0
 	crash_base = uintptr(info.fbase)
+	if crash_editor_csharp() { return }
 	crash_lines_load(cstring(&crash_lib[0]))
 	for sig, i in CRASH_SIGNALS {
 		act := posix.sigaction_t{sa_flags = {.SIGINFO, .ONSTACK}}
@@ -140,6 +142,17 @@ crash_report_install :: proc() {
 	// The main thread keeps its stack for the life of the process. A second library, and this one
 	// after a hot reload, finds it there and uses it.
 	crash_stack_make()
+}
+
+// Whether this is the editor of a .NET build. Its runtime installs signal handlers after this library
+// has, and keeps a pointer to the ones it replaced. The library could then never leave the process
+// (`crash_report_uninstall`), and the first hot reload would fail. The engine registers the class
+// CSharpScript in those builds alone, before any library reaches scene level.
+@(private = "file")
+crash_editor_csharp :: proc "contextless" () -> bool {
+	if !engine_is_editor_hint(engine_singleton()) { return false }
+	name := static_name("CSharpScript")
+	return class_db_class_exists(class_db_singleton(), name)
 }
 
 // Gives this thread an alternate signal stack when the report is on and the thread has none, and
@@ -172,13 +185,15 @@ crash_stack_free :: proc "contextless" (at: rawptr) {
 }
 
 // Sets up the report file, after `crash_report_install` and the variant procs: the editor watches
-// for it, a game writes it, in `user://` unless the editor runs it under its debugger.
+// for it, a game writes it, in `user://` unless the editor runs it under its debugger. The editor
+// watches without a handler of its own too: the report is the game's.
 crash_file_install :: proc() {
-	if !crash_installed { return }
-	engine := engine_singleton()
 	lib := string(cstring(&crash_lib[0]))
-	if engine_is_editor_hint(engine) {
+	if lib == "" { return }
+	if engine_is_editor_hint(engine_singleton()) {
 		crash_watching = crash_file_find(lib, "res://.godot/")
+	} else if !crash_installed {
+		return
 	} else if engine_debugger_is_active(engine_debugger_singleton()) {
 		crash_writing = crash_file_find(lib, "res://.godot/")
 	} else {
@@ -268,11 +283,10 @@ crash_report_uninstall :: proc "contextless" () {
 		}
 	}
 	if stay {
-		// The reference is never given back.
+		// The reference is never given back. Nothing is logged here, since every exit comes this way
+		// too: a load that is refused says why (`entry`).
 		crash_stayed = true
-		if dlopen(cstring(&crash_lib[0]), DLOPEN_LOADED) != nil {
-			raw_warning("odin: this library stays loaded: another library's signal handler is over its own and may still call it. It cannot load again before a restart", "crash_report_uninstall", #file, #line, 1)
-		} else {
+		if dlopen(cstring(&crash_lib[0]), DLOPEN_LOADED) == nil {
 			raw_error("odin: another library's signal handler may still call this one, which could not be kept loaded: a fatal signal may end without a report", "crash_report_uninstall", #file, #line, 1)
 		}
 	} else if crash_installed {

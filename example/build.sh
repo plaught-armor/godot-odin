@@ -548,7 +548,7 @@ if [ $# -gt 0 ]; then
 	done
 	# Three Odin libraries in the process, one of which unloads before another stops it. The handler
 	# of the one that stops still reports, once, and the engine's still runs last: none jumps into code
-	# that is gone. Under a handler of another kind the library stays loaded, says so, and refuses
+	# that is gone. Under a handler of another kind the library stays loaded and refuses
 	# to load again.
 	for row in "under peer::peer_misuse_null peer2" "both example::bag_misuse_null example" "reload peer::peer_misuse_null peer" "foreign peer::peer_misuse_null peer"; do
 		read -r mode proc lib <<<"$row"
@@ -565,6 +565,25 @@ if [ $# -gt 0 ]; then
 		[ -n "$kept" ] && rm -f "$kept"
 		echo "peer_$mode report: PASS"
 	done
+	# A .NET build, told by the class CSharpScript, which peer stands in for. The editor's process has
+	# no report: peer2 reloads under a handler of another kind, shows the report a game left, and its
+	# fault reaches the engine's handler alone. A game's fault still reports.
+	run=$(PEER_CSHARP=1 timeout 60 "$1" --headless --editor --path project -s csharp_editor_test.gd 2>&1 || true)
+	errors csharp_editor "$run"
+	if ! grep -qx 'csharp: fault' <<<"$run" || grep -q '^csharp: FAIL\|^odin: fatal signal' <<<"$run" ||
+		! grep -q '^ERROR: a game this editor ran stopped on a fatal signal.*csharp_editor_test report' <<<"$run" ||
+		! grep -q 'handle_crash: Program crashed with signal 11' <<<"$run"; then
+		printf '%s\n' "$run" | tail -30; echo "csharp editor: FAIL"; exit 1
+	fi
+	echo "csharp editor: PASS"
+	run=$(PEER_CSHARP=1 timeout 60 "$1" --headless --path project -s csharp_editor_test.gd 2>&1 || true)
+	clean "csharp game" "$run"
+	if grep -q '^csharp: FAIL' <<<"$run" || [ "$(grep -c '^odin: fatal signal SIGSEGV,.*/libpeer2.linux' <<<"$run")" -ne 1 ]; then
+		printf '%s\n' "$run" | tail -30; echo "csharp game: FAIL"; exit 1
+	fi
+	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$run")
+	[ -n "$kept" ] && rm -f "$kept"
+	echo "csharp game: PASS"
 	# peer loads beside threads that allocate without a pause: the layout checks count only their own.
 	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1 || true)
 	clean "busy load" "$run"

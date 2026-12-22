@@ -29,7 +29,13 @@ register :: proc() {
 	godot.method(b, "misuse_null", peer_misuse_null)
 	godot.method(b, "misuse_heap", peer_misuse_heap)
 	godot.method(b, "take_signal", peer_take_signal)
+	// For csharp_editor_test.gd: the class that tells a .NET build from the others.
+	when PEER == 1 {
+		if posix.getenv("PEER_CSHARP") != nil { godot.class(Peer_CSharp, "CSharpScript", "RefCounted") }
+	}
 }
+
+Peer_CSharp :: struct {}
 
 // Writes through a null pointer in this library.
 peer_misuse_null :: proc(self: ^Peer_Parent) {

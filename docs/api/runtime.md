@@ -219,8 +219,10 @@ prints its report as before.
   fault a SIGALRM ends the process, if nothing else has. The report is on stderr long before that.
 - Several Odin libraries can share the process and unload in any order: the one whose code faulted
   reports. When code of another kind took a signal after the library did, the library cannot leave
-  safely. At its unload, or at the game's exit, it warns and stays in memory, and it cannot load
-  again before a restart.
+  safely. It stays in memory at its unload, and a later load is refused with an error that asks for a
+  restart.
+- The editor of a .NET build has no report of its own, since the .NET runtime takes the signals after
+  the library did and no hot reload would work. Its games report, and that editor shows their reports.
 - Lines need a `-debug` build. No outside tool runs: at install, `godot/crash_lines.odin` reads the
   library's ELF symbol table and DWARF 2 to 5 line table into memory, and the handler looks the
   frames up there.
