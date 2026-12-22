@@ -45,7 +45,8 @@ between.
 - It may be called on a worker thread: inside a task, a group call, another `parallel_for`, or the
   `_process` of a node in a thread group of its own. That thread then takes ranges too, beside up to
   63 helper tasks, which are high priority whatever `high_priority` says. While it waits for them it
-  may run other queued tasks, so hold no lock across the call.
+  may run other queued tasks, so hold no lock across the call. When those tasks call `parallel_for`
+  too, their waits nest at most 8 deep on one thread; below that a call runs all its ranges itself.
 
 Moving 1M particles one step (position plus velocity times the step) takes 0.82 ns per particle in
 one loop and 0.24 ns with `parallel_for` in ranges of 16384, on 16 threads in Godot 4.7 and 4.8. The

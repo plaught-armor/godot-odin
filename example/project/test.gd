@@ -408,6 +408,11 @@ func _check_extras() -> int:
 	if not b2.nested_buried(pool, clampi(int(pool * ratio), 1, pool - 1)):
 		print("FAIL: the tasks of nested_buried did not run in the order it needs")
 		failures += 1
+	# Each wait may start the next queued task, but only 8 deep: then a task runs its ranges itself.
+	var deepest: int = b2.nested_depth(1000)
+	if deepest < 1 or deepest > 9:
+		print("FAIL: 1000 tasks that call parallel_for ran %d deep on one thread, not 1 to 9" % deepest)
+		failures += 1
 	if b2.wait_older():
 		print("FAIL: wait_task told a task that an older one it cannot wait for had finished")
 		failures += 1

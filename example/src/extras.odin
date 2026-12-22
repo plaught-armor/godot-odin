@@ -252,6 +252,7 @@ register_extras :: proc() {
 	godot.method(b, "parallel_visits", bag_parallel_visits, {"count", "chunk"})
 	godot.method(b, "nested_visits", bag_nested_visits, {"outer", "single"})
 	godot.method(b, "nested_buried", bag_nested_buried, {"threads", "low"})
+	godot.method(b, "nested_depth", bag_nested_depth, {"tasks"})
 	godot.method(b, "wait_older", bag_wait_older)
 	godot.method(b, "misuse_tasks", bag_misuse_tasks)
 	godot.method(b, "physics_mismatches", bag_physics_mismatches, {"space_3d", "space_2d"})
@@ -869,6 +870,42 @@ nest_leaf :: proc(part: ^Nest_Part, begin, end: int) {
 	for &s in scratch { s = -1 }
 	time.sleep(10 * time.Microsecond)
 	for k in begin ..< end { intrinsics.atomic_add(&part.job.seen[part.first + k], 1) }
+}
+
+// The leaves that ran below `bag_nested_depth`'s tasks, and the most of its tasks one thread was in.
+Deep_Job :: struct {
+	leaves, deepest: int,
+}
+
+// How many tasks of `bag_nested_depth` this thread is in, each started by a wait of the one below.
+@(thread_local, private = "file")
+deep_level: int
+
+// Queues `tasks` tasks that each call `parallel_for`, more than the pool has threads, and returns the
+// most of them one thread was in at once: the wait of each may start another. -1 when a leaf is
+// missing or ran twice.
+bag_nested_depth :: proc(self: ^Bag, tasks: i64) -> i64 {
+	job: Deep_Job
+	ids := make([]i64, int(tasks), context.temp_allocator)
+	for &id, i in ids { id = godot.run_task(deep_task, &job, i % 2 == 1, "Bag.nested_depth") }
+	for id in ids { if !godot.wait_task(id) { return -1 } }
+	return i64(job.deepest) if job.leaves == len(ids) * NEST_LEAF else -1
+}
+
+deep_task :: proc(job: ^Deep_Job) {
+	deep_level += 1
+	defer deep_level -= 1
+	for {
+		seen := intrinsics.atomic_load(&job.deepest)
+		if deep_level <= seen { break }
+		if _, ok := intrinsics.atomic_compare_exchange_strong(&job.deepest, seen, deep_level); ok { break }
+	}
+	godot.parallel_for(deep_leaf, job, NEST_LEAF, 1)
+}
+
+deep_leaf :: proc(job: ^Deep_Job, begin, end: int) {
+	time.sleep(time.Microsecond)
+	intrinsics.atomic_add(&job.leaves, end - begin)
 }
 
 // The counters `bag_nested_buried` steps its tasks by.

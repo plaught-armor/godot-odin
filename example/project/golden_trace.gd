@@ -39,6 +39,7 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.parallel_visits": "worker threads; test.gd checks it",
 	"Bag.nested_visits": "worker threads; test.gd checks it",
 	"Bag.nested_buried": "worker threads; test.gd checks it",
+	"Bag.nested_depth": "worker threads; test.gd checks it",
 	"Bag.wait_older": "logs an error on purpose; test.gd checks it",
 	"Bag.misuse_tasks": "stops the build on purpose; crash_test.gd runs it",
 	"Bag.replaced_array_picks": "draws from the global generator, which the engine seeds at random; test.gd checks it",

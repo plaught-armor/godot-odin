@@ -58,7 +58,8 @@ run_group :: proc($f: $P, data: ^$D, count: int, tasks := -1, high_priority := f
 //
 // On a worker thread, inside a task, a group call or another `parallel_for`, this thread takes
 // chunks too, and `high_priority` is ignored: the helpers are always high priority. While it waits
-// for them, this thread may run other queued tasks, so hold no lock across the call.
+// for them, this thread may run other queued tasks, so hold no lock across the call. Tasks started
+// this way nest at most MAX_NESTED deep: further down, this thread takes every chunk.
 parallel_for :: proc($f: $P, data: ^$D, count, chunk: int, tasks := -1, high_priority := false, description := "") where intrinsics.type_is_proc(P) {
 	run :: proc(c: ^Chunks, k: int) {
 		begin := k * c.chunk
@@ -94,12 +95,18 @@ parallel_for :: proc($f: $P, data: ^$D, count, chunk: int, tasks := -1, high_pri
 		//
 		// The engine refuses to wait only for a task older than the one that waits, and these are newer
 		// than the task this thread is in.
+		//
+		// The helpers go behind every queued task, so the wait may start a task that calls `parallel_for`
+		// in turn. MAX_NESTED levels down, a call queues none and takes every chunk itself, so the depth
+		// of this thread's stack does not grow with the queue.
 		n := Nested_Chunks{split = c, total = chunks}
 		threads := tasks if tasks > 0 else int(os_get_processor_count(os_singleton()))
 		ids: [MAX_HELPERS]i64
-		helpers := clamp(min(threads, chunks) - 1, 0, MAX_HELPERS)
+		helpers := clamp(min(threads, chunks) - 1, 0, MAX_HELPERS) if this_call.nested < MAX_NESTED else 0
 		for &id in ids[:helpers] { id = run_task(take, &n, true, description) }
 		take(&n)
+		this_call.nested += 1
+		defer this_call.nested -= 1
 		for id in ids[:helpers] {
 			if !wait_task(id) { fail("odin: the engine refused to wait for a helper task", "parallel_for") }
 		}
@@ -126,6 +133,10 @@ Nested_Chunks :: struct {
 // The most helper tasks a `parallel_for` on a worker thread queues.
 @(private)
 MAX_HELPERS :: 63
+
+// The most `parallel_for` waits one thread is in, each inside a task the wait before it started.
+@(private)
+MAX_NESTED :: 8
 
 // True on a thread that runs one of the pool's tasks, whoever queued it.
 @(private)

@@ -596,6 +596,8 @@ Call_Thread :: struct {
 	iconv:      ^Iconv_Cache,
 	// The mapping of the alternate signal stack this library made for the thread, or nil.
 	signal_stack: rawptr,
+	// How many waits of a `parallel_for` on a worker thread this thread is in (see `MAX_NESTED`).
+	nested:     int,
 }
 
 // Log lines refused inside a real-time call, which `audio_realtime_report` reports from main.

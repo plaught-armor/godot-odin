@@ -165,6 +165,7 @@ class Bag : RefCounted
   method name_copies_counted(texts: PackedStringArray usage=6) -> bool usage=6 flags=1
   method named(s: String usage=6) -> StringName usage=6 flags=1
   method nested_buried(threads: int usage=6, low: int usage=6) -> bool usage=6 flags=1
+  method nested_depth(tasks: int usage=6) -> int usage=6 flags=1
   method nested_visits(outer: int usage=6, single: bool usage=6) -> bool usage=6 flags=1
   method netsync_check() -> String usage=6 flags=1
   method nocase(s: String usage=6, part: String usage=6, from: int usage=6) -> int usage=6 flags=1
