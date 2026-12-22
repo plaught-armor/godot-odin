@@ -565,6 +565,13 @@ if [ $# -gt 0 ]; then
 		[ -n "$kept" ] && rm -f "$kept"
 		echo "peer_$mode report: PASS"
 	done
+	# peer loads beside threads that allocate without a pause: the layout checks count only their own.
+	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1 || true)
+	clean "busy load" "$run"
+	if ! grep -qx 'busy load: PASS' <<<"$run"; then
+		printf '%s\n' "$run" | tail -30; echo "busy load: FAIL"; exit 1
+	fi
+	echo "busy load: PASS"
 	# The same broken heap with the engine's handler in place, which waits for the heap's lock for good.
 	# The report's SIGALRM ends the process after two minutes, so this runs beside the steps below, and
 	# the end of this script looks at it. The library that breaks it is peer, so the alarm its handler

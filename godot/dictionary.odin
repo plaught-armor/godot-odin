@@ -1452,42 +1452,70 @@ check_dict_layout :: proc "contextless" () {
 }
 
 // Whether `dict_private_free` frees all a populated Dictionary holds: one the engine filled with int,
-// String and StringName keys and values, freed in house, must leave the engine's static memory
-// usage where it was before the Dictionary was made. A release engine counts nothing, so there it
-// only runs the free.
+// String and StringName keys and values, freed in house, must give back every reference it took to
+// them, and in a debug build free its every block, each of the size the layout says: the
+// DictionaryPrivate, the two slot arrays and the elements. A release engine keeps no block's size, so
+// there only the references are checked.
 //
-// The count is the whole process's, and the engine's other threads (rendering, audio, resource
-// loading) can allocate or free while a trial runs, so one trial can fail with no leak. A leak
-// leaves its bytes on every trial: the check passes when any of `DICT_FREE_TRIALS` comes out even.
+// It counts its own frees, as the engine's static memory usage is the whole process's: with other
+// threads allocating, as an editor's do while it scans the project, that figure moves during the
+// check, and a load stopped with no leak.
 @(private)
 check_dict_free :: proc "contextless" () -> bool {
-	for _ in 0 ..< DICT_FREE_TRIALS {
-		if check_dict_free_once() { return true }
+	ENTRIES :: 4
+	NUMBERS :: 20
+	n := name_of("check_dict_free")
+	defer destroy[.STRING_NAME](&n)
+	texts: [ENTRIES]String
+	d := dictionary_new()
+	for k in 0 ..< NUMBERS { dict_set(&d, i64(k), i64(k) * 3) }
+	for &s, k in texts {
+		s = string_of_int(i64(k) + 100)
+		dict_set(&d, s, n)
 	}
-	return false
+	defer for &s in texts { destroy[.STRING](&s) }
+	p := (^rawptr)(&d)^
+	if p == nil || (^u32)(p)^ != 1 || dictionary_size(&d) != NUMBERS + ENTRIES { return false }
+	name_refs := (^u32)((^rawptr)(&n)^)
+	if name_refs^ != ENTRIES + 1 { return false }
+	capacity := u64(DICT_PRIMES[dict_map(&d).capacity_idx])
+	want := Dict_Freed{
+		blocks = 3 + NUMBERS + ENTRIES,
+		bytes  = u64(dict_private_size) + capacity * (size_of(^Dict_Element) + size_of(u32)) + (NUMBERS + ENTRIES) * size_of(Dict_Element),
+	}
+	if libc_static {
+		dict_private_free(p)
+	} else {
+		dict_freed, dict_engine_free = {}, gde.mem_free2
+		gde.mem_free2 = dict_free_counted
+		dict_private_free(p)
+		gde.mem_free2 = dict_engine_free
+		if dict_freed != want { return false }
+	}
+	for &s in texts {
+		if (^u64)(uintptr((^rawptr)(&s)^) - STRING_DATA_OFFSET)^ != 1 { return false }
+	}
+	return name_refs^ == 1
 }
 
+// The blocks `dict_free_counted` freed and the sum of their sizes.
 @(private)
-DICT_FREE_TRIALS :: 8
+Dict_Freed :: struct {
+	blocks, bytes: u64,
+}
+@(private)
+dict_freed: Dict_Freed
+// The engine's mem_free2, while `dict_free_counted` stands in for it.
+@(private)
+dict_engine_free: type_of(gde.mem_free2)
 
-// One trial of `check_dict_free`.
+// mem_free2 for `check_dict_free`, which runs at load, before another thread can call into this
+// library: counts block `p`, whose size a debug build keeps 16 bytes before it, and frees it.
 @(private)
-check_dict_free_once :: proc "contextless" () -> bool {
-	o := os_singleton()
-	before := os_get_static_memory_usage(o)
-	d := dictionary_new()
-	for k in 0 ..< 20 { dict_set(&d, i64(k), i64(k) * 3) }
-	for k in 0 ..< 4 {
-		s := string_of_int(i64(k) + 100)
-		n := name_of("check_dict_free")
-		dict_set(&d, s, n)
-		destroy[.STRING](&s)
-		destroy[.STRING_NAME](&n)
-	}
-	p := (^rawptr)(&d)^
-	if p == nil || (^u32)(p)^ != 1 || dictionary_size(&d) != 24 { return false }
-	dict_private_free(p)
-	return os_get_static_memory_usage(o) == before
+dict_free_counted :: proc "c" (p: rawptr, pad_align: gde.Bool) {
+	dict_freed.blocks += 1
+	dict_freed.bytes += (^u64)(uintptr(p) - 16)^
+	dict_engine_free(p, pad_align)
 }
 
 // Whether the DictionaryPrivate of `d`, held by `d` alone, not read-only and never accessed out of
