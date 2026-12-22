@@ -448,9 +448,13 @@ class Hints : RefCounted
   method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
   method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
+class Looper : RefCounted
+  method walk(over: Nil usage=131078, body: Callable usage=6) -> int usage=6 flags=1
 class Sleeper : Node
   method cancel() -> Nil usage=6 flags=1
+  method kept() -> Nil usage=131078 flags=1
   method state(which: int usage=6) -> int usage=6 flags=33
+  method wait_kept(source: Object usage=6, type: int usage=6) -> Nil usage=6 flags=1
   method wait_time(seconds: float usage=6) -> Nil usage=6 flags=1
   method wait_toggled(button: Object usage=6) -> Nil usage=6 flags=1
   method wait_unload() -> Nil usage=6 flags=33
@@ -466,6 +470,70 @@ class Swarm : MultiMeshInstance3D
   method get_synced() -> int usage=6 flags=5
   method set_count(value: int hint=1 "1,100000" usage=6) -> Nil usage=6 flags=1
   method sync() -> Nil usage=6 flags=1
+class Taker : Node
+  property saw: String usage=6
+    get get_saw set set_saw
+  property held: Object class=Node hint=34 "Node" usage=6
+    get get_held set set_held
+  property list: Array usage=6
+    get get_list set set_list
+  property dict: Dictionary usage=6
+    get get_dict set set_dict
+  property team: Array hint=23 "24/34:Node" usage=6
+    get get_team set set_team
+  property posts: Dictionary hint=38 "String;Node" usage=6
+    get get_posts set set_posts
+  property ints: Array hint=31 "int" usage=6
+    get get_ints set set_ints
+  property kept: Array hint=31 "RefCounted" usage=6
+    get get_kept set set_kept
+  property act: Callable usage=6
+    get get_act set set_act
+  method both_callable() -> Callable usage=6 flags=1
+  method dropped() -> int usage=6 flags=33
+  method get_act() -> Callable usage=6 flags=5
+  method get_dict() -> Dictionary usage=6 flags=5
+  method get_held() -> Object class=Node hint=34 "Node" usage=6 flags=5
+  method get_ints() -> Array hint=31 "int" usage=6 flags=5
+  method get_kept() -> Array hint=31 "RefCounted" usage=6 flags=5
+  method get_list() -> Array usage=6 flags=5
+  method get_posts() -> Dictionary hint=38 "String;Node" usage=6 flags=5
+  method get_saw() -> String usage=6 flags=5
+  method get_team() -> Array hint=23 "24/34:Node" usage=6 flags=5
+  method ghost_callable() -> Callable usage=6 flags=1
+  method listen() -> Nil usage=6 flags=1
+  method node_callable() -> Callable usage=6 flags=1
+  method set_act(value: Callable usage=6) -> Nil usage=6 flags=1
+  method set_dict(value: Dictionary usage=6) -> Nil usage=6 flags=1
+  method set_held(value: Object class=Node hint=34 "Node" usage=6) -> Nil usage=6 flags=1
+  method set_ints(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_kept(value: Array hint=31 "RefCounted" usage=6) -> Nil usage=6 flags=1
+  method set_list(value: Array usage=6) -> Nil usage=6 flags=1
+  method set_posts(value: Dictionary hint=38 "String;Node" usage=6) -> Nil usage=6 flags=1
+  method set_saw(value: String usage=6) -> Nil usage=6 flags=1
+  method set_team(value: Array hint=23 "24/34:Node" usage=6) -> Nil usage=6 flags=1
+  method take_any(dict: Dictionary hint=38 "Variant;Node" usage=6) -> Nil usage=6 flags=1
+  method take_both(n: int usage=6, nodes: Array hint=31 "Node" usage=6, more: int usage=6, roles: Dictionary hint=38 "String;Node" usage=6) -> int usage=6 flags=1
+  method take_dicts(list: Array hint=31 "Dictionary" usage=6) -> Nil usage=6 flags=1
+  method take_first(nodes: Array hint=31 "Node" usage=6) -> Nil usage=6 flags=17
+  method take_ghost(ghost: Object class=Ghost usage=6) -> Nil usage=6 flags=1
+  method take_ghosts(list: Array hint=31 "Ghost" usage=6) -> Nil usage=6 flags=1
+  method take_homes(dict: Dictionary hint=38 "Node;int" usage=6) -> Nil usage=6 flags=1
+  method take_ints(list: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method take_listed(list: Array usage=6, node: Object class=Node usage=6) -> Nil usage=6 flags=1
+  method take_node(node: Object class=Node usage=6) -> Nil usage=6 flags=1
+  method take_nodes(list: Array hint=31 "Node" usage=6) -> Nil usage=6 flags=1
+  method take_object(object: Object usage=6) -> Nil usage=6 flags=1
+  method take_rest(node: Object class=Node usage=6) -> Nil usage=6 flags=17
+  method take_roles(dict: Dictionary hint=38 "String;Node" usage=6) -> Nil usage=6 flags=1
+  method take_scores(dict: Dictionary hint=38 "String;int" usage=6) -> Nil usage=6 flags=1
+  method take_strings(list: Array hint=31 "String" usage=6) -> Nil usage=6 flags=1
+  method wait_ghost() -> Nil usage=6 flags=1
+  method wait_node() -> Nil usage=6 flags=1
+  method wait_nodes() -> Nil usage=6 flags=1
+  signal sent(node: Object class=Node usage=6) -> Nil usage=6 flags=1
+  signal sent_ghost(ghost: Object class=Ghost usage=6) -> Nil usage=6 flags=1
+  signal sent_nodes(nodes: Array hint=31 "Node" usage=6, roles: Dictionary hint=38 "String;Node" usage=6) -> Nil usage=6 flags=1
 class Tally : Object
   method bump() -> int usage=6 flags=1
 class Ticker : Node

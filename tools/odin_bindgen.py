@@ -902,6 +902,11 @@ class Api:
         elif ret == "Variant":
             body += "\treturn __ret\n"
         else:
+            # `from_variant` borrows: a value that needs a reference of its own, as a String, an
+            # Array or an object, would be freed with `__ret` before the caller sees it.
+            api = m["return_value"]["type"]
+            if api not in ("bool", "int", "float") and not api.startswith(("enum::", "bitfield::")):
+                raise SystemExit(f"odin_bindgen: vararg method {cls}.{m['name']} returns {api}, which nothing here keeps alive")
             body += f"\tdefer gde.variant_destroy(&__ret)\n\treturn from_variant({ret}, &__ret)\n"
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
         head = lazy_word("__mb", "gde.MethodBindPtr", "method_bind_once", f"\"{cls}\", \"{m['name']}\", {m['hash']}")
@@ -1152,7 +1157,7 @@ def emit_calls():
             lines.append(f"\t\t{'return ' if ret else ''}f({args})")
         lines.append('\t} else {\n\t\t#panic("godot_odin: too many parameters")\n\t}')
         return "\n".join(lines)
-    out = [HEADER, "package godot\n\nimport \"base:intrinsics\"\n\n"]
+    out = [HEADER, "package godot\n\nimport \"base:intrinsics\"\nimport gde \"../gdextension\"\n\n"]
     out.append("// Calls `f` with its parameters read from `c` by `arg`; returns what `f` returns, of type `R`.\n")
     out.append("@(private)\ninvoke_ret :: #force_inline proc(f: $P, $R: typeid, $SELF, $PTR: bool, c: ^Call) "
                "-> R {\n\tN :: intrinsics.type_proc_parameter_count(P)\n")
@@ -1166,6 +1171,22 @@ def emit_calls():
                "\tN :: intrinsics.type_proc_parameter_count(P)\n")
     for k in range(MOST_PARAMS - 1):
         out.append(f"\twhen N > FIRST + {k} {{ describe_param(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, d) }}\n")
+    out.append("}\n\n")
+    out.append("// Whether each argument in `filled` is a value the parameter of `P` it is for can hold, or becomes\n"
+               "// one, by `check_arg`; if not, names the first that is not in `err`. `filled[0]` is for the\n"
+               "// parameter at index `FIRST`, and `COUNT` parameters from there are asked. `made_drop` ends what\n"
+               "// was built, on either result.\n")
+    out.append("@(private)\nargs_fit :: #force_inline proc \"contextless\" ($P: typeid, $FIRST, $COUNT: int, "
+               "filled: [^]gde.ConstVariantPtr, made: [^]Variant, built: ^u32, err: ^gde.CallError) -> bool {\n")
+    for k in range(MOST_PARAMS - 1):
+        out.append(f"\twhen COUNT > {k} {{ if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, filled, made, built, err) {{ return false }} }}\n")
+    out.append("\treturn true\n}\n\n")
+    out.append("// Puts a converted container in place of each ptrcall argument in `slots` that is one the parameter\n"
+               "// of `P` it is for cannot hold, by `take_slot`.\n")
+    out.append("@(private)\nslots_take :: #force_inline proc \"contextless\" ($P: typeid, $FIRST, $COUNT: int, "
+               "slots: ^[^]gde.ConstTypePtr, own: ^[MAX_ARGS]gde.ConstTypePtr, made: [^]Variant, built: ^u32) {\n")
+    for k in range(MOST_PARAMS - 1):
+        out.append(f"\twhen COUNT > {k} {{ take_slot(intrinsics.type_proc_parameter_type(P, FIRST + {k}), COUNT, {k}, slots, own, made, built) }}\n")
     out.append("}\n")
     out.append(emit_signal_calls())
     return "".join(out)
@@ -1219,11 +1240,12 @@ def emit_await_calls():
         results = "".join(f"a{i}: A{i}, " for i in range(n))
         out.append(f"\n@(private)\nawait_{n} :: proc \"contextless\" (from: $F, s: TypedSignal(proc({types}))) -> ({results}ok: bool) {{\n")
         if n == 0:
-            out.append("\treturn await_signal(object_from(from), s.name, nil, nil)\n}\n")
+            out.append("\treturn await_signal(object_from(from), s.name, nil, nil, nil)\n}\n")
             continue
         out.append(f"\tv: [{n}]Variant\n")
         out.append(f"\tt := [{n}]Await_Type{{" + ", ".join(f"variant_type(A{i})" for i in range(n)) + "}\n")
-        out.append("\tif !await_signal(object_from(from), s.name, v[:], t[:]) { return }\n")
+        out.append(f"\tk := [{n}]Arg_Check{{" + ", ".join(f"arg_check(A{i})" for i in range(n)) + "}\n")
+        out.append("\tif !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }\n")
         for i in range(n):
             out.append(f"\ta{i} = await_take(A{i}, &v[{i}])\n")
         out.append("\tok = true\n\treturn\n}\n")

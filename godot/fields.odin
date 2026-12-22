@@ -920,40 +920,55 @@ field_set_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 		mark := enter()
 		context = call_context(mark)
 		store_object(f, p, (^rawptr)(a)^)
-	case .DICTIONARY:
-		// As a typed Array: assign converts the entries or refuses and leaves the field.
-		if f.array_of != nil {
-			dictionary_assign((^Dictionary)(p), (^Dictionary)(a)^)
-		} else {
-			tmp: Dictionary
-			src := [1]gde.ConstTypePtr{a}
-			copy_from[.DICTIONARY](&tmp, &src[0])
-			destroy[.DICTIONARY](p)
-			(^Dictionary)(p)^ = tmp
-		}
-	case .ARRAY:
-		// A typed field keeps its type: assign converts the elements or refuses and leaves it.
-		if f.array_of != nil {
-			array_assign((^Array)(p), (^Array)(a)^)
-		} else {
-			tmp: Array
-			src := [1]gde.ConstTypePtr{a}
-			copy_from[.ARRAY](&tmp, &src[0])
-			destroy[.ARRAY](p)
-			(^Array)(p)^ = tmp
-		}
+	case .ARRAY, .DICTIONARY:
+		field_set_container(f, p, a)
 	case:
 		if counted(f.type) {
-			// Copy first: `a` may be this field.
-			tmp: [MOST_FIELD]u8
+			// Copy first: `a` may be this field. The old value goes last: what a Callable bound can
+			// run code that reads the field as it is freed.
+			tmp, old: [MOST_FIELD]u8
 			src := [1]gde.ConstTypePtr{a}
 			copy_from[f.type](&tmp, &src[0])
-			destroy[f.type](p)
+			intrinsics.mem_copy(&old, p, f.size)
 			intrinsics.mem_copy(p, &tmp, f.size)
+			destroy[f.type](&old)
 		} else {
 			intrinsics.mem_copy(p, a, f.size)
 		}
 	}
+}
+
+// Sets the Array or Dictionary field at `p` to the one at `src`, as a script's variable is set: the
+// field then holds that container itself, and the one it held is left as it was. A typed field takes
+// one of another type as a parameter does, converted to a new one, or stays as it is with an error
+// logged. The old container goes last: freeing its elements can run code that reads the field.
+@(private = "file")
+field_set_container :: proc "contextless" (f: ^Field, p: rawptr, src: rawptr) {
+	#assert(size_of(Array) == size_of(rawptr) && size_of(Dictionary) == size_of(rawptr))
+	took := Arg_Take.SAME
+	made: Variant = ---
+	if f.array_of != nil {
+		if f.type == .ARRAY {
+			took = array_take((^Array)(src), f.element, f.array_of if f.element == .OBJECT else &empty_name, &made)
+		} else {
+			took = dict_take((^Dictionary)(src), f.key, f.key_of, f.element, f.array_of, &made)
+		}
+	}
+	next: rawptr
+	switch took {
+	case .REFUSED:
+		gde.variant_destroy(&made)
+		return
+	case .MADE:
+		// The field takes the reference `made` holds.
+		next = (^rawptr)(&made._opaque[VARIANT_DATA_WORD])^
+	case .SAME:
+		from := [1]gde.ConstTypePtr{src}
+		copy_from[f.type](&next, &from[0])
+	}
+	old := (^rawptr)(p)^
+	(^rawptr)(p)^ = next
+	destroy[f.type](&old)
 }
 
 // Bytes of the largest counted builtin a field can be: a packed array.
@@ -1015,8 +1030,9 @@ field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr,
 	fits := converts(have, f.type) || (f.type == .OBJECT && have == .OBJECT)
 	obj: rawptr
 	if fits && have == .OBJECT {
-		to_type[.OBJECT](&obj, auto_cast v)
-		fits = obj == nil || f.tag == nil || gde.object_cast_to(gde.ConstObjectPtr(obj), f.tag) != nil
+		seen: rawptr
+		fits = object_fits((^Variant)(v), f.tag, &seen)
+		if fits { to_type[.OBJECT](&obj, auto_cast v) }
 		fits = fits && (obj == nil || f.exact == nil || object_is_class(Object(obj), f.exact^))
 	}
 	if !fits {
@@ -1035,21 +1051,17 @@ field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr,
 		write_float(p, f.size, variant_float(v))
 	case .OBJECT:
 		store_object(f, p, obj)
+	case .ARRAY, .DICTIONARY:
+		field_set_container(f, p, internal[f.type](auto_cast v))
 	case:
-		// Holds any builtin a field can be, counted or not.
+		// Holds any other builtin a field can be, counted or not.
 		tmp: [MOST_VALUE]u8
+		old: [MOST_VALUE]u8 = ---
 		#assert(MOST_VALUE >= size_of(Projection))
 		to_type[f.type](&tmp, auto_cast v)
-		if f.type == .ARRAY && f.array_of != nil {
-			array_assign((^Array)(p), (^Array)(&tmp)^)
-			destroy[.ARRAY](&tmp)
-		} else if f.type == .DICTIONARY && f.array_of != nil {
-			dictionary_assign((^Dictionary)(p), (^Dictionary)(&tmp)^)
-			destroy[.DICTIONARY](&tmp)
-		} else {
-			if counted(f.type) { destroy[f.type](p) }
-			intrinsics.mem_copy(p, &tmp, f.size)
-		}
+		intrinsics.mem_copy(&old, p, f.size)
+		intrinsics.mem_copy(p, &tmp, f.size)
+		if counted(f.type) { destroy[f.type](&old) }
 	}
 	err.error = .OK
 }

@@ -130,9 +130,14 @@ endpoint.open(&ep, cfg)
 A server holds a welcomed connection as pending until the first authenticated data packet from
 the client, which the client sends as soon as it reads the welcome. Anyone with the server's public
 key can forge a valid hello from a spoofed address, so a pending slot emits no `Connected` event
-and expires after 5 s. Once half of `max_conns` are pending, a hello must echo a cookie first,
-which a spoofer cannot do. With no slot free, a hello takes the oldest pending slot, never a
-confirmed one.
+and expires after 5 s. Once half of the slots that are not confirmed are pending, a hello must echo a
+cookie first, which a spoofer cannot do. With no slot free, a hello takes the oldest pending slot,
+never a confirmed one. A server whose slots are all confirmed refuses a hello as `Full` at once.
+
+Hellos are limited per source IP, `hello_rate` a second with a burst of `hello_burst`. A source IP can
+be spoofed too, so a hello over the limit is answered with a cookie, and one that echoes a valid
+cookie has a second limit of the same size: a flood that spoofs a player's IP does not keep that
+player out.
 
 ### Transport backends
 

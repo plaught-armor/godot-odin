@@ -10,14 +10,15 @@ await :: proc{await_0, await_1, await_2, await_3, await_4, await_5, await_6, awa
 
 @(private)
 await_0 :: proc "contextless" (from: $F, s: TypedSignal(proc())) -> (ok: bool) {
-	return await_signal(object_from(from), s.name, nil, nil)
+	return await_signal(object_from(from), s.name, nil, nil, nil)
 }
 
 @(private)
 await_1 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0))) -> (a0: A0, ok: bool) {
 	v: [1]Variant
 	t := [1]Await_Type{variant_type(A0)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [1]Arg_Check{arg_check(A0)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	ok = true
 	return
@@ -27,7 +28,8 @@ await_1 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0))) -> (a0: A0, 
 await_2 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1))) -> (a0: A0, a1: A1, ok: bool) {
 	v: [2]Variant
 	t := [2]Await_Type{variant_type(A0), variant_type(A1)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [2]Arg_Check{arg_check(A0), arg_check(A1)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	ok = true
@@ -38,7 +40,8 @@ await_2 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1))) -> (a0:
 await_3 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2))) -> (a0: A0, a1: A1, a2: A2, ok: bool) {
 	v: [3]Variant
 	t := [3]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [3]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -50,7 +53,8 @@ await_3 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2))) ->
 await_4 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3))) -> (a0: A0, a1: A1, a2: A2, a3: A3, ok: bool) {
 	v: [4]Variant
 	t := [4]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [4]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -63,7 +67,8 @@ await_4 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3)
 await_5 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, ok: bool) {
 	v: [5]Variant
 	t := [5]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [5]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -77,7 +82,8 @@ await_5 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 await_6 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, ok: bool) {
 	v: [6]Variant
 	t := [6]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [6]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -92,7 +98,8 @@ await_6 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 await_7 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, ok: bool) {
 	v: [7]Variant
 	t := [7]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [7]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -108,7 +115,8 @@ await_7 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 await_8 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, ok: bool) {
 	v: [8]Variant
 	t := [8]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6), variant_type(A7)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [8]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6), arg_check(A7)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -125,7 +133,8 @@ await_8 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 await_9 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, ok: bool) {
 	v: [9]Variant
 	t := [9]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6), variant_type(A7), variant_type(A8)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [9]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6), arg_check(A7), arg_check(A8)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -143,7 +152,8 @@ await_9 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 await_10 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, ok: bool) {
 	v: [10]Variant
 	t := [10]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6), variant_type(A7), variant_type(A8), variant_type(A9)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [10]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6), arg_check(A7), arg_check(A8), arg_check(A9)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -162,7 +172,8 @@ await_10 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3
 await_11 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, ok: bool) {
 	v: [11]Variant
 	t := [11]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6), variant_type(A7), variant_type(A8), variant_type(A9), variant_type(A10)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [11]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6), arg_check(A7), arg_check(A8), arg_check(A9), arg_check(A10)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -182,7 +193,8 @@ await_11 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3
 await_12 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, ok: bool) {
 	v: [12]Variant
 	t := [12]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6), variant_type(A7), variant_type(A8), variant_type(A9), variant_type(A10), variant_type(A11)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [12]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6), arg_check(A7), arg_check(A8), arg_check(A9), arg_check(A10), arg_check(A11)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])
@@ -203,7 +215,8 @@ await_12 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3
 await_13 :: proc "contextless" (from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12))) -> (a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, a12: A12, ok: bool) {
 	v: [13]Variant
 	t := [13]Await_Type{variant_type(A0), variant_type(A1), variant_type(A2), variant_type(A3), variant_type(A4), variant_type(A5), variant_type(A6), variant_type(A7), variant_type(A8), variant_type(A9), variant_type(A10), variant_type(A11), variant_type(A12)}
-	if !await_signal(object_from(from), s.name, v[:], t[:]) { return }
+	k := [13]Arg_Check{arg_check(A0), arg_check(A1), arg_check(A2), arg_check(A3), arg_check(A4), arg_check(A5), arg_check(A6), arg_check(A7), arg_check(A8), arg_check(A9), arg_check(A10), arg_check(A11), arg_check(A12)}
+	if !await_signal(object_from(from), s.name, v[:], t[:], k[:]) { return }
 	a0 = await_take(A0, &v[0])
 	a1 = await_take(A1, &v[1])
 	a2 = await_take(A2, &v[2])

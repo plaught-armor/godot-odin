@@ -69,6 +69,97 @@
 	<constants>
 	</constants>
 </class>
+<class name="Taker" inherits="Node">
+	<brief_description>A node that notes the class of the last object it was given.</brief_description>
+	<description></description>
+	<methods>
+		<method name="take_node">
+			<description></description>
+		</method>
+		<method name="take_object">
+			<description></description>
+		</method>
+		<method name="take_ghost">
+			<description></description>
+		</method>
+		<method name="take_rest">
+			<description>The object rule holds for the named parameters of a vararg method too.</description>
+		</method>
+		<method name="take_listed">
+			<description>And beside an Array, which a caller's packed array would be converted to.</description>
+		</method>
+		<method name="listen">
+			<description>Connects the handlers of [code]sent[/code] and [code]sent_ghost[/code].</description>
+		</method>
+		<method name="node_callable">
+			<description></description>
+		</method>
+		<method name="ghost_callable">
+			<description></description>
+		</method>
+		<method name="wait_node">
+			<description>Waits for one [code]sent[/code].</description>
+		</method>
+		<method name="wait_ghost">
+			<description>Waits for one [code]sent_ghost[/code].</description>
+		</method>
+		<method name="take_strings">
+			<description></description>
+		</method>
+		<method name="take_ints">
+			<description></description>
+		</method>
+		<method name="take_nodes">
+			<description></description>
+		</method>
+		<method name="take_ghosts">
+			<description></description>
+		</method>
+		<method name="take_dicts">
+			<description></description>
+		</method>
+		<method name="take_scores">
+			<description></description>
+		</method>
+		<method name="take_roles">
+			<description></description>
+		</method>
+		<method name="take_homes">
+			<description></description>
+		</method>
+		<method name="take_any">
+			<description></description>
+		</method>
+		<method name="take_both">
+			<description>Answers [code]n[/code] + [code]more[/code], which sit between two containers that a call may each convert.</description>
+		</method>
+		<method name="take_first">
+			<description></description>
+		</method>
+		<method name="both_callable">
+			<description></description>
+		</method>
+		<method name="wait_nodes">
+			<description>Waits for one [code]sent_nodes[/code], whose containers are the coroutine's own to destroy.</description>
+		</method>
+		<method name="dropped">
+			<description></description>
+		</method>
+	</methods>
+	<members>
+		<member name="saw" type="">The class of the object the last call brought, "null" for none, or for a [code]^Ghost[/code] parameter an object that is not a Ghost. The test sets it to "-" before each call, so "-" afterwards says that the call never ran.</member>
+		<member name="held" type=""></member>
+		<member name="list" type="">The container the last call brought, as it came.</member>
+		<member name="dict" type=""></member>
+		<member name="team" type=""></member>
+		<member name="posts" type=""></member>
+		<member name="ints" type=""></member>
+		<member name="kept" type=""></member>
+		<member name="act" type=""></member>
+	</members>
+	<constants>
+	</constants>
+</class>
 <class name="ToneStream" inherits="AudioStream">
 	<brief_description>A stream that plays a triangle tone. Its playback copies the settings at instantiate and keeps no reference to the stream, so the stream can go while the playback plays.</brief_description>
 	<description></description>
@@ -1288,6 +1379,12 @@
 		<method name="wait_time">
 			<description>Waits [code]seconds[/code] of the tree's time; the Sleeper must be in the tree.</description>
 		</method>
+		<method name="wait_kept">
+			<description>Waits for [code]source[/code]'s signal [code]value[/code], whose one value has Variant type [code]type[/code] (0 takes any), keeps the value while it waits for [code]source[/code]'s [code]done[/code], then hands a copy to [code]kept[/code] and destroys its own.</description>
+		</method>
+		<method name="kept">
+			<description>The value the last [code]wait_kept[/code] kept, handed over: null when it is asked again.</description>
+		</method>
 		<method name="cancel">
 			<description>Cancels the running wait, which answers false.</description>
 		</method>
@@ -1299,6 +1396,17 @@
 		</method>
 		<method name="wait_unload">
 			<description>Starts a coroutine, owned by no object, that waits for the [code]timeout[/code] of a Timer outside the tree, which never comes: it is still waiting at unload, where the cancel answers it false, before [code]unload_waits[/code] frees the Timer. The wait must have taken its connection off by then; an error says it has not.</description>
+		</method>
+	</methods>
+	<constants>
+	</constants>
+</class>
+<class name="Looper" inherits="RefCounted">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+		<method name="walk">
+			<description>Calls [code]body[/code] with each value of [code]over[/code], and answers how many there were, -1 when [code]over[/code] cannot be walked.</description>
 		</method>
 	</methods>
 	<constants>

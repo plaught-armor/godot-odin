@@ -1178,7 +1178,7 @@ owned_repeat_run :: proc(t: ^testing.T, got: [3]bool, acks: []int, refresh, spar
 		testing.expectf(t, f & (FL_H | FL_X | FL_P) == FL_H, "case %d, refresh %v, sparse %v, after ack %d: flags %d", ci, refresh, sparse, i, f)
 	}
 	testing.expect_value(t, w.got_ships[id].hp, w.ships[id].hp)
-	for i in 0 ..< 3 {
+	for _ in 0 ..< 3 {
 		a := send(t, &w, true)
 		op := op_of(s, p, id)
 		testing.expectf(t, op == nil, "case %d, refresh %v, sparse %v, drop %v: sent again as %v after its ack", ci, refresh, sparse, drop, op)

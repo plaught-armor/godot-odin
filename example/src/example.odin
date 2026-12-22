@@ -69,6 +69,8 @@ register :: proc() {
 	register_extras()
 	register_swarm()
 	register_waits()
+	register_args()
+	register_walk()
 	register_audio()
 }
 

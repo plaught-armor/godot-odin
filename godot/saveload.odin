@@ -3,8 +3,8 @@ package godot
 // Bulk save and load of SoA columns, in one file of this package's own format.
 //
 // A table of `Save_Column`s names each column, where it lives and a `Pod` proof of its element
-// type. `save_write` copies every column into one buffer and writes it with one store_buffer, to
-// `<path>.tmp` first, then renames that over `path`. `save_load` reads the file with one
+// type. `save_write` copies every column into one buffer and writes it to `<path>.tmp`, puts that on
+// the disk, then renames it over `path`. `save_load` reads the file with one
 // get_buffer, checks all of it, loads every column into new memory and only then swaps the
 // targets: on any refusal it logs one engine error and changes nothing.
 //
@@ -19,6 +19,7 @@ package godot
 import "base:intrinsics"
 import "base:runtime"
 import "core:mem"
+import "core:os"
 import "core:slice"
 import "core:strings"
 import "core:unicode/utf8"
@@ -283,9 +284,10 @@ get_u32 :: #force_inline proc "contextless" (buf: []u8, at: int) -> u32 { return
 @(private)
 get_u64 :: #force_inline proc "contextless" (buf: []u8, at: int) -> u64 { return intrinsics.unaligned_load((^u64)(&buf[at])) }
 
-// Writes every column of `cols` to `path` (`"user://..."`): to `<path>.tmp`, then renamed over
-// `path`, so a failed write leaves the file that was there. False, with an engine error, on a
-// table it refuses or a write that fails.
+// Writes every column of `cols` to `path` (`"user://..."`): to `<path>.tmp`, synced to the disk,
+// then renamed over `path`, so a failed write leaves the file that was there. False, with an engine
+// error, on a table it refuses or a write that fails, as on a full disk. True means the save is in
+// place; if only the sync of its directory failed, that is logged as an error too.
 save_write :: proc(path: string, cols: []Save_Column, loc := #caller_location) -> bool {
 	blocks, ok := save_blocks(cols, loc)
 	if !ok { return false }
@@ -310,11 +312,13 @@ save_write :: proc(path: string, cols: []Save_Column, loc := #caller_location) -
 		offsets[i] = size
 		size += len(b.data)
 	}
-	pba := packed_byte_array_new()
-	defer destroy[.PACKED_BYTE_ARRAY](&pba)
-	packed_byte_array_resize(&pba, i64(size))
-	buf := packed_write_byte(&pba)
-	assert(len(buf) == size)
+	// Every byte is written below, the gaps before the blocks included.
+	buf, no_memory := mem.alloc_bytes_non_zeroed(size)
+	if no_memory != nil {
+		error("odin: save_write: no memory for the %d bytes of %s", size, path, loc = loc)
+		return false
+	}
+	defer delete(buf)
 	copy(buf[0:4], SAVE_MAGIC)
 	put_u32(buf, 4, SAVE_FORMAT_VERSION)
 	put_u32(buf, 8, u32(len(blocks)))
@@ -338,38 +342,60 @@ save_write :: proc(path: string, cols: []Save_Column, loc := #caller_location) -
 		at = offsets[i] + copy(buf[offsets[i]:], b.data)
 	}
 	put_u32(buf, 24, crc32_of(buf[SAVE_HEADER_BYTES:]))
-	return save_store(path, pba, loc)
+	return save_store(path, buf, loc)
 }
 
-// Stores `data` in `<path>.tmp`, then renames it over `path`.
+// Stores `data` in `<path>.tmp`, then renames it over `path`. Written with core:os, not the engine's
+// FileAccess, whose flush drops the C library's result: on a full disk it lost the last bytes of a
+// file and reported success.
 @(private)
-save_store :: proc(path: string, data: PackedByteArray, loc: runtime.Source_Code_Location) -> bool {
-	target := string_of(path)
-	defer destroy[.STRING](&target)
-	tmp_path := strings.concatenate({path, ".tmp"}, context.temp_allocator)
-	tmp := string_of(tmp_path)
-	defer destroy[.STRING](&tmp)
-	f := file_access_open(tmp, .WRITE)
-	if f == nil {
-		error("odin: save_write cannot open %s: %v", tmp_path, file_access_get_open_error(), loc = loc)
+save_store :: proc(path: string, data: []u8, loc: runtime.Source_Code_Location) -> bool {
+	target := save_global_path(path)
+	tmp := strings.concatenate({target, ".tmp"}, context.temp_allocator)
+	step, err := save_file_write(tmp, data)
+	if err == nil {
+		step = "rename"
+		err = os.rename(tmp, target)
+	}
+	if err != nil {
+		error("odin: save_write: cannot %s %s.tmp: %s", step, path, os.error_string(err), loc = loc)
+		// Not one that `open` refused: it is not ours.
+		if step != "open" { os.remove(tmp) }
 		return false
 	}
-	stored := file_access_store_buffer(f, data)
-	file_access_flush(f)
-	err := file_access_get_error(f)
-	file_access_close(f)
-	release(f)
-	if !stored || err != .OK {
-		error("odin: save_write: writing %s failed: %v", tmp_path, err, loc = loc)
-		dir_access_remove_absolute(tmp)
-		return false
-	}
-	if moved := dir_access_rename_absolute(tmp, target); moved != .OK {
-		error("odin: save_write cannot rename %s over %s: %v", tmp_path, path, moved, loc = loc)
-		dir_access_remove_absolute(tmp)
-		return false
+	// Until the directory is on the disk too, a power cut can bring the old file back.
+	when ODIN_OS == .Linux { // saveload_linux.odin
+		if err = save_directory_sync(target); err != nil {
+			error("odin: save_write: %s is saved, but its directory cannot be synced: %s", path, os.error_string(err), loc = loc)
+		}
 	}
 	return true
+}
+
+// `path` as the operating system knows it, `user://` and `res://` resolved, in temp memory.
+@(private)
+save_global_path :: proc(path: string) -> string {
+	given := string_of(path)
+	defer destroy[.STRING](&given)
+	global := project_settings_globalize_path(project_settings_singleton(), given)
+	defer destroy[.STRING](&global)
+	return utf8_string(global, context.temp_allocator)
+}
+
+// Makes the file `name` hold `data`, on the disk and not only in the system's cache when it
+// returns. On an error, `step` is what failed.
+@(private)
+save_file_write :: proc(name: string, data: []u8) -> (step: string, err: os.Error) {
+	f: ^os.File
+	if f, err = os.open(name, {.Write, .Create, .Trunc}, os.Permissions_Default_File); err != nil { return "open", err }
+	step = "write"
+	if _, err = os.write(f, data); err == nil {
+		step = "sync"
+		err = os.sync(f)
+	}
+	closed := os.close(f)
+	if err == nil && closed != nil { return "close", closed }
+	return
 }
 
 // One directory entry as read, its strings inside the file's bytes.

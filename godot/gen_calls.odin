@@ -3,6 +3,7 @@
 package godot
 
 import "base:intrinsics"
+import gde "../gdextension"
 
 // Calls `f` with its parameters read from `c` by `arg`; returns what `f` returns, of type `R`.
 @(private)
@@ -99,6 +100,47 @@ describe_params :: proc($P: typeid, $FIRST: int, d: ^Params) {
 	when N > FIRST + 10 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 10), 10, d) }
 	when N > FIRST + 11 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 11), 11, d) }
 	when N > FIRST + 12 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 12), 12, d) }
+}
+
+// Whether each argument in `filled` is a value the parameter of `P` it is for can hold, or becomes
+// one, by `check_arg`; if not, names the first that is not in `err`. `filled[0]` is for the
+// parameter at index `FIRST`, and `COUNT` parameters from there are asked. `made_drop` ends what
+// was built, on either result.
+@(private)
+args_fit :: #force_inline proc "contextless" ($P: typeid, $FIRST, $COUNT: int, filled: [^]gde.ConstVariantPtr, made: [^]Variant, built: ^u32, err: ^gde.CallError) -> bool {
+	when COUNT > 0 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 0), 0, filled, made, built, err) { return false } }
+	when COUNT > 1 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 1), 1, filled, made, built, err) { return false } }
+	when COUNT > 2 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 2), 2, filled, made, built, err) { return false } }
+	when COUNT > 3 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 3), 3, filled, made, built, err) { return false } }
+	when COUNT > 4 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 4), 4, filled, made, built, err) { return false } }
+	when COUNT > 5 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 5), 5, filled, made, built, err) { return false } }
+	when COUNT > 6 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 6), 6, filled, made, built, err) { return false } }
+	when COUNT > 7 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 7), 7, filled, made, built, err) { return false } }
+	when COUNT > 8 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 8), 8, filled, made, built, err) { return false } }
+	when COUNT > 9 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 9), 9, filled, made, built, err) { return false } }
+	when COUNT > 10 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 10), 10, filled, made, built, err) { return false } }
+	when COUNT > 11 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 11), 11, filled, made, built, err) { return false } }
+	when COUNT > 12 { if !check_arg(intrinsics.type_proc_parameter_type(P, FIRST + 12), 12, filled, made, built, err) { return false } }
+	return true
+}
+
+// Puts a converted container in place of each ptrcall argument in `slots` that is one the parameter
+// of `P` it is for cannot hold, by `take_slot`.
+@(private)
+slots_take :: #force_inline proc "contextless" ($P: typeid, $FIRST, $COUNT: int, slots: ^[^]gde.ConstTypePtr, own: ^[MAX_ARGS]gde.ConstTypePtr, made: [^]Variant, built: ^u32) {
+	when COUNT > 0 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 0), COUNT, 0, slots, own, made, built) }
+	when COUNT > 1 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 1), COUNT, 1, slots, own, made, built) }
+	when COUNT > 2 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 2), COUNT, 2, slots, own, made, built) }
+	when COUNT > 3 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 3), COUNT, 3, slots, own, made, built) }
+	when COUNT > 4 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 4), COUNT, 4, slots, own, made, built) }
+	when COUNT > 5 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 5), COUNT, 5, slots, own, made, built) }
+	when COUNT > 6 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 6), COUNT, 6, slots, own, made, built) }
+	when COUNT > 7 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 7), COUNT, 7, slots, own, made, built) }
+	when COUNT > 8 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 8), COUNT, 8, slots, own, made, built) }
+	when COUNT > 9 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 9), COUNT, 9, slots, own, made, built) }
+	when COUNT > 10 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 10), COUNT, 10, slots, own, made, built) }
+	when COUNT > 11 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 11), COUNT, 11, slots, own, made, built) }
+	when COUNT > 12 { take_slot(intrinsics.type_proc_parameter_type(P, FIRST + 12), COUNT, 12, slots, own, made, built) }
 }
 
 // Emits a signal from `self`'s object: an Odin instance, or an engine object such as a Button.

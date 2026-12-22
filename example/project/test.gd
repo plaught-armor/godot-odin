@@ -8207,9 +8207,89 @@ func _check_waits() -> int:
 		print("FAIL: a freed Sleeper's wait came")
 		failures += 1
 	button.free()
+	failures += _check_waits_kept()
 	# Still waiting at unload, which cancels it.
 	Sleeper.wait_unload()
 	_checks_ended += 1
+	return failures
+
+
+# Values a coroutine keeps across a second wait: one of every type, made anew by each call. Built
+# from `n`, so no part is a constant the script itself holds.
+func _kept_values(n: int, object: Object) -> Array:
+	var ints: Array = range(n, n + 40)
+	return [
+		n == 7, n, n + 0.5, "kept %d" % n, Vector2(n, 1), Vector2i(n, 1), Rect2(n, 1, 2, 3), Rect2i(n, 1, 2, 3),
+		Vector3(n, 1, 2), Vector3i(n, 1, 2), Transform2D(1.0, Vector2(n, 1)), Vector4(n, 1, 2, 3), Vector4i(n, 1, 2, 3),
+		Plane(Vector3.UP, n), Quaternion(Vector3.UP, 1.0), AABB(Vector3(n, 1, 2), Vector3.ONE), Basis(Vector3.UP, n),
+		Transform3D(Basis(Vector3.UP, n), Vector3(n, 1, 2)), Projection(Transform3D(Basis(), Vector3(n, 1, 2))),
+		Color(n, 1, 2), StringName("kept name %d" % n), NodePath("kept/path%d" % n), rid_from_int64(n), object,
+		Callable(object, "get_class"), Signal(object, "value"), {"n": n}, ints,
+		PackedByteArray(ints), PackedInt32Array(ints), PackedInt64Array(ints), PackedFloat32Array(ints),
+		PackedFloat64Array(ints), PackedStringArray(ints.map(str)),
+		PackedVector2Array(ints.map(func(i: int) -> Vector2: return Vector2(i, 1))),
+		PackedVector3Array(ints.map(func(i: int) -> Vector3: return Vector3(i, 1, 2))),
+		PackedColorArray(ints.map(func(i: int) -> Color: return Color(i, 1, 2))),
+		PackedVector4Array(ints.map(func(i: int) -> Vector4: return Vector4(i, 1, 2, 3))),
+	]
+
+
+# Emits value `i`, whose only references are then the waiting coroutines'.
+func _emit_kept(source: Object, i: int) -> void:
+	source.emit_signal("value", _kept_values(7, source)[i])
+
+
+# Adds 20 other values of `i`'s type to `to`.
+func _add_kept(to: Array, object: Object, i: int) -> void:
+	for n: int in 20:
+		to.append(_kept_values(to.size() + 100, object)[i])
+
+
+# What a wait brings stays whole while the coroutine keeps it, and a wait leaves nothing behind.
+func _check_waits_kept() -> int:
+	var failures: int = 0
+	var source: Object = Object.new()
+	source.add_user_signal("value", [{"name": "v", "type": TYPE_NIL}])
+	source.add_user_signal("done")
+	var sleepers: Array[Sleeper] = [Sleeper.new(), Sleeper.new()]
+	var wanted: Array = _kept_values(7, source)
+	for waiters: int in [1, 2]:
+		for i: int in wanted.size():
+			for any: bool in [false, true]:
+				var type: int = TYPE_NIL if any else typeof(wanted[i])
+				for k: int in waiters:
+					sleepers[k].wait_kept(source, type)
+				_emit_kept(source, i)
+				# Others of its type take the memory of a value freed too early: before the
+				# coroutines read it again, and once each waiter has dropped its copy.
+				var others: Array = []
+				_add_kept(others, source, i)
+				source.emit_signal("done")
+				for k: int in waiters:
+					var seen: Variant = sleepers[k].kept()
+					if sleepers[k].waiting() or typeof(seen) != typeof(wanted[i]) or seen != wanted[i]:
+						print("FAIL: a kept %s, waiter %d of %d: %s" % [type_string(typeof(wanted[i])), k + 1, waiters, seen])
+						failures += 1
+					seen = null
+					_add_kept(others, source, i)
+	# The level after the first waits have filled the pools. A pool page holds 4096 values.
+	for i: int in wanted.size():
+		var type: int = typeof(wanted[i])
+		var level: int = 0
+		for n: int in 5100:
+			if n == 100:
+				level = Performance.get_monitor(Performance.MEMORY_STATIC) as int
+			sleepers[0].wait_kept(source, type)
+			source.emit_signal("value", wanted[i].duplicate() if type >= TYPE_DICTIONARY else wanted[i])
+			source.emit_signal("done")
+			sleepers[0].kept()
+		var grown: int = (Performance.get_monitor(Performance.MEMORY_STATIC) as int) - level
+		if grown > 8000:
+			print("FAIL: 5000 waits for a %s left %d bytes" % [type_string(type), grown])
+			failures += 1
+	for s: Sleeper in sleepers:
+		s.free()
+	source.free()
 	return failures
 
 

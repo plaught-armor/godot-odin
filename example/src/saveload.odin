@@ -5,12 +5,17 @@
 package example
 
 import "base:runtime"
+import "core:c/libc"
 import "core:fmt"
 import "core:hash"
 import "core:mem"
+import "core:os"
+import "core:slice"
+import "core:sys/linux"
 import "core:time"
 import "../../godot"
 import "../../godot/DirAccess"
+import "../../godot/ProjectSettings"
 import "../../godot/FileAccess"
 
 Save_Kind_Tag :: enum u8 {
@@ -314,6 +319,8 @@ bag_saveload_check :: proc(self: ^Bag) -> godot.String {
 	save_schema_cases(&run)
 	save_bad_data(&run)
 	save_safe_write(&run)
+	save_full_disk(&run)
+	save_failed_steps(&run)
 	save_fuzz(&run)
 	save_column_cap(&run)
 	save_remove(SAVE_PATH)
@@ -543,12 +550,83 @@ save_safe_write :: proc(run: ^Save_Run) {
 	tc := save_world_table(&c)
 	if godot.save_write(SAVE_PATH, tc[:]) { run.fail = "FAIL: a save over a blocked temporary file succeeded"; return }
 	run.refusals += 1
+	if !DirAccess.dir_exists_absolute(tmp) { run.fail = "FAIL: a failed save removed a directory it did not make"; return }
 	b: Save_World
 	defer save_world_free(&b)
 	tb := save_world_table(&b)
 	if _, ok := godot.save_load(SAVE_PATH, tb[:]); !ok || save_tables_differ(ta[:], tb[:]) != "" {
 		run.fail = "FAIL: a failed save damaged the old file"
 	}
+}
+
+SIGXFSZ :: 25
+
+// A disk that fills up part way, stood in for by a file size limit: a save under a page, whose
+// bytes a buffered write would only lose at the flush, and one over a page both fail, each with
+// one engine error, and leave the old file whole and no temporary file. The limit holds for the
+// whole process, so the engine's log file loses the lines of these two errors; its output is a pipe.
+save_full_disk :: proc(run: ^Save_Run) {
+	if run.fail != "" { return }
+	old: linux.RLimit
+	if linux.getrlimit(.FSIZE, &old) != .NONE { run.fail = "FAIL: cannot read the file size limit"; return }
+	for size in ([?]int{1000, 10000}) {
+		good, bad, back: []u8
+		defer { delete(good); delete(bad); delete(back) }
+		good, bad = make([]u8, size), make([]u8, size)
+		slice.fill(good, 1)
+		slice.fill(bad, 2)
+		save_expect_write(run, "full disk", SAVE_PATH, {godot.save_column("bytes", &good, godot.pod_u8)})
+		if run.fail != "" { return }
+		limit := linux.RLimit{cur = 512, max = old.max}
+		handler := libc.signal(SIGXFSZ, transmute(proc "c" (sig: libc.int))libc.SIG_IGN)
+		limited := linux.setrlimit(.FSIZE, &limit)
+		saved := godot.save_write(SAVE_PATH, {godot.save_column("bytes", &bad, godot.pod_u8)})
+		restored := linux.setrlimit(.FSIZE, &old)
+		libc.signal(SIGXFSZ, handler)
+		if limited != .NONE || restored != .NONE { run.fail = "FAIL: cannot set the file size limit"; return }
+		if saved { run.fail = fmt.tprintf("FAIL: a save of %d bytes on a full disk succeeded", size); return }
+		run.refusals += 1
+		if _, ok := godot.save_load(SAVE_PATH, {godot.save_column("bytes", &back, godot.pod_u8)}); !ok || !slice.equal(good, back) {
+			run.fail = fmt.tprintf("FAIL: a save of %d bytes on a full disk damaged the old file", size)
+			return
+		}
+		if save_file_there(SAVE_PATH + ".tmp") { run.fail = "FAIL: a failed save left its temporary file"; return }
+	}
+}
+
+// The steps after the write fail too: the sync, with a temporary file that is a link to a device
+// that cannot be synced, and the rename, onto a directory. Each save fails with one engine error
+// and leaves no temporary file.
+save_failed_steps :: proc(run: ^Save_Run) {
+	if run.fail != "" { return }
+	STEPS :: "user://saveload_steps.save"
+	path := godot.string_of(STEPS)
+	defer godot.destroy[.STRING](&path)
+	global := ProjectSettings.globalize_path(ProjectSettings.singleton(), path)
+	defer godot.destroy[.STRING](&global)
+	at := godot.utf8(global, context.temp_allocator)
+	tmp := fmt.tprintf("%s.tmp", at)
+	bytes := make([]u8, 100)
+	defer delete(bytes)
+	table := [?]godot.Save_Column{godot.save_column("bytes", &bytes, godot.pod_u8)}
+	os.remove(at)
+	os.remove(tmp)
+	if err := os.symlink("/dev/null", tmp); err != nil { run.fail = "FAIL: cannot link the temporary file"; return }
+	if godot.save_write(STEPS, table[:]) { run.fail = "FAIL: a save that cannot be synced succeeded"; return }
+	run.refusals += 1
+	if os.exists(at) || os.exists(tmp) { run.fail = "FAIL: a save that cannot be synced left a file"; return }
+	if err := os.make_directory(at); err != nil { run.fail = "FAIL: cannot make the directory at the save's path"; return }
+	defer os.remove(at)
+	if godot.save_write(STEPS, table[:]) { run.fail = "FAIL: a save onto a directory succeeded"; return }
+	run.refusals += 1
+	if os.exists(tmp) { run.fail = "FAIL: a save onto a directory left its temporary file" }
+}
+
+// Whether a file is at `path`.
+save_file_there :: proc(path: string) -> bool {
+	gpath := godot.string_of(path)
+	defer godot.destroy[.STRING](&gpath)
+	return FileAccess.file_exists(gpath)
 }
 
 // The bytes of the file at `path`, in the context allocator; nil when it cannot be read.

@@ -32,6 +32,8 @@ Waiter :: struct {
 	// arguments do.
 	out:   [^]Variant,
 	types: [MAX_ARGS]gde.VariantType,
+	// What a value must pass besides, or nil: see args.odin.
+	fits:  [MAX_ARGS]Arg_Check,
 	n:     i32,
 	// The signal came. Read by the waiting coroutine as it resumes, before the engine frees this.
 	fired: bool,
@@ -68,7 +70,7 @@ wait_seconds :: proc "contextless" (self: $S, seconds: f64) -> bool {
 	}
 	timer := scene_tree_create_timer(tree, seconds, true, false, false)
 	defer release(timer)
-	return await_signal(Object(timer), scene_tree_timer_signal_timeout().name, nil, nil)
+	return await_signal(Object(timer), scene_tree_timer_signal_timeout().name, nil, nil, nil)
 }
 
 // A value's Variant type, as `await_signal` takes them. Named here so gen_await.odin needs no import
@@ -80,7 +82,7 @@ Await_Type :: gde.VariantType
 // running coroutine, and answers true once the signal has written its values to `out`, false when
 // the wait cannot come. `types` holds the Variant type of each value.
 @(private)
-await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Variant, types: []gde.VariantType) -> bool {
+await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Variant, types: []gde.VariantType, fits: []Arg_Check) -> bool {
 	c := coroutine_running
 	if c == nil { fail("odin: a wait outside a coroutine; start one with `start`", "await") }
 	if c.cancelled { return false }
@@ -93,7 +95,7 @@ await_signal :: proc "contextless" (from: Object, name: ^StringName, out: []Vari
 	context = here()
 	w := new(Waiter)
 	w.co, w.out, w.n = c, raw_data(out), i32(len(out))
-	for t, i in types { w.types[i] = t }
+	for t, i in types { w.types[i], w.fits[i] = t, fits[i] }
 	cb := waiter_callable(w, c.owner, true)
 	err := object_connect(from, name^, cb, i64(Object_ConnectFlags_CONNECT_ONE_SHOT))
 	if err != .OK {
@@ -157,8 +159,14 @@ await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: g
 		err.expected = w.n
 		return
 	}
+	made: [MAX_ARGS]Variant = ---
+	built: u32
+	defer made_drop(&made[0], built)
 	for i in 0 ..< w.n {
-		if !converts(variant_tag(args[i]), w.types[i]) {
+		took := Arg_Take.SAME if converts(variant_tag(args[i]), w.types[i]) else .REFUSED
+		if took == .SAME && w.fits[i] != nil { took = w.fits[i](args[i], &made[i]) }
+		if took == .MADE { built |= 1 << u32(i) }
+		if took == .REFUSED {
 			err.error = .ERROR_INVALID_ARGUMENT
 			err.argument = i
 			err.expected = i32(w.types[i])
@@ -168,7 +176,11 @@ await_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: g
 	err.error = .OK
 	co := w.co
 	if co == nil { return }
-	for i in 0 ..< w.n { gde.variant_new_copy(&w.out[i], args[i]) }
+	// A converted container is the coroutine's: the value it waits for, not a copy.
+	for i in 0 ..< w.n {
+		if built & (1 << u32(i)) != 0 { w.out[i] = made[i] } else { gde.variant_new_copy(&w.out[i], args[i]) }
+	}
+	built = 0
 	w.co = nil
 	w.fired = true
 	coroutine_resume(co)
@@ -189,14 +201,27 @@ await_release :: proc "c" (userdata: rawptr) {
 	free(w)
 }
 
-// Signal value `v`, which `await_call` checked against `A`'s Variant type, as `A`. A counted
-// value keeps the Variant's reference, which passes to the caller; an object, or an Odin `string`
-// copied into temp memory, does not need it, and the Variant is destroyed.
+// Signal value `v`, which `await_call` checked against `A`'s Variant type, as `A`, and the end of
+// `v`: nothing is left to destroy in it. A `Variant` passes whole. A type that is one counted
+// pointer or an id beside one, and lies in the Variant itself, passes with the Variant's reference.
+// Every other value is copied out and the Variant destroyed, since the reference is not the
+// value's: the Variant holds a packed array in a counted box that other Variants share, and a
+// transform, an AABB, a basis or a projection in pool memory.
 @(private)
-await_take :: #force_inline proc "contextless" ($A: typeid, v: ^Variant) -> A {
-	a := from_variant(A, v)
-	when A == string || intrinsics.type_base_type(A) == rawptr || intrinsics.type_is_pointer(A) {
+await_take :: #force_inline proc "contextless" ($A: typeid, v: ^Variant) -> (a: A) {
+	when A == Variant || A == String || A == StringName || A == NodePath || A == Callable || A == Signal ||
+	     A == Dictionary || A == Array || intrinsics.type_is_specialization_of(A, TypedDictionary) ||
+	     intrinsics.type_is_specialization_of(A, TypedArray) {
+		return from_variant(A, v)
+	} else {
+		type := variant_type(A)
+		if type >= .PACKED_BYTE_ARRAY {
+			from := gde.ConstTypePtr(internal[type](v))
+			copy_from[type](&a, &from)
+		} else {
+			a = from_variant(A, v)
+		}
 		gde.variant_destroy(v)
+		return a
 	}
-	return a
 }

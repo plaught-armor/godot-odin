@@ -89,6 +89,8 @@ longer come answers false, and zero values:
 
 - the object that emits the signal is freed;
 - the coroutine's owner, the object `start` ran it for, is freed;
+- the signal came with a value the wait cannot take, a freed object or one of another class than the
+  signal declares: the engine logs an error;
 - the coroutine is cancelled, by `coroutine_cancel` or at unload, which cancels every coroutine
   still waiting before `on_unload` runs.
 

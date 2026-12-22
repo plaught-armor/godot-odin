@@ -115,18 +115,22 @@ package endpoint
 // Handshake: the client sends its hello at once, then again after 250 ms, doubling the gap, and
 // gives up HANDSHAKE_GIVE_UP_NS after the first try. The server answers a repeated hello with
 // the same welcome. Hellos are rate limited per source IP (a keyed hash into HELLO_BUCKETS token
-// buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst).
-// When the global bucket is under half full, or half of max_conns are pending, the server is
-// under load and answers a hello that has no valid cookie with a cookie (a keyed MAC of the
-// address, client id and time), doing no Diffie-Hellman until the client proves it receives at
-// its address.
+// buckets, hello_rate per second, burst hello_burst) and in total (global_rate, global_burst). A
+// source IP can be spoofed, so a hello whose bucket is empty is answered with a cookie (below), and
+// one with a valid cookie draws from a second bucket of the same size and rate, which only a client
+// that receives at its address can empty.
+// When the global bucket is under half full, or half of the slots no confirmed connection holds are
+// pending, the server is under load and answers a hello that has no valid cookie with a cookie (a
+// keyed MAC of the address, client id and time), doing no Diffie-Hellman until the client proves it
+// receives at its address. A server whose slots are all confirmed refuses Full at once.
 //
 // A welcomed connection is pending until the first authenticated data packet from the client (the
 // client sends one as soon as it reads the welcome). Anyone holding the server's public key can
 // forge a valid hello from a spoofed address, so a pending slot is no connection: it emits no
 // Connected event, the game cannot send on it, and it expires PENDING_TIMEOUT_NS after its welcome.
-// A spoofer cannot echo a cookie, so it holds at most half the slots. When no slot is free, a
-// hello takes the oldest pending slot, never a confirmed one, before the server refuses Full.
+// A spoofer cannot echo a cookie, so it holds at most half, rounded up, of the slots that are not
+// confirmed. When no slot is free, a hello takes the oldest pending slot, never a confirmed one; it
+// always has a valid cookie then, since every slot left is pending.
 //
 // A connected peer that has sent nothing for KEEPALIVE_NS gets an empty data packet; one that
 // has received nothing for TIMEOUT_NS times out.
@@ -319,7 +323,7 @@ Stats :: struct {
 	bad_ack:          int,
 	no_memory:        int, // reliable frames that found no chunk; their packets are not acked
 	// handshake
-	hello_limited:    int, // per-IP bucket empty
+	hello_limited:    int, // hellos with a valid cookie whose IP has both buckets empty
 	global_limited:   int,
 	cookies_sent:     int,
 	cookie_bad:       int,
@@ -466,7 +470,8 @@ Endpoint :: struct {
 	hello:      []u8, // client: HELLO_BYTES, resent as is
 	prologue:   [PROLOGUE_FIXED + MAX_PROLOGUE]u8,
 	prolen:     int,
-	buckets:    []Bucket,
+	buckets:    []Bucket, // server: per source IP, see ip_bucket
+	proven_buckets: []Bucket, // server: the same for hellos with a valid cookie whose IP has none left in buckets
 	global:     Bucket,
 	bucket_key: [siphash.KEY_SIZE]u8,
 	cookie_key: [siphash.KEY_SIZE]u8,
@@ -476,6 +481,7 @@ Endpoint :: struct {
 	txn:        int,
 	op:         Open_Packet,
 	npending:   int, // server: conns in .Pending
+	nconfirmed: int, // server: conns in .Connected
 	now:        i64,
 	thread:     int,
 	offer:      crypto.Cipher, // .Encrypted: what a client offers, and what a server names in a refuse
@@ -590,6 +596,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if ok && c.security == .Encrypted { if e.tags, err = make([]u32, c.max_conns * crypto.REPLAY_BITS, allocator); err != nil { ok = false } }
 	if ok && c.role == .Client { if e.hello, err = make([]u8, HELLO_BYTES, allocator); err != nil { ok = false } }
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
+	if ok && c.role == .Server { if e.proven_buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
 	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) && id_table_init(&e.addrs, c.max_conns, allocator) }
 	if !ok {
 		transport.logf(log, .Error, "wire: endpoint.open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
@@ -598,6 +605,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	}
 	for &conn, i in e.conns { chan_init(&conn.cs, c.channels, c.chunks_per_conn, c.sent_packets, e.block[i * per:][:per]) }
 	for &b in e.buckets { b.tokens = f64(c.hello_burst) }
+	for &b in e.proven_buckets { b.tokens = f64(c.hello_burst) }
 	e.global.tokens = f64(c.global_burst)
 	crypto.random_bytes(e.bucket_key[:])
 	crypto.random_bytes(e.cookie_key[:])
@@ -631,7 +639,8 @@ endpoint_free :: proc(e: ^Endpoint) {
 	delete(e.tags, e.allocator)
 	delete(e.hello, e.allocator)
 	delete(e.buckets, e.allocator)
-	e.conns, e.block, e.scratch, e.hello, e.buckets = nil, nil, nil, nil, nil
+	delete(e.proven_buckets, e.allocator)
+	e.conns, e.block, e.scratch, e.hello, e.buckets, e.proven_buckets = nil, nil, nil, nil, nil, nil
 }
 
 // Connections ----------------------------------------------------------------------------------
@@ -711,6 +720,7 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 	if c.state == .Connected && e.cfg.role == .Server {
 		addr_remove(e, ci, c.addr)
 		if c.probation { addr_remove(e, ci, c.old_addr) }
+		e.nconfirmed -= 1
 	}
 	if c.state == .Pending {
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
@@ -1007,6 +1017,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		if typ == .Disconnect { conn_free(e, ci); return }
 		id_table_remove(&e.hellos, hello_key(e, c.addr, c.client_id))
 		e.npending -= 1
+		e.nconfirmed += 1
 		c.state = .Connected
 		addr_insert(e, ci)
 		h := handle_of(e, ci)
@@ -1352,9 +1363,14 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	body_len := int(endian.unchecked_get_u16le(p[28:]))
 	if HELLO_HEADER + body_len > len(p) || client_id == 0 { e.stats.short += 1; return }
 	body := p[HELLO_HEADER:][:body_len]
-	if !bucket_take(&e.buckets[ip_bucket(e, from)], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
-		e.stats.hello_limited += 1
-		return
+	slot := ip_bucket(e, from)
+	if !bucket_take(&e.buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
+		// Anyone can empty the bucket of an IP it spoofs, so the client gets to prove its address.
+		if !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, client_id, cookie); return }
+		if !bucket_take(&e.proven_buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
+			e.stats.hello_limited += 1
+			return
+		}
 	}
 	key := hello_key(e, from, client_id)
 	if ci := id_table_find(&e.hellos, key); ci >= 0 {
@@ -1407,24 +1423,21 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		send_refuse(e, from, client_id, .Cipher_Mismatch)
 		return
 	}
-	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
-	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending >= max(1, e.cfg.max_conns / 2)
-	if loaded && !cookie_valid(e, from, client_id, cookie) {
-		if cookie[0] | cookie[1] | cookie[2] | cookie[3] != 0 { e.stats.cookie_bad += 1 }
-		send_cookie(e, from, client_id)
+	if e.nconfirmed == len(e.conns) {
+		e.stats.conns_full += 1
+		send_refuse(e, from, client_id, .Full)
 		return
 	}
+	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
+	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending * 2 >= len(e.conns) - e.nconfirmed
+	if loaded && !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, client_id, cookie); return }
 	if !bucket_take(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now) { e.stats.global_limited += 1; return }
 	ci, oldest := -1, -1
 	for c, i in e.conns {
 		if c.state == .Free { ci = i; break }
 		if c.state == .Pending && (oldest < 0 || c.start_ns < e.conns[oldest].start_ns) { oldest = i }
 	}
-	if ci < 0 && oldest < 0 {
-		e.stats.conns_full += 1
-		send_refuse(e, from, client_id, .Full)
-		return
-	}
+	assert(ci >= 0 || (oldest >= 0 && loaded), "wire: a slot was taken from a pending client for a hello without a cookie")
 	// Message 1 is read into a local state first, so a hello that fails evicts nobody.
 	hs: crypto.Handshake
 	payload := body
@@ -1620,6 +1633,13 @@ send_cookie :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64) {
 	endian.unchecked_put_u64le(b[16:], cookie_mac(e, to, client_id, epoch))
 	raw_send(e, to, b[:])
 	e.stats.cookies_sent += 1
+}
+
+// Answers a hello that carries no valid cookie with one. `cookie` is what it carried.
+@(private)
+cookie_ask :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, cookie: []u8) {
+	if endian.unchecked_get_u64le(cookie[4:]) != 0 { e.stats.cookie_bad += 1 }
+	send_cookie(e, to, client_id)
 }
 
 @(private)

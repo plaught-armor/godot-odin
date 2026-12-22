@@ -113,6 +113,35 @@ Ownership across a registered method:
 - Each `string` crossing costs a copy, about 20 ns more than a `String` for a short name: take
   `String` on a hot path.
 
+### What a caller can pass
+
+The engine hands a method, a signal handler, a Callable or a wait whatever the caller passed: a
+script's values, or with an RPC open to any peer, a stranger's. An argument the parameter cannot
+hold is refused before `f` runs, and the engine logs which argument it was.
+
+- The Variant type must fit, by the rules of `converts` and `reshapes`.
+- An object parameter takes null or a live object, never one already freed. A parameter of an
+  engine class, `node: Node`, takes that class and those that inherit it, as a typed GDScript
+  parameter does. `Object` takes any live object. `^T` of a registered class is nil for an object
+  of another class, so check it for nil.
+- A `TypedArray` or `TypedDictionary` parameter takes a container typed exactly so as it is. Any
+  other is converted to a new one, element by element, as the engine's own methods do: what the
+  proc writes to it, the caller does not see. One element that does not fit, or a freed object,
+  refuses the whole container.
+- An object sent over the network arrives as an `EncodedObjectAsID`, whatever it was: a `Node`
+  parameter refuses it, and so does a container of nodes.
+- A refused value ends an `await`, which answers false.
+- An integer is cut to the size of the parameter and an enum takes any number, so check the range
+  of what a stranger sends. The `rest: []Variant` of a vararg method and the elements of an untyped
+  `Array` or `Dictionary` are not checked at all: a method open to any peer checks each itself.
+- A container typed exactly so is not walked, so a node in it may have been freed since.
+
+Script code whose types the GDScript compiler knows calls by ptrcall, which skips these checks as it
+does for the engine's own methods: the compiler has checked the classes, but a freed object still
+gets through. Typed containers are converted by this way in too, as the compiler lets an untyped
+`Array` pass for a typed one. A ptrcall cannot be refused, so the proc then runs with an empty
+container of its type, after the error.
+
 ## Fields
 
 | Proc | Use |
@@ -132,8 +161,8 @@ Ownership across a registered method:
 | `godot:"storage"` | Saved with the object but not shown in the inspector. |
 | `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
 | `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
-| `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). |
-| `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. |
+| `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). Set to an array typed the same, the field holds that array itself, as a script's variable does; one of another type is converted to a new array, or refused with an error and the field left as it was. |
+| `dict:"Key,Value"` | Types a `Dictionary` field. Each side is a builtin, a class or `Variant`. Set as an `array` field is. |
 | `class:"Name"` | Types an Object field to an extension class. Read it back with `instance_of`. |
 | `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
