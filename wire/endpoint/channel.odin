@@ -137,6 +137,7 @@ Chan_Set :: struct {
 	rx_top:     u64, // highest packet seq received
 	rx_mask:    u64,
 	ack_due:    bool, // a packet with a reliable frame arrived since our last packet
+	rx_need:    int, // chunks the packet being received still needs: a send from a callback leaves them free
 }
 
 @(private)
@@ -189,6 +190,7 @@ chan_reset :: proc(cs: ^Chan_Set) {
 	cs.nfree = n
 	cs.reasm = {}
 	cs.srtt_ns, cs.rtt_seq, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, 0, false
+	cs.rx_need = 0
 }
 
 @(private)
@@ -374,7 +376,7 @@ chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
 		return .Ok
 	}
 	if ch.tx_id - ch.tx_base >= WINDOW { return .Window_Full }
-	if cs.nfree < nfrag { return .No_Memory }
+	if cs.nfree < nfrag + cs.rx_need { return .No_Memory }
 	// Every packet this message may need must have a usable sent table slot: the open packet (or
 	// the next one) and one more per fragment, for when a packet fills up.
 	first := conn.sess.tx_seq + 1
@@ -449,7 +451,10 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 	ack_mask := endian.unchecked_get_u64le(body[8:])
 	if ack_top > conn.sess.tx_seq { e.stats.bad_ack += 1; return }
 	frames := body[ACK_BYTES:]
-	// Pass 1: every frame well formed, and room for every reliable frame to be stored.
+	// Pass 1: every frame well formed, and room for every reliable frame to be stored. A reliable id
+	// past the window is not one an honest peer sends: it never has more than WINDOW messages open
+	// past the last one we stored. Such an id could come into the window while pass 2 delivers, and
+	// need a chunk that was not counted here.
 	need := 0
 	reliable := false
 	f: Frame
@@ -461,6 +466,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		}
 		ch := &cs.chans[f.chan]
 		if ch.kind == .Reliable {
+			if d := f.id - ch.rx_next; d >= WINDOW && d < 0x8000 { e.stats.bad_frames += 1; return }
 			reliable = true
 			if rel_needs_chunk(ch, &f) { need += 1 }
 		}
@@ -469,8 +475,10 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 	ack_apply(cs, ack_top, ack_mask, e.now)
 	ack_note(cs, seq)
 	if reliable { cs.ack_due = true }
-	// Pass 2: store and deliver. A callback may end the connection: stop when gen moves.
+	// Pass 2: store and deliver. A callback may end the connection: stop when gen moves (chan_reset
+	// has cleared rx_need then).
 	gen := conn.gen
+	cs.rx_need = need
 	for off := 0; off < len(frames); {
 		frame_next(frames, &off, cs.nchan, &f)
 		if f.chan == CONTROL_CHANNEL {
@@ -482,10 +490,17 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		switch ch.kind {
 		case .Reliable:
 			if rel_needs_chunk(ch, &f) {
+				k, ok := chunk_take(cs)
+				if !ok {
+					// Pass 1 counted this chunk and chan_send leaves it alone, so this is a bug here.
+					// The packet is already acked: the message is lost and its channel stops.
+					transport.logf(e.t.log, .Error, "wire: endpoint: no chunk for a counted reliable frame (channel %d, id %d)", f.chan, f.id)
+					e.stats.no_memory += 1
+					continue
+				}
+				cs.rx_need -= 1
 				m := &ch.rx_msgs[f.id % WINDOW]
 				if !m.live { m^ = {live = true, chan = f.chan, nfrag = f.count, id = f.id} }
-				k, _ := chunk_take(cs)
-				need -= 1
 				m.chunks[f.index] = k
 				copy(chunk(cs, k), f.data)
 				m.mask |= u64(1) << uint(f.index)
@@ -505,7 +520,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			msg := f.data
 			if f.count > 1 {
 				ok: bool
-				if msg, ok = reasm_add(e, cs, &f, need); !ok { continue }
+				if msg, ok = reasm_add(e, cs, &f, cs.rx_need); !ok { continue }
 			}
 			if ch.kind == .Sequenced {
 				if ch.rx_have && !newer(f.id, ch.rx_last) { continue }
@@ -515,6 +530,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			if conn.gen != gen { return }
 		}
 	}
+	cs.rx_need = 0 // a frame sent twice in the packet was counted twice
 }
 
 // A control frame is a well-formed rekey request: unfragmented, msg id 0, CONTROL_BYTES, and the
