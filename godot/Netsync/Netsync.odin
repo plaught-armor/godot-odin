@@ -379,6 +379,21 @@ server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []r
 	return codec.inputs_for(&s.inputs[i], tick, dst)
 }
 
+// The newest snapshot tick conn had applied when it made the input server_input gave last: what the
+// player was looking at, or a little newer than that. 0 before its first input or snapshot, and
+// for a connection that is gone. The client's own word: bound how far back a hit test goes.
+server_seen :: proc(s: ^Server, conn: endpoint.Conn_Handle) -> (tick: u32) {
+	i := int(conn.index)
+	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return 0 }
+	return s.inputs[i].seen_last
+}
+
+// Writes what entity id of a kind was at an earlier tick into dst, a pointer to a one-slot
+// #soa[]Kind of the game's struct: codec.server_past, for a hit test at the tick of server_seen.
+server_past :: proc(s: ^Server, kind: int, id: u32, tick: u32, dst: rawptr) -> (ok: bool) {
+	return codec.server_past(&s.snap, kind, id, tick, dst)
+}
+
 // Queues message m (a pointer to the codec's Msg union) for conn; server_tick sends it. A batch
 // it fills goes out now. False when m was not taken: refused (logged), conn is gone, or the batch
 // is full and its send was refused (counted in s.msgs[conn.index].blocked), so queue it again

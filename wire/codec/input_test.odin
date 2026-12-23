@@ -116,6 +116,43 @@ input_filing :: proc(t: ^testing.T) {
 	testing.expect_value(t, sv.stats.inputs, 1)
 }
 
+// The seen tick of an input is its packet's ack, held to the server's tick: the first copy's, not a
+// later one's; a lost packet's input takes the ack that came with it; a repeat keeps the last one;
+// a reset forgets it.
+@(test)
+input_seen_tick :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	cl: Input_Client
+	sv: Input_Server
+	testing.expect(t, input_client_init(&cl, &c, context.allocator, nil, 2))
+	testing.expect(t, input_server_init(&sv, &c, context.allocator))
+	defer input_client_destroy(&cl)
+	defer input_server_destroy(&sv)
+	p, got: Pair
+	dst := [?]rawptr{&got.move, &got.aim}
+	testing.expect_value(t, sv.seen_last, 0)
+	// Per client tick: the ack it sends, whether the packet arrives, the seen tick expected.
+	rows := [?]struct { ack: u32, arrives: bool, seen: u32 }{
+		{0, true, 0}, {17, true, 17}, {18, true, 18}, {18, true, 18}, {19, false, 21},
+		{21, true, 21}, {500, true, 40}, {22, true, 22},
+	}
+	for row, i in rows {
+		input_client_capture(&cl, u32(41 + i), {&p.move, &p.aim})
+		pkt := input_client_encode(&cl, {row.ack, 0})
+		if !row.arrives { continue }
+		_, ok := input_server_take(&sv, pkt, 40)
+		testing.expect(t, ok)
+	}
+	for row, i in rows {
+		testing.expect(t, inputs_for(&sv, u32(41 + i), dst[:]))
+		testing.expect_value(t, sv.seen_last, row.seen)
+	}
+	testing.expect(t, !inputs_for(&sv, 60, dst[:]))
+	testing.expect_value(t, sv.seen_last, 22)
+	input_server_reset(&sv)
+	testing.expect_value(t, sv.seen_last, 0)
+}
+
 // A packet that fails a check changes nothing: cut short, trailing bytes, a count past the newest
 // tick, a count of 0 with a tick, a delta with an empty mask.
 @(test)

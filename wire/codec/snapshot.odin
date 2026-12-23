@@ -163,6 +163,7 @@ Server :: struct {
 	reach:        u32,
 	history_cap:  int, // server_init's: bytes for every kind's records; 0 for no cap
 	out:          []u8, // endpoint.MAX_MESSAGE
+	past:         []u8, // one row of the widest kind (server_past)
 	view:         View_Server,
 }
 
@@ -343,6 +344,10 @@ server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allo
 	ok := err1 == nil && err2 == nil && err3 == nil
 	if ok { s.filter, err1 = make([]Capture_Filter, nk, allocator) }
 	ok = ok && err1 == nil
+	widest := 0
+	for kd in codec.kinds { widest = max(widest, kd.row) }
+	if ok { s.past, err1 = make([]u8, widest, allocator) }
+	ok = ok && err1 == nil
 	for &kd, k in codec.kinds {
 		if !ok { break }
 		if kd.raw == nil {
@@ -380,6 +385,7 @@ server_destroy :: proc(s: ^Server) {
 	}
 	delete(s.filter, s.allocator)
 	delete(s.out, s.allocator)
+	delete(s.past, s.allocator)
 	view_server_destroy(s)
 	common_destroy(&s.common)
 	s^ = {}

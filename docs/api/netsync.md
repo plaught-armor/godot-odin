@@ -444,6 +444,38 @@ paid when only the way down is cut: the server then repeats the client's last in
 second, though the way up still works. While a jump holds and no tick runs, `client_frame` still
 acks each new snapshot, in an input packet with no new input.
 
+### What a player saw
+
+A player aims at what the client showed, which is older than the server's state by the trip down
+and back. `Netsync.server_seen` gives the newest snapshot tick the client had applied when it made
+the input `server_input` gave last, and `Netsync.server_past` writes what an entity was at that
+tick, so a hit test runs against the target the player aimed at:
+
+```odin
+SEEN_MAX :: 12 // the furthest back a shot reaches, in ticks: 200 ms at 60 Hz
+
+past := make(#soa[]Unit, 1) // once, kept by the server
+defer delete(past)
+
+// each shot
+now := server.snap.tick // the newest captured tick
+seen := max(Netsync.server_seen(&server, conn), now - min(now, SEEN_MAX))
+if Netsync.server_past(&server, 0, target, seen, &past) { // kind 0: the first --state struct
+	// test the shot against past[0]
+}
+```
+
+The tick is the client's own word, never past the server's. A cheat can claim an older one to
+shoot at where a target used to be, so bound how far back a shot reaches, as `SEEN_MAX` does. A
+client that draws other entities some ticks behind its newest snapshot has shown them that much
+older: subtract those ticks. When an input's own packet was lost, the tick is the one of the later
+packet that brought the input.
+
+`server_past` reads the snapshot ring, so it reaches back `SNAP_RING - 1` ticks (with a history
+cap, as far as the cap holds) and keeps nothing of its own. It gives the values the clients got,
+quantized, and false for a tick it no longer has or an entity that was not there. Call it from the
+thread that runs `server_tick`.
+
 ### Prediction
 
 `Netsync.client_predict` turns a client's prediction on (`codec.Predict`, with the clock above):
@@ -838,7 +870,7 @@ again, and a worker's log of hold changes grows when a tick outruns it.
 | UDP receive pool | `rx_slots × MTU_MAX` (1472), or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side, plus one more snapshot (two on the client) and 24 bytes per id of bitsets, ranks, ids and masks; plus one `MAX_MESSAGE` buffer on the server |
-| Inputs | `INPUT_RING × input slot bytes` per connection on the server |
+| Inputs | `INPUT_RING × (input slot bytes + 8)` per connection on the server |
 | Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
 | Prediction | `PRED_RING` (64) input rows; per predicted kind `PRED_RING × max_pred` slots, two blocks of `max_n` slots, and `2 × max_pred` smoothing offsets of 4 bytes per float (16 per quaternion), plus about 1.3 KiB of ids and masks per kind |
 | Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or 5 bits per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
