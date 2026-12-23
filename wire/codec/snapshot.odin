@@ -840,8 +840,6 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 		}
 		whole: bool
 		l.prev, l.prev_n, whole = history_rows_lists(h, kd, base.tick, c.rows)
-		// A lane's extrapolation bit follows the packet's gap, so with no record every id stays.
-		if l.prev_n == 0 { l.prev, l.prev_n = h.cur, n }
 		if !all {
 			for id in sc.c[:sc.nc] {
 				if bits.get(r, 1) == 0 {

@@ -937,16 +937,33 @@ snap_pace :: proc(t: ^testing.T) {
 	for n, f in total { testing.expectf(t, n > 100, "%v: %d", f, n) }
 }
 
-// What only a wrong server sends, by hand: a gap to a tick that is not the one the client applied
-// before the base, a gap to a tick it does not have, and an extrapolated id that was not there.
+// The edges of what may extrapolate, by hand: the longest gap, the oldest tick the ring still has, a
+// tick with no changes. And what only a wrong server sends: a gap to a tick that is not the one the
+// client applied before the base, a gap to a tick it does not have, and an extrapolated id that was
+// not there.
 @(test)
-snap_pace_refusals :: proc(t: ^testing.T) {
-	// Every tick but skip (0 for none) reaches the client, and one ship spawns at tick 4. The server
-	// takes the ack ack, not the client's, then sends a delta.
-	deliver :: proc(t: ^testing.T, w: ^World, skip: u32, ack: Ack, late: bool) -> Refusal {
+snap_pace_edges :: proc(t: ^testing.T) {
+	Wrong :: enum u8 {
+		None,
+		Late, // the ship of the base tick goes as held at the tick before
+		Late_Some, // the same, and half the others as not held
+		Empty, // the client's record of the base tick holds no rows
+	}
+	Case :: struct {
+		name:   string,
+		base:   u32, // the last tick sent before the delta; one ship spawns in it
+		skip:   [2]u32, // the ticks that never reach the client, first and last; 0 for none
+		ack:    Ack, // what the server is told, zero for the client's own
+		idle:   int, // ticks with no packet between the ack and the delta
+		wrong:  Wrong,
+		want:   Refusal,
+		fault:  Maybe(Fault),
+		pred:   bool, // the delta extrapolates
+	}
+	deliver :: proc(t: ^testing.T, w: ^World, q: Case) -> Refusal {
 		w.pace = true
-		for tick in u32(1) ..= 4 {
-			if tick == 1 || tick == 4 {
+		for tick in 1 ..= q.base {
+			if tick == 1 || tick == q.base {
 				for _ in 0 ..< (40 if tick == 1 else 1) {
 					id, ok := server_spawn(&w.server, 0)
 					testing.expect(t, ok)
@@ -956,42 +973,58 @@ snap_pace_refusals :: proc(t: ^testing.T) {
 			world_step(w, false)
 			testing.expect(t, server_capture(&w.server))
 			pkt, _ := server_encode(&w.server, &w.peer)
-			if tick != skip { testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None) }
+			if tick < q.skip[0] || tick > q.skip[1] { testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None) }
 			if tick == 1 { testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) }
 		}
-		testing.expect(t, server_ack(&w.server, &w.peer, ack))
-		if late {
-			// The ship of tick 4, marked as held at the tick before.
-			pk := &w.peer.kinds[0]
+		testing.expect(t, server_ack(&w.server, &w.peer, q.ack if q.ack != {} else client_ack(&w.client)))
+		pk := &w.peer.kinds[0]
+		switch q.wrong {
+		case .None:
+		case .Late, .Late_Some:
 			if pk.dense { pk.e[0] |= pk.h[0] } else { for &f in pk.fl[:pk.n] { if f & FL_H != 0 { f |= FL_E } } }
+			if q.wrong == .Late_Some {
+				if pk.dense { pk.e[0] &~= 1 << 20 - 1 } else { for &f in pk.fl[:20] { f &~= FL_E } }
+			}
+		case .Empty:
+			rec := &w.client.hist[0].rec[q.base % SNAP_RING]
+			testing.expect(t, rec.tick == q.base && rec.m > 0)
+			rec.m = 0
 		}
-		for &s in w.ships { s.pos.x = clamp(s.pos.x + 1, -4096, 4096) }
+		for _ in 0 ..< q.idle {
+			world_step(w, false)
+			testing.expect(t, server_capture(&w.server))
+		}
+		world_step(w, false)
+		for &s in w.ships[40:][:1] { s.pos.x = clamp(s.pos.x + 1, -4096, 4096) } // the base tick's ship
 		testing.expect(t, server_capture(&w.server))
 		pkt, _ := server_encode(&w.server, &w.peer)
+		pred_forms = {}
 		return client_apply(&w.client, pkt)
 	}
-	Case :: struct {
-		name:   string,
-		skip:   u32,
-		ack:    Ack,
-		late:   bool,
-		want:   Refusal,
-		fault:  Maybe(Fault),
-	}
 	cases := [?]Case {
-		{"honest", 0, {4, 0b111}, false, .None, nil},
-		{"honest, tick 3 lost", 3, {4, 0b110}, false, .None, nil},
-		{"tick 3 applied, not acked", 0, {4, 0b110}, false, .Malformed, .Range},
-		{"tick 3 acked, not applied", 3, {4, 0b111}, false, .No_Baseline, nil},
-		{"an id of the base only", 0, {4, 0b111}, true, .Malformed, .Id},
+		{name = "next tick", base = 4, pred = true},
+		{name = "tick 3 lost", base = 4, skip = {3, 3}, pred = true},
+		{name = "gap 15", base = 19, skip = {5, 18}, pred = true},
+		{name = "gap 16", base = 19, skip = {4, 18}},
+		{name = "63 ticks back", base = 4, skip = {3, 3}, idle = 60, pred = true},
+		{name = "65 ticks back", base = 4, skip = {3, 3}, idle = 62},
+		{name = "no rows at the base", base = 4, wrong = .Empty, pred = true},
+		{name = "tick 3 applied, not acked", base = 4, ack = {4, 0b110}, want = .Malformed, fault = .Range},
+		{name = "tick 3 acked, not applied", base = 4, skip = {3, 3}, ack = {4, 0b111}, want = .No_Baseline},
+		{name = "an id of the base only", base = 4, wrong = .Late, want = .Malformed, fault = .Id},
+		{name = "an id of the base only, a bit an id", base = 4, wrong = .Late_Some, want = .Malformed, fault = .Id},
 	}
 	for q in cases {
 		w: World
 		testing.expect(t, world_init(t, &w, 97))
 		defer world_destroy(&w)
-		got := deliver(t, &w, q.skip, q.ack, q.late)
+		got := deliver(t, &w, q)
 		testing.expectf(t, got == q.want, "%s: %v, want %v (%v)", q.name, got, q.want, w.client.stats)
 		if f, has := q.fault.?; has { testing.expectf(t, w.client.stats.faults[f] == 1, "%s: %v", q.name, w.client.stats) }
+		if q.want != .None { continue }
+		testing.expectf(t, (pred_forms[.Pred] > 0) == q.pred, "%s: %v", q.name, pred_forms)
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+		if q.wrong == .None { testing.expectf(t, held_check(t, &w), "%s", q.name) }
 	}
 }
 

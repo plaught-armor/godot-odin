@@ -95,10 +95,11 @@ Lanes :: struct {
 	s_ids, c_ids: []u32,
 	masks:        []u64,
 	ids:          []u32,
-	// Rows at an earlier tick than the base, laid out as a block of prev_n slots, at least 1, and
-	// per id its slot there, or below 0 for an id whose row is the base's or that may not
-	// extrapolate; set for c_ids only. No rows: every c id is at its own slot of max_n. ratio is the ticks past the base over the ticks between the
-	// two, in 16.16 (lane_pred). ratio 0: no lane may extrapolate, and the rest is not read.
+	// Rows at an earlier tick than the base, laid out as a block of prev_n slots, and per id
+	// its slot there, or below 0 for an id whose row is the base's or that may not extrapolate; set
+	// for c_ids only. No rows: every c id is at its own slot of max_n. ratio is the ticks past the
+	// base over the ticks between the two, in 16.16 (lane_pred). ratio 0: no lane may extrapolate,
+	// and the rest is not read.
 	prev:         []u8,
 	prev_n:       int,
 	rows:         []i32,

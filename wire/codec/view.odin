@@ -1964,9 +1964,7 @@ ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
 		slot := int(t % FLY)
 		applied := t == n || ack.mask & (u32(1) << (n - 1 - t)) != 0
 		if p.fly_tick[slot] != t {
-			// Taken for lost, but the client did apply it: its rows are not known to p.
-			if applied { prev = 0 }
-			continue
+			continue // nothing sent, or taken for lost: a full follows (lose_flight), and clears prev
 		}
 		fold_x(s, wk, p, f, t)
 		f = t
