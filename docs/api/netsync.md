@@ -56,8 +56,8 @@ odin run <godot-odin>/tools/codecgen -- src --out src/gen_codec.odin --package g
 ```
 
 `tools/codecgen/main.odin` lists every tag. The generated file holds `game_codec`, which returns
-the `codec.Codec`, and `GAME_BUILD_HASH`, which goes in `endpoint.Config.build_hash` (also as
-`cd.build_hash`). Its `#assert`s fail the build when a synced struct changes and the file was
+the `codec.Codec`, and `GAME_BUILD_HASH` (also as `cd.build_hash`), which `Netsync.build_hash`
+mixes into the hash for `endpoint.Config.build_hash`. Its `#assert`s fail the build when a synced struct changes and the file was
 not made again. A server and a client with a different codec are refused at hello, both sides
 logging both hashes, so packets carry no schema of their own.
 
@@ -115,7 +115,7 @@ channels, or start a longer list with those four: `CHANNEL_FULL` (0, `.Reliable`
 ```odin
 cfg := endpoint.Config {
 	security   = .Encrypted,
-	build_hash = cd.build_hash, // GAME_BUILD_HASH
+	build_hash = Netsync.build_hash(&cd, max_n[:], tick_rate), // the same on both sides
 	channels   = Netsync.CHANNELS[:],
 	max_conns  = 64,
 	on_event   = server_events,
@@ -187,9 +187,12 @@ effect when that `poll` returns, and no event follows it. Keep the `Endpoint` an
 to until then, and open it again only after.
 
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
-client whose hash differs, and both sides log an error naming both hashes. The codec's hash
-changes with every synced struct, tag and seed; a game that changes its channel list or anything
-else on the wire mixes that into the hash it passes.
+client whose hash differs, and both sides log an error naming both hashes. `Netsync.build_hash`
+makes it from the codec's hash, which changes with every synced struct, tag and seed, every kind's
+`max_n` and the tick rate. Both sides must have the same three: with another `max_n` a client
+would show entities at the wrong ids or refuse every snapshot, and with another tick rate its
+prediction clock would jump. A `max_n` that follows the map must follow it on both sides. A game
+that changes its channel list or anything else on the wire mixes that into the hash it passes.
 
 `security` is one of two modes, and both sides must pick the same one:
 

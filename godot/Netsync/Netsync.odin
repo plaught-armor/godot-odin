@@ -6,8 +6,9 @@
 // it needs no wire. A project that does builds with `-collection:wire=<godot-odin>/wire`.
 //
 // The game's state and input structs carry wire tags, and tools/codecgen makes their codec (see
-// wire/codec/codec.odin): server and client pass the same codec, and its build_hash as the endpoints'
-// endpoint.Config.build_hash, so a peer built from another schema or seed is refused at hello.
+// wire/codec/codec.odin): server and client pass the same codec, max_n and tick rate, and
+// build_hash of them as the endpoints' endpoint.Config.build_hash, so a peer built from another
+// schema or seed, or with other numbers, is refused at hello.
 // What this package adds to wire: wire's messages logged as engine errors and warnings, and the
 // frame loop that ties a wire snapshot and the inputs to an endpoint's channels. Full snapshots
 // ride CHANNEL_FULL (reliable), so a late joiner gets one at any loss rate; deltas ride
@@ -218,6 +219,12 @@ Server :: struct {
 // The struct field interest hides the package inside Server.
 @(private)
 Interest_Worker :: interest.Worker
+
+// What both endpoints' endpoint.Config.build_hash must be: the codec's hash with every max_n and
+// the tick rate, the ones server_init, client_init and client_predict get (codec.session_hash).
+build_hash :: proc "contextless" (cd: ^codec.Codec, max_n: []int, tick_rate := 60) -> u64 {
+	return codec.session_hash(cd, max_n, tick_rate)
+}
 
 // cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
@@ -713,10 +720,12 @@ Client :: struct {
 	pred:       codec.Predict,
 	clock:      codec.Clock,
 	predicting: bool,
+	malformed:  bool, // this connection's first malformed snapshot was logged (client_event)
 	acked:      u32, // the newest snapshot client_frame sent an ack for
 }
 
-// cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
+// cd, max_n and dst as codec.client_init takes them; dst must outlive the client. max_n must be
+// the server's (build_hash).
 // redundancy is how many of the last ticks' inputs each input packet carries, 1 to 7.
 client_init :: proc(c: ^Client, cd: ^codec.Codec, max_n: []int, dst: []rawptr, allocator := context.allocator, redundancy := 3) -> bool {
 	c^ = {cd = cd, allocator = allocator}
@@ -751,12 +760,13 @@ client_destroy :: proc(c: ^Client) {
 // applied (codec.predict_reconcile). A new connection may be to a new server, whose ticks and
 // ids mean something else, so .Connected restarts the snapshots, the inputs, the clock and the
 // prediction (codec.client_reset): the game keeps the old state until the first snapshot applies,
-// which despawns every old id and spawns every new one.
+// which despawns every old id and spawns every new one. A connection's first malformed snapshot is
+// logged as an error.
 client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 	c.inbox.n = 0
 	#partial switch ev.kind {
 	case .Connected:
-		c.conn, c.connected = ev.conn, true
+		c.conn, c.connected, c.malformed = ev.conn, true, false
 		msg_conn_init(c.msgs, c.cd, &c.inbox, ev.conn)
 		codec.client_reset(&c.snap)
 		codec.input_client_reset(&c.input)
@@ -775,7 +785,12 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 		}
 		if ev.channel != CHANNEL_FULL && ev.channel != CHANNEL_DELTA { return false, false }
 		if !c.connected || ev.conn != c.conn { return true, false } // an old connection's
-		applied = codec.client_apply(&c.snap, ev.data) == .None
+		refusal := codec.client_apply(&c.snap, ev.data)
+		applied = refusal == .None
+		if refusal == .Malformed && !c.malformed {
+			c.malformed = true
+			godot.error("odin: Netsync.client_event: refused a malformed snapshot of %d bytes; further ones are only counted. If every one is, the server has another max_n: both sides' endpoint.Config.build_hash must come from Netsync.build_hash", len(ev.data))
+		}
 		if applied && c.predicting {
 			pred_bind(c)
 			codec.predict_reconcile(&c.pred)
@@ -816,7 +831,7 @@ client_send_input :: proc(c: ^Client, e: ^endpoint.Endpoint, src: []rawptr, tick
 // game's: client_frame captures them each tick, written back quantized. max_pred gives, per kind,
 // the most ids predicted, 0 to codec.PRED_MAX; predict_add picks them. step steps the game one
 // tick from the input structs (codec.Predict_Step: the predicted ids only), with user. tick_rate
-// is the server's. The input structs must outlive the client.
+// is the server's (build_hash). The input structs must outlive the client.
 client_predict :: proc(c: ^Client, inputs: []rawptr, max_pred: []int, step: codec.Predict_Step, user: rawptr, tick_rate := 60) -> bool {
 	if c.predicting {
 		godot.error("odin: Netsync.client_predict: the client predicts already")

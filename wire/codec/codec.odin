@@ -234,6 +234,21 @@ Codec :: struct {
 	gen_version: int,
 }
 
+// The hash a server and its clients must share, for endpoint.Config.build_hash: the codec's, with
+// every kind's max_n and the tick rate. The id map comes from max_n (id_map_make), so sides that
+// differ in one would show entities at other ids or refuse every snapshot; and a predicting
+// client's clock runs at the server's rate. Each step is a bijection of h, so hashes of one codec
+// that differ in a single number always differ.
+session_hash :: proc "contextless" (cd: ^Codec, max_n: []int, tick_rate: int) -> u64 {
+	mix :: #force_inline proc "contextless" (h, x: u64) -> u64 {
+		m := (h ~ x) * 0x9e3779b97f4a7c15 // wraps: modulo 2^64, by an odd number
+		return m ~ m >> 32
+	}
+	h := cd.build_hash
+	for n in max_n { h = mix(h, u64(n)) }
+	return mix(h, u64(tick_rate))
+}
+
 // The generated procs' contract: tools/codecgen writes it into every Codec, and bumps it with
 // any change to what a generated proc takes or does.
 CODEC_GEN_VERSION :: 5
