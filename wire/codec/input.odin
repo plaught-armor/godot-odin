@@ -118,12 +118,14 @@ input_row :: #force_inline proc "contextless" (blks: []u8, row: int, i: int) -> 
 
 // Captures the game's input structs (src, one pointer per --input struct, in the order given to
 // codecgen) as tick, writing the quantized values back. A tick not after the newest is refused,
-// logged; one that skips ticks starts the redundant copies over.
+// logged; one that skips ticks starts the redundant copies over. The last tick, max(u32), is taken
+// and logs one error; whatever comes after it is refused without another.
 input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool {
 	if c.codec.input.fields == 0 {
 		transport.logf(c.log, .Error, "wire: codec.input_client_capture: the codec has no input kind: run tools/codecgen with --input")
 		return false
 	}
+	if c.newest == max(u32) { return false }
 	if tick == 0 || tick <= c.newest {
 		transport.logf(c.log, .Error, "wire: codec.input_client_capture: tick %d, not past the newest %d", tick, c.newest)
 		return false
@@ -140,6 +142,9 @@ input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool
 	kd.capture(src, cur, masks[:], 1, ids[:], nil, true, &c.capture, c.log)
 	c.have = min(c.have + 1, INPUT_COPIES) if tick == c.newest + 1 else 1
 	c.newest = tick
+	if tick == max(u32) {
+		transport.logf(c.log, .Error, "wire: codec.input_client_capture: took tick %d, the last one: no input after it; start a new session", tick)
+	}
 	return true
 }
 
@@ -271,7 +276,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 		slot := int(t % INPUT_RING)
 		switch {
 		case t <= s.given: s.stats.late += 1
-		case t > now + INPUT_RING / 2: s.stats.ahead += 1
+		case t > now && t - now > INPUT_RING / 2: s.stats.ahead += 1
 		case s.ticks[slot] == t: s.stats.dup += 1
 		case:
 			s.ticks[slot] = t

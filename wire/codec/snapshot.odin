@@ -22,8 +22,8 @@ package codec
 // masks per kind, plus each client's view (view.odin). No packet passes endpoint.MAX_MESSAGE or the
 // client's budget: what does not fit goes in later ticks. Absent slots are zero in every snapshot.
 //
-// Ticks: the first captured tick is 1; 0 means none. A u32 tick wraps after 2^32 ticks, about 2.2
-// years at 60 Hz: capture refuses to go past the last one instead of wrapping.
+// Ticks: the first captured tick is 1; 0 means none. They do not wrap: the last one is 2^32 - 1,
+// about 2.2 years at 60 Hz, and capture refuses to go past it.
 //
 // Server to client, a bit stream (bits.odin), no magic, version or schema hash: the hello's build
 // check (BUILD_HASH) already refused a peer with another codec.
@@ -413,13 +413,10 @@ ring_find :: #force_inline proc "contextless" (ring: ^[SNAP_RING]Snap, t: u32) -
 	return r if r.tick == t else nil
 }
 
-// Captures every kind's present slots as the next tick. Refuses, with a logged error, a tick past
-// the last u32.
+// Captures every kind's present slots as the next tick. The last tick, max(u32), logs one error;
+// after it every call is refused without another.
 server_capture :: proc(s: ^Server) -> bool {
-	if s.tick == max(u32) {
-		transport.logf(s.log, .Error, "wire: codec.server_capture: the tick would wrap past %d", max(u32))
-		return false
-	}
+	if s.tick == max(u32) { return false }
 	// Encode workers read the history; none may run while it changes (server_step_range).
 	when ODIN_DEBUG {
 		assert(intrinsics.atomic_load(&s.view.ranges) == 0, "wire: codec: server_capture while ranges run")
@@ -536,6 +533,9 @@ server_capture :: proc(s: ^Server) -> bool {
 		if h.capped { s.reach = max(s.reach, h.oldest) }
 	}
 	s.stats.captured += 1
+	if t == max(u32) {
+		transport.logf(s.log, .Error, "wire: codec.server_capture: took tick %d, the last one: no snapshot after it; start a new session", t)
+	}
 	return true
 }
 

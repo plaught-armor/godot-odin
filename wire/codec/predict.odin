@@ -263,8 +263,11 @@ predict_snap_dist :: proc(p: ^Predict, k: int, dist: f32) {
 // the last, after a snapshot taken ahead, only captures its input (behind). One less than
 // PRED_RING past the last first steps the ticks between with the same input structs, each
 // captured and sent as its own (filled: the clock started or jumped ahead). Any other starts the
-// history over (counted in resets). False when an input capture was refused (logged).
+// history over (counted in resets). False when an input capture was refused (logged), and after
+// the last tick, max(u32), ran.
 predict_tick :: proc(p: ^Predict, tick: u32) -> bool {
+	// The last tick is run: refused before the history below starts over.
+	if p.input.newest == max(u32) { return false }
 	if p.newest != 0 && p.taken == p.newest && tick <= p.newest {
 		if !input_client_capture(p.input, tick, p.inputs) { return false }
 		p.stats.behind += 1
@@ -421,7 +424,9 @@ pred_replay :: proc(p: ^Predict, tt: u32) {
 	p.stale[e] = false
 	ik := &cd.input
 	ids := [1]u32{0}
-	for t := tt + 1; t <= p.newest; t += 1 {
+	// Counted by distance: p.newest may be the last u32, which no t is past.
+	for d in 1 ..= p.newest - tt {
+		t := tt + d
 		ik.apply(p.inputs, p.in_rows[int(t % PRED_RING) * ik.row:][:ik.row], 1, &Lanes{s_ids = ids[:]})
 		p.step(p.user, t, true)
 		pred_capture(p, t, false)

@@ -2104,6 +2104,11 @@ snap_range_1_vs_n :: proc(t: ^testing.T) {
 	range_twin(t, 3, 0)
 	// In-flight mask tables of 4 slots: ops go unrecorded, and only worker_replay grows tables.
 	for n in ([2]int{1, 7}) { range_twin(t, n, 13, 4) }
+	// The last 200 ticks there are; each of the two servers says so once.
+	for slots in ([2]int{0, 4}) {
+		range_twin(t, 7, 13, slots, MAX - 200)
+		errors = 0
+	}
 }
 
 @(private = "file")
@@ -2132,7 +2137,7 @@ range_run :: proc(jobs: []Range_Job) {
 }
 
 @(private = "file")
-range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
+range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0, start: u32 = 0) {
 	RTT :: 3
 	w: World
 	testing.expect(t, world_init(t, &w, u64(70 + nw)))
@@ -2141,6 +2146,10 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 	testing.expect(t, server_init(&par, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors))
 	defer server_destroy(&par)
 	w.server.view.flight_slots, par.view.flight_slots = slots, slots
+	if start != 0 {
+		server_start_at(&w.server, start)
+		server_start_at(&par, start)
+	}
 	// A tiny table holds the dense kinds' masks too, so their ops go unrecorded as well.
 	w.server.view.flight_table_only, par.view.flight_table_only = slots != 0, slots != 0
 	a := make([]Peer, np)
@@ -2264,7 +2273,7 @@ range_twin :: proc(t: ^testing.T, nw, np: int, slots := 0) {
 		unrecorded += b[i].stats.unrecorded
 	}
 	if slots != 0 { testing.expectf(t, unrecorded > 0, "%d workers: no op went unrecorded", nw) }
-	testing.expect_value(t, errors, 0)
+	testing.expect_value(t, errors, 2 if start != 0 else 0)
 }
 
 // Owned ids under a budget far too small for the rest, two of them outside the relevant list:
