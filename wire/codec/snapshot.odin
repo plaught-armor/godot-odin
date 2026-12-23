@@ -30,12 +30,16 @@ package codec
 //   tick 32 bits, input slack 8 bits (signed: the newest input tick the server holds for this
 //   client minus tick, clamped to -127..127; SLACK_NONE before any input; the client's clock steers
 //   it), baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
-//   and zero; else the baseline is tick - offset);
+//   and zero; else the baseline is tick - offset), gap 4 bits (0 in a full; else, when not 0, the
+//   tick before the baseline, baseline - gap, from which the C values may be extrapolated);
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
 //   some field differs); then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
 //   mask every S and C id has, or 0 and a mask per S and C id, in that order (1 bit for "the same
-//   as the previous mask", else 0 and F bits); a C mask is never 0; then the kind's put.
+//   as the previous mask", else 0 and F bits); a C mask is never 0; then, with a gap, a C id and a
+//   lane the kind codes as a difference, 1 bit for whether the kind extrapolates, and if so 1 bit for
+//   all of its C ids or else a bit for each, in order; then the kind's put. An extrapolated id's
+//   lanes may be coded against base + (base - prev) * offset / gap (codec.lane_pred).
 //   The stream ends with zero bits up to the byte. A full snapshot has only S sets.
 //
 // The server's baseline for a client is the newest tick it acked and the server folded (view.odin
@@ -70,6 +74,7 @@ SNAP_RING :: 64
 CAPTURE_DENSE :: 8
 SNAP_BACK_BITS :: 6
 SNAP_SLACK_BITS :: 8
+SNAP_GAP_BITS :: 4
 SLACK_NONE :: i8(-128) // the server holds no input for this client
 #assert(SNAP_RING <= 1 << SNAP_BACK_BITS)
 
@@ -173,6 +178,7 @@ Client :: struct {
 	held:         u32, // after client_reset, until a full applies: the tick of the state kept from before it, 0 for none
 	build:        Snap,
 	events:       []Events,
+	prevs:        []u8, // one kind's rows at the packet's tick before its base, while it decodes
 	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
 }
 
@@ -189,7 +195,7 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 	for kd, k in codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		space := 1 << id_map_make(kd.id_map, max_n[k]).bits
-		bits += 2 + 3 * (1 + space) + 7 * lanes + max_n[k] * (kd.full_bits + lanes + kd.fields + 1)
+		bits += 2 + 3 * (1 + space) + 7 * lanes + 2 + kd.coded + max_n[k] * (kd.full_bits + lanes + kd.fields + 2)
 	}
 	return bits
 }
@@ -571,6 +577,12 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 		if !ok { break }
 		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator, log)
 	}
+	if ok {
+		pb := 0
+		for kd, k in codec.kinds { pb = max(pb, kd.row * max_n[k]) }
+		c.prevs, err = make([]u8, pb, allocator)
+		ok = err == nil
+	}
 	if !ok {
 		transport.logf(log, .Error, "wire: codec.client_init: out of memory")
 		client_destroy(c)
@@ -581,6 +593,7 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 }
 
 client_destroy :: proc(c: ^Client) {
+	delete(c.prevs, c.allocator)
 	delete(c.events, c.allocator)
 	common_destroy(&c.common)
 	c^ = {}
@@ -647,7 +660,9 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	tick := bits.get(&r, 32)
 	slack := i8(u8(bits.get(&r, SNAP_SLACK_BITS)))
 	back := bits.get(&r, SNAP_BACK_BITS)
-	if r.bad || tick == 0 || back >= tick {
+	gap := bits.get(&r, SNAP_GAP_BITS)
+	// A full has no gap.
+	if r.bad || tick == 0 || back + gap >= tick || (back == 0 && gap != 0) {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated if r.bad else .Range] += 1
 		return .Malformed
@@ -658,10 +673,11 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	}
 	full := back == 0
 	anew := c.newest == 0 // the first since init or client_reset: no tick in the ring is a baseline
-	base: ^Snap
+	base, before: ^Snap // the tick the deltas are against, and the one before it, with a gap
 	if !full {
 		base = ring_find(&c.ring, tick - back) if !anew else nil
-		if base == nil {
+		if gap != 0 && !anew { before = ring_find(&c.ring, tick - back - gap) }
+		if base == nil || (gap != 0 && before == nil) {
 			c.stats.no_baseline += 1
 			return .No_Baseline
 		}
@@ -692,7 +708,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	}
 	fault := Fault.None
 	for k in c.codec.wire_order {
-		fault = decode_kind(c, k, base, base == prev, &r, &recs[k], &packed)
+		fault = decode_kind(c, k, base, before, lane_ratio(back, gap), base == prev, &r, &recs[k], &packed)
 		if fault != .None { break }
 	}
 	if fault == .None {
@@ -728,11 +744,11 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		for &h in c.hist { for &rec in h.rec { if rec.tick != tick { rec.tick = 0 } } }
 		c.held = 0
 	}
-	gap := tick - c.newest
-	if c.newest == 0 || gap > 32 {
+	ahead := tick - c.newest
+	if c.newest == 0 || ahead > 32 {
 		c.applied = 0
 	} else {
-		c.applied = u32(u64(c.applied) << gap | u64(1) << (gap - 1))
+		c.applied = u32(u64(c.applied) << ahead | u64(1) << (ahead - 1))
 	}
 	c.newest = tick
 	c.slack = slack
@@ -743,7 +759,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 @(private)
 // on_prev: the base is the newest applied tick, so its C slots are already there. A delta's kind
 // packs the rows its lists touch into rec (and sets its bit in packed) before it writes any.
-decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader, rec: ^Record, packed: ^u32) -> Fault {
+decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev: bool, r: ^bits.Reader, rec: ^Record, packed: ^u32) -> Fault {
 	full := base == nil
 	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
@@ -775,7 +791,7 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 		if !on_prev && sc.nc > 0 {
 			// Each C applies to its row at the base: gathered from the records past it.
 			for id in sc.c[:sc.nc] { c.bits[id >> 6] |= u64(1) << (id & 63) }
-			history_gather_lists(h, kd, n, sc.c[:sc.nc], c.bits, base.tick, c.newest)
+			history_gather_lists(h, kd, n, sc.c[:sc.nc], c.bits, base.tick, c.newest, h.cur)
 		}
 	}
 	for id in sc.s[:sc.ns] {
@@ -801,6 +817,20 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 	}
 	if r.bad { return .Truncated }
 	l := Lanes{s_ids = sc.s[:sc.ns], c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes}
+	if before != nil && sc.nc > 0 && kd.coded > 0 && bits.get(r, 1) == 1 {
+		all := bits.get(r, 1) == 1
+		early := 0
+		for id in sc.c[:sc.nc] {
+			if !all && bits.get(r, 1) == 0 { continue }
+			// Its row there would be zero, which the server never extrapolates from.
+			if !id_has(before.kinds[k].present, id) { return .Truncated if r.bad else .Id }
+			sc.lanes[early] = id
+			early += 1
+		}
+		if r.bad { return .Truncated }
+		l.prev = history_prev_lists(h, kd, n, sc.c[:sc.nc], sc.lanes[:early], c.bits, before.tick, c.newest, c.prevs)
+		l.ratio = ratio
+	}
 	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
 	// and C holds neither (a C id must be present, a D id was not), so C has room.

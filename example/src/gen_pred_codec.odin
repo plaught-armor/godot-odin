@@ -257,7 +257,7 @@ pship_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool)
 		if log != nil { log(.Error, "wire: Pred_Move.stick's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 4}
+	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 5}
 	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, coded = 2, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
 	capture = pship_input_capture, diff = pship_input_diff, put = pship_input_put, get = pship_input_get, apply = pship_input_apply}
 	return c, true

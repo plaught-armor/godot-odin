@@ -296,7 +296,7 @@ netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: boo
 		if log != nil { log(.Error, "wire: Netsync_Chat.channel's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 4}
+	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 5}
 	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = netsync_msg_put_any, get = netsync_msg_get_any, leaf_names = netsync_msg_leaves[:], stride = size_of(Netsync_Msg), arena = NETSYNC_MSG_ARENA}
 	return c, true
 }

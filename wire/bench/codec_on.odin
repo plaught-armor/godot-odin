@@ -199,6 +199,6 @@ on_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Bench_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = on_kinds[:], wire_order = on_wire_order[:], build_hash = ON_BUILD_HASH, gen_version = 4}
+	c = codec.Codec{kinds = on_kinds[:], wire_order = on_wire_order[:], build_hash = ON_BUILD_HASH, gen_version = 5}
 	return c, true
 }

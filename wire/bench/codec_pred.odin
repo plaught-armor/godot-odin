@@ -303,7 +303,7 @@ pred_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) 
 		if log != nil { log(.Error, "wire: Bench_Move.stick's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = pred_kinds[:], wire_order = pred_wire_order[:], build_hash = PRED_BUILD_HASH, gen_version = 4}
+	c = codec.Codec{kinds = pred_kinds[:], wire_order = pred_wire_order[:], build_hash = PRED_BUILD_HASH, gen_version = 5}
 	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, coded = 2, full_bits = 16, field_names = pred_input_names[:], id_map = {mul = 0x6270cafb, xor = 0xa295f8c9},
 	capture = pred_input_capture, diff = pred_input_diff, put = pred_input_put, get = pred_input_get, apply = pred_input_apply}
 	return c, true

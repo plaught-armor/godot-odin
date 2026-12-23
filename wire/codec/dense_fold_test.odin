@@ -56,6 +56,7 @@ fold_case_make :: proc(words: int) -> (c: Fold_Case) {
 	c.pk.x = make([]u64, words, context.temp_allocator)
 	c.pk.p = make([]u64, words, context.temp_allocator)
 	c.pk.u = make([]u64, words, context.temp_allocator)
+	c.pk.e = make([]u64, words, context.temp_allocator)
 	c.wk.log = make([dynamic]u32, context.temp_allocator)
 	return
 }
@@ -66,6 +67,7 @@ fold_case_copy :: proc(dst, src: ^Fold_Case) {
 	copy(dst.pk.x, src.pk.x)
 	copy(dst.pk.p, src.pk.p)
 	copy(dst.pk.u, src.pk.u)
+	copy(dst.pk.e, src.pk.e)
 	dst.pk.n = src.pk.n
 	clear(&dst.wk.log)
 }

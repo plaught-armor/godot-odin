@@ -885,6 +885,13 @@ lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE:
 	return u32(t), true
 }
 
+// How far past its baseline a packet lies, in steps from the tick before the baseline to it: 16.16,
+// 0 for no gap.
+@(private)
+lane_ratio :: #force_inline proc "contextless" (offset, gap: u32) -> i64 {
+	return i64((offset << 16 + gap / 2) / gap) if gap != 0 else 0
+}
+
 // Where a Delta or Wrap lane goes if it keeps its pace: base plus ratio (16.16) times its step
 // from prev to base, rounded, clamped to [0, STEPS) for Delta and mod STEPS for Wrap. Both ends
 // compute it from the same two values in integers, so it is the same on every machine. The step

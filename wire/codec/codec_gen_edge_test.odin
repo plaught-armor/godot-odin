@@ -1201,7 +1201,7 @@ edge_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Edge_Heat.rest's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = edge_kinds[:], wire_order = edge_wire_order[:], build_hash = EDGE_BUILD_HASH, gen_version = 4}
+	c = Codec{kinds = edge_kinds[:], wire_order = edge_wire_order[:], build_hash = EDGE_BUILD_HASH, gen_version = 5}
 	c.input = {name = "input", fields = 16, row = 35, lanes = {3, 7, 9}, coded = 15, full_bits = 212, field_names = edge_input_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 	capture = edge_input_capture, diff = edge_input_diff, put = edge_input_put, get = edge_input_get, apply = edge_input_apply}
 	c.msgs = Msg_Table{count = 4, id_bits = 2, put = edge_msg_put_any, get = edge_msg_get_any, leaf_names = edge_msg_leaves[:], stride = size_of(Edge_Msg), arena = EDGE_MSG_ARENA}

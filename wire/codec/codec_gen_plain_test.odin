@@ -653,7 +653,7 @@ plain_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Aim.fire's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = plain_kinds[:], wire_order = plain_wire_order[:], build_hash = PLAIN_BUILD_HASH, gen_version = 4}
+	c = Codec{kinds = plain_kinds[:], wire_order = plain_wire_order[:], build_hash = PLAIN_BUILD_HASH, gen_version = 5}
 	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, coded = 4, full_bits = 46, field_names = plain_input_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 	capture = plain_input_capture, diff = plain_input_diff, put = plain_input_put, get = plain_input_get, apply = plain_input_apply}
 	return c, true

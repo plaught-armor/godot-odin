@@ -1286,7 +1286,7 @@ snap_budget_floor :: proc(t: ^testing.T) {
 		pkt, _ := server_encode(s, &w.peer)
 		if pkt != nil { testing.expect(t, world_apply(t, &w, pkt)) }
 		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
-		if pkt == nil || len(pkt) <= 6 {
+		if pkt == nil || len(pkt) <= (SNAP_HEADER_BITS + len(s.codec.kinds) + 7) / 8 { // no op
 			settled = true
 			break
 		}
@@ -2594,8 +2594,7 @@ snap_owned_unacked :: proc(t: ^testing.T) {
 	for id, i in owned[0] { ships[i] = w.ships[id] }
 	for id, i in owned[1] { units[i] = w.units[id] }
 	ROUND, HELD :: 16, 10
-	EMPTY :: SNAP_HEADER_BITS + 2 // a packet with no op, rounded to 48 bits
-	#assert(EMPTY <= 48)
+	EMPTY :: (SNAP_HEADER_BITS + 2 + 7) / 8 * 8 // a packet with no op, in whole bytes
 	again := 0
 	// The first round takes the full at join and the one that follows a new budget.
 	for tick in 0 ..< 11 * ROUND {
@@ -2620,7 +2619,7 @@ snap_owned_unacked :: proc(t: ^testing.T) {
 		if tick >= ROUND {
 			ob := owned_bits(&w.server, &w.peer)
 			due := at >= 1 && at <= HELD
-			if !testing.expectf(t, (owned_seen_bits > 48) == due && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits, due %v, owned_bits says %d", tick, owned_seen_bits, due, ob) { return }
+			if !testing.expectf(t, (owned_seen_bits > EMPTY) == due && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits, due %v, owned_bits says %d", tick, owned_seen_bits, due, ob) { return }
 			again += int(due && at > 1)
 		}
 		// nil: no owned op due, and no credit.

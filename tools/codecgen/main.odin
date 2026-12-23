@@ -762,7 +762,7 @@ emit_src :: proc(b: ^strings.Builder, k: ^Kind, arg: string) {
 }
 
 // wire/codec's CODEC_GEN_VERSION: the contract of the procs this writes. Bump both together.
-CODEC_GEN_VERSION :: 4
+CODEC_GEN_VERSION :: 5
 
 region :: proc(W: string, f: ^Field, blk: string) -> string {
 	return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)", W, f.storage, blk, f.at, f.n)

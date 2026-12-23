@@ -739,6 +739,6 @@ wide_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 4}
+	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 5}
 	return c, true
 }

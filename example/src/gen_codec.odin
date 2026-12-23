@@ -334,7 +334,7 @@ net_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Net_Say.text's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH, gen_version = 4}
+	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH, gen_version = 5}
 	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = net_msg_put_any, get = net_msg_get_any, leaf_names = net_msg_leaves[:], stride = size_of(Net_Msg), arena = NET_MSG_ARENA}
 	return c, true
 }

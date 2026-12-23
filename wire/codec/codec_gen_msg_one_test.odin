@@ -125,7 +125,7 @@ one_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Purchase.sku's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = nil, build_hash = ONE_BUILD_HASH, gen_version = 4}
+	c = Codec{kinds = nil, build_hash = ONE_BUILD_HASH, gen_version = 5}
 	c.msgs = Msg_Table{count = 1, id_bits = 0, put = one_msg_put_any, get = one_msg_get_any, leaf_names = one_msg_leaves[:], stride = size_of(One_Msg), arena = ONE_MSG_ARENA}
 	return c, true
 }
