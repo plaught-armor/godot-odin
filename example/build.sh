@@ -482,7 +482,7 @@ if [ $# -gt 0 ]; then
 		[override_twice]='class Refused overrides Node\._process twice'
 		[variant_new]="$no_instance" [variant_unregistered]="$no_instance"
 	)
-	for case in "${!refused[@]}" fits singletons; do
+	for case in "${!refused[@]}" fits singletons allocator; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
 		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || true) 2>/dev/null &
 	done
@@ -493,9 +493,11 @@ if [ $# -gt 0 ]; then
 			printf '%s\n' "$run"; echo "refused tags: FAIL $case"; exit 1
 		fi
 	done
-	run=$(<"$scratch/refused-fits.txt")
-	clean "refused tags" "$run"
-	grep -qx 'refused: PASS fits' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
+	for case in fits allocator; do
+		run=$(<"$scratch/refused-$case.txt")
+		clean "refused $case" "$run"
+		grep -qx "refused: PASS $case" <<<"$run" || { printf '%s\n' "$run"; echo "refused $case: FAIL"; exit 1; }
+	done
 	# A singleton name the engine refuses stays with whoever has it when the library goes: two errors,
 	# both from the registering.
 	run=$(<"$scratch/refused-singletons.txt")

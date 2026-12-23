@@ -208,6 +208,7 @@ audio_process :: proc(c: ^Class($T), $f: proc(self: ^T, src: []Audio_Frame, dst:
 
 @(private)
 audio_virtual :: proc(list: ^[dynamic]^Virtual, name: cstring, hash: u32, call: gde.ClassCallVirtual) {
+	context.allocator = ctx.allocator
 	audio_registered = true
 	v := new(Virtual)
 	gde.string_name_new_with_utf8_chars(&v.name, name)

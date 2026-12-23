@@ -334,6 +334,7 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 // makes. Name the engine classes your code constructs, loads or calls into; a profile without one
 // compiles it out. Call it from `register`.
 uses_classes :: proc(names: ..cstring) {
+	context.allocator = ctx.allocator
 	append(&classes_used, ..names)
 }
 
@@ -478,6 +479,7 @@ class_plain :: proc($T: typeid, name, parent: cstring, notification: proc(self: 
 
 @(private)
 class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self: ^T, what: i64), options: Options(T), loc := #caller_location) -> ^Class(T) {
+	context.allocator = ctx.allocator
 	#assert(align_of(T) <= HEADER)
 	c := new(Class(T))
 	gde.string_name_new_with_utf8_chars(&c.name, name)
@@ -842,6 +844,7 @@ set_hint_string :: proc "contextless" (info: ^gde.PropertyInfo, text: string) {
 // virtual's; arguments and the return cross as they do for a method's ptrcall. `f` is a constant, so
 // each override gets its own trampoline that calls `f` directly, and the engine calls that.
 override :: proc(c: ^Class($T), engine_class, name: cstring, hash: u32, $f: $P) where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^T)
 	RET :: intrinsics.type_proc_return_count(P)
 	call :: proc "c" (instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
@@ -997,6 +1000,7 @@ add_rpc :: proc(c: ^Class($T), name: cstring, rpc: RPC) {
 // `rpc` with a mode makes an instance method of a Node class callable over the network, as
 // GDScript's `@rpc` does: every instance gets the config as it is made.
 method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defaults: []any = nil, rpc: RPC = {}) where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	N :: intrinsics.type_proc_parameter_count(P)
 	PT :: ^T
 	when N > 0 { SELF :: intrinsics.type_proc_parameter_type(P, 0) == PT } else { SELF :: false }
@@ -1282,6 +1286,7 @@ signal :: proc{signal_typed, signal_args}
 
 @(private)
 signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P) where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	N :: intrinsics.type_proc_parameter_count(P)
 	#assert(N <= MAX_ARGS, "godot_odin: too many signal parameters")
 	#assert(intrinsics.type_proc_return_count(P) == 0, "godot_odin: a signal returns nothing")
@@ -1307,6 +1312,7 @@ signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P)
 
 @(private)
 signal_args :: proc(c: ^Class($T), name: cstring, args: ..Arg) -> ^StringName {
+	context.allocator = ctx.allocator
 	signal_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(signal_name, name)
 	infos: [MAX_ARGS]gde.PropertyInfo
@@ -1359,6 +1365,7 @@ connect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P, flags: Obje
 // about a script that leaves it out. Odin calls it with `call_script` and the name returned.
 script_virtual :: proc(c: ^Class($T), name: cstring, $P: typeid, args: []cstring = nil, required := false) -> ^StringName
 	where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^T)
 	ARGS :: intrinsics.type_proc_parameter_count(P) - 1
 	RET :: intrinsics.type_proc_return_count(P)
@@ -1419,6 +1426,7 @@ call_script :: proc "contextless" (self: ^$T, name: ^StringName, args: ..Variant
 // Gives class `c` to the editor as a plugin; `c` must extend EditorPlugin. Call it from `entry`'s
 // `editor` proc, after `class`. It leaves the editor before the class unregisters.
 editor_plugin :: proc(c: ^Class($T)) {
+	context.allocator = ctx.allocator
 	main_only("editor_plugin")
 	assert(registering_editor, "godot_odin: editor_plugin runs in entry's editor proc")
 	gde.editor_add_plugin(&c.name)
@@ -1430,6 +1438,7 @@ editor_plugin :: proc(c: ^Class($T)) {
 // the object stays the caller's to free, in `unload` or after. A name that is taken or no identifier
 // logs the engine's error, and whoever has it keeps it.
 register_singleton :: proc(name: cstring, object: Object) {
+	context.allocator = ctx.allocator
 	assert(object != nil, "godot_odin: a singleton needs an object")
 	singleton_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(singleton_name, name)

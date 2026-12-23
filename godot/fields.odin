@@ -170,6 +170,7 @@ instance_raw :: proc "contextless" (obj: rawptr, c: rawptr) -> rawptr {
 // GDScript as `Class.name.VALUE`. Fields and parameters of type `E` then cross as that enum, so
 // `enumerate` runs before `fields` or `method` meets `E`.
 enumerate :: proc(c: ^Class($T), name: cstring, $E: typeid) where intrinsics.type_is_enum(E) {
+	context.allocator = ctx.allocator
 	enum_sn: StringName
 	gde.string_name_new_with_utf8_chars(&enum_sn, name)
 	for f in reflect.enum_fields_zipped(E) {
@@ -189,6 +190,7 @@ enumerate :: proc(c: ^Class($T), name: cstring, $E: typeid) where intrinsics.typ
 // bitfield: an integer of those bits, a flags checklist in the inspector. `E`'s values run from 0,
 // below 64. Runs before `fields` or `method` meets `bit_set[E]`.
 enumerate_flags :: proc(c: ^Class($T), name: cstring, $E: typeid) where intrinsics.type_is_enum(E) {
+	context.allocator = ctx.allocator
 	enum_sn: StringName
 	gde.string_name_new_with_utf8_chars(&enum_sn, name)
 	lowest := max(i64)
@@ -211,6 +213,7 @@ enumerate_flags :: proc(c: ^Class($T), name: cstring, $E: typeid) where intrinsi
 // Makes fields and parameters of enum `E` cross as `qualified` ("Class.Enum"), an enum a script
 // class declares, registering no constant: `E` must hold the script enum's values, in its order.
 mirror :: proc($E: typeid, qualified: string) where intrinsics.type_is_enum(E) {
+	context.allocator = ctx.allocator
 	name := new(StringName)
 	name^ = name_of(qualified)
 	append(&owned, name)
@@ -245,6 +248,7 @@ constant :: proc(c: ^Class($T), name: string, value: i64) {
 // template, starts as GDScript's own default: identity, or opaque black (see `script_default`).
 // A `bit_set` of an enum crosses as an integer of its bits, a flags checklist in the inspector.
 fields :: proc(c: ^Class($T), template: ^T = nil) {
+	context.allocator = ctx.allocator
 	if template != nil {
 		t := new(T)
 		t^ = template^
