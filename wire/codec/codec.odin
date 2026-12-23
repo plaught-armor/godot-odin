@@ -872,8 +872,10 @@ diff_sweeps :: proc "contextless" (ids: []u32) -> bool {
 @(private)
 DIFF_SWEEP_MIN :: 32 // below this many ids the gather is as cheap
 
-// bits.zigzag of the coded difference of a Delta or Wrap lane.
+// bits.zigzag of the coded difference of a Delta or Wrap lane. Past 2^31 steps a Delta difference
+// does not fit an i32, and the value does not come back.
 lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE: Lane_Code) -> u32 {
+	when CODE == .Delta { #assert(STEPS <= 1 << 31) }
 	d := i64(cur) - i64(base)
 	when CODE == .Wrap {
 		if d > i64(STEPS - 1) / 2 { d -= i64(STEPS) }
@@ -885,6 +887,7 @@ lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE:
 // The value z codes against base. z is under STEPS, as every k-bit value of a lane is, so a Wrap
 // value is at most one turn out.
 lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE: Lane_Code) -> (v: u32, ok: bool) {
+	when CODE == .Delta { #assert(STEPS <= 1 << 31) }
 	t := i64(base) + i64(bits.unzigzag(z))
 	when CODE == .Wrap {
 		t += i64(STEPS) if t < 0 else 0
