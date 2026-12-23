@@ -210,7 +210,8 @@ udp_socket_open :: proc(t: ^Transport, cfg: Config) -> bool {
 			logf(t.log, .Warning, "wire: cannot learn which local address a datagram came to: %v; on a machine with several addresses, answers may leave from another", linux.Errno(-ret))
 		}
 	}
-	u.rslot = GRO_SLOT_BYTES if u.gro else t.mtu
+	// Not t.mtu: that limits what this side sends, and the peer may have a larger one.
+	u.rslot = GRO_SLOT_BYTES if u.gro else MTU_MAX
 	return true
 }
 
@@ -396,7 +397,7 @@ udp_recv :: proc(t: ^Transport) -> int {
 	n := 0
 	for j in 0 ..< r {
 		h := &u.rmsg[j]
-		if .TRUNC in h.hdr.flags { t.stats.rx_truncated += 1; continue }
+		if .TRUNC in h.hdr.flags { rx_truncated(t); continue }
 		size := int(h.len)
 		buf := u.rmem[j * u.rstride:][:size]
 		addr := addr_of_sockaddr(&u.rname[j])

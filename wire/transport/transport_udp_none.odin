@@ -6,7 +6,9 @@ package transport
 // .Ring backend works everywhere.
 
 @(private)
-Udp :: struct {}
+Udp :: struct {
+	rslot: int, // 0: no socket receives here (rx_truncated's log reads it)
+}
 
 local :: proc(t: ^Transport) -> Addr { return {} }
 dial_addr :: proc(t: ^Transport, a: Addr) -> (to: Addr, ok: bool) { return a, true }

@@ -147,6 +147,10 @@ binds `0.0.0.0`: `endpoint.connect` logs an error and returns false for an addre
 reach. It also refuses an IPv6 link-local address (`fe80::`), as `transport.Addr` does not name an
 interface; a server does answer a client that has one.
 
+`cfg.transport.mtu` is the largest UDP payload this side sends: `MTU_DEFAULT` (1200) to `MTU_MAX` (1472).
+Every side receives up to `MTU_MAX`, so the two ends may differ. Only raise it where the whole path
+carries it: a larger packet is split into IP fragments, and a lost fragment loses the packet.
+
 ### Transport backends
 
 `cfg.transport.backend` picks how datagrams move:
@@ -819,7 +823,7 @@ game's `#soa` slices are `max_n` slots from the start.
 |---|---|
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
 | All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
-| UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
+| UDP receive pool | `rx_slots × MTU_MAX` (1472), or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |

@@ -243,6 +243,40 @@ test_udp_send_refused_gso :: proc(t: ^testing.T) {
 	}
 }
 
+// A side receives up to MTU_MAX bytes whatever its own mtu is; a longer datagram is dropped, and the
+// first one logged.
+@(test)
+test_receive_over_mtu :: proc(t: ^testing.T) {
+	@(static) warnings: int
+	warn :: proc(level: Log_Level, msg: string) { warnings += int(level == .Warning) }
+	for to in ([?]Backend{.Udp, .Uring}) {
+		warnings = 0
+		a, b: Transport
+		lo := addr4(127, 0, 0, 1, 0)
+		ok := open(&a, {backend = .Udp, mtu = MTU_MAX, bind = lo}, context.allocator)
+		ok = open(&b, {backend = to, bind = lo, log = warn}, context.allocator) && ok
+		defer { close(&a); close(&b) }
+		if !testing.expect(t, ok) { return }
+		long: [MTU_MAX + 1]u8
+		tx := tx_begin(&a, 4)
+		for i in 0 ..< 2 { tx[i].buf, tx[i].len, tx[i].addr = long[:], len(long), local(&b) }
+		fill(&tx[2], MTU_MAX, 2, local(&b))
+		fill(&tx[3], MTU_DEFAULT + 1, 3, local(&b))
+		testing.expect_value(t, send_batch(&a, 4, 0), 4)
+		got := 0
+		for spin := 0; got + b.stats.rx_truncated < 4 && spin < 100_000; spin += 1 {
+			for d in recv_batch(&b, 0) {
+				testing.expect(t, same(d, MTU_MAX if got == 0 else MTU_DEFAULT + 1, 2 + got))
+				got += 1
+			}
+			recv_done(&b)
+		}
+		testing.expect_value(t, got, 2)
+		testing.expect_value(t, b.stats.rx_truncated, 2)
+		testing.expect_value(t, warnings, 1)
+	}
+}
+
 // Receives what a refused-address test sent: datagram i is base + step * i bytes, those in bad never
 // arrive, the rest come in order.
 @(private = "file")

@@ -497,7 +497,7 @@ reap :: proc(t: ^Transport, n: int) -> int {
 		buf := r.pool[bid * r.stride:][:r.stride]
 		p, cause, ok := #force_inline uring_parse(buf, c.res)
 		if !ok { t.stats.rx_malformed[cause] += 1; continue }
-		if p.trunc { t.stats.rx_truncated += 1; continue }
+		if p.trunc { rx_truncated(t); continue }
 		n = #force_inline rx_split(t, buf[p.off:][:p.len], p.addr, p.to, p.seg, n)
 	}
 	intrinsics.atomic_store_explicit(q.cq_head, head, .Release)

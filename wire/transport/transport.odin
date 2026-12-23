@@ -72,12 +72,12 @@ Log_Level :: enum u8 {
 }
 
 // Where wire's few messages go: a fallback taken at open, a bound reached. Malformed packets are
-// counted in stats, never logged. nil drops the messages.
+// counted in stats, never logged; the first truncated datagram is. nil drops the messages.
 Log_Proc :: #type proc(level: Log_Level, msg: string)
 
 Config :: struct {
 	backend:  Backend,
-	mtu:      int, // largest datagram, 0 for MTU_DEFAULT
+	mtu:      int, // largest datagram to send, 0 for MTU_DEFAULT; up to MTU_MAX is received whatever it is (.Ring: both sides need the same)
 	tx_slots: int, // datagrams one send_batch can take, 0 for 64
 	rx_slots: int, // datagrams (or GRO buffers) one recv_batch can take, 0 for 64
 	// .Udp
@@ -106,7 +106,7 @@ Stats :: struct {
 	gso_batches:  int, // sendmmsg entries that carried more than one segment
 	rx_datagrams: int,
 	rx_bytes:     int,
-	rx_truncated: int,
+	rx_truncated: int, // longer than the receive buffer, so dropped; the first is logged
 	rx_port0:     int, // received buffers dropped: source port 0, which the kernel sends nothing to
 	rx_calls:     int,
 	gro_batches:  int, // received buffers the kernel had coalesced
@@ -252,6 +252,15 @@ Kernel_Queue :: struct {
 	drops:  int, // datagrams dropped since the socket opened, its queue full
 	queued: int, // bytes queued
 	limit:  int, // the queue's limit in bytes
+}
+
+// Counts a datagram longer than its receive buffer, and logs the first.
+@(private)
+rx_truncated :: proc(t: ^Transport) {
+	if t.stats.rx_truncated == 0 {
+		logf(t.log, .Warning, "wire: dropped a datagram of more than %d bytes: the sender's mtu is too large; later ones only count in stats.rx_truncated", t.udp.rslot)
+	}
+	t.stats.rx_truncated += 1
 }
 
 // Counts sent (the datagrams that left) out of n tried.
