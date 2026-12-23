@@ -1,6 +1,7 @@
 package codec
 
 import "core:testing"
+import "core:time"
 
 // Ticks run to the last u32 and stop there: MAX is captured, sent, acked, predicted and replayed
 // like any other tick. A loop over ticks that ends at MAX must not wait for a tick past it, so the
@@ -51,4 +52,41 @@ limit_input_take :: proc(t: ^testing.T) {
 		testing.expect_value(t, sv.stats.inputs, int(i == 0))
 		testing.expect_value(t, sv.stats.ahead, int(i != 0))
 	}
+}
+
+// Every snapshot up to MAX acked, by a client of either layout: a hold cap far below the ids there
+// are tracks them one by one, no cap holds them as bits.
+@(test)
+limit_ack :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 20 * time.Second)
+	for dense in ([2]bool{true, false}) { ack_to_max(t, dense) }
+}
+
+@(private = "file")
+ack_to_max :: proc(t: ^testing.T, dense: bool) {
+	N :: 256
+	w: Filter_World
+	if !world_make(t, &w, N, 8, false) { return }
+	defer world_free(&w)
+	p: Peer
+	held := [2]int{0 if dense else 8, 0}
+	if !testing.expect(t, peer_init(&w.s, &p, 0, 60, 0, held[:])) { return }
+	defer peer_destroy(&w.s, &p)
+	when FORCE_LAYOUT == "" { testing.expect_value(t, p.kinds[0].dense, dense) }
+	for i in 0 ..< 8 {
+		id, ok := server_spawn(&w.s, 0)
+		if !testing.expect(t, ok) { return }
+		ship_set(&w, id, f32(i))
+	}
+	server_start_at(&w.s, MAX - 8)
+	for i in 0 ..< 8 {
+		ship_set(&w, 3, f32(i) * 2 + 1)
+		if !testing.expect(t, server_capture(&w.s)) { return }
+		pkt, full := server_encode(&w.s, &p)
+		testing.expect(t, len(pkt) > 0)
+		testing.expect_value(t, full, i == 0)
+		testing.expect(t, server_ack(&w.s, &p, {w.s.tick, 0}))
+		testing.expect_value(t, p.acked, w.s.tick)
+	}
+	testing.expect_value(t, w.s.tick, MAX)
 }

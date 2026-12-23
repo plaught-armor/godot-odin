@@ -1831,7 +1831,9 @@ track_compact :: proc(pk: ^Peer_Kind) {
 @(private)
 fold_x :: proc(s: ^Server, wk: ^Worker, p: ^Peer, from, to: u32) {
 	if from == 0 { return }
-	for t := from + 1; t <= to; t += 1 {
+	// The step comes first: to may be the last u32, which no t is past.
+	for t := from; t < to; {
+		t += 1
 		for &pk, k in p.kinds {
 			if pk.dense {
 				dense_fold_x(s, &pk, k, t)
