@@ -120,6 +120,12 @@ test_bits_width_pick :: proc(t: ^testing.T) {
 	testing.expect_value(t, k, 3)
 	testing.expect_value(t, m, 9)
 	hist = {}
+	hist[0] = 3 // two widths at 0: 12 + 3 + 4 = 19 ties plain at 3: 7 + 12, and plain wins
+	hist[3] = 1
+	k, m = width_pick(&hist, 13, 4)
+	testing.expect_value(t, k, 3)
+	testing.expect_value(t, m, 0)
+	hist = {}
 	hist[2] = 90 // a delta longer than full: m stops at full
 	hist[7] = 9
 	hist[13] = 1

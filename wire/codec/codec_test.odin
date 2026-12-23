@@ -331,6 +331,24 @@ lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, head_bits: u
 	}
 }
 
+// The header of two widths is refused unless k < m <= the lane's width.
+@(test)
+lane_widths_refused :: proc(t: ^testing.T) {
+	for m in u32(1) ..= 32 {
+		buf: [16]u8
+		w := bits.writer(buf[:])
+		bits.put(&w, 0, 2) // not all absolute, two widths
+		bits.put(&w, 6, 5) // k
+		bits.put(&w, m - 1, 5)
+		_, wok := bits.finish(&w)
+		testing.expect(t, wok)
+		r := bits.reader(buf[:])
+		blk := [1]u32{2000}
+		ids := [1]u32{0}
+		testing.expect_value(t, lane_get(&r, blk[:], nil, ids[:], 12, 4096, 0, 0, .Wrap), m > 6 && m <= 12)
+	}
+}
+
 @(test)
 lane_forms_flip :: proc(t: ^testing.T) {
 	n :: 24
@@ -418,7 +436,7 @@ lane_zz_buffer_edges :: proc(t: ^testing.T) {
 				switch form {
 				case 0: cur[i] = base[i] + u32(i % 4) // plain
 				case 1: cur[i] = base[i] + u32(i % 4) if i % 97 != 5 else 800000 // two widths, absolute
-				case 2: cur[i] = base[i] + u32(i % 4 if i % 3 != 0 else 900 + i % 90) // two widths, deltas
+				case 2: cur[i] = base[i] - u32(1 + i % 4 if i % 3 != 0 else 900 + i % 90) // two widths, deltas; -4 fills k = 3 bits
 				case: cur[i] = u32(i * 199) % 819201 // full width
 				}
 			}
