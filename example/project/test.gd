@@ -2473,6 +2473,8 @@ func _check_replaced_decompress(b2: Bag) -> int:
 	for i: int in 70000:
 		runs.append((i / 97) & 0xff if i % 3 != 0 else 0)
 	payloads.append(runs)
+	# Only a library built with -debug counts them.
+	var counted: bool = OS.is_debug_build()
 	var checked: int = 0
 	for payload: PackedByteArray in payloads:
 		var n: int = payload.size()
@@ -2496,7 +2498,7 @@ func _check_replaced_decompress(b2: Bag) -> int:
 					var before: int = Bag.decompressed_in_house()
 					var got: PackedByteArray = b2.replaced_decompress(bytes, size, mode, false)
 					checked += int(not want.is_empty())
-					if i == 0 and size >= n and Bag.decompressed_in_house() != before + 1:
+					if counted and i == 0 and size >= n and Bag.decompressed_in_house() != before + 1:
 						print("FAIL: Bag.replaced_decompress of %d bytes in mode %d into %d fell back to the engine" % [n, mode, size])
 						return 1
 					if got != want:
@@ -2513,7 +2515,7 @@ func _check_replaced_decompress(b2: Bag) -> int:
 					var before: int = Bag.decompressed_in_house()
 					var got: PackedByteArray = b2.replaced_decompress(bytes, limit, mode, true)
 					checked += int(not want.is_empty())
-					if (i == 0 or i == 3) and (limit == -1 or limit == n) and Bag.decompressed_in_house() != before + 1:
+					if counted and (i == 0 or i == 3) and (limit == -1 or limit == n) and Bag.decompressed_in_house() != before + 1:
 						print("FAIL: Bag.replaced_decompress dynamic of %d bytes in mode %d up to %d fell back to the engine" % [n, mode, limit])
 						return 1
 					if got != want:
@@ -5780,6 +5782,9 @@ func _check_replaced_array_typed(b2: Bag) -> int:
 	var img: Image = Image.new()
 	var gone: Object = Object.new()
 	gone.free()
+	# The engine's release build reads a freed Object's memory to check it against a class.
+	if not OS.is_debug_build():
+		gone = null
 	var resources: Array = Array([res, img, null], TYPE_OBJECT, &"Resource", null)
 	var anys: Array = Array([res, img, holder], TYPE_OBJECT, &"", null)
 	var many: Array = range(40)
@@ -7305,7 +7310,12 @@ func _check_array_orders_case(b2: Bag, a: Array, values: Array) -> int:
 				got.reverse()
 				got.reverse()
 			var want_out: Array = _array_orders(want, values, before)
+			var stopped: int = _gate.bad_orders()
 			var got_out: Array = b2.replaced_array_orders(got, values, before)
+			# Elements with no one order, such as a null among numbers. The bindings then stop at the
+			# array's end with an error, as the engine does except in its release build.
+			if not OS.is_debug_build() and _gate.bad_orders() > stopped:
+				continue
 			var same: bool = _same_elements(got_out, want_out) and _same_elements(got, want)
 			same = same and b2.storage_capacity(got) == b2.storage_capacity(want) and got.is_same_typed(want)
 			same = same and _same_elements(a, kept)
@@ -7597,6 +7607,9 @@ func _check_replaced_array(b2: Bag) -> int:
 	var plain: Object = Object.new()
 	var gone: Object = Object.new()
 	gone.free()
+	# The engine's release build reads a freed Object's memory to check it against a class.
+	if not OS.is_debug_build():
+		gone = null
 	var pool: Array = [null, true, false, 0, 1, 3, -1, lowest, 0.0, nz, 1.0, 3.0, NAN, INF, "", "a", "ab", "A",
 		&"", &"a", &"ab", Vector2(0, 1), Vector2(nz, 1), Vector2(NAN, 0), Vector2i(0, 1), Rect2(0, 0, 1, 1),
 		Rect2(nz, 0, 1, NAN), Rect2i(0, 0, 1, 1), Vector3(0, 1, 2), Vector3(0, NAN, 2), Vector3i(0, 1, 2),
@@ -7955,21 +7968,27 @@ class ReportLogger:
 # it stops the check it happens in partway.
 class ScriptErrorGate:
 	extends Logger
+	const BAD_ORDER: String = "bad comparison function"
 	var _lock: Mutex = Mutex.new()
 	var _count: int = 0
+	var _bad_orders: int = 0
 	var _muted: bool = false
 
 	func _log_error(
 		_function: String,
 		_file: String,
 		_line: int,
-		_code: String,
-		_rationale: String,
+		code: String,
+		rationale: String,
 		_editor_notify: bool,
 		error_type: int,
 		_script_backtraces: Array[ScriptBacktrace],
 	) -> void:
 		if error_type != ERROR_TYPE_SCRIPT:
+			if code.begins_with(BAD_ORDER) or rationale.begins_with(BAD_ORDER):
+				_lock.lock()
+				_bad_orders += 1
+				_lock.unlock()
 			return
 		_lock.lock()
 		if not _muted:
@@ -7981,6 +8000,13 @@ class ScriptErrorGate:
 		_lock.lock()
 		_muted = muted
 		_lock.unlock()
+
+	# The sorts that found their elements in no one order.
+	func bad_orders() -> int:
+		_lock.lock()
+		var n: int = _bad_orders
+		_lock.unlock()
+		return n
 
 	func count() -> int:
 		_lock.lock()

@@ -7,8 +7,8 @@
 # The golden checks compare what the bindings generate and what the example registers and
 # returns with the committed copies: the gen_ files, golden/classdb.txt and golden/trace.txt. The
 # errors goldens, one per engine version, hold where the errors test.gd, golden_trace.gd,
-# task_guard_test.gd, bounds_test.gd and crash_test.gd raise on purpose come from; every other
-# run fails on any error or warning.
+# task_guard_test.gd, bounds_test.gd, crash_test.gd and release_checks.gd raise on purpose come
+# from; every other run fails on any error or warning.
 set -euo pipefail
 cd "$(dirname "$0")"
 update=0
@@ -451,6 +451,10 @@ if [ $# -gt 0 ]; then
 	engine=$(cut -d. -f1,2 <<<"$version")
 	nosbrk="$scratch/libnosbrk.so"
 	cc -O2 -shared -fPIC -Wall -Werror -o "$nosbrk" ../tools/nosbrk.c
+	# The report of a game the editor ran. The next editor to open the project shows it as an error, so
+	# one left by an earlier run of this script that stopped halfway goes before any engine starts.
+	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
+	rm -f project/.godot/odin_crash.*
 	status=0
 	out=$(../tools/import_project.sh "$1" project 2>&1) || status=$?
 	if [ "$status" -ne 0 ]; then printf '%s\n' "$out" >&2; echo "import: FAIL exit $status"; exit 1; fi
@@ -809,8 +813,6 @@ co_stride example::\[extras.odin\]::stride_frame at .*/extras.odin:[0-9]'
 	[ -n "$kept" ] && rm -f "$kept"
 	# A game the editor runs, under its debugger, also writes the report to a file, which the editor
 	# run below shows in its Output. A listener that drops what it reads stands in for the debugger.
-	report=project/.godot/odin_crash.libexample.linux.x86_64.so.log
-	rm -f "$report" "$report.shown"
 	coproc listener { python3 -c '
 import socket
 s = socket.socket()
@@ -1127,6 +1129,25 @@ while c.recv(65536): pass
 		errors release "$run"
 		diff "$scratch/trace.txt" "$scratch/release.txt" >"$scratch/release-trace.txt" || true
 		golden release-trace "$scratch/release-trace.txt"
+		# The checks of test.gd against the engine's own builtins, in the same game, in parts at once.
+		printf '[application]\nrun/main_loop_type="ReleaseChecks"\n' >"$scratch/game/override.cfg"
+		parts=8
+		pids=()
+		for ((i = 0; i < parts; i++)); do
+			"${limit[@]}" "$scratch/game/game" --headless -- "$i" "$parts" >"$scratch/checks-$i.txt" 2>&1 &
+			pids+=($!)
+		done
+		bad=0
+		for i in "${!pids[@]}"; do
+			wait "${pids[$i]}" && grep -q "^release checks $i of $parts: PASS" "$scratch/checks-$i.txt" && continue
+			grep -E '^(FAIL|release check)' "$scratch/checks-$i.txt" | cut -c1-600 | tail -20
+			bad=1
+		done
+		[ "$bad" -eq 0 ] || { echo "release checks: FAIL"; exit 1; }
+		run=$(cat "$scratch"/checks-*.txt)
+		leaks "release checks" "$run"
+		errors release_checks "$run"
+		echo "release checks: PASS"
 	else
 		echo "release export: SKIP no template for $version"
 	fi
