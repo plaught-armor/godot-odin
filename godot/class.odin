@@ -1285,11 +1285,12 @@ signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P)
 		}
 	}
 	describe_params(P, 0, &d)
-	for i in 0 ..< N { assert(d.types[i] != .VARIANT_MAX, "godot_odin: a signal takes no vararg rest") }
+	for t in d.types { assert(t != .VARIANT_MAX, "godot_odin: a signal takes no vararg rest") }
 	signal_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(signal_name, name)
 	gde.classdb_register_extension_class_signal(library, &c.name, signal_name, &d.infos[0], gde.Int(N))
-	for i in 0 ..< N { destroy[.STRING_NAME](&d.names[i]) }
+	// `0 ..< 0` on constants does not compile.
+	when N > 0 { for i in 0 ..< N { destroy[.STRING_NAME](&d.names[i]) } }
 	append(&owned, signal_name)
 	return {signal_name}
 }

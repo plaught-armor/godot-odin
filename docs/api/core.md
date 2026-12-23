@@ -225,7 +225,7 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | Proc / type | Use |
 |---|---|
 | `TypedSignal(P)` | A signal typed by proc type `P`, such as `TypedSignal(proc(steps: i64, to: Vector3))`. `P`'s parameters, names included, are the signal's. |
-| `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. |
+| `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. `proc()` is a signal without values. |
 | `<class>_signal_<name>() -> TypedSignal(P)` | Engine class `<class>`'s own signal `<name>`, typed by its arguments: `BaseButton.signal_toggled()` is `TypedSignal(proc(toggled_on: bool))`, `Node.signal_tree_exited()` is `TypedSignal(proc())`. Each class's alias package has its signals as `signal_<name>`; an inherited signal is under the class that declares it. The first call makes the name and logs an engine error when the running engine lacks the signal. |
 | `emit(self, s, values...)` | Emits typed signal `s` from `self`'s object, with one value per parameter of `P`. `self` is an Odin instance or an engine object, such as a `Button`. The compiler checks each value's type. |
 | `connect(from, s, self, f, flags = 0) -> Error` | Connects typed signal `s` of `from`, an Odin instance or an engine object, to `f(self, values...)`. The compiler checks `f`'s parameters after `self` against `P`. The engine drops the connection when `self`'s object is freed. `flags` takes `Object_ConnectFlags_CONNECT_*` values. |

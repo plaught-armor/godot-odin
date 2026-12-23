@@ -8353,7 +8353,13 @@ func _check_unset() -> int:
 	if blank.reads() != 0 or blank.writes() != 0 or blank.gives() != 0:
 		print("FAIL: unset containers in Odin: %d reads, %d writes wrong, %d events" % [blank.reads(), blank.writes(), blank.gives()])
 		failures += 1
+	var told: Array[int] = [0]
+	blank.emptied.connect(func() -> void: told[0] += 1)
+	var listening: int = blank.listen()
 	blank.drop()
+	if listening != OK or told[0] != 1 or blank.heard != 1:
+		print("FAIL: a signal without values: connect %d, heard %d by the script and %d by Odin" % [listening, told[0], blank.heard])
+		failures += 1
 	blank.rows.append(1)
 	blank.marks.append(2)
 	blank.names["a"] = 3

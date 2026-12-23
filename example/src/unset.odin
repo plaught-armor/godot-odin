@@ -10,7 +10,12 @@ Blank :: struct {
 	names:  godot.Dictionary,
 	held:   godot.Array `godot:"-"`,
 	lookup: godot.Dictionary `godot:"-"`,
+	// `emptied` signals this instance heard from itself.
+	heard:  i64 `godot:"readonly"`,
 }
+
+// Emitted by `drop`: a signal without values.
+emptied: godot.TypedSignal(proc())
 
 // Values whose GDScript default is not all zeros, `Started` with a template that sets two of them.
 Unstarted :: struct {
@@ -33,6 +38,10 @@ register_blank :: proc() {
 		godot.dictionary_destroy(&self.lookup)
 	}})
 	godot.fields(b)
+	emptied = godot.signal(b, "emptied", proc())
+	godot.method(b, "listen", proc(self: ^Blank) -> i64 {
+		return i64(godot.connect(self, emptied, self, proc(self: ^Blank) { self.heard += 1 }))
+	})
 	godot.method(b, "list", proc(self: ^Blank) -> godot.Array { return {} })
 	godot.method(b, "table", proc(self: ^Blank) -> godot.Dictionary { return {} })
 	godot.method(b, "ints", proc(self: ^Blank) -> godot.TypedArray(i64) { return {} })
@@ -45,6 +54,7 @@ register_blank :: proc() {
 		godot.array_destroy(&self.rows)
 		godot.array_destroy(&self.marks)
 		godot.dictionary_destroy(&self.names)
+		godot.emit(self, emptied)
 	})
 	godot.method(b, "reads", blank_reads)
 	godot.method(b, "writes", blank_writes)
