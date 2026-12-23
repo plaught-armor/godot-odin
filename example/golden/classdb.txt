@@ -150,6 +150,7 @@ class Bag : RefCounted
   method misuse_bounds(i: int usage=6) -> int usage=6 flags=1
   method misuse_bounds_contextless(i: int usage=6) -> int usage=6 flags=1
   method misuse_co_overflow(depth: int usage=6) -> int usage=6 flags=1
+  method misuse_co_stride(depth: int usage=6) -> int usage=6 flags=1
   method misuse_heap() -> Nil usage=6 flags=1
   method misuse_null(at: int usage=6) -> Nil usage=6 flags=1
   method misuse_odin_parent(child: String usage=6, parent: String usage=6) -> Nil usage=6 flags=1
@@ -395,12 +396,40 @@ class Bag : RefCounted
   instance property slot_1: int usage=6
   instance property slot_2: int usage=6
   instance property slot_3: int usage=6
+class Blank : RefCounted
+  property rows: Array usage=6
+    get get_rows set set_rows
+  property marks: Array hint=23 "2:" usage=6
+    get get_marks set set_marks
+  property names: Dictionary usage=6
+    get get_names set set_names
+  property heard: int usage=268435460
+    get get_heard set 
+  method ages() -> Dictionary hint=38 "String;int" usage=6 flags=1
+  method boxed() -> Nil usage=131078 flags=1
+  method drop() -> Nil usage=6 flags=1
+  method get_heard() -> int usage=6 flags=5
+  method get_marks() -> Array hint=31 "int" usage=6 flags=5
+  method get_names() -> Dictionary usage=6 flags=5
+  method get_rows() -> Array usage=6 flags=5
+  method gives() -> int usage=6 flags=1
+  method ints() -> Array hint=31 "int" usage=6 flags=1
+  method list() -> Array usage=6 flags=1
+  method listen() -> int usage=6 flags=1
+  method reads() -> int usage=6 flags=1
+  method set_marks(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_names(value: Dictionary usage=6) -> Nil usage=6 flags=1
+  method set_rows(value: Array usage=6) -> Nil usage=6 flags=1
+  method table() -> Dictionary usage=6 flags=1
+  method writes() -> int usage=6 flags=1
+  signal emptied() -> Nil usage=6 flags=1
 class ExamplePlugin : EditorPlugin (not instantiable)
 class Ghost : Node
   property seen: int usage=6
     get get_seen set set_seen
   method get_seen() -> int usage=6 flags=5
   method set_seen(value: int usage=6) -> Nil usage=6 flags=1
+class Glyphs : TextServerExtension
 class Hints : RefCounted
   property Text: Nil usage=128
   property notes: String hint=18 "" usage=6
@@ -456,6 +485,13 @@ class Hints : RefCounted
   method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
 class Looper : RefCounted
+  method fill(a: Array usage=6, v: Nil usage=131078) -> Nil usage=6 flags=1
+  method hook_on_temp() -> Callable usage=6 flags=1
+  method merge(d: Dictionary usage=6, other: Dictionary usage=6) -> Nil usage=6 flags=1
+  method put(a: Array usage=6, index: int usage=6, v: Nil usage=131078) -> Nil usage=6 flags=1
+  method put_key(d: Dictionary usage=6, key: Nil usage=131078, v: Nil usage=131078) -> Nil usage=6 flags=1
+  method resize(a: Array usage=6, size: int usage=6) -> Nil usage=6 flags=1
+  method scribble() -> Nil usage=6 flags=1
   method walk(over: Nil usage=131078, body: Callable usage=6) -> int usage=6 flags=1
 class Sleeper : Node
   method cancel() -> Nil usage=6 flags=1
@@ -467,6 +503,39 @@ class Sleeper : Node
   method wait_unload() -> Nil usage=6 flags=33
   method wait_walker(walker: Object usage=6) -> Nil usage=6 flags=1
   method waiting() -> bool usage=6 flags=1
+class Started : RefCounted
+  property turn: Transform3D usage=6
+    get get_turn set set_turn
+  property flat: Transform2D usage=6
+    get get_flat set set_flat
+  property basis: Basis usage=6
+    get get_basis set set_basis
+  property spin: Quaternion usage=6
+    get get_spin set set_spin
+  property view: Projection usage=6
+    get get_view set set_view
+  property tint: Color usage=6
+    get get_tint set set_tint
+  property label: String usage=6
+    get get_label set set_label
+  property at: Vector3 usage=6
+    get get_at set set_at
+  method get_at() -> Vector3 usage=6 flags=5
+  method get_basis() -> Basis usage=6 flags=5
+  method get_flat() -> Transform2D usage=6 flags=5
+  method get_label() -> String usage=6 flags=5
+  method get_spin() -> Quaternion usage=6 flags=5
+  method get_tint() -> Color usage=6 flags=5
+  method get_turn() -> Transform3D usage=6 flags=5
+  method get_view() -> Projection usage=6 flags=5
+  method set_at(value: Vector3 usage=6) -> Nil usage=6 flags=1
+  method set_basis(value: Basis usage=6) -> Nil usage=6 flags=1
+  method set_flat(value: Transform2D usage=6) -> Nil usage=6 flags=1
+  method set_label(value: String usage=6) -> Nil usage=6 flags=1
+  method set_spin(value: Quaternion usage=6) -> Nil usage=6 flags=1
+  method set_tint(value: Color usage=6) -> Nil usage=6 flags=1
+  method set_turn(value: Transform3D usage=6) -> Nil usage=6 flags=1
+  method set_view(value: Projection usage=6) -> Nil usage=6 flags=1
 class Swarm : MultiMeshInstance3D
   property count: int hint=1 "1,100000" usage=6
     get get_count set set_count
@@ -727,9 +796,43 @@ class ToneStream : AudioStream
   method get_frequency() -> float hint=1 "20,2000,1" usage=6 flags=5
   method set_amplitude(value: float hint=1 "0,1,0.01" usage=6) -> Nil usage=6 flags=1
   method set_frequency(value: float hint=1 "20,2000,1" usage=6) -> Nil usage=6 flags=1
+class Unstarted : RefCounted
+  property turn: Transform3D usage=6
+    get get_turn set set_turn
+  property flat: Transform2D usage=6
+    get get_flat set set_flat
+  property basis: Basis usage=6
+    get get_basis set set_basis
+  property spin: Quaternion usage=6
+    get get_spin set set_spin
+  property view: Projection usage=6
+    get get_view set set_view
+  property tint: Color usage=6
+    get get_tint set set_tint
+  property label: String usage=6
+    get get_label set set_label
+  property at: Vector3 usage=6
+    get get_at set set_at
+  method get_at() -> Vector3 usage=6 flags=5
+  method get_basis() -> Basis usage=6 flags=5
+  method get_flat() -> Transform2D usage=6 flags=5
+  method get_label() -> String usage=6 flags=5
+  method get_spin() -> Quaternion usage=6 flags=5
+  method get_tint() -> Color usage=6 flags=5
+  method get_turn() -> Transform3D usage=6 flags=5
+  method get_view() -> Projection usage=6 flags=5
+  method set_at(value: Vector3 usage=6) -> Nil usage=6 flags=1
+  method set_basis(value: Basis usage=6) -> Nil usage=6 flags=1
+  method set_flat(value: Transform2D usage=6) -> Nil usage=6 flags=1
+  method set_label(value: String usage=6) -> Nil usage=6 flags=1
+  method set_spin(value: Quaternion usage=6) -> Nil usage=6 flags=1
+  method set_tint(value: Color usage=6) -> Nil usage=6 flags=1
+  method set_turn(value: Transform3D usage=6) -> Nil usage=6 flags=1
+  method set_view(value: Projection usage=6) -> Nil usage=6 flags=1
 class WalkMath : Object (not instantiable)
   method apply(f: Callable usage=6, x: float usage=6) -> float usage=6 flags=33
   method call_float(target: Object usage=6, method: StringName usage=6, x: float usage=6) -> float usage=6 flags=33
+  method co_call(body: Callable usage=6) -> Nil usage=131078 flags=33
   method co_cancel() -> Nil usage=6 flags=33
   method co_count(n: int usage=6) -> Nil usage=6 flags=33
   method co_resume() -> bool usage=6 flags=33

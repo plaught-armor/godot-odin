@@ -75,6 +75,9 @@
 		<method name="co_state">
 			<description>By [code]which[/code]: 0 steps taken, 1 finished runs, 2 cancelled runs, 3 locals lost, 4 stacks mapped since load.</description>
 		</method>
+		<method name="co_call">
+			<description>Calls [code]body[/code] from inside a coroutine, and answers what it did.</description>
+		</method>
 	</methods>
 	<signals>
 	</signals>
@@ -314,6 +317,85 @@
 	<constants>
 	</constants>
 </class>
+<class name="Unstarted" inherits="RefCounted">
+	<brief_description>Values whose GDScript default is not all zeros, [code]Started[/code] with a template that sets two of them.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<members>
+		<member name="turn" type=""></member>
+		<member name="flat" type=""></member>
+		<member name="basis" type=""></member>
+		<member name="spin" type=""></member>
+		<member name="view" type=""></member>
+		<member name="tint" type=""></member>
+		<member name="label" type=""></member>
+		<member name="at" type=""></member>
+	</members>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
+<class name="Started" inherits="RefCounted">
+	<brief_description>Values whose GDScript default is not all zeros, [code]Started[/code] with a template that sets two of them.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
+<class name="Blank" inherits="RefCounted">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+		<method name="listen">
+			<description></description>
+		</method>
+		<method name="list">
+			<description></description>
+		</method>
+		<method name="table">
+			<description></description>
+		</method>
+		<method name="ints">
+			<description></description>
+		</method>
+		<method name="ages">
+			<description></description>
+		</method>
+		<method name="boxed">
+			<description></description>
+		</method>
+		<method name="drop">
+			<description></description>
+		</method>
+		<method name="reads">
+			<description>How many reads of an unset container found something other than an empty one.</description>
+		</method>
+		<method name="writes">
+			<description>How many writes to an unset container were lost, or reached another one.</description>
+		</method>
+		<method name="gives">
+			<description>Hands an engine method that keeps its Array an unset one, and answers how many it then holds.</description>
+		</method>
+	</methods>
+	<members>
+		<member name="rows" type=""></member>
+		<member name="marks" type=""></member>
+		<member name="names" type=""></member>
+		<member name="heard" type="">[code]emptied[/code] signals this instance heard from itself.</member>
+	</members>
+	<signals>
+		<signal name="emptied">
+			<description>Emitted by [code]drop[/code]: a signal without values.</description>
+		</signal>
+	</signals>
+	<constants>
+	</constants>
+</class>
 <class name="ExamplePlugin" inherits="EditorPlugin">
 	<brief_description>The editor plugin the extension adds to the editor.</brief_description>
 	<description></description>
@@ -517,7 +599,10 @@
 			<description>Recurses [code]depth[/code] times, 4 KiB of stack each, which overflows the main thread's stack for a depth past about 2000, as example/build.sh checks with crash_test.gd: the SIGSEGV reaches the fatal-signal report, which runs on its own stack.</description>
 		</method>
 		<method name="misuse_co_overflow">
-			<description>The same recursion in a coroutine, whose stack is 1 MiB with a guard page below it: the fault on the guard page reaches the same report.</description>
+			<description>The same recursion in a coroutine, whose stack has a guard below it: the fault on the guard reaches the same report.</description>
+		</method>
+		<method name="misuse_co_stride">
+			<description>A recursion in a coroutine that touches one word in each 200 KiB of its stack: it must fault on the guard, not step over it into the memory below.</description>
 		</method>
 		<method name="misuse_overrun">
 			<description>Writes past the end of a heap block, as example/build.sh checks with crash_test.gd: glibc finds the next block's size gone when this one is freed and calls [code]abort[/code], whose SIGABRT reaches the fatal-signal report. The block is too big for the thread's cache, which checks less. A block freed twice ends the same way, but not each time: the allocator then reads a pointer glibc wrote over.</description>
@@ -1420,6 +1505,16 @@
 	<constants>
 	</constants>
 </class>
+<class name="Glyphs" inherits="TextServerExtension">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
 <class name="Swarm" inherits="MultiMeshInstance3D">
 	<brief_description>A MultiMeshInstance3D that owns [code]count[/code] rigid spheres of radius 0.5 and draws each with its multimesh's mesh.</brief_description>
 	<description>The bodies are server RIDs alone, with no node each. They are made when the swarm enters the tree, in columns of 10 by 10 two metres apart above where the swarm stands, and freed when it leaves. The swarm then sets itself top-level at the world origin, so the bodies' world transforms serve as the instance transforms with no conversion. Every physics tick reads the transforms through the bodies' direct states and sends them in one Multimesh_Batch; with physics interpolation on, the MultiMeshInstance3D has its multimesh blend them between ticks. The scene gives the floor.</description>
@@ -1530,6 +1625,27 @@
 	<methods>
 		<method name="walk">
 			<description>Calls [code]body[/code] with each value of [code]over[/code], and answers how many there were, -1 when [code]over[/code] cannot be walked.</description>
+		</method>
+		<method name="resize">
+			<description></description>
+		</method>
+		<method name="fill">
+			<description></description>
+		</method>
+		<method name="put">
+			<description></description>
+		</method>
+		<method name="put_key">
+			<description></description>
+		</method>
+		<method name="hook_on_temp">
+			<description></description>
+		</method>
+		<method name="scribble">
+			<description></description>
+		</method>
+		<method name="merge">
+			<description></description>
 		</method>
 	</methods>
 	<signals>
