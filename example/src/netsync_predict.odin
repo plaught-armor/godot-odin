@@ -70,6 +70,7 @@ Pred_Sim :: struct {
 	ship:      u32,
 	spawned:   bool,
 	steering:  bool, // the client moves its stick; false once the ship is to rest
+	hand:      proc(s: ^Pred_Sim) -> [2]f32, // the client's stick for the next tick, in place of the steering
 	knocks:    int,
 	bad:       int,
 	// Frame to frame, once settled: how far the state and the drawn ship moved past what the
@@ -332,6 +333,7 @@ pred_client_frame :: proc(s: ^Pred_Sim) {
 	}
 	t := f32(s.client.clock.tick + 1 - s.origin)
 	s.cmove.stick = {math.sin(t * 0.021), math.cos(t * 0.013)} if s.steering else {}
+	if s.hand != nil { s.cmove.stick = s.hand(s) }
 	ticks, ok := Netsync.client_frame(&s.client, &s.ce, s.now)
 	if !ok && s.client.clock.tick != 0 { s.bad += 1 }
 	Netsync.client_draw(&s.client, {&s.drawn})

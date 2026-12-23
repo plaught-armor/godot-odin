@@ -65,6 +65,8 @@ Cues :: struct {
 
 // Something the player may answer came into its sight: key (an enemy's id, not max(u32)) is in the
 // snapshots from tick snap on, and was hidden or out of view before. A key that is open starts again.
+// When the packet that first had it is lost, the client gets it a round trip later than this counts
+// from: loss makes a player look slower, never faster.
 cue :: proc(w: ^Watch, player: int, key, snap: u32) {
 	assert(key != NONE, "wire: watch.cue: key max(u32)")
 	if !is_live(w, player) { return }

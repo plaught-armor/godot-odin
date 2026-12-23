@@ -389,8 +389,9 @@ server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []r
 }
 
 // The newest snapshot tick conn had applied when it made the input server_input gave last: what the
-// player was looking at, or a little newer than that. 0 before its first input or snapshot, and
-// for a connection that is gone. The client's own word: bound how far back a hit test goes.
+// player was looking at, or a little newer than that: an entity whose packet was lost reaches it a
+// round trip later. 0 before its first input or snapshot, and for a connection that is gone. The
+// client's own word: bound how far back a hit test goes.
 server_seen :: proc(s: ^Server, conn: endpoint.Conn_Handle) -> (tick: u32) {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return 0 }
