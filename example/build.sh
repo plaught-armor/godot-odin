@@ -177,6 +177,8 @@ done
 wire_test ../wire/endpoint -define:WIRE_REKEY_AT=1024
 # The check that one thread uses an endpoint is only in a debug build.
 wire_test ../wire/endpoint -debug -define:ODIN_TEST_NAMES=endpoint.test_other_thread_poll,endpoint.test_other_thread_close
+# The codec's lane arithmetic against its Lean proofs. 77: no Lean on this machine.
+../tools/proofs.sh || [ $? = 77 ]
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
 # are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet

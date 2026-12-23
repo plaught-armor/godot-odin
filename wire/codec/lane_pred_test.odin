@@ -337,3 +337,24 @@ lane_pred_long :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// A lane too sparse to sweep is coded RUN values at a time: counts at both sides of one run and of two.
+@(test)
+lane_pred_runs :: proc(t: ^testing.T) {
+	g := rand.create(RUN)
+	gen := rand.default_random_generator(&g)
+	for count in ([?]int{RUN - 1, RUN, RUN + 1, 2 * RUN, 2 * RUN + 1, 3 * RUN + FLAGS + 1}) {
+		for ratio in ([?]i64{0, 1 << 16, lane_ratio(7, 2)}) {
+			for motion in Motion {
+				for listed in ([?]bool{false, true}) {
+					// pred_case makes the first two ids of a lane this long new ones.
+					c := Pred_Case{(count + 2) * (SWEEP_SHARE + 1), SWEEP_SHARE + 1, listed, ratio, motion}
+					cuts := count == RUN + 1 && ratio != 0
+					if !pred_case(t, u32, 819201, 20, .Delta, c, gen, cuts) { return }
+					if !pred_case(t, u16, 4096, 12, .Wrap, c, gen, cuts) { return }
+					if !pred_case(t, u32, 1 << 30, 30, .Wrap, c, gen) { return }
+				}
+			}
+		}
+	}
+}

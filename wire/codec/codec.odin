@@ -887,8 +887,12 @@ diff_sweeps :: proc "contextless" (ids: []u32) -> bool {
 @(private)
 DIFF_SWEEP_MIN :: 32 // below this many ids the gather is as cheap
 
-// bits.zigzag of the coded difference of a Delta or Wrap lane.
+// bits.zigzag of the coded difference of a Delta or Wrap lane. Past 2^31 steps a Delta difference
+// does not fit an i32, and the value does not come back.
+// tools/proofs proves what this proc, lane_unzz, lane_pred and the sweeps rest on: a change to one of
+// them changes the model there too, and tools/proofs.sh checks both.
 lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE: Lane_Code) -> u32 {
+	when CODE == .Delta { #assert(STEPS <= 1 << 31) }
 	d := i64(cur) - i64(base)
 	when CODE == .Wrap {
 		if d > i64(STEPS - 1) / 2 { d -= i64(STEPS) }
@@ -900,6 +904,7 @@ lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE:
 // The value z codes against base. z is under STEPS, as every k-bit value of a lane is, so a Wrap
 // value is at most one turn out.
 lane_unzz :: #force_inline proc "contextless" (base, z: u32, $STEPS: u64, $CODE: Lane_Code) -> (v: u32, ok: bool) {
+	when CODE == .Delta { #assert(STEPS <= 1 << 31) }
 	t := i64(base) + i64(bits.unzigzag(z))
 	when CODE == .Wrap {
 		t += i64(STEPS) if t < 0 else 0
@@ -1014,6 +1019,87 @@ lane_move :: #force_no_inline proc "contextless" (blk, prev: []$T, rows: []i32, 
 	}
 }
 
+// The encoder first copies the changed values of a lane with few of them out of their slots, up to
+// a run of this many at a time, so the sweeps can work on them as on whole lanes. The decoder reads
+// them one at a time anyway, and gains nothing from it.
+@(private)
+RUN :: 256
+
+// blk's values at ids into dst, in the order of ids.
+@(private)
+lane_pack :: #force_inline proc "contextless" (dst: ^[RUN]$T, blk: []T, ids: []u32) {
+	blk := raw_data(blk)
+	for id, i in ids { dst[i] = blk[id] }
+}
+
+// lane_moved of base[i], the value of ids[i], into dst[i], for up to RUN ids.
+@(private)
+lane_run_pred :: #force_no_inline proc "contextless" (dst, base: ^[RUN]$T, prev: []T, rows: []i32, ids: []u32, ratio: i64, $STEPS: u64, $CODE: Lane_Code) {
+	before: [RUN]T = ---
+	if rows == nil {
+		lane_pack(&before, prev, ids)
+	} else {
+		rows, prev := raw_data(rows), raw_data(prev)
+		for id, i in ids {
+			row := rows[id]
+			before[i] = prev[row] if row >= 0 else base[i] // no step from base: stays there
+		}
+	}
+	n := len(ids)
+	when STEPS <= SWEEP_STEPS {
+		if ratio & 0xffff == 0 {
+			lane_sweep_pred(raw_data(dst), base[:n], before[:n], i32(ratio >> 16), STEPS, CODE)
+			return
+		}
+	}
+	for i in 0 ..< n { dst[i] = T(lane_pred(u32(base[i]), u32(before[i]), ratio, STEPS, CODE)) }
+}
+
+// lane_zz of a run of n values cur against base into z; returns them or-ed.
+@(private)
+lane_run_zz :: #force_no_inline proc "contextless" (z: [^]u32, cur, base: ^[RUN]$T, n: int, $STEPS: u64, $CODE: Lane_Code) -> (any: u32) {
+	when STEPS <= SWEEP_STEPS {
+		for i in 0 ..< n {
+			d := bits.zigzag(lane_near(i32(cur[i]) - i32(base[i]), STEPS, CODE))
+			z[i] = d
+			any |= d
+		}
+	} else {
+		for i in 0 ..< n {
+			d := lane_zz(u32(cur[i]), u32(base[i]), STEPS, CODE)
+			z[i] = d
+			any |= d
+		}
+	}
+	return
+}
+
+// The zigzag differences of a lane of up to RUN changed values into z, against the baseline, or the
+// extrapolated one where that leaves shorter ones (pred); any is the differences or-ed.
+@(private)
+lane_run :: #force_inline proc "contextless" (z: [^]u32, cur, base, prev: []$T, rows: []i32, c_ids: []u32, ratio: i64, $STEPS: u64, $CODE: Lane_Code) -> (any: u32, pred: bool) {
+	n := len(c_ids)
+	c, b, m: [RUN]T = ---, ---, ---
+	lane_pack(&c, cur, c_ids)
+	lane_pack(&b, base, c_ids)
+	any = lane_run_zz(z, &c, &b, n, STEPS, CODE)
+	if any == 0 || ratio == 0 { return }
+	zp: [RUN]u32 = ---
+	lane_run_pred(&m, &b, prev, rows, c_ids, ratio, STEPS, CODE)
+	any_pred := lane_run_zz(&zp[0], &c, &m, n, STEPS, CODE)
+	if any_pred != 0 {
+		step := max(1, n / PRED_SAMPLE)
+		base_len, pred_len := 0, 0
+		for i in 0 ..< min(n, PRED_SAMPLE) {
+			base_len += int(bits.length(z[i * step]))
+			pred_len += int(bits.length(zp[i * step]))
+		}
+		if pred_len >= base_len { return }
+	}
+	copy(z[:n], zp[:n])
+	return any_pred, true
+}
+
 // The ids of a lane lane_put measures to choose between the baseline and the extrapolated one.
 @(private)
 PRED_SAMPLE :: 16
@@ -1023,13 +1109,16 @@ PRED_SAMPLE :: 16
 @(private)
 lane_picks_pred :: #force_inline proc "contextless" (cur, base, prev: []$T, rows: []i32, c_ids: []u32, ratio: i64, $STEPS: u64, $CODE: Lane_Code) -> bool {
 	step := max(1, len(c_ids) / PRED_SAMPLE)
-	at, base_len, pred_len := 0, 0, 0
-	for _ in 0 ..< min(len(c_ids), PRED_SAMPLE) {
-		id := c_ids[at]
-		c, b := u32(cur[id]), u32(base[id])
-		base_len += int(bits.length(lane_zz(c, b, STEPS, CODE)))
-		pred_len += int(bits.length(lane_zz(c, lane_moved(b, prev, rows, id, ratio, STEPS, CODE), STEPS, CODE)))
-		at += step
+	n := min(len(c_ids), PRED_SAMPLE)
+	base_len, pred_len := 0, 0
+	for i in 0 ..< n {
+		id := c_ids[i * step]
+		base_len += int(bits.length(lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE)))
+	}
+	if base_len == 0 { return false } // a lane at rest: nothing is shorter
+	for i in 0 ..< n {
+		id := c_ids[i * step]
+		pred_len += int(bits.length(lane_zz(u32(cur[id]), lane_moved(u32(base[id]), prev, rows, id, ratio, STEPS, CODE), STEPS, CODE)))
 	}
 	return pred_len < base_len
 }
@@ -1148,26 +1237,53 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		hist: [33]u32
 		zb: [ZZB]u32 = ---
 		buffered := count <= ZZB
-		pred := ratio != 0 && lane_picks_pred(cur, base, prev, rows, c_ids, ratio, STEPS, CODE)
-		if lane_sweeps(count, len(cur), STEPS) && (!pred || lane_sweeps_pred(rows, ratio)) {
-			when STEPS <= SWEEP_STEPS {
-				all: [ZZB]u32 = ---
-				moved: [ZZB]T = ---
-				from := base
-				if pred {
-					lane_sweep_pred(&moved[0], base, prev, i32(ratio >> 16), STEPS, CODE)
-					from = moved[:len(base)]
-				}
-				lane_sweep_zz(&all[0], cur, from, STEPS, CODE)
-				for id, i in c_ids { z := all[id]; zb[i] = z; hist[bits.length(z)] += 1 }
-			}
-		} else if !buffered {
-			for id in c_ids { hist[bits.length(lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE))] += 1 }
-		} else if pred {
-			for id, i in c_ids { z := lane_diff(cur, base, prev, rows, id, ratio, true, STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
+		any: u32 // the buffered differences, or-ed
+		pred: bool
+		sweeps := lane_sweeps(count, len(cur), STEPS)
+		if count <= RUN && !sweeps {
+			any, pred = lane_run(&zb[0], cur, base, prev, rows, c_ids, ratio, STEPS, CODE)
 		} else {
-			for id, i in c_ids { z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
+			pred = ratio != 0 && lane_picks_pred(cur, base, prev, rows, c_ids, ratio, STEPS, CODE)
+			if sweeps && (!pred || lane_sweeps_pred(rows, ratio)) {
+				when STEPS <= SWEEP_STEPS {
+					all: [ZZB]u32 = ---
+					moved: [ZZB]T = ---
+					from := base
+					if pred {
+						lane_sweep_pred(&moved[0], base, prev, i32(ratio >> 16), STEPS, CODE)
+						from = moved[:len(base)]
+					}
+					lane_sweep_zz(&all[0], cur, from, STEPS, CODE)
+					for id, i in c_ids { z := all[id]; zb[i] = z; any |= z }
+				}
+			} else if buffered {
+				for at := 0; at < count; at += RUN {
+					ids := c_ids[at:min(at + RUN, count)]
+					c, b, moved: [RUN]T = ---, ---, ---
+					lane_pack(&c, cur, ids)
+					lane_pack(&b, base, ids)
+					from := &b
+					if pred {
+						lane_run_pred(&moved, &b, prev, rows, ids, ratio, STEPS, CODE)
+						from = &moved
+					}
+					any |= lane_run_zz(&zb[at], &c, from, len(ids), STEPS, CODE)
+				}
+			} else {
+				for id in c_ids { hist[bits.length(lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE))] += 1 }
+			}
 		}
+		if buffered && any == 0 && count * int(BITS) > 6 {
+			// Every value is its baseline, as in most lanes of most packets: what width_pick picks,
+			// plain at 0 bits, without the histogram.
+			when WIRE_BIT_TRACE {
+				bit_trace.lane_head += 7 if ratio == 0 else 8
+				bit_trace.lane_vals += count
+			}
+			if ratio == 0 { bits.put(w, 1 << 1, 7) } else { bits.put(w, 1 << 2 | u32(pred) << 1, 8) }
+			return
+		}
+		if buffered { for z in zb[:count] { hist[bits.length(z)] += 1 } }
 		k, m := bits.width_pick(&hist, BITS, count)
 		plain := m == 0
 		when WIRE_BIT_TRACE {
@@ -1190,7 +1306,13 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		if plain {
 			if k == 0 { return } // every value is its baseline
 			if buffered {
-				for z in zb[:count] { bits.put(w, z ~ (XOR & km), uint(k)) }
+				per := 64 / k // to a word
+				for at := 0; at < count; at += per {
+					part := zb[at:min(at + per, count)]
+					word: u64
+					for z, i in part { word |= u64(z ~ (XOR & km)) << uint(i * k) }
+					bits.put_wide(w, word, uint(len(part)) * uint(k))
+				}
 				return
 			}
 			for id in c_ids {
