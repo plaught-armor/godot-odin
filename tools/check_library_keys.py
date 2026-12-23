@@ -27,7 +27,9 @@ def bad_keys(path):
 
 def main():
     root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).parent.parent)
-    listed = subprocess.run(["git", "-C", root, "ls-files", "*.gdextension"], check=True, capture_output=True, text=True)
+    # In a CI container the checkout has another owner, and git refuses it without `safe.directory`.
+    git = ["git", "-c", "safe.directory=*", "-C", root]
+    listed = subprocess.run(git + ["ls-files", "*.gdextension"], check=True, capture_output=True, text=True)
     files = listed.stdout.split("\n")[:-1]
     if not files:
         sys.exit("library keys: FAIL no .gdextension file in %s" % root)
