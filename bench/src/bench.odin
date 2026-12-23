@@ -192,6 +192,7 @@ register :: proc() {
 	c := godot.class(Bench, "Bench", "RefCounted")
 	godot.fields(c)
 	godot.fields(godot.class(Wide, "BenchWide", "RefCounted"))
+	register_holder()
 	ping = godot.signal(c, "ping", godot.Arg{name = "x", type = .INT})
 	godot.method(c, "emit_ns", emit_ns, {"n"})
 	godot.method(c, "odin_callable", odin_callable)
