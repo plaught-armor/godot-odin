@@ -15,6 +15,7 @@ this guide.
 - [Memory and ownership](#memory-and-ownership)
 - [Editor-only classes](#editor-only-classes)
 - [Hot reload and build on save](#hot-reload-and-build-on-save)
+- [Export your game](#export-your-game)
 - [Help pages from comments](#help-pages-from-comments)
 - [The example, the benchmarks and the demos](#the-example-the-benchmarks-and-the-demos)
 - [Another engine version](#another-engine-version)
@@ -380,6 +381,39 @@ If the plugin starts with its three settings at their defaults, no `src/` folder
 and records it in `.godot/extension_list.cfg`, which the game reads at startup. A project set up
 by hand already has its `.gdextension`, so it never gets the starter; point the three settings at
 its sources (`../src` in the layout above), build command and `.gdextension`.
+
+## Export your game
+
+The export copies the library that the preset's `[libraries]` key names, and does not build it. In
+the sample `.gdextension` above, the debug and release keys name the same file, so a release export
+ships whatever you built last. Build for release just before you export, or give the two keys a file
+each:
+
+```ini
+linux.debug.single.x86_64 = "res://bin/libmy_ext.debug.linux.x86_64.so"
+linux.release.single.x86_64 = "res://bin/libmy_ext.linux.x86_64.so"
+```
+
+An Odin library holds the full paths of the source files it was built from, and your user name with
+them if the project is in your home folder. Pick one of these for the library you ship:
+
+| Build with | Library holds | Crash report shows |
+|---|---|---|
+| `-o:speed -source-code-locations:filename` | file names only | proc names |
+| `-o:speed -debug -path-prefix-map:$PWD=. -path-prefix-map:$(odin root \| sed 's:/*$::')=odin` | paths from the project's folder | proc names, files and lines |
+
+`-debug` makes the library several times larger (23 MB in place of 6.4 for the example), and
+`-source-code-locations:filename` does not cover what it adds. To check a library, search it for your
+home folder: `strings libmy_ext.linux.x86_64.so | grep "$HOME"` prints nothing.
+
+If an exported game crashes, the report is in `user://odin_crash.<library file>.log`; see
+[Crash reports](api/runtime.md#crash-reports).
+
+**Test the exported release too.** The engine leaves out some checks there, for GDScript as well as
+for Odin. One is easy to meet: an array or dictionary typed to an object class that still holds a
+freed object. In the editor and in a debug export, an assignment to it, `find`, `count` or `has`
+notices the freed object. In a release export the same call can crash. Take an object out of such a
+container before you free it.
 
 ## Help pages from comments
 

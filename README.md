@@ -144,7 +144,7 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 
 | Doc | For |
 |---|---|
-| [Getting started](docs/getting-started.md) | Setting up a project, the entry point, building, your first class, ownership rules, editor classes, hot reload, build on save, help pages, troubleshooting. |
+| [Getting started](docs/getting-started.md) | Setting up a project, the entry point, building, your first class, ownership rules, editor classes, hot reload, build on save, help pages, exporting a game, troubleshooting. |
 | [API reference](https://plaught-armor.github.io/godot-odin/) | Every declaration of every package, with its source and doc comment, and search. Built from the source on each push. |
 | [API outline](docs/api.md) | Every public proc grouped by job across [docs/api/](docs/api/), field tags, and how Odin types map to engine types. |
 | [How the core works](docs/internals.md) | The call paths and what they cost, the generated files, temp memory, unload order. |
