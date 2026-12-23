@@ -541,13 +541,15 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 
 | Packet | Fields |
 |---|---|
-| Snapshot | tick 32 bits, input slack 8 bits (signed: the newest input tick the server received from the client, late or ahead ones too, minus tick, clamped to ±127; -128 before any input), baseline back-offset 6 bits (0 for a full snapshot); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, and the changed fields, quantized and delta coded |
+| Snapshot | tick 32 bits, input slack 8 bits (signed: the newest input tick the server received from the client, late or ahead ones too, minus tick, clamped to ±127; -128 before any input), baseline back-offset 6 bits (0 for a full snapshot), gap 4 bits (0 for none; else the tick the client applied just before the baseline is baseline - gap); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, with a gap whether the changed ids are extrapolated (for the kind, then for all of them or each), and the changed fields, quantized and delta coded |
 | Input | ack 32 bits, applied mask 32 bits (bit i: the client applied tick ack - 1 - i), newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
 A client sends its last 3 input ticks in each packet by default (`redundancy` in
 `codec.input_client_init`, 1 to 7), so a lost packet costs no input unless 3 in a row are lost.
 
-A delta leaves out every kind and every field that has no change. The endpoint's packet format
+A delta leaves out every kind and every field that has no change. What moves steadily costs the least:
+its fields are coded against where its last two acked values lead, not against the last one (see
+[Extrapolated deltas](#extrapolated-deltas)). The endpoint's packet format
 (hello, refuse, data packets, fragments) is described at the top of `wire/endpoint/endpoint.odin` and
 `wire/endpoint/channel.odin`.
 
@@ -586,7 +588,7 @@ while the client's budget lasts:
 | leave | held, and no longer present or relevant | a despawn |
 | enter | present and relevant, not held | a spawn, every field absolute |
 | refresh | held, relevant and stale | a despawn plus a spawn on one id: every field, absolute, with no spawn or despawn event on the client |
-| fresh | held, relevant, not stale, and changed since the acked tick | a delta against the acked tick's value |
+| fresh | held, relevant, not stale, and changed since the acked tick | a delta against the acked tick's value, or the value extrapolated from it |
 
 An id with a spawn or despawn in flight gets no other op until its fate is known, and an id whose
 refresh or delta is in flight is not sent again until it changes once more, except an id the
@@ -609,7 +611,8 @@ of the budget keeps refreshes within the bound and still sends deltas; churn pas
 them.
 
 The client applies each snapshot onto its newest state, not onto a copy of the baseline: a delta
-reads only its changed ids' old values from the acked tick. It applies an increasing run of the
+reads only its changed ids' old values, from the acked tick and, when it extrapolates, the tick the
+client applied before that one. It applies an increasing run of the
 packets it receives and acks the newest with a 32-bit mask of which of the 32 ticks before it
 were applied. The server folds each packet's fate in tick order, the way the client applied it,
 so its record of what the client holds stays exact under loss, duplication and reorder. A packet
@@ -636,6 +639,24 @@ which the game calls `server_tick`. A dropped client may connect again.
 Under loss an entity's value can lag the server's by about one round trip: a change whose packet
 is lost or unacked is sent again only once its fate is known. Once the loss stops and the world
 rests, the client converges to exactly the server's relevant entities and values.
+
+### Extrapolated deltas
+
+A value that changes at a steady rate is predicted from the two newest snapshots the server knows
+the client applied: the acked tick, and the one before it. The delta then holds only the difference
+from the prediction, which is 0 for steady motion. It needs no tag and no call. It applies to
+quantized floats, wrapping angles, quaternions, enums and integers with a `min` and `max`; bools,
+bit_sets, and floats and integers without a tag are always coded against the acked tick.
+
+- The encoder picks per field, on a sample of the changed ids, whichever baseline leaves the
+  shorter differences. A value that jitters around one place keeps the plain delta.
+- Only an id whose value the client held exactly at both ticks is extrapolated. One that was stale,
+  or had an op in flight, at the earlier tick gets the plain delta.
+- The gap between the two ticks must be 15 or less. The first delta after a full snapshot has no
+  earlier tick, so it extrapolates nothing.
+- The gain shrinks as the round trip grows and as motion turns: most for constant velocity, little
+  for a player who starts and stops every few ticks.
+- The arithmetic is on the quantized integers, so both sides get the same prediction on any machine.
 
 ## Culling and budgets
 
@@ -782,7 +803,7 @@ game's `#soa` slices are `max_n` slots from the start.
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
 | Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
 | Prediction | `PRED_RING` (64) input rows; per predicted kind `PRED_RING × max_pred` slots, two blocks of `max_n` slots, and `2 × max_pred` smoothing offsets of 4 bytes per float (16 per quaternion), plus about 1.3 KiB of ids and masks per kind |
-| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or half a byte per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
+| Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or 5 bits per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
 | Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops, and 4 bytes per id of the largest kind to join owned ids into a relevant set |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
