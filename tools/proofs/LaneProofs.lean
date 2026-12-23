@@ -531,12 +531,3 @@ theorem laneRatio_bound {offset gap : UInt32} (h : offset.toNat ≤ 63) (g : gap
   · exact ⟨by decide, by decide⟩
 
 end Lane
-
-#print axioms Lane.lane_roundtrip
-#print axioms Lane.delta_roundtrip_fails
-#print axioms Lane.laneUnzz_in_range
-#print axioms Lane.lanePred_spec
-#print axioms Lane.sweepZz_eq
-#print axioms Lane.sweepPred_eq
-#print axioms Lane.sweepPred_fails_past
-#print axioms Lane.laneRatio_bound
