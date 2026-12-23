@@ -317,13 +317,106 @@ class Swarm
   get_synced() = 0
   set_count(3) = null
   sync() = null
+class Tagged
+  str "<Tagged#id>"
+  property nodes: Array[Node2D]() then Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  property curves: Array[Curve]() then Array[Curve](<Curve>, <Curve>, <Curve>)
+  property ints: Array[int]() then Array[int](1, 2, 3)
+  property by_name: {} then {"w1": <Node2D>, "w2": <Node2D>}
+  property by_node: {} then {<Node2D>: 1, <Node2D>: 2}
+  property looks: {} then {"w1": <Curve>, "w2": <Curve>}
+  property loose: {} then {"w1": null, "w2": null}
+  property bytes: PackedByteArray() then PackedByteArray(1, 2, 250)
+  property refs: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  property temper: 0 then 3
+  property seen: 0 then 0
+  property traits: 0 then 3
+  property marked: 0 then 0
+  property shown: 0 then 3
+  property picked: 0 then 3
+  property peer: null then <TaggedPeer>
+  property peers: Array[TaggedPeer]() then Array[TaggedPeer](<TaggedPeer>, <TaggedPeer>, <TaggedPeer>)
+  get_by_name() = {"w1": <Node2D>, "w2": <Node2D>}
+  get_by_node() = {<Node2D>: 1, <Node2D>: 2}
+  get_bytes() = PackedByteArray(1, 2, 250)
+  get_curves() = Array[Curve](<Curve>, <Curve>, <Curve>)
+  get_ints() = Array[int](1, 2, 3)
+  get_looks() = {"w1": <Curve>, "w2": <Curve>}
+  get_loose() = {"w1": null, "w2": null}
+  get_marked() = 0
+  get_nodes() = Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  get_peer() = <TaggedPeer>
+  get_peers() = Array[TaggedPeer](<TaggedPeer>, <TaggedPeer>, <TaggedPeer>)
+  get_picked() = 3
+  get_refs() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  get_seen() = 0
+  get_shown() = 3
+  get_temper() = 3
+  get_traits() = 3
+  set_by_name({"w1": <Node2D>, "w2": <Node2D>}) = null
+  set_by_node({<Node2D>: 1, <Node2D>: 2}) = null
+  set_bytes(PackedByteArray(1, 2, 250)) = null
+  set_curves(Array[Curve](<Curve>, <Curve>, <Curve>)) = null
+  set_ints(Array[int](1, 2, 3)) = null
+  set_looks({"w1": <Curve>, "w2": <Curve>}) = null
+  set_loose({"w1": null, "w2": null}) = null
+  set_nodes(Array[Node2D](<Node2D>, <Node2D>, <Node2D>)) = null
+  set_peer(<TaggedPeer>) = null
+  set_peers(Array[TaggedPeer](<TaggedPeer>, <TaggedPeer>, <TaggedPeer>)) = null
+  set_picked(3) = null
+  set_refs(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
+  set_shown(3) = null
+  set_temper(3) = null
+  set_traits(3) = null
+class TaggedCard
+  str "():<TaggedCard#id>"
+  property curve: null then <Curve>
+  property curves: Array[Curve]() then Array[Curve](<Curve>, <Curve>, <Curve>)
+  property who: null then <Node2D>
+  property all: Array[Node2D]() then Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  property by_name: {} then {"w1": <Node2D>, "w2": <Node2D>}
+  property by_node: {} then {<Node2D>: 1, <Node2D>: 2}
+  property any: null then <Object>
+  property refs: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  property forced: null then <Node2D>
+  property hidden: null then <Curve>
+  property seen: null then null
+  get_all() = Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  get_any() = <Object>
+  get_by_name() = {"w1": <Node2D>, "w2": <Node2D>}
+  get_by_node() = {<Node2D>: 1, <Node2D>: 2}
+  get_curve() = <Curve>
+  get_curves() = Array[Curve](<Curve>, <Curve>, <Curve>)
+  get_forced() = <Node2D>
+  get_hidden() = <Curve>
+  get_refs() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  get_seen() = null
+  get_who() = <Node2D>
+  set_all(Array[Node2D](<Node2D>, <Node2D>, <Node2D>)) = null
+  set_any(<Object>) = null
+  set_by_name({"w1": <Node2D>, "w2": <Node2D>}) = null
+  set_by_node({<Node2D>: 1, <Node2D>: 2}) = null
+  set_curve(<Curve>) = null
+  set_curves(Array[Curve](<Curve>, <Curve>, <Curve>)) = null
+  set_forced(<Node2D>) = null
+  set_hidden(<Curve>) = null
+  set_refs(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
+  set_who(<Node2D>) = null
+class TaggedPeer
+  str "<TaggedPeer#id>"
+  property owned_by: null then <Tagged>
+  property by_owner: {} then {<Tagged>: <TaggedPeer>, <Tagged>: <TaggedPeer>}
+  get_by_owner() = {<Tagged>: <TaggedPeer>, <Tagged>: <TaggedPeer>}
+  get_owned_by() = <Tagged>
+  set_by_owner({<Tagged>: <TaggedPeer>, <Tagged>: <TaggedPeer>}) = null
+  set_owned_by(<Tagged>) = null
 class Taker
   str "<Taker#id>"
   property saw: "" then "Ab, cd ef"
   property held: null then <Node>
   property list: Array() then Array(1, 2, 3)
   property dict: {} then {"a": 1, "b": 2}
-  property team: Array[Node]() then Array[Node]()
+  property team: Array[Node]() then Array[Node](<Node>, <Node>, <Node>)
   property posts: {} then {"w1": <Node>, "w2": <Node>}
   property ints: Array[int]() then Array[int](1, 2, 3)
   property kept: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
@@ -338,7 +431,7 @@ class Taker
   get_list() = Array(1, 2, 3)
   get_posts() = {"w1": <Node>, "w2": <Node>}
   get_saw() = "Ab, cd ef"
-  get_team() = Array[Node]()
+  get_team() = Array[Node](<Node>, <Node>, <Node>)
   ghost_callable() = Callable(2) -> null
   listen() = null
   node_callable() = Callable(2) -> null
@@ -350,7 +443,7 @@ class Taker
   set_list(Array(1, 2, 3)) = null
   set_posts({"w1": <Node>, "w2": <Node>}) = null
   set_saw("Ab, cd ef") = null
-  set_team(Array(1, 2, 3)) = null
+  set_team(Array[Node](<Node>, <Node>, <Node>)) = null
   take_any({null: <Node>}) = null
   take_both(3, Array[Node](<Node>, <Node>, <Node>), 3, {"w1": <Node>, "w2": <Node>}) = 6
   take_dicts(Array(null, null, null)) = null

@@ -1,0 +1,275 @@
+extends SceneTree
+
+# What the field tags of Tagged (src/tags.odin) register, held against the same fields as GDScript
+# exports, and what a scene saved with them holds.
+
+
+# Tagged's fields as a script exports them, with the accessors a script would write for them.
+class Twin:
+	extends Node
+	@export var nodes: Array[Node2D] = []
+	@export var curves: Array[Curve] = []
+	@export var ints: Array[int] = []
+	@export var by_name: Dictionary[String, Node2D] = {}
+	@export var by_node: Dictionary[Node2D, int] = {}
+	@export var looks: Dictionary[String, Curve] = {}
+	@export var loose: Dictionary[String, Variant] = {}
+	@export var bytes: PackedByteArray = []
+	@export_storage var temper: Tagged.Temper = Tagged.CALM
+
+	func get_nodes() -> Array[Node2D]:
+		return nodes
+
+	func set_nodes(value: Array[Node2D]) -> void:
+		nodes = value
+
+	func get_curves() -> Array[Curve]:
+		return curves
+
+	func set_curves(value: Array[Curve]) -> void:
+		curves = value
+
+	func get_ints() -> Array[int]:
+		return ints
+
+	func set_ints(value: Array[int]) -> void:
+		ints = value
+
+	func get_by_name() -> Dictionary[String, Node2D]:
+		return by_name
+
+	func set_by_name(value: Dictionary[String, Node2D]) -> void:
+		by_name = value
+
+	func get_by_node() -> Dictionary[Node2D, int]:
+		return by_node
+
+	func set_by_node(value: Dictionary[Node2D, int]) -> void:
+		by_node = value
+
+	func get_looks() -> Dictionary[String, Curve]:
+		return looks
+
+	func set_looks(value: Dictionary[String, Curve]) -> void:
+		looks = value
+
+	func get_loose() -> Dictionary[String, Variant]:
+		return loose
+
+	func set_loose(value: Dictionary[String, Variant]) -> void:
+		loose = value
+
+	func get_bytes() -> PackedByteArray:
+		return bytes
+
+	func set_bytes(value: PackedByteArray) -> void:
+		bytes = value
+
+
+const CONTAINERS: PackedStringArray = ["nodes", "curves", "ints", "by_name", "by_node", "looks", "loose", "bytes"]
+const SCENE: String = "user://tags_test.tscn"
+const CARD: String = "user://tags_test.tres"
+
+var _failures: int = 0
+var _checks: int = 0
+
+
+func _initialize() -> void:
+	_check_hints()
+	_check_usage()
+	_check_analyzer()
+	_check_scene()
+	_check_unsaved()
+	_check_card()
+	if _failures == 0:
+		print("tags: PASS %d checks" % _checks)
+	else:
+		print("tags: FAIL %d of %d checks" % [_failures, _checks])
+	quit()
+
+
+func _expect(what: String, got: Variant, want: Variant) -> void:
+	_checks += 1
+	if got == want:
+		return
+	_failures += 1
+	print("tags: %s gave %s, not %s" % [what, got, want])
+
+
+# What a property, an argument or a return states of its type.
+func _stated(p: Dictionary) -> Array:
+	return [p.type, p.hint, p.hint_string, p.class_name]
+
+
+func _named(list: Array[Dictionary], what: String) -> Dictionary:
+	for d: Dictionary in list:
+		if d.name == what:
+			return d
+	return {}
+
+
+# The property states what the inspector and a saved scene read, the getter and the setter what the
+# analyzer reads: each as GDScript states it.
+func _check_hints() -> void:
+	var twin: Twin = Twin.new()
+	var tagged: Tagged = Tagged.new()
+	for field: String in CONTAINERS:
+		_expect(
+			field,
+			_stated(_named(tagged.get_property_list(), field)),
+			_stated(_named(twin.get_property_list(), field)),
+		)
+		var getter: String = "get_" + field
+		_expect(
+			getter,
+			_stated(_named(tagged.get_method_list(), getter)["return"]),
+			_stated(_named(twin.get_method_list(), getter)["return"]),
+		)
+		var setter: String = "set_" + field
+		_expect(
+			setter,
+			_stated(_named(tagged.get_method_list(), setter).args[0]),
+			_stated(_named(twin.get_method_list(), setter).args[0]),
+		)
+	_expect("refs", _stated(_named(tagged.get_property_list(), "refs")), [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "24:RefCounted", &""])
+	_expect(
+		"get_refs",
+		_stated(_named(tagged.get_method_list(), "get_refs")["return"]),
+		[TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "RefCounted", &""],
+	)
+	# A hint tag on an enum or a bit_set field gives its own names, not the type's.
+	var mine: Array[Dictionary] = tagged.get_property_list()
+	_expect("shown", _stated(_named(mine, "shown")), [TYPE_INT, PROPERTY_HINT_ENUM, "Quiet:0,Loud:1", &""])
+	_expect("picked", _stated(_named(mine, "picked")), [TYPE_INT, PROPERTY_HINT_FLAGS, "Timid:1", &""])
+	# Two classes that name each other, both registered before their fields, each find the other.
+	var peer: TaggedPeer = TaggedPeer.new()
+	var theirs: Array[Dictionary] = peer.get_property_list()
+	_expect("peer", _stated(_named(mine, "peer")), [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE, "TaggedPeer", &"TaggedPeer"])
+	_expect("peers", _stated(_named(mine, "peers")), [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "24/34:TaggedPeer", &""])
+	_expect("owned_by", _stated(_named(theirs, "owned_by")), [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE, "Tagged", &"Tagged"])
+	_expect("by_owner", _stated(_named(theirs, "by_owner")), [TYPE_DICTIONARY, PROPERTY_HINT_TYPE_STRING, "24/34:Tagged;24/34:TaggedPeer", &""])
+	peer.free()
+	twin.free()
+	tagged.free()
+
+
+# A property out of the inspector or out of the scene still says that it is an enum or a bitfield.
+func _check_usage() -> void:
+	var twin: Twin = Twin.new()
+	var tagged: Tagged = Tagged.new()
+	var mine: Array[Dictionary] = tagged.get_property_list()
+	var stored: Dictionary = _named(twin.get_property_list(), "temper")
+	_expect("temper", _named(mine, "temper").class_name, stored.class_name)
+	_expect("temper usage", _named(mine, "temper").usage, stored.usage & ~PROPERTY_USAGE_SCRIPT_VARIABLE)
+	var shown: int = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY
+	_expect("seen usage", _named(mine, "seen").usage, shown | PROPERTY_USAGE_CLASS_IS_ENUM)
+	_expect("traits usage", _named(mine, "traits").usage, PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CLASS_IS_BITFIELD)
+	_expect("marked usage", _named(mine, "marked").usage, shown | PROPERTY_USAGE_CLASS_IS_BITFIELD)
+	twin.free()
+	tagged.free()
+
+
+# A script infers an element's type from the field, which the analyzer refuses for an element of
+# no known type.
+func _check_analyzer() -> void:
+	for line: String in [
+		"var v := t.nodes[0]",
+		"var v := t.curves[0]",
+		"var v := t.ints[0]",
+		"var v := t.by_name[\"a\"]",
+		"var v := t.looks[\"a\"]",
+	]:
+		var script: GDScript = GDScript.new()
+		script.source_code = "static func f(t: Tagged) -> void:\n\t%s\n\tprint(v)\n" % line
+		_expect(line, script.reload(), OK)
+
+
+# A scene keeps a node in a field as the path to it, and finds its own node there again.
+func _check_scene() -> void:
+	var before: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	var root: Node2D = Node2D.new()
+	var kid: Node2D = Node2D.new()
+	kid.name = "Kid"
+	root.add_child(kid)
+	kid.owner = root
+	var tagged: Tagged = Tagged.new()
+	tagged.name = "Tagged"
+	root.add_child(tagged)
+	tagged.owner = root
+	tagged.nodes = [kid]
+	tagged.by_name = {"kid": kid}
+	tagged.by_node = {kid: 3}
+	var packed: PackedScene = PackedScene.new()
+	_expect("pack", packed.pack(root), OK)
+	_expect("save", ResourceSaver.save(packed, SCENE), OK)
+	root.free()
+	packed = null
+	var text: String = FileAccess.get_file_as_string(SCENE)
+	_expect("node paths in the scene", text.count("NodePath(\"../Kid\")"), 3)
+	_expect("objects in the scene", text.count("Object("), 0)
+
+	packed = ResourceLoader.load(SCENE, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var back: Node = packed.instantiate()
+	packed = null
+	var own: Node = back.get_node(^"Kid")
+	var loaded: Tagged = back.get_node(^"Tagged")
+	_expect("nodes of the loaded scene", loaded.nodes, [own])
+	_expect("by_name of the loaded scene", loaded.by_name, {"kid": own})
+	_expect("by_node of the loaded scene", loaded.by_node, {own: 3})
+	back.free()
+	_expect("objects left", int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before, 0)
+	DirAccess.remove_absolute(SCENE)
+
+
+# A field that a file cannot hold is neither saved nor shown, as GDScript refuses to export it: an
+# object that is neither a resource nor a node, and a node in a class that is no node.
+func _check_unsaved() -> void:
+	var tagged: Tagged = Tagged.new()
+	var card: TaggedCard = TaggedCard.new()
+	var mine: Array[Dictionary] = tagged.get_property_list()
+	_expect("usage of a node class's nodes", _named(mine, "nodes").usage, PROPERTY_USAGE_DEFAULT)
+	_expect("usage of a node class's peer", _named(mine, "peer").usage, PROPERTY_USAGE_DEFAULT)
+	_expect("usage of refs", _named(mine, "refs").usage, PROPERTY_USAGE_NONE)
+	var theirs: Array[Dictionary] = card.get_property_list()
+	for field: String in ["curve", "curves"]:
+		_expect("usage of a card's " + field, _named(theirs, field).usage, PROPERTY_USAGE_DEFAULT)
+	for field: String in ["who", "all", "by_name", "by_node", "any", "refs"]:
+		_expect("usage of a card's " + field, _named(theirs, field).usage, PROPERTY_USAGE_NONE)
+	_expect("usage of a card's forced", _named(theirs, "forced").usage, PROPERTY_USAGE_STORAGE)
+	_expect("usage of a card's hidden", _named(theirs, "hidden").usage, PROPERTY_USAGE_STORAGE)
+	_expect("usage of a card's seen", _named(theirs, "seen").usage, PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY)
+	_expect("class of a card's who", _named(theirs, "who").class_name, &"Node2D")
+	tagged.free()
+
+
+# A resource's node fields work from a script, and its file holds none of them.
+func _check_card() -> void:
+	var before: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	var hero: Node2D = Node2D.new()
+	var card: TaggedCard = TaggedCard.new()
+	card.curve = Curve.new()
+	card.who = hero
+	card.all = [hero]
+	card.by_name = {"hero": hero}
+	card.by_node = {hero: 1}
+	card.any = hero
+	_expect("who", card.who, hero)
+	_expect("all", card.all, [hero])
+	_expect("by_name", card.by_name, {"hero": hero})
+	_expect("by_node", card.by_node, {hero: 1})
+	_expect("any", card.any, hero)
+	_expect("save a card", ResourceSaver.save(card, CARD), OK)
+	card = null
+	var text: String = FileAccess.get_file_as_string(CARD)
+	_expect("objects in the card's file", text.count("Object("), 0)
+	for field: String in ["who", "all", "by_name", "by_node", "any"]:
+		_expect(field + " in the card's file", text.contains("\n%s = " % field), false)
+	_expect("curve in the card's file", text.contains("\ncurve = SubResource("), true)
+
+	card = ResourceLoader.load(CARD, "", ResourceLoader.CACHE_MODE_IGNORE)
+	_expect("curve of the loaded card", card.curve is Curve, true)
+	_expect("who of the loaded card", card.who, null)
+	card = null
+	hero.free()
+	_expect("objects left by the card", int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before, 0)
+	DirAccess.remove_absolute(CARD)
