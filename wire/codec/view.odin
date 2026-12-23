@@ -347,12 +347,11 @@ worker_free :: proc(wk: ^Worker) {
 @(private)
 view_server_destroy :: proc(s: ^Server) {
 	v := &s.view
-	for k in 0 ..< len(v.holds) {
-		delete(v.holds[k], s.allocator)
-		delete(v.waiting[k], s.allocator)
-		delete(v.changed[k], s.allocator)
-		delete(v.since[k], s.allocator)
-	}
+	// One loop each: when view_server_init failed, some of the four are nil and some not.
+	for x in v.holds { delete(x, s.allocator) }
+	for x in v.waiting { delete(x, s.allocator) }
+	for x in v.changed { delete(x, s.allocator) }
+	for x in v.since { delete(x, s.allocator) }
 	delete(v.holds, s.allocator)
 	delete(v.waiting, s.allocator)
 	delete(v.changed, s.allocator)

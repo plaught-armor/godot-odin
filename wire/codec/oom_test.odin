@@ -44,6 +44,40 @@ oom_done :: proc(t: ^testing.T, o: ^Oom, what: string) {
 @(private = "file")
 quiet :: proc(level: transport.Log_Level, msg: string) {}
 
+// Every allocation of a server, a peer and a worker fails in turn: the init says so, and the
+// destroys free the rest.
+@(test)
+test_init_out_of_memory :: proc(t: ^testing.T) {
+	c, _ := test_codec()
+	ships := make(#soa[]Test_Ship, 70)
+	units := make(#soa[]Test_Unit, 130)
+	defer { delete(ships); delete(units) }
+	at := 1
+	for ; at < 200; at += 1 {
+		o: Oom
+		a := oom_init(&o, at)
+		s := new(Server)
+		wk := new(Worker)
+		p := new(Peer)
+		defer { free(s); free(wk); free(p) }
+		ok := server_init(s, &c, {70, 130}, {&ships, &units}, a, quiet)
+		if ok {
+			ok = peer_init(s, p)
+			if ok {
+				ok = worker_init(s, wk)
+				worker_destroy(wk)
+				peer_destroy(s, p)
+			}
+			server_destroy(s)
+		}
+		hit := o.n >= at
+		testing.expectf(t, ok != hit, "allocation %d: hit %v, ok %v", at, hit, ok)
+		oom_done(t, &o, "init")
+		if !hit { break }
+	}
+	testing.expect(t, at > 30 && at < 200)
+}
+
 // How many of peers track each id, against the server's hold counts.
 @(private = "file")
 holds_match :: proc(s: ^Server, peers: []^Peer) -> bool {
