@@ -15,17 +15,6 @@ of the same method is such a one, or the proc is written by hand and does not de
 | `string_format` | `placeholder` | `"{_}"` |
 | `string_lpad` | `character` | `" "` |
 | `string_rpad` | `character` | `" "` |
-| `transform2d_looking_at` | `target` | `Vector2(0, 0)` |
-| `quaternion_get_euler` | `order` | `2` |
-| `basis_get_euler` | `order` | `2` |
-| `basis_looking_at` | `up` | `Vector3(0, 1, 0)` |
-| `basis_looking_at` | `use_model_front` | `false` |
-| `basis_from_euler` | `order` | `2` |
-| `transform3d_looking_at` | `up` | `Vector3(0, 1, 0)` |
-| `transform3d_looking_at` | `use_model_front` | `false` |
-| `projection_create_perspective` | `flip_fov` | `false` |
-| `projection_create_orthogonal_aspect` | `flip_fov` | `false` |
-| `projection_create_frustum_aspect` | `flip_fov` | `false` |
 | `string_name_format` | `placeholder` | `"{_}"` |
 | `string_name_lpad` | `character` | `" "` |
 | `string_name_rpad` | `character` | `" "` |

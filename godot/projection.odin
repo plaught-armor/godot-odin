@@ -114,7 +114,7 @@ projection_create_light_atlas_rect :: proc "contextless" (rect: Rect2) -> Projec
 
 // Projection::set_perspective: the identity when the depth range, the half angle's sine or the
 // aspect is zero.
-projection_create_perspective :: proc "contextless" (fovy: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool) -> Projection {
+projection_create_perspective :: proc "contextless" (fovy: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool = false) -> Projection {
 	fov, a, n, f := f32(fovy), f32(aspect), f32(z_near), f32(z_far)
 	if flip_fov { fov = proj_flip_fovy(fov, a) }
 	radians := f32(f64(fov) / 2.0 * P_DEG_TO_RAD_D)
@@ -181,7 +181,7 @@ projection_create_orthogonal :: proc "contextless" (left: f64, right: f64, botto
 	return proj_orthogonal(f32(left), f32(right), f32(bottom), f32(top), f32(z_near), f32(z_far))
 }
 
-projection_create_orthogonal_aspect :: proc "contextless" (size: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool) -> Projection {
+projection_create_orthogonal_aspect :: proc "contextless" (size: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool = false) -> Projection {
 	s, a := f32(size), f32(aspect)
 	if !flip_fov { s *= a }
 	return proj_orthogonal(-s / 2, +s / 2, -s / a / 2, +s / a / 2, f32(z_near), f32(z_far))
@@ -193,7 +193,7 @@ projection_create_frustum :: proc "contextless" (left: f64, right: f64, bottom: 
 	return proj_of(c)
 }
 
-projection_create_frustum_aspect :: proc "contextless" (size: f64, aspect: f64, offset: Vector2, z_near: f64, z_far: f64, flip_fov: bool) -> Projection {
+projection_create_frustum_aspect :: proc "contextless" (size: f64, aspect: f64, offset: Vector2, z_near: f64, z_far: f64, flip_fov: bool = false) -> Projection {
 	s, a := f32(size), f32(aspect)
 	if !flip_fov { s *= a }
 	c := PROJ_IDENTITY

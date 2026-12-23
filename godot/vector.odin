@@ -440,7 +440,7 @@ vector3_octahedron_decode :: proc "contextless" (uv: Vector2) -> Vector3 {
 @(private) v3_rotated :: #force_inline proc "contextless" (v, axis: Vector3, angle: f32) -> Vector3 {
 	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
-		return {v_dot(B_IDENTITY.x, v), v_dot(B_IDENTITY.y, v), v_dot(B_IDENTITY.z, v)}
+		return {v_dot(Basis_IDENTITY.x, v), v_dot(Basis_IDENTITY.y, v), v_dot(Basis_IDENTITY.z, v)}
 	}
 	sine, cosine := m_sincos(angle)
 	b := b_axis_sin_cos(axis, sine, cosine)

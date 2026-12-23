@@ -17,9 +17,6 @@ package godot
 import "core:c/libc"
 import "core:math"
 
-@(private) T2_IDENTITY :: Transform2D{{1, 0}, {0, 1}, {0, 0}}
-@(private) T3_IDENTITY :: Transform3D{B_IDENTITY, {0, 0, 0}}
-
 // `(float)Math::TAU` and `(float)Math::PI`.
 @(private) TAU_F32 :: f32(math.TAU)
 @(private) PI_F32 :: f32(math.PI)
@@ -88,7 +85,7 @@ import "core:math"
 	return r
 }
 
-transform2d_new_default :: proc "contextless" () -> (__r: Transform2D) { return T2_IDENTITY }
+transform2d_new_default :: proc "contextless" () -> (__r: Transform2D) { return Transform2D_IDENTITY }
 transform2d_new_from_transform2d :: proc "contextless" (from: Transform2D) -> (__r: Transform2D) { return from }
 transform2d_new_from_float_vector2 :: proc "contextless" (rotation: f64, position: Vector2) -> (__r: Transform2D) {
 	return t2_from_rotation(f32(rotation), position)
@@ -175,7 +172,7 @@ transform2d_is_finite :: proc "contextless" (self: ^Transform2D) -> bool {
 }
 // The rotation of this transform, turned toward the target as seen through the affine inverse,
 // then set as set_rotation does: the scale read first, the basis columns renormalized after.
-transform2d_looking_at :: proc "contextless" (self: ^Transform2D, target: Vector2) -> Transform2D {
+transform2d_looking_at :: proc "contextless" (self: ^Transform2D, target: Vector2 = {}) -> Transform2D {
 	t := self^
 	r := t2_from_rotation(t2_get_rotation(t), t.origin)
 	tp := t2_xform(t2_affine_inverse(t), target) * t2_get_scale(t)
@@ -194,7 +191,7 @@ transform2d_looking_at :: proc "contextless" (self: ^Transform2D, target: Vector
 	return {v_dot(b.x, v), v_dot(b.y, v), v_dot(b.z, v)}
 }
 
-transform3d_new_default :: proc "contextless" () -> (__r: Transform3D) { return T3_IDENTITY }
+transform3d_new_default :: proc "contextless" () -> (__r: Transform3D) { return Transform3D_IDENTITY }
 transform3d_new_from_transform3d :: proc "contextless" (from: Transform3D) -> (__r: Transform3D) { return from }
 transform3d_new_from_basis_vector3 :: proc "contextless" (basis: Basis, origin: Vector3) -> (__r: Transform3D) {
 	return {basis, origin}
@@ -240,11 +237,11 @@ transform3d_translated :: proc "contextless" (self: ^Transform3D, offset: Vector
 transform3d_translated_local :: proc "contextless" (self: ^Transform3D, offset: Vector3) -> Transform3D {
 	return {self.basis, self.origin + t3_basis_xform(self.basis, offset)}
 }
-transform3d_looking_at :: proc "contextless" (self: ^Transform3D, target: Vector3, up: Vector3, use_model_front: bool) -> Transform3D {
+transform3d_looking_at :: proc "contextless" (self: ^Transform3D, target: Vector3, up: Vector3 = Vector3_UP, use_model_front: bool = false) -> Transform3D {
 	o := self.origin
 	if math_checks && m_is_equal_approx(o.x, target.x) && m_is_equal_approx(o.y, target.y) && m_is_equal_approx(o.z, target.z) {
 		math_error("The transform's origin and target can't be equal.")
-		return T3_IDENTITY
+		return Transform3D_IDENTITY
 	}
 	return {basis_looking_at(target - o, up, use_model_front), o}
 }

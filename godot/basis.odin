@@ -20,8 +20,6 @@ import "core:math"
 
 @(private) Basis_Rows :: [3]Vector3
 
-@(private) B_IDENTITY :: Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
-
 // `1.0f - epsilon` with get_euler's epsilon of 0.00000025, as the engine's compiler folds it in
 // single precision, by bits, because Odin folds constant expressions at higher precision.
 @(private) B_EULER_LIMIT :: f32(0h3f7ffffc)
@@ -61,7 +59,7 @@ import "core:math"
 @(private) b_axis_angle :: #force_inline proc "contextless" (axis: Vector3, angle: f32) -> Basis {
 	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
-		return B_IDENTITY
+		return Basis_IDENTITY
 	}
 	sine, cosine := m_sincos(angle)
 	return b_axis_sin_cos(axis, sine, cosine)
@@ -178,7 +176,7 @@ import "core:math"
 	return transmute(Quaternion)(q4(from) * scale0 + q4(to1) * scale1)
 }
 
-basis_new_default :: proc "contextless" () -> (__r: Basis) { return B_IDENTITY }
+basis_new_default :: proc "contextless" () -> (__r: Basis) { return Basis_IDENTITY }
 basis_new_from_basis :: proc "contextless" (from: Basis) -> (__r: Basis) { return from }
 basis_new_from_quaternion :: proc "contextless" (from: Quaternion) -> (__r: Basis) { return b_from_quaternion(from) }
 basis_new_from_vector3_float :: proc "contextless" (axis: Vector3, angle: f64) -> (__r: Basis) {
@@ -279,17 +277,17 @@ basis_get_rotation_quaternion :: proc "contextless" (self: ^Basis) -> Quaternion
 	return b_get_quaternion(m)
 }
 
-basis_looking_at :: proc "contextless" (target: Vector3, up: Vector3, use_model_front: bool) -> Basis {
+basis_looking_at :: proc "contextless" (target: Vector3, up: Vector3 = Vector3_UP, use_model_front: bool = false) -> Basis {
 	// Three components each under CMP_EPSILON give a squared length under 3e-10, so a longer vector
 	// skips the per-component test. A NaN length fails the compare and takes the full test.
 	NOT_ZERO :: f32(4e-10)
 	if math_checks && !(v_dot(target, target) >= NOT_ZERO) && v_all(target, m_is_zero_approx) {
 		math_error("The target vector can't be zero.")
-		return B_IDENTITY
+		return Basis_IDENTITY
 	}
 	if math_checks && v_all(up, m_is_zero_approx) {
 		math_error("The up vector can't be zero.")
-		return B_IDENTITY
+		return Basis_IDENTITY
 	}
 	v_z := v_normalized(target, V3_NOT_FINITE)
 	if !use_model_front { v_z = -v_z }
@@ -309,7 +307,7 @@ basis_from_scale :: proc "contextless" (scale: Vector3) -> Basis {
 // Basis::from_euler: one rotation per axis, multiplied in the order's sequence. The engine takes
 // the order as a 32-bit enum, so only the low 32 bits of `order` count; any other value fails its
 // check and leaves the identity.
-basis_from_euler :: proc "contextless" (euler: Vector3, order: i64) -> Basis {
+basis_from_euler :: proc "contextless" (euler: Vector3, order: i64 = 2) -> Basis {
 	s, c := m_sincos(euler.x)
 	xm := Basis{{1, 0, 0}, {0, c, -s}, {0, s, c}}
 	s, c = m_sincos(euler.y)
@@ -325,13 +323,13 @@ basis_from_euler :: proc "contextless" (euler: Vector3, order: i64) -> Basis {
 	case 5: return b_mul(b_mul(zm, ym), xm)
 	}
 	math_error("Invalid Euler order parameter.")
-	return B_IDENTITY
+	return Basis_IDENTITY
 }
 
 // Basis::get_euler, one proc per order. Each tests its sine entry against 1 - 0.00000025 to
 // either side, so a NaN falls to the last case, as there. XYZ and YXZ take a shortcut on an exact
 // rotation about their middle axis.
-basis_get_euler :: proc "contextless" (self: ^Basis, order: i64) -> Vector3 {
+basis_get_euler :: proc "contextless" (self: ^Basis, order: i64 = 2) -> Vector3 {
 	m := transmute(Basis_Rows)self^
 	switch i32(order) {
 	case 0: return b_euler_xyz(m)

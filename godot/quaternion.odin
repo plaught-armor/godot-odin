@@ -17,8 +17,6 @@ package godot
 
 import gde "../gdextension"
 
-@(private) Q_IDENTITY :: Quaternion{0, 0, 0, 1}
-
 // `1 - CMP_EPSILON` as the engine's compiler folds it, in double, by bits, because Odin folds
 // constant expressions at higher precision.
 @(private) Q_AXIS_LIMIT :: f64(0h3fefffeb074a771d)
@@ -69,7 +67,7 @@ import gde "../gdextension"
 @(private) q_inverse :: #force_inline proc "contextless" (q: Quaternion) -> Quaternion {
 	if math_checks && !q_is_normalized(q) {
 		math_error(Q_NOT_NORMALIZED)
-		return Q_IDENTITY
+		return Quaternion_IDENTITY
 	}
 	return {-q.x, -q.y, -q.z, q.w}
 }
@@ -96,7 +94,7 @@ import gde "../gdextension"
 @(private) q_from_axis_angle :: #force_inline proc "contextless" (axis: Vector3, angle: f32) -> Quaternion {
 	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
-		return Q_IDENTITY
+		return Quaternion_IDENTITY
 	}
 	d := m_sqrt(v_dot(axis, axis))
 	if d == 0 { return {} }
@@ -110,7 +108,7 @@ import gde "../gdextension"
 	v := Vector3{q.x, q.y, q.z}
 	theta := m_sqrt(v_dot(v, v))
 	v = v_normalized(v, V3_NOT_FINITE)
-	if f64(theta) < 0.00001 || !v_is_normalized(v) { return Q_IDENTITY }
+	if f64(theta) < 0.00001 || !v_is_normalized(v) { return Quaternion_IDENTITY }
 	return q_from_axis_angle(v, theta)
 }
 
@@ -143,11 +141,11 @@ import gde "../gdextension"
 @(private) q_spherical_cubic :: proc "contextless" (from, b, pre_a, post_b: Quaternion, w, b_t, pre_t, post_t: f32, $IN_TIME: bool) -> Quaternion {
 	if math_checks && !q_is_normalized(from) {
 		math_error("The start quaternion must be normalized.")
-		return Q_IDENTITY
+		return Quaternion_IDENTITY
 	}
 	if math_checks && !q_is_normalized(b) {
 		math_error("The end quaternion must be normalized.")
-		return Q_IDENTITY
+		return Quaternion_IDENTITY
 	}
 	from_q := b_rotation_quaternion(b_from_quaternion(from))
 	pre_q := b_rotation_quaternion(b_from_quaternion(pre_a))
@@ -195,14 +193,14 @@ import gde "../gdextension"
 @(private) q_from_arc :: proc "contextless" (v0, v1: Vector3) -> Quaternion {
 	if math_checks && (v_all(v0, m_is_zero_approx) || v_all(v1, m_is_zero_approx)) {
 		math_error("The vectors must not be zero.")
-		return Q_IDENTITY
+		return Quaternion_IDENTITY
 	}
 	n0 := v_normalized(v0, V3_NOT_FINITE)
 	n1 := v_normalized(v1, V3_NOT_FINITE)
 	d := v_dot(n0, n1)
 	q: Quaternion
 	if m_abs(d) > Q_ALMOST_ONE {
-		if d >= 0 { return Q_IDENTITY }
+		if d >= 0 { return Quaternion_IDENTITY }
 		axis := v3_any_perpendicular(n0)
 		q = {axis.x, axis.y, axis.z, 0}
 	} else {
@@ -217,7 +215,7 @@ import gde "../gdextension"
 	return q_normalized(q)
 }
 
-quaternion_new_default :: proc "contextless" () -> (__r: Quaternion) { return Q_IDENTITY }
+quaternion_new_default :: proc "contextless" () -> (__r: Quaternion) { return Quaternion_IDENTITY }
 quaternion_new_from_quaternion :: proc "contextless" (from: Quaternion) -> (__r: Quaternion) { return from }
 quaternion_new_from_basis :: proc "contextless" (from: Basis) -> (__r: Quaternion) { return b_get_quaternion(from) }
 quaternion_new_from_vector3_float :: proc "contextless" (axis: Vector3, angle: f64) -> (__r: Quaternion) {
@@ -256,7 +254,7 @@ quaternion_slerpni :: proc "contextless" (self: ^Quaternion, to: Quaternion, wei
 	from, w := self^, f32(weight)
 	if math_checks && (!q_is_normalized(from) || !q_is_normalized(to)) {
 		math_error("The quaternions to slerpni must be normalized.")
-		return Q_IDENTITY
+		return Quaternion_IDENTITY
 	}
 	dot := q_dot(from, to)
 	if m_abs(dot) > 0.9999 { return from }
@@ -279,7 +277,7 @@ quaternion_spherical_cubic_interpolate_in_time :: proc "contextless" (self: ^Qua
 }
 
 // Quaternion::get_euler: the Euler angles of its basis, after the engine's normalized check.
-quaternion_get_euler :: proc "contextless" (self: ^Quaternion, order: i64) -> Vector3 {
+quaternion_get_euler :: proc "contextless" (self: ^Quaternion, order: i64 = 2) -> Vector3 {
 	if math_checks && !q_is_normalized(self^) {
 		math_error(Q_NOT_NORMALIZED)
 		return {}
