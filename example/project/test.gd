@@ -11,7 +11,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 9
+const CHECKS: int = 10
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -111,6 +111,7 @@ func _initialize() -> void:
 	failures += _check_bag()
 	failures += _check_extras()
 	failures += _check_waits()
+	failures += _check_glyphs()
 	_failures = failures
 
 
@@ -8324,6 +8325,18 @@ func _start_timed_wait() -> void:
 	if not _timed.waiting() or Sleeper.state(0) != _timed_from:
 		print("FAIL: wait_time did not wait")
 		_failures += 1
+
+
+# A virtual that returns a plain address, which the engine reads the glyphs at.
+func _check_glyphs() -> int:
+	var failures: int = 0
+	var server: Glyphs = Glyphs.new()
+	var glyphs: Array[Dictionary] = server.shaped_text_get_glyphs(RID())
+	if glyphs.size() != 2 or glyphs[0].advance != 4.5 or glyphs[0].index != 77 or glyphs[1].start != 5 or glyphs[1].index != 88:
+		print("FAIL: the Odin text server's glyphs read as %s" % [glyphs])
+		failures += 1
+	_checks_ended += 1
+	return failures
 
 
 func _check_timed_wait() -> int:

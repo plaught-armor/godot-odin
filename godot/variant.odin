@@ -299,12 +299,14 @@ object_to_slot :: proc "contextless" (p: gde.TypePtr, obj: rawptr) {
 
 // Writes `value` into a ptrcall return slot, which the engine has already constructed; a counted
 // value moves in, so the caller gives up its reference. An instance goes in as its object and a
-// RefCounted one moves in too: return a kept instance through `share`.
+// RefCounted one moves in too: return a kept instance through `share`. A plain `rawptr`, which only
+// an engine virtual returns, is the address itself.
 to_slot :: #force_inline proc "contextless" (p: gde.TypePtr, value: $A) {
 	when A == bool { (^u8)(p)^ = 1 if value else 0 }
 	else when intrinsics.type_is_integer(A) || intrinsics.type_is_enum(A) { (^i64)(p)^ = i64(value) }
 	else when intrinsics.type_is_bit_set(A) { (^i64)(p)^ = bits_of(value) }
 	else when intrinsics.type_is_float(A) { (^f64)(p)^ = f64(value) }
+	else when A == rawptr { (^rawptr)(p)^ = value }
 	else when intrinsics.type_base_type(A) == rawptr { object_to_slot(p, rawptr(value)) }
 	else when intrinsics.type_is_pointer(A) { object_to_slot(p, rawptr(object_of(value)) if value != nil else nil) }
 	else when A == Variant {
