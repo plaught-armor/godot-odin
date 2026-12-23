@@ -239,6 +239,10 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable` or `callable_data`, and if so the `self` it carries (nil for the plain form and for `callable_data`). False for any other Callable. |
 | `call_deferred(self, f, binds: ..Variant)`, `call_deferred(f, binds: ..Variant)` | Calls `f` once at the end of the frame with `binds` as all its arguments, as GDScript's `call_deferred` does. The binds move in. The instance form is skipped if `self`'s object is freed first. |
 
+These procs return nothing. Where the engine wants an answer, as `performance_add_custom_monitor`,
+`Control.set_drag_forwarding` and `MultiplayerSpawner.spawn_function` do, register the proc with
+`method` and name it: `callable_new(godot.Object(godot.object_of(self)), godot.intern("queued"))`.
+
 Who owns the data of `callable_data`:
 
 - With a `release: proc(data: ^D)`, the Callable owns `data`. Every copy of a Callable (a
@@ -267,6 +271,12 @@ c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5
 |---|---|
 | `override_<class>_<virtual>(c, f)` | Generated, one per engine virtual: `override_node_process`, `override_node_ready`, `override_editor_plugin_get_plugin_name`... The compiler checks `f`'s signature against the virtual. The class must extend `<class>` and override a virtual once; anything else stops at load with an error. |
 | `override(c, engine_class, name, hash, f)` | The raw form the generated procs call. |
+
+A script that extends the class and defines the same virtual replaces the override: only the script's
+`_ready` or `_process` runs, with no error, and it cannot call yours, since `super()` does not compile
+there. The engine treats every extension class so. What must run under any script goes in the class's
+`notification` proc, which runs either way, as `onready` fields are filled either way. To give scripts
+a hook of their own, declare a script virtual and call it from your override.
 
 ## Script virtuals
 

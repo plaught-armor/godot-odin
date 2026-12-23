@@ -222,7 +222,8 @@ What each call does:
   connects an Odin handler to it with the same check.
 - **`godot.override_<class>_<virtual>`** procs, one per engine virtual (`override_node_process`,
   `override_node_ready`, `override_node_input`...), make your proc the override. The compiler
-  checks its signature.
+  checks its signature. A script that extends the class and defines the same virtual runs in place
+  of yours: see [Engine virtuals](api/core.md#engine-virtuals).
 
 Register a class before any method that takes it as a parameter (`^Walker`), and run
 `godot.enumerate` before `fields` or `method` meets that enum.

@@ -200,10 +200,11 @@ The library's context sends Odin's own reporting to the engine too:
 
 - `core:log` lines go through `engine_logger`: debug and info as `print`, warnings as `warn`, errors
   and fatal lines as `error`.
-- A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
-  it as `error` and stops the process.
-- A failed bounds check skips the context: Odin's runtime prints its index and range to stderr only,
-  then traps, which the crash report below catches.
+- A `panic`, failed `assert`, failed type assertion or failed bounds or slice check goes through
+  `assertion_failure`, which logs it as `error` and stops the process.
+- A failed bounds or slice check in a `"contextless"` proc has no context to go through: Odin's
+  runtime prints its index and range to stderr only, then traps, which the crash report below
+  catches.
 
 ### Crash reports
 
