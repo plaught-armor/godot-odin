@@ -44,6 +44,8 @@ Field :: struct {
 	// OBJECT: the field's class is RefCounted or Object, so what it holds may be counted. A field of
 	// any other class is held raw and never touched at store, create or free.
 	counted:  bool,
+	// OBJECT, a `Weak`: the field is the object's instance id, looked up at every read. Never counted.
+	weak:     bool,
 	// OBJECT of class Object, which holds counted objects and plain ones: bytes from the field to
 	// its word behind the record, the plain object a property write put there. A plain object is not
 	// held, so it may be freed by the time the field lets go of it, and is not asked what it is. 0
@@ -295,7 +297,7 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 			}
 		}
 		if counted(f.type) || (f.type == .OBJECT && f.counted) { c.layout.counted = true }
-		if f.type == .OBJECT && object_class(sf) == "Object" {
+		if f.type == .OBJECT && !f.weak && object_class(sf) == "Object" {
 			// The words start at the first aligned byte behind the record.
 			if c.layout.extra == 0 { c.layout.extra = uintptr(-size_of(T) & (size_of(rawptr) - 1)) }
 			f.plain = size_of(T) + c.layout.extra - f.offset
@@ -381,7 +383,9 @@ field_of :: proc(sf: reflect.Struct_Field) -> (f: Field) {
 	f.size = sf.type.size
 	f.type = builtin_type(sf.type.id)
 	if f.type != .VARIANT_MAX { return }
-	#partial switch info in runtime.type_info_base(sf.type).variant {
+	held: ^runtime.Type_Info
+	held, f.weak = object_type(sf.type)
+	#partial switch info in runtime.type_info_base(held).variant {
 	case ^runtime.Type_Info_Boolean:
 		f.type = .BOOL
 	case ^runtime.Type_Info_Integer:
@@ -396,7 +400,7 @@ field_of :: proc(sf: reflect.Struct_Field) -> (f: Field) {
 	case ^runtime.Type_Info_Float:
 		f.type = .FLOAT
 	case ^runtime.Type_Info_Pointer:
-		_, ok := sf.type.variant.(^runtime.Type_Info_Named)
+		_, ok := held.variant.(^runtime.Type_Info_Named)
 		assert(ok && info.elem == nil, "godot_odin: a pointer field must be an engine class")
 		f.type = .OBJECT
 		class_text := object_class(sf)
@@ -404,6 +408,10 @@ field_of :: proc(sf: reflect.Struct_Field) -> (f: Field) {
 		f.tag = gde.classdb_get_class_tag(&class_sn)
 		counted_sn := name_of("RefCounted")
 		f.counted = class_text == "Object" || class_db_is_parent_class(class_db_singleton(), class_sn, counted_sn)
+		if f.weak {
+			fmt.assertf(!f.counted || class_text == "Object", "godot_odin: field %s: a Weak of a RefCounted class, which nothing would keep alive; use a plain %s field, or tag it godot:\"-\"", sf.name, class_text)
+			f.counted = false
+		}
 		if c, tagged := reflect.struct_tag_lookup(sf.tag, "class"); tagged {
 			f.exact = new(StringName)
 			f.exact^ = name_of(c)
@@ -422,11 +430,20 @@ field_of :: proc(sf: reflect.Struct_Field) -> (f: Field) {
 // The class an object field holds: its `class:"Name"` tag, else the engine class it is typed as.
 @(private)
 object_class :: proc(sf: reflect.Struct_Field) -> string {
+	type, _ := object_type(sf.type)
 	if c, ok := reflect.struct_tag_lookup(sf.tag, "class"); ok {
-		assert(sf.type.id == typeid_of(Object), "godot_odin: a class tag on a field that is not an Object")
+		assert(type.id == typeid_of(Object), "godot_odin: a class tag on a field that is not an Object")
 		return c
 	}
-	return sf.type.variant.(^runtime.Type_Info_Named).name
+	return type.variant.(^runtime.Type_Info_Named).name
+}
+
+// The type whose object a field of type `type` holds: `T` for a `Weak(T)`, else `type` itself.
+@(private)
+object_type :: proc(type: ^runtime.Type_Info) -> (held: ^runtime.Type_Info, weak: bool) {
+	info, is_struct := runtime.type_info_base(type).variant.(^runtime.Type_Info_Struct)
+	if !is_struct || info.field_count != 2 || info.types[0].id != typeid_of(Weak_Id) { return type, false }
+	return info.types[1].variant.(^runtime.Type_Info_Array).elem, true
 }
 
 // The Variant type of a builtin struct type `id`, VARIANT_MAX for any other type. The runtime twin
@@ -1045,6 +1062,10 @@ plain_word :: #force_inline proc "contextless" (f: ^Field, p: rawptr) -> ^rawptr
 // releasing the one the field held.
 @(private)
 store_object :: proc(f: ^Field, p: rawptr, obj: rawptr) {
+	if f.weak {
+		(^Weak_Id)(p)^ = weak_id(obj)
+		return
+	}
 	if !f.counted {
 		(^rawptr)(p)^ = obj
 		return
@@ -1103,6 +1124,17 @@ field_get_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 		(^f64)(ret)^ = read_float(p, f.size)
 	case .OBJECT:
 		// The slot is a Ref or a Variant's object, either unreferenced on destroy.
+		if f.weak {
+			id := (^Weak_Id)(p)^
+			obj := weak_object(id)
+			// The top bit of an id marks a RefCounted.
+			if obj != nil && id & (1 << 63) != 0 {
+				gde.ref_set_object(ret, gde.ObjectPtr(obj))
+			} else {
+				(^rawptr)(ret)^ = obj
+			}
+			return
+		}
 		mark := enter()
 		context = call_context(mark)
 		obj := (^rawptr)(p)^
@@ -1141,7 +1173,8 @@ field_get_call :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, ar
 	case .FLOAT:
 		variant_into((^Variant)(ret), read_float(p, f.size))
 	case .OBJECT:
-		if (^rawptr)(p)^ == nil { gde.variant_new_nil(ret) } else { from_type[.OBJECT](ret, p) }
+		obj := weak_object((^Weak_Id)(p)^) if f.weak else (^rawptr)(p)^
+		if obj == nil { gde.variant_new_nil(ret) } else { from_type[.OBJECT](ret, &obj) }
 	case:
 		field_container_start(f, p)
 		from_type[f.type](ret, p)

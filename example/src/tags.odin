@@ -80,6 +80,24 @@ Tagged_Card :: struct {
 	seen:    godot.Node2D `godot:"readonly"`,
 }
 
+// Objects that a `Weak` names and does not keep.
+Tagged_Watch :: struct {
+	target: godot.Weak(godot.Node2D),
+	peer:   godot.Weak(godot.Object) `class:"TaggedPeer"`,
+	any:    godot.Weak(godot.Object),
+	seen:   godot.Weak(godot.Node2D) `godot:"readonly"`,
+}
+
+// Points `seen` at `to` from Odin.
+tagged_watch_look :: proc(self: ^Tagged_Watch, to: godot.Node2D) {
+	self.seen = godot.weak(to)
+}
+
+// What Odin reads in `target`.
+tagged_watch_target :: proc(self: ^Tagged_Watch) -> godot.Node2D {
+	return godot.weak_get(self.target)
+}
+
 tagged_peer_renamed :: proc(self: ^Tagged_Peer) {}
 
 register_tags :: proc() {
@@ -89,9 +107,13 @@ register_tags :: proc() {
 	})
 	godot.method(p, "on_renamed", tagged_peer_renamed)
 	c := godot.class(Tagged_Card, "TaggedCard", "Resource")
+	w := godot.class(Tagged_Watch, "TaggedWatch", "Node")
+	godot.method(w, "look", tagged_watch_look, {"to"})
+	godot.method(w, "read_target", tagged_watch_target)
 	godot.enumerate(t, "Temper", Temper)
 	godot.enumerate_flags(t, "Trait", Trait)
 	godot.fields(t)
 	godot.fields(p)
 	godot.fields(c)
+	godot.fields(w)
 }

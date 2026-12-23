@@ -556,6 +556,38 @@ is_live :: proc "contextless" (id: u64) -> bool {
 	return id != 0 && gde.object_get_instance_from_id(gde.ObjectInstanceID(id)) != nil
 }
 
+// An object of class `T` that is not kept alive, and that reads as nil once it is freed, even when a
+// new object stands at its address. All zeros is nil. As a field it is a property of class `T`, as a
+// plain `T` field is.
+Weak :: struct($T: typeid) where intrinsics.type_base_type(T) == rawptr {
+	id: Weak_Id,
+	// No bytes: tells `fields` the class.
+	of: [0]T,
+}
+
+// The instance id of the object a `Weak` names, 0 for none.
+Weak_Id :: distinct u64
+
+// `obj`, which is alive or nil, as a `Weak`.
+weak :: proc "contextless" (obj: $T) -> Weak(T) where intrinsics.type_base_type(T) == rawptr {
+	return {id = weak_id(rawptr(obj))}
+}
+
+// The object `w` names, nil when it is freed.
+weak_get :: proc "contextless" (w: Weak($T)) -> T {
+	return T(weak_object(w.id))
+}
+
+@(private)
+weak_id :: #force_inline proc "contextless" (obj: rawptr) -> Weak_Id {
+	return Weak_Id(gde.object_get_instance_id(gde.ConstObjectPtr(obj))) if obj != nil else 0
+}
+
+@(private)
+weak_object :: #force_inline proc "contextless" (id: Weak_Id) -> rawptr {
+	return rawptr(gde.object_get_instance_from_id(gde.ObjectInstanceID(id))) if id != 0 else nil
+}
+
 // Whether `a` and `b` are the same name, as StringName's `==` is: the engine interns names, so
 // equal text is one handle. Two empty names are the same.
 same_name :: proc "contextless" (a, b: StringName) -> bool {

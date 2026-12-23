@@ -9,6 +9,7 @@ Holder :: struct {
 	node:  godot.Node,
 	res:   godot.Resource,
 	items: godot.Array,
+	weak:  godot.Weak(godot.Node),
 }
 
 register_holder :: proc() {

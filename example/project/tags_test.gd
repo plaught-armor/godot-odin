@@ -97,6 +97,8 @@ func _initialize() -> void:
 	_check_unsaved()
 	_check_card()
 	_check_freed()
+	_check_weak()
+	_check_weak_scene()
 	# The root is in the tree only once this returns, and a node gets ready there.
 	await process_frame
 	_check_connect()
@@ -331,6 +333,97 @@ func _check_freed() -> void:
 	card.any = kept
 	card = null
 	_expect("references once the card is gone", kept.get_reference_count(), 1)
+
+
+# A Weak field is stated as a plain field of its class is, holds nothing alive, and is null once its
+# object is freed, also when a new object stands at the same address.
+func _check_weak() -> void:
+	var watch: TaggedWatch = TaggedWatch.new()
+	var tagged: Tagged = Tagged.new()
+	var theirs: Array[Dictionary] = watch.get_property_list()
+	_expect("a Weak target", _stated(_named(theirs, "target")), [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE, "Node2D", &"Node2D"])
+	_expect("a Weak peer", _stated(_named(theirs, "peer")), _stated(_named(tagged.get_property_list(), "peer")))
+	tagged.free()
+	_expect("a new Weak", [watch.target, watch.peer, watch.any, watch.seen, watch.read_target() == null], [null, null, null, null, true])
+
+	var hero: Node2D = Node2D.new()
+	watch.target = hero
+	watch.any = hero
+	watch.look(hero)
+	_expect("a live Weak", [watch.target, watch.any, watch.seen, watch.read_target()], [hero, hero, hero, hero])
+	_expect("a live Weak by name", [watch.get("target"), watch.call("get_target")], [hero, hero])
+	watch.set_target(null)
+	_expect("a Weak cleared by its setter", watch.get_target() == null, true)
+	watch.set_target(hero)
+	_expect("a Weak by its accessors", watch.get_target(), hero)
+	hero.free()
+	_expect("a freed Weak by its getter", watch.get_target() == null, true)
+	var reused: int = 0
+	var crowd: Array[Node2D] = []
+	for i: int in 64:
+		crowd.append(Node2D.new())
+		if watch.target != null or watch.any != null or watch.seen != null or watch.read_target() != null:
+			reused += 1
+	_expect("freed Weaks that name a new object", reused, 0)
+	_expect("a freed Weak by name", [watch.get("target"), watch.call("get_target")], [null, null])
+	watch.target = crowd[0]
+	_expect("a Weak written over a freed one", watch.target, crowd[0])
+	watch.target = null
+	_expect("a cleared Weak", [watch.target, watch.read_target() == null], [null, true])
+	for node: Node2D in crowd:
+		node.free()
+
+	var other: Node3D = Node3D.new()
+	var peer: TaggedPeer = TaggedPeer.new()
+	watch.peer = peer
+	watch.set("peer", other)
+	watch.set("target", other)
+	watch.set("seen", peer)
+	_expect("a Weak given another class", [watch.peer, watch.target, watch.seen], [peer, null, null])
+	other.free()
+	peer.free()
+
+	# In class Object a counted object is not kept either.
+	var kept: RefCounted = RefCounted.new()
+	watch.any = kept
+	_expect("references beside a Weak", kept.get_reference_count(), 1)
+	_expect("a counted Weak", watch.any, kept)
+	# The accessors, called with their types known, take another way in than the property.
+	for i: int in 4:
+		_expect("a counted Weak by its getter", watch.get_any(), kept)
+		watch.set_any(kept)
+	_expect("references after the reads", kept.get_reference_count(), 1)
+	kept = null
+	_expect("a counted Weak once released", watch.any, null)
+	watch.free()
+
+
+# A scene saves a Weak node as its path, and a copy of the branch names the copied node.
+func _check_weak_scene() -> void:
+	var top: Node = Node.new()
+	var kid: Node2D = Node2D.new()
+	kid.name = "Kid"
+	top.add_child(kid)
+	kid.owner = top
+	var watch: TaggedWatch = TaggedWatch.new()
+	watch.name = "Watch"
+	top.add_child(watch)
+	watch.owner = top
+	watch.target = kid
+	var twin: Node = top.duplicate()
+	_expect("a Weak in a copy", twin.get_node(^"Watch").target, twin.get_node(^"Kid"))
+	twin.free()
+	var packed: PackedScene = PackedScene.new()
+	_expect("pack a Weak", packed.pack(top), OK)
+	_expect("save a Weak", ResourceSaver.save(packed, SCENE), OK)
+	top.free()
+	packed = null
+	_expect("a Weak's path in the scene", FileAccess.get_file_as_string(SCENE).count("NodePath(\"../Kid\")"), 1)
+	packed = ResourceLoader.load(SCENE, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var back: Node = packed.instantiate()
+	_expect("a Weak of the loaded scene", back.get_node(^"Watch").target, back.get_node(^"Kid"))
+	back.free()
+	DirAccess.remove_absolute(SCENE)
 
 
 # A resource's node fields work from a script, and its file holds none of them.
