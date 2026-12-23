@@ -43,11 +43,30 @@ Tagged_Peer :: struct {
 	by_owner: godot.Dictionary `dict:"Tagged,TaggedPeer"`,
 }
 
+// A resource, which a file saves away from any scene: a node in its fields has no path there.
+Tagged_Card :: struct {
+	curve:   godot.Curve,
+	curves:  godot.Array `array:"Curve"`,
+	who:     godot.Node2D,
+	all:     godot.Array `array:"Node2D"`,
+	by_name: godot.Dictionary `dict:"String,Node2D"`,
+	by_node: godot.Dictionary `dict:"Node2D,int"`,
+	// Of no class an inspector can pick from.
+	any:     godot.Object,
+	refs:    godot.Array `array:"RefCounted"`,
+	// The author's own word for it.
+	forced:  godot.Node2D `godot:"storage"`,
+	hidden:  godot.Curve `godot:"storage"`,
+	seen:    godot.Node2D `godot:"readonly"`,
+}
+
 register_tags :: proc() {
 	t := godot.class(Tagged, "Tagged", "Node")
 	p := godot.class(Tagged_Peer, "TaggedPeer", "Node")
+	c := godot.class(Tagged_Card, "TaggedCard", "Resource")
 	godot.enumerate(t, "Temper", Temper)
 	godot.enumerate_flags(t, "Trait", Trait)
 	godot.fields(t)
 	godot.fields(p)
+	godot.fields(c)
 }

@@ -368,6 +368,40 @@ class Tagged
   set_shown(3) = null
   set_temper(3) = null
   set_traits(3) = null
+class TaggedCard
+  str "():<TaggedCard#id>"
+  property curve: null then <Curve>
+  property curves: Array[Curve]() then Array[Curve](<Curve>, <Curve>, <Curve>)
+  property who: null then <Node2D>
+  property all: Array[Node2D]() then Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  property by_name: {} then {"w1": <Node2D>, "w2": <Node2D>}
+  property by_node: {} then {<Node2D>: 1, <Node2D>: 2}
+  property any: null then <Object>
+  property refs: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  property forced: null then <Node2D>
+  property hidden: null then <Curve>
+  property seen: null then null
+  get_all() = Array[Node2D](<Node2D>, <Node2D>, <Node2D>)
+  get_any() = <Object>
+  get_by_name() = {"w1": <Node2D>, "w2": <Node2D>}
+  get_by_node() = {<Node2D>: 1, <Node2D>: 2}
+  get_curve() = <Curve>
+  get_curves() = Array[Curve](<Curve>, <Curve>, <Curve>)
+  get_forced() = <Node2D>
+  get_hidden() = <Curve>
+  get_refs() = Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
+  get_seen() = null
+  get_who() = <Node2D>
+  set_all(Array[Node2D](<Node2D>, <Node2D>, <Node2D>)) = null
+  set_any(<Object>) = null
+  set_by_name({"w1": <Node2D>, "w2": <Node2D>}) = null
+  set_by_node({<Node2D>: 1, <Node2D>: 2}) = null
+  set_curve(<Curve>) = null
+  set_curves(Array[Curve](<Curve>, <Curve>, <Curve>)) = null
+  set_forced(<Node2D>) = null
+  set_hidden(<Curve>) = null
+  set_refs(Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)) = null
+  set_who(<Node2D>) = null
 class TaggedPeer
   str "<TaggedPeer#id>"
   property owned_by: null then <Tagged>

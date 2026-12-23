@@ -163,7 +163,7 @@ container of its type, after the error.
 | `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). |
 | `category:"Name"` | Opens an inspector category before this field. |
 | `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
-| `godot:"storage"` | Saved with the object but not shown in the inspector. |
+| `godot:"storage"` | Saved with the object but not shown in the inspector, whatever its type, as `@export_storage` does. |
 | `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
 | `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
 | `array:"Class"` | Types an `Array` field's elements to a class or a builtin (`array:"PackedInt32Array"`). Set to an array typed the same, the field holds that array itself, as a script's variable does; one of another type is converted to a new array, or refused with an error and the field left as it was. A saved scene keeps a Node element as the path to it, as for a GDScript export. |
@@ -183,6 +183,13 @@ each: two classes can then name each other. A script's `class_name` is not a reg
 the field to the engine class the script extends. Only the editor binary checks this, headless runs
 included. In an exported game a field that names a class the export template lacks, such as an editor
 class, registers without a picker, and the game runs.
+
+A field is saved and shown in the inspector only if GDScript could export it. An Object field, or an
+`array` or `dict` of objects, is so for a Resource class in any class, and for a Node class in a class
+that derives from Node: a scene keeps the node as a path, which a resource's own file cannot. A node
+in a Resource, or a `godot.Object` or `array:"RefCounted"` anywhere, is a property that scripts read
+and write, but it is not saved, not shown and not copied by `duplicate`. A hot reload restores only
+saved properties, so such a field is then as `init` leaves it. `godot:"storage"` saves it all the same.
 
 | Hint kind | Field types | Text |
 |---|---|---|

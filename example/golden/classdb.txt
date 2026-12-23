@@ -494,7 +494,7 @@ class Tagged : Node
     get get_loose set set_loose
   property bytes: PackedByteArray hint=23 "2:" usage=6
     get get_bytes set set_bytes
-  property refs: Array hint=23 "24:RefCounted" usage=6
+  property refs: Array hint=23 "24:RefCounted" usage=0
     get get_refs set set_refs
   property temper: int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65538
     get get_temper set set_temper
@@ -550,6 +550,50 @@ class Tagged : Node
   constant CROSS = 1
   constant LOUD = 2
   constant SHY = 1
+class TaggedCard : Resource
+  property curve: Object class=Curve hint=17 "Curve" usage=6
+    get get_curve set set_curve
+  property curves: Array hint=23 "24/17:Curve" usage=6
+    get get_curves set set_curves
+  property who: Object class=Node2D hint=34 "Node2D" usage=0
+    get get_who set set_who
+  property all: Array hint=23 "24/34:Node2D" usage=0
+    get get_all set set_all
+  property by_name: Dictionary hint=23 "4:;24/34:Node2D" usage=0
+    get get_by_name set set_by_name
+  property by_node: Dictionary hint=23 "24/34:Node2D;2:" usage=0
+    get get_by_node set set_by_node
+  property any: Object class=Object usage=0
+    get get_any set set_any
+  property refs: Array hint=23 "24:RefCounted" usage=0
+    get get_refs set set_refs
+  property forced: Object class=Node2D hint=34 "Node2D" usage=2
+    get get_forced set set_forced
+  property hidden: Object class=Curve hint=17 "Curve" usage=2
+    get get_hidden set set_hidden
+  property seen: Object class=Node2D hint=34 "Node2D" usage=268435460
+    get get_seen set 
+  method get_all() -> Array hint=31 "Node2D" usage=6 flags=5
+  method get_any() -> Object class=Object usage=6 flags=5
+  method get_by_name() -> Dictionary hint=38 "String;Node2D" usage=6 flags=5
+  method get_by_node() -> Dictionary hint=38 "Node2D;int" usage=6 flags=5
+  method get_curve() -> Object class=Curve hint=17 "Curve" usage=6 flags=5
+  method get_curves() -> Array hint=31 "Curve" usage=6 flags=5
+  method get_forced() -> Object class=Node2D hint=34 "Node2D" usage=6 flags=5
+  method get_hidden() -> Object class=Curve hint=17 "Curve" usage=6 flags=5
+  method get_refs() -> Array hint=31 "RefCounted" usage=6 flags=5
+  method get_seen() -> Object class=Node2D hint=34 "Node2D" usage=6 flags=5
+  method get_who() -> Object class=Node2D hint=34 "Node2D" usage=6 flags=5
+  method set_all(value: Array hint=31 "Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_any(value: Object class=Object usage=6) -> Nil usage=6 flags=1
+  method set_by_name(value: Dictionary hint=38 "String;Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_by_node(value: Dictionary hint=38 "Node2D;int" usage=6) -> Nil usage=6 flags=1
+  method set_curve(value: Object class=Curve hint=17 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_curves(value: Array hint=31 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_forced(value: Object class=Node2D hint=34 "Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_hidden(value: Object class=Curve hint=17 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_refs(value: Array hint=31 "RefCounted" usage=6) -> Nil usage=6 flags=1
+  method set_who(value: Object class=Node2D hint=34 "Node2D" usage=6) -> Nil usage=6 flags=1
 class TaggedPeer : Node
   property owned_by: Object class=Tagged hint=34 "Tagged" usage=6
     get get_owned_by set set_owned_by
@@ -574,7 +618,7 @@ class Taker : Node
     get get_posts set set_posts
   property ints: Array hint=23 "2:" usage=6
     get get_ints set set_ints
-  property kept: Array hint=23 "24:RefCounted" usage=6
+  property kept: Array hint=23 "24:RefCounted" usage=0
     get get_kept set set_kept
   property act: Callable usage=6
     get get_act set set_act

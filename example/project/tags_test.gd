@@ -68,6 +68,7 @@ class Twin:
 
 const CONTAINERS: PackedStringArray = ["nodes", "curves", "ints", "by_name", "by_node", "looks", "loose", "bytes"]
 const SCENE: String = "user://tags_test.tscn"
+const CARD: String = "user://tags_test.tres"
 
 var _failures: int = 0
 var _checks: int = 0
@@ -78,6 +79,8 @@ func _initialize() -> void:
 	_check_usage()
 	_check_analyzer()
 	_check_scene()
+	_check_unsaved()
+	_check_card()
 	if _failures == 0:
 		print("tags: PASS %d checks" % _checks)
 	else:
@@ -216,3 +219,57 @@ func _check_scene() -> void:
 	back.free()
 	_expect("objects left", int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before, 0)
 	DirAccess.remove_absolute(SCENE)
+
+
+# A field that a file cannot hold is neither saved nor shown, as GDScript refuses to export it: an
+# object that is neither a resource nor a node, and a node in a class that is no node.
+func _check_unsaved() -> void:
+	var tagged: Tagged = Tagged.new()
+	var card: TaggedCard = TaggedCard.new()
+	var mine: Array[Dictionary] = tagged.get_property_list()
+	_expect("usage of a node class's nodes", _named(mine, "nodes").usage, PROPERTY_USAGE_DEFAULT)
+	_expect("usage of a node class's peer", _named(mine, "peer").usage, PROPERTY_USAGE_DEFAULT)
+	_expect("usage of refs", _named(mine, "refs").usage, PROPERTY_USAGE_NONE)
+	var theirs: Array[Dictionary] = card.get_property_list()
+	for field: String in ["curve", "curves"]:
+		_expect("usage of a card's " + field, _named(theirs, field).usage, PROPERTY_USAGE_DEFAULT)
+	for field: String in ["who", "all", "by_name", "by_node", "any", "refs"]:
+		_expect("usage of a card's " + field, _named(theirs, field).usage, PROPERTY_USAGE_NONE)
+	_expect("usage of a card's forced", _named(theirs, "forced").usage, PROPERTY_USAGE_STORAGE)
+	_expect("usage of a card's hidden", _named(theirs, "hidden").usage, PROPERTY_USAGE_STORAGE)
+	_expect("usage of a card's seen", _named(theirs, "seen").usage, PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY)
+	_expect("class of a card's who", _named(theirs, "who").class_name, &"Node2D")
+	tagged.free()
+
+
+# A resource's node fields work from a script, and its file holds none of them.
+func _check_card() -> void:
+	var before: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	var hero: Node2D = Node2D.new()
+	var card: TaggedCard = TaggedCard.new()
+	card.curve = Curve.new()
+	card.who = hero
+	card.all = [hero]
+	card.by_name = {"hero": hero}
+	card.by_node = {hero: 1}
+	card.any = hero
+	_expect("who", card.who, hero)
+	_expect("all", card.all, [hero])
+	_expect("by_name", card.by_name, {"hero": hero})
+	_expect("by_node", card.by_node, {hero: 1})
+	_expect("any", card.any, hero)
+	_expect("save a card", ResourceSaver.save(card, CARD), OK)
+	card = null
+	var text: String = FileAccess.get_file_as_string(CARD)
+	_expect("objects in the card's file", text.count("Object("), 0)
+	for field: String in ["who", "all", "by_name", "by_node", "any"]:
+		_expect(field + " in the card's file", text.contains("\n%s = " % field), false)
+	_expect("curve in the card's file", text.contains("\ncurve = SubResource("), true)
+
+	card = ResourceLoader.load(CARD, "", ResourceLoader.CACHE_MODE_IGNORE)
+	_expect("curve of the loaded card", card.curve is Curve, true)
+	_expect("who of the loaded card", card.who, null)
+	card = null
+	hero.free()
+	_expect("objects left by the card", int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before, 0)
+	DirAccess.remove_absolute(CARD)

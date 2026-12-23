@@ -160,8 +160,8 @@ var tree_root: Node
 
 var lines: PackedStringArray = []
 
-# The Node arguments _object_for made, freed after each class so a pass leaves none behind.
-var made_nodes: Array[Node] = []
+# The uncounted objects _object_for made as arguments, freed after each class so a pass leaves none behind.
+var made_objects: Array[Object] = []
 
 # The value made for a parameter of each builtin type that needs no context.
 var values: Dictionary[int, Variant] = {
@@ -350,10 +350,10 @@ func _trace_class(c: String) -> void:
 		lines.append("  %s(%s) = %s" % [m.name, _show_list(call_args), _show(got)])
 	if o != null and not (o is RefCounted):
 		o.free()
-	for n: Node in made_nodes:
-		if is_instance_valid(n):
-			n.free()
-	made_nodes.clear()
+	for made: Variant in made_objects:
+		if is_instance_valid(made):
+			made.free()
+	made_objects.clear()
 
 
 # Sets each property ClassDB holds to a made value and reads it back, then reads each property
@@ -413,7 +413,8 @@ func _object_for(class_text: String) -> Object:
 		var o: Object = ClassDB.instantiate(class_text)
 		if o is Node:
 			tree_root.add_child(o)
-			made_nodes.append(o)
+		if not (o is RefCounted):
+			made_objects.append(o)
 		return o
 	return null
 

@@ -1400,9 +1400,26 @@
 	<description></description>
 	<methods>
 	</methods>
+	<constants>
+	</constants>
+</class>
+<class name="TaggedCard" inherits="Resource">
+	<brief_description>A resource, which a file saves away from any scene: a node in its fields has no path there.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
 	<members>
-		<member name="owned_by" type=""></member>
-		<member name="by_owner" type=""></member>
+		<member name="curve" type=""></member>
+		<member name="curves" type=""></member>
+		<member name="who" type=""></member>
+		<member name="all" type=""></member>
+		<member name="by_name" type=""></member>
+		<member name="by_node" type=""></member>
+		<member name="any" type="">Of no class an inspector can pick from.</member>
+		<member name="refs" type=""></member>
+		<member name="forced" type="">The author's own word for it.</member>
+		<member name="hidden" type=""></member>
+		<member name="seen" type=""></member>
 	</members>
 	<constants>
 		<constant name="CALM" value="0" enum="Temper"></constant>

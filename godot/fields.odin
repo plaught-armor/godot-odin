@@ -454,6 +454,8 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	// states them as a TYPE_STRING.
 	typed_hint := PropertyHint.PROPERTY_HINT_NONE
 	typed_text := ""
+	// Whether a file can hold the field: what GDScript lets a class export.
+	savable := true
 	if r, has_range := reflect.struct_tag_lookup(sf.tag, "range"); has_range {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_RANGE)
 		hint_text = r
@@ -467,6 +469,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
 		hint_text = element_hint(f.element, f.array_of, a)
 		typed_hint, typed_text = .PROPERTY_HINT_ARRAY_TYPE, a
+		savable = can_save(class^, f.element, f.array_of^)
 	} else if element := packed_element(f.type); element != .NIL {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
 		hint_text = element_hint(element, &empty_name, "")
@@ -479,6 +482,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 			info.hint = u32(picker)
 			hint_text = class_text
 		}
+		savable = can_save(class^, .OBJECT, class_sn^)
 		append(&owned, class_sn)
 		info.class_name = class_sn
 	} else if d, has_dict := reflect.struct_tag_lookup(sf.tag, "dict"); has_dict {
@@ -491,6 +495,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
 		hint_text = fmt.tprintf("%s;%s", element_hint(f.key, f.key_of, key_text), element_hint(f.element, f.array_of, value_text))
 		typed_hint, typed_text = .PROPERTY_HINT_DICTIONARY_TYPE, fmt.tprintf("%s;%s", key_text, value_text)
+		savable = can_save(class^, f.key, f.key_of^) && can_save(class^, f.element, f.array_of^)
 	} else if set, is_set := runtime.type_info_base(sf.type).variant.(^runtime.Type_Info_Bit_Set); is_set {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_FLAGS)
 		hint_text = enum_hint(set.elem.id, flags = true)
@@ -546,6 +551,9 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		arguments_info     = &arg_info,
 		arguments_metadata = &meta,
 	}
+	// What a file cannot hold is neither saved nor shown. Saved, a node would go into the file as a copy
+	// that nothing frees at load. Scripts still read and write it, and a tag below can say otherwise.
+	if !savable { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
 	// Whatever a tag below leaves of the usage, an enum stays an enum and a bit_set a bitfield.
 	names := info.usage & u32(PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_ENUM | PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD)
 	// `godot:"readonly"`: no setter, so a script's assignment fails and `set` leaves the value. It is
@@ -685,6 +693,17 @@ class_picker :: proc(class: StringName) -> PropertyHint {
 	if class_db_is_parent_class(db, class, resource_sn) { return .PROPERTY_HINT_RESOURCE_TYPE }
 	if class_db_is_parent_class(db, class, node_sn) { return .PROPERTY_HINT_NODE_TYPE }
 	return .PROPERTY_HINT_NONE
+}
+
+// Whether a file can hold a value of Variant type `type`, or an object of `class`, in a field of
+// `owner`, by GDScript's rule for an export: a resource in any class, a node only in a Node class,
+// where a scene keeps it as a path, and no other object.
+@(private)
+can_save :: proc(owner: StringName, type: gde.VariantType, class: StringName) -> bool {
+	if type != .OBJECT { return true }
+	picker := class_picker(class)
+	if picker == .PROPERTY_HINT_NODE_TYPE { return class_picker(owner) == .PROPERTY_HINT_NODE_TYPE }
+	return picker == .PROPERTY_HINT_RESOURCE_TYPE
 }
 
 // Refuses `field`, whose tag names `class`, when ClassDB has no such class. The field would get no
