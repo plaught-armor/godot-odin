@@ -207,7 +207,8 @@ Worker :: struct {
 	cur, base: Snap,
 	snap_kinds: []Snap_Kind, // 2 x kinds: cur's, then base's
 	gather:  []u8,
-	prevs:   []u8, // one kind's rows at Peer.prev, while encode_ops writes it
+	prevs:   []u8, // one kind's rows at Peer.prev, while encode_ops writes it and no one record has them
+	rows:    []i32, // per id of one kind, its slot in the block of those rows (Lanes.rows)
 	// The ticks the clients read since for (peer_refs), counted at tick % SNAP_RING while in the
 	// ring, else in stale: main_worker's are the server's counts, another worker's the changes its
 	// range made, which worker_replay adds in.
@@ -294,8 +295,9 @@ worker_scratch :: proc(s: ^Server, wk: ^Worker) -> bool {
 	for kd, k in s.codec.kinds { gb += kd.row * s.max_n[k] }
 	pb := 0
 	for kd, k in s.codec.kinds { pb = max(pb, kd.row * s.max_n[k]) }
-	errs: [9]mem.Allocator_Error
+	errs: [10]mem.Allocator_Error
 	wk.prevs, errs[8] = make([]u8, pb, s.allocator)
+	wk.rows, errs[9] = make([]i32, mn, s.allocator)
 	wk.snap_kinds, errs[6] = make([]Snap_Kind, 2 * nk, s.allocator)
 	wk.gather, errs[7] = make([]u8, gb, s.allocator)
 	wk.sel_id, errs[0] = make([]u32, v.sum_n, s.allocator)
@@ -327,6 +329,7 @@ worker_free :: proc(wk: ^Worker) {
 	delete(wk.snap_kinds, wk.allocator)
 	delete(wk.gather, wk.allocator)
 	delete(wk.prevs, wk.allocator)
+	delete(wk.rows, wk.allocator)
 	if !wk.direct {
 		delete(wk.scratch, wk.allocator)
 		delete(wk.lists, wk.allocator)
@@ -1310,32 +1313,35 @@ prev_gap :: proc "contextless" (s: ^Server, p: ^Peer, t: u32) -> u32 {
 @(private)
 PREV_MIN_SHARE :: 4
 
-// Writes which of the C ids are extrapolated (list, ascending; elig holds their bits), and returns
-// the block that holds their rows at tick b, and the base's rows for the others; nil when the kind
-// takes no extrapolation. list's block is scratch, with room for ids.
+// Sets l to extrapolate the C ids ids (ascending) from their rows at tick a, the client's before
+// its base b, and returns whether every one may. Leaves l.ratio 0 when too few have moved.
 @(private)
-prevs_put :: proc(s: ^Server, wk: ^Worker, w: ^bits.Writer, k: int, ids, list: []u32, elig: []u64, base: []u8, b, t: u32) -> []u8 {
-	if len(list) * PREV_MIN_SHARE < len(ids) {
-		bits.put(w, 0, 1)
-		return nil
+prev_rows :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, ids: []u32, a, b: u32, ratio: i64, l: ^Lanes) -> bool {
+	rows := wk.rows
+	can := 0
+	if pk.dense {
+		for id in ids {
+			e := i32(pk.e[id >> 6] >> (id & 63) & 1)
+			rows[id] = e - 1
+			can += int(e)
+		}
+	} else {
+		walk: Track_Walk
+		for id in ids {
+			e := i32(pk.fl[track_next(pk, &walk, id)] / FL_E & 1)
+			rows[id] = e - 1
+			can += int(e)
+		}
 	}
-	bits.put(w, 1, 1)
-	h, kd, mn := &s.hist[k], &s.codec.kinds[k], s.max_n[k]
-	dst := wk.prevs[:mn * kd.row]
-	all := len(list) == len(ids)
-	bits.put(w, u32(all), 1)
-	if all { return history_base(h, kd, mn, list, b, t, dst) }
-	history_gather(h, kd, mn, list, b, t, dst)
-	rest := raw_data(list)[:len(ids)]
-	n := 0
-	for id in ids {
-		e := u32(elig[id >> 6] >> (id & 63) & 1)
-		bits.put(w, e, 1)
-		rest[n] = id
-		n += int(e ~ 1)
-	}
-	rows_move(kd, dst, mn, rest[:n], base, mn, rest[:n])
-	return dst
+	if can * PREV_MIN_SHARE < len(ids) { return false }
+	kd, n := &s.codec.kinds[k], s.max_n[k]
+	l.prev, l.prev_n = history_rows(&s.hist[k], kd, n, ids, a, b, rows, wk.prevs[:n * kd.row])
+	if l.prev_n == 0 { return false }
+	moved := 0
+	for id in ids { moved += int(rows[id] >= 0) }
+	if moved * PREV_MIN_SHARE < len(ids) { return false }
+	l.rows, l.ratio = rows, ratio
+	return can == len(ids)
 }
 
 // Writes the packet of the first count selected ops; returns its bytes, or -1 past MAX_MESSAGE.
@@ -1397,19 +1403,9 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		when WIRE_BIT_TRACE { bit_trace.id_bits[0] += bits.written(&w) - at; at = bits.written(&w) }
 		bits.ids_put(&w, m, ld, wk.bits, sc.d)
 		when WIRE_BIT_TRACE { bit_trace.id_bits[1] += bits.written(&w) - at; at = bits.written(&w) }
-		// The C ids that can be extrapolated, ascending, before their list is overwritten.
+		l := Lanes{s_ids = sc.s[:ns], c_ids = sc.c[:nc], masks = sc.masks, ids = sc.lanes}
 		offer := gap != 0 && nc > 0 && kd.coded > 0
-		pk := &p.kinds[k]
-		elig := pk.e if pk.dense else wk.scr
-		can := 0
-		if offer {
-			walk: Track_Walk
-			for id in lc {
-				if !pk.dense { elig[id >> 6] |= u64(pk.fl[track_next(pk, &walk, id)] / FL_E & 1) << (id & 63) }
-				sc.lanes[can] = id
-				can += int(elig[id >> 6] >> (id & 63) & 1)
-			}
-		}
+		all := offer && prev_rows(s, wk, &p.kinds[k], k, lc, p.prev, p.acked, lane_ratio(cur.tick - p.acked, gap), &l)
 		bits.ids_put(&w, m, lc, wk.bits, sc.c)
 		when WIRE_BIT_TRACE { bit_trace.id_bits[2] += bits.written(&w) - at; at = bits.written(&w) }
 		lw := w // in registers: see lane_put
@@ -1452,11 +1448,11 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 			}
 		}
 		w = lw
-		l := Lanes{s_ids = sc.s[:ns], c_ids = sc.c[:nc], masks = sc.masks, ids = sc.lanes}
-		if offer {
-			l.prev = prevs_put(s, wk, &w, k, sc.c[:nc], sc.lanes[:can], elig, base.kinds[k].blk, p.prev, cur.tick)
-			if l.prev != nil { l.ratio = lane_ratio(cur.tick - p.acked, gap) }
-			if !pk.dense { for id in sc.c[:nc] { elig[id >> 6] = 0 } }
+		if offer { bits.put(&w, u32(l.ratio != 0), 1) }
+		if l.ratio != 0 {
+			bits.put(&w, u32(all), 1)
+			// An id with the base's row there codes the same either way.
+			if !all { for id in sc.c[:nc] { bits.put(&w, u32(l.rows[id] >= 0), 1) } }
 		}
 		when WIRE_BIT_TRACE { bit_trace.masks += bits.written(&w) - at; at = bits.written(&w) }
 		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], &l)
@@ -1960,8 +1956,12 @@ ack_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer, ack: Ack) -> bool {
 	first := n - FLY if n > FLY else 1
 	for t in max(p.acked + 1, first) ..= n {
 		slot := int(t % FLY)
-		if p.fly_tick[slot] != t { continue }
 		applied := t == n || ack.mask & (u32(1) << (n - 1 - t)) != 0
+		if p.fly_tick[slot] != t {
+			// Taken for lost, but the client did apply it: its rows are not known to p.
+			if applied { prev = 0 }
+			continue
+		}
 		fold_x(s, wk, p, f, t)
 		f = t
 		if p.fly_full[slot] {

@@ -902,29 +902,35 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	lane_args :: proc(f: ^Field, l: Lane) -> string {
 		return fmt.tprintf("%d, %d, %d, 0x%x, .%v", l.bits, l.steps, l.off, l.xor, l.code)
 	}
-	lane_of :: proc(W: string, f: ^Field, blk: string, c: int) -> string {
-		return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)[%d * max_n:][:max_n]", W, f.storage, blk, f.at, f.n, c)
+	lane_of :: proc(W: string, f: ^Field, blk: string, c: int, n := "max_n") -> string {
+		return fmt.tprintf("%slane_region(%s, %s, %d, %d, %s)[%d * %s:][:%s]", W, f.storage, blk, f.at, f.n, n, c, n, n)
 	}
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sput :: proc \"contextless\" (w: ^%sWriter, cur, base: []u8, max_n: int, l: ^%sLanes) {{", p, B, W)
 	fmt.sbprintln(b, "\tbase := base if base != nil else cur // c_ids is empty with no base")
 	coded := false // a Delta or Wrap lane: only those read prev
 	for l in k.lanes { coded |= l.code != .Raw }
-	if coded { fmt.sbprintln(b, "\tprev := l.prev if l.ratio != 0 else cur") }
+	if coded {
+		fmt.sbprintln(b, "\tprev, prev_n := l.prev, l.prev_n")
+		fmt.sbprintln(b, "\tif l.ratio == 0 { prev, prev_n = cur, max_n }")
+	}
 	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
 	for l in k.lanes {
 		f := &k.fields[l.field]
-		ext := "" if l.code == .Raw else fmt.tprintf(", %s, l.ratio", lane_of(W, f, "prev", l.comp))
+		ext := "" if l.code == .Raw else fmt.tprintf(", %s, l.rows, l.ratio", lane_of(W, f, "prev", l.comp, "prev_n"))
 		fmt.sbprintfln(b, "\t%slane_put(w, %s, %s, li.s[%d], li.c[%d], %s%s)", W, lane_of(W, f, "cur", l.comp), lane_of(W, f, "base", l.comp), f.bit, f.bit, lane_args(f, l), ext)
 	}
 	fmt.sbprintln(b, "}\n")
 
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sget :: proc \"contextless\" (r: ^%sReader, blk: []u8, max_n: int, l: ^%sLanes) -> %sFault {{", p, B, W, W)
-	if coded { fmt.sbprintln(b, "\tprev := l.prev if l.ratio != 0 else blk") }
+	if coded {
+		fmt.sbprintln(b, "\tprev, prev_n := l.prev, l.prev_n")
+		fmt.sbprintln(b, "\tif l.ratio == 0 { prev, prev_n = blk, max_n }")
+	}
 	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
 	fmt.sbprintln(b, "\tok := true")
 	for l in k.lanes {
 		f := &k.fields[l.field]
-		ext := "" if l.code == .Raw else fmt.tprintf(", %s, l.ratio", lane_of(W, f, "prev", l.comp))
+		ext := "" if l.code == .Raw else fmt.tprintf(", %s, l.rows, l.ratio", lane_of(W, f, "prev", l.comp, "prev_n"))
 		fmt.sbprintfln(b, "\tok &= %slane_get(r, %s, li.s[%d], li.c[%d], %s%s)", W, lane_of(W, f, "blk", l.comp), f.bit, f.bit, lane_args(f, l), ext)
 	}
 	fmt.sbprintln(b, "\tif r.bad { return .Truncated }")

@@ -31,7 +31,8 @@ package codec
 //   client minus tick, clamped to -127..127; SLACK_NONE before any input; the client's clock steers
 //   it), baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
 //   and zero; else the baseline is tick - offset), gap 4 bits (0 in a full; else, when not 0, the
-//   tick before the baseline, baseline - gap, from which the C values may be extrapolated);
+//   tick the client applied just before the baseline is baseline - gap, and the C values may be
+//   extrapolated from it);
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
 //   some field differs); then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
@@ -178,7 +179,7 @@ Client :: struct {
 	held:         u32, // after client_reset, until a full applies: the tick of the state kept from before it, 0 for none
 	build:        Snap,
 	events:       []Events,
-	prevs:        []u8, // one kind's rows at the packet's tick before its base, while it decodes
+	rows:         []i32, // per id of one kind, its slot in the record of the packet's base (Lanes.rows)
 	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
 }
 
@@ -578,9 +579,9 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator, log)
 	}
 	if ok {
-		pb := 0
-		for kd, k in codec.kinds { pb = max(pb, kd.row * max_n[k]) }
-		c.prevs, err = make([]u8, pb, allocator)
+		mn := 0
+		for m in max_n { mn = max(mn, m) }
+		c.rows, err = make([]i32, mn, allocator)
 		ok = err == nil
 	}
 	if !ok {
@@ -593,7 +594,7 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 }
 
 client_destroy :: proc(c: ^Client) {
-	delete(c.prevs, c.allocator)
+	delete(c.rows, c.allocator)
 	delete(c.events, c.allocator)
 	common_destroy(&c.common)
 	c^ = {}
@@ -680,6 +681,13 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		if base == nil || (gap != 0 && before == nil) {
 			c.stats.no_baseline += 1
 			return .No_Baseline
+		}
+		// The base's record holds the rows of the tick applied just before it, and of no other.
+		for t := tick - back - gap + 1; gap != 0 && t < tick - back; t += 1 {
+			if ring_find(&c.ring, t) == nil { continue }
+			c.stats.malformed += 1
+			c.stats.faults[.Range] += 1
+			return .Malformed
 		}
 	}
 	// The base is in the ring, so the newest tick is too: it went in last.
@@ -791,7 +799,7 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 		if !on_prev && sc.nc > 0 {
 			// Each C applies to its row at the base: gathered from the records past it.
 			for id in sc.c[:sc.nc] { c.bits[id >> 6] |= u64(1) << (id & 63) }
-			history_gather_lists(h, kd, n, sc.c[:sc.nc], c.bits, base.tick, c.newest, h.cur)
+			history_gather_lists(h, kd, n, sc.c[:sc.nc], c.bits, base.tick, c.newest)
 		}
 	}
 	for id in sc.s[:sc.ns] {
@@ -819,17 +827,22 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 	l := Lanes{s_ids = sc.s[:sc.ns], c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes}
 	if before != nil && sc.nc > 0 && kd.coded > 0 && bits.get(r, 1) == 1 {
 		all := bits.get(r, 1) == 1
-		early := 0
+		l.prev, l.prev_n = history_rows_lists(h, kd, n, sc.c[:sc.nc], base.tick, c.rows)
+		// A lane's extrapolation bit follows the packet's gap, so with no record every id stays.
+		if l.prev_n == 0 {
+			l.prev, l.prev_n = h.cur, n
+			for id in sc.c[:sc.nc] { c.rows[id] = -1 }
+		}
 		for id in sc.c[:sc.nc] {
-			if !all && bits.get(r, 1) == 0 { continue }
+			if !all && bits.get(r, 1) == 0 {
+				c.rows[id] = -1
+				continue
+			}
 			// Its row there would be zero, which the server never extrapolates from.
 			if !id_has(before.kinds[k].present, id) { return .Truncated if r.bad else .Id }
-			sc.lanes[early] = id
-			early += 1
 		}
 		if r.bad { return .Truncated }
-		l.prev = history_prev_lists(h, kd, n, sc.c[:sc.nc], sc.lanes[:early], c.bits, before.tick, c.newest, c.prevs)
-		l.ratio = ratio
+		l.rows, l.ratio = c.rows, ratio
 	}
 	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted

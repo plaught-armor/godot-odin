@@ -239,12 +239,12 @@ history_unpack :: proc(h: ^History, kd: ^Kind, n: int, rec: Record) {
 	rows_move(kd, h.cur, n, record_ids(h, kd, rec), h.arena[rec.at:][:rec.m * kd.row], rec.m, nil)
 }
 
-// The client's: the rows of ids at tick b into dst, from the history at the newest applied tick t
+// The client's: the rows of ids at tick b into cur, from the history at the newest applied tick t
 // (b < t, t - b < SNAP_RING). set holds the bits of ids and is all zero after. A ring tick in
 // (b, t] with no record of its own was never applied, so no id changed there: it is skipped.
-// An id no record past b holds keeps its row in dst.
+// An id no record past b holds keeps its row in cur.
 @(private)
-history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []u64, b, t: u32, dst: []u8) {
+history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []u64, b, t: u32) {
 	assert(b < t && t - b < SNAP_RING, "wire: codec: history_gather past the ring")
 	di, si: [64]u32
 	left := len(ids)
@@ -258,11 +258,11 @@ history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []
 				di[c] = id
 				c += 1
 				if c == len(di) {
-					rows_move(kd, dst, n, di[:], h.arena[rec.at:][:n * kd.row], n, di[:])
+					rows_move(kd, h.cur, n, di[:], h.arena[rec.at:][:n * kd.row], n, di[:])
 					c = 0
 				}
 			}
-			rows_move(kd, dst, n, di[:c], h.arena[rec.at:][:n * kd.row], n, di[:c])
+			rows_move(kd, h.cur, n, di[:c], h.arena[rec.at:][:n * kd.row], n, di[:c])
 			left = 0
 			break
 		}
@@ -274,34 +274,81 @@ history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []
 			di[c], si[c] = id, u32(r)
 			c += 1
 			if c == len(di) {
-				rows_move(kd, dst, n, di[:], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:])
+				rows_move(kd, h.cur, n, di[:], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:])
 				c = 0
 			}
 		}
-		rows_move(kd, dst, n, di[:c], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:c])
+		rows_move(kd, h.cur, n, di[:c], h.arena[rec.at:][:rec.m * kd.row], rec.m, si[:c])
 	}
 	for id in ids { set[id >> 6] = 0 }
 }
 
-// The client's: a block holding the rows of early at tick b, and cur's rows of the rest of ids (which
-// holds early), from the history at the newest applied tick t, as history_gather_lists: when early is
-// all of ids, a dense record of the tick applied after b, which is the whole block as it was at b;
-// or else dst. cur's row of an early id is its row at b unless a record past b holds it. Only the
-// rows of ids are valid.
+// The client's: where the rows of ids at the tick applied just before tick b are, in b's record:
+// the record's block, its slot count, and per id its slot in rows, or -1 for one the record does
+// not hold, which has the row it has at b. The last is all of them, with n 0, when b has none.
 @(private)
-history_prev_lists :: proc(h: ^History, kd: ^Kind, n: int, ids, early: []u32, set: []u64, b, t: u32, dst: []u8) -> []u8 {
-	if len(early) == len(ids) {
-		for tt := b + 1; tt <= t; tt += 1 {
-			rec := h.rec[tt % SNAP_RING]
-			if rec.tick != tt { continue }
-			if rec.dense { return h.arena[rec.at:][:n * kd.row] }
-			break
-		}
+history_rows_lists :: proc "contextless" (h: ^History, kd: ^Kind, n: int, ids: []u32, b: u32, rows: []i32) -> (prev: []u8, prev_n: int) {
+	rec := h.rec[b % SNAP_RING]
+	if rec.tick != b || rec.m == 0 { return nil, 0 }
+	if rec.dense {
+		for id in ids { rows[id] = i32(id) }
+	} else {
+		for id in ids { rows[id] = -1 }
+		for id, i in record_ids(h, kd, rec) { rows[id] = i32(i) }
 	}
-	rows_move(kd, dst, n, ids, h.cur, n, ids)
-	for id in early { set[id >> 6] |= u64(1) << (id & 63) }
-	history_gather_lists(h, kd, n, early, set, b, t, dst)
-	return dst
+	return h.arena[rec.at:][:rec.m * kd.row], rec.m
+}
+
+// The server's: the slot of id's row in the record rec, or -1 when it holds none.
+@(private)
+record_slot :: #force_inline proc "contextless" (h: ^History, rec: Record, id: u32) -> i32 {
+	if rec.dense { return i32(id) }
+	at := rec.j * h.w + int(id >> 6)
+	bit := u64(1) << (id & 63)
+	cw := h.has[at]
+	if cw & bit == 0 { return -1 }
+	return i32(h.rank[at]) + i32(intrinsics.count_ones(cw & (bit - 1)))
+}
+
+// The server's: where the rows at tick a of the ids with rows[id] >= 0 are, for a < b, every record
+// in (a, b] present: a block, its slot count, and per id its slot in rows, or -1 for one with no
+// record there, which has the row it has at b. With one record in (a, b] the block is that
+// record's, else dst, filled here.
+@(private)
+history_rows :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, a, b: u32, rows: []i32, dst: []u8) -> (prev: []u8, prev_n: int) {
+	if b == a + 1 {
+		rec := h.rec[b % SNAP_RING]
+		assert(rec.tick == b, "wire: codec: history_rows: a ring tick has no record")
+		if rec.m == 0 { return nil, 0 }
+		for id in ids { if rows[id] >= 0 { rows[id] = record_slot(h, rec, id) } }
+		sn := n if rec.dense else rec.m // a dense record's m counts the changed ids only
+		return h.arena[rec.at:][:sn * kd.row], sn
+	}
+	di, si: [64]u32
+	WANTED :: max(i32)
+	for id in ids { if rows[id] >= 0 { rows[id] = WANTED } }
+	for t := a + 1; t <= b; t += 1 {
+		rec := h.rec[t % SNAP_RING]
+		assert(rec.tick == t, "wire: codec: history_rows: a ring tick has no record")
+		sn := n if rec.dense else rec.m
+		src := h.arena[rec.at:][:sn * kd.row]
+		c := 0
+		for id in ids {
+			if rows[id] != WANTED { continue }
+			slot := record_slot(h, rec, id)
+			if slot < 0 { continue }
+			rows[id] = i32(id)
+			di[c], si[c] = id, u32(slot)
+			c += 1
+			if c == len(di) {
+				rows_move(kd, dst, n, di[:], src, sn, si[:])
+				c = 0
+			}
+		}
+		rows_move(kd, dst, n, di[:c], src, sn, si[:c])
+	}
+	for id in ids { if rows[id] == WANTED { rows[id] = -1 } }
+	return dst, n
 }
 
 // A block holding the rows of ids (ascending) at tick b, from the history at tick t (b < t,

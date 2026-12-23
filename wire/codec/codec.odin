@@ -95,10 +95,13 @@ Lanes :: struct {
 	s_ids, c_ids: []u32,
 	masks:        []u64,
 	ids:          []u32,
-	// The rows of c_ids at an earlier tick than the base, laid out as a block, and the ticks past
-	// the base over the ticks between the two, in 16.16 (lane_pred). ratio 0: no lane may
-	// extrapolate, and prev is not read.
+	// Rows at an earlier tick than the base, laid out as a block of prev_n slots, at least 1, and
+	// per id its slot there, or below 0 for an id whose row is the base's or that may not
+	// extrapolate; set for c_ids only. ratio is the ticks past the base over the ticks between the
+	// two, in 16.16 (lane_pred). ratio 0: no lane may extrapolate, and the rest is not read.
 	prev:         []u8,
+	prev_n:       int,
+	rows:         []i32,
 	ratio:        i64,
 }
 
@@ -910,6 +913,14 @@ lane_pred :: #force_inline proc "contextless" (base, prev: u32, ratio: i64, $STE
 	}
 }
 
+// lane_pred of id's value base, its earlier one in prev at the slot rows names (Lanes).
+@(private)
+lane_moved :: #force_inline proc "contextless" (base: u32, prev: []$T, rows: []i32, id: u32, ratio: i64, $STEPS: u64, $CODE: Lane_Code) -> u32 {
+	r := rows[id]
+	p := u32(prev[max(r, 0)])
+	return lane_pred(base, base if r < 0 else p, ratio, STEPS, CODE)
+}
+
 // The ids of a lane lane_put measures to choose between the baseline and the extrapolated one.
 @(private)
 PRED_SAMPLE :: 32
@@ -917,14 +928,14 @@ PRED_SAMPLE :: 32
 // Whether the extrapolated baseline leaves the shorter differences, by the summed bit lengths of
 // up to PRED_SAMPLE ids spread over c_ids. The decoder reads the choice, so it need not be exact.
 @(private)
-lane_picks_pred :: #force_inline proc "contextless" (cur, base, prev: []$T, c_ids: []u32, ratio: i64, $STEPS: u64, $CODE: Lane_Code) -> bool {
+lane_picks_pred :: #force_inline proc "contextless" (cur, base, prev: []$T, rows: []i32, c_ids: []u32, ratio: i64, $STEPS: u64, $CODE: Lane_Code) -> bool {
 	step := max(1, len(c_ids) / PRED_SAMPLE)
 	at, base_len, pred_len := 0, 0, 0
 	for _ in 0 ..< min(len(c_ids), PRED_SAMPLE) {
 		id := c_ids[at]
 		c, b := u32(cur[id]), u32(base[id])
 		base_len += int(bits.length(lane_zz(c, b, STEPS, CODE)))
-		pred_len += int(bits.length(lane_zz(c, lane_pred(b, u32(prev[id]), ratio, STEPS, CODE), STEPS, CODE)))
+		pred_len += int(bits.length(lane_zz(c, lane_moved(b, prev, rows, id, ratio, STEPS, CODE), STEPS, CODE)))
 		at += step
 	}
 	return pred_len < base_len
@@ -932,9 +943,9 @@ lane_picks_pred :: #force_inline proc "contextless" (cur, base, prev: []$T, c_id
 
 // lane_zz of id against the lane's chosen baseline.
 @(private)
-lane_diff :: #force_inline proc "contextless" (cur, base, prev: []$T, id: u32, ratio: i64, pred: bool, $STEPS: u64, $CODE: Lane_Code) -> u32 {
+lane_diff :: #force_inline proc "contextless" (cur, base, prev: []$T, rows: []i32, id: u32, ratio: i64, pred: bool, $STEPS: u64, $CODE: Lane_Code) -> u32 {
 	b := u32(base[id])
-	if pred { b = lane_pred(b, u32(prev[id]), ratio, STEPS, CODE) }
+	if pred { b = lane_moved(b, prev, rows, id, ratio, STEPS, CODE) }
 	return lane_zz(u32(cur[id]), b, STEPS, CODE)
 }
 
@@ -1027,7 +1038,7 @@ ZZB :: 4096
 
 // Writes one lane: the values of s_ids absolute, then those of c_ids in the lane's code. With a
 // ratio, c_ids may be coded against the extrapolated baseline (lane_pred).
-lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, prev: []T = nil, ratio: i64 = 0) {
+lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, prev: []T = nil, rows: []i32 = nil, ratio: i64 = 0) {
 	// A local copy, so the writer's fields stay in registers: a store into its buffer could alias
 	// them through the pointer.
 	lw := out^
@@ -1044,11 +1055,11 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		hist: [33]u32
 		zb: [ZZB]u32 = ---
 		buffered := count <= ZZB
-		pred := ratio != 0 && lane_picks_pred(cur, base, prev, c_ids, ratio, STEPS, CODE)
+		pred := ratio != 0 && lane_picks_pred(cur, base, prev, rows, c_ids, ratio, STEPS, CODE)
 		if !buffered {
-			for id in c_ids { hist[bits.length(lane_diff(cur, base, prev, id, ratio, pred, STEPS, CODE))] += 1 }
+			for id in c_ids { hist[bits.length(lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE))] += 1 }
 		} else if pred {
-			for id, i in c_ids { z := lane_diff(cur, base, prev, id, ratio, true, STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
+			for id, i in c_ids { z := lane_diff(cur, base, prev, rows, id, ratio, true, STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
 		} else {
 			for id, i in c_ids { z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
 		}
@@ -1071,17 +1082,18 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		}
 		km := u32(u64(1) << uint(k) - 1)
 		if plain {
+			if k == 0 { return } // every value is its baseline
 			if buffered {
 				for z in zb[:count] { bits.put(w, z ~ (XOR & km), uint(k)) }
 				return
 			}
 			for id in c_ids {
-				bits.put(w, lane_diff(cur, base, prev, id, ratio, pred, STEPS, CODE) ~ (XOR & km), uint(k))
+				bits.put(w, lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE) ~ (XOR & km), uint(k))
 			}
 			return
 		}
 		for id, i in c_ids {
-			z := zb[i] if buffered else lane_diff(cur, base, prev, id, ratio, pred, STEPS, CODE)
+			z := zb[i] if buffered else lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE)
 			if z <= km {
 				bits.put(w, (z ~ (XOR & km)) << 1, uint(k) + 1)
 			} else {
@@ -1096,7 +1108,7 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 // out of range; the caller checks the reader for truncation. Each list's widest read count bounds
 // its bits, so one fits check per list picks a loop without per-read end checks; near the end of
 // the packet the checked loop runs, and sets bad as before. prev and ratio are lane_put's.
-lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, prev: []T = nil, ratio: i64 = 0) -> bool {
+lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, prev: []T = nil, rows: []i32 = nil, ratio: i64 = 0) -> bool {
 	// A local copy: blk's stores may alias *rp as far as the compiler knows, so reading through rp
 	// would store pos and reload buf every value. The deferred copy-back covers every return.
 	rr := rp^
@@ -1124,9 +1136,10 @@ lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids
 		if k >= BITS { return false }
 		// The baseline moves on in place first, so the loops below serve both kinds of lane.
 		if pred {
-			for id in c_ids { blk[id] = T(lane_pred(u32(blk[id]), u32(prev[id]), ratio, STEPS, CODE)) }
+			for id in c_ids { blk[id] = T(lane_moved(u32(blk[id]), prev, rows, id, ratio, STEPS, CODE)) }
 		}
 		if plain {
+			if k == 0 { return ok } // every value is its baseline
 			if bits.fits(r, len(c_ids) * int(k)) {
 				return ok & lane_plain(r, blk, c_ids, k, STEPS, XOR, CODE, true)
 			}
