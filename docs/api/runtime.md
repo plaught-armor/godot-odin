@@ -142,7 +142,7 @@ if ok { positions[row], lifetimes[row] = spawn_at, 2 }
 
 for i in 0 ..< pool.count { lifetimes[i] -= delta }
 
-if to, from, ok := godot.handle_pool_remove(&pool, h); ok {
+if to, from, removed := godot.handle_pool_remove(&pool, h); removed {
 	godot.column_move(positions, to, from)
 	godot.column_move(lifetimes, to, from)
 }

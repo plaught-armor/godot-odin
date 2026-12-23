@@ -132,6 +132,7 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 | `tools/docsite.sh`, `tools/docsite/` | Builds the API reference site from the source: `tools/docsite.sh OUT`. CI publishes it to GitHub Pages. |
 | `tools/check_strict.sh` | Checks that a project built with `-strict-style` and the full `-vet` flags can use the bindings. CI and `example/build.sh` run it. |
 | `tools/check_vet.sh` | Checks every package with `-vet`. CI and `example/build.sh` run it. |
+| `tools/check_docs.py`, `tools/doccheck/` | Compiles every Odin block of this page and `docs/`: `tools/check_docs.py CODECGEN`. `example/build.sh` runs it. |
 | `tools/check_library_keys.py` | Checks that every library key of a `.gdextension` file names the float precision the bindings are built for. `example/build.sh` runs it. |
 | `tools/proofs.sh`, `tools/proofs/` | Checks the Lean proofs about the codec's arithmetic, or those of a directory you give it, and the code against them. Needs Lean; building does not. |
 | `tools/test_addon.sh` | Tests the packed addon end to end in a fresh project: `tools/test_addon.sh /path/to/godot`. |

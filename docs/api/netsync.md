@@ -399,7 +399,7 @@ Netsync.client_init(&client, &cd, max_n[:], dst[:])
 defer Netsync.client_destroy(&client)
 
 client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
-	taken, applied := Netsync.client_event(&game(user).client, ev)
+	taken, _ := Netsync.client_event(&game(user).client, ev) // the second result: a snapshot was applied
 	if taken { return }
 	// the game's own events
 }
@@ -505,7 +505,7 @@ is not a bug. Bad calls from the game (a value out of range, no free id) are log
 
 One-off messages (a purchase, a chat line, an RPC) are sent once and reliably, never diffed. Tag
 each message struct for codecgen with `--message <Struct>`; it writes a put and a get proc per
-struct and a `Msg` union of the message types (`Net_Msg` with `--prefix Net_`). A message must be
+struct and a `Msg` union of the message types (`Game_Msg` with `--prefix game_`). A message must be
 a struct: a bare value, such as a chat line, is a struct of one field. Fields take the snapshot
 tags, plus `max=N` on a `string`, `[]u8` or `[]T` (its most bytes or entries) and `nil` on a union
 that may be empty. Strings and slices in a decoded message point into the side's arena.
@@ -513,7 +513,7 @@ that may be empty. Strings and slices in a decoded message point into the side's
 ```odin
 Net_Chat :: struct { text: string `wire:"max=200"` }
 
-m: Net_Msg = Net_Chat{text = "gg"}
+m: Game_Msg = Net_Chat{text = "gg"}
 Netsync.server_msg(&server, e, conn, &m, now_ns) // or Netsync.client_msg(&client, e, &m, now_ns)
 ```
 
@@ -526,7 +526,7 @@ They also return false for a message that is itself refused (logged; see below),
 never works, and for a connection that is gone. `blocked` in the connection's `Msg_Conn` tells them
 apart: it rises only when the endpoint took no more. A message for which they returned true arrives,
 once and in order, as long as the connection lasts. Read what came in after a `server_event` or
-`client_event` with `Netsync.inbox(&server.inbox, Net_Msg)`; the slice, and the strings in it, are
+`client_event` with `Netsync.inbox(&server.inbox, Game_Msg)`; the slice, and the strings in it, are
 valid until the next event.
 
 Each side has one Inbox: `MSG_BATCH_MAX` (256) decode slots, the codec's arena (its bound for one

@@ -230,6 +230,8 @@ wire_test ../wire/endpoint -debug -define:ODIN_TEST_NAMES=endpoint.test_other_th
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
 # are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet
+# Every Odin block of README.md and docs/ compiles.
+python3 ../tools/check_docs.py "$scratch/codecgen"
 mkdir -p "$scratch/codec"
 codecs=(
 	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
