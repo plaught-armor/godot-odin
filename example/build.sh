@@ -381,6 +381,9 @@ errors() {
 	golden "errors-$1-$engine" "$scratch/errors-$1.txt"
 }
 if [ $# -gt 0 ]; then
+	# user:// is a folder of this run, so no file stays behind and two runs share none.
+	export XDG_DATA_HOME="$scratch/data"
+	mkdir -p "$XDG_DATA_HOME"
 	engine=$("$1" --version | cut -d. -f1,2)
 	nosbrk="$scratch/libnosbrk.so"
 	cc -O2 -shared -fPIC -Wall -Werror -o "$nosbrk" ../tools/nosbrk.c
