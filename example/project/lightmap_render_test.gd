@@ -10,8 +10,7 @@ extends SceneTree
 # - A plane reading all of layer 1 must show blue.
 # - In a view of its own whose world has camera attributes, a plane reading a lightmap baked at
 #   exposure 2 must show its red dimmer than a full 1, as at exposure 1 it does not.
-# An unshaded red plane drawn by a node, the control, that does not read back makes it print SKIP
-# instead.
+# An unshaded red plane drawn by a node, the control, that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -115,7 +114,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(_at(img, 6), Color(1, 0, 0)):
 		b.lightmap_done()
-		print("lightmap render: SKIP no readback")
+		print("lightmap render: FAIL no readback")
 		return true
 	var bad: int = 0
 	bad += _check("left of the full plane", _at(img, -7), Color(1, 0, 0))

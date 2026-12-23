@@ -21,6 +21,9 @@ golden() {
 	if [ "$update" = 1 ]; then cp "$2" "golden/$1.txt"; echo "$1 golden: UPDATED"; return; fi
 	if diff -u "golden/$1.txt" "$2"; then echo "$1 golden: PASS"; else echo "$1 golden: FAIL"; exit 1; fi
 }
+# What CI's first job checks: no unused or shadowed name in any package, and strict style.
+../tools/check_vet.sh
+../tools/check_strict.sh
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
@@ -327,23 +330,26 @@ unicode() {
 clean() {
 	leaks "$1" "$2"
 	unicode "$1" "$2"
-	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
+	if grep -E '^(ERROR|WARNING|SCRIPT ERROR|SHADER ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
 }
-# render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run and
-# its exit status in $status. It runs with tools/nosbrk.c preloaded, which keeps the engine's
-# bundled SDL from sharing the brk heap with glibc malloc: see that file for the engine bug.
+# render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run. One
+# that exits with a status other than 0 stops the run, whatever it printed before. It runs with
+# tools/nosbrk.c preloaded, which keeps the engine's bundled SDL from sharing the brk heap with
+# glibc malloc: see that file for the engine bug.
 render() {
 	status=0
 	run=$(LD_PRELOAD="$nosbrk${LD_PRELOAD:+:$LD_PRELOAD}" "$1" --path project --rendering-method "$method" -s "$2" 2>&1) || status=$?
+	[ "$status" -eq 0 ] || no_verdict "$method ${2%.gd}" "died"
 }
-# no_verdict NAME: stops the run on a render test that printed no verdict. A test that dies or is
-# cut short says nothing of why in its verdict line, so this keeps all it printed and how it ended
-# in tmp/, and shows the end of it.
+# no_verdict NAME [WHY]: stops the run on a test that printed no verdict, or that WHY says failed. A
+# test that dies or is cut short says nothing of why in its verdict line, so this keeps all it
+# printed and how it ended in tmp/, and shows its FAIL lines and the end of it.
 no_verdict() {
 	mkdir -p ../tmp
 	local keep="../tmp/no-verdict-${1// /-}.log"
 	{ echo "exit status $status"; printf '%s\n' "$run"; } >"$keep"
-	echo "$1: FAIL no verdict, exit status $status; all it printed is in tmp/${keep##*/}, ending:"
+	grep '^FAIL' <<<"$run" | head -20 || true
+	echo "$1: FAIL ${2:-no verdict}, exit status $status; all it printed is in tmp/${keep##*/}, ending:"
 	tail -n 20 <<<"$run"
 	exit 1
 }
@@ -364,7 +370,7 @@ errors() {
 			sub(/ after( [0-9a-f]+)+ *$/, " after", m); sub(/ +$/, "", m)
 			n[tag " " m]++; next
 		}
-		/^(ERROR|WARNING|SCRIPT ERROR):/ { flush(); kind = $0; sub(/:.*/, "", kind); next }
+		/^(ERROR|WARNING|SCRIPT ERROR|SHADER ERROR):/ { flush(); kind = $0; sub(/:.*/, "", kind); next }
 		kind != "" && /^ +at: / {
 			src = $0; sub(/^ +at: /, "", src); sub(/:[0-9]+\)$/, ")", src)
 			i = index(src, root); if (i) src = substr(src, 1, i - 1) substr(src, i + length(root))
@@ -375,7 +381,20 @@ errors() {
 	golden "errors-$1-$engine" "$scratch/errors-$1.txt"
 }
 if [ $# -gt 0 ]; then
-	engine=$("$1" --version | cut -d. -f1,2)
+	# Where an installed export template is, before the engine's data folder moves.
+	templates=${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates
+	# user:// is a folder of this run, so no file stays behind and two runs share none.
+	export XDG_DATA_HOME="$scratch/data"
+	mkdir -p "$XDG_DATA_HOME"
+	# From here on "$1" is a script that runs the engine and stops it after ten minutes, with a line
+	# that says so. No run takes a tenth of that. In the foreground, so that Ctrl-C reaches it.
+	godot=$(realpath "$(command -v "$1")")
+	limit=(timeout --foreground --verbose --kill-after=10 600)
+	printf '#!/usr/bin/env bash\nexec %s %q "$@"\n' "${limit[*]}" "$godot" >"$scratch/godot"
+	chmod +x "$scratch/godot"
+	set -- "$scratch/godot"
+	version=$("$1" --version)
+	engine=$(cut -d. -f1,2 <<<"$version")
 	nosbrk="$scratch/libnosbrk.so"
 	cc -O2 -shared -fPIC -Wall -Werror -o "$nosbrk" ../tools/nosbrk.c
 	status=0
@@ -512,7 +531,7 @@ if [ $# -gt 0 ]; then
 	)
 	for case in "${!refused[@]}" fits; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
-		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || true) 2>/dev/null &
+		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || echo "exit status $?" >>"$scratch/refused-$case.txt") 2>/dev/null &
 	done
 	wait
 	for case in "${!refused[@]}"; do
@@ -523,8 +542,17 @@ if [ $# -gt 0 ]; then
 	done
 	run=$(<"$scratch/refused-fits.txt")
 	clean "refused tags" "$run"
-	grep -qx 'refused: PASS fits' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
+	grep -qx 'refused: PASS fits' <<<"$run" && ! grep -q '^exit status' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
 	echo "refused tags: PASS ${#refused[@]} cases"
+	# A game that holds this repo, as a git submodule say, imports without an error: the .gdignore at
+	# the root keeps the engine from opening the test extensions, which a checkout has no library for.
+	mkdir -p "$scratch/holder/repo"
+	echo 'config_version=5' >"$scratch/holder/project.godot"
+	(cd .. && find . -path ./tmp -prune -o -type f \( -name .gdignore -o -name '*.gdextension' -o -name project.godot \) \
+		-exec cp --parents -t "$scratch/holder/repo" {} +)
+	run=$(../tools/import_project.sh "$1" "$scratch/holder" 2>&1) || { printf '%s\n' "$run"; echo "repo in a game: FAIL exit"; exit 1; }
+	clean "repo in a game" "$run"
+	echo "repo in a game: PASS"
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
 	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
 	# report then logs one engine error per count that grew.
@@ -664,7 +692,9 @@ if [ $# -gt 0 ]; then
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "csharp game: PASS"
 	# peer loads beside threads that allocate without a pause: the layout checks count only their own.
-	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1 || true)
+	status=0
+	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1) || status=$?
+	[ "$status" -eq 0 ] || no_verdict "busy load" "died"
 	clean "busy load" "$run"
 	if ! grep -qx 'busy load: PASS' <<<"$run"; then
 		printf '%s\n' "$run" | tail -30; echo "busy load: FAIL"; exit 1
@@ -706,7 +736,7 @@ while c.recv(65536): pass
 	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
 	# shows here first: gdb prints the values pretty_test.gd hands the Bag methods.
 	if command -v gdb >/dev/null; then
-		run=$(PRETTY_OUT="$scratch/pretty.txt" gdb -q -batch -nx -x pretty_gdb.py --args "$1" --headless --path project -s pretty_test.gd 2>&1) || { echo "pretty golden: FAIL run"; exit 1; }
+		run=$(PRETTY_OUT="$scratch/pretty.txt" "${limit[@]}" gdb -q -batch -nx -x pretty_gdb.py --args "$godot" --headless --path project -s pretty_test.gd 2>&1) || { echo "pretty golden: FAIL run"; exit 1; }
 		# gdb's own lines (source listings, thread notes) never start with an engine error prefix.
 		clean pretty "$run"
 		golden pretty "$scratch/pretty.txt"
@@ -736,7 +766,7 @@ while c.recv(65536): pass
 			verdict=$(grep '^canvas render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method canvas render"
 			echo "$method $verdict"
-			grep -qx 'canvas render: PASS\|canvas render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'canvas render: PASS' <<<"$verdict" || exit 1
 			render "$1" skeleton_render_test.gd
 			clean "$method skeleton render" "$run"
 			verdict=$(grep '^skeleton render:\|^FAIL' <<<"$run" || true)
@@ -764,25 +794,25 @@ while c.recv(65536): pass
 			verdict=$(grep '^light render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method light render"
 			echo "$method $verdict"
-			grep -qx 'light render: PASS\|light render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'light render: PASS' <<<"$verdict" || exit 1
 			render "$1" canvas_light_render_test.gd
 			clean "$method canvas light render" "$run"
 			verdict=$(grep '^canvas light render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method canvas light render"
 			echo "$method $verdict"
-			grep -qx 'canvas light render: PASS\|canvas light render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'canvas light render: PASS' <<<"$verdict" || exit 1
 			render "$1" canvas_occluder_render_test.gd
 			clean "$method canvas occluder render" "$run"
 			verdict=$(grep '^canvas occluder render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method canvas occluder render"
 			echo "$method $verdict"
-			grep -qx 'canvas occluder render: PASS\|canvas occluder render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'canvas occluder render: PASS' <<<"$verdict" || exit 1
 			render "$1" light_kinds_render_test.gd
 			clean "$method light kinds render" "$run"
 			verdict=$(grep '^light kinds render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method light kinds render"
 			echo "$method $verdict"
-			grep -qx 'light kinds render: PASS\|light kinds render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'light kinds render: PASS' <<<"$verdict" || exit 1
 			render "$1" area_light_render_test.gd
 			clean "$method area light render" "$run"
 			verdict=$(grep '^area light render:\|^FAIL' <<<"$run" || true)
@@ -794,31 +824,31 @@ while c.recv(65536): pass
 			verdict=$(grep '^light looks render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method light looks render"
 			echo "$method $verdict"
-			grep -qx 'light looks render: PASS\|light looks render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'light looks render: PASS' <<<"$verdict" || exit 1
 			render "$1" light_shadows_render_test.gd
 			clean "$method light shadows render" "$run"
 			verdict=$(grep '^light shadows render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method light shadows render"
 			echo "$method $verdict"
-			grep -qx 'light shadows render: PASS\|light shadows render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'light shadows render: PASS' <<<"$verdict" || exit 1
 			render "$1" light_gi_render_test.gd
 			clean "$method light gi render" "$run"
 			verdict=$(grep '^light gi render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method light gi render"
 			echo "$method $verdict"
-			grep -qx 'light gi render: PASS\|light gi render: SKIP no readback\|light gi render: SKIP no sdfgi' <<<"$verdict" || exit 1
+			grep -qx 'light gi render: PASS\|light gi render: SKIP no sdfgi' <<<"$verdict" || exit 1
 			render "$1" lightmap_render_test.gd
 			clean "$method lightmap render" "$run"
 			verdict=$(grep '^lightmap render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method lightmap render"
 			echo "$method $verdict"
-			grep -qx 'lightmap render: PASS\|lightmap render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'lightmap render: PASS' <<<"$verdict" || exit 1
 			render "$1" lightmap_probe_render_test.gd
 			clean "$method lightmap probe render" "$run"
 			verdict=$(grep '^lightmap probe render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method lightmap probe render"
 			echo "$method $verdict"
-			grep -qx 'lightmap probe render: PASS\|lightmap probe render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'lightmap probe render: PASS' <<<"$verdict" || exit 1
 			render "$1" visibility_notifier_render_test.gd
 			clean "$method visibility notifier render" "$run"
 			verdict=$(grep '^visibility notifier render:\|^FAIL' <<<"$run" || true)
@@ -890,86 +920,88 @@ while c.recv(65536): pass
 			verdict=$(grep '^particles render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particles render"
 			echo "$method $verdict"
-			grep -qx 'particles render: PASS\|particles render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particles render: PASS' <<<"$verdict" || exit 1
 			render "$1" canvas_particles_render_test.gd
 			clean "$method canvas particles render" "$run"
 			verdict=$(grep '^canvas particles render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method canvas particles render"
 			echo "$method $verdict"
-			grep -qx 'canvas particles render: PASS\|canvas particles render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'canvas particles render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_colliders_render_test.gd
 			clean "$method particle colliders render" "$run"
 			verdict=$(grep '^particle colliders render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle colliders render"
 			echo "$method $verdict"
-			grep -qx 'particle colliders render: PASS\|particle colliders render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle colliders render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_height_fields_render_test.gd
 			clean "$method particle height fields render" "$run"
 			verdict=$(grep '^particle height fields render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle height fields render"
 			echo "$method $verdict"
-			grep -qx 'particle height fields render: PASS\|particle height fields render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle height fields render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_fields_render_test.gd
 			clean "$method particle fields render" "$run"
 			verdict=$(grep '^particle fields render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle fields render"
 			echo "$method $verdict"
-			grep -qx 'particle fields render: PASS\|particle fields render: SKIP no readback\|particle fields render: SKIP no SDF colliders or vector fields on the Compatibility renderer' <<<"$verdict" || exit 1
+			grep -qx 'particle fields render: PASS\|particle fields render: SKIP no SDF colliders or vector fields on the Compatibility renderer' <<<"$verdict" || exit 1
 			render "$1" particle_cycles_render_test.gd
 			clean "$method particle cycles render" "$run"
 			verdict=$(grep '^particle cycles render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle cycles render"
 			echo "$method $verdict"
-			grep -qx 'particle cycles render: PASS\|particle cycles render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle cycles render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_steps_render_test.gd
 			clean "$method particle steps render" "$run"
 			verdict=$(grep '^particle steps render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle steps render"
 			echo "$method $verdict"
-			grep -qx 'particle steps render: PASS\|particle steps render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle steps render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_orders_render_test.gd
 			clean "$method particle orders render" "$run"
 			verdict=$(grep '^particle orders render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle orders render"
 			echo "$method $verdict"
-			grep -qx 'particle orders render: PASS\|particle orders render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle orders render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_queries_render_test.gd
 			clean "$method particle queries render" "$run"
 			verdict=$(grep '^particle queries render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle queries render"
 			echo "$method $verdict"
-			grep -qx 'particle queries render: PASS\|particle queries render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle queries render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_attractors_render_test.gd
 			clean "$method particle attractors render" "$run"
 			verdict=$(grep '^particle attractors render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle attractors render"
 			echo "$method $verdict"
-			grep -qx 'particle attractors render: PASS\|particle attractors render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle attractors render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_timing_render_test.gd
 			clean "$method particle timing render" "$run"
 			verdict=$(grep '^particle timing render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle timing render"
 			echo "$method $verdict"
-			grep -qx 'particle timing render: PASS\|particle timing render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle timing render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_emission_render_test.gd
 			clean "$method particle emission render" "$run"
 			verdict=$(grep '^particle emission render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle emission render"
 			echo "$method $verdict"
-			grep -qx 'particle emission render: PASS\|particle emission render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle emission render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_draw_render_test.gd
 			clean "$method particle draw render" "$run"
 			verdict=$(grep '^particle draw render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle draw render"
 			echo "$method $verdict"
-			grep -qx 'particle draw render: PASS\|particle draw render: SKIP no readback' <<<"$verdict" || exit 1
+			grep -qx 'particle draw render: PASS' <<<"$verdict" || exit 1
 			render "$1" particle_subemit_render_test.gd
 			clean "$method particle subemit render" "$run"
 			verdict=$(grep '^particle subemit render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method particle subemit render"
 			echo "$method $verdict"
-			grep -qx 'particle subemit render: PASS\|particle subemit render: SKIP no readback\|particle subemit render: SKIP no sub-emitters or emitting on the Compatibility renderer' <<<"$verdict" || exit 1
+			grep -qx 'particle subemit render: PASS\|particle subemit render: SKIP no sub-emitters or emitting on the Compatibility renderer' <<<"$verdict" || exit 1
 		done
+	else
+		echo "render tests: SKIP no DISPLAY or WAYLAND_DISPLAY"
 	fi
 	mkdir -p golden
 	run=$("$1" --headless --path project -s golden_classdb.gd -- "$scratch/classdb.txt" 2>&1) || { echo "classdb golden: FAIL run"; exit 1; }
@@ -980,6 +1012,29 @@ while c.recv(65536): pass
 	leaks "trace golden" "$run"
 	errors trace "$run"
 	golden trace "$scratch/trace.txt"
+	# The same calls in a game exported in release, with the library as a game ships it: optimized,
+	# without -debug. The golden holds only the lines that differ from golden/trace.txt: the engine's
+	# release template has no editor classes and leaves out its MATH_CHECKS, as the bindings then do.
+	# The template is the one built beside the engine, or the one installed for its version.
+	template=${godot/editor/template_release}
+	[ "$template" != "$godot" ] && [ -x "$template" ] || template=$templates/$(sed 's/\.\(custom_build\|official\).*//' <<<"$version")/linux_release.x86_64
+	if [ -f "$template" ]; then
+		cp -r project "$scratch/release"
+		cp release/* "$scratch/release"
+		sed -i "s|TEMPLATE|$template|" "$scratch/release/export_presets.cfg"
+		sed -i '/^config\/name=/a run/main_loop_type="ReleaseLoop"\nrun/main_scene="res://release_main.tscn"' "$scratch/release/project.godot"
+		odin build src -build-mode:shared -o:speed "$wire_collection" -out:"$scratch/release/bin/libexample.linux.x86_64.so"
+		mkdir "$scratch/game"
+		run=$("$1" --headless --path "$scratch/release" --export-release Linux "$scratch/game/game" 2>&1) || { printf '%s\n' "$run"; echo "release export: FAIL export"; exit 1; }
+		clean "release export" "$run"
+		run=$("${limit[@]}" "$scratch/game/game" --headless -- "$scratch/release.txt" 2>&1) || { tail -40 <<<"$run"; echo "release export: FAIL run"; exit 1; }
+		leaks "release export" "$run"
+		errors release "$run"
+		diff "$scratch/trace.txt" "$scratch/release.txt" >"$scratch/release-trace.txt" || true
+		golden release-trace "$scratch/release-trace.txt"
+	else
+		echo "release export: SKIP no template for $version"
+	fi
 	# The same calls, pass after pass: a leak that grows each call fails, though exit frees it.
 	run=$("$1" --headless --path project -s golden_trace.gd -- --growth 2>&1) || { echo "growth: FAIL run"; grep '^growth' <<<"$run"; exit 1; }
 	leaks growth "$run"
@@ -989,12 +1044,14 @@ while c.recv(65536): pass
 	grep -q '^growth: PASS' <<<"$verdict" || exit 1
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
 	# It shows the crash report the game above left, as its one error, and renames the file.
-	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)
+	status=0
+	editor=$("$1" --headless -e --path project --quit-after 300 2>&1) || status=$?
+	if [ "$status" -ne 0 ]; then tail -40 <<<"$editor"; echo "editor: FAIL exit $status"; exit 1; fi
 	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; tail -40 <<<"$editor"; exit 1; fi
 	leaks editor "$editor"
 	shown='^ERROR: a game this editor ran stopped on a fatal signal'
 	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; tail -40 <<<"$editor"; exit 1; fi
-	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; tail -40 <<<"$editor"; exit 1; fi
+	if grep -E '^(ERROR|WARNING|SCRIPT ERROR|SHADER ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; tail -40 <<<"$editor"; exit 1; fi
 	unicode editor "$editor"
 	echo "editor: PASS"
 	# The reload_test addon, run without --reload-test, reads AbstractShape's [icons] icon back.
@@ -1002,7 +1059,9 @@ while c.recv(65536): pass
 	echo "${icon:-icon: FAIL no verdict}"
 	grep -qx 'icon: PASS\|icon: SKIP no EditorInterface.get_class_icon' <<<"$icon" || exit 1
 	# Hot reload runs only in the editor: the reload_test addon runs it when given --reload-test.
-	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1 || true)
+	status=0
+	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1) || status=$?
+	[ "$status" -eq 0 ] || no_verdict reload "died"
 	clean reload "$run"
 	verdict=$(grep '^reload:' <<<"$run" || true)
 	echo "${verdict:-reload: FAIL no verdict}"

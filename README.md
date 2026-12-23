@@ -129,7 +129,8 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 | `tools/import_project.sh` | Imports a project headless, writing `.godot/extension_list.cfg` first to avoid an engine crash. |
 | `tools/package_addon.sh` | Packs `addons/godot_odin/` with the bindings into the release zip: `tools/package_addon.sh OUT.zip`. |
 | `tools/docsite.sh`, `tools/docsite/` | Builds the API reference site from the source: `tools/docsite.sh OUT`. CI publishes it to GitHub Pages. |
-| `tools/check_strict.sh` | Checks that a project built with `-strict-style` and the full `-vet` flags can use the bindings. CI runs it. |
+| `tools/check_strict.sh` | Checks that a project built with `-strict-style` and the full `-vet` flags can use the bindings. CI and `example/build.sh` run it. |
+| `tools/check_vet.sh` | Checks every package with `-vet`. CI and `example/build.sh` run it. |
 | `tools/proofs.sh`, `tools/proofs/` | Checks the Lean proofs about the codec's arithmetic, or those of a directory you give it, and the code against them. Needs Lean; building does not. |
 | `tools/test_addon.sh` | Tests the packed addon end to end in a fresh project: `tools/test_addon.sh /path/to/godot`. |
 | `example/` | A minimal extension, a project that loads it, and a test. |

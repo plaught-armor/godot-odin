@@ -7,7 +7,7 @@ extends SceneTree
 # through godot/lights.odin: 40 pixels right of each light, light 0's bar must shadow the
 # rectangle black, while light 1, whose bar is off, and light 2, with shadows off, must still light
 # it red. 40 pixels left of each light, away from the bars, all three must light it red. A
-# node-drawn control light that does not read back makes it print SKIP instead.
+# node-drawn control light that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -54,7 +54,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(img.get_pixel(320, 420), Color(0, 1, 0)):
 		b.canvas_occluder_done()
-		print("canvas occluder render: SKIP no readback")
+		print("canvas occluder render: FAIL no readback")
 		return true
 	var bad: int = 0
 	var behind: Array[Color] = [Color(0, 0, 0), Color(1, 0, 0), Color(1, 0, 0)]

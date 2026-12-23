@@ -13,7 +13,7 @@ extends SceneTree
 #   has dropped the first height field's resolution, had the second's mask take in layer 2 and had
 #   the third take in the geometry anew, the first three must hide their boxes. The fourth, not
 #   told to, must still draw its own: the server does not take in moved geometry by itself.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -99,7 +99,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, Vector2(8, 6)), Color(1, 0, 0)):
 			b.particle_height_fields_done()
-			print("particle height fields render: SKIP no readback")
+			print("particle height fields render: FAIL no readback")
 			return true
 		running_bad += _check("first emitter, its wall in its mask", img, 0, Color(0, 0, 0))
 		running_bad += _check("second emitter, its wall not in its mask", img, 1, Color(1, 0, 0))

@@ -103,7 +103,8 @@ GDScript:
 ### Render tests
 
 The server has no light getters, so each test reads back what the lights lit. A node light beside
-them proves the readback works; where it reads nothing, as on Compatibility, the test reports SKIP.
+them proves the readback works; where it reads nothing, as on Compatibility in a Wayland window, the
+test fails: run the suite under `tools/hidden_display.sh`, where every renderer reads back.
 
 - `light_render_test.gd`: five omni lights over a white plane, colored red, green and blue, one set
   to energy 0 and one moved away, each checked at its pixel.

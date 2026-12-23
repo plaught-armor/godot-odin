@@ -8,8 +8,7 @@ extends SceneTree
 # - The box at -2, under no lightmap's probe bounds, must show nothing.
 # - The box at 2, under a red lightmap's and an interior blue one's, must show blue alone.
 # - The box at 6, under a red lightmap's and an exterior blue one's, must show both.
-# An unshaded red box drawn by a node, the control, that does not read back makes it print SKIP
-# instead.
+# An unshaded red box drawn by a node, the control, that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -83,7 +82,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(_at(img, 0, CONTROL_Z), Color(1, 0, 0)):
 		b.lightmap_probe_done()
-		print("lightmap probe render: SKIP no readback")
+		print("lightmap probe render: FAIL no readback")
 		return true
 	var bad: int = 0
 	bad += _check("box under red probes", _at(img, -6, 0), Color(1, 0, 0))

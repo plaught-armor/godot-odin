@@ -13,7 +13,7 @@ extends SceneTree
 #   a second in on Compatibility, which leaves both boxes out by then on each.
 # - The fourth emitter's box, interpolated to the end of its life at once under a process material
 #   whose scale curve ends at 0, must not be drawn at all.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -104,7 +104,7 @@ func _process(_delta: float) -> bool:
 		if not checked_control:
 			if not _lit(_at(img, 8, 6), Color(1, 0, 0)):
 				b.particle_steps_done()
-				print("particle steps render: SKIP no readback")
+				print("particle steps render: FAIL no readback")
 				return true
 			checked_control = true
 		samples += 1

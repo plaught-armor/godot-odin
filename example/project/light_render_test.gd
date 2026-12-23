@@ -5,7 +5,7 @@ extends SceneTree
 # through godot/lights.odin over a white plane seen from above, with no ambient light: red, green
 # and blue lights must light the plane in their color below them, light 3, put out, and light 4,
 # moved away, must leave it black. A node-drawn control light that does not read back makes it
-# print SKIP instead.
+# print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -65,7 +65,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(_at(img, 0, 6), Color(1, 0, 0)):
 		b.light_done()
-		print("light render: SKIP no readback")
+		print("light render: FAIL no readback")
 		return true
 	var bad: int = 0
 	var wants: Array[Color] = [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1), Color(0, 0, 0), Color(0, 0, 0)]

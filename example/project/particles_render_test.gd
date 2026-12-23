@@ -9,7 +9,7 @@ extends SceneTree
 # - Once Bag.particles_stop has stopped those three, the third one's particles, which live 0.2
 #   seconds, must be gone after STOP_WAIT_MS; the first one's, which live 100, must remain; the
 #   fourth one's, which live 100 too, must be gone, cleared by the new amount the stop gave it.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -70,7 +70,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 0, 6), Color(1, 0, 0)):
 			b.particles_done()
-			print("particles render: SKIP no readback")
+			print("particles render: FAIL no readback")
 			return true
 		running_bad += _check("first system emitting", _at(img, -6, 0), Color(1, 0, 0))
 		running_bad += _check("second system never started", _at(img, 0, 0), Color(0, 0, 0))

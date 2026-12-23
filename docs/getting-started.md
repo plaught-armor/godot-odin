@@ -82,6 +82,9 @@ my_game/
     └── bin/                 the built library goes here
 ```
 
+The repo may also sit inside the Godot project. The `.gdignore` file at its root keeps the engine
+out of it.
+
 Your package imports two packages from the repo:
 
 - `godot-odin/gdextension` is the raw C interface: function pointers and C types.
@@ -449,6 +452,7 @@ mismatch:
 | `pod stale bad` | A `// pod` struct changed without rerunning `tools/odin_podgen.py` must fail to build with `rerun it`. Runs even without an engine path. |
 | `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
 | `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
+| `release-trace golden` | `example/golden/release-trace.txt`: the lines of `trace.txt` that differ in a game exported in release with an `-o:speed` library. Needs the engine's release template, beside the engine or installed for its version; without one the run prints `release export: SKIP`. |
 | `errors-main-4.7 golden`, `errors-trace-4.7 golden`, `errors-guard-4.7 golden`, `errors-growth-4.7 golden`, `errors-panic-4.7 golden` | `example/golden/errors-main-4.7.txt`, `errors-trace-4.7.txt`, `errors-guard-4.7.txt`, `errors-growth-4.7.txt` and `errors-panic-4.7.txt`, one set per engine version: where the errors and warnings that `test.gd`, `golden_trace.gd`, `task_guard_test.gd` and `crash_test.gd` raise on purpose come from, and `errors-compute-4.7.txt` for the buffer `compute_render_test.gd` leaks on purpose under each renderer with a RenderingDevice, and `errors-saveload-4.7.txt` for the damaged files `saveload_test.gd` refuses on purpose, and `errors-args-4.9.txt` for the arguments `args_test.gd` has refused on purpose, and `errors-audio-4.7.txt` for the violations `audio_test.gd` reports on purpose, each kind, function and file with a count. One more error, or one from somewhere new, fails. Every other run fails on any error or warning. |
 
 Two checks need no golden file. `growth` runs the trace's calls twice to fill the caches, then
