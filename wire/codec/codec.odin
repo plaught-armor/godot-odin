@@ -1217,6 +1217,7 @@ lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids
 			return ok & lane_abs(r, blk, c_ids, BITS, STEPS, OFF, false)
 		}
 		pred := ratio != 0 && bits.get(r, 1) == 1
+		when ODIN_TEST { pred_forms[.Pred if pred else .Base] += 1 }
 		plain := bits.get(r, 1) == 1
 		k := uint(bits.get(r, 5))
 		if k >= BITS { return false }

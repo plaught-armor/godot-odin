@@ -325,7 +325,7 @@ history_rows :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, a, b: u32, rows
 	di, si: [64]u32
 	WANTED :: max(i32)
 	for id in ids { if rows[id] >= 0 { rows[id] = WANTED } }
-	for t := a + 1; t <= b; t += 1 {
+	for t := a + 1; t != b + 1; t += 1 { // b may be the last tick
 		rec := h.rec[t % SNAP_RING]
 		assert(rec.tick == t, "wire: codec: history_rows: a ring tick has no record")
 		sn := n if rec.dense else rec.m

@@ -853,6 +853,11 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 			}
 		}
 		if r.bad { return .Truncated }
+		when ODIN_TEST {
+			pred_forms[.All if all else .Some] += 1
+			pred_forms[.Gap] += int(base.tick - before.tick > 1)
+			pred_forms[.Whole] += int(whole)
+		}
 		l.rows, l.ratio = nil if whole && all else c.rows, ratio
 	}
 	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
@@ -907,6 +912,15 @@ slot_copy :: proc "contextless" (kd: ^Kind, dst, src: []u8, max_n: int, id: u32)
 // outside test builds too.
 @(private, thread_local)
 capture_forms: [5]int
+
+// ODIN_TEST: what the decoder read, per test thread, declared as capture_forms is: lanes against
+// the base and against the extrapolated base; kinds that extrapolate every C id, or a bit each;
+// those over a gap past 1, and those from a dense record.
+@(private)
+Pred_Form :: enum { Base, Pred, All, Some, Gap, Whole }
+
+@(private, thread_local)
+pred_forms: [Pred_Form]int
 
 when ODIN_TEST {
 	// Scratch kept per test thread on the heap, reused: a fresh allocation each capture would

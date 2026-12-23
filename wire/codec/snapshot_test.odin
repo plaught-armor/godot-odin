@@ -31,6 +31,7 @@ World :: struct {
 	client:      Client,
 	peer:        Peer,
 	seen:        [2][]bool, // presence from events
+	pace:        bool, // entities keep a steady pace, so their deltas extrapolate (pace_step)
 	g:           rand.Generator,
 	r:           rand.Default_Random_State,
 }
@@ -99,6 +100,27 @@ new_unit :: proc(w: ^World, id: u32) {
 	w.units[id] = u
 }
 
+// A tick of an entity that keeps its pace: three in four move by the same step every tick, a ship
+// by its vel, and turn, or stop, now and then.
+@(private = "file")
+pace_step :: proc(w: ^World, k: int, id, roll: u32) {
+	if id % 4 == 0 { return }
+	g := w.g
+	if k == 0 {
+		s := w.ships[id]
+		if roll < 4 { for &v in s.vel { v = f32_in(g, -40, 40) if roll < 3 else 0 } }
+		for c in 0 ..< 3 { s.pos[c] = clamp(s.pos[c] + s.vel[c] / 60, -4096, 4096) }
+		s.yaw += 0.02
+		w.ships[id] = s
+		return
+	}
+	u := w.units[id]
+	u.pos.x = clamp(u.pos.x + f32(id % 17) * 0.13 - 1, -4096, 4096)
+	u.pos.z = clamp(u.pos.z - f32(id % 5) * 0.4, -4096, 4096)
+	if roll < 4 { u.pos.x, u.hp = f32_in(g, -4096, 4096), f32_in(g, 0, 1000) }
+	w.units[id] = u
+}
+
 // One game tick: some entities move, a few spawn and despawn; mirror, when given, spawns and
 // despawns the same ids.
 @(private = "file")
@@ -112,6 +134,10 @@ world_step :: proc(w: ^World, churn: bool, keep0 := false, mirror: ^Server = nil
 			if churn && roll < 2 && !(keep0 && id == 0) {
 				server_despawn(&w.server, k, id)
 				if mirror != nil { server_despawn(mirror, k, id) }
+				continue
+			}
+			if w.pace {
+				pace_step(w, k, id, roll)
 				continue
 			}
 			if roll >= u32(change) { continue }
@@ -403,9 +429,21 @@ in_range :: proc(c: ^Client, ships: #soa[]Test_Ship, units: #soa[]Test_Unit) -> 
 // with the packet before and random bytes. Nothing crashes, and every accepted packet leaves the
 // client in range.
 @(test)
-snap_fuzz :: proc(t: ^testing.T) {
+snap_fuzz :: proc(t: ^testing.T) { fuzz_run(t, false) }
+
+// The same with deltas that extrapolate.
+@(test)
+snap_fuzz_pace :: proc(t: ^testing.T) {
+	pred_forms = {}
+	fuzz_run(t, true)
+	testing.expectf(t, pred_forms[.Pred] > 1000, "%v", pred_forms)
+}
+
+@(private = "file")
+fuzz_run :: proc(t: ^testing.T, pace: bool) {
 	w: World
 	testing.expect(t, world_init(t, &w, 31))
+	w.pace = pace
 	defer world_destroy(&w)
 	fz: Client
 	ships := make(#soa[]Test_Ship, SHIPS)
@@ -707,7 +745,7 @@ link_destroy :: proc(l: ^Link) {
 	delete(l.up)
 }
 
-// Ops a packet carries: never field data of an id outside relevant, and D+S or C only for ids
+// Ops a packet carries: never field data of an id outside relevant and not owned, and D+S or C only for ids
 // held at the base (N3).
 @(private = "file")
 fly_check :: proc(t: ^testing.T, s: ^Server, p: ^Peer) -> bool {
@@ -716,7 +754,7 @@ fly_check :: proc(t: ^testing.T, s: ^Server, p: ^Peer) -> bool {
 	for &pk, k in p.kinds {
 		for op in Op {
 			for id in fly_list(p, slot, k, op) {
-				if op != .D && pk.relevant != nil && !rel_has(pk.relevant, id) {
+				if op != .D && pk.relevant != nil && !rel_has(pk.relevant, id) && !slice.contains(pk.owned[:pk.n_owned], id) {
 					testing.expectf(t, false, "tick %d kind %d id %d: %v outside relevant", s.tick, k, id, op)
 					return false
 				}
@@ -814,6 +852,146 @@ snap_loss_reorder :: proc(t: ^testing.T) {
 		testing.expectf(t, lost > 0, "loss %d: %v", loss, w.peer.stats)
 		testing.expect_value(t, w.client.stats.malformed, 0)
 		testing.expect_value(t, errors, 0)
+	}
+}
+
+// Deltas that extrapolate (prev_rows), end to end: entities of a steady pace over a link, with
+// spawns, despawns and reused ids. held_check compares every value the client holds after each
+// ack, so a row extrapolated from other values than the client's shows at once.
+@(private = "file")
+Pace_Case :: struct {
+	name:                string,
+	delay, jitter, loss: u32,
+	budget:              int, // bytes a tick, 0 for none
+	cap:                 int, // kind 0's hold cap, 0 for none
+	rel:                 int, // kind 0's relevant ids at a time, which move on every 24 ticks; 0 for every id
+	owned:               bool,
+}
+
+@(private = "file")
+pace_run :: proc(t: ^testing.T, q: Pace_Case, seed: u64) -> bool {
+	w: World
+	if !testing.expect(t, world_init(t, &w, seed)) { return false }
+	defer world_destroy(&w)
+	w.pace = true
+	for _ in 0 ..< 60 { world_step(&w, true) }
+	peer_destroy(&w.server, &w.peer)
+	held := []int{q.cap, UNITS}
+	if !testing.expect(t, peer_init(&w.server, &w.peer, q.budget * 60, 60, 0, held if q.cap > 0 else nil)) { return false }
+	if q.owned {
+		for id in ([?]u32{1, 2, 7}) { testing.expect(t, peer_own(&w.server, &w.peer, 0, id)) }
+		testing.expect(t, peer_own(&w.server, &w.peer, 1, 3))
+	}
+	all: [SHIPS]u32
+	for &id, i in all { id = u32(i) }
+	l := Link{delay = q.delay, jitter = q.jitter, loss = q.loss}
+	defer link_destroy(&l)
+	for i in 0 ..< 500 {
+		if q.rel > 0 { w.peer.kinds[0].relevant = all[i / 24 * 11 % (SHIPS / 2 - q.rel):][:q.rel] }
+		if !link_tick(t, &w, &l, true, false) { return false }
+	}
+	// Everything relevant and no budget, then a clean link: it converges.
+	w.peer.kinds[0].relevant = nil
+	_, _, ok := set_budget(&w.server, &w.peer, 0, 60, 0)
+	testing.expect(t, ok)
+	for f in l.down { delete(f.pkt) }
+	clear(&l.down)
+	clear(&l.up)
+	for _ in 0 ..< 2 * FLY {
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if pkt != nil && !world_apply(t, &w, pkt) { return false }
+		if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+		if !held_check(t, &w) { return false }
+	}
+	testing.expect_value(t, w.client.stats.malformed, 0)
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	testing.expect_value(t, errors, 0)
+	return q.cap > 0 || world_check(t, &w)
+}
+
+@(test)
+snap_pace :: proc(t: ^testing.T) {
+	cases := [?]Pace_Case {
+		{name = "clean"},
+		{name = "lag", delay = 3},
+		{name = "loss 5", delay = 2, jitter = 1, loss = 5},
+		{name = "loss 25", delay = 6, jitter = 3, loss = 25},
+		{name = "loss 50", delay = 1, jitter = 4, loss = 50},
+		{name = "slots reused in flight", delay = 13, jitter = 2, loss = 40},
+		{name = "budget", budget = 1500, delay = 2, jitter = 2, loss = 10},
+		{name = "budget, owned", budget = 900, delay = 1, loss = 20, owned = true},
+		{name = "hold cap", cap = 40, delay = 2, jitter = 1, loss = 10},
+		{name = "relevance", rel = 40, delay = 2, jitter = 1, loss = 10},
+		{name = "all of it", budget = 600, cap = 30, rel = 50, delay = 4, jitter = 3, loss = 20, owned = true},
+	}
+	total: [Pred_Form]int
+	for q, i in cases {
+		pred_forms = {}
+		if !testing.expectf(t, pace_run(t, q, 300 + u64(i)), "%s", q.name) { return }
+		testing.expectf(t, pred_forms[.Pred] > 100, "%s: %v", q.name, pred_forms)
+		if q.loss > 0 { testing.expectf(t, pred_forms[.Gap] > 20, "%s: %v", q.name, pred_forms) }
+		log.debugf("%s: %v", q.name, pred_forms)
+		for n, f in pred_forms { total[f] += n }
+	}
+	for n, f in total { testing.expectf(t, n > 100, "%v: %d", f, n) }
+}
+
+// What only a wrong server sends, by hand: a gap to a tick that is not the one the client applied
+// before the base, a gap to a tick it does not have, and an extrapolated id that was not there.
+@(test)
+snap_pace_refusals :: proc(t: ^testing.T) {
+	// Every tick but skip (0 for none) reaches the client, and one ship spawns at tick 4. The server
+	// takes the ack ack, not the client's, then sends a delta.
+	deliver :: proc(t: ^testing.T, w: ^World, skip: u32, ack: Ack, late: bool) -> Refusal {
+		w.pace = true
+		for tick in u32(1) ..= 4 {
+			if tick == 1 || tick == 4 {
+				for _ in 0 ..< (40 if tick == 1 else 1) {
+					id, ok := server_spawn(&w.server, 0)
+					testing.expect(t, ok)
+					new_ship(w, id)
+				}
+			}
+			world_step(w, false)
+			testing.expect(t, server_capture(&w.server))
+			pkt, _ := server_encode(&w.server, &w.peer)
+			if tick != skip { testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None) }
+			if tick == 1 { testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) }
+		}
+		testing.expect(t, server_ack(&w.server, &w.peer, ack))
+		if late {
+			// The ship of tick 4, marked as held at the tick before.
+			pk := &w.peer.kinds[0]
+			if pk.dense { pk.e[0] |= pk.h[0] } else { for &f in pk.fl[:pk.n] { if f & FL_H != 0 { f |= FL_E } } }
+		}
+		for &s in w.ships { s.pos.x = clamp(s.pos.x + 1, -4096, 4096) }
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		return client_apply(&w.client, pkt)
+	}
+	Case :: struct {
+		name:   string,
+		skip:   u32,
+		ack:    Ack,
+		late:   bool,
+		want:   Refusal,
+		fault:  Maybe(Fault),
+	}
+	cases := [?]Case {
+		{"honest", 0, {4, 0b111}, false, .None, nil},
+		{"honest, tick 3 lost", 3, {4, 0b110}, false, .None, nil},
+		{"tick 3 applied, not acked", 0, {4, 0b110}, false, .Malformed, .Range},
+		{"tick 3 acked, not applied", 3, {4, 0b111}, false, .No_Baseline, nil},
+		{"an id of the base only", 0, {4, 0b111}, true, .Malformed, .Id},
+	}
+	for q in cases {
+		w: World
+		testing.expect(t, world_init(t, &w, 97))
+		defer world_destroy(&w)
+		got := deliver(t, &w, q.skip, q.ack, q.late)
+		testing.expectf(t, got == q.want, "%s: %v, want %v (%v)", q.name, got, q.want, w.client.stats)
+		if f, has := q.fault.?; has { testing.expectf(t, w.client.stats.faults[f] == 1, "%s: %v", q.name, w.client.stats) }
 	}
 }
 
