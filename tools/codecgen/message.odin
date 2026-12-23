@@ -95,7 +95,7 @@ resolve_src :: proc(d: ^Decls, e: ^ast.Expr, src: string) -> (^ast.Expr, string,
 	for _ in 0 ..< 16 {
 		#partial switch v in e.derived {
 		case ^ast.Ident:
-			t, ok := d.types[v.name]
+			t, ok := decl_of(d, v.name)
 			if !ok { return e, src, name }
 			e, src, name = t, d.src[v.name], v.name
 		case ^ast.Distinct_Type:
@@ -136,7 +136,7 @@ msgs_build :: proc(d: ^Decls, names: []string, rng: ^Rng, shuffle: bool) -> Msgs
 msg_struct :: proc(m: ^Msgs, name: string) -> ^Msg_Struct {
 	if s, ok := m.structs[name]; ok { return s }
 	for o in m.stack { if o == name { die("message struct %s contains itself: recursive types are not supported", name) } }
-	te, ok := m.d.types[name]
+	te, ok := decl_of(m.d, name)
 	if !ok { die("no struct %s in the package", name) }
 	r, src, _ := resolve_src(m.d, te, m.d.src[name])
 	st, is_st := r.derived.(^ast.Struct_Type)

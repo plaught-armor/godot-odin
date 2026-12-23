@@ -116,6 +116,7 @@ Decls :: struct {
 	types: map[string]^ast.Expr,
 	src:   map[string]string, // file of each decl's source
 	path:  map[string]string,
+	twice: map[string]string, // a name declared again: the other file it is in
 }
 
 Rng :: struct {
@@ -266,12 +267,25 @@ read_decls :: proc(dir: string) -> Decls {
 			if !is_vd || vd.is_mutable || len(vd.names) != 1 || len(vd.values) != 1 { continue }
 			id, is_id := vd.names[0].derived.(^ast.Ident)
 			if !is_id { continue }
+			if id.name in d.types { d.twice[id.name] = d.path[id.name] }
 			d.types[id.name] = vd.values[0]
 			d.src[id.name] = file.src
 			d.path[id.name] = path
 		}
 	}
 	return d
+}
+
+// The declaration of a name. Dies on a name declared more than once (one for each platform, or
+// private to two files): the codec would be built from either, and differ from build to build.
+decl_of :: proc(d: ^Decls, name: string) -> (e: ^ast.Expr, ok: bool) {
+	if other, dup := d.twice[name]; dup {
+		a, b := other, d.path[name]
+		if b < a { a, b = b, a }
+		die("%s is declared more than once, in %s and in %s: a synced type needs one declaration", name, a, b)
+	}
+	e, ok = d.types[name]
+	return
 }
 
 node_text :: proc(src: string, e: ^ast.Expr) -> string {
@@ -284,7 +298,7 @@ resolve :: proc(d: ^Decls, e: ^ast.Expr) -> ^ast.Expr {
 	for _ in 0 ..< 16 {
 		#partial switch v in e.derived {
 		case ^ast.Ident:
-			t, ok := d.types[v.name]
+			t, ok := decl_of(d, v.name)
 			if !ok { return e }
 			e = t
 		case ^ast.Distinct_Type:
@@ -466,7 +480,7 @@ f32_lanes :: proc(d: ^Decls, e: ^ast.Expr) -> (n: int, is_quat_type: bool) {
 build_kind :: proc(d: ^Decls, name: string, structs: []string) -> Kind {
 	k := Kind{name = name, structs = structs}
 	for sname, si in structs {
-		te, ok := d.types[sname]
+		te, ok := decl_of(d, sname)
 		if !ok { die("no struct %s in the package", sname) }
 		st, is_st := te.derived.(^ast.Struct_Type)
 		if !is_st { die("%s is not a struct", sname) }

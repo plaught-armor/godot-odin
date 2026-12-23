@@ -264,6 +264,14 @@ Bad :: struct { v: E `wire:"min=0,max=1"` }'
 	'quat=N takes no other item|Bad :: struct { r: quaternion128 `wire:"quat=9,min=-1,max=1"` }'
 	'quat=9.9: a whole number|Bad :: struct { r: quaternion128 `wire:"quat=9.9"` }'
 	'is a #raw_union|Bad :: struct #raw_union { a: u8, b: u16 }'
+	'E is declared more than once, in|#+build linux
+package bad
+E :: enum { A, B }
+Bad :: struct { v: E }
+--- the second file:
+#+build windows
+package bad
+E :: enum { A, B, C }'
 )
 badpkg=$(mktemp -d "$scratch/badmsg.XXXXXX")
 for entry in "${bad_msgs[@]}"; do
@@ -271,7 +279,14 @@ for entry in "${bad_msgs[@]}"; do
 	rest=${entry#*|}
 	extra=""
 	if [[ $rest == *"|--message Bad" ]]; then rest=${rest%|--message Bad}; extra="--message Bad"; fi
-	printf 'package bad\n\n%s\n' "$rest" >"$badpkg/types.odin"
+	# A case of two files brings its own package lines.
+	rm -f "$badpkg/more.odin"
+	if [[ $rest == *$'\n--- the second file:\n'* ]]; then
+		printf '%s\n' "${rest#*$'\n--- the second file:\n'}" >"$badpkg/more.odin"
+		printf '%s\n' "${rest%%$'\n--- the second file:\n'*}" >"$badpkg/types.odin"
+	else
+		printf 'package bad\n\n%s\n' "$rest" >"$badpkg/types.odin"
+	fi
 	# shellcheck disable=SC2086
 	if bad_out=$("$scratch/codecgen" "$badpkg" --out "$badpkg/gen.odin" --package bad --message Bad $extra 2>&1); then
 		rm -rf "${badpkg:?}"; echo "codec refuses ($want): FAIL it generated"; exit 1
