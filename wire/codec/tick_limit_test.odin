@@ -171,3 +171,47 @@ limit_gather_lists :: proc(t: ^testing.T) {
 		testing.expect_value(t, set[0], 0)
 	}
 }
+
+// The clock runs the ticks up to MAX and none after it, whatever time passes and however far
+// behind the server says it is. It keeps the host's time, by which the caller smooths.
+@(test)
+limit_clock :: proc(t: ^testing.T) {
+	cl: Clock
+	testing.expect(t, clock_init(&cl, 60))
+	c := Client{newest = MAX - 9, slack = SLACK_NONE}
+	cl.tick, cl.last, cl.seen, cl.fresh = MAX - 3, 1, MAX - 9, MAX - 3
+	now := 1 + 2 * cl.period
+	testing.expect_value(t, client_clock(&cl, &c, now), 2)
+	testing.expect_value(t, cl.tick, MAX - 1)
+	now += 10 * cl.period
+	testing.expect_value(t, client_clock(&cl, &c, now), 1)
+	testing.expect_value(t, cl.tick, MAX)
+	testing.expect_value(t, cl.stats.ticks, 3)
+	st := cl.stats
+	c.slack = -100
+	for i in 0 ..< 200 {
+		c.newest = min(c.newest, MAX - 1) + 1
+		now += i64(i % 20) * cl.period
+		testing.expect_value(t, client_clock(&cl, &c, now), 0)
+		testing.expect_value(t, cl.tick, MAX)
+		testing.expect_value(t, cl.last, now)
+	}
+	st.frames += 200
+	testing.expect_value(t, cl.stats, st)
+}
+
+// A first snapshot in the last ticks: the clock starts at its target past it, or at MAX.
+@(test)
+limit_clock_start :: proc(t: ^testing.T) {
+	for back in u32(0) ..< 6 {
+		cl: Clock
+		testing.expect(t, clock_init(&cl, 60))
+		cl.target = 3
+		c := Client{newest = MAX - back, slack = SLACK_NONE}
+		testing.expect_value(t, client_clock(&cl, &c, 1), 0)
+		testing.expect_value(t, cl.tick, MAX - max(back, 3) + 3)
+		left := int(MAX - cl.tick)
+		testing.expect_value(t, client_clock(&cl, &c, 1 + 9 * cl.period), left)
+		testing.expect_value(t, cl.tick, MAX)
+	}
+}

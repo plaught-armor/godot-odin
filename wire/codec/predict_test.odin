@@ -421,6 +421,9 @@ limit_replay :: proc(t: ^testing.T) {
 	s.storm = 0
 	if !sim_run(t, &s, 2, input = false) { return }
 	testing.expect_value(t, s.server.tick, MAX)
+	// No tick after it, and trying one changes nothing the corrections below need.
+	for tick in ([4]u32{MAX - 1, MAX, 0, 1}) { testing.expect(t, !predict_tick(&s.pred, tick)) }
+	testing.expect_value(t, s.pred.stats.resets, before.resets)
 	// The server is done: only its last snapshots arrive. Since the pause, those of the kicked ticks
 	// MAX - 6 to MAX - 2 each correct; after the replay from MAX - 2 the last two agree with it.
 	buf: [dynamic]u8

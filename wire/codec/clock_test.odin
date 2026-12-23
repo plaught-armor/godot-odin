@@ -303,11 +303,11 @@ clock_limit_unused :: proc(t: ^testing.T) {
 }
 
 // The limit by hand: the clock stops PRED_RING - 1 ticks after the snapshot's arrival, counts what
-// it dropped and keeps none of it; the next snapshot gives as many ticks again. Across the wrap of
-// u32 too.
+// it dropped and keeps none of it; the next snapshot gives as many ticks again. Just below
+// the last tick too (at it: limit_clock).
 @(test)
 clock_limit :: proc(t: ^testing.T) {
-	for start in ([2]u32{100, max(u32) - 20}) {
+	for start in ([2]u32{100, max(u32) - PRED_RING}) {
 		cl: Clock
 		testing.expect(t, clock_init(&cl, CRATE))
 		c := Client{newest = 90, slack = SLACK_NONE}

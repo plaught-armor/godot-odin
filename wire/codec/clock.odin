@@ -36,8 +36,9 @@ package codec
 // The price: when the snapshots stop, prediction freezes PRED_RING - 1 ticks (about 1 s at 60 Hz)
 // later: the client runs no tick and sends no new input until one arrives.
 //
-// Ticks are u32, so the clock is good for 2^32 ticks, about 2.2 years at 60 Hz; capture refuses
-// to go past the last tick rather than wrap (snapshot.odin).
+// Ticks are u32 and do not wrap: the clock runs up to the last one, 2^32 - 1 (about 2.2 years at
+// 60 Hz), and then none, as captures end there (input.odin, snapshot.odin). It gets there some
+// ticks before the server does.
 
 CLOCK_SAMPLES :: 32
 CLOCK_JUMP :: 16
@@ -95,13 +96,15 @@ client_clock :: proc "contextless" (cl: ^Clock, c: ^Client, now_ns: i64) -> (n: 
 	cl.stats.frames += 1
 	if c.newest == 0 { return 0 }
 	if cl.tick == 0 {
-		cl.tick = c.newest + u32(cl.target)
+		cl.tick = c.newest + min(u32(cl.target), max(u32) - c.newest)
 		cl.last = now_ns
 		cl.hold = cl.tick + 1
 		cl.jumping = true
 	}
 	dt := now_ns - cl.last
 	cl.last = now_ns
+	// Past this, hold = tick + 1 is no tick.
+	if cl.tick == max(u32) { return 0 }
 	// A frame of the host past CLOCK_FRAME_MAX ticks saw its snapshots late by up to that long:
 	// they are not arrival samples.
 	if c.newest > cl.seen && dt <= CLOCK_FRAME_MAX * cl.period {
@@ -150,6 +153,7 @@ client_clock :: proc "contextless" (cl: ^Clock, c: ^Client, now_ns: i64) -> (n: 
 		cl.stats.lagged += n - room
 		n = room
 	}
+	n = min(n, int(max(u32) - cl.tick))
 	if cl.err < 0 && cl.hold == 0 { cl.stats.fast += n }
 	if cl.err > 0 && cl.hold == 0 { cl.stats.slow += n }
 	cl.tick += u32(n)
