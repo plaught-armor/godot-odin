@@ -41,7 +41,8 @@ The quickest route is the editor addon, which carries the bindings and a starter
 In a project with no `src/` folder and no `.gdextension`, the plugin copies the starter into `src/extension.odin` and
 builds it into `bin/`. After the first good build it writes `extension.gdextension` beside
 `project.godot` and the editor loads it, so the starter's `Counter` node is ready to add to a
-scene. The build's output goes to the Output panel.
+scene. The build's output goes to the Output panel. If that build fails, because Odin is missing from
+`PATH` or too old, put that right and open the editor again: it builds the starter once more.
 
 ```
 project/
@@ -374,8 +375,9 @@ If the plugin starts with its three settings at their defaults, no `src/` folder
 `.gdextension` anywhere outside `addons/`, it copies the starter extension from `addons/godot_odin/template/` into it and builds it. It writes
 `extension.gdextension` only after that build succeeds, so the editor never meets a
 `.gdextension` whose library is missing, then rescans the project. The rescan loads the extension
-and records it in `.godot/extension_list.cfg`, which the game reads at startup. A project set up
-by hand already has its `.gdextension`, so it never gets the starter; point the three settings at
+and records it in `.godot/extension_list.cfg`, which the game reads at startup. When the first build
+failed, the plugin finds the starter without a `.gdextension` at the next start and builds it again.
+A project set up by hand already has its `.gdextension`, so it never gets the starter; point the three settings at
 its sources (`../src` in the layout above), build command and `.gdextension`.
 
 ## Help pages from comments

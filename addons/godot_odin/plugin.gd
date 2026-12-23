@@ -11,7 +11,9 @@ extends EditorPlugin
 #
 # In a project with the default settings, no src/ directory and no .gdextension, the plugin copies a starter extension
 # from template/ into src/ and builds it. It writes extension.gdextension only after that build
-# succeeds, so the editor never meets a .gdextension whose library is missing.
+# succeeds, so the editor never meets a .gdextension whose library is missing. When that build failed
+# (no Odin on PATH, for example), the next start of the editor finds the starter without its
+# .gdextension and builds it again.
 
 const WATCH_DIR: String = "godot_odin/watch_dir"
 const COMMAND: String = "godot_odin/command"
@@ -32,7 +34,7 @@ var _stamp: int = 0
 var _dirty: bool = false
 # Ticks (ms) when the running build started.
 var _started: int = 0
-# The starter was copied this session and its .gdextension is not written yet.
+# The starter is in the watched directory and its .gdextension is not written yet.
 var _scaffolding: bool = false
 
 
@@ -40,8 +42,11 @@ func _enter_tree() -> void:
 	_add_setting(WATCH_DIR, DEFAULT_WATCH_DIR)
 	_add_setting(COMMAND, DEFAULT_COMMAND)
 	_add_setting(EXTENSION, STARTER_EXTENSION)
-	if _unconfigured() and not DirAccess.dir_exists_absolute(_watch_root()) and not _has_extension("res://"):
-		_scaffold()
+	if _unconfigured() and not _has_extension("res://"):
+		if DirAccess.dir_exists_absolute(_watch_root()):
+			_scaffolding = _is_starter(_watch_root())
+		else:
+			_scaffold()
 	_stamp = _newest(_watch_root())
 	_timer = Timer.new()
 	_timer.wait_time = POLL_SECONDS
@@ -88,6 +93,13 @@ func _scaffold() -> void:
 		return
 	print("godot_odin: wrote a starter extension to %s" % root)
 	_scaffolding = true
+
+
+# True if `root` holds the starter, edited or not: its file, with the entry point that the
+# starter's .gdextension names.
+func _is_starter(root: String) -> bool:
+	var path: String = root.path_join("extension.odin")
+	return FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains("\"extension_init\"")
 
 
 func _watch_root() -> String:
