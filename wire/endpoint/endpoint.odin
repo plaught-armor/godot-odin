@@ -7,7 +7,8 @@ package endpoint
 // builds assert it. Run several endpoints on several threads instead of sharing one.
 //
 // Time comes in: every proc that can send or time out takes now_ns, a monotonic clock in
-// nanoseconds the caller reads once per tick. wire never reads a clock.
+// nanoseconds the caller reads once per tick. wire reads a clock itself only to see whether a
+// connect token has expired (Config.unix_now).
 //
 // Security (Config.security, fixed at open):
 //   .Encrypted  (default) Noise NK handshake, then an AEAD on every packet: ChaCha20-Poly1305 or
@@ -42,6 +43,10 @@ package endpoint
 // match: the hello carries them in byte 30 and the prologue binds them, and a server refuses a
 // client whose differ (Refuse_Reason .Config_Mismatch, naming the server's; Stats.refused_config
 // counts them; both sides log the first).
+//
+// Connect tokens (Config.tokens, connect's ticket): a server can take only clients whose login server
+// let them in, and learn from it who each one is (Event.player). See token.odin and wire/token. A
+// hello with a token has bit 2 of byte 30 set and the token between its header and its body.
 //
 // Migration (Config.migrate_ms, .Encrypted only): a NAT may rebind a client to a new address. The
 // client sends the long form at least every migrate_ms (default 1000) and after receiving nothing
@@ -141,6 +146,7 @@ import "core:mem"
 import "core:sync"
 import "../transport"
 import "../crypto"
+import "../token"
 
 WIRE_VERSION :: 2
 HELLO_BYTES :: transport.MTU_DEFAULT
@@ -237,7 +243,11 @@ Refuse_Reason :: enum u8 {
 	Build_Mismatch,
 	Full,
 	Cipher_Mismatch,
-	Config_Mismatch, // tag length or header form differs; the refuse names the server's (hello byte 30)
+	Config_Mismatch, // tag length or header form differs, or a token for a server that takes none; the refuse names the server's (hello byte 30)
+	Token_Missing, // the server takes only clients with a connect token
+	Token_Bad, // forged, for another server, or made with another token key
+	Token_Expired,
+	Token_Used, // each connect needs its own token
 }
 
 Disconnect_Reason :: enum u8 {
@@ -266,6 +276,10 @@ Event :: struct {
 	channel: int,
 	data:    []u8,
 	refuse:  Refuse_Reason,
+	// Connected, on a server with Config.tokens: who the login server says this is, and the bytes it
+	// put in the token, valid until the callback returns.
+	player:  u64,
+	token:   []u8,
 }
 
 // How a short-form data packet carries its seq. Fixed at open; see data_in.
@@ -300,6 +314,10 @@ Config :: struct {
 	hello_burst:     int, // 0 for 8
 	global_rate:     int, // all hellos per second; 0 for 1000
 	global_burst:    int, // 0 for 200
+	tokens:          bool, // server: take only clients with a connect token; see token.odin
+	token_key:       token.Key, // server, with tokens: the key shared with the login server
+	token_table:     int, // server: how many used tokens it can remember; 0 for 4 per connection, at least 1024
+	unix_now:        proc() -> i64, // server, with tokens: the time in Unix seconds; nil for the system's clock
 	on_event:        Event_Proc,
 	user:            rawptr,
 }
@@ -334,6 +352,11 @@ Stats :: struct {
 	refused_build:    int,
 	refused_cipher:   int, // server: offers refused; client: refusals received
 	refused_config:   int, // server: tag length or header form differs
+	token_missing:    int, // server, Config.tokens: hellos without one
+	token_bad:        int, // forged, for another server, made with another key, or living over an hour
+	token_expired:    int,
+	token_used:       int, // used before; also connections closed because another confirmed first
+	token_full:       int, // no place left to remember a used token
 	bad_cipher:       int, // hello or welcome with a cipher byte that cannot be
 	refuse_ignored:   int, // client: a cipher refuse naming no cipher it could take
 	conn_id_rerolls:  int,
@@ -497,6 +520,11 @@ Endpoint :: struct {
 	tag:        int, // tag bytes: Config.tag in .Encrypted, 0 in .Plaintext
 	allocator:  mem.Allocator,
 	stats:      Stats,
+	ticket:     token.Ticket, // client: while connecting with one
+	has_ticket: bool,
+	grants:     []Grant, // server, Config.tokens: per connection slot
+	used:       Used_Tokens,
+	token_logged: bit_set[Refuse_Reason; u16],
 }
 
 @(private)
@@ -520,10 +548,11 @@ packet_overhead :: proc "contextless" (e: ^Endpoint) -> int {
 }
 
 // Hello byte 30, and prologue bytes 15 and 16 in another form: what both sides must share for
-// a data packet to parse. Bit 0: 8-byte tags; bit 1: the long form on every packet.
+// a data packet to parse. Bit 0: 8-byte tags; bit 1: the long form on every packet. Bit 2, in the
+// hello only: it has a connect token. The handshake binds that one by its name (NKpsk0 or NK).
 @(private)
 shape_byte :: proc(e: ^Endpoint) -> u8 {
-	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1
+	return u8(e.tag == crypto.SHORT_TAG_BYTES) | u8(e.form == .Long) << 1 | (SHAPE_TOKEN if e.cfg.tokens || e.has_ticket else 0)
 }
 
 // Set by the first endpoint that resolves cipher .Auto, so the choice is logged once per process.
@@ -547,7 +576,9 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if c.global_burst <= 0 { c.global_burst = 200 }
 	if c.tag == 0 { c.tag = crypto.SHORT_TAG_BYTES }
 	if c.migrate_ms == 0 { c.migrate_ms = 1000 }
+	if c.unix_now == nil { c.unix_now = unix_now_system }
 	log := c.transport.log
+	if !tokens_config_ok(c) { return false }
 	if (c.tag != crypto.SHORT_TAG_BYTES && c.tag != crypto.TAG_BYTES) || c.header > .Long || c.migrate_ms < -1 {
 		transport.logf(log, .Error, "wire: endpoint.open: bad config (tag %d: 8 or 16; header %d; migrate_ms %d: -1 or more)", c.tag, u8(c.header), c.migrate_ms)
 		return false
@@ -602,7 +633,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	if ok && c.role == .Client { if e.hello, err = make([]u8, HELLO_BYTES, allocator); err != nil { ok = false } }
 	if ok && c.role == .Server { if e.buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
 	if ok && c.role == .Server { if e.proven_buckets, err = make([]Bucket, HELLO_BUCKETS, allocator); err != nil { ok = false } }
-	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) && id_table_init(&e.addrs, c.max_conns, allocator) }
+	if ok { ok = id_table_init(&e.ids, c.max_conns, allocator) && id_table_init(&e.hellos, c.max_conns, allocator) && id_table_init(&e.addrs, c.max_conns, allocator) && tokens_open(e) }
 	if !ok {
 		transport.logf(log, .Error, "wire: endpoint.open: out of memory for %d connections (%d bytes each)", c.max_conns, per)
 		endpoint_free(e)
@@ -638,6 +669,7 @@ close :: proc(e: ^Endpoint, now_ns: i64) {
 @(private)
 endpoint_free :: proc(e: ^Endpoint) {
 	transport.close(&e.t)
+	tokens_close(e)
 	id_table_destroy(&e.ids, e.allocator)
 	id_table_destroy(&e.addrs, e.allocator)
 	id_table_destroy(&e.hellos, e.allocator)
@@ -739,6 +771,8 @@ conn_free :: proc(e: ^Endpoint, ci: int) {
 	chan_reset(&c.cs)
 	// The next connection in this slot starts with no tags: none of these may match its packets.
 	if len(e.tags) > 0 { mem.zero_slice(e.tags[ci * crypto.REPLAY_BITS:][:crypto.REPLAY_BITS]) }
+	if len(e.grants) > 0 { e.grants[ci] = {} }
+	if e.has_ticket { ticket_drop(e) }
 	gen := c.gen + 1
 	cs := c.cs
 	c^ = {}
@@ -788,11 +822,15 @@ rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 // Client: start connecting. payload (at most MAX_HELLO_PAYLOAD bytes) reaches the server in its
 // Connected event. A Connected, Refused or Connect_Failed event follows from a later poll. False, with
 // an error logged, for an address this client's socket cannot reach (transport.dial_addr).
-connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64) -> bool {
+//
+// ticket, from the game's login server (token.ticket_parse), is for a server that takes only clients
+// with a connect token. It names the server's public key, which replaces Config.server_public; the
+// payload may then hold MAX_HELLO_PAYLOAD_TICKET bytes. It works for one connection.
+connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64, ticket: ^token.Ticket = nil) -> bool {
 	check_thread(e)
 	e.now = now_ns
 	c := &e.conns[0]
-	if e.cfg.role != .Client || c.state != .Free || len(payload) > MAX_HELLO_PAYLOAD { return false }
+	if e.cfg.role != .Client || c.state != .Free || len(payload) > (MAX_HELLO_PAYLOAD if ticket == nil else MAX_HELLO_PAYLOAD_TICKET) { return false }
 	to := transport.dial_addr(&e.t, server) or_return
 	id := client_id_draw(crypto.random_bytes)
 	if id == 0 {
@@ -803,6 +841,7 @@ connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64
 	c.addr = to
 	c.cipher = e.offer
 	c.payload_len = copy(c.payload[:], payload)
+	if ticket != nil { e.ticket, e.has_ticket = ticket^, true }
 	mem.zero_slice(e.hello)
 	if !hello_build(e) {
 		transport.logf(e.t.log, .Error, "wire: endpoint.connect: bad server public key")
@@ -836,6 +875,11 @@ hello_build :: proc(e: ^Endpoint) -> bool {
 	h[0], h[1], h[2] = WIRE_VERSION, u8(Packet_Type.Hello), u8(e.cfg.security)
 	endian.unchecked_put_u64le(h[4:], c.client_id)
 	payload := c.payload[:c.payload_len]
+	server, psk, at := e.cfg.server_public, (^crypto.Key)(nil), HELLO_HEADER
+	if e.has_ticket {
+		server, psk = e.ticket.server, &e.ticket.secret
+		at += copy(h[HELLO_HEADER:], e.ticket.sealed[:])
+	}
 	body: []u8
 	switch e.cfg.security {
 	case .Encrypted:
@@ -843,10 +887,10 @@ hello_build :: proc(e: ^Endpoint) -> bool {
 		e.prologue[PROLOGUE_CIPHER] = u8(c.cipher)
 		crypto.handshake_reset(&c.hs)
 		ok: bool
-		body, ok = crypto.handshake_client_begin(&c.hs, c.cipher, e.cfg.server_public, e.prologue[:e.prolen], payload, h[HELLO_HEADER:])
+		body, ok = crypto.handshake_client_begin(&c.hs, c.cipher, server, e.prologue[:e.prolen], payload, h[at:], psk)
 		if !ok { return false }
 	case .Plaintext:
-		body = h[HELLO_HEADER:][:len(payload)]
+		body = h[at:][:len(payload)]
 		copy(body, payload)
 	}
 	endian.unchecked_put_u16le(h[28:], u16(len(body)))
@@ -1050,7 +1094,13 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u
 		c.state = .Connected
 		addr_insert(e, ci)
 		h := handle_of(e, ci)
-		emit(e, {kind = .Connected, conn = h, data = c.payload[:c.payload_len]})
+		ev := Event{kind = .Connected, conn = h, data = c.payload[:c.payload_len]}
+		if e.cfg.tokens {
+			if !token_burn(e, ci) { send_disconnect(e, ci, .Closed); conn_free(e, ci); return }
+			g := &e.grants[ci]
+			ev.player, ev.token = g.player, g.data[:g.data_len]
+		}
+		emit(e, ev)
 		if conn_of(e, h) < 0 { return } // the game closed it in the callback
 	} else if long && e.cfg.role == .Server && e.form == .Short {
 		// The entry of its address, if no connection has it: it just moved there, or another took the
@@ -1391,8 +1441,9 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []
 	client_id := endian.unchecked_get_u64le(p[4:])
 	cookie := p[12:28]
 	body_len := int(endian.unchecked_get_u16le(p[28:]))
-	if HELLO_HEADER + body_len > len(p) || client_id == 0 { e.stats.short += 1; return }
-	body := p[HELLO_HEADER:][:body_len]
+	body_at := HELLO_HEADER + (token.SEALED_BYTES if p[30] & SHAPE_TOKEN != 0 else 0)
+	if body_at + body_len > len(p) || client_id == 0 { e.stats.short += 1; return }
+	body := p[body_at:][:body_len]
 	slot := ip_bucket(e, from)
 	if !bucket_take(&e.buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
 		// Anyone can empty the bucket of an IP it spoofs, so the client gets to prove its address.
@@ -1433,6 +1484,12 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []
 		send_refuse(e, from, via, client_id, .Build_Mismatch)
 		return
 	}
+	if e.cfg.tokens && p[30] & SHAPE_TOKEN == 0 {
+		e.stats.token_missing += 1
+		if token_first(e, .Token_Missing) { transport.logf(e.t.log, .Error, "wire: refused a client without a connect token; further ones are only counted") }
+		send_refuse(e, from, via, client_id, .Token_Missing)
+		return
+	}
 	if shape := shape_byte(e); p[30] != shape || p[31] != 0 {
 		e.stats.refused_config += 1
 		if !e.config_logged {
@@ -1458,6 +1515,14 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []
 		send_refuse(e, from, via, client_id, .Full)
 		return
 	}
+	grant: Grant
+	defer if e.cfg.tokens { mem.zero_explicit(&grant.secret, size_of(grant.secret)) }
+	if e.cfg.tokens {
+		if why := token_check(e, p[HELLO_HEADER:][:token.SEALED_BYTES], &grant); why != .None {
+			send_refuse(e, from, via, client_id, why)
+			return
+		}
+	}
 	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
 	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending * 2 >= len(e.conns) - e.nconfirmed
 	if loaded && !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, via, client_id, cookie); return }
@@ -1475,7 +1540,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []
 	case .Encrypted:
 		ok: bool
 		e.prologue[PROLOGUE_CIPHER] = u8(offer)
-		payload, ok = crypto.handshake_server_read(&hs, offer, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch)
+		payload, ok = crypto.handshake_server_read(&hs, offer, &e.cfg.keypair, e.prologue[:e.prolen], body, e.scratch, &grant.secret if e.cfg.tokens else nil)
 		if !ok { e.stats.handshake_failed += 1; return }
 	case .Plaintext:
 	}
@@ -1522,6 +1587,10 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []
 	c.cipher = offer
 	c.start_ns, c.last_recv_ns, c.last_send_ns = e.now, e.now, e.now
 	c.payload_len = copy(c.payload[:], payload)
+	if e.cfg.tokens {
+		e.grants[ci] = grant
+		e.grants[ci].secret = {}
+	}
 	e.npending += 1
 	id_table_insert(&e.ids, u64(id), ci)
 	id_table_insert(&e.hellos, key, ci)
@@ -1572,6 +1641,8 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		case .Config_Mismatch:
 			server := p[20] if len(p) >= REFUSE_PACKET else 0
 			transport.logf(e.t.log, .Error, "wire: the server refused this client's tag and header (%s); the server's are %s", shape_name(shape_byte(e)), shape_name(server))
+		case:
+			token_refused_log(e, why)
 		}
 		conn_free(e, 0)
 		emit(e, {kind = .Refused, refuse = why})
@@ -1607,6 +1678,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			emit(e, {kind = .Connect_Failed})
 			return
 		}
+		if e.has_ticket { ticket_drop(e) }
 		c.id = u32(id)
 		c.state = .Connected
 		c.last_recv_ns, c.last_send_ns = e.now, e.now
@@ -1637,6 +1709,10 @@ shape_name :: proc(b: u8) -> string {
 	case 1: return "8-byte tags, short header"
 	case 2: return "16-byte tags or none, long header"
 	case 3: return "8-byte tags, long header"
+	case 4: return "16-byte tags or none, short header, connect token"
+	case 5: return "8-byte tags, short header, connect token"
+	case 6: return "16-byte tags or none, long header, connect token"
+	case 7: return "8-byte tags, long header, connect token"
 	}
 	return "unknown"
 }
