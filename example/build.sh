@@ -24,6 +24,7 @@ golden() {
 # What CI's first job checks: no unused or shadowed name in any package, and strict style.
 ../tools/check_vet.sh
 ../tools/check_strict.sh
+python3 ../tools/check_library_keys.py
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \

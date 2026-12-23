@@ -94,7 +94,8 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
   `core:simd/x86` carry-less multiply, the `strconv` float flags and the pointer variants of
   `runtime.Type_Info` that dev-2026-12 brought.
 - **Build configuration:** `float_64` (single-precision `real_t`, 64-bit pointers), the default
-  engine build. A double-precision build needs a change to `CONFIG` in `tools/odin_bindgen.py`.
+  engine build. A double-precision build needs a change to `CONFIG` in `tools/odin_bindgen.py` and
+  `double` for `single` in the `.gdextension` library keys; until then it refuses the library.
 - **Platforms:** developed and tested on Linux x86_64. CI also builds the core and the example on
   Windows and macOS, but no one has loaded the library in Godot there.
 - **Coverage:** every class, builtin and utility method in the API is bound. Anything the bindgen
@@ -131,6 +132,7 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 | `tools/docsite.sh`, `tools/docsite/` | Builds the API reference site from the source: `tools/docsite.sh OUT`. CI publishes it to GitHub Pages. |
 | `tools/check_strict.sh` | Checks that a project built with `-strict-style` and the full `-vet` flags can use the bindings. CI and `example/build.sh` run it. |
 | `tools/check_vet.sh` | Checks every package with `-vet`. CI and `example/build.sh` run it. |
+| `tools/check_library_keys.py` | Checks that every library key of a `.gdextension` file names the float precision the bindings are built for. `example/build.sh` runs it. |
 | `tools/proofs.sh`, `tools/proofs/` | Checks the Lean proofs about the codec's arithmetic, or those of a directory you give it, and the code against them. Needs Lean; building does not. |
 | `tools/test_addon.sh` | Tests the packed addon end to end in a fresh project: `tools/test_addon.sh /path/to/godot`. |
 | `example/` | A minimal extension, a project that loads it, and a test. |

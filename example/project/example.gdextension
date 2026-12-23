@@ -6,8 +6,8 @@ reloadable = true
 
 [libraries]
 
-linux.debug.x86_64 = "res://bin/libexample.linux.x86_64.so"
-linux.release.x86_64 = "res://bin/libexample.linux.x86_64.so"
+linux.debug.single.x86_64 = "res://bin/libexample.linux.x86_64.so"
+linux.release.single.x86_64 = "res://bin/libexample.linux.x86_64.so"
 
 [icons]
 

@@ -149,9 +149,12 @@ compatibility_minimum = "4.7"
 reloadable = true
 
 [libraries]
-linux.debug.x86_64 = "res://bin/libmy_ext.linux.x86_64.so"
-linux.release.x86_64 = "res://bin/libmy_ext.linux.x86_64.so"
+linux.debug.single.x86_64 = "res://bin/libmy_ext.linux.x86_64.so"
+linux.release.single.x86_64 = "res://bin/libmy_ext.linux.x86_64.so"
 ```
+
+`single` keeps a double-precision engine from loading a library built for the default one: the two
+lay out a `Vector3` differently. Such an engine then reports that it found no library.
 
 `entry_symbol` must match the `link_name` of your exported proc. `reloadable = true` lets the
 editor reload the library when it changes; see [Hot reload](#hot-reload-and-build-on-save).
@@ -483,7 +486,8 @@ The generated code is plain, so the diff shows what changed in the engine's API.
 `godot/gen_skipped.txt` lists anything the generator could not bind. It is empty for 4.7.
 
 A double-precision engine build (`precision=double`) also needs `CONFIG` changed in
-`tools/odin_bindgen.py`.
+`tools/odin_bindgen.py`, and `single` changed to `double` in the library keys of your `.gdextension`
+file.
 
 ## Troubleshooting
 
