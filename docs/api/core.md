@@ -33,6 +33,11 @@ is refused by the engine with its own error, and the class is not registered eit
 struct in the child's struct, and call the shared procs from the child's `notification` and
 `ready`.
 
+A struct makes one class, since a `^T` parameter or field finds its class by the struct. A second
+`class` call with the same `T` is refused with an engine error that names both classes, and the first
+class stays as it is. For a second class of the same shape, use a `distinct` type or a struct that
+embeds the first. Any number of classes can share `Static`.
+
 ### Class icons
 
 An `[icons]` section in the `.gdextension` file stands in for GDScript's `@icon`. Each line names

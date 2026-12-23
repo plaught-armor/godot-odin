@@ -449,6 +449,7 @@ if [ $# -gt 0 ]; then
 	grep -q '^ERROR: godot_odin: class OdinChild refused: its parent Bag is an Odin class of this library, and an Odin class cannot extend another extension class' <<<"$parent" || { echo "odin parent: FAIL message"; exit 1; }
 	grep -q '^ERROR: godot_odin: class OdinPeerChild refused: its parent PeerParent is an extension class of another library, and' <<<"$parent" || { echo "odin parent: FAIL peer message"; exit 1; }
 	grep -q "^ERROR: Attempt to register an extension class 'OdinOrphan' using non-existing parent class 'OdinLater'" <<<"$parent" || { echo "odin parent: FAIL orphan message"; exit 1; }
+	grep -q '^ERROR: godot_odin: class OdinSecond refused: its struct Odin_Child is already the class OdinFirst, and' <<<"$parent" || { echo "odin parent: FAIL same struct message"; exit 1; }
 	grep '^parent:' <<<"$parent"
 	grep -q '^parent: PASS' <<<"$parent" || exit 1
 	# Field tags that do not fit the field stop registration, each with a message that names the field.

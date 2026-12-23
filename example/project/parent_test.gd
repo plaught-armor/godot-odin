@@ -1,11 +1,13 @@
 extends SceneTree
 
-# Runs Bag.misuse_odin_parent three ways. OdinChild's parent Bag is an Odin class of this library,
+# Runs Bag.misuse_odin_parent five ways. OdinChild's parent Bag is an Odin class of this library,
 # and OdinPeerChild's parent PeerParent is a class of a second library, example/peer, loaded here
 # with a third, the same source built as PeerParent2:
 # each is refused with one engine error. OdinOrphan's parent is not a class yet, as when a child
 # is registered before its Odin parent: the engine refuses it with its own error. The engine never
-# learns any of them, and unload has none to unregister.
+# learns any of them, and unload has none to unregister. OdinFirst extends Node and registers, so
+# OdinSecond, which carries the same struct, is refused with an engine error naming both, and
+# OdinFirst stays.
 
 
 func _init() -> void:
@@ -21,11 +23,13 @@ func _init() -> void:
 	b.misuse_odin_parent("OdinChild", "Bag")
 	b.misuse_odin_parent("OdinPeerChild", "PeerParent")
 	b.misuse_odin_parent("OdinOrphan", "OdinLater")
+	b.misuse_odin_parent("OdinFirst", "Node")
+	b.misuse_odin_parent("OdinSecond", "Node")
 	var bad: PackedStringArray = []
-	for c: String in ["OdinChild", "OdinPeerChild", "OdinOrphan"]:
+	for c: String in ["OdinChild", "OdinPeerChild", "OdinOrphan", "OdinSecond"]:
 		if ClassDB.class_exists(c):
 			bad.append(c)
-	for c: String in ["PeerParent", "PeerParent2"]:
+	for c: String in ["PeerParent", "PeerParent2", "OdinFirst"]:
 		if not ClassDB.class_exists(c):
 			bad.append(c + " missing")
 	print("parent: PASS" if bad.is_empty() else "parent: FAIL %s" % ", ".join(bad))
