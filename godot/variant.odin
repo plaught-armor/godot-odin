@@ -220,6 +220,7 @@ variant_type :: proc "contextless" ($A: typeid) -> gde.VariantType {
 	else when A == PackedColorArray { return .PACKED_COLOR_ARRAY }
 	else when A == PackedVector4Array { return .PACKED_VECTOR4_ARRAY }
 	else when A == Variant { return .NIL }
+	else when A == rawptr { #panic("godot_odin: a rawptr has no Variant type; pass an engine class such as Object") }
 	else when intrinsics.type_base_type(A) == rawptr { return .OBJECT }
 	else when intrinsics.type_is_pointer(A) && intrinsics.type_is_struct(intrinsics.type_elem_type(A)) { return .OBJECT }
 	else { #panic("godot_odin: this Odin type has no Variant type") }
@@ -308,7 +309,7 @@ to_slot :: #force_inline proc "contextless" (p: gde.TypePtr, value: $A) {
 	else when intrinsics.type_is_float(A) { (^f64)(p)^ = f64(value) }
 	else when A == rawptr { (^rawptr)(p)^ = value }
 	else when intrinsics.type_base_type(A) == rawptr { object_to_slot(p, rawptr(value)) }
-	else when intrinsics.type_is_pointer(A) { object_to_slot(p, rawptr(object_of(value)) if value != nil else nil) }
+	else when intrinsics.type_is_pointer(A) { object_to_slot(p, instance_object(value) if value != nil else nil) }
 	else when A == Variant {
 		gde.variant_destroy(auto_cast p)
 		(^A)(p)^ = value
@@ -531,13 +532,15 @@ variant_into :: proc "contextless" (out: ^Variant, value: $A) {
 	} else when intrinsics.type_is_float(A) {
 		scalar_into(out, .FLOAT, f64(value))
 	} else when intrinsics.type_is_pointer(A) && intrinsics.type_base_type(A) != rawptr {
+		#assert(intrinsics.type_is_struct(intrinsics.type_elem_type(A)), "godot_odin: only a pointer to a registered class's struct has a Variant type")
 		if value == nil {
 			gde.variant_new_nil(out)
 		} else {
-			o := rawptr(object_of(value))
+			o := instance_object(value)
 			from_type[.OBJECT](out, &o)
 		}
 	} else when intrinsics.type_base_type(A) == rawptr {
+		#assert(A != rawptr, "godot_odin: a rawptr has no Variant type; pass an engine class such as Object")
 		if value == nil {
 			gde.variant_new_nil(out)
 		} else {

@@ -882,6 +882,23 @@ object_of :: #force_inline proc "contextless" (self: ^$T) -> Object {
 	return (^Header)(uintptr(self) - HEADER).object
 }
 
+// The engine object behind `self` on its way to the engine. Only an instance the engine or
+// `make_instance` made has one: a pointer to anything else stops here, by name, where the engine
+// would take whatever lies in front of it for an object.
+@(private)
+instance_object :: #force_inline proc "contextless" (self: ^$T) -> rawptr {
+	h := (^Header)(uintptr(self) - HEADER)
+	c := class_slot(T)^
+	if c == nil || h.class != c { not_an_instance(T) }
+	return rawptr(h.object)
+}
+
+@(private, cold)
+not_an_instance :: #force_no_inline proc "contextless" ($T: typeid) -> ! {
+	context = here()
+	fmt.panicf("godot_odin: this ^%v is no instance the engine knows; make one with make_instance", typeid_of(T))
+}
+
 // A new instance of the registered class `T`. A RefCounted one starts with one reference, which
 // the caller owns: returning it from a method hands it over, else drop it with `release`.
 make_instance :: proc "contextless" ($T: typeid) -> ^T {

@@ -466,6 +466,7 @@ if [ $# -gt 0 ]; then
 	no_array='field f: an array tag on a field that is not an Array'
 	no_dict='field f: a dict tag on a field that is not a Dictionary'
 	unknown='field f: its tag names Later, which is no registered class\. Call godot\.class for every class before godot\.fields for any; a script'"'"'s class_name does not count'
+	no_instance='this \^Later is no instance the engine knows; make one with make_instance'
 	declare -A refused=(
 		[range_string]="$unfit STRING" [range_color]="$unfit COLOR" [range_bool]="$unfit BOOL"
 		[range_packed]="$unfit PACKED_FLOAT32_ARRAY" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
@@ -477,6 +478,7 @@ if [ $# -gt 0 ]; then
 		[dict_key_unknown]="$unknown" [dict_value_unknown]="$unknown"
 		[override_class]='class Refused cannot override Node\._process: it does not extend Node'
 		[override_twice]='class Refused overrides Node\._process twice'
+		[variant_new]="$no_instance" [variant_unregistered]="$no_instance"
 	)
 	for case in "${!refused[@]}" fits; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done

@@ -1,4 +1,5 @@
-// An extension library whose one class has field tags or overrides that registration refuses, loaded at run time
+// An extension library whose one class has field tags or overrides that registration refuses, or that
+// hands over a pointer to no instance, loaded at run time
 // by refused_test.gd only. The environment's `REFUSED` names the case: each stops the process, so
 // the test runs once per case. `fits` is the case that registers.
 package refused
@@ -82,6 +83,13 @@ register :: proc() {
 		c := godot.class(Later, "Refused", "Node")
 		godot.override_node_process(c, proc(self: ^Later, delta: f64) {})
 		godot.override_node_process(c, proc(self: ^Later, delta: f64) { self.n += 1 })
+	case "variant_new":
+		godot.class(Later, "Refused", "RefCounted")
+		v := godot.variant(new(Later))
+		gde.variant_destroy(&v)
+	case "variant_unregistered":
+		v := godot.variant(new(Later))
+		gde.variant_destroy(&v)
 	case: panic("refused: REFUSED names no case")
 	}
 }
