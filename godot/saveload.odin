@@ -867,7 +867,8 @@ Pod_Parser :: struct {
 
 // The element size `layout` names, its checks appended to `checks` at offsets from the element's
 // start. The grammar, which tools/odin_podgen.py writes:
-//   type   = scalar | "[" N "]" type | Name "{" field (";" field)* "}/" size | Name "=" int "(" v ("," v)* ")"
+//   type   = scalar | "[" N "]" type | Name "{" field (";" field)* "}/" size | Name "=" int "(" value ("," value)* ")"
+//   value  = name "=" v
 //   field  = name ":" type "@" offset
 // Fields come in order with no gap; a field named _ is padding, which must be zero. An enum
 // check's values are in context.temp_allocator.
@@ -890,7 +891,7 @@ pod_parse_ident :: proc(p: ^Pod_Parser) -> string {
 	start := p.at
 	for p.at < len(p.s) {
 		c := p.s[p.at]
-		if !(c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') { break }
+		if !(c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80) { break }
 		p.at += 1
 	}
 	if p.at == start { p.ok = false }
@@ -989,6 +990,8 @@ pod_parse_enum :: proc(p: ^Pod_Parser) -> int {
 	pod_expect(p, '(')
 	values := make([dynamic]i64, 0, 8, context.temp_allocator)
 	for p.ok && len(values) < SAVE_CHECKS_MAX {
+		pod_parse_ident(p)
+		pod_expect(p, '=')
 		append(&values, pod_parse_int(p))
 		if !pod_peek(p, ',') { break }
 		p.at += 1

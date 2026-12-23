@@ -5,7 +5,7 @@ import "base:intrinsics"
 import "../../godot"
 
 // Saveload_Stats, saveload.odin:25: 8 bytes.
-saveload_stats_pod :: godot.Pod(Saveload_Stats){layout = "Saveload_Stats{hp:f32@0;kind:Saveload_Kind=u8(0,1,2,3)@4;_:[3]u8@5}/8"}
+saveload_stats_pod :: godot.Pod(Saveload_Stats){layout = "Saveload_Stats{hp:f32@0;kind:Saveload_Kind=u8(Walker=0,Flyer=1,Swimmer=2,Burrower=3)@4;_:[3]u8@5}/8"}
 #assert(intrinsics.type_struct_field_count(Saveload_Stats) == 3, "Saveload_Stats: odin_podgen.py read 3 fields: rerun it")
 #assert(size_of(Saveload_Stats) == 8, "Saveload_Stats: its fields sum to 8 bytes and Odin pads it past that: add padding fields such as _: [3]u8 where Odin aligns")
 #assert(offset_of(Saveload_Stats, hp) == 0, "Saveload_Stats.hp: its fields before sum to 0 bytes and Odin aligns it past that: add a padding field before it")

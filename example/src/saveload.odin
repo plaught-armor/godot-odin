@@ -11,6 +11,7 @@ import "core:hash"
 import "core:mem"
 import "core:os"
 import "core:slice"
+import "core:strings"
 import "core:sys/linux"
 import "core:time"
 import "../../godot"
@@ -449,6 +450,12 @@ save_schema_cases :: proc(run: ^Save_Run) {
 // the table refuses.
 save_versions :: proc(run: ^Save_Run, a, b: ^Save_World) {
 	if run.fail != "" { return }
+	// The same numbers under other names: the file's Ant would load as Bee.
+	full := save_world_table(a)
+	save_expect_write(run, "every column again", SAVE_PATH, full[:])
+	swapped := save_world_table(b)
+	swapped[25].layout, _ = strings.replace_all(swapped[25].layout, "Ant=0,Bee=4", "Bee=0,Ant=4", context.temp_allocator)
+	save_expect_refusal(run, "an enum with two names swapped", SAVE_PATH, b, swapped[:])
 	old := make([]Save_Unit_V1, SAVE_ROWS, context.temp_allocator)
 	for &u, i in old { u = {pos = {f32(i), 0, 0}, hp = f32(i) * 2} }
 	v1 := save_world_table(a)

@@ -18,8 +18,8 @@ and writes OUT_DIR/gen_pod.odin, in package NAME, which imports package godot by
 to OUT_DIR (or PATH, when --import gives one). For each struct it holds:
 
 - `unit_pod :: godot.Pod(Unit){layout = "..."}`, the proof value godot.save_column takes. The
-  layout names every field's type and offset, nested structs and enum values in full: a save file
-  stores it, and a load whose layout differs needs a migration;
+  layout names every field's type and offset, nested structs and each enum value's name and number in
+  full: a save file stores it, and a load whose layout differs needs a migration;
 - an #assert on the struct's field count, so a field this tool did not read fails the build;
 - an #assert on each named field's offset and size, and on the struct's size against the sum of
   its fields' sizes. Odin pads a field to its alignment; this format has no padding it does not
@@ -134,7 +134,7 @@ def resolve(t, s, ctx, where, depth=0):
         if e.base not in INTS:
             raise Fail(f"{e.file}:{e.line}: enum {t} has backing type {e.base}, not an integer")
         ctx.used_enums[t] = e
-        return f"{t}={e.base}({','.join(str(v) for _, v in e.values)})", SCALARS[e.base]
+        return f"{t}={e.base}({','.join(f'{n}={v}' for n, v in e.values)})", SCALARS[e.base]
     if t in ctx.distincts:
         inner, dwhere = ctx.distincts[t]
         return resolve(inner, s, ctx, f"{where} (distinct at {dwhere})", depth + 1)

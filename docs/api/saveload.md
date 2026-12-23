@@ -42,8 +42,8 @@ struct it holds:
 - an `#assert` on each named field's offset and size.
 
 For each enum a marked struct uses, it asserts the enum's size, value count and each value, and
-the layout lists the values. The tool refuses strings, pointers, slices, maps and other types
-that point at memory they do not hold, naming the field: save text as a `Text_Column`.
+the layout lists each value's name and number. The tool refuses strings, pointers, slices, maps and
+other types that point at memory they do not hold, naming the field: save text as a `Text_Column`.
 
 The builtins have their proof values in the package: `pod_u8` to `pod_f64`, `pod_bool`, `pod_b8`,
 `pod_b32`, `pod_vector2` to `pod_vector4i`, `pod_color`, `pod_quaternion`, `pod_basis`,
@@ -116,8 +116,16 @@ Each column has a version, 1 by default, and the file keeps each entry's version
 A version other than 1 needs a migrate proc; `save_write` refuses a table that breaks this.
 
 ```odin
+// The layout text of version 1, from the gen_pod.odin of that build: a file names the struct as it
+// was called when it was saved.
+STATS_V1_LAYOUT :: "Stats{hp:f32@0}/4"
+
+Stats_V1 :: struct {
+	hp: f32,
+}
+
 stats_migrate :: proc(from_version: u32, old: []u8, old_layout: string, out: []u8) -> bool {
-	if from_version != 1 || old_layout != stats_v1_pod.layout { return false }
+	if from_version != 1 || old_layout != STATS_V1_LAYOUT { return false }
 	for s, i in mem.slice_data_cast([]Stats_V1, old) { mem.slice_data_cast([]Stats, out)[i] = {hp = s.hp, kind = .Walker} }
 	return true
 }
@@ -125,6 +133,15 @@ stats_migrate :: proc(from_version: u32, old: []u8, old_layout: string, out: []u
 
 `out` holds as many elements as `old`, zeroed. The elements the proc writes still go through the
 element checks.
+
+Renaming, adding or removing an enum value, or giving one another number, changes the layout too, so
+that a save never loads with the names swapped. When only names changed and each number still means
+the same, the migrate proc copies: `copy(out, old)`.
+
+Saves made before layouts named enum values hold the numbers alone, `Kind=u8(0,1,2)` where the
+layout now is `Kind=u8(Idle=0,Walker=1,Boss=2)`. A column whose element has an enum needs one
+migration to read them: bump its version, and copy when `old_layout` is the old text. The error a
+load without it logs prints that text.
 
 A column the file lacks refuses the file, unless the column is `optional`: then it loads zeroed,
 with as many rows as the table's pool has slots, or as the other loaded slices have rows. A value
