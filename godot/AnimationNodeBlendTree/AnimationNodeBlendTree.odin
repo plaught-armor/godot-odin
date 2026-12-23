@@ -7,6 +7,13 @@ import "../../godot"
 
 AnimationNodeBlendTree :: godot.AnimationNodeBlendTree
 
+CONNECTION_OK                      :: godot.AnimationNodeBlendTree_CONNECTION_OK
+CONNECTION_ERROR_NO_INPUT          :: godot.AnimationNodeBlendTree_CONNECTION_ERROR_NO_INPUT
+CONNECTION_ERROR_NO_INPUT_INDEX    :: godot.AnimationNodeBlendTree_CONNECTION_ERROR_NO_INPUT_INDEX
+CONNECTION_ERROR_NO_OUTPUT         :: godot.AnimationNodeBlendTree_CONNECTION_ERROR_NO_OUTPUT
+CONNECTION_ERROR_SAME_NODE         :: godot.AnimationNodeBlendTree_CONNECTION_ERROR_SAME_NODE
+CONNECTION_ERROR_CONNECTION_EXISTS :: godot.AnimationNodeBlendTree_CONNECTION_ERROR_CONNECTION_EXISTS
+
 add_node            :: godot.animation_node_blend_tree_add_node
 connect_node        :: godot.animation_node_blend_tree_connect_node
 disconnect_node     :: godot.animation_node_blend_tree_disconnect_node

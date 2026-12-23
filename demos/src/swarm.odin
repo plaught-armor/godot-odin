@@ -22,7 +22,7 @@ register_swarm :: proc() {
 }
 
 swarm_notification :: proc(self: ^Swarm, what: i64) {
-	if what == PREDELETE { swarm_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { swarm_free(self) }
 }
 
 swarm_free :: proc(self: ^Swarm) {

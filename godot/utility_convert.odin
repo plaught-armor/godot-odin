@@ -67,12 +67,12 @@ converted_into :: proc "contextless" (out: ^Variant, to: gde.VariantType, v: ^Va
 		// Only from the same type, which a copy answers; Plane() and AABB() are all zero.
 		if to == .PLANE { variant_into(out, Plane{}) } else { variant_into(out, AABB{}) }
 	case .QUATERNION:
-		q := Q_IDENTITY
+		q := Quaternion_IDENTITY
 		if from == .BASIS { q = b_get_quaternion(variant_heap(Basis, v)) }
 		if from == .TRANSFORM3D { q = b_get_quaternion(variant_heap(Transform3D, v).basis) }
 		variant_into(out, q)
 	case .BASIS:
-		b := B_IDENTITY
+		b := Basis_IDENTITY
 		if from == .QUATERNION { b = b_from_quaternion(variant_value(Quaternion, v)) }
 		if from == .TRANSFORM3D { b = variant_heap(Transform3D, v).basis }
 		variant_into(out, b)
@@ -86,7 +86,7 @@ converted_into :: proc "contextless" (out: ^Variant, to: gde.VariantType, v: ^Va
 		}
 		variant_into(out, p)
 	case .TRANSFORM2D:
-		m := T2_IDENTITY
+		m := Transform2D_IDENTITY
 		if from == .TRANSFORM3D {
 			t := variant_heap(Transform3D, v)
 			m = {{t.basis.x.x, t.basis.y.x}, {t.basis.x.y, t.basis.y.y}, t.origin.xy}
@@ -231,7 +231,7 @@ converted_transform3d :: proc "contextless" (v: ^Variant) -> Transform3D {
 		t := variant_heap(Transform2D, v)
 		return {{{t.x.x, t.y.x, 0}, {t.x.y, t.y.y, 0}, {0, 0, 1}}, {t.origin.x, t.origin.y, 0}}
 	}
-	return T3_IDENTITY
+	return Transform3D_IDENTITY
 }
 
 // `operator Array()` of `v`, another type than an Array: a new Array of a packed array's elements,
@@ -296,9 +296,9 @@ variant_is_zero :: proc "contextless" (v: ^Variant) -> (zero: bool, ok: bool) {
 	case .RECT2I, .VECTOR4I: return ints_zero(d, 4), true
 	case .QUATERNION, .COLOR: return reals_equal(d, W_ONE[:]), true
 	case .AABB:        return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), ZERO[:6]), true
-	case .TRANSFORM2D: m := T2_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[6]f32)(&m)[:]), true
-	case .BASIS:       m := B_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[9]f32)(&m)[:]), true
-	case .TRANSFORM3D: m := T3_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[12]f32)(&m)[:]), true
+	case .TRANSFORM2D: m := Transform2D_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[6]f32)(&m)[:]), true
+	case .BASIS:       m := Basis_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[9]f32)(&m)[:]), true
+	case .TRANSFORM3D: m := Transform3D_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[12]f32)(&m)[:]), true
 	case .PROJECTION:  m := PROJ_IDENTITY; return reals_equal(rawptr(uintptr(v._opaque[VARIANT_DATA_WORD])), (^[16]f32)(&m)[:]), true
 	case .RID:         return v._opaque[VARIANT_DATA_WORD] == 0, true
 	case .OBJECT:      return !variant_utility_is_instance_valid(v^), true

@@ -7,6 +7,10 @@ import "../../godot"
 
 Vector4 :: godot.Vector4
 
+ZERO :: godot.Vector4_ZERO
+ONE  :: godot.Vector4_ONE
+INF  :: godot.Vector4_INF
+
 // The constructors, picked by the argument types: (), (Vector4), (Vector4i) or (x, y, z, w: float).
 new                       :: godot.vector4_new
 
@@ -35,6 +39,7 @@ maxf                      :: godot.vector4_maxf
 min                       :: godot.vector4_min
 min_axis_index            :: godot.vector4_min_axis_index
 minf                      :: godot.vector4_minf
+mul_projection            :: godot.vector4_mul_projection
 normalized                :: godot.vector4_normalized
 posmod                    :: godot.vector4_posmod
 posmodv                   :: godot.vector4_posmodv

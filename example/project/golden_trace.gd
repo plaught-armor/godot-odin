@@ -29,6 +29,7 @@ const SKIP: Dictionary[String, String] = {
 	"Bag.misuse_overflow": "stops the build on purpose; crash_test.gd runs it",
 	"Bag.misuse_overrun": "stops the build on purpose; crash_test.gd runs it",
 	"Bag.misuse_heap": "stops the build on purpose; crash_test.gd runs it",
+	"WalkMath.co_call": "takes a script to call; test.gd checks it",
 	"Bag.lib_path": "the absolute path of the build",
 	"Bag.scene_paths": "needs the scenepaths scenes; test.gd runs it",
 	"Bag.scene_paths_broken": "logs errors on purpose; test.gd runs it",
@@ -350,8 +351,6 @@ func _trace_class(c: String) -> void:
 		lines.append("  %s(%s) = %s" % [m.name, _show_list(call_args), _show(got)])
 	if o != null and not (o is RefCounted):
 		o.free()
-	# Before the objects it was given: a field typed Object reads its object when the instance goes.
-	o = null
 	for made: Variant in made_objects:
 		if is_instance_valid(made):
 			made.free()

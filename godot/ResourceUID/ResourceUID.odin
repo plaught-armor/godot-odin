@@ -7,6 +7,8 @@ import "../../godot"
 
 ResourceUID :: godot.ResourceUID
 
+INVALID_ID :: godot.ResourceUID_INVALID_ID
+
 singleton          :: godot.resource_uid_singleton
 
 add_id             :: godot.resource_uid_add_id

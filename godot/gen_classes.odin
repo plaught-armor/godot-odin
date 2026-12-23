@@ -4,7 +4,7 @@ package godot
 
 import gde "../gdextension"
 
-aes_context_start :: proc "contextless" (self: AESContext, mode: AESContext_Mode, key: PackedByteArray, iv: PackedByteArray) -> Error {
+aes_context_start :: proc "contextless" (self: AESContext, mode: AESContext_Mode, key: PackedByteArray, iv: PackedByteArray = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AESContext", "start", 3122411423)
 	__a_mode := mode
@@ -43,7 +43,7 @@ a_star2d_get_available_point_id :: proc "contextless" (self: AStar2D) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-a_star2d_add_point :: proc "contextless" (self: AStar2D, id: i64, position: Vector2, weight_scale: f64) {
+a_star2d_add_point :: proc "contextless" (self: AStar2D, id: i64, position: Vector2, weight_scale: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "add_point", 4074201818)
 	__a_id := id
@@ -132,7 +132,7 @@ a_star2d_is_neighbor_filter_enabled :: proc "contextless" (self: AStar2D) -> boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-a_star2d_set_point_disabled :: proc "contextless" (self: AStar2D, id: i64, disabled: bool) {
+a_star2d_set_point_disabled :: proc "contextless" (self: AStar2D, id: i64, disabled: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "set_point_disabled", 972357352)
 	__a_id := id
@@ -149,7 +149,7 @@ a_star2d_is_point_disabled :: proc "contextless" (self: AStar2D, id: i64) -> boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-a_star2d_connect_points :: proc "contextless" (self: AStar2D, id: i64, to_id: i64, bidirectional: bool) {
+a_star2d_connect_points :: proc "contextless" (self: AStar2D, id: i64, to_id: i64, bidirectional: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "connect_points", 3710494224)
 	__a_id := id
@@ -158,7 +158,7 @@ a_star2d_connect_points :: proc "contextless" (self: AStar2D, id: i64, to_id: i6
 	__args := [3]gde.ConstTypePtr{&__a_id, &__a_to_id, &__a_bidirectional}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-a_star2d_disconnect_points :: proc "contextless" (self: AStar2D, id: i64, to_id: i64, bidirectional: bool) {
+a_star2d_disconnect_points :: proc "contextless" (self: AStar2D, id: i64, to_id: i64, bidirectional: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "disconnect_points", 3710494224)
 	__a_id := id
@@ -167,7 +167,7 @@ a_star2d_disconnect_points :: proc "contextless" (self: AStar2D, id: i64, to_id:
 	__args := [3]gde.ConstTypePtr{&__a_id, &__a_to_id, &__a_bidirectional}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-a_star2d_are_points_connected :: proc "contextless" (self: AStar2D, id: i64, to_id: i64, bidirectional: bool) -> bool {
+a_star2d_are_points_connected :: proc "contextless" (self: AStar2D, id: i64, to_id: i64, bidirectional: bool = true) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "are_points_connected", 2288175859)
 	__a_id := id
@@ -204,7 +204,7 @@ a_star2d_clear :: proc "contextless" (self: AStar2D) {
 	__mb := method_bind_once(&__mb_word, "AStar2D", "clear", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-a_star2d_get_closest_point :: proc "contextless" (self: AStar2D, to_position: Vector2, include_disabled: bool) -> i64 {
+a_star2d_get_closest_point :: proc "contextless" (self: AStar2D, to_position: Vector2, include_disabled: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "get_closest_point", 2300324924)
 	__a_to_position := to_position
@@ -223,7 +223,7 @@ a_star2d_get_closest_position_in_segment :: proc "contextless" (self: AStar2D, t
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star2d_get_point_path :: proc "contextless" (self: AStar2D, from_id: i64, to_id: i64, allow_partial_path: bool) -> PackedVector2Array {
+a_star2d_get_point_path :: proc "contextless" (self: AStar2D, from_id: i64, to_id: i64, allow_partial_path: bool = false) -> PackedVector2Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "get_point_path", 3427490392)
 	__a_from_id := from_id
@@ -234,7 +234,7 @@ a_star2d_get_point_path :: proc "contextless" (self: AStar2D, from_id: i64, to_i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star2d_get_id_path :: proc "contextless" (self: AStar2D, from_id: i64, to_id: i64, allow_partial_path: bool) -> PackedInt64Array {
+a_star2d_get_id_path :: proc "contextless" (self: AStar2D, from_id: i64, to_id: i64, allow_partial_path: bool = false) -> PackedInt64Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar2D", "get_id_path", 3136199648)
 	__a_from_id := from_id
@@ -252,7 +252,7 @@ a_star3d_get_available_point_id :: proc "contextless" (self: AStar3D) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-a_star3d_add_point :: proc "contextless" (self: AStar3D, id: i64, position: Vector3, weight_scale: f64) {
+a_star3d_add_point :: proc "contextless" (self: AStar3D, id: i64, position: Vector3, weight_scale: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "add_point", 1038703438)
 	__a_id := id
@@ -327,7 +327,7 @@ a_star3d_get_point_ids :: proc "contextless" (self: AStar3D) -> PackedInt64Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-a_star3d_set_point_disabled :: proc "contextless" (self: AStar3D, id: i64, disabled: bool) {
+a_star3d_set_point_disabled :: proc "contextless" (self: AStar3D, id: i64, disabled: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "set_point_disabled", 972357352)
 	__a_id := id
@@ -358,7 +358,7 @@ a_star3d_is_neighbor_filter_enabled :: proc "contextless" (self: AStar3D) -> boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-a_star3d_connect_points :: proc "contextless" (self: AStar3D, id: i64, to_id: i64, bidirectional: bool) {
+a_star3d_connect_points :: proc "contextless" (self: AStar3D, id: i64, to_id: i64, bidirectional: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "connect_points", 3710494224)
 	__a_id := id
@@ -367,7 +367,7 @@ a_star3d_connect_points :: proc "contextless" (self: AStar3D, id: i64, to_id: i6
 	__args := [3]gde.ConstTypePtr{&__a_id, &__a_to_id, &__a_bidirectional}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-a_star3d_disconnect_points :: proc "contextless" (self: AStar3D, id: i64, to_id: i64, bidirectional: bool) {
+a_star3d_disconnect_points :: proc "contextless" (self: AStar3D, id: i64, to_id: i64, bidirectional: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "disconnect_points", 3710494224)
 	__a_id := id
@@ -376,7 +376,7 @@ a_star3d_disconnect_points :: proc "contextless" (self: AStar3D, id: i64, to_id:
 	__args := [3]gde.ConstTypePtr{&__a_id, &__a_to_id, &__a_bidirectional}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-a_star3d_are_points_connected :: proc "contextless" (self: AStar3D, id: i64, to_id: i64, bidirectional: bool) -> bool {
+a_star3d_are_points_connected :: proc "contextless" (self: AStar3D, id: i64, to_id: i64, bidirectional: bool = true) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "are_points_connected", 2288175859)
 	__a_id := id
@@ -413,7 +413,7 @@ a_star3d_clear :: proc "contextless" (self: AStar3D) {
 	__mb := method_bind_once(&__mb_word, "AStar3D", "clear", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-a_star3d_get_closest_point :: proc "contextless" (self: AStar3D, to_position: Vector3, include_disabled: bool) -> i64 {
+a_star3d_get_closest_point :: proc "contextless" (self: AStar3D, to_position: Vector3, include_disabled: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "get_closest_point", 3241074317)
 	__a_to_position := to_position
@@ -432,7 +432,7 @@ a_star3d_get_closest_position_in_segment :: proc "contextless" (self: AStar3D, t
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star3d_get_point_path :: proc "contextless" (self: AStar3D, from_id: i64, to_id: i64, allow_partial_path: bool) -> PackedVector3Array {
+a_star3d_get_point_path :: proc "contextless" (self: AStar3D, from_id: i64, to_id: i64, allow_partial_path: bool = false) -> PackedVector3Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "get_point_path", 1562654675)
 	__a_from_id := from_id
@@ -443,7 +443,7 @@ a_star3d_get_point_path :: proc "contextless" (self: AStar3D, from_id: i64, to_i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star3d_get_id_path :: proc "contextless" (self: AStar3D, from_id: i64, to_id: i64, allow_partial_path: bool) -> PackedInt64Array {
+a_star3d_get_id_path :: proc "contextless" (self: AStar3D, from_id: i64, to_id: i64, allow_partial_path: bool = false) -> PackedInt64Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStar3D", "get_id_path", 3136199648)
 	__a_from_id := from_id
@@ -611,7 +611,7 @@ a_star_grid2d_get_default_estimate_heuristic :: proc "contextless" (self: AStarG
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-a_star_grid2d_set_point_solid :: proc "contextless" (self: AStarGrid2D, id: Vector2i, solid: bool) {
+a_star_grid2d_set_point_solid :: proc "contextless" (self: AStarGrid2D, id: Vector2i, solid: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStarGrid2D", "set_point_solid", 1765703753)
 	__a_id := id
@@ -645,7 +645,7 @@ a_star_grid2d_get_point_weight_scale :: proc "contextless" (self: AStarGrid2D, i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star_grid2d_fill_solid_region :: proc "contextless" (self: AStarGrid2D, region: Rect2i, solid: bool) {
+a_star_grid2d_fill_solid_region :: proc "contextless" (self: AStarGrid2D, region: Rect2i, solid: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStarGrid2D", "fill_solid_region", 2261970063)
 	__a_region := region
@@ -684,7 +684,7 @@ a_star_grid2d_get_point_data_in_region :: proc "contextless" (self: AStarGrid2D,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star_grid2d_get_point_path :: proc "contextless" (self: AStarGrid2D, from_id: Vector2i, to_id: Vector2i, allow_partial_path: bool) -> PackedVector2Array {
+a_star_grid2d_get_point_path :: proc "contextless" (self: AStarGrid2D, from_id: Vector2i, to_id: Vector2i, allow_partial_path: bool = false) -> PackedVector2Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStarGrid2D", "get_point_path", 1641925693)
 	__a_from_id := from_id
@@ -695,7 +695,7 @@ a_star_grid2d_get_point_path :: proc "contextless" (self: AStarGrid2D, from_id: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-a_star_grid2d_get_id_path :: proc "contextless" (self: AStarGrid2D, from_id: Vector2i, to_id: Vector2i, allow_partial_path: bool) -> TypedArray(Vector2i) {
+a_star_grid2d_get_id_path :: proc "contextless" (self: AStarGrid2D, from_id: Vector2i, to_id: Vector2i, allow_partial_path: bool = false) -> TypedArray(Vector2i) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AStarGrid2D", "get_id_path", 1918132273)
 	__a_from_id := from_id
@@ -748,7 +748,7 @@ accept_dialog_get_close_on_escape :: proc "contextless" (self: AcceptDialog) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-accept_dialog_add_button :: proc "contextless" (self: AcceptDialog, text: String, right: bool, action: String) -> Button {
+accept_dialog_add_button :: proc "contextless" (self: AcceptDialog, text: String, right: bool = false, action: String = {}) -> Button {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AcceptDialog", "add_button", 3328440682)
 	__a_text := transmute([1]uintptr)text
@@ -853,7 +853,7 @@ accessibility_server_create_element :: proc "contextless" (self: AccessibilitySe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-accessibility_server_create_sub_element :: proc "contextless" (self: AccessibilityServer, parent_rid: RID, role: AccessibilityServer_AccessibilityRole, insert_pos: i64) -> RID {
+accessibility_server_create_sub_element :: proc "contextless" (self: AccessibilityServer, parent_rid: RID, role: AccessibilityServer_AccessibilityRole, insert_pos: i64 = -1) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AccessibilityServer", "create_sub_element", 1151690429)
 	__a_parent_rid := transmute([1]uintptr)parent_rid
@@ -864,7 +864,7 @@ accessibility_server_create_sub_element :: proc "contextless" (self: Accessibili
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-accessibility_server_create_sub_text_edit_elements :: proc "contextless" (self: AccessibilityServer, parent_rid: RID, shaped_text: RID, min_height: f64, insert_pos: i64, is_last_line: bool) -> RID {
+accessibility_server_create_sub_text_edit_elements :: proc "contextless" (self: AccessibilityServer, parent_rid: RID, shaped_text: RID, min_height: f64, insert_pos: i64 = -1, is_last_line: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AccessibilityServer", "create_sub_text_edit_elements", 2702009895)
 	__a_parent_rid := transmute([1]uintptr)parent_rid
@@ -1326,7 +1326,7 @@ accessibility_server_update_set_scroll_y_range :: proc "contextless" (self: Acce
 	__args := [3]gde.ConstTypePtr{&__a_id, &__a_min, &__a_max}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-accessibility_server_update_set_text_decorations :: proc "contextless" (self: AccessibilityServer, id: RID, underline: bool, strikethrough: bool, overline: bool, color: Color) {
+accessibility_server_update_set_text_decorations :: proc "contextless" (self: AccessibilityServer, id: RID, underline: bool, strikethrough: bool, overline: bool, color: Color = Color_BLACK) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AccessibilityServer", "update_set_text_decorations", 457503484)
 	__a_id := transmute([1]uintptr)id
@@ -1624,7 +1624,7 @@ animated_sprite2d_is_playing :: proc "contextless" (self: AnimatedSprite2D) -> b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-animated_sprite2d_play :: proc "contextless" (self: AnimatedSprite2D, name: StringName, custom_speed: f64, from_end: bool) {
+animated_sprite2d_play :: proc "contextless" (self: AnimatedSprite2D, name: StringName = {}, custom_speed: f64 = 1.0, from_end: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimatedSprite2D", "play", 3269405555)
 	__a_name := transmute([1]uintptr)name
@@ -1633,7 +1633,7 @@ animated_sprite2d_play :: proc "contextless" (self: AnimatedSprite2D, name: Stri
 	__args := [3]gde.ConstTypePtr{&__a_name, &__a_custom_speed, &__a_from_end}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animated_sprite2d_play_backwards :: proc "contextless" (self: AnimatedSprite2D, name: StringName) {
+animated_sprite2d_play_backwards :: proc "contextless" (self: AnimatedSprite2D, name: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimatedSprite2D", "play_backwards", 3323268493)
 	__a_name := transmute([1]uintptr)name
@@ -1833,7 +1833,7 @@ animated_sprite3d_is_playing :: proc "contextless" (self: AnimatedSprite3D) -> b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-animated_sprite3d_play :: proc "contextless" (self: AnimatedSprite3D, name: StringName, custom_speed: f64, from_end: bool) {
+animated_sprite3d_play :: proc "contextless" (self: AnimatedSprite3D, name: StringName = {}, custom_speed: f64 = 1.0, from_end: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimatedSprite3D", "play", 3269405555)
 	__a_name := transmute([1]uintptr)name
@@ -1842,7 +1842,7 @@ animated_sprite3d_play :: proc "contextless" (self: AnimatedSprite3D, name: Stri
 	__args := [3]gde.ConstTypePtr{&__a_name, &__a_custom_speed, &__a_from_end}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animated_sprite3d_play_backwards :: proc "contextless" (self: AnimatedSprite3D, name: StringName) {
+animated_sprite3d_play_backwards :: proc "contextless" (self: AnimatedSprite3D, name: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimatedSprite3D", "play_backwards", 3323268493)
 	__a_name := transmute([1]uintptr)name
@@ -2041,7 +2041,7 @@ animated_texture_get_frame_duration :: proc "contextless" (self: AnimatedTexture
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_add_track :: proc "contextless" (self: Animation, type_: Animation_TrackType, at_position: i64) -> i64 {
+animation_add_track :: proc "contextless" (self: Animation, type_: Animation_TrackType, at_position: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "add_track", 3843682357)
 	__a_type_ := type_
@@ -2209,7 +2209,7 @@ animation_blend_shape_track_insert_key :: proc "contextless" (self: Animation, t
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_position_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool) -> Vector3 {
+animation_position_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "position_track_interpolate", 3530011197)
 	__a_track_idx := track_idx
@@ -2220,7 +2220,7 @@ animation_position_track_interpolate :: proc "contextless" (self: Animation, tra
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_rotation_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool) -> Quaternion {
+animation_rotation_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Quaternion {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "rotation_track_interpolate", 2915876792)
 	__a_track_idx := track_idx
@@ -2231,7 +2231,7 @@ animation_rotation_track_interpolate :: proc "contextless" (self: Animation, tra
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_scale_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool) -> Vector3 {
+animation_scale_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "scale_track_interpolate", 3530011197)
 	__a_track_idx := track_idx
@@ -2242,7 +2242,7 @@ animation_scale_track_interpolate :: proc "contextless" (self: Animation, track_
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_blend_shape_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool) -> f64 {
+animation_blend_shape_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "blend_shape_track_interpolate", 2482365182)
 	__a_track_idx := track_idx
@@ -2253,7 +2253,7 @@ animation_blend_shape_track_interpolate :: proc "contextless" (self: Animation, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_track_insert_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, key: Variant, transition: f64) -> i64 {
+animation_track_insert_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, key: Variant, transition: f64 = 1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "track_insert_key", 808952278)
 	__a_track_idx := track_idx
@@ -2347,7 +2347,7 @@ animation_track_get_key_time :: proc "contextless" (self: Animation, track_idx: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_track_find_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, find_mode: Animation_FindMode, limit: bool, backward: bool) -> i64 {
+animation_track_find_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, find_mode: Animation_FindMode = .FIND_MODE_NEAREST, limit: bool = false, backward: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "track_find_key", 4230953007)
 	__a_track_idx := track_idx
@@ -2420,7 +2420,7 @@ animation_value_track_get_update_mode :: proc "contextless" (self: Animation, tr
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_value_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool) -> Variant {
+animation_value_track_interpolate :: proc "contextless" (self: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "value_track_interpolate", 747269075)
 	__a_track_idx := track_idx
@@ -2451,7 +2451,7 @@ animation_method_track_get_params :: proc "contextless" (self: Animation, track_
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_bezier_track_insert_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, value: f64, in_handle: Vector2, out_handle: Vector2) -> i64 {
+animation_bezier_track_insert_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, value: f64, in_handle: Vector2 = {}, out_handle: Vector2 = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "bezier_track_insert_key", 3656773645)
 	__a_track_idx := track_idx
@@ -2473,7 +2473,7 @@ animation_bezier_track_set_key_value :: proc "contextless" (self: Animation, tra
 	__args := [3]gde.ConstTypePtr{&__a_track_idx, &__a_key_idx, &__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_bezier_track_set_key_in_handle :: proc "contextless" (self: Animation, track_idx: i64, key_idx: i64, in_handle: Vector2, balanced_value_time_ratio: f64) {
+animation_bezier_track_set_key_in_handle :: proc "contextless" (self: Animation, track_idx: i64, key_idx: i64, in_handle: Vector2, balanced_value_time_ratio: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "bezier_track_set_key_in_handle", 1719223284)
 	__a_track_idx := track_idx
@@ -2483,7 +2483,7 @@ animation_bezier_track_set_key_in_handle :: proc "contextless" (self: Animation,
 	__args := [4]gde.ConstTypePtr{&__a_track_idx, &__a_key_idx, &__a_in_handle, &__a_balanced_value_time_ratio}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_bezier_track_set_key_out_handle :: proc "contextless" (self: Animation, track_idx: i64, key_idx: i64, out_handle: Vector2, balanced_value_time_ratio: f64) {
+animation_bezier_track_set_key_out_handle :: proc "contextless" (self: Animation, track_idx: i64, key_idx: i64, out_handle: Vector2, balanced_value_time_ratio: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "bezier_track_set_key_out_handle", 1719223284)
 	__a_track_idx := track_idx
@@ -2533,7 +2533,7 @@ animation_bezier_track_interpolate :: proc "contextless" (self: Animation, track
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_audio_track_insert_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, stream: Resource, start_offset: f64, end_offset: f64) -> i64 {
+animation_audio_track_insert_key :: proc "contextless" (self: Animation, track_idx: i64, time: f64, stream: Resource, start_offset: f64 = 0, end_offset: f64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "audio_track_insert_key", 4021027286)
 	__a_track_idx := track_idx
@@ -2790,7 +2790,7 @@ animation_copy_track :: proc "contextless" (self: Animation, track_idx: i64, to_
 	__args := [2]gde.ConstTypePtr{&__a_track_idx, &__a_to_animation}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_optimize :: proc "contextless" (self: Animation, allowed_velocity_err: f64, allowed_angular_err: f64, precision: i64) {
+animation_optimize :: proc "contextless" (self: Animation, allowed_velocity_err: f64 = 0.01, allowed_angular_err: f64 = 0.01, precision: i64 = 3) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "optimize", 3303583852)
 	__a_allowed_velocity_err := allowed_velocity_err
@@ -2799,7 +2799,7 @@ animation_optimize :: proc "contextless" (self: Animation, allowed_velocity_err:
 	__args := [3]gde.ConstTypePtr{&__a_allowed_velocity_err, &__a_allowed_angular_err, &__a_precision}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_compress :: proc "contextless" (self: Animation, page_size: i64, fps: i64, split_tolerance: f64) {
+animation_compress :: proc "contextless" (self: Animation, page_size: i64 = 8192, fps: i64 = 120, split_tolerance: f64 = 4.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Animation", "compress", 3608408117)
 	__a_page_size := page_size
@@ -3146,7 +3146,7 @@ animation_mixer_advance :: proc "contextless" (self: AnimationMixer, delta: f64)
 	__args := [1]gde.ConstTypePtr{&__a_delta}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_mixer_capture :: proc "contextless" (self: AnimationMixer, name: StringName, duration: f64, trans_type: Tween_TransitionType, ease_type: Tween_EaseType) {
+animation_mixer_capture :: proc "contextless" (self: AnimationMixer, name: StringName, duration: f64, trans_type: Tween_TransitionType = .TRANS_LINEAR, ease_type: Tween_EaseType = .EASE_IN) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationMixer", "capture", 1333632127)
 	__a_name := transmute([1]uintptr)name
@@ -3312,7 +3312,7 @@ animation_node_is_process_testing :: proc "contextless" (self: AnimationNode) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-animation_node_blend_animation :: proc "contextless" (self: AnimationNode, animation: StringName, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: Animation_LoopedFlag) {
+animation_node_blend_animation :: proc "contextless" (self: AnimationNode, animation: StringName, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: Animation_LoopedFlag = .LOOPED_FLAG_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNode", "blend_animation", 1630801826)
 	__a_animation := transmute([1]uintptr)animation
@@ -3325,7 +3325,7 @@ animation_node_blend_animation :: proc "contextless" (self: AnimationNode, anima
 	__args := [7]gde.ConstTypePtr{&__a_animation, &__a_time, &__a_delta, &__a_seeked, &__a_is_external_seeking, &__a_blend, &__a_looped_flag}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_node_blend_node :: proc "contextless" (self: AnimationNode, name: StringName, node: AnimationNode, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode_FilterAction, sync: bool, test_only: bool) -> f64 {
+animation_node_blend_node :: proc "contextless" (self: AnimationNode, name: StringName, node: AnimationNode, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode_FilterAction = .FILTER_IGNORE, sync: bool = true, test_only: bool = false) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNode", "blend_node", 1746075988)
 	__a_name := transmute([1]uintptr)name
@@ -3342,7 +3342,7 @@ animation_node_blend_node :: proc "contextless" (self: AnimationNode, name: Stri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-animation_node_blend_input :: proc "contextless" (self: AnimationNode, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode_FilterAction, sync: bool, test_only: bool) -> f64 {
+animation_node_blend_input :: proc "contextless" (self: AnimationNode, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode_FilterAction = .FILTER_IGNORE, sync: bool = true, test_only: bool = false) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNode", "blend_input", 1361527350)
 	__a_input_index := input_index
@@ -3503,7 +3503,7 @@ animation_node_animation_get_loop_mode :: proc "contextless" (self: AnimationNod
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-animation_node_blend_space1_d_add_blend_point :: proc "contextless" (self: AnimationNodeBlendSpace1D, node: AnimationRootNode, pos: f64, at_index: i64, name: StringName) {
+animation_node_blend_space1_d_add_blend_point :: proc "contextless" (self: AnimationNodeBlendSpace1D, node: AnimationRootNode, pos: f64, at_index: i64 = -1, name: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeBlendSpace1D", "add_blend_point", 398361042)
 	__a_node := rawptr(node)
@@ -3708,7 +3708,7 @@ animation_node_blend_space1_d_get_cyclic_length :: proc "contextless" (self: Ani
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-animation_node_blend_space2d_add_blend_point :: proc "contextless" (self: AnimationNodeBlendSpace2D, node: AnimationRootNode, pos: Vector2, at_index: i64, name: StringName) {
+animation_node_blend_space2d_add_blend_point :: proc "contextless" (self: AnimationNodeBlendSpace2D, node: AnimationRootNode, pos: Vector2, at_index: i64 = -1, name: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeBlendSpace2D", "add_blend_point", 768750458)
 	__a_node := rawptr(node)
@@ -3801,7 +3801,7 @@ animation_node_blend_space2d_reorder_blend_point :: proc "contextless" (self: An
 	__args := [2]gde.ConstTypePtr{&__a_from_index, &__a_to_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_node_blend_space2d_add_triangle :: proc "contextless" (self: AnimationNodeBlendSpace2D, x: i64, y: i64, z: i64, at_index: i64) {
+animation_node_blend_space2d_add_triangle :: proc "contextless" (self: AnimationNodeBlendSpace2D, x: i64, y: i64, z: i64, at_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeBlendSpace2D", "add_triangle", 753017335)
 	__a_x := x
@@ -3979,7 +3979,7 @@ animation_node_blend_space2d_signal_triangles_updated :: proc "contextless" () -
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "AnimationNodeBlendSpace2D", "triangles_updated")}
 }
-animation_node_blend_tree_add_node :: proc "contextless" (self: AnimationNodeBlendTree, name: StringName, node: AnimationNode, position: Vector2) {
+animation_node_blend_tree_add_node :: proc "contextless" (self: AnimationNodeBlendTree, name: StringName, node: AnimationNode, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeBlendTree", "add_node", 1980270704)
 	__a_name := transmute([1]uintptr)name
@@ -4270,7 +4270,7 @@ animation_node_one_shot_get_mix_mode :: proc "contextless" (self: AnimationNodeO
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-animation_node_state_machine_add_node :: proc "contextless" (self: AnimationNodeStateMachine, name: StringName, node: AnimationNode, position: Vector2) {
+animation_node_state_machine_add_node :: proc "contextless" (self: AnimationNodeStateMachine, name: StringName, node: AnimationNode, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeStateMachine", "add_node", 1980270704)
 	__a_name := transmute([1]uintptr)name
@@ -4479,7 +4479,7 @@ animation_node_state_machine_are_ends_reset :: proc "contextless" (self: Animati
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-animation_node_state_machine_playback_travel :: proc "contextless" (self: AnimationNodeStateMachinePlayback, to_node: StringName, reset_on_teleport: bool) {
+animation_node_state_machine_playback_travel :: proc "contextless" (self: AnimationNodeStateMachinePlayback, to_node: StringName, reset_on_teleport: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeStateMachinePlayback", "travel", 3823612587)
 	__a_to_node := transmute([1]uintptr)to_node
@@ -4487,7 +4487,7 @@ animation_node_state_machine_playback_travel :: proc "contextless" (self: Animat
 	__args := [2]gde.ConstTypePtr{&__a_to_node, &__a_reset_on_teleport}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_node_state_machine_playback_start :: proc "contextless" (self: AnimationNodeStateMachinePlayback, node: StringName, reset: bool) {
+animation_node_state_machine_playback_start :: proc "contextless" (self: AnimationNodeStateMachinePlayback, node: StringName, reset: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationNodeStateMachinePlayback", "start", 3823612587)
 	__a_node := transmute([1]uintptr)node
@@ -4949,7 +4949,7 @@ animation_player_get_auto_capture_ease_type :: proc "contextless" (self: Animati
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-animation_player_play :: proc "contextless" (self: AnimationPlayer, name: StringName, custom_blend: f64, custom_speed: f64, from_end: bool) {
+animation_player_play :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, custom_blend: f64 = -1, custom_speed: f64 = 1.0, from_end: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play", 3118260607)
 	__a_name := transmute([1]uintptr)name
@@ -4959,7 +4959,7 @@ animation_player_play :: proc "contextless" (self: AnimationPlayer, name: String
 	__args := [4]gde.ConstTypePtr{&__a_name, &__a_custom_blend, &__a_custom_speed, &__a_from_end}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_play_section_with_markers :: proc "contextless" (self: AnimationPlayer, name: StringName, start_marker: StringName, end_marker: StringName, custom_blend: f64, custom_speed: f64, from_end: bool) {
+animation_player_play_section_with_markers :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, start_marker: StringName = {}, end_marker: StringName = {}, custom_blend: f64 = -1, custom_speed: f64 = 1.0, from_end: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play_section_with_markers", 1421431412)
 	__a_name := transmute([1]uintptr)name
@@ -4971,7 +4971,7 @@ animation_player_play_section_with_markers :: proc "contextless" (self: Animatio
 	__args := [6]gde.ConstTypePtr{&__a_name, &__a_start_marker, &__a_end_marker, &__a_custom_blend, &__a_custom_speed, &__a_from_end}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_play_section :: proc "contextless" (self: AnimationPlayer, name: StringName, start_time: f64, end_time: f64, custom_blend: f64, custom_speed: f64, from_end: bool) {
+animation_player_play_section :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, start_time: f64 = -1, end_time: f64 = -1, custom_blend: f64 = -1, custom_speed: f64 = 1.0, from_end: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play_section", 284774635)
 	__a_name := transmute([1]uintptr)name
@@ -4983,7 +4983,7 @@ animation_player_play_section :: proc "contextless" (self: AnimationPlayer, name
 	__args := [6]gde.ConstTypePtr{&__a_name, &__a_start_time, &__a_end_time, &__a_custom_blend, &__a_custom_speed, &__a_from_end}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_play_backwards :: proc "contextless" (self: AnimationPlayer, name: StringName, custom_blend: f64) {
+animation_player_play_backwards :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, custom_blend: f64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play_backwards", 2787282401)
 	__a_name := transmute([1]uintptr)name
@@ -4991,7 +4991,7 @@ animation_player_play_backwards :: proc "contextless" (self: AnimationPlayer, na
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_custom_blend}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_play_section_with_markers_backwards :: proc "contextless" (self: AnimationPlayer, name: StringName, start_marker: StringName, end_marker: StringName, custom_blend: f64) {
+animation_player_play_section_with_markers_backwards :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, start_marker: StringName = {}, end_marker: StringName = {}, custom_blend: f64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play_section_with_markers_backwards", 910195100)
 	__a_name := transmute([1]uintptr)name
@@ -5001,7 +5001,7 @@ animation_player_play_section_with_markers_backwards :: proc "contextless" (self
 	__args := [4]gde.ConstTypePtr{&__a_name, &__a_start_marker, &__a_end_marker, &__a_custom_blend}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_play_section_backwards :: proc "contextless" (self: AnimationPlayer, name: StringName, start_time: f64, end_time: f64, custom_blend: f64) {
+animation_player_play_section_backwards :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, start_time: f64 = -1, end_time: f64 = -1, custom_blend: f64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play_section_backwards", 831955981)
 	__a_name := transmute([1]uintptr)name
@@ -5011,7 +5011,7 @@ animation_player_play_section_backwards :: proc "contextless" (self: AnimationPl
 	__args := [4]gde.ConstTypePtr{&__a_name, &__a_start_time, &__a_end_time, &__a_custom_blend}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_play_with_capture :: proc "contextless" (self: AnimationPlayer, name: StringName, duration: f64, custom_blend: f64, custom_speed: f64, from_end: bool, trans_type: Tween_TransitionType, ease_type: Tween_EaseType) {
+animation_player_play_with_capture :: proc "contextless" (self: AnimationPlayer, name: StringName = {}, duration: f64 = -1.0, custom_blend: f64 = -1, custom_speed: f64 = 1.0, from_end: bool = false, trans_type: Tween_TransitionType = .TRANS_LINEAR, ease_type: Tween_EaseType = .EASE_IN) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "play_with_capture", 1572969103)
 	__a_name := transmute([1]uintptr)name
@@ -5029,7 +5029,7 @@ animation_player_pause :: proc "contextless" (self: AnimationPlayer) {
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "pause", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-animation_player_stop :: proc "contextless" (self: AnimationPlayer, keep_state: bool) {
+animation_player_stop :: proc "contextless" (self: AnimationPlayer, keep_state: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "stop", 107499316)
 	__a_keep_state := u8(keep_state)
@@ -5174,7 +5174,7 @@ animation_player_get_current_animation_length :: proc "contextless" (self: Anima
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-animation_player_set_section_with_markers :: proc "contextless" (self: AnimationPlayer, start_marker: StringName, end_marker: StringName) {
+animation_player_set_section_with_markers :: proc "contextless" (self: AnimationPlayer, start_marker: StringName = {}, end_marker: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "set_section_with_markers", 794792241)
 	__a_start_marker := transmute([1]uintptr)start_marker
@@ -5182,7 +5182,7 @@ animation_player_set_section_with_markers :: proc "contextless" (self: Animation
 	__args := [2]gde.ConstTypePtr{&__a_start_marker, &__a_end_marker}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-animation_player_set_section :: proc "contextless" (self: AnimationPlayer, start_time: f64, end_time: f64) {
+animation_player_set_section :: proc "contextless" (self: AnimationPlayer, start_time: f64 = -1, end_time: f64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "set_section", 3749779719)
 	__a_start_time := start_time
@@ -5216,7 +5216,7 @@ animation_player_has_section :: proc "contextless" (self: AnimationPlayer) -> bo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-animation_player_seek :: proc "contextless" (self: AnimationPlayer, seconds: f64, update: bool, update_only: bool) {
+animation_player_seek :: proc "contextless" (self: AnimationPlayer, seconds: f64, update: bool = false, update_only: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AnimationPlayer", "seek", 1807872683)
 	__a_seconds := seconds
@@ -6103,13 +6103,16 @@ array_mesh_get_blend_shape_mode :: proc "contextless" (self: ArrayMesh) -> Mesh_
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-array_mesh_add_surface_from_arrays :: proc "contextless" (self: ArrayMesh, primitive: Mesh_PrimitiveType, arrays: Array, blend_shapes: TypedArray(Array), lods: Dictionary, flags: Mesh_ArrayFormat) {
+array_mesh_add_surface_from_arrays :: proc "contextless" (self: ArrayMesh, primitive: Mesh_PrimitiveType, arrays: Array, blend_shapes: TypedArray(Array) = {}, lods: Dictionary = {}, flags: Mesh_ArrayFormat = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ArrayMesh", "add_surface_from_arrays", 1796411378)
 	__a_primitive := primitive
-	__a_arrays := transmute([1]uintptr)arrays
-	__a_blend_shapes := transmute([1]uintptr)blend_shapes
-	__a_lods := transmute([1]uintptr)lods
+	__a_arrays := container_given(arrays)
+	defer container_given_end(arrays, &__a_arrays)
+	__a_blend_shapes := container_given(blend_shapes)
+	defer container_given_end(blend_shapes, &__a_blend_shapes)
+	__a_lods := container_given(lods)
+	defer container_given_end(lods, &__a_lods)
 	__a_flags := flags
 	__args := [5]gde.ConstTypePtr{&__a_primitive, &__a_arrays, &__a_blend_shapes, &__a_lods, &__a_flags}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -7461,7 +7464,7 @@ audio_effect_spectrum_analyzer_get_fft_size :: proc "contextless" (self: AudioEf
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-audio_effect_spectrum_analyzer_instance_get_magnitude_for_frequency_range :: proc "contextless" (self: AudioEffectSpectrumAnalyzerInstance, from_hz: f64, to_hz: f64, mode: AudioEffectSpectrumAnalyzerInstance_MagnitudeMode) -> Vector2 {
+audio_effect_spectrum_analyzer_instance_get_magnitude_for_frequency_range :: proc "contextless" (self: AudioEffectSpectrumAnalyzerInstance, from_hz: f64, to_hz: f64, mode: AudioEffectSpectrumAnalyzerInstance_MagnitudeMode = .MAGNITUDE_MAX) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioEffectSpectrumAnalyzerInstance", "get_magnitude_for_frequency_range", 797993915)
 	__a_from_hz := from_hz
@@ -7590,7 +7593,7 @@ audio_server_remove_bus :: proc "contextless" (self: AudioServer, index: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-audio_server_add_bus :: proc "contextless" (self: AudioServer, at_position: i64) {
+audio_server_add_bus :: proc "contextless" (self: AudioServer, at_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioServer", "add_bus", 1025054187)
 	__a_at_position := at_position
@@ -7742,7 +7745,7 @@ audio_server_is_bus_bypassing_effects :: proc "contextless" (self: AudioServer, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-audio_server_add_bus_effect :: proc "contextless" (self: AudioServer, bus_idx: i64, effect: AudioEffect, at_position: i64) {
+audio_server_add_bus_effect :: proc "contextless" (self: AudioServer, bus_idx: i64, effect: AudioEffect, at_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioServer", "add_bus_effect", 4068819785)
 	__a_bus_idx := bus_idx
@@ -7780,7 +7783,7 @@ audio_server_get_bus_effect :: proc "contextless" (self: AudioServer, bus_idx: i
 	return __ret
 }
 // Owns a reference: release it.
-audio_server_get_bus_effect_instance :: proc "contextless" (self: AudioServer, bus_idx: i64, effect_idx: i64, channel: i64) -> AudioEffectInstance {
+audio_server_get_bus_effect_instance :: proc "contextless" (self: AudioServer, bus_idx: i64, effect_idx: i64, channel: i64 = 0) -> AudioEffectInstance {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioServer", "get_bus_effect_instance", 1829771234)
 	__a_bus_idx := bus_idx
@@ -8265,7 +8268,7 @@ audio_stream_interactive_get_clip_auto_advance_next_clip :: proc "contextless" (
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-audio_stream_interactive_add_transition :: proc "contextless" (self: AudioStreamInteractive, from_clip: i64, to_clip: i64, from_time: AudioStreamInteractive_TransitionFromTime, to_time: AudioStreamInteractive_TransitionToTime, fade_mode: AudioStreamInteractive_FadeMode, fade_beats: f64, use_filler_clip: bool, filler_clip: i64, hold_previous: bool) {
+audio_stream_interactive_add_transition :: proc "contextless" (self: AudioStreamInteractive, from_clip: i64, to_clip: i64, from_time: AudioStreamInteractive_TransitionFromTime, to_time: AudioStreamInteractive_TransitionToTime, fade_mode: AudioStreamInteractive_FadeMode, fade_beats: f64, use_filler_clip: bool = false, filler_clip: i64 = -1, hold_previous: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamInteractive", "add_transition", 1630280552)
 	__a_from_clip := from_clip
@@ -8587,7 +8590,8 @@ audio_stream_ogg_vorbis_get_bar_beats :: proc "contextless" (self: AudioStreamOg
 audio_stream_ogg_vorbis_set_tags :: proc "contextless" (self: AudioStreamOggVorbis, tags: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamOggVorbis", "set_tags", 4155329257)
-	__a_tags := transmute([1]uintptr)tags
+	__a_tags := container_given(tags)
+	defer container_given_end(tags, &__a_tags)
 	__args := [1]gde.ConstTypePtr{&__a_tags}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -8623,14 +8627,14 @@ audio_stream_playback_mix_audio :: proc "contextless" (self: AudioStreamPlayback
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-audio_stream_playback_start :: proc "contextless" (self: AudioStreamPlayback, from_pos: f64) {
+audio_stream_playback_start :: proc "contextless" (self: AudioStreamPlayback, from_pos: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamPlayback", "start", 1958160172)
 	__a_from_pos := from_pos
 	__args := [1]gde.ConstTypePtr{&__a_from_pos}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-audio_stream_playback_seek :: proc "contextless" (self: AudioStreamPlayback, time: f64) {
+audio_stream_playback_seek :: proc "contextless" (self: AudioStreamPlayback, time: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamPlayback", "seek", 1958160172)
 	__a_time := time
@@ -8802,7 +8806,7 @@ audio_stream_player_get_pitch_scale :: proc "contextless" (self: AudioStreamPlay
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-audio_stream_player_play :: proc "contextless" (self: AudioStreamPlayer, from_position: f64) {
+audio_stream_player_play :: proc "contextless" (self: AudioStreamPlayer, from_position: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamPlayer", "play", 1958160172)
 	__a_from_position := from_position
@@ -9002,7 +9006,7 @@ audio_stream_player2d_get_pitch_scale :: proc "contextless" (self: AudioStreamPl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-audio_stream_player2d_play :: proc "contextless" (self: AudioStreamPlayer2D, from_position: f64) {
+audio_stream_player2d_play :: proc "contextless" (self: AudioStreamPlayer2D, from_position: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamPlayer2D", "play", 1958160172)
 	__a_from_position := from_position
@@ -9272,7 +9276,7 @@ audio_stream_player3d_get_pitch_scale :: proc "contextless" (self: AudioStreamPl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-audio_stream_player3d_play :: proc "contextless" (self: AudioStreamPlayer3D, from_position: f64) {
+audio_stream_player3d_play :: proc "contextless" (self: AudioStreamPlayer3D, from_position: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamPlayer3D", "play", 1958160172)
 	__a_from_position := from_position
@@ -9636,7 +9640,7 @@ audio_stream_polyphonic_get_polyphony :: proc "contextless" (self: AudioStreamPo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-audio_stream_randomizer_add_stream :: proc "contextless" (self: AudioStreamRandomizer, index: i64, stream: AudioStream, weight: f64) {
+audio_stream_randomizer_add_stream :: proc "contextless" (self: AudioStreamRandomizer, index: i64, stream: AudioStream, weight: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamRandomizer", "add_stream", 1892018854)
 	__a_index := index
@@ -9815,22 +9819,24 @@ audio_stream_synchronized_get_sync_stream_volume :: proc "contextless" (self: Au
 	return __ret
 }
 // Owns a reference: release it.
-audio_stream_wav_load_from_buffer :: proc "contextless" (stream_data: PackedByteArray, options: Dictionary) -> AudioStreamWAV {
+audio_stream_wav_load_from_buffer :: proc "contextless" (stream_data: PackedByteArray, options: Dictionary = {}) -> AudioStreamWAV {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamWAV", "load_from_buffer", 4266838938)
 	__a_stream_data := transmute([2]uintptr)stream_data
-	__a_options := transmute([1]uintptr)options
+	__a_options := container_given(options)
+	defer container_given_end(options, &__a_options)
 	__args := [2]gde.ConstTypePtr{&__a_stream_data, &__a_options}
 	__ret: AudioStreamWAV
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
 // Owns a reference: release it.
-audio_stream_wav_load_from_file :: proc "contextless" (path: String, options: Dictionary) -> AudioStreamWAV {
+audio_stream_wav_load_from_file :: proc "contextless" (path: String, options: Dictionary = {}) -> AudioStreamWAV {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamWAV", "load_from_file", 4015802384)
 	__a_path := transmute([1]uintptr)path
-	__a_options := transmute([1]uintptr)options
+	__a_options := container_given(options)
+	defer container_given_end(options, &__a_options)
 	__args := [2]gde.ConstTypePtr{&__a_path, &__a_options}
 	__ret: AudioStreamWAV
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -9937,7 +9943,8 @@ audio_stream_wav_is_stereo :: proc "contextless" (self: AudioStreamWAV) -> bool 
 audio_stream_wav_set_tags :: proc "contextless" (self: AudioStreamWAV, tags: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioStreamWAV", "set_tags", 4155329257)
-	__a_tags := transmute([1]uintptr)tags
+	__a_tags := container_given(tags)
+	defer container_given_end(tags, &__a_tags)
 	__args := [1]gde.ConstTypePtr{&__a_tags}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -11274,7 +11281,7 @@ bit_map_create :: proc "contextless" (self: BitMap, size: Vector2i) {
 	__args := [1]gde.ConstTypePtr{&__a_size}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-bit_map_create_from_image_alpha :: proc "contextless" (self: BitMap, image: Image, threshold: f64) {
+bit_map_create_from_image_alpha :: proc "contextless" (self: BitMap, image: Image, threshold: f64 = 0.1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "BitMap", "create_from_image_alpha", 106271684)
 	__a_image := rawptr(image)
@@ -11363,7 +11370,7 @@ bit_map_convert_to_image :: proc "contextless" (self: BitMap) -> Image {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-bit_map_opaque_to_polygons :: proc "contextless" (self: BitMap, rect: Rect2i, epsilon: f64) -> TypedArray(PackedVector2Array) {
+bit_map_opaque_to_polygons :: proc "contextless" (self: BitMap, rect: Rect2i, epsilon: f64 = 2.0) -> TypedArray(PackedVector2Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "BitMap", "opaque_to_polygons", 48478126)
 	__a_rect := rect
@@ -12553,7 +12560,7 @@ cpu_particles2d_set_speed_scale :: proc "contextless" (self: CPUParticles2D, sca
 	__args := [1]gde.ConstTypePtr{&__a_scale}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-cpu_particles2d_request_particles_process :: proc "contextless" (self: CPUParticles2D, process_time: f64, process_time_residual: f64) {
+cpu_particles2d_request_particles_process :: proc "contextless" (self: CPUParticles2D, process_time: f64, process_time_residual: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CPUParticles2D", "request_particles_process", 66938510)
 	__a_process_time := process_time
@@ -12702,7 +12709,7 @@ cpu_particles2d_get_texture :: proc "contextless" (self: CPUParticles2D) -> Text
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-cpu_particles2d_restart :: proc "contextless" (self: CPUParticles2D, keep_seed: bool) {
+cpu_particles2d_restart :: proc "contextless" (self: CPUParticles2D, keep_seed: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CPUParticles2D", "restart", 107499316)
 	__a_keep_seed := u8(keep_seed)
@@ -13270,14 +13277,14 @@ cpu_particles3d_get_seed :: proc "contextless" (self: CPUParticles3D) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-cpu_particles3d_restart :: proc "contextless" (self: CPUParticles3D, keep_seed: bool) {
+cpu_particles3d_restart :: proc "contextless" (self: CPUParticles3D, keep_seed: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CPUParticles3D", "restart", 107499316)
 	__a_keep_seed := u8(keep_seed)
 	__args := [1]gde.ConstTypePtr{&__a_keep_seed}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-cpu_particles3d_request_particles_process :: proc "contextless" (self: CPUParticles3D, process_time: f64, process_time_residual: f64) {
+cpu_particles3d_request_particles_process :: proc "contextless" (self: CPUParticles3D, process_time: f64, process_time_residual: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CPUParticles3D", "request_particles_process", 66938510)
 	__a_process_time := process_time
@@ -14888,7 +14895,7 @@ camera3d_make_current :: proc "contextless" (self: Camera3D) {
 	__mb := method_bind_once(&__mb_word, "Camera3D", "make_current", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-camera3d_clear_current :: proc "contextless" (self: Camera3D, enable_next: bool) {
+camera3d_clear_current :: proc "contextless" (self: Camera3D, enable_next: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Camera3D", "clear_current", 3216645846)
 	__a_enable_next := u8(enable_next)
@@ -15604,7 +15611,8 @@ camera_feed_set_format :: proc "contextless" (self: CameraFeed, index: i64, para
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CameraFeed", "set_format", 31872775)
 	__a_index := index
-	__a_parameters := transmute([1]uintptr)parameters
+	__a_parameters := container_given(parameters)
+	defer container_given_end(parameters, &__a_parameters)
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_parameters}
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -15926,7 +15934,7 @@ canvas_item_is_draw_behind_parent_enabled :: proc "contextless" (self: CanvasIte
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-canvas_item_draw_line :: proc "contextless" (self: CanvasItem, from: Vector2, to: Vector2, color: Color, width: f64, antialiased: bool) {
+canvas_item_draw_line :: proc "contextless" (self: CanvasItem, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_line", 1562330099)
 	__a_from := from
@@ -15937,7 +15945,7 @@ canvas_item_draw_line :: proc "contextless" (self: CanvasItem, from: Vector2, to
 	__args := [5]gde.ConstTypePtr{&__a_from, &__a_to, &__a_color, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_dashed_line :: proc "contextless" (self: CanvasItem, from: Vector2, to: Vector2, color: Color, width: f64, dash: f64, aligned: bool, antialiased: bool) {
+canvas_item_draw_dashed_line :: proc "contextless" (self: CanvasItem, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_dashed_line", 3653831622)
 	__a_from := from
@@ -15950,7 +15958,7 @@ canvas_item_draw_dashed_line :: proc "contextless" (self: CanvasItem, from: Vect
 	__args := [7]gde.ConstTypePtr{&__a_from, &__a_to, &__a_color, &__a_width, &__a_dash, &__a_aligned, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_polyline :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, color: Color, width: f64, antialiased: bool) {
+canvas_item_draw_polyline :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, color: Color, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_polyline", 3797364428)
 	__a_points := transmute([2]uintptr)points
@@ -15960,7 +15968,7 @@ canvas_item_draw_polyline :: proc "contextless" (self: CanvasItem, points: Packe
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_color, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_polyline_colors :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, width: f64, antialiased: bool) {
+canvas_item_draw_polyline_colors :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_polyline_colors", 2311979562)
 	__a_points := transmute([2]uintptr)points
@@ -15970,7 +15978,7 @@ canvas_item_draw_polyline_colors :: proc "contextless" (self: CanvasItem, points
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_colors, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_ellipse_arc :: proc "contextless" (self: CanvasItem, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64, antialiased: bool) {
+canvas_item_draw_ellipse_arc :: proc "contextless" (self: CanvasItem, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_ellipse_arc", 936174114)
 	__a_center := center
@@ -15985,7 +15993,7 @@ canvas_item_draw_ellipse_arc :: proc "contextless" (self: CanvasItem, center: Ve
 	__args := [9]gde.ConstTypePtr{&__a_center, &__a_major, &__a_minor, &__a_start_angle, &__a_end_angle, &__a_point_count, &__a_color, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_arc :: proc "contextless" (self: CanvasItem, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64, antialiased: bool) {
+canvas_item_draw_arc :: proc "contextless" (self: CanvasItem, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_arc", 4140652635)
 	__a_center := center
@@ -15999,7 +16007,7 @@ canvas_item_draw_arc :: proc "contextless" (self: CanvasItem, center: Vector2, r
 	__args := [8]gde.ConstTypePtr{&__a_center, &__a_radius, &__a_start_angle, &__a_end_angle, &__a_point_count, &__a_color, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_multiline :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, color: Color, width: f64, antialiased: bool) {
+canvas_item_draw_multiline :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, color: Color, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_multiline", 3797364428)
 	__a_points := transmute([2]uintptr)points
@@ -16009,7 +16017,7 @@ canvas_item_draw_multiline :: proc "contextless" (self: CanvasItem, points: Pack
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_color, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_multiline_colors :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, width: f64, antialiased: bool) {
+canvas_item_draw_multiline_colors :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_multiline_colors", 2311979562)
 	__a_points := transmute([2]uintptr)points
@@ -16019,7 +16027,7 @@ canvas_item_draw_multiline_colors :: proc "contextless" (self: CanvasItem, point
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_colors, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_rect :: proc "contextless" (self: CanvasItem, rect: Rect2, color: Color, filled: bool, width: f64, antialiased: bool) {
+canvas_item_draw_rect :: proc "contextless" (self: CanvasItem, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_rect", 2773573813)
 	__a_rect := rect
@@ -16030,7 +16038,7 @@ canvas_item_draw_rect :: proc "contextless" (self: CanvasItem, rect: Rect2, colo
 	__args := [5]gde.ConstTypePtr{&__a_rect, &__a_color, &__a_filled, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_circle :: proc "contextless" (self: CanvasItem, position: Vector2, radius: f64, color: Color, filled: bool, width: f64, antialiased: bool) {
+canvas_item_draw_circle :: proc "contextless" (self: CanvasItem, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_circle", 3153026596)
 	__a_position := position
@@ -16042,7 +16050,7 @@ canvas_item_draw_circle :: proc "contextless" (self: CanvasItem, position: Vecto
 	__args := [6]gde.ConstTypePtr{&__a_position, &__a_radius, &__a_color, &__a_filled, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_ellipse :: proc "contextless" (self: CanvasItem, position: Vector2, major: f64, minor: f64, color: Color, filled: bool, width: f64, antialiased: bool) {
+canvas_item_draw_ellipse :: proc "contextless" (self: CanvasItem, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_ellipse", 3790774806)
 	__a_position := position
@@ -16055,7 +16063,7 @@ canvas_item_draw_ellipse :: proc "contextless" (self: CanvasItem, position: Vect
 	__args := [7]gde.ConstTypePtr{&__a_position, &__a_major, &__a_minor, &__a_color, &__a_filled, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_texture :: proc "contextless" (self: CanvasItem, texture: Texture2D, position: Vector2, modulate: Color) {
+canvas_item_draw_texture :: proc "contextless" (self: CanvasItem, texture: Texture2D, position: Vector2, modulate: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_texture", 520200117)
 	__a_texture := rawptr(texture)
@@ -16064,7 +16072,7 @@ canvas_item_draw_texture :: proc "contextless" (self: CanvasItem, texture: Textu
 	__args := [3]gde.ConstTypePtr{&__a_texture, &__a_position, &__a_modulate}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_texture_rect :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, tile: bool, modulate: Color, transpose: bool) {
+canvas_item_draw_texture_rect :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, tile: bool, modulate: Color = Color_WHITE, transpose: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_texture_rect", 3832805018)
 	__a_texture := rawptr(texture)
@@ -16075,7 +16083,7 @@ canvas_item_draw_texture_rect :: proc "contextless" (self: CanvasItem, texture: 
 	__args := [5]gde.ConstTypePtr{&__a_texture, &__a_rect, &__a_tile, &__a_modulate, &__a_transpose}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_texture_rect_region :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, src_rect: Rect2, modulate: Color, transpose: bool, clip_uv: bool) {
+canvas_item_draw_texture_rect_region :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, src_rect: Rect2, modulate: Color = Color_WHITE, transpose: bool = false, clip_uv: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_texture_rect_region", 3883821411)
 	__a_texture := rawptr(texture)
@@ -16087,7 +16095,7 @@ canvas_item_draw_texture_rect_region :: proc "contextless" (self: CanvasItem, te
 	__args := [6]gde.ConstTypePtr{&__a_texture, &__a_rect, &__a_src_rect, &__a_modulate, &__a_transpose, &__a_clip_uv}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_msdf_texture_rect_region :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, src_rect: Rect2, modulate: Color, outline: f64, pixel_range: f64, scale: f64) {
+canvas_item_draw_msdf_texture_rect_region :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, src_rect: Rect2, modulate: Color = Color_WHITE, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_msdf_texture_rect_region", 4219163252)
 	__a_texture := rawptr(texture)
@@ -16100,7 +16108,7 @@ canvas_item_draw_msdf_texture_rect_region :: proc "contextless" (self: CanvasIte
 	__args := [7]gde.ConstTypePtr{&__a_texture, &__a_rect, &__a_src_rect, &__a_modulate, &__a_outline, &__a_pixel_range, &__a_scale}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_lcd_texture_rect_region :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, src_rect: Rect2, modulate: Color) {
+canvas_item_draw_lcd_texture_rect_region :: proc "contextless" (self: CanvasItem, texture: Texture2D, rect: Rect2, src_rect: Rect2, modulate: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_lcd_texture_rect_region", 3212350954)
 	__a_texture := rawptr(texture)
@@ -16118,7 +16126,7 @@ canvas_item_draw_style_box :: proc "contextless" (self: CanvasItem, style_box: S
 	__args := [2]gde.ConstTypePtr{&__a_style_box, &__a_rect}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_primitive :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) {
+canvas_item_draw_primitive :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_primitive", 3288481815)
 	__a_points := transmute([2]uintptr)points
@@ -16128,7 +16136,7 @@ canvas_item_draw_primitive :: proc "contextless" (self: CanvasItem, points: Pack
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_colors, &__a_uvs, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_polygon :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) {
+canvas_item_draw_polygon :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array = {}, texture: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_polygon", 974537912)
 	__a_points := transmute([2]uintptr)points
@@ -16138,7 +16146,7 @@ canvas_item_draw_polygon :: proc "contextless" (self: CanvasItem, points: Packed
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_colors, &__a_uvs, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_colored_polygon :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, color: Color, uvs: PackedVector2Array, texture: Texture2D) {
+canvas_item_draw_colored_polygon :: proc "contextless" (self: CanvasItem, points: PackedVector2Array, color: Color, uvs: PackedVector2Array = {}, texture: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_colored_polygon", 15245644)
 	__a_points := transmute([2]uintptr)points
@@ -16148,7 +16156,7 @@ canvas_item_draw_colored_polygon :: proc "contextless" (self: CanvasItem, points
 	__args := [4]gde.ConstTypePtr{&__a_points, &__a_color, &__a_uvs, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_string :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, modulate: Color, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+canvas_item_draw_string :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, modulate: Color = Color_WHITE, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_string", 719605945)
 	__a_font := rawptr(font)
@@ -16165,7 +16173,7 @@ canvas_item_draw_string :: proc "contextless" (self: CanvasItem, font: Font, pos
 	__args := [11]gde.ConstTypePtr{&__a_font, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_modulate, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_multiline_string :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, max_lines: i64, modulate: Color, brk_flags: TextServer_LineBreakFlag, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+canvas_item_draw_multiline_string :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color_WHITE, brk_flags: TextServer_LineBreakFlag = 3, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_multiline_string", 2341488182)
 	__a_font := rawptr(font)
@@ -16184,7 +16192,7 @@ canvas_item_draw_multiline_string :: proc "contextless" (self: CanvasItem, font:
 	__args := [13]gde.ConstTypePtr{&__a_font, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_max_lines, &__a_modulate, &__a_brk_flags, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_string_outline :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, size: i64, modulate: Color, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+canvas_item_draw_string_outline :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color_WHITE, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_string_outline", 707403449)
 	__a_font := rawptr(font)
@@ -16202,7 +16210,7 @@ canvas_item_draw_string_outline :: proc "contextless" (self: CanvasItem, font: F
 	__args := [12]gde.ConstTypePtr{&__a_font, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_size, &__a_modulate, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_multiline_string_outline :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, max_lines: i64, size: i64, modulate: Color, brk_flags: TextServer_LineBreakFlag, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+canvas_item_draw_multiline_string_outline :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color_WHITE, brk_flags: TextServer_LineBreakFlag = 3, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_multiline_string_outline", 3050414441)
 	__a_font := rawptr(font)
@@ -16222,7 +16230,7 @@ canvas_item_draw_multiline_string_outline :: proc "contextless" (self: CanvasIte
 	__args := [14]gde.ConstTypePtr{&__a_font, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_max_lines, &__a_size, &__a_modulate, &__a_brk_flags, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_char :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, char: String, font_size: i64, modulate: Color, oversampling: f64) {
+canvas_item_draw_char :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, char: String, font_size: i64 = 16, modulate: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_char", 1336210142)
 	__a_font := rawptr(font)
@@ -16234,7 +16242,7 @@ canvas_item_draw_char :: proc "contextless" (self: CanvasItem, font: Font, pos: 
 	__args := [6]gde.ConstTypePtr{&__a_font, &__a_pos, &__a_char, &__a_font_size, &__a_modulate, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_char_outline :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, char: String, font_size: i64, size: i64, modulate: Color, oversampling: f64) {
+canvas_item_draw_char_outline :: proc "contextless" (self: CanvasItem, font: Font, pos: Vector2, char: String, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_char_outline", 1846384149)
 	__a_font := rawptr(font)
@@ -16247,7 +16255,7 @@ canvas_item_draw_char_outline :: proc "contextless" (self: CanvasItem, font: Fon
 	__args := [7]gde.ConstTypePtr{&__a_font, &__a_pos, &__a_char, &__a_font_size, &__a_size, &__a_modulate, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_mesh :: proc "contextless" (self: CanvasItem, mesh: Mesh, texture: Texture2D, transform: Transform2D, modulate: Color) {
+canvas_item_draw_mesh :: proc "contextless" (self: CanvasItem, mesh: Mesh, texture: Texture2D, transform: Transform2D = Transform2D_IDENTITY, modulate: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_mesh", 153818295)
 	__a_mesh := rawptr(mesh)
@@ -16265,7 +16273,7 @@ canvas_item_draw_multimesh :: proc "contextless" (self: CanvasItem, multimesh: M
 	__args := [2]gde.ConstTypePtr{&__a_multimesh, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_set_transform :: proc "contextless" (self: CanvasItem, position: Vector2, rotation: f64, scale: Vector2) {
+canvas_item_draw_set_transform :: proc "contextless" (self: CanvasItem, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2_ONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_set_transform", 288975085)
 	__a_position := position
@@ -16281,7 +16289,7 @@ canvas_item_draw_set_transform_matrix :: proc "contextless" (self: CanvasItem, x
 	__args := [1]gde.ConstTypePtr{&__a_xform}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-canvas_item_draw_animation_slice :: proc "contextless" (self: CanvasItem, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64) {
+canvas_item_draw_animation_slice :: proc "contextless" (self: CanvasItem, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CanvasItem", "draw_animation_slice", 3112831842)
 	__a_animation_length := animation_length
@@ -17345,7 +17353,8 @@ char_fx_transform_get_environment :: proc "contextless" (self: CharFXTransform) 
 char_fx_transform_set_environment :: proc "contextless" (self: CharFXTransform, environment: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CharFXTransform", "set_environment", 4155329257)
-	__a_environment := transmute([1]uintptr)environment
+	__a_environment := container_given(environment)
+	defer container_given_end(environment, &__a_environment)
 	__args := [1]gde.ConstTypePtr{&__a_environment}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -17718,7 +17727,7 @@ character_body2d_get_real_velocity :: proc "contextless" (self: CharacterBody2D)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-character_body2d_get_floor_angle :: proc "contextless" (self: CharacterBody2D, up_direction: Vector2) -> f64 {
+character_body2d_get_floor_angle :: proc "contextless" (self: CharacterBody2D, up_direction: Vector2 = Vector2_UP) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CharacterBody2D", "get_floor_angle", 2841063350)
 	__a_up_direction := up_direction
@@ -18058,7 +18067,7 @@ character_body3d_get_real_velocity :: proc "contextless" (self: CharacterBody3D)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-character_body3d_get_floor_angle :: proc "contextless" (self: CharacterBody3D, up_direction: Vector3) -> f64 {
+character_body3d_get_floor_angle :: proc "contextless" (self: CharacterBody3D, up_direction: Vector3 = Vector3_UP) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CharacterBody3D", "get_floor_angle", 2906300789)
 	__a_up_direction := up_direction
@@ -18211,7 +18220,7 @@ class_db_class_get_signal :: proc "contextless" (self: ClassDB, class: StringNam
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_get_signal_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool) -> TypedArray(Dictionary) {
+class_db_class_get_signal_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool = false) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_signal_list", 3504980660)
 	__a_class := transmute([1]uintptr)class
@@ -18221,7 +18230,7 @@ class_db_class_get_signal_list :: proc "contextless" (self: ClassDB, class: Stri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_get_property_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool) -> TypedArray(Dictionary) {
+class_db_class_get_property_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool = false) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_property_list", 3504980660)
 	__a_class := transmute([1]uintptr)class
@@ -18282,7 +18291,7 @@ class_db_class_get_property_default_value :: proc "contextless" (self: ClassDB, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_has_method :: proc "contextless" (self: ClassDB, class: StringName, method: StringName, no_inheritance: bool) -> bool {
+class_db_class_has_method :: proc "contextless" (self: ClassDB, class: StringName, method: StringName, no_inheritance: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_has_method", 3860701026)
 	__a_class := transmute([1]uintptr)class
@@ -18293,7 +18302,7 @@ class_db_class_has_method :: proc "contextless" (self: ClassDB, class: StringNam
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-class_db_class_get_method_argument_count :: proc "contextless" (self: ClassDB, class: StringName, method: StringName, no_inheritance: bool) -> i64 {
+class_db_class_get_method_argument_count :: proc "contextless" (self: ClassDB, class: StringName, method: StringName, no_inheritance: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_method_argument_count", 3885694822)
 	__a_class := transmute([1]uintptr)class
@@ -18304,7 +18313,7 @@ class_db_class_get_method_argument_count :: proc "contextless" (self: ClassDB, c
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_get_method_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool) -> TypedArray(Dictionary) {
+class_db_class_get_method_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool = false) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_method_list", 3504980660)
 	__a_class := transmute([1]uintptr)class
@@ -18328,11 +18337,12 @@ class_db_class_call_static :: proc "contextless" (self: ClassDB, class: StringNa
 	if len(rest) > 30 { fail("odin: too many arguments", "ClassDB.class_call_static") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("ClassDB.class_call_static", &__v_method, &__err) }
 	gde.variant_destroy(&__v_class)
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
-class_db_class_get_integer_constant_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool) -> PackedStringArray {
+class_db_class_get_integer_constant_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool = false) -> PackedStringArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_integer_constant_list", 3031669221)
 	__a_class := transmute([1]uintptr)class
@@ -18362,7 +18372,7 @@ class_db_class_get_integer_constant :: proc "contextless" (self: ClassDB, class:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_has_enum :: proc "contextless" (self: ClassDB, class: StringName, name: StringName, no_inheritance: bool) -> bool {
+class_db_class_has_enum :: proc "contextless" (self: ClassDB, class: StringName, name: StringName, no_inheritance: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_has_enum", 3860701026)
 	__a_class := transmute([1]uintptr)class
@@ -18373,7 +18383,7 @@ class_db_class_has_enum :: proc "contextless" (self: ClassDB, class: StringName,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-class_db_class_get_enum_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool) -> PackedStringArray {
+class_db_class_get_enum_list :: proc "contextless" (self: ClassDB, class: StringName, no_inheritance: bool = false) -> PackedStringArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_enum_list", 3031669221)
 	__a_class := transmute([1]uintptr)class
@@ -18383,7 +18393,7 @@ class_db_class_get_enum_list :: proc "contextless" (self: ClassDB, class: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_get_enum_constants :: proc "contextless" (self: ClassDB, class: StringName, enum_: StringName, no_inheritance: bool) -> PackedStringArray {
+class_db_class_get_enum_constants :: proc "contextless" (self: ClassDB, class: StringName, enum_: StringName, no_inheritance: bool = false) -> PackedStringArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_enum_constants", 661528303)
 	__a_class := transmute([1]uintptr)class
@@ -18394,7 +18404,7 @@ class_db_class_get_enum_constants :: proc "contextless" (self: ClassDB, class: S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_class_get_integer_constant_enum :: proc "contextless" (self: ClassDB, class: StringName, name: StringName, no_inheritance: bool) -> StringName {
+class_db_class_get_integer_constant_enum :: proc "contextless" (self: ClassDB, class: StringName, name: StringName, no_inheritance: bool = false) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "class_get_integer_constant_enum", 2457504236)
 	__a_class := transmute([1]uintptr)class
@@ -18405,7 +18415,7 @@ class_db_class_get_integer_constant_enum :: proc "contextless" (self: ClassDB, c
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-class_db_is_class_enum_bitfield :: proc "contextless" (self: ClassDB, class: StringName, enum_: StringName, no_inheritance: bool) -> bool {
+class_db_is_class_enum_bitfield :: proc "contextless" (self: ClassDB, class: StringName, enum_: StringName, no_inheritance: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ClassDB", "is_class_enum_bitfield", 3860701026)
 	__a_class := transmute([1]uintptr)class
@@ -18479,7 +18489,8 @@ code_edit_is_auto_indent_enabled :: proc "contextless" (self: CodeEdit) -> bool 
 code_edit_set_auto_indent_prefixes :: proc "contextless" (self: CodeEdit, prefixes: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "set_auto_indent_prefixes", 381264803)
-	__a_prefixes := transmute([1]uintptr)prefixes
+	__a_prefixes := container_given(prefixes)
+	defer container_given_end(prefixes, &__a_prefixes)
 	__args := [1]gde.ConstTypePtr{&__a_prefixes}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -18505,7 +18516,7 @@ code_edit_unindent_lines :: proc "contextless" (self: CodeEdit) {
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "unindent_lines", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-code_edit_convert_indent :: proc "contextless" (self: CodeEdit, from_line: i64, to_line: i64) {
+code_edit_convert_indent :: proc "contextless" (self: CodeEdit, from_line: i64 = -1, to_line: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "convert_indent", 423910286)
 	__a_from_line := from_line
@@ -18552,7 +18563,8 @@ code_edit_add_auto_brace_completion_pair :: proc "contextless" (self: CodeEdit, 
 code_edit_set_auto_brace_completion_pairs :: proc "contextless" (self: CodeEdit, pairs: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "set_auto_brace_completion_pairs", 4155329257)
-	__a_pairs := transmute([1]uintptr)pairs
+	__a_pairs := container_given(pairs)
+	defer container_given_end(pairs, &__a_pairs)
 	__args := [1]gde.ConstTypePtr{&__a_pairs}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -18895,7 +18907,7 @@ code_edit_is_line_code_region_end :: proc "contextless" (self: CodeEdit, line: i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-code_edit_add_string_delimiter :: proc "contextless" (self: CodeEdit, start_key: String, end_key: String, line_only: bool) {
+code_edit_add_string_delimiter :: proc "contextless" (self: CodeEdit, start_key: String, end_key: String, line_only: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "add_string_delimiter", 3146098955)
 	__a_start_key := transmute([1]uintptr)start_key
@@ -18923,7 +18935,8 @@ code_edit_has_string_delimiter :: proc "contextless" (self: CodeEdit, start_key:
 code_edit_set_string_delimiters :: proc "contextless" (self: CodeEdit, string_delimiters: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "set_string_delimiters", 381264803)
-	__a_string_delimiters := transmute([1]uintptr)string_delimiters
+	__a_string_delimiters := container_given(string_delimiters)
+	defer container_given_end(string_delimiters, &__a_string_delimiters)
 	__args := [1]gde.ConstTypePtr{&__a_string_delimiters}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -18939,7 +18952,7 @@ code_edit_get_string_delimiters :: proc "contextless" (self: CodeEdit) -> TypedA
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-code_edit_is_in_string :: proc "contextless" (self: CodeEdit, line: i64, column: i64) -> i64 {
+code_edit_is_in_string :: proc "contextless" (self: CodeEdit, line: i64, column: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "is_in_string", 688195400)
 	__a_line := line
@@ -18949,7 +18962,7 @@ code_edit_is_in_string :: proc "contextless" (self: CodeEdit, line: i64, column:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-code_edit_add_comment_delimiter :: proc "contextless" (self: CodeEdit, start_key: String, end_key: String, line_only: bool) {
+code_edit_add_comment_delimiter :: proc "contextless" (self: CodeEdit, start_key: String, end_key: String, line_only: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "add_comment_delimiter", 3146098955)
 	__a_start_key := transmute([1]uintptr)start_key
@@ -18977,7 +18990,8 @@ code_edit_has_comment_delimiter :: proc "contextless" (self: CodeEdit, start_key
 code_edit_set_comment_delimiters :: proc "contextless" (self: CodeEdit, comment_delimiters: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "set_comment_delimiters", 381264803)
-	__a_comment_delimiters := transmute([1]uintptr)comment_delimiters
+	__a_comment_delimiters := container_given(comment_delimiters)
+	defer container_given_end(comment_delimiters, &__a_comment_delimiters)
 	__args := [1]gde.ConstTypePtr{&__a_comment_delimiters}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -18993,7 +19007,7 @@ code_edit_get_comment_delimiters :: proc "contextless" (self: CodeEdit) -> Typed
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-code_edit_is_in_comment :: proc "contextless" (self: CodeEdit, line: i64, column: i64) -> i64 {
+code_edit_is_in_comment :: proc "contextless" (self: CodeEdit, line: i64, column: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "is_in_comment", 688195400)
 	__a_line := line
@@ -19062,14 +19076,14 @@ code_edit_get_text_for_code_completion :: proc "contextless" (self: CodeEdit) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-code_edit_request_code_completion :: proc "contextless" (self: CodeEdit, force: bool) {
+code_edit_request_code_completion :: proc "contextless" (self: CodeEdit, force: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "request_code_completion", 107499316)
 	__a_force := u8(force)
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-code_edit_add_code_completion_option :: proc "contextless" (self: CodeEdit, type_: CodeEdit_CodeCompletionKind, display_text: String, insert_text: String, text_color: Color, icon: Resource, value: Variant, location: i64) {
+code_edit_add_code_completion_option :: proc "contextless" (self: CodeEdit, type_: CodeEdit_CodeCompletionKind, display_text: String, insert_text: String, text_color: Color = Color_WHITE, icon: Resource = nil, value: Variant = {}, location: i64 = 1024) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "add_code_completion_option", 3944379502)
 	__a_type_ := type_
@@ -19119,7 +19133,7 @@ code_edit_set_code_completion_selected_index :: proc "contextless" (self: CodeEd
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-code_edit_confirm_code_completion :: proc "contextless" (self: CodeEdit, replace: bool) {
+code_edit_confirm_code_completion :: proc "contextless" (self: CodeEdit, replace: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "confirm_code_completion", 107499316)
 	__a_replace := u8(replace)
@@ -19148,7 +19162,8 @@ code_edit_is_code_completion_enabled :: proc "contextless" (self: CodeEdit) -> b
 code_edit_set_code_completion_prefixes :: proc "contextless" (self: CodeEdit, prefixes: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "set_code_completion_prefixes", 381264803)
-	__a_prefixes := transmute([1]uintptr)prefixes
+	__a_prefixes := container_given(prefixes)
+	defer container_given_end(prefixes, &__a_prefixes)
 	__args := [1]gde.ConstTypePtr{&__a_prefixes}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -19162,7 +19177,8 @@ code_edit_get_code_completion_prefixes :: proc "contextless" (self: CodeEdit) ->
 code_edit_set_line_length_guidelines :: proc "contextless" (self: CodeEdit, guideline_columns: TypedArray(i64)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeEdit", "set_line_length_guidelines", 381264803)
-	__a_guideline_columns := transmute([1]uintptr)guideline_columns
+	__a_guideline_columns := container_given(guideline_columns)
+	defer container_given_end(guideline_columns, &__a_guideline_columns)
 	__args := [1]gde.ConstTypePtr{&__a_guideline_columns}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -19313,7 +19329,8 @@ code_highlighter_get_keyword_color :: proc "contextless" (self: CodeHighlighter,
 code_highlighter_set_keyword_colors :: proc "contextless" (self: CodeHighlighter, keywords: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeHighlighter", "set_keyword_colors", 4155329257)
-	__a_keywords := transmute([1]uintptr)keywords
+	__a_keywords := container_given(keywords)
+	defer container_given_end(keywords, &__a_keywords)
 	__args := [1]gde.ConstTypePtr{&__a_keywords}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -19365,7 +19382,8 @@ code_highlighter_get_member_keyword_color :: proc "contextless" (self: CodeHighl
 code_highlighter_set_member_keyword_colors :: proc "contextless" (self: CodeHighlighter, member_keyword: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeHighlighter", "set_member_keyword_colors", 4155329257)
-	__a_member_keyword := transmute([1]uintptr)member_keyword
+	__a_member_keyword := container_given(member_keyword)
+	defer container_given_end(member_keyword, &__a_member_keyword)
 	__args := [1]gde.ConstTypePtr{&__a_member_keyword}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -19381,7 +19399,7 @@ code_highlighter_get_member_keyword_colors :: proc "contextless" (self: CodeHigh
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-code_highlighter_add_color_region :: proc "contextless" (self: CodeHighlighter, start_key: String, end_key: String, color: Color, line_only: bool) {
+code_highlighter_add_color_region :: proc "contextless" (self: CodeHighlighter, start_key: String, end_key: String, color: Color, line_only: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeHighlighter", "add_color_region", 2924977451)
 	__a_start_key := transmute([1]uintptr)start_key
@@ -19410,7 +19428,8 @@ code_highlighter_has_color_region :: proc "contextless" (self: CodeHighlighter, 
 code_highlighter_set_color_regions :: proc "contextless" (self: CodeHighlighter, color_regions: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CodeHighlighter", "set_color_regions", 4155329257)
-	__a_color_regions := transmute([1]uintptr)color_regions
+	__a_color_regions := container_given(color_regions)
+	defer container_given_end(color_regions, &__a_color_regions)
 	__args := [1]gde.ConstTypePtr{&__a_color_regions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -20700,7 +20719,8 @@ color_rect_get_color :: proc "contextless" (self: ColorRect) -> Color {
 compositor_set_compositor_effects :: proc "contextless" (self: Compositor, compositor_effects: TypedArray(CompositorEffect)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Compositor", "set_compositor_effects", 381264803)
-	__a_compositor_effects := transmute([1]uintptr)compositor_effects
+	__a_compositor_effects := container_given(compositor_effects)
+	defer container_given_end(compositor_effects, &__a_compositor_effects)
 	__args := [1]gde.ConstTypePtr{&__a_compositor_effects}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -20939,7 +20959,7 @@ config_file_set_value :: proc "contextless" (self: ConfigFile, section: String, 
 	__args := [3]gde.ConstTypePtr{&__a_section, &__a_key, &__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-config_file_get_value :: proc "contextless" (self: ConfigFile, section: String, key: String, default: Variant) -> Variant {
+config_file_get_value :: proc "contextless" (self: ConfigFile, section: String, key: String, default: Variant = {}) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ConfigFile", "get_value", 89809366)
 	__a_section := transmute([1]uintptr)section
@@ -21189,7 +21209,7 @@ control_get_bound_minimum_size :: proc "contextless" (self: Control) -> Vector2 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-control_set_anchors_preset :: proc "contextless" (self: Control, preset: Control_LayoutPreset, keep_offsets: bool) {
+control_set_anchors_preset :: proc "contextless" (self: Control, preset: Control_LayoutPreset, keep_offsets: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_anchors_preset", 509135270)
 	__a_preset := preset
@@ -21197,7 +21217,7 @@ control_set_anchors_preset :: proc "contextless" (self: Control, preset: Control
 	__args := [2]gde.ConstTypePtr{&__a_preset, &__a_keep_offsets}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-control_set_offsets_preset :: proc "contextless" (self: Control, preset: Control_LayoutPreset, resize_mode: Control_LayoutPresetMode, margin: i64) {
+control_set_offsets_preset :: proc "contextless" (self: Control, preset: Control_LayoutPreset, resize_mode: Control_LayoutPresetMode = .PRESET_MODE_MINSIZE, margin: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_offsets_preset", 3724524307)
 	__a_preset := preset
@@ -21206,7 +21226,7 @@ control_set_offsets_preset :: proc "contextless" (self: Control, preset: Control
 	__args := [3]gde.ConstTypePtr{&__a_preset, &__a_resize_mode, &__a_margin}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-control_set_anchors_and_offsets_preset :: proc "contextless" (self: Control, preset: Control_LayoutPreset, resize_mode: Control_LayoutPresetMode, margin: i64) {
+control_set_anchors_and_offsets_preset :: proc "contextless" (self: Control, preset: Control_LayoutPreset, resize_mode: Control_LayoutPresetMode = .PRESET_MODE_MINSIZE, margin: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_anchors_and_offsets_preset", 3724524307)
 	__a_preset := preset
@@ -21215,7 +21235,7 @@ control_set_anchors_and_offsets_preset :: proc "contextless" (self: Control, pre
 	__args := [3]gde.ConstTypePtr{&__a_preset, &__a_resize_mode, &__a_margin}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-control_set_anchor :: proc "contextless" (self: Control, side: Side, anchor: f64, keep_offset: bool, push_opposite_anchor: bool) {
+control_set_anchor :: proc "contextless" (self: Control, side: Side, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_anchor", 2302782885)
 	__a_side := side
@@ -21251,7 +21271,7 @@ control_get_offset :: proc "contextless" (self: Control, offset: Side) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-control_set_anchor_and_offset :: proc "contextless" (self: Control, side: Side, anchor: f64, offset: f64, push_opposite_anchor: bool) {
+control_set_anchor_and_offset :: proc "contextless" (self: Control, side: Side, anchor: f64, offset: f64, push_opposite_anchor: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_anchor_and_offset", 4031722181)
 	__a_side := side
@@ -21275,7 +21295,7 @@ control_set_end :: proc "contextless" (self: Control, position: Vector2) {
 	__args := [1]gde.ConstTypePtr{&__a_position}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-control_set_position :: proc "contextless" (self: Control, position: Vector2, keep_offsets: bool) {
+control_set_position :: proc "contextless" (self: Control, position: Vector2, keep_offsets: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_position", 2436320129)
 	__a_position := position
@@ -21283,7 +21303,7 @@ control_set_position :: proc "contextless" (self: Control, position: Vector2, ke
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_keep_offsets}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-control_set_size :: proc "contextless" (self: Control, size: Vector2, keep_offsets: bool) {
+control_set_size :: proc "contextless" (self: Control, size: Vector2, keep_offsets: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_size", 2436320129)
 	__a_size := size
@@ -21310,7 +21330,7 @@ control_set_custom_minimum_size :: proc "contextless" (self: Control, size: Vect
 	__args := [1]gde.ConstTypePtr{&__a_size}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-control_set_global_position :: proc "contextless" (self: Control, position: Vector2, keep_offsets: bool) {
+control_set_global_position :: proc "contextless" (self: Control, position: Vector2, keep_offsets: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_global_position", 2436320129)
 	__a_position := position
@@ -21507,7 +21527,7 @@ control_get_focus_behavior_recursive :: proc "contextless" (self: Control) -> Co
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-control_has_focus :: proc "contextless" (self: Control, ignore_hidden_focus: bool) -> bool {
+control_has_focus :: proc "contextless" (self: Control, ignore_hidden_focus: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_focus", 3302206351)
 	__a_ignore_hidden_focus := u8(ignore_hidden_focus)
@@ -21516,7 +21536,7 @@ control_has_focus :: proc "contextless" (self: Control, ignore_hidden_focus: boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_grab_focus :: proc "contextless" (self: Control, hide_focus: bool) {
+control_grab_focus :: proc "contextless" (self: Control, hide_focus: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "grab_focus", 107499316)
 	__a_hide_focus := u8(hide_focus)
@@ -21857,7 +21877,7 @@ control_remove_theme_sound_override :: proc "contextless" (self: Control, name: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-control_get_theme_icon :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> Texture2D {
+control_get_theme_icon :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> Texture2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_icon", 3163973443)
 	__a_name := transmute([1]uintptr)name
@@ -21868,7 +21888,7 @@ control_get_theme_icon :: proc "contextless" (self: Control, name: StringName, t
 	return __ret
 }
 // Owns a reference: release it.
-control_get_theme_stylebox :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> StyleBox {
+control_get_theme_stylebox :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> StyleBox {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_stylebox", 604739069)
 	__a_name := transmute([1]uintptr)name
@@ -21879,7 +21899,7 @@ control_get_theme_stylebox :: proc "contextless" (self: Control, name: StringNam
 	return __ret
 }
 // Owns a reference: release it.
-control_get_theme_font :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> Font {
+control_get_theme_font :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> Font {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_font", 2826986490)
 	__a_name := transmute([1]uintptr)name
@@ -21889,7 +21909,7 @@ control_get_theme_font :: proc "contextless" (self: Control, name: StringName, t
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-control_get_theme_font_size :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> i64 {
+control_get_theme_font_size :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_font_size", 1327056374)
 	__a_name := transmute([1]uintptr)name
@@ -21899,7 +21919,7 @@ control_get_theme_font_size :: proc "contextless" (self: Control, name: StringNa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-control_get_theme_color :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> Color {
+control_get_theme_color :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> Color {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_color", 2798751242)
 	__a_name := transmute([1]uintptr)name
@@ -21909,7 +21929,7 @@ control_get_theme_color :: proc "contextless" (self: Control, name: StringName, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-control_get_theme_constant :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> i64 {
+control_get_theme_constant :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_constant", 1327056374)
 	__a_name := transmute([1]uintptr)name
@@ -21920,7 +21940,7 @@ control_get_theme_constant :: proc "contextless" (self: Control, name: StringNam
 	return __ret
 }
 // Owns a reference: release it.
-control_get_theme_sound :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> AudioStream {
+control_get_theme_sound :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> AudioStream {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_theme_sound", 1579966710)
 	__a_name := transmute([1]uintptr)name
@@ -21993,7 +22013,7 @@ control_has_theme_sound_override :: proc "contextless" (self: Control, name: Str
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_icon :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_icon :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_icon", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22003,7 +22023,7 @@ control_has_theme_icon :: proc "contextless" (self: Control, name: StringName, t
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_stylebox :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_stylebox :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_stylebox", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22013,7 +22033,7 @@ control_has_theme_stylebox :: proc "contextless" (self: Control, name: StringNam
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_font :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_font :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_font", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22023,7 +22043,7 @@ control_has_theme_font :: proc "contextless" (self: Control, name: StringName, t
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_font_size :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_font_size :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_font_size", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22033,7 +22053,7 @@ control_has_theme_font_size :: proc "contextless" (self: Control, name: StringNa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_color :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_color :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_color", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22043,7 +22063,7 @@ control_has_theme_color :: proc "contextless" (self: Control, name: StringName, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_constant :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_constant :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_constant", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22053,7 +22073,7 @@ control_has_theme_constant :: proc "contextless" (self: Control, name: StringNam
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-control_has_theme_sound :: proc "contextless" (self: Control, name: StringName, theme_type: StringName) -> bool {
+control_has_theme_sound :: proc "contextless" (self: Control, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "has_theme_sound", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -22148,7 +22168,7 @@ control_get_tooltip_text :: proc "contextless" (self: Control) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-control_get_tooltip :: proc "contextless" (self: Control, at_position: Vector2) -> String {
+control_get_tooltip :: proc "contextless" (self: Control, at_position: Vector2 = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_tooltip", 2895288280)
 	__a_at_position := at_position
@@ -22185,7 +22205,7 @@ control_get_default_cursor_shape :: proc "contextless" (self: Control) -> Contro
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-control_get_cursor_shape :: proc "contextless" (self: Control, at_position: Vector2) -> Control_CursorShape {
+control_get_cursor_shape :: proc "contextless" (self: Control, at_position: Vector2 = {}) -> Control_CursorShape {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "get_cursor_shape", 1395773853)
 	__a_at_position := at_position
@@ -22302,7 +22322,8 @@ control_get_accessibility_live :: proc "contextless" (self: Control) -> Accessib
 control_set_accessibility_controls_nodes :: proc "contextless" (self: Control, node_path: TypedArray(NodePath)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_accessibility_controls_nodes", 381264803)
-	__a_node_path := transmute([1]uintptr)node_path
+	__a_node_path := container_given(node_path)
+	defer container_given_end(node_path, &__a_node_path)
 	__args := [1]gde.ConstTypePtr{&__a_node_path}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -22316,7 +22337,8 @@ control_get_accessibility_controls_nodes :: proc "contextless" (self: Control) -
 control_set_accessibility_described_by_nodes :: proc "contextless" (self: Control, node_path: TypedArray(NodePath)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_accessibility_described_by_nodes", 381264803)
-	__a_node_path := transmute([1]uintptr)node_path
+	__a_node_path := container_given(node_path)
+	defer container_given_end(node_path, &__a_node_path)
 	__args := [1]gde.ConstTypePtr{&__a_node_path}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -22330,7 +22352,8 @@ control_get_accessibility_described_by_nodes :: proc "contextless" (self: Contro
 control_set_accessibility_labeled_by_nodes :: proc "contextless" (self: Control, node_path: TypedArray(NodePath)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_accessibility_labeled_by_nodes", 381264803)
-	__a_node_path := transmute([1]uintptr)node_path
+	__a_node_path := container_given(node_path)
+	defer container_given_end(node_path, &__a_node_path)
 	__args := [1]gde.ConstTypePtr{&__a_node_path}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -22344,7 +22367,8 @@ control_get_accessibility_labeled_by_nodes :: proc "contextless" (self: Control)
 control_set_accessibility_flow_to_nodes :: proc "contextless" (self: Control, node_path: TypedArray(NodePath)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Control", "set_accessibility_flow_to_nodes", 381264803)
-	__a_node_path := transmute([1]uintptr)node_path
+	__a_node_path := container_given(node_path)
+	defer container_given_end(node_path, &__a_node_path)
 	__args := [1]gde.ConstTypePtr{&__a_node_path}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -23139,7 +23163,7 @@ crypto_constant_time_compare :: proc "contextless" (self: Crypto, trusted: Packe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-crypto_key_save :: proc "contextless" (self: CryptoKey, path: String, public_only: bool) -> Error {
+crypto_key_save :: proc "contextless" (self: CryptoKey, path: String, public_only: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CryptoKey", "save", 885841341)
 	__a_path := transmute([1]uintptr)path
@@ -23149,7 +23173,7 @@ crypto_key_save :: proc "contextless" (self: CryptoKey, path: String, public_onl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-crypto_key_load :: proc "contextless" (self: CryptoKey, path: String, public_only: bool) -> Error {
+crypto_key_load :: proc "contextless" (self: CryptoKey, path: String, public_only: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CryptoKey", "load", 885841341)
 	__a_path := transmute([1]uintptr)path
@@ -23166,7 +23190,7 @@ crypto_key_is_public_only :: proc "contextless" (self: CryptoKey) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-crypto_key_save_to_string :: proc "contextless" (self: CryptoKey, public_only: bool) -> String {
+crypto_key_save_to_string :: proc "contextless" (self: CryptoKey, public_only: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CryptoKey", "save_to_string", 32795936)
 	__a_public_only := u8(public_only)
@@ -23175,7 +23199,7 @@ crypto_key_save_to_string :: proc "contextless" (self: CryptoKey, public_only: b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-crypto_key_load_from_string :: proc "contextless" (self: CryptoKey, string_key: String, public_only: bool) -> Error {
+crypto_key_load_from_string :: proc "contextless" (self: CryptoKey, string_key: String, public_only: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CryptoKey", "load_from_string", 885841341)
 	__a_string_key := transmute([1]uintptr)string_key
@@ -23215,7 +23239,7 @@ curve_set_point_count :: proc "contextless" (self: Curve, count: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-curve_add_point :: proc "contextless" (self: Curve, position: Vector2, left_tangent: f64, right_tangent: f64, left_mode: Curve_TangentMode, right_mode: Curve_TangentMode) -> i64 {
+curve_add_point :: proc "contextless" (self: Curve, position: Vector2, left_tangent: f64 = 0, right_tangent: f64 = 0, left_mode: Curve_TangentMode = .TANGENT_FREE, right_mode: Curve_TangentMode = .TANGENT_FREE) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve", "add_point", 434072736)
 	__a_position := position
@@ -23469,7 +23493,7 @@ curve2d_set_point_count :: proc "contextless" (self: Curve2D, count: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-curve2d_add_point :: proc "contextless" (self: Curve2D, position: Vector2, in_: Vector2, out: Vector2, index: i64) {
+curve2d_add_point :: proc "contextless" (self: Curve2D, position: Vector2, in_: Vector2 = {}, out: Vector2 = {}, index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve2D", "add_point", 4175465202)
 	__a_position := position
@@ -23582,7 +23606,7 @@ curve2d_get_baked_length :: proc "contextless" (self: Curve2D) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-curve2d_sample_baked :: proc "contextless" (self: Curve2D, offset: f64, cubic: bool) -> Vector2 {
+curve2d_sample_baked :: proc "contextless" (self: Curve2D, offset: f64 = 0.0, cubic: bool = false) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve2D", "sample_baked", 3464257706)
 	__a_offset := offset
@@ -23592,7 +23616,7 @@ curve2d_sample_baked :: proc "contextless" (self: Curve2D, offset: f64, cubic: b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve2d_sample_baked_with_rotation :: proc "contextless" (self: Curve2D, offset: f64, cubic: bool) -> Transform2D {
+curve2d_sample_baked_with_rotation :: proc "contextless" (self: Curve2D, offset: f64 = 0.0, cubic: bool = false) -> Transform2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve2D", "sample_baked_with_rotation", 3296056341)
 	__a_offset := offset
@@ -23627,7 +23651,7 @@ curve2d_get_closest_offset :: proc "contextless" (self: Curve2D, to_point: Vecto
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve2d_tessellate :: proc "contextless" (self: Curve2D, max_stages: i64, tolerance_degrees: f64) -> PackedVector2Array {
+curve2d_tessellate :: proc "contextless" (self: Curve2D, max_stages: i64 = 5, tolerance_degrees: f64 = 4) -> PackedVector2Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve2D", "tessellate", 958145977)
 	__a_max_stages := max_stages
@@ -23637,7 +23661,7 @@ curve2d_tessellate :: proc "contextless" (self: Curve2D, max_stages: i64, tolera
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve2d_tessellate_even_length :: proc "contextless" (self: Curve2D, max_stages: i64, tolerance_length: f64) -> PackedVector2Array {
+curve2d_tessellate_even_length :: proc "contextless" (self: Curve2D, max_stages: i64 = 5, tolerance_length: f64 = 20.0) -> PackedVector2Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve2D", "tessellate_even_length", 2319761637)
 	__a_max_stages := max_stages
@@ -23661,7 +23685,7 @@ curve3d_set_point_count :: proc "contextless" (self: Curve3D, count: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-curve3d_add_point :: proc "contextless" (self: Curve3D, position: Vector3, in_: Vector3, out: Vector3, index: i64) {
+curve3d_add_point :: proc "contextless" (self: Curve3D, position: Vector3, in_: Vector3 = {}, out: Vector3 = {}, index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve3D", "add_point", 2931053748)
 	__a_position := position
@@ -23819,7 +23843,7 @@ curve3d_get_baked_length :: proc "contextless" (self: Curve3D) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-curve3d_sample_baked :: proc "contextless" (self: Curve3D, offset: f64, cubic: bool) -> Vector3 {
+curve3d_sample_baked :: proc "contextless" (self: Curve3D, offset: f64 = 0.0, cubic: bool = false) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve3D", "sample_baked", 1350085894)
 	__a_offset := offset
@@ -23829,7 +23853,7 @@ curve3d_sample_baked :: proc "contextless" (self: Curve3D, offset: f64, cubic: b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve3d_sample_baked_with_rotation :: proc "contextless" (self: Curve3D, offset: f64, cubic: bool, apply_tilt: bool) -> Transform3D {
+curve3d_sample_baked_with_rotation :: proc "contextless" (self: Curve3D, offset: f64 = 0.0, cubic: bool = false, apply_tilt: bool = false) -> Transform3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve3D", "sample_baked_with_rotation", 1939359131)
 	__a_offset := offset
@@ -23840,7 +23864,7 @@ curve3d_sample_baked_with_rotation :: proc "contextless" (self: Curve3D, offset:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve3d_sample_baked_up_vector :: proc "contextless" (self: Curve3D, offset: f64, apply_tilt: bool) -> Vector3 {
+curve3d_sample_baked_up_vector :: proc "contextless" (self: Curve3D, offset: f64, apply_tilt: bool = false) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve3D", "sample_baked_up_vector", 1362627031)
 	__a_offset := offset
@@ -23889,7 +23913,7 @@ curve3d_get_closest_offset :: proc "contextless" (self: Curve3D, to_point: Vecto
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve3d_tessellate :: proc "contextless" (self: Curve3D, max_stages: i64, tolerance_degrees: f64) -> PackedVector3Array {
+curve3d_tessellate :: proc "contextless" (self: Curve3D, max_stages: i64 = 5, tolerance_degrees: f64 = 4) -> PackedVector3Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve3D", "tessellate", 1519759391)
 	__a_max_stages := max_stages
@@ -23899,7 +23923,7 @@ curve3d_tessellate :: proc "contextless" (self: Curve3D, max_stages: i64, tolera
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-curve3d_tessellate_even_length :: proc "contextless" (self: Curve3D, max_stages: i64, tolerance_length: f64) -> PackedVector3Array {
+curve3d_tessellate_even_length :: proc "contextless" (self: Curve3D, max_stages: i64 = 5, tolerance_length: f64 = 0.2) -> PackedVector3Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Curve3D", "tessellate_even_length", 133237049)
 	__a_max_stages := max_stages
@@ -24124,13 +24148,14 @@ cylinder_shape3d_get_height :: proc "contextless" (self: CylinderShape3D) -> f64
 	return __ret
 }
 // Owns a reference: release it.
-dpi_texture_create_from_string :: proc "contextless" (source: String, scale: f64, saturation: f64, color_map: Dictionary) -> DPITexture {
+dpi_texture_create_from_string :: proc "contextless" (source: String, scale: f64 = 1.0, saturation: f64 = 1.0, color_map: Dictionary = {}) -> DPITexture {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DPITexture", "create_from_string", 755140520)
 	__a_source := transmute([1]uintptr)source
 	__a_scale := scale
 	__a_saturation := saturation
-	__a_color_map := transmute([1]uintptr)color_map
+	__a_color_map := container_given(color_map)
+	defer container_given_end(color_map, &__a_color_map)
 	__args := [4]gde.ConstTypePtr{&__a_source, &__a_scale, &__a_saturation, &__a_color_map}
 	__ret: DPITexture
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -24209,7 +24234,8 @@ dpi_texture_get_saturation :: proc "contextless" (self: DPITexture) -> f64 {
 dpi_texture_set_color_map :: proc "contextless" (self: DPITexture, color_map: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DPITexture", "set_color_map", 4155329257)
-	__a_color_map := transmute([1]uintptr)color_map
+	__a_color_map := container_given(color_map)
+	defer container_given_end(color_map, &__a_color_map)
 	__args := [1]gde.ConstTypePtr{&__a_color_map}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -24499,7 +24525,7 @@ dir_access_get_open_error :: proc "contextless" () -> Error {
 	return __ret
 }
 // Owns a reference: release it.
-dir_access_create_temp :: proc "contextless" (prefix: String, keep: bool) -> DirAccess {
+dir_access_create_temp :: proc "contextless" (prefix: String = {}, keep: bool = false) -> DirAccess {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DirAccess", "create_temp", 812913566)
 	__a_prefix := transmute([1]uintptr)prefix
@@ -24608,7 +24634,7 @@ dir_access_change_dir :: proc "contextless" (self: DirAccess, to_dir: String) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-dir_access_get_current_dir :: proc "contextless" (self: DirAccess, include_drive: bool) -> String {
+dir_access_get_current_dir :: proc "contextless" (self: DirAccess, include_drive: bool = true) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DirAccess", "get_current_dir", 1287308131)
 	__a_include_drive := u8(include_drive)
@@ -24687,7 +24713,7 @@ dir_access_get_space_left :: proc "contextless" (self: DirAccess) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-dir_access_copy :: proc "contextless" (self: DirAccess, from: String, to: String, chmod_flags: i64) -> Error {
+dir_access_copy :: proc "contextless" (self: DirAccess, from: String, to: String, chmod_flags: i64 = -1) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DirAccess", "copy", 1063198817)
 	__a_from := transmute([1]uintptr)from
@@ -24698,7 +24724,7 @@ dir_access_copy :: proc "contextless" (self: DirAccess, from: String, to: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-dir_access_copy_absolute :: proc "contextless" (from: String, to: String, chmod_flags: i64) -> Error {
+dir_access_copy_absolute :: proc "contextless" (from: String, to: String, chmod_flags: i64 = -1) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DirAccess", "copy_absolute", 1063198817)
 	__a_from := transmute([1]uintptr)from
@@ -24927,7 +24953,7 @@ display_server_global_menu_set_popup_callbacks :: proc "contextless" (self: Disp
 	__args := [3]gde.ConstTypePtr{&__a_menu_root, &__a_open_callback, &__a_close_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_global_menu_add_submenu_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, submenu: String, index: i64) -> i64 {
+display_server_global_menu_add_submenu_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, submenu: String, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_submenu_item", 2828985934)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -24939,7 +24965,7 @@ display_server_global_menu_add_submenu_item :: proc "contextless" (self: Display
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_item", 3616842746)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -24954,7 +24980,7 @@ display_server_global_menu_add_item :: proc "contextless" (self: DisplayServer, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_check_item", 3616842746)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -24969,7 +24995,7 @@ display_server_global_menu_add_check_item :: proc "contextless" (self: DisplaySe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_icon_item :: proc "contextless" (self: DisplayServer, menu_root: String, icon: Texture2D, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_icon_item :: proc "contextless" (self: DisplayServer, menu_root: String, icon: Texture2D, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_icon_item", 3867083847)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -24985,7 +25011,7 @@ display_server_global_menu_add_icon_item :: proc "contextless" (self: DisplaySer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_icon_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, icon: Texture2D, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_icon_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, icon: Texture2D, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_icon_check_item", 3867083847)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -25001,7 +25027,7 @@ display_server_global_menu_add_icon_check_item :: proc "contextless" (self: Disp
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_radio_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_radio_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_radio_check_item", 3616842746)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -25016,7 +25042,7 @@ display_server_global_menu_add_radio_check_item :: proc "contextless" (self: Dis
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_icon_radio_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, icon: Texture2D, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_icon_radio_check_item :: proc "contextless" (self: DisplayServer, menu_root: String, icon: Texture2D, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_icon_radio_check_item", 3867083847)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -25032,7 +25058,7 @@ display_server_global_menu_add_icon_radio_check_item :: proc "contextless" (self
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_multistate_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, max_states: i64, default_state: i64, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+display_server_global_menu_add_multistate_item :: proc "contextless" (self: DisplayServer, menu_root: String, label: String, max_states: i64, default_state: i64, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_multistate_item", 3297554655)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -25049,7 +25075,7 @@ display_server_global_menu_add_multistate_item :: proc "contextless" (self: Disp
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_global_menu_add_separator :: proc "contextless" (self: DisplayServer, menu_root: String, index: i64) -> i64 {
+display_server_global_menu_add_separator :: proc "contextless" (self: DisplayServer, menu_root: String, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "global_menu_add_separator", 3214812433)
 	__a_menu_root := transmute([1]uintptr)menu_root
@@ -25454,7 +25480,7 @@ display_server_tts_get_voices_for_language :: proc "contextless" (self: DisplayS
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_tts_speak :: proc "contextless" (self: DisplayServer, text: String, voice: String, volume: i64, pitch: f64, rate: f64, utterance_id: i64, interrupt: bool) {
+display_server_tts_speak :: proc "contextless" (self: DisplayServer, text: String, voice: String, volume: i64 = 50, pitch: f64 = 1.0, rate: f64 = 1.0, utterance_id: i64 = 0, interrupt: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "tts_speak", 903992738)
 	__a_text := transmute([1]uintptr)text
@@ -25617,7 +25643,7 @@ display_server_clipboard_get_primary :: proc "contextless" (self: DisplayServer)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-display_server_get_display_cutouts :: proc "contextless" (self: DisplayServer, screen: i64) -> TypedArray(Rect2) {
+display_server_get_display_cutouts :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> TypedArray(Rect2) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "get_display_cutouts", 1388654637)
 	__a_screen := screen
@@ -25626,7 +25652,7 @@ display_server_get_display_cutouts :: proc "contextless" (self: DisplayServer, s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_get_display_safe_area :: proc "contextless" (self: DisplayServer, screen: i64) -> Rect2i {
+display_server_get_display_safe_area :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> Rect2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "get_display_safe_area", 2439012528)
 	__a_screen := screen
@@ -25665,7 +25691,7 @@ display_server_get_screen_from_rect :: proc "contextless" (self: DisplayServer, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_position :: proc "contextless" (self: DisplayServer, screen: i64) -> Vector2i {
+display_server_screen_get_position :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_position", 1725937825)
 	__a_screen := screen
@@ -25674,7 +25700,7 @@ display_server_screen_get_position :: proc "contextless" (self: DisplayServer, s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_size :: proc "contextless" (self: DisplayServer, screen: i64) -> Vector2i {
+display_server_screen_get_size :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_size", 1725937825)
 	__a_screen := screen
@@ -25683,7 +25709,7 @@ display_server_screen_get_size :: proc "contextless" (self: DisplayServer, scree
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_usable_rect :: proc "contextless" (self: DisplayServer, screen: i64) -> Rect2i {
+display_server_screen_get_usable_rect :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> Rect2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_usable_rect", 2439012528)
 	__a_screen := screen
@@ -25692,7 +25718,7 @@ display_server_screen_get_usable_rect :: proc "contextless" (self: DisplayServer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_dpi :: proc "contextless" (self: DisplayServer, screen: i64) -> i64 {
+display_server_screen_get_dpi :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_dpi", 181039630)
 	__a_screen := screen
@@ -25701,7 +25727,7 @@ display_server_screen_get_dpi :: proc "contextless" (self: DisplayServer, screen
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_scale :: proc "contextless" (self: DisplayServer, screen: i64) -> f64 {
+display_server_screen_get_scale :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_scale", 909105437)
 	__a_screen := screen
@@ -25724,7 +25750,7 @@ display_server_screen_get_max_scale :: proc "contextless" (self: DisplayServer) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-display_server_screen_get_refresh_rate :: proc "contextless" (self: DisplayServer, screen: i64) -> f64 {
+display_server_screen_get_refresh_rate :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_refresh_rate", 909105437)
 	__a_screen := screen
@@ -25743,7 +25769,7 @@ display_server_screen_get_pixel :: proc "contextless" (self: DisplayServer, posi
 	return __ret
 }
 // Owns a reference: release it.
-display_server_screen_get_image :: proc "contextless" (self: DisplayServer, screen: i64) -> Image {
+display_server_screen_get_image :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> Image {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_image", 3813388802)
 	__a_screen := screen
@@ -25762,7 +25788,7 @@ display_server_screen_get_image_rect :: proc "contextless" (self: DisplayServer,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_set_orientation :: proc "contextless" (self: DisplayServer, orientation: DisplayServer_ScreenOrientation, screen: i64) {
+display_server_screen_set_orientation :: proc "contextless" (self: DisplayServer, orientation: DisplayServer_ScreenOrientation, screen: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_set_orientation", 2211511631)
 	__a_orientation := orientation
@@ -25770,7 +25796,7 @@ display_server_screen_set_orientation :: proc "contextless" (self: DisplayServer
 	__args := [2]gde.ConstTypePtr{&__a_orientation, &__a_screen}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_screen_get_orientation :: proc "contextless" (self: DisplayServer, screen: i64) -> DisplayServer_ScreenOrientation {
+display_server_screen_get_orientation :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> DisplayServer_ScreenOrientation {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_orientation", 133818562)
 	__a_screen := screen
@@ -25779,7 +25805,7 @@ display_server_screen_get_orientation :: proc "contextless" (self: DisplayServer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_hinge_state :: proc "contextless" (self: DisplayServer, screen: i64) -> DisplayServer_ScreenHingeStatus {
+display_server_screen_get_hinge_state :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> DisplayServer_ScreenHingeStatus {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_hinge_state", 1798774769)
 	__a_screen := screen
@@ -25788,7 +25814,7 @@ display_server_screen_get_hinge_state :: proc "contextless" (self: DisplayServer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_screen_get_hinge_angle :: proc "contextless" (self: DisplayServer, screen: i64) -> f64 {
+display_server_screen_get_hinge_angle :: proc "contextless" (self: DisplayServer, screen: i64 = -1) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "screen_get_hinge_angle", 909105437)
 	__a_screen := screen
@@ -25827,7 +25853,7 @@ display_server_get_window_at_screen_position :: proc "contextless" (self: Displa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_native_handle :: proc "contextless" (self: DisplayServer, handle_type: DisplayServer_HandleType, window_id: i64) -> i64 {
+display_server_window_get_native_handle :: proc "contextless" (self: DisplayServer, handle_type: DisplayServer_HandleType, window_id: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_native_handle", 1096425680)
 	__a_handle_type := handle_type
@@ -25861,7 +25887,7 @@ display_server_window_get_popup_safe_rect :: proc "contextless" (self: DisplaySe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_title :: proc "contextless" (self: DisplayServer, title: String, window_id: i64) {
+display_server_window_set_title :: proc "contextless" (self: DisplayServer, title: String, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_title", 441246282)
 	__a_title := transmute([1]uintptr)title
@@ -25869,7 +25895,7 @@ display_server_window_set_title :: proc "contextless" (self: DisplayServer, titl
 	__args := [2]gde.ConstTypePtr{&__a_title, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_title_size :: proc "contextless" (self: DisplayServer, title: String, window_id: i64) -> Vector2i {
+display_server_window_get_title_size :: proc "contextless" (self: DisplayServer, title: String, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_title_size", 2925301799)
 	__a_title := transmute([1]uintptr)title
@@ -25879,7 +25905,7 @@ display_server_window_get_title_size :: proc "contextless" (self: DisplayServer,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_mouse_passthrough :: proc "contextless" (self: DisplayServer, region: PackedVector2Array, window_id: i64) {
+display_server_window_set_mouse_passthrough :: proc "contextless" (self: DisplayServer, region: PackedVector2Array, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_mouse_passthrough", 1993637420)
 	__a_region := transmute([2]uintptr)region
@@ -25887,7 +25913,7 @@ display_server_window_set_mouse_passthrough :: proc "contextless" (self: Display
 	__args := [2]gde.ConstTypePtr{&__a_region, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_current_screen :: proc "contextless" (self: DisplayServer, window_id: i64) -> i64 {
+display_server_window_get_current_screen :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_current_screen", 1591665591)
 	__a_window_id := window_id
@@ -25896,7 +25922,7 @@ display_server_window_get_current_screen :: proc "contextless" (self: DisplaySer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_current_screen :: proc "contextless" (self: DisplayServer, screen: i64, window_id: i64) {
+display_server_window_set_current_screen :: proc "contextless" (self: DisplayServer, screen: i64, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_current_screen", 2230941749)
 	__a_screen := screen
@@ -25904,7 +25930,7 @@ display_server_window_set_current_screen :: proc "contextless" (self: DisplaySer
 	__args := [2]gde.ConstTypePtr{&__a_screen, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_position :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector2i {
+display_server_window_get_position :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_position", 763922886)
 	__a_window_id := window_id
@@ -25913,7 +25939,7 @@ display_server_window_get_position :: proc "contextless" (self: DisplayServer, w
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_position_with_decorations :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector2i {
+display_server_window_get_position_with_decorations :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_position_with_decorations", 763922886)
 	__a_window_id := window_id
@@ -25922,7 +25948,7 @@ display_server_window_get_position_with_decorations :: proc "contextless" (self:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_position :: proc "contextless" (self: DisplayServer, position: Vector2i, window_id: i64) {
+display_server_window_set_position :: proc "contextless" (self: DisplayServer, position: Vector2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_position", 2019273902)
 	__a_position := position
@@ -25930,7 +25956,7 @@ display_server_window_set_position :: proc "contextless" (self: DisplayServer, p
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_size :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector2i {
+display_server_window_get_size :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_size", 763922886)
 	__a_window_id := window_id
@@ -25939,7 +25965,7 @@ display_server_window_get_size :: proc "contextless" (self: DisplayServer, windo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_size :: proc "contextless" (self: DisplayServer, size: Vector2i, window_id: i64) {
+display_server_window_set_size :: proc "contextless" (self: DisplayServer, size: Vector2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_size", 2019273902)
 	__a_size := size
@@ -25947,7 +25973,7 @@ display_server_window_set_size :: proc "contextless" (self: DisplayServer, size:
 	__args := [2]gde.ConstTypePtr{&__a_size, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_rect_changed_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64) {
+display_server_window_set_rect_changed_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_rect_changed_callback", 1091192925)
 	__a_callback := transmute([2]uintptr)callback
@@ -25955,7 +25981,7 @@ display_server_window_set_rect_changed_callback :: proc "contextless" (self: Dis
 	__args := [2]gde.ConstTypePtr{&__a_callback, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_window_event_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64) {
+display_server_window_set_window_event_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_window_event_callback", 1091192925)
 	__a_callback := transmute([2]uintptr)callback
@@ -25963,7 +25989,7 @@ display_server_window_set_window_event_callback :: proc "contextless" (self: Dis
 	__args := [2]gde.ConstTypePtr{&__a_callback, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_input_event_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64) {
+display_server_window_set_input_event_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_input_event_callback", 1091192925)
 	__a_callback := transmute([2]uintptr)callback
@@ -25971,7 +25997,7 @@ display_server_window_set_input_event_callback :: proc "contextless" (self: Disp
 	__args := [2]gde.ConstTypePtr{&__a_callback, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_input_text_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64) {
+display_server_window_set_input_text_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_input_text_callback", 1091192925)
 	__a_callback := transmute([2]uintptr)callback
@@ -25979,7 +26005,7 @@ display_server_window_set_input_text_callback :: proc "contextless" (self: Displ
 	__args := [2]gde.ConstTypePtr{&__a_callback, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_drop_files_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64) {
+display_server_window_set_drop_files_callback :: proc "contextless" (self: DisplayServer, callback: Callable, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_drop_files_callback", 1091192925)
 	__a_callback := transmute([2]uintptr)callback
@@ -25987,7 +26013,7 @@ display_server_window_set_drop_files_callback :: proc "contextless" (self: Displ
 	__args := [2]gde.ConstTypePtr{&__a_callback, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_attached_instance_id :: proc "contextless" (self: DisplayServer, window_id: i64) -> i64 {
+display_server_window_get_attached_instance_id :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_attached_instance_id", 1591665591)
 	__a_window_id := window_id
@@ -25996,7 +26022,7 @@ display_server_window_get_attached_instance_id :: proc "contextless" (self: Disp
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_max_size :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector2i {
+display_server_window_get_max_size :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_max_size", 763922886)
 	__a_window_id := window_id
@@ -26005,7 +26031,7 @@ display_server_window_get_max_size :: proc "contextless" (self: DisplayServer, w
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_max_size :: proc "contextless" (self: DisplayServer, max_size: Vector2i, window_id: i64) {
+display_server_window_set_max_size :: proc "contextless" (self: DisplayServer, max_size: Vector2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_max_size", 2019273902)
 	__a_max_size := max_size
@@ -26013,7 +26039,7 @@ display_server_window_set_max_size :: proc "contextless" (self: DisplayServer, m
 	__args := [2]gde.ConstTypePtr{&__a_max_size, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_min_size :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector2i {
+display_server_window_get_min_size :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_min_size", 763922886)
 	__a_window_id := window_id
@@ -26022,7 +26048,7 @@ display_server_window_get_min_size :: proc "contextless" (self: DisplayServer, w
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_min_size :: proc "contextless" (self: DisplayServer, min_size: Vector2i, window_id: i64) {
+display_server_window_set_min_size :: proc "contextless" (self: DisplayServer, min_size: Vector2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_min_size", 2019273902)
 	__a_min_size := min_size
@@ -26030,7 +26056,7 @@ display_server_window_set_min_size :: proc "contextless" (self: DisplayServer, m
 	__args := [2]gde.ConstTypePtr{&__a_min_size, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_size_with_decorations :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector2i {
+display_server_window_get_size_with_decorations :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_size_with_decorations", 763922886)
 	__a_window_id := window_id
@@ -26039,7 +26065,7 @@ display_server_window_get_size_with_decorations :: proc "contextless" (self: Dis
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_mode :: proc "contextless" (self: DisplayServer, window_id: i64) -> DisplayServer_WindowMode {
+display_server_window_get_mode :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> DisplayServer_WindowMode {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_mode", 2185728461)
 	__a_window_id := window_id
@@ -26048,7 +26074,7 @@ display_server_window_get_mode :: proc "contextless" (self: DisplayServer, windo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_mode :: proc "contextless" (self: DisplayServer, mode: DisplayServer_WindowMode, window_id: i64) {
+display_server_window_set_mode :: proc "contextless" (self: DisplayServer, mode: DisplayServer_WindowMode, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_mode", 1319965401)
 	__a_mode := mode
@@ -26056,7 +26082,7 @@ display_server_window_set_mode :: proc "contextless" (self: DisplayServer, mode:
 	__args := [2]gde.ConstTypePtr{&__a_mode, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_flag :: proc "contextless" (self: DisplayServer, flag: DisplayServer_WindowFlags, enabled: bool, window_id: i64) {
+display_server_window_set_flag :: proc "contextless" (self: DisplayServer, flag: DisplayServer_WindowFlags, enabled: bool, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_flag", 254894155)
 	__a_flag := flag
@@ -26065,7 +26091,7 @@ display_server_window_set_flag :: proc "contextless" (self: DisplayServer, flag:
 	__args := [3]gde.ConstTypePtr{&__a_flag, &__a_enabled, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_flag :: proc "contextless" (self: DisplayServer, flag: DisplayServer_WindowFlags, window_id: i64) -> bool {
+display_server_window_get_flag :: proc "contextless" (self: DisplayServer, flag: DisplayServer_WindowFlags, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_flag", 802816991)
 	__a_flag := flag
@@ -26075,7 +26101,7 @@ display_server_window_get_flag :: proc "contextless" (self: DisplayServer, flag:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-display_server_window_set_icon :: proc "contextless" (self: DisplayServer, icon: Image, window_id: i64) {
+display_server_window_set_icon :: proc "contextless" (self: DisplayServer, icon: Image, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_icon", 2457502155)
 	__a_icon := rawptr(icon)
@@ -26083,7 +26109,7 @@ display_server_window_set_icon :: proc "contextless" (self: DisplayServer, icon:
 	__args := [2]gde.ConstTypePtr{&__a_icon, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_window_buttons_offset :: proc "contextless" (self: DisplayServer, offset: Vector2i, window_id: i64) {
+display_server_window_set_window_buttons_offset :: proc "contextless" (self: DisplayServer, offset: Vector2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_window_buttons_offset", 2019273902)
 	__a_offset := offset
@@ -26091,7 +26117,7 @@ display_server_window_set_window_buttons_offset :: proc "contextless" (self: Dis
 	__args := [2]gde.ConstTypePtr{&__a_offset, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_safe_title_margins :: proc "contextless" (self: DisplayServer, window_id: i64) -> Vector3i {
+display_server_window_get_safe_title_margins :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> Vector3i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_safe_title_margins", 2295066620)
 	__a_window_id := window_id
@@ -26100,14 +26126,14 @@ display_server_window_get_safe_title_margins :: proc "contextless" (self: Displa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_request_attention :: proc "contextless" (self: DisplayServer, window_id: i64) {
+display_server_window_request_attention :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_request_attention", 1995695955)
 	__a_window_id := window_id
 	__args := [1]gde.ConstTypePtr{&__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_taskbar_progress_value :: proc "contextless" (self: DisplayServer, value: f64, window_id: i64) {
+display_server_window_set_taskbar_progress_value :: proc "contextless" (self: DisplayServer, value: f64, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_taskbar_progress_value", 3506631519)
 	__a_value := value
@@ -26115,7 +26141,7 @@ display_server_window_set_taskbar_progress_value :: proc "contextless" (self: Di
 	__args := [2]gde.ConstTypePtr{&__a_value, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_taskbar_progress_state :: proc "contextless" (self: DisplayServer, state: DisplayServer_ProgressState, window_id: i64) {
+display_server_window_set_taskbar_progress_state :: proc "contextless" (self: DisplayServer, state: DisplayServer_ProgressState, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_taskbar_progress_state", 4119882768)
 	__a_state := state
@@ -26123,14 +26149,14 @@ display_server_window_set_taskbar_progress_state :: proc "contextless" (self: Di
 	__args := [2]gde.ConstTypePtr{&__a_state, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_move_to_foreground :: proc "contextless" (self: DisplayServer, window_id: i64) {
+display_server_window_move_to_foreground :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_move_to_foreground", 1995695955)
 	__a_window_id := window_id
 	__args := [1]gde.ConstTypePtr{&__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_is_focused :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_window_is_focused :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_is_focused", 1051549951)
 	__a_window_id := window_id
@@ -26139,7 +26165,7 @@ display_server_window_is_focused :: proc "contextless" (self: DisplayServer, win
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-display_server_window_can_draw :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_window_can_draw :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_can_draw", 1051549951)
 	__a_window_id := window_id
@@ -26164,7 +26190,7 @@ display_server_window_set_exclusive :: proc "contextless" (self: DisplayServer, 
 	__args := [2]gde.ConstTypePtr{&__a_window_id, &__a_exclusive}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_ime_active :: proc "contextless" (self: DisplayServer, active: bool, window_id: i64) {
+display_server_window_set_ime_active :: proc "contextless" (self: DisplayServer, active: bool, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_ime_active", 1661950165)
 	__a_active := u8(active)
@@ -26172,7 +26198,7 @@ display_server_window_set_ime_active :: proc "contextless" (self: DisplayServer,
 	__args := [2]gde.ConstTypePtr{&__a_active, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_ime_position :: proc "contextless" (self: DisplayServer, position: Vector2i, window_id: i64) {
+display_server_window_set_ime_position :: proc "contextless" (self: DisplayServer, position: Vector2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_ime_position", 2019273902)
 	__a_position := position
@@ -26180,7 +26206,7 @@ display_server_window_set_ime_position :: proc "contextless" (self: DisplayServe
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_ime_rect :: proc "contextless" (self: DisplayServer, rect: Rect2i, window_id: i64) {
+display_server_window_set_ime_rect :: proc "contextless" (self: DisplayServer, rect: Rect2i, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_ime_rect", 2829673102)
 	__a_rect := rect
@@ -26188,7 +26214,7 @@ display_server_window_set_ime_rect :: proc "contextless" (self: DisplayServer, r
 	__args := [2]gde.ConstTypePtr{&__a_rect, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_set_vsync_mode :: proc "contextless" (self: DisplayServer, vsync_mode: DisplayServer_VSyncMode, window_id: i64) {
+display_server_window_set_vsync_mode :: proc "contextless" (self: DisplayServer, vsync_mode: DisplayServer_VSyncMode, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_vsync_mode", 2179333492)
 	__a_vsync_mode := vsync_mode
@@ -26196,7 +26222,7 @@ display_server_window_set_vsync_mode :: proc "contextless" (self: DisplayServer,
 	__args := [2]gde.ConstTypePtr{&__a_vsync_mode, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_vsync_mode :: proc "contextless" (self: DisplayServer, window_id: i64) -> DisplayServer_VSyncMode {
+display_server_window_get_vsync_mode :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> DisplayServer_VSyncMode {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_vsync_mode", 578873795)
 	__a_window_id := window_id
@@ -26205,7 +26231,7 @@ display_server_window_get_vsync_mode :: proc "contextless" (self: DisplayServer,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_is_hdr_output_supported :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_window_is_hdr_output_supported :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_is_hdr_output_supported", 1051549951)
 	__a_window_id := window_id
@@ -26214,7 +26240,7 @@ display_server_window_is_hdr_output_supported :: proc "contextless" (self: Displ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-display_server_window_request_hdr_output :: proc "contextless" (self: DisplayServer, enable: bool, window_id: i64) {
+display_server_window_request_hdr_output :: proc "contextless" (self: DisplayServer, enable: bool, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_request_hdr_output", 1661950165)
 	__a_enable := u8(enable)
@@ -26222,7 +26248,7 @@ display_server_window_request_hdr_output :: proc "contextless" (self: DisplaySer
 	__args := [2]gde.ConstTypePtr{&__a_enable, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_is_hdr_output_requested :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_window_is_hdr_output_requested :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_is_hdr_output_requested", 1051549951)
 	__a_window_id := window_id
@@ -26231,7 +26257,7 @@ display_server_window_is_hdr_output_requested :: proc "contextless" (self: Displ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-display_server_window_is_hdr_output_enabled :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_window_is_hdr_output_enabled :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_is_hdr_output_enabled", 1051549951)
 	__a_window_id := window_id
@@ -26240,7 +26266,7 @@ display_server_window_is_hdr_output_enabled :: proc "contextless" (self: Display
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-display_server_window_set_hdr_output_reference_luminance :: proc "contextless" (self: DisplayServer, reference_luminance: f64, window_id: i64) {
+display_server_window_set_hdr_output_reference_luminance :: proc "contextless" (self: DisplayServer, reference_luminance: f64, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_hdr_output_reference_luminance", 3506631519)
 	__a_reference_luminance := reference_luminance
@@ -26248,7 +26274,7 @@ display_server_window_set_hdr_output_reference_luminance :: proc "contextless" (
 	__args := [2]gde.ConstTypePtr{&__a_reference_luminance, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_hdr_output_reference_luminance :: proc "contextless" (self: DisplayServer, window_id: i64) -> f64 {
+display_server_window_get_hdr_output_reference_luminance :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_hdr_output_reference_luminance", 218038398)
 	__a_window_id := window_id
@@ -26257,7 +26283,7 @@ display_server_window_get_hdr_output_reference_luminance :: proc "contextless" (
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_hdr_output_current_reference_luminance :: proc "contextless" (self: DisplayServer, window_id: i64) -> f64 {
+display_server_window_get_hdr_output_current_reference_luminance :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_hdr_output_current_reference_luminance", 218038398)
 	__a_window_id := window_id
@@ -26266,7 +26292,7 @@ display_server_window_get_hdr_output_current_reference_luminance :: proc "contex
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_set_hdr_output_max_luminance :: proc "contextless" (self: DisplayServer, max_luminance: f64, window_id: i64) {
+display_server_window_set_hdr_output_max_luminance :: proc "contextless" (self: DisplayServer, max_luminance: f64, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_set_hdr_output_max_luminance", 3506631519)
 	__a_max_luminance := max_luminance
@@ -26274,7 +26300,7 @@ display_server_window_set_hdr_output_max_luminance :: proc "contextless" (self: 
 	__args := [2]gde.ConstTypePtr{&__a_max_luminance, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_get_hdr_output_max_luminance :: proc "contextless" (self: DisplayServer, window_id: i64) -> f64 {
+display_server_window_get_hdr_output_max_luminance :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_hdr_output_max_luminance", 218038398)
 	__a_window_id := window_id
@@ -26283,7 +26309,7 @@ display_server_window_get_hdr_output_max_luminance :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_hdr_output_current_max_luminance :: proc "contextless" (self: DisplayServer, window_id: i64) -> f64 {
+display_server_window_get_hdr_output_current_max_luminance :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_hdr_output_current_max_luminance", 218038398)
 	__a_window_id := window_id
@@ -26292,7 +26318,7 @@ display_server_window_get_hdr_output_current_max_luminance :: proc "contextless"
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_get_output_max_linear_value :: proc "contextless" (self: DisplayServer, window_id: i64) -> f64 {
+display_server_window_get_output_max_linear_value :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_get_output_max_linear_value", 218038398)
 	__a_window_id := window_id
@@ -26301,7 +26327,7 @@ display_server_window_get_output_max_linear_value :: proc "contextless" (self: D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_window_is_maximize_allowed :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_window_is_maximize_allowed :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_is_maximize_allowed", 1051549951)
 	__a_window_id := window_id
@@ -26324,14 +26350,14 @@ display_server_window_minimize_on_title_dbl_click :: proc "contextless" (self: D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-display_server_window_start_drag :: proc "contextless" (self: DisplayServer, window_id: i64) {
+display_server_window_start_drag :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_start_drag", 1995695955)
 	__a_window_id := window_id
 	__args := [1]gde.ConstTypePtr{&__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_window_start_resize :: proc "contextless" (self: DisplayServer, edge: DisplayServer_WindowResizeEdge, window_id: i64) {
+display_server_window_start_resize :: proc "contextless" (self: DisplayServer, edge: DisplayServer_WindowResizeEdge, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "window_start_resize", 4009722312)
 	__a_edge := edge
@@ -26384,7 +26410,7 @@ display_server_accessibility_create_element :: proc "contextless" (self: Display
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_accessibility_create_sub_element :: proc "contextless" (self: DisplayServer, parent_rid: RID, role: DisplayServer_AccessibilityRole, insert_pos: i64) -> RID {
+display_server_accessibility_create_sub_element :: proc "contextless" (self: DisplayServer, parent_rid: RID, role: DisplayServer_AccessibilityRole, insert_pos: i64 = -1) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "accessibility_create_sub_element", 1949948826)
 	__a_parent_rid := transmute([1]uintptr)parent_rid
@@ -26395,7 +26421,7 @@ display_server_accessibility_create_sub_element :: proc "contextless" (self: Dis
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_accessibility_create_sub_text_edit_elements :: proc "contextless" (self: DisplayServer, parent_rid: RID, shaped_text: RID, min_height: f64, insert_pos: i64, is_last_line: bool) -> RID {
+display_server_accessibility_create_sub_text_edit_elements :: proc "contextless" (self: DisplayServer, parent_rid: RID, shaped_text: RID, min_height: f64, insert_pos: i64 = -1, is_last_line: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "accessibility_create_sub_text_edit_elements", 2702009895)
 	__a_parent_rid := transmute([1]uintptr)parent_rid
@@ -26989,7 +27015,7 @@ display_server_ime_get_text :: proc "contextless" (self: DisplayServer) -> Strin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-display_server_virtual_keyboard_show :: proc "contextless" (self: DisplayServer, existing_text: String, position: Rect2, type_: DisplayServer_VirtualKeyboardType, max_length: i64, cursor_start: i64, cursor_end: i64) {
+display_server_virtual_keyboard_show :: proc "contextless" (self: DisplayServer, existing_text: String, position: Rect2 = {}, type_: DisplayServer_VirtualKeyboardType = .KEYBOARD_TYPE_DEFAULT, max_length: i64 = -1, cursor_start: i64 = -1, cursor_end: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "virtual_keyboard_show", 3042891259)
 	__a_existing_text := transmute([1]uintptr)existing_text
@@ -27041,7 +27067,7 @@ display_server_cursor_get_shape :: proc "contextless" (self: DisplayServer) -> D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-display_server_cursor_set_custom_image :: proc "contextless" (self: DisplayServer, cursor: Resource, shape: DisplayServer_CursorShape, hotspot: Vector2) {
+display_server_cursor_set_custom_image :: proc "contextless" (self: DisplayServer, cursor: Resource, shape: DisplayServer_CursorShape = .CURSOR_ARROW, hotspot: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "cursor_set_custom_image", 1816663697)
 	__a_cursor := rawptr(cursor)
@@ -27107,7 +27133,7 @@ display_server_dialog_input_text :: proc "contextless" (self: DisplayServer, tit
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_file_dialog_show :: proc "contextless" (self: DisplayServer, title: String, current_directory: String, filename: String, show_hidden: bool, mode: DisplayServer_FileDialogMode, filters: PackedStringArray, callback: Callable, parent_window_id: i64) -> Error {
+display_server_file_dialog_show :: proc "contextless" (self: DisplayServer, title: String, current_directory: String, filename: String, show_hidden: bool, mode: DisplayServer_FileDialogMode, filters: PackedStringArray, callback: Callable, parent_window_id: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "file_dialog_show", 1386825884)
 	__a_title := transmute([1]uintptr)title
@@ -27123,7 +27149,7 @@ display_server_file_dialog_show :: proc "contextless" (self: DisplayServer, titl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-display_server_file_dialog_with_options_show :: proc "contextless" (self: DisplayServer, title: String, current_directory: String, root: String, filename: String, show_hidden: bool, mode: DisplayServer_FileDialogMode, filters: PackedStringArray, options: TypedArray(Dictionary), callback: Callable, parent_window_id: i64) -> Error {
+display_server_file_dialog_with_options_show :: proc "contextless" (self: DisplayServer, title: String, current_directory: String, root: String, filename: String, show_hidden: bool, mode: DisplayServer_FileDialogMode, filters: PackedStringArray, options: TypedArray(Dictionary), callback: Callable, parent_window_id: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "file_dialog_with_options_show", 1448789813)
 	__a_title := transmute([1]uintptr)title
@@ -27133,7 +27159,8 @@ display_server_file_dialog_with_options_show :: proc "contextless" (self: Displa
 	__a_show_hidden := u8(show_hidden)
 	__a_mode := mode
 	__a_filters := transmute([2]uintptr)filters
-	__a_options := transmute([1]uintptr)options
+	__a_options := container_given(options)
+	defer container_given_end(options, &__a_options)
 	__a_callback := transmute([2]uintptr)callback
 	__a_parent_window_id := parent_window_id
 	__args := [10]gde.ConstTypePtr{&__a_title, &__a_current_directory, &__a_root, &__a_filename, &__a_show_hidden, &__a_mode, &__a_filters, &__a_options, &__a_callback, &__a_parent_window_id}
@@ -27358,7 +27385,7 @@ display_server_has_additional_outputs :: proc "contextless" (self: DisplayServer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-display_server_is_in_pip_mode :: proc "contextless" (self: DisplayServer, window_id: i64) -> bool {
+display_server_is_in_pip_mode :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "is_in_pip_mode", 1885608816)
 	__a_window_id := window_id
@@ -27367,14 +27394,14 @@ display_server_is_in_pip_mode :: proc "contextless" (self: DisplayServer, window
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-display_server_pip_mode_enter :: proc "contextless" (self: DisplayServer, window_id: i64) {
+display_server_pip_mode_enter :: proc "contextless" (self: DisplayServer, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "pip_mode_enter", 1995695955)
 	__a_window_id := window_id
 	__args := [1]gde.ConstTypePtr{&__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_pip_mode_set_aspect_ratio :: proc "contextless" (self: DisplayServer, numerator: i64, denominator: i64, window_id: i64) {
+display_server_pip_mode_set_aspect_ratio :: proc "contextless" (self: DisplayServer, numerator: i64, denominator: i64, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "pip_mode_set_aspect_ratio", 3471927553)
 	__a_numerator := numerator
@@ -27383,7 +27410,7 @@ display_server_pip_mode_set_aspect_ratio :: proc "contextless" (self: DisplaySer
 	__args := [3]gde.ConstTypePtr{&__a_numerator, &__a_denominator, &__a_window_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-display_server_pip_mode_set_auto_enter_on_background :: proc "contextless" (self: DisplayServer, auto_enter_on_background: bool, window_id: i64) {
+display_server_pip_mode_set_auto_enter_on_background :: proc "contextless" (self: DisplayServer, auto_enter_on_background: bool, window_id: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DisplayServer", "pip_mode_set_auto_enter_on_background", 1661950165)
 	__a_auto_enter_on_background := u8(auto_enter_on_background)
@@ -27416,7 +27443,7 @@ drawable_texture2d_get_use_mipmaps :: proc "contextless" (self: DrawableTexture2
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-drawable_texture2d_setup :: proc "contextless" (self: DrawableTexture2D, width: i64, height: i64, format: DrawableTexture2D_DrawableFormat, color: Color, use_mipmaps: bool) {
+drawable_texture2d_setup :: proc "contextless" (self: DrawableTexture2D, width: i64, height: i64, format: DrawableTexture2D_DrawableFormat, color: Color = Color_WHITE, use_mipmaps: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DrawableTexture2D", "setup", 674365339)
 	__a_width := width
@@ -27427,7 +27454,7 @@ drawable_texture2d_setup :: proc "contextless" (self: DrawableTexture2D, width: 
 	__args := [5]gde.ConstTypePtr{&__a_width, &__a_height, &__a_format, &__a_color, &__a_use_mipmaps}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-drawable_texture2d_blit_rect :: proc "contextless" (self: DrawableTexture2D, rect: Rect2i, source: Texture2D, modulate: Color, mipmap: i64, material: Material) {
+drawable_texture2d_blit_rect :: proc "contextless" (self: DrawableTexture2D, rect: Rect2i, source: Texture2D, modulate: Color = Color_WHITE, mipmap: i64 = 0, material: Material = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DrawableTexture2D", "blit_rect", 319217173)
 	__a_rect := rect
@@ -27438,12 +27465,14 @@ drawable_texture2d_blit_rect :: proc "contextless" (self: DrawableTexture2D, rec
 	__args := [5]gde.ConstTypePtr{&__a_rect, &__a_source, &__a_modulate, &__a_mipmap, &__a_material}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-drawable_texture2d_blit_rect_multi :: proc "contextless" (self: DrawableTexture2D, rect: Rect2i, sources: TypedArray(Texture2D), extra_targets: TypedArray(DrawableTexture2D), modulate: Color, mipmap: i64, material: Material) {
+drawable_texture2d_blit_rect_multi :: proc "contextless" (self: DrawableTexture2D, rect: Rect2i, sources: TypedArray(Texture2D), extra_targets: TypedArray(DrawableTexture2D), modulate: Color = Color_WHITE, mipmap: i64 = 0, material: Material = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "DrawableTexture2D", "blit_rect_multi", 3074783066)
 	__a_rect := rect
-	__a_sources := transmute([1]uintptr)sources
-	__a_extra_targets := transmute([1]uintptr)extra_targets
+	__a_sources := container_given(sources)
+	defer container_given_end(sources, &__a_sources)
+	__a_extra_targets := container_given(extra_targets)
+	defer container_given_end(extra_targets, &__a_extra_targets)
 	__a_modulate := modulate
 	__a_mipmap := mipmap
 	__a_material := rawptr(material)
@@ -27455,7 +27484,7 @@ drawable_texture2d_generate_mipmaps :: proc "contextless" (self: DrawableTexture
 	__mb := method_bind_once(&__mb_word, "DrawableTexture2D", "generate_mipmaps", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-e_net_connection_create_host_bound :: proc "contextless" (self: ENetConnection, bind_address: String, bind_port: i64, max_peers: i64, max_channels: i64, in_bandwidth: i64, out_bandwidth: i64) -> Error {
+e_net_connection_create_host_bound :: proc "contextless" (self: ENetConnection, bind_address: String, bind_port: i64, max_peers: i64 = 32, max_channels: i64 = 0, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "create_host_bound", 1515002313)
 	__a_bind_address := transmute([1]uintptr)bind_address
@@ -27469,7 +27498,7 @@ e_net_connection_create_host_bound :: proc "contextless" (self: ENetConnection, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-e_net_connection_create_host :: proc "contextless" (self: ENetConnection, max_peers: i64, max_channels: i64, in_bandwidth: i64, out_bandwidth: i64) -> Error {
+e_net_connection_create_host :: proc "contextless" (self: ENetConnection, max_peers: i64 = 32, max_channels: i64 = 0, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "create_host", 117198950)
 	__a_max_peers := max_peers
@@ -27487,7 +27516,7 @@ e_net_connection_destroy :: proc "contextless" (self: ENetConnection) {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
 // Owns a reference: release it.
-e_net_connection_connect_to_host :: proc "contextless" (self: ENetConnection, address: String, port: i64, channels: i64, data: i64) -> ENetPacketPeer {
+e_net_connection_connect_to_host :: proc "contextless" (self: ENetConnection, address: String, port: i64, channels: i64 = 0, data: i64 = 0) -> ENetPacketPeer {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "connect_to_host", 2171300490)
 	__a_address := transmute([1]uintptr)address
@@ -27499,7 +27528,7 @@ e_net_connection_connect_to_host :: proc "contextless" (self: ENetConnection, ad
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-e_net_connection_service :: proc "contextless" (self: ENetConnection, timeout: i64) -> Array {
+e_net_connection_service :: proc "contextless" (self: ENetConnection, timeout: i64 = 0) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "service", 2402345344)
 	__a_timeout := timeout
@@ -27513,7 +27542,7 @@ e_net_connection_flush :: proc "contextless" (self: ENetConnection) {
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "flush", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-e_net_connection_bandwidth_limit :: proc "contextless" (self: ENetConnection, in_bandwidth: i64, out_bandwidth: i64) {
+e_net_connection_bandwidth_limit :: proc "contextless" (self: ENetConnection, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "bandwidth_limit", 2302169788)
 	__a_in_bandwidth := in_bandwidth
@@ -27553,7 +27582,7 @@ e_net_connection_dtls_server_setup :: proc "contextless" (self: ENetConnection, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-e_net_connection_dtls_client_setup :: proc "contextless" (self: ENetConnection, hostname: String, client_options: TLSOptions) -> Error {
+e_net_connection_dtls_client_setup :: proc "contextless" (self: ENetConnection, hostname: String, client_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetConnection", "dtls_client_setup", 1966198364)
 	__a_hostname := transmute([1]uintptr)hostname
@@ -27609,7 +27638,7 @@ e_net_connection_socket_send :: proc "contextless" (self: ENetConnection, destin
 	__args := [3]gde.ConstTypePtr{&__a_destination_address, &__a_destination_port, &__a_packet}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-e_net_multiplayer_peer_create_server :: proc "contextless" (self: ENetMultiplayerPeer, port: i64, max_clients: i64, max_channels: i64, in_bandwidth: i64, out_bandwidth: i64) -> Error {
+e_net_multiplayer_peer_create_server :: proc "contextless" (self: ENetMultiplayerPeer, port: i64, max_clients: i64 = 32, max_channels: i64 = 0, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetMultiplayerPeer", "create_server", 2917761309)
 	__a_port := port
@@ -27622,7 +27651,7 @@ e_net_multiplayer_peer_create_server :: proc "contextless" (self: ENetMultiplaye
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-e_net_multiplayer_peer_create_client :: proc "contextless" (self: ENetMultiplayerPeer, address: String, port: i64, channel_count: i64, in_bandwidth: i64, out_bandwidth: i64, local_port: i64) -> Error {
+e_net_multiplayer_peer_create_client :: proc "contextless" (self: ENetMultiplayerPeer, address: String, port: i64, channel_count: i64 = 0, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0, local_port: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetMultiplayerPeer", "create_client", 2327163476)
 	__a_address := transmute([1]uintptr)address
@@ -27680,21 +27709,21 @@ e_net_multiplayer_peer_get_peer :: proc "contextless" (self: ENetMultiplayerPeer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-e_net_packet_peer_peer_disconnect :: proc "contextless" (self: ENetPacketPeer, data: i64) {
+e_net_packet_peer_peer_disconnect :: proc "contextless" (self: ENetPacketPeer, data: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetPacketPeer", "peer_disconnect", 1995695955)
 	__a_data := data
 	__args := [1]gde.ConstTypePtr{&__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-e_net_packet_peer_peer_disconnect_later :: proc "contextless" (self: ENetPacketPeer, data: i64) {
+e_net_packet_peer_peer_disconnect_later :: proc "contextless" (self: ENetPacketPeer, data: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetPacketPeer", "peer_disconnect_later", 1995695955)
 	__a_data := data
 	__args := [1]gde.ConstTypePtr{&__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-e_net_packet_peer_peer_disconnect_now :: proc "contextless" (self: ENetPacketPeer, data: i64) {
+e_net_packet_peer_peer_disconnect_now :: proc "contextless" (self: ENetPacketPeer, data: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ENetPacketPeer", "peer_disconnect_now", 1995695955)
 	__a_data := data
@@ -27823,7 +27852,7 @@ editor_context_menu_plugin_add_menu_shortcut :: proc "contextless" (self: Editor
 	__args := [2]gde.ConstTypePtr{&__a_shortcut, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_context_menu_plugin_add_context_menu_item :: proc "contextless" (self: EditorContextMenuPlugin, name: String, callback: Callable, icon: Texture2D) {
+editor_context_menu_plugin_add_context_menu_item :: proc "contextless" (self: EditorContextMenuPlugin, name: String, callback: Callable, icon: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorContextMenuPlugin", "add_context_menu_item", 2748336951)
 	__a_name := transmute([1]uintptr)name
@@ -27832,7 +27861,7 @@ editor_context_menu_plugin_add_context_menu_item :: proc "contextless" (self: Ed
 	__args := [3]gde.ConstTypePtr{&__a_name, &__a_callback, &__a_icon}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_context_menu_plugin_add_context_menu_item_from_shortcut :: proc "contextless" (self: EditorContextMenuPlugin, name: String, shortcut: Shortcut, icon: Texture2D) {
+editor_context_menu_plugin_add_context_menu_item_from_shortcut :: proc "contextless" (self: EditorContextMenuPlugin, name: String, shortcut: Shortcut, icon: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorContextMenuPlugin", "add_context_menu_item_from_shortcut", 3799546916)
 	__a_name := transmute([1]uintptr)name
@@ -27841,7 +27870,7 @@ editor_context_menu_plugin_add_context_menu_item_from_shortcut :: proc "contextl
 	__args := [3]gde.ConstTypePtr{&__a_name, &__a_shortcut, &__a_icon}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_context_menu_plugin_add_context_submenu_item :: proc "contextless" (self: EditorContextMenuPlugin, name: String, menu: PopupMenu, icon: Texture2D) {
+editor_context_menu_plugin_add_context_submenu_item :: proc "contextless" (self: EditorContextMenuPlugin, name: String, menu: PopupMenu, icon: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorContextMenuPlugin", "add_context_submenu_item", 1994674995)
 	__a_name := transmute([1]uintptr)name
@@ -27867,20 +27896,22 @@ editor_debugger_plugin_get_sessions :: proc "contextless" (self: EditorDebuggerP
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_debugger_session_send_message :: proc "contextless" (self: EditorDebuggerSession, message: String, data: Array) {
+editor_debugger_session_send_message :: proc "contextless" (self: EditorDebuggerSession, message: String, data: Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorDebuggerSession", "send_message", 85656714)
 	__a_message := transmute([1]uintptr)message
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [2]gde.ConstTypePtr{&__a_message, &__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_debugger_session_toggle_profiler :: proc "contextless" (self: EditorDebuggerSession, profiler: String, enable: bool, data: Array) {
+editor_debugger_session_toggle_profiler :: proc "contextless" (self: EditorDebuggerSession, profiler: String, enable: bool, data: Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorDebuggerSession", "toggle_profiler", 1198443697)
 	__a_profiler := transmute([1]uintptr)profiler
 	__a_enable := u8(enable)
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [3]gde.ConstTypePtr{&__a_profiler, &__a_enable, &__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -28182,7 +28213,7 @@ editor_export_platform_get_current_presets :: proc "contextless" (self: EditorEx
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_export_platform_save_pack :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, embed: bool) -> Dictionary {
+editor_export_platform_save_pack :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, embed: bool = false) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "save_pack", 3420080977)
 	__a_preset := rawptr(preset)
@@ -28236,7 +28267,7 @@ editor_export_platform_gen_export_flags :: proc "contextless" (self: EditorExpor
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_export_project_files :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, save_cb: Callable, shared_cb: Callable) -> Error {
+editor_export_platform_export_project_files :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, save_cb: Callable, shared_cb: Callable = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "export_project_files", 1063735070)
 	__a_preset := rawptr(preset)
@@ -28248,7 +28279,7 @@ editor_export_platform_export_project_files :: proc "contextless" (self: EditorE
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_export_project :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, flags: EditorExportPlatform_DebugFlags, notify: bool) -> Error {
+editor_export_platform_export_project :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, flags: EditorExportPlatform_DebugFlags = 0, notify: bool = true) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "export_project", 1201906210)
 	__a_preset := rawptr(preset)
@@ -28261,7 +28292,7 @@ editor_export_platform_export_project :: proc "contextless" (self: EditorExportP
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_export_pack :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, flags: EditorExportPlatform_DebugFlags) -> Error {
+editor_export_platform_export_pack :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, flags: EditorExportPlatform_DebugFlags = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "export_pack", 3879521245)
 	__a_preset := rawptr(preset)
@@ -28273,7 +28304,7 @@ editor_export_platform_export_pack :: proc "contextless" (self: EditorExportPlat
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_export_zip :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, flags: EditorExportPlatform_DebugFlags) -> Error {
+editor_export_platform_export_zip :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, flags: EditorExportPlatform_DebugFlags = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "export_zip", 3879521245)
 	__a_preset := rawptr(preset)
@@ -28285,7 +28316,7 @@ editor_export_platform_export_zip :: proc "contextless" (self: EditorExportPlatf
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_export_pack_patch :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, patches: PackedStringArray, flags: EditorExportPlatform_DebugFlags) -> Error {
+editor_export_platform_export_pack_patch :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, patches: PackedStringArray = {}, flags: EditorExportPlatform_DebugFlags = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "export_pack_patch", 608021658)
 	__a_preset := rawptr(preset)
@@ -28298,7 +28329,7 @@ editor_export_platform_export_pack_patch :: proc "contextless" (self: EditorExpo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_export_zip_patch :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, patches: PackedStringArray, flags: EditorExportPlatform_DebugFlags) -> Error {
+editor_export_platform_export_zip_patch :: proc "contextless" (self: EditorExportPlatform, preset: EditorExportPreset, debug: bool, path: String, patches: PackedStringArray = {}, flags: EditorExportPlatform_DebugFlags = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "export_zip_patch", 608021658)
 	__a_preset := rawptr(preset)
@@ -28366,21 +28397,22 @@ editor_export_platform_get_worst_message_type :: proc "contextless" (self: Edito
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_export_platform_ssh_run_on_remote :: proc "contextless" (self: EditorExportPlatform, host: String, port: String, ssh_arg: PackedStringArray, cmd_args: String, output: Array, port_fwd: i64) -> Error {
+editor_export_platform_ssh_run_on_remote :: proc "contextless" (self: EditorExportPlatform, host: String, port: String, ssh_arg: PackedStringArray, cmd_args: String, output: Array = {}, port_fwd: i64 = -1) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "ssh_run_on_remote", 3163734797)
 	__a_host := transmute([1]uintptr)host
 	__a_port := transmute([1]uintptr)port
 	__a_ssh_arg := transmute([2]uintptr)ssh_arg
 	__a_cmd_args := transmute([1]uintptr)cmd_args
-	__a_output := transmute([1]uintptr)output
+	__a_output := container_given(output)
+	defer container_given_end(output, &__a_output)
 	__a_port_fwd := port_fwd
 	__args := [6]gde.ConstTypePtr{&__a_host, &__a_port, &__a_ssh_arg, &__a_cmd_args, &__a_output, &__a_port_fwd}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_ssh_run_on_remote_no_wait :: proc "contextless" (self: EditorExportPlatform, host: String, port: String, ssh_args: PackedStringArray, cmd_args: String, port_fwd: i64) -> i64 {
+editor_export_platform_ssh_run_on_remote_no_wait :: proc "contextless" (self: EditorExportPlatform, host: String, port: String, ssh_args: PackedStringArray, cmd_args: String, port_fwd: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "ssh_run_on_remote_no_wait", 3606362233)
 	__a_host := transmute([1]uintptr)host
@@ -28416,7 +28448,7 @@ editor_export_platform_get_internal_export_files :: proc "contextless" (self: Ed
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_export_platform_get_forced_export_files :: proc "contextless" (preset: EditorExportPreset) -> PackedStringArray {
+editor_export_platform_get_forced_export_files :: proc "contextless" (preset: EditorExportPreset = nil) -> PackedStringArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPlatform", "get_forced_export_files", 1939331020)
 	__a_preset := rawptr(preset)
@@ -28654,7 +28686,7 @@ editor_export_preset_has_export_file :: proc "contextless" (self: EditorExportPr
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-editor_export_preset_get_file_export_mode :: proc "contextless" (self: EditorExportPreset, path: String, default: EditorExportPreset_FileExportMode) -> EditorExportPreset_FileExportMode {
+editor_export_preset_get_file_export_mode :: proc "contextless" (self: EditorExportPreset, path: String, default: EditorExportPreset_FileExportMode = .MODE_FILE_NOT_CUSTOMIZED) -> EditorExportPreset_FileExportMode {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorExportPreset", "get_file_export_mode", 407825436)
 	__a_path := transmute([1]uintptr)path
@@ -28909,7 +28941,7 @@ editor_feature_profile_load_from_file :: proc "contextless" (self: EditorFeature
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_file_dialog_add_side_menu :: proc "contextless" (self: EditorFileDialog, menu: Control, title: String) {
+editor_file_dialog_add_side_menu :: proc "contextless" (self: EditorFileDialog, menu: Control, title: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorFileDialog", "add_side_menu", 402368861)
 	__a_menu := rawptr(menu)
@@ -29141,11 +29173,12 @@ editor_file_system_directory_find_dir_index :: proc "contextless" (self: EditorF
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_import_plugin_append_import_external_resource :: proc "contextless" (self: EditorImportPlugin, path: String, custom_options: Dictionary, custom_importer: String, generator_parameters: Variant) -> Error {
+editor_import_plugin_append_import_external_resource :: proc "contextless" (self: EditorImportPlugin, path: String, custom_options: Dictionary = {}, custom_importer: String = {}, generator_parameters: Variant = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorImportPlugin", "append_import_external_resource", 320493106)
 	__a_path := transmute([1]uintptr)path
-	__a_custom_options := transmute([1]uintptr)custom_options
+	__a_custom_options := container_given(custom_options)
+	defer container_given_end(custom_options, &__a_custom_options)
 	__a_custom_importer := transmute([1]uintptr)custom_importer
 	__a_generator_parameters := transmute([3]uintptr)generator_parameters
 	__args := [4]gde.ConstTypePtr{&__a_path, &__a_custom_options, &__a_custom_importer, &__a_generator_parameters}
@@ -29189,7 +29222,7 @@ editor_inspector_expand_revertable :: proc "contextless" (self: EditorInspector)
 	__mb := method_bind_once(&__mb_word, "EditorInspector", "expand_revertable", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-editor_inspector_instantiate_property_editor :: proc "contextless" (object: Object, type_: Variant_Type, path: String, hint: PropertyHint, hint_text: String, usage: i64, wide: bool) -> EditorProperty {
+editor_inspector_instantiate_property_editor :: proc "contextless" (object: Object, type_: Variant_Type, path: String, hint: PropertyHint, hint_text: String, usage: i64, wide: bool = false) -> EditorProperty {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInspector", "instantiate_property_editor", 1429914152)
 	__a_object := rawptr(object)
@@ -29204,7 +29237,7 @@ editor_inspector_instantiate_property_editor :: proc "contextless" (object: Obje
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
-editor_inspector_create_default_inspector :: proc "contextless" (filter_line_edit: LineEdit) -> EditorInspector {
+editor_inspector_create_default_inspector :: proc "contextless" (filter_line_edit: LineEdit = nil) -> EditorInspector {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInspector", "create_default_inspector", 2419746798)
 	__a_filter_line_edit := rawptr(filter_line_edit)
@@ -29270,7 +29303,7 @@ editor_inspector_plugin_add_custom_control :: proc "contextless" (self: EditorIn
 	__args := [1]gde.ConstTypePtr{&__a_control}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_inspector_plugin_add_property_editor :: proc "contextless" (self: EditorInspectorPlugin, property: String, editor: Control, add_to_end: bool, label: String) {
+editor_inspector_plugin_add_property_editor :: proc "contextless" (self: EditorInspectorPlugin, property: String, editor: Control, add_to_end: bool = false, label: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInspectorPlugin", "add_property_editor", 2042698479)
 	__a_property := transmute([1]uintptr)property
@@ -29296,7 +29329,7 @@ editor_interface_is_exiting :: proc "contextless" (self: EditorInterface) -> boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-editor_interface_restart_editor :: proc "contextless" (self: EditorInterface, save: bool) {
+editor_interface_restart_editor :: proc "contextless" (self: EditorInterface, save: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "restart_editor", 3216645846)
 	__a_save := u8(save)
@@ -29370,7 +29403,8 @@ editor_interface_get_scene_paint_2d :: proc "contextless" (self: EditorInterface
 editor_interface_make_mesh_previews :: proc "contextless" (self: EditorInterface, meshes: TypedArray(Mesh), preview_size: i64) -> TypedArray(Texture2D) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "make_mesh_previews", 878078554)
-	__a_meshes := transmute([1]uintptr)meshes
+	__a_meshes := container_given(meshes)
+	defer container_given_end(meshes, &__a_meshes)
 	__a_preview_size := preview_size
 	__args := [2]gde.ConstTypePtr{&__a_meshes, &__a_preview_size}
 	__ret: TypedArray(Texture2D)
@@ -29423,7 +29457,7 @@ editor_interface_get_editor_viewport_2d :: proc "contextless" (self: EditorInter
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_interface_get_editor_viewport_3d :: proc "contextless" (self: EditorInterface, idx: i64) -> SubViewport {
+editor_interface_get_editor_viewport_3d :: proc "contextless" (self: EditorInterface, idx: i64 = 0) -> SubViewport {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "get_editor_viewport_3d", 1970834490)
 	__a_idx := idx
@@ -29518,7 +29552,7 @@ editor_interface_get_node_3d_scale_snap :: proc "contextless" (self: EditorInter
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_interface_popup_dialog :: proc "contextless" (self: EditorInterface, dialog: Window, rect: Rect2i) {
+editor_interface_popup_dialog :: proc "contextless" (self: EditorInterface, dialog: Window, rect: Rect2i = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_dialog", 2015770942)
 	__a_dialog := rawptr(dialog)
@@ -29526,7 +29560,7 @@ editor_interface_popup_dialog :: proc "contextless" (self: EditorInterface, dial
 	__args := [2]gde.ConstTypePtr{&__a_dialog, &__a_rect}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_dialog_centered :: proc "contextless" (self: EditorInterface, dialog: Window, minsize: Vector2i) {
+editor_interface_popup_dialog_centered :: proc "contextless" (self: EditorInterface, dialog: Window, minsize: Vector2i = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_dialog_centered", 346557367)
 	__a_dialog := rawptr(dialog)
@@ -29534,7 +29568,7 @@ editor_interface_popup_dialog_centered :: proc "contextless" (self: EditorInterf
 	__args := [2]gde.ConstTypePtr{&__a_dialog, &__a_minsize}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_dialog_centered_ratio :: proc "contextless" (self: EditorInterface, dialog: Window, ratio: f64) {
+editor_interface_popup_dialog_centered_ratio :: proc "contextless" (self: EditorInterface, dialog: Window, ratio: f64 = 0.8) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_dialog_centered_ratio", 2093669136)
 	__a_dialog := rawptr(dialog)
@@ -29542,7 +29576,7 @@ editor_interface_popup_dialog_centered_ratio :: proc "contextless" (self: Editor
 	__args := [2]gde.ConstTypePtr{&__a_dialog, &__a_ratio}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_dialog_centered_clamped :: proc "contextless" (self: EditorInterface, dialog: Window, minsize: Vector2i, fallback_ratio: f64) {
+editor_interface_popup_dialog_centered_clamped :: proc "contextless" (self: EditorInterface, dialog: Window, minsize: Vector2i = {}, fallback_ratio: f64 = 0.75) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_dialog_centered_clamped", 3763385571)
 	__a_dialog := rawptr(dialog)
@@ -29565,16 +29599,17 @@ editor_interface_set_current_feature_profile :: proc "contextless" (self: Editor
 	__args := [1]gde.ConstTypePtr{&__a_profile_name}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_node_selector :: proc "contextless" (self: EditorInterface, callback: Callable, valid_types: TypedArray(StringName), current_value: Node) {
+editor_interface_popup_node_selector :: proc "contextless" (self: EditorInterface, callback: Callable, valid_types: TypedArray(StringName) = {}, current_value: Node = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_node_selector", 2444591477)
 	__a_callback := transmute([2]uintptr)callback
-	__a_valid_types := transmute([1]uintptr)valid_types
+	__a_valid_types := container_given(valid_types)
+	defer container_given_end(valid_types, &__a_valid_types)
 	__a_current_value := rawptr(current_value)
 	__args := [3]gde.ConstTypePtr{&__a_callback, &__a_valid_types, &__a_current_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_property_selector :: proc "contextless" (self: EditorInterface, object: Object, callback: Callable, type_filter: PackedInt32Array, current_value: String) {
+editor_interface_popup_property_selector :: proc "contextless" (self: EditorInterface, object: Object, callback: Callable, type_filter: PackedInt32Array = {}, current_value: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_property_selector", 2955609011)
 	__a_object := rawptr(object)
@@ -29584,7 +29619,7 @@ editor_interface_popup_property_selector :: proc "contextless" (self: EditorInte
 	__args := [4]gde.ConstTypePtr{&__a_object, &__a_callback, &__a_type_filter, &__a_current_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_method_selector :: proc "contextless" (self: EditorInterface, object: Object, callback: Callable, current_value: String) {
+editor_interface_popup_method_selector :: proc "contextless" (self: EditorInterface, object: Object, callback: Callable, current_value: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_method_selector", 3585505226)
 	__a_object := rawptr(object)
@@ -29593,22 +29628,24 @@ editor_interface_popup_method_selector :: proc "contextless" (self: EditorInterf
 	__args := [3]gde.ConstTypePtr{&__a_object, &__a_callback, &__a_current_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_quick_open :: proc "contextless" (self: EditorInterface, callback: Callable, base_types: TypedArray(StringName)) {
+editor_interface_popup_quick_open :: proc "contextless" (self: EditorInterface, callback: Callable, base_types: TypedArray(StringName) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_quick_open", 2271411043)
 	__a_callback := transmute([2]uintptr)callback
-	__a_base_types := transmute([1]uintptr)base_types
+	__a_base_types := container_given(base_types)
+	defer container_given_end(base_types, &__a_base_types)
 	__args := [2]gde.ConstTypePtr{&__a_callback, &__a_base_types}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_popup_create_dialog :: proc "contextless" (self: EditorInterface, callback: Callable, base_type: StringName, current_type: String, dialog_title: String, type_blocklist: TypedArray(StringName)) {
+editor_interface_popup_create_dialog :: proc "contextless" (self: EditorInterface, callback: Callable, base_type: StringName = {}, current_type: String = {}, dialog_title: String = {}, type_blocklist: TypedArray(StringName) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "popup_create_dialog", 495277124)
 	__a_callback := transmute([2]uintptr)callback
 	__a_base_type := transmute([1]uintptr)base_type
 	__a_current_type := transmute([1]uintptr)current_type
 	__a_dialog_title := transmute([1]uintptr)dialog_title
-	__a_type_blocklist := transmute([1]uintptr)type_blocklist
+	__a_type_blocklist := container_given(type_blocklist)
+	defer container_given_end(type_blocklist, &__a_type_blocklist)
 	__args := [5]gde.ConstTypePtr{&__a_callback, &__a_base_type, &__a_current_type, &__a_dialog_title, &__a_type_blocklist}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -29654,7 +29691,7 @@ editor_interface_get_inspector :: proc "contextless" (self: EditorInterface) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_interface_inspect_object :: proc "contextless" (self: EditorInterface, object: Object, for_property: String, inspector_only: bool) {
+editor_interface_inspect_object :: proc "contextless" (self: EditorInterface, object: Object, for_property: String = {}, inspector_only: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "inspect_object", 127962172)
 	__a_object := rawptr(object)
@@ -29664,7 +29701,7 @@ editor_interface_inspect_object :: proc "contextless" (self: EditorInterface, ob
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-editor_interface_get_class_icon :: proc "contextless" (self: EditorInterface, class: String, fallback: String) -> Texture2D {
+editor_interface_get_class_icon :: proc "contextless" (self: EditorInterface, class: String, fallback: String = {}) -> Texture2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "get_class_icon", 483876146)
 	__a_class := transmute([1]uintptr)class
@@ -29675,7 +29712,7 @@ editor_interface_get_class_icon :: proc "contextless" (self: EditorInterface, cl
 	return __ret
 }
 // Owns a reference: release it.
-editor_interface_get_object_icon :: proc "contextless" (self: EditorInterface, object: Object, fallback: String) -> Texture2D {
+editor_interface_get_object_icon :: proc "contextless" (self: EditorInterface, object: Object, fallback: String = {}) -> Texture2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "get_object_icon", 3653518355)
 	__a_object := rawptr(object)
@@ -29699,7 +29736,7 @@ editor_interface_edit_node :: proc "contextless" (self: EditorInterface, node: N
 	__args := [1]gde.ConstTypePtr{&__a_node}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_edit_script :: proc "contextless" (self: EditorInterface, script: Script, line: i64, column: i64, grab_focus: bool) {
+editor_interface_edit_script :: proc "contextless" (self: EditorInterface, script: Script, line: i64 = -1, column: i64 = 0, grab_focus: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "edit_script", 219829402)
 	__a_script := rawptr(script)
@@ -29709,7 +29746,7 @@ editor_interface_edit_script :: proc "contextless" (self: EditorInterface, scrip
 	__args := [4]gde.ConstTypePtr{&__a_script, &__a_line, &__a_column, &__a_grab_focus}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_interface_open_scene_from_path :: proc "contextless" (self: EditorInterface, scene_filepath: String, set_inherited: bool) {
+editor_interface_open_scene_from_path :: proc "contextless" (self: EditorInterface, scene_filepath: String, set_inherited: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "open_scene_from_path", 1168363258)
 	__a_scene_filepath := transmute([1]uintptr)scene_filepath
@@ -29783,7 +29820,7 @@ editor_interface_save_scene :: proc "contextless" (self: EditorInterface) -> Err
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-editor_interface_save_scene_as :: proc "contextless" (self: EditorInterface, path: String, with_preview: bool) {
+editor_interface_save_scene_as :: proc "contextless" (self: EditorInterface, path: String, with_preview: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorInterface", "save_scene_as", 3647332257)
 	__a_path := transmute([1]uintptr)path
@@ -29858,7 +29895,7 @@ editor_interface_is_movie_maker_enabled :: proc "contextless" (self: EditorInter
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-editor_node3d_gizmo_add_lines :: proc "contextless" (self: EditorNode3DGizmo, lines: PackedVector3Array, material: Material, billboard: bool, modulate: Color) {
+editor_node3d_gizmo_add_lines :: proc "contextless" (self: EditorNode3DGizmo, lines: PackedVector3Array, material: Material, billboard: bool = false, modulate: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmo", "add_lines", 2910971437)
 	__a_lines := transmute([2]uintptr)lines
@@ -29868,7 +29905,7 @@ editor_node3d_gizmo_add_lines :: proc "contextless" (self: EditorNode3DGizmo, li
 	__args := [4]gde.ConstTypePtr{&__a_lines, &__a_material, &__a_billboard, &__a_modulate}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_node3d_gizmo_add_mesh :: proc "contextless" (self: EditorNode3DGizmo, mesh: Mesh, material: Material, transform: Transform3D, skeleton: SkinReference) {
+editor_node3d_gizmo_add_mesh :: proc "contextless" (self: EditorNode3DGizmo, mesh: Mesh, material: Material = nil, transform: Transform3D = Transform3D_IDENTITY, skeleton: SkinReference = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmo", "add_mesh", 1579955111)
 	__a_mesh := rawptr(mesh)
@@ -29892,7 +29929,7 @@ editor_node3d_gizmo_add_collision_triangles :: proc "contextless" (self: EditorN
 	__args := [1]gde.ConstTypePtr{&__a_triangles}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_node3d_gizmo_add_unscaled_billboard :: proc "contextless" (self: EditorNode3DGizmo, material: Material, default_scale: f64, modulate: Color) {
+editor_node3d_gizmo_add_unscaled_billboard :: proc "contextless" (self: EditorNode3DGizmo, material: Material, default_scale: f64 = 1, modulate: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmo", "add_unscaled_billboard", 520007164)
 	__a_material := rawptr(material)
@@ -29901,7 +29938,7 @@ editor_node3d_gizmo_add_unscaled_billboard :: proc "contextless" (self: EditorNo
 	__args := [3]gde.ConstTypePtr{&__a_material, &__a_default_scale, &__a_modulate}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_node3d_gizmo_add_handles :: proc "contextless" (self: EditorNode3DGizmo, handles: PackedVector3Array, material: Material, ids: PackedInt32Array, billboard: bool, secondary: bool) {
+editor_node3d_gizmo_add_handles :: proc "contextless" (self: EditorNode3DGizmo, handles: PackedVector3Array, material: Material, ids: PackedInt32Array, billboard: bool = false, secondary: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmo", "add_handles", 2254560097)
 	__a_handles := transmute([2]uintptr)handles
@@ -29969,7 +30006,7 @@ editor_node3d_gizmo_is_selected :: proc "contextless" (self: EditorNode3DGizmo) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-editor_node3d_gizmo_plugin_create_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, color: Color, billboard: bool, on_top: bool, use_vertex_color: bool) {
+editor_node3d_gizmo_plugin_create_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, color: Color, billboard: bool = false, on_top: bool = false, use_vertex_color: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmoPlugin", "create_material", 3486012546)
 	__a_name := transmute([1]uintptr)name
@@ -29980,7 +30017,7 @@ editor_node3d_gizmo_plugin_create_material :: proc "contextless" (self: EditorNo
 	__args := [5]gde.ConstTypePtr{&__a_name, &__a_color, &__a_billboard, &__a_on_top, &__a_use_vertex_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_node3d_gizmo_plugin_create_icon_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, texture: Texture2D, on_top: bool, color: Color) {
+editor_node3d_gizmo_plugin_create_icon_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, texture: Texture2D, on_top: bool = false, color: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmoPlugin", "create_icon_material", 3804976916)
 	__a_name := transmute([1]uintptr)name
@@ -29990,7 +30027,7 @@ editor_node3d_gizmo_plugin_create_icon_material :: proc "contextless" (self: Edi
 	__args := [4]gde.ConstTypePtr{&__a_name, &__a_texture, &__a_on_top, &__a_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_node3d_gizmo_plugin_create_handle_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, billboard: bool, texture: Texture2D) {
+editor_node3d_gizmo_plugin_create_handle_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, billboard: bool = false, texture: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmoPlugin", "create_handle_material", 2486475223)
 	__a_name := transmute([1]uintptr)name
@@ -30008,7 +30045,7 @@ editor_node3d_gizmo_plugin_add_material :: proc "contextless" (self: EditorNode3
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-editor_node3d_gizmo_plugin_get_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, gizmo: EditorNode3DGizmo) -> StandardMaterial3D {
+editor_node3d_gizmo_plugin_get_material :: proc "contextless" (self: EditorNode3DGizmoPlugin, name: String, gizmo: EditorNode3DGizmo = nil) -> StandardMaterial3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorNode3DGizmoPlugin", "get_material", 974464017)
 	__a_name := transmute([1]uintptr)name
@@ -30137,7 +30174,7 @@ editor_plugin_remove_custom_type :: proc "contextless" (self: EditorPlugin, type
 	__args := [1]gde.ConstTypePtr{&__a_type_}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_plugin_add_control_to_dock :: proc "contextless" (self: EditorPlugin, slot: EditorPlugin_DockSlot, control: Control, shortcut: Shortcut) {
+editor_plugin_add_control_to_dock :: proc "contextless" (self: EditorPlugin, slot: EditorPlugin_DockSlot, control: Control, shortcut: Shortcut = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorPlugin", "add_control_to_dock", 2994930786)
 	__a_slot := slot
@@ -30161,7 +30198,7 @@ editor_plugin_set_dock_tab_icon :: proc "contextless" (self: EditorPlugin, contr
 	__args := [2]gde.ConstTypePtr{&__a_control, &__a_icon}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_plugin_add_control_to_bottom_panel :: proc "contextless" (self: EditorPlugin, control: Control, title: String, shortcut: Shortcut) -> Button {
+editor_plugin_add_control_to_bottom_panel :: proc "contextless" (self: EditorPlugin, control: Control, title: String, shortcut: Shortcut = nil) -> Button {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorPlugin", "add_control_to_bottom_panel", 111032269)
 	__a_control := rawptr(control)
@@ -30253,7 +30290,7 @@ editor_plugin_remove_translation_parser_plugin :: proc "contextless" (self: Edit
 	__args := [1]gde.ConstTypePtr{&__a_parser}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_plugin_add_import_plugin :: proc "contextless" (self: EditorPlugin, importer: EditorImportPlugin, first_priority: bool) {
+editor_plugin_add_import_plugin :: proc "contextless" (self: EditorPlugin, importer: EditorImportPlugin, first_priority: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorPlugin", "add_import_plugin", 3113975762)
 	__a_importer := rawptr(importer)
@@ -30363,7 +30400,7 @@ editor_plugin_remove_node_3d_gizmo_plugin :: proc "contextless" (self: EditorPlu
 	__args := [1]gde.ConstTypePtr{&__a_plugin}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_plugin_add_scene_format_importer_plugin :: proc "contextless" (self: EditorPlugin, scene_format_importer: EditorSceneFormatImporter, first_priority: bool) {
+editor_plugin_add_scene_format_importer_plugin :: proc "contextless" (self: EditorPlugin, scene_format_importer: EditorSceneFormatImporter, first_priority: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorPlugin", "add_scene_format_importer_plugin", 2764104752)
 	__a_scene_format_importer := rawptr(scene_format_importer)
@@ -30378,7 +30415,7 @@ editor_plugin_remove_scene_format_importer_plugin :: proc "contextless" (self: E
 	__args := [1]gde.ConstTypePtr{&__a_scene_format_importer}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_plugin_add_scene_post_import_plugin :: proc "contextless" (self: EditorPlugin, scene_import_plugin: EditorScenePostImportPlugin, first_priority: bool) {
+editor_plugin_add_scene_post_import_plugin :: proc "contextless" (self: EditorPlugin, scene_import_plugin: EditorScenePostImportPlugin, first_priority: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorPlugin", "add_scene_post_import_plugin", 3492436322)
 	__a_scene_import_plugin := rawptr(scene_import_plugin)
@@ -30665,7 +30702,7 @@ editor_property_is_selected :: proc "contextless" (self: EditorProperty) -> bool
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-editor_property_select :: proc "contextless" (self: EditorProperty, focusable: i64) {
+editor_property_select :: proc "contextless" (self: EditorProperty, focusable: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorProperty", "select", 1025054187)
 	__a_focusable := focusable
@@ -30687,7 +30724,7 @@ editor_property_set_label_reference :: proc "contextless" (self: EditorProperty,
 	__args := [1]gde.ConstTypePtr{&__a_control}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_property_emit_changed :: proc "contextless" (self: EditorProperty, property: StringName, value: Variant, field: StringName, changing: bool) {
+editor_property_emit_changed :: proc "contextless" (self: EditorProperty, property: StringName, value: Variant, field: StringName = {}, changing: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorProperty", "emit_changed", 1822500399)
 	__a_property := transmute([1]uintptr)property
@@ -30896,7 +30933,7 @@ editor_scene_format_importer_add_import_option :: proc "contextless" (self: Edit
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_scene_format_importer_add_import_option_advanced :: proc "contextless" (self: EditorSceneFormatImporter, type_: Variant_Type, name: String, default_value: Variant, hint: PropertyHint, hint_string: String, usage_flags: i64) {
+editor_scene_format_importer_add_import_option_advanced :: proc "contextless" (self: EditorSceneFormatImporter, type_: Variant_Type, name: String, default_value: Variant, hint: PropertyHint = .PROPERTY_HINT_NONE, hint_string: String = {}, usage_flags: i64 = 6) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorSceneFormatImporter", "add_import_option_advanced", 3674075649)
 	__a_type_ := type_
@@ -30932,7 +30969,7 @@ editor_scene_post_import_plugin_add_import_option :: proc "contextless" (self: E
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_scene_post_import_plugin_add_import_option_advanced :: proc "contextless" (self: EditorScenePostImportPlugin, type_: Variant_Type, name: String, default_value: Variant, hint: PropertyHint, hint_string: String, usage_flags: i64) {
+editor_scene_post_import_plugin_add_import_option_advanced :: proc "contextless" (self: EditorScenePostImportPlugin, type_: Variant_Type, name: String, default_value: Variant, hint: PropertyHint = .PROPERTY_HINT_NONE, hint_string: String = {}, usage_flags: i64 = 6) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorScenePostImportPlugin", "add_import_option_advanced", 3674075649)
 	__a_type_ := type_
@@ -31068,7 +31105,8 @@ editor_settings_set_initial_value :: proc "contextless" (self: EditorSettings, n
 editor_settings_add_property_info :: proc "contextless" (self: EditorSettings, info: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorSettings", "add_property_info", 4155329257)
-	__a_info := transmute([1]uintptr)info
+	__a_info := container_given(info)
+	defer container_given_end(info, &__a_info)
 	__args := [1]gde.ConstTypePtr{&__a_info}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -31081,7 +31119,7 @@ editor_settings_set_project_metadata :: proc "contextless" (self: EditorSettings
 	__args := [3]gde.ConstTypePtr{&__a_section, &__a_key, &__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_settings_get_project_metadata :: proc "contextless" (self: EditorSettings, section: String, key: String, default: Variant) -> Variant {
+editor_settings_get_project_metadata :: proc "contextless" (self: EditorSettings, section: String, key: String, default: Variant = {}) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorSettings", "get_project_metadata", 89809366)
 	__a_section := transmute([1]uintptr)section
@@ -31124,7 +31162,8 @@ editor_settings_set_builtin_action_override :: proc "contextless" (self: EditorS
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorSettings", "set_builtin_action_override", 1209351045)
 	__a_name := transmute([1]uintptr)name
-	__a_actions_list := transmute([1]uintptr)actions_list
+	__a_actions_list := container_given(actions_list)
+	defer container_given_end(actions_list, &__a_actions_list)
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_actions_list}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -31304,7 +31343,7 @@ editor_spin_slider_is_editing_integer :: proc "contextless" (self: EditorSpinSli
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-editor_spin_slider_set_deferred_drag_mode_enabled :: proc "contextless" (self: EditorSpinSlider, enabled: bool) {
+editor_spin_slider_set_deferred_drag_mode_enabled :: proc "contextless" (self: EditorSpinSlider, enabled: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorSpinSlider", "set_deferred_drag_mode_enabled", 3216645846)
 	__a_enabled := u8(enabled)
@@ -31338,7 +31377,7 @@ editor_spin_slider_signal_value_focus_exited :: proc "contextless" () -> TypedSi
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "EditorSpinSlider", "value_focus_exited")}
 }
-editor_toaster_push_toast :: proc "contextless" (self: EditorToaster, message: String, severity: EditorToaster_Severity, tooltip: String) {
+editor_toaster_push_toast :: proc "contextless" (self: EditorToaster, message: String, severity: EditorToaster_Severity = .SEVERITY_INFO, tooltip: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorToaster", "push_toast", 1813923476)
 	__a_message := transmute([1]uintptr)message
@@ -31347,7 +31386,7 @@ editor_toaster_push_toast :: proc "contextless" (self: EditorToaster, message: S
 	__args := [3]gde.ConstTypePtr{&__a_message, &__a_severity, &__a_tooltip}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_undo_redo_manager_create_action :: proc "contextless" (self: EditorUndoRedoManager, name: String, merge_mode: UndoRedo_MergeMode, custom_context: Object, backward_undo_ops: bool, mark_unsaved: bool) {
+editor_undo_redo_manager_create_action :: proc "contextless" (self: EditorUndoRedoManager, name: String, merge_mode: UndoRedo_MergeMode = .MERGE_DISABLE, custom_context: Object = nil, backward_undo_ops: bool = false, mark_unsaved: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorUndoRedoManager", "create_action", 796197507)
 	__a_name := transmute([1]uintptr)name
@@ -31358,7 +31397,7 @@ editor_undo_redo_manager_create_action :: proc "contextless" (self: EditorUndoRe
 	__args := [5]gde.ConstTypePtr{&__a_name, &__a_merge_mode, &__a_custom_context, &__a_backward_undo_ops, &__a_mark_unsaved}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-editor_undo_redo_manager_commit_action :: proc "contextless" (self: EditorUndoRedoManager, execute: bool) {
+editor_undo_redo_manager_commit_action :: proc "contextless" (self: EditorUndoRedoManager, execute: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorUndoRedoManager", "commit_action", 3216645846)
 	__a_execute := u8(execute)
@@ -31390,6 +31429,7 @@ editor_undo_redo_manager_add_do_method :: proc "contextless" (self: EditorUndoRe
 	if len(rest) > 30 { fail("odin: too many arguments", "EditorUndoRedoManager.add_do_method") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("EditorUndoRedoManager.add_do_method", &__v_method, &__err) }
 	gde.variant_destroy(&__v_object)
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
@@ -31407,6 +31447,7 @@ editor_undo_redo_manager_add_undo_method :: proc "contextless" (self: EditorUndo
 	if len(rest) > 30 { fail("odin: too many arguments", "EditorUndoRedoManager.add_undo_method") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("EditorUndoRedoManager.add_undo_method", &__v_method, &__err) }
 	gde.variant_destroy(&__v_object)
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
@@ -31461,7 +31502,7 @@ editor_undo_redo_manager_get_history_undo_redo :: proc "contextless" (self: Edit
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-editor_undo_redo_manager_clear_history :: proc "contextless" (self: EditorUndoRedoManager, id: i64, increase_version: bool) {
+editor_undo_redo_manager_clear_history :: proc "contextless" (self: EditorUndoRedoManager, id: i64 = -99, increase_version: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorUndoRedoManager", "clear_history", 2020603371)
 	__a_id := id
@@ -31538,8 +31579,10 @@ editor_vcs_interface_create_status_file :: proc "contextless" (self: EditorVCSIn
 editor_vcs_interface_add_diff_hunks_into_diff_file :: proc "contextless" (self: EditorVCSInterface, diff_file: Dictionary, diff_hunks: TypedArray(Dictionary)) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorVCSInterface", "add_diff_hunks_into_diff_file", 4015243225)
-	__a_diff_file := transmute([1]uintptr)diff_file
-	__a_diff_hunks := transmute([1]uintptr)diff_hunks
+	__a_diff_file := container_given(diff_file)
+	defer container_given_end(diff_file, &__a_diff_file)
+	__a_diff_hunks := container_given(diff_hunks)
+	defer container_given_end(diff_hunks, &__a_diff_hunks)
 	__args := [2]gde.ConstTypePtr{&__a_diff_file, &__a_diff_hunks}
 	__ret: Dictionary
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -31548,8 +31591,10 @@ editor_vcs_interface_add_diff_hunks_into_diff_file :: proc "contextless" (self: 
 editor_vcs_interface_add_line_diffs_into_diff_hunk :: proc "contextless" (self: EditorVCSInterface, diff_hunk: Dictionary, line_diffs: TypedArray(Dictionary)) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EditorVCSInterface", "add_line_diffs_into_diff_hunk", 4015243225)
-	__a_diff_hunk := transmute([1]uintptr)diff_hunk
-	__a_line_diffs := transmute([1]uintptr)line_diffs
+	__a_diff_hunk := container_given(diff_hunk)
+	defer container_given_end(diff_hunk, &__a_diff_hunk)
+	__a_line_diffs := container_given(line_diffs)
+	defer container_given_end(line_diffs, &__a_line_diffs)
 	__args := [2]gde.ConstTypePtr{&__a_diff_hunk, &__a_line_diffs}
 	__ret: Dictionary
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -31818,7 +31863,7 @@ engine_get_script_language :: proc "contextless" (self: Engine, index: i64) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-engine_capture_script_backtraces :: proc "contextless" (self: Engine, include_variables: bool) -> TypedArray(ScriptBacktrace) {
+engine_capture_script_backtraces :: proc "contextless" (self: Engine, include_variables: bool = false) -> TypedArray(ScriptBacktrace) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Engine", "capture_script_backtraces", 873284517)
 	__a_include_variables := u8(include_variables)
@@ -31920,16 +31965,18 @@ engine_debugger_profiler_add_frame_data :: proc "contextless" (self: EngineDebug
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EngineDebugger", "profiler_add_frame_data", 1895267858)
 	__a_name := transmute([1]uintptr)name
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-engine_debugger_profiler_enable :: proc "contextless" (self: EngineDebugger, name: StringName, enable: bool, arguments: Array) {
+engine_debugger_profiler_enable :: proc "contextless" (self: EngineDebugger, name: StringName, enable: bool, arguments: Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EngineDebugger", "profiler_enable", 3192561009)
 	__a_name := transmute([1]uintptr)name
 	__a_enable := u8(enable)
-	__a_arguments := transmute([1]uintptr)arguments
+	__a_arguments := container_given(arguments)
+	defer container_given_end(arguments, &__a_arguments)
 	__args := [3]gde.ConstTypePtr{&__a_name, &__a_enable, &__a_arguments}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -31966,11 +32013,12 @@ engine_debugger_send_message :: proc "contextless" (self: EngineDebugger, messag
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EngineDebugger", "send_message", 1209351045)
 	__a_message := transmute([1]uintptr)message
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [2]gde.ConstTypePtr{&__a_message, &__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-engine_debugger_debug :: proc "contextless" (self: EngineDebugger, can_continue: bool, is_error_breakpoint: bool) {
+engine_debugger_debug :: proc "contextless" (self: EngineDebugger, can_continue: bool = true, is_error_breakpoint: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EngineDebugger", "debug", 2751962654)
 	__a_can_continue := u8(can_continue)
@@ -31978,7 +32026,7 @@ engine_debugger_debug :: proc "contextless" (self: EngineDebugger, can_continue:
 	__args := [2]gde.ConstTypePtr{&__a_can_continue, &__a_is_error_breakpoint}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-engine_debugger_script_debug :: proc "contextless" (self: EngineDebugger, language: ScriptLanguage, can_continue: bool, is_error_breakpoint: bool) {
+engine_debugger_script_debug :: proc "contextless" (self: EngineDebugger, language: ScriptLanguage, can_continue: bool = true, is_error_breakpoint: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "EngineDebugger", "script_debug", 2442343672)
 	__a_language := rawptr(language)
@@ -33375,7 +33423,7 @@ environment_get_adjustment_color_correction :: proc "contextless" (self: Environ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-expression_parse :: proc "contextless" (self: Expression, expression: String, input_names: PackedStringArray) -> Error {
+expression_parse :: proc "contextless" (self: Expression, expression: String, input_names: PackedStringArray = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Expression", "parse", 3069722906)
 	__a_expression := transmute([1]uintptr)expression
@@ -33385,10 +33433,11 @@ expression_parse :: proc "contextless" (self: Expression, expression: String, in
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-expression_execute :: proc "contextless" (self: Expression, inputs: Array, base_instance: Object, show_error: bool, const_calls_only: bool) -> Variant {
+expression_execute :: proc "contextless" (self: Expression, inputs: Array = {}, base_instance: Object = nil, show_error: bool = true, const_calls_only: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Expression", "execute", 3712471238)
-	__a_inputs := transmute([1]uintptr)inputs
+	__a_inputs := container_given(inputs)
+	defer container_given_end(inputs, &__a_inputs)
 	__a_base_instance := rawptr(base_instance)
 	__a_show_error := u8(show_error)
 	__a_const_calls_only := u8(const_calls_only)
@@ -33752,7 +33801,7 @@ file_access_open :: proc "contextless" (path: String, flags: FileAccess_ModeFlag
 	return __ret
 }
 // Owns a reference: release it.
-file_access_open_encrypted :: proc "contextless" (path: String, mode_flags: FileAccess_ModeFlags, key: PackedByteArray, iv: PackedByteArray) -> FileAccess {
+file_access_open_encrypted :: proc "contextless" (path: String, mode_flags: FileAccess_ModeFlags, key: PackedByteArray, iv: PackedByteArray = {}) -> FileAccess {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileAccess", "open_encrypted", 788003459)
 	__a_path := transmute([1]uintptr)path
@@ -33777,7 +33826,7 @@ file_access_open_encrypted_with_pass :: proc "contextless" (path: String, mode_f
 	return __ret
 }
 // Owns a reference: release it.
-file_access_open_compressed :: proc "contextless" (path: String, mode_flags: FileAccess_ModeFlags, compression_mode: FileAccess_CompressionMode) -> FileAccess {
+file_access_open_compressed :: proc "contextless" (path: String, mode_flags: FileAccess_ModeFlags, compression_mode: FileAccess_CompressionMode = .COMPRESSION_FASTLZ) -> FileAccess {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileAccess", "open_compressed", 3686439335)
 	__a_path := transmute([1]uintptr)path
@@ -33796,7 +33845,7 @@ file_access_get_open_error :: proc "contextless" () -> Error {
 	return __ret
 }
 // Owns a reference: release it.
-file_access_create_temp :: proc "contextless" (mode_flags: FileAccess_ModeFlags, prefix: String, extension: String, keep: bool) -> FileAccess {
+file_access_create_temp :: proc "contextless" (mode_flags: FileAccess_ModeFlags, prefix: String = {}, extension: String = {}, keep: bool = false) -> FileAccess {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileAccess", "create_temp", 171914364)
 	__a_mode_flags := mode_flags
@@ -33868,7 +33917,7 @@ file_access_seek :: proc "contextless" (self: FileAccess, position: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_position}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-file_access_seek_end :: proc "contextless" (self: FileAccess, position: i64) {
+file_access_seek_end :: proc "contextless" (self: FileAccess, position: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileAccess", "seek_end", 1995695955)
 	__a_position := position
@@ -34023,7 +34072,7 @@ file_access_get_error :: proc "contextless" (self: FileAccess) -> Error {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-file_access_get_var :: proc "contextless" (self: FileAccess, allow_objects: bool) -> Variant {
+file_access_get_var :: proc "contextless" (self: FileAccess, allow_objects: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileAccess", "get_var", 189129690)
 	__a_allow_objects := u8(allow_objects)
@@ -34141,7 +34190,7 @@ file_access_store_string :: proc "contextless" (self: FileAccess, string_: Strin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-file_access_store_var :: proc "contextless" (self: FileAccess, value: Variant, full_objects: bool) -> bool {
+file_access_store_var :: proc "contextless" (self: FileAccess, value: Variant, full_objects: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileAccess", "store_var", 117357437)
 	__a_value := transmute([3]uintptr)value
@@ -34331,7 +34380,7 @@ file_dialog_clear_filters :: proc "contextless" (self: FileDialog) {
 	__mb := method_bind_once(&__mb_word, "FileDialog", "clear_filters", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-file_dialog_add_filter :: proc "contextless" (self: FileDialog, filter: String, description: String, mime_type: String) {
+file_dialog_add_filter :: proc "contextless" (self: FileDialog, filter: String, description: String = {}, mime_type: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FileDialog", "add_filter", 914921954)
 	__a_filter := transmute([1]uintptr)filter
@@ -35142,7 +35191,8 @@ foldable_group_signal_expanded :: proc "contextless" () -> TypedSignal(proc(cont
 font_set_fallbacks :: proc "contextless" (self: Font, fallbacks: TypedArray(Font)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "set_fallbacks", 381264803)
-	__a_fallbacks := transmute([1]uintptr)fallbacks
+	__a_fallbacks := container_given(fallbacks)
+	defer container_given_end(fallbacks, &__a_fallbacks)
 	__args := [1]gde.ConstTypePtr{&__a_fallbacks}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -35153,10 +35203,11 @@ font_get_fallbacks :: proc "contextless" (self: Font) -> TypedArray(Font) {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-font_find_variation :: proc "contextless" (self: Font, variation_coordinates: Dictionary, face_index: i64, strength: f64, transform: Transform2D, spacing_top: i64, spacing_bottom: i64, spacing_space: i64, spacing_glyph: i64, baseline_offset: f64, palette_index: i64, custom_colors: PackedColorArray) -> RID {
+font_find_variation :: proc "contextless" (self: Font, variation_coordinates: Dictionary, face_index: i64 = 0, strength: f64 = 0.0, transform: Transform2D = Transform2D_IDENTITY, spacing_top: i64 = 0, spacing_bottom: i64 = 0, spacing_space: i64 = 0, spacing_glyph: i64 = 0, baseline_offset: f64 = 0.0, palette_index: i64 = 0, custom_colors: PackedColorArray = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "find_variation", 3275867622)
-	__a_variation_coordinates := transmute([1]uintptr)variation_coordinates
+	__a_variation_coordinates := container_given(variation_coordinates)
+	defer container_given_end(variation_coordinates, &__a_variation_coordinates)
 	__a_face_index := face_index
 	__a_strength := strength
 	__a_transform := transform
@@ -35179,7 +35230,7 @@ font_get_rids :: proc "contextless" (self: Font) -> TypedArray(RID) {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-font_get_height :: proc "contextless" (self: Font, font_size: i64) -> f64 {
+font_get_height :: proc "contextless" (self: Font, font_size: i64 = 16) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_height", 378113874)
 	__a_font_size := font_size
@@ -35188,7 +35239,7 @@ font_get_height :: proc "contextless" (self: Font, font_size: i64) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_get_ascent :: proc "contextless" (self: Font, font_size: i64) -> f64 {
+font_get_ascent :: proc "contextless" (self: Font, font_size: i64 = 16) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_ascent", 378113874)
 	__a_font_size := font_size
@@ -35197,7 +35248,7 @@ font_get_ascent :: proc "contextless" (self: Font, font_size: i64) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_get_descent :: proc "contextless" (self: Font, font_size: i64) -> f64 {
+font_get_descent :: proc "contextless" (self: Font, font_size: i64 = 16) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_descent", 378113874)
 	__a_font_size := font_size
@@ -35206,7 +35257,7 @@ font_get_descent :: proc "contextless" (self: Font, font_size: i64) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_get_underline_position :: proc "contextless" (self: Font, font_size: i64) -> f64 {
+font_get_underline_position :: proc "contextless" (self: Font, font_size: i64 = 16) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_underline_position", 378113874)
 	__a_font_size := font_size
@@ -35215,7 +35266,7 @@ font_get_underline_position :: proc "contextless" (self: Font, font_size: i64) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_get_underline_thickness :: proc "contextless" (self: Font, font_size: i64) -> f64 {
+font_get_underline_thickness :: proc "contextless" (self: Font, font_size: i64 = 16) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_underline_thickness", 378113874)
 	__a_font_size := font_size
@@ -35315,7 +35366,7 @@ font_set_cache_capacity :: proc "contextless" (self: Font, single_line: i64, mul
 	__args := [2]gde.ConstTypePtr{&__a_single_line, &__a_multi_line}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-font_get_string_size :: proc "contextless" (self: Font, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation) -> Vector2 {
+font_get_string_size :: proc "contextless" (self: Font, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_string_size", 1868866121)
 	__a_text := transmute([1]uintptr)text
@@ -35330,7 +35381,7 @@ font_get_string_size :: proc "contextless" (self: Font, text: String, alignment:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_get_multiline_string_size :: proc "contextless" (self: Font, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, max_lines: i64, brk_flags: TextServer_LineBreakFlag, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation) -> Vector2 {
+font_get_multiline_string_size :: proc "contextless" (self: Font, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, max_lines: i64 = -1, brk_flags: TextServer_LineBreakFlag = 3, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "get_multiline_string_size", 519636710)
 	__a_text := transmute([1]uintptr)text
@@ -35347,7 +35398,7 @@ font_get_multiline_string_size :: proc "contextless" (self: Font, text: String, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_draw_string :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, modulate: Color, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+font_draw_string :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, modulate: Color = Color_WHITE, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "draw_string", 1976686372)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -35364,7 +35415,7 @@ font_draw_string :: proc "contextless" (self: Font, canvas_item: RID, pos: Vecto
 	__args := [11]gde.ConstTypePtr{&__a_canvas_item, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_modulate, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-font_draw_multiline_string :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, max_lines: i64, modulate: Color, brk_flags: TextServer_LineBreakFlag, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+font_draw_multiline_string :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color_WHITE, brk_flags: TextServer_LineBreakFlag = 3, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "draw_multiline_string", 2686601589)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -35383,7 +35434,7 @@ font_draw_multiline_string :: proc "contextless" (self: Font, canvas_item: RID, 
 	__args := [13]gde.ConstTypePtr{&__a_canvas_item, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_max_lines, &__a_modulate, &__a_brk_flags, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-font_draw_string_outline :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, size: i64, modulate: Color, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+font_draw_string_outline :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color_WHITE, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "draw_string_outline", 701417663)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -35401,7 +35452,7 @@ font_draw_string_outline :: proc "contextless" (self: Font, canvas_item: RID, po
 	__args := [12]gde.ConstTypePtr{&__a_canvas_item, &__a_pos, &__a_text, &__a_alignment, &__a_width, &__a_font_size, &__a_size, &__a_modulate, &__a_justification_flags, &__a_direction, &__a_orientation, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-font_draw_multiline_string_outline :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment, width: f64, font_size: i64, max_lines: i64, size: i64, modulate: Color, brk_flags: TextServer_LineBreakFlag, justification_flags: TextServer_JustificationFlag, direction: TextServer_Direction, orientation: TextServer_Orientation, oversampling: f64) {
+font_draw_multiline_string_outline :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, text: String, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_LEFT, width: f64 = -1, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color_WHITE, brk_flags: TextServer_LineBreakFlag = 3, justification_flags: TextServer_JustificationFlag = 3, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "draw_multiline_string_outline", 4147839237)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -35431,7 +35482,7 @@ font_get_char_size :: proc "contextless" (self: Font, char: i64, font_size: i64)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_draw_char :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, modulate: Color, oversampling: f64) -> f64 {
+font_draw_char :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, modulate: Color = Color_WHITE, oversampling: f64 = 0.0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "draw_char", 3500170256)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -35445,7 +35496,7 @@ font_draw_char :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-font_draw_char_outline :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, size: i64, modulate: Color, oversampling: f64) -> f64 {
+font_draw_char_outline :: proc "contextless" (self: Font, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, size: i64 = -1, modulate: Color = Color_WHITE, oversampling: f64 = 0.0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Font", "draw_char_outline", 1684114874)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -35853,7 +35904,8 @@ font_file_set_variation_coordinates :: proc "contextless" (self: FontFile, cache
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FontFile", "set_variation_coordinates", 64545446)
 	__a_cache_index := cache_index
-	__a_variation_coordinates := transmute([1]uintptr)variation_coordinates
+	__a_variation_coordinates := container_given(variation_coordinates)
+	defer container_given_end(variation_coordinates, &__a_variation_coordinates)
 	__args := [2]gde.ConstTypePtr{&__a_cache_index, &__a_variation_coordinates}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -36382,7 +36434,8 @@ font_file_get_script_support_overrides :: proc "contextless" (self: FontFile) ->
 font_file_set_opentype_feature_overrides :: proc "contextless" (self: FontFile, overrides: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FontFile", "set_opentype_feature_overrides", 4155329257)
-	__a_overrides := transmute([1]uintptr)overrides
+	__a_overrides := container_given(overrides)
+	defer container_given_end(overrides, &__a_overrides)
 	__args := [1]gde.ConstTypePtr{&__a_overrides}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -36432,7 +36485,8 @@ font_variation_get_base_font :: proc "contextless" (self: FontVariation) -> Font
 font_variation_set_variation_opentype :: proc "contextless" (self: FontVariation, coords: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FontVariation", "set_variation_opentype", 4155329257)
-	__a_coords := transmute([1]uintptr)coords
+	__a_coords := container_given(coords)
+	defer container_given_end(coords, &__a_coords)
 	__args := [1]gde.ConstTypePtr{&__a_coords}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -36488,7 +36542,8 @@ font_variation_get_variation_transform :: proc "contextless" (self: FontVariatio
 font_variation_set_opentype_features :: proc "contextless" (self: FontVariation, features: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FontVariation", "set_opentype_features", 4155329257)
-	__a_features := transmute([1]uintptr)features
+	__a_features := container_given(features)
+	defer container_given_end(features, &__a_features)
 	__args := [1]gde.ConstTypePtr{&__a_features}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -36545,8 +36600,10 @@ font_variation_set_palette_custom_colors :: proc "contextless" (self: FontVariat
 framebuffer_cache_rd_get_cache_multipass :: proc "contextless" (textures: TypedArray(RID), passes: TypedArray(RDFramebufferPass), views: i64) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "FramebufferCacheRD", "get_cache_multipass", 3437881813)
-	__a_textures := transmute([1]uintptr)textures
-	__a_passes := transmute([1]uintptr)passes
+	__a_textures := container_given(textures)
+	defer container_given_end(textures, &__a_textures)
+	__a_passes := container_given(passes)
+	defer container_given_end(passes, &__a_passes)
 	__a_views := views
 	__args := [3]gde.ConstTypePtr{&__a_textures, &__a_passes, &__a_views}
 	__ret: RID
@@ -36834,6 +36891,7 @@ gd_script_new :: proc "contextless" (self: GDScript, rest: ..Variant) -> Variant
 	if len(rest) > 32 { fail("odin: too many arguments", "GDScript.new") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("GDScript.new", nil, &__err) }
 	return __ret
 }
 // Owns a reference: release it.
@@ -36869,7 +36927,8 @@ gd_script_language_protocol_is_initialized :: proc "contextless" (self: GDScript
 gd_script_language_protocol_initialize :: proc "contextless" (self: GDScriptLanguageProtocol, params: Dictionary) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptLanguageProtocol", "initialize", 3762224011)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -36896,7 +36955,7 @@ gd_script_language_protocol_on_client_disconnected :: proc "contextless" (self: 
 	__args := [1]gde.ConstTypePtr{&__a_client_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-gd_script_language_protocol_notify_client :: proc "contextless" (self: GDScriptLanguageProtocol, method: String, params: Variant, client_id: i64) {
+gd_script_language_protocol_notify_client :: proc "contextless" (self: GDScriptLanguageProtocol, method: String, params: Variant = {}, client_id: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptLanguageProtocol", "notify_client", 2511212011)
 	__a_method := transmute([1]uintptr)method
@@ -36950,7 +37009,8 @@ gd_script_text_document_didSave :: proc "contextless" (self: GDScriptTextDocumen
 gd_script_text_document_nativeSymbol :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "nativeSymbol", 3762224011)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -36959,7 +37019,8 @@ gd_script_text_document_nativeSymbol :: proc "contextless" (self: GDScriptTextDo
 gd_script_text_document_documentSymbol :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "documentSymbol", 3877611628)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -36968,7 +37029,8 @@ gd_script_text_document_documentSymbol :: proc "contextless" (self: GDScriptText
 gd_script_text_document_completion :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "completion", 3877611628)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -36977,7 +37039,8 @@ gd_script_text_document_completion :: proc "contextless" (self: GDScriptTextDocu
 gd_script_text_document_resolve :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "resolve", 1333564645)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Dictionary
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -36986,7 +37049,8 @@ gd_script_text_document_resolve :: proc "contextless" (self: GDScriptTextDocumen
 gd_script_text_document_rename :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "rename", 1333564645)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Dictionary
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -36995,7 +37059,8 @@ gd_script_text_document_rename :: proc "contextless" (self: GDScriptTextDocument
 gd_script_text_document_prepareRename :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "prepareRename", 3762224011)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37004,7 +37069,8 @@ gd_script_text_document_prepareRename :: proc "contextless" (self: GDScriptTextD
 gd_script_text_document_references :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "references", 3877611628)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37013,7 +37079,8 @@ gd_script_text_document_references :: proc "contextless" (self: GDScriptTextDocu
 gd_script_text_document_documentLink :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "documentLink", 3877611628)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37022,7 +37089,8 @@ gd_script_text_document_documentLink :: proc "contextless" (self: GDScriptTextDo
 gd_script_text_document_hover :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "hover", 3762224011)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37031,7 +37099,8 @@ gd_script_text_document_hover :: proc "contextless" (self: GDScriptTextDocument,
 gd_script_text_document_definition :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "definition", 3877611628)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37040,7 +37109,8 @@ gd_script_text_document_definition :: proc "contextless" (self: GDScriptTextDocu
 gd_script_text_document_declaration :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "declaration", 3762224011)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37049,7 +37119,8 @@ gd_script_text_document_declaration :: proc "contextless" (self: GDScriptTextDoc
 gd_script_text_document_signatureHelp :: proc "contextless" (self: GDScriptTextDocument, params: Dictionary) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptTextDocument", "signatureHelp", 3762224011)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -37094,7 +37165,8 @@ gd_script_workspace_generate_script_api :: proc "contextless" (self: GDScriptWor
 gd_script_workspace_didDeleteFiles :: proc "contextless" (self: GDScriptWorkspace, params: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GDScriptWorkspace", "didDeleteFiles", 4155329257)
-	__a_params := transmute([1]uintptr)params
+	__a_params := container_given(params)
+	defer container_given_end(params, &__a_params)
 	__args := [1]gde.ConstTypePtr{&__a_params}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -37128,7 +37200,8 @@ gd_script_workspace_publish_diagnostics :: proc "contextless" (self: GDScriptWor
 gltf_accessor_from_dictionary :: proc "contextless" (dictionary: Dictionary) -> GLTFAccessor {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFAccessor", "from_dictionary", 3495091019)
-	__a_dictionary := transmute([1]uintptr)dictionary
+	__a_dictionary := container_given(dictionary)
+	defer container_given_end(dictionary, &__a_dictionary)
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: GLTFAccessor
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -37409,7 +37482,8 @@ gltf_buffer_view_load_buffer_view_data :: proc "contextless" (self: GLTFBufferVi
 gltf_buffer_view_from_dictionary :: proc "contextless" (dictionary: Dictionary) -> GLTFBufferView {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFBufferView", "from_dictionary", 2594413512)
-	__a_dictionary := transmute([1]uintptr)dictionary
+	__a_dictionary := container_given(dictionary)
+	defer container_given_end(dictionary, &__a_dictionary)
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: GLTFBufferView
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -37527,7 +37601,8 @@ gltf_camera_to_node :: proc "contextless" (self: GLTFCamera) -> Camera3D {
 gltf_camera_from_dictionary :: proc "contextless" (dictionary: Dictionary) -> GLTFCamera {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFCamera", "from_dictionary", 2495512509)
-	__a_dictionary := transmute([1]uintptr)dictionary
+	__a_dictionary := container_given(dictionary)
+	defer container_given_end(dictionary, &__a_dictionary)
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: GLTFCamera
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -37708,7 +37783,7 @@ gltf_document_get_visibility_mode :: proc "contextless" (self: GLTFDocument) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-gltf_document_append_from_file :: proc "contextless" (self: GLTFDocument, path: String, state: GLTFState, flags: i64, base_path: String) -> Error {
+gltf_document_append_from_file :: proc "contextless" (self: GLTFDocument, path: String, state: GLTFState, flags: i64 = 0, base_path: String = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFDocument", "append_from_file", 866380864)
 	__a_path := transmute([1]uintptr)path
@@ -37720,7 +37795,7 @@ gltf_document_append_from_file :: proc "contextless" (self: GLTFDocument, path: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-gltf_document_append_from_buffer :: proc "contextless" (self: GLTFDocument, bytes: PackedByteArray, base_path: String, state: GLTFState, flags: i64) -> Error {
+gltf_document_append_from_buffer :: proc "contextless" (self: GLTFDocument, bytes: PackedByteArray, base_path: String, state: GLTFState, flags: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFDocument", "append_from_buffer", 1616081266)
 	__a_bytes := transmute([2]uintptr)bytes
@@ -37732,7 +37807,7 @@ gltf_document_append_from_buffer :: proc "contextless" (self: GLTFDocument, byte
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-gltf_document_append_from_scene :: proc "contextless" (self: GLTFDocument, node: Node, state: GLTFState, flags: i64) -> Error {
+gltf_document_append_from_scene :: proc "contextless" (self: GLTFDocument, node: Node, state: GLTFState, flags: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFDocument", "append_from_scene", 1622574258)
 	__a_node := rawptr(node)
@@ -37743,7 +37818,7 @@ gltf_document_append_from_scene :: proc "contextless" (self: GLTFDocument, node:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-gltf_document_generate_scene :: proc "contextless" (self: GLTFDocument, state: GLTFState, bake_fps: f64, trimming: bool, remove_immutable_tracks: bool) -> Node {
+gltf_document_generate_scene :: proc "contextless" (self: GLTFDocument, state: GLTFState, bake_fps: f64 = 30, trimming: bool = false, remove_immutable_tracks: bool = true) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFDocument", "generate_scene", 596118388)
 	__a_state := rawptr(state)
@@ -37798,7 +37873,7 @@ gltf_document_export_object_model_property :: proc "contextless" (state: GLTFSta
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
-gltf_document_register_gltf_document_extension :: proc "contextless" (extension: GLTFDocumentExtension, first_priority: bool) {
+gltf_document_register_gltf_document_extension :: proc "contextless" (extension: GLTFDocumentExtension, first_priority: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFDocument", "register_gltf_document_extension", 3752678331)
 	__a_extension := rawptr(extension)
@@ -37841,7 +37916,8 @@ gltf_light_to_node :: proc "contextless" (self: GLTFLight) -> Light3D {
 gltf_light_from_dictionary :: proc "contextless" (dictionary: Dictionary) -> GLTFLight {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFLight", "from_dictionary", 4057087208)
-	__a_dictionary := transmute([1]uintptr)dictionary
+	__a_dictionary := container_given(dictionary)
+	defer container_given_end(dictionary, &__a_dictionary)
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: GLTFLight
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -38008,7 +38084,8 @@ gltf_mesh_get_instance_materials :: proc "contextless" (self: GLTFMesh) -> Typed
 gltf_mesh_set_instance_materials :: proc "contextless" (self: GLTFMesh, instance_materials: TypedArray(Material)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFMesh", "set_instance_materials", 381264803)
-	__a_instance_materials := transmute([1]uintptr)instance_materials
+	__a_instance_materials := container_given(instance_materials)
+	defer container_given_end(instance_materials, &__a_instance_materials)
 	__args := [1]gde.ConstTypePtr{&__a_instance_materials}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38249,7 +38326,7 @@ gltf_node_set_additional_data :: proc "contextless" (self: GLTFNode, extension_n
 	__args := [2]gde.ConstTypePtr{&__a_extension_name, &__a_additional_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-gltf_node_get_scene_node_path :: proc "contextless" (self: GLTFNode, gltf_state: GLTFState, handle_skeletons: bool) -> NodePath {
+gltf_node_get_scene_node_path :: proc "contextless" (self: GLTFNode, gltf_state: GLTFState, handle_skeletons: bool = true) -> NodePath {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFNode", "get_scene_node_path", 573359477)
 	__a_gltf_state := rawptr(gltf_state)
@@ -38328,7 +38405,8 @@ gltf_object_model_property_has_node_paths :: proc "contextless" (self: GLTFObjec
 gltf_object_model_property_set_node_paths :: proc "contextless" (self: GLTFObjectModelProperty, node_paths: TypedArray(NodePath)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFObjectModelProperty", "set_node_paths", 381264803)
-	__a_node_paths := transmute([1]uintptr)node_paths
+	__a_node_paths := container_given(node_paths)
+	defer container_given_end(node_paths, &__a_node_paths)
 	__args := [1]gde.ConstTypePtr{&__a_node_paths}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38363,7 +38441,8 @@ gltf_object_model_property_has_json_pointers :: proc "contextless" (self: GLTFOb
 gltf_object_model_property_set_json_pointers :: proc "contextless" (self: GLTFObjectModelProperty, json_pointers: TypedArray(PackedStringArray)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFObjectModelProperty", "set_json_pointers", 381264803)
-	__a_json_pointers := transmute([1]uintptr)json_pointers
+	__a_json_pointers := container_given(json_pointers)
+	defer container_given_end(json_pointers, &__a_json_pointers)
 	__args := [1]gde.ConstTypePtr{&__a_json_pointers}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38410,7 +38489,8 @@ gltf_physics_body_to_node :: proc "contextless" (self: GLTFPhysicsBody) -> Colli
 gltf_physics_body_from_dictionary :: proc "contextless" (dictionary: Dictionary) -> GLTFPhysicsBody {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFPhysicsBody", "from_dictionary", 1177544336)
-	__a_dictionary := transmute([1]uintptr)dictionary
+	__a_dictionary := container_given(dictionary)
+	defer container_given_end(dictionary, &__a_dictionary)
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: GLTFPhysicsBody
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -38545,7 +38625,7 @@ gltf_physics_shape_from_node :: proc "contextless" (shape_node: CollisionShape3D
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
-gltf_physics_shape_to_node :: proc "contextless" (self: GLTFPhysicsShape, cache_shapes: bool) -> CollisionShape3D {
+gltf_physics_shape_to_node :: proc "contextless" (self: GLTFPhysicsShape, cache_shapes: bool = false) -> CollisionShape3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFPhysicsShape", "to_node", 563689933)
 	__a_cache_shapes := u8(cache_shapes)
@@ -38565,7 +38645,7 @@ gltf_physics_shape_from_resource :: proc "contextless" (shape_resource: Shape3D)
 	return __ret
 }
 // Owns a reference: release it.
-gltf_physics_shape_to_resource :: proc "contextless" (self: GLTFPhysicsShape, cache_shapes: bool) -> Shape3D {
+gltf_physics_shape_to_resource :: proc "contextless" (self: GLTFPhysicsShape, cache_shapes: bool = false) -> Shape3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFPhysicsShape", "to_resource", 1913542110)
 	__a_cache_shapes := u8(cache_shapes)
@@ -38578,7 +38658,8 @@ gltf_physics_shape_to_resource :: proc "contextless" (self: GLTFPhysicsShape, ca
 gltf_physics_shape_from_dictionary :: proc "contextless" (dictionary: Dictionary) -> GLTFPhysicsShape {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFPhysicsShape", "from_dictionary", 2390691823)
-	__a_dictionary := transmute([1]uintptr)dictionary
+	__a_dictionary := container_given(dictionary)
+	defer container_given_end(dictionary, &__a_dictionary)
 	__args := [1]gde.ConstTypePtr{&__a_dictionary}
 	__ret: GLTFPhysicsShape
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -38735,7 +38816,8 @@ gltf_skeleton_get_unique_names :: proc "contextless" (self: GLTFSkeleton) -> Typ
 gltf_skeleton_set_unique_names :: proc "contextless" (self: GLTFSkeleton, unique_names: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFSkeleton", "set_unique_names", 381264803)
-	__a_unique_names := transmute([1]uintptr)unique_names
+	__a_unique_names := container_given(unique_names)
+	defer container_given_end(unique_names, &__a_unique_names)
 	__args := [1]gde.ConstTypePtr{&__a_unique_names}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38749,7 +38831,8 @@ gltf_skeleton_get_godot_bone_node :: proc "contextless" (self: GLTFSkeleton) -> 
 gltf_skeleton_set_godot_bone_node :: proc "contextless" (self: GLTFSkeleton, godot_bone_node: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFSkeleton", "set_godot_bone_node", 4155329257)
-	__a_godot_bone_node := transmute([1]uintptr)godot_bone_node
+	__a_godot_bone_node := container_given(godot_bone_node)
+	defer container_given_end(godot_bone_node, &__a_godot_bone_node)
 	__args := [1]gde.ConstTypePtr{&__a_godot_bone_node}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38807,7 +38890,8 @@ gltf_skin_get_inverse_binds :: proc "contextless" (self: GLTFSkin) -> TypedArray
 gltf_skin_set_inverse_binds :: proc "contextless" (self: GLTFSkin, inverse_binds: TypedArray(Transform3D)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFSkin", "set_inverse_binds", 381264803)
-	__a_inverse_binds := transmute([1]uintptr)inverse_binds
+	__a_inverse_binds := container_given(inverse_binds)
+	defer container_given_end(inverse_binds, &__a_inverse_binds)
 	__args := [1]gde.ConstTypePtr{&__a_inverse_binds}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38877,7 +38961,8 @@ gltf_skin_get_joint_i_to_bone_i :: proc "contextless" (self: GLTFSkin) -> Dictio
 gltf_skin_set_joint_i_to_bone_i :: proc "contextless" (self: GLTFSkin, joint_i_to_bone_i: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFSkin", "set_joint_i_to_bone_i", 4155329257)
-	__a_joint_i_to_bone_i := transmute([1]uintptr)joint_i_to_bone_i
+	__a_joint_i_to_bone_i := container_given(joint_i_to_bone_i)
+	defer container_given_end(joint_i_to_bone_i, &__a_joint_i_to_bone_i)
 	__args := [1]gde.ConstTypePtr{&__a_joint_i_to_bone_i}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -38891,7 +38976,8 @@ gltf_skin_get_joint_i_to_name :: proc "contextless" (self: GLTFSkin) -> Dictiona
 gltf_skin_set_joint_i_to_name :: proc "contextless" (self: GLTFSkin, joint_i_to_name: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFSkin", "set_joint_i_to_name", 4155329257)
-	__a_joint_i_to_name := transmute([1]uintptr)joint_i_to_name
+	__a_joint_i_to_name := container_given(joint_i_to_name)
+	defer container_given_end(joint_i_to_name, &__a_joint_i_to_name)
 	__args := [1]gde.ConstTypePtr{&__a_joint_i_to_name}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39021,7 +39107,8 @@ gltf_state_get_json :: proc "contextless" (self: GLTFState) -> Dictionary {
 gltf_state_set_json :: proc "contextless" (self: GLTFState, json: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_json", 4155329257)
-	__a_json := transmute([1]uintptr)json
+	__a_json := container_given(json)
+	defer container_given_end(json, &__a_json)
 	__args := [1]gde.ConstTypePtr{&__a_json}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39105,7 +39192,8 @@ gltf_state_get_nodes :: proc "contextless" (self: GLTFState) -> TypedArray(GLTFN
 gltf_state_set_nodes :: proc "contextless" (self: GLTFState, nodes: TypedArray(GLTFNode)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_nodes", 381264803)
-	__a_nodes := transmute([1]uintptr)nodes
+	__a_nodes := container_given(nodes)
+	defer container_given_end(nodes, &__a_nodes)
 	__args := [1]gde.ConstTypePtr{&__a_nodes}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39119,7 +39207,8 @@ gltf_state_get_buffers :: proc "contextless" (self: GLTFState) -> TypedArray(Pac
 gltf_state_set_buffers :: proc "contextless" (self: GLTFState, buffers: TypedArray(PackedByteArray)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_buffers", 381264803)
-	__a_buffers := transmute([1]uintptr)buffers
+	__a_buffers := container_given(buffers)
+	defer container_given_end(buffers, &__a_buffers)
 	__args := [1]gde.ConstTypePtr{&__a_buffers}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39133,7 +39222,8 @@ gltf_state_get_buffer_views :: proc "contextless" (self: GLTFState) -> TypedArra
 gltf_state_set_buffer_views :: proc "contextless" (self: GLTFState, buffer_views: TypedArray(GLTFBufferView)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_buffer_views", 381264803)
-	__a_buffer_views := transmute([1]uintptr)buffer_views
+	__a_buffer_views := container_given(buffer_views)
+	defer container_given_end(buffer_views, &__a_buffer_views)
 	__args := [1]gde.ConstTypePtr{&__a_buffer_views}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39147,7 +39237,8 @@ gltf_state_get_accessors :: proc "contextless" (self: GLTFState) -> TypedArray(G
 gltf_state_set_accessors :: proc "contextless" (self: GLTFState, accessors: TypedArray(GLTFAccessor)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_accessors", 381264803)
-	__a_accessors := transmute([1]uintptr)accessors
+	__a_accessors := container_given(accessors)
+	defer container_given_end(accessors, &__a_accessors)
 	__args := [1]gde.ConstTypePtr{&__a_accessors}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39161,7 +39252,8 @@ gltf_state_get_meshes :: proc "contextless" (self: GLTFState) -> TypedArray(GLTF
 gltf_state_set_meshes :: proc "contextless" (self: GLTFState, meshes: TypedArray(GLTFMesh)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_meshes", 381264803)
-	__a_meshes := transmute([1]uintptr)meshes
+	__a_meshes := container_given(meshes)
+	defer container_given_end(meshes, &__a_meshes)
 	__args := [1]gde.ConstTypePtr{&__a_meshes}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39193,7 +39285,8 @@ gltf_state_get_materials :: proc "contextless" (self: GLTFState) -> TypedArray(M
 gltf_state_set_materials :: proc "contextless" (self: GLTFState, materials: TypedArray(Material)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_materials", 381264803)
-	__a_materials := transmute([1]uintptr)materials
+	__a_materials := container_given(materials)
+	defer container_given_end(materials, &__a_materials)
 	__args := [1]gde.ConstTypePtr{&__a_materials}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39263,7 +39356,8 @@ gltf_state_get_textures :: proc "contextless" (self: GLTFState) -> TypedArray(GL
 gltf_state_set_textures :: proc "contextless" (self: GLTFState, textures: TypedArray(GLTFTexture)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_textures", 381264803)
-	__a_textures := transmute([1]uintptr)textures
+	__a_textures := container_given(textures)
+	defer container_given_end(textures, &__a_textures)
 	__args := [1]gde.ConstTypePtr{&__a_textures}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39277,7 +39371,8 @@ gltf_state_get_texture_samplers :: proc "contextless" (self: GLTFState) -> Typed
 gltf_state_set_texture_samplers :: proc "contextless" (self: GLTFState, texture_samplers: TypedArray(GLTFTextureSampler)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_texture_samplers", 381264803)
-	__a_texture_samplers := transmute([1]uintptr)texture_samplers
+	__a_texture_samplers := container_given(texture_samplers)
+	defer container_given_end(texture_samplers, &__a_texture_samplers)
 	__args := [1]gde.ConstTypePtr{&__a_texture_samplers}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39291,7 +39386,8 @@ gltf_state_get_images :: proc "contextless" (self: GLTFState) -> TypedArray(Text
 gltf_state_set_images :: proc "contextless" (self: GLTFState, images: TypedArray(Texture2D)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_images", 381264803)
-	__a_images := transmute([1]uintptr)images
+	__a_images := container_given(images)
+	defer container_given_end(images, &__a_images)
 	__args := [1]gde.ConstTypePtr{&__a_images}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39305,7 +39401,8 @@ gltf_state_get_skins :: proc "contextless" (self: GLTFState) -> TypedArray(GLTFS
 gltf_state_set_skins :: proc "contextless" (self: GLTFState, skins: TypedArray(GLTFSkin)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_skins", 381264803)
-	__a_skins := transmute([1]uintptr)skins
+	__a_skins := container_given(skins)
+	defer container_given_end(skins, &__a_skins)
 	__args := [1]gde.ConstTypePtr{&__a_skins}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39319,7 +39416,8 @@ gltf_state_get_cameras :: proc "contextless" (self: GLTFState) -> TypedArray(GLT
 gltf_state_set_cameras :: proc "contextless" (self: GLTFState, cameras: TypedArray(GLTFCamera)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_cameras", 381264803)
-	__a_cameras := transmute([1]uintptr)cameras
+	__a_cameras := container_given(cameras)
+	defer container_given_end(cameras, &__a_cameras)
 	__args := [1]gde.ConstTypePtr{&__a_cameras}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39333,7 +39431,8 @@ gltf_state_get_lights :: proc "contextless" (self: GLTFState) -> TypedArray(GLTF
 gltf_state_set_lights :: proc "contextless" (self: GLTFState, lights: TypedArray(GLTFLight)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_lights", 381264803)
-	__a_lights := transmute([1]uintptr)lights
+	__a_lights := container_given(lights)
+	defer container_given_end(lights, &__a_lights)
 	__args := [1]gde.ConstTypePtr{&__a_lights}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39347,7 +39446,8 @@ gltf_state_get_unique_names :: proc "contextless" (self: GLTFState) -> TypedArra
 gltf_state_set_unique_names :: proc "contextless" (self: GLTFState, unique_names: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_unique_names", 381264803)
-	__a_unique_names := transmute([1]uintptr)unique_names
+	__a_unique_names := container_given(unique_names)
+	defer container_given_end(unique_names, &__a_unique_names)
 	__args := [1]gde.ConstTypePtr{&__a_unique_names}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39361,7 +39461,8 @@ gltf_state_get_unique_animation_names :: proc "contextless" (self: GLTFState) ->
 gltf_state_set_unique_animation_names :: proc "contextless" (self: GLTFState, unique_animation_names: TypedArray(String)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_unique_animation_names", 381264803)
-	__a_unique_animation_names := transmute([1]uintptr)unique_animation_names
+	__a_unique_animation_names := container_given(unique_animation_names)
+	defer container_given_end(unique_animation_names, &__a_unique_animation_names)
 	__args := [1]gde.ConstTypePtr{&__a_unique_animation_names}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39375,7 +39476,8 @@ gltf_state_get_skeletons :: proc "contextless" (self: GLTFState) -> TypedArray(G
 gltf_state_set_skeletons :: proc "contextless" (self: GLTFState, skeletons: TypedArray(GLTFSkeleton)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_skeletons", 381264803)
-	__a_skeletons := transmute([1]uintptr)skeletons
+	__a_skeletons := container_given(skeletons)
+	defer container_given_end(skeletons, &__a_skeletons)
 	__args := [1]gde.ConstTypePtr{&__a_skeletons}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39417,7 +39519,8 @@ gltf_state_get_animations :: proc "contextless" (self: GLTFState) -> TypedArray(
 gltf_state_set_animations :: proc "contextless" (self: GLTFState, animations: TypedArray(GLTFAnimation)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GLTFState", "set_animations", 381264803)
-	__a_animations := transmute([1]uintptr)animations
+	__a_animations := container_given(animations)
+	defer container_given_end(animations, &__a_animations)
 	__args := [1]gde.ConstTypePtr{&__a_animations}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -39694,7 +39797,7 @@ gpu_particles2d_set_interp_to_end :: proc "contextless" (self: GPUParticles2D, i
 	__args := [1]gde.ConstTypePtr{&__a_interp}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-gpu_particles2d_request_particles_process :: proc "contextless" (self: GPUParticles2D, process_time: f64, process_time_residual: f64) {
+gpu_particles2d_request_particles_process :: proc "contextless" (self: GPUParticles2D, process_time: f64, process_time_residual: f64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GPUParticles2D", "request_particles_process", 2019720106)
 	__a_process_time := process_time
@@ -39851,7 +39954,7 @@ gpu_particles2d_capture_rect :: proc "contextless" (self: GPUParticles2D) -> Rec
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-gpu_particles2d_restart :: proc "contextless" (self: GPUParticles2D, keep_seed: bool) {
+gpu_particles2d_restart :: proc "contextless" (self: GPUParticles2D, keep_seed: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GPUParticles2D", "restart", 107499316)
 	__a_keep_seed := u8(keep_seed)
@@ -40306,7 +40409,7 @@ gpu_particles3d_get_skin :: proc "contextless" (self: GPUParticles3D) -> Skin {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-gpu_particles3d_restart :: proc "contextless" (self: GPUParticles3D, keep_seed: bool) {
+gpu_particles3d_restart :: proc "contextless" (self: GPUParticles3D, keep_seed: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GPUParticles3D", "restart", 107499316)
 	__a_keep_seed := u8(keep_seed)
@@ -40436,7 +40539,7 @@ gpu_particles3d_get_amount_ratio :: proc "contextless" (self: GPUParticles3D) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-gpu_particles3d_request_particles_process :: proc "contextless" (self: GPUParticles3D, process_time: f64, process_time_residual: f64) {
+gpu_particles3d_request_particles_process :: proc "contextless" (self: GPUParticles3D, process_time: f64, process_time_residual: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GPUParticles3D", "request_particles_process", 66938510)
 	__a_process_time := process_time
@@ -41128,7 +41231,7 @@ geometry2d_intersect_polyline_with_polygon :: proc "contextless" (self: Geometry
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-geometry2d_offset_polygon :: proc "contextless" (self: Geometry2D, polygon: PackedVector2Array, delta: f64, join_type: Geometry2D_PolyJoinType) -> TypedArray(PackedVector2Array) {
+geometry2d_offset_polygon :: proc "contextless" (self: Geometry2D, polygon: PackedVector2Array, delta: f64, join_type: Geometry2D_PolyJoinType = .JOIN_SQUARE) -> TypedArray(PackedVector2Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Geometry2D", "offset_polygon", 1275354010)
 	__a_polygon := transmute([2]uintptr)polygon
@@ -41139,7 +41242,7 @@ geometry2d_offset_polygon :: proc "contextless" (self: Geometry2D, polygon: Pack
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-geometry2d_offset_polyline :: proc "contextless" (self: Geometry2D, polyline: PackedVector2Array, delta: f64, join_type: Geometry2D_PolyJoinType, end_type: Geometry2D_PolyEndType) -> TypedArray(PackedVector2Array) {
+geometry2d_offset_polyline :: proc "contextless" (self: Geometry2D, polyline: PackedVector2Array, delta: f64, join_type: Geometry2D_PolyJoinType = .JOIN_SQUARE, end_type: Geometry2D_PolyEndType = .END_SQUARE) -> TypedArray(PackedVector2Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Geometry2D", "offset_polyline", 2328231778)
 	__a_polyline := transmute([2]uintptr)polyline
@@ -41173,7 +41276,8 @@ geometry2d_bresenham_line :: proc "contextless" (self: Geometry2D, from: Vector2
 geometry3d_compute_convex_mesh_points :: proc "contextless" (self: Geometry3D, planes: TypedArray(Plane)) -> PackedVector3Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Geometry3D", "compute_convex_mesh_points", 1936902142)
-	__a_planes := transmute([1]uintptr)planes
+	__a_planes := container_given(planes)
+	defer container_given_end(planes, &__a_planes)
 	__args := [1]gde.ConstTypePtr{&__a_planes}
 	__ret: PackedVector3Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -41188,7 +41292,7 @@ geometry3d_build_box_planes :: proc "contextless" (self: Geometry3D, extents: Ve
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-geometry3d_build_cylinder_planes :: proc "contextless" (self: Geometry3D, radius: f64, height: f64, sides: i64, axis: Vector3_Axis) -> TypedArray(Plane) {
+geometry3d_build_cylinder_planes :: proc "contextless" (self: Geometry3D, radius: f64, height: f64, sides: i64, axis: Vector3_Axis = .AXIS_Z) -> TypedArray(Plane) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Geometry3D", "build_cylinder_planes", 449920067)
 	__a_radius := radius
@@ -41200,7 +41304,7 @@ geometry3d_build_cylinder_planes :: proc "contextless" (self: Geometry3D, radius
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-geometry3d_build_capsule_planes :: proc "contextless" (self: Geometry3D, radius: f64, height: f64, sides: i64, lats: i64, axis: Vector3_Axis) -> TypedArray(Plane) {
+geometry3d_build_capsule_planes :: proc "contextless" (self: Geometry3D, radius: f64, height: f64, sides: i64, lats: i64, axis: Vector3_Axis = .AXIS_Z) -> TypedArray(Plane) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Geometry3D", "build_capsule_planes", 2113592876)
 	__a_radius := radius
@@ -41314,7 +41418,8 @@ geometry3d_segment_intersects_convex :: proc "contextless" (self: Geometry3D, fr
 	__mb := method_bind_once(&__mb_word, "Geometry3D", "segment_intersects_convex", 537425332)
 	__a_from := from
 	__a_to := to
-	__a_planes := transmute([1]uintptr)planes
+	__a_planes := container_given(planes)
+	defer container_given_end(planes, &__a_planes)
 	__args := [3]gde.ConstTypePtr{&__a_from, &__a_to, &__a_planes}
 	__ret: PackedVector3Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -41884,7 +41989,7 @@ gradient_texture2d_get_repeat :: proc "contextless" (self: GradientTexture2D) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-graph_edit_connect_node :: proc "contextless" (self: GraphEdit, from_node: StringName, from_port: i64, to_node: StringName, to_port: i64, keep_alive: bool) -> Error {
+graph_edit_connect_node :: proc "contextless" (self: GraphEdit, from_node: StringName, from_port: i64, to_node: StringName, to_port: i64, keep_alive: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GraphEdit", "connect_node", 1376144231)
 	__a_from_node := transmute([1]uintptr)from_node
@@ -41933,7 +42038,8 @@ graph_edit_set_connection_activity :: proc "contextless" (self: GraphEdit, from_
 graph_edit_set_connections :: proc "contextless" (self: GraphEdit, connections: TypedArray(Dictionary)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GraphEdit", "set_connections", 381264803)
-	__a_connections := transmute([1]uintptr)connections
+	__a_connections := container_given(connections)
+	defer container_given_end(connections, &__a_connections)
 	__args := [1]gde.ConstTypePtr{&__a_connections}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -41954,7 +42060,7 @@ graph_edit_get_connection_count :: proc "contextless" (self: GraphEdit, from_nod
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-graph_edit_get_closest_connection_at_point :: proc "contextless" (self: GraphEdit, point: Vector2, max_distance: f64) -> Dictionary {
+graph_edit_get_closest_connection_at_point :: proc "contextless" (self: GraphEdit, point: Vector2, max_distance: f64 = 4.0) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GraphEdit", "get_closest_connection_at_point", 453879819)
 	__a_point := point
@@ -42414,7 +42520,8 @@ graph_edit_is_right_disconnects_enabled :: proc "contextless" (self: GraphEdit) 
 graph_edit_set_type_names :: proc "contextless" (self: GraphEdit, type_names: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GraphEdit", "set_type_names", 4155329257)
-	__a_type_names := transmute([1]uintptr)type_names
+	__a_type_names := container_given(type_names)
+	defer container_given_end(type_names, &__a_type_names)
 	__args := [1]gde.ConstTypePtr{&__a_type_names}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -42752,7 +42859,7 @@ graph_node_get_titlebar_hbox :: proc "contextless" (self: GraphNode) -> HBoxCont
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-graph_node_set_slot :: proc "contextless" (self: GraphNode, slot_index: i64, enable_left_port: bool, type_left: i64, color_left: Color, enable_right_port: bool, type_right: i64, color_right: Color, custom_icon_left: Texture2D, custom_icon_right: Texture2D, draw_stylebox: bool) {
+graph_node_set_slot :: proc "contextless" (self: GraphNode, slot_index: i64, enable_left_port: bool, type_left: i64, color_left: Color, enable_right_port: bool, type_right: i64, color_right: Color, custom_icon_left: Texture2D = nil, custom_icon_right: Texture2D = nil, draw_stylebox: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GraphNode", "set_slot", 2873310869)
 	__a_slot_index := slot_index
@@ -43295,7 +43402,7 @@ grid_map_get_octant_size :: proc "contextless" (self: GridMap) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-grid_map_set_cell_item :: proc "contextless" (self: GridMap, position: Vector3i, item: i64, orientation: i64) {
+grid_map_set_cell_item :: proc "contextless" (self: GridMap, position: Vector3i, item: i64, orientation: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GridMap", "set_cell_item", 3449088946)
 	__a_position := position
@@ -43527,7 +43634,7 @@ grid_map_clear_baked_meshes :: proc "contextless" (self: GridMap) {
 	__mb := method_bind_once(&__mb_word, "GridMap", "clear_baked_meshes", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-grid_map_make_baked_meshes :: proc "contextless" (self: GridMap, gen_lightmap_uv: bool, lightmap_uv_texel_size: f64) {
+grid_map_make_baked_meshes :: proc "contextless" (self: GridMap, gen_lightmap_uv: bool = false, lightmap_uv_texel_size: f64 = 0.1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "GridMap", "make_baked_meshes", 3609286057)
 	__a_gen_lightmap_uv := u8(gen_lightmap_uv)
@@ -43680,7 +43787,7 @@ hmac_context_finish :: proc "contextless" (self: HMACContext) -> PackedByteArray
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-http_client_connect_to_host :: proc "contextless" (self: HTTPClient, host: String, port: i64, tls_options: TLSOptions) -> Error {
+http_client_connect_to_host :: proc "contextless" (self: HTTPClient, host: String, port: i64 = -1, tls_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "HTTPClient", "connect_to_host", 504540374)
 	__a_host := transmute([1]uintptr)host
@@ -43718,7 +43825,7 @@ http_client_request_raw :: proc "contextless" (self: HTTPClient, method: HTTPCli
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-http_client_request :: proc "contextless" (self: HTTPClient, method: HTTPClient_Method, url: String, headers: PackedStringArray, body: String) -> Error {
+http_client_request :: proc "contextless" (self: HTTPClient, method: HTTPClient_Method, url: String, headers: PackedStringArray, body: String = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "HTTPClient", "request", 3778990155)
 	__a_method := method
@@ -43845,13 +43952,14 @@ http_client_set_https_proxy :: proc "contextless" (self: HTTPClient, host: Strin
 http_client_query_string_from_dict :: proc "contextless" (self: HTTPClient, fields: Dictionary) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "HTTPClient", "query_string_from_dict", 2538086567)
-	__a_fields := transmute([1]uintptr)fields
+	__a_fields := container_given(fields)
+	defer container_given_end(fields, &__a_fields)
 	__args := [1]gde.ConstTypePtr{&__a_fields}
 	__ret: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-http_request_request :: proc "contextless" (self: HTTPRequest, url: String, custom_headers: PackedStringArray, method: HTTPClient_Method, request_data: String) -> Error {
+http_request_request :: proc "contextless" (self: HTTPRequest, url: String, custom_headers: PackedStringArray = {}, method: HTTPClient_Method = .METHOD_GET, request_data: String = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "HTTPRequest", "request", 3215244323)
 	__a_url := transmute([1]uintptr)url
@@ -43863,7 +43971,7 @@ http_request_request :: proc "contextless" (self: HTTPRequest, url: String, cust
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-http_request_request_raw :: proc "contextless" (self: HTTPRequest, url: String, custom_headers: PackedStringArray, method: HTTPClient_Method, request_data_raw: PackedByteArray) -> Error {
+http_request_request_raw :: proc "contextless" (self: HTTPRequest, url: String, custom_headers: PackedStringArray = {}, method: HTTPClient_Method = .METHOD_GET, request_data_raw: PackedByteArray = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "HTTPRequest", "request_raw", 2714829993)
 	__a_url := transmute([1]uintptr)url
@@ -44230,7 +44338,7 @@ ik_modifier3d_reset :: proc "contextless" (self: IKModifier3D) {
 	__mb := method_bind_once(&__mb_word, "IKModifier3D", "reset", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-ip_resolve_hostname :: proc "contextless" (self: IP, host: String, ip_type: IP_Type) -> String {
+ip_resolve_hostname :: proc "contextless" (self: IP, host: String, ip_type: IP_Type = .TYPE_ANY) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "IP", "resolve_hostname", 4283295457)
 	__a_host := transmute([1]uintptr)host
@@ -44240,7 +44348,7 @@ ip_resolve_hostname :: proc "contextless" (self: IP, host: String, ip_type: IP_T
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-ip_resolve_hostname_addresses :: proc "contextless" (self: IP, host: String, ip_type: IP_Type) -> PackedStringArray {
+ip_resolve_hostname_addresses :: proc "contextless" (self: IP, host: String, ip_type: IP_Type = .TYPE_ANY) -> PackedStringArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "IP", "resolve_hostname_addresses", 773767525)
 	__a_host := transmute([1]uintptr)host
@@ -44250,7 +44358,7 @@ ip_resolve_hostname_addresses :: proc "contextless" (self: IP, host: String, ip_
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-ip_resolve_hostname_queue_item :: proc "contextless" (self: IP, host: String, ip_type: IP_Type) -> i64 {
+ip_resolve_hostname_queue_item :: proc "contextless" (self: IP, host: String, ip_type: IP_Type = .TYPE_ANY) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "IP", "resolve_hostname_queue_item", 1749894742)
 	__a_host := transmute([1]uintptr)host
@@ -44308,7 +44416,7 @@ ip_get_local_interfaces :: proc "contextless" (self: IP) -> TypedArray(Dictionar
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-ip_clear_cache :: proc "contextless" (self: IP, hostname: String) {
+ip_clear_cache :: proc "contextless" (self: IP, hostname: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "IP", "clear_cache", 3005725572)
 	__a_hostname := transmute([1]uintptr)hostname
@@ -44387,7 +44495,7 @@ image_get_mipmap_offset :: proc "contextless" (self: Image, mipmap: i64) -> i64 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_resize_to_po2 :: proc "contextless" (self: Image, square: bool, interpolation: Image_Interpolation) {
+image_resize_to_po2 :: proc "contextless" (self: Image, square: bool = false, interpolation: Image_Interpolation = .INTERPOLATE_BILINEAR) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "resize_to_po2", 4189212329)
 	__a_square := u8(square)
@@ -44395,7 +44503,7 @@ image_resize_to_po2 :: proc "contextless" (self: Image, square: bool, interpolat
 	__args := [2]gde.ConstTypePtr{&__a_square, &__a_interpolation}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-image_resize :: proc "contextless" (self: Image, width: i64, height: i64, interpolation: Image_Interpolation) {
+image_resize :: proc "contextless" (self: Image, width: i64, height: i64, interpolation: Image_Interpolation = .INTERPOLATE_BILINEAR) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "resize", 994498151)
 	__a_width := width
@@ -44427,7 +44535,7 @@ image_flip_y :: proc "contextless" (self: Image) {
 	__mb := method_bind_once(&__mb_word, "Image", "flip_y", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-image_generate_mipmaps :: proc "contextless" (self: Image, renormalize: bool, preserve_alpha_test_coverage: bool, alpha_test_threshold: f64) -> Error {
+image_generate_mipmaps :: proc "contextless" (self: Image, renormalize: bool = false, preserve_alpha_test_coverage: bool = false, alpha_test_threshold: f64 = 0.5) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "generate_mipmaps", 991832544)
 	__a_renormalize := u8(renormalize)
@@ -44536,7 +44644,7 @@ image_save_png_to_buffer :: proc "contextless" (self: Image) -> PackedByteArray 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-image_save_jpg :: proc "contextless" (self: Image, path: String, quality: f64) -> Error {
+image_save_jpg :: proc "contextless" (self: Image, path: String, quality: f64 = 0.75) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "save_jpg", 2800019068)
 	__a_path := transmute([1]uintptr)path
@@ -44546,7 +44654,7 @@ image_save_jpg :: proc "contextless" (self: Image, path: String, quality: f64) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_save_jpg_to_buffer :: proc "contextless" (self: Image, quality: f64) -> PackedByteArray {
+image_save_jpg_to_buffer :: proc "contextless" (self: Image, quality: f64 = 0.75) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "save_jpg_to_buffer", 592235273)
 	__a_quality := quality
@@ -44555,7 +44663,7 @@ image_save_jpg_to_buffer :: proc "contextless" (self: Image, quality: f64) -> Pa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_save_exr :: proc "contextless" (self: Image, path: String, grayscale: bool, color_image: bool, max_linear_value: f64) -> Error {
+image_save_exr :: proc "contextless" (self: Image, path: String, grayscale: bool = false, color_image: bool = false, max_linear_value: f64 = -1.0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "save_exr", 2018602448)
 	__a_path := transmute([1]uintptr)path
@@ -44567,7 +44675,7 @@ image_save_exr :: proc "contextless" (self: Image, path: String, grayscale: bool
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_save_exr_to_buffer :: proc "contextless" (self: Image, grayscale: bool, color_image: bool, max_linear_value: f64) -> PackedByteArray {
+image_save_exr_to_buffer :: proc "contextless" (self: Image, grayscale: bool = false, color_image: bool = false, max_linear_value: f64 = -1.0) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "save_exr_to_buffer", 1477518536)
 	__a_grayscale := u8(grayscale)
@@ -44594,7 +44702,7 @@ image_save_dds_to_buffer :: proc "contextless" (self: Image) -> PackedByteArray 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-image_save_webp :: proc "contextless" (self: Image, path: String, lossy: bool, quality: f64) -> Error {
+image_save_webp :: proc "contextless" (self: Image, path: String, lossy: bool = false, quality: f64 = 0.75) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "save_webp", 2781156876)
 	__a_path := transmute([1]uintptr)path
@@ -44605,7 +44713,7 @@ image_save_webp :: proc "contextless" (self: Image, path: String, lossy: bool, q
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_save_webp_to_buffer :: proc "contextless" (self: Image, lossy: bool, quality: f64) -> PackedByteArray {
+image_save_webp_to_buffer :: proc "contextless" (self: Image, lossy: bool = false, quality: f64 = 0.75) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "save_webp_to_buffer", 1214628238)
 	__a_lossy := u8(lossy)
@@ -44629,7 +44737,7 @@ image_is_invisible :: proc "contextless" (self: Image) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-image_detect_used_channels :: proc "contextless" (self: Image, source: Image_CompressSource) -> Image_UsedChannels {
+image_detect_used_channels :: proc "contextless" (self: Image, source: Image_CompressSource = .COMPRESS_SOURCE_GENERIC) -> Image_UsedChannels {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "detect_used_channels", 2703139984)
 	__a_source := source
@@ -44638,7 +44746,7 @@ image_detect_used_channels :: proc "contextless" (self: Image, source: Image_Com
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_compress :: proc "contextless" (self: Image, mode: Image_CompressMode, source: Image_CompressSource, profile: Image_CompressProfile) -> Error {
+image_compress :: proc "contextless" (self: Image, mode: Image_CompressMode, source: Image_CompressSource = .COMPRESS_SOURCE_GENERIC, profile: Image_CompressProfile = .COMPRESS_PROFILE_AUTOMATIC) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "compress", 3872125418)
 	__a_mode := mode
@@ -44649,7 +44757,7 @@ image_compress :: proc "contextless" (self: Image, mode: Image_CompressMode, sou
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_compress_from_channels :: proc "contextless" (self: Image, mode: Image_CompressMode, channels: Image_UsedChannels, profile: Image_CompressProfile) -> Error {
+image_compress_from_channels :: proc "contextless" (self: Image, mode: Image_CompressMode, channels: Image_UsedChannels, profile: Image_CompressProfile = .COMPRESS_PROFILE_AUTOMATIC) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "compress_from_channels", 2576825933)
 	__a_mode := mode
@@ -44719,7 +44827,7 @@ image_rgbe_to_srgb :: proc "contextless" (self: Image) -> Image {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-image_bump_map_to_normal_map :: proc "contextless" (self: Image, bump_scale: f64) {
+image_bump_map_to_normal_map :: proc "contextless" (self: Image, bump_scale: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "bump_map_to_normal_map", 3423495036)
 	__a_bump_scale := bump_scale
@@ -44930,7 +45038,7 @@ image_load_exr_from_buffer :: proc "contextless" (self: Image, buffer: PackedByt
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_load_svg_from_buffer :: proc "contextless" (self: Image, buffer: PackedByteArray, scale: f64) -> Error {
+image_load_svg_from_buffer :: proc "contextless" (self: Image, buffer: PackedByteArray, scale: f64 = 1.0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "load_svg_from_buffer", 311853421)
 	__a_buffer := transmute([2]uintptr)buffer
@@ -44940,7 +45048,7 @@ image_load_svg_from_buffer :: proc "contextless" (self: Image, buffer: PackedByt
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-image_load_svg_from_string :: proc "contextless" (self: Image, svg_str: String, scale: f64) -> Error {
+image_load_svg_from_string :: proc "contextless" (self: Image, svg_str: String, scale: f64 = 1.0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Image", "load_svg_from_string", 3254053600)
 	__a_svg_str := transmute([1]uintptr)svg_str
@@ -44999,7 +45107,8 @@ image_texture3d_create :: proc "contextless" (self: ImageTexture3D, format: Imag
 	__a_height := height
 	__a_depth := depth
 	__a_use_mipmaps := u8(use_mipmaps)
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [6]gde.ConstTypePtr{&__a_format, &__a_width, &__a_height, &__a_depth, &__a_use_mipmaps, &__a_data}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -45008,14 +45117,16 @@ image_texture3d_create :: proc "contextless" (self: ImageTexture3D, format: Imag
 image_texture3d_update :: proc "contextless" (self: ImageTexture3D, data: TypedArray(Image)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ImageTexture3D", "update", 381264803)
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [1]gde.ConstTypePtr{&__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 image_texture_layered_create_from_images :: proc "contextless" (self: ImageTextureLayered, images: TypedArray(Image)) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ImageTextureLayered", "create_from_images", 2785773503)
-	__a_images := transmute([1]uintptr)images
+	__a_images := container_given(images)
+	defer container_given_end(images, &__a_images)
 	__args := [1]gde.ConstTypePtr{&__a_images}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -45029,7 +45140,7 @@ image_texture_layered_update_layer :: proc "contextless" (self: ImageTextureLaye
 	__args := [2]gde.ConstTypePtr{&__a_image, &__a_layer}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-immediate_mesh_surface_begin :: proc "contextless" (self: ImmediateMesh, primitive: Mesh_PrimitiveType, material: Material) {
+immediate_mesh_surface_begin :: proc "contextless" (self: ImmediateMesh, primitive: Mesh_PrimitiveType, material: Material = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ImmediateMesh", "surface_begin", 2794442543)
 	__a_primitive := primitive
@@ -45097,11 +45208,13 @@ immediate_mesh_clear_surfaces :: proc "contextless" (self: ImmediateMesh) {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
 // Owns a reference: release it.
-importer_mesh_merge_importer_meshes :: proc "contextless" (importer_meshes: TypedArray(ImporterMesh), relative_transforms: TypedArray(Transform3D), deduplicate_surfaces: bool) -> ImporterMesh {
+importer_mesh_merge_importer_meshes :: proc "contextless" (importer_meshes: TypedArray(ImporterMesh), relative_transforms: TypedArray(Transform3D), deduplicate_surfaces: bool = true) -> ImporterMesh {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ImporterMesh", "merge_importer_meshes", 1030647649)
-	__a_importer_meshes := transmute([1]uintptr)importer_meshes
-	__a_relative_transforms := transmute([1]uintptr)relative_transforms
+	__a_importer_meshes := container_given(importer_meshes)
+	defer container_given_end(importer_meshes, &__a_importer_meshes)
+	__a_relative_transforms := container_given(relative_transforms)
+	defer container_given_end(relative_transforms, &__a_relative_transforms)
 	__a_deduplicate_surfaces := u8(deduplicate_surfaces)
 	__args := [3]gde.ConstTypePtr{&__a_importer_meshes, &__a_relative_transforms, &__a_deduplicate_surfaces}
 	__ret: ImporterMesh
@@ -45145,13 +45258,16 @@ importer_mesh_get_blend_shape_mode :: proc "contextless" (self: ImporterMesh) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-importer_mesh_add_surface :: proc "contextless" (self: ImporterMesh, primitive: Mesh_PrimitiveType, arrays: Array, blend_shapes: TypedArray(Array), lods: Dictionary, material: Material, name: String, flags: i64) {
+importer_mesh_add_surface :: proc "contextless" (self: ImporterMesh, primitive: Mesh_PrimitiveType, arrays: Array, blend_shapes: TypedArray(Array) = {}, lods: Dictionary = {}, material: Material = nil, name: String = {}, flags: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ImporterMesh", "add_surface", 1740448849)
 	__a_primitive := primitive
-	__a_arrays := transmute([1]uintptr)arrays
-	__a_blend_shapes := transmute([1]uintptr)blend_shapes
-	__a_lods := transmute([1]uintptr)lods
+	__a_arrays := container_given(arrays)
+	defer container_given_end(arrays, &__a_arrays)
+	__a_blend_shapes := container_given(blend_shapes)
+	defer container_given_end(blend_shapes, &__a_blend_shapes)
+	__a_lods := container_given(lods)
+	defer container_given_end(lods, &__a_lods)
 	__a_material := rawptr(material)
 	__a_name := transmute([1]uintptr)name
 	__a_flags := flags
@@ -45271,12 +45387,13 @@ importer_mesh_generate_lods :: proc "contextless" (self: ImporterMesh, normal_me
 	__mb := method_bind_once(&__mb_word, "ImporterMesh", "generate_lods", 2491878677)
 	__a_normal_merge_angle := normal_merge_angle
 	__a_normal_split_angle := normal_split_angle
-	__a_bone_transform_array := transmute([1]uintptr)bone_transform_array
+	__a_bone_transform_array := container_given(bone_transform_array)
+	defer container_given_end(bone_transform_array, &__a_bone_transform_array)
 	__args := [3]gde.ConstTypePtr{&__a_normal_merge_angle, &__a_normal_split_angle, &__a_bone_transform_array}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-importer_mesh_get_mesh :: proc "contextless" (self: ImporterMesh, base_mesh: ArrayMesh) -> ArrayMesh {
+importer_mesh_get_mesh :: proc "contextless" (self: ImporterMesh, base_mesh: ArrayMesh = nil) -> ArrayMesh {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ImporterMesh", "get_mesh", 1457573577)
 	__a_base_mesh := rawptr(base_mesh)
@@ -45509,7 +45626,7 @@ input_is_joy_button_pressed :: proc "contextless" (self: Input, device: i64, but
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_is_action_pressed :: proc "contextless" (self: Input, action: StringName, exact_match: bool) -> bool {
+input_is_action_pressed :: proc "contextless" (self: Input, action: StringName, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "is_action_pressed", 1558498928)
 	__a_action := transmute([1]uintptr)action
@@ -45519,7 +45636,7 @@ input_is_action_pressed :: proc "contextless" (self: Input, action: StringName, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_is_action_just_pressed :: proc "contextless" (self: Input, action: StringName, exact_match: bool) -> bool {
+input_is_action_just_pressed :: proc "contextless" (self: Input, action: StringName, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "is_action_just_pressed", 1558498928)
 	__a_action := transmute([1]uintptr)action
@@ -45529,7 +45646,7 @@ input_is_action_just_pressed :: proc "contextless" (self: Input, action: StringN
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_is_action_just_released :: proc "contextless" (self: Input, action: StringName, exact_match: bool) -> bool {
+input_is_action_just_released :: proc "contextless" (self: Input, action: StringName, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "is_action_just_released", 1558498928)
 	__a_action := transmute([1]uintptr)action
@@ -45539,7 +45656,7 @@ input_is_action_just_released :: proc "contextless" (self: Input, action: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_is_action_just_pressed_by_event :: proc "contextless" (self: Input, action: StringName, event: InputEvent, exact_match: bool) -> bool {
+input_is_action_just_pressed_by_event :: proc "contextless" (self: Input, action: StringName, event: InputEvent, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "is_action_just_pressed_by_event", 551972873)
 	__a_action := transmute([1]uintptr)action
@@ -45550,7 +45667,7 @@ input_is_action_just_pressed_by_event :: proc "contextless" (self: Input, action
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_is_action_just_released_by_event :: proc "contextless" (self: Input, action: StringName, event: InputEvent, exact_match: bool) -> bool {
+input_is_action_just_released_by_event :: proc "contextless" (self: Input, action: StringName, event: InputEvent, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "is_action_just_released_by_event", 551972873)
 	__a_action := transmute([1]uintptr)action
@@ -45561,7 +45678,7 @@ input_is_action_just_released_by_event :: proc "contextless" (self: Input, actio
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_get_action_strength :: proc "contextless" (self: Input, action: StringName, exact_match: bool) -> f64 {
+input_get_action_strength :: proc "contextless" (self: Input, action: StringName, exact_match: bool = false) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "get_action_strength", 801543509)
 	__a_action := transmute([1]uintptr)action
@@ -45571,7 +45688,7 @@ input_get_action_strength :: proc "contextless" (self: Input, action: StringName
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-input_get_action_raw_strength :: proc "contextless" (self: Input, action: StringName, exact_match: bool) -> f64 {
+input_get_action_raw_strength :: proc "contextless" (self: Input, action: StringName, exact_match: bool = false) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "get_action_raw_strength", 801543509)
 	__a_action := transmute([1]uintptr)action
@@ -45591,7 +45708,7 @@ input_get_axis :: proc "contextless" (self: Input, negative_action: StringName, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-input_get_vector :: proc "contextless" (self: Input, negative_x: StringName, positive_x: StringName, negative_y: StringName, positive_y: StringName, deadzone: f64) -> Vector2 {
+input_get_vector :: proc "contextless" (self: Input, negative_x: StringName, positive_x: StringName, negative_y: StringName, positive_y: StringName, deadzone: f64 = -1.0) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "get_vector", 2479607902)
 	__a_negative_x := transmute([1]uintptr)negative_x
@@ -45604,7 +45721,7 @@ input_get_vector :: proc "contextless" (self: Input, negative_x: StringName, pos
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-input_add_joy_mapping :: proc "contextless" (self: Input, mapping: String, update_existing: bool) {
+input_add_joy_mapping :: proc "contextless" (self: Input, mapping: String, update_existing: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "add_joy_mapping", 1168363258)
 	__a_mapping := transmute([1]uintptr)mapping
@@ -45727,7 +45844,7 @@ input_has_joy_vibration :: proc "contextless" (self: Input, device: i64) -> bool
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_start_joy_vibration :: proc "contextless" (self: Input, device: i64, weak_magnitude: f64, strong_magnitude: f64, duration: f64) {
+input_start_joy_vibration :: proc "contextless" (self: Input, device: i64, weak_magnitude: f64, strong_magnitude: f64, duration: f64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "start_joy_vibration", 2576575033)
 	__a_device := device
@@ -45744,7 +45861,7 @@ input_stop_joy_vibration :: proc "contextless" (self: Input, device: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_device}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-input_vibrate_handheld :: proc "contextless" (self: Input, duration_ms: i64, amplitude: f64) {
+input_vibrate_handheld :: proc "contextless" (self: Input, duration_ms: i64 = 500, amplitude: f64 = -1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "vibrate_handheld", 544894297)
 	__a_duration_ms := duration_ms
@@ -45897,7 +46014,8 @@ input_set_joy_motion_sensors_calibration :: proc "contextless" (self: Input, dev
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "set_joy_motion_sensors_calibration", 64545446)
 	__a_device := device
-	__a_calibration_info := transmute([1]uintptr)calibration_info
+	__a_calibration_info := container_given(calibration_info)
+	defer container_given_end(calibration_info, &__a_calibration_info)
 	__args := [2]gde.ConstTypePtr{&__a_device, &__a_calibration_info}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -45936,7 +46054,7 @@ input_is_joy_motion_sensors_auto_calibration_enabled :: proc "contextless" (self
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_get_joy_touchpad_finger_position :: proc "contextless" (self: Input, device: i64, finger: i64, touchpad: i64) -> Vector2 {
+input_get_joy_touchpad_finger_position :: proc "contextless" (self: Input, device: i64, finger: i64, touchpad: i64 = 0) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "get_joy_touchpad_finger_position", 4135671252)
 	__a_device := device
@@ -45947,7 +46065,7 @@ input_get_joy_touchpad_finger_position :: proc "contextless" (self: Input, devic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-input_get_joy_touchpad_finger_pressure :: proc "contextless" (self: Input, device: i64, finger: i64, touchpad: i64) -> f64 {
+input_get_joy_touchpad_finger_pressure :: proc "contextless" (self: Input, device: i64, finger: i64, touchpad: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "get_joy_touchpad_finger_pressure", 4212583121)
 	__a_device := device
@@ -45958,7 +46076,7 @@ input_get_joy_touchpad_finger_pressure :: proc "contextless" (self: Input, devic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-input_get_joy_touchpad_fingers :: proc "contextless" (self: Input, device: i64, touchpad: i64) -> PackedInt32Array {
+input_get_joy_touchpad_fingers :: proc "contextless" (self: Input, device: i64, touchpad: i64 = 0) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "get_joy_touchpad_fingers", 3923454890)
 	__a_device := device
@@ -46071,7 +46189,7 @@ input_warp_mouse :: proc "contextless" (self: Input, position: Vector2) {
 	__args := [1]gde.ConstTypePtr{&__a_position}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-input_action_press :: proc "contextless" (self: Input, action: StringName, strength: f64) {
+input_action_press :: proc "contextless" (self: Input, action: StringName, strength: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "action_press", 1713091165)
 	__a_action := transmute([1]uintptr)action
@@ -46086,7 +46204,7 @@ input_action_release :: proc "contextless" (self: Input, action: StringName) {
 	__args := [1]gde.ConstTypePtr{&__a_action}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-input_set_default_cursor_shape :: proc "contextless" (self: Input, shape: Input_CursorShape) {
+input_set_default_cursor_shape :: proc "contextless" (self: Input, shape: Input_CursorShape = .CURSOR_ARROW) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "set_default_cursor_shape", 2124816902)
 	__a_shape := shape
@@ -46100,7 +46218,7 @@ input_get_current_cursor_shape :: proc "contextless" (self: Input) -> Input_Curs
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-input_set_custom_mouse_cursor :: proc "contextless" (self: Input, image: Resource, shape: Input_CursorShape, hotspot: Vector2) {
+input_set_custom_mouse_cursor :: proc "contextless" (self: Input, image: Resource, shape: Input_CursorShape = .CURSOR_ARROW, hotspot: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Input", "set_custom_mouse_cursor", 703945977)
 	__a_image := rawptr(image)
@@ -46181,7 +46299,7 @@ input_event_get_device :: proc "contextless" (self: InputEvent) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-input_event_is_action :: proc "contextless" (self: InputEvent, action: StringName, exact_match: bool) -> bool {
+input_event_is_action :: proc "contextless" (self: InputEvent, action: StringName, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputEvent", "is_action", 1558498928)
 	__a_action := transmute([1]uintptr)action
@@ -46191,7 +46309,7 @@ input_event_is_action :: proc "contextless" (self: InputEvent, action: StringNam
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_event_is_action_pressed :: proc "contextless" (self: InputEvent, action: StringName, allow_echo: bool, exact_match: bool) -> bool {
+input_event_is_action_pressed :: proc "contextless" (self: InputEvent, action: StringName, allow_echo: bool = false, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputEvent", "is_action_pressed", 1631499404)
 	__a_action := transmute([1]uintptr)action
@@ -46202,7 +46320,7 @@ input_event_is_action_pressed :: proc "contextless" (self: InputEvent, action: S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_event_is_action_released :: proc "contextless" (self: InputEvent, action: StringName, exact_match: bool) -> bool {
+input_event_is_action_released :: proc "contextless" (self: InputEvent, action: StringName, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputEvent", "is_action_released", 1558498928)
 	__a_action := transmute([1]uintptr)action
@@ -46212,7 +46330,7 @@ input_event_is_action_released :: proc "contextless" (self: InputEvent, action: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-input_event_get_action_strength :: proc "contextless" (self: InputEvent, action: StringName, exact_match: bool) -> f64 {
+input_event_get_action_strength :: proc "contextless" (self: InputEvent, action: StringName, exact_match: bool = false) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputEvent", "get_action_strength", 801543509)
 	__a_action := transmute([1]uintptr)action
@@ -46257,7 +46375,7 @@ input_event_as_text :: proc "contextless" (self: InputEvent) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-input_event_is_match :: proc "contextless" (self: InputEvent, event: InputEvent, exact_match: bool) -> bool {
+input_event_is_match :: proc "contextless" (self: InputEvent, event: InputEvent, exact_match: bool = true) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputEvent", "is_match", 1754951977)
 	__a_event := rawptr(event)
@@ -46284,7 +46402,7 @@ input_event_accumulate :: proc "contextless" (self: InputEvent, with_event: Inpu
 	return __ret != 0
 }
 // Owns a reference: release it.
-input_event_xformed_by :: proc "contextless" (self: InputEvent, xform: Transform2D, local_ofs: Vector2) -> InputEvent {
+input_event_xformed_by :: proc "contextless" (self: InputEvent, xform: Transform2D, local_ofs: Vector2 = {}) -> InputEvent {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputEvent", "xformed_by", 1282766827)
 	__a_xform := xform
@@ -47214,7 +47332,7 @@ input_map_get_actions :: proc "contextless" (self: InputMap) -> TypedArray(Strin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-input_map_add_action :: proc "contextless" (self: InputMap, action: StringName, deadzone: f64) {
+input_map_add_action :: proc "contextless" (self: InputMap, action: StringName, deadzone: f64 = 0.2) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputMap", "add_action", 1195233573)
 	__a_action := transmute([1]uintptr)action
@@ -47297,7 +47415,7 @@ input_map_action_get_events :: proc "contextless" (self: InputMap, action: Strin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-input_map_event_is_action :: proc "contextless" (self: InputMap, event: InputEvent, action: StringName, exact_match: bool) -> bool {
+input_map_event_is_action :: proc "contextless" (self: InputMap, event: InputEvent, action: StringName, exact_match: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InputMap", "event_is_action", 3193353650)
 	__a_event := rawptr(event)
@@ -47317,7 +47435,7 @@ input_map_signal_project_settings_loaded :: proc "contextless" () -> TypedSignal
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "InputMap", "project_settings_loaded")}
 }
-instance_placeholder_get_stored_values :: proc "contextless" (self: InstancePlaceholder, with_order: bool) -> Dictionary {
+instance_placeholder_get_stored_values :: proc "contextless" (self: InstancePlaceholder, with_order: bool = false) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InstancePlaceholder", "get_stored_values", 2230153369)
 	__a_with_order := u8(with_order)
@@ -47326,7 +47444,7 @@ instance_placeholder_get_stored_values :: proc "contextless" (self: InstancePlac
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-instance_placeholder_create_instance :: proc "contextless" (self: InstancePlaceholder, replace: bool, custom_scene: PackedScene) -> Node {
+instance_placeholder_create_instance :: proc "contextless" (self: InstancePlaceholder, replace: bool = false, custom_scene: PackedScene = nil) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "InstancePlaceholder", "create_instance", 3794612210)
 	__a_replace := u8(replace)
@@ -47343,7 +47461,7 @@ instance_placeholder_get_instance_path :: proc "contextless" (self: InstancePlac
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-item_list_add_item :: proc "contextless" (self: ItemList, text: String, icon: Texture2D, selectable: bool) -> i64 {
+item_list_add_item :: proc "contextless" (self: ItemList, text: String, icon: Texture2D = nil, selectable: bool = true) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ItemList", "add_item", 359861678)
 	__a_text := transmute([1]uintptr)text
@@ -47354,7 +47472,7 @@ item_list_add_item :: proc "contextless" (self: ItemList, text: String, icon: Te
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-item_list_add_icon_item :: proc "contextless" (self: ItemList, icon: Texture2D, selectable: bool) -> i64 {
+item_list_add_icon_item :: proc "contextless" (self: ItemList, icon: Texture2D, selectable: bool = true) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ItemList", "add_icon_item", 4256579627)
 	__a_icon := rawptr(icon)
@@ -47586,7 +47704,7 @@ item_list_get_item_custom_fg_color :: proc "contextless" (self: ItemList, idx: i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-item_list_get_item_rect :: proc "contextless" (self: ItemList, idx: i64, expand: bool) -> Rect2 {
+item_list_get_item_rect :: proc "contextless" (self: ItemList, idx: i64, expand: bool = true) -> Rect2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ItemList", "get_item_rect", 159227807)
 	__a_idx := idx
@@ -47630,7 +47748,7 @@ item_list_get_item_tooltip :: proc "contextless" (self: ItemList, idx: i64) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-item_list_select :: proc "contextless" (self: ItemList, idx: i64, single: bool) {
+item_list_select :: proc "contextless" (self: ItemList, idx: i64, single: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ItemList", "select", 972357352)
 	__a_idx := idx
@@ -47894,7 +48012,7 @@ item_list_is_anything_selected :: proc "contextless" (self: ItemList) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-item_list_get_item_at_position :: proc "contextless" (self: ItemList, position: Vector2, exact: bool) -> i64 {
+item_list_get_item_at_position :: proc "contextless" (self: ItemList, position: Vector2, exact: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ItemList", "get_item_at_position", 2300324924)
 	__a_position := position
@@ -47909,7 +48027,7 @@ item_list_ensure_current_is_visible :: proc "contextless" (self: ItemList) {
 	__mb := method_bind_once(&__mb_word, "ItemList", "ensure_current_is_visible", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-item_list_center_on_current :: proc "contextless" (self: ItemList, center_verically: bool, center_horizontally: bool) {
+item_list_center_on_current :: proc "contextless" (self: ItemList, center_verically: bool = true, center_horizontally: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ItemList", "center_on_current", 3058350285)
 	__a_center_verically := u8(center_verically)
@@ -48228,7 +48346,7 @@ jni_singleton_has_java_method :: proc "contextless" (self: JNISingleton, method:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-json_stringify :: proc "contextless" (data: Variant, indent: String, sort_keys: bool, full_precision: bool) -> String {
+json_stringify :: proc "contextless" (data: Variant, indent: String = {}, sort_keys: bool = true, full_precision: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JSON", "stringify", 462733549)
 	__a_data := transmute([3]uintptr)data
@@ -48249,7 +48367,7 @@ json_parse_string :: proc "contextless" (json_string: String) -> Variant {
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
-json_parse :: proc "contextless" (self: JSON, json_text: String, keep_text: bool) -> Error {
+json_parse :: proc "contextless" (self: JSON, json_text: String, keep_text: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JSON", "parse", 885841341)
 	__a_json_text := transmute([1]uintptr)json_text
@@ -48294,7 +48412,7 @@ json_get_error_message :: proc "contextless" (self: JSON) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-json_from_native :: proc "contextless" (variant: Variant, full_objects: bool) -> Variant {
+json_from_native :: proc "contextless" (variant: Variant, full_objects: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JSON", "from_native", 2963479484)
 	__a_variant := transmute([3]uintptr)variant
@@ -48304,7 +48422,7 @@ json_from_native :: proc "contextless" (variant: Variant, full_objects: bool) ->
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
-json_to_native :: proc "contextless" (json: Variant, allow_objects: bool) -> Variant {
+json_to_native :: proc "contextless" (json: Variant, allow_objects: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JSON", "to_native", 2963479484)
 	__a_json := transmute([3]uintptr)json
@@ -48322,7 +48440,7 @@ jsonrpc_set_method :: proc "contextless" (self: JSONRPC, name: String, callback:
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-jsonrpc_process_action :: proc "contextless" (self: JSONRPC, action: Variant, recurse: bool) -> Variant {
+jsonrpc_process_action :: proc "contextless" (self: JSONRPC, action: Variant, recurse: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JSONRPC", "process_action", 2963479484)
 	__a_action := transmute([3]uintptr)action
@@ -48372,7 +48490,7 @@ jsonrpc_make_notification :: proc "contextless" (self: JSONRPC, method: String, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-jsonrpc_make_response_error :: proc "contextless" (self: JSONRPC, code: i64, message: String, id: Variant) -> Dictionary {
+jsonrpc_make_response_error :: proc "contextless" (self: JSONRPC, code: i64, message: String, id: Variant = {}) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JSONRPC", "make_response_error", 928596297)
 	__a_code := code
@@ -48471,7 +48589,7 @@ java_object_has_java_method :: proc "contextless" (self: JavaObject, method: Str
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-java_script_bridge_eval :: proc "contextless" (self: JavaScriptBridge, code: String, use_global_execution_context: bool) -> Variant {
+java_script_bridge_eval :: proc "contextless" (self: JavaScriptBridge, code: String, use_global_execution_context: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "JavaScriptBridge", "eval", 218087648)
 	__a_code := transmute([1]uintptr)code
@@ -48531,6 +48649,7 @@ java_script_bridge_create_object :: proc "contextless" (self: JavaScriptBridge, 
 	if len(rest) > 31 { fail("odin: too many arguments", "JavaScriptBridge.create_object") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("JavaScriptBridge.create_object", nil, &__err) }
 	gde.variant_destroy(&__v_object)
 	return __ret
 }
@@ -48734,7 +48853,7 @@ kinematic_collision2d_get_remainder :: proc "contextless" (self: KinematicCollis
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-kinematic_collision2d_get_angle :: proc "contextless" (self: KinematicCollision2D, up_direction: Vector2) -> f64 {
+kinematic_collision2d_get_angle :: proc "contextless" (self: KinematicCollision2D, up_direction: Vector2 = Vector2_UP) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision2D", "get_angle", 2841063350)
 	__a_up_direction := up_direction
@@ -48827,7 +48946,7 @@ kinematic_collision3d_get_collision_count :: proc "contextless" (self: Kinematic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-kinematic_collision3d_get_position :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> Vector3 {
+kinematic_collision3d_get_position :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_position", 1914908202)
 	__a_collision_index := collision_index
@@ -48836,7 +48955,7 @@ kinematic_collision3d_get_position :: proc "contextless" (self: KinematicCollisi
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_normal :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> Vector3 {
+kinematic_collision3d_get_normal :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_normal", 1914908202)
 	__a_collision_index := collision_index
@@ -48845,7 +48964,7 @@ kinematic_collision3d_get_normal :: proc "contextless" (self: KinematicCollision
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_angle :: proc "contextless" (self: KinematicCollision3D, collision_index: i64, up_direction: Vector3) -> f64 {
+kinematic_collision3d_get_angle :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0, up_direction: Vector3 = Vector3_UP) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_angle", 1242741860)
 	__a_collision_index := collision_index
@@ -48855,7 +48974,7 @@ kinematic_collision3d_get_angle :: proc "contextless" (self: KinematicCollision3
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_local_shape :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> Object {
+kinematic_collision3d_get_local_shape :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> Object {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_local_shape", 2639523548)
 	__a_collision_index := collision_index
@@ -48864,7 +48983,7 @@ kinematic_collision3d_get_local_shape :: proc "contextless" (self: KinematicColl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_collider :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> Object {
+kinematic_collision3d_get_collider :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> Object {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_collider", 2639523548)
 	__a_collision_index := collision_index
@@ -48873,7 +48992,7 @@ kinematic_collision3d_get_collider :: proc "contextless" (self: KinematicCollisi
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_collider_id :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> i64 {
+kinematic_collision3d_get_collider_id :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_collider_id", 1591665591)
 	__a_collision_index := collision_index
@@ -48882,7 +49001,7 @@ kinematic_collision3d_get_collider_id :: proc "contextless" (self: KinematicColl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_collider_rid :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> RID {
+kinematic_collision3d_get_collider_rid :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_collider_rid", 1231817359)
 	__a_collision_index := collision_index
@@ -48891,7 +49010,7 @@ kinematic_collision3d_get_collider_rid :: proc "contextless" (self: KinematicCol
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_collider_shape :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> Object {
+kinematic_collision3d_get_collider_shape :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> Object {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_collider_shape", 2639523548)
 	__a_collision_index := collision_index
@@ -48900,7 +49019,7 @@ kinematic_collision3d_get_collider_shape :: proc "contextless" (self: KinematicC
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_collider_shape_index :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> i64 {
+kinematic_collision3d_get_collider_shape_index :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_collider_shape_index", 1591665591)
 	__a_collision_index := collision_index
@@ -48909,7 +49028,7 @@ kinematic_collision3d_get_collider_shape_index :: proc "contextless" (self: Kine
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-kinematic_collision3d_get_collider_velocity :: proc "contextless" (self: KinematicCollision3D, collision_index: i64) -> Vector3 {
+kinematic_collision3d_get_collider_velocity :: proc "contextless" (self: KinematicCollision3D, collision_index: i64 = 0) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "KinematicCollision3D", "get_collider_velocity", 1914908202)
 	__a_collision_index := collision_index
@@ -49129,7 +49248,7 @@ label_is_uppercase :: proc "contextless" (self: Label) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-label_get_line_height :: proc "contextless" (self: Label, line: i64) -> i64 {
+label_get_line_height :: proc "contextless" (self: Label, line: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Label", "get_line_height", 181039630)
 	__a_line := line
@@ -49246,7 +49365,8 @@ label_get_structured_text_bidi_override :: proc "contextless" (self: Label) -> T
 label_set_structured_text_bidi_override_options :: proc "contextless" (self: Label, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Label", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -49430,7 +49550,8 @@ label3d_get_structured_text_bidi_override :: proc "contextless" (self: Label3D) 
 label3d_set_structured_text_bidi_override_options :: proc "contextless" (self: Label3D, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Label3D", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -49902,7 +50023,7 @@ label_settings_set_stacked_outline_count :: proc "contextless" (self: LabelSetti
 	__args := [1]gde.ConstTypePtr{&__a_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-label_settings_add_stacked_outline :: proc "contextless" (self: LabelSettings, index: i64) {
+label_settings_add_stacked_outline :: proc "contextless" (self: LabelSettings, index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LabelSettings", "add_stacked_outline", 1025054187)
 	__a_index := index
@@ -49972,7 +50093,7 @@ label_settings_set_stacked_shadow_count :: proc "contextless" (self: LabelSettin
 	__args := [1]gde.ConstTypePtr{&__a_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-label_settings_add_stacked_shadow :: proc "contextless" (self: LabelSettings, index: i64) {
+label_settings_add_stacked_shadow :: proc "contextless" (self: LabelSettings, index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LabelSettings", "add_stacked_shadow", 1025054187)
 	__a_index := index
@@ -50875,7 +50996,8 @@ lightmap_gi_get_specular_intensity :: proc "contextless" (self: LightmapGI) -> f
 lightmap_gi_data_set_lightmap_textures :: proc "contextless" (self: LightmapGIData, light_textures: TypedArray(TextureLayered)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LightmapGIData", "set_lightmap_textures", 381264803)
-	__a_light_textures := transmute([1]uintptr)light_textures
+	__a_light_textures := container_given(light_textures)
+	defer container_given_end(light_textures, &__a_light_textures)
 	__args := [1]gde.ConstTypePtr{&__a_light_textures}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -50889,7 +51011,8 @@ lightmap_gi_data_get_lightmap_textures :: proc "contextless" (self: LightmapGIDa
 lightmap_gi_data_set_shadowmask_textures :: proc "contextless" (self: LightmapGIData, shadowmask_textures: TypedArray(TextureLayered)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LightmapGIData", "set_shadowmask_textures", 381264803)
-	__a_shadowmask_textures := transmute([1]uintptr)shadowmask_textures
+	__a_shadowmask_textures := container_given(shadowmask_textures)
+	defer container_given_end(shadowmask_textures, &__a_shadowmask_textures)
 	__args := [1]gde.ConstTypePtr{&__a_shadowmask_textures}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -51118,7 +51241,7 @@ line2d_get_point_count :: proc "contextless" (self: Line2D) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-line2d_add_point :: proc "contextless" (self: Line2D, position: Vector2, index: i64) {
+line2d_add_point :: proc "contextless" (self: Line2D, position: Vector2, index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Line2D", "add_point", 2654014372)
 	__a_position := position
@@ -51354,7 +51477,7 @@ line_edit_get_horizontal_alignment :: proc "contextless" (self: LineEdit) -> Hor
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-line_edit_edit :: proc "contextless" (self: LineEdit, hide_focus: bool) {
+line_edit_edit :: proc "contextless" (self: LineEdit, hide_focus: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LineEdit", "edit", 107499316)
 	__a_hide_focus := u8(hide_focus)
@@ -51392,7 +51515,7 @@ line_edit_clear :: proc "contextless" (self: LineEdit) {
 	__mb := method_bind_once(&__mb_word, "LineEdit", "clear", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-line_edit_select :: proc "contextless" (self: LineEdit, from: i64, to: i64) {
+line_edit_select :: proc "contextless" (self: LineEdit, from: i64 = 0, to: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LineEdit", "select", 1328111411)
 	__a_from := from
@@ -51525,7 +51648,8 @@ line_edit_get_structured_text_bidi_override :: proc "contextless" (self: LineEdi
 line_edit_set_structured_text_bidi_override_options :: proc "contextless" (self: LineEdit, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LineEdit", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -52126,7 +52250,8 @@ link_button_get_structured_text_bidi_override :: proc "contextless" (self: LinkB
 link_button_set_structured_text_bidi_override_options :: proc "contextless" (self: LinkButton, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "LinkButton", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -52624,7 +52749,7 @@ marker3d_get_gizmo_extents :: proc "contextless" (self: Marker3D) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-marshalls_variant_to_base64 :: proc "contextless" (self: Marshalls, variant: Variant, full_objects: bool) -> String {
+marshalls_variant_to_base64 :: proc "contextless" (self: Marshalls, variant: Variant, full_objects: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Marshalls", "variant_to_base64", 3876248563)
 	__a_variant := transmute([3]uintptr)variant
@@ -52634,7 +52759,7 @@ marshalls_variant_to_base64 :: proc "contextless" (self: Marshalls, variant: Var
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-marshalls_base64_to_variant :: proc "contextless" (self: Marshalls, base64_str: String, allow_objects: bool) -> Variant {
+marshalls_base64_to_variant :: proc "contextless" (self: Marshalls, base64_str: String, allow_objects: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Marshalls", "base64_to_variant", 218087648)
 	__a_base64_str := transmute([1]uintptr)base64_str
@@ -53061,7 +53186,7 @@ mesh_create_trimesh_shape :: proc "contextless" (self: Mesh) -> ConcavePolygonSh
 	return __ret
 }
 // Owns a reference: release it.
-mesh_create_convex_shape :: proc "contextless" (self: Mesh, clean: bool, simplify: bool) -> ConvexPolygonShape3D {
+mesh_create_convex_shape :: proc "contextless" (self: Mesh, clean: bool = true, simplify: bool = false) -> ConvexPolygonShape3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Mesh", "create_convex_shape", 2529984628)
 	__a_clean := u8(clean)
@@ -53268,7 +53393,7 @@ mesh_data_tool_create_from_surface :: proc "contextless" (self: MeshDataTool, me
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-mesh_data_tool_commit_to_surface :: proc "contextless" (self: MeshDataTool, mesh: ArrayMesh, compression_flags: i64) -> Error {
+mesh_data_tool_commit_to_surface :: proc "contextless" (self: MeshDataTool, mesh: ArrayMesh, compression_flags: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MeshDataTool", "commit_to_surface", 2021686445)
 	__a_mesh := rawptr(mesh)
@@ -53700,7 +53825,7 @@ mesh_instance3d_create_trimesh_collision :: proc "contextless" (self: MeshInstan
 	__mb := method_bind_once(&__mb_word, "MeshInstance3D", "create_trimesh_collision", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-mesh_instance3d_create_convex_collision :: proc "contextless" (self: MeshInstance3D, clean: bool, simplify: bool) {
+mesh_instance3d_create_convex_collision :: proc "contextless" (self: MeshInstance3D, clean: bool = true, simplify: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MeshInstance3D", "create_convex_collision", 2751962654)
 	__a_clean := u8(clean)
@@ -53708,7 +53833,7 @@ mesh_instance3d_create_convex_collision :: proc "contextless" (self: MeshInstanc
 	__args := [2]gde.ConstTypePtr{&__a_clean, &__a_simplify}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-mesh_instance3d_create_multiple_convex_collisions :: proc "contextless" (self: MeshInstance3D, settings: MeshConvexDecompositionSettings) {
+mesh_instance3d_create_multiple_convex_collisions :: proc "contextless" (self: MeshInstance3D, settings: MeshConvexDecompositionSettings = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MeshInstance3D", "create_multiple_convex_collisions", 628789669)
 	__a_settings := rawptr(settings)
@@ -53754,7 +53879,7 @@ mesh_instance3d_create_debug_tangents :: proc "contextless" (self: MeshInstance3
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
 // Owns a reference: release it.
-mesh_instance3d_bake_mesh_from_current_blend_shape_mix :: proc "contextless" (self: MeshInstance3D, existing: ArrayMesh) -> ArrayMesh {
+mesh_instance3d_bake_mesh_from_current_blend_shape_mix :: proc "contextless" (self: MeshInstance3D, existing: ArrayMesh = nil) -> ArrayMesh {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MeshInstance3D", "bake_mesh_from_current_blend_shape_mix", 1457573577)
 	__a_existing := rawptr(existing)
@@ -53764,7 +53889,7 @@ mesh_instance3d_bake_mesh_from_current_blend_shape_mix :: proc "contextless" (se
 	return __ret
 }
 // Owns a reference: release it.
-mesh_instance3d_bake_mesh_from_current_skeleton_pose :: proc "contextless" (self: MeshInstance3D, existing: ArrayMesh) -> ArrayMesh {
+mesh_instance3d_bake_mesh_from_current_skeleton_pose :: proc "contextless" (self: MeshInstance3D, existing: ArrayMesh = nil) -> ArrayMesh {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MeshInstance3D", "bake_mesh_from_current_skeleton_pose", 1457573577)
 	__a_existing := rawptr(existing)
@@ -53848,7 +53973,8 @@ mesh_library_set_item_shapes :: proc "contextless" (self: MeshLibrary, id: i64, 
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MeshLibrary", "set_item_shapes", 537221740)
 	__a_id := id
-	__a_shapes := transmute([1]uintptr)shapes
+	__a_shapes := container_given(shapes)
+	defer container_given_end(shapes, &__a_shapes)
 	__args := [2]gde.ConstTypePtr{&__a_id, &__a_shapes}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -54649,13 +54775,14 @@ multiplayer_api_poll :: proc "contextless" (self: MultiplayerAPI) -> Error {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-multiplayer_api_rpc :: proc "contextless" (self: MultiplayerAPI, peer: i64, object: Object, method: StringName, arguments: Array) -> Error {
+multiplayer_api_rpc :: proc "contextless" (self: MultiplayerAPI, peer: i64, object: Object, method: StringName, arguments: Array = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MultiplayerAPI", "rpc", 2077486355)
 	__a_peer := peer
 	__a_object := rawptr(object)
 	__a_method := transmute([1]uintptr)method
-	__a_arguments := transmute([1]uintptr)arguments
+	__a_arguments := container_given(arguments)
+	defer container_given_end(arguments, &__a_arguments)
 	__args := [4]gde.ConstTypePtr{&__a_peer, &__a_object, &__a_method, &__a_arguments}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -54796,7 +54923,7 @@ multiplayer_peer_close :: proc "contextless" (self: MultiplayerPeer) {
 	__mb := method_bind_once(&__mb_word, "MultiplayerPeer", "close", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-multiplayer_peer_disconnect_peer :: proc "contextless" (self: MultiplayerPeer, peer: i64, force: bool) {
+multiplayer_peer_disconnect_peer :: proc "contextless" (self: MultiplayerPeer, peer: i64, force: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MultiplayerPeer", "disconnect_peer", 4023243586)
 	__a_peer := peer
@@ -54882,7 +55009,7 @@ multiplayer_spawner_clear_spawnable_scenes :: proc "contextless" (self: Multipla
 	__mb := method_bind_once(&__mb_word, "MultiplayerSpawner", "clear_spawnable_scenes", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-multiplayer_spawner_spawn :: proc "contextless" (self: MultiplayerSpawner, data: Variant) -> Node {
+multiplayer_spawner_spawn :: proc "contextless" (self: MultiplayerSpawner, data: Variant = {}) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MultiplayerSpawner", "spawn", 1991184589)
 	__a_data := transmute([3]uintptr)data
@@ -55012,7 +55139,7 @@ multiplayer_synchronizer_get_visibility_update_mode :: proc "contextless" (self:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-multiplayer_synchronizer_update_visibility :: proc "contextless" (self: MultiplayerSynchronizer, for_peer: i64) {
+multiplayer_synchronizer_update_visibility :: proc "contextless" (self: MultiplayerSynchronizer, for_peer: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "MultiplayerSynchronizer", "update_visibility", 1995695955)
 	__a_for_peer := for_peer
@@ -55254,7 +55381,7 @@ native_menu_is_opened :: proc "contextless" (self: NativeMenu, rid: RID) -> bool
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-native_menu_add_submenu_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, submenu_rid: RID, tag: Variant, index: i64) -> i64 {
+native_menu_add_submenu_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, submenu_rid: RID, tag: Variant = {}, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_submenu_item", 1002030223)
 	__a_rid := transmute([1]uintptr)rid
@@ -55267,7 +55394,7 @@ native_menu_add_submenu_item :: proc "contextless" (self: NativeMenu, rid: RID, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_item", 980552939)
 	__a_rid := transmute([1]uintptr)rid
@@ -55282,7 +55409,7 @@ native_menu_add_item :: proc "contextless" (self: NativeMenu, rid: RID, label: S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_check_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_check_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_check_item", 980552939)
 	__a_rid := transmute([1]uintptr)rid
@@ -55297,7 +55424,7 @@ native_menu_add_check_item :: proc "contextless" (self: NativeMenu, rid: RID, la
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_icon_item :: proc "contextless" (self: NativeMenu, rid: RID, icon: Texture2D, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_icon_item :: proc "contextless" (self: NativeMenu, rid: RID, icon: Texture2D, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_icon_item", 1372188274)
 	__a_rid := transmute([1]uintptr)rid
@@ -55313,7 +55440,7 @@ native_menu_add_icon_item :: proc "contextless" (self: NativeMenu, rid: RID, ico
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_icon_check_item :: proc "contextless" (self: NativeMenu, rid: RID, icon: Texture2D, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_icon_check_item :: proc "contextless" (self: NativeMenu, rid: RID, icon: Texture2D, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_icon_check_item", 1372188274)
 	__a_rid := transmute([1]uintptr)rid
@@ -55329,7 +55456,7 @@ native_menu_add_icon_check_item :: proc "contextless" (self: NativeMenu, rid: RI
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_radio_check_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_radio_check_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_radio_check_item", 980552939)
 	__a_rid := transmute([1]uintptr)rid
@@ -55344,7 +55471,7 @@ native_menu_add_radio_check_item :: proc "contextless" (self: NativeMenu, rid: R
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_icon_radio_check_item :: proc "contextless" (self: NativeMenu, rid: RID, icon: Texture2D, label: String, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_icon_radio_check_item :: proc "contextless" (self: NativeMenu, rid: RID, icon: Texture2D, label: String, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_icon_radio_check_item", 1372188274)
 	__a_rid := transmute([1]uintptr)rid
@@ -55360,7 +55487,7 @@ native_menu_add_icon_radio_check_item :: proc "contextless" (self: NativeMenu, r
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_multistate_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, max_states: i64, default_state: i64, callback: Callable, key_callback: Callable, tag: Variant, accelerator: Key, index: i64) -> i64 {
+native_menu_add_multistate_item :: proc "contextless" (self: NativeMenu, rid: RID, label: String, max_states: i64, default_state: i64, callback: Callable = {}, key_callback: Callable = {}, tag: Variant = {}, accelerator: Key = .KEY_NONE, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_multistate_item", 2674635658)
 	__a_rid := transmute([1]uintptr)rid
@@ -55377,7 +55504,7 @@ native_menu_add_multistate_item :: proc "contextless" (self: NativeMenu, rid: RI
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-native_menu_add_separator :: proc "contextless" (self: NativeMenu, rid: RID, index: i64) -> i64 {
+native_menu_add_separator :: proc "contextless" (self: NativeMenu, rid: RID, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NativeMenu", "add_separator", 448810126)
 	__a_rid := transmute([1]uintptr)rid
@@ -57774,7 +57901,7 @@ navigation_mesh_generator_clear :: proc "contextless" (self: NavigationMeshGener
 	__args := [1]gde.ConstTypePtr{&__a_navigation_mesh}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-navigation_mesh_generator_parse_source_geometry_data :: proc "contextless" (self: NavigationMeshGenerator, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, root_node: Node, callback: Callable) {
+navigation_mesh_generator_parse_source_geometry_data :: proc "contextless" (self: NavigationMeshGenerator, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, root_node: Node, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshGenerator", "parse_source_geometry_data", 3172802542)
 	__a_navigation_mesh := rawptr(navigation_mesh)
@@ -57784,7 +57911,7 @@ navigation_mesh_generator_parse_source_geometry_data :: proc "contextless" (self
 	__args := [4]gde.ConstTypePtr{&__a_navigation_mesh, &__a_source_geometry_data, &__a_root_node, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-navigation_mesh_generator_bake_from_source_geometry_data :: proc "contextless" (self: NavigationMeshGenerator, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, callback: Callable) {
+navigation_mesh_generator_bake_from_source_geometry_data :: proc "contextless" (self: NavigationMeshGenerator, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshGenerator", "bake_from_source_geometry_data", 1286748856)
 	__a_navigation_mesh := rawptr(navigation_mesh)
@@ -57808,7 +57935,8 @@ navigation_mesh_source_geometry_data2d_has_data :: proc "contextless" (self: Nav
 navigation_mesh_source_geometry_data2d_set_traversable_outlines :: proc "contextless" (self: NavigationMeshSourceGeometryData2D, traversable_outlines: TypedArray(PackedVector2Array)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData2D", "set_traversable_outlines", 381264803)
-	__a_traversable_outlines := transmute([1]uintptr)traversable_outlines
+	__a_traversable_outlines := container_given(traversable_outlines)
+	defer container_given_end(traversable_outlines, &__a_traversable_outlines)
 	__args := [1]gde.ConstTypePtr{&__a_traversable_outlines}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -57822,7 +57950,8 @@ navigation_mesh_source_geometry_data2d_get_traversable_outlines :: proc "context
 navigation_mesh_source_geometry_data2d_set_obstruction_outlines :: proc "contextless" (self: NavigationMeshSourceGeometryData2D, obstruction_outlines: TypedArray(PackedVector2Array)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData2D", "set_obstruction_outlines", 381264803)
-	__a_obstruction_outlines := transmute([1]uintptr)obstruction_outlines
+	__a_obstruction_outlines := container_given(obstruction_outlines)
+	defer container_given_end(obstruction_outlines, &__a_obstruction_outlines)
 	__args := [1]gde.ConstTypePtr{&__a_obstruction_outlines}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -57836,14 +57965,16 @@ navigation_mesh_source_geometry_data2d_get_obstruction_outlines :: proc "context
 navigation_mesh_source_geometry_data2d_append_traversable_outlines :: proc "contextless" (self: NavigationMeshSourceGeometryData2D, traversable_outlines: TypedArray(PackedVector2Array)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData2D", "append_traversable_outlines", 381264803)
-	__a_traversable_outlines := transmute([1]uintptr)traversable_outlines
+	__a_traversable_outlines := container_given(traversable_outlines)
+	defer container_given_end(traversable_outlines, &__a_traversable_outlines)
 	__args := [1]gde.ConstTypePtr{&__a_traversable_outlines}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 navigation_mesh_source_geometry_data2d_append_obstruction_outlines :: proc "contextless" (self: NavigationMeshSourceGeometryData2D, obstruction_outlines: TypedArray(PackedVector2Array)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData2D", "append_obstruction_outlines", 381264803)
-	__a_obstruction_outlines := transmute([1]uintptr)obstruction_outlines
+	__a_obstruction_outlines := container_given(obstruction_outlines)
+	defer container_given_end(obstruction_outlines, &__a_obstruction_outlines)
 	__args := [1]gde.ConstTypePtr{&__a_obstruction_outlines}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -57884,7 +58015,8 @@ navigation_mesh_source_geometry_data2d_clear_projected_obstructions :: proc "con
 navigation_mesh_source_geometry_data2d_set_projected_obstructions :: proc "contextless" (self: NavigationMeshSourceGeometryData2D, projected_obstructions: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData2D", "set_projected_obstructions", 381264803)
-	__a_projected_obstructions := transmute([1]uintptr)projected_obstructions
+	__a_projected_obstructions := container_given(projected_obstructions)
+	defer container_given_end(projected_obstructions, &__a_projected_obstructions)
 	__args := [1]gde.ConstTypePtr{&__a_projected_obstructions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -57961,7 +58093,8 @@ navigation_mesh_source_geometry_data3d_add_mesh :: proc "contextless" (self: Nav
 navigation_mesh_source_geometry_data3d_add_mesh_array :: proc "contextless" (self: NavigationMeshSourceGeometryData3D, mesh_array: Array, xform: Transform3D) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData3D", "add_mesh_array", 4235710913)
-	__a_mesh_array := transmute([1]uintptr)mesh_array
+	__a_mesh_array := container_given(mesh_array)
+	defer container_given_end(mesh_array, &__a_mesh_array)
 	__a_xform := xform
 	__args := [2]gde.ConstTypePtr{&__a_mesh_array, &__a_xform}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -57999,7 +58132,8 @@ navigation_mesh_source_geometry_data3d_clear_projected_obstructions :: proc "con
 navigation_mesh_source_geometry_data3d_set_projected_obstructions :: proc "contextless" (self: NavigationMeshSourceGeometryData3D, projected_obstructions: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationMeshSourceGeometryData3D", "set_projected_obstructions", 381264803)
-	__a_projected_obstructions := transmute([1]uintptr)projected_obstructions
+	__a_projected_obstructions := container_given(projected_obstructions)
+	defer container_given_end(projected_obstructions, &__a_projected_obstructions)
 	__args := [1]gde.ConstTypePtr{&__a_projected_obstructions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -58446,7 +58580,8 @@ navigation_path_query_parameters2d_get_simplify_epsilon :: proc "contextless" (s
 navigation_path_query_parameters2d_set_included_regions :: proc "contextless" (self: NavigationPathQueryParameters2D, regions: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationPathQueryParameters2D", "set_included_regions", 381264803)
-	__a_regions := transmute([1]uintptr)regions
+	__a_regions := container_given(regions)
+	defer container_given_end(regions, &__a_regions)
 	__args := [1]gde.ConstTypePtr{&__a_regions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -58460,7 +58595,8 @@ navigation_path_query_parameters2d_get_included_regions :: proc "contextless" (s
 navigation_path_query_parameters2d_set_excluded_regions :: proc "contextless" (self: NavigationPathQueryParameters2D, regions: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationPathQueryParameters2D", "set_excluded_regions", 381264803)
-	__a_regions := transmute([1]uintptr)regions
+	__a_regions := container_given(regions)
+	defer container_given_end(regions, &__a_regions)
 	__args := [1]gde.ConstTypePtr{&__a_regions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -58656,7 +58792,8 @@ navigation_path_query_parameters3d_get_simplify_epsilon :: proc "contextless" (s
 navigation_path_query_parameters3d_set_included_regions :: proc "contextless" (self: NavigationPathQueryParameters3D, regions: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationPathQueryParameters3D", "set_included_regions", 381264803)
-	__a_regions := transmute([1]uintptr)regions
+	__a_regions := container_given(regions)
+	defer container_given_end(regions, &__a_regions)
 	__args := [1]gde.ConstTypePtr{&__a_regions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -58670,7 +58807,8 @@ navigation_path_query_parameters3d_get_included_regions :: proc "contextless" (s
 navigation_path_query_parameters3d_set_excluded_regions :: proc "contextless" (self: NavigationPathQueryParameters3D, regions: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationPathQueryParameters3D", "set_excluded_regions", 381264803)
-	__a_regions := transmute([1]uintptr)regions
+	__a_regions := container_given(regions)
+	defer container_given_end(regions, &__a_regions)
 	__args := [1]gde.ConstTypePtr{&__a_regions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -58768,7 +58906,8 @@ navigation_path_query_result2d_get_path_types :: proc "contextless" (self: Navig
 navigation_path_query_result2d_set_path_rids :: proc "contextless" (self: NavigationPathQueryResult2D, path_rids: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationPathQueryResult2D", "set_path_rids", 381264803)
-	__a_path_rids := transmute([1]uintptr)path_rids
+	__a_path_rids := container_given(path_rids)
+	defer container_given_end(path_rids, &__a_path_rids)
 	__args := [1]gde.ConstTypePtr{&__a_path_rids}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -58843,7 +58982,8 @@ navigation_path_query_result3d_get_path_types :: proc "contextless" (self: Navig
 navigation_path_query_result3d_set_path_rids :: proc "contextless" (self: NavigationPathQueryResult3D, path_rids: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationPathQueryResult3D", "set_path_rids", 381264803)
-	__a_path_rids := transmute([1]uintptr)path_rids
+	__a_path_rids := container_given(path_rids)
+	defer container_given_end(path_rids, &__a_path_rids)
 	__args := [1]gde.ConstTypePtr{&__a_path_rids}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -59285,7 +59425,7 @@ navigation_region2d_get_travel_cost :: proc "contextless" (self: NavigationRegio
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-navigation_region2d_bake_navigation_polygon :: proc "contextless" (self: NavigationRegion2D, on_thread: bool) {
+navigation_region2d_bake_navigation_polygon :: proc "contextless" (self: NavigationRegion2D, on_thread: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationRegion2D", "bake_navigation_polygon", 3216645846)
 	__a_on_thread := u8(on_thread)
@@ -59444,7 +59584,7 @@ navigation_region3d_get_travel_cost :: proc "contextless" (self: NavigationRegio
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-navigation_region3d_bake_navigation_mesh :: proc "contextless" (self: NavigationRegion3D, on_thread: bool) {
+navigation_region3d_bake_navigation_mesh :: proc "contextless" (self: NavigationRegion3D, on_thread: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationRegion3D", "bake_navigation_mesh", 3216645846)
 	__a_on_thread := u8(on_thread)
@@ -59589,7 +59729,7 @@ navigation_server2d_map_get_link_connection_radius :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server2d_map_get_path :: proc "contextless" (self: NavigationServer2D, map_: RID, origin: Vector2, destination: Vector2, optimize: bool, navigation_layers: i64) -> PackedVector2Array {
+navigation_server2d_map_get_path :: proc "contextless" (self: NavigationServer2D, map_: RID, origin: Vector2, destination: Vector2, optimize: bool, navigation_layers: i64 = 1) -> PackedVector2Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer2D", "map_get_path", 1279824844)
 	__a_map_ := transmute([1]uintptr)map_
@@ -59702,7 +59842,7 @@ navigation_server2d_map_get_random_point :: proc "contextless" (self: Navigation
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server2d_query_path :: proc "contextless" (self: NavigationServer2D, parameters: NavigationPathQueryParameters2D, result: NavigationPathQueryResult2D, callback: Callable) {
+navigation_server2d_query_path :: proc "contextless" (self: NavigationServer2D, parameters: NavigationPathQueryParameters2D, result: NavigationPathQueryResult2D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer2D", "query_path", 1254915886)
 	__a_parameters := rawptr(parameters)
@@ -60548,7 +60688,7 @@ navigation_server2d_obstacle_get_avoidance_layers :: proc "contextless" (self: N
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server2d_parse_source_geometry_data :: proc "contextless" (self: NavigationServer2D, navigation_polygon: NavigationPolygon, source_geometry_data: NavigationMeshSourceGeometryData2D, root_node: Node, callback: Callable) {
+navigation_server2d_parse_source_geometry_data :: proc "contextless" (self: NavigationServer2D, navigation_polygon: NavigationPolygon, source_geometry_data: NavigationMeshSourceGeometryData2D, root_node: Node, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer2D", "parse_source_geometry_data", 1766905497)
 	__a_navigation_polygon := rawptr(navigation_polygon)
@@ -60558,7 +60698,7 @@ navigation_server2d_parse_source_geometry_data :: proc "contextless" (self: Navi
 	__args := [4]gde.ConstTypePtr{&__a_navigation_polygon, &__a_source_geometry_data, &__a_root_node, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-navigation_server2d_bake_from_source_geometry_data :: proc "contextless" (self: NavigationServer2D, navigation_polygon: NavigationPolygon, source_geometry_data: NavigationMeshSourceGeometryData2D, callback: Callable) {
+navigation_server2d_bake_from_source_geometry_data :: proc "contextless" (self: NavigationServer2D, navigation_polygon: NavigationPolygon, source_geometry_data: NavigationMeshSourceGeometryData2D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer2D", "bake_from_source_geometry_data", 2179660022)
 	__a_navigation_polygon := rawptr(navigation_polygon)
@@ -60567,7 +60707,7 @@ navigation_server2d_bake_from_source_geometry_data :: proc "contextless" (self: 
 	__args := [3]gde.ConstTypePtr{&__a_navigation_polygon, &__a_source_geometry_data, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-navigation_server2d_bake_from_source_geometry_data_async :: proc "contextless" (self: NavigationServer2D, navigation_polygon: NavigationPolygon, source_geometry_data: NavigationMeshSourceGeometryData2D, callback: Callable) {
+navigation_server2d_bake_from_source_geometry_data_async :: proc "contextless" (self: NavigationServer2D, navigation_polygon: NavigationPolygon, source_geometry_data: NavigationMeshSourceGeometryData2D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer2D", "bake_from_source_geometry_data_async", 2179660022)
 	__a_navigation_polygon := rawptr(navigation_polygon)
@@ -60825,7 +60965,7 @@ navigation_server3d_map_get_link_connection_radius :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server3d_map_get_path :: proc "contextless" (self: NavigationServer3D, map_: RID, origin: Vector3, destination: Vector3, optimize: bool, navigation_layers: i64) -> PackedVector3Array {
+navigation_server3d_map_get_path :: proc "contextless" (self: NavigationServer3D, map_: RID, origin: Vector3, destination: Vector3, optimize: bool, navigation_layers: i64 = 1) -> PackedVector3Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "map_get_path", 276783190)
 	__a_map_ := transmute([1]uintptr)map_
@@ -60838,7 +60978,7 @@ navigation_server3d_map_get_path :: proc "contextless" (self: NavigationServer3D
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server3d_map_get_closest_point_to_segment :: proc "contextless" (self: NavigationServer3D, map_: RID, start: Vector3, end: Vector3, use_collision: bool) -> Vector3 {
+navigation_server3d_map_get_closest_point_to_segment :: proc "contextless" (self: NavigationServer3D, map_: RID, start: Vector3, end: Vector3, use_collision: bool = false) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "map_get_closest_point_to_segment", 3830095642)
 	__a_map_ := transmute([1]uintptr)map_
@@ -60960,7 +61100,7 @@ navigation_server3d_map_get_random_point :: proc "contextless" (self: Navigation
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server3d_query_path :: proc "contextless" (self: NavigationServer3D, parameters: NavigationPathQueryParameters3D, result: NavigationPathQueryResult3D, callback: Callable) {
+navigation_server3d_query_path :: proc "contextless" (self: NavigationServer3D, parameters: NavigationPathQueryParameters3D, result: NavigationPathQueryResult3D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "query_path", 2146930868)
 	__a_parameters := rawptr(parameters)
@@ -61193,7 +61333,7 @@ navigation_server3d_region_get_connection_pathway_end :: proc "contextless" (sel
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server3d_region_get_closest_point_to_segment :: proc "contextless" (self: NavigationServer3D, region: RID, start: Vector3, end: Vector3, use_collision: bool) -> Vector3 {
+navigation_server3d_region_get_closest_point_to_segment :: proc "contextless" (self: NavigationServer3D, region: RID, start: Vector3, end: Vector3, use_collision: bool = false) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "region_get_closest_point_to_segment", 3830095642)
 	__a_region := transmute([1]uintptr)region
@@ -61904,7 +62044,7 @@ navigation_server3d_obstacle_get_avoidance_layers :: proc "contextless" (self: N
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-navigation_server3d_parse_source_geometry_data :: proc "contextless" (self: NavigationServer3D, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, root_node: Node, callback: Callable) {
+navigation_server3d_parse_source_geometry_data :: proc "contextless" (self: NavigationServer3D, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, root_node: Node, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "parse_source_geometry_data", 3172802542)
 	__a_navigation_mesh := rawptr(navigation_mesh)
@@ -61914,7 +62054,7 @@ navigation_server3d_parse_source_geometry_data :: proc "contextless" (self: Navi
 	__args := [4]gde.ConstTypePtr{&__a_navigation_mesh, &__a_source_geometry_data, &__a_root_node, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-navigation_server3d_bake_from_source_geometry_data :: proc "contextless" (self: NavigationServer3D, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, callback: Callable) {
+navigation_server3d_bake_from_source_geometry_data :: proc "contextless" (self: NavigationServer3D, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "bake_from_source_geometry_data", 1286748856)
 	__a_navigation_mesh := rawptr(navigation_mesh)
@@ -61923,7 +62063,7 @@ navigation_server3d_bake_from_source_geometry_data :: proc "contextless" (self: 
 	__args := [3]gde.ConstTypePtr{&__a_navigation_mesh, &__a_source_geometry_data, &__a_callback}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-navigation_server3d_bake_from_source_geometry_data_async :: proc "contextless" (self: NavigationServer3D, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, callback: Callable) {
+navigation_server3d_bake_from_source_geometry_data_async :: proc "contextless" (self: NavigationServer3D, navigation_mesh: NavigationMesh, source_geometry_data: NavigationMeshSourceGeometryData3D, callback: Callable = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "NavigationServer3D", "bake_from_source_geometry_data_async", 1286748856)
 	__a_navigation_mesh := rawptr(navigation_mesh)
@@ -62135,7 +62275,7 @@ node_get_orphan_node_ids :: proc "contextless" () -> TypedArray(i64) {
 	gde.object_method_bind_ptrcall(__mb, nil, nil, &__ret)
 	return __ret
 }
-node_add_sibling :: proc "contextless" (self: Node, sibling: Node, force_readable_name: bool) {
+node_add_sibling :: proc "contextless" (self: Node, sibling: Node, force_readable_name: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "add_sibling", 2570952461)
 	__a_sibling := rawptr(sibling)
@@ -62157,7 +62297,7 @@ node_get_name :: proc "contextless" (self: Node) -> StringName {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-node_add_child :: proc "contextless" (self: Node, node: Node, force_readable_name: bool, internal: Node_InternalMode) {
+node_add_child :: proc "contextless" (self: Node, node: Node, force_readable_name: bool = false, internal: Node_InternalMode = .INTERNAL_MODE_DISABLED) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "add_child", 3863233950)
 	__a_node := rawptr(node)
@@ -62173,7 +62313,7 @@ node_remove_child :: proc "contextless" (self: Node, node: Node) {
 	__args := [1]gde.ConstTypePtr{&__a_node}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-node_reparent :: proc "contextless" (self: Node, new_parent: Node, keep_global_transform: bool) {
+node_reparent :: proc "contextless" (self: Node, new_parent: Node, keep_global_transform: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "reparent", 3685795103)
 	__a_new_parent := rawptr(new_parent)
@@ -62181,7 +62321,7 @@ node_reparent :: proc "contextless" (self: Node, new_parent: Node, keep_global_t
 	__args := [2]gde.ConstTypePtr{&__a_new_parent, &__a_keep_global_transform}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-node_get_child_count :: proc "contextless" (self: Node, include_internal: bool) -> i64 {
+node_get_child_count :: proc "contextless" (self: Node, include_internal: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "get_child_count", 894402480)
 	__a_include_internal := u8(include_internal)
@@ -62190,7 +62330,7 @@ node_get_child_count :: proc "contextless" (self: Node, include_internal: bool) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-node_get_children :: proc "contextless" (self: Node, include_internal: bool) -> TypedArray(Node) {
+node_get_children :: proc "contextless" (self: Node, include_internal: bool = false) -> TypedArray(Node) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "get_children", 873284517)
 	__a_include_internal := u8(include_internal)
@@ -62199,7 +62339,7 @@ node_get_children :: proc "contextless" (self: Node, include_internal: bool) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-node_get_child :: proc "contextless" (self: Node, idx: i64, include_internal: bool) -> Node {
+node_get_child :: proc "contextless" (self: Node, idx: i64, include_internal: bool = false) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "get_child", 541253412)
 	__a_idx := idx
@@ -62243,7 +62383,7 @@ node_get_parent :: proc "contextless" (self: Node) -> Node {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-node_find_child :: proc "contextless" (self: Node, pattern: String, recursive: bool, owned: bool) -> Node {
+node_find_child :: proc "contextless" (self: Node, pattern: String, recursive: bool = true, owned: bool = true) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "find_child", 2008217037)
 	__a_pattern := transmute([1]uintptr)pattern
@@ -62254,7 +62394,7 @@ node_find_child :: proc "contextless" (self: Node, pattern: String, recursive: b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-node_find_children :: proc "contextless" (self: Node, pattern: String, type_: String, recursive: bool, owned: bool) -> TypedArray(Node) {
+node_find_children :: proc "contextless" (self: Node, pattern: String, type_: String = {}, recursive: bool = true, owned: bool = true) -> TypedArray(Node) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "find_children", 2560337219)
 	__a_pattern := transmute([1]uintptr)pattern
@@ -62332,7 +62472,7 @@ node_get_path :: proc "contextless" (self: Node) -> NodePath {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-node_get_path_to :: proc "contextless" (self: Node, node: Node, use_unique_path: bool) -> NodePath {
+node_get_path_to :: proc "contextless" (self: Node, node: Node, use_unique_path: bool = false) -> NodePath {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "get_path_to", 498846349)
 	__a_node := rawptr(node)
@@ -62342,7 +62482,7 @@ node_get_path_to :: proc "contextless" (self: Node, node: Node, use_unique_path:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-node_add_to_group :: proc "contextless" (self: Node, group: StringName, persistent: bool) {
+node_add_to_group :: proc "contextless" (self: Node, group: StringName, persistent: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "add_to_group", 3683006648)
 	__a_group := transmute([1]uintptr)group
@@ -62395,7 +62535,7 @@ node_get_owner :: proc "contextless" (self: Node) -> Node {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-node_get_index :: proc "contextless" (self: Node, include_internal: bool) -> i64 {
+node_get_index :: proc "contextless" (self: Node, include_internal: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "get_index", 894402480)
 	__a_include_internal := u8(include_internal)
@@ -62449,11 +62589,12 @@ node_propagate_notification :: proc "contextless" (self: Node, what: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_what}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-node_propagate_call :: proc "contextless" (self: Node, method: StringName, args: Array, parent_first: bool) {
+node_propagate_call :: proc "contextless" (self: Node, method: StringName, args: Array = {}, parent_first: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "propagate_call", 1871007965)
 	__a_method := transmute([1]uintptr)method
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__a_parent_first := u8(parent_first)
 	__args := [3]gde.ConstTypePtr{&__a_method, &__a_args, &__a_parent_first}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -62789,7 +62930,7 @@ node_create_tween :: proc "contextless" (self: Node) -> Tween {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-node_duplicate :: proc "contextless" (self: Node, flags: i64) -> Node {
+node_duplicate :: proc "contextless" (self: Node, flags: i64 = 15) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "duplicate", 3511555459)
 	__a_flags := flags
@@ -62798,7 +62939,7 @@ node_duplicate :: proc "contextless" (self: Node, flags: i64) -> Node {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-node_replace_by :: proc "contextless" (self: Node, node: Node, keep_groups: bool) {
+node_replace_by :: proc "contextless" (self: Node, node: Node, keep_groups: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "replace_by", 2570952461)
 	__a_node := rawptr(node)
@@ -62861,7 +63002,7 @@ node_is_node_ready :: proc "contextless" (self: Node) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-node_set_multiplayer_authority :: proc "contextless" (self: Node, id: i64, recursive: bool) {
+node_set_multiplayer_authority :: proc "contextless" (self: Node, id: i64, recursive: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "set_multiplayer_authority", 972357352)
 	__a_id := id
@@ -62934,7 +63075,7 @@ node_is_unique_name_in_owner :: proc "contextless" (self: Node) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-node_atr :: proc "contextless" (self: Node, message: String, context_: StringName) -> String {
+node_atr :: proc "contextless" (self: Node, message: String, context_: StringName = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "atr", 3344478075)
 	__a_message := transmute([1]uintptr)message
@@ -62944,7 +63085,7 @@ node_atr :: proc "contextless" (self: Node, message: String, context_: StringNam
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-node_atr_n :: proc "contextless" (self: Node, message: String, plural_message: StringName, n: i64, context_: StringName) -> String {
+node_atr_n :: proc "contextless" (self: Node, message: String, plural_message: StringName, n: i64, context_: StringName = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node", "atr_n", 259354841)
 	__a_message := transmute([1]uintptr)message
@@ -62967,6 +63108,7 @@ node_rpc :: proc "contextless" (self: Node, method: StringName, rest: ..Variant)
 	if len(rest) > 31 { fail("odin: too many arguments", "Node.rpc") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.rpc", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	defer gde.variant_destroy(&__ret)
 	return from_variant(Error, &__ret)
@@ -62984,6 +63126,7 @@ node_rpc_id :: proc "contextless" (self: Node, peer_id: i64, method: StringName,
 	if len(rest) > 30 { fail("odin: too many arguments", "Node.rpc_id") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.rpc_id", &__v_method, &__err) }
 	gde.variant_destroy(&__v_peer_id)
 	gde.variant_destroy(&__v_method)
 	defer gde.variant_destroy(&__ret)
@@ -63006,6 +63149,7 @@ node_call_deferred_thread_group :: proc "contextless" (self: Node, method: Strin
 	if len(rest) > 31 { fail("odin: too many arguments", "Node.call_deferred_thread_group") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.call_deferred_thread_group", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -63036,6 +63180,7 @@ node_call_thread_safe :: proc "contextless" (self: Node, method: StringName, res
 	if len(rest) > 31 { fail("odin: too many arguments", "Node.call_thread_safe") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.call_thread_safe", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -63175,7 +63320,7 @@ node2d_rotate :: proc "contextless" (self: Node2D, radians: f64) {
 	__args := [1]gde.ConstTypePtr{&__a_radians}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-node2d_move_local_x :: proc "contextless" (self: Node2D, delta: f64, scaled: bool) {
+node2d_move_local_x :: proc "contextless" (self: Node2D, delta: f64, scaled: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node2D", "move_local_x", 2087892650)
 	__a_delta := delta
@@ -63183,7 +63328,7 @@ node2d_move_local_x :: proc "contextless" (self: Node2D, delta: f64, scaled: boo
 	__args := [2]gde.ConstTypePtr{&__a_delta, &__a_scaled}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-node2d_move_local_y :: proc "contextless" (self: Node2D, delta: f64, scaled: bool) {
+node2d_move_local_y :: proc "contextless" (self: Node2D, delta: f64, scaled: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node2D", "move_local_y", 2087892650)
 	__a_delta := delta
@@ -63798,7 +63943,7 @@ node3d_set_identity :: proc "contextless" (self: Node3D) {
 	__mb := method_bind_once(&__mb_word, "Node3D", "set_identity", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-node3d_look_at :: proc "contextless" (self: Node3D, target: Vector3, up: Vector3, use_model_front: bool) {
+node3d_look_at :: proc "contextless" (self: Node3D, target: Vector3, up: Vector3 = Vector3_UP, use_model_front: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node3D", "look_at", 2882425029)
 	__a_target := target
@@ -63807,7 +63952,7 @@ node3d_look_at :: proc "contextless" (self: Node3D, target: Vector3, up: Vector3
 	__args := [3]gde.ConstTypePtr{&__a_target, &__a_up, &__a_use_model_front}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-node3d_look_at_from_position :: proc "contextless" (self: Node3D, position: Vector3, target: Vector3, up: Vector3, use_model_front: bool) {
+node3d_look_at_from_position :: proc "contextless" (self: Node3D, position: Vector3, target: Vector3, up: Vector3 = Vector3_UP, use_model_front: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Node3D", "look_at_from_position", 2086826090)
 	__a_position := position
@@ -63888,7 +64033,7 @@ noise_get_noise_3dv :: proc "contextless" (self: Noise, v: Vector3) -> f64 {
 	return __ret
 }
 // Owns a reference: release it.
-noise_get_image :: proc "contextless" (self: Noise, width: i64, height: i64, invert: bool, in_3d_space: bool, normalize: bool) -> Image {
+noise_get_image :: proc "contextless" (self: Noise, width: i64, height: i64, invert: bool = false, in_3d_space: bool = false, normalize: bool = true) -> Image {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Noise", "get_image", 3180683109)
 	__a_width := width
@@ -63902,7 +64047,7 @@ noise_get_image :: proc "contextless" (self: Noise, width: i64, height: i64, inv
 	return __ret
 }
 // Owns a reference: release it.
-noise_get_seamless_image :: proc "contextless" (self: Noise, width: i64, height: i64, invert: bool, in_3d_space: bool, skirt: f64, normalize: bool) -> Image {
+noise_get_seamless_image :: proc "contextless" (self: Noise, width: i64, height: i64, invert: bool = false, in_3d_space: bool = false, skirt: f64 = 0.1, normalize: bool = true) -> Image {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Noise", "get_seamless_image", 2770743602)
 	__a_width := width
@@ -63916,7 +64061,7 @@ noise_get_seamless_image :: proc "contextless" (self: Noise, width: i64, height:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-noise_get_image_3d :: proc "contextless" (self: Noise, width: i64, height: i64, depth: i64, invert: bool, normalize: bool) -> TypedArray(Image) {
+noise_get_image_3d :: proc "contextless" (self: Noise, width: i64, height: i64, depth: i64, invert: bool = false, normalize: bool = true) -> TypedArray(Image) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Noise", "get_image_3d", 3977814329)
 	__a_width := width
@@ -63929,7 +64074,7 @@ noise_get_image_3d :: proc "contextless" (self: Noise, width: i64, height: i64, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-noise_get_seamless_image_3d :: proc "contextless" (self: Noise, width: i64, height: i64, depth: i64, invert: bool, skirt: f64, normalize: bool) -> TypedArray(Image) {
+noise_get_seamless_image_3d :: proc "contextless" (self: Noise, width: i64, height: i64, depth: i64, invert: bool = false, skirt: f64 = 0.1, normalize: bool = true) -> TypedArray(Image) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Noise", "get_seamless_image_3d", 451006340)
 	__a_width := width
@@ -64317,7 +64462,7 @@ os_get_system_fonts :: proc "contextless" (self: OS) -> PackedStringArray {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-os_get_system_font_path :: proc "contextless" (self: OS, font_name: String, weight: i64, stretch: i64, italic: bool) -> String {
+os_get_system_font_path :: proc "contextless" (self: OS, font_name: String, weight: i64 = 400, stretch: i64 = 100, italic: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "get_system_font_path", 626580860)
 	__a_font_name := transmute([1]uintptr)font_name
@@ -64329,7 +64474,7 @@ os_get_system_font_path :: proc "contextless" (self: OS, font_name: String, weig
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-os_get_system_font_path_for_text :: proc "contextless" (self: OS, font_name: String, text: String, locale: String, script: String, weight: i64, stretch: i64, italic: bool) -> PackedStringArray {
+os_get_system_font_path_for_text :: proc "contextless" (self: OS, font_name: String, text: String, locale: String = {}, script: String = {}, weight: i64 = 400, stretch: i64 = 100, italic: bool = false) -> PackedStringArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "get_system_font_path_for_text", 197317981)
 	__a_font_name := transmute([1]uintptr)font_name
@@ -64351,7 +64496,7 @@ os_get_executable_path :: proc "contextless" (self: OS) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-os_read_string_from_stdin :: proc "contextless" (self: OS, buffer_size: i64) -> String {
+os_read_string_from_stdin :: proc "contextless" (self: OS, buffer_size: i64 = 1024) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "read_string_from_stdin", 723587915)
 	__a_buffer_size := buffer_size
@@ -64360,7 +64505,7 @@ os_read_string_from_stdin :: proc "contextless" (self: OS, buffer_size: i64) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-os_read_buffer_from_stdin :: proc "contextless" (self: OS, buffer_size: i64) -> PackedByteArray {
+os_read_buffer_from_stdin :: proc "contextless" (self: OS, buffer_size: i64 = 1024) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "read_buffer_from_stdin", 3249455752)
 	__a_buffer_size := buffer_size
@@ -64390,12 +64535,13 @@ os_get_stderr_type :: proc "contextless" (self: OS) -> OS_StdHandleType {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-os_execute :: proc "contextless" (self: OS, path: String, arguments: PackedStringArray, output: Array, read_stderr: bool, open_console: bool) -> i64 {
+os_execute :: proc "contextless" (self: OS, path: String, arguments: PackedStringArray, output: Array = {}, read_stderr: bool = false, open_console: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "execute", 1488299882)
 	__a_path := transmute([1]uintptr)path
 	__a_arguments := transmute([2]uintptr)arguments
-	__a_output := transmute([1]uintptr)output
+	__a_output := container_given(output)
+	defer container_given_end(output, &__a_output)
 	__a_read_stderr := u8(read_stderr)
 	__a_open_console := u8(open_console)
 	__args := [5]gde.ConstTypePtr{&__a_path, &__a_arguments, &__a_output, &__a_read_stderr, &__a_open_console}
@@ -64403,7 +64549,7 @@ os_execute :: proc "contextless" (self: OS, path: String, arguments: PackedStrin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-os_execute_with_pipe :: proc "contextless" (self: OS, path: String, arguments: PackedStringArray, blocking: bool) -> Dictionary {
+os_execute_with_pipe :: proc "contextless" (self: OS, path: String, arguments: PackedStringArray, blocking: bool = true) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "execute_with_pipe", 2851312030)
 	__a_path := transmute([1]uintptr)path
@@ -64414,7 +64560,7 @@ os_execute_with_pipe :: proc "contextless" (self: OS, path: String, arguments: P
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-os_create_process :: proc "contextless" (self: OS, path: String, arguments: PackedStringArray, open_console: bool) -> i64 {
+os_create_process :: proc "contextless" (self: OS, path: String, arguments: PackedStringArray, open_console: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "create_process", 2903767230)
 	__a_path := transmute([1]uintptr)path
@@ -64462,7 +64608,7 @@ os_shell_open :: proc "contextless" (self: OS, uri: String) -> Error {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-os_shell_show_in_file_manager :: proc "contextless" (self: OS, file_or_dir_path: String, open_folder: bool) -> Error {
+os_shell_show_in_file_manager :: proc "contextless" (self: OS, file_or_dir_path: String, open_folder: bool = true) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "shell_show_in_file_manager", 3565188097)
 	__a_file_or_dir_path := transmute([1]uintptr)file_or_dir_path
@@ -64579,7 +64725,7 @@ os_get_video_adapter_driver_info :: proc "contextless" (self: OS) -> PackedStrin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-os_set_restart_on_exit :: proc "contextless" (self: OS, restart: bool, arguments: PackedStringArray) {
+os_set_restart_on_exit :: proc "contextless" (self: OS, restart: bool, arguments: PackedStringArray = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "set_restart_on_exit", 3331453935)
 	__a_restart := u8(restart)
@@ -64701,7 +64847,7 @@ os_get_user_data_dir :: proc "contextless" (self: OS) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-os_get_system_dir :: proc "contextless" (self: OS, dir: OS_SystemDir, shared_storage: bool) -> String {
+os_get_system_dir :: proc "contextless" (self: OS, dir: OS_SystemDir, shared_storage: bool = true) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OS", "get_system_dir", 3073895123)
 	__a_dir := dir
@@ -64943,7 +65089,7 @@ object_property_get_revert :: proc "contextless" (self: Object, property: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-object_notification :: proc "contextless" (self: Object, what: i64, reversed: bool) {
+object_notification :: proc "contextless" (self: Object, what: i64, reversed: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "notification", 4023243586)
 	__a_what := what
@@ -64994,7 +65140,7 @@ object_remove_meta :: proc "contextless" (self: Object, name: StringName) {
 	__args := [1]gde.ConstTypePtr{&__a_name}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-object_get_meta :: proc "contextless" (self: Object, name: StringName, default: Variant) -> Variant {
+object_get_meta :: proc "contextless" (self: Object, name: StringName, default: Variant = {}) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "get_meta", 3990617847)
 	__a_name := transmute([1]uintptr)name
@@ -65020,11 +65166,12 @@ object_get_meta_list :: proc "contextless" (self: Object) -> TypedArray(StringNa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-object_add_user_signal :: proc "contextless" (self: Object, signal: String, arguments: Array) {
+object_add_user_signal :: proc "contextless" (self: Object, signal: String, arguments: Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "add_user_signal", 85656714)
 	__a_signal := transmute([1]uintptr)signal
-	__a_arguments := transmute([1]uintptr)arguments
+	__a_arguments := container_given(arguments)
+	defer container_given_end(arguments, &__a_arguments)
 	__args := [2]gde.ConstTypePtr{&__a_signal, &__a_arguments}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -65055,6 +65202,7 @@ object_emit_signal :: proc "contextless" (self: Object, signal: StringName, rest
 	if len(rest) > 31 { fail("odin: too many arguments", "Object.emit_signal") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Object.emit_signal", &__v_signal, &__err) }
 	gde.variant_destroy(&__v_signal)
 	defer gde.variant_destroy(&__ret)
 	return from_variant(Error, &__ret)
@@ -65071,6 +65219,7 @@ object_call :: proc "contextless" (self: Object, method: StringName, rest: ..Var
 	if len(rest) > 31 { fail("odin: too many arguments", "Object.call") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Object.call", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -65086,6 +65235,7 @@ object_call_deferred :: proc "contextless" (self: Object, method: StringName, re
 	if len(rest) > 31 { fail("odin: too many arguments", "Object.call_deferred") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Object.call_deferred", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -65101,7 +65251,8 @@ object_callv :: proc "contextless" (self: Object, method: StringName, arg_array:
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "callv", 1260104456)
 	__a_method := transmute([1]uintptr)method
-	__a_arg_array := transmute([1]uintptr)arg_array
+	__a_arg_array := container_given(arg_array)
+	defer container_given_end(arg_array, &__a_arg_array)
 	__args := [2]gde.ConstTypePtr{&__a_method, &__a_arg_array}
 	__ret: Variant
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -65157,7 +65308,7 @@ object_get_incoming_connections :: proc "contextless" (self: Object) -> TypedArr
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-object_connect :: proc "contextless" (self: Object, signal: StringName, callable: Callable, flags: i64) -> Error {
+object_connect :: proc "contextless" (self: Object, signal: StringName, callable: Callable, flags: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "connect", 1518946055)
 	__a_signal := transmute([1]uintptr)signal
@@ -65228,7 +65379,7 @@ object_can_translate_messages :: proc "contextless" (self: Object) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-object_tr :: proc "contextless" (self: Object, message: StringName, context_: StringName) -> String {
+object_tr :: proc "contextless" (self: Object, message: StringName, context_: StringName = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "tr", 1195764410)
 	__a_message := transmute([1]uintptr)message
@@ -65238,7 +65389,7 @@ object_tr :: proc "contextless" (self: Object, message: StringName, context_: St
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-object_tr_n :: proc "contextless" (self: Object, message: StringName, plural_message: StringName, n: i64, context_: StringName) -> String {
+object_tr_n :: proc "contextless" (self: Object, message: StringName, plural_message: StringName, n: i64, context_: StringName = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Object", "tr_n", 162698058)
 	__a_message := transmute([1]uintptr)message
@@ -65403,7 +65554,8 @@ occluder_polygon2d_get_polygon :: proc "contextless" (self: OccluderPolygon2D) -
 ogg_packet_sequence_set_packet_data :: proc "contextless" (self: OggPacketSequence, packet_data: TypedArray(Array)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OggPacketSequence", "set_packet_data", 381264803)
-	__a_packet_data := transmute([1]uintptr)packet_data
+	__a_packet_data := container_given(packet_data)
+	defer container_given_end(packet_data, &__a_packet_data)
 	__args := [1]gde.ConstTypePtr{&__a_packet_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -65505,7 +65657,8 @@ open_xrapi_extension_xr_result :: proc "contextless" (self: OpenXRAPIExtension, 
 	__mb := method_bind_once(&__mb_word, "OpenXRAPIExtension", "xr_result", 3886436197)
 	__a_result := result
 	__a_format := transmute([1]uintptr)format
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [3]gde.ConstTypePtr{&__a_result, &__a_format, &__a_args}
 	__ret: u8
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -65903,7 +66056,8 @@ open_xr_action_get_toplevel_paths :: proc "contextless" (self: OpenXRAction) -> 
 open_xr_action_map_set_action_sets :: proc "contextless" (self: OpenXRActionMap, action_sets: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRActionMap", "set_action_sets", 381264803)
-	__a_action_sets := transmute([1]uintptr)action_sets
+	__a_action_sets := container_given(action_sets)
+	defer container_given_end(action_sets, &__a_action_sets)
 	__args := [1]gde.ConstTypePtr{&__a_action_sets}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -65958,7 +66112,8 @@ open_xr_action_map_remove_action_set :: proc "contextless" (self: OpenXRActionMa
 open_xr_action_map_set_interaction_profiles :: proc "contextless" (self: OpenXRActionMap, interaction_profiles: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRActionMap", "set_interaction_profiles", 381264803)
-	__a_interaction_profiles := transmute([1]uintptr)interaction_profiles
+	__a_interaction_profiles := container_given(interaction_profiles)
+	defer container_given_end(interaction_profiles, &__a_interaction_profiles)
 	__args := [1]gde.ConstTypePtr{&__a_interaction_profiles}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -66053,7 +66208,8 @@ open_xr_action_set_get_action_count :: proc "contextless" (self: OpenXRActionSet
 open_xr_action_set_set_actions :: proc "contextless" (self: OpenXRActionSet, actions: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRActionSet", "set_actions", 381264803)
-	__a_actions := transmute([1]uintptr)actions
+	__a_actions := container_given(actions)
+	defer container_given_end(actions, &__a_actions)
 	__args := [1]gde.ConstTypePtr{&__a_actions}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -66161,7 +66317,7 @@ open_xr_anchor_tracker_signal_uuid_changed :: proc "contextless" () -> TypedSign
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "OpenXRAnchorTracker", "uuid_changed")}
 }
-open_xr_android_thread_settings_extension_set_application_thread_type :: proc "contextless" (self: OpenXRAndroidThreadSettingsExtension, thread_type: OpenXRAndroidThreadSettingsExtension_ThreadType, thread_id: i64) -> bool {
+open_xr_android_thread_settings_extension_set_application_thread_type :: proc "contextless" (self: OpenXRAndroidThreadSettingsExtension, thread_type: OpenXRAndroidThreadSettingsExtension_ThreadType, thread_id: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRAndroidThreadSettingsExtension", "set_application_thread_type", 1558751158)
 	__a_thread_type := thread_type
@@ -66826,7 +66982,7 @@ open_xr_future_extension_is_active :: proc "contextless" (self: OpenXRFutureExte
 	return __ret != 0
 }
 // Owns a reference: release it.
-open_xr_future_extension_register_future :: proc "contextless" (self: OpenXRFutureExtension, future: i64, on_success: Callable) -> OpenXRFutureResult {
+open_xr_future_extension_register_future :: proc "contextless" (self: OpenXRFutureExtension, future: i64, on_success: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRFutureExtension", "register_future", 1038012256)
 	__a_future := future
@@ -67041,7 +67197,8 @@ open_xrip_binding_get_binding_modifier :: proc "contextless" (self: OpenXRIPBind
 open_xrip_binding_set_binding_modifiers :: proc "contextless" (self: OpenXRIPBinding, binding_modifiers: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRIPBinding", "set_binding_modifiers", 381264803)
-	__a_binding_modifiers := transmute([1]uintptr)binding_modifiers
+	__a_binding_modifiers := container_given(binding_modifiers)
+	defer container_given_end(binding_modifiers, &__a_binding_modifiers)
 	__args := [1]gde.ConstTypePtr{&__a_binding_modifiers}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -67130,7 +67287,8 @@ open_xr_interaction_profile_get_binding :: proc "contextless" (self: OpenXRInter
 open_xr_interaction_profile_set_bindings :: proc "contextless" (self: OpenXRInteractionProfile, bindings: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRInteractionProfile", "set_bindings", 381264803)
-	__a_bindings := transmute([1]uintptr)bindings
+	__a_bindings := container_given(bindings)
+	defer container_given_end(bindings, &__a_bindings)
 	__args := [1]gde.ConstTypePtr{&__a_bindings}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -67161,7 +67319,8 @@ open_xr_interaction_profile_get_binding_modifier :: proc "contextless" (self: Op
 open_xr_interaction_profile_set_binding_modifiers :: proc "contextless" (self: OpenXRInteractionProfile, binding_modifiers: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRInteractionProfile", "set_binding_modifiers", 381264803)
-	__a_binding_modifiers := transmute([1]uintptr)binding_modifiers
+	__a_binding_modifiers := container_given(binding_modifiers)
+	defer container_given_end(binding_modifiers, &__a_binding_modifiers)
 	__args := [1]gde.ConstTypePtr{&__a_binding_modifiers}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -67664,7 +67823,7 @@ open_xr_plane_tracker_get_plane_label :: proc "contextless" (self: OpenXRPlaneTr
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-open_xr_plane_tracker_set_mesh_data :: proc "contextless" (self: OpenXRPlaneTracker, origin: Transform3D, vertices: PackedVector2Array, indices: PackedInt32Array) {
+open_xr_plane_tracker_set_mesh_data :: proc "contextless" (self: OpenXRPlaneTracker, origin: Transform3D, vertices: PackedVector2Array, indices: PackedInt32Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRPlaneTracker", "set_mesh_data", 1877193149)
 	__a_origin := origin
@@ -67708,7 +67867,7 @@ open_xr_plane_tracker_get_mesh :: proc "contextless" (self: OpenXRPlaneTracker) 
 	return __ret
 }
 // Owns a reference: release it.
-open_xr_plane_tracker_get_shape :: proc "contextless" (self: OpenXRPlaneTracker, thickness: f64) -> Shape3D {
+open_xr_plane_tracker_get_shape :: proc "contextless" (self: OpenXRPlaneTracker, thickness: f64 = 0.01) -> Shape3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRPlaneTracker", "get_shape", 3358509884)
 	__a_thickness := thickness
@@ -67932,7 +68091,7 @@ open_xr_spatial_anchor_capability_is_persistence_scope_supported :: proc "contex
 	return __ret != 0
 }
 // Owns a reference: release it.
-open_xr_spatial_anchor_capability_create_default_persistence_context :: proc "contextless" (self: OpenXRSpatialAnchorCapability, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_anchor_capability_create_default_persistence_context :: proc "contextless" (self: OpenXRSpatialAnchorCapability, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "create_default_persistence_context", 1401033661)
 	__a_user_callback := transmute([2]uintptr)user_callback
@@ -67942,7 +68101,7 @@ open_xr_spatial_anchor_capability_create_default_persistence_context :: proc "co
 	return __ret
 }
 // Owns a reference: release it.
-open_xr_spatial_anchor_capability_create_persistence_context :: proc "contextless" (self: OpenXRSpatialAnchorCapability, scope: OpenXRSpatialAnchorCapability_PersistenceScope, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_anchor_capability_create_persistence_context :: proc "contextless" (self: OpenXRSpatialAnchorCapability, scope: OpenXRSpatialAnchorCapability_PersistenceScope, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "create_persistence_context", 856276630)
 	__a_scope := scope
@@ -67969,7 +68128,7 @@ open_xr_spatial_anchor_capability_free_persistence_context :: proc "contextless"
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-open_xr_spatial_anchor_capability_create_new_anchor :: proc "contextless" (self: OpenXRSpatialAnchorCapability, transform: Transform3D, spatial_context: RID, next: OpenXRStructureBase) -> OpenXRAnchorTracker {
+open_xr_spatial_anchor_capability_create_new_anchor :: proc "contextless" (self: OpenXRSpatialAnchorCapability, transform: Transform3D, spatial_context: RID = {}, next: OpenXRStructureBase = nil) -> OpenXRAnchorTracker {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "create_new_anchor", 4088043487)
 	__a_transform := transform
@@ -67988,7 +68147,7 @@ open_xr_spatial_anchor_capability_remove_anchor :: proc "contextless" (self: Ope
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-open_xr_spatial_anchor_capability_persist_anchor :: proc "contextless" (self: OpenXRSpatialAnchorCapability, anchor_tracker: OpenXRAnchorTracker, persistence_context: RID, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_anchor_capability_persist_anchor :: proc "contextless" (self: OpenXRSpatialAnchorCapability, anchor_tracker: OpenXRAnchorTracker, persistence_context: RID = {}, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "persist_anchor", 4244202513)
 	__a_anchor_tracker := rawptr(anchor_tracker)
@@ -68000,7 +68159,7 @@ open_xr_spatial_anchor_capability_persist_anchor :: proc "contextless" (self: Op
 	return __ret
 }
 // Owns a reference: release it.
-open_xr_spatial_anchor_capability_unpersist_anchor :: proc "contextless" (self: OpenXRSpatialAnchorCapability, anchor_tracker: OpenXRAnchorTracker, persistence_context: RID, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_anchor_capability_unpersist_anchor :: proc "contextless" (self: OpenXRSpatialAnchorCapability, anchor_tracker: OpenXRAnchorTracker, persistence_context: RID = {}, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "unpersist_anchor", 4244202513)
 	__a_anchor_tracker := rawptr(anchor_tracker)
@@ -68012,11 +68171,12 @@ open_xr_spatial_anchor_capability_unpersist_anchor :: proc "contextless" (self: 
 	return __ret
 }
 // Owns a reference: release it.
-open_xr_spatial_anchor_capability_start_entity_discovery :: proc "contextless" (self: OpenXRSpatialAnchorCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase, next_snapshot_query: OpenXRStructureBase, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_anchor_capability_start_entity_discovery :: proc "contextless" (self: OpenXRSpatialAnchorCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase = nil, next_snapshot_query: OpenXRStructureBase = nil, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "start_entity_discovery", 3452714169)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next_snapshot_create := rawptr(next_snapshot_create)
 	__a_next_snapshot_query := rawptr(next_snapshot_query)
 	__a_user_callback := transmute([2]uintptr)user_callback
@@ -68025,11 +68185,12 @@ open_xr_spatial_anchor_capability_start_entity_discovery :: proc "contextless" (
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-open_xr_spatial_anchor_capability_do_entity_update :: proc "contextless" (self: OpenXRSpatialAnchorCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase, next_snapshot_query: OpenXRStructureBase) {
+open_xr_spatial_anchor_capability_do_entity_update :: proc "contextless" (self: OpenXRSpatialAnchorCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase = nil, next_snapshot_query: OpenXRStructureBase = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialAnchorCapability", "do_entity_update", 3138044275)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next_snapshot_create := rawptr(next_snapshot_create)
 	__a_next_snapshot_query := rawptr(next_snapshot_query)
 	__args := [4]gde.ConstTypePtr{&__a_spatial_context, &__a_component_data, &__a_next_snapshot_create, &__a_next_snapshot_query}
@@ -68486,10 +68647,11 @@ open_xr_spatial_entity_extension_supports_component_type :: proc "contextless" (
 	return __ret != 0
 }
 // Owns a reference: release it.
-open_xr_spatial_entity_extension_create_spatial_context :: proc "contextless" (self: OpenXRSpatialEntityExtension, capability_configurations: TypedArray(OpenXRSpatialCapabilityConfigurationBaseHeader), next: OpenXRStructureBase, user_callback: Callable, failed_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_entity_extension_create_spatial_context :: proc "contextless" (self: OpenXRSpatialEntityExtension, capability_configurations: TypedArray(OpenXRSpatialCapabilityConfigurationBaseHeader), next: OpenXRStructureBase = nil, user_callback: Callable = {}, failed_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "create_spatial_context", 1586751596)
-	__a_capability_configurations := transmute([1]uintptr)capability_configurations
+	__a_capability_configurations := container_given(capability_configurations)
+	defer container_given_end(capability_configurations, &__a_capability_configurations)
 	__a_next := rawptr(next)
 	__a_user_callback := transmute([2]uintptr)user_callback
 	__a_failed_callback := transmute([2]uintptr)failed_callback
@@ -68524,11 +68686,12 @@ open_xr_spatial_entity_extension_get_spatial_context_handle :: proc "contextless
 	return __ret
 }
 // Owns a reference: release it.
-open_xr_spatial_entity_extension_discover_spatial_entities_with_component_data :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next: OpenXRStructureBase, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_entity_extension_discover_spatial_entities_with_component_data :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next: OpenXRStructureBase = nil, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "discover_spatial_entities_with_component_data", 1830928590)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next := rawptr(next)
 	__a_user_callback := transmute([2]uintptr)user_callback
 	__args := [4]gde.ConstTypePtr{&__a_spatial_context, &__a_component_data, &__a_next, &__a_user_callback}
@@ -68537,7 +68700,7 @@ open_xr_spatial_entity_extension_discover_spatial_entities_with_component_data :
 	return __ret
 }
 // Owns a reference: release it.
-open_xr_spatial_entity_extension_discover_spatial_entities :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_context: RID, component_types: PackedInt64Array, next: OpenXRStructureBase, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_entity_extension_discover_spatial_entities :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_context: RID, component_types: PackedInt64Array, next: OpenXRStructureBase = nil, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "discover_spatial_entities", 2252833536)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
@@ -68549,11 +68712,12 @@ open_xr_spatial_entity_extension_discover_spatial_entities :: proc "contextless"
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-open_xr_spatial_entity_extension_update_spatial_entities :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_context: RID, entities: TypedArray(RID), component_types: PackedInt64Array, next: OpenXRStructureBase) -> RID {
+open_xr_spatial_entity_extension_update_spatial_entities :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_context: RID, entities: TypedArray(RID), component_types: PackedInt64Array, next: OpenXRStructureBase = nil) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "update_spatial_entities", 3446086438)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_entities := transmute([1]uintptr)entities
+	__a_entities := container_given(entities)
+	defer container_given_end(entities, &__a_entities)
 	__a_component_types := transmute([2]uintptr)component_types
 	__a_next := rawptr(next)
 	__args := [4]gde.ConstTypePtr{&__a_spatial_context, &__a_entities, &__a_component_types, &__a_next}
@@ -68586,11 +68750,12 @@ open_xr_spatial_entity_extension_get_spatial_snapshot_context :: proc "contextle
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-open_xr_spatial_entity_extension_query_snapshot :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_snapshot: RID, component_data: TypedArray(OpenXRSpatialComponentData), next: OpenXRStructureBase) -> bool {
+open_xr_spatial_entity_extension_query_snapshot :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_snapshot: RID, component_data: TypedArray(OpenXRSpatialComponentData), next: OpenXRStructureBase = nil) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "query_snapshot", 641015484)
 	__a_spatial_snapshot := transmute([1]uintptr)spatial_snapshot
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next := rawptr(next)
 	__args := [3]gde.ConstTypePtr{&__a_spatial_snapshot, &__a_component_data, &__a_next}
 	__ret: u8
@@ -68827,11 +68992,12 @@ open_xr_spatial_marker_tracking_capability_is_april_tag_supported :: proc "conte
 	return __ret != 0
 }
 // Owns a reference: release it.
-open_xr_spatial_marker_tracking_capability_start_entity_discovery :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase, next_snapshot_query: OpenXRStructureBase, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_marker_tracking_capability_start_entity_discovery :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase = nil, next_snapshot_query: OpenXRStructureBase = nil, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialMarkerTrackingCapability", "start_entity_discovery", 3452714169)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next_snapshot_create := rawptr(next_snapshot_create)
 	__a_next_snapshot_query := rawptr(next_snapshot_query)
 	__a_user_callback := transmute([2]uintptr)user_callback
@@ -68840,11 +69006,12 @@ open_xr_spatial_marker_tracking_capability_start_entity_discovery :: proc "conte
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-open_xr_spatial_marker_tracking_capability_do_entity_update :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase, next_snapshot_query: OpenXRStructureBase) {
+open_xr_spatial_marker_tracking_capability_do_entity_update :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase = nil, next_snapshot_query: OpenXRStructureBase = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialMarkerTrackingCapability", "do_entity_update", 3138044275)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next_snapshot_create := rawptr(next_snapshot_create)
 	__a_next_snapshot_query := rawptr(next_snapshot_query)
 	__args := [4]gde.ConstTypePtr{&__a_spatial_context, &__a_component_data, &__a_next_snapshot_create, &__a_next_snapshot_query}
@@ -68866,7 +69033,7 @@ open_xr_spatial_marker_tracking_capability_start_built_in_tracking :: proc "cont
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-open_xr_spatial_marker_tracking_capability_stop_built_in_tracking :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability, clear_trackers: bool) {
+open_xr_spatial_marker_tracking_capability_stop_built_in_tracking :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability, clear_trackers: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialMarkerTrackingCapability", "stop_built_in_tracking", 3216645846)
 	__a_clear_trackers := u8(clear_trackers)
@@ -68881,11 +69048,12 @@ open_xr_spatial_plane_tracking_capability_is_supported :: proc "contextless" (se
 	return __ret != 0
 }
 // Owns a reference: release it.
-open_xr_spatial_plane_tracking_capability_start_entity_discovery :: proc "contextless" (self: OpenXRSpatialPlaneTrackingCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase, next_snapshot_query: OpenXRStructureBase, user_callback: Callable) -> OpenXRFutureResult {
+open_xr_spatial_plane_tracking_capability_start_entity_discovery :: proc "contextless" (self: OpenXRSpatialPlaneTrackingCapability, spatial_context: RID, component_data: TypedArray(OpenXRSpatialComponentData), next_snapshot_create: OpenXRStructureBase = nil, next_snapshot_query: OpenXRStructureBase = nil, user_callback: Callable = {}) -> OpenXRFutureResult {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialPlaneTrackingCapability", "start_entity_discovery", 3452714169)
 	__a_spatial_context := transmute([1]uintptr)spatial_context
-	__a_component_data := transmute([1]uintptr)component_data
+	__a_component_data := container_given(component_data)
+	defer container_given_end(component_data, &__a_component_data)
 	__a_next_snapshot_create := rawptr(next_snapshot_create)
 	__a_next_snapshot_query := rawptr(next_snapshot_query)
 	__a_user_callback := transmute([2]uintptr)user_callback
@@ -68908,7 +69076,7 @@ open_xr_spatial_plane_tracking_capability_start_built_in_tracking :: proc "conte
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-open_xr_spatial_plane_tracking_capability_stop_built_in_tracking :: proc "contextless" (self: OpenXRSpatialPlaneTrackingCapability, clear_trackers: bool) {
+open_xr_spatial_plane_tracking_capability_stop_built_in_tracking :: proc "contextless" (self: OpenXRSpatialPlaneTrackingCapability, clear_trackers: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialPlaneTrackingCapability", "stop_built_in_tracking", 3216645846)
 	__a_clear_trackers := u8(clear_trackers)
@@ -68980,7 +69148,7 @@ optimized_translation_generate :: proc "contextless" (self: OptimizedTranslation
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-option_button_add_item :: proc "contextless" (self: OptionButton, label: String, id: i64) {
+option_button_add_item :: proc "contextless" (self: OptionButton, label: String, id: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OptionButton", "add_item", 2697778442)
 	__a_label := transmute([1]uintptr)label
@@ -68988,7 +69156,7 @@ option_button_add_item :: proc "contextless" (self: OptionButton, label: String,
 	__args := [2]gde.ConstTypePtr{&__a_label, &__a_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-option_button_add_icon_item :: proc "contextless" (self: OptionButton, texture: Texture2D, label: String, id: i64) {
+option_button_add_icon_item :: proc "contextless" (self: OptionButton, texture: Texture2D, label: String, id: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OptionButton", "add_icon_item", 3781678508)
 	__a_texture := rawptr(texture)
@@ -69191,7 +69359,7 @@ option_button_is_search_bar_enabled :: proc "contextless" (self: OptionButton) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-option_button_add_separator :: proc "contextless" (self: OptionButton, text: String) {
+option_button_add_separator :: proc "contextless" (self: OptionButton, text: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OptionButton", "add_separator", 3005725572)
 	__a_text := transmute([1]uintptr)text
@@ -69271,7 +69439,7 @@ option_button_has_selectable_items :: proc "contextless" (self: OptionButton) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-option_button_get_selectable_item :: proc "contextless" (self: OptionButton, from_last: bool) -> i64 {
+option_button_get_selectable_item :: proc "contextless" (self: OptionButton, from_last: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OptionButton", "get_selectable_item", 894402480)
 	__a_from_last := u8(from_last)
@@ -69323,7 +69491,7 @@ option_button_signal_item_focused :: proc "contextless" () -> TypedSignal(proc(i
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "OptionButton", "item_focused")}
 }
-pck_packer_pck_start :: proc "contextless" (self: PCKPacker, pck_path: String, alignment: i64, key: String, encrypt_directory: bool) -> Error {
+pck_packer_pck_start :: proc "contextless" (self: PCKPacker, pck_path: String, alignment: i64, key: String, encrypt_directory: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PCKPacker", "pck_start", 508410629)
 	__a_pck_path := transmute([1]uintptr)pck_path
@@ -69335,7 +69503,7 @@ pck_packer_pck_start :: proc "contextless" (self: PCKPacker, pck_path: String, a
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-pck_packer_add_file :: proc "contextless" (self: PCKPacker, target_path: String, source_path: String, encrypt: bool) -> Error {
+pck_packer_add_file :: proc "contextless" (self: PCKPacker, target_path: String, source_path: String, encrypt: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PCKPacker", "add_file", 2215643711)
 	__a_target_path := transmute([1]uintptr)target_path
@@ -69346,7 +69514,7 @@ pck_packer_add_file :: proc "contextless" (self: PCKPacker, target_path: String,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-pck_packer_add_file_from_buffer :: proc "contextless" (self: PCKPacker, target_path: String, data: PackedByteArray, encrypt: bool) -> Error {
+pck_packer_add_file_from_buffer :: proc "contextless" (self: PCKPacker, target_path: String, data: PackedByteArray, encrypt: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PCKPacker", "add_file_from_buffer", 1131482346)
 	__a_target_path := transmute([1]uintptr)target_path
@@ -69366,7 +69534,7 @@ pck_packer_add_file_removal :: proc "contextless" (self: PCKPacker, target_path:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-pck_packer_flush :: proc "contextless" (self: PCKPacker, verbose: bool) -> Error {
+pck_packer_flush :: proc "contextless" (self: PCKPacker, verbose: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PCKPacker", "flush", 1633102583)
 	__a_verbose := u8(verbose)
@@ -69407,7 +69575,7 @@ packed_scene_pack :: proc "contextless" (self: PackedScene, path: Node) -> Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-packed_scene_instantiate :: proc "contextless" (self: PackedScene, edit_state: PackedScene_GenEditState) -> Node {
+packed_scene_instantiate :: proc "contextless" (self: PackedScene, edit_state: PackedScene_GenEditState = .GEN_EDIT_STATE_DISABLED) -> Node {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PackedScene", "instantiate", 2628778455)
 	__a_edit_state := edit_state
@@ -69431,7 +69599,7 @@ packed_scene_get_state :: proc "contextless" (self: PackedScene) -> SceneState {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-packet_peer_get_var :: proc "contextless" (self: PacketPeer, allow_objects: bool) -> Variant {
+packet_peer_get_var :: proc "contextless" (self: PacketPeer, allow_objects: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PacketPeer", "get_var", 3442865206)
 	__a_allow_objects := u8(allow_objects)
@@ -69440,7 +69608,7 @@ packet_peer_get_var :: proc "contextless" (self: PacketPeer, allow_objects: bool
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-packet_peer_put_var :: proc "contextless" (self: PacketPeer, var: Variant, full_objects: bool) -> Error {
+packet_peer_put_var :: proc "contextless" (self: PacketPeer, var: Variant, full_objects: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PacketPeer", "put_var", 2436251611)
 	__a_var := transmute([3]uintptr)var
@@ -69499,7 +69667,7 @@ packet_peer_dtls_poll :: proc "contextless" (self: PacketPeerDTLS) {
 	__mb := method_bind_once(&__mb_word, "PacketPeerDTLS", "poll", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-packet_peer_dtls_connect_to_peer :: proc "contextless" (self: PacketPeerDTLS, packet_peer: PacketPeerUDP, hostname: String, client_options: TLSOptions) -> Error {
+packet_peer_dtls_connect_to_peer :: proc "contextless" (self: PacketPeerDTLS, packet_peer: PacketPeerUDP, hostname: String, client_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PacketPeerDTLS", "connect_to_peer", 2880188099)
 	__a_packet_peer := rawptr(packet_peer)
@@ -69565,7 +69733,7 @@ packet_peer_stream_get_output_buffer_max_size :: proc "contextless" (self: Packe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-packet_peer_udp_bind :: proc "contextless" (self: PacketPeerUDP, port: i64, bind_address: String, recv_buf_size: i64) -> Error {
+packet_peer_udp_bind :: proc "contextless" (self: PacketPeerUDP, port: i64, bind_address: String, recv_buf_size: i64 = 65536) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PacketPeerUDP", "bind", 4051239242)
 	__a_port := port
@@ -71115,12 +71283,13 @@ performance_get_monitor :: proc "contextless" (self: Performance, monitor: Perfo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-performance_add_custom_monitor :: proc "contextless" (self: Performance, id: StringName, callable: Callable, arguments: Array, type_: Performance_MonitorType) {
+performance_add_custom_monitor :: proc "contextless" (self: Performance, id: StringName, callable: Callable, arguments: Array = {}, type_: Performance_MonitorType = .MONITOR_TYPE_QUANTITY) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Performance", "add_custom_monitor", 3655788610)
 	__a_id := transmute([1]uintptr)id
 	__a_callable := transmute([2]uintptr)callable
-	__a_arguments := transmute([1]uintptr)arguments
+	__a_arguments := container_given(arguments)
+	defer container_given_end(arguments, &__a_arguments)
 	__a_type_ := type_
 	__args := [4]gde.ConstTypePtr{&__a_id, &__a_callable, &__a_arguments, &__a_type_}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -71262,7 +71431,7 @@ physical_bone3d_apply_central_impulse :: proc "contextless" (self: PhysicalBone3
 	__args := [1]gde.ConstTypePtr{&__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physical_bone3d_apply_impulse :: proc "contextless" (self: PhysicalBone3D, impulse: Vector3, position: Vector3) {
+physical_bone3d_apply_impulse :: proc "contextless" (self: PhysicalBone3D, impulse: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicalBone3D", "apply_impulse", 2754756483)
 	__a_impulse := impulse
@@ -71534,10 +71703,11 @@ physical_bone_simulator3d_physical_bones_stop_simulation :: proc "contextless" (
 	__mb := method_bind_once(&__mb_word, "PhysicalBoneSimulator3D", "physical_bones_stop_simulation", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-physical_bone_simulator3d_physical_bones_start_simulation :: proc "contextless" (self: PhysicalBoneSimulator3D, bones: TypedArray(StringName)) {
+physical_bone_simulator3d_physical_bones_start_simulation :: proc "contextless" (self: PhysicalBoneSimulator3D, bones: TypedArray(StringName) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicalBoneSimulator3D", "physical_bones_start_simulation", 2787316981)
-	__a_bones := transmute([1]uintptr)bones
+	__a_bones := container_given(bones)
+	defer container_given_end(bones, &__a_bones)
 	__args := [1]gde.ConstTypePtr{&__a_bones}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -71711,7 +71881,7 @@ physical_sky_material_get_night_sky :: proc "contextless" (self: PhysicalSkyMate
 	return __ret
 }
 // Owns a reference: release it.
-physics_body2d_move_and_collide :: proc "contextless" (self: PhysicsBody2D, motion: Vector2, test_only: bool, safe_margin: f64, recovery_as_collision: bool) -> KinematicCollision2D {
+physics_body2d_move_and_collide :: proc "contextless" (self: PhysicsBody2D, motion: Vector2, test_only: bool = false, safe_margin: f64 = 0.08, recovery_as_collision: bool = false) -> KinematicCollision2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsBody2D", "move_and_collide", 3681923724)
 	__a_motion := motion
@@ -71723,7 +71893,7 @@ physics_body2d_move_and_collide :: proc "contextless" (self: PhysicsBody2D, moti
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_body2d_test_move :: proc "contextless" (self: PhysicsBody2D, from: Transform2D, motion: Vector2, collision: KinematicCollision2D, safe_margin: f64, recovery_as_collision: bool) -> bool {
+physics_body2d_test_move :: proc "contextless" (self: PhysicsBody2D, from: Transform2D, motion: Vector2, collision: KinematicCollision2D = nil, safe_margin: f64 = 0.08, recovery_as_collision: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsBody2D", "test_move", 3324464701)
 	__a_from := from
@@ -71765,7 +71935,7 @@ physics_body2d_remove_collision_exception_with :: proc "contextless" (self: Phys
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-physics_body3d_move_and_collide :: proc "contextless" (self: PhysicsBody3D, motion: Vector3, test_only: bool, safe_margin: f64, recovery_as_collision: bool, max_collisions: i64) -> KinematicCollision3D {
+physics_body3d_move_and_collide :: proc "contextless" (self: PhysicsBody3D, motion: Vector3, test_only: bool = false, safe_margin: f64 = 0.001, recovery_as_collision: bool = false, max_collisions: i64 = 1) -> KinematicCollision3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsBody3D", "move_and_collide", 3208792678)
 	__a_motion := motion
@@ -71778,7 +71948,7 @@ physics_body3d_move_and_collide :: proc "contextless" (self: PhysicsBody3D, moti
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_body3d_test_move :: proc "contextless" (self: PhysicsBody3D, from: Transform3D, motion: Vector3, collision: KinematicCollision3D, safe_margin: f64, recovery_as_collision: bool, max_collisions: i64) -> bool {
+physics_body3d_test_move :: proc "contextless" (self: PhysicsBody3D, from: Transform3D, motion: Vector3, collision: KinematicCollision3D = nil, safe_margin: f64 = 0.001, recovery_as_collision: bool = false, max_collisions: i64 = 1) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsBody3D", "test_move", 2481691619)
 	__a_from := from
@@ -72057,7 +72227,7 @@ physics_direct_body_state2d_apply_torque_impulse :: proc "contextless" (self: Ph
 	__args := [1]gde.ConstTypePtr{&__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state2d_apply_impulse :: proc "contextless" (self: PhysicsDirectBodyState2D, impulse: Vector2, position: Vector2) {
+physics_direct_body_state2d_apply_impulse :: proc "contextless" (self: PhysicsDirectBodyState2D, impulse: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState2D", "apply_impulse", 4288681949)
 	__a_impulse := impulse
@@ -72065,14 +72235,14 @@ physics_direct_body_state2d_apply_impulse :: proc "contextless" (self: PhysicsDi
 	__args := [2]gde.ConstTypePtr{&__a_impulse, &__a_position}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state2d_apply_central_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2) {
+physics_direct_body_state2d_apply_central_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState2D", "apply_central_force", 3862383994)
 	__a_force := force
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state2d_apply_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2, position: Vector2) {
+physics_direct_body_state2d_apply_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState2D", "apply_force", 4288681949)
 	__a_force := force
@@ -72087,14 +72257,14 @@ physics_direct_body_state2d_apply_torque :: proc "contextless" (self: PhysicsDir
 	__args := [1]gde.ConstTypePtr{&__a_torque}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state2d_add_constant_central_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2) {
+physics_direct_body_state2d_add_constant_central_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState2D", "add_constant_central_force", 3862383994)
 	__a_force := force
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state2d_add_constant_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2, position: Vector2) {
+physics_direct_body_state2d_add_constant_force :: proc "contextless" (self: PhysicsDirectBodyState2D, force: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState2D", "add_constant_force", 4288681949)
 	__a_force := force
@@ -72418,14 +72588,14 @@ physics_direct_body_state3d_get_velocity_at_local_position :: proc "contextless"
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_body_state3d_apply_central_impulse :: proc "contextless" (self: PhysicsDirectBodyState3D, impulse: Vector3) {
+physics_direct_body_state3d_apply_central_impulse :: proc "contextless" (self: PhysicsDirectBodyState3D, impulse: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState3D", "apply_central_impulse", 2007698547)
 	__a_impulse := impulse
 	__args := [1]gde.ConstTypePtr{&__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state3d_apply_impulse :: proc "contextless" (self: PhysicsDirectBodyState3D, impulse: Vector3, position: Vector3) {
+physics_direct_body_state3d_apply_impulse :: proc "contextless" (self: PhysicsDirectBodyState3D, impulse: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState3D", "apply_impulse", 2754756483)
 	__a_impulse := impulse
@@ -72440,14 +72610,14 @@ physics_direct_body_state3d_apply_torque_impulse :: proc "contextless" (self: Ph
 	__args := [1]gde.ConstTypePtr{&__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state3d_apply_central_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3) {
+physics_direct_body_state3d_apply_central_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState3D", "apply_central_force", 2007698547)
 	__a_force := force
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state3d_apply_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3, position: Vector3) {
+physics_direct_body_state3d_apply_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState3D", "apply_force", 2754756483)
 	__a_force := force
@@ -72462,14 +72632,14 @@ physics_direct_body_state3d_apply_torque :: proc "contextless" (self: PhysicsDir
 	__args := [1]gde.ConstTypePtr{&__a_torque}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state3d_add_constant_central_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3) {
+physics_direct_body_state3d_add_constant_central_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState3D", "add_constant_central_force", 2007698547)
 	__a_force := force
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_direct_body_state3d_add_constant_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3, position: Vector3) {
+physics_direct_body_state3d_add_constant_force :: proc "contextless" (self: PhysicsDirectBodyState3D, force: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectBodyState3D", "add_constant_force", 2754756483)
 	__a_force := force
@@ -72688,7 +72858,7 @@ physics_direct_space_state2d_intersect_ray :: proc "contextless" (self: PhysicsD
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_space_state2d_intersect_point :: proc "contextless" (self: PhysicsDirectSpaceState2D, parameters: PhysicsPointQueryParameters2D, max_results: i64) -> TypedArray(Dictionary) {
+physics_direct_space_state2d_intersect_point :: proc "contextless" (self: PhysicsDirectSpaceState2D, parameters: PhysicsPointQueryParameters2D, max_results: i64 = 32) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectSpaceState2D", "intersect_point", 2118456068)
 	__a_parameters := rawptr(parameters)
@@ -72698,7 +72868,7 @@ physics_direct_space_state2d_intersect_point :: proc "contextless" (self: Physic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_space_state2d_intersect_shape :: proc "contextless" (self: PhysicsDirectSpaceState2D, parameters: PhysicsShapeQueryParameters2D, max_results: i64) -> TypedArray(Dictionary) {
+physics_direct_space_state2d_intersect_shape :: proc "contextless" (self: PhysicsDirectSpaceState2D, parameters: PhysicsShapeQueryParameters2D, max_results: i64 = 32) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectSpaceState2D", "intersect_shape", 2488867228)
 	__a_parameters := rawptr(parameters)
@@ -72717,7 +72887,7 @@ physics_direct_space_state2d_cast_motion :: proc "contextless" (self: PhysicsDir
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_space_state2d_collide_shape :: proc "contextless" (self: PhysicsDirectSpaceState2D, parameters: PhysicsShapeQueryParameters2D, max_results: i64) -> TypedArray(Vector2) {
+physics_direct_space_state2d_collide_shape :: proc "contextless" (self: PhysicsDirectSpaceState2D, parameters: PhysicsShapeQueryParameters2D, max_results: i64 = 32) -> TypedArray(Vector2) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectSpaceState2D", "collide_shape", 2488867228)
 	__a_parameters := rawptr(parameters)
@@ -72814,7 +72984,7 @@ physics_direct_space_state3d_intersect_ray :: proc "contextless" (self: PhysicsD
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_space_state3d_intersect_point :: proc "contextless" (self: PhysicsDirectSpaceState3D, parameters: PhysicsPointQueryParameters3D, max_results: i64) -> TypedArray(Dictionary) {
+physics_direct_space_state3d_intersect_point :: proc "contextless" (self: PhysicsDirectSpaceState3D, parameters: PhysicsPointQueryParameters3D, max_results: i64 = 32) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectSpaceState3D", "intersect_point", 975173756)
 	__a_parameters := rawptr(parameters)
@@ -72824,7 +72994,7 @@ physics_direct_space_state3d_intersect_point :: proc "contextless" (self: Physic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_space_state3d_intersect_shape :: proc "contextless" (self: PhysicsDirectSpaceState3D, parameters: PhysicsShapeQueryParameters3D, max_results: i64) -> TypedArray(Dictionary) {
+physics_direct_space_state3d_intersect_shape :: proc "contextless" (self: PhysicsDirectSpaceState3D, parameters: PhysicsShapeQueryParameters3D, max_results: i64 = 32) -> TypedArray(Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectSpaceState3D", "intersect_shape", 3762137681)
 	__a_parameters := rawptr(parameters)
@@ -72843,7 +73013,7 @@ physics_direct_space_state3d_cast_motion :: proc "contextless" (self: PhysicsDir
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_direct_space_state3d_collide_shape :: proc "contextless" (self: PhysicsDirectSpaceState3D, parameters: PhysicsShapeQueryParameters3D, max_results: i64) -> TypedArray(Vector3) {
+physics_direct_space_state3d_collide_shape :: proc "contextless" (self: PhysicsDirectSpaceState3D, parameters: PhysicsShapeQueryParameters3D, max_results: i64 = 32) -> TypedArray(Vector3) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsDirectSpaceState3D", "collide_shape", 3762137681)
 	__a_parameters := rawptr(parameters)
@@ -73435,7 +73605,8 @@ physics_point_query_parameters2d_get_collision_mask :: proc "contextless" (self:
 physics_point_query_parameters2d_set_exclude :: proc "contextless" (self: PhysicsPointQueryParameters2D, exclude: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsPointQueryParameters2D", "set_exclude", 381264803)
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [1]gde.ConstTypePtr{&__a_exclude}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -73505,7 +73676,8 @@ physics_point_query_parameters3d_get_collision_mask :: proc "contextless" (self:
 physics_point_query_parameters3d_set_exclude :: proc "contextless" (self: PhysicsPointQueryParameters3D, exclude: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsPointQueryParameters3D", "set_exclude", 381264803)
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [1]gde.ConstTypePtr{&__a_exclude}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -73545,13 +73717,14 @@ physics_point_query_parameters3d_is_collide_with_areas_enabled :: proc "contextl
 	return __ret != 0
 }
 // Owns a reference: release it.
-physics_ray_query_parameters2d_create :: proc "contextless" (from: Vector2, to: Vector2, collision_mask: i64, exclude: TypedArray(RID)) -> PhysicsRayQueryParameters2D {
+physics_ray_query_parameters2d_create :: proc "contextless" (from: Vector2, to: Vector2, collision_mask: i64 = 4294967295, exclude: TypedArray(RID) = {}) -> PhysicsRayQueryParameters2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsRayQueryParameters2D", "create", 3196569324)
 	__a_from := from
 	__a_to := to
 	__a_collision_mask := collision_mask
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [4]gde.ConstTypePtr{&__a_from, &__a_to, &__a_collision_mask, &__a_exclude}
 	__ret: PhysicsRayQueryParameters2D
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -73602,7 +73775,8 @@ physics_ray_query_parameters2d_get_collision_mask :: proc "contextless" (self: P
 physics_ray_query_parameters2d_set_exclude :: proc "contextless" (self: PhysicsRayQueryParameters2D, exclude: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsRayQueryParameters2D", "set_exclude", 381264803)
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [1]gde.ConstTypePtr{&__a_exclude}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -73656,13 +73830,14 @@ physics_ray_query_parameters2d_is_hit_from_inside_enabled :: proc "contextless" 
 	return __ret != 0
 }
 // Owns a reference: release it.
-physics_ray_query_parameters3d_create :: proc "contextless" (from: Vector3, to: Vector3, collision_mask: i64, exclude: TypedArray(RID)) -> PhysicsRayQueryParameters3D {
+physics_ray_query_parameters3d_create :: proc "contextless" (from: Vector3, to: Vector3, collision_mask: i64 = 4294967295, exclude: TypedArray(RID) = {}) -> PhysicsRayQueryParameters3D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsRayQueryParameters3D", "create", 3110599579)
 	__a_from := from
 	__a_to := to
 	__a_collision_mask := collision_mask
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [4]gde.ConstTypePtr{&__a_from, &__a_to, &__a_collision_mask, &__a_exclude}
 	__ret: PhysicsRayQueryParameters3D
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -73713,7 +73888,8 @@ physics_ray_query_parameters3d_get_collision_mask :: proc "contextless" (self: P
 physics_ray_query_parameters3d_set_exclude :: proc "contextless" (self: PhysicsRayQueryParameters3D, exclude: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsRayQueryParameters3D", "set_exclude", 381264803)
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [1]gde.ConstTypePtr{&__a_exclude}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -73938,7 +74114,7 @@ physics_server2d_area_get_space :: proc "contextless" (self: PhysicsServer2D, ar
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_server2d_area_add_shape :: proc "contextless" (self: PhysicsServer2D, area: RID, shape: RID, transform: Transform2D, disabled: bool) {
+physics_server2d_area_add_shape :: proc "contextless" (self: PhysicsServer2D, area: RID, shape: RID, transform: Transform2D = Transform2D_IDENTITY, disabled: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "area_add_shape", 339056240)
 	__a_area := transmute([1]uintptr)area
@@ -74188,7 +74364,7 @@ physics_server2d_body_get_mode :: proc "contextless" (self: PhysicsServer2D, bod
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_server2d_body_add_shape :: proc "contextless" (self: PhysicsServer2D, body: RID, shape: RID, transform: Transform2D, disabled: bool) {
+physics_server2d_body_add_shape :: proc "contextless" (self: PhysicsServer2D, body: RID, shape: RID, transform: Transform2D = Transform2D_IDENTITY, disabled: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_add_shape", 339056240)
 	__a_body := transmute([1]uintptr)body
@@ -74269,7 +74445,7 @@ physics_server2d_body_set_shape_disabled :: proc "contextless" (self: PhysicsSer
 	__args := [3]gde.ConstTypePtr{&__a_body, &__a_shape_idx, &__a_disabled}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_body_set_shape_as_one_way_collision :: proc "contextless" (self: PhysicsServer2D, body: RID, shape_idx: i64, enable: bool, margin: f64, direction: Vector2) {
+physics_server2d_body_set_shape_as_one_way_collision :: proc "contextless" (self: PhysicsServer2D, body: RID, shape_idx: i64, enable: bool, margin: f64, direction: Vector2 = Vector2_DOWN) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_set_shape_as_one_way_collision", 2389283141)
 	__a_body := transmute([1]uintptr)body
@@ -74443,7 +74619,7 @@ physics_server2d_body_apply_torque_impulse :: proc "contextless" (self: PhysicsS
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_body_apply_impulse :: proc "contextless" (self: PhysicsServer2D, body: RID, impulse: Vector2, position: Vector2) {
+physics_server2d_body_apply_impulse :: proc "contextless" (self: PhysicsServer2D, body: RID, impulse: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_apply_impulse", 205485391)
 	__a_body := transmute([1]uintptr)body
@@ -74460,7 +74636,7 @@ physics_server2d_body_apply_central_force :: proc "contextless" (self: PhysicsSe
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_body_apply_force :: proc "contextless" (self: PhysicsServer2D, body: RID, force: Vector2, position: Vector2) {
+physics_server2d_body_apply_force :: proc "contextless" (self: PhysicsServer2D, body: RID, force: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_apply_force", 205485391)
 	__a_body := transmute([1]uintptr)body
@@ -74485,7 +74661,7 @@ physics_server2d_body_add_constant_central_force :: proc "contextless" (self: Ph
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_body_add_constant_force :: proc "contextless" (self: PhysicsServer2D, body: RID, force: Vector2, position: Vector2) {
+physics_server2d_body_add_constant_force :: proc "contextless" (self: PhysicsServer2D, body: RID, force: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_add_constant_force", 205485391)
 	__a_body := transmute([1]uintptr)body
@@ -74602,7 +74778,7 @@ physics_server2d_body_set_state_sync_callback :: proc "contextless" (self: Physi
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_callable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_body_set_force_integration_callback :: proc "contextless" (self: PhysicsServer2D, body: RID, callable: Callable, userdata: Variant) {
+physics_server2d_body_set_force_integration_callback :: proc "contextless" (self: PhysicsServer2D, body: RID, callable: Callable, userdata: Variant = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_set_force_integration_callback", 3059434249)
 	__a_body := transmute([1]uintptr)body
@@ -74611,7 +74787,7 @@ physics_server2d_body_set_force_integration_callback :: proc "contextless" (self
 	__args := [3]gde.ConstTypePtr{&__a_body, &__a_callable, &__a_userdata}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_body_test_motion :: proc "contextless" (self: PhysicsServer2D, body: RID, parameters: PhysicsTestMotionParameters2D, result: PhysicsTestMotionResult2D) -> bool {
+physics_server2d_body_test_motion :: proc "contextless" (self: PhysicsServer2D, body: RID, parameters: PhysicsTestMotionParameters2D, result: PhysicsTestMotionResult2D = nil) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "body_test_motion", 1699844009)
 	__a_body := transmute([1]uintptr)body
@@ -74681,7 +74857,7 @@ physics_server2d_joint_is_disabled_collisions_between_bodies :: proc "contextles
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-physics_server2d_joint_make_pin :: proc "contextless" (self: PhysicsServer2D, joint: RID, anchor: Vector2, body_a: RID, body_b: RID) {
+physics_server2d_joint_make_pin :: proc "contextless" (self: PhysicsServer2D, joint: RID, anchor: Vector2, body_a: RID, body_b: RID = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "joint_make_pin", 1612646186)
 	__a_joint := transmute([1]uintptr)joint
@@ -74691,7 +74867,7 @@ physics_server2d_joint_make_pin :: proc "contextless" (self: PhysicsServer2D, jo
 	__args := [4]gde.ConstTypePtr{&__a_joint, &__a_anchor, &__a_body_a, &__a_body_b}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_joint_make_groove :: proc "contextless" (self: PhysicsServer2D, joint: RID, groove1_a: Vector2, groove2_a: Vector2, anchor_b: Vector2, body_a: RID, body_b: RID) {
+physics_server2d_joint_make_groove :: proc "contextless" (self: PhysicsServer2D, joint: RID, groove1_a: Vector2, groove2_a: Vector2, anchor_b: Vector2, body_a: RID = {}, body_b: RID = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "joint_make_groove", 481430435)
 	__a_joint := transmute([1]uintptr)joint
@@ -74703,7 +74879,7 @@ physics_server2d_joint_make_groove :: proc "contextless" (self: PhysicsServer2D,
 	__args := [6]gde.ConstTypePtr{&__a_joint, &__a_groove1_a, &__a_groove2_a, &__a_anchor_b, &__a_body_a, &__a_body_b}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server2d_joint_make_damped_spring :: proc "contextless" (self: PhysicsServer2D, joint: RID, anchor_a: Vector2, anchor_b: Vector2, body_a: RID, body_b: RID) {
+physics_server2d_joint_make_damped_spring :: proc "contextless" (self: PhysicsServer2D, joint: RID, anchor_a: Vector2, anchor_b: Vector2, body_a: RID, body_b: RID = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer2D", "joint_make_damped_spring", 1994657646)
 	__a_joint := transmute([1]uintptr)joint
@@ -75026,7 +75202,7 @@ physics_server3d_area_get_space :: proc "contextless" (self: PhysicsServer3D, ar
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_server3d_area_add_shape :: proc "contextless" (self: PhysicsServer3D, area: RID, shape: RID, transform: Transform3D, disabled: bool) {
+physics_server3d_area_add_shape :: proc "contextless" (self: PhysicsServer3D, area: RID, shape: RID, transform: Transform3D = Transform3D_IDENTITY, disabled: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "area_add_shape", 3711419014)
 	__a_area := transmute([1]uintptr)area
@@ -75318,7 +75494,7 @@ physics_server3d_body_get_collision_priority :: proc "contextless" (self: Physic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_server3d_body_add_shape :: proc "contextless" (self: PhysicsServer3D, body: RID, shape: RID, transform: Transform3D, disabled: bool) {
+physics_server3d_body_add_shape :: proc "contextless" (self: PhysicsServer3D, body: RID, shape: RID, transform: Transform3D = Transform3D_IDENTITY, disabled: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "body_add_shape", 3711419014)
 	__a_body := transmute([1]uintptr)body
@@ -75486,7 +75662,7 @@ physics_server3d_body_apply_central_impulse :: proc "contextless" (self: Physics
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server3d_body_apply_impulse :: proc "contextless" (self: PhysicsServer3D, body: RID, impulse: Vector3, position: Vector3) {
+physics_server3d_body_apply_impulse :: proc "contextless" (self: PhysicsServer3D, body: RID, impulse: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "body_apply_impulse", 390416203)
 	__a_body := transmute([1]uintptr)body
@@ -75511,7 +75687,7 @@ physics_server3d_body_apply_central_force :: proc "contextless" (self: PhysicsSe
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server3d_body_apply_force :: proc "contextless" (self: PhysicsServer3D, body: RID, force: Vector3, position: Vector3) {
+physics_server3d_body_apply_force :: proc "contextless" (self: PhysicsServer3D, body: RID, force: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "body_apply_force", 390416203)
 	__a_body := transmute([1]uintptr)body
@@ -75536,7 +75712,7 @@ physics_server3d_body_add_constant_central_force :: proc "contextless" (self: Ph
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server3d_body_add_constant_force :: proc "contextless" (self: PhysicsServer3D, body: RID, force: Vector3, position: Vector3) {
+physics_server3d_body_add_constant_force :: proc "contextless" (self: PhysicsServer3D, body: RID, force: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "body_add_constant_force", 390416203)
 	__a_body := transmute([1]uintptr)body
@@ -75672,7 +75848,7 @@ physics_server3d_body_set_state_sync_callback :: proc "contextless" (self: Physi
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_callable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server3d_body_set_force_integration_callback :: proc "contextless" (self: PhysicsServer3D, body: RID, callable: Callable, userdata: Variant) {
+physics_server3d_body_set_force_integration_callback :: proc "contextless" (self: PhysicsServer3D, body: RID, callable: Callable, userdata: Variant = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "body_set_force_integration_callback", 3059434249)
 	__a_body := transmute([1]uintptr)body
@@ -75689,7 +75865,7 @@ physics_server3d_body_set_ray_pickable :: proc "contextless" (self: PhysicsServe
 	__args := [2]gde.ConstTypePtr{&__a_body, &__a_enable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-physics_server3d_body_test_motion :: proc "contextless" (self: PhysicsServer3D, body: RID, parameters: PhysicsTestMotionParameters3D, result: PhysicsTestMotionResult3D) -> bool {
+physics_server3d_body_test_motion :: proc "contextless" (self: PhysicsServer3D, body: RID, parameters: PhysicsTestMotionParameters3D, result: PhysicsTestMotionResult3D = nil) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsServer3D", "body_test_motion", 1944921792)
 	__a_body := transmute([1]uintptr)body
@@ -76590,7 +76766,8 @@ physics_shape_query_parameters2d_get_collision_mask :: proc "contextless" (self:
 physics_shape_query_parameters2d_set_exclude :: proc "contextless" (self: PhysicsShapeQueryParameters2D, exclude: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsShapeQueryParameters2D", "set_exclude", 381264803)
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [1]gde.ConstTypePtr{&__a_exclude}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -76717,7 +76894,8 @@ physics_shape_query_parameters3d_get_collision_mask :: proc "contextless" (self:
 physics_shape_query_parameters3d_set_exclude :: proc "contextless" (self: PhysicsShapeQueryParameters3D, exclude: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsShapeQueryParameters3D", "set_exclude", 381264803)
-	__a_exclude := transmute([1]uintptr)exclude
+	__a_exclude := container_given(exclude)
+	defer container_given_end(exclude, &__a_exclude)
 	__args := [1]gde.ConstTypePtr{&__a_exclude}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -76822,7 +77000,8 @@ physics_test_motion_parameters2d_get_exclude_bodies :: proc "contextless" (self:
 physics_test_motion_parameters2d_set_exclude_bodies :: proc "contextless" (self: PhysicsTestMotionParameters2D, exclude_list: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionParameters2D", "set_exclude_bodies", 381264803)
-	__a_exclude_list := transmute([1]uintptr)exclude_list
+	__a_exclude_list := container_given(exclude_list)
+	defer container_given_end(exclude_list, &__a_exclude_list)
 	__args := [1]gde.ConstTypePtr{&__a_exclude_list}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -76836,7 +77015,8 @@ physics_test_motion_parameters2d_get_exclude_objects :: proc "contextless" (self
 physics_test_motion_parameters2d_set_exclude_objects :: proc "contextless" (self: PhysicsTestMotionParameters2D, exclude_list: TypedArray(i64)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionParameters2D", "set_exclude_objects", 381264803)
-	__a_exclude_list := transmute([1]uintptr)exclude_list
+	__a_exclude_list := container_given(exclude_list)
+	defer container_given_end(exclude_list, &__a_exclude_list)
 	__args := [1]gde.ConstTypePtr{&__a_exclude_list}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -76934,7 +77114,8 @@ physics_test_motion_parameters3d_get_exclude_bodies :: proc "contextless" (self:
 physics_test_motion_parameters3d_set_exclude_bodies :: proc "contextless" (self: PhysicsTestMotionParameters3D, exclude_list: TypedArray(RID)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionParameters3D", "set_exclude_bodies", 381264803)
-	__a_exclude_list := transmute([1]uintptr)exclude_list
+	__a_exclude_list := container_given(exclude_list)
+	defer container_given_end(exclude_list, &__a_exclude_list)
 	__args := [1]gde.ConstTypePtr{&__a_exclude_list}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -76948,7 +77129,8 @@ physics_test_motion_parameters3d_get_exclude_objects :: proc "contextless" (self
 physics_test_motion_parameters3d_set_exclude_objects :: proc "contextless" (self: PhysicsTestMotionParameters3D, exclude_list: TypedArray(i64)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionParameters3D", "set_exclude_objects", 381264803)
-	__a_exclude_list := transmute([1]uintptr)exclude_list
+	__a_exclude_list := container_given(exclude_list)
+	defer container_given_end(exclude_list, &__a_exclude_list)
 	__args := [1]gde.ConstTypePtr{&__a_exclude_list}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -77092,7 +77274,7 @@ physics_test_motion_result3d_get_collision_count :: proc "contextless" (self: Ph
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collision_point :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> Vector3 {
+physics_test_motion_result3d_get_collision_point :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collision_point", 1914908202)
 	__a_collision_index := collision_index
@@ -77101,7 +77283,7 @@ physics_test_motion_result3d_get_collision_point :: proc "contextless" (self: Ph
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collision_normal :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> Vector3 {
+physics_test_motion_result3d_get_collision_normal :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collision_normal", 1914908202)
 	__a_collision_index := collision_index
@@ -77110,7 +77292,7 @@ physics_test_motion_result3d_get_collision_normal :: proc "contextless" (self: P
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collider_velocity :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> Vector3 {
+physics_test_motion_result3d_get_collider_velocity :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> Vector3 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collider_velocity", 1914908202)
 	__a_collision_index := collision_index
@@ -77119,7 +77301,7 @@ physics_test_motion_result3d_get_collider_velocity :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collider_id :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> i64 {
+physics_test_motion_result3d_get_collider_id :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collider_id", 1591665591)
 	__a_collision_index := collision_index
@@ -77128,7 +77310,7 @@ physics_test_motion_result3d_get_collider_id :: proc "contextless" (self: Physic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collider_rid :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> RID {
+physics_test_motion_result3d_get_collider_rid :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collider_rid", 1231817359)
 	__a_collision_index := collision_index
@@ -77137,7 +77319,7 @@ physics_test_motion_result3d_get_collider_rid :: proc "contextless" (self: Physi
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collider :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> Object {
+physics_test_motion_result3d_get_collider :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> Object {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collider", 2639523548)
 	__a_collision_index := collision_index
@@ -77146,7 +77328,7 @@ physics_test_motion_result3d_get_collider :: proc "contextless" (self: PhysicsTe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collider_shape :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> i64 {
+physics_test_motion_result3d_get_collider_shape :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collider_shape", 1591665591)
 	__a_collision_index := collision_index
@@ -77155,7 +77337,7 @@ physics_test_motion_result3d_get_collider_shape :: proc "contextless" (self: Phy
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collision_local_shape :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> i64 {
+physics_test_motion_result3d_get_collision_local_shape :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collision_local_shape", 1591665591)
 	__a_collision_index := collision_index
@@ -77164,7 +77346,7 @@ physics_test_motion_result3d_get_collision_local_shape :: proc "contextless" (se
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-physics_test_motion_result3d_get_collision_depth :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64) -> f64 {
+physics_test_motion_result3d_get_collision_depth :: proc "contextless" (self: PhysicsTestMotionResult3D, collision_index: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PhysicsTestMotionResult3D", "get_collision_depth", 218038398)
 	__a_collision_index := collision_index
@@ -77488,7 +77670,8 @@ polygon2d_get_color :: proc "contextless" (self: Polygon2D) -> Color {
 polygon2d_set_polygons :: proc "contextless" (self: Polygon2D, polygons: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Polygon2D", "set_polygons", 381264803)
-	__a_polygons := transmute([1]uintptr)polygons
+	__a_polygons := container_given(polygons)
+	defer container_given_end(polygons, &__a_polygons)
 	__args := [1]gde.ConstTypePtr{&__a_polygons}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -77803,7 +77986,7 @@ popup_signal_popup_hide :: proc "contextless" () -> TypedSignal(proc()) {
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "Popup", "popup_hide")}
 }
-popup_menu_activate_item_by_event :: proc "contextless" (self: PopupMenu, event: InputEvent, for_global_only: bool) -> bool {
+popup_menu_activate_item_by_event :: proc "contextless" (self: PopupMenu, event: InputEvent, for_global_only: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "activate_item_by_event", 3716412023)
 	__a_event := rawptr(event)
@@ -77834,7 +78017,7 @@ popup_menu_is_native_menu :: proc "contextless" (self: PopupMenu) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-popup_menu_add_item :: proc "contextless" (self: PopupMenu, label: String, id: i64, accel: Key) {
+popup_menu_add_item :: proc "contextless" (self: PopupMenu, label: String, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_item", 3674230041)
 	__a_label := transmute([1]uintptr)label
@@ -77843,7 +78026,7 @@ popup_menu_add_item :: proc "contextless" (self: PopupMenu, label: String, id: i
 	__args := [3]gde.ConstTypePtr{&__a_label, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_icon_item :: proc "contextless" (self: PopupMenu, texture: Texture2D, label: String, id: i64, accel: Key) {
+popup_menu_add_icon_item :: proc "contextless" (self: PopupMenu, texture: Texture2D, label: String, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_icon_item", 1086190128)
 	__a_texture := rawptr(texture)
@@ -77853,7 +78036,7 @@ popup_menu_add_icon_item :: proc "contextless" (self: PopupMenu, texture: Textur
 	__args := [4]gde.ConstTypePtr{&__a_texture, &__a_label, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_check_item :: proc "contextless" (self: PopupMenu, label: String, id: i64, accel: Key) {
+popup_menu_add_check_item :: proc "contextless" (self: PopupMenu, label: String, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_check_item", 3674230041)
 	__a_label := transmute([1]uintptr)label
@@ -77862,7 +78045,7 @@ popup_menu_add_check_item :: proc "contextless" (self: PopupMenu, label: String,
 	__args := [3]gde.ConstTypePtr{&__a_label, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_icon_check_item :: proc "contextless" (self: PopupMenu, texture: Texture2D, label: String, id: i64, accel: Key) {
+popup_menu_add_icon_check_item :: proc "contextless" (self: PopupMenu, texture: Texture2D, label: String, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_icon_check_item", 1086190128)
 	__a_texture := rawptr(texture)
@@ -77872,7 +78055,7 @@ popup_menu_add_icon_check_item :: proc "contextless" (self: PopupMenu, texture: 
 	__args := [4]gde.ConstTypePtr{&__a_texture, &__a_label, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_radio_check_item :: proc "contextless" (self: PopupMenu, label: String, id: i64, accel: Key) {
+popup_menu_add_radio_check_item :: proc "contextless" (self: PopupMenu, label: String, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_radio_check_item", 3674230041)
 	__a_label := transmute([1]uintptr)label
@@ -77881,7 +78064,7 @@ popup_menu_add_radio_check_item :: proc "contextless" (self: PopupMenu, label: S
 	__args := [3]gde.ConstTypePtr{&__a_label, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_icon_radio_check_item :: proc "contextless" (self: PopupMenu, texture: Texture2D, label: String, id: i64, accel: Key) {
+popup_menu_add_icon_radio_check_item :: proc "contextless" (self: PopupMenu, texture: Texture2D, label: String, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_icon_radio_check_item", 1086190128)
 	__a_texture := rawptr(texture)
@@ -77891,7 +78074,7 @@ popup_menu_add_icon_radio_check_item :: proc "contextless" (self: PopupMenu, tex
 	__args := [4]gde.ConstTypePtr{&__a_texture, &__a_label, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_multistate_item :: proc "contextless" (self: PopupMenu, label: String, max_states: i64, default_state: i64, id: i64, accel: Key) {
+popup_menu_add_multistate_item :: proc "contextless" (self: PopupMenu, label: String, max_states: i64, default_state: i64 = 0, id: i64 = -1, accel: Key = .KEY_NONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_multistate_item", 150780458)
 	__a_label := transmute([1]uintptr)label
@@ -77902,7 +78085,7 @@ popup_menu_add_multistate_item :: proc "contextless" (self: PopupMenu, label: St
 	__args := [5]gde.ConstTypePtr{&__a_label, &__a_max_states, &__a_default_state, &__a_id, &__a_accel}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortcut, id: i64, global: bool, allow_echo: bool) {
+popup_menu_add_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortcut, id: i64 = -1, global: bool = false, allow_echo: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_shortcut", 3451850107)
 	__a_shortcut := rawptr(shortcut)
@@ -77912,7 +78095,7 @@ popup_menu_add_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortc
 	__args := [4]gde.ConstTypePtr{&__a_shortcut, &__a_id, &__a_global, &__a_allow_echo}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_icon_shortcut :: proc "contextless" (self: PopupMenu, texture: Texture2D, shortcut: Shortcut, id: i64, global: bool, allow_echo: bool) {
+popup_menu_add_icon_shortcut :: proc "contextless" (self: PopupMenu, texture: Texture2D, shortcut: Shortcut, id: i64 = -1, global: bool = false, allow_echo: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_icon_shortcut", 2997871092)
 	__a_texture := rawptr(texture)
@@ -77923,7 +78106,7 @@ popup_menu_add_icon_shortcut :: proc "contextless" (self: PopupMenu, texture: Te
 	__args := [5]gde.ConstTypePtr{&__a_texture, &__a_shortcut, &__a_id, &__a_global, &__a_allow_echo}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_check_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortcut, id: i64, global: bool) {
+popup_menu_add_check_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortcut, id: i64 = -1, global: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_check_shortcut", 1642193386)
 	__a_shortcut := rawptr(shortcut)
@@ -77932,7 +78115,7 @@ popup_menu_add_check_shortcut :: proc "contextless" (self: PopupMenu, shortcut: 
 	__args := [3]gde.ConstTypePtr{&__a_shortcut, &__a_id, &__a_global}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_icon_check_shortcut :: proc "contextless" (self: PopupMenu, texture: Texture2D, shortcut: Shortcut, id: i64, global: bool) {
+popup_menu_add_icon_check_shortcut :: proc "contextless" (self: PopupMenu, texture: Texture2D, shortcut: Shortcut, id: i64 = -1, global: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_icon_check_shortcut", 3856247530)
 	__a_texture := rawptr(texture)
@@ -77942,7 +78125,7 @@ popup_menu_add_icon_check_shortcut :: proc "contextless" (self: PopupMenu, textu
 	__args := [4]gde.ConstTypePtr{&__a_texture, &__a_shortcut, &__a_id, &__a_global}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_radio_check_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortcut, id: i64, global: bool) {
+popup_menu_add_radio_check_shortcut :: proc "contextless" (self: PopupMenu, shortcut: Shortcut, id: i64 = -1, global: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_radio_check_shortcut", 1642193386)
 	__a_shortcut := rawptr(shortcut)
@@ -77951,7 +78134,7 @@ popup_menu_add_radio_check_shortcut :: proc "contextless" (self: PopupMenu, shor
 	__args := [3]gde.ConstTypePtr{&__a_shortcut, &__a_id, &__a_global}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_icon_radio_check_shortcut :: proc "contextless" (self: PopupMenu, texture: Texture2D, shortcut: Shortcut, id: i64, global: bool) {
+popup_menu_add_icon_radio_check_shortcut :: proc "contextless" (self: PopupMenu, texture: Texture2D, shortcut: Shortcut, id: i64 = -1, global: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_icon_radio_check_shortcut", 3856247530)
 	__a_texture := rawptr(texture)
@@ -77961,7 +78144,7 @@ popup_menu_add_icon_radio_check_shortcut :: proc "contextless" (self: PopupMenu,
 	__args := [4]gde.ConstTypePtr{&__a_texture, &__a_shortcut, &__a_id, &__a_global}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_submenu_item :: proc "contextless" (self: PopupMenu, label: String, submenu: String, id: i64) {
+popup_menu_add_submenu_item :: proc "contextless" (self: PopupMenu, label: String, submenu: String, id: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_submenu_item", 2979222410)
 	__a_label := transmute([1]uintptr)label
@@ -77970,7 +78153,7 @@ popup_menu_add_submenu_item :: proc "contextless" (self: PopupMenu, label: Strin
 	__args := [3]gde.ConstTypePtr{&__a_label, &__a_submenu, &__a_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_submenu_node_item :: proc "contextless" (self: PopupMenu, label: String, submenu: PopupMenu, id: i64) {
+popup_menu_add_submenu_node_item :: proc "contextless" (self: PopupMenu, label: String, submenu: PopupMenu, id: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_submenu_node_item", 1325455216)
 	__a_label := transmute([1]uintptr)label
@@ -78131,7 +78314,7 @@ popup_menu_set_item_tooltip :: proc "contextless" (self: PopupMenu, index: i64, 
 	__args := [2]gde.ConstTypePtr{&__a_index, &__a_tooltip}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_set_item_shortcut :: proc "contextless" (self: PopupMenu, index: i64, shortcut: Shortcut, global: bool) {
+popup_menu_set_item_shortcut :: proc "contextless" (self: PopupMenu, index: i64, shortcut: Shortcut, global: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "set_item_shortcut", 825127832)
 	__a_index := index
@@ -78463,7 +78646,7 @@ popup_menu_remove_item :: proc "contextless" (self: PopupMenu, index: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_add_separator :: proc "contextless" (self: PopupMenu, label: String, id: i64) {
+popup_menu_add_separator :: proc "contextless" (self: PopupMenu, label: String = {}, id: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "add_separator", 2266703459)
 	__a_label := transmute([1]uintptr)label
@@ -78471,7 +78654,7 @@ popup_menu_add_separator :: proc "contextless" (self: PopupMenu, label: String, 
 	__args := [2]gde.ConstTypePtr{&__a_label, &__a_id}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-popup_menu_clear :: proc "contextless" (self: PopupMenu, free_submenus: bool) {
+popup_menu_clear :: proc "contextless" (self: PopupMenu, free_submenus: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PopupMenu", "clear", 107499316)
 	__a_free_submenus := u8(free_submenus)
@@ -78683,7 +78866,7 @@ popup_menu_signal_menu_changed :: proc "contextless" () -> TypedSignal(proc()) {
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "PopupMenu", "menu_changed")}
 }
-portable_compressed_texture2d_create_from_image :: proc "contextless" (self: PortableCompressedTexture2D, image: Image, compression_mode: PortableCompressedTexture2D_CompressionMode, normal_map: bool, lossy_quality: f64) {
+portable_compressed_texture2d_create_from_image :: proc "contextless" (self: PortableCompressedTexture2D, image: Image, compression_mode: PortableCompressedTexture2D_CompressionMode, normal_map: bool = false, lossy_quality: f64 = 0.8) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "PortableCompressedTexture2D", "create_from_image", 3679243433)
 	__a_image := rawptr(image)
@@ -79173,7 +79356,7 @@ project_settings_set_setting :: proc "contextless" (self: ProjectSettings, name:
 	__args := [2]gde.ConstTypePtr{&__a_name, &__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-project_settings_get_setting :: proc "contextless" (self: ProjectSettings, name: String, default_value: Variant) -> Variant {
+project_settings_get_setting :: proc "contextless" (self: ProjectSettings, name: String, default_value: Variant = {}) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ProjectSettings", "get_setting", 223050753)
 	__a_name := transmute([1]uintptr)name
@@ -79253,7 +79436,8 @@ project_settings_set_as_internal :: proc "contextless" (self: ProjectSettings, n
 project_settings_add_property_info :: proc "contextless" (self: ProjectSettings, hint: Dictionary) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ProjectSettings", "add_property_info", 4155329257)
-	__a_hint := transmute([1]uintptr)hint
+	__a_hint := container_given(hint)
+	defer container_given_end(hint, &__a_hint)
 	__args := [1]gde.ConstTypePtr{&__a_hint}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -79297,7 +79481,7 @@ project_settings_save :: proc "contextless" (self: ProjectSettings) -> Error {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-project_settings_load_resource_pack :: proc "contextless" (self: ProjectSettings, pack: String, replace_files: bool, offset: i64) -> bool {
+project_settings_load_resource_pack :: proc "contextless" (self: ProjectSettings, pack: String, replace_files: bool = true, offset: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ProjectSettings", "load_resource_pack", 708980503)
 	__a_pack := transmute([1]uintptr)pack
@@ -79829,7 +80013,8 @@ rd_pipeline_color_blend_state_get_blend_constant :: proc "contextless" (self: RD
 rd_pipeline_color_blend_state_set_attachments :: proc "contextless" (self: RDPipelineColorBlendState, attachments: TypedArray(RDPipelineColorBlendStateAttachment)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RDPipelineColorBlendState", "set_attachments", 381264803)
-	__a_attachments := transmute([1]uintptr)attachments
+	__a_attachments := container_given(attachments)
+	defer container_given_end(attachments, &__a_attachments)
 	__args := [1]gde.ConstTypePtr{&__a_attachments}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -80366,7 +80551,8 @@ rd_pipeline_multisample_state_get_enable_alpha_to_one :: proc "contextless" (sel
 rd_pipeline_multisample_state_set_sample_masks :: proc "contextless" (self: RDPipelineMultisampleState, masks: TypedArray(i64)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RDPipelineMultisampleState", "set_sample_masks", 381264803)
-	__a_masks := transmute([1]uintptr)masks
+	__a_masks := container_given(masks)
+	defer container_given_end(masks, &__a_masks)
 	__args := [1]gde.ConstTypePtr{&__a_masks}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -80548,7 +80734,8 @@ rd_pipeline_shader_get_shader :: proc "contextless" (self: RDPipelineShader) -> 
 rd_pipeline_shader_set_specialization_constants :: proc "contextless" (self: RDPipelineShader, specialization_constants: TypedArray(RDPipelineSpecializationConstant)) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RDPipelineShader", "set_specialization_constants", 381264803)
-	__a_specialization_constants := transmute([1]uintptr)specialization_constants
+	__a_specialization_constants := container_given(specialization_constants)
+	defer container_given_end(specialization_constants, &__a_specialization_constants)
 	__args := [1]gde.ConstTypePtr{&__a_specialization_constants}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -80797,7 +80984,7 @@ rd_sampler_state_get_unnormalized_uvw :: proc "contextless" (self: RDSamplerStat
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-rd_shader_file_set_bytecode :: proc "contextless" (self: RDShaderFile, bytecode: RDShaderSPIRV, version: StringName) {
+rd_shader_file_set_bytecode :: proc "contextless" (self: RDShaderFile, bytecode: RDShaderSPIRV, version: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RDShaderFile", "set_bytecode", 1526857008)
 	__a_bytecode := rawptr(bytecode)
@@ -80806,7 +80993,7 @@ rd_shader_file_set_bytecode :: proc "contextless" (self: RDShaderFile, bytecode:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-rd_shader_file_get_spirv :: proc "contextless" (self: RDShaderFile, version: StringName) -> RDShaderSPIRV {
+rd_shader_file_get_spirv :: proc "contextless" (self: RDShaderFile, version: StringName = {}) -> RDShaderSPIRV {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RDShaderFile", "get_spirv", 2689310080)
 	__a_version := transmute([1]uintptr)version
@@ -81312,7 +81499,7 @@ random_number_generator_randf :: proc "contextless" (self: RandomNumberGenerator
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-random_number_generator_randfn :: proc "contextless" (self: RandomNumberGenerator, mean: f64, deviation: f64) -> f64 {
+random_number_generator_randfn :: proc "contextless" (self: RandomNumberGenerator, mean: f64 = 0.0, deviation: f64 = 1.0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RandomNumberGenerator", "randfn", 837325100)
 	__a_mean := mean
@@ -82257,7 +82444,7 @@ reflection_probe_get_update_mode :: proc "contextless" (self: ReflectionProbe) -
 	return __ret
 }
 // Owns a reference: release it.
-reg_ex_create_from_string :: proc "contextless" (pattern: String, show_error: bool) -> RegEx {
+reg_ex_create_from_string :: proc "contextless" (pattern: String, show_error: bool = true) -> RegEx {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegEx", "create_from_string", 4249111514)
 	__a_pattern := transmute([1]uintptr)pattern
@@ -82272,7 +82459,7 @@ reg_ex_clear :: proc "contextless" (self: RegEx) {
 	__mb := method_bind_once(&__mb_word, "RegEx", "clear", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-reg_ex_compile :: proc "contextless" (self: RegEx, pattern: String, show_error: bool) -> Error {
+reg_ex_compile :: proc "contextless" (self: RegEx, pattern: String, show_error: bool = true) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegEx", "compile", 3565188097)
 	__a_pattern := transmute([1]uintptr)pattern
@@ -82283,7 +82470,7 @@ reg_ex_compile :: proc "contextless" (self: RegEx, pattern: String, show_error: 
 	return __ret
 }
 // Owns a reference: release it.
-reg_ex_search :: proc "contextless" (self: RegEx, subject: String, offset: i64, end: i64) -> RegExMatch {
+reg_ex_search :: proc "contextless" (self: RegEx, subject: String, offset: i64 = 0, end: i64 = -1) -> RegExMatch {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegEx", "search", 3365977994)
 	__a_subject := transmute([1]uintptr)subject
@@ -82294,7 +82481,7 @@ reg_ex_search :: proc "contextless" (self: RegEx, subject: String, offset: i64, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-reg_ex_search_all :: proc "contextless" (self: RegEx, subject: String, offset: i64, end: i64) -> TypedArray(RegExMatch) {
+reg_ex_search_all :: proc "contextless" (self: RegEx, subject: String, offset: i64 = 0, end: i64 = -1) -> TypedArray(RegExMatch) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegEx", "search_all", 849021363)
 	__a_subject := transmute([1]uintptr)subject
@@ -82305,7 +82492,7 @@ reg_ex_search_all :: proc "contextless" (self: RegEx, subject: String, offset: i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-reg_ex_sub :: proc "contextless" (self: RegEx, subject: String, replacement: String, all: bool, offset: i64, end: i64) -> String {
+reg_ex_sub :: proc "contextless" (self: RegEx, subject: String, replacement: String, all: bool = false, offset: i64 = 0, end: i64 = -1) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegEx", "sub", 54019702)
 	__a_subject := transmute([1]uintptr)subject
@@ -82374,7 +82561,7 @@ reg_ex_match_get_strings :: proc "contextless" (self: RegExMatch) -> PackedStrin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-reg_ex_match_get_string :: proc "contextless" (self: RegExMatch, name: Variant) -> String {
+reg_ex_match_get_string :: proc "contextless" (self: RegExMatch, name: Variant = {_opaque = {u64(gde.VariantType.INT), 0, 0}}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegExMatch", "get_string", 687115856)
 	__a_name := transmute([3]uintptr)name
@@ -82383,7 +82570,7 @@ reg_ex_match_get_string :: proc "contextless" (self: RegExMatch, name: Variant) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-reg_ex_match_get_start :: proc "contextless" (self: RegExMatch, name: Variant) -> i64 {
+reg_ex_match_get_start :: proc "contextless" (self: RegExMatch, name: Variant = {_opaque = {u64(gde.VariantType.INT), 0, 0}}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegExMatch", "get_start", 490464691)
 	__a_name := transmute([3]uintptr)name
@@ -82392,7 +82579,7 @@ reg_ex_match_get_start :: proc "contextless" (self: RegExMatch, name: Variant) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-reg_ex_match_get_end :: proc "contextless" (self: RegExMatch, name: Variant) -> i64 {
+reg_ex_match_get_end :: proc "contextless" (self: RegExMatch, name: Variant = {_opaque = {u64(gde.VariantType.INT), 0, 0}}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RegExMatch", "get_end", 490464691)
 	__a_name := transmute([3]uintptr)name
@@ -82848,7 +83035,7 @@ render_scene_buffers_rd_clear_context :: proc "contextless" (self: RenderSceneBu
 	__args := [1]gde.ConstTypePtr{&__a_context_}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-render_scene_buffers_rd_get_color_texture :: proc "contextless" (self: RenderSceneBuffersRD, msaa: bool) -> RID {
+render_scene_buffers_rd_get_color_texture :: proc "contextless" (self: RenderSceneBuffersRD, msaa: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderSceneBuffersRD", "get_color_texture", 3050822880)
 	__a_msaa := u8(msaa)
@@ -82857,7 +83044,7 @@ render_scene_buffers_rd_get_color_texture :: proc "contextless" (self: RenderSce
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-render_scene_buffers_rd_get_color_layer :: proc "contextless" (self: RenderSceneBuffersRD, layer: i64, msaa: bool) -> RID {
+render_scene_buffers_rd_get_color_layer :: proc "contextless" (self: RenderSceneBuffersRD, layer: i64, msaa: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderSceneBuffersRD", "get_color_layer", 3087988589)
 	__a_layer := layer
@@ -82867,7 +83054,7 @@ render_scene_buffers_rd_get_color_layer :: proc "contextless" (self: RenderScene
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-render_scene_buffers_rd_get_depth_texture :: proc "contextless" (self: RenderSceneBuffersRD, msaa: bool) -> RID {
+render_scene_buffers_rd_get_depth_texture :: proc "contextless" (self: RenderSceneBuffersRD, msaa: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderSceneBuffersRD", "get_depth_texture", 3050822880)
 	__a_msaa := u8(msaa)
@@ -82876,7 +83063,7 @@ render_scene_buffers_rd_get_depth_texture :: proc "contextless" (self: RenderSce
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-render_scene_buffers_rd_get_depth_layer :: proc "contextless" (self: RenderSceneBuffersRD, layer: i64, msaa: bool) -> RID {
+render_scene_buffers_rd_get_depth_layer :: proc "contextless" (self: RenderSceneBuffersRD, layer: i64, msaa: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderSceneBuffersRD", "get_depth_layer", 3087988589)
 	__a_layer := layer
@@ -82886,7 +83073,7 @@ render_scene_buffers_rd_get_depth_layer :: proc "contextless" (self: RenderScene
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-render_scene_buffers_rd_get_velocity_texture :: proc "contextless" (self: RenderSceneBuffersRD, msaa: bool) -> RID {
+render_scene_buffers_rd_get_velocity_texture :: proc "contextless" (self: RenderSceneBuffersRD, msaa: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderSceneBuffersRD", "get_velocity_texture", 3050822880)
 	__a_msaa := u8(msaa)
@@ -82895,7 +83082,7 @@ render_scene_buffers_rd_get_velocity_texture :: proc "contextless" (self: Render
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-render_scene_buffers_rd_get_velocity_layer :: proc "contextless" (self: RenderSceneBuffersRD, layer: i64, msaa: bool) -> RID {
+render_scene_buffers_rd_get_velocity_layer :: proc "contextless" (self: RenderSceneBuffersRD, layer: i64, msaa: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderSceneBuffersRD", "get_velocity_layer", 3087988589)
 	__a_layer := layer
@@ -83028,12 +83215,13 @@ render_scene_data_get_uniform_buffer :: proc "contextless" (self: RenderSceneDat
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-rendering_device_texture_create :: proc "contextless" (self: RenderingDevice, format: RDTextureFormat, view: RDTextureView, data: TypedArray(PackedByteArray)) -> RID {
+rendering_device_texture_create :: proc "contextless" (self: RenderingDevice, format: RDTextureFormat, view: RDTextureView, data: TypedArray(PackedByteArray) = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "texture_create", 3709173589)
 	__a_format := rawptr(format)
 	__a_view := rawptr(view)
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [3]gde.ConstTypePtr{&__a_format, &__a_view, &__a_data}
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -83049,7 +83237,7 @@ rendering_device_texture_create_shared :: proc "contextless" (self: RenderingDev
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_texture_create_shared_from_slice :: proc "contextless" (self: RenderingDevice, view: RDTextureView, with_texture: RID, layer: i64, mipmap: i64, mipmaps: i64, slice_type: RenderingDevice_TextureSliceType, layers: i64) -> RID {
+rendering_device_texture_create_shared_from_slice :: proc "contextless" (self: RenderingDevice, view: RDTextureView, with_texture: RID, layer: i64, mipmap: i64, mipmaps: i64 = 1, slice_type: RenderingDevice_TextureSliceType = .TEXTURE_SLICE_2D, layers: i64 = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "texture_create_shared_from_slice", 1274035419)
 	__a_view := rawptr(view)
@@ -83064,7 +83252,7 @@ rendering_device_texture_create_shared_from_slice :: proc "contextless" (self: R
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_texture_create_from_extension :: proc "contextless" (self: RenderingDevice, type_: RenderingDevice_TextureType, format: RenderingDevice_DataFormat, samples: RenderingDevice_TextureSamples, usage_flags: RenderingDevice_TextureUsageBits, image: i64, width: i64, height: i64, depth: i64, layers: i64, mipmaps: i64) -> RID {
+rendering_device_texture_create_from_extension :: proc "contextless" (self: RenderingDevice, type_: RenderingDevice_TextureType, format: RenderingDevice_DataFormat, samples: RenderingDevice_TextureSamples, usage_flags: RenderingDevice_TextureUsageBits, image: i64, width: i64, height: i64, depth: i64, layers: i64, mipmaps: i64 = 1) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "texture_create_from_extension", 3732868568)
 	__a_type_ := type_
@@ -83228,28 +83416,31 @@ rendering_device_texture_get_native_handle :: proc "contextless" (self: Renderin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_format_create :: proc "contextless" (self: RenderingDevice, attachments: TypedArray(RDAttachmentFormat), view_count: i64) -> i64 {
+rendering_device_framebuffer_format_create :: proc "contextless" (self: RenderingDevice, attachments: TypedArray(RDAttachmentFormat), view_count: i64 = 1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_format_create", 697032759)
-	__a_attachments := transmute([1]uintptr)attachments
+	__a_attachments := container_given(attachments)
+	defer container_given_end(attachments, &__a_attachments)
 	__a_view_count := view_count
 	__args := [2]gde.ConstTypePtr{&__a_attachments, &__a_view_count}
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_format_create_multipass :: proc "contextless" (self: RenderingDevice, attachments: TypedArray(RDAttachmentFormat), passes: TypedArray(RDFramebufferPass), view_count: i64) -> i64 {
+rendering_device_framebuffer_format_create_multipass :: proc "contextless" (self: RenderingDevice, attachments: TypedArray(RDAttachmentFormat), passes: TypedArray(RDFramebufferPass), view_count: i64 = 1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_format_create_multipass", 2647479094)
-	__a_attachments := transmute([1]uintptr)attachments
-	__a_passes := transmute([1]uintptr)passes
+	__a_attachments := container_given(attachments)
+	defer container_given_end(attachments, &__a_attachments)
+	__a_passes := container_given(passes)
+	defer container_given_end(passes, &__a_passes)
 	__a_view_count := view_count
 	__args := [3]gde.ConstTypePtr{&__a_attachments, &__a_passes, &__a_view_count}
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_format_create_empty :: proc "contextless" (self: RenderingDevice, samples: RenderingDevice_TextureSamples) -> i64 {
+rendering_device_framebuffer_format_create_empty :: proc "contextless" (self: RenderingDevice, samples: RenderingDevice_TextureSamples = .TEXTURE_SAMPLES_1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_format_create_empty", 555930169)
 	__a_samples := samples
@@ -83258,7 +83449,7 @@ rendering_device_framebuffer_format_create_empty :: proc "contextless" (self: Re
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_format_get_texture_samples :: proc "contextless" (self: RenderingDevice, format: i64, render_pass: i64) -> RenderingDevice_TextureSamples {
+rendering_device_framebuffer_format_get_texture_samples :: proc "contextless" (self: RenderingDevice, format: i64, render_pass: i64 = 0) -> RenderingDevice_TextureSamples {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_format_get_texture_samples", 4223391010)
 	__a_format := format
@@ -83268,10 +83459,11 @@ rendering_device_framebuffer_format_get_texture_samples :: proc "contextless" (s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_create :: proc "contextless" (self: RenderingDevice, textures: TypedArray(RID), validate_with_format: i64, view_count: i64) -> RID {
+rendering_device_framebuffer_create :: proc "contextless" (self: RenderingDevice, textures: TypedArray(RID), validate_with_format: i64 = -1, view_count: i64 = 1) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_create", 3284231055)
-	__a_textures := transmute([1]uintptr)textures
+	__a_textures := container_given(textures)
+	defer container_given_end(textures, &__a_textures)
 	__a_validate_with_format := validate_with_format
 	__a_view_count := view_count
 	__args := [3]gde.ConstTypePtr{&__a_textures, &__a_validate_with_format, &__a_view_count}
@@ -83279,11 +83471,13 @@ rendering_device_framebuffer_create :: proc "contextless" (self: RenderingDevice
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_create_multipass :: proc "contextless" (self: RenderingDevice, textures: TypedArray(RID), passes: TypedArray(RDFramebufferPass), validate_with_format: i64, view_count: i64) -> RID {
+rendering_device_framebuffer_create_multipass :: proc "contextless" (self: RenderingDevice, textures: TypedArray(RID), passes: TypedArray(RDFramebufferPass), validate_with_format: i64 = -1, view_count: i64 = 1) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_create_multipass", 1750306695)
-	__a_textures := transmute([1]uintptr)textures
-	__a_passes := transmute([1]uintptr)passes
+	__a_textures := container_given(textures)
+	defer container_given_end(textures, &__a_textures)
+	__a_passes := container_given(passes)
+	defer container_given_end(passes, &__a_passes)
 	__a_validate_with_format := validate_with_format
 	__a_view_count := view_count
 	__args := [4]gde.ConstTypePtr{&__a_textures, &__a_passes, &__a_validate_with_format, &__a_view_count}
@@ -83291,7 +83485,7 @@ rendering_device_framebuffer_create_multipass :: proc "contextless" (self: Rende
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_framebuffer_create_empty :: proc "contextless" (self: RenderingDevice, size: Vector2i, samples: RenderingDevice_TextureSamples, validate_with_format: i64) -> RID {
+rendering_device_framebuffer_create_empty :: proc "contextless" (self: RenderingDevice, size: Vector2i, samples: RenderingDevice_TextureSamples = .TEXTURE_SAMPLES_1, validate_with_format: i64 = -1) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "framebuffer_create_empty", 3058360618)
 	__a_size := size
@@ -83339,7 +83533,7 @@ rendering_device_sampler_is_format_supported_for_filter :: proc "contextless" (s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-rendering_device_vertex_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, data: PackedByteArray, creation_bits: RenderingDevice_BufferCreationBits) -> RID {
+rendering_device_vertex_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, data: PackedByteArray = {}, creation_bits: RenderingDevice_BufferCreationBits = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "vertex_buffer_create", 2089548973)
 	__a_size_bytes := size_bytes
@@ -83353,25 +83547,27 @@ rendering_device_vertex_buffer_create :: proc "contextless" (self: RenderingDevi
 rendering_device_vertex_format_create :: proc "contextless" (self: RenderingDevice, vertex_descriptions: TypedArray(RDVertexAttribute)) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "vertex_format_create", 1242678479)
-	__a_vertex_descriptions := transmute([1]uintptr)vertex_descriptions
+	__a_vertex_descriptions := container_given(vertex_descriptions)
+	defer container_given_end(vertex_descriptions, &__a_vertex_descriptions)
 	__args := [1]gde.ConstTypePtr{&__a_vertex_descriptions}
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_vertex_array_create :: proc "contextless" (self: RenderingDevice, vertex_count: i64, vertex_format: i64, src_buffers: TypedArray(RID), offsets: PackedInt64Array) -> RID {
+rendering_device_vertex_array_create :: proc "contextless" (self: RenderingDevice, vertex_count: i64, vertex_format: i64, src_buffers: TypedArray(RID), offsets: PackedInt64Array = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "vertex_array_create", 3799816279)
 	__a_vertex_count := vertex_count
 	__a_vertex_format := vertex_format
-	__a_src_buffers := transmute([1]uintptr)src_buffers
+	__a_src_buffers := container_given(src_buffers)
+	defer container_given_end(src_buffers, &__a_src_buffers)
 	__a_offsets := transmute([2]uintptr)offsets
 	__args := [4]gde.ConstTypePtr{&__a_vertex_count, &__a_vertex_format, &__a_src_buffers, &__a_offsets}
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_index_buffer_create :: proc "contextless" (self: RenderingDevice, size_indices: i64, format: RenderingDevice_IndexBufferFormat, data: PackedByteArray, use_restart_indices: bool, creation_bits: RenderingDevice_BufferCreationBits) -> RID {
+rendering_device_index_buffer_create :: proc "contextless" (self: RenderingDevice, size_indices: i64, format: RenderingDevice_IndexBufferFormat, data: PackedByteArray = {}, use_restart_indices: bool = false, creation_bits: RenderingDevice_BufferCreationBits = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "index_buffer_create", 2368684885)
 	__a_size_indices := size_indices
@@ -83396,7 +83592,7 @@ rendering_device_index_array_create :: proc "contextless" (self: RenderingDevice
 	return __ret
 }
 // Owns a reference: release it.
-rendering_device_shader_compile_spirv_from_source :: proc "contextless" (self: RenderingDevice, shader_source: RDShaderSource, allow_cache: bool) -> RDShaderSPIRV {
+rendering_device_shader_compile_spirv_from_source :: proc "contextless" (self: RenderingDevice, shader_source: RDShaderSource, allow_cache: bool = true) -> RDShaderSPIRV {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "shader_compile_spirv_from_source", 1178973306)
 	__a_shader_source := rawptr(shader_source)
@@ -83406,7 +83602,7 @@ rendering_device_shader_compile_spirv_from_source :: proc "contextless" (self: R
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_shader_compile_binary_from_spirv :: proc "contextless" (self: RenderingDevice, spirv_data: RDShaderSPIRV, name: String) -> PackedByteArray {
+rendering_device_shader_compile_binary_from_spirv :: proc "contextless" (self: RenderingDevice, spirv_data: RDShaderSPIRV, name: String = {}) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "shader_compile_binary_from_spirv", 134910450)
 	__a_spirv_data := rawptr(spirv_data)
@@ -83416,7 +83612,7 @@ rendering_device_shader_compile_binary_from_spirv :: proc "contextless" (self: R
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_shader_create_from_spirv :: proc "contextless" (self: RenderingDevice, spirv_data: RDShaderSPIRV, name: String) -> RID {
+rendering_device_shader_create_from_spirv :: proc "contextless" (self: RenderingDevice, spirv_data: RDShaderSPIRV, name: String = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "shader_create_from_spirv", 342949005)
 	__a_spirv_data := rawptr(spirv_data)
@@ -83426,7 +83622,7 @@ rendering_device_shader_create_from_spirv :: proc "contextless" (self: Rendering
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_shader_create_from_bytecode :: proc "contextless" (self: RenderingDevice, binary_data: PackedByteArray, placeholder_rid: RID) -> RID {
+rendering_device_shader_create_from_bytecode :: proc "contextless" (self: RenderingDevice, binary_data: PackedByteArray, placeholder_rid: RID = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "shader_create_from_bytecode", 1687031350)
 	__a_binary_data := transmute([2]uintptr)binary_data
@@ -83452,7 +83648,7 @@ rendering_device_shader_get_vertex_input_attribute_mask :: proc "contextless" (s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_uniform_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, data: PackedByteArray, creation_bits: RenderingDevice_BufferCreationBits) -> RID {
+rendering_device_uniform_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, data: PackedByteArray = {}, creation_bits: RenderingDevice_BufferCreationBits = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "uniform_buffer_create", 2089548973)
 	__a_size_bytes := size_bytes
@@ -83463,7 +83659,7 @@ rendering_device_uniform_buffer_create :: proc "contextless" (self: RenderingDev
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_storage_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, data: PackedByteArray, usage: RenderingDevice_StorageBufferUsage, creation_bits: RenderingDevice_BufferCreationBits) -> RID {
+rendering_device_storage_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, data: PackedByteArray = {}, usage: RenderingDevice_StorageBufferUsage = 0, creation_bits: RenderingDevice_BufferCreationBits = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "storage_buffer_create", 1609052553)
 	__a_size_bytes := size_bytes
@@ -83475,7 +83671,7 @@ rendering_device_storage_buffer_create :: proc "contextless" (self: RenderingDev
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_texture_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, format: RenderingDevice_DataFormat, data: PackedByteArray) -> RID {
+rendering_device_texture_buffer_create :: proc "contextless" (self: RenderingDevice, size_bytes: i64, format: RenderingDevice_DataFormat, data: PackedByteArray = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "texture_buffer_create", 1470338698)
 	__a_size_bytes := size_bytes
@@ -83489,7 +83685,8 @@ rendering_device_texture_buffer_create :: proc "contextless" (self: RenderingDev
 rendering_device_uniform_set_create :: proc "contextless" (self: RenderingDevice, uniforms: TypedArray(RDUniform), shader: RID, shader_set: i64) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "uniform_set_create", 2280795797)
-	__a_uniforms := transmute([1]uintptr)uniforms
+	__a_uniforms := container_given(uniforms)
+	defer container_given_end(uniforms, &__a_uniforms)
 	__a_shader := transmute([1]uintptr)shader
 	__a_shader_set := shader_set
 	__args := [3]gde.ConstTypePtr{&__a_uniforms, &__a_shader, &__a_shader_set}
@@ -83542,7 +83739,7 @@ rendering_device_buffer_clear :: proc "contextless" (self: RenderingDevice, buff
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_buffer_get_data :: proc "contextless" (self: RenderingDevice, buffer: RID, offset_bytes: i64, size_bytes: i64) -> PackedByteArray {
+rendering_device_buffer_get_data :: proc "contextless" (self: RenderingDevice, buffer: RID, offset_bytes: i64 = 0, size_bytes: i64 = 0) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "buffer_get_data", 3101830688)
 	__a_buffer := transmute([1]uintptr)buffer
@@ -83553,7 +83750,7 @@ rendering_device_buffer_get_data :: proc "contextless" (self: RenderingDevice, b
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_buffer_get_data_async :: proc "contextless" (self: RenderingDevice, buffer: RID, callback: Callable, offset_bytes: i64, size_bytes: i64) -> Error {
+rendering_device_buffer_get_data_async :: proc "contextless" (self: RenderingDevice, buffer: RID, callback: Callable, offset_bytes: i64 = 0, size_bytes: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "buffer_get_data_async", 2370287848)
 	__a_buffer := transmute([1]uintptr)buffer
@@ -83574,7 +83771,7 @@ rendering_device_buffer_get_device_address :: proc "contextless" (self: Renderin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_render_pipeline_create :: proc "contextless" (self: RenderingDevice, shader: RID, framebuffer_format: i64, vertex_format: i64, primitive: RenderingDevice_RenderPrimitive, rasterization_state: RDPipelineRasterizationState, multisample_state: RDPipelineMultisampleState, stencil_state: RDPipelineDepthStencilState, color_blend_state: RDPipelineColorBlendState, dynamic_state_flags: RenderingDevice_PipelineDynamicStateFlags, for_render_pass: i64, specialization_constants: TypedArray(RDPipelineSpecializationConstant)) -> RID {
+rendering_device_render_pipeline_create :: proc "contextless" (self: RenderingDevice, shader: RID, framebuffer_format: i64, vertex_format: i64, primitive: RenderingDevice_RenderPrimitive, rasterization_state: RDPipelineRasterizationState, multisample_state: RDPipelineMultisampleState, stencil_state: RDPipelineDepthStencilState, color_blend_state: RDPipelineColorBlendState, dynamic_state_flags: RenderingDevice_PipelineDynamicStateFlags = 0, for_render_pass: i64 = 0, specialization_constants: TypedArray(RDPipelineSpecializationConstant) = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "render_pipeline_create", 2385451958)
 	__a_shader := transmute([1]uintptr)shader
@@ -83587,7 +83784,8 @@ rendering_device_render_pipeline_create :: proc "contextless" (self: RenderingDe
 	__a_color_blend_state := rawptr(color_blend_state)
 	__a_dynamic_state_flags := dynamic_state_flags
 	__a_for_render_pass := for_render_pass
-	__a_specialization_constants := transmute([1]uintptr)specialization_constants
+	__a_specialization_constants := container_given(specialization_constants)
+	defer container_given_end(specialization_constants, &__a_specialization_constants)
 	__args := [11]gde.ConstTypePtr{&__a_shader, &__a_framebuffer_format, &__a_vertex_format, &__a_primitive, &__a_rasterization_state, &__a_multisample_state, &__a_stencil_state, &__a_color_blend_state, &__a_dynamic_state_flags, &__a_for_render_pass, &__a_specialization_constants}
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -83602,11 +83800,12 @@ rendering_device_render_pipeline_is_valid :: proc "contextless" (self: Rendering
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-rendering_device_compute_pipeline_create :: proc "contextless" (self: RenderingDevice, shader: RID, specialization_constants: TypedArray(RDPipelineSpecializationConstant)) -> RID {
+rendering_device_compute_pipeline_create :: proc "contextless" (self: RenderingDevice, shader: RID, specialization_constants: TypedArray(RDPipelineSpecializationConstant) = {}) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "compute_pipeline_create", 1448838280)
 	__a_shader := transmute([1]uintptr)shader
-	__a_specialization_constants := transmute([1]uintptr)specialization_constants
+	__a_specialization_constants := container_given(specialization_constants)
+	defer container_given_end(specialization_constants, &__a_specialization_constants)
 	__args := [2]gde.ConstTypePtr{&__a_shader, &__a_specialization_constants}
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -83624,9 +83823,12 @@ rendering_device_compute_pipeline_is_valid :: proc "contextless" (self: Renderin
 rendering_device_raytracing_pipeline_create :: proc "contextless" (self: RenderingDevice, raygen_shaders: TypedArray(RDPipelineShader), miss_shaders: TypedArray(RDPipelineShader), hit_groups: TypedArray(RDHitGroup), max_trace_recursion_depth: i64) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "raytracing_pipeline_create", 1489129684)
-	__a_raygen_shaders := transmute([1]uintptr)raygen_shaders
-	__a_miss_shaders := transmute([1]uintptr)miss_shaders
-	__a_hit_groups := transmute([1]uintptr)hit_groups
+	__a_raygen_shaders := container_given(raygen_shaders)
+	defer container_given_end(raygen_shaders, &__a_raygen_shaders)
+	__a_miss_shaders := container_given(miss_shaders)
+	defer container_given_end(miss_shaders, &__a_miss_shaders)
+	__a_hit_groups := container_given(hit_groups)
+	defer container_given_end(hit_groups, &__a_hit_groups)
 	__a_max_trace_recursion_depth := max_trace_recursion_depth
 	__args := [4]gde.ConstTypePtr{&__a_raygen_shaders, &__a_miss_shaders, &__a_hit_groups, &__a_max_trace_recursion_depth}
 	__ret: RID
@@ -83645,7 +83847,8 @@ rendering_device_raytracing_pipeline_is_valid :: proc "contextless" (self: Rende
 rendering_device_blas_create :: proc "contextless" (self: RenderingDevice, geometries: TypedArray(RDAccelerationStructureGeometry), flags: RenderingDevice_AccelerationStructureFlagBits) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "blas_create", 1010940044)
-	__a_geometries := transmute([1]uintptr)geometries
+	__a_geometries := container_given(geometries)
+	defer container_given_end(geometries, &__a_geometries)
 	__a_flags := flags
 	__args := [2]gde.ConstTypePtr{&__a_geometries, &__a_flags}
 	__ret: RID
@@ -83675,7 +83878,8 @@ rendering_device_tlas_build :: proc "contextless" (self: RenderingDevice, tlas: 
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "tlas_build", 261981775)
 	__a_tlas := transmute([1]uintptr)tlas
-	__a_instances := transmute([1]uintptr)instances
+	__a_instances := container_given(instances)
+	defer container_given_end(instances, &__a_instances)
 	__args := [2]gde.ConstTypePtr{&__a_tlas, &__a_instances}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -83733,7 +83937,7 @@ rendering_device_hit_sbt_range_update :: proc "contextless" (self: RenderingDevi
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_screen_get_width :: proc "contextless" (self: RenderingDevice, screen: i64) -> i64 {
+rendering_device_screen_get_width :: proc "contextless" (self: RenderingDevice, screen: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "screen_get_width", 1591665591)
 	__a_screen := screen
@@ -83742,7 +83946,7 @@ rendering_device_screen_get_width :: proc "contextless" (self: RenderingDevice, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_screen_get_height :: proc "contextless" (self: RenderingDevice, screen: i64) -> i64 {
+rendering_device_screen_get_height :: proc "contextless" (self: RenderingDevice, screen: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "screen_get_height", 1591665591)
 	__a_screen := screen
@@ -83751,7 +83955,7 @@ rendering_device_screen_get_height :: proc "contextless" (self: RenderingDevice,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_screen_get_framebuffer_format :: proc "contextless" (self: RenderingDevice, screen: i64) -> i64 {
+rendering_device_screen_get_framebuffer_format :: proc "contextless" (self: RenderingDevice, screen: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "screen_get_framebuffer_format", 1591665591)
 	__a_screen := screen
@@ -83760,7 +83964,7 @@ rendering_device_screen_get_framebuffer_format :: proc "contextless" (self: Rend
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_draw_list_begin_for_screen :: proc "contextless" (self: RenderingDevice, screen: i64, clear_color: Color) -> i64 {
+rendering_device_draw_list_begin_for_screen :: proc "contextless" (self: RenderingDevice, screen: i64 = 0, clear_color: Color = Color_BLACK) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_begin_for_screen", 3988079995)
 	__a_screen := screen
@@ -83770,7 +83974,7 @@ rendering_device_draw_list_begin_for_screen :: proc "contextless" (self: Renderi
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_draw_list_begin :: proc "contextless" (self: RenderingDevice, framebuffer: RID, draw_flags: RenderingDevice_DrawFlags, clear_color_values: PackedColorArray, clear_depth_value: f64, clear_stencil_value: i64, region: Rect2, breadcrumb: i64) -> i64 {
+rendering_device_draw_list_begin :: proc "contextless" (self: RenderingDevice, framebuffer: RID, draw_flags: RenderingDevice_DrawFlags = 0, clear_color_values: PackedColorArray = {}, clear_depth_value: f64 = 1.0, clear_stencil_value: i64 = 0, region: Rect2 = {}, breadcrumb: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_begin", 1317926357)
 	__a_framebuffer := transmute([1]uintptr)framebuffer
@@ -83785,7 +83989,7 @@ rendering_device_draw_list_begin :: proc "contextless" (self: RenderingDevice, f
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_device_draw_list_begin_split :: proc "contextless" (self: RenderingDevice, framebuffer: RID, splits: i64, initial_color_action: RenderingDevice_InitialAction, final_color_action: RenderingDevice_FinalAction, initial_depth_action: RenderingDevice_InitialAction, final_depth_action: RenderingDevice_FinalAction, clear_color_values: PackedColorArray, clear_depth: f64, clear_stencil: i64, region: Rect2, storage_textures: TypedArray(RID)) -> PackedInt64Array {
+rendering_device_draw_list_begin_split :: proc "contextless" (self: RenderingDevice, framebuffer: RID, splits: i64, initial_color_action: RenderingDevice_InitialAction, final_color_action: RenderingDevice_FinalAction, initial_depth_action: RenderingDevice_InitialAction, final_depth_action: RenderingDevice_FinalAction, clear_color_values: PackedColorArray = {}, clear_depth: f64 = 1.0, clear_stencil: i64 = 0, region: Rect2 = {}, storage_textures: TypedArray(RID) = {}) -> PackedInt64Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_begin_split", 2406300660)
 	__a_framebuffer := transmute([1]uintptr)framebuffer
@@ -83798,7 +84002,8 @@ rendering_device_draw_list_begin_split :: proc "contextless" (self: RenderingDev
 	__a_clear_depth := clear_depth
 	__a_clear_stencil := clear_stencil
 	__a_region := region
-	__a_storage_textures := transmute([1]uintptr)storage_textures
+	__a_storage_textures := container_given(storage_textures)
+	defer container_given_end(storage_textures, &__a_storage_textures)
 	__args := [11]gde.ConstTypePtr{&__a_framebuffer, &__a_splits, &__a_initial_color_action, &__a_final_color_action, &__a_initial_depth_action, &__a_final_depth_action, &__a_clear_color_values, &__a_clear_depth, &__a_clear_stencil, &__a_region, &__a_storage_textures}
 	__ret: PackedInt64Array
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -83837,13 +84042,14 @@ rendering_device_draw_list_bind_vertex_array :: proc "contextless" (self: Render
 	__args := [2]gde.ConstTypePtr{&__a_draw_list, &__a_vertex_array}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_device_draw_list_bind_vertex_buffers_format :: proc "contextless" (self: RenderingDevice, draw_list: i64, vertex_format: i64, vertex_count: i64, vertex_buffers: TypedArray(RID), offsets: PackedInt64Array) {
+rendering_device_draw_list_bind_vertex_buffers_format :: proc "contextless" (self: RenderingDevice, draw_list: i64, vertex_format: i64, vertex_count: i64, vertex_buffers: TypedArray(RID), offsets: PackedInt64Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_bind_vertex_buffers_format", 2008628980)
 	__a_draw_list := draw_list
 	__a_vertex_format := vertex_format
 	__a_vertex_count := vertex_count
-	__a_vertex_buffers := transmute([1]uintptr)vertex_buffers
+	__a_vertex_buffers := container_given(vertex_buffers)
+	defer container_given_end(vertex_buffers, &__a_vertex_buffers)
 	__a_offsets := transmute([2]uintptr)offsets
 	__args := [5]gde.ConstTypePtr{&__a_draw_list, &__a_vertex_format, &__a_vertex_count, &__a_vertex_buffers, &__a_offsets}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -83865,7 +84071,7 @@ rendering_device_draw_list_set_push_constant :: proc "contextless" (self: Render
 	__args := [3]gde.ConstTypePtr{&__a_draw_list, &__a_buffer, &__a_size_bytes}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_device_draw_list_draw :: proc "contextless" (self: RenderingDevice, draw_list: i64, use_indices: bool, instances: i64, procedural_vertex_count: i64) {
+rendering_device_draw_list_draw :: proc "contextless" (self: RenderingDevice, draw_list: i64, use_indices: bool, instances: i64, procedural_vertex_count: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_draw", 4230067973)
 	__a_draw_list := draw_list
@@ -83875,7 +84081,7 @@ rendering_device_draw_list_draw :: proc "contextless" (self: RenderingDevice, dr
 	__args := [4]gde.ConstTypePtr{&__a_draw_list, &__a_use_indices, &__a_instances, &__a_procedural_vertex_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_device_draw_list_draw_indirect :: proc "contextless" (self: RenderingDevice, draw_list: i64, use_indices: bool, buffer: RID, offset: i64, draw_count: i64, stride: i64) {
+rendering_device_draw_list_draw_indirect :: proc "contextless" (self: RenderingDevice, draw_list: i64, use_indices: bool, buffer: RID, offset: i64 = 0, draw_count: i64 = 1, stride: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_draw_indirect", 1092133571)
 	__a_draw_list := draw_list
@@ -83887,7 +84093,7 @@ rendering_device_draw_list_draw_indirect :: proc "contextless" (self: RenderingD
 	__args := [6]gde.ConstTypePtr{&__a_draw_list, &__a_use_indices, &__a_buffer, &__a_offset, &__a_draw_count, &__a_stride}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_device_draw_list_enable_scissor :: proc "contextless" (self: RenderingDevice, draw_list: i64, rect: Rect2) {
+rendering_device_draw_list_enable_scissor :: proc "contextless" (self: RenderingDevice, draw_list: i64, rect: Rect2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "draw_list_enable_scissor", 244650101)
 	__a_draw_list := draw_list
@@ -84127,7 +84333,7 @@ rendering_device_sync :: proc "contextless" (self: RenderingDevice) {
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "sync", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-rendering_device_barrier :: proc "contextless" (self: RenderingDevice, from: RenderingDevice_BarrierMask, to: RenderingDevice_BarrierMask) {
+rendering_device_barrier :: proc "contextless" (self: RenderingDevice, from: RenderingDevice_BarrierMask = 32767, to: RenderingDevice_BarrierMask = 32767) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingDevice", "barrier", 3718155691)
 	__a_from := from
@@ -84323,7 +84529,8 @@ rendering_server_texture_2d_create :: proc "contextless" (self: RenderingServer,
 rendering_server_texture_2d_layered_create :: proc "contextless" (self: RenderingServer, layers: TypedArray(Image), layered_type: RenderingServer_TextureLayeredType) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_2d_layered_create", 913689023)
-	__a_layers := transmute([1]uintptr)layers
+	__a_layers := container_given(layers)
+	defer container_given_end(layers, &__a_layers)
 	__a_layered_type := layered_type
 	__args := [2]gde.ConstTypePtr{&__a_layers, &__a_layered_type}
 	__ret: RID
@@ -84338,7 +84545,8 @@ rendering_server_texture_3d_create :: proc "contextless" (self: RenderingServer,
 	__a_height := height
 	__a_depth := depth
 	__a_mipmaps := u8(mipmaps)
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [6]gde.ConstTypePtr{&__a_format, &__a_width, &__a_height, &__a_depth, &__a_mipmaps, &__a_data}
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -84353,7 +84561,7 @@ rendering_server_texture_proxy_create :: proc "contextless" (self: RenderingServ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_texture_create_from_native_handle :: proc "contextless" (self: RenderingServer, type_: RenderingServer_TextureType, format: Image_Format, native_handle: i64, width: i64, height: i64, depth: i64, layers: i64, layered_type: RenderingServer_TextureLayeredType) -> RID {
+rendering_server_texture_create_from_native_handle :: proc "contextless" (self: RenderingServer, type_: RenderingServer_TextureType, format: Image_Format, native_handle: i64, width: i64, height: i64, depth: i64, layers: i64 = 1, layered_type: RenderingServer_TextureLayeredType = .TEXTURE_LAYERED_2D_ARRAY) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_create_from_native_handle", 1682977582)
 	__a_type_ := type_
@@ -84369,7 +84577,7 @@ rendering_server_texture_create_from_native_handle :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_texture_drawable_create :: proc "contextless" (self: RenderingServer, width: i64, height: i64, format: RenderingServer_TextureDrawableFormat, color: Color, with_mipmaps: bool) -> RID {
+rendering_server_texture_drawable_create :: proc "contextless" (self: RenderingServer, width: i64, height: i64, format: RenderingServer_TextureDrawableFormat, color: Color = Color_WHITE, with_mipmaps: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_drawable_create", 1993613667)
 	__a_width := width
@@ -84395,7 +84603,8 @@ rendering_server_texture_3d_update :: proc "contextless" (self: RenderingServer,
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_3d_update", 684822712)
 	__a_texture := transmute([1]uintptr)texture
-	__a_data := transmute([1]uintptr)data
+	__a_data := container_given(data)
+	defer container_given_end(data, &__a_data)
 	__args := [2]gde.ConstTypePtr{&__a_texture, &__a_data}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -84407,14 +84616,16 @@ rendering_server_texture_proxy_update :: proc "contextless" (self: RenderingServ
 	__args := [2]gde.ConstTypePtr{&__a_texture, &__a_proxy_to}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_texture_drawable_blit_rect :: proc "contextless" (self: RenderingServer, textures: TypedArray(RID), rect: Rect2i, material: RID, modulate: Color, source_textures: TypedArray(RID), to_mipmap: i64) {
+rendering_server_texture_drawable_blit_rect :: proc "contextless" (self: RenderingServer, textures: TypedArray(RID), rect: Rect2i, material: RID, modulate: Color, source_textures: TypedArray(RID), to_mipmap: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_drawable_blit_rect", 4077763890)
-	__a_textures := transmute([1]uintptr)textures
+	__a_textures := container_given(textures)
+	defer container_given_end(textures, &__a_textures)
 	__a_rect := rect
 	__a_material := transmute([1]uintptr)material
 	__a_modulate := modulate
-	__a_source_textures := transmute([1]uintptr)source_textures
+	__a_source_textures := container_given(source_textures)
+	defer container_given_end(source_textures, &__a_source_textures)
 	__a_to_mipmap := to_mipmap
 	__args := [6]gde.ConstTypePtr{&__a_textures, &__a_rect, &__a_material, &__a_modulate, &__a_source_textures, &__a_to_mipmap}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -84545,7 +84756,7 @@ rendering_server_texture_set_force_redraw_if_visible :: proc "contextless" (self
 	__args := [2]gde.ConstTypePtr{&__a_texture, &__a_enable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_texture_rd_create :: proc "contextless" (self: RenderingServer, rd_texture: RID, layer_type: RenderingServer_TextureLayeredType) -> RID {
+rendering_server_texture_rd_create :: proc "contextless" (self: RenderingServer, rd_texture: RID, layer_type: RenderingServer_TextureLayeredType = .TEXTURE_LAYERED_2D_ARRAY) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_rd_create", 1434128712)
 	__a_rd_texture := transmute([1]uintptr)rd_texture
@@ -84555,7 +84766,7 @@ rendering_server_texture_rd_create :: proc "contextless" (self: RenderingServer,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_texture_get_rd_texture :: proc "contextless" (self: RenderingServer, texture: RID, srgb: bool) -> RID {
+rendering_server_texture_get_rd_texture :: proc "contextless" (self: RenderingServer, texture: RID, srgb: bool = false) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_get_rd_texture", 2790148051)
 	__a_texture := transmute([1]uintptr)texture
@@ -84565,7 +84776,7 @@ rendering_server_texture_get_rd_texture :: proc "contextless" (self: RenderingSe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_texture_get_native_handle :: proc "contextless" (self: RenderingServer, texture: RID, srgb: bool) -> i64 {
+rendering_server_texture_get_native_handle :: proc "contextless" (self: RenderingServer, texture: RID, srgb: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "texture_get_native_handle", 1834114100)
 	__a_texture := transmute([1]uintptr)texture
@@ -84626,7 +84837,7 @@ rendering_server_shader_get_parameter_default :: proc "contextless" (self: Rende
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_shader_set_default_texture_parameter :: proc "contextless" (self: RenderingServer, shader: RID, name: StringName, texture: RID, index: i64) {
+rendering_server_shader_set_default_texture_parameter :: proc "contextless" (self: RenderingServer, shader: RID, name: StringName, texture: RID, index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "shader_set_default_texture_parameter", 4094001817)
 	__a_shader := transmute([1]uintptr)shader
@@ -84636,7 +84847,7 @@ rendering_server_shader_set_default_texture_parameter :: proc "contextless" (sel
 	__args := [4]gde.ConstTypePtr{&__a_shader, &__a_name, &__a_texture, &__a_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_shader_get_default_texture_parameter :: proc "contextless" (self: RenderingServer, shader: RID, name: StringName, index: i64) -> RID {
+rendering_server_shader_get_default_texture_parameter :: proc "contextless" (self: RenderingServer, shader: RID, name: StringName, index: i64 = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "shader_get_default_texture_parameter", 1464608890)
 	__a_shader := transmute([1]uintptr)shader
@@ -84704,10 +84915,11 @@ rendering_server_material_set_use_debanding :: proc "contextless" (self: Renderi
 	__args := [1]gde.ConstTypePtr{&__a_enable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_mesh_create_from_surfaces :: proc "contextless" (self: RenderingServer, surfaces: TypedArray(Dictionary), blend_shape_count: i64) -> RID {
+rendering_server_mesh_create_from_surfaces :: proc "contextless" (self: RenderingServer, surfaces: TypedArray(Dictionary), blend_shape_count: i64 = 0) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "mesh_create_from_surfaces", 4291747531)
-	__a_surfaces := transmute([1]uintptr)surfaces
+	__a_surfaces := container_given(surfaces)
+	defer container_given_end(surfaces, &__a_surfaces)
 	__a_blend_shape_count := blend_shape_count
 	__args := [2]gde.ConstTypePtr{&__a_surfaces, &__a_blend_shape_count}
 	__ret: RID
@@ -84786,18 +84998,22 @@ rendering_server_mesh_add_surface :: proc "contextless" (self: RenderingServer, 
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "mesh_add_surface", 1217542888)
 	__a_mesh := transmute([1]uintptr)mesh
-	__a_surface := transmute([1]uintptr)surface
+	__a_surface := container_given(surface)
+	defer container_given_end(surface, &__a_surface)
 	__args := [2]gde.ConstTypePtr{&__a_mesh, &__a_surface}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_mesh_add_surface_from_arrays :: proc "contextless" (self: RenderingServer, mesh: RID, primitive: RenderingServer_PrimitiveType, arrays: Array, blend_shapes: Array, lods: Dictionary, compress_format: RenderingServer_ArrayFormat) {
+rendering_server_mesh_add_surface_from_arrays :: proc "contextless" (self: RenderingServer, mesh: RID, primitive: RenderingServer_PrimitiveType, arrays: Array, blend_shapes: Array = {}, lods: Dictionary = {}, compress_format: RenderingServer_ArrayFormat = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "mesh_add_surface_from_arrays", 2342446560)
 	__a_mesh := transmute([1]uintptr)mesh
 	__a_primitive := primitive
-	__a_arrays := transmute([1]uintptr)arrays
-	__a_blend_shapes := transmute([1]uintptr)blend_shapes
-	__a_lods := transmute([1]uintptr)lods
+	__a_arrays := container_given(arrays)
+	defer container_given_end(arrays, &__a_arrays)
+	__a_blend_shapes := container_given(blend_shapes)
+	defer container_given_end(blend_shapes, &__a_blend_shapes)
+	__a_lods := container_given(lods)
+	defer container_given_end(lods, &__a_lods)
 	__a_compress_format := compress_format
 	__args := [6]gde.ConstTypePtr{&__a_mesh, &__a_primitive, &__a_arrays, &__a_blend_shapes, &__a_lods, &__a_compress_format}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -85013,7 +85229,7 @@ rendering_server_multimesh_create :: proc "contextless" (self: RenderingServer) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-rendering_server_multimesh_allocate_data :: proc "contextless" (self: RenderingServer, multimesh: RID, instances: i64, transform_format: RenderingServer_MultimeshTransformFormat, color_format: bool, custom_data_format: bool, use_indirect: bool) {
+rendering_server_multimesh_allocate_data :: proc "contextless" (self: RenderingServer, multimesh: RID, instances: i64, transform_format: RenderingServer_MultimeshTransformFormat, color_format: bool = false, custom_data_format: bool = false, use_indirect: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "multimesh_allocate_data", 557240154)
 	__a_multimesh := transmute([1]uintptr)multimesh
@@ -85252,7 +85468,7 @@ rendering_server_skeleton_create :: proc "contextless" (self: RenderingServer) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-rendering_server_skeleton_allocate_data :: proc "contextless" (self: RenderingServer, skeleton: RID, bones: i64, is_2d_skeleton: bool) {
+rendering_server_skeleton_allocate_data :: proc "contextless" (self: RenderingServer, skeleton: RID, bones: i64, is_2d_skeleton: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "skeleton_allocate_data", 1904426712)
 	__a_skeleton := transmute([1]uintptr)skeleton
@@ -86072,7 +86288,7 @@ rendering_server_particles_set_pre_process_time :: proc "contextless" (self: Ren
 	__args := [2]gde.ConstTypePtr{&__a_particles, &__a_time}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_particles_request_process_time :: proc "contextless" (self: RenderingServer, particles: RID, process_time: f64, process_time_residual: f64) {
+rendering_server_particles_request_process_time :: proc "contextless" (self: RenderingServer, particles: RID, process_time: f64, process_time_residual: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "particles_request_process_time", 1515254041)
 	__a_particles := transmute([1]uintptr)particles
@@ -86214,7 +86430,8 @@ rendering_server_particles_set_trail_bind_poses :: proc "contextless" (self: Ren
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "particles_set_trail_bind_poses", 684822712)
 	__a_particles := transmute([1]uintptr)particles
-	__a_bind_poses := transmute([1]uintptr)bind_poses
+	__a_bind_poses := container_given(bind_poses)
+	defer container_given_end(bind_poses, &__a_bind_poses)
 	__args := [2]gde.ConstTypePtr{&__a_particles, &__a_bind_poses}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -86506,12 +86723,14 @@ rendering_server_camera_set_frustum :: proc "contextless" (self: RenderingServer
 	__args := [5]gde.ConstTypePtr{&__a_camera, &__a_size, &__a_offset, &__a_z_near, &__a_z_far}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_camera_set_xr_projections :: proc "contextless" (self: RenderingServer, camera: RID, projections: TypedArray(Projection), offsets: TypedArray(Transform3D)) {
+rendering_server_camera_set_xr_projections :: proc "contextless" (self: RenderingServer, camera: RID, projections: TypedArray(Projection), offsets: TypedArray(Transform3D) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "camera_set_xr_projections", 1352140595)
 	__a_camera := transmute([1]uintptr)camera
-	__a_projections := transmute([1]uintptr)projections
-	__a_offsets := transmute([1]uintptr)offsets
+	__a_projections := container_given(projections)
+	defer container_given_end(projections, &__a_projections)
+	__a_offsets := container_given(offsets)
+	defer container_given_end(offsets, &__a_offsets)
 	__args := [3]gde.ConstTypePtr{&__a_camera, &__a_projections, &__a_offsets}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -86578,7 +86797,7 @@ rendering_server_viewport_set_use_xr :: proc "contextless" (self: RenderingServe
 	__args := [2]gde.ConstTypePtr{&__a_viewport, &__a_use_xr}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_viewport_set_size :: proc "contextless" (self: RenderingServer, viewport: RID, width: i64, height: i64, view_count: i64) {
+rendering_server_viewport_set_size :: proc "contextless" (self: RenderingServer, viewport: RID, width: i64, height: i64, view_count: i64 = 1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "viewport_set_size", 3313592705)
 	__a_viewport := transmute([1]uintptr)viewport
@@ -86604,7 +86823,7 @@ rendering_server_viewport_set_parent_viewport :: proc "contextless" (self: Rende
 	__args := [2]gde.ConstTypePtr{&__a_viewport, &__a_parent_viewport}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_viewport_attach_to_screen :: proc "contextless" (self: RenderingServer, viewport: RID, rect: Rect2, screen: i64) {
+rendering_server_viewport_attach_to_screen :: proc "contextless" (self: RenderingServer, viewport: RID, rect: Rect2 = {}, screen: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "viewport_attach_to_screen", 1062245816)
 	__a_viewport := transmute([1]uintptr)viewport
@@ -86844,7 +87063,7 @@ rendering_server_viewport_set_sdf_oversize_and_scale :: proc "contextless" (self
 	__args := [3]gde.ConstTypePtr{&__a_viewport, &__a_oversize, &__a_scale}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_viewport_set_positional_shadow_atlas_size :: proc "contextless" (self: RenderingServer, viewport: RID, size: i64, use_16_bits: bool) {
+rendering_server_viewport_set_positional_shadow_atlas_size :: proc "contextless" (self: RenderingServer, viewport: RID, size: i64, use_16_bits: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "viewport_set_positional_shadow_atlas_size", 1904426712)
 	__a_viewport := transmute([1]uintptr)viewport
@@ -87089,7 +87308,8 @@ rendering_server_compositor_set_compositor_effects :: proc "contextless" (self: 
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "compositor_set_compositor_effects", 684822712)
 	__a_compositor := transmute([1]uintptr)compositor
-	__a_effects := transmute([1]uintptr)effects
+	__a_effects := container_given(effects)
+	defer container_given_end(effects, &__a_effects)
 	__args := [2]gde.ConstTypePtr{&__a_compositor, &__a_effects}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -87165,7 +87385,7 @@ rendering_server_environment_set_canvas_max_layer :: proc "contextless" (self: R
 	__args := [2]gde.ConstTypePtr{&__a_env, &__a_max_layer}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_environment_set_ambient_light :: proc "contextless" (self: RenderingServer, env: RID, color: Color, ambient: RenderingServer_EnvironmentAmbientSource, energy: f64, sky_contribution: f64, reflection_source: RenderingServer_EnvironmentReflectionSource) {
+rendering_server_environment_set_ambient_light :: proc "contextless" (self: RenderingServer, env: RID, color: Color, ambient: RenderingServer_EnvironmentAmbientSource = .ENV_AMBIENT_SOURCE_BG, energy: f64 = 1.0, sky_contribution: f64 = 0.0, reflection_source: RenderingServer_EnvironmentReflectionSource = .ENV_REFLECTION_SOURCE_BG) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "environment_set_ambient_light", 1214961493)
 	__a_env := transmute([1]uintptr)env
@@ -87255,7 +87475,7 @@ rendering_server_environment_set_ssao :: proc "contextless" (self: RenderingServ
 	__args := [10]gde.ConstTypePtr{&__a_env, &__a_enable, &__a_radius, &__a_intensity, &__a_power, &__a_detail, &__a_horizon, &__a_sharpness, &__a_light_affect, &__a_ao_channel_affect}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_environment_set_fog :: proc "contextless" (self: RenderingServer, env: RID, enable: bool, light_color: Color, light_energy: f64, sun_scatter: f64, density: f64, height: f64, height_density: f64, aerial_perspective: f64, sky_affect: f64, fog_mode: RenderingServer_EnvironmentFogMode) {
+rendering_server_environment_set_fog :: proc "contextless" (self: RenderingServer, env: RID, enable: bool, light_color: Color, light_energy: f64, sun_scatter: f64, density: f64, height: f64, height_density: f64, aerial_perspective: f64, sky_affect: f64, fog_mode: RenderingServer_EnvironmentFogMode = .ENV_FOG_MODE_EXPONENTIAL) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "environment_set_fog", 105051629)
 	__a_env := transmute([1]uintptr)env
@@ -87780,7 +88000,7 @@ rendering_server_instance_geometry_get_shader_parameter_list :: proc "contextles
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_instances_cull_aabb :: proc "contextless" (self: RenderingServer, aabb: AABB, scenario: RID) -> PackedInt64Array {
+rendering_server_instances_cull_aabb :: proc "contextless" (self: RenderingServer, aabb: AABB, scenario: RID = {}) -> PackedInt64Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "instances_cull_aabb", 2570105777)
 	__a_aabb := aabb
@@ -87790,7 +88010,7 @@ rendering_server_instances_cull_aabb :: proc "contextless" (self: RenderingServe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_instances_cull_ray :: proc "contextless" (self: RenderingServer, from: Vector3, to: Vector3, scenario: RID) -> PackedInt64Array {
+rendering_server_instances_cull_ray :: proc "contextless" (self: RenderingServer, from: Vector3, to: Vector3, scenario: RID = {}) -> PackedInt64Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "instances_cull_ray", 2208759584)
 	__a_from := from
@@ -87801,10 +88021,11 @@ rendering_server_instances_cull_ray :: proc "contextless" (self: RenderingServer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-rendering_server_instances_cull_convex :: proc "contextless" (self: RenderingServer, convex: TypedArray(Plane), scenario: RID) -> PackedInt64Array {
+rendering_server_instances_cull_convex :: proc "contextless" (self: RenderingServer, convex: TypedArray(Plane), scenario: RID = {}) -> PackedInt64Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "instances_cull_convex", 2488539944)
-	__a_convex := transmute([1]uintptr)convex
+	__a_convex := container_given(convex)
+	defer container_given_end(convex, &__a_convex)
 	__a_scenario := transmute([1]uintptr)scenario
 	__args := [2]gde.ConstTypePtr{&__a_convex, &__a_scenario}
 	__ret: PackedInt64Array
@@ -87815,7 +88036,8 @@ rendering_server_bake_render_uv2 :: proc "contextless" (self: RenderingServer, b
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "bake_render_uv2", 1904608558)
 	__a_base := transmute([1]uintptr)base
-	__a_material_overrides := transmute([1]uintptr)material_overrides
+	__a_material_overrides := container_given(material_overrides)
+	defer container_given_end(material_overrides, &__a_material_overrides)
 	__a_image_size := image_size
 	__args := [3]gde.ConstTypePtr{&__a_base, &__a_material_overrides, &__a_image_size}
 	__ret: TypedArray(Image)
@@ -87982,7 +88204,7 @@ rendering_server_canvas_item_set_distance_field_mode :: proc "contextless" (self
 	__args := [2]gde.ConstTypePtr{&__a_item, &__a_enabled}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_set_custom_rect :: proc "contextless" (self: RenderingServer, item: RID, use_custom_rect: bool, rect: Rect2) {
+rendering_server_canvas_item_set_custom_rect :: proc "contextless" (self: RenderingServer, item: RID, use_custom_rect: bool, rect: Rect2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_set_custom_rect", 1333997032)
 	__a_item := transmute([1]uintptr)item
@@ -88038,7 +88260,7 @@ rendering_server_canvas_item_transform_physics_interpolation :: proc "contextles
 	__args := [2]gde.ConstTypePtr{&__a_item, &__a_transform}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_line :: proc "contextless" (self: RenderingServer, item: RID, from: Vector2, to: Vector2, color: Color, width: f64, antialiased: bool) {
+rendering_server_canvas_item_add_line :: proc "contextless" (self: RenderingServer, item: RID, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_line", 1819681853)
 	__a_item := transmute([1]uintptr)item
@@ -88050,7 +88272,7 @@ rendering_server_canvas_item_add_line :: proc "contextless" (self: RenderingServ
 	__args := [6]gde.ConstTypePtr{&__a_item, &__a_from, &__a_to, &__a_color, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_polyline :: proc "contextless" (self: RenderingServer, item: RID, points: PackedVector2Array, colors: PackedColorArray, width: f64, antialiased: bool) {
+rendering_server_canvas_item_add_polyline :: proc "contextless" (self: RenderingServer, item: RID, points: PackedVector2Array, colors: PackedColorArray, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_polyline", 3098767073)
 	__a_item := transmute([1]uintptr)item
@@ -88061,7 +88283,7 @@ rendering_server_canvas_item_add_polyline :: proc "contextless" (self: Rendering
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_points, &__a_colors, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_multiline :: proc "contextless" (self: RenderingServer, item: RID, points: PackedVector2Array, colors: PackedColorArray, width: f64, antialiased: bool) {
+rendering_server_canvas_item_add_multiline :: proc "contextless" (self: RenderingServer, item: RID, points: PackedVector2Array, colors: PackedColorArray, width: f64 = -1.0, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_multiline", 3098767073)
 	__a_item := transmute([1]uintptr)item
@@ -88072,7 +88294,7 @@ rendering_server_canvas_item_add_multiline :: proc "contextless" (self: Renderin
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_points, &__a_colors, &__a_width, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_rect :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, color: Color, antialiased: bool) {
+rendering_server_canvas_item_add_rect :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, color: Color, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_rect", 3523446176)
 	__a_item := transmute([1]uintptr)item
@@ -88082,7 +88304,7 @@ rendering_server_canvas_item_add_rect :: proc "contextless" (self: RenderingServ
 	__args := [4]gde.ConstTypePtr{&__a_item, &__a_rect, &__a_color, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_circle :: proc "contextless" (self: RenderingServer, item: RID, pos: Vector2, radius: f64, color: Color, antialiased: bool) {
+rendering_server_canvas_item_add_circle :: proc "contextless" (self: RenderingServer, item: RID, pos: Vector2, radius: f64, color: Color, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_circle", 333077949)
 	__a_item := transmute([1]uintptr)item
@@ -88093,7 +88315,7 @@ rendering_server_canvas_item_add_circle :: proc "contextless" (self: RenderingSe
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_pos, &__a_radius, &__a_color, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_ellipse :: proc "contextless" (self: RenderingServer, item: RID, pos: Vector2, major: f64, minor: f64, color: Color, antialiased: bool) {
+rendering_server_canvas_item_add_ellipse :: proc "contextless" (self: RenderingServer, item: RID, pos: Vector2, major: f64, minor: f64, color: Color, antialiased: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_ellipse", 4188642757)
 	__a_item := transmute([1]uintptr)item
@@ -88105,7 +88327,7 @@ rendering_server_canvas_item_add_ellipse :: proc "contextless" (self: RenderingS
 	__args := [6]gde.ConstTypePtr{&__a_item, &__a_pos, &__a_major, &__a_minor, &__a_color, &__a_antialiased}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_texture_rect :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, texture: RID, tile: bool, modulate: Color, transpose: bool) {
+rendering_server_canvas_item_add_texture_rect :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, texture: RID, tile: bool = false, modulate: Color = Color_WHITE, transpose: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_texture_rect", 324864032)
 	__a_item := transmute([1]uintptr)item
@@ -88117,7 +88339,7 @@ rendering_server_canvas_item_add_texture_rect :: proc "contextless" (self: Rende
 	__args := [6]gde.ConstTypePtr{&__a_item, &__a_rect, &__a_texture, &__a_tile, &__a_modulate, &__a_transpose}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_msdf_texture_rect_region :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, texture: RID, src_rect: Rect2, modulate: Color, outline_size: i64, px_range: f64, scale: f64) {
+rendering_server_canvas_item_add_msdf_texture_rect_region :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, texture: RID, src_rect: Rect2, modulate: Color = Color_WHITE, outline_size: i64 = 0, px_range: f64 = 1.0, scale: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_msdf_texture_rect_region", 97408773)
 	__a_item := transmute([1]uintptr)item
@@ -88142,7 +88364,7 @@ rendering_server_canvas_item_add_lcd_texture_rect_region :: proc "contextless" (
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_rect, &__a_texture, &__a_src_rect, &__a_modulate}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_texture_rect_region :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, texture: RID, src_rect: Rect2, modulate: Color, transpose: bool, clip_uv: bool) {
+rendering_server_canvas_item_add_texture_rect_region :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, texture: RID, src_rect: Rect2, modulate: Color = Color_WHITE, transpose: bool = false, clip_uv: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_texture_rect_region", 485157892)
 	__a_item := transmute([1]uintptr)item
@@ -88155,7 +88377,7 @@ rendering_server_canvas_item_add_texture_rect_region :: proc "contextless" (self
 	__args := [7]gde.ConstTypePtr{&__a_item, &__a_rect, &__a_texture, &__a_src_rect, &__a_modulate, &__a_transpose, &__a_clip_uv}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_nine_patch :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, source: Rect2, texture: RID, topleft: Vector2, bottomright: Vector2, x_axis_mode: RenderingServer_NinePatchAxisMode, y_axis_mode: RenderingServer_NinePatchAxisMode, draw_center: bool, modulate: Color) {
+rendering_server_canvas_item_add_nine_patch :: proc "contextless" (self: RenderingServer, item: RID, rect: Rect2, source: Rect2, texture: RID, topleft: Vector2, bottomright: Vector2, x_axis_mode: RenderingServer_NinePatchAxisMode = .NINE_PATCH_STRETCH, y_axis_mode: RenderingServer_NinePatchAxisMode = .NINE_PATCH_STRETCH, draw_center: bool = true, modulate: Color = Color_WHITE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_nine_patch", 389957886)
 	__a_item := transmute([1]uintptr)item
@@ -88182,7 +88404,7 @@ rendering_server_canvas_item_add_primitive :: proc "contextless" (self: Renderin
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_points, &__a_colors, &__a_uvs, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_polygon :: proc "contextless" (self: RenderingServer, item: RID, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: RID) {
+rendering_server_canvas_item_add_polygon :: proc "contextless" (self: RenderingServer, item: RID, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array = {}, texture: RID = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_polygon", 3580000528)
 	__a_item := transmute([1]uintptr)item
@@ -88193,7 +88415,7 @@ rendering_server_canvas_item_add_polygon :: proc "contextless" (self: RenderingS
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_points, &__a_colors, &__a_uvs, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_triangle_array :: proc "contextless" (self: RenderingServer, item: RID, indices: PackedInt32Array, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, bones: PackedInt32Array, weights: PackedFloat32Array, texture: RID, count: i64) {
+rendering_server_canvas_item_add_triangle_array :: proc "contextless" (self: RenderingServer, item: RID, indices: PackedInt32Array, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array = {}, bones: PackedInt32Array = {}, weights: PackedFloat32Array = {}, texture: RID = {}, count: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_triangle_array", 660261329)
 	__a_item := transmute([1]uintptr)item
@@ -88208,7 +88430,7 @@ rendering_server_canvas_item_add_triangle_array :: proc "contextless" (self: Ren
 	__args := [9]gde.ConstTypePtr{&__a_item, &__a_indices, &__a_points, &__a_colors, &__a_uvs, &__a_bones, &__a_weights, &__a_texture, &__a_count}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_mesh :: proc "contextless" (self: RenderingServer, item: RID, mesh: RID, transform: Transform2D, modulate: Color, texture: RID) {
+rendering_server_canvas_item_add_mesh :: proc "contextless" (self: RenderingServer, item: RID, mesh: RID, transform: Transform2D = Transform2D_IDENTITY, modulate: Color = Color_WHITE, texture: RID = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_mesh", 316450961)
 	__a_item := transmute([1]uintptr)item
@@ -88219,7 +88441,7 @@ rendering_server_canvas_item_add_mesh :: proc "contextless" (self: RenderingServ
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_mesh, &__a_transform, &__a_modulate, &__a_texture}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_multimesh :: proc "contextless" (self: RenderingServer, item: RID, mesh: RID, texture: RID) {
+rendering_server_canvas_item_add_multimesh :: proc "contextless" (self: RenderingServer, item: RID, mesh: RID, texture: RID = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_multimesh", 2131855138)
 	__a_item := transmute([1]uintptr)item
@@ -88253,7 +88475,7 @@ rendering_server_canvas_item_add_clip_ignore :: proc "contextless" (self: Render
 	__args := [2]gde.ConstTypePtr{&__a_item, &__a_ignore}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_add_animation_slice :: proc "contextless" (self: RenderingServer, item: RID, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64) {
+rendering_server_canvas_item_add_animation_slice :: proc "contextless" (self: RenderingServer, item: RID, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_add_animation_slice", 2646834499)
 	__a_item := transmute([1]uintptr)item
@@ -88385,7 +88607,7 @@ rendering_server_canvas_item_set_visibility_notifier :: proc "contextless" (self
 	__args := [5]gde.ConstTypePtr{&__a_item, &__a_enable, &__a_area, &__a_enter_callable, &__a_exit_callable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_canvas_item_set_canvas_group_mode :: proc "contextless" (self: RenderingServer, item: RID, mode: RenderingServer_CanvasGroupMode, clear_margin: f64, fit_empty: bool, fit_margin: f64, blur_mipmaps: bool) {
+rendering_server_canvas_item_set_canvas_group_mode :: proc "contextless" (self: RenderingServer, item: RID, mode: RenderingServer_CanvasGroupMode, clear_margin: f64 = 5.0, fit_empty: bool = false, fit_margin: f64 = 0.0, blur_mipmaps: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "canvas_item_set_canvas_group_mode", 3973586316)
 	__a_item := transmute([1]uintptr)item
@@ -88860,7 +89082,7 @@ rendering_server_get_white_texture :: proc "contextless" (self: RenderingServer)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-rendering_server_set_boot_image_with_stretch :: proc "contextless" (self: RenderingServer, image: Image, color: Color, stretch_mode: RenderingServer_SplashStretchMode, use_filter: bool) {
+rendering_server_set_boot_image_with_stretch :: proc "contextless" (self: RenderingServer, image: Image, color: Color, stretch_mode: RenderingServer_SplashStretchMode, use_filter: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "set_boot_image_with_stretch", 1104470771)
 	__a_image := rawptr(image)
@@ -88870,7 +89092,7 @@ rendering_server_set_boot_image_with_stretch :: proc "contextless" (self: Render
 	__args := [4]gde.ConstTypePtr{&__a_image, &__a_color, &__a_stretch_mode, &__a_use_filter}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rendering_server_set_boot_image :: proc "contextless" (self: RenderingServer, image: Image, color: Color, scale: bool, use_filter: bool) {
+rendering_server_set_boot_image :: proc "contextless" (self: RenderingServer, image: Image, color: Color, scale: bool, use_filter: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "set_boot_image", 3759744527)
 	__a_image := rawptr(image)
@@ -88936,7 +89158,7 @@ rendering_server_force_sync :: proc "contextless" (self: RenderingServer) {
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "force_sync", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-rendering_server_force_draw :: proc "contextless" (self: RenderingServer, swap_buffers: bool, frame_step: f64) {
+rendering_server_force_draw :: proc "contextless" (self: RenderingServer, swap_buffers: bool = true, frame_step: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RenderingServer", "force_draw", 1076185472)
 	__a_swap_buffers := u8(swap_buffers)
@@ -89120,7 +89342,7 @@ resource_emit_changed :: proc "contextless" (self: Resource) {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
 // Owns a reference: release it.
-resource_duplicate :: proc "contextless" (self: Resource, deep: bool) -> Resource {
+resource_duplicate :: proc "contextless" (self: Resource, deep: bool = false) -> Resource {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Resource", "duplicate", 482882304)
 	__a_deep := u8(deep)
@@ -89130,7 +89352,7 @@ resource_duplicate :: proc "contextless" (self: Resource, deep: bool) -> Resourc
 	return __ret
 }
 // Owns a reference: release it.
-resource_duplicate_deep :: proc "contextless" (self: Resource, deep_subresources_mode: Resource_DeepDuplicateMode) -> Resource {
+resource_duplicate_deep :: proc "contextless" (self: Resource, deep_subresources_mode: Resource_DeepDuplicateMode = .DEEP_DUPLICATE_INTERNAL) -> Resource {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Resource", "duplicate_deep", 905779109)
 	__a_deep_subresources_mode := deep_subresources_mode
@@ -89176,7 +89398,7 @@ resource_importer_ogg_vorbis_load_from_file :: proc "contextless" (path: String)
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
 	return __ret
 }
-resource_loader_load_threaded_request :: proc "contextless" (self: ResourceLoader, path: String, type_hint: String, use_sub_threads: bool, cache_mode: ResourceLoader_CacheMode) -> Error {
+resource_loader_load_threaded_request :: proc "contextless" (self: ResourceLoader, path: String, type_hint: String = {}, use_sub_threads: bool = false, cache_mode: ResourceLoader_CacheMode = .CACHE_MODE_REUSE) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceLoader", "load_threaded_request", 3614384323)
 	__a_path := transmute([1]uintptr)path
@@ -89188,11 +89410,12 @@ resource_loader_load_threaded_request :: proc "contextless" (self: ResourceLoade
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-resource_loader_load_threaded_get_status :: proc "contextless" (self: ResourceLoader, path: String, progress: Array) -> ResourceLoader_ThreadLoadStatus {
+resource_loader_load_threaded_get_status :: proc "contextless" (self: ResourceLoader, path: String, progress: Array = {}) -> ResourceLoader_ThreadLoadStatus {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceLoader", "load_threaded_get_status", 4137685479)
 	__a_path := transmute([1]uintptr)path
-	__a_progress := transmute([1]uintptr)progress
+	__a_progress := container_given(progress)
+	defer container_given_end(progress, &__a_progress)
 	__args := [2]gde.ConstTypePtr{&__a_path, &__a_progress}
 	__ret: ResourceLoader_ThreadLoadStatus
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -89209,7 +89432,7 @@ resource_loader_load_threaded_get :: proc "contextless" (self: ResourceLoader, p
 	return __ret
 }
 // Owns a reference: release it.
-resource_loader_load :: proc "contextless" (self: ResourceLoader, path: String, type_hint: String, cache_mode: ResourceLoader_CacheMode) -> Resource {
+resource_loader_load :: proc "contextless" (self: ResourceLoader, path: String, type_hint: String = {}, cache_mode: ResourceLoader_CacheMode = .CACHE_MODE_REUSE) -> Resource {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceLoader", "load", 3358495409)
 	__a_path := transmute([1]uintptr)path
@@ -89229,7 +89452,7 @@ resource_loader_get_recognized_extensions_for_type :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-resource_loader_add_resource_format_loader :: proc "contextless" (self: ResourceLoader, format_loader: ResourceFormatLoader, at_front: bool) {
+resource_loader_add_resource_format_loader :: proc "contextless" (self: ResourceLoader, format_loader: ResourceFormatLoader, at_front: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceLoader", "add_resource_format_loader", 2896595483)
 	__a_format_loader := rawptr(format_loader)
@@ -89279,7 +89502,7 @@ resource_loader_get_cached_ref :: proc "contextless" (self: ResourceLoader, path
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-resource_loader_exists :: proc "contextless" (self: ResourceLoader, path: String, type_hint: String) -> bool {
+resource_loader_exists :: proc "contextless" (self: ResourceLoader, path: String, type_hint: String = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceLoader", "exists", 4185558881)
 	__a_path := transmute([1]uintptr)path
@@ -89365,7 +89588,7 @@ resource_preloader_get_resource_list :: proc "contextless" (self: ResourcePreloa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-resource_saver_save :: proc "contextless" (self: ResourceSaver, resource: Resource, path: String, flags: ResourceSaver_SaverFlags) -> Error {
+resource_saver_save :: proc "contextless" (self: ResourceSaver, resource: Resource, path: String = {}, flags: ResourceSaver_SaverFlags = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceSaver", "save", 2983274697)
 	__a_resource := rawptr(resource)
@@ -89395,7 +89618,7 @@ resource_saver_get_recognized_extensions :: proc "contextless" (self: ResourceSa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-resource_saver_add_resource_format_saver :: proc "contextless" (self: ResourceSaver, format_saver: ResourceFormatSaver, at_front: bool) {
+resource_saver_add_resource_format_saver :: proc "contextless" (self: ResourceSaver, format_saver: ResourceFormatSaver, at_front: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceSaver", "add_resource_format_saver", 362894272)
 	__a_format_saver := rawptr(format_saver)
@@ -89410,7 +89633,7 @@ resource_saver_remove_resource_format_saver :: proc "contextless" (self: Resourc
 	__args := [1]gde.ConstTypePtr{&__a_format_saver}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-resource_saver_get_resource_id_for_path :: proc "contextless" (self: ResourceSaver, path: String, generate: bool) -> i64 {
+resource_saver_get_resource_id_for_path :: proc "contextless" (self: ResourceSaver, path: String, generate: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ResourceSaver", "get_resource_id_for_path", 150756522)
 	__a_path := transmute([1]uintptr)path
@@ -89727,7 +89950,7 @@ rich_text_label_set_text :: proc "contextless" (self: RichTextLabel, text: Strin
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_add_hr :: proc "contextless" (self: RichTextLabel, width: i64, height: i64, color: Color, alignment: HorizontalAlignment, width_in_percent: bool, height_in_percent: bool) {
+rich_text_label_add_hr :: proc "contextless" (self: RichTextLabel, width: i64 = 90, height: i64 = 2, color: Color = Color_WHITE, alignment: HorizontalAlignment = .HORIZONTAL_ALIGNMENT_CENTER, width_in_percent: bool = true, height_in_percent: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "add_hr", 16816895)
 	__a_width := width
@@ -89739,7 +89962,7 @@ rich_text_label_add_hr :: proc "contextless" (self: RichTextLabel, width: i64, h
 	__args := [6]gde.ConstTypePtr{&__a_width, &__a_height, &__a_color, &__a_alignment, &__a_width_in_percent, &__a_height_in_percent}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_add_image :: proc "contextless" (self: RichTextLabel, image: Texture2D, width: f64, height: f64, color: Color, inline_align: InlineAlignment, region: Rect2, key: Variant, pad: bool, tooltip: String, width_unit: RichTextLabel_ImageUnit, height_unit: RichTextLabel_ImageUnit, alt_text: String) {
+rich_text_label_add_image :: proc "contextless" (self: RichTextLabel, image: Texture2D, width: f64 = 0, height: f64 = 0, color: Color = Color_WHITE, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, region: Rect2 = {}, key: Variant = {}, pad: bool = false, tooltip: String = {}, width_unit: RichTextLabel_ImageUnit = .IMAGE_UNIT_PIXEL, height_unit: RichTextLabel_ImageUnit = .IMAGE_UNIT_PIXEL, alt_text: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "add_image", 1980227702)
 	__a_image := rawptr(image)
@@ -89757,7 +89980,7 @@ rich_text_label_add_image :: proc "contextless" (self: RichTextLabel, image: Tex
 	__args := [12]gde.ConstTypePtr{&__a_image, &__a_width, &__a_height, &__a_color, &__a_inline_align, &__a_region, &__a_key, &__a_pad, &__a_tooltip, &__a_width_unit, &__a_height_unit, &__a_alt_text}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_update_image :: proc "contextless" (self: RichTextLabel, key: Variant, mask: RichTextLabel_ImageUpdateMask, image: Texture2D, width: f64, height: f64, color: Color, inline_align: InlineAlignment, region: Rect2, pad: bool, tooltip: String, width_unit: RichTextLabel_ImageUnit, height_unit: RichTextLabel_ImageUnit) {
+rich_text_label_update_image :: proc "contextless" (self: RichTextLabel, key: Variant, mask: RichTextLabel_ImageUpdateMask, image: Texture2D, width: f64 = 0, height: f64 = 0, color: Color = Color_WHITE, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, region: Rect2 = {}, pad: bool = false, tooltip: String = {}, width_unit: RichTextLabel_ImageUnit = .IMAGE_UNIT_PIXEL, height_unit: RichTextLabel_ImageUnit = .IMAGE_UNIT_PIXEL) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "update_image", 202998225)
 	__a_key := transmute([3]uintptr)key
@@ -89780,7 +90003,7 @@ rich_text_label_newline :: proc "contextless" (self: RichTextLabel) {
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "newline", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-rich_text_label_remove_paragraph :: proc "contextless" (self: RichTextLabel, paragraph: i64, no_invalidate: bool) -> bool {
+rich_text_label_remove_paragraph :: proc "contextless" (self: RichTextLabel, paragraph: i64, no_invalidate: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "remove_paragraph", 3262369265)
 	__a_paragraph := paragraph
@@ -89799,7 +90022,7 @@ rich_text_label_invalidate_paragraph :: proc "contextless" (self: RichTextLabel,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-rich_text_label_push_font :: proc "contextless" (self: RichTextLabel, font: Font, font_size: i64) {
+rich_text_label_push_font :: proc "contextless" (self: RichTextLabel, font: Font, font_size: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_font", 2347424842)
 	__a_font := rawptr(font)
@@ -89860,7 +90083,7 @@ rich_text_label_push_outline_color :: proc "contextless" (self: RichTextLabel, c
 	__args := [1]gde.ConstTypePtr{&__a_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_push_paragraph :: proc "contextless" (self: RichTextLabel, alignment: HorizontalAlignment, base_direction: Control_TextDirection, language: String, st_parser: TextServer_StructuredTextParser, justification_flags: TextServer_JustificationFlag, tab_stops: PackedFloat32Array) {
+rich_text_label_push_paragraph :: proc "contextless" (self: RichTextLabel, alignment: HorizontalAlignment, base_direction: Control_TextDirection = .TEXT_DIRECTION_AUTO, language: String = {}, st_parser: TextServer_StructuredTextParser = .STRUCTURED_TEXT_DEFAULT, justification_flags: TextServer_JustificationFlag = 163, tab_stops: PackedFloat32Array = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_paragraph", 3089306873)
 	__a_alignment := alignment
@@ -89889,7 +90112,7 @@ rich_text_label_push_list :: proc "contextless" (self: RichTextLabel, level: i64
 	__args := [4]gde.ConstTypePtr{&__a_level, &__a_type_, &__a_capitalize, &__a_bullet}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_push_meta :: proc "contextless" (self: RichTextLabel, data: Variant, underline_mode: RichTextLabel_MetaUnderline, tooltip: String) {
+rich_text_label_push_meta :: proc "contextless" (self: RichTextLabel, data: Variant, underline_mode: RichTextLabel_MetaUnderline = .META_UNDERLINE_ALWAYS, tooltip: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_meta", 3765356747)
 	__a_data := transmute([3]uintptr)data
@@ -89912,21 +90135,21 @@ rich_text_label_push_language :: proc "contextless" (self: RichTextLabel, langua
 	__args := [1]gde.ConstTypePtr{&__a_language}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_push_underline :: proc "contextless" (self: RichTextLabel, color: Color) {
+rich_text_label_push_underline :: proc "contextless" (self: RichTextLabel, color: Color = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_underline", 1458098034)
 	__a_color := color
 	__args := [1]gde.ConstTypePtr{&__a_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_push_strikethrough :: proc "contextless" (self: RichTextLabel, color: Color) {
+rich_text_label_push_strikethrough :: proc "contextless" (self: RichTextLabel, color: Color = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_strikethrough", 1458098034)
 	__a_color := color
 	__args := [1]gde.ConstTypePtr{&__a_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_push_table :: proc "contextless" (self: RichTextLabel, columns: i64, inline_align: InlineAlignment, align_to_row: i64, name: String) {
+rich_text_label_push_table :: proc "contextless" (self: RichTextLabel, columns: i64, inline_align: InlineAlignment = .INLINE_ALIGNMENT_TOP_TO, align_to_row: i64 = -1, name: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_table", 3426862026)
 	__a_columns := columns
@@ -89936,7 +90159,7 @@ rich_text_label_push_table :: proc "contextless" (self: RichTextLabel, columns: 
 	__args := [4]gde.ConstTypePtr{&__a_columns, &__a_inline_align, &__a_align_to_row, &__a_name}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_push_dropcap :: proc "contextless" (self: RichTextLabel, string_: String, font: Font, size: i64, dropcap_margins: Rect2, color: Color, outline_size: i64, outline_color: Color) {
+rich_text_label_push_dropcap :: proc "contextless" (self: RichTextLabel, string_: String, font: Font, size: i64, dropcap_margins: Rect2 = {}, color: Color = Color_WHITE, outline_size: i64 = 0, outline_color: Color = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_dropcap", 4061635501)
 	__a_string_ := transmute([1]uintptr)string_
@@ -89949,7 +90172,7 @@ rich_text_label_push_dropcap :: proc "contextless" (self: RichTextLabel, string_
 	__args := [7]gde.ConstTypePtr{&__a_string_, &__a_font, &__a_size, &__a_dropcap_margins, &__a_color, &__a_outline_size, &__a_outline_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rich_text_label_set_table_column_expand :: proc "contextless" (self: RichTextLabel, column: i64, expand: bool, ratio: i64, shrink: bool) {
+rich_text_label_set_table_column_expand :: proc "contextless" (self: RichTextLabel, column: i64, expand: bool, ratio: i64 = 1, shrink: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "set_table_column_expand", 117236061)
 	__a_column := column
@@ -90020,7 +90243,8 @@ rich_text_label_push_customfx :: proc "contextless" (self: RichTextLabel, effect
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "push_customfx", 2337942958)
 	__a_effect := rawptr(effect)
-	__a_env := transmute([1]uintptr)env
+	__a_env := container_given(env)
+	defer container_given_end(env, &__a_env)
 	__args := [2]gde.ConstTypePtr{&__a_effect, &__a_env}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -90066,7 +90290,8 @@ rich_text_label_get_structured_text_bidi_override :: proc "contextless" (self: R
 rich_text_label_set_structured_text_bidi_override_options :: proc "contextless" (self: RichTextLabel, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -90720,7 +90945,8 @@ rich_text_label_parse_expressions_for_values :: proc "contextless" (self: RichTe
 rich_text_label_set_effects :: proc "contextless" (self: RichTextLabel, effects: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RichTextLabel", "set_effects", 381264803)
-	__a_effects := transmute([1]uintptr)effects
+	__a_effects := container_given(effects)
+	defer container_given_end(effects, &__a_effects)
 	__args := [1]gde.ConstTypePtr{&__a_effects}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -91051,14 +91277,14 @@ rigid_body2d_set_axis_velocity :: proc "contextless" (self: RigidBody2D, axis_ve
 	__args := [1]gde.ConstTypePtr{&__a_axis_velocity}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body2d_apply_central_impulse :: proc "contextless" (self: RigidBody2D, impulse: Vector2) {
+rigid_body2d_apply_central_impulse :: proc "contextless" (self: RigidBody2D, impulse: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody2D", "apply_central_impulse", 3862383994)
 	__a_impulse := impulse
 	__args := [1]gde.ConstTypePtr{&__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body2d_apply_impulse :: proc "contextless" (self: RigidBody2D, impulse: Vector2, position: Vector2) {
+rigid_body2d_apply_impulse :: proc "contextless" (self: RigidBody2D, impulse: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody2D", "apply_impulse", 4288681949)
 	__a_impulse := impulse
@@ -91080,7 +91306,7 @@ rigid_body2d_apply_central_force :: proc "contextless" (self: RigidBody2D, force
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body2d_apply_force :: proc "contextless" (self: RigidBody2D, force: Vector2, position: Vector2) {
+rigid_body2d_apply_force :: proc "contextless" (self: RigidBody2D, force: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody2D", "apply_force", 4288681949)
 	__a_force := force
@@ -91102,7 +91328,7 @@ rigid_body2d_add_constant_central_force :: proc "contextless" (self: RigidBody2D
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body2d_add_constant_force :: proc "contextless" (self: RigidBody2D, force: Vector2, position: Vector2) {
+rigid_body2d_add_constant_force :: proc "contextless" (self: RigidBody2D, force: Vector2, position: Vector2 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody2D", "add_constant_force", 4288681949)
 	__a_force := force
@@ -91513,7 +91739,7 @@ rigid_body3d_apply_central_impulse :: proc "contextless" (self: RigidBody3D, imp
 	__args := [1]gde.ConstTypePtr{&__a_impulse}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body3d_apply_impulse :: proc "contextless" (self: RigidBody3D, impulse: Vector3, position: Vector3) {
+rigid_body3d_apply_impulse :: proc "contextless" (self: RigidBody3D, impulse: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody3D", "apply_impulse", 2754756483)
 	__a_impulse := impulse
@@ -91535,7 +91761,7 @@ rigid_body3d_apply_central_force :: proc "contextless" (self: RigidBody3D, force
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body3d_apply_force :: proc "contextless" (self: RigidBody3D, force: Vector3, position: Vector3) {
+rigid_body3d_apply_force :: proc "contextless" (self: RigidBody3D, force: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody3D", "apply_force", 2754756483)
 	__a_force := force
@@ -91557,7 +91783,7 @@ rigid_body3d_add_constant_central_force :: proc "contextless" (self: RigidBody3D
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-rigid_body3d_add_constant_force :: proc "contextless" (self: RigidBody3D, force: Vector3, position: Vector3) {
+rigid_body3d_add_constant_force :: proc "contextless" (self: RigidBody3D, force: Vector3, position: Vector3 = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "RigidBody3D", "add_constant_force", 2754756483)
 	__a_force := force
@@ -91889,7 +92115,7 @@ scene_multiplayer_is_server_relay_enabled :: proc "contextless" (self: SceneMult
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-scene_multiplayer_send_bytes :: proc "contextless" (self: SceneMultiplayer, bytes: PackedByteArray, id: i64, mode: MultiplayerPeer_TransferMode, channel: i64) -> Error {
+scene_multiplayer_send_bytes :: proc "contextless" (self: SceneMultiplayer, bytes: PackedByteArray, id: i64 = 0, mode: MultiplayerPeer_TransferMode = .TRANSFER_MODE_RELIABLE, channel: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneMultiplayer", "send_bytes", 1307428718)
 	__a_bytes := transmute([2]uintptr)bytes
@@ -91981,7 +92207,7 @@ scene_replication_config_get_properties :: proc "contextless" (self: SceneReplic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-scene_replication_config_add_property :: proc "contextless" (self: SceneReplicationConfig, path: NodePath, index: i64) {
+scene_replication_config_add_property :: proc "contextless" (self: SceneReplicationConfig, path: NodePath, index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneReplicationConfig", "add_property", 4094619021)
 	__a_path := transmute([1]uintptr)path
@@ -92122,7 +92348,7 @@ scene_state_get_node_name :: proc "contextless" (self: SceneState, idx: i64) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-scene_state_get_node_path :: proc "contextless" (self: SceneState, idx: i64, for_parent: bool) -> NodePath {
+scene_state_get_node_path :: proc "contextless" (self: SceneState, idx: i64, for_parent: bool = false) -> NodePath {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneState", "get_node_path", 2272487792)
 	__a_idx := idx
@@ -92415,7 +92641,7 @@ scene_tree_is_paused :: proc "contextless" (self: SceneTree) -> bool {
 	return __ret != 0
 }
 // Owns a reference: release it.
-scene_tree_create_timer :: proc "contextless" (self: SceneTree, time_sec: f64, process_always: bool, process_in_physics: bool, ignore_time_scale: bool) -> SceneTreeTimer {
+scene_tree_create_timer :: proc "contextless" (self: SceneTree, time_sec: f64, process_always: bool = true, process_in_physics: bool = false, ignore_time_scale: bool = false) -> SceneTreeTimer {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneTree", "create_timer", 2709170273)
 	__a_time_sec := time_sec
@@ -92456,7 +92682,7 @@ scene_tree_get_frame :: proc "contextless" (self: SceneTree) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-scene_tree_quit :: proc "contextless" (self: SceneTree, exit_code: i64) {
+scene_tree_quit :: proc "contextless" (self: SceneTree, exit_code: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneTree", "quit", 1995695955)
 	__a_exit_code := exit_code
@@ -92499,6 +92725,7 @@ scene_tree_call_group_flags :: proc "contextless" (self: SceneTree, flags: i64, 
 	if len(rest) > 29 { fail("odin: too many arguments", "SceneTree.call_group_flags") }
 	for i in 0 ..< len(rest) { __args[3 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(3 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("SceneTree.call_group_flags", &__v_method, &__err) }
 	gde.variant_destroy(&__v_flags)
 	gde.variant_destroy(&__v_group)
 	gde.variant_destroy(&__v_method)
@@ -92536,6 +92763,7 @@ scene_tree_call_group :: proc "contextless" (self: SceneTree, group: StringName,
 	if len(rest) > 30 { fail("odin: too many arguments", "SceneTree.call_group") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("SceneTree.call_group", &__v_method, &__err) }
 	gde.variant_destroy(&__v_group)
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
@@ -92637,7 +92865,7 @@ scene_tree_unload_current_scene :: proc "contextless" (self: SceneTree) {
 	__mb := method_bind_once(&__mb_word, "SceneTree", "unload_current_scene", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-scene_tree_set_multiplayer :: proc "contextless" (self: SceneTree, multiplayer: MultiplayerAPI, root_path: NodePath) {
+scene_tree_set_multiplayer :: proc "contextless" (self: SceneTree, multiplayer: MultiplayerAPI, root_path: NodePath = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneTree", "set_multiplayer", 2385607013)
 	__a_multiplayer := rawptr(multiplayer)
@@ -92646,7 +92874,7 @@ scene_tree_set_multiplayer :: proc "contextless" (self: SceneTree, multiplayer: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-scene_tree_get_multiplayer :: proc "contextless" (self: SceneTree, for_path: NodePath) -> MultiplayerAPI {
+scene_tree_get_multiplayer :: proc "contextless" (self: SceneTree, for_path: NodePath = {}) -> MultiplayerAPI {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SceneTree", "get_multiplayer", 3453401404)
 	__a_for_path := transmute([1]uintptr)for_path
@@ -92751,7 +92979,7 @@ script_set_source_code :: proc "contextless" (self: Script, source: String) {
 	__args := [1]gde.ConstTypePtr{&__a_source}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-script_reload :: proc "contextless" (self: Script, keep_state: bool) -> Error {
+script_reload :: proc "contextless" (self: Script, keep_state: bool = false) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Script", "reload", 1633102583)
 	__a_keep_state := u8(keep_state)
@@ -92998,7 +93226,7 @@ script_backtrace_get_member_variable_value :: proc "contextless" (self: ScriptBa
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-script_backtrace_format :: proc "contextless" (self: ScriptBacktrace, indent_all: i64, indent_frames: i64) -> String {
+script_backtrace_format :: proc "contextless" (self: ScriptBacktrace, indent_all: i64 = 0, indent_frames: i64 = 4) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ScriptBacktrace", "format", 3464456933)
 	__a_indent_all := indent_all
@@ -93008,7 +93236,7 @@ script_backtrace_format :: proc "contextless" (self: ScriptBacktrace, indent_all
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-script_create_dialog_config :: proc "contextless" (self: ScriptCreateDialog, inherits: String, path: String, built_in_enabled: bool, load_enabled: bool) {
+script_create_dialog_config :: proc "contextless" (self: ScriptCreateDialog, inherits: String, path: String, built_in_enabled: bool = true, load_enabled: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ScriptCreateDialog", "config", 869314288)
 	__a_inherits := transmute([1]uintptr)inherits
@@ -93451,7 +93679,7 @@ semaphore_try_wait :: proc "contextless" (self: Semaphore) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-semaphore_post :: proc "contextless" (self: Semaphore, count: i64) {
+semaphore_post :: proc "contextless" (self: Semaphore, count: i64 = 1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Semaphore", "post", 1667783136)
 	__a_count := count
@@ -93535,7 +93763,7 @@ shader_get_code :: proc "contextless" (self: Shader) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-shader_set_default_texture_parameter :: proc "contextless" (self: Shader, name: StringName, texture: Texture, index: i64) {
+shader_set_default_texture_parameter :: proc "contextless" (self: Shader, name: StringName, texture: Texture, index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Shader", "set_default_texture_parameter", 3850209648)
 	__a_name := transmute([1]uintptr)name
@@ -93545,7 +93773,7 @@ shader_set_default_texture_parameter :: proc "contextless" (self: Shader, name: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-shader_get_default_texture_parameter :: proc "contextless" (self: Shader, name: StringName, index: i64) -> Texture {
+shader_get_default_texture_parameter :: proc "contextless" (self: Shader, name: StringName, index: i64 = 0) -> Texture {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Shader", "get_default_texture_parameter", 4213877425)
 	__a_name := transmute([1]uintptr)name
@@ -93555,7 +93783,7 @@ shader_get_default_texture_parameter :: proc "contextless" (self: Shader, name: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-shader_get_shader_uniform_list :: proc "contextless" (self: Shader, get_groups: bool) -> Array {
+shader_get_shader_uniform_list :: proc "contextless" (self: Shader, get_groups: bool = false) -> Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Shader", "get_shader_uniform_list", 1230511656)
 	__a_get_groups := u8(get_groups)
@@ -94308,7 +94536,8 @@ shape_cast3d_get_debug_shape_custom_color :: proc "contextless" (self: ShapeCast
 shortcut_set_events :: proc "contextless" (self: Shortcut, events: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Shortcut", "set_events", 381264803)
-	__a_events := transmute([1]uintptr)events
+	__a_events := container_given(events)
+	defer container_given_end(events, &__a_events)
 	__args := [1]gde.ConstTypePtr{&__a_events}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -94684,7 +94913,7 @@ skeleton3d_get_bone_skin_scale :: proc "contextless" (self: Skeleton3D, bone_idx
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-skeleton3d_reset_bone_pose :: proc "contextless" (self: Skeleton3D, bone_idx: i64, reset_bone_skin_scale: bool) {
+skeleton3d_reset_bone_pose :: proc "contextless" (self: Skeleton3D, bone_idx: i64, reset_bone_skin_scale: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "reset_bone_pose", 4023243586)
 	__a_bone_idx := bone_idx
@@ -94692,7 +94921,7 @@ skeleton3d_reset_bone_pose :: proc "contextless" (self: Skeleton3D, bone_idx: i6
 	__args := [2]gde.ConstTypePtr{&__a_bone_idx, &__a_reset_bone_skin_scale}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-skeleton3d_reset_bone_poses :: proc "contextless" (self: Skeleton3D, reset_bone_skin_scale: bool) {
+skeleton3d_reset_bone_poses :: proc "contextless" (self: Skeleton3D, reset_bone_skin_scale: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "reset_bone_poses", 107499316)
 	__a_reset_bone_skin_scale := u8(reset_bone_skin_scale)
@@ -94708,7 +94937,7 @@ skeleton3d_is_bone_enabled :: proc "contextless" (self: Skeleton3D, bone_idx: i6
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-skeleton3d_set_bone_enabled :: proc "contextless" (self: Skeleton3D, bone_idx: i64, enabled: bool) {
+skeleton3d_set_bone_enabled :: proc "contextless" (self: Skeleton3D, bone_idx: i64, enabled: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "set_bone_enabled", 972357352)
 	__a_bone_idx := bone_idx
@@ -94799,7 +95028,7 @@ skeleton3d_clear_bones_global_pose_override :: proc "contextless" (self: Skeleto
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "clear_bones_global_pose_override", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-skeleton3d_set_bone_global_pose_override :: proc "contextless" (self: Skeleton3D, bone_idx: i64, pose: Transform3D, amount: f64, persistent: bool) {
+skeleton3d_set_bone_global_pose_override :: proc "contextless" (self: Skeleton3D, bone_idx: i64, pose: Transform3D, amount: f64, persistent: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "set_bone_global_pose_override", 3483398371)
 	__a_bone_idx := bone_idx
@@ -94846,10 +95075,11 @@ skeleton3d_physical_bones_stop_simulation :: proc "contextless" (self: Skeleton3
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "physical_bones_stop_simulation", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-skeleton3d_physical_bones_start_simulation :: proc "contextless" (self: Skeleton3D, bones: TypedArray(StringName)) {
+skeleton3d_physical_bones_start_simulation :: proc "contextless" (self: Skeleton3D, bones: TypedArray(StringName) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Skeleton3D", "physical_bones_start_simulation", 2787316981)
-	__a_bones := transmute([1]uintptr)bones
+	__a_bones := container_given(bones)
+	defer container_given_end(bones, &__a_bones)
 	__args := [1]gde.ConstTypePtr{&__a_bones}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -95031,7 +95261,7 @@ skeleton_ik3d_get_max_iterations :: proc "contextless" (self: SkeletonIK3D) -> i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-skeleton_ik3d_start :: proc "contextless" (self: SkeletonIK3D, one_time: bool) {
+skeleton_ik3d_start :: proc "contextless" (self: SkeletonIK3D, one_time: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SkeletonIK3D", "start", 107499316)
 	__a_one_time := u8(one_time)
@@ -95805,17 +96035,19 @@ skeleton_modification2d_physical_bones_fetch_physical_bones :: proc "contextless
 	__mb := method_bind_once(&__mb_word, "SkeletonModification2DPhysicalBones", "fetch_physical_bones", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-skeleton_modification2d_physical_bones_start_simulation :: proc "contextless" (self: SkeletonModification2DPhysicalBones, bones: TypedArray(StringName)) {
+skeleton_modification2d_physical_bones_start_simulation :: proc "contextless" (self: SkeletonModification2DPhysicalBones, bones: TypedArray(StringName) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SkeletonModification2DPhysicalBones", "start_simulation", 2787316981)
-	__a_bones := transmute([1]uintptr)bones
+	__a_bones := container_given(bones)
+	defer container_given_end(bones, &__a_bones)
 	__args := [1]gde.ConstTypePtr{&__a_bones}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-skeleton_modification2d_physical_bones_stop_simulation :: proc "contextless" (self: SkeletonModification2DPhysicalBones, bones: TypedArray(StringName)) {
+skeleton_modification2d_physical_bones_stop_simulation :: proc "contextless" (self: SkeletonModification2DPhysicalBones, bones: TypedArray(StringName) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SkeletonModification2DPhysicalBones", "stop_simulation", 2787316981)
-	__a_bones := transmute([1]uintptr)bones
+	__a_bones := container_given(bones)
+	defer container_given_end(bones, &__a_bones)
 	__args := [1]gde.ConstTypePtr{&__a_bones}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -96868,7 +97100,7 @@ soft_body3d_apply_central_force :: proc "contextless" (self: SoftBody3D, force: 
 	__args := [1]gde.ConstTypePtr{&__a_force}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-soft_body3d_set_point_pinned :: proc "contextless" (self: SoftBody3D, point_index: i64, pinned: bool, attachment_path: NodePath, insert_at: i64) {
+soft_body3d_set_point_pinned :: proc "contextless" (self: SoftBody3D, point_index: i64, pinned: bool, attachment_path: NodePath = {}, insert_at: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SoftBody3D", "set_point_pinned", 528784402)
 	__a_point_index := point_index
@@ -97254,7 +97486,7 @@ split_container_get_split_offsets :: proc "contextless" (self: SplitContainer) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-split_container_clamp_split_offset :: proc "contextless" (self: SplitContainer, priority_index: i64) {
+split_container_clamp_split_offset :: proc "contextless" (self: SplitContainer, priority_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SplitContainer", "clamp_split_offset", 1995695955)
 	__a_priority_index := priority_index
@@ -99024,7 +99256,7 @@ sprite_frames_get_animation_loop_mode :: proc "contextless" (self: SpriteFrames,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-sprite_frames_add_frame :: proc "contextless" (self: SpriteFrames, anim: StringName, texture: Texture2D, duration: f64, at_position: i64) {
+sprite_frames_add_frame :: proc "contextless" (self: SpriteFrames, anim: StringName, texture: Texture2D, duration: f64 = 1.0, at_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SpriteFrames", "add_frame", 1351332740)
 	__a_anim := transmute([1]uintptr)anim
@@ -99034,7 +99266,7 @@ sprite_frames_add_frame :: proc "contextless" (self: SpriteFrames, anim: StringN
 	__args := [4]gde.ConstTypePtr{&__a_anim, &__a_texture, &__a_duration, &__a_at_position}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-sprite_frames_set_frame :: proc "contextless" (self: SpriteFrames, anim: StringName, idx: i64, texture: Texture2D, duration: f64) {
+sprite_frames_set_frame :: proc "contextless" (self: SpriteFrames, anim: StringName, idx: i64, texture: Texture2D, duration: f64 = 1.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SpriteFrames", "set_frame", 56804795)
 	__a_anim := transmute([1]uintptr)anim
@@ -99396,7 +99628,7 @@ stream_peer_put_utf8_string :: proc "contextless" (self: StreamPeer, value: Stri
 	__args := [1]gde.ConstTypePtr{&__a_value}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-stream_peer_put_var :: proc "contextless" (self: StreamPeer, value: Variant, full_objects: bool) {
+stream_peer_put_var :: proc "contextless" (self: StreamPeer, value: Variant, full_objects: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeer", "put_var", 738511890)
 	__a_value := transmute([3]uintptr)value
@@ -99481,7 +99713,7 @@ stream_peer_get_double :: proc "contextless" (self: StreamPeer) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-stream_peer_get_string :: proc "contextless" (self: StreamPeer, bytes: i64) -> String {
+stream_peer_get_string :: proc "contextless" (self: StreamPeer, bytes: i64 = -1) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeer", "get_string", 2309358862)
 	__a_bytes := bytes
@@ -99490,7 +99722,7 @@ stream_peer_get_string :: proc "contextless" (self: StreamPeer, bytes: i64) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-stream_peer_get_utf8_string :: proc "contextless" (self: StreamPeer, bytes: i64) -> String {
+stream_peer_get_utf8_string :: proc "contextless" (self: StreamPeer, bytes: i64 = -1) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeer", "get_utf8_string", 2309358862)
 	__a_bytes := bytes
@@ -99499,7 +99731,7 @@ stream_peer_get_utf8_string :: proc "contextless" (self: StreamPeer, bytes: i64)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-stream_peer_get_var :: proc "contextless" (self: StreamPeer, allow_objects: bool) -> Variant {
+stream_peer_get_var :: proc "contextless" (self: StreamPeer, allow_objects: bool = false) -> Variant {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeer", "get_var", 3442865206)
 	__a_allow_objects := u8(allow_objects)
@@ -99563,7 +99795,7 @@ stream_peer_buffer_duplicate :: proc "contextless" (self: StreamPeerBuffer) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-stream_peer_gzip_start_compression :: proc "contextless" (self: StreamPeerGZIP, use_deflate: bool, buffer_size: i64) -> Error {
+stream_peer_gzip_start_compression :: proc "contextless" (self: StreamPeerGZIP, use_deflate: bool = false, buffer_size: i64 = 65535) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeerGZIP", "start_compression", 781582770)
 	__a_use_deflate := u8(use_deflate)
@@ -99573,7 +99805,7 @@ stream_peer_gzip_start_compression :: proc "contextless" (self: StreamPeerGZIP, 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-stream_peer_gzip_start_decompression :: proc "contextless" (self: StreamPeerGZIP, use_deflate: bool, buffer_size: i64) -> Error {
+stream_peer_gzip_start_decompression :: proc "contextless" (self: StreamPeerGZIP, use_deflate: bool = false, buffer_size: i64 = 65535) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeerGZIP", "start_decompression", 781582770)
 	__a_use_deflate := u8(use_deflate)
@@ -99677,7 +99909,7 @@ stream_peer_tls_accept_stream :: proc "contextless" (self: StreamPeerTLS, stream
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-stream_peer_tls_connect_to_stream :: proc "contextless" (self: StreamPeerTLS, stream: StreamPeer, common_name: String, client_options: TLSOptions) -> Error {
+stream_peer_tls_connect_to_stream :: proc "contextless" (self: StreamPeerTLS, stream: StreamPeer, common_name: String, client_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "StreamPeerTLS", "connect_to_stream", 57169517)
 	__a_stream := rawptr(stream)
@@ -100530,7 +100762,7 @@ surface_tool_set_smooth_group :: proc "contextless" (self: SurfaceTool, index: i
 	__args := [1]gde.ConstTypePtr{&__a_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-surface_tool_add_triangle_fan :: proc "contextless" (self: SurfaceTool, vertices: PackedVector3Array, uvs: PackedVector2Array, colors: PackedColorArray, uv2s: PackedVector2Array, normals: PackedVector3Array, tangents: TypedArray(Plane)) {
+surface_tool_add_triangle_fan :: proc "contextless" (self: SurfaceTool, vertices: PackedVector3Array, uvs: PackedVector2Array = {}, colors: PackedColorArray = {}, uv2s: PackedVector2Array = {}, normals: PackedVector3Array = {}, tangents: TypedArray(Plane) = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SurfaceTool", "add_triangle_fan", 2235017613)
 	__a_vertices := transmute([2]uintptr)vertices
@@ -100538,7 +100770,8 @@ surface_tool_add_triangle_fan :: proc "contextless" (self: SurfaceTool, vertices
 	__a_colors := transmute([2]uintptr)colors
 	__a_uv2s := transmute([2]uintptr)uv2s
 	__a_normals := transmute([2]uintptr)normals
-	__a_tangents := transmute([1]uintptr)tangents
+	__a_tangents := container_given(tangents)
+	defer container_given_end(tangents, &__a_tangents)
 	__args := [6]gde.ConstTypePtr{&__a_vertices, &__a_uvs, &__a_colors, &__a_uv2s, &__a_normals, &__a_tangents}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -100559,7 +100792,7 @@ surface_tool_deindex :: proc "contextless" (self: SurfaceTool) {
 	__mb := method_bind_once(&__mb_word, "SurfaceTool", "deindex", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-surface_tool_generate_normals :: proc "contextless" (self: SurfaceTool, flip: bool) {
+surface_tool_generate_normals :: proc "contextless" (self: SurfaceTool, flip: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SurfaceTool", "generate_normals", 107499316)
 	__a_flip := u8(flip)
@@ -100583,7 +100816,7 @@ surface_tool_get_aabb :: proc "contextless" (self: SurfaceTool) -> AABB {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-surface_tool_generate_lod :: proc "contextless" (self: SurfaceTool, nd_threshold: f64, target_index_count: i64) -> PackedInt32Array {
+surface_tool_generate_lod :: proc "contextless" (self: SurfaceTool, nd_threshold: f64, target_index_count: i64 = 3) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SurfaceTool", "generate_lod", 1938056459)
 	__a_nd_threshold := nd_threshold
@@ -100620,10 +100853,11 @@ surface_tool_create_from :: proc "contextless" (self: SurfaceTool, existing: Mes
 	__args := [2]gde.ConstTypePtr{&__a_existing, &__a_surface}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-surface_tool_create_from_arrays :: proc "contextless" (self: SurfaceTool, arrays: Array, primitive_type: Mesh_PrimitiveType) {
+surface_tool_create_from_arrays :: proc "contextless" (self: SurfaceTool, arrays: Array, primitive_type: Mesh_PrimitiveType = .PRIMITIVE_TRIANGLES) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SurfaceTool", "create_from_arrays", 1894639680)
-	__a_arrays := transmute([1]uintptr)arrays
+	__a_arrays := container_given(arrays)
+	defer container_given_end(arrays, &__a_arrays)
 	__a_primitive_type := primitive_type
 	__args := [2]gde.ConstTypePtr{&__a_arrays, &__a_primitive_type}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
@@ -100647,7 +100881,7 @@ surface_tool_append_from :: proc "contextless" (self: SurfaceTool, existing: Mes
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-surface_tool_commit :: proc "contextless" (self: SurfaceTool, existing: ArrayMesh, flags: i64) -> ArrayMesh {
+surface_tool_commit :: proc "contextless" (self: SurfaceTool, existing: ArrayMesh = nil, flags: i64 = 0) -> ArrayMesh {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SurfaceTool", "commit", 4107864055)
 	__a_existing := rawptr(existing)
@@ -100954,7 +101188,7 @@ tcp_server_take_connection :: proc "contextless" (self: TCPServer) -> StreamPeer
 	return __ret
 }
 // Owns a reference: release it.
-tls_options_client :: proc "contextless" (trusted_chain: X509Certificate, common_name_override: String) -> TLSOptions {
+tls_options_client :: proc "contextless" (trusted_chain: X509Certificate = nil, common_name_override: String = {}) -> TLSOptions {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TLSOptions", "client", 3565000357)
 	__a_trusted_chain := rawptr(trusted_chain)
@@ -100965,7 +101199,7 @@ tls_options_client :: proc "contextless" (trusted_chain: X509Certificate, common
 	return __ret
 }
 // Owns a reference: release it.
-tls_options_client_unsafe :: proc "contextless" (trusted_chain: X509Certificate) -> TLSOptions {
+tls_options_client_unsafe :: proc "contextless" (trusted_chain: X509Certificate = nil) -> TLSOptions {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TLSOptions", "client_unsafe", 2090251749)
 	__a_trusted_chain := rawptr(trusted_chain)
@@ -101258,7 +101492,7 @@ tab_bar_remove_tab :: proc "contextless" (self: TabBar, tab_idx: i64) {
 	__args := [1]gde.ConstTypePtr{&__a_tab_idx}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tab_bar_add_tab :: proc "contextless" (self: TabBar, title: String, icon: Texture2D) {
+tab_bar_add_tab :: proc "contextless" (self: TabBar, title: String = {}, icon: Texture2D = nil) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TabBar", "add_tab", 1465444425)
 	__a_title := transmute([1]uintptr)title
@@ -102039,7 +102273,8 @@ text_edit_get_structured_text_bidi_override :: proc "contextless" (self: TextEdi
 text_edit_set_structured_text_bidi_override_options :: proc "contextless" (self: TextEdit, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -102284,7 +102519,7 @@ text_edit_get_line_with_ime :: proc "contextless" (self: TextEdit, line: i64) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_line_width :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64) -> i64 {
+text_edit_get_line_width :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_line_width", 688195400)
 	__a_line := line
@@ -102335,7 +102570,7 @@ text_edit_insert_line_at :: proc "contextless" (self: TextEdit, line: i64, text:
 	__args := [2]gde.ConstTypePtr{&__a_line, &__a_text}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_remove_line_at :: proc "contextless" (self: TextEdit, line: i64, move_carets_down: bool) {
+text_edit_remove_line_at :: proc "contextless" (self: TextEdit, line: i64, move_carets_down: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "remove_line_at", 972357352)
 	__a_line := line
@@ -102343,7 +102578,7 @@ text_edit_remove_line_at :: proc "contextless" (self: TextEdit, line: i64, move_
 	__args := [2]gde.ConstTypePtr{&__a_line, &__a_move_carets_down}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_insert_text_at_caret :: proc "contextless" (self: TextEdit, text: String, caret_index: i64) {
+text_edit_insert_text_at_caret :: proc "contextless" (self: TextEdit, text: String, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "insert_text_at_caret", 2697778442)
 	__a_text := transmute([1]uintptr)text
@@ -102351,7 +102586,7 @@ text_edit_insert_text_at_caret :: proc "contextless" (self: TextEdit, text: Stri
 	__args := [2]gde.ConstTypePtr{&__a_text, &__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_insert_text :: proc "contextless" (self: TextEdit, text: String, line: i64, column: i64, before_selection_begin: bool, before_selection_end: bool) {
+text_edit_insert_text :: proc "contextless" (self: TextEdit, text: String, line: i64, column: i64, before_selection_begin: bool = true, before_selection_end: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "insert_text", 1881564334)
 	__a_text := transmute([1]uintptr)text
@@ -102400,35 +102635,35 @@ text_edit_get_next_visible_line_index_offset_from :: proc "contextless" (self: T
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_backspace :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_backspace :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "backspace", 1025054187)
 	__a_caret_index := caret_index
 	__args := [1]gde.ConstTypePtr{&__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_cut :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_cut :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "cut", 1025054187)
 	__a_caret_index := caret_index
 	__args := [1]gde.ConstTypePtr{&__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_copy :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_copy :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "copy", 1025054187)
 	__a_caret_index := caret_index
 	__args := [1]gde.ConstTypePtr{&__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_paste :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_paste :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "paste", 1025054187)
 	__a_caret_index := caret_index
 	__args := [1]gde.ConstTypePtr{&__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_paste_primary_clipboard :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_paste_primary_clipboard :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "paste_primary_clipboard", 1025054187)
 	__a_caret_index := caret_index
@@ -102554,7 +102789,7 @@ text_edit_get_word_at_pos :: proc "contextless" (self: TextEdit, position: Vecto
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_line_column_at_pos :: proc "contextless" (self: TextEdit, position: Vector2i, clamp_line: bool, clamp_column: bool) -> Vector2i {
+text_edit_get_line_column_at_pos :: proc "contextless" (self: TextEdit, position: Vector2i, clamp_line: bool = true, clamp_column: bool = true) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_line_column_at_pos", 3472935744)
 	__a_position := position
@@ -102601,7 +102836,7 @@ text_edit_is_dragging_cursor :: proc "contextless" (self: TextEdit) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-text_edit_is_mouse_over_selection :: proc "contextless" (self: TextEdit, edges: bool, caret_index: i64) -> bool {
+text_edit_is_mouse_over_selection :: proc "contextless" (self: TextEdit, edges: bool, caret_index: i64 = -1) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "is_mouse_over_selection", 1840282309)
 	__a_edges := u8(edges)
@@ -102745,7 +102980,7 @@ text_edit_add_caret_at_carets :: proc "contextless" (self: TextEdit, below: bool
 	__args := [1]gde.ConstTypePtr{&__a_below}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_get_sorted_carets :: proc "contextless" (self: TextEdit, include_ignored_carets: bool) -> PackedInt32Array {
+text_edit_get_sorted_carets :: proc "contextless" (self: TextEdit, include_ignored_carets: bool = false) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_sorted_carets", 2131714034)
 	__a_include_ignored_carets := u8(include_ignored_carets)
@@ -102754,7 +102989,7 @@ text_edit_get_sorted_carets :: proc "contextless" (self: TextEdit, include_ignor
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_collapse_carets :: proc "contextless" (self: TextEdit, from_line: i64, from_column: i64, to_line: i64, to_column: i64, inclusive: bool) {
+text_edit_collapse_carets :: proc "contextless" (self: TextEdit, from_line: i64, from_column: i64, to_line: i64, to_column: i64, inclusive: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "collapse_carets", 228654177)
 	__a_from_line := from_line
@@ -102796,7 +103031,7 @@ text_edit_multicaret_edit_ignore_caret :: proc "contextless" (self: TextEdit, ca
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_edit_is_caret_visible :: proc "contextless" (self: TextEdit, caret_index: i64) -> bool {
+text_edit_is_caret_visible :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "is_caret_visible", 1051549951)
 	__a_caret_index := caret_index
@@ -102805,7 +103040,7 @@ text_edit_is_caret_visible :: proc "contextless" (self: TextEdit, caret_index: i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_edit_get_caret_draw_pos :: proc "contextless" (self: TextEdit, caret_index: i64) -> Vector2 {
+text_edit_get_caret_draw_pos :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_caret_draw_pos", 478253731)
 	__a_caret_index := caret_index
@@ -102814,7 +103049,7 @@ text_edit_get_caret_draw_pos :: proc "contextless" (self: TextEdit, caret_index:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_set_caret_line :: proc "contextless" (self: TextEdit, line: i64, adjust_viewport: bool, can_be_hidden: bool, wrap_index: i64, caret_index: i64) {
+text_edit_set_caret_line :: proc "contextless" (self: TextEdit, line: i64, adjust_viewport: bool = true, can_be_hidden: bool = true, wrap_index: i64 = 0, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_caret_line", 1302582944)
 	__a_line := line
@@ -102825,7 +103060,7 @@ text_edit_set_caret_line :: proc "contextless" (self: TextEdit, line: i64, adjus
 	__args := [5]gde.ConstTypePtr{&__a_line, &__a_adjust_viewport, &__a_can_be_hidden, &__a_wrap_index, &__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_get_caret_line :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_caret_line :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_caret_line", 1591665591)
 	__a_caret_index := caret_index
@@ -102834,7 +103069,7 @@ text_edit_get_caret_line :: proc "contextless" (self: TextEdit, caret_index: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_set_caret_column :: proc "contextless" (self: TextEdit, column: i64, adjust_viewport: bool, caret_index: i64) {
+text_edit_set_caret_column :: proc "contextless" (self: TextEdit, column: i64, adjust_viewport: bool = true, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_caret_column", 3796796178)
 	__a_column := column
@@ -102843,7 +103078,7 @@ text_edit_set_caret_column :: proc "contextless" (self: TextEdit, column: i64, a
 	__args := [3]gde.ConstTypePtr{&__a_column, &__a_adjust_viewport, &__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_get_caret_column :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_caret_column :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_caret_column", 1591665591)
 	__a_caret_index := caret_index
@@ -102872,7 +103107,7 @@ text_edit_get_previous_composite_character_column :: proc "contextless" (self: T
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_caret_wrap_index :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_caret_wrap_index :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_caret_wrap_index", 1591665591)
 	__a_caret_index := caret_index
@@ -102881,7 +103116,7 @@ text_edit_get_caret_wrap_index :: proc "contextless" (self: TextEdit, caret_inde
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_word_under_caret :: proc "contextless" (self: TextEdit, caret_index: i64) -> String {
+text_edit_get_word_under_caret :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_word_under_caret", 3929349208)
 	__a_caret_index := caret_index
@@ -102993,7 +103228,7 @@ text_edit_select_all :: proc "contextless" (self: TextEdit) {
 	__mb := method_bind_once(&__mb_word, "TextEdit", "select_all", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-text_edit_select_word_under_caret :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_select_word_under_caret :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "select_word_under_caret", 1025054187)
 	__a_caret_index := caret_index
@@ -103010,7 +103245,7 @@ text_edit_skip_selection_for_next_occurrence :: proc "contextless" (self: TextEd
 	__mb := method_bind_once(&__mb_word, "TextEdit", "skip_selection_for_next_occurrence", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-text_edit_select :: proc "contextless" (self: TextEdit, origin_line: i64, origin_column: i64, caret_line: i64, caret_column: i64, caret_index: i64) {
+text_edit_select :: proc "contextless" (self: TextEdit, origin_line: i64, origin_column: i64, caret_line: i64, caret_column: i64, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "select", 2560984452)
 	__a_origin_line := origin_line
@@ -103021,7 +103256,7 @@ text_edit_select :: proc "contextless" (self: TextEdit, origin_line: i64, origin
 	__args := [5]gde.ConstTypePtr{&__a_origin_line, &__a_origin_column, &__a_caret_line, &__a_caret_column, &__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_has_selection :: proc "contextless" (self: TextEdit, caret_index: i64) -> bool {
+text_edit_has_selection :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "has_selection", 2824505868)
 	__a_caret_index := caret_index
@@ -103030,7 +103265,7 @@ text_edit_has_selection :: proc "contextless" (self: TextEdit, caret_index: i64)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_edit_get_selected_text :: proc "contextless" (self: TextEdit, caret_index: i64) -> String {
+text_edit_get_selected_text :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selected_text", 2309358862)
 	__a_caret_index := caret_index
@@ -103039,7 +103274,7 @@ text_edit_get_selected_text :: proc "contextless" (self: TextEdit, caret_index: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_at_line_column :: proc "contextless" (self: TextEdit, line: i64, column: i64, include_edges: bool, only_selections: bool) -> i64 {
+text_edit_get_selection_at_line_column :: proc "contextless" (self: TextEdit, line: i64, column: i64, include_edges: bool = true, only_selections: bool = true) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_at_line_column", 1810224333)
 	__a_line := line
@@ -103051,7 +103286,7 @@ text_edit_get_selection_at_line_column :: proc "contextless" (self: TextEdit, li
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_line_ranges_from_carets :: proc "contextless" (self: TextEdit, only_selections: bool, merge_adjacent: bool) -> TypedArray(Vector2i) {
+text_edit_get_line_ranges_from_carets :: proc "contextless" (self: TextEdit, only_selections: bool = false, merge_adjacent: bool = true) -> TypedArray(Vector2i) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_line_ranges_from_carets", 2393089247)
 	__a_only_selections := u8(only_selections)
@@ -103061,7 +103296,7 @@ text_edit_get_line_ranges_from_carets :: proc "contextless" (self: TextEdit, onl
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_origin_line :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_origin_line :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_origin_line", 1591665591)
 	__a_caret_index := caret_index
@@ -103070,7 +103305,7 @@ text_edit_get_selection_origin_line :: proc "contextless" (self: TextEdit, caret
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_origin_column :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_origin_column :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_origin_column", 1591665591)
 	__a_caret_index := caret_index
@@ -103079,7 +103314,7 @@ text_edit_get_selection_origin_column :: proc "contextless" (self: TextEdit, car
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_set_selection_origin_line :: proc "contextless" (self: TextEdit, line: i64, can_be_hidden: bool, wrap_index: i64, caret_index: i64) {
+text_edit_set_selection_origin_line :: proc "contextless" (self: TextEdit, line: i64, can_be_hidden: bool = true, wrap_index: i64 = -1, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_selection_origin_line", 195434140)
 	__a_line := line
@@ -103089,7 +103324,7 @@ text_edit_set_selection_origin_line :: proc "contextless" (self: TextEdit, line:
 	__args := [4]gde.ConstTypePtr{&__a_line, &__a_can_be_hidden, &__a_wrap_index, &__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_set_selection_origin_column :: proc "contextless" (self: TextEdit, column: i64, caret_index: i64) {
+text_edit_set_selection_origin_column :: proc "contextless" (self: TextEdit, column: i64, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_selection_origin_column", 2230941749)
 	__a_column := column
@@ -103097,7 +103332,7 @@ text_edit_set_selection_origin_column :: proc "contextless" (self: TextEdit, col
 	__args := [2]gde.ConstTypePtr{&__a_column, &__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_get_selection_from_line :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_from_line :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_from_line", 1591665591)
 	__a_caret_index := caret_index
@@ -103106,7 +103341,7 @@ text_edit_get_selection_from_line :: proc "contextless" (self: TextEdit, caret_i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_from_column :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_from_column :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_from_column", 1591665591)
 	__a_caret_index := caret_index
@@ -103115,7 +103350,7 @@ text_edit_get_selection_from_column :: proc "contextless" (self: TextEdit, caret
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_to_line :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_to_line :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_to_line", 1591665591)
 	__a_caret_index := caret_index
@@ -103124,7 +103359,7 @@ text_edit_get_selection_to_line :: proc "contextless" (self: TextEdit, caret_ind
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_to_column :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_to_column :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_to_column", 1591665591)
 	__a_caret_index := caret_index
@@ -103133,7 +103368,7 @@ text_edit_get_selection_to_column :: proc "contextless" (self: TextEdit, caret_i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_is_caret_after_selection_origin :: proc "contextless" (self: TextEdit, caret_index: i64) -> bool {
+text_edit_is_caret_after_selection_origin :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "is_caret_after_selection_origin", 1051549951)
 	__a_caret_index := caret_index
@@ -103142,14 +103377,14 @@ text_edit_is_caret_after_selection_origin :: proc "contextless" (self: TextEdit,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_edit_deselect :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_deselect :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "deselect", 1025054187)
 	__a_caret_index := caret_index
 	__args := [1]gde.ConstTypePtr{&__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_delete_selection :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_delete_selection :: proc "contextless" (self: TextEdit, caret_index: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "delete_selection", 1025054187)
 	__a_caret_index := caret_index
@@ -103347,7 +103582,7 @@ text_edit_is_fit_content_width_enabled :: proc "contextless" (self: TextEdit) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-text_edit_get_scroll_pos_for_line :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64) -> f64 {
+text_edit_get_scroll_pos_for_line :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64 = 0) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_scroll_pos_for_line", 3929084198)
 	__a_line := line
@@ -103357,7 +103592,7 @@ text_edit_get_scroll_pos_for_line :: proc "contextless" (self: TextEdit, line: i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_set_line_as_first_visible :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64) {
+text_edit_set_line_as_first_visible :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_line_as_first_visible", 2230941749)
 	__a_line := line
@@ -103381,7 +103616,7 @@ text_edit_is_line_in_viewport :: proc "contextless" (self: TextEdit, line: i64) 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_edit_set_line_as_center_visible :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64) {
+text_edit_set_line_as_center_visible :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_line_as_center_visible", 2230941749)
 	__a_line := line
@@ -103389,7 +103624,7 @@ text_edit_set_line_as_center_visible :: proc "contextless" (self: TextEdit, line
 	__args := [2]gde.ConstTypePtr{&__a_line, &__a_wrap_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_set_line_as_last_visible :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64) {
+text_edit_set_line_as_last_visible :: proc "contextless" (self: TextEdit, line: i64, wrap_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "set_line_as_last_visible", 2230941749)
 	__a_line := line
@@ -103435,14 +103670,14 @@ text_edit_get_total_visible_line_count :: proc "contextless" (self: TextEdit) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-text_edit_adjust_viewport_to_caret :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_adjust_viewport_to_caret :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "adjust_viewport_to_caret", 1995695955)
 	__a_caret_index := caret_index
 	__args := [1]gde.ConstTypePtr{&__a_caret_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_edit_center_viewport_to_caret :: proc "contextless" (self: TextEdit, caret_index: i64) {
+text_edit_center_viewport_to_caret :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "center_viewport_to_caret", 1995695955)
 	__a_caret_index := caret_index
@@ -103484,7 +103719,7 @@ text_edit_get_minimap_visible_lines :: proc "contextless" (self: TextEdit) -> i6
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-text_edit_add_gutter :: proc "contextless" (self: TextEdit, at: i64) {
+text_edit_add_gutter :: proc "contextless" (self: TextEdit, at: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "add_gutter", 1025054187)
 	__a_at := at
@@ -103867,7 +104102,7 @@ text_edit_get_caret_index_edit_order :: proc "contextless" (self: TextEdit) -> P
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-text_edit_get_selection_line :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_line :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_line", 1591665591)
 	__a_caret_index := caret_index
@@ -103876,7 +104111,7 @@ text_edit_get_selection_line :: proc "contextless" (self: TextEdit, caret_index:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_edit_get_selection_column :: proc "contextless" (self: TextEdit, caret_index: i64) -> i64 {
+text_edit_get_selection_column :: proc "contextless" (self: TextEdit, caret_index: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextEdit", "get_selection_column", 1591665591)
 	__a_caret_index := caret_index
@@ -103992,11 +104227,12 @@ text_line_get_preserve_control :: proc "contextless" (self: TextLine) -> bool {
 text_line_set_bidi_override :: proc "contextless" (self: TextLine, override: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextLine", "set_bidi_override", 381264803)
-	__a_override := transmute([1]uintptr)override
+	__a_override := container_given(override)
+	defer container_given_end(override, &__a_override)
 	__args := [1]gde.ConstTypePtr{&__a_override}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_line_add_string :: proc "contextless" (self: TextLine, text: String, font: Font, font_size: i64, language: String, meta: Variant) -> bool {
+text_line_add_string :: proc "contextless" (self: TextLine, text: String, font: Font, font_size: i64, language: String = {}, meta: Variant = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextLine", "add_string", 621426851)
 	__a_text := transmute([1]uintptr)text
@@ -104009,7 +104245,7 @@ text_line_add_string :: proc "contextless" (self: TextLine, text: String, font: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_line_add_object :: proc "contextless" (self: TextLine, key: Variant, size: Vector2, inline_align: InlineAlignment, length: i64, baseline: f64) -> bool {
+text_line_add_object :: proc "contextless" (self: TextLine, key: Variant, size: Vector2, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, length: i64 = 1, baseline: f64 = 0.0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextLine", "add_object", 1316529304)
 	__a_key := transmute([3]uintptr)key
@@ -104022,7 +104258,7 @@ text_line_add_object :: proc "contextless" (self: TextLine, key: Variant, size: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_line_resize_object :: proc "contextless" (self: TextLine, key: Variant, size: Vector2, inline_align: InlineAlignment, baseline: f64) -> bool {
+text_line_resize_object :: proc "contextless" (self: TextLine, key: Variant, size: Vector2, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, baseline: f64 = 0.0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextLine", "resize_object", 2095776372)
 	__a_key := transmute([3]uintptr)key
@@ -104185,7 +104421,7 @@ text_line_get_line_underline_thickness :: proc "contextless" (self: TextLine) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-text_line_draw :: proc "contextless" (self: TextLine, canvas: RID, pos: Vector2, color: Color, oversampling: f64) {
+text_line_draw :: proc "contextless" (self: TextLine, canvas: RID, pos: Vector2, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextLine", "draw", 3625105422)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104195,7 +104431,7 @@ text_line_draw :: proc "contextless" (self: TextLine, canvas: RID, pos: Vector2,
 	__args := [4]gde.ConstTypePtr{&__a_canvas, &__a_pos, &__a_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_line_draw_outline :: proc "contextless" (self: TextLine, canvas: RID, pos: Vector2, outline_size: i64, color: Color, oversampling: f64) {
+text_line_draw_outline :: proc "contextless" (self: TextLine, canvas: RID, pos: Vector2, outline_size: i64 = 1, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextLine", "draw_outline", 2592177763)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104443,7 +104679,8 @@ text_mesh_get_structured_text_bidi_override :: proc "contextless" (self: TextMes
 text_mesh_set_structured_text_bidi_override_options :: proc "contextless" (self: TextMesh, args: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextMesh", "set_structured_text_bidi_override_options", 381264803)
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [1]gde.ConstTypePtr{&__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -104561,11 +104798,12 @@ text_paragraph_get_preserve_control :: proc "contextless" (self: TextParagraph) 
 text_paragraph_set_bidi_override :: proc "contextless" (self: TextParagraph, override: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "set_bidi_override", 381264803)
-	__a_override := transmute([1]uintptr)override
+	__a_override := container_given(override)
+	defer container_given_end(override, &__a_override)
 	__args := [1]gde.ConstTypePtr{&__a_override}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_paragraph_set_dropcap :: proc "contextless" (self: TextParagraph, text: String, font: Font, font_size: i64, dropcap_margins: Rect2, language: String) -> bool {
+text_paragraph_set_dropcap :: proc "contextless" (self: TextParagraph, text: String, font: Font, font_size: i64, dropcap_margins: Rect2 = {}, language: String = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "set_dropcap", 2498990330)
 	__a_text := transmute([1]uintptr)text
@@ -104583,7 +104821,7 @@ text_paragraph_clear_dropcap :: proc "contextless" (self: TextParagraph) {
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "clear_dropcap", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-text_paragraph_add_string :: proc "contextless" (self: TextParagraph, text: String, font: Font, font_size: i64, language: String, meta: Variant) -> bool {
+text_paragraph_add_string :: proc "contextless" (self: TextParagraph, text: String, font: Font, font_size: i64, language: String = {}, meta: Variant = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "add_string", 621426851)
 	__a_text := transmute([1]uintptr)text
@@ -104596,7 +104834,7 @@ text_paragraph_add_string :: proc "contextless" (self: TextParagraph, text: Stri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_paragraph_add_object :: proc "contextless" (self: TextParagraph, key: Variant, size: Vector2, inline_align: InlineAlignment, length: i64, baseline: f64) -> bool {
+text_paragraph_add_object :: proc "contextless" (self: TextParagraph, key: Variant, size: Vector2, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, length: i64 = 1, baseline: f64 = 0.0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "add_object", 1316529304)
 	__a_key := transmute([3]uintptr)key
@@ -104609,7 +104847,7 @@ text_paragraph_add_object :: proc "contextless" (self: TextParagraph, key: Varia
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_paragraph_resize_object :: proc "contextless" (self: TextParagraph, key: Variant, size: Vector2, inline_align: InlineAlignment, baseline: f64) -> bool {
+text_paragraph_resize_object :: proc "contextless" (self: TextParagraph, key: Variant, size: Vector2, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, baseline: f64 = 0.0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "resize_object", 2095776372)
 	__a_key := transmute([3]uintptr)key
@@ -104896,7 +105134,7 @@ text_paragraph_get_dropcap_lines :: proc "contextless" (self: TextParagraph) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-text_paragraph_draw :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, color: Color, dc_color: Color, oversampling: f64) {
+text_paragraph_draw :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, color: Color = Color_WHITE, dc_color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "draw", 1492808103)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104907,7 +105145,7 @@ text_paragraph_draw :: proc "contextless" (self: TextParagraph, canvas: RID, pos
 	__args := [5]gde.ConstTypePtr{&__a_canvas, &__a_pos, &__a_color, &__a_dc_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_paragraph_draw_outline :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, outline_size: i64, color: Color, dc_color: Color, oversampling: f64) {
+text_paragraph_draw_outline :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, outline_size: i64 = 1, color: Color = Color_WHITE, dc_color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "draw_outline", 3820500590)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104919,7 +105157,7 @@ text_paragraph_draw_outline :: proc "contextless" (self: TextParagraph, canvas: 
 	__args := [6]gde.ConstTypePtr{&__a_canvas, &__a_pos, &__a_outline_size, &__a_color, &__a_dc_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_paragraph_draw_line :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, line: i64, color: Color, oversampling: f64) {
+text_paragraph_draw_line :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, line: i64, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "draw_line", 828033758)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104930,7 +105168,7 @@ text_paragraph_draw_line :: proc "contextless" (self: TextParagraph, canvas: RID
 	__args := [5]gde.ConstTypePtr{&__a_canvas, &__a_pos, &__a_line, &__a_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_paragraph_draw_line_outline :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, line: i64, outline_size: i64, color: Color, oversampling: f64) {
+text_paragraph_draw_line_outline :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, line: i64, outline_size: i64 = 1, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "draw_line_outline", 2822696703)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104942,7 +105180,7 @@ text_paragraph_draw_line_outline :: proc "contextless" (self: TextParagraph, can
 	__args := [6]gde.ConstTypePtr{&__a_canvas, &__a_pos, &__a_line, &__a_outline_size, &__a_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_paragraph_draw_dropcap :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, color: Color, oversampling: f64) {
+text_paragraph_draw_dropcap :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "draw_dropcap", 3625105422)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -104952,7 +105190,7 @@ text_paragraph_draw_dropcap :: proc "contextless" (self: TextParagraph, canvas: 
 	__args := [4]gde.ConstTypePtr{&__a_canvas, &__a_pos, &__a_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_paragraph_draw_dropcap_outline :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, outline_size: i64, color: Color, oversampling: f64) {
+text_paragraph_draw_dropcap_outline :: proc "contextless" (self: TextParagraph, canvas: RID, pos: Vector2, outline_size: i64 = 1, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextParagraph", "draw_dropcap_outline", 2592177763)
 	__a_canvas := transmute([1]uintptr)canvas
@@ -105634,7 +105872,8 @@ text_server_font_set_variation_coordinates :: proc "contextless" (self: TextServ
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "font_set_variation_coordinates", 1217542888)
 	__a_font_rid := transmute([1]uintptr)font_rid
-	__a_variation_coordinates := transmute([1]uintptr)variation_coordinates
+	__a_variation_coordinates := container_given(variation_coordinates)
+	defer container_given_end(variation_coordinates, &__a_variation_coordinates)
 	__args := [2]gde.ConstTypePtr{&__a_font_rid, &__a_variation_coordinates}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -106145,7 +106384,7 @@ text_server_font_render_glyph :: proc "contextless" (self: TextServer, font_rid:
 	__args := [3]gde.ConstTypePtr{&__a_font_rid, &__a_size, &__a_index}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_server_font_draw_glyph :: proc "contextless" (self: TextServer, font_rid: RID, canvas: RID, size: i64, pos: Vector2, index: i64, color: Color, oversampling: f64) {
+text_server_font_draw_glyph :: proc "contextless" (self: TextServer, font_rid: RID, canvas: RID, size: i64, pos: Vector2, index: i64, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "font_draw_glyph", 3103234926)
 	__a_font_rid := transmute([1]uintptr)font_rid
@@ -106158,7 +106397,7 @@ text_server_font_draw_glyph :: proc "contextless" (self: TextServer, font_rid: R
 	__args := [7]gde.ConstTypePtr{&__a_font_rid, &__a_canvas, &__a_size, &__a_pos, &__a_index, &__a_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_server_font_draw_glyph_outline :: proc "contextless" (self: TextServer, font_rid: RID, canvas: RID, size: i64, outline_size: i64, pos: Vector2, index: i64, color: Color, oversampling: f64) {
+text_server_font_draw_glyph_outline :: proc "contextless" (self: TextServer, font_rid: RID, canvas: RID, size: i64, outline_size: i64, pos: Vector2, index: i64, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "font_draw_glyph_outline", 1976041553)
 	__a_font_rid := transmute([1]uintptr)font_rid
@@ -106268,7 +106507,8 @@ text_server_font_set_opentype_feature_overrides :: proc "contextless" (self: Tex
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "font_set_opentype_feature_overrides", 1217542888)
 	__a_font_rid := transmute([1]uintptr)font_rid
-	__a_overrides := transmute([1]uintptr)overrides
+	__a_overrides := container_given(overrides)
+	defer container_given_end(overrides, &__a_overrides)
 	__args := [2]gde.ConstTypePtr{&__a_font_rid, &__a_overrides}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -106334,7 +106574,7 @@ text_server_draw_hex_code_box :: proc "contextless" (self: TextServer, canvas: R
 	__args := [5]gde.ConstTypePtr{&__a_canvas, &__a_size, &__a_pos, &__a_index, &__a_color}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_server_create_shaped_text :: proc "contextless" (self: TextServer, direction: TextServer_Direction, orientation: TextServer_Orientation) -> RID {
+text_server_create_shaped_text :: proc "contextless" (self: TextServer, direction: TextServer_Direction = .DIRECTION_AUTO, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL) -> RID {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "create_shaped_text", 1231398698)
 	__a_direction := direction
@@ -106360,7 +106600,7 @@ text_server_shaped_text_duplicate :: proc "contextless" (self: TextServer, rid: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_set_direction :: proc "contextless" (self: TextServer, shaped: RID, direction: TextServer_Direction) {
+text_server_shaped_text_set_direction :: proc "contextless" (self: TextServer, shaped: RID, direction: TextServer_Direction = .DIRECTION_AUTO) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_set_direction", 1551430183)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106390,7 +106630,8 @@ text_server_shaped_text_set_bidi_override :: proc "contextless" (self: TextServe
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_set_bidi_override", 684822712)
 	__a_shaped := transmute([1]uintptr)shaped
-	__a_override := transmute([1]uintptr)override
+	__a_override := container_given(override)
+	defer container_given_end(override, &__a_override)
 	__args := [2]gde.ConstTypePtr{&__a_shaped, &__a_override}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -106428,7 +106669,7 @@ text_server_shaped_text_get_custom_ellipsis :: proc "contextless" (self: TextSer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_set_orientation :: proc "contextless" (self: TextServer, shaped: RID, orientation: TextServer_Orientation) {
+text_server_shaped_text_set_orientation :: proc "contextless" (self: TextServer, shaped: RID, orientation: TextServer_Orientation = .ORIENTATION_HORIZONTAL) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_set_orientation", 3019609126)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106498,14 +106739,16 @@ text_server_shaped_text_get_spacing :: proc "contextless" (self: TextServer, sha
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_add_string :: proc "contextless" (self: TextServer, shaped: RID, text: String, fonts: TypedArray(RID), size: i64, opentype_features: Dictionary, language: String, meta: Variant) -> bool {
+text_server_shaped_text_add_string :: proc "contextless" (self: TextServer, shaped: RID, text: String, fonts: TypedArray(RID), size: i64, opentype_features: Dictionary = {}, language: String = {}, meta: Variant = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_add_string", 623473029)
 	__a_shaped := transmute([1]uintptr)shaped
 	__a_text := transmute([1]uintptr)text
-	__a_fonts := transmute([1]uintptr)fonts
+	__a_fonts := container_given(fonts)
+	defer container_given_end(fonts, &__a_fonts)
 	__a_size := size
-	__a_opentype_features := transmute([1]uintptr)opentype_features
+	__a_opentype_features := container_given(opentype_features)
+	defer container_given_end(opentype_features, &__a_opentype_features)
 	__a_language := transmute([1]uintptr)language
 	__a_meta := transmute([3]uintptr)meta
 	__args := [7]gde.ConstTypePtr{&__a_shaped, &__a_text, &__a_fonts, &__a_size, &__a_opentype_features, &__a_language, &__a_meta}
@@ -106513,7 +106756,7 @@ text_server_shaped_text_add_string :: proc "contextless" (self: TextServer, shap
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_server_shaped_text_add_object :: proc "contextless" (self: TextServer, shaped: RID, key: Variant, size: Vector2, inline_align: InlineAlignment, length: i64, baseline: f64) -> bool {
+text_server_shaped_text_add_object :: proc "contextless" (self: TextServer, shaped: RID, key: Variant, size: Vector2, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, length: i64 = 1, baseline: f64 = 0.0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_add_object", 3664424789)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106527,7 +106770,7 @@ text_server_shaped_text_add_object :: proc "contextless" (self: TextServer, shap
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_server_shaped_text_resize_object :: proc "contextless" (self: TextServer, shaped: RID, key: Variant, size: Vector2, inline_align: InlineAlignment, baseline: f64) -> bool {
+text_server_shaped_text_resize_object :: proc "contextless" (self: TextServer, shaped: RID, key: Variant, size: Vector2, inline_align: InlineAlignment = .INLINE_ALIGNMENT_CENTER, baseline: f64 = 0.0) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_resize_object", 790361552)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106608,14 +106851,16 @@ text_server_shaped_get_span_object :: proc "contextless" (self: TextServer, shap
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_set_span_update_font :: proc "contextless" (self: TextServer, shaped: RID, index: i64, fonts: TypedArray(RID), size: i64, opentype_features: Dictionary) {
+text_server_shaped_set_span_update_font :: proc "contextless" (self: TextServer, shaped: RID, index: i64, fonts: TypedArray(RID), size: i64, opentype_features: Dictionary = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_set_span_update_font", 2022725822)
 	__a_shaped := transmute([1]uintptr)shaped
 	__a_index := index
-	__a_fonts := transmute([1]uintptr)fonts
+	__a_fonts := container_given(fonts)
+	defer container_given_end(fonts, &__a_fonts)
 	__a_size := size
-	__a_opentype_features := transmute([1]uintptr)opentype_features
+	__a_opentype_features := container_given(opentype_features)
+	defer container_given_end(opentype_features, &__a_opentype_features)
 	__args := [5]gde.ConstTypePtr{&__a_shaped, &__a_index, &__a_fonts, &__a_size, &__a_opentype_features}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -106728,7 +106973,7 @@ text_server_shaped_text_get_parent :: proc "contextless" (self: TextServer, shap
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_fit_to_width :: proc "contextless" (self: TextServer, shaped: RID, width: f64, justification_flags: TextServer_JustificationFlag) -> f64 {
+text_server_shaped_text_fit_to_width :: proc "contextless" (self: TextServer, shaped: RID, width: f64, justification_flags: TextServer_JustificationFlag = 3) -> f64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_fit_to_width", 530670926)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106812,7 +107057,7 @@ text_server_shaped_text_get_range :: proc "contextless" (self: TextServer, shape
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_get_line_breaks_adv :: proc "contextless" (self: TextServer, shaped: RID, width: PackedFloat32Array, start: i64, once: bool, break_flags: TextServer_LineBreakFlag) -> PackedInt32Array {
+text_server_shaped_text_get_line_breaks_adv :: proc "contextless" (self: TextServer, shaped: RID, width: PackedFloat32Array, start: i64 = 0, once: bool = true, break_flags: TextServer_LineBreakFlag = 3) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_get_line_breaks_adv", 2376991424)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106825,7 +107070,7 @@ text_server_shaped_text_get_line_breaks_adv :: proc "contextless" (self: TextSer
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_get_line_breaks :: proc "contextless" (self: TextServer, shaped: RID, width: f64, start: i64, break_flags: TextServer_LineBreakFlag) -> PackedInt32Array {
+text_server_shaped_text_get_line_breaks :: proc "contextless" (self: TextServer, shaped: RID, width: f64, start: i64 = 0, break_flags: TextServer_LineBreakFlag = 3) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_get_line_breaks", 2651359741)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106837,7 +107082,7 @@ text_server_shaped_text_get_line_breaks :: proc "contextless" (self: TextServer,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_get_word_breaks :: proc "contextless" (self: TextServer, shaped: RID, grapheme_flags: TextServer_GraphemeFlag, skip_grapheme_flags: TextServer_GraphemeFlag) -> PackedInt32Array {
+text_server_shaped_text_get_word_breaks :: proc "contextless" (self: TextServer, shaped: RID, grapheme_flags: TextServer_GraphemeFlag = 264, skip_grapheme_flags: TextServer_GraphemeFlag = 4) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_get_word_breaks", 4099476853)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -106884,7 +107129,7 @@ text_server_shaped_text_get_ellipsis_glyph_count :: proc "contextless" (self: Te
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_overrun_trim_to_width :: proc "contextless" (self: TextServer, shaped: RID, width: f64, overrun_trim_flags: TextServer_TextOverrunFlag) {
+text_server_shaped_text_overrun_trim_to_width :: proc "contextless" (self: TextServer, shaped: RID, width: f64 = 0, overrun_trim_flags: TextServer_TextOverrunFlag = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_overrun_trim_to_width", 2723146520)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -107096,7 +107341,7 @@ text_server_shaped_text_closest_character_pos :: proc "contextless" (self: TextS
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_shaped_text_draw :: proc "contextless" (self: TextServer, shaped: RID, canvas: RID, pos: Vector2, clip_l: f64, clip_r: f64, color: Color, oversampling: f64) {
+text_server_shaped_text_draw :: proc "contextless" (self: TextServer, shaped: RID, canvas: RID, pos: Vector2, clip_l: f64 = -1, clip_r: f64 = -1, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_draw", 1647687596)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -107109,7 +107354,7 @@ text_server_shaped_text_draw :: proc "contextless" (self: TextServer, shaped: RI
 	__args := [7]gde.ConstTypePtr{&__a_shaped, &__a_canvas, &__a_pos, &__a_clip_l, &__a_clip_r, &__a_color, &__a_oversampling}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-text_server_shaped_text_draw_outline :: proc "contextless" (self: TextServer, shaped: RID, canvas: RID, pos: Vector2, clip_l: f64, clip_r: f64, outline_size: i64, color: Color, oversampling: f64) {
+text_server_shaped_text_draw_outline :: proc "contextless" (self: TextServer, shaped: RID, canvas: RID, pos: Vector2, clip_l: f64 = -1, clip_r: f64 = -1, outline_size: i64 = 1, color: Color = Color_WHITE, oversampling: f64 = 0.0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "shaped_text_draw_outline", 1217146601)
 	__a_shaped := transmute([1]uintptr)shaped
@@ -107134,7 +107379,7 @@ text_server_shaped_text_get_dominant_direction_in_range :: proc "contextless" (s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_format_number :: proc "contextless" (self: TextServer, number: String, language: String) -> String {
+text_server_format_number :: proc "contextless" (self: TextServer, number: String, language: String = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "format_number", 2664628024)
 	__a_number := transmute([1]uintptr)number
@@ -107144,7 +107389,7 @@ text_server_format_number :: proc "contextless" (self: TextServer, number: Strin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_parse_number :: proc "contextless" (self: TextServer, number: String, language: String) -> String {
+text_server_parse_number :: proc "contextless" (self: TextServer, number: String, language: String = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "parse_number", 2664628024)
 	__a_number := transmute([1]uintptr)number
@@ -107154,7 +107399,7 @@ text_server_parse_number :: proc "contextless" (self: TextServer, number: String
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_percent_sign :: proc "contextless" (self: TextServer, language: String) -> String {
+text_server_percent_sign :: proc "contextless" (self: TextServer, language: String = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "percent_sign", 993269549)
 	__a_language := transmute([1]uintptr)language
@@ -107163,7 +107408,7 @@ text_server_percent_sign :: proc "contextless" (self: TextServer, language: Stri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_string_get_word_breaks :: proc "contextless" (self: TextServer, string_: String, language: String, chars_per_line: i64) -> PackedInt32Array {
+text_server_string_get_word_breaks :: proc "contextless" (self: TextServer, string_: String, language: String = {}, chars_per_line: i64 = 0) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "string_get_word_breaks", 581857818)
 	__a_string_ := transmute([1]uintptr)string_
@@ -107174,7 +107419,7 @@ text_server_string_get_word_breaks :: proc "contextless" (self: TextServer, stri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_string_get_character_breaks :: proc "contextless" (self: TextServer, string_: String, language: String) -> PackedInt32Array {
+text_server_string_get_character_breaks :: proc "contextless" (self: TextServer, string_: String, language: String = {}) -> PackedInt32Array {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "string_get_character_breaks", 2333794773)
 	__a_string_ := transmute([1]uintptr)string_
@@ -107230,7 +107475,7 @@ text_server_is_valid_letter :: proc "contextless" (self: TextServer, unicode: i6
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-text_server_string_to_upper :: proc "contextless" (self: TextServer, string_: String, language: String) -> String {
+text_server_string_to_upper :: proc "contextless" (self: TextServer, string_: String, language: String = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "string_to_upper", 2664628024)
 	__a_string_ := transmute([1]uintptr)string_
@@ -107240,7 +107485,7 @@ text_server_string_to_upper :: proc "contextless" (self: TextServer, string_: St
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_string_to_lower :: proc "contextless" (self: TextServer, string_: String, language: String) -> String {
+text_server_string_to_lower :: proc "contextless" (self: TextServer, string_: String, language: String = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "string_to_lower", 2664628024)
 	__a_string_ := transmute([1]uintptr)string_
@@ -107250,7 +107495,7 @@ text_server_string_to_lower :: proc "contextless" (self: TextServer, string_: St
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-text_server_string_to_title :: proc "contextless" (self: TextServer, string_: String, language: String) -> String {
+text_server_string_to_title :: proc "contextless" (self: TextServer, string_: String, language: String = {}) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "string_to_title", 2664628024)
 	__a_string_ := transmute([1]uintptr)string_
@@ -107264,7 +107509,8 @@ text_server_parse_structured_text :: proc "contextless" (self: TextServer, parse
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TextServer", "parse_structured_text", 3310685015)
 	__a_parser_type := parser_type
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__a_text := transmute([1]uintptr)text
 	__args := [3]gde.ConstTypePtr{&__a_parser_type, &__a_args, &__a_text}
 	__ret: TypedArray(Vector3i)
@@ -107391,7 +107637,7 @@ texture2d_has_mipmaps :: proc "contextless" (self: Texture2D) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-texture2d_draw :: proc "contextless" (self: Texture2D, canvas_item: RID, position: Vector2, modulate: Color, transpose: bool) {
+texture2d_draw :: proc "contextless" (self: Texture2D, canvas_item: RID, position: Vector2, modulate: Color = Color_WHITE, transpose: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Texture2D", "draw", 2729649137)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -107401,7 +107647,7 @@ texture2d_draw :: proc "contextless" (self: Texture2D, canvas_item: RID, positio
 	__args := [4]gde.ConstTypePtr{&__a_canvas_item, &__a_position, &__a_modulate, &__a_transpose}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-texture2d_draw_rect :: proc "contextless" (self: Texture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color, transpose: bool) {
+texture2d_draw_rect :: proc "contextless" (self: Texture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color_WHITE, transpose: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Texture2D", "draw_rect", 3499451691)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -107412,7 +107658,7 @@ texture2d_draw_rect :: proc "contextless" (self: Texture2D, canvas_item: RID, re
 	__args := [5]gde.ConstTypePtr{&__a_canvas_item, &__a_rect, &__a_tile, &__a_modulate, &__a_transpose}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-texture2d_draw_rect_region :: proc "contextless" (self: Texture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color, transpose: bool, clip_uv: bool) {
+texture2d_draw_rect_region :: proc "contextless" (self: Texture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color_WHITE, transpose: bool = false, clip_uv: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Texture2D", "draw_rect_region", 2963678660)
 	__a_canvas_item := transmute([1]uintptr)canvas_item
@@ -108819,7 +109065,7 @@ theme_db_signal_fallback_changed :: proc "contextless" () -> TypedSignal(proc())
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "ThemeDB", "fallback_changed")}
 }
-thread_start :: proc "contextless" (self: Thread, callable: Callable, priority: Thread_Priority) -> Error {
+thread_start :: proc "contextless" (self: Thread, callable: Callable, priority: Thread_Priority = .PRIORITY_NORMAL) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Thread", "start", 1327203254)
 	__a_callable := transmute([2]uintptr)callable
@@ -109026,7 +109272,7 @@ tile_data_set_occluder_polygon :: proc "contextless" (self: TileData, layer_id: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-tile_data_get_occluder_polygon :: proc "contextless" (self: TileData, layer_id: i64, polygon_index: i64, flip_h: bool, flip_v: bool, transpose: bool) -> OccluderPolygon2D {
+tile_data_get_occluder_polygon :: proc "contextless" (self: TileData, layer_id: i64, polygon_index: i64, flip_h: bool = false, flip_v: bool = false, transpose: bool = false) -> OccluderPolygon2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileData", "get_occluder_polygon", 971166743)
 	__a_layer_id := layer_id
@@ -109048,7 +109294,7 @@ tile_data_set_occluder :: proc "contextless" (self: TileData, layer_id: i64, occ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-tile_data_get_occluder :: proc "contextless" (self: TileData, layer_id: i64, flip_h: bool, flip_v: bool, transpose: bool) -> OccluderPolygon2D {
+tile_data_get_occluder :: proc "contextless" (self: TileData, layer_id: i64, flip_h: bool = false, flip_v: bool = false, transpose: bool = false) -> OccluderPolygon2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileData", "get_occluder", 2377324099)
 	__a_layer_id := layer_id
@@ -109246,7 +109492,7 @@ tile_data_set_navigation_polygon :: proc "contextless" (self: TileData, layer_id
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-tile_data_get_navigation_polygon :: proc "contextless" (self: TileData, layer_id: i64, flip_h: bool, flip_v: bool, transpose: bool) -> NavigationPolygon {
+tile_data_get_navigation_polygon :: proc "contextless" (self: TileData, layer_id: i64, flip_h: bool = false, flip_v: bool = false, transpose: bool = false) -> NavigationPolygon {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileData", "get_navigation_polygon", 2907127272)
 	__a_layer_id := layer_id
@@ -109336,7 +109582,7 @@ tile_map_get_navigation_map :: proc "contextless" (self: TileMap, layer: i64) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_map_force_update :: proc "contextless" (self: TileMap, layer: i64) {
+tile_map_force_update :: proc "contextless" (self: TileMap, layer: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "force_update", 1025054187)
 	__a_layer := layer
@@ -109579,7 +109825,7 @@ tile_map_get_navigation_visibility_mode :: proc "contextless" (self: TileMap) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_map_set_cell :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) {
+tile_map_set_cell :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, source_id: i64 = -1, atlas_coords: Vector2i = Vector2i{-1, -1}, alternative_tile: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "set_cell", 966713560)
 	__a_layer := layer
@@ -109598,7 +109844,7 @@ tile_map_erase_cell :: proc "contextless" (self: TileMap, layer: i64, coords: Ve
 	__args := [2]gde.ConstTypePtr{&__a_layer, &__a_coords}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tile_map_get_cell_source_id :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> i64 {
+tile_map_get_cell_source_id :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "get_cell_source_id", 551761942)
 	__a_layer := layer
@@ -109609,7 +109855,7 @@ tile_map_get_cell_source_id :: proc "contextless" (self: TileMap, layer: i64, co
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_map_get_cell_atlas_coords :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> Vector2i {
+tile_map_get_cell_atlas_coords :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> Vector2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "get_cell_atlas_coords", 1869815066)
 	__a_layer := layer
@@ -109620,7 +109866,7 @@ tile_map_get_cell_atlas_coords :: proc "contextless" (self: TileMap, layer: i64,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_map_get_cell_alternative_tile :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> i64 {
+tile_map_get_cell_alternative_tile :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "get_cell_alternative_tile", 551761942)
 	__a_layer := layer
@@ -109631,7 +109877,7 @@ tile_map_get_cell_alternative_tile :: proc "contextless" (self: TileMap, layer: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_map_get_cell_tile_data :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> TileData {
+tile_map_get_cell_tile_data :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> TileData {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "get_cell_tile_data", 2849631287)
 	__a_layer := layer
@@ -109642,7 +109888,7 @@ tile_map_get_cell_tile_data :: proc "contextless" (self: TileMap, layer: i64, co
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_map_is_cell_flipped_h :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> bool {
+tile_map_is_cell_flipped_h :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "is_cell_flipped_h", 2908343862)
 	__a_layer := layer
@@ -109653,7 +109899,7 @@ tile_map_is_cell_flipped_h :: proc "contextless" (self: TileMap, layer: i64, coo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-tile_map_is_cell_flipped_v :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> bool {
+tile_map_is_cell_flipped_v :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "is_cell_flipped_v", 2908343862)
 	__a_layer := layer
@@ -109664,7 +109910,7 @@ tile_map_is_cell_flipped_v :: proc "contextless" (self: TileMap, layer: i64, coo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-tile_map_is_cell_transposed :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool) -> bool {
+tile_map_is_cell_transposed :: proc "contextless" (self: TileMap, layer: i64, coords: Vector2i, use_proxies: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "is_cell_transposed", 2908343862)
 	__a_layer := layer
@@ -109698,7 +109944,8 @@ tile_map_get_pattern :: proc "contextless" (self: TileMap, layer: i64, coords_ar
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "get_pattern", 2833570986)
 	__a_layer := layer
-	__a_coords_array := transmute([1]uintptr)coords_array
+	__a_coords_array := container_given(coords_array)
+	defer container_given_end(coords_array, &__a_coords_array)
 	__args := [2]gde.ConstTypePtr{&__a_layer, &__a_coords_array}
 	__ret: TileMapPattern
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -109724,22 +109971,24 @@ tile_map_set_pattern :: proc "contextless" (self: TileMap, layer: i64, position:
 	__args := [3]gde.ConstTypePtr{&__a_layer, &__a_position, &__a_pattern}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tile_map_set_cells_terrain_connect :: proc "contextless" (self: TileMap, layer: i64, cells: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool) {
+tile_map_set_cells_terrain_connect :: proc "contextless" (self: TileMap, layer: i64, cells: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "set_cells_terrain_connect", 3578627656)
 	__a_layer := layer
-	__a_cells := transmute([1]uintptr)cells
+	__a_cells := container_given(cells)
+	defer container_given_end(cells, &__a_cells)
 	__a_terrain_set := terrain_set
 	__a_terrain := terrain
 	__a_ignore_empty_terrains := u8(ignore_empty_terrains)
 	__args := [5]gde.ConstTypePtr{&__a_layer, &__a_cells, &__a_terrain_set, &__a_terrain, &__a_ignore_empty_terrains}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tile_map_set_cells_terrain_path :: proc "contextless" (self: TileMap, layer: i64, path: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool) {
+tile_map_set_cells_terrain_path :: proc "contextless" (self: TileMap, layer: i64, path: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "set_cells_terrain_path", 3578627656)
 	__a_layer := layer
-	__a_path := transmute([1]uintptr)path
+	__a_path := container_given(path)
+	defer container_given_end(path, &__a_path)
 	__a_terrain_set := terrain_set
 	__a_terrain := terrain
 	__a_ignore_empty_terrains := u8(ignore_empty_terrains)
@@ -109768,7 +110017,7 @@ tile_map_update_internals :: proc "contextless" (self: TileMap) {
 	__mb := method_bind_once(&__mb_word, "TileMap", "update_internals", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-tile_map_notify_runtime_tile_data_update :: proc "contextless" (self: TileMap, layer: i64) {
+tile_map_notify_runtime_tile_data_update :: proc "contextless" (self: TileMap, layer: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "notify_runtime_tile_data_update", 1025054187)
 	__a_layer := layer
@@ -109793,7 +110042,7 @@ tile_map_get_used_cells :: proc "contextless" (self: TileMap, layer: i64) -> Typ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_map_get_used_cells_by_id :: proc "contextless" (self: TileMap, layer: i64, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) -> TypedArray(Vector2i) {
+tile_map_get_used_cells_by_id :: proc "contextless" (self: TileMap, layer: i64, source_id: i64 = -1, atlas_coords: Vector2i = Vector2i{-1, -1}, alternative_tile: i64 = -1) -> TypedArray(Vector2i) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMap", "get_used_cells_by_id", 2931012785)
 	__a_layer := layer
@@ -109844,7 +110093,7 @@ tile_map_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "TileMap", "changed")}
 }
-tile_map_layer_set_cell :: proc "contextless" (self: TileMapLayer, coords: Vector2i, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) {
+tile_map_layer_set_cell :: proc "contextless" (self: TileMapLayer, coords: Vector2i, source_id: i64 = -1, atlas_coords: Vector2i = Vector2i{-1, -1}, alternative_tile: i64 = 0) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMapLayer", "set_cell", 2428518503)
 	__a_coords := coords
@@ -109941,7 +110190,7 @@ tile_map_layer_get_used_cells :: proc "contextless" (self: TileMapLayer) -> Type
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_map_layer_get_used_cells_by_id :: proc "contextless" (self: TileMapLayer, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) -> TypedArray(Vector2i) {
+tile_map_layer_get_used_cells_by_id :: proc "contextless" (self: TileMapLayer, source_id: i64 = -1, atlas_coords: Vector2i = Vector2i{-1, -1}, alternative_tile: i64 = -1) -> TypedArray(Vector2i) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMapLayer", "get_used_cells_by_id", 4175304538)
 	__a_source_id := source_id
@@ -109963,7 +110212,8 @@ tile_map_layer_get_used_rect :: proc "contextless" (self: TileMapLayer) -> Rect2
 tile_map_layer_get_pattern :: proc "contextless" (self: TileMapLayer, coords_array: TypedArray(Vector2i)) -> TileMapPattern {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMapLayer", "get_pattern", 3820813253)
-	__a_coords_array := transmute([1]uintptr)coords_array
+	__a_coords_array := container_given(coords_array)
+	defer container_given_end(coords_array, &__a_coords_array)
 	__args := [1]gde.ConstTypePtr{&__a_coords_array}
 	__ret: TileMapPattern
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -109977,20 +110227,22 @@ tile_map_layer_set_pattern :: proc "contextless" (self: TileMapLayer, position: 
 	__args := [2]gde.ConstTypePtr{&__a_position, &__a_pattern}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tile_map_layer_set_cells_terrain_connect :: proc "contextless" (self: TileMapLayer, cells: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool) {
+tile_map_layer_set_cells_terrain_connect :: proc "contextless" (self: TileMapLayer, cells: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMapLayer", "set_cells_terrain_connect", 748968311)
-	__a_cells := transmute([1]uintptr)cells
+	__a_cells := container_given(cells)
+	defer container_given_end(cells, &__a_cells)
 	__a_terrain_set := terrain_set
 	__a_terrain := terrain
 	__a_ignore_empty_terrains := u8(ignore_empty_terrains)
 	__args := [4]gde.ConstTypePtr{&__a_cells, &__a_terrain_set, &__a_terrain, &__a_ignore_empty_terrains}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tile_map_layer_set_cells_terrain_path :: proc "contextless" (self: TileMapLayer, path: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool) {
+tile_map_layer_set_cells_terrain_path :: proc "contextless" (self: TileMapLayer, path: TypedArray(Vector2i), terrain_set: i64, terrain: i64, ignore_empty_terrains: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMapLayer", "set_cells_terrain_path", 748968311)
-	__a_path := transmute([1]uintptr)path
+	__a_path := container_given(path)
+	defer container_given_end(path, &__a_path)
 	__a_terrain_set := terrain_set
 	__a_terrain := terrain
 	__a_ignore_empty_terrains := u8(ignore_empty_terrains)
@@ -110274,7 +110526,7 @@ tile_map_layer_signal_changed :: proc "contextless" () -> TypedSignal(proc()) {
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "TileMapLayer", "changed")}
 }
-tile_map_pattern_set_cell :: proc "contextless" (self: TileMapPattern, coords: Vector2i, source_id: i64, atlas_coords: Vector2i, alternative_tile: i64) {
+tile_map_pattern_set_cell :: proc "contextless" (self: TileMapPattern, coords: Vector2i, source_id: i64 = -1, atlas_coords: Vector2i = Vector2i{-1, -1}, alternative_tile: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileMapPattern", "set_cell", 2224802556)
 	__a_coords := coords
@@ -110363,7 +110615,7 @@ tile_set_get_next_source_id :: proc "contextless" (self: TileSet) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_add_source :: proc "contextless" (self: TileSet, source: TileSetSource, atlas_source_id_override: i64) -> i64 {
+tile_set_add_source :: proc "contextless" (self: TileSet, source: TileSetSource, atlas_source_id_override: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_source", 1059186179)
 	__a_source := rawptr(source)
@@ -110500,7 +110752,7 @@ tile_set_get_occlusion_layers_count :: proc "contextless" (self: TileSet) -> i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_add_occlusion_layer :: proc "contextless" (self: TileSet, to_position: i64) {
+tile_set_add_occlusion_layer :: proc "contextless" (self: TileSet, to_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_occlusion_layer", 1025054187)
 	__a_to_position := to_position
@@ -110563,7 +110815,7 @@ tile_set_get_physics_layers_count :: proc "contextless" (self: TileSet) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_add_physics_layer :: proc "contextless" (self: TileSet, to_position: i64) {
+tile_set_add_physics_layer :: proc "contextless" (self: TileSet, to_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_physics_layer", 1025054187)
 	__a_to_position := to_position
@@ -110661,7 +110913,7 @@ tile_set_get_terrain_sets_count :: proc "contextless" (self: TileSet) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_add_terrain_set :: proc "contextless" (self: TileSet, to_position: i64) {
+tile_set_add_terrain_set :: proc "contextless" (self: TileSet, to_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_terrain_set", 1025054187)
 	__a_to_position := to_position
@@ -110709,7 +110961,7 @@ tile_set_get_terrains_count :: proc "contextless" (self: TileSet, terrain_set: i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_set_add_terrain :: proc "contextless" (self: TileSet, terrain_set: i64, to_position: i64) {
+tile_set_add_terrain :: proc "contextless" (self: TileSet, terrain_set: i64, to_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_terrain", 1230568737)
 	__a_terrain_set := terrain_set
@@ -110786,7 +111038,7 @@ tile_set_get_navigation_layers_count :: proc "contextless" (self: TileSet) -> i6
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_add_navigation_layer :: proc "contextless" (self: TileSet, to_position: i64) {
+tile_set_add_navigation_layer :: proc "contextless" (self: TileSet, to_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_navigation_layer", 1025054187)
 	__a_to_position := to_position
@@ -110851,7 +111103,7 @@ tile_set_get_custom_data_layers_count :: proc "contextless" (self: TileSet) -> i
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_add_custom_data_layer :: proc "contextless" (self: TileSet, to_position: i64) {
+tile_set_add_custom_data_layer :: proc "contextless" (self: TileSet, to_position: i64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_custom_data_layer", 1025054187)
 	__a_to_position := to_position
@@ -111060,7 +111312,7 @@ tile_set_clear_tile_proxies :: proc "contextless" (self: TileSet) {
 	__mb := method_bind_once(&__mb_word, "TileSet", "clear_tile_proxies", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-tile_set_add_pattern :: proc "contextless" (self: TileSet, pattern: TileMapPattern, index: i64) -> i64 {
+tile_set_add_pattern :: proc "contextless" (self: TileSet, pattern: TileMapPattern, index: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "add_pattern", 763712015)
 	__a_pattern := rawptr(pattern)
@@ -111071,7 +111323,7 @@ tile_set_add_pattern :: proc "contextless" (self: TileSet, pattern: TileMapPatte
 	return __ret
 }
 // Owns a reference: release it.
-tile_set_get_pattern :: proc "contextless" (self: TileSet, index: i64) -> TileMapPattern {
+tile_set_get_pattern :: proc "contextless" (self: TileSet, index: i64 = -1) -> TileMapPattern {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSet", "get_pattern", 4207737510)
 	__a_index := index
@@ -111165,7 +111417,7 @@ tile_set_atlas_source_get_use_texture_padding :: proc "contextless" (self: TileS
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-tile_set_atlas_source_create_tile :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, size: Vector2i) {
+tile_set_atlas_source_create_tile :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, size: Vector2i = Vector2i_ONE) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSetAtlasSource", "create_tile", 190528769)
 	__a_atlas_coords := atlas_coords
@@ -111180,7 +111432,7 @@ tile_set_atlas_source_remove_tile :: proc "contextless" (self: TileSetAtlasSourc
 	__args := [1]gde.ConstTypePtr{&__a_atlas_coords}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tile_set_atlas_source_move_tile_in_atlas :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, new_atlas_coords: Vector2i, new_size: Vector2i) {
+tile_set_atlas_source_move_tile_in_atlas :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, new_atlas_coords: Vector2i = Vector2i{-1, -1}, new_size: Vector2i = Vector2i{-1, -1}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSetAtlasSource", "move_tile_in_atlas", 3870111920)
 	__a_atlas_coords := atlas_coords
@@ -111198,7 +111450,7 @@ tile_set_atlas_source_get_tile_size_in_atlas :: proc "contextless" (self: TileSe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_set_atlas_source_has_room_for_tile :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, size: Vector2i, animation_columns: i64, animation_separation: Vector2i, frames_count: i64, ignored_tile: Vector2i) -> bool {
+tile_set_atlas_source_has_room_for_tile :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, size: Vector2i, animation_columns: i64, animation_separation: Vector2i, frames_count: i64, ignored_tile: Vector2i = Vector2i{-1, -1}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSetAtlasSource", "has_room_for_tile", 3018597268)
 	__a_atlas_coords := atlas_coords
@@ -111358,7 +111610,7 @@ tile_set_atlas_source_get_tile_animation_total_duration :: proc "contextless" (s
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tile_set_atlas_source_create_alternative_tile :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, alternative_id_override: i64) -> i64 {
+tile_set_atlas_source_create_alternative_tile :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, alternative_id_override: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSetAtlasSource", "create_alternative_tile", 2226298068)
 	__a_atlas_coords := atlas_coords
@@ -111411,7 +111663,7 @@ tile_set_atlas_source_get_atlas_grid_size :: proc "contextless" (self: TileSetAt
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tile_set_atlas_source_get_tile_texture_region :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, frame: i64) -> Rect2i {
+tile_set_atlas_source_get_tile_texture_region :: proc "contextless" (self: TileSetAtlasSource, atlas_coords: Vector2i, frame: i64 = 0) -> Rect2i {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSetAtlasSource", "get_tile_texture_region", 241857547)
 	__a_atlas_coords := atlas_coords
@@ -111464,7 +111716,7 @@ tile_set_scenes_collection_source_has_scene_tile_id :: proc "contextless" (self:
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-tile_set_scenes_collection_source_create_scene_tile :: proc "contextless" (self: TileSetScenesCollectionSource, packed_scene: PackedScene, id_override: i64) -> i64 {
+tile_set_scenes_collection_source_create_scene_tile :: proc "contextless" (self: TileSetScenesCollectionSource, packed_scene: PackedScene, id_override: i64 = -1) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TileSetScenesCollectionSource", "create_scene_tile", 1117465415)
 	__a_packed_scene := rawptr(packed_scene)
@@ -111612,7 +111864,7 @@ time_get_time_dict_from_unix_time :: proc "contextless" (self: Time, unix_time_v
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_datetime_string_from_unix_time :: proc "contextless" (self: Time, unix_time_val: i64, use_space: bool) -> String {
+time_get_datetime_string_from_unix_time :: proc "contextless" (self: Time, unix_time_val: i64, use_space: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_datetime_string_from_unix_time", 2311239925)
 	__a_unix_time_val := unix_time_val
@@ -111653,7 +111905,8 @@ time_get_datetime_dict_from_datetime_string :: proc "contextless" (self: Time, d
 time_get_datetime_string_from_datetime_dict :: proc "contextless" (self: Time, datetime: Dictionary, use_space: bool) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_datetime_string_from_datetime_dict", 1898123706)
-	__a_datetime := transmute([1]uintptr)datetime
+	__a_datetime := container_given(datetime)
+	defer container_given_end(datetime, &__a_datetime)
 	__a_use_space := u8(use_space)
 	__args := [2]gde.ConstTypePtr{&__a_datetime, &__a_use_space}
 	__ret: String
@@ -111663,7 +111916,8 @@ time_get_datetime_string_from_datetime_dict :: proc "contextless" (self: Time, d
 time_get_unix_time_from_datetime_dict :: proc "contextless" (self: Time, datetime: Dictionary) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_unix_time_from_datetime_dict", 3021115443)
-	__a_datetime := transmute([1]uintptr)datetime
+	__a_datetime := container_given(datetime)
+	defer container_given_end(datetime, &__a_datetime)
 	__args := [1]gde.ConstTypePtr{&__a_datetime}
 	__ret: i64
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -111687,7 +111941,7 @@ time_get_offset_string_from_offset_minutes :: proc "contextless" (self: Time, of
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_datetime_dict_from_system :: proc "contextless" (self: Time, utc: bool) -> Dictionary {
+time_get_datetime_dict_from_system :: proc "contextless" (self: Time, utc: bool = false) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_datetime_dict_from_system", 205769976)
 	__a_utc := u8(utc)
@@ -111696,7 +111950,7 @@ time_get_datetime_dict_from_system :: proc "contextless" (self: Time, utc: bool)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_date_dict_from_system :: proc "contextless" (self: Time, utc: bool) -> Dictionary {
+time_get_date_dict_from_system :: proc "contextless" (self: Time, utc: bool = false) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_date_dict_from_system", 205769976)
 	__a_utc := u8(utc)
@@ -111705,7 +111959,7 @@ time_get_date_dict_from_system :: proc "contextless" (self: Time, utc: bool) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_time_dict_from_system :: proc "contextless" (self: Time, utc: bool) -> Dictionary {
+time_get_time_dict_from_system :: proc "contextless" (self: Time, utc: bool = false) -> Dictionary {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_time_dict_from_system", 205769976)
 	__a_utc := u8(utc)
@@ -111714,7 +111968,7 @@ time_get_time_dict_from_system :: proc "contextless" (self: Time, utc: bool) -> 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_datetime_string_from_system :: proc "contextless" (self: Time, utc: bool, use_space: bool) -> String {
+time_get_datetime_string_from_system :: proc "contextless" (self: Time, utc: bool = false, use_space: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_datetime_string_from_system", 1136425492)
 	__a_utc := u8(utc)
@@ -111724,7 +111978,7 @@ time_get_datetime_string_from_system :: proc "contextless" (self: Time, utc: boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_date_string_from_system :: proc "contextless" (self: Time, utc: bool) -> String {
+time_get_date_string_from_system :: proc "contextless" (self: Time, utc: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_date_string_from_system", 1162154673)
 	__a_utc := u8(utc)
@@ -111733,7 +111987,7 @@ time_get_date_string_from_system :: proc "contextless" (self: Time, utc: bool) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-time_get_time_string_from_system :: proc "contextless" (self: Time, utc: bool) -> String {
+time_get_time_string_from_system :: proc "contextless" (self: Time, utc: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Time", "get_time_string_from_system", 1162154673)
 	__a_utc := u8(utc)
@@ -111812,7 +112066,7 @@ timer_has_autostart :: proc "contextless" (self: Timer) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-timer_start :: proc "contextless" (self: Timer, time_sec: f64) {
+timer_start :: proc "contextless" (self: Timer, time_sec: f64 = -1) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Timer", "start", 1392008558)
 	__a_time_sec := time_sec
@@ -112324,7 +112578,7 @@ translation_get_locale :: proc "contextless" (self: Translation) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-translation_add_message :: proc "contextless" (self: Translation, src_message: StringName, xlated_message: StringName, context_: StringName) {
+translation_add_message :: proc "contextless" (self: Translation, src_message: StringName, xlated_message: StringName, context_: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Translation", "add_message", 3898530326)
 	__a_src_message := transmute([1]uintptr)src_message
@@ -112333,7 +112587,7 @@ translation_add_message :: proc "contextless" (self: Translation, src_message: S
 	__args := [3]gde.ConstTypePtr{&__a_src_message, &__a_xlated_message, &__a_context_}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-translation_add_plural_message :: proc "contextless" (self: Translation, src_message: StringName, xlated_messages: PackedStringArray, context_: StringName) {
+translation_add_plural_message :: proc "contextless" (self: Translation, src_message: StringName, xlated_messages: PackedStringArray, context_: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Translation", "add_plural_message", 2356982266)
 	__a_src_message := transmute([1]uintptr)src_message
@@ -112342,7 +112596,7 @@ translation_add_plural_message :: proc "contextless" (self: Translation, src_mes
 	__args := [3]gde.ConstTypePtr{&__a_src_message, &__a_xlated_messages, &__a_context_}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-translation_get_message :: proc "contextless" (self: Translation, src_message: StringName, context_: StringName) -> StringName {
+translation_get_message :: proc "contextless" (self: Translation, src_message: StringName, context_: StringName = {}) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Translation", "get_message", 1829228469)
 	__a_src_message := transmute([1]uintptr)src_message
@@ -112352,7 +112606,7 @@ translation_get_message :: proc "contextless" (self: Translation, src_message: S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_get_plural_message :: proc "contextless" (self: Translation, src_message: StringName, src_plural_message: StringName, n: i64, context_: StringName) -> StringName {
+translation_get_plural_message :: proc "contextless" (self: Translation, src_message: StringName, src_plural_message: StringName, n: i64, context_: StringName = {}) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Translation", "get_plural_message", 229954002)
 	__a_src_message := transmute([1]uintptr)src_message
@@ -112364,7 +112618,7 @@ translation_get_plural_message :: proc "contextless" (self: Translation, src_mes
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_erase_message :: proc "contextless" (self: Translation, src_message: StringName, context_: StringName) {
+translation_erase_message :: proc "contextless" (self: Translation, src_message: StringName, context_: StringName = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Translation", "erase_message", 3959009644)
 	__a_src_message := transmute([1]uintptr)src_message
@@ -112472,7 +112726,7 @@ translation_domain_find_translations :: proc "contextless" (self: TranslationDom
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_domain_translate :: proc "contextless" (self: TranslationDomain, message: StringName, context_: StringName) -> StringName {
+translation_domain_translate :: proc "contextless" (self: TranslationDomain, message: StringName, context_: StringName = {}) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TranslationDomain", "translate", 1829228469)
 	__a_message := transmute([1]uintptr)message
@@ -112482,7 +112736,7 @@ translation_domain_translate :: proc "contextless" (self: TranslationDomain, mes
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_domain_translate_plural :: proc "contextless" (self: TranslationDomain, message: StringName, message_plural: StringName, n: i64, context_: StringName) -> StringName {
+translation_domain_translate_plural :: proc "contextless" (self: TranslationDomain, message: StringName, message_plural: StringName, n: i64, context_: StringName = {}) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TranslationDomain", "translate_plural", 229954002)
 	__a_message := transmute([1]uintptr)message
@@ -112688,7 +112942,7 @@ translation_server_compare_locales :: proc "contextless" (self: TranslationServe
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_server_standardize_locale :: proc "contextless" (self: TranslationServer, locale: String, add_defaults: bool) -> String {
+translation_server_standardize_locale :: proc "contextless" (self: TranslationServer, locale: String, add_defaults: bool = false) -> String {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TranslationServer", "standardize_locale", 4216441673)
 	__a_locale := transmute([1]uintptr)locale
@@ -112764,7 +113018,7 @@ translation_server_get_plural_rules :: proc "contextless" (self: TranslationServ
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_server_translate :: proc "contextless" (self: TranslationServer, message: StringName, context_: StringName) -> StringName {
+translation_server_translate :: proc "contextless" (self: TranslationServer, message: StringName, context_: StringName = {}) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TranslationServer", "translate", 1829228469)
 	__a_message := transmute([1]uintptr)message
@@ -112774,7 +113028,7 @@ translation_server_translate :: proc "contextless" (self: TranslationServer, mes
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-translation_server_translate_plural :: proc "contextless" (self: TranslationServer, message: StringName, plural_message: StringName, n: i64, context_: StringName) -> StringName {
+translation_server_translate_plural :: proc "contextless" (self: TranslationServer, message: StringName, plural_message: StringName, n: i64, context_: StringName = {}) -> StringName {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TranslationServer", "translate_plural", 229954002)
 	__a_message := transmute([1]uintptr)message
@@ -112946,7 +113200,7 @@ tree_clear :: proc "contextless" (self: Tree) {
 	__mb := method_bind_once(&__mb_word, "Tree", "clear", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-tree_create_item :: proc "contextless" (self: Tree, parent: TreeItem, index: i64) -> TreeItem {
+tree_create_item :: proc "contextless" (self: Tree, parent: TreeItem = nil, index: i64 = -1) -> TreeItem {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tree", "create_item", 528467046)
 	__a_parent := rawptr(parent)
@@ -113137,7 +113391,7 @@ tree_get_edited_column :: proc "contextless" (self: Tree) -> i64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tree_edit_selected :: proc "contextless" (self: Tree, force_edit: bool) -> bool {
+tree_edit_selected :: proc "contextless" (self: Tree, force_edit: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tree", "edit_selected", 2595650253)
 	__a_force_edit := u8(force_edit)
@@ -113153,7 +113407,7 @@ tree_get_custom_popup_rect :: proc "contextless" (self: Tree) -> Rect2 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tree_get_item_area_rect :: proc "contextless" (self: Tree, item: TreeItem, column: i64, button_index: i64) -> Rect2 {
+tree_get_item_area_rect :: proc "contextless" (self: Tree, item: TreeItem, column: i64 = -1, button_index: i64 = -1) -> Rect2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tree", "get_item_area_rect", 47968679)
 	__a_item := rawptr(item)
@@ -113311,7 +113565,7 @@ tree_get_scroll :: proc "contextless" (self: Tree) -> Vector2 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tree_scroll_to_item :: proc "contextless" (self: Tree, item: TreeItem, center_on_item: bool) {
+tree_scroll_to_item :: proc "contextless" (self: Tree, item: TreeItem, center_on_item: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tree", "scroll_to_item", 1314737213)
 	__a_item := rawptr(item)
@@ -113632,7 +113886,7 @@ tree_item_is_indeterminate :: proc "contextless" (self: TreeItem, column: i64) -
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-tree_item_propagate_check :: proc "contextless" (self: TreeItem, column: i64, emit_signal: bool) {
+tree_item_propagate_check :: proc "contextless" (self: TreeItem, column: i64, emit_signal: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "propagate_check", 972357352)
 	__a_column := column
@@ -113763,7 +114017,8 @@ tree_item_set_structured_text_bidi_override_options :: proc "contextless" (self:
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "set_structured_text_bidi_override_options", 537221740)
 	__a_column := column
-	__a_args := transmute([1]uintptr)args
+	__a_args := container_given(args)
+	defer container_given_end(args, &__a_args)
 	__args := [2]gde.ConstTypePtr{&__a_column, &__a_args}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -113914,7 +114169,7 @@ tree_item_get_range :: proc "contextless" (self: TreeItem, column: i64) -> f64 {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tree_item_set_range_config :: proc "contextless" (self: TreeItem, column: i64, min: f64, max: f64, step: f64, expr: bool) {
+tree_item_set_range_config :: proc "contextless" (self: TreeItem, column: i64, min: f64, max: f64, step: f64, expr: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "set_range_config", 1547181014)
 	__a_column := column
@@ -114016,7 +114271,7 @@ tree_item_set_collapsed_recursive :: proc "contextless" (self: TreeItem, enable:
 	__args := [1]gde.ConstTypePtr{&__a_enable}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-tree_item_is_any_collapsed :: proc "contextless" (self: TreeItem, only_visible: bool) -> bool {
+tree_item_is_any_collapsed :: proc "contextless" (self: TreeItem, only_visible: bool = false) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "is_any_collapsed", 2595650253)
 	__a_only_visible := u8(only_visible)
@@ -114091,7 +114346,7 @@ tree_item_is_selected :: proc "contextless" (self: TreeItem, column: i64) -> boo
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-tree_item_select :: proc "contextless" (self: TreeItem, column: i64, set_as_cursor: bool) {
+tree_item_select :: proc "contextless" (self: TreeItem, column: i64, set_as_cursor: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "select", 972357352)
 	__a_column := column
@@ -114182,7 +114437,7 @@ tree_item_get_custom_font_size :: proc "contextless" (self: TreeItem, column: i6
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tree_item_set_custom_bg_color :: proc "contextless" (self: TreeItem, column: i64, color: Color, just_outline: bool) {
+tree_item_set_custom_bg_color :: proc "contextless" (self: TreeItem, column: i64, color: Color, just_outline: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "set_custom_bg_color", 894174518)
 	__a_column := column
@@ -114229,7 +114484,7 @@ tree_item_clear_buttons :: proc "contextless" (self: TreeItem) {
 	__mb := method_bind_once(&__mb_word, "TreeItem", "clear_buttons", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-tree_item_add_button :: proc "contextless" (self: TreeItem, column: i64, button: Texture2D, id: i64, disabled: bool, tooltip_text: String, description: String) {
+tree_item_add_button :: proc "contextless" (self: TreeItem, column: i64, button: Texture2D, id: i64 = -1, disabled: bool = false, tooltip_text: String = {}, description: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "add_button", 973481897)
 	__a_column := column
@@ -114443,7 +114698,7 @@ tree_item_is_accepting_children :: proc "contextless" (self: TreeItem) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-tree_item_create_child :: proc "contextless" (self: TreeItem, index: i64) -> TreeItem {
+tree_item_create_child :: proc "contextless" (self: TreeItem, index: i64 = -1) -> TreeItem {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "create_child", 954243986)
 	__a_index := index
@@ -114501,7 +114756,7 @@ tree_item_get_first_child :: proc "contextless" (self: TreeItem) -> TreeItem {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-tree_item_get_next_in_tree :: proc "contextless" (self: TreeItem, wrap: bool) -> TreeItem {
+tree_item_get_next_in_tree :: proc "contextless" (self: TreeItem, wrap: bool = false) -> TreeItem {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "get_next_in_tree", 1666920593)
 	__a_wrap := u8(wrap)
@@ -114510,7 +114765,7 @@ tree_item_get_next_in_tree :: proc "contextless" (self: TreeItem, wrap: bool) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tree_item_get_prev_in_tree :: proc "contextless" (self: TreeItem, wrap: bool) -> TreeItem {
+tree_item_get_prev_in_tree :: proc "contextless" (self: TreeItem, wrap: bool = false) -> TreeItem {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "get_prev_in_tree", 1666920593)
 	__a_wrap := u8(wrap)
@@ -114519,7 +114774,7 @@ tree_item_get_prev_in_tree :: proc "contextless" (self: TreeItem, wrap: bool) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tree_item_get_next_visible :: proc "contextless" (self: TreeItem, wrap: bool) -> TreeItem {
+tree_item_get_next_visible :: proc "contextless" (self: TreeItem, wrap: bool = false) -> TreeItem {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "get_next_visible", 1666920593)
 	__a_wrap := u8(wrap)
@@ -114528,7 +114783,7 @@ tree_item_get_next_visible :: proc "contextless" (self: TreeItem, wrap: bool) ->
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-tree_item_get_prev_visible :: proc "contextless" (self: TreeItem, wrap: bool) -> TreeItem {
+tree_item_get_prev_visible :: proc "contextless" (self: TreeItem, wrap: bool = false) -> TreeItem {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "TreeItem", "get_prev_visible", 1666920593)
 	__a_wrap := u8(wrap)
@@ -114592,6 +114847,7 @@ tree_item_call_recursive :: proc "contextless" (self: TreeItem, method: StringNa
 	if len(rest) > 31 { fail("odin: too many arguments", "TreeItem.call_recursive") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("TreeItem.call_recursive", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
 }
@@ -114898,7 +115154,7 @@ tween_set_pause_mode :: proc "contextless" (self: Tween, mode: Tween_TweenPauseM
 	return __ret
 }
 // Owns a reference: release it.
-tween_set_ignore_time_scale :: proc "contextless" (self: Tween, ignore: bool) -> Tween {
+tween_set_ignore_time_scale :: proc "contextless" (self: Tween, ignore: bool = true) -> Tween {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tween", "set_ignore_time_scale", 1942052223)
 	__a_ignore := u8(ignore)
@@ -114908,7 +115164,7 @@ tween_set_ignore_time_scale :: proc "contextless" (self: Tween, ignore: bool) ->
 	return __ret
 }
 // Owns a reference: release it.
-tween_set_parallel :: proc "contextless" (self: Tween, parallel: bool) -> Tween {
+tween_set_parallel :: proc "contextless" (self: Tween, parallel: bool = true) -> Tween {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tween", "set_parallel", 1942052223)
 	__a_parallel := u8(parallel)
@@ -114918,7 +115174,7 @@ tween_set_parallel :: proc "contextless" (self: Tween, parallel: bool) -> Tween 
 	return __ret
 }
 // Owns a reference: release it.
-tween_set_loops :: proc "contextless" (self: Tween, loops: i64) -> Tween {
+tween_set_loops :: proc "contextless" (self: Tween, loops: i64 = 0) -> Tween {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Tween", "set_loops", 2670836414)
 	__a_loops := loops
@@ -115400,7 +115656,7 @@ upnp_query_external_address :: proc "contextless" (self: UPNP) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-upnp_add_port_mapping :: proc "contextless" (self: UPNP, port: i64, port_internal: i64, desc: String, proto: String, duration: i64) -> i64 {
+upnp_add_port_mapping :: proc "contextless" (self: UPNP, port: i64, port_internal: i64, desc: String, proto: String, duration: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "UPNP", "add_port_mapping", 818314583)
 	__a_port := port
@@ -115479,7 +115735,7 @@ upnp_device_query_external_address :: proc "contextless" (self: UPNPDevice) -> S
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-upnp_device_add_port_mapping :: proc "contextless" (self: UPNPDevice, port: i64, port_internal: i64, desc: String, proto: String, duration: i64) -> i64 {
+upnp_device_add_port_mapping :: proc "contextless" (self: UPNPDevice, port: i64, port_internal: i64, desc: String, proto: String, duration: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "UPNPDevice", "add_port_mapping", 818314583)
 	__a_port := port
@@ -115586,7 +115842,7 @@ upnp_device_get_igd_status :: proc "contextless" (self: UPNPDevice) -> UPNPDevic
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-undo_redo_create_action :: proc "contextless" (self: UndoRedo, name: String, merge_mode: UndoRedo_MergeMode, backward_undo_ops: bool) {
+undo_redo_create_action :: proc "contextless" (self: UndoRedo, name: String, merge_mode: UndoRedo_MergeMode = .MERGE_DISABLE, backward_undo_ops: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "UndoRedo", "create_action", 3171901514)
 	__a_name := transmute([1]uintptr)name
@@ -115595,7 +115851,7 @@ undo_redo_create_action :: proc "contextless" (self: UndoRedo, name: String, mer
 	__args := [3]gde.ConstTypePtr{&__a_name, &__a_merge_mode, &__a_backward_undo_ops}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-undo_redo_commit_action :: proc "contextless" (self: UndoRedo, execute: bool) {
+undo_redo_commit_action :: proc "contextless" (self: UndoRedo, execute: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "UndoRedo", "commit_action", 3216645846)
 	__a_execute := u8(execute)
@@ -115688,7 +115944,7 @@ undo_redo_get_action_name :: proc "contextless" (self: UndoRedo, id: i64) -> Str
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-undo_redo_clear_history :: proc "contextless" (self: UndoRedo, increase_version: bool) {
+undo_redo_clear_history :: proc "contextless" (self: UndoRedo, increase_version: bool = true) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "UndoRedo", "clear_history", 3216645846)
 	__a_increase_version := u8(increase_version)
@@ -115760,7 +116016,8 @@ uniform_set_cache_rd_get_cache :: proc "contextless" (shader: RID, set: i64, uni
 	__mb := method_bind_once(&__mb_word, "UniformSetCacheRD", "get_cache", 658571723)
 	__a_shader := transmute([1]uintptr)shader
 	__a_set := set
-	__a_uniforms := transmute([1]uintptr)uniforms
+	__a_uniforms := container_given(uniforms)
+	defer container_given_end(uniforms, &__a_uniforms)
 	__args := [3]gde.ConstTypePtr{&__a_shader, &__a_set, &__a_uniforms}
 	__ret: RID
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], &__ret)
@@ -116060,7 +116317,7 @@ video_stream_get_file :: proc "contextless" (self: VideoStream) -> String {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-video_stream_playback_mix_audio :: proc "contextless" (self: VideoStreamPlayback, num_frames: i64, buffer: PackedFloat32Array, offset: i64) -> i64 {
+video_stream_playback_mix_audio :: proc "contextless" (self: VideoStreamPlayback, num_frames: i64, buffer: PackedFloat32Array = {}, offset: i64 = 0) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "VideoStreamPlayback", "mix_audio", 93876830)
 	__a_num_frames := num_frames
@@ -116597,7 +116854,7 @@ viewport_push_text_input :: proc "contextless" (self: Viewport, text: String) {
 	__args := [1]gde.ConstTypePtr{&__a_text}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-viewport_push_input :: proc "contextless" (self: Viewport, event: InputEvent, in_local_coords: bool) {
+viewport_push_input :: proc "contextless" (self: Viewport, event: InputEvent, in_local_coords: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Viewport", "push_input", 3644664830)
 	__a_event := rawptr(event)
@@ -116605,7 +116862,7 @@ viewport_push_input :: proc "contextless" (self: Viewport, event: InputEvent, in
 	__args := [2]gde.ConstTypePtr{&__a_event, &__a_in_local_coords}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-viewport_push_unhandled_input :: proc "contextless" (self: Viewport, event: InputEvent, in_local_coords: bool) {
+viewport_push_unhandled_input :: proc "contextless" (self: Viewport, event: InputEvent, in_local_coords: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Viewport", "push_unhandled_input", 3644664830)
 	__a_event := rawptr(event)
@@ -118138,7 +118395,7 @@ visual_shader_node_get_output_port_for_preview :: proc "contextless" (self: Visu
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-visual_shader_node_set_input_port_default_value :: proc "contextless" (self: VisualShaderNode, port: i64, value: Variant, prev_value: Variant) {
+visual_shader_node_set_input_port_default_value :: proc "contextless" (self: VisualShaderNode, port: i64, value: Variant, prev_value: Variant = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "VisualShaderNode", "set_input_port_default_value", 150923387)
 	__a_port := port
@@ -118171,7 +118428,8 @@ visual_shader_node_clear_default_input_values :: proc "contextless" (self: Visua
 visual_shader_node_set_default_input_values :: proc "contextless" (self: VisualShaderNode, values: Array) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "VisualShaderNode", "set_default_input_values", 381264803)
-	__a_values := transmute([1]uintptr)values
+	__a_values := container_given(values)
+	defer container_given_end(values, &__a_values)
 	__args := [1]gde.ConstTypePtr{&__a_values}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
@@ -119958,7 +120216,7 @@ voxel_gi_get_camera_attributes :: proc "contextless" (self: VoxelGI) -> CameraAt
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-voxel_gi_bake :: proc "contextless" (self: VoxelGI, from_node: Node, create_visual_debug: bool) {
+voxel_gi_bake :: proc "contextless" (self: VoxelGI, from_node: Node = nil, create_visual_debug: bool = false) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "VoxelGI", "bake", 2781551026)
 	__a_from_node := rawptr(from_node)
@@ -120227,36 +120485,39 @@ web_rtc_data_channel_get_buffered_amount :: proc "contextless" (self: WebRTCData
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-web_rtc_multiplayer_peer_create_server :: proc "contextless" (self: WebRTCMultiplayerPeer, channels_config: Array) -> Error {
+web_rtc_multiplayer_peer_create_server :: proc "contextless" (self: WebRTCMultiplayerPeer, channels_config: Array = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebRTCMultiplayerPeer", "create_server", 2865356025)
-	__a_channels_config := transmute([1]uintptr)channels_config
+	__a_channels_config := container_given(channels_config)
+	defer container_given_end(channels_config, &__a_channels_config)
 	__args := [1]gde.ConstTypePtr{&__a_channels_config}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-web_rtc_multiplayer_peer_create_client :: proc "contextless" (self: WebRTCMultiplayerPeer, peer_id: i64, channels_config: Array) -> Error {
+web_rtc_multiplayer_peer_create_client :: proc "contextless" (self: WebRTCMultiplayerPeer, peer_id: i64, channels_config: Array = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebRTCMultiplayerPeer", "create_client", 2641732907)
 	__a_peer_id := peer_id
-	__a_channels_config := transmute([1]uintptr)channels_config
+	__a_channels_config := container_given(channels_config)
+	defer container_given_end(channels_config, &__a_channels_config)
 	__args := [2]gde.ConstTypePtr{&__a_peer_id, &__a_channels_config}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-web_rtc_multiplayer_peer_create_mesh :: proc "contextless" (self: WebRTCMultiplayerPeer, peer_id: i64, channels_config: Array) -> Error {
+web_rtc_multiplayer_peer_create_mesh :: proc "contextless" (self: WebRTCMultiplayerPeer, peer_id: i64, channels_config: Array = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebRTCMultiplayerPeer", "create_mesh", 2641732907)
 	__a_peer_id := peer_id
-	__a_channels_config := transmute([1]uintptr)channels_config
+	__a_channels_config := container_given(channels_config)
+	defer container_given_end(channels_config, &__a_channels_config)
 	__args := [2]gde.ConstTypePtr{&__a_peer_id, &__a_channels_config}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-web_rtc_multiplayer_peer_add_peer :: proc "contextless" (self: WebRTCMultiplayerPeer, peer: WebRTCPeerConnection, peer_id: i64, unreliable_lifetime: i64) -> Error {
+web_rtc_multiplayer_peer_add_peer :: proc "contextless" (self: WebRTCMultiplayerPeer, peer: WebRTCPeerConnection, peer_id: i64, unreliable_lifetime: i64 = 1) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebRTCMultiplayerPeer", "add_peer", 4078953270)
 	__a_peer := rawptr(peer)
@@ -120306,21 +120567,23 @@ web_rtc_peer_connection_set_default_extension :: proc "contextless" (extension_c
 	__args := [1]gde.ConstTypePtr{&__a_extension_class}
 	gde.object_method_bind_ptrcall(__mb, nil, &__args[0], nil)
 }
-web_rtc_peer_connection_initialize :: proc "contextless" (self: WebRTCPeerConnection, configuration: Dictionary) -> Error {
+web_rtc_peer_connection_initialize :: proc "contextless" (self: WebRTCPeerConnection, configuration: Dictionary = {}) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebRTCPeerConnection", "initialize", 2625064318)
-	__a_configuration := transmute([1]uintptr)configuration
+	__a_configuration := container_given(configuration)
+	defer container_given_end(configuration, &__a_configuration)
 	__args := [1]gde.ConstTypePtr{&__a_configuration}
 	__ret: Error
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
 // Owns a reference: release it.
-web_rtc_peer_connection_create_data_channel :: proc "contextless" (self: WebRTCPeerConnection, label: String, options: Dictionary) -> WebRTCDataChannel {
+web_rtc_peer_connection_create_data_channel :: proc "contextless" (self: WebRTCPeerConnection, label: String, options: Dictionary = {}) -> WebRTCDataChannel {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebRTCPeerConnection", "create_data_channel", 1288557393)
 	__a_label := transmute([1]uintptr)label
-	__a_options := transmute([1]uintptr)options
+	__a_options := container_given(options)
+	defer container_given_end(options, &__a_options)
 	__args := [2]gde.ConstTypePtr{&__a_label, &__a_options}
 	__ret: WebRTCDataChannel
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
@@ -120409,7 +120672,7 @@ web_rtc_peer_connection_signal_data_channel_received :: proc "contextless" () ->
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "WebRTCPeerConnection", "data_channel_received")}
 }
-web_socket_multiplayer_peer_create_client :: proc "contextless" (self: WebSocketMultiplayerPeer, url: String, tls_client_options: TLSOptions) -> Error {
+web_socket_multiplayer_peer_create_client :: proc "contextless" (self: WebSocketMultiplayerPeer, url: String, tls_client_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebSocketMultiplayerPeer", "create_client", 1966198364)
 	__a_url := transmute([1]uintptr)url
@@ -120419,7 +120682,7 @@ web_socket_multiplayer_peer_create_client :: proc "contextless" (self: WebSocket
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-web_socket_multiplayer_peer_create_server :: proc "contextless" (self: WebSocketMultiplayerPeer, port: i64, bind_address: String, tls_server_options: TLSOptions) -> Error {
+web_socket_multiplayer_peer_create_server :: proc "contextless" (self: WebSocketMultiplayerPeer, port: i64, bind_address: String, tls_server_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebSocketMultiplayerPeer", "create_server", 2400822951)
 	__a_port := port
@@ -120542,7 +120805,7 @@ web_socket_multiplayer_peer_get_max_queued_packets :: proc "contextless" (self: 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-web_socket_peer_connect_to_url :: proc "contextless" (self: WebSocketPeer, url: String, tls_client_options: TLSOptions) -> Error {
+web_socket_peer_connect_to_url :: proc "contextless" (self: WebSocketPeer, url: String, tls_client_options: TLSOptions = nil) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebSocketPeer", "connect_to_url", 1966198364)
 	__a_url := transmute([1]uintptr)url
@@ -120561,7 +120824,7 @@ web_socket_peer_accept_stream :: proc "contextless" (self: WebSocketPeer, stream
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-web_socket_peer_send :: proc "contextless" (self: WebSocketPeer, message: PackedByteArray, write_mode: WebSocketPeer_WriteMode) -> Error {
+web_socket_peer_send :: proc "contextless" (self: WebSocketPeer, message: PackedByteArray, write_mode: WebSocketPeer_WriteMode = .WRITE_MODE_BINARY) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebSocketPeer", "send", 2780360567)
 	__a_message := transmute([2]uintptr)message
@@ -120592,7 +120855,7 @@ web_socket_peer_poll :: proc "contextless" (self: WebSocketPeer) {
 	__mb := method_bind_once(&__mb_word, "WebSocketPeer", "poll", 3218959716)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
 }
-web_socket_peer_close :: proc "contextless" (self: WebSocketPeer, code: i64, reason: String) {
+web_socket_peer_close :: proc "contextless" (self: WebSocketPeer, code: i64 = 1000, reason: String = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WebSocketPeer", "close", 1047156615)
 	__a_code := code
@@ -121594,7 +121857,7 @@ window_remove_theme_sound_override :: proc "contextless" (self: Window, name: St
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 // Owns a reference: release it.
-window_get_theme_icon :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> Texture2D {
+window_get_theme_icon :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> Texture2D {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_icon", 3163973443)
 	__a_name := transmute([1]uintptr)name
@@ -121605,7 +121868,7 @@ window_get_theme_icon :: proc "contextless" (self: Window, name: StringName, the
 	return __ret
 }
 // Owns a reference: release it.
-window_get_theme_stylebox :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> StyleBox {
+window_get_theme_stylebox :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> StyleBox {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_stylebox", 604739069)
 	__a_name := transmute([1]uintptr)name
@@ -121616,7 +121879,7 @@ window_get_theme_stylebox :: proc "contextless" (self: Window, name: StringName,
 	return __ret
 }
 // Owns a reference: release it.
-window_get_theme_font :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> Font {
+window_get_theme_font :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> Font {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_font", 2826986490)
 	__a_name := transmute([1]uintptr)name
@@ -121626,7 +121889,7 @@ window_get_theme_font :: proc "contextless" (self: Window, name: StringName, the
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-window_get_theme_font_size :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> i64 {
+window_get_theme_font_size :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_font_size", 1327056374)
 	__a_name := transmute([1]uintptr)name
@@ -121636,7 +121899,7 @@ window_get_theme_font_size :: proc "contextless" (self: Window, name: StringName
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-window_get_theme_color :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> Color {
+window_get_theme_color :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> Color {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_color", 2798751242)
 	__a_name := transmute([1]uintptr)name
@@ -121646,7 +121909,7 @@ window_get_theme_color :: proc "contextless" (self: Window, name: StringName, th
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-window_get_theme_constant :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> i64 {
+window_get_theme_constant :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_constant", 1327056374)
 	__a_name := transmute([1]uintptr)name
@@ -121657,7 +121920,7 @@ window_get_theme_constant :: proc "contextless" (self: Window, name: StringName,
 	return __ret
 }
 // Owns a reference: release it.
-window_get_theme_sound :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> AudioStream {
+window_get_theme_sound :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> AudioStream {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "get_theme_sound", 1579966710)
 	__a_name := transmute([1]uintptr)name
@@ -121730,7 +121993,7 @@ window_has_theme_sound_override :: proc "contextless" (self: Window, name: Strin
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_icon :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_icon :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_icon", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121740,7 +122003,7 @@ window_has_theme_icon :: proc "contextless" (self: Window, name: StringName, the
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_stylebox :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_stylebox :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_stylebox", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121750,7 +122013,7 @@ window_has_theme_stylebox :: proc "contextless" (self: Window, name: StringName,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_font :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_font :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_font", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121760,7 +122023,7 @@ window_has_theme_font :: proc "contextless" (self: Window, name: StringName, the
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_font_size :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_font_size :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_font_size", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121770,7 +122033,7 @@ window_has_theme_font_size :: proc "contextless" (self: Window, name: StringName
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_color :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_color :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_color", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121780,7 +122043,7 @@ window_has_theme_color :: proc "contextless" (self: Window, name: StringName, th
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_constant :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_constant :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_constant", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121790,7 +122053,7 @@ window_has_theme_constant :: proc "contextless" (self: Window, name: StringName,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-window_has_theme_sound :: proc "contextless" (self: Window, name: StringName, theme_type: StringName) -> bool {
+window_has_theme_sound :: proc "contextless" (self: Window, name: StringName, theme_type: StringName = {}) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "has_theme_sound", 866386512)
 	__a_name := transmute([1]uintptr)name
@@ -121913,7 +122176,7 @@ window_is_using_font_oversampling :: proc "contextless" (self: Window) -> bool {
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
-window_popup :: proc "contextless" (self: Window, rect: Rect2i) {
+window_popup :: proc "contextless" (self: Window, rect: Rect2i = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup", 1680304321)
 	__a_rect := rect
@@ -121927,21 +122190,21 @@ window_popup_on_parent :: proc "contextless" (self: Window, parent_rect: Rect2i)
 	__args := [1]gde.ConstTypePtr{&__a_parent_rect}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_centered :: proc "contextless" (self: Window, minsize: Vector2i) {
+window_popup_centered :: proc "contextless" (self: Window, minsize: Vector2i = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_centered", 3447975422)
 	__a_minsize := minsize
 	__args := [1]gde.ConstTypePtr{&__a_minsize}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_centered_ratio :: proc "contextless" (self: Window, ratio: f64) {
+window_popup_centered_ratio :: proc "contextless" (self: Window, ratio: f64 = 0.8) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_centered_ratio", 1014814997)
 	__a_ratio := ratio
 	__args := [1]gde.ConstTypePtr{&__a_ratio}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_centered_clamped :: proc "contextless" (self: Window, minsize: Vector2i, fallback_ratio: f64) {
+window_popup_centered_clamped :: proc "contextless" (self: Window, minsize: Vector2i = {}, fallback_ratio: f64 = 0.75) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_centered_clamped", 2613752477)
 	__a_minsize := minsize
@@ -121949,7 +122212,7 @@ window_popup_centered_clamped :: proc "contextless" (self: Window, minsize: Vect
 	__args := [2]gde.ConstTypePtr{&__a_minsize, &__a_fallback_ratio}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_exclusive :: proc "contextless" (self: Window, from_node: Node, rect: Rect2i) {
+window_popup_exclusive :: proc "contextless" (self: Window, from_node: Node, rect: Rect2i = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_exclusive", 2134721627)
 	__a_from_node := rawptr(from_node)
@@ -121965,7 +122228,7 @@ window_popup_exclusive_on_parent :: proc "contextless" (self: Window, from_node:
 	__args := [2]gde.ConstTypePtr{&__a_from_node, &__a_parent_rect}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_exclusive_centered :: proc "contextless" (self: Window, from_node: Node, minsize: Vector2i) {
+window_popup_exclusive_centered :: proc "contextless" (self: Window, from_node: Node, minsize: Vector2i = {}) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_exclusive_centered", 3357594017)
 	__a_from_node := rawptr(from_node)
@@ -121973,7 +122236,7 @@ window_popup_exclusive_centered :: proc "contextless" (self: Window, from_node: 
 	__args := [2]gde.ConstTypePtr{&__a_from_node, &__a_minsize}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_exclusive_centered_ratio :: proc "contextless" (self: Window, from_node: Node, ratio: f64) {
+window_popup_exclusive_centered_ratio :: proc "contextless" (self: Window, from_node: Node, ratio: f64 = 0.8) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_exclusive_centered_ratio", 2284776287)
 	__a_from_node := rawptr(from_node)
@@ -121981,7 +122244,7 @@ window_popup_exclusive_centered_ratio :: proc "contextless" (self: Window, from_
 	__args := [2]gde.ConstTypePtr{&__a_from_node, &__a_ratio}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
-window_popup_exclusive_centered_clamped :: proc "contextless" (self: Window, from_node: Node, minsize: Vector2i, fallback_ratio: f64) {
+window_popup_exclusive_centered_clamped :: proc "contextless" (self: Window, from_node: Node, minsize: Vector2i = {}, fallback_ratio: f64 = 0.75) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "Window", "popup_exclusive_centered_clamped", 2612708785)
 	__a_from_node := rawptr(from_node)
@@ -122058,7 +122321,7 @@ window_signal_hinge_status_changed :: proc "contextless" () -> TypedSignal(proc(
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "Window", "hinge_status_changed")}
 }
-worker_thread_pool_add_task :: proc "contextless" (self: WorkerThreadPool, action: Callable, high_priority: bool, description: String) -> i64 {
+worker_thread_pool_add_task :: proc "contextless" (self: WorkerThreadPool, action: Callable, high_priority: bool = false, description: String = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WorkerThreadPool", "add_task", 3745067146)
 	__a_action := transmute([2]uintptr)action
@@ -122094,7 +122357,7 @@ worker_thread_pool_get_caller_task_id :: proc "contextless" (self: WorkerThreadP
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-worker_thread_pool_add_group_task :: proc "contextless" (self: WorkerThreadPool, action: Callable, elements: i64, tasks_needed: i64, high_priority: bool, description: String) -> i64 {
+worker_thread_pool_add_group_task :: proc "contextless" (self: WorkerThreadPool, action: Callable, elements: i64, tasks_needed: i64 = -1, high_priority: bool = false, description: String = {}) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "WorkerThreadPool", "add_group_task", 1801953219)
 	__a_action := transmute([2]uintptr)action
@@ -123788,7 +124051,7 @@ xrvrs_make_vrs_texture :: proc "contextless" (self: XRVRS, target_size: Vector2,
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-zip_packer_open :: proc "contextless" (self: ZIPPacker, path: String, append: ZIPPacker_ZipAppend) -> Error {
+zip_packer_open :: proc "contextless" (self: ZIPPacker, path: String, append: ZIPPacker_ZipAppend = .APPEND_CREATE) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPPacker", "open", 1936816515)
 	__a_path := transmute([1]uintptr)path
@@ -123812,7 +124075,7 @@ zip_packer_get_compression_level :: proc "contextless" (self: ZIPPacker) -> i64 
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-zip_packer_add_directory :: proc "contextless" (self: ZIPPacker, path: String, permissions: FileAccess_UnixPermissionFlags, modified_time: i64) -> Error {
+zip_packer_add_directory :: proc "contextless" (self: ZIPPacker, path: String, permissions: FileAccess_UnixPermissionFlags = 493, modified_time: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPPacker", "add_directory", 934773537)
 	__a_path := transmute([1]uintptr)path
@@ -123823,7 +124086,7 @@ zip_packer_add_directory :: proc "contextless" (self: ZIPPacker, path: String, p
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-zip_packer_start_file :: proc "contextless" (self: ZIPPacker, path: String, permissions: FileAccess_UnixPermissionFlags, modified_time: i64) -> Error {
+zip_packer_start_file :: proc "contextless" (self: ZIPPacker, path: String, permissions: FileAccess_UnixPermissionFlags = 420, modified_time: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPPacker", "start_file", 4260848715)
 	__a_path := transmute([1]uintptr)path
@@ -123834,7 +124097,7 @@ zip_packer_start_file :: proc "contextless" (self: ZIPPacker, path: String, perm
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-zip_packer_open_file :: proc "contextless" (self: ZIPPacker, path: String, zip64: bool, permissions: FileAccess_UnixPermissionFlags, modified_time: i64) -> Error {
+zip_packer_open_file :: proc "contextless" (self: ZIPPacker, path: String, zip64: bool = false, permissions: FileAccess_UnixPermissionFlags = 420, modified_time: i64 = 0) -> Error {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPPacker", "open_file", 2787318851)
 	__a_path := transmute([1]uintptr)path
@@ -123892,7 +124155,7 @@ zip_reader_get_files :: proc "contextless" (self: ZIPReader) -> PackedStringArra
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
-zip_reader_read_file :: proc "contextless" (self: ZIPReader, path: String, case_sensitive: bool) -> PackedByteArray {
+zip_reader_read_file :: proc "contextless" (self: ZIPReader, path: String, case_sensitive: bool = true) -> PackedByteArray {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPReader", "read_file", 740857591)
 	__a_path := transmute([1]uintptr)path
@@ -123902,7 +124165,7 @@ zip_reader_read_file :: proc "contextless" (self: ZIPReader, path: String, case_
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
-zip_reader_file_exists :: proc "contextless" (self: ZIPReader, path: String, case_sensitive: bool) -> bool {
+zip_reader_file_exists :: proc "contextless" (self: ZIPReader, path: String, case_sensitive: bool = true) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPReader", "file_exists", 35364943)
 	__a_path := transmute([1]uintptr)path
@@ -123912,7 +124175,7 @@ zip_reader_file_exists :: proc "contextless" (self: ZIPReader, path: String, cas
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret != 0
 }
-zip_reader_get_compression_level :: proc "contextless" (self: ZIPReader, path: String, case_sensitive: bool) -> i64 {
+zip_reader_get_compression_level :: proc "contextless" (self: ZIPReader, path: String, case_sensitive: bool = true) -> i64 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "ZIPReader", "get_compression_level", 3694577386)
 	__a_path := transmute([1]uintptr)path

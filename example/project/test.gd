@@ -11,7 +11,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 9
+const CHECKS: int = 11
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -111,6 +111,8 @@ func _initialize() -> void:
 	failures += _check_bag()
 	failures += _check_extras()
 	failures += _check_waits()
+	failures += _check_glyphs()
+	failures += _check_unset()
 	_failures = failures
 
 
@@ -869,6 +871,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_bases(b2)
 	failures += _check_replaced_transforms(b2)
 	failures += _check_replaced_quaternions(b2)
+	failures += _check_products(b2)
 	failures += _check_replaced_planes(b2)
 	failures += _check_replaced_aabbs(b2)
 	failures += _check_replaced_rect2s(b2)
@@ -5099,6 +5102,77 @@ func _check_replaced_quaternions(b2: Bag) -> int:
 
 
 
+# GDScript's `*` in the order Bag.products_2d calls godot.mul.
+func _products_2d(a: Transform2D, b: Transform2D, v: Vector2, r: Rect2, ps: PackedVector2Array, x: float) -> PackedInt64Array:
+	return _basis_bits([a * b, a * v, a * r, a * x, v * a, r * a] + Array(a * ps) + Array(ps * a))
+
+
+# GDScript's `*` in the order Bag.products_3d calls godot.mul.
+func _products_3d(a: Transform3D, b: Transform3D, v: Vector3, box: AABB, plane: Plane, ps: PackedVector3Array, x: float) -> PackedInt64Array:
+	return _basis_bits([a * b, a * v, a * box, a * plane, a * x, v * a, box * a, plane * a] + Array(a * ps) + Array(ps * a))
+
+
+# GDScript's `*` in the order Bag.products_turns calls godot.mul.
+func _products_turns(a: Basis, b: Basis, p: Quaternion, q: Quaternion, m: Projection, n: Projection, v: Vector3, w: Vector4, x: float) -> PackedInt64Array:
+	return _basis_bits([a * b, a * v, a * x, v * a, p * q, p * v, p * x, x * p, v * p, m * n, m * w, w * m])
+
+
+func _basis_bits(vs: Array) -> PackedInt64Array:
+	var o: PackedInt64Array = PackedInt64Array()
+	for e: Variant in vs:
+		_put_basis_result(o, e)
+	return o
+
+
+func _check_product(of: String, args: Array, got: PackedInt64Array, want: PackedInt64Array) -> int:
+	var at: int = _first_mismatch(got, want)
+	if at < 0:
+		return 0
+	print("FAIL: Bag.%s(%s) differs at %d of %d: %s, not %s" % [of, args, at, want.size(), got.slice(at, at + 4), want.slice(at, at + 4)])
+	return 1
+
+
+# One round of godot.mul on every pair of types against GDScript's `*`, the numbers taken from `f`.
+func _check_products_case(b2: Bag, f: Callable, p: Quaternion, q: Quaternion, count: int) -> int:
+	var v2: Callable = func() -> Vector2: return Vector2(f.call(), f.call())
+	var v3: Callable = func() -> Vector3: return Vector3(f.call(), f.call(), f.call())
+	var v4: Callable = func() -> Vector4: return Vector4(f.call(), f.call(), f.call(), f.call())
+	var ps2: PackedVector2Array = PackedVector2Array()
+	var ps3: PackedVector3Array = PackedVector3Array()
+	for i: int in count:
+		ps2.append(v2.call())
+		ps3.append(v3.call())
+	var a2: Array = [Transform2D(v2.call(), v2.call(), v2.call()), Transform2D(v2.call(), v2.call(), v2.call()), v2.call(),
+		Rect2(v2.call(), v2.call()), ps2, f.call()]
+	var a3: Array = [Transform3D(v3.call(), v3.call(), v3.call(), v3.call()), Transform3D(v3.call(), v3.call(), v3.call(), v3.call()),
+		v3.call(), AABB(v3.call(), v3.call()), Plane(v3.call(), f.call()), ps3, f.call()]
+	var at: Array = [Basis(v3.call(), v3.call(), v3.call()), Basis(v3.call(), v3.call(), v3.call()), p, q,
+		Projection(v4.call(), v4.call(), v4.call(), v4.call()), Projection(v4.call(), v4.call(), v4.call(), v4.call()),
+		v3.call(), v4.call(), f.call()]
+	return (_check_product("products_2d", a2, b2.products_2d.callv(a2), _products_2d.callv(a2))
+		+ _check_product("products_3d", a3, b2.products_3d.callv(a3), _products_3d.callv(a3))
+		+ _check_product("products_turns", at, b2.products_turns.callv(at), _products_turns.callv(at)))
+
+
+# godot.mul on seeded random numbers, then on numbers that are often zero of either sign, infinite,
+# NaN, huge or tiny.
+func _check_products(b2: Bag) -> int:
+	var failures: int = 0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261223
+	var nz: float = -float(Time.get_ticks_msec() * 0)
+	var odd: Array[float] = [0.0, nz, 1.0, -1.0, INF, -INF, NAN, 1e30, -1e-30, 3e38]
+	var plain: Callable = func() -> float: return rng.randf_range(-3, 3)
+	var rough: Callable = func() -> float: return odd[rng.randi() % odd.size()] if rng.randi_range(0, 3) == 0 else rng.randf_range(-3, 3)
+	for round: int in 600:
+		var p: Quaternion = Quaternion.from_euler(Vector3(plain.call(), plain.call(), plain.call()))
+		failures += _check_products_case(b2, plain, p, _random_quaternion(rng), round % 7)
+		failures += _check_products_case(b2, rough, p, Quaternion(rough.call(), rough.call(), rough.call(), rough.call()), round % 3)
+	# One quaternion off unit length: it turns nothing, and each side logs its error.
+	failures += _check_products_case(b2, plain, Quaternion(0, 0, 0.6, 0.9), Quaternion(), 1)
+	return failures
+
+
 # The engine's Plane methods in the order Bag.replaced_planes calls the Odin procs. A Plane goes in
 # as its normal and then its distance, an intersection as its type and then the Vector3 it holds.
 func _plane_results(a: Plane, b: Plane, c: Plane, v: Vector3, w: Vector3, u: Vector3, x: float) -> PackedInt64Array:
@@ -7736,9 +7810,18 @@ func _check_coroutines() -> int:
 	if WalkMath.co_state(2) != 1 or WalkMath.co_state(1) != 1001 or WalkMath.co_resume():
 		print("FAIL: a cancelled coroutine: %d cancelled, %d finished" % [WalkMath.co_state(2), WalkMath.co_state(1)])
 		failures += 1
+	var sum: Variant = WalkMath.co_call(_co_sum.bind(1000))
+	if sum != 500500 or WalkMath.co_state(4) != stacks:
+		print("FAIL: a script 1000 calls deep in a coroutine answered %s" % sum)
+		failures += 1
 	WalkMath.co_count(5)
 	_checks_ended += 1
 	return failures
+
+
+# A script recursion near the engine's limit of 1024 calls, which must fit a coroutine's stack.
+func _co_sum(n: int) -> int:
+	return 0 if n == 0 else n + _co_sum(n - 1)
 
 
 func _co_resume_deeper(depth: int) -> bool:
@@ -7836,6 +7919,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: classes_used %s names an extension class" % used)
 		_failures += 1
 	_failures += _check_reports()
+	_failures += _check_refused_calls()
 	_failures += _check_abstract_end()
 	_failures += _check_variant_ops()
 	_failures += _check_encodings()
@@ -8070,6 +8154,45 @@ func _check_abstract_end() -> int:
 	var got: int = _abstract_log.seen().size()
 	if _abstract_step != 2 or got != 3 or _square.area() != 9.0:
 		print("FAIL: the abstract checks reached step %d with %d errors and area %s, not 2, 3 and 9" % [_abstract_step, got, _square.area()])
+		return 1
+	return 0
+
+
+func _takes_text(text: String) -> int:
+	return text.length()
+
+
+func _takes_nothing() -> int:
+	return 1
+
+
+# A call through a vararg wrapper that the engine refuses says which method and why, and answers
+# nothing of use; one it takes logs nothing.
+func _check_refused_calls() -> int:
+	var logger: ReportLogger = ReportLogger.new()
+	var freed: Node = Node.new()
+	var on_freed: Callable = freed.get_name
+	freed.free()
+	OS.add_logger(logger)
+	WalkMath.call_float(self, &"nope", 1.0)
+	WalkMath.call_float(self, &"_takes_nothing", 1.0)
+	WalkMath.call_float(self, &"_takes_text", 1.0)
+	var few: Variant = WalkMath.co_call(_takes_text)
+	var gone: Variant = WalkMath.co_call(on_freed)
+	var fine: Variant = WalkMath.co_call(_takes_nothing)
+	OS.remove_logger(logger)
+	var want: Array[Array] = [
+		["Object.call", "Can't call 'nope': there is no such method."],
+		["Object.call", "Can't call '_takes_nothing': too many arguments, it takes 0."],
+		["Object.call", "Can't call '_takes_text': argument 1 can't be converted to String."],
+		["Callable.call", "Can't call '%s': too few arguments, it takes 1." % _takes_text],
+		["Callable.call", "Can't call '%s': its object is null or freed." % on_freed],
+	]
+	var got: Array[Array] = []
+	for e: Array in logger.seen:
+		got.append([e[1], e[4]])
+	if got != want or few or gone != null or fine != 1:
+		print("FAIL: refused calls logged %s and answered %s, %s, %s, not %s" % [got, few, gone, fine, want])
 		return 1
 	return 0
 
@@ -8381,6 +8504,81 @@ func _start_timed_wait() -> void:
 	if not _timed.waiting() or Sleeper.state(0) != _timed_from:
 		print("FAIL: wait_time did not wait")
 		_failures += 1
+
+
+# Arrays and Dictionaries the Odin side never assigned: empty wherever a script or the engine meets one.
+func _check_unset() -> int:
+	var failures: int = 0
+	var blank: Blank = Blank.new()
+	var ints: Array[int] = blank.ints()
+	var ages: Dictionary[String, int] = blank.ages()
+	var called: Array = [blank.call("list"), blank.call("table"), blank.call("ints"), blank.call("ages")]
+	if blank.list() != [] or blank.table() != {} or ints != [] or ages != {} or blank.boxed() != [] or called != [[], {}, [], {}]:
+		print("FAIL: unset containers returned as %s" % [[blank.list(), blank.table(), ints, ages, blank.boxed(), called]])
+		failures += 1
+	if not called[2].is_typed() or not called[3].is_typed():
+		print("FAIL: an unset typed container returned untyped")
+		failures += 1
+	if blank.reads() != 0 or blank.writes() != 0 or blank.gives() != 0:
+		print("FAIL: unset containers in Odin: %d reads, %d writes wrong, %d events" % [blank.reads(), blank.writes(), blank.gives()])
+		failures += 1
+	var told: Array[int] = [0]
+	blank.emptied.connect(func() -> void: told[0] += 1)
+	var listening: int = blank.listen()
+	blank.drop()
+	if listening != OK or told[0] != 1 or blank.heard != 1:
+		print("FAIL: a signal without values: connect %d, heard %d by the script and %d by Odin" % [listening, told[0], blank.heard])
+		failures += 1
+	blank.rows.append(1)
+	blank.marks.append(2)
+	blank.names["a"] = 3
+	if blank.rows != [1] or blank.marks != [2] or not blank.marks.is_typed() or blank.names != {"a": 3}:
+		print("FAIL: unset fields read as %s" % [[blank.rows, blank.marks, blank.names]])
+		failures += 1
+	blank.drop()
+	if blank.get("rows") != [] or not blank.get("marks").is_typed() or blank.get("names") != {}:
+		print("FAIL: unset fields by name read as %s" % [[blank.get("rows"), blank.get("marks"), blank.get("names")]])
+		failures += 1
+	blank.drop()
+	blank.rows = [4]
+	if blank.rows != [4]:
+		print("FAIL: an unset field set to [4] reads as %s" % [blank.rows])
+		failures += 1
+	var turn: Transform3D
+	var flat: Transform2D
+	var basis: Basis
+	var spin: Quaternion
+	var view: Projection
+	var tint: Color
+	var want: Dictionary = {"turn": turn, "flat": flat, "basis": basis, "spin": spin, "view": view, "tint": tint, "label": "", "at": Vector3()}
+	failures += _starts_as(Unstarted.new(), want)
+	want.merge({"tint": Color(1, 0, 0, 0), "at": Vector3(1, 2, 3), "spin": Quaternion(1, 0, 0, 0)}, true)
+	failures += _starts_as(Started.new(), want)
+	_checks_ended += 1
+	return failures
+
+
+# How many properties of a new object, or of its class as the inspector asks, differ from `want`.
+func _starts_as(o: RefCounted, want: Dictionary) -> int:
+	var failures: int = 0
+	for key: String in want:
+		var default: Variant = ClassDB.class_get_property_default_value(o.get_class(), key)
+		if o.get(key) != want[key] or default != want[key]:
+			print("FAIL: %s.%s starts as %s, the class says %s, not %s" % [o.get_class(), key, o.get(key), default, want[key]])
+			failures += 1
+	return failures
+
+
+# A virtual that returns a plain address, which the engine reads the glyphs at.
+func _check_glyphs() -> int:
+	var failures: int = 0
+	var server: Glyphs = Glyphs.new()
+	var glyphs: Array[Dictionary] = server.shaped_text_get_glyphs(RID())
+	if glyphs.size() != 2 or glyphs[0].advance != 4.5 or glyphs[0].index != 77 or glyphs[1].start != 5 or glyphs[1].index != 88:
+		print("FAIL: the Odin text server's glyphs read as %s" % [glyphs])
+		failures += 1
+	_checks_ended += 1
+	return failures
 
 
 func _check_timed_wait() -> int:

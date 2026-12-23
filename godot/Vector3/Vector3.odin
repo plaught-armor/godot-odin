@@ -7,6 +7,22 @@ import "../../godot"
 
 Vector3 :: godot.Vector3
 
+ZERO         :: godot.Vector3_ZERO
+ONE          :: godot.Vector3_ONE
+INF          :: godot.Vector3_INF
+LEFT         :: godot.Vector3_LEFT
+RIGHT        :: godot.Vector3_RIGHT
+UP           :: godot.Vector3_UP
+DOWN         :: godot.Vector3_DOWN
+FORWARD      :: godot.Vector3_FORWARD
+BACK         :: godot.Vector3_BACK
+MODEL_LEFT   :: godot.Vector3_MODEL_LEFT
+MODEL_RIGHT  :: godot.Vector3_MODEL_RIGHT
+MODEL_TOP    :: godot.Vector3_MODEL_TOP
+MODEL_BOTTOM :: godot.Vector3_MODEL_BOTTOM
+MODEL_FRONT  :: godot.Vector3_MODEL_FRONT
+MODEL_REAR   :: godot.Vector3_MODEL_REAR
+
 // The constructors, picked by the argument types: (), (Vector3), (Vector3i) or (x, y, z: float).
 new                       :: godot.vector3_new
 
@@ -42,6 +58,9 @@ min                       :: godot.vector3_min
 min_axis_index            :: godot.vector3_min_axis_index
 minf                      :: godot.vector3_minf
 move_toward               :: godot.vector3_move_toward
+mul_basis                 :: godot.vector3_mul_basis
+mul_quaternion            :: godot.vector3_mul_quaternion
+mul_transform3d           :: godot.vector3_mul_transform3d
 normalized                :: godot.vector3_normalized
 octahedron_decode         :: godot.vector3_octahedron_decode
 octahedron_encode         :: godot.vector3_octahedron_encode

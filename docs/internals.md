@@ -14,6 +14,7 @@ the engine dumps, and writes:
 | `godot/gen_types.odin` | Builtin types (`Vector2`, `String`...), engine class types and enums. |
 | `godot/gen_builtins.odin` | Builtin methods, constructors, operators. |
 | `godot/gen_classes.odin` | Every engine class method and singleton. |
+| `godot/gen_constants.odin` | Every constant of a builtin type or an engine class. |
 | `godot/gen_utility.odin` | `@GlobalScope` utility functions. |
 | `godot/gen_virtuals.odin` | One `override_<class>_<virtual>` per engine virtual. |
 | `godot/gen_calls.odin` | Per-arity call dispatch for registered methods. |

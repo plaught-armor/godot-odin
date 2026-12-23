@@ -686,11 +686,20 @@ class Interface:
         return "".join(out)
 
 
+# The opaque values whose words are equal exactly when the engine's `==` says so.
+SAME_WORDS = {"StringName", "RID", "Callable", "Signal"}
+
+
 def opaque_struct(name, size):
     """An engine value we only hold, as words: a copy of one is then moved a word at a time, where
     bytes would be stored one at a time and a word read of the copy would stall on forwarding."""
     assert size % 8 == 0, (name, size)
-    return f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64 }}\n"
+    if name in SAME_WORDS:
+        return f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64 }}\n"
+    # Two equal Strings are two pointers, so Odin's `==`, and a map key, would compare them wrong
+    # without a word. A field of a type with no `==` makes both a compile error; it takes no space.
+    return (f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64, _no_eq: [0]map[u8]u8 }}\n"
+            f"#assert(size_of({name}) == {size} && !intrinsics.type_is_comparable({name}))\n")
 
 
 def snake(name):
@@ -720,6 +729,8 @@ MEMBER_META = {"float": "f32", "int32": "i32", "double": "f64", "int64": "i64"}
 # Builtins passed to and from ptrcall as Odin scalars: ptrcall stores every int as 64 bits, every
 # float as a double, a bool as one byte.
 SCALAR = {"int": "i64", "float": "f64", "bool": "bool"}
+# The bits of the engine's infinity, as an f32 constant.
+INFINITY = "0h7F80_0000"
 CONFIG = "float_64"  # single-precision real_t, 64-bit pointers: this engine's build.
 
 
@@ -787,10 +798,11 @@ class Api:
         members = self.members.get(name)
         metas = {m["meta"] for m in members or []}
         names = "".join(m["member"] for m in members or [])
-        if len(metas) == 1 and metas <= MEMBER_META.keys() and names in ("xy", "xyz", "xyzw", "rgba"):
+        if len(metas) == 1 and metas <= MEMBER_META.keys() and names in ("xy", "xyz", "xyzw", "rgba") and name != "Quaternion":
             # Vectors and Color as Odin arrays: same layout, plus native arithmetic and swizzles
             # (`v.xy`, `c.rgb`), which Odin gives [N]T for the xyzw and rgba names. Distinct, so
-            # Vector4 and Color stay two types to Variant conversion and type switches.
+            # Vector4 and Color stay two types to Variant conversion and type switches. Not Quaternion:
+            # an array's `*` would multiply it component by component, where the engine's is a turn.
             meta = MEMBER_META.get(metas.pop())
             return f"{name} :: distinct [{len(names)}]{meta}\n#assert(size_of({name}) == {size})\n"
         if members:
@@ -806,17 +818,92 @@ class Api:
 
     # Calls -----------------------------------------------------------------------------------
 
-    def args_and_ptrs(self, arguments):
-        """Odin parameters, locals that make each argument addressable, and the pointer array."""
-        params, locals_, ptrs = [], [], []
+    def container(self, t):
+        """True for an Odin type that is a null pointer until assigned (godot/unset.odin)."""
+        return self.base_type(t) in ("Array", "Dictionary") or t.startswith(("TypedArray(", "TypedDictionary("))
+
+    def container_values(self, arguments):
+        """Lines that let a builtin's method or constructor, which keeps no argument, read an unset
+        Array or Dictionary argument as empty."""
+        names = [ident(a["name"]) for a in arguments if self.container(self.odin_type(a["type"]))]
+        return "".join(f"\t{n} := {n}\n\t{n} = container_value({n})\n" for n in names)
+
+    def enum_value_name(self, ref, value):
+        """`.NAME` of the first value of the enum `ref` (an API type, enum::Node.InternalMode) that is
+        `value`, or None when the enum has none."""
+        path = ref.split("::", 1)[1].split(".")
+        owner = self.classes.get(path[0]) or self.builtins.get(path[0])
+        enums = owner.get("enums", []) if len(path) == 2 and owner else self.data["global_enums"]
+        name = path[-1] if len(path) == 2 and owner else ".".join(path)
+        values = next(e["values"] for e in enums if e["name"] == name)
+        return next((f".{v['name']}" for v in values if v["value"] == value), None)
+
+    def value_default(self, t, text):
+        """The Odin expression of `text`, a value of builtin `t` that has members: `{}` when it is
+        all zero, the type's constant of that value if there is one, else a literal."""
+        found = re.fullmatch(rf"{t}\((.*)\)", text)
+        if not found:
+            raise SystemExit(f"odin_bindgen: default value {text} is not a {t}")
+        numbers = found.group(1).split(", ")
+        if not any(float(n) for n in numbers):
+            return "{}"
+        for c in self.builtins[t].get("constants", []):
+            held = re.fullmatch(rf"{t}\((.*)\)", c["value"])
+            if held and [float(n) for n in held.group(1).split(", ")] == [float(n) for n in numbers]:
+                return f"{t}_{c['name']}"
+        rest = iter(numbers)
+        literal = self.constant_literal(t, rest)
+        if next(rest, None) is not None:
+            raise SystemExit(f"odin_bindgen: default value {text} has numbers left over")
+        return literal
+
+    def default_expression(self, a):
+        """The Odin constant that means the default value of argument `a`, or None when `a` has none
+        or no Odin constant is that value: a String or StringName with text in it. The zero value of
+        an opaque type is what the engine reads as empty, as example/project/api_test.gd checks."""
+        text, t = a.get("default_value"), a["type"]
+        if text is None:
+            return None
+        if t.startswith("enum::"):
+            return self.enum_value_name(t, int(text)) or f"{self.enum_type(t)}({text})"
+        if t in SCALAR or t.startswith("bitfield::"):
+            return text
+        if t in self.classes and text == "null":
+            return "nil"
+        if t == "Variant" and re.fullmatch(r"-?\d+", text):
+            return f"{{_opaque = {{u64(gde.VariantType.INT), {text}, 0}}}}"
+        if self.members.get(t):
+            return self.value_default(t, text)
+        if text in ("null", "[]", "{}", '""', '&""', 'NodePath("")', f"{t}()") or re.fullmatch(r"Array\[\w+\]\(\[\]\)", text):
+            return "{}"
+        if t in ("String", "StringName") and re.fullmatch(r'&?".+"', text, re.DOTALL):
+            return None
+        raise SystemExit(f"odin_bindgen: default value {text} of type {t} is not known")
+
+    def parameters(self, arguments):
+        """The Odin parameters of `arguments`, each with its default value. One that Odin cannot write
+        stays required, and so does every one before it: Odin fills arguments from the left."""
+        out, defaulted = [], True
+        for a in reversed(arguments):
+            value = self.default_expression(a) if defaulted else None
+            defaulted = value is not None
+            out.append(f"{ident(a['name'])}: {self.odin_type(a['type'])}" + (f" = {value}" if defaulted else ""))
+        return out[::-1]
+
+    def args_and_ptrs(self, arguments, given=False):
+        """Odin parameters, locals that make each argument addressable, and the pointer array.
+        `given`: the callee may keep an Array or Dictionary argument, so an unset one is passed as
+        a new empty one, dropped after the call."""
+        params, locals_, ptrs = self.parameters(arguments), [], []
         for a in arguments:
             t = self.odin_type(a["type"])
             n = ident(a["name"])
-            params.append(f"{n}: {t}")
             if t == "bool":
                 locals_.append(f"\t__a_{n} := u8({n})\n")
             elif t in self.classes:
                 locals_.append(f"\t__a_{n} := rawptr({n})\n")
+            elif given and self.container(t):
+                locals_.append(f"\t__a_{n} := container_given({n})\n\tdefer container_given_end({n}, &__a_{n})\n")
             elif t == "Variant" or (self.base_type(t) in self.builtins and not self.members.get(self.base_type(t)) and self.sizes[self.base_type(t)] % 8 == 0):
                 # An opaque value is an array of bytes, and once the wrapper is inlined its copy is
                 # stored a byte at a time; the engine's word-sized read of it then waits on those
@@ -827,9 +914,9 @@ class Api:
             ptrs.append(f"&__a_{n}")
         return params, locals_, ptrs
 
-    def call_body(self, call, ret_type, arguments):
+    def call_body(self, call, ret_type, arguments, given=False):
         """The body of a wrapper: argument locals, the call into `call`, the return."""
-        params, locals_, ptrs = self.args_and_ptrs(arguments)
+        params, locals_, ptrs = self.args_and_ptrs(arguments, given)
         body = list(locals_)
         n = len(ptrs)
         args = f"&__args[0]" if n else "nil"
@@ -861,7 +948,7 @@ class Api:
         params = ["self: ^T"] + [f"{ident(a['name'])}: {self.odin_type(a['type'])}" for a in m.get("arguments", [])]
         ret = f" -> {self.odin_type(m['return_value']['type'])}" if "return_value" in m else ""
         return (f"override_{snake(cls)}{m['name']} :: proc(c: ^Class($T), $f: proc({', '.join(params)}){ret}) {{\n"
-                f"\toverride(c, \"{m['name']}\", {m['hash']}, f)\n}}\n")
+                f"\toverride(c, \"{cls}\", \"{m['name']}\", {m['hash']}, f)\n}}\n")
 
     def emit_virtual_procs(self):
         out = [HEADER, "package godot\n\n"]
@@ -871,21 +958,25 @@ class Api:
                     out.append(self.emit_override(name, m))
         return "".join(out)
 
-    def vararg_body(self, arguments, label, call):
+    def vararg_body(self, arguments, label, call, called):
         """The body of a vararg wrapper: every argument, fixed ones first, crosses as a Variant
-        pointer. The fixed ones are converted here; `rest` is borrowed from the caller."""
+        pointer. The fixed ones are converted here; `rest` is borrowed from the caller. A call the
+        engine refuses is logged with `called`, a pointer to the Variant that says what was called."""
         fixed = len(arguments)
         body = [f"\t__v_{ident(a['name'])} := variant({ident(a['name'])})\n" for a in arguments]
         body.append(f"\t__args: [{MOST_VARARGS}]rawptr = ---\n")
         body += [f"\t__args[{i}] = &__v_{ident(a['name'])}\n" for i, a in enumerate(arguments)]
         body.append(f"\tif len(rest) > {MOST_VARARGS - fixed} {{ fail(\"odin: too many arguments\", \"{label}\") }}\n"
                     f"\tfor i in 0 ..< len(rest) {{ __args[{fixed} + i] = &rest[i] }}\n")
-        body.append(f"\t{call.format(args='auto_cast &__args[0]', count=f'{fixed} + len(rest)')}\n")
+        body.append(f"\t{call.format(args='auto_cast &__args[0]', count=f'{fixed} + len(rest)')}\n"
+                    f"\tif __err.error != .OK {{ call_failed(\"{label}\", {called}, &__err) }}\n")
         body += [f"\tgde.variant_destroy(&__v_{ident(a['name'])})\n" for a in arguments]
         return "".join(body)
 
     def vararg_params(self, arguments):
-        return [f"{ident(a['name'])}: {self.odin_type(a['type'])}" for a in arguments] + ["rest: ..Variant"]
+        if any("default_value" in a for a in arguments):
+            raise SystemExit("odin_bindgen: a vararg method has a default value, which `rest` would shift")
+        return self.parameters(arguments) + ["rest: ..Variant"]
 
     def emit_vararg_class_method(self, cls, m, name):
         """A vararg engine method, called with Variants through object_method_bind_call. The
@@ -896,7 +987,8 @@ class Api:
             params.insert(0, f"self: {cls}")
         obj = "nil" if m.get("is_static") else "rawptr(self)"
         call = f"gde.object_method_bind_call(__mb, {obj}, {{args}}, gde.Int({{count}}), &__ret, &__err)"
-        body = "\t__ret: Variant\n\t__err: gde.CallError\n" + self.vararg_body(m.get("arguments", []), f"{cls}.{m['name']}", call)
+        called = next((f"&__v_{ident(a['name'])}" for a in m.get("arguments", []) if a["name"] in ("method", "signal")), "nil")
+        body = "\t__ret: Variant\n\t__err: gde.CallError\n" + self.vararg_body(m.get("arguments", []), f"{cls}.{m['name']}", call, called)
         if not ret:
             body += "\tgde.variant_destroy(&__ret)\n"
         elif ret == "Variant":
@@ -924,7 +1016,7 @@ class Api:
             return ""
         ret = self.odin_type(m["return_value"]["type"]) if "return_value" in m else ""
         call = "gde.object_method_bind_ptrcall(__mb, " + ("nil" if m.get("is_static") else "rawptr(self)") + ", {args}, {ret})"
-        params, body = self.call_body(call, ret, m.get("arguments", []))
+        params, body = self.call_body(call, ret, m.get("arguments", []), given=True)
         if not m.get("is_static"):
             params.insert(0, f"self: {cls}")
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
@@ -947,7 +1039,7 @@ class Api:
         call = "gde.variant_call(&__self, &__name, {args}, gde.Int({count}), &__ret, &__err)"
         body = (f"\t__name := intern(\"{m['name']}\")\n"
                 f"\t__self := borrowed(.{snake(bname).upper()}, self)\n\t__ret: Variant\n\t__err: gde.CallError\n")
-        body += self.vararg_body(m.get("arguments", []), f"{bname}.{m['name']}", call)
+        body += self.vararg_body(m.get("arguments", []), f"{bname}.{m['name']}", call, "&__self")
         if not ret:
             body += "\tgde.variant_destroy(&__ret)\n"
         elif ret == "Variant":
@@ -979,7 +1071,10 @@ class Api:
         vt = VARIANT_TYPE[bname]
         head = lazy_word("__fn", "gde.PtrBuiltInMethod", "builtin_method_once", f".{vt}, \"{m['name']}\", {m['hash']}")
         tuned = "@(enable_target_feature = HASH_TUNING)\n" if (bname, m["name"]) in HASH_TUNED else ""
-        return f"{tuned}{sig} {{\n{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
+        unset = self.container_values(m.get("arguments", []))
+        if bname in ("Array", "Dictionary") and not m.get("is_static"):
+            unset += "\theld := container_value(self^)\n\tself := self\n\tself = &held\n" if m["is_const"] else "\tcontainer_start(self)\n"
+        return f"{tuned}{sig} {{\n{unset}{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
 
     def emit_builtin_lifetime(self, bname, b):
         """Constructors by index and the destructor of a builtin with one."""
@@ -996,12 +1091,17 @@ class Api:
             if bname in REPLACED_TYPES or name in REPLACED_CONSTRUCTORS:
                 continue
             params, locals_, ptrs = self.args_and_ptrs(args)
+            unset = self.container_values(args)
+            if name in ("array_new_from_array", "dictionary_new_from_dictionary"):
+                # The copy shares its source's storage, so an unset source must not give it the
+                # shared empty container's.
+                unset = f"\tfrom := from\n\tif container_unset(&from) {{ return {snake(bname)}_new_default() }}\n"
             n = len(ptrs)
             body = "".join(locals_)
             if n:
                 body += f"\t__args := [{n}]gde.ConstTypePtr{{{', '.join(ptrs)}}}\n"
             out.append(
-                f'{name} :: proc "contextless" ({", ".join(params)}) -> (__r: {bname}) {{\n'
+                f'{name} :: proc "contextless" ({", ".join(params)}) -> (__r: {bname}) {{\n{unset}'
                 f"{LIFETIME_IN_PLACE.get(name, '')}"
                 + lazy_word("__fn", "gde.PtrConstructor", "ptr_constructor_once", f".{vt}, {ctor['index']}") +
                 f"{body}\t__fn(&__r, {'&__args[0]' if n else 'nil'})\n\treturn\n}}\n")
@@ -1019,7 +1119,7 @@ class Api:
     # Files -----------------------------------------------------------------------------------
 
     def emit_types(self):
-        out = [HEADER, "package godot\n\n"]
+        out = [HEADER, 'package godot\n\nimport "base:intrinsics"\n\n']
         for e in self.data["global_enums"]:
             out.append(self.emit_enum(e["name"].replace(".", "_"), e))
         for name, b in self.builtins.items():
@@ -1033,6 +1133,40 @@ class Api:
             out.append(f"{name} :: distinct rawptr\n")
             for e in c.get("enums", []):
                 out.append(self.emit_enum(f"{name}_{e['name']}", e))
+        return "".join(out)
+
+    def constant_literal(self, type_name, numbers):
+        """An Odin literal of builtin `type_name`, its members filled from the iterator `numbers`."""
+        parts = []
+        for m in self.members[type_name]:
+            if m["meta"] in MEMBER_META:
+                number = next(numbers)
+                parts.append(INFINITY if number == "inf" else number)
+            else:
+                parts.append(self.constant_literal(m["meta"], numbers))
+        return f"{type_name}{{{', '.join(parts)}}}"
+
+    def emit_constants(self):
+        """Every constant of a builtin type or an engine class that no enum holds, as
+        `<Type>_<NAME>`. A class's are untyped integers, so they fit any integer type."""
+        out = [HEADER, "package godot\n"]
+        for name, b in self.builtins.items():
+            if not b.get("constants"):
+                continue
+            out.append(f"\n// {name}\n")
+            for c in b["constants"]:
+                found = re.fullmatch(r"(\w+)\((.*)\)", c["value"])
+                if c["type"] != name or not found or found.group(1) != name:
+                    raise SystemExit(f"odin_bindgen: constant {name}.{c['name']} is {c['value']}, not a {name}")
+                numbers = iter(found.group(2).split(", "))
+                out.append(f"{name}_{c['name']} :: {self.constant_literal(name, numbers)}\n")
+                if next(numbers, None) is not None:
+                    raise SystemExit(f"odin_bindgen: constant {name}.{c['name']} has numbers left over")
+        for name, c in self.classes.items():
+            if not c.get("constants"):
+                continue
+            out.append(f"\n// {name}\n")
+            out += [f"{name}_{k['name']} :: {k['value']}\n" for k in c["constants"]]
         return "".join(out)
 
     def emit_builtin_procs(self):
@@ -1066,9 +1200,9 @@ class Api:
             head, body = "", f"\treturn variant_utility_{f['name']}({', '.join(names)})\n"
         elif not f.get("is_vararg"):
             call = f"__fn({{ret}}, {{args}}, {fixed})"
-            params, body = self.call_body(call, ret, arguments)
+            params, body = self.call_body(call, ret, arguments, given=True)
         else:
-            params, locals_, ptrs = self.args_and_ptrs(arguments)
+            params, locals_, ptrs = self.args_and_ptrs(arguments, given=True)
             params.append("rest: ..Variant")
             body = "".join(locals_)
             body += f"\t__args: [{MOST_VARARGS}]gde.ConstTypePtr\n"
@@ -1166,8 +1300,9 @@ def emit_calls():
     out.append("@(private)\ninvoke_void :: #force_inline proc(f: $P, $SELF, $PTR: bool, c: ^Call) {\n"
                "\tN :: intrinsics.type_proc_parameter_count(P)\n")
     out.append(chain(False) + "\n}\n\n")
-    out.append("// Describes each parameter of `P` from index `FIRST` on into `d`, by `describe_param`.\n")
-    out.append("@(private)\ndescribe_params :: proc($P: typeid, $FIRST: int, d: ^Params) {\n"
+    out.append("// Describes each parameter of `P` from index `FIRST` on into `d`, by `describe_param`: a `Params`, or\n"
+               "// the types alone.\n")
+    out.append("@(private)\ndescribe_params :: proc($P: typeid, $FIRST: int, d: ^$D) {\n"
                "\tN :: intrinsics.type_proc_parameter_count(P)\n")
     for k in range(MOST_PARAMS - 1):
         out.append(f"\twhen N > FIRST + {k} {{ describe_param(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, d) }}\n")
@@ -1266,6 +1401,7 @@ def main():
     write(NATIVE / "gdextension" / "gen_interface.odin", Interface(interface).emit())
     api = Api(data)
     write(NATIVE / "godot" / "gen_types.odin", api.emit_types())
+    write(NATIVE / "godot" / "gen_constants.odin", api.emit_constants())
     write(NATIVE / "godot" / "gen_builtins.odin", api.emit_builtin_procs())
     write(NATIVE / "godot" / "gen_classes.odin", api.emit_class_procs())
     write(NATIVE / "godot" / "gen_utility.odin", api.emit_utility_procs())

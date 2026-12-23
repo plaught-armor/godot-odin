@@ -7,6 +7,14 @@ import "../../godot"
 
 CanvasItem :: godot.CanvasItem
 
+NOTIFICATION_TRANSFORM_CHANGED       :: godot.CanvasItem_NOTIFICATION_TRANSFORM_CHANGED
+NOTIFICATION_LOCAL_TRANSFORM_CHANGED :: godot.CanvasItem_NOTIFICATION_LOCAL_TRANSFORM_CHANGED
+NOTIFICATION_DRAW                    :: godot.CanvasItem_NOTIFICATION_DRAW
+NOTIFICATION_VISIBILITY_CHANGED      :: godot.CanvasItem_NOTIFICATION_VISIBILITY_CHANGED
+NOTIFICATION_ENTER_CANVAS            :: godot.CanvasItem_NOTIFICATION_ENTER_CANVAS
+NOTIFICATION_EXIT_CANVAS             :: godot.CanvasItem_NOTIFICATION_EXIT_CANVAS
+NOTIFICATION_WORLD_2D_CHANGED        :: godot.CanvasItem_NOTIFICATION_WORLD_2D_CHANGED
+
 draw_animation_slice                    :: godot.canvas_item_draw_animation_slice
 draw_arc                                :: godot.canvas_item_draw_arc
 draw_char                               :: godot.canvas_item_draw_char

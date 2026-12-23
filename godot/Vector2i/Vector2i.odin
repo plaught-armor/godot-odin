@@ -7,6 +7,15 @@ import "../../godot"
 
 Vector2i :: godot.Vector2i
 
+ZERO  :: godot.Vector2i_ZERO
+ONE   :: godot.Vector2i_ONE
+MIN   :: godot.Vector2i_MIN
+MAX   :: godot.Vector2i_MAX
+LEFT  :: godot.Vector2i_LEFT
+RIGHT :: godot.Vector2i_RIGHT
+UP    :: godot.Vector2i_UP
+DOWN  :: godot.Vector2i_DOWN
+
 // The constructors, picked by the argument types: (), (Vector2i), (Vector2) or (x, y: int).
 new                 :: godot.vector2i_new
 

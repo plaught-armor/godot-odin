@@ -7,6 +7,8 @@ import "../../godot"
 
 AudioStreamPlaybackPolyphonic :: godot.AudioStreamPlaybackPolyphonic
 
+INVALID_ID :: godot.AudioStreamPlaybackPolyphonic_INVALID_ID
+
 is_stream_playing      :: godot.audio_stream_playback_polyphonic_is_stream_playing
 play_stream            :: godot.audio_stream_playback_polyphonic_play_stream
 set_stream_pitch_scale :: godot.audio_stream_playback_polyphonic_set_stream_pitch_scale

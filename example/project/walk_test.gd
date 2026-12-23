@@ -63,7 +63,7 @@ class Stuck:
 
 
 # One with no `_iter_get`: it has a first value that cannot be read.
-class Blank:
+class Unread:
 	func _iter_init(_state: Array) -> bool:
 		return true
 
@@ -91,7 +91,9 @@ func _initialize() -> void:
 	_same("nothing", func() -> Array: return [], func(_v: Variant, _x: Variant) -> void: pass, [])
 	# GDScript stops the function that runs such a loop, so these have no twin.
 	_stops("an object with no _iter_next", Stuck.new(), [7], "odin: a value being walked cannot be stepped")
-	_stops("an object with no _iter_get", Blank.new(), [], "odin: a value being walked cannot be read")
+	_stops("an object with no _iter_get", Unread.new(), [], "odin: a value being walked cannot be read")
+	_check_freed()
+	_check_kept()
 	OS.remove_logger(_counter)
 	if _failures == 0:
 		print("walk: PASS %d checks" % _checks)
@@ -138,3 +140,100 @@ func _expect(what: String, got: Variant, want: Variant) -> void:
 	if got != want:
 		_failures += 1
 		print("walk: %s gave %s, not %s" % [what, got, want])
+
+
+# What a container holds after a call that frees an object in it whose destructor changes the
+# container: the call ends on the container as the destructor left it, and the destructor finds the
+# new value in place. The engine's own `fill` and `set` crash here.
+func _check_freed() -> void:
+	var many: Callable = func(a: Array) -> void: for i: int in 100: a.append(i)
+	var empty: Callable = func(a: Array) -> void: a.clear()
+	var resize: Callable = func(a: Array) -> void: _looper.resize(a, 3)
+	_freed("resize, appended to", [0, 1, 2], many, resize, [0, 1, 2], [0, 1, 2, null])
+	_freed("resize, emptied", [0, 1, 2], empty, resize, [null, null, null], [0, 1, 2, null])
+	var fives: Array = []
+	fives.resize(104)
+	fives.fill(5)
+	var fill: Callable = func(a: Array) -> void: _looper.fill(a, 5)
+	_freed("fill, appended to", [0, 1, 2], many, fill, fives, [5, 5, 5, 5])
+	_freed("fill, emptied", [0, 1, 2], empty, fill, [], [5, 5, 5, 5])
+	var lists: Array = []
+	lists.resize(104)
+	lists.fill([5])
+	var fill_list: Callable = func(a: Array) -> void: _looper.fill(a, [5])
+	_freed("fill of an Array, appended to", [0, 1, 2], many, fill_list, lists, [[5], [5], [5], [5]])
+	var put: Callable = func(a: Array) -> void: _looper.put(a, 3, 5)
+	_freed("set, appended to", [0, 1, 2], many, put, [0, 1, 2, 5] + range(100), [0, 1, 2, 5])
+	_freed("set, emptied", [0, 1, 2], empty, put, [], [0, 1, 2, 5])
+	var grow: Callable = func(d: Dictionary) -> void: for i: int in 100: d[i] = i
+	var grown: Dictionary = {"k": 5}
+	grow.call(grown)
+	var drop: Callable = func(d: Dictionary) -> void: d.clear()
+	var put_key: Callable = func(d: Dictionary) -> void: _looper.put_key(d, "k", 5)
+	_freed("Dictionary set, added to", {}, grow, put_key, grown, {"k": 5})
+	_freed("Dictionary set, emptied", {}, drop, put_key, {}, {"k": 5})
+	var merge: Callable = func(d: Dictionary) -> void: _looper.merge(d, {"k": 5, "j": 6})
+	_freed("Dictionary merge, emptied", {}, drop, merge, {"j": 6}, {"k": 5})
+	_freed_in_order()
+
+
+# Puts a Last in `over`, last of an Array and at "k" of a Dictionary, that does `change` to it when
+# freed, then calls `act`: `over` is then `want`, and was `seen` when the destructor started.
+func _freed(what: String, over: Variant, change: Callable, act: Callable, want: Variant, seen: Variant) -> void:
+	var saw: Array = []
+	_hold(over, change, saw)
+	act.call(over)
+	_checks += 1
+	if saw != [seen] or not is_same(typeof(over), typeof(want)) or over != want:
+		_failures += 1
+		print("FAIL: %s: the destructor saw %s, not %s, and left %s, not %s" % [what, saw, [seen], over, want])
+
+
+# The elements a resize cuts off go in order.
+func _freed_in_order() -> void:
+	var order: Array = []
+	var a: Array = []
+	for i: int in 4:
+		_append_last(a, func() -> void: order.append(i))
+	_looper.resize(a, 1)
+	_checks += 1
+	if order != [1, 2, 3] or a.size() != 1:
+		_failures += 1
+		print("FAIL: resize freed %s of %d, not [1, 2, 3] of 1" % [order, a.size()])
+
+
+# Procs of their own, as a script proc holds what a call in it returned until it ends.
+func _hold(over: Variant, change: Callable, saw: Array) -> void:
+	var look: Callable = func() -> void:
+		saw.append(over.duplicate())
+		change.call(over)
+	if over is Array: _append_last(over, look)
+	else: over["k"] = Last.new(look)
+
+
+func _append_last(a: Array, look: Callable) -> void:
+	a.append(Last.new(look))
+
+
+# Calls `look` when it is freed.
+class Last:
+	extends RefCounted
+	var _look: Callable
+
+	func _init(look: Callable) -> void:
+		_look = look
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			_look.call()
+
+
+# A Callable an Odin proc made while its own allocator was the temp one, whose memory goes when the
+# proc returns.
+func _check_kept() -> void:
+	var hook: Callable = _looper.hook_on_temp()
+	_looper.scribble()
+	var into: Array = []
+	hook.call(into)
+	hook.call(into)
+	_expect("a Callable made on the temp allocator", into, [7, 7])

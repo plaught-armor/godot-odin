@@ -49,7 +49,7 @@ register_churn :: proc() {
 }
 
 churn_notification :: proc(self: ^Churn, what: i64) {
-	if what == PREDELETE { churn_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { churn_free(self) }
 }
 
 // Drops every projectile and frees the columns. The multimesh keeps what it was last sent.

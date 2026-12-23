@@ -48,8 +48,16 @@ DLOPEN_LOADED :: 0x1 | 0x4
 
 @(private = "file")
 CRASH_SIGNALS :: [5]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE, .SIGABRT}
+// The most frames of this library a report names.
 @(private = "file")
 CRASH_FRAMES :: 64
+// The most frames a report looks through for them. A recursion of scripts or of the engine puts
+// thousands of its own over the call that came from here.
+@(private = "file")
+CRASH_DEPTH :: 32 * 1024
+// The frames of the thread that reports. Too many for its signal stack.
+@(private = "file")
+crash_frames: [CRASH_DEPTH]rawptr
 // Seconds from the fault to the SIGALRM that ends a process its crash handlers hang. The engine's
 // handler allocates, so it waits for good when the fault came inside `malloc`, with the heap's lock
 // held. Its own pass must finish, though. It is mostly one addr2line run over the engine's executable:
@@ -368,7 +376,12 @@ crash_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawp
 			when ODIN_ARCH == .amd64 {
 				if uctx != nil { pc = (^uintptr)(uintptr(uctx) + 40 + 16 * 8)^ }
 			}
-			if !crash_report(sig, pc) {
+			// A fault's address, which only a signal the kernel raised for one carries.
+			at: uintptr
+			if (sig == .SIGSEGV || sig == .SIGBUS) && info != nil && (^i32)(uintptr(info) + 8)^ > 0 {
+				at = uintptr(info.si_addr)
+			}
+			if !crash_report(sig, pc, at) {
 				alarm(left)
 				crash_restore()
 				intrinsics.atomic_store(&crash_busy, 0)
@@ -393,23 +406,25 @@ crash_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, uctx: rawp
 	if (^i32)(uintptr(info) + 8)^ <= 0 { posix.raise(sig) }
 }
 
-// Writes the report of a fault at `pc`, 0 when that is not known. False, with nothing written, when no
-// frame is this library's.
+// Writes the report of a fault at `pc` on the address `fault`, each 0 when it is not known. False,
+// with nothing written, when no frame is this library's and no coroutine's stack is full.
 @(private = "file")
-crash_report :: proc "contextless" (sig: posix.Signal, pc: uintptr) -> bool {
-	frames: [CRASH_FRAMES]rawptr
-	n := backtrace(&frames[0], CRASH_FRAMES)
+crash_report :: proc "contextless" (sig: posix.Signal, pc, fault: uintptr) -> bool {
+	n := backtrace(&crash_frames[0], CRASH_DEPTH)
 	offsets: [CRASH_FRAMES]uintptr
 	// Frames above the fault are this handler's and the signal trampoline's.
 	first := 0
-	for f, i in frames[:max(n, 0)] {
+	for f, i in crash_frames[:max(n, 0)] {
 		if pc != 0 && uintptr(f) == pc {
 			first = i
 			break
 		}
 	}
 	count := 0
-	for f in frames[first:max(n, 0)] {
+	for f in crash_frames[first:max(n, 0)] {
+		if count == len(offsets) { break }
+		// `dladdr` is slow over thousands of frames, and the engine's own lie below every library.
+		if uintptr(f) < crash_base { continue }
 		info: Dl_info
 		if dladdr(f, &info) == 0 || uintptr(info.fbase) != crash_base { continue }
 		// Every frame but the faulting instruction is a return address, and its line is the call's, the
@@ -419,7 +434,9 @@ crash_report :: proc "contextless" (sig: posix.Signal, pc: uintptr) -> bool {
 		offsets[count] = at - crash_base
 		count += 1
 	}
-	if count == 0 { return false }
+	full := false
+	when ODIN_ARCH == .amd64 { full = coroutine_overflowed(fault) }
+	if count == 0 && !full { return false }
 	// The report goes where the engine's goes, stderr, and into the report file when there is one.
 	// The file has its final name only once whole, so the editor never shows half a report.
 	file := posix.FD(-1)
@@ -431,6 +448,9 @@ crash_report :: proc "contextless" (sig: posix.Signal, pc: uintptr) -> bool {
 	crash_write(file, ", this library's frames, innermost first, as offsets in ")
 	crash_write(file, string(cstring(&crash_lib[0])))
 	crash_write(file, ":\n")
+	if full {
+		crash_write(file, "odin: a coroutine's stack is full: too deep a recursion, or too large locals, in it or in what it called\n")
+	}
 	// A failed bounds or slice check in a "contextless" proc prints its index and range to stderr
 	// through a raw write, which no context reaches, then traps in `runtime.bounds_trap`; one with a
 	// context logs them through `assertion_failure`, which traps there. An optimized build inlines that trap,

@@ -8,7 +8,7 @@ godot.Sprite2D and a mistyped path is a name the Odin build cannot find.
     tools/odin_scenegen.py --package NAME --classes SRC_DIR [--import PATH] PROJECT_DIR OUT_DIR
 
 PROJECT_DIR is the folder holding project.godot. Every .tscn under it is read, except those in
-.godot/ and addons/. OUT_DIR is the package to write into, usually SRC_DIR. The generated file
+addons/ and in the folders Godot skips: hidden ones, ones with a .gdignore, other projects. OUT_DIR is the package to write into, usually SRC_DIR. The generated file
 imports package godot by its path relative to OUT_DIR, or by PATH when --import gives one (to
 write a copy somewhere else, as example/build.sh does to check the committed files). SRC_DIR is scanned for
 `godot.class(Struct, "Name", ...)`: a node whose type= is such an extension class gets type ^Struct.
@@ -19,10 +19,11 @@ the root is player_root. A node with unique_name_in_owner is reached as %Name, n
 <stem>_<name>, and the nodes below it by %Name/Child. An instanced scene's node takes the class
 of that scene's root; the nodes inside it are not listed here: use that scene's own constants
 from its root. An inherited scene (a root with instance= and no type=) takes its base scene's
-nodes and its root's class, then adds its own.
+nodes and its root's class, then adds its own. An imported model (.glb, .gltf, .blend, .fbx) is a
+scene of which only the root is known, with the class its .import file names.
 
 It fails, naming the scene and node, on anything it would otherwise have to guess: an unknown
-section, attribute or escape, a class it cannot map, a duplicate node, two names that mangle to
+section or escape, an instance it cannot read (a binary .scn, a placeholder), a class it cannot map, a duplicate node, two names that mangle to
 the same constant, two scenes with the same stem.
 """
 import argparse
@@ -42,7 +43,18 @@ ODIN_KEYWORDS = set(
 )
 
 SECTIONS = {"gd_scene", "ext_resource", "sub_resource", "node", "connection", "editable"}
-NODE_ATTRS = {"name", "type", "parent", "instance", "index", "owner", "groups", "unique_id"}
+
+# What String.c_escape writes in a scene, by the letter after the backslash.
+ESCAPES = {
+    "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
+    "'": "'", '"': '"', "\\": "\\",
+}
+
+# Odin builds x_windows.odin for Windows only: the last words of a file name it takes that way.
+ODIN_TARGETS = set(
+    "windows darwin linux essence freebsd openbsd netbsd haiku wasi js orca freestanding"
+    " amd64 i386 arm32 arm64 wasm32 wasm64p32 riscv64".split()
+)
 
 
 class Fail(Exception):
@@ -50,7 +62,7 @@ class Fail(Exception):
 
 
 def engine_classes():
-    text = (GODOT / "gen_types.odin").read_text()
+    text = (GODOT / "gen_types.odin").read_text(encoding="utf-8")
     return set(re.findall(r"^(\w+) :: distinct rawptr$", text, re.M))
 
 
@@ -58,7 +70,7 @@ def extension_classes(src):
     """Godot class name -> Odin struct, from every godot.class call under `src`."""
     out = {}
     for f in sorted(pathlib.Path(src).rglob("*.odin")):
-        for struct, name in re.findall(r'godot\.class\(\s*(\w+)\s*,\s*"([^"\\]+)"', f.read_text()):
+        for struct, name in re.findall(r'godot\.class\(\s*(\w+)\s*,\s*"([^"\\]+)"', f.read_text(encoding="utf-8")):
             if name in out and out[name] != struct:
                 raise Fail(f"{f}: class {name} registered as both {out[name]} and {struct}")
             out[name] = struct
@@ -76,9 +88,9 @@ def read_string(text, i, where):
             return "".join(out), i + 1
         if c == "\\":
             e = text[i + 1 : i + 2]
-            if e not in ('"', "\\"):
+            if e not in ESCAPES:
                 raise Fail(f"{where}: escape \\{e} in a string")
-            out.append(e)
+            out.append(ESCAPES[e])
             i += 2
             continue
         out.append(c)
@@ -86,92 +98,85 @@ def read_string(text, i, where):
     raise Fail(f"{where}: unterminated string")
 
 
+def read_value(text, i, stops, where):
+    """The index past the value starting at text[i]: the first of `stops` outside its strings and
+    brackets, or the end of the text."""
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            _, i = read_string(text, i, where)
+            continue
+        if depth == 0 and c in stops:
+            return i
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                raise Fail(f"{where}: unbalanced brackets")
+        i += 1
+    if depth != 0:
+        raise Fail(f"{where}: unbalanced brackets")
+    return i
+
+
 def sections(path):
     """The scene's sections in order: (kind, attrs, props, line). Props are the raw values of a
     section's `key = value` lines; a value may span lines, through brackets and strings."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     out = []
-    i, line = 0, 1
-    current = None
+    i = 0
     while i < len(text):
         c = text[i]
-        if c == "\n":
-            line += 1
+        if c in " \t\r\n":
             i += 1
             continue
-        if c in " \t\r":
-            i += 1
-            continue
+        line = text.count("\n", 0, i) + 1
         where = f"{path}:{line}"
         if c == ";":
             raise Fail(f"{where}: a comment line")
         if c == "[":
-            end = text.find("\n", i)
-            end = len(text) if end < 0 else end
-            head = text[i:end].rstrip("\r")
-            m = re.match(r"\[(\w+)(.*)\]$", head)
+            m = re.compile(r"\[(\w+)").match(text, i)
             if not m or m.group(1) not in SECTIONS:
-                raise Fail(f"{where}: unknown section {head!r}")
-            attrs = parse_attrs(m.group(2), where)
-            current = (m.group(1), attrs, {}, line)
-            out.append(current)
-            i = end
+                raise Fail(f"{where}: unknown section {text[i:].splitlines()[0]!r}")
+            attrs, i = read_attrs(text, m.end(), where)
+            out.append((m.group(1), attrs, {}, line))
             continue
-        m = re.compile(r'([\w/:"]+|"[^"]*")\s*=\s*').match(text, i)
-        if not m or current is None:
+        m = re.compile(r'("(?:[^"\\]|\\.)*"|[^\s="\[\];]+)\s*=\s*').match(text, i)
+        if not m or not out:
             raise Fail(f"{where}: a line that is neither a section nor a property")
-        key = m.group(1)
-        j = m.end()
-        start = j
-        depth = 0
-        while j < len(text):
-            ch = text[j]
-            if ch == '"':
-                _, j = read_string(text, j, f"{path}:{line}")
-                continue
-            if ch in "([{":
-                depth += 1
-            elif ch in ")]}":
-                depth -= 1
-                if depth < 0:
-                    raise Fail(f"{where}: unbalanced brackets in {key}")
-            elif ch == "\n":
-                if depth == 0:
-                    break
-                line += 1
-            j += 1
-        if depth != 0:
-            raise Fail(f"{where}: unbalanced brackets in {key}")
-        current[2][key] = text[start:j].strip()
-        i = j
+        i = read_value(text, m.end(), "\n", where)
+        out[-1][2][m.group(1)] = text[m.end() : i].strip()
     return out
 
 
-def parse_attrs(text, where):
+def read_attrs(text, i, where):
+    """The attributes of a section header from text[i], and the index past its closing bracket. A
+    string is its text, ExtResource("id") is ("ext", id), and anything else is left as written:
+    the engine adds attributes, and only the ones read here have to be understood."""
     attrs = {}
-    i = 0
     while i < len(text):
-        if text[i] == " ":
+        if text[i] in " \t\r\n":
             i += 1
             continue
-        m = re.compile(r"(\w+)=").match(text, i)
+        if text[i] == "]":
+            return attrs, i + 1
+        m = re.compile(r"(\w+)\s*=\s*").match(text, i)
         if not m:
-            raise Fail(f"{where}: cannot read section attributes {text[i:]!r}")
+            raise Fail(f"{where}: cannot read section attributes {text[i:].splitlines()[0]!r}")
         key = m.group(1)
-        i = m.end()
         if key in attrs:
             raise Fail(f"{where}: attribute {key} twice")
+        i = m.end()
         if text[i : i + 1] == '"':
             attrs[key], i = read_string(text, i, where)
-        else:
-            m = re.compile(r'(ExtResource|SubResource)\("([^"\\]*)"\)|(-?\d+)|(\[[^\]]*\])').match(text, i)
-            if not m:
-                raise Fail(f"{where}: cannot read attribute {key}")
-            attrs[key] = ("ext", m.group(2)) if m.group(1) == "ExtResource" else m.group(0)
-            if m.group(1) == "SubResource":
-                raise Fail(f"{where}: attribute {key} is a SubResource")
-            i = m.end()
-    return attrs
+            continue
+        end = read_value(text, i, " \t\r\n]", where)
+        ext = re.fullmatch(r'ExtResource\(\s*"([^"\\]*)"\s*\)', text[i:end])
+        attrs[key] = ("ext", ext.group(1)) if ext else text[i:end]
+        i = end
+    raise Fail(f"{where}: a section without its closing bracket")
 
 
 class Scene:
@@ -182,6 +187,10 @@ class Scene:
         self.order = []
         # The nodes that are instances of another scene.
         self.instanced = set()
+
+    def inside_instance(self, node):
+        """Whether `node` is an instanced scene or a node below one."""
+        return any(p in (".", node) or node.startswith(p + "/") for p in self.instanced)
 
 
 class Project:
@@ -208,10 +217,31 @@ class Project:
         if path in self.busy:
             raise Fail(f"{path}: instances itself")
         self.busy.add(path)
-        s = load(self, path)
+        s = load(self, path) if path.suffix == ".tscn" else load_model(self, path)
         self.busy.discard(path)
         self.scenes[path] = s
         return s
+
+
+def load_model(project, path):
+    """An imported model as a scene of one node, its root."""
+    if path.suffix == ".scn":
+        raise Fail(f"{path}: a binary scene cannot be read; save it as .tscn")
+    settings = path.with_name(path.name + ".import")
+    if not settings.is_file():
+        raise Fail(f"{path}: not imported; open the project in the editor once")
+    options = dict(re.findall(r'^(importer|nodes/root_type)="(.*)"$', settings.read_text(encoding="utf-8"), re.M))
+    if options.get("importer") != "scene":
+        raise Fail(f"{path}: made by importer {options.get('importer')}, whose root class is not known")
+    root = options.get("nodes/root_type") or "Node3D"
+    if root not in project.engine and root not in project.extension:
+        # A script's class: its engine base is not written here, and Node holds for any.
+        root = "Node"
+    s = Scene(path, project.res_of(path), project)
+    s.nodes["."] = (root, False, 1)
+    s.order.append(".")
+    s.instanced.add(".")
+    return s
 
 
 def load(project, path):
@@ -232,10 +262,7 @@ def load(project, path):
             continue
         if kind != "node":
             continue
-        for a in attrs:
-            if a not in NODE_ATTRS:
-                raise Fail(f"{where}: node attribute {a}")
-        if "instance_placeholder" in props:
+        if "instance_placeholder" in attrs:
             raise Fail(f"{where}: instance placeholders are not supported")
         name = attrs.get("name")
         if not name or "/" in name or name.startswith("%") or name in (".", ".."):
@@ -243,7 +270,6 @@ def load(project, path):
         unique = props.get("unique_name_in_owner")
         if unique not in (None, "true", "false"):
             raise Fail(f"{where}: unique_name_in_owner = {unique}")
-        unique = unique == "true"
         cls = attrs.get("type")
         sub = None
         if "instance" in attrs:
@@ -263,7 +289,7 @@ def load(project, path):
                     s.nodes[p] = sub.nodes[p]
                     s.order.append(p)
                 s.instanced |= sub.instanced
-                if unique:
+                if unique == "true":
                     raise Fail(f"{where}: a unique root")
                 continue
             if sub is not None:
@@ -278,7 +304,7 @@ def load(project, path):
             raise Fail(f"{where}: a node before the root")
         node = name if parent == "." else f"{parent}/{name}"
         if parent != "." and parent not in s.nodes:
-            if any(parent.startswith(p + "/") for p in s.instanced):
+            if s.inside_instance(parent):
                 # Inside an instanced scene, which lists its own nodes.
                 continue
             raise Fail(f"{where}: parent {parent!r} is not a node of the scene")
@@ -288,17 +314,17 @@ def load(project, path):
             cls = sub.nodes["."][0]
         if cls is None:
             if node in s.nodes:
-                # An override of a node the base scene has; it may make the node unique.
+                # An override of a node the base scene has; it may make the node unique, or not.
                 c, u, l = s.nodes[node]
-                s.nodes[node] = (c, u or unique, l)
+                s.nodes[node] = (c, u if unique is None else unique == "true", l)
                 continue
             # An override of a node inside an instanced scene, which lists its own nodes.
-            if parent in s.instanced:
+            if s.inside_instance(parent):
                 continue
             raise Fail(f"{where}: node {node} has no type= and is in no scene it inherits")
         if node in s.nodes:
             raise Fail(f"{where}: node {node} twice")
-        s.nodes[node] = (cls, unique, line)
+        s.nodes[node] = (cls, unique == "true", line)
         s.order.append(node)
         if sub is not None:
             s.instanced.add(node)
@@ -308,8 +334,9 @@ def load(project, path):
 def snake(segment):
     t = re.sub(r"([a-z])([A-Z])", r"\1_\2", segment)
     t = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", t)
-    t = re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_").lower()
-    return t
+    # Letters and decimal digits of any script: what an Odin name may hold.
+    t = "".join(c if c.isalpha() or c.isdecimal() else "_" for c in t.lower())
+    return re.sub(r"_+", "_", t).strip("_")
 
 
 def odin_type(project, cls, where):
@@ -354,7 +381,21 @@ def constants(project, s, stem, seen):
 
 
 def odin_string(t):
-    return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    back = {c: "\\" + letter for letter, c in ESCAPES.items() if c != "'"}
+    return '"' + "".join(back.get(c, c) for c in t) + '"'
+
+
+def scene_files(root):
+    """Every .tscn Godot's file system lists under `root`, without addons/."""
+    out = []
+    for folder, below, names in os.walk(root):
+        here = pathlib.Path(folder)
+        if here != root and any((here / f).exists() for f in (".gdignore", "project.godot")):
+            below.clear()
+            continue
+        below[:] = [d for d in below if not d.startswith(".") and not (here == root and d == "addons")]
+        out += [here / n for n in names if n.endswith(".tscn") and not n.startswith(".")]
+    return sorted(out)
 
 
 def main():
@@ -370,9 +411,7 @@ def main():
     if not (root / "project.godot").is_file():
         raise Fail(f"{root}: no project.godot")
     project = Project(root, engine_classes(), extension_classes(a.classes))
-    files = sorted(
-        f for f in root.rglob("*.tscn") if not f.relative_to(root).parts[0] in (".godot", "addons")
-    )
+    files = scene_files(root)
     stems = {}
     for f in files:
         stem = snake(f.stem)
@@ -397,8 +436,10 @@ def main():
         ]
         for name, typ, text in rows:
             lines.append(f"{name:<{width}} :: godot.Scene_Path({typ}, {odin_string(s.res)}, {odin_string(text)}){{}}")
-        target = out / f"gen_scene_{stem}.odin"
-        target.write_text("\n".join(lines) + "\n")
+        # A last word Odin reads as a system would keep the file out of every other build.
+        clash = "_" if stem.rsplit("_", 1)[-1] in ODIN_TARGETS else ""
+        target = out / f"gen_scene_{stem}{clash}.odin"
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
         written.add(target.name)
     for old in out.glob("gen_scene_*.odin"):
         if old.name not in written:

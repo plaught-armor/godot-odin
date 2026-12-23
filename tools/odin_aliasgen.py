@@ -18,6 +18,8 @@ Two kinds of package come out:
   the constructor text, prefixes that belong to another builtin type) are data in BUILTINS.
 - Class packages: every proc of gen_classes.odin whose method_bind class is that class exactly,
   each of the class's own signals as `signal_<name>`, plus `singleton` where the class has one.
+Both kinds also hold the type's constants from gen_constants.odin, `Vector3.UP` and
+`Node.NOTIFICATION_READY`.
 Every package takes its type's Godot name, folder and package both: godot/Node is `package Node`,
 godot/Vector3 is `package Vector3`.
 """
@@ -115,6 +117,25 @@ def alias_name(method):
     return method + "_" if method in ODIN_KEYWORDS else method
 
 
+def type_constants():
+    """Maps each type of gen_constants.odin to the names of its constants, in the file's order."""
+    by_type = {}
+    for line in (GODOT / "gen_constants.odin").read_text().split("\n"):
+        match = re.match(r"^([A-Za-z0-9]+)_([A-Z][A-Z0-9_]*) ::", line)
+        if match:
+            by_type.setdefault(match.group(1), []).append(match.group(2))
+        elif "::" in line:
+            sys.exit(f"odin_aliasgen: no type and name in gen_constants.odin's line: {line}")
+    return by_type
+
+
+def constant_lines(type_name, constants):
+    """The alias lines of a type's constants, or none."""
+    names = constants.get(type_name, [])
+    width = max((len(n) for n in names), default=0)
+    return [f"{n.ljust(width)} :: godot.{type_name}_{n}" for n in names] + ([""] if names else [])
+
+
 def header(type_name, pkg, example, long_example, keywords):
     lines = [
         f"// Short names for the {type_name} procs of package godot: `{pkg}.{example}` is",
@@ -152,7 +173,7 @@ def collation_key(name):
     return (name.replace("_", ""), name)
 
 
-def emit_builtins(names, class_proc_names):
+def emit_builtins(names, class_proc_names, constants):
     """Writes one package per BUILTINS row. Engine class procs that share the prefix (ColorRect's
     color_rect_*, PlaneMesh's plane_mesh_*) belong to the class packages and are left out."""
     for prefix, type_name, example, ctor, skip in BUILTINS:
@@ -172,6 +193,7 @@ def emit_builtins(names, class_proc_names):
         width = max(len(a) for a, _ in aliases + [("new", "")])
         lines = header(type_name, pkg, example, f"{prefix}_{example}", keywords)
         lines += [f"package {pkg}", "", 'import "../../godot"', "", f"{type_name} :: godot.{type_name}", ""]
+        lines += constant_lines(type_name, constants)
         lines += [f"// The constructors, picked by the argument types: {ctor}"]
         lines += [f"{'new'.ljust(width)} :: godot.{prefix}_new", ""]
         lines += [f"{a.ljust(width)} :: godot.{prefix}_{m}" for a, m in aliases]
@@ -205,7 +227,7 @@ def class_procs():
     return by_class
 
 
-def emit_classes(names, by_class):
+def emit_classes(names, by_class, constants):
     made = {}
     for klass, procs in sorted(by_class.items()):
         prefixes = {proc[:-len(method) - 1] for proc, method in procs}
@@ -224,6 +246,7 @@ def emit_classes(names, by_class):
         example = next((m for m in CLASS_EXAMPLES if m in methods), methods[0])
         lines = header(klass, pkg, f"{example}(...)", f"{prefix}_{example}(...)", keywords)
         lines += [f"package {pkg}", "", 'import "../../godot"', "", f"{klass} :: godot.{klass}", ""]
+        lines += constant_lines(klass, constants)
         if has_singleton:
             lines += [f"{'singleton'.ljust(width)} :: godot.{prefix}_singleton", ""]
         lines += [f"{a.ljust(width)} :: godot.{prefix}_{m}" for a, m in aliases]
@@ -234,8 +257,12 @@ def main():
     names = public_procs()
     by_class = class_procs()
     class_proc_names = {proc for procs in by_class.values() for proc, _ in procs}
-    emit_builtins(names, class_proc_names)
-    emit_classes(names, by_class)
+    constants = type_constants()
+    emit_builtins(names, class_proc_names, constants)
+    emit_classes(names, by_class, constants)
+    unpackaged = [t for t in constants if not (OUT / "godot" / t).is_dir()]
+    if unpackaged:
+        sys.exit(f"odin_aliasgen: constants of types with no alias package: {unpackaged}")
     return 0
 
 

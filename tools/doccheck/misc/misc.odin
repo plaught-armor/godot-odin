@@ -72,10 +72,8 @@ pools :: proc(spawn_at: godot.Vector2, delta: f64) {
 }
 
 Kind :: enum u8 {None, Walker}
-Stats_V1 :: struct {hp: f32}
 Rules :: struct {n: i64}
 stats_pod: godot.Pod(Stats)
-stats_v1_pod: godot.Pod(Stats_V1)
 rules_pod: godot.Pod(Rules)
 
 //@ docs/api/saveload.md 1 all
@@ -89,3 +87,8 @@ save_and_load :: proc(world: World) {
 }
 
 //@ docs/api/saveload.md 3 all
+
+quaternion_product :: proc() {
+//@ docs/api/values.md 1 body
+	_ = turn
+}

@@ -556,6 +556,38 @@ is_live :: proc "contextless" (id: u64) -> bool {
 	return id != 0 && gde.object_get_instance_from_id(gde.ObjectInstanceID(id)) != nil
 }
 
+// An object of class `T` that is not kept alive, and that reads as nil once it is freed, even when a
+// new object stands at its address. All zeros is nil. As a field it is a property of class `T`, as a
+// plain `T` field is.
+Weak :: struct($T: typeid) where intrinsics.type_base_type(T) == rawptr {
+	id: Weak_Id,
+	// No bytes: tells `fields` the class.
+	of: [0]T,
+}
+
+// The instance id of the object a `Weak` names, 0 for none.
+Weak_Id :: distinct u64
+
+// `obj`, which is alive or nil, as a `Weak`.
+weak :: proc "contextless" (obj: $T) -> Weak(T) where intrinsics.type_base_type(T) == rawptr {
+	return {id = weak_id(rawptr(obj))}
+}
+
+// The object `w` names, nil when it is freed.
+weak_get :: proc "contextless" (w: Weak($T)) -> T {
+	return T(weak_object(w.id))
+}
+
+@(private)
+weak_id :: #force_inline proc "contextless" (obj: rawptr) -> Weak_Id {
+	return Weak_Id(gde.object_get_instance_id(gde.ConstObjectPtr(obj))) if obj != nil else 0
+}
+
+@(private)
+weak_object :: #force_inline proc "contextless" (id: Weak_Id) -> rawptr {
+	return rawptr(gde.object_get_instance_from_id(gde.ObjectInstanceID(id))) if id != 0 else nil
+}
+
 // Whether `a` and `b` are the same name, as StringName's `==` is: the engine interns names, so
 // equal text is one handle. Two empty names are the same.
 same_name :: proc "contextless" (a, b: StringName) -> bool {
@@ -664,6 +696,52 @@ raw_error_with_message_checked :: proc "contextless" (description, message, func
 	gde.print_error_with_message(description, message, function, file, line, notify)
 }
 
+// Logs why the engine refused a call made with Variants: the text GDScript stops with. `label` is
+// the wrapper, as "Object.call", and `called` the method's name or the Callable, or nil. Out of
+// line, as only a failed call comes here.
+@(private)
+call_failed :: #force_no_inline proc "contextless" (label: cstring, called: ^Variant, err: ^gde.CallError) {
+	if realtime_refused() { return }
+	context = runtime.default_context()
+	name_buf, type_buf: [128]u8 = ---, ---
+	name: string
+	if called != nil {
+		s: String
+		gde.variant_stringify(called, &s)
+		name = text_into(name_buf[:], &s)
+	}
+	text: [512]u8 = ---
+	why: string
+	#partial switch err.error {
+	case .ERROR_INVALID_METHOD:
+		why = fmt.bprintf(text[:], "Can't call '%s': there is no such method.%c", name, 0)
+	case .ERROR_INVALID_ARGUMENT:
+		s: String
+		gde.variant_get_type_name(gde.VariantType(err.expected), &s)
+		type := text_into(type_buf[:], &s)
+		why = fmt.bprintf(text[:], "Can't call '%s': argument %d can't be converted to %s.%c", name, err.argument + 1, type, 0)
+	case .ERROR_TOO_MANY_ARGUMENTS:
+		why = fmt.bprintf(text[:], "Can't call '%s': too many arguments, it takes %d.%c", name, err.expected, 0)
+	case .ERROR_TOO_FEW_ARGUMENTS:
+		why = fmt.bprintf(text[:], "Can't call '%s': too few arguments, it takes %d.%c", name, err.expected, 0)
+	case .ERROR_INSTANCE_IS_NULL:
+		why = fmt.bprintf(text[:], "Can't call '%s': its object is null or freed.%c", name, 0)
+	case .ERROR_METHOD_NOT_CONST:
+		why = fmt.bprintf(text[:], "Can't call '%s': it is not const, and the object is read-only.%c", name, 0)
+	case:
+		why = fmt.bprintf(text[:], "Can't call '%s': error %d.%c", name, i32(err.error), 0)
+	}
+	raw_error(cstring(raw_data(why)), label, #file, #line, 1)
+}
+
+// `s` as UTF-8 in `buf`, cut to what fits. Destroys `s`.
+@(private)
+text_into :: proc "contextless" (buf: []u8, s: ^String) -> string {
+	n := int(gde.string_to_utf8_chars(s, cstring(raw_data(buf)), gde.Int(len(buf))))
+	destroy[.STRING](s)
+	return string(buf[:clamp(n, 0, len(buf))])
+}
+
 // The main thread's record.
 @(private)
 main_call: Call_Thread
@@ -721,6 +799,15 @@ this_thread :: #force_inline proc "contextless" () -> ^Call_Thread {
 // thread-local load.
 here :: #force_inline proc "contextless" () -> runtime.Context {
 	return this_thread().ctx^
+}
+
+// The allocator for what outlives the call that makes it and is freed in a later one: the library's
+// own, whatever the caller's `context.allocator` is, a temp arena perhaps. In a real-time scope the
+// allocation counts in `audio_counts`, as one through the scope's context does, but it is made.
+@(private)
+kept_allocator :: proc "contextless" () -> runtime.Allocator {
+	if this_thread().realtime { intrinsics.atomic_add_explicit(&audio_counts.allocations, 1, .Relaxed) }
+	return ctx.allocator
 }
 
 // True on the engine's main thread, the one `entry` ran on.

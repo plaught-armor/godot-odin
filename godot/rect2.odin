@@ -90,7 +90,7 @@ rect2_is_equal_approx :: proc "contextless" (self: ^Rect2, rect: Rect2) -> bool 
 }
 rect2_is_finite :: proc "contextless" (self: ^Rect2) -> bool { return v_is_finite(self.position) && v_is_finite(self.size) }
 
-rect2_intersects :: proc "contextless" (self: ^Rect2, b: Rect2, include_borders: bool) -> bool {
+rect2_intersects :: proc "contextless" (self: ^Rect2, b: Rect2, include_borders: bool = false) -> bool {
 	return rect2_intersects_of(self^, b, include_borders)
 }
 

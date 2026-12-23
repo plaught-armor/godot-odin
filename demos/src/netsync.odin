@@ -92,7 +92,7 @@ register_netsync :: proc() {
 }
 
 netsync_notification :: proc(self: ^NetsyncOdin, what: i64) {
-	if what == PREDELETE { netsync_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { netsync_free(self) }
 }
 
 netsync_free :: proc(self: ^NetsyncOdin) {

@@ -28,7 +28,7 @@ python3 ../tools/check_library_keys.py
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
-	godot/gen_classes.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin godot/gen_await.odin \
+	godot/gen_classes.odin godot/gen_constants.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin godot/gen_await.odin \
 	godot/gen_skipped.txt; do
 	if ! diff -u "../$f" "$scratch/bindgen/$f"; then echo "bindgen golden: FAIL $f"; exit 1; fi
 done
@@ -46,6 +46,11 @@ echo "alias golden: PASS"
 python3 ../tools/bench_gen.py "$scratch/benchgen"
 if ! diff -u ../bench/src/gen_replaced.odin "$scratch/benchgen/bench/src/gen_replaced.odin"; then echo "bench golden: FAIL"; exit 1; fi
 echo "bench golden: PASS"
+# The tables that the api check reads, regenerated from the committed API dump, match the committed ones.
+python3 ../tools/api_check_gen.py "$scratch/apicheck"
+if ! diff -u src/gen_api_check.odin "$scratch/apicheck/gen_api_check.odin"; then echo "api check golden: FAIL"; exit 1; fi
+if ! diff -u ../docs/api/defaults.md "$scratch/apicheck/defaults.md"; then echo "api check golden: FAIL defaults.md"; exit 1; fi
+echo "api check golden: PASS"
 # The node path constants regenerated from the example's scenes match the committed gen_scene files.
 mkdir "$scratch/scenegen"
 python3 ../tools/odin_scenegen.py --package example --classes src --import ../../godot project "$scratch/scenegen"
@@ -54,6 +59,8 @@ for f in "$scratch"/scenegen/gen_scene_*.odin; do
 	if ! diff -u "src/${f##*/}" "$f"; then echo "scene golden: FAIL ${f##*/}"; exit 1; fi
 done
 echo "scene golden: PASS"
+# Scenes as the editor writes them, with what the example's have none of.
+python3 ../tools/scenegen_test.py "$scratch/scenecases"
 # A path the scene does not have fails the build: a package two levels below the repo, as src is,
 # with the player scene's constants and one use of a mistyped one.
 bad=$(mktemp -d "$(cd .. && pwd)/tmp/scenebad.XXXXXX")
@@ -527,6 +534,12 @@ if [ $# -gt 0 ]; then
 	errors walk "$walk"
 	grep '^walk:' <<<"$walk"
 	grep -q '^walk: PASS' <<<"$walk" || exit 1
+	# Every constant and default argument of the bindings against the engine's own, and a call that
+	# leaves an argument out for each kind of default.
+	api=$("$1" --headless --path project -s api_test.gd 2>&1) || { printf '%s\n' "$api"; echo "api: FAIL exit"; exit 1; }
+	grep '^api:' <<<"$api"
+	clean api "$api"
+	grep -q '^api: PASS' <<<"$api" || exit 1
 	# Netsync over wire: the Ring link with loss, duplication and reordering, the fuzz, and UDP over
 	# 127.0.0.1 encrypted and plaintext. No engine errors.
 	netsync=$("$1" --headless --path project -s netsync_test.gd 2>&1) || { printf '%s\n' "$netsync"; echo "netsync: FAIL exit"; exit 1; }
@@ -559,24 +572,35 @@ if [ $# -gt 0 ]; then
 	# one, and registers.
 	mkdir -p refused/bin
 	odin build refused/src -build-mode:shared -debug -out:refused/bin/librefused.linux.x86_64.so
-	unfit='field f: a range does not fit a field of type'
+	unfit='field f: a range does not fit a value of type'
 	names='field f: a range on an enum or a bit_set, whose hint is its names'
-	elements='field f: a range on the elements of an Array or a Dictionary is not supported yet'
-	one='field f: a hint tag beside a range, array or dict tag; a property has one hint'
+	no_elements='field f: a range or hint tag beside a dict tag; only an Array'"'"'s elements take one'
+	one='field f: a range tag beside a hint tag; a property has one hint'
 	no_array='field f: an array tag on a field that is not an Array'
 	no_dict='field f: a dict tag on a field that is not a Dictionary'
 	unknown='field f: its tag names Later, which is no registered class\. Call godot\.class for every class before godot\.fields for any; a script'"'"'s class_name does not count'
+	no_instance='this \^Later is no instance the engine knows; make one with make_instance'
 	declare -A refused=(
 		[range_string]="$unfit STRING" [range_color]="$unfit COLOR" [range_bool]="$unfit BOOL"
-		[range_packed]="$unfit PACKED_FLOAT32_ARRAY" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
-		[range_enum]="$names" [range_flags]="$names" [range_array]="$elements" [range_dict]="$elements"
-		[range_hint]="$one" [hint_array]="$one" [hint_dict]="$one"
+		[range_packed]="$unfit STRING" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
+		[range_enum]="$names" [range_flags]="$names" [range_array]="$unfit STRING" [range_dict]="$no_elements"
+		[range_hint]="$one" [custom_range]="$one" [hint_dict]="$no_elements"
+		[hint_array]='field f: hint dir does not fit a value of type INT'
+		[button_array]='field f: a tool button is a field of its own, not an element'
+		[custom_unknown]='field f: no property hint LINK'
+		[usage_unknown]='field f: no property usage STORAGE'
+		[usage_storage]='field f: a usage tag beside a godot tag that sets the usage'
+		[group_comma]='group "Salt, pepper": what follows the last comma is the fields'"'"' prefix, a part of their names; end a name that has a comma with one more'
 		[array_packed]="$no_array" [array_object]="$no_array"
 		[array_dict]="$no_dict" [dict_packed]="$no_dict" [dict_object]="$no_dict"
+		[weak_counted]='field f: a Weak of a RefCounted class, which nothing would keep alive; use a plain Curve field, or tag it godot:"-"'
 		[class_unknown]="$unknown" [array_unknown]="$unknown" [array_late]="$unknown"
 		[dict_key_unknown]="$unknown" [dict_value_unknown]="$unknown"
+		[override_class]='class Refused cannot override Node\._process: it does not extend Node'
+		[override_twice]='class Refused overrides Node\._process twice'
+		[variant_new]="$no_instance" [variant_unregistered]="$no_instance"
 	)
-	for case in "${!refused[@]}" fits; do
+	for case in "${!refused[@]}" fits singletons allocator; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
 		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || echo "exit status $?" >>"$scratch/refused-$case.txt") 2>/dev/null &
 	done
@@ -587,9 +611,18 @@ if [ $# -gt 0 ]; then
 			printf '%s\n' "$run"; echo "refused tags: FAIL $case"; exit 1
 		fi
 	done
-	run=$(<"$scratch/refused-fits.txt")
-	clean "refused tags" "$run"
-	grep -qx 'refused: PASS fits' <<<"$run" && ! grep -q '^exit status' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
+	for case in fits allocator; do
+		run=$(<"$scratch/refused-$case.txt")
+		clean "refused $case" "$run"
+		grep -qx "refused: PASS $case" <<<"$run" && ! grep -q '^exit status' <<<"$run" || { printf '%s\n' "$run"; echo "refused $case: FAIL"; exit 1; }
+	done
+	# A singleton name the engine refuses stays with whoever has it when the library goes: two errors,
+	# both from the registering.
+	run=$(<"$scratch/refused-singletons.txt")
+	if ! grep -qx 'refused: PASS singletons' <<<"$run" || grep -q '^exit status' <<<"$run" || [ "$(grep -cE '^(SCRIPT |USER )?(ERROR|WARNING)' <<<"$run")" -ne 2 ] ||
+		! grep -q "^ERROR: Singleton already registered: 'ExampleTally'" <<<"$run" || ! grep -q "^ERROR: Singleton name is not a valid identifier: 'no name'" <<<"$run"; then
+		printf '%s\n' "$run"; echo "refused singletons: FAIL"; exit 1
+	fi
 	echo "refused tags: PASS ${#refused[@]} cases"
 	# A game that holds this repo, as a git submodule say, imports without an error: the .gdignore at
 	# the root keeps the engine from opening the test extensions, which a checkout has no library for.
@@ -659,12 +692,27 @@ if [ $# -gt 0 ]; then
 	clean "coroutine overflow crash" "$crash"
 	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||
 		! grep -q '^0x[0-9a-f]*: example::\[extras.odin\]::overflow_frame at .*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q "^odin: a coroutine's stack is full" <<<"$crash" ||
 		! grep -q '^odin: the frame above repeats [0-9]* more times$' <<<"$crash"; then
 		echo "coroutine overflow report: FAIL"; exit 1
 	fi
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "coroutine overflow report: PASS"
+	# The same where thousands of the engine's frames lie over the coroutine's own, and where each
+	# frame of the recursion leaves most of itself untouched, which a narrow guard would miss.
+	while read -r mode at; do
+		crash=$("$1" --headless --path project -s crash_test.gd -- "$mode" 2>&1 || true)
+		clean "$mode crash" "$crash"
+		if ! grep -q "^odin: a coroutine's stack is full" <<<"$crash" ||
+			! grep -q "^0x[0-9a-f]*: $at" <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "$mode report: FAIL"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "$mode report: PASS"
+	done <<<'co_script example::co_call
+co_stride example::\[extras.odin\]::stride_frame at .*/extras.odin:[0-9]'
 	# The same on a pool thread and on a script's Thread. Each gets its alternate signal stack at its
 	# first call into the library.
 	for mode in pool_overflow thread_overflow; do

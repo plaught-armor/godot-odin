@@ -35,3 +35,4 @@ intersects_segment      :: godot.aabb_intersects_segment
 is_equal_approx         :: godot.aabb_is_equal_approx
 is_finite               :: godot.aabb_is_finite
 merge                   :: godot.aabb_merge
+mul_transform3d         :: godot.aabb_mul_transform3d

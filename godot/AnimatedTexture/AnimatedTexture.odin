@@ -7,6 +7,8 @@ import "../../godot"
 
 AnimatedTexture :: godot.AnimatedTexture
 
+MAX_FRAMES :: godot.AnimatedTexture_MAX_FRAMES
+
 get_current_frame  :: godot.animated_texture_get_current_frame
 get_frame_duration :: godot.animated_texture_get_frame_duration
 get_frame_texture  :: godot.animated_texture_get_frame_texture

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests the drop-in addon the way a user meets it: packs it, unzips it into an empty project with
 # the plugin enabled, opens the editor until the plugin has written, built and loaded the starter
-# extension, then runs the game and checks the starter class works. Any engine error or warning in
-# either run fails the test. Needs `odin` on PATH; works in tmp/addon-test/.
+# extension, then runs the game and checks the starter class works. Then the same with a first
+# build that fails: the editor opened again must finish the job. Any engine error or warning but
+# that failure fails the test. Needs `odin` on PATH; works in tmp/addon-test/.
 #
 # Usage: tools/test_addon.sh /path/to/godot
 set -eu
@@ -34,23 +35,30 @@ config/name="addon test"
 enabled=PackedStringArray("res://addons/godot_odin/plugin.cfg")
 EOF
 
-# The editor never quits on its own: wait for the plugin's verdict, then stop it.
+# Opens the editor with its log in $1 until the plugin has loaded the starter or failed to build
+# it, and sets verdict to loaded, failed or none. The editor never quits on its own: it is stopped.
+open_editor() {
+	verdict=none
+	"$godot" --headless --editor --path "$project" >"$1" 2>&1 &
+	editor=$!
+	for _ in $(seq "$timeout"); do
+		if grep -q "^godot_odin: loaded res://extension.gdextension" "$1"; then
+			verdict=loaded
+			break
+		fi
+		if grep -q "godot_odin: build failed" "$1"; then
+			verdict=failed
+			break
+		fi
+		kill -0 "$editor" 2>/dev/null || break
+		sleep 1
+	done
+	kill "$editor" 2>/dev/null || true
+	wait "$editor" 2>/dev/null || true
+}
+
 editor_log="$work/editor.log"
-"$godot" --headless --editor --path "$project" >"$editor_log" 2>&1 &
-editor=$!
-verdict=""
-for _ in $(seq "$timeout"); do
-	if grep -q "^godot_odin: loaded res://extension.gdextension" "$editor_log"; then
-		verdict=loaded
-		break
-	fi
-	if grep -q "godot_odin: build failed" "$editor_log" || ! kill -0 "$editor" 2>/dev/null; then
-		break
-	fi
-	sleep 1
-done
-kill "$editor" 2>/dev/null || true
-wait "$editor" 2>/dev/null || true
+open_editor "$editor_log"
 if [ "$verdict" != loaded ]; then
 	cat "$editor_log"
 	echo "addon editor: FAIL starter not loaded"
@@ -88,7 +96,29 @@ if [ "$status" -ne 0 ] || ! grep -q "^addon check: PASS" "$game_log"; then
 	exit 1
 fi
 
-for log in "$editor_log" "$game_log"; do
+# The first build of a new project fails, as with an Odin that is missing or too old. The plugin
+# has written src/ by then, and the next editor must still build and load the starter.
+rm -rf "$project/src" "$project/bin" "$project/.godot" "$project"/extension.gdextension*
+mkdir "$work/bad"
+printf '#!/bin/sh\necho "a bad odin" >&2\nexit 1\n' >"$work/bad/odin"
+chmod +x "$work/bad/odin"
+failed_log="$work/failed.log"
+PATH="$work/bad:$PATH" open_editor "$failed_log"
+if [ "$verdict" != failed ] || [ -e "$project/extension.gdextension" ] || [ "$(grep -c '^ERROR' "$failed_log")" != 1 ]; then
+	cat "$failed_log"
+	echo "addon failed build: FAIL"
+	exit 1
+fi
+again_log="$work/again.log"
+open_editor "$again_log"
+if [ "$verdict" != loaded ]; then
+	cat "$again_log"
+	echo "addon after a failed build: FAIL starter not loaded"
+	exit 1
+fi
+echo "addon after a failed build: PASS"
+
+for log in "$editor_log" "$game_log" "$again_log"; do
 	if grep -E "^(ERROR|WARNING|SCRIPT ERROR|Unicode parsing error)" "$log"; then
 		echo "addon: FAIL engine errors in $(basename "$log")"
 		exit 1

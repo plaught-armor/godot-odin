@@ -2,6 +2,8 @@
 
 package godot
 
+import "base:intrinsics"
+
 Side :: enum i64 {
 	SIDE_LEFT = 0,
 	SIDE_TOP = 1,
@@ -560,7 +562,8 @@ Variant_Operator :: enum i64 {
 	OP_IN = 24,
 	OP_MAX = 25,
 }
-String :: struct #align(8) { _opaque: [1]u64 }
+String :: struct #align(8) { _opaque: [1]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(String) == 8 && !intrinsics.type_is_comparable(String))
 Vector2 :: distinct [2]f32
 #assert(size_of(Vector2) == 8)
 Vector2_Axis :: enum i64 {
@@ -633,8 +636,17 @@ Plane :: struct {
 #assert(size_of(Plane) == 16)
 #assert(offset_of(Plane, normal) == 0)
 #assert(offset_of(Plane, d) == 12)
-Quaternion :: distinct [4]f32
+Quaternion :: struct {
+	x: f32,
+	y: f32,
+	z: f32,
+	w: f32,
+}
 #assert(size_of(Quaternion) == 16)
+#assert(offset_of(Quaternion, x) == 0)
+#assert(offset_of(Quaternion, y) == 4)
+#assert(offset_of(Quaternion, z) == 8)
+#assert(offset_of(Quaternion, w) == 12)
 AABB :: struct {
 	position: Vector3,
 	size: Vector3,
@@ -680,23 +692,37 @@ Projection_Planes :: enum i64 {
 Color :: distinct [4]f32
 #assert(size_of(Color) == 16)
 StringName :: struct #align(8) { _opaque: [1]u64 }
-NodePath :: struct #align(8) { _opaque: [1]u64 }
+NodePath :: struct #align(8) { _opaque: [1]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(NodePath) == 8 && !intrinsics.type_is_comparable(NodePath))
 RID :: struct #align(8) { _opaque: [1]u64 }
 Callable :: struct #align(8) { _opaque: [2]u64 }
 Signal :: struct #align(8) { _opaque: [2]u64 }
-Dictionary :: struct #align(8) { _opaque: [1]u64 }
-Array :: struct #align(8) { _opaque: [1]u64 }
-PackedByteArray :: struct #align(8) { _opaque: [2]u64 }
-PackedInt32Array :: struct #align(8) { _opaque: [2]u64 }
-PackedInt64Array :: struct #align(8) { _opaque: [2]u64 }
-PackedFloat32Array :: struct #align(8) { _opaque: [2]u64 }
-PackedFloat64Array :: struct #align(8) { _opaque: [2]u64 }
-PackedStringArray :: struct #align(8) { _opaque: [2]u64 }
-PackedVector2Array :: struct #align(8) { _opaque: [2]u64 }
-PackedVector3Array :: struct #align(8) { _opaque: [2]u64 }
-PackedColorArray :: struct #align(8) { _opaque: [2]u64 }
-PackedVector4Array :: struct #align(8) { _opaque: [2]u64 }
-Variant :: struct #align(8) { _opaque: [3]u64 }
+Dictionary :: struct #align(8) { _opaque: [1]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(Dictionary) == 8 && !intrinsics.type_is_comparable(Dictionary))
+Array :: struct #align(8) { _opaque: [1]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(Array) == 8 && !intrinsics.type_is_comparable(Array))
+PackedByteArray :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedByteArray) == 16 && !intrinsics.type_is_comparable(PackedByteArray))
+PackedInt32Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedInt32Array) == 16 && !intrinsics.type_is_comparable(PackedInt32Array))
+PackedInt64Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedInt64Array) == 16 && !intrinsics.type_is_comparable(PackedInt64Array))
+PackedFloat32Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedFloat32Array) == 16 && !intrinsics.type_is_comparable(PackedFloat32Array))
+PackedFloat64Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedFloat64Array) == 16 && !intrinsics.type_is_comparable(PackedFloat64Array))
+PackedStringArray :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedStringArray) == 16 && !intrinsics.type_is_comparable(PackedStringArray))
+PackedVector2Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedVector2Array) == 16 && !intrinsics.type_is_comparable(PackedVector2Array))
+PackedVector3Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedVector3Array) == 16 && !intrinsics.type_is_comparable(PackedVector3Array))
+PackedColorArray :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedColorArray) == 16 && !intrinsics.type_is_comparable(PackedColorArray))
+PackedVector4Array :: struct #align(8) { _opaque: [2]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(PackedVector4Array) == 16 && !intrinsics.type_is_comparable(PackedVector4Array))
+Variant :: struct #align(8) { _opaque: [3]u64, _no_eq: [0]map[u8]u8 }
+#assert(size_of(Variant) == 24 && !intrinsics.type_is_comparable(Variant))
 AESContext :: distinct rawptr
 AESContext_Mode :: enum i64 {
 	MODE_ECB_ENCRYPT = 0,

@@ -370,7 +370,7 @@ particle_trail_bind_poses :: proc "contextless" (section_length: f32, poses: []T
 	depth := section_length * f32(len(poses) - 1)
 	for &t, i in poses {
 		// The mesh's own sum: depth / 2 - section_length * i, negated, a bind being an inverse.
-		t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {0, -(depth / 2 - section_length * f32(i)), 0}}
+		t = {basis = Basis_IDENTITY, origin = {0, -(depth / 2 - section_length * f32(i)), 0}}
 	}
 }
 

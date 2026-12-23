@@ -106,11 +106,11 @@ register_chunks :: proc() {
 }
 
 chunk_notification :: proc(self: ^Terrain_Chunk, what: i64) {
-	if what == PREDELETE { intrinsics.atomic_sub(&live_chunks, 1) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { intrinsics.atomic_sub(&live_chunks, 1) }
 }
 
 stream_notification :: proc(self: ^Chunk_Stream, what: i64) {
-	if what == PREDELETE {
+	if what == godot.Object_NOTIFICATION_PREDELETE {
 		stream_reset(self)
 		delete(self.lookup)
 		delete(self.offsets)
@@ -277,7 +277,7 @@ slot_attach :: proc(self: ^Chunk_Stream, s: int) {
 	godot.dictionary_destroy(&lods)
 	instance := RenderingServer.instance_create2(rs, mesh, self.scenario)
 	corner := godot.Vector3{f32(c.coord.x * CHUNK_CELLS), 0, f32(c.coord.y * CHUNK_CELLS)}
-	RenderingServer.instance_set_transform(rs, instance, {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = corner})
+	RenderingServer.instance_set_transform(rs, instance, {basis = godot.Basis_IDENTITY, origin = corner})
 	if self.material != {} { RenderingServer.instance_geometry_set_material_override(rs, instance, self.material) }
 	self.mesh[s], self.instance[s] = mesh, instance
 	intrinsics.atomic_store_explicit(&self.state[s], SLOT_ATTACHED, .Relaxed)

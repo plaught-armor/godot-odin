@@ -7,6 +7,9 @@ import "../../godot"
 
 VisualShader :: godot.VisualShader
 
+NODE_ID_INVALID :: godot.VisualShader_NODE_ID_INVALID
+NODE_ID_OUTPUT  :: godot.VisualShader_NODE_ID_OUTPUT
+
 add_node               :: godot.visual_shader_add_node
 add_varying            :: godot.visual_shader_add_varying
 attach_node_to_frame   :: godot.visual_shader_attach_node_to_frame

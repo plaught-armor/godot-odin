@@ -7,6 +7,8 @@ import "../../godot"
 
 RDFramebufferPass :: godot.RDFramebufferPass
 
+ATTACHMENT_UNUSED :: godot.RDFramebufferPass_ATTACHMENT_UNUSED
+
 get_color_attachments    :: godot.rd_framebuffer_pass_get_color_attachments
 get_depth_attachment     :: godot.rd_framebuffer_pass_get_depth_attachment
 get_input_attachments    :: godot.rd_framebuffer_pass_get_input_attachments

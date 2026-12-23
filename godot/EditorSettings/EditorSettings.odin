@@ -7,6 +7,8 @@ import "../../godot"
 
 EditorSettings :: godot.EditorSettings
 
+NOTIFICATION_EDITOR_SETTINGS_CHANGED :: godot.EditorSettings_NOTIFICATION_EDITOR_SETTINGS_CHANGED
+
 add_property_info               :: godot.editor_settings_add_property_info
 add_shortcut                    :: godot.editor_settings_add_shortcut
 check_changed_settings_in_group :: godot.editor_settings_check_changed_settings_in_group

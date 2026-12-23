@@ -29,14 +29,13 @@ import "core:simd"
 @(private) proj_cols :: #force_inline proc "contextless" (p: Projection) -> Proj_Cols { return transmute(Proj_Cols)p }
 @(private) proj_of :: #force_inline proc "contextless" (c: Proj_Cols) -> Projection { return transmute(Projection)c }
 
-// Projection::operator*, each entry summed from zero in k order.
+// Projection::operator*, each entry summed from zero in k order, a column of four at a time.
 @(private) proj_mul :: proc "contextless" (a, b: Proj_Cols) -> (r: Proj_Cols) {
+	c := transmute([4]#simd[4]f32)a
 	#unroll for j in 0 ..< 4 {
-		#unroll for i in 0 ..< 4 {
-			ab := f32(0)
-			#unroll for k in 0 ..< 4 { ab += a[k][i] * b[j][k] }
-			r[j][i] = ab
-		}
+		sum: #simd[4]f32
+		#unroll for k in 0 ..< 4 { sum += c[k] * (#simd[4]f32)(b[j][k]) }
+		r[j] = transmute(type_of(r[j]))sum
 	}
 	return
 }
@@ -115,7 +114,7 @@ projection_create_light_atlas_rect :: proc "contextless" (rect: Rect2) -> Projec
 
 // Projection::set_perspective: the identity when the depth range, the half angle's sine or the
 // aspect is zero.
-projection_create_perspective :: proc "contextless" (fovy: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool) -> Projection {
+projection_create_perspective :: proc "contextless" (fovy: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool = false) -> Projection {
 	fov, a, n, f := f32(fovy), f32(aspect), f32(z_near), f32(z_far)
 	if flip_fov { fov = proj_flip_fovy(fov, a) }
 	radians := f32(f64(fov) / 2.0 * P_DEG_TO_RAD_D)
@@ -182,7 +181,7 @@ projection_create_orthogonal :: proc "contextless" (left: f64, right: f64, botto
 	return proj_orthogonal(f32(left), f32(right), f32(bottom), f32(top), f32(z_near), f32(z_far))
 }
 
-projection_create_orthogonal_aspect :: proc "contextless" (size: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool) -> Projection {
+projection_create_orthogonal_aspect :: proc "contextless" (size: f64, aspect: f64, z_near: f64, z_far: f64, flip_fov: bool = false) -> Projection {
 	s, a := f32(size), f32(aspect)
 	if !flip_fov { s *= a }
 	return proj_orthogonal(-s / 2, +s / 2, -s / a / 2, +s / a / 2, f32(z_near), f32(z_far))
@@ -194,7 +193,7 @@ projection_create_frustum :: proc "contextless" (left: f64, right: f64, bottom: 
 	return proj_of(c)
 }
 
-projection_create_frustum_aspect :: proc "contextless" (size: f64, aspect: f64, offset: Vector2, z_near: f64, z_far: f64, flip_fov: bool) -> Projection {
+projection_create_frustum_aspect :: proc "contextless" (size: f64, aspect: f64, offset: Vector2, z_near: f64, z_far: f64, flip_fov: bool = false) -> Projection {
 	s, a := f32(size), f32(aspect)
 	if !flip_fov { s *= a }
 	c := PROJ_IDENTITY

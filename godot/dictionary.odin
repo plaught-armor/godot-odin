@@ -461,8 +461,7 @@ dict_stored_set :: proc "contextless" (d: ^Dictionary, key, value: Variant) -> b
 	if e == nil { return dict_add(d, h, (^Variant)(&key), (^Variant)(&value), at) != nil }
 	if stored_put(&e.value, (^Variant)(&value), typed) { return true }
 	v := stored_copy((^Variant)(&value))
-	stored_release(&e.value)
-	e.value = v
+	stored_replace(&e.value, &v)
 	return true
 }
 
@@ -843,9 +842,8 @@ dict_insert_converted :: proc "contextless" (d: ^Dictionary, src: ^Dict_Map, fro
 		held, at, h, ok := dict_find(d, k)
 		if !ok { return false }
 		if held != nil {
-			old := held.value
-			held.value = stored_copy(v)
-			stored_release(&old)
+			c := stored_copy(v)
+			stored_replace(&held.value, &c)
 		} else if dict_add(d, h, k, v, at) == nil {
 			return false
 		}
@@ -941,7 +939,9 @@ dict_lifetimes :: proc "contextless" () {
 		}
 	}
 	copy_from[.DICTIONARY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
-		if d, ok := dict_ref((^Dictionary)(args[0])); ok {
+		if container_unset(args[0]) {
+			make_empty[.DICTIONARY](base, nil)
+		} else if d, ok := dict_ref((^Dictionary)(args[0])); ok {
 			(^Dictionary)(base)^ = d
 		} else {
 			engine_dict_copy(base, args)
@@ -1006,8 +1006,7 @@ dict_stored_merge :: proc "contextless" (d: ^Dictionary, other: Dictionary, over
 			if dict_add(d, h, &src.key, &src.value, at) == nil { return false }
 		} else if overwrite && !stored_put(&e.value, &src.value, typed) {
 			v := stored_copy(&src.value)
-			stored_release(&e.value)
-			e.value = v
+			stored_replace(&e.value, &v)
 		}
 		src = src.next
 	}

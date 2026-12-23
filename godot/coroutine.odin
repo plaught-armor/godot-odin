@@ -10,6 +10,7 @@
 // `coroutine_suspend` stops the program when the rule is broken.
 package godot
 
+import "core:sys/linux"
 import "core:sys/posix"
 
 // The stack switch, as machine code in the text section: an asm template cannot leave its own
@@ -33,20 +34,25 @@ switch_stack :: #force_inline proc "contextless" (from: ^rawptr, to: rawptr) {
 	(cast(proc "c" (from: ^rawptr, to: rawptr))rawptr(&switch_code))(from, to)
 }
 
-// Bytes of address space per coroutine stack. The kernel gives a page memory only when it is
-// first touched, so a coroutine that stays shallow uses a few pages of it.
-COROUTINE_STACK :: 1024 * 1024
-// The lowest page of each stack has no access: an overflow faults there, and the crash handler,
-// which runs on a stack of its own, reports it, instead of the stack writing over other memory.
+// Bytes of address space per coroutine stack, as many as the main thread has: a coroutine calls
+// into the engine and into scripts, which recurse as deep there as anywhere. The kernel gives a page
+// memory only when it is first touched, so a coroutine that stays shallow uses a few pages of it.
+COROUTINE_STACK :: 8 * 1024 * 1024
+// Bytes with no access below each stack: an overflow faults there, and the crash handler, which runs
+// on a stack of its own, reports it, instead of the stack writing over other memory. As wide as the
+// gap the kernel keeps below the main thread's stack, since a proc whose locals it does not zero can
+// skip over a narrow guard without touching it. Address space only.
 @(private)
-COROUTINE_GUARD :: 4096
+COROUTINE_GUARD :: 1024 * 1024
+@(private)
+COROUTINE_MAP :: COROUTINE_GUARD + COROUTINE_STACK
 
 // A coroutine, while it is suspended. The handle is valid until `coroutine_resume` answers false:
 // its stack then goes back to the pool and the next `coroutine_start` reuses it.
 Coroutine :: struct {
 	sp:        rawptr,           // where it is suspended, or the new frame before its first run
 	back:      rawptr,           // where the last resume came from
-	base:      rawptr,           // the mapping, guard page first
+	base:      rawptr,           // the mapping, guard first
 	run:       proc(data: rawptr),
 	data:      rawptr,
 	owner:     u64,              // instance id of the object `start` ran it for, 0 for none (see await.odin)
@@ -96,24 +102,35 @@ coroutine_take :: proc "contextless" () -> ^Coroutine {
 		coroutine_pool = c.next
 	} else {
 		context = here()
-		mem := posix.mmap(nil, COROUTINE_STACK, {.READ, .WRITE}, {.PRIVATE, .ANONYMOUS})
+		mem := posix.mmap(nil, COROUTINE_MAP, {.READ, .WRITE}, {.PRIVATE, .ANONYMOUS})
 		if mem == posix.MAP_FAILED { fail("odin: no memory for a coroutine's stack", "coroutine_start") }
 		if posix.mprotect(mem, COROUTINE_GUARD, {}) != .OK {
-			fail("odin: could not protect a coroutine stack's guard page", "coroutine_start")
+			fail("odin: could not protect a coroutine stack's guard", "coroutine_start")
 		}
+		// With transparent huge pages on, the first touch would take 2 MiB for each coroutine. A kernel
+		// built without them refuses the advice, and has nothing to turn off.
+		linux.madvise(mem, COROUTINE_MAP, .NOHUGEPAGE)
 		c = new(Coroutine)
 		c.base = mem
 		coroutine_stacks += 1
 	}
 	// Six zero registers, then coroutine_main as the return address, then a zero word in place of
 	// coroutine_main's own return address, which leaves rsp as a call would: 8 below a multiple of 16.
-	top := (uintptr(c.base) + COROUTINE_STACK) &~ 15
+	top := (uintptr(c.base) + COROUTINE_MAP) &~ 15
 	frame := ([^]uintptr)(rawptr(top - 8 * 8))
 	for i in 0 ..< 6 { frame[i] = 0 }
 	frame[6] = uintptr(rawptr(coroutine_main))
 	frame[7] = 0
 	c^ = {sp = rawptr(top - 8 * 8), base = c.base}
 	return c
+}
+
+// Whether `at`, the address of a fault, is in the running coroutine's guard: its stack is full. The
+// crash handler asks, from any thread.
+@(private)
+coroutine_overflowed :: proc "contextless" (at: uintptr) -> bool {
+	c := coroutine_running
+	return c != nil && at >= uintptr(c.base) && at < uintptr(c.base) + COROUTINE_GUARD
 }
 
 // Runs run(data) on a stack of its own until it returns or first suspends. Answers the coroutine
@@ -193,7 +210,7 @@ coroutine_close :: proc "contextless" () {
 	}
 	for c := coroutine_pool; c != nil; {
 		next := c.next
-		posix.munmap(c.base, COROUTINE_STACK)
+		posix.munmap(c.base, COROUTINE_MAP)
 		free(c)
 		c = next
 	}

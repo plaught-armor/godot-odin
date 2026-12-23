@@ -77,6 +77,7 @@ load_variants :: proc "contextless" () {
 	check_callable_layout()
 	report_unproven()
 	load_lifetimes()
+	containers_open()
 	load_query_keys()
 	math_checks = debug
 }
@@ -220,6 +221,7 @@ variant_type :: proc "contextless" ($A: typeid) -> gde.VariantType {
 	else when A == PackedColorArray { return .PACKED_COLOR_ARRAY }
 	else when A == PackedVector4Array { return .PACKED_VECTOR4_ARRAY }
 	else when A == Variant { return .NIL }
+	else when A == rawptr { #panic("godot_odin: a rawptr has no Variant type; pass an engine class such as Object") }
 	else when intrinsics.type_base_type(A) == rawptr { return .OBJECT }
 	else when intrinsics.type_is_pointer(A) && intrinsics.type_is_struct(intrinsics.type_elem_type(A)) { return .OBJECT }
 	else { #panic("godot_odin: this Odin type has no Variant type") }
@@ -299,14 +301,16 @@ object_to_slot :: proc "contextless" (p: gde.TypePtr, obj: rawptr) {
 
 // Writes `value` into a ptrcall return slot, which the engine has already constructed; a counted
 // value moves in, so the caller gives up its reference. An instance goes in as its object and a
-// RefCounted one moves in too: return a kept instance through `share`.
+// RefCounted one moves in too: return a kept instance through `share`. A plain `rawptr`, which only
+// an engine virtual returns, is the address itself.
 to_slot :: #force_inline proc "contextless" (p: gde.TypePtr, value: $A) {
 	when A == bool { (^u8)(p)^ = 1 if value else 0 }
 	else when intrinsics.type_is_integer(A) || intrinsics.type_is_enum(A) { (^i64)(p)^ = i64(value) }
 	else when intrinsics.type_is_bit_set(A) { (^i64)(p)^ = bits_of(value) }
 	else when intrinsics.type_is_float(A) { (^f64)(p)^ = f64(value) }
+	else when A == rawptr { (^rawptr)(p)^ = value }
 	else when intrinsics.type_base_type(A) == rawptr { object_to_slot(p, rawptr(value)) }
-	else when intrinsics.type_is_pointer(A) { object_to_slot(p, rawptr(object_of(value)) if value != nil else nil) }
+	else when intrinsics.type_is_pointer(A) { object_to_slot(p, instance_object(value) if value != nil else nil) }
 	else when A == Variant {
 		gde.variant_destroy(auto_cast p)
 		(^A)(p)^ = value
@@ -316,6 +320,9 @@ to_slot :: #force_inline proc "contextless" (p: gde.TypePtr, value: $A) {
 	} else {
 		if counted(variant_type(A)) { destroy[variant_type(A)](auto_cast p) }
 		(^A)(p)^ = value
+		when A == Array || A == Dictionary || intrinsics.type_is_specialization_of(A, TypedArray) || intrinsics.type_is_specialization_of(A, TypedDictionary) {
+			if container_unset(p) { (^A)(p)^ = container_new(A) }
+		}
 	}
 }
 
@@ -529,13 +536,15 @@ variant_into :: proc "contextless" (out: ^Variant, value: $A) {
 	} else when intrinsics.type_is_float(A) {
 		scalar_into(out, .FLOAT, f64(value))
 	} else when intrinsics.type_is_pointer(A) && intrinsics.type_base_type(A) != rawptr {
+		#assert(intrinsics.type_is_struct(intrinsics.type_elem_type(A)), "godot_odin: only a pointer to a registered class's struct has a Variant type")
 		if value == nil {
 			gde.variant_new_nil(out)
 		} else {
-			o := rawptr(object_of(value))
+			o := instance_object(value)
 			from_type[.OBJECT](out, &o)
 		}
 	} else when intrinsics.type_base_type(A) == rawptr {
+		#assert(A != rawptr, "godot_odin: a rawptr has no Variant type; pass an engine class such as Object")
 		if value == nil {
 			gde.variant_new_nil(out)
 		} else {
@@ -580,6 +589,14 @@ variant_into :: proc "contextless" (out: ^Variant, value: $A) {
 		}
 	} else {
 		v := value
+		when A == Array || A == Dictionary || intrinsics.type_is_specialization_of(A, TypedArray) || intrinsics.type_is_specialization_of(A, TypedDictionary) {
+			if container_unset(&v) {
+				v = container_new(A)
+				from_type[variant_type(A)](out, &v)
+				destroy[variant_type(A)](&v)
+				return
+			}
+		}
 		from_type[variant_type(A)](out, &v)
 	}
 }

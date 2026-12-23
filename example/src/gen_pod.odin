@@ -4,8 +4,8 @@ package example
 import "base:intrinsics"
 import "../../godot"
 
-// Save_Leaf, saveload.odin:28: 8 bytes.
-save_leaf_pod :: godot.Pod(Save_Leaf){layout = "Save_Leaf{on:b8@0;_:[3]u8@1;kind:Save_Kind_Tag=u8(0,4,5)@4;_:[3]u8@5}/8"}
+// Save_Leaf, saveload.odin:29: 8 bytes.
+save_leaf_pod :: godot.Pod(Save_Leaf){layout = "Save_Leaf{on:b8@0;_:[3]u8@1;kind:Save_Kind_Tag=u8(Ant=0,Bee=4,Cat=5)@4;_:[3]u8@5}/8"}
 #assert(intrinsics.type_struct_field_count(Save_Leaf) == 4, "Save_Leaf: odin_podgen.py read 4 fields: rerun it")
 #assert(size_of(Save_Leaf) == 8, "Save_Leaf: its fields sum to 8 bytes and Odin pads it past that: add padding fields such as _: [3]u8 where Odin aligns")
 #assert(offset_of(Save_Leaf, on) == 0, "Save_Leaf.on: its fields before sum to 0 bytes and Odin aligns it past that: add a padding field before it")
@@ -13,8 +13,8 @@ save_leaf_pod :: godot.Pod(Save_Leaf){layout = "Save_Leaf{on:b8@0;_:[3]u8@1;kind
 #assert(offset_of(Save_Leaf, kind) == 4, "Save_Leaf.kind: its fields before sum to 4 bytes and Odin aligns it past that: add a padding field before it")
 #assert(size_of(intrinsics.type_field_type(Save_Leaf, "kind")) == 1, "Save_Leaf.kind: odin_podgen.py read Save_Kind_Tag as 1 bytes: rerun it")
 
-// Save_Unit, saveload.odin:36: 48 bytes.
-save_unit_pod :: godot.Pod(Save_Unit){layout = "Save_Unit{pos:Vector3@0;hp:f32@12;kind:Save_Kind_Tag=u8(0,4,5)@16;alive:bool@17;_:[2]u8@18;leaves:[2]Save_Leaf{on:b8@0;_:[3]u8@1;kind:Save_Kind_Tag=u8(0,4,5)@4;_:[3]u8@5}/8@20;_:[4]u8@36;id:u64@40}/48"}
+// Save_Unit, saveload.odin:37: 48 bytes.
+save_unit_pod :: godot.Pod(Save_Unit){layout = "Save_Unit{pos:Vector3@0;hp:f32@12;kind:Save_Kind_Tag=u8(Ant=0,Bee=4,Cat=5)@16;alive:bool@17;_:[2]u8@18;leaves:[2]Save_Leaf{on:b8@0;_:[3]u8@1;kind:Save_Kind_Tag=u8(Ant=0,Bee=4,Cat=5)@4;_:[3]u8@5}/8@20;_:[4]u8@36;id:u64@40}/48"}
 #assert(intrinsics.type_struct_field_count(Save_Unit) == 8, "Save_Unit: odin_podgen.py read 8 fields: rerun it")
 #assert(size_of(Save_Unit) == 48, "Save_Unit: its fields sum to 48 bytes and Odin pads it past that: add padding fields such as _: [3]u8 where Odin aligns")
 #assert(offset_of(Save_Unit, pos) == 0, "Save_Unit.pos: its fields before sum to 0 bytes and Odin aligns it past that: add a padding field before it")
@@ -30,7 +30,7 @@ save_unit_pod :: godot.Pod(Save_Unit){layout = "Save_Unit{pos:Vector3@0;hp:f32@1
 #assert(offset_of(Save_Unit, id) == 40, "Save_Unit.id: its fields before sum to 40 bytes and Odin aligns it past that: add a padding field before it")
 #assert(size_of(intrinsics.type_field_type(Save_Unit, "id")) == 8, "Save_Unit.id: odin_podgen.py read u64 as 8 bytes: rerun it")
 
-// Save_Unit_V1, saveload.odin:49: 16 bytes.
+// Save_Unit_V1, saveload.odin:50: 16 bytes.
 save_unit_v1_pod :: godot.Pod(Save_Unit_V1){layout = "Save_Unit_V1{pos:Vector3@0;hp:f32@12}/16"}
 #assert(intrinsics.type_struct_field_count(Save_Unit_V1) == 2, "Save_Unit_V1: odin_podgen.py read 2 fields: rerun it")
 #assert(size_of(Save_Unit_V1) == 16, "Save_Unit_V1: its fields sum to 16 bytes and Odin pads it past that: add padding fields such as _: [3]u8 where Odin aligns")
@@ -39,7 +39,7 @@ save_unit_v1_pod :: godot.Pod(Save_Unit_V1){layout = "Save_Unit_V1{pos:Vector3@0
 #assert(offset_of(Save_Unit_V1, hp) == 12, "Save_Unit_V1.hp: its fields before sum to 12 bytes and Odin aligns it past that: add a padding field before it")
 #assert(size_of(intrinsics.type_field_type(Save_Unit_V1, "hp")) == 4, "Save_Unit_V1.hp: odin_podgen.py read f32 as 4 bytes: rerun it")
 
-// enum Save_Kind_Tag, saveload.odin:21.
+// enum Save_Kind_Tag, saveload.odin:22.
 #assert(size_of(Save_Kind_Tag) == 1, "Save_Kind_Tag: odin_podgen.py read it as enum u8: rerun it")
 #assert(len(Save_Kind_Tag) == 3, "Save_Kind_Tag: odin_podgen.py read 3 values: rerun it")
 #assert(int(Save_Kind_Tag.Ant) == 0, "Save_Kind_Tag.Ant: odin_podgen.py read it as 0: rerun it")

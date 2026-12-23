@@ -248,7 +248,7 @@ vector2_distance_to :: proc "contextless" (self: ^Vector2, to: Vector2) -> f64 {
 vector2_distance_squared_to :: proc "contextless" (self: ^Vector2, to: Vector2) -> f64 { d := self^ - to; return f64(v_dot(d, d)) }
 vector2_length :: proc "contextless" (self: ^Vector2) -> f64 { return f64(m_sqrt(v_dot(self^, self^))) }
 vector2_length_squared :: proc "contextless" (self: ^Vector2) -> f64 { return f64(v_dot(self^, self^)) }
-vector2_limit_length :: proc "contextless" (self: ^Vector2, length: f64) -> Vector2 { return v_limit_length(self^, f32(length)) }
+vector2_limit_length :: proc "contextless" (self: ^Vector2, length: f64 = 1.0) -> Vector2 { return v_limit_length(self^, f32(length)) }
 vector2_normalized :: proc "contextless" (self: ^Vector2) -> Vector2 { return v_normalized(self^, V2_NOT_FINITE) }
 vector2_is_normalized :: proc "contextless" (self: ^Vector2) -> bool { return v_is_normalized(self^) }
 vector2_is_equal_approx :: proc "contextless" (self: ^Vector2, to: Vector2) -> bool { return m_is_equal_approx(self.x, to.x) && m_is_equal_approx(self.y, to.y) }
@@ -348,7 +348,7 @@ vector3_distance_to :: proc "contextless" (self: ^Vector3, to: Vector3) -> f64 {
 vector3_distance_squared_to :: proc "contextless" (self: ^Vector3, to: Vector3) -> f64 { d := to - self^; return f64(v_dot(d, d)) }
 vector3_length :: proc "contextless" (self: ^Vector3) -> f64 { return f64(m_sqrt(v_dot(self^, self^))) }
 vector3_length_squared :: proc "contextless" (self: ^Vector3) -> f64 { return f64(v_dot(self^, self^)) }
-vector3_limit_length :: proc "contextless" (self: ^Vector3, length: f64) -> Vector3 { return v_limit_length(self^, f32(length)) }
+vector3_limit_length :: proc "contextless" (self: ^Vector3, length: f64 = 1.0) -> Vector3 { return v_limit_length(self^, f32(length)) }
 vector3_normalized :: proc "contextless" (self: ^Vector3) -> Vector3 { return v_normalized(self^, V3_NOT_FINITE) }
 vector3_is_normalized :: proc "contextless" (self: ^Vector3) -> bool { return v_is_normalized(self^) }
 vector3_is_equal_approx :: proc "contextless" (self: ^Vector3, to: Vector3) -> bool {
@@ -440,7 +440,7 @@ vector3_octahedron_decode :: proc "contextless" (uv: Vector2) -> Vector3 {
 @(private) v3_rotated :: #force_inline proc "contextless" (v, axis: Vector3, angle: f32) -> Vector3 {
 	if math_checks && !v_is_normalized(axis) {
 		math_error("The axis Vector3 must be normalized.")
-		return {v_dot(B_IDENTITY.x, v), v_dot(B_IDENTITY.y, v), v_dot(B_IDENTITY.z, v)}
+		return {v_dot(Basis_IDENTITY.x, v), v_dot(Basis_IDENTITY.y, v), v_dot(Basis_IDENTITY.z, v)}
 	}
 	sine, cosine := m_sincos(angle)
 	b := b_axis_sin_cos(axis, sine, cosine)

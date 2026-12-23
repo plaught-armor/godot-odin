@@ -334,6 +334,7 @@ initialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 // makes. Name the engine classes your code constructs, loads or calls into; a profile without one
 // compiles it out. Call it from `register`.
 uses_classes :: proc(names: ..cstring) {
+	context.allocator = ctx.allocator
 	append(&classes_used, ..names)
 }
 
@@ -455,6 +456,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	}
 	clear(&owned_rpcs)
 	name_cache_close()
+	containers_close()
 	thread_end_close()
 	crash_report_uninstall()
 }
@@ -477,6 +479,7 @@ class_plain :: proc($T: typeid, name, parent: cstring, notification: proc(self: 
 
 @(private)
 class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self: ^T, what: i64), options: Options(T), loc := #caller_location) -> ^Class(T) {
+	context.allocator = ctx.allocator
 	#assert(align_of(T) <= HEADER)
 	c := new(Class(T))
 	gde.string_name_new_with_utf8_chars(&c.name, name)
@@ -562,10 +565,10 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	}
 	// Makes the instance behind `object`: the header and a `T` as `fields` sets it.
 	attach :: proc "contextless" (c: ^Class(T), object: gde.ObjectPtr) -> gde.ClassInstancePtr {
-		h := (^Header)(static_alloc(uint(HEADER + size_of(T))))
+		l := &c.layout
+		h := (^Header)(static_alloc(uint(HEADER + size_of(T) + l.extra)))
 		h^ = {object = Object(object), class = c}
 		self := rawptr(uintptr(h) + HEADER)
-		l := &c.layout
 		if l.template != nil {
 			intrinsics.mem_copy(self, l.template, size_of(T))
 		} else {
@@ -835,11 +838,13 @@ set_hint_string :: proc "contextless" (info: ^gde.PropertyInfo, text: string) {
 	(^String)(info.hint_string)^ = string_of(text)
 }
 
-// Makes `f` class `c`'s override of the engine virtual `name` with API hash `hash`. The generated
+// Makes `f` class `c`'s override of the virtual `name` of the engine class `engine_class`, with API
+// hash `hash`. The class must extend that one, and override a virtual once. The generated
 // `override_<class><virtual>` procs call this with the hash and a signature checked against the
 // virtual's; arguments and the return cross as they do for a method's ptrcall. `f` is a constant, so
 // each override gets its own trampoline that calls `f` directly, and the engine calls that.
-override :: proc(c: ^Class($T), name: cstring, hash: u32, $f: $P) where intrinsics.type_is_proc(P) {
+override :: proc(c: ^Class($T), engine_class, name: cstring, hash: u32, $f: $P) where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^T)
 	RET :: intrinsics.type_proc_return_count(P)
 	call :: proc "c" (instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
@@ -855,15 +860,47 @@ override :: proc(c: ^Class($T), name: cstring, hash: u32, $f: $P) where intrinsi
 	}
 	v := new(Virtual)
 	gde.string_name_new_with_utf8_chars(&v.name, name)
+	check_override(c.title, c.parent, c.virtuals[:], engine_class, name, v.name)
 	v.hash = hash
 	v.call = call
 	append(&c.virtuals, v)
 	append(&owned, &v.name)
 }
 
+// Stops at an override the engine would never call: of a class the overriding one does not extend, or
+// a second one of a virtual, where the first would win.
+@(private)
+check_override :: proc(title: string, parent: StringName, virtuals: []^Virtual, engine_class, name: cstring, name_sn: StringName) {
+	owner := name_of(string(engine_class))
+	defer destroy[.STRING_NAME](&owner)
+	if !class_db_is_parent_class(class_db_singleton(), parent, owner) {
+		fmt.panicf("godot_odin: class %s cannot override %s.%s: it does not extend %s", title, engine_class, name, engine_class)
+	}
+	for v in virtuals {
+		if same_name(v.name, name_sn) { fmt.panicf("godot_odin: class %s overrides %s.%s twice", title, engine_class, name) }
+	}
+}
+
 // The engine object behind an instance's `self`.
 object_of :: #force_inline proc "contextless" (self: ^$T) -> Object {
 	return (^Header)(uintptr(self) - HEADER).object
+}
+
+// The engine object behind `self` on its way to the engine. Only an instance the engine or
+// `make_instance` made has one: a pointer to anything else stops here, by name, where the engine
+// would take whatever lies in front of it for an object.
+@(private)
+instance_object :: #force_inline proc "contextless" (self: ^$T) -> rawptr {
+	h := (^Header)(uintptr(self) - HEADER)
+	c := class_slot(T)^
+	if c == nil || h.class != c { not_an_instance(T) }
+	return rawptr(h.object)
+}
+
+@(private, cold)
+not_an_instance :: #force_no_inline proc "contextless" ($T: typeid) -> ! {
+	context = here()
+	fmt.panicf("godot_odin: this ^%v is no instance the engine knows; make one with make_instance", typeid_of(T))
 }
 
 // A new instance of the registered class `T`. A RefCounted one starts with one reference, which
@@ -963,6 +1000,7 @@ add_rpc :: proc(c: ^Class($T), name: cstring, rpc: RPC) {
 // `rpc` with a mode makes an instance method of a Node class callable over the network, as
 // GDScript's `@rpc` does: every instance gets the config as it is made.
 method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defaults: []any = nil, rpc: RPC = {}) where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	N :: intrinsics.type_proc_parameter_count(P)
 	PT :: ^T
 	when N > 0 { SELF :: intrinsics.type_proc_parameter_type(P, 0) == PT } else { SELF :: false }
@@ -1125,12 +1163,22 @@ Params :: struct {
 }
 
 @(private)
-describe_param :: proc($A: typeid, k: int, d: ^Params) {
+describe_param :: proc {
+	describe_param_type,
+	describe_param_whole,
+}
+
+@(private)
+describe_param_type :: proc($A: typeid, k: int, types: ^[MAX_ARGS]gde.VariantType) {
 	// A vararg rest takes no slot; `method` checks it was the last parameter.
-	when A == []Variant {
-		d.types[k] = .VARIANT_MAX
-	} else {
-		d.types[k] = variant_type(A)
+	when A == []Variant { types[k] = .VARIANT_MAX } else { types[k] = variant_type(A) }
+}
+
+// For registration alone: `info_of` keeps names in `owned`, which only the main thread may add to.
+@(private)
+describe_param_whole :: proc($A: typeid, k: int, d: ^Params) {
+	describe_param_type(A, k, &d.types)
+	when A != []Variant {
 		d.metas[k] = variant_meta(A)
 		d.infos[k] = info_of(A, &d.names[k])
 	}
@@ -1238,6 +1286,7 @@ signal :: proc{signal_typed, signal_args}
 
 @(private)
 signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P) where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	N :: intrinsics.type_proc_parameter_count(P)
 	#assert(N <= MAX_ARGS, "godot_odin: too many signal parameters")
 	#assert(intrinsics.type_proc_return_count(P) == 0, "godot_odin: a signal returns nothing")
@@ -1251,17 +1300,19 @@ signal_typed :: proc(c: ^Class($T), name: cstring, $P: typeid) -> TypedSignal(P)
 		}
 	}
 	describe_params(P, 0, &d)
-	for i in 0 ..< N { assert(d.types[i] != .VARIANT_MAX, "godot_odin: a signal takes no vararg rest") }
+	for t in d.types { assert(t != .VARIANT_MAX, "godot_odin: a signal takes no vararg rest") }
 	signal_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(signal_name, name)
 	gde.classdb_register_extension_class_signal(library, &c.name, signal_name, &d.infos[0], gde.Int(N))
-	for i in 0 ..< N { destroy[.STRING_NAME](&d.names[i]) }
+	// `0 ..< 0` on constants does not compile.
+	when N > 0 { for i in 0 ..< N { destroy[.STRING_NAME](&d.names[i]) } }
 	append(&owned, signal_name)
 	return {signal_name}
 }
 
 @(private)
 signal_args :: proc(c: ^Class($T), name: cstring, args: ..Arg) -> ^StringName {
+	context.allocator = ctx.allocator
 	signal_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(signal_name, name)
 	infos: [MAX_ARGS]gde.PropertyInfo
@@ -1314,6 +1365,7 @@ connect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P, flags: Obje
 // about a script that leaves it out. Odin calls it with `call_script` and the name returned.
 script_virtual :: proc(c: ^Class($T), name: cstring, $P: typeid, args: []cstring = nil, required := false) -> ^StringName
 	where intrinsics.type_is_proc(P) {
+	context.allocator = ctx.allocator
 	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^T)
 	ARGS :: intrinsics.type_proc_parameter_count(P) - 1
 	RET :: intrinsics.type_proc_return_count(P)
@@ -1374,6 +1426,7 @@ call_script :: proc "contextless" (self: ^$T, name: ^StringName, args: ..Variant
 // Gives class `c` to the editor as a plugin; `c` must extend EditorPlugin. Call it from `entry`'s
 // `editor` proc, after `class`. It leaves the editor before the class unregisters.
 editor_plugin :: proc(c: ^Class($T)) {
+	context.allocator = ctx.allocator
 	main_only("editor_plugin")
 	assert(registering_editor, "godot_odin: editor_plugin runs in entry's editor proc")
 	gde.editor_add_plugin(&c.name)
@@ -1382,14 +1435,20 @@ editor_plugin :: proc(c: ^Class($T)) {
 
 // Makes `object` the engine singleton `name`, which GDScript reaches as a global and Odin through
 // `singleton`. Call it from `register`. The name is taken back at unload, before `unload` runs;
-// the object stays the caller's to free, in `unload` or after.
+// the object stays the caller's to free, in `unload` or after. A name that is taken or no identifier
+// logs the engine's error, and whoever has it keeps it.
 register_singleton :: proc(name: cstring, object: Object) {
+	context.allocator = ctx.allocator
 	assert(object != nil, "godot_odin: a singleton needs an object")
 	singleton_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(singleton_name, name)
-	engine_register_singleton(engine_singleton(), singleton_name^, object)
 	append(&owned, singleton_name)
-	append(&singletons, singleton_name)
+	// The engine refuses a name that is taken or no identifier. Such a name is not ours to take back:
+	// at unload it would take another owner's singleton away.
+	engine := engine_singleton()
+	taken := engine_has_singleton(engine, singleton_name^)
+	engine_register_singleton(engine, singleton_name^, object)
+	if !taken && engine_has_singleton(engine, singleton_name^) { append(&singletons, singleton_name) }
 }
 
 // A PropertyInfo for Odin type `A` named `name`; an engine class argument names its class.

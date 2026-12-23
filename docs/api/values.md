@@ -53,6 +53,65 @@ Speeds of the helpers are in [Timings](#timings) at the end.
 | `dictionary_find_key`, `_keys`, `_values` | Replace the generated bindings: walk the hash map in place. The engine is called for a value `find_key` does not compare itself, and for the keys or values of a typed Dictionary. |
 | `TypedArray(T)`, `TypedDictionary(K, V)` | An Array or Dictionary the engine types to `T`, or to `K` and `V`. Each is its container through `using untyped`, so it passes wherever an `Array` or `^Array` (`Dictionary` or `^Dictionary`) is taken; `.untyped` names the container. An untyped container becomes one only by an explicit `godot.TypedArray(godot.Node){a}`, which states, and does not check, that the engine types `a` to `T`. |
 
+### Unset containers
+
+An `Array` or `Dictionary` that nothing has set, such as a local or a struct field left at zero, is
+an empty container everywhere, as in GDScript:
+
+- Every proc and method that reads one finds it empty.
+- A write to one through its address (`array_append(&a, x)`, `dict_set(&d, k, v)`) makes the
+  container in place first. Destroy it as any other.
+- Handed to the engine, as an argument, an answer or a Variant, it arrives as a new empty container.
+
+A write to an unset `TypedArray` or `TypedDictionary` makes an untyped one, since the write sees only
+the `Array` or `Dictionary` inside. Start a typed local with `array_typed_of` or `dict_typed_of`,
+which take an empty slice. A typed field of a registered struct starts typed by itself.
+
+### Comparing
+
+`==` does not compile on a String, NodePath, Array, Dictionary, packed array or Variant, and none of
+them can be a map key: Odin would compare the pointers inside, and two Strings of the same text have
+two. Use:
+
+- `string_equal(&a, &b)` for two Strings, `string_equal_text(&s, "text")` for a String and Odin text.
+- `variant_eval(.EQUAL, &a, &b)` for all others, each side in a Variant. It gives GDScript's `==`.
+- A StringName as the map key where you would take a String. StringName, RID, Callable and Signal
+  keep `==`, which is the engine's answer.
+
+### Products
+
+`godot.mul(a, b)` is GDScript's `a * b` for the types Odin's `*` does not take, with the engine's bits:
+
+```odin
+half := godot.quaternion_from_euler({0, math.PI / 2, 0})
+turn := godot.mul(half, half) // half a turn about y
+```
+
+| Left | Right |
+|---|---|
+| Transform2D | Transform2D, Vector2, Rect2, PackedVector2Array, `f64` |
+| Vector2, Rect2, PackedVector2Array | Transform2D |
+| Transform3D | Transform3D, Vector3, AABB, Plane, PackedVector3Array, `f64` |
+| Vector3, AABB, Plane, PackedVector3Array | Transform3D |
+| Basis | Basis, Vector3, `f64` |
+| Quaternion | Quaternion, Vector3, `f64` |
+| Vector3 | Basis, Quaternion |
+| `f64` | Quaternion |
+| Projection | Projection, Vector4 |
+| Vector4 | Projection |
+
+- On the left, a transform, basis, quaternion or projection applies itself to the right side. On the
+  right it applies its inverse: `godot.mul(v, t)` takes `v` into the space of `t`. As in GDScript, that
+  inverse is right only for a rotation with no scale or skew (a Plane excepted). For the others write
+  `godot.mul(godot.transform3d_affine_inverse(&t), v)`.
+- A product with a packed array is a new array, which you destroy or return.
+- For a whole number write `godot.mul(t, f64(n))`.
+- Each pair has a proc of its own, such as `transform3d_mul_vector3`, or `mul_vector3` in the
+  `Transform3D` package.
+
+A Quaternion is a struct of `x`, `y`, `z` and `w`. For arithmetic on its components, go through an array:
+`transmute(godot.Quaternion)(transmute([4]f32)q * 0.5)`.
+
 ### Any Variant, as GDScript
 
 | Proc | Use |

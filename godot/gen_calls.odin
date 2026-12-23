@@ -83,9 +83,10 @@ invoke_void :: #force_inline proc(f: $P, $SELF, $PTR: bool, c: ^Call) {
 	}
 }
 
-// Describes each parameter of `P` from index `FIRST` on into `d`, by `describe_param`.
+// Describes each parameter of `P` from index `FIRST` on into `d`, by `describe_param`: a `Params`, or
+// the types alone.
 @(private)
-describe_params :: proc($P: typeid, $FIRST: int, d: ^Params) {
+describe_params :: proc($P: typeid, $FIRST: int, d: ^$D) {
 	N :: intrinsics.type_proc_parameter_count(P)
 	when N > FIRST + 0 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 0), 0, d) }
 	when N > FIRST + 1 { describe_param(intrinsics.type_proc_parameter_type(P, FIRST + 1), 1, d) }

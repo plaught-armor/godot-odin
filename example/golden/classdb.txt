@@ -10,6 +10,13 @@ class AbstractSheet : Resource
     get get_pages set set_pages
   method get_pages() -> int usage=6 flags=5
   method set_pages(value: int usage=6) -> Nil usage=6 flags=1
+class ApiCheck : RefCounted
+  method builtin_constants() -> Dictionary usage=6 flags=1
+  method class_constants() -> Dictionary usage=6 flags=1
+  method default_calls() -> Dictionary usage=6 flags=1
+  method default_values() -> Array usage=6 flags=1
+  method defaults() -> Dictionary usage=6 flags=1
+  method version() -> Vector2i usage=6 flags=1
 class AudioCheck : Object (not instantiable)
   method counts() -> String usage=6 flags=33
   method gain_alive() -> int usage=6 flags=33
@@ -150,6 +157,7 @@ class Bag : RefCounted
   method misuse_bounds(i: int usage=6) -> int usage=6 flags=1
   method misuse_bounds_contextless(i: int usage=6) -> int usage=6 flags=1
   method misuse_co_overflow(depth: int usage=6) -> int usage=6 flags=1
+  method misuse_co_stride(depth: int usage=6) -> int usage=6 flags=1
   method misuse_heap() -> Nil usage=6 flags=1
   method misuse_null(at: int usage=6) -> Nil usage=6 flags=1
   method misuse_odin_parent(child: String usage=6, parent: String usage=6) -> Nil usage=6 flags=1
@@ -224,6 +232,9 @@ class Bag : RefCounted
   method physics_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
   method press_button(button: Object class=Button usage=6, on: bool usage=6) -> Nil usage=6 flags=1
   method proc_total() -> int usage=6 flags=33
+  method products_2d(a: Transform2D usage=6, b: Transform2D usage=6, v: Vector2 usage=6, r: Rect2 usage=6, ps: PackedVector2Array usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
+  method products_3d(a: Transform3D usage=6, b: Transform3D usage=6, v: Vector3 usage=6, box: AABB usage=6, plane: Plane usage=6, ps: PackedVector3Array usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
+  method products_turns(a: Basis usage=6, b: Basis usage=6, p: Quaternion usage=6, q: Quaternion usage=6, m: Projection usage=6, n: Projection usage=6, v: Vector3 usage=6, w: Vector4 usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
   method put(d: Dictionary usage=6, key: Nil usage=131078, value: Nil usage=131078) -> bool usage=6 flags=1
   method range_of(n: int usage=6) -> Array usage=6 flags=1
   method ray_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
@@ -395,12 +406,40 @@ class Bag : RefCounted
   instance property slot_1: int usage=6
   instance property slot_2: int usage=6
   instance property slot_3: int usage=6
+class Blank : RefCounted
+  property rows: Array usage=6
+    get get_rows set set_rows
+  property marks: Array hint=23 "2:" usage=6
+    get get_marks set set_marks
+  property names: Dictionary usage=6
+    get get_names set set_names
+  property heard: int usage=268435460
+    get get_heard set 
+  method ages() -> Dictionary hint=38 "String;int" usage=6 flags=1
+  method boxed() -> Nil usage=131078 flags=1
+  method drop() -> Nil usage=6 flags=1
+  method get_heard() -> int usage=6 flags=5
+  method get_marks() -> Array hint=31 "int" usage=6 flags=5
+  method get_names() -> Dictionary usage=6 flags=5
+  method get_rows() -> Array usage=6 flags=5
+  method gives() -> int usage=6 flags=1
+  method ints() -> Array hint=31 "int" usage=6 flags=1
+  method list() -> Array usage=6 flags=1
+  method listen() -> int usage=6 flags=1
+  method reads() -> int usage=6 flags=1
+  method set_marks(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_names(value: Dictionary usage=6) -> Nil usage=6 flags=1
+  method set_rows(value: Array usage=6) -> Nil usage=6 flags=1
+  method table() -> Dictionary usage=6 flags=1
+  method writes() -> int usage=6 flags=1
+  signal emptied() -> Nil usage=6 flags=1
 class ExamplePlugin : EditorPlugin (not instantiable)
 class Ghost : Node
   property seen: int usage=6
     get get_seen set set_seen
   method get_seen() -> int usage=6 flags=5
   method set_seen(value: int usage=6) -> Nil usage=6 flags=1
+class Glyphs : TextServerExtension
 class Hints : RefCounted
   property Text: Nil usage=128
   property notes: String hint=18 "" usage=6
@@ -456,6 +495,13 @@ class Hints : RefCounted
   method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
 class Looper : RefCounted
+  method fill(a: Array usage=6, v: Nil usage=131078) -> Nil usage=6 flags=1
+  method hook_on_temp() -> Callable usage=6 flags=1
+  method merge(d: Dictionary usage=6, other: Dictionary usage=6) -> Nil usage=6 flags=1
+  method put(a: Array usage=6, index: int usage=6, v: Nil usage=131078) -> Nil usage=6 flags=1
+  method put_key(d: Dictionary usage=6, key: Nil usage=131078, v: Nil usage=131078) -> Nil usage=6 flags=1
+  method resize(a: Array usage=6, size: int usage=6) -> Nil usage=6 flags=1
+  method scribble() -> Nil usage=6 flags=1
   method walk(over: Nil usage=131078, body: Callable usage=6) -> int usage=6 flags=1
 class Sleeper : Node
   method cancel() -> Nil usage=6 flags=1
@@ -467,6 +513,39 @@ class Sleeper : Node
   method wait_unload() -> Nil usage=6 flags=33
   method wait_walker(walker: Object usage=6) -> Nil usage=6 flags=1
   method waiting() -> bool usage=6 flags=1
+class Started : RefCounted
+  property turn: Transform3D usage=6
+    get get_turn set set_turn
+  property flat: Transform2D usage=6
+    get get_flat set set_flat
+  property basis: Basis usage=6
+    get get_basis set set_basis
+  property spin: Quaternion usage=6
+    get get_spin set set_spin
+  property view: Projection usage=6
+    get get_view set set_view
+  property tint: Color usage=6
+    get get_tint set set_tint
+  property label: String usage=6
+    get get_label set set_label
+  property at: Vector3 usage=6
+    get get_at set set_at
+  method get_at() -> Vector3 usage=6 flags=5
+  method get_basis() -> Basis usage=6 flags=5
+  method get_flat() -> Transform2D usage=6 flags=5
+  method get_label() -> String usage=6 flags=5
+  method get_spin() -> Quaternion usage=6 flags=5
+  method get_tint() -> Color usage=6 flags=5
+  method get_turn() -> Transform3D usage=6 flags=5
+  method get_view() -> Projection usage=6 flags=5
+  method set_at(value: Vector3 usage=6) -> Nil usage=6 flags=1
+  method set_basis(value: Basis usage=6) -> Nil usage=6 flags=1
+  method set_flat(value: Transform2D usage=6) -> Nil usage=6 flags=1
+  method set_label(value: String usage=6) -> Nil usage=6 flags=1
+  method set_spin(value: Quaternion usage=6) -> Nil usage=6 flags=1
+  method set_tint(value: Color usage=6) -> Nil usage=6 flags=1
+  method set_turn(value: Transform3D usage=6) -> Nil usage=6 flags=1
+  method set_view(value: Projection usage=6) -> Nil usage=6 flags=1
 class Swarm : MultiMeshInstance3D
   property count: int hint=1 "1,100000" usage=6
     get get_count set set_count
@@ -512,38 +591,106 @@ class Tagged : Node
     get get_peer set set_peer
   property peers: Array hint=23 "24/34:TaggedPeer" usage=6
     get get_peers set set_peers
+  property steps: Array hint=23 "2/1:0.0,10.0,1.0" usage=6
+    get get_steps set set_steps
+  property picks: Array hint=23 "21/2:Red,Green" usage=6
+    get get_picks set set_picks
+  property weights: PackedFloat32Array hint=23 "3/1:0.0,1.0,0.1,or_greater" usage=6
+    get get_weights set set_weights
+  property images: PackedStringArray hint=23 "4/13:*.png" usage=6
+    get get_images set set_images
+  property pages: PackedStringArray hint=23 "4/18:monospace,no_wrap" usage=6
+    get get_pages set set_pages
+  property pick: StringName hint=2 "Red,Green" usage=6
+    get get_pick set set_pick
+  property page: String hint=18 "monospace" usage=6
+    get get_page set set_page
+  property table: Dictionary hint=18 "" usage=6
+    get get_table set set_table
+  property ratio: float hint=1 "0,1,0.1,suffix:m:s" usage=268435460
+    get get_ratio set set_ratio
+  property slots: Array hint=31 "int" usage=6
+    get get_slots set set_slots
+  property chain: float hint=5 "" usage=6
+    get get_chain set set_chain
+  property hue: int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65538
+    get get_hue set set_hue
+  property Fur, and skin: Nil hint=0 "fur_" usage=64
+  property fur_len: float usage=6
+    get get_fur_len set set_fur_len
+  property Top: Nil hint=0 "fur_t" usage=256
+  property fur_top: float usage=6
+    get get_fur_top set set_fur_top
+  property Bare: Nil usage=64
+  property bare: float usage=6
+    get get_bare set set_bare
+  property Salt, pepper: Nil usage=64
+  property comma: float usage=6
+    get get_comma set set_comma
+  method get_bare() -> float usage=6 flags=5
   method get_by_name() -> Dictionary hint=38 "String;Node2D" usage=6 flags=5
   method get_by_node() -> Dictionary hint=38 "Node2D;int" usage=6 flags=5
   method get_bytes() -> PackedByteArray usage=6 flags=5
+  method get_chain() -> float usage=6 flags=5
+  method get_comma() -> float usage=6 flags=5
   method get_curves() -> Array hint=31 "Curve" usage=6 flags=5
+  method get_fur_len() -> float usage=6 flags=5
+  method get_fur_top() -> float usage=6 flags=5
+  method get_hue() -> int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542 flags=5
+  method get_images() -> PackedStringArray usage=6 flags=5
   method get_ints() -> Array hint=31 "int" usage=6 flags=5
   method get_looks() -> Dictionary hint=38 "String;Curve" usage=6 flags=5
   method get_loose() -> Dictionary hint=38 "String;Variant" usage=6 flags=5
   method get_marked() -> int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=518 flags=5
   method get_nodes() -> Array hint=31 "Node2D" usage=6 flags=5
+  method get_page() -> String hint=18 "monospace" usage=6 flags=5
+  method get_pages() -> PackedStringArray usage=6 flags=5
   method get_peer() -> Object class=TaggedPeer hint=34 "TaggedPeer" usage=6 flags=5
   method get_peers() -> Array hint=31 "TaggedPeer" usage=6 flags=5
+  method get_pick() -> StringName hint=2 "Red,Green" usage=6 flags=5
   method get_picked() -> int hint=6 "Timid:1" usage=6 flags=5
+  method get_picks() -> Array hint=31 "StringName" usage=6 flags=5
+  method get_ratio() -> float usage=6 flags=5
   method get_refs() -> Array hint=31 "RefCounted" usage=6 flags=5
   method get_seen() -> int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542 flags=5
   method get_shown() -> int hint=2 "Quiet:0,Loud:1" usage=6 flags=5
+  method get_slots() -> Array hint=31 "int" usage=6 flags=5
+  method get_steps() -> Array hint=31 "int" usage=6 flags=5
+  method get_table() -> Dictionary hint=18 "" usage=6 flags=5
   method get_temper() -> int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542 flags=5
   method get_traits() -> int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=518 flags=5
+  method get_weights() -> PackedFloat32Array usage=6 flags=5
+  method set_bare(value: float usage=6) -> Nil usage=6 flags=1
   method set_by_name(value: Dictionary hint=38 "String;Node2D" usage=6) -> Nil usage=6 flags=1
   method set_by_node(value: Dictionary hint=38 "Node2D;int" usage=6) -> Nil usage=6 flags=1
   method set_bytes(value: PackedByteArray usage=6) -> Nil usage=6 flags=1
+  method set_chain(value: float usage=6) -> Nil usage=6 flags=1
+  method set_comma(value: float usage=6) -> Nil usage=6 flags=1
   method set_curves(value: Array hint=31 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_fur_len(value: float usage=6) -> Nil usage=6 flags=1
+  method set_fur_top(value: float usage=6) -> Nil usage=6 flags=1
+  method set_hue(value: int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542) -> Nil usage=6 flags=1
+  method set_images(value: PackedStringArray usage=6) -> Nil usage=6 flags=1
   method set_ints(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
   method set_looks(value: Dictionary hint=38 "String;Curve" usage=6) -> Nil usage=6 flags=1
   method set_loose(value: Dictionary hint=38 "String;Variant" usage=6) -> Nil usage=6 flags=1
   method set_nodes(value: Array hint=31 "Node2D" usage=6) -> Nil usage=6 flags=1
+  method set_page(value: String hint=18 "monospace" usage=6) -> Nil usage=6 flags=1
+  method set_pages(value: PackedStringArray usage=6) -> Nil usage=6 flags=1
   method set_peer(value: Object class=TaggedPeer hint=34 "TaggedPeer" usage=6) -> Nil usage=6 flags=1
   method set_peers(value: Array hint=31 "TaggedPeer" usage=6) -> Nil usage=6 flags=1
+  method set_pick(value: StringName hint=2 "Red,Green" usage=6) -> Nil usage=6 flags=1
   method set_picked(value: int hint=6 "Timid:1" usage=6) -> Nil usage=6 flags=1
+  method set_picks(value: Array hint=31 "StringName" usage=6) -> Nil usage=6 flags=1
+  method set_ratio(value: float usage=6) -> Nil usage=6 flags=1
   method set_refs(value: Array hint=31 "RefCounted" usage=6) -> Nil usage=6 flags=1
   method set_shown(value: int hint=2 "Quiet:0,Loud:1" usage=6) -> Nil usage=6 flags=1
+  method set_slots(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_steps(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_table(value: Dictionary hint=18 "" usage=6) -> Nil usage=6 flags=1
   method set_temper(value: int class=Tagged.Temper hint=2 "Calm:0,Cross:1" usage=65542) -> Nil usage=6 flags=1
   method set_traits(value: int class=Tagged.Trait hint=6 "Shy:1,Loud:2" usage=518) -> Nil usage=6 flags=1
+  method set_weights(value: PackedFloat32Array usage=6) -> Nil usage=6 flags=1
   enum Temper: CALM, CROSS
   enum Trait (bitfield): SHY, LOUD
   constant CALM = 0
@@ -601,8 +748,27 @@ class TaggedPeer : Node
     get get_by_owner set set_by_owner
   method get_by_owner() -> Dictionary hint=38 "Tagged;TaggedPeer" usage=6 flags=5
   method get_owned_by() -> Object class=Tagged hint=34 "Tagged" usage=6 flags=5
+  method on_renamed() -> Nil usage=6 flags=1
   method set_by_owner(value: Dictionary hint=38 "Tagged;TaggedPeer" usage=6) -> Nil usage=6 flags=1
   method set_owned_by(value: Object class=Tagged hint=34 "Tagged" usage=6) -> Nil usage=6 flags=1
+class TaggedWatch : Node
+  property target: Object class=Node2D hint=34 "Node2D" usage=6
+    get get_target set set_target
+  property peer: Object class=TaggedPeer hint=34 "TaggedPeer" usage=6
+    get get_peer set set_peer
+  property any: Object class=Object usage=0
+    get get_any set set_any
+  property seen: Object class=Node2D hint=34 "Node2D" usage=268435460
+    get get_seen set 
+  method get_any() -> Object class=Object usage=6 flags=5
+  method get_peer() -> Object class=TaggedPeer hint=34 "TaggedPeer" usage=6 flags=5
+  method get_seen() -> Object class=Node2D hint=34 "Node2D" usage=6 flags=5
+  method get_target() -> Object class=Node2D hint=34 "Node2D" usage=6 flags=5
+  method look(to: Object class=Node2D usage=6) -> Nil usage=6 flags=1
+  method read_target() -> Object class=Node2D usage=6 flags=1
+  method set_any(value: Object class=Object usage=6) -> Nil usage=6 flags=1
+  method set_peer(value: Object class=TaggedPeer hint=34 "TaggedPeer" usage=6) -> Nil usage=6 flags=1
+  method set_target(value: Object class=Node2D hint=34 "Node2D" usage=6) -> Nil usage=6 flags=1
 class Taker : Node
   property saw: String usage=6
     get get_saw set set_saw
@@ -727,9 +893,43 @@ class ToneStream : AudioStream
   method get_frequency() -> float hint=1 "20,2000,1" usage=6 flags=5
   method set_amplitude(value: float hint=1 "0,1,0.01" usage=6) -> Nil usage=6 flags=1
   method set_frequency(value: float hint=1 "20,2000,1" usage=6) -> Nil usage=6 flags=1
+class Unstarted : RefCounted
+  property turn: Transform3D usage=6
+    get get_turn set set_turn
+  property flat: Transform2D usage=6
+    get get_flat set set_flat
+  property basis: Basis usage=6
+    get get_basis set set_basis
+  property spin: Quaternion usage=6
+    get get_spin set set_spin
+  property view: Projection usage=6
+    get get_view set set_view
+  property tint: Color usage=6
+    get get_tint set set_tint
+  property label: String usage=6
+    get get_label set set_label
+  property at: Vector3 usage=6
+    get get_at set set_at
+  method get_at() -> Vector3 usage=6 flags=5
+  method get_basis() -> Basis usage=6 flags=5
+  method get_flat() -> Transform2D usage=6 flags=5
+  method get_label() -> String usage=6 flags=5
+  method get_spin() -> Quaternion usage=6 flags=5
+  method get_tint() -> Color usage=6 flags=5
+  method get_turn() -> Transform3D usage=6 flags=5
+  method get_view() -> Projection usage=6 flags=5
+  method set_at(value: Vector3 usage=6) -> Nil usage=6 flags=1
+  method set_basis(value: Basis usage=6) -> Nil usage=6 flags=1
+  method set_flat(value: Transform2D usage=6) -> Nil usage=6 flags=1
+  method set_label(value: String usage=6) -> Nil usage=6 flags=1
+  method set_spin(value: Quaternion usage=6) -> Nil usage=6 flags=1
+  method set_tint(value: Color usage=6) -> Nil usage=6 flags=1
+  method set_turn(value: Transform3D usage=6) -> Nil usage=6 flags=1
+  method set_view(value: Projection usage=6) -> Nil usage=6 flags=1
 class WalkMath : Object (not instantiable)
   method apply(f: Callable usage=6, x: float usage=6) -> float usage=6 flags=33
   method call_float(target: Object usage=6, method: StringName usage=6, x: float usage=6) -> float usage=6 flags=33
+  method co_call(body: Callable usage=6) -> Nil usage=131078 flags=33
   method co_cancel() -> Nil usage=6 flags=33
   method co_count(n: int usage=6) -> Nil usage=6 flags=33
   method co_resume() -> bool usage=6 flags=33

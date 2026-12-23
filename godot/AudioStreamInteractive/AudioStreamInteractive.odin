@@ -7,6 +7,8 @@ import "../../godot"
 
 AudioStreamInteractive :: godot.AudioStreamInteractive
 
+CLIP_ANY :: godot.AudioStreamInteractive_CLIP_ANY
+
 add_transition                  :: godot.audio_stream_interactive_add_transition
 erase_transition                :: godot.audio_stream_interactive_erase_transition
 get_clip_auto_advance           :: godot.audio_stream_interactive_get_clip_auto_advance

@@ -119,8 +119,10 @@ What a coroutine may hold across a wait:
 - Wait only at the depth the coroutine was resumed at, in the proc `start` ran, not in a callback
   it calls into the engine.
 
-Each coroutine has a 1 MiB stack with a guard page below it. An overflow stops the process with a
-crash report. Stacks are pooled: a coroutine that ends gives its stack to the next.
+Each coroutine has an 8 MiB stack, as the main thread does, so a scene load or a deep script
+recursion works in one too. That is address space: a coroutine takes memory only for the pages it has
+touched. An overflow stops the process with a crash report that says the coroutine's stack is full.
+Stacks are pooled: a coroutine that ends gives its stack to the next.
 
 ## Handles and sets
 
@@ -197,10 +199,11 @@ The library's context sends Odin's own reporting to the engine too:
 
 - `core:log` lines go through `engine_logger`: debug and info as `print`, warnings as `warn`, errors
   and fatal lines as `error`.
-- A `panic`, failed `assert` or failed type assertion goes through `assertion_failure`, which logs
-  it as `error` and stops the process.
-- A failed bounds check skips the context: Odin's runtime prints its index and range to stderr only,
-  then traps, which the crash report below catches.
+- A `panic`, failed `assert`, failed type assertion or failed bounds or slice check goes through
+  `assertion_failure`, which logs it as `error` and stops the process.
+- A failed bounds or slice check in a `"contextless"` proc has no context to go through: Odin's
+  runtime prints its index and range to stderr only, then traps, which the crash report below
+  catches.
 
 ### Crash reports
 
@@ -282,7 +285,8 @@ it cannot read.
 |---|---|
 | Engine classes are `distinct rawptr` | `godot.Node`, `godot.InputEventKey` |
 | Vectors and `Color` are `distinct [N]T` arrays, so arithmetic and swizzles work on them directly | `v := godot.Vector3{1, 2, 3}; v.xy * 2`, `c.rgb` |
-| Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child, false, .INTERNAL_MODE_DISABLED)` |
+| Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child)` |
+| An argument with a default value in Godot has the same default in Odin: leave it out, or name a later one. [Arguments without their default](defaults.md) lists the exceptions | `godot.node_add_child(node, child, internal = .INTERNAL_MODE_FRONT)` |
 | Singletons are `<class>_singleton()` | `godot.engine_singleton()` |
 | A class's own signals are `<class>_signal_<name>()`, a `TypedSignal` for `emit` and `connect` | `godot.base_button_signal_pressed()` |
 | Builtin methods are `<type>_<method>(&self, ...)` | `godot.callable_call(&f, arg)` |
@@ -291,6 +295,7 @@ it cannot read.
 | Vararg methods end in `rest: ..Variant`, which the caller keeps | `godot.object_call(obj, name, a, b)` |
 | Utility functions are `utility_<name>` | `godot.utility_print(v)`, the `@GlobalScope` functions |
 | Enums are `<Class>_<Enum>` | `godot.Node_InternalMode` |
+| Constants are `<Type>_<NAME>`, true Odin constants with the engine's values: a class's are untyped integers, a builtin type's have the type | `godot.Vector3_UP`, `godot.Color_RED`, `godot.Node_NOTIFICATION_READY` |
 | Raw interface | `gde.*` in `gdextension/`: function pointers and C types |
 
 Each binding resolves its engine pointer on its first call and caches it.
@@ -309,6 +314,7 @@ is a compile-time alias of the long proc, so a call costs the same. The packages
 | A builtin's constructor group is `new` | `Basis.new(axis, angle)` is `godot.basis_new(axis, angle)` |
 | A singleton is `singleton`; a static class method keeps its own name | `PhysicsServer3D.singleton()`, `PhysicsRayQueryParameters3D.create(from, to)` |
 | A signal is `signal_<name>`, under the class that declares it | `BaseButton.signal_toggled()`, `Node.signal_tree_exited()` |
+| A constant keeps the engine's name, under the type that declares it | `Vector3.UP`, `Node.NOTIFICATION_READY` |
 | A method named like an Odin keyword takes a trailing underscore | `Array.map_(&a, f)` |
 | A class package holds only that class's own methods, not inherited ones | `Node3D.get_position(n)`, but `Node.get_name(godot.Node(n))` |
 

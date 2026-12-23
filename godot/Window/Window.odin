@@ -7,6 +7,9 @@ import "../../godot"
 
 Window :: godot.Window
 
+NOTIFICATION_VISIBILITY_CHANGED :: godot.Window_NOTIFICATION_VISIBILITY_CHANGED
+NOTIFICATION_THEME_CHANGED      :: godot.Window_NOTIFICATION_THEME_CHANGED
+
 add_theme_color_override               :: godot.window_add_theme_color_override
 add_theme_constant_override            :: godot.window_add_theme_constant_override
 add_theme_font_override                :: godot.window_add_theme_font_override

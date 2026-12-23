@@ -66,7 +66,7 @@ physics_areas_make_3d :: proc(space, shape: RID, at: []Transform3D, log: ^Area_L
 	assert(len(at) == len(out), "physics_areas_make_3d: lengths differ")
 	assert(log != nil, "physics_areas_make_3d: no log")
 	ps := physics_server3d_singleton()
-	origin := Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}
+	origin := Transform3D{basis = Basis_IDENTITY}
 	for &a, i in out {
 		a = physics_server3d_area_create(ps)
 		physics_server3d_area_add_shape(ps, a, shape, origin, false)
@@ -128,7 +128,7 @@ physics_areas_set_transforms_2d :: proc "contextless" (rids: []RID, ts: []Transf
 // A custom Callable that writes each call to `log` as area `area`'s event. Destroy it once set.
 @(private)
 area_callable :: proc(log: ^Area_Log, area: i32, by_area: bool) -> (out: Callable) {
-	slot := new(Area_Slot)
+	slot := new(Area_Slot, kept_allocator())
 	slot^ = {log = log, area = area, by_area = by_area}
 	info := gde.CallableCustomInfo2 {
 		callable_userdata       = slot,
@@ -177,7 +177,7 @@ area_call :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count: gd
 @(private)
 area_slot_free :: proc "c" (userdata: rawptr) {
 	context = here()
-	free((^Area_Slot)(userdata))
+	free((^Area_Slot)(userdata), ctx.allocator)
 }
 
 @(private)

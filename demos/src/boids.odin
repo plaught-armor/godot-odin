@@ -49,7 +49,7 @@ register_boids :: proc() {
 }
 
 boids_notification :: proc(self: ^Boids, what: i64) {
-	if what == PREDELETE { boids_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { boids_free(self) }
 }
 
 boids_free :: proc(self: ^Boids) {

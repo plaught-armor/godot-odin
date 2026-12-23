@@ -70,7 +70,7 @@ or the inspector. A path it cannot load gives a stand-in icon, with no error in 
 | `validate: proc(self, info: ^gde.PropertyInfo)` | `_validate_property` | Changes how any property shows: `info.usage`, `info.hint`, or the hint text through `set_hint_string`. |
 | `to_string: proc(self) -> string` | `_to_string` | The object's text for `print` and `str`. Temp memory is fine. |
 | `groups: []string` | `add_to_group` in `_ready` | Groups each instance joins when it gets ready. Node classes only. |
-| `connects: []Connect` | `connect` in `_ready` | `Connect{from, signal, method}`: the signal of the node at `from` (`"."` for the node itself) is connected to the class's registered method `method` when the node gets ready. A connection already made is kept as is. Node classes only. |
+| `connects: []Connect` | `connect` in `_ready` | `Connect{from, signal, method, flags}`: the signal of the node at `from` (`"."` for the node itself) is connected to the class's registered method `method` when the node gets ready. `flags` are the engine's `Object_ConnectFlags`, such as `Object_ConnectFlags_CONNECT_DEFERRED`, joined with `|`. A connection already made is kept as is. Node classes only. |
 
 A Node class's `onready` fields, `groups` and `connects` are set up on
 NOTIFICATION_POST_ENTER_TREE the first time the node enters the tree, and again after
@@ -151,18 +151,22 @@ container of its type, after the error.
 
 | Proc | Use |
 |---|---|
-| `fields(c, template = nil)` | Makes every field of `T` a property, in field order, with `get_<field>` and `set_<field>`. `template` (copied) is the value each new instance starts as. |
+| `fields(c, template = nil)` | Makes every field of `T` a property, in field order, with `get_<field>` and `set_<field>`. `template` (copied) is the value each new instance starts as. A transform, `Basis`, `Quaternion`, `Projection` or `Color` it leaves all zeros starts as in GDScript: identity, or opaque black. For a transparent `Color` or a zero transform, set the field in `init`. |
 | `hold(&self.field, obj)` | Writes an object field from Odin. It takes a reference to `obj` if RefCounted and drops the old one. Null clears. |
 | `hold_name(&self.field, name)` | The same for a StringName field. |
+| `Weak(T)` | A field type for an object that may be freed first: `target: godot.Weak(godot.Node2D)`. It keeps the instance id, holds nothing alive, and reads as null once the object is freed. A property of class `T` with the inspector, tags and scene paths of a plain `T` field. `T` is an engine class that is not RefCounted, or `godot.Object`, whose `class` tag works too; a field tagged `godot:"-"` takes any class. |
+| `weak(obj) -> Weak(T)` | `obj`, alive or nil, for a `Weak` field: `self.target = godot.weak(node)`. |
+| `weak_get(w) -> T` | The object, or nil when there is none or it is freed. |
 
 ### Field tags
 
 | Tag | Effect |
 |---|---|
-| `range:"min,max,step"` | An inspector slider, on a number or a builtin made of numbers (a Vector3, a Rect2, a Transform3D). Not on an enum or a bit_set, nor yet on the elements of an array. |
-| `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). |
+| `range:"min,max,step"` | An inspector slider, on a number or a builtin made of numbers (a Vector3, a Rect2, a Transform3D). After the step may come the extras of `@export_range`: `or_greater`, `or_less`, `exp`, `radians_as_degrees`, `hide_slider`, `suffix:m`. On an `array` field or a packed array, a slider for each element. Not on an enum or a bit_set. |
+| `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). On an `array` field or a packed array, a hint for each element. |
+| `usage:"FLAG,FLAG"` | The property's usage flags in place of the default, by the engine's names: `usage:"PROPERTY_USAGE_EDITOR,PROPERTY_USAGE_READ_ONLY"`. Not beside `godot:"storage"`, `"readonly"` or `"new"`, which set the usage. |
 | `category:"Name"` | Opens an inspector category before this field. |
-| `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
+| `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. `group:"Name,prefix_"` is a group for the fields whose names start with `prefix_`: the inspector leaves the prefix off their labels and closes the group at a field without it. A name that has a comma ends with one more: `group:"Salt, pepper,"`. |
 | `godot:"storage"` | Saved with the object but not shown in the inspector, whatever its type, as `@export_storage` does. |
 | `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
 | `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
@@ -172,10 +176,12 @@ container of its type, after the error.
 | `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
 
-A field takes one of `range`, `hint`, `array` and `dict`, since a property has one hint. A second one,
-or one that does not fit the field's type, stops registration with an error that names the field. A
-`hint` tag of kind `enum` or `flags` on a field of an Odin enum or `bit_set` replaces the names taken
-from the type, to show other names or only some of them.
+A property has one hint, so a field takes one of `range` and `hint`, and neither beside `dict`. Beside
+`array` they are the elements' hint, as in GDScript's `@export_range(0, 10) var a: Array[int]`. A tag
+too many, or one that does not fit the field's type, stops registration with an error that names the
+field. A `custom` hint is not checked: it replaces the hint of any field, one with `array` or `dict`
+too, and the field keeps its type. A `hint` tag of kind `enum` or `flags` on a field of an Odin enum
+or `bit_set` replaces the names taken from the type, to show other names or only some of them.
 
 A class named by `array`, `dict` or `class` must be registered before the field is, or registration
 stops with an error that names both. Call `godot.class` for every class first, then `godot.fields` for
@@ -194,16 +200,18 @@ saved properties, so such a field is then as `init` leaves it. `godot:"storage"`
 | Hint kind | Field types | Text |
 |---|---|---|
 | `color_no_alpha` | Color | none |
-| `multiline`, `password`, `dir`, `global_dir` | String | none |
+| `multiline` | String, Dictionary | optional: `monospace`, `no_wrap` |
+| `password`, `dir`, `global_dir` | String | none |
 | `placeholder` | String, StringName | required: the placeholder |
 | `file`, `file_path`, `global_file` | String | optional: filters, such as `*.png,*.jpg` |
 | `input_name` | String, StringName | optional |
-| `enum` | int, String | required: `A,B` or `A:1,B:5` |
+| `enum` | int, String, StringName | required: `A,B` or `A:1,B:5` |
 | `flags` | int | required |
 | `exp_easing` | float | optional: `attenuation`, `positive_only` |
 | `layers_2d_render`, `layers_2d_physics`, `layers_2d_navigation`, `layers_3d_render`, `layers_3d_physics`, `layers_3d_navigation`, `layers_avoidance` | int | none |
 | `node_path` | NodePath | required: the allowed classes |
 | `tool_button` | Callable | required: `Text` or `Text,Icon`; shown, not saved |
+| `custom` | any | required: `PROPERTY_HINT_NAME` or `PROPERTY_HINT_NAME:text`, any hint of the engine's, as `@export_custom` |
 
 A hint on a field of another type, a missing or extra text, or an unknown kind stops registration.
 
@@ -225,7 +233,7 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | Proc / type | Use |
 |---|---|
 | `TypedSignal(P)` | A signal typed by proc type `P`, such as `TypedSignal(proc(steps: i64, to: Vector3))`. `P`'s parameters, names included, are the signal's. |
-| `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. |
+| `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. `proc()` is a signal without values. |
 | `<class>_signal_<name>() -> TypedSignal(P)` | Engine class `<class>`'s own signal `<name>`, typed by its arguments: `BaseButton.signal_toggled()` is `TypedSignal(proc(toggled_on: bool))`, `Node.signal_tree_exited()` is `TypedSignal(proc())`. Each class's alias package has its signals as `signal_<name>`; an inherited signal is under the class that declares it. The first call makes the name and logs an engine error when the running engine lacks the signal. |
 | `emit(self, s, values...)` | Emits typed signal `s` from `self`'s object, with one value per parameter of `P`. `self` is an Odin instance or an engine object, such as a `Button`. The compiler checks each value's type. |
 | `connect(from, s, self, f, flags = 0) -> Error` | Connects typed signal `s` of `from`, an Odin instance or an engine object, to `f(self, values...)`. The compiler checks `f`'s parameters after `self` against `P`. The engine drops the connection when `self`'s object is freed. `flags` takes `Object_ConnectFlags_CONNECT_*` values. |
@@ -238,6 +246,10 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `callable_data(data, f, release, binds: ..Variant) -> Callable` | A Callable that calls `f(data, args..., binds...)`, where `data: ^D` is state of yours that is not a class instance. The binds move in. No object is behind it, so the engine never drops it on its own. See the ownership rules below. Destroy the Callable once it is connected. |
 | `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable` or `callable_data`, and if so the `self` it carries (nil for the plain form and for `callable_data`). False for any other Callable. |
 | `call_deferred(self, f, binds: ..Variant)`, `call_deferred(f, binds: ..Variant)` | Calls `f` once at the end of the frame with `binds` as all its arguments, as GDScript's `call_deferred` does. The binds move in. The instance form is skipped if `self`'s object is freed first. |
+
+These procs return nothing. Where the engine wants an answer, as `performance_add_custom_monitor`,
+`Control.set_drag_forwarding` and `MultiplayerSpawner.spawn_function` do, register the proc with
+`method` and name it: `callable_new(godot.Object(godot.object_of(self)), godot.intern("queued"))`.
 
 Who owns the data of `callable_data`:
 
@@ -265,8 +277,14 @@ c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5
 
 | Proc | Use |
 |---|---|
-| `override_<class>_<virtual>(c, f)` | Generated, one per engine virtual: `override_node_process`, `override_node_ready`, `override_editor_plugin_get_plugin_name`... The compiler checks `f`'s signature against the virtual. |
-| `override(c, name, hash, f)` | The raw form the generated procs call. |
+| `override_<class>_<virtual>(c, f)` | Generated, one per engine virtual: `override_node_process`, `override_node_ready`, `override_editor_plugin_get_plugin_name`... The compiler checks `f`'s signature against the virtual. The class must extend `<class>` and override a virtual once; anything else stops at load with an error. |
+| `override(c, engine_class, name, hash, f)` | The raw form the generated procs call. |
+
+A script that extends the class and defines the same virtual replaces the override: only the script's
+`_ready` or `_process` runs, with no error, and it cannot call yours, since `super()` does not compile
+there. The engine treats every extension class so. What must run under any script goes in the class's
+`notification` proc, which runs either way, as `onready` fields are filled either way. To give scripts
+a hook of their own, declare a script virtual and call it from your override.
 
 ## Script virtuals
 
@@ -280,7 +298,7 @@ c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5
 | Proc | Use |
 |---|---|
 | `editor_plugin(c)` | Adds an EditorPlugin class to the editor. Call it from `entry`'s `editor` proc. |
-| `register_singleton(name, object)` | Makes `object` a global in GDScript. Call it from `register`. The name is taken back at unload, and the object stays yours to free. |
+| `register_singleton(name, object)` | Makes `object` a global in GDScript. Call it from `register`. The name is taken back at unload, and the object stays yours to free. A name that is taken or no identifier logs the engine's error and stays with whoever has it. |
 | `singleton(name) -> gde.ObjectPtr` | Looks up an engine singleton by name. The generated `<class>_singleton()` procs are the usual way. |
 
 ## Instances and objects
@@ -330,6 +348,9 @@ sprite := godot.get_node(godot.object_of(self), player_body_sprite) // a godot.S
 - The type comes from the node's `type=`. A node of a class your extension registers (found as
   `godot.class(Struct, "Name", ...)` in the `--classes` folder) gives `^Struct`. A node with only a
   GDScript script on it keeps its engine `type=`: the generator does not read scripts.
+- An imported model (`.glb`, `.gltf`, `.blend`, `.fbx`) in a scene gives one constant, its root, with
+  the class set in its import settings, `Node3D` by default. Its inner nodes get none. A binary
+  `.scn` cannot be read: save it as `.tscn`.
 - Pass the root of an instance of that scene, such as `object_of(self)` from the class on the
   scene's root. Paths are relative to it, and `%Name` resolves only among the nodes that instance
   owns.

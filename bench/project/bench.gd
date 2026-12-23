@@ -605,6 +605,34 @@ func _initialize() -> void:
 	_report("Odin quaternion_exp", func() -> float: return b.quaternion_ns(11, N))
 	_report("Engine Quaternion.spherical_cubic_interpolate_in_time call", func() -> float: return b.quaternion_ns(12, N))
 	_report("Odin quaternion_spherical_cubic_interpolate_in_time", func() -> float: return b.quaternion_ns(13, N))
+	_report("Engine Transform2D * Transform2D call", func() -> float: return b.product_ns(0, N))
+	_report("Odin mul Transform2D * Transform2D", func() -> float: return b.product_ns(1, N))
+	_report("Engine Transform2D * Rect2 call", func() -> float: return b.product_ns(2, N))
+	_report("Odin mul Transform2D * Rect2", func() -> float: return b.product_ns(3, N))
+	_report("Engine Transform2D * PackedVector2Array(64) call", func() -> float: return b.product_ns(4, N / 10))
+	_report("Odin mul Transform2D * PackedVector2Array(64)", func() -> float: return b.product_ns(5, N / 10))
+	_report("Engine Transform3D * Transform3D call", func() -> float: return b.product_ns(6, N))
+	_report("Odin mul Transform3D * Transform3D", func() -> float: return b.product_ns(7, N))
+	_report("Engine Transform3D * Vector3 call", func() -> float: return b.product_ns(8, N))
+	_report("Odin mul Transform3D * Vector3", func() -> float: return b.product_ns(9, N))
+	_report("Engine Transform3D * AABB call", func() -> float: return b.product_ns(10, N))
+	_report("Odin mul Transform3D * AABB", func() -> float: return b.product_ns(11, N))
+	_report("Engine AABB * Transform3D call", func() -> float: return b.product_ns(12, N))
+	_report("Odin mul AABB * Transform3D", func() -> float: return b.product_ns(13, N))
+	_report("Engine Transform3D * Plane call", func() -> float: return b.product_ns(14, N))
+	_report("Odin mul Transform3D * Plane", func() -> float: return b.product_ns(15, N))
+	_report("Engine Transform3D * PackedVector3Array(64) call", func() -> float: return b.product_ns(16, N / 10))
+	_report("Odin mul Transform3D * PackedVector3Array(64)", func() -> float: return b.product_ns(17, N / 10))
+	_report("Engine PackedVector3Array(64) * Transform3D call", func() -> float: return b.product_ns(18, N / 10))
+	_report("Odin mul PackedVector3Array(64) * Transform3D", func() -> float: return b.product_ns(19, N / 10))
+	_report("Engine Quaternion * Quaternion call", func() -> float: return b.product_ns(20, N))
+	_report("Odin mul Quaternion * Quaternion", func() -> float: return b.product_ns(21, N))
+	_report("Engine Quaternion * Vector3 call", func() -> float: return b.product_ns(22, N))
+	_report("Odin mul Quaternion * Vector3", func() -> float: return b.product_ns(23, N))
+	_report("Engine Projection * Projection call", func() -> float: return b.product_ns(24, N))
+	_report("Odin mul Projection * Projection", func() -> float: return b.product_ns(25, N))
+	_report("Engine Projection * Vector4 call", func() -> float: return b.product_ns(26, N))
+	_report("Odin mul Projection * Vector4", func() -> float: return b.product_ns(27, N))
 	_report("Engine Plane.normalized call", func() -> float: return b.plane_ns(0, N))
 	_report("Odin plane_normalized", func() -> float: return b.plane_ns(1, N))
 	_report("Engine Plane.distance_to call", func() -> float: return b.plane_ns(2, N))
@@ -954,6 +982,24 @@ func _initialize() -> void:
 	timer.free()
 	_report("GDScript Bench.new() + release", func() -> float: return _new_bench())
 	_report("GDScript RefCounted.new() + release", func() -> float: return _new_refcounted())
+	_report("GDScript BenchHolder.new() + release, 5 fields", func() -> float: return _new_holder())
+	var h: BenchHolder = BenchHolder.new()
+	var held: Node = Node.new()
+	h.any = held
+	h.node = held
+	h.res = c
+	h.weak = held
+	_report("GDScript -> Odin field get, Object", func() -> float: return _holder_get_any(h))
+	_report("GDScript -> Odin field get, Node", func() -> float: return _holder_get_node(h))
+	_report("GDScript -> Odin field get, Weak Node", func() -> float: return _holder_get_weak(h))
+	_report("GDScript -> Odin field get, Resource", func() -> float: return _holder_get_res(h))
+	_report("GDScript -> Odin field get, Array", func() -> float: return _holder_get_items(h))
+	_report("GDScript -> Odin field set, Object", func() -> float: return _holder_set_any(h, held))
+	_report("GDScript -> Odin field set, Node", func() -> float: return _holder_set_node(h, held))
+	_report("GDScript -> Odin field set, Weak Node", func() -> float: return _holder_set_weak(h, held))
+	_report("GDScript -> Odin field set, Resource", func() -> float: return _holder_set_res(h, c))
+	_report("Odin object_call by name, 1 arg", func() -> float: return h.object_call_ns(N))
+	held.free()
 	_report("GDScript -> Callable.call (Odin proc)", func() -> float: return _callable_calls(b.odin_callable()))
 	_report("GDScript -> Callable.call (Odin proc, no args)", func() -> float: return _plain_callable_calls(b.odin_callable_plain()))
 	_report("GDScript -> Callable.call (GDScript lambda, no args)", func() -> float: return _plain_callable_calls(func() -> void: pass))
@@ -1178,6 +1224,76 @@ func _new_bench() -> float:
 	var t: int = Time.get_ticks_usec()
 	for i in N:
 		var x: Bench = Bench.new()
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _new_holder() -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: BenchHolder = BenchHolder.new()
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_get_any(h: BenchHolder) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: Object = h.any
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_get_node(h: BenchHolder) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: Node = h.node
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_get_weak(h: BenchHolder) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: Node = h.weak
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_get_res(h: BenchHolder) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: Resource = h.res
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_get_items(h: BenchHolder) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: Array = h.items
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_set_any(h: BenchHolder, to: Object) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		h.any = to
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_set_node(h: BenchHolder, to: Node) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		h.node = to
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_set_weak(h: BenchHolder, to: Node) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		h.weak = to
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_set_res(h: BenchHolder, to: Resource) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		h.res = to
 	return float(Time.get_ticks_usec() - t) * 1000.0 / N
 
 

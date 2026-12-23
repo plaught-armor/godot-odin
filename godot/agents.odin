@@ -115,7 +115,7 @@ navigation_agents_set_2d :: proc "contextless" (rids: []RID, at, velocities: []V
 // once set.
 @(private)
 agent_callable :: proc(sink: rawptr, agent: i32, call: gde.CallableCustomCall) -> (out: Callable) {
-	slot := new(Agent_Slot)
+	slot := new(Agent_Slot, kept_allocator())
 	slot^ = {sink = sink, agent = agent}
 	info := gde.CallableCustomInfo2 {
 		callable_userdata       = slot,
@@ -161,7 +161,7 @@ agent_call_2d :: proc "c" (userdata: rawptr, args: [^]gde.ConstVariantPtr, count
 @(private)
 agent_slot_free :: proc "c" (userdata: rawptr) {
 	context = here()
-	free((^Agent_Slot)(userdata))
+	free((^Agent_Slot)(userdata), ctx.allocator)
 }
 
 @(private)

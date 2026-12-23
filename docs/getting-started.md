@@ -42,7 +42,8 @@ The quickest route is the editor addon, which carries the bindings and a starter
 In a project with no `src/` folder and no `.gdextension`, the plugin copies the starter into `src/extension.odin` and
 builds it into `bin/`. After the first good build it writes `extension.gdextension` beside
 `project.godot` and the editor loads it, so the starter's `Counter` node is ready to add to a
-scene. The build's output goes to the Output panel.
+scene. The build's output goes to the Output panel. If that build fails, because Odin is missing from
+`PATH` or too old, put that right and open the editor again: it builds the starter once more.
 
 ```
 project/
@@ -214,7 +215,8 @@ destroy :: proc(self: ^Walker) {
 What each call does:
 
 - **`godot.class(T, name, parent)`** registers `name` as a subclass of the engine class `parent`.
-  The struct starts zeroed, or as the `fields` template sets it. An optional fourth argument
+  The struct starts zeroed, or as the `fields` template sets it; a transform or `Color` property
+  left all zeros starts as identity or opaque black, as in GDScript. An optional fourth argument
   receives the object's notifications. A fifth, `godot.Options(T){...}`, sets the extra hooks:
   `init` and `destroy`, dynamic properties, revert values, `_to_string` and runtime-only. See the
   [API outline](api/core.md#options).
@@ -232,7 +234,8 @@ What each call does:
   connects an Odin handler to it with the same check.
 - **`godot.override_<class>_<virtual>`** procs, one per engine virtual (`override_node_process`,
   `override_node_ready`, `override_node_input`...), make your proc the override. The compiler
-  checks its signature.
+  checks its signature. A script that extends the class and defines the same virtual runs in place
+  of yours: see [Engine virtuals](api/core.md#engine-virtuals).
 
 Register a class before any method that takes it as a parameter (`^Walker`), and run
 `godot.enumerate` before `fields` or `method` meets that enum.
@@ -295,7 +298,9 @@ sprite := godot.get_node(godot.object_of(self), player_body_sprite) // a godot.S
 A path that is not in the scene fails the build. See [Scene paths](api/core.md#scene-paths).
 
 Vararg engine methods, such as `godot.object_call`, `godot.callable_call` and
-`godot.signal_emit`, take their fixed arguments, then `..Variant`.
+`godot.signal_emit`, take their fixed arguments, then `..Variant`. A call the engine refuses, for a
+missing method or the wrong arguments, logs an error with the method's name and the reason, and
+answers null or the return type's zero. GDScript stops its function there; Odin code goes on.
 
 ## Memory and ownership
 
@@ -322,6 +327,28 @@ what:
 - **Object fields written from Odin** go through `godot.hold(&self.field, obj)`, which takes a
   reference and drops the old one, as a script's assignment does. `godot.hold_name` does the
   same for StringName fields.
+- **An object that is not RefCounted is not held.** A field of a Node class, or one of class
+  `Object` with a plain object in it, is a bare pointer, and does not become null when the object is
+  freed. Writing null or another object from a script is safe then, and so is freeing the record.
+  Reading the field is not, from Odin or from a script. `godot.hold` reads the old object too, so
+  where that one may be gone, set the field to nil first.
+- **Where the object may be freed first**, make the field a `godot.Weak`. It keeps the object's
+  instance id, and reads as null once the object is freed. To a script it is a property of the class,
+  as the plain field is. Each read looks the object up:
+
+  ```odin
+  Turret :: struct {
+  	target: godot.Weak(godot.Node2D),
+  }
+
+  turret_aim :: proc(self: ^Turret) {
+  	target := godot.weak_get(self.target)
+  	if target == nil { return } // none set, or freed
+  	godot.node2d_look_at(godot.Node2D(godot.object_of(self)), godot.node2d_get_global_position(target))
+  }
+  ```
+
+  From Odin, set it with `self.target = godot.weak(node)`.
 
 **Temp memory is free to use.** Every call from the engine runs inside an `enter`/`leave` pair
 that rolls the temp arena back when the call returns. So `fmt.tprintf` and
@@ -387,8 +414,9 @@ If the plugin starts with its three settings at their defaults, no `src/` folder
 `.gdextension` anywhere outside `addons/`, it copies the starter extension from `addons/godot_odin/template/` into it and builds it. It writes
 `extension.gdextension` only after that build succeeds, so the editor never meets a
 `.gdextension` whose library is missing, then rescans the project. The rescan loads the extension
-and records it in `.godot/extension_list.cfg`, which the game reads at startup. A project set up
-by hand already has its `.gdextension`, so it never gets the starter; point the three settings at
+and records it in `.godot/extension_list.cfg`, which the game reads at startup. When the first build
+failed, the plugin finds the starter without a `.gdextension` at the next start and builds it again.
+A project set up by hand already has its `.gdextension`, so it never gets the starter; point the three settings at
 its sources (`../src` in the layout above), build command and `.gdextension`.
 
 ## Export your game
@@ -488,7 +516,9 @@ mismatch:
 | `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
 | `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
 | `bench golden` | The bench pairs `tools/bench_gen.py` generates with the committed `bench/src/gen_replaced.odin`. Runs even without an engine path. |
+| `api check golden` | The tables `tools/api_check_gen.py` generates from `api/` with the committed `example/src/gen_api_check.odin`, and the page it writes with `docs/api/defaults.md`. Runs even without an engine path. |
 | `scene golden` | The Scene_Path constants `tools/odin_scenegen.py` generates from the example's scenes with the committed `example/src/gen_scene_*.odin`. Runs even without an engine path. |
+| `scene cases` | `tools/scenegen_test.py`: the constants and refusals for small scenes written as the editor writes them. Runs even without an engine path. |
 | `scene typo` | A package that uses a mistyped scene path constant must fail to build with `Undeclared name`. Runs even without an engine path. |
 | `gpu golden` | The std430 checks and GLSL struct `tools/odin_gpugen.py` generates from the example's `// std430` structs with the committed `example/src/gen_gpu.odin` and `example/project/compute_probe.glslinc`. Runs even without an engine path. |
 | `gpu layout bad` | A struct whose 2-vector Odin puts at byte 4, where std430 puts it at 8, must fail to build, naming the field. Runs even without an engine path. |
@@ -528,7 +558,8 @@ After a change that is meant to alter one of them, check the diff, then rewrite 
 with `example/build.sh --update /path/to/godot`, once with each engine version for the errors
 files, and commit them with the change. For the
 bindings, run `tools/odin_bindgen.py` instead, then `tools/odin_aliasgen.py` to regenerate the
-alias packages from the new bindings.
+alias packages from the new bindings, and `tools/api_check_gen.py` for the tables of the check that
+compares every constant and default argument with the engine's own, and for `docs/api/defaults.md`.
 
 ## Another engine version
 
@@ -540,6 +571,7 @@ tools/dump_api.sh /path/to/godot
 ```
 
 This dumps `api/` from that binary and regenerates `gdextension/` and every `godot/gen_*` file.
+Then run `tools/odin_aliasgen.py` and `tools/api_check_gen.py`.
 The generated code is plain, so the diff shows what changed in the engine's API.
 `godot/gen_skipped.txt` lists anything the generator could not bind. It is empty now.
 

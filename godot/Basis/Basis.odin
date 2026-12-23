@@ -7,6 +7,11 @@ import "../../godot"
 
 Basis :: godot.Basis
 
+IDENTITY :: godot.Basis_IDENTITY
+FLIP_X   :: godot.Basis_FLIP_X
+FLIP_Y   :: godot.Basis_FLIP_Y
+FLIP_Z   :: godot.Basis_FLIP_Z
+
 // The constructors, picked by the argument types: (), (Basis), (Quaternion), (axis: Vector3, angle: float) or (x, y, z: Vector3).
 new                     :: godot.basis_new
 
@@ -22,6 +27,9 @@ is_equal_approx         :: godot.basis_is_equal_approx
 is_finite               :: godot.basis_is_finite
 is_orthonormal          :: godot.basis_is_orthonormal
 looking_at              :: godot.basis_looking_at
+mul_basis               :: godot.basis_mul_basis
+mul_float               :: godot.basis_mul_float
+mul_vector3             :: godot.basis_mul_vector3
 orthonormalized         :: godot.basis_orthonormalized
 rotated                 :: godot.basis_rotated
 scaled                  :: godot.basis_scaled
