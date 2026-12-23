@@ -84,12 +84,12 @@ msg_mget_Bench_Purchase :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Purchas
 @(private = "file")
 msg_mput_Bench_Entity :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Bench_Entity) -> bool {
 	{
-		k0, b0 := codec.mq_f32(m.hp, 0.0, 10.0, 10001, 8389, false)
+		k0, b0 := codec.mq_f32(f32(m.hp), 0.0, 10.0, 10001, 8389, false)
 		k1 := codec.mq_bits(u32(transmute(u8)m.alive), 0x1, 1)
 		k2, b2 := codec.mq_int(i64(m.team), 0, 3, 1)
-		k3, b3 := codec.mq_f32(m.pos[0], -4096.0, 100.0, 819201, 476215, false)
-		k4, b4 := codec.mq_f32(m.pos[1], -4096.0, 100.0, 819201, 476215, false)
-		k5, b5 := codec.mq_f32(m.pos[2], -4096.0, 100.0, 819201, 476215, false)
+		k3, b3 := codec.mq_f32(f32(m.pos[0]), -4096.0, 100.0, 819201, 476215, false)
+		k4, b4 := codec.mq_f32(f32(m.pos[1]), -4096.0, 100.0, 819201, 476215, false)
+		k5, b5 := codec.mq_f32(f32(m.pos[2]), -4096.0, 100.0, 819201, 476215, false)
 		if !(b0 | b2 | b3 | b4 | b5) {
 			bits.put_wide(w, k0 | k1 << 14 | k2 << 15 | k3 << 17 | k4 << 37, 57)
 			bits.put_wide(w, k5, 20)
@@ -115,12 +115,12 @@ msg_mget_Bench_Entity :: #force_inline proc(r: ^bits.Reader, m: ^Bench_Entity, a
 		w1 := codec.mwin(r.buf, p + 57)
 		k5, b5 := codec.mfield(w1, 0, 20, 476215, 819201)
 		if !(b0 | b2 | b3 | b4 | b5) {
-			m.hp = codec.dequant_f32(k0, 0.0, 0.1)
+			m.hp = auto_cast codec.dequant_f32(k0, 0.0, 0.1)
 			(^u8)(&m.alive)^ = u8(k1)
 			m.team = auto_cast (i64(k2) + 0)
-			m.pos[0] = codec.dequant_f32(k3, -4096.0, 0.01)
-			m.pos[1] = codec.dequant_f32(k4, -4096.0, 0.01)
-			m.pos[2] = codec.dequant_f32(k5, -4096.0, 0.01)
+			m.pos[0] = auto_cast codec.dequant_f32(k3, -4096.0, 0.01)
+			m.pos[1] = auto_cast codec.dequant_f32(k4, -4096.0, 0.01)
+			m.pos[2] = auto_cast codec.dequant_f32(k5, -4096.0, 0.01)
 			r.pos = p + 77
 			return .None
 		}

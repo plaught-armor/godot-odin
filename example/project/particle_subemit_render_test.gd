@@ -13,8 +13,8 @@ extends SceneTree
 #   third's red box must stand at x = 2, and the fourth's must have gone a second's 4 units, to
 #   about x = 0. Both of those lie inside the visibility boxes the bag gives their emitters, not
 #   the server's default 8 units around the emitters, which would leave them undrawn.
-# A node-drawn control system that does not read back makes it print SKIP instead, as the
-# Compatibility renderer, which has neither sub-emitters nor emitting, does before running them.
+# A node-drawn control system that does not read back makes it print FAIL. The Compatibility
+# renderer has neither sub-emitters nor emitting, so there it prints SKIP before running them.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -106,7 +106,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 6, -6), Color(1, 0, 0)):
 			b.particle_subemit_done()
-			print("particle subemit render: SKIP no readback")
+			print("particle subemit render: FAIL no readback")
 			return true
 		running_bad += _check("first emitter, unlinked", _at(img, -6.5, -6), Color(0, 0, 0))
 		running_bad += _check("second emitter, linked", _at(img, -6.5, -2), Color(0, 1, 0))

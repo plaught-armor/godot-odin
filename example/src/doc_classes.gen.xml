@@ -12,6 +12,14 @@
 		<member name="steps" type="">Steps taken so far.</member>
 		<member name="position" type="">Where the walker stands.</member>
 	</members>
+	<signals>
+		<signal name="arrived">
+			<description>Emitted by [code]walk[/code] with the step count; GDScript and [code]Bag.follow[/code] connect to it.</description>
+		</signal>
+		<signal name="moved">
+			<description>Emitted by [code]walk[/code] with the step count and where the walker now stands.</description>
+		</signal>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -25,6 +33,8 @@
 		<member name="ticks" type="">[code]_process[/code] calls so far.</member>
 		<member name="last_key" type="">The keycode of the last key event [code]_input[/code] received; 0 before one.</member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -66,6 +76,8 @@
 			<description>By [code]which[/code]: 0 steps taken, 1 finished runs, 2 cancelled runs, 3 locals lost, 4 stacks mapped since load.</description>
 		</method>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -143,7 +155,7 @@
 			<description>Waits for one [code]sent_nodes[/code], whose containers are the coroutine's own to destroy.</description>
 		</method>
 		<method name="dropped">
-			<description></description>
+			<description>How many waits of any Taker answered false. Not a field: such a wait may not touch its object.</description>
 		</method>
 	</methods>
 	<members>
@@ -157,18 +169,31 @@
 		<member name="kept" type=""></member>
 		<member name="act" type=""></member>
 	</members>
+	<signals>
+		<signal name="sent">
+			<description></description>
+		</signal>
+		<signal name="sent_ghost">
+			<description></description>
+		</signal>
+		<signal name="sent_nodes">
+			<description></description>
+		</signal>
+	</signals>
 	<constants>
 	</constants>
 </class>
 <class name="ToneStream" inherits="AudioStream">
-	<brief_description>A stream that plays a triangle tone. Its playback copies the settings at instantiate and keeps no reference to the stream, so the stream can go while the playback plays.</brief_description>
-	<description></description>
+	<brief_description>A stream that plays a triangle tone.</brief_description>
+	<description>Its playback copies the settings at instantiate and keeps no reference to the stream, so the stream can go while the playback plays.</description>
 	<methods>
 	</methods>
 	<members>
 		<member name="frequency" type="">Hertz.</member>
 		<member name="amplitude" type="">Peak level, 0 to 1.</member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -203,6 +228,8 @@
 		<member name="frequency" type=""></member>
 		<member name="amplitude" type=""></member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -211,17 +238,21 @@
 	<description></description>
 	<methods>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
 <class name="ToneGain" inherits="AudioEffect">
-	<brief_description>A bus effect that scales by [code]gain[/code]. Its instances keep a reference to it and read the gain atomically on the audio thread.</brief_description>
-	<description></description>
+	<brief_description>A bus effect that scales by [code]gain[/code].</brief_description>
+	<description>Its instances keep a reference to it and read the gain atomically on the audio thread.</description>
 	<methods>
 	</methods>
 	<members>
 		<member name="gain" type=""></member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -232,12 +263,14 @@
 	</methods>
 	<members>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
 <class name="AudioCheck" inherits="Object">
-	<brief_description>AudioCheck: what audio_test.gd and the reload_test addon read of the real-time counts and of where the mixes, effect calls and frees ran. Registered with the tone classes.</brief_description>
-	<description></description>
+	<brief_description>AudioCheck: what audio_test.gd and the reload_test addon read of the real-time counts and of where the mixes, effect calls and frees ran.</brief_description>
+	<description>Registered with the tone classes.</description>
 	<methods>
 		<method name="counts">
 			<description>The real-time counts as "allocations frees temp_overflows errors busy ring_drops ring_misuse mix_clamps".</description>
@@ -276,6 +309,8 @@
 			<description>One thread on both sides: five pushes into a ring of four keep the first four in order and refuse the fifth (one drop); popping all of them empties it. "PASS" or what went wrong.</description>
 		</method>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -284,6 +319,8 @@
 	<description></description>
 	<methods>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -300,6 +337,8 @@
 		<member name="show_note" type=""></member>
 		<member name="box" type="">An object of its own, made with the bag and released with it.</member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 		<constant name="RED" value="0" enum="Mark"></constant>
 		<constant name="GREEN" value="0" enum="Mark"></constant>
@@ -311,6 +350,8 @@
 	<description></description>
 	<methods>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -325,6 +366,8 @@
 	<members>
 		<member name="side" type=""></member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1299,6 +1342,8 @@
 			<description>How many arguments it got: a static vararg method with no other parameters.</description>
 		</method>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1310,6 +1355,8 @@
 			<description>Calls so far, counting this one.</description>
 		</method>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1321,6 +1368,8 @@
 	<members>
 		<member name="seen" type=""></member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1366,12 +1415,14 @@
 		<member name="renames" type=""></member>
 		<member name="pings" type=""></member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
 <class name="Swarm" inherits="MultiMeshInstance3D">
-	<brief_description>A MultiMeshInstance3D that owns [code]count[/code] rigid spheres of radius 0.5 and draws each with its multimesh's mesh. The bodies are server RIDs alone, with no node each. They are made when the swarm enters the tree, in columns of 10 by 10 two metres apart above where the swarm stands, and freed when it leaves. The swarm then sets itself top-level at the world origin, so the bodies' world transforms serve as the instance transforms with no conversion. Every physics tick reads the transforms through the bodies' direct states and sends them in one Multimesh_Batch; with physics interpolation on, the MultiMeshInstance3D has its multimesh blend them between ticks. The scene gives the floor.</brief_description>
-	<description></description>
+	<brief_description>A MultiMeshInstance3D that owns [code]count[/code] rigid spheres of radius 0.5 and draws each with its multimesh's mesh.</brief_description>
+	<description>The bodies are server RIDs alone, with no node each. They are made when the swarm enters the tree, in columns of 10 by 10 two metres apart above where the swarm stands, and freed when it leaves. The swarm then sets itself top-level at the world origin, so the bodies' world transforms serve as the instance transforms with no conversion. Every physics tick reads the transforms through the bodies' direct states and sends them in one Multimesh_Batch; with physics interpolation on, the MultiMeshInstance3D has its multimesh blend them between ticks. The scene gives the floor.</description>
 	<methods>
 		<method name="sync">
 			<description>Reads every body's transform and sends them all as the instances; the first send teleports, so the instances do not blend up from the origin.</description>
@@ -1384,6 +1435,8 @@
 		<member name="count" type="">Bodies made on entering the tree.</member>
 		<member name="synced" type="">Physics ticks sent so far.</member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1392,6 +1445,8 @@
 	<description></description>
 	<methods>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1400,6 +1455,8 @@
 	<description></description>
 	<methods>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1421,6 +1478,8 @@
 		<member name="hidden" type=""></member>
 		<member name="seen" type=""></member>
 	</members>
+	<signals>
+	</signals>
 	<constants>
 		<constant name="CALM" value="0" enum="Temper"></constant>
 		<constant name="CROSS" value="0" enum="Temper"></constant>
@@ -1460,6 +1519,8 @@
 			<description>Starts a coroutine, owned by no object, that waits for the [code]timeout[/code] of a Timer outside the tree, which never comes: it is still waiting at unload, where the cancel answers it false, before [code]unload_waits[/code] frees the Timer. The wait must have taken its connection off by then; an error says it has not.</description>
 		</method>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>
@@ -1471,6 +1532,8 @@
 			<description>Calls [code]body[/code] with each value of [code]over[/code], and answers how many there were, -1 when [code]over[/code] cannot be walked.</description>
 		</method>
 	</methods>
+	<signals>
+	</signals>
 	<constants>
 	</constants>
 </class>

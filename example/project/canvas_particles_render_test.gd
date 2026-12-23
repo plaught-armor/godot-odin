@@ -10,7 +10,7 @@ extends SceneTree
 #   restarted the fourth, the first one's particles, which live 100 seconds, must stay where they
 #   were emitted and not follow it; the third one's, which live 0.2, must be gone after
 #   STOP_WAIT_MS; and the fourth one's, which would live 100, must be cleared.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -63,7 +63,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(img.get_pixel(320, 400), Color(1, 1, 1)):
 			b.canvas_particles_done()
-			print("canvas particles render: SKIP no readback")
+			print("canvas particles render: FAIL no readback")
 			return true
 		running_bad += _check("first system emitting, tinted red", img.get_pixel(120, 240), Color(1, 0, 0))
 		running_bad += _check("middle system never started", img.get_pixel(320, 240), Color(0, 0, 0))

@@ -46,7 +46,8 @@ shadow settings); its instance holds where it stands.
 | `lights_set_bake_modes(lights, modes)` | Which global illumination takes in each light: none, static (bakes, and SDFGI as it voxelizes its cascades), or dynamic (SDFGI frame by frame). |
 | `lights_set_max_sdfgi_cascades(lights, cascades)` | The last SDFGI cascade each light bounces into, counted from 0; each starts at 2. |
 
-Every renderer draws area lights. The server gives GDExtension no call to set an area light's texture.
+Every renderer draws area lights. The Compatibility renderer draws neither their shadows nor their
+textures. The server gives GDExtension no call to set an area light's texture.
 
 ### Canvas lights
 
@@ -103,7 +104,8 @@ GDScript:
 ### Render tests
 
 The server has no light getters, so each test reads back what the lights lit. A node light beside
-them proves the readback works; where it reads nothing, as on Compatibility, the test reports SKIP.
+them proves the readback works; where it reads nothing, as on Compatibility in a Wayland window, the
+test fails: run the suite under `tools/hidden_display.sh`, where every renderer reads back.
 
 - `light_render_test.gd`: five omni lights over a white plane, colored red, green and blue, one set
   to energy 0 and one moved away, each checked at its pixel.
@@ -193,8 +195,9 @@ Render tests:
 ## Server reflection probes
 
 `godot/reflection_probes.odin` makes bare RenderingServer reflection probes, with no ReflectionProbe
-node. The Mobile renderer reflects at most 8 probes on one geometry instance and drops the rest. The
-Compatibility renderer draws no reflection probes. There is no bulk
+node. The Mobile renderer reflects at most 8 probes on one geometry instance and drops the rest. On
+the Compatibility renderer of 4.9-dev a probe captures only in the root viewport and only when it
+updates once; elsewhere it reflects black. There is no bulk
 `reflection_probe_set_resolution`: the server ignores it, since every probe takes its resolution from
 the reflection atlas.
 
@@ -235,8 +238,9 @@ mirrors under a red ceiling, and checks each setter by what the mirror shows:
 - a dark ceiling, shadowed by the mirror, only from the probe that captures shadows.
 
 A ReflectionProbe node proves probes draw and the readback works; without it the test prints SKIP,
-which build.sh accepts only from Compatibility. Reflection probes on 4.7-stable leak 7 Texture RIDs
-per view at exit (engine issue #122461); build.sh drops that one warning on 4.7-stable alone.
+which build.sh accepts only from Compatibility, where a probe in the test's SubViewports reflects
+black. Reflection probes on 4.7-stable leak 7 Texture RIDs per view at exit (engine issue #122461);
+build.sh drops that one warning on 4.7-stable alone.
 
 ## Server voxel GI
 

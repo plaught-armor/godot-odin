@@ -6,7 +6,7 @@ extends SceneTree
 # Bag.canvas_light_place makes 5 point lights through godot/lights.odin, each lighting a square of
 # a white texture: red, green and blue lights must light the rectangle in their color at their
 # centers, and light 3, put out, and light 4, turned off, must leave it black. A node-drawn control
-# light that does not read back makes it print SKIP instead.
+# light that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -54,7 +54,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(img.get_pixel(320, 400), Color(1, 0, 0)):
 		b.canvas_light_done()
-		print("canvas light render: SKIP no readback")
+		print("canvas light render: FAIL no readback")
 		return true
 	var bad: int = 0
 	var wants: Array[Color] = [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1), Color(0, 0, 0), Color(0, 0, 0)]

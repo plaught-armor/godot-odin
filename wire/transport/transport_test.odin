@@ -216,7 +216,7 @@ test_udp_send_refused :: proc(t: ^testing.T) {
 	}
 }
 
-// The same for GSO runs: a refused run is dropped whole, and a run the kernel answers with EIO
+// The same for GSO runs: a run to a refused address is dropped whole, and a run the kernel answers with EIO
 // after it goes out datagram by datagram.
 @(test)
 test_udp_send_refused_gso :: proc(t: ^testing.T) {
@@ -240,6 +240,74 @@ test_udp_send_refused_gso :: proc(t: ^testing.T) {
 		testing.expect_value(t, a.stats.tx_dropped, 10)
 		testing.expect_value(t, a.stats.tx_bytes, 20 * 200)
 		testing.expect_value(t, refused_drain(t, &b, 200, 0, bad[:]), 20)
+	}
+}
+
+// A GSO run the kernel refuses for another reason, as it does when the datagrams are over the path's
+// MTU, goes out one datagram at a time, each from the address it names, and GSO stays on for the
+// runs after it.
+@(test)
+test_udp_gso_run_refused :: proc(t: ^testing.T) {
+	a, b: Transport
+	ok := open(&a, {backend = .Udp, gso = true}, context.allocator)
+	ok = open(&b, {backend = .Udp, bind = addr4(127, 0, 0, 1, 0)}, context.allocator) && ok
+	defer { close(&a); close(&b) }
+	if !testing.expect(t, ok) || !a.udp.gso { return }
+	tx := tx_begin(&a, 30)
+	for &d, i in tx {
+		fill(&d, 200, i, local(&b))
+		if i / 10 == 2 { d.addr.ip[3] = 77 } // the third run goes to nobody
+		if i / 10 == 1 { d.addr, d.local = local(&b), {ip = {0 = 127, 3 = 2}} }
+	}
+	udp_send_fault = {.EINVAL, 1} // the second run
+	testing.expect_value(t, send_batch(&a, 30, 0), 30)
+	testing.expect_value(t, a.udp.gso, true)
+	testing.expect_value(t, a.stats.tx_datagrams, 30)
+	testing.expect_value(t, a.stats.tx_dropped, 0)
+	testing.expect_value(t, a.stats.tx_bytes, 30 * 200)
+	got := 0
+	for spin := 0; got < 20 && spin < 100_000; spin += 1 {
+		for d in recv_batch(&b, 0) {
+			testing.expect(t, same(d, 200, got))
+			testing.expect_value(t, d.addr, addr4(127, 0, 0, 1 if got < 10 else 2, local(&a).port))
+			got += 1
+		}
+		recv_done(&b)
+	}
+	testing.expect_value(t, got, 20)
+}
+
+// A side receives up to MTU_MAX bytes whatever its own mtu is; a longer datagram is dropped, and the
+// first one logged.
+@(test)
+test_receive_over_mtu :: proc(t: ^testing.T) {
+	@(static) warnings: int
+	warn :: proc(level: Log_Level, msg: string) { warnings += int(level == .Warning) }
+	for to in ([?]Backend{.Udp, .Uring}) {
+		warnings = 0
+		a, b: Transport
+		lo := addr4(127, 0, 0, 1, 0)
+		ok := open(&a, {backend = .Udp, mtu = MTU_MAX, bind = lo}, context.allocator)
+		ok = open(&b, {backend = to, bind = lo, log = warn}, context.allocator) && ok
+		defer { close(&a); close(&b) }
+		if !testing.expect(t, ok) { return }
+		long: [MTU_MAX + 1]u8
+		tx := tx_begin(&a, 4)
+		for i in 0 ..< 2 { tx[i].buf, tx[i].len, tx[i].addr = long[:], len(long), local(&b) }
+		fill(&tx[2], MTU_MAX, 2, local(&b))
+		fill(&tx[3], MTU_DEFAULT + 1, 3, local(&b))
+		testing.expect_value(t, send_batch(&a, 4, 0), 4)
+		got := 0
+		for spin := 0; got + b.stats.rx_truncated < 4 && spin < 100_000; spin += 1 {
+			for d in recv_batch(&b, 0) {
+				testing.expect(t, same(d, MTU_MAX if got == 0 else MTU_DEFAULT + 1, 2 + got))
+				got += 1
+			}
+			recv_done(&b)
+		}
+		testing.expect_value(t, got, 2)
+		testing.expect_value(t, b.stats.rx_truncated, 2)
+		testing.expect_value(t, warnings, 1)
 	}
 }
 
@@ -269,10 +337,43 @@ test_rx_port0 :: proc(t: ^testing.T) {
 	if !udp_pair(t, &a, &b, false, false, .Udp, .Udp) { return }
 	defer { close(&a); close(&b) }
 	buf: [300]u8
-	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), 0, 0), 0)
-	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), 100, 0), 0)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), {}, 0, 0), 0)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), {}, 100, 0), 0)
 	testing.expect_value(t, b.stats.rx_port0, 2)
 	testing.expect_value(t, b.stats.rx_datagrams, 0)
-	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 1), 100, 0), 3)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 1), {}, 100, 0), 3)
 	testing.expect_value(t, b.stats.rx_port0, 2)
+}
+
+// Each datagram leaves from the local address it names, also within a batch that GSO could join by
+// destination alone, and through the conditioner; the receiver learns where each came to.
+@(test)
+test_local_address :: proc(t: ^testing.T) {
+	for cond in ([?]bool{false, true}) {
+		a, b: Transport
+		ok := open(&a, {backend = .Udp, gso = true, cond = {enabled = cond}}, context.allocator)
+		ok = open(&b, {backend = .Udp, gro = true, report_local = true}, context.allocator) && ok
+		defer { close(&a); close(&b) }
+		if !testing.expect(t, ok) { return }
+		to := addr4(127, 0, 0, 9, local(&b).port)
+		tx := tx_begin(&a, 6)
+		for &d, i in tx {
+			fill(&d, 100, i, to)
+			d.local = {ip = {0 = 127, 3 = u8(2 + i / 2)}}
+		}
+		testing.expect_value(t, send_batch(&a, 6, 0), 6)
+		if !cond { testing.expect_value(t, a.stats.gso_batches, 3 if a.udp.gso else 0) }
+		got := 0
+		for spin := 0; got < 6 && spin < 100_000; spin += 1 {
+			for d in recv_batch(&b, 0) {
+				i := int(d.buf[0]) / 31
+				testing.expect(t, i < 6 && same(d, 100, i))
+				testing.expect_value(t, d.addr, addr4(127, 0, 0, u8(2 + i / 2), local(&a).port))
+				testing.expect_value(t, d.local, Local{ip = {0 = 127, 3 = 9}})
+				got += 1
+			}
+			recv_done(&b)
+		}
+		testing.expect_value(t, got, 6)
+	}
 }

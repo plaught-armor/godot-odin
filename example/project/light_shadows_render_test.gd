@@ -17,7 +17,7 @@ extends SceneTree
 #   across below 0.5, in 2 splits and in 4. In the orthogonal mode a bare directional light starts
 #   in, one map over 1000 units is too coarse for the pole, and the plane stays white. The second
 #   blends its splits, which shows nowhere a readback can tell.
-# A node-drawn control light that does not read back makes it print SKIP instead.
+# A node-drawn control light that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -131,7 +131,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(_at(img, -6, 4), Color(1, 0, 0)):
 		b.light_shadows_done()
-		print("light shadows render: SKIP no readback")
+		print("light shadows render: FAIL no readback")
 		return true
 	var omni: Image = omni_view.get_texture().get_image()
 	var split2: Image = split2_view.get_texture().get_image()

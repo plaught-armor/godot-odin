@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Lamp" inherits="Node">
+	<brief_description>A lamp, e.g. one on a desk.</brief_description>
+	<description>It burns for [code]hours[/code]. Then it goes out.</description>
+	<methods>
+		<method name="light">
+			<description>Lights it.</description>
+		</method>
+	</methods>
+	<members>
+		<member name="x" type="">Where it stands.</member>
+		<member name="y" type="">Where it stands.</member>
+		<member name="hours" type="">How long it burns.</member>
+	</members>
+	<signals>
+		<signal name="went_out">
+			<description>Emitted when it goes out.</description>
+		</signal>
+		<signal name="moved">
+			<description>Emitted when it moves.</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="WARM" value="0" enum="Glow">Yellow.</constant>
+		<constant name="COLD" value="0" enum="Glow">Blue.</constant>
+	</constants>
+</class>

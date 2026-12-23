@@ -6,7 +6,8 @@
 // holds.
 //
 // The Mobile renderer reflects at most 8 probes on one geometry instance and drops the rest;
-// Forward+ has no such limit. The Compatibility renderer draws no reflection probes.
+// Forward+ has no such limit. On the Compatibility renderer of 4.9-dev a probe captures only in the
+// root viewport and only when it updates once; elsewhere it reflects black.
 //
 // There is no bulk `reflection_probe_set_resolution`: the server ignores it, since every probe
 // takes its resolution from the reflection atlas (the project setting

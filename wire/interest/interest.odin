@@ -237,7 +237,7 @@ view_set_grid :: proc(it: ^Interest, v: int, pos: [3]f32, exact := false) -> boo
 	if !view_ok(it, v, "view_set_grid") { return false }
 	set_bit(it.view_grid, v)
 	if exact { set_bit(it.view_exact, v) } else { clear_bit(it.view_exact, v) }
-	it.view_pos[v] = pos
+	it.view_pos[v] = pos if it.dims == 3 else {pos.x, pos.y, 0} // the exact range adds z's square
 	return true
 }
 
@@ -553,6 +553,25 @@ union_into :: proc "contextless" (dst, a, b: []u32) -> int #no_bounds_check {
 	for ; i < len(a); i += 1 { dst[n] = a[i]; n += 1 }
 	for ; j < len(b); j += 1 { dst[n] = b[j]; n += 1 }
 	return n
+}
+
+// Takes every id that present (max_n bits) lacks out of the groups and the always-relevant set, so
+// the next entity that gets a gone entity's id does not come into its marks.
+sweep_marks :: proc "contextless" (it: ^Interest, present: []u64) {
+	for &n, g in it.group_n { list_sweep(it.group_ids[g * it.group_cap:][:it.group_cap], &n, present) }
+	list_sweep(it.always_ids, &it.always_n, present)
+}
+
+// Drops the ids that present lacks from the list ids[:n^].
+@(private)
+list_sweep :: proc "contextless" (ids: []u32, n: ^int, present: []u64) {
+	kept := 0
+	for id in ids[:n^] {
+		if present[id >> 6] & (u64(1) << (id & 63)) == 0 { continue }
+		ids[kept] = id
+		kept += 1
+	}
+	n^ = kept
 }
 
 // Adds id to the sorted list ids[:n^]; false when it is full.

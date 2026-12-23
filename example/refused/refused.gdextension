@@ -5,5 +5,5 @@ compatibility_minimum = "4.7"
 
 [libraries]
 
-linux.debug.x86_64 = "bin/librefused.linux.x86_64.so"
-linux.release.x86_64 = "bin/librefused.linux.x86_64.so"
+linux.debug.single.x86_64 = "bin/librefused.linux.x86_64.so"
+linux.release.single.x86_64 = "bin/librefused.linux.x86_64.so"

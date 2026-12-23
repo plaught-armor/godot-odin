@@ -145,7 +145,8 @@ load without it logs prints that text.
 
 A column the file lacks refuses the file, unless the column is `optional`: then it loads zeroed,
 with as many rows as the table's pool has slots, or as the other loaded slices have rows. A value
-loads as one zero element and a text column as no strings. Pools cannot be optional. An entry the
+loads as one zero element and a text column as that many empty strings. The zeros are not checked: an
+enum with no name for 0 then holds a value it does not name. Pools cannot be optional. An entry the
 table does not name is skipped.
 
 ## Scenes saved before the defaults changed

@@ -16,7 +16,7 @@ extends SceneTree
 # The other view has no light and its two decals' blue textures are emission: the one at energy 1
 # must shine full blue and the one at energy 0.25 a dimmer blue.
 # A red Decal node, the control, that does not draw makes it print SKIP instead, as on the
-# Compatibility renderer of 4.7-stable, which draws no decals.
+# Compatibility renderer before 4.8, which draws no decals.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 

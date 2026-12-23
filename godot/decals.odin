@@ -5,7 +5,7 @@
 // whatever geometry its box holds.
 //
 // The Mobile renderer draws at most 8 decals on one geometry instance and drops the rest; Forward+
-// has no such limit. The Compatibility renderer on 4.7-stable draws no decals at all.
+// has no such limit. The Compatibility renderer draws no decals before 4.8.
 package godot
 
 // Fills `decals` with new decals, each with the server's defaults (a 2 by 2 by 2 box, no textures,

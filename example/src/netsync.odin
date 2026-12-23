@@ -12,6 +12,7 @@ package example
 
 import "base:intrinsics"
 import "core:fmt"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:time"
@@ -302,7 +303,7 @@ net_sim_open :: proc(s: ^Net_Sim, seed: u64, security: endpoint.Security, loss, 
 	ok or_return
 	cfg := endpoint.Config {
 		security   = security,
-		build_hash = s.codec.build_hash,
+		build_hash = Netsync.build_hash(&s.codec, s.sw.max_n[:]),
 		channels   = Netsync.CHANNELS[:],
 		max_conns  = 4,
 		user       = s,
@@ -620,6 +621,102 @@ net_case_view :: proc() -> (string, bool) {
 	ok = s.bad == 0 && over == 0 && exact && c.malformed == 0 && net_present_count(&s.client.snap) < 512 / 4
 	name := fmt.tprintf("view (connected after %d ticks, cap %d bytes a tick, largest snapshot %d, over the cap %d, %d entities held)", joined, cap, most, over, net_present_count(&s.client.snap))
 	return net_case_line(name, s, ok)
+}
+
+// Marks go with their entity, not with its id: a client with no view holds one owned entity, one of
+// its group and one always relevant; they despawn, the world churns until all three ids have been
+// taken again, and the client then holds nothing. A mark on an id that is not spawned is refused.
+// Then three refusals that the log must name once: a connection past server_init's max_conns, twice,
+// and a malformed snapshot, twice.
+net_case_marks :: proc() -> (string, bool) {
+	CHURN :: 8
+	s := new(Net_Sim)
+	defer free(s)
+	defer net_sim_close(s)
+	if !net_sim_open(s, 61, .Encrypted, 0, 0, false) { return "marks: open refused", false }
+	if !Netsync.server_interest(&s.server, 0, 3, 1, 1) { return "marks: server_interest refused", false }
+	if _, ok := net_sim_join(s, 64, 4, 200); !ok { return "marks: no connection", false }
+	v, conn := &s.server, s.server.live[0]
+	marked := [3]u32{s.sw.live[0], s.sw.live[1], s.sw.live[2]}
+	ok := Netsync.set_owned(v, conn, 0, marked[0])
+	ok = Netsync.join_group(v, conn, 0, 0) && Netsync.group_add(v, 0, 0, marked[1]) && ok
+	ok = Netsync.set_always(v, 0, marked[2], true) && ok
+	for _ in 0 ..< 10 { net_sim_tick(s, 64, 4) }
+	held := net_present_count(&s.client.snap)
+	for id in marked { ok = ok && codec.id_has(codec.client_present(&s.client.snap, 0), id) }
+	// The oldest go first, so the marked three go in the first round; net_world_step fills up again.
+	back: bit_set[0 ..< 3]
+	ticks := 0
+	for ; ticks < 4 * NET_MAX_ENTITIES / CHURN && back != {0, 1, 2}; ticks += 1 {
+		for id in s.sw.live[:CHURN] { ok = codec.server_despawn(&v.snap, 0, id) && ok }
+		remove_range(&s.sw.live, 0, CHURN)
+		if ticks == 0 { ok = !Netsync.set_always(v, 0, marked[2], true) && ok }
+		net_sim_tick(s, 64, 4)
+		for id, i in marked { if codec.server_live(&v.snap, 0, id) { back += {i} } }
+	}
+	for _ in 0 ..< 10 { net_sim_tick(s, 64, 4) }
+	after := net_present_count(&s.client.snap)
+	over := endpoint.Event{kind = .Connected, conn = {index = u32(len(v.peers))}}
+	bad := endpoint.Event{kind = .Message, conn = s.client.conn, channel = Netsync.CHANNEL_DELTA, data = {1}}
+	for _ in 0 ..< 2 {
+		ok = !Netsync.server_event(v, over) && ok
+		_, applied := Netsync.client_event(&s.client, bad)
+		ok = ok && !applied
+	}
+	ok = ok && s.bad == 0 && held == 3 && back == {0, 1, 2} && after == 0 && s.client.snap.stats.malformed == 2
+	line := fmt.tprintf("marks %s (%d marked entities held; all ids taken again after %d ticks, then %d held)", "ok" if ok else "FAIL", held, ticks, after)
+	return line, ok
+}
+
+// Fails allocation number at (from 1), and counts what is live.
+@(private = "file")
+Net_Oom :: struct { back: mem.Allocator, n, at, live: int }
+
+@(private = "file")
+net_oom_proc :: proc(data: rawptr, mode: mem.Allocator_Mode, size, alignment: int, old: rawptr, old_size: int, loc := #caller_location) -> ([]byte, mem.Allocator_Error) {
+	o := (^Net_Oom)(data)
+	#partial switch mode {
+	case .Alloc, .Alloc_Non_Zeroed:
+		if size == 0 { break }
+		o.n += 1
+		if o.n == o.at { return nil, .Out_Of_Memory }
+		o.live += 1
+	case .Free: o.live -= int(old != nil)
+	}
+	return o.back.procedure(o.back.data, mode, size, alignment, old, old_size, loc)
+}
+
+// server_interest without the memory for its update workers, or for the last one's scratch: it
+// fails as if never called, the client that is there still gets every entity, and a call with the
+// memory works.
+net_case_interest_oom :: proc() -> (string, bool) {
+	CONNS :: 128 // two words of views, so two update workers
+	cd, ok := net_codec(Netsync.engine_log)
+	v := new(Netsync.Server)
+	defer free(v)
+	units := make(#soa[]Net_Unit, NET_MAX_ENTITIES)
+	defer delete(units)
+	o := Net_Oom{back = context.allocator}
+	needs := 0
+	for at_last in ([3]int{-1, 4, 0}) { // counts the allocations; fails the workers', then the last
+		if !Netsync.server_init(v, &cd, {NET_MAX_ENTITIES}, {&units}, CONNS, {net_oom_proc, &o}, 60, 2) { return "interest oom: server_init refused", false }
+		Netsync.server_event(v, {kind = .Connected, conn = {index = 1}})
+		ok = ok && v.is_live[1]
+		live := o.live
+		o.n, o.at = 0, needs - at_last if at_last >= 0 else 0
+		done := Netsync.server_interest(v, 0, 3, 1)
+		if at_last < 0 {
+			needs = o.n
+			ok = ok && done && len(v.iworkers[0]) == 2
+		} else {
+			ok = ok && !done && o.live == live && v.interest[0].max_n == 0 && v.max_held[0] == 0 && v.iworkers[0] == nil && v.peers[1].kinds[0].relevant == nil
+			ok = Netsync.server_interest(v, 0, 3, 1) && ok
+			ok = ok && v.peers[1].kinds[0].relevant != nil && len(v.iworkers[0]) == 2
+		}
+		Netsync.server_destroy(v)
+	}
+	ok = ok && o.live == 0
+	return fmt.tprintf("interest out of memory %s (%d allocations, %d live at the end)", "ok" if ok else "FAIL", needs, o.live), ok
 }
 
 // One fuzz seed: a packet for `tick`, the tick of the full snapshot the client applies before it
@@ -1370,6 +1467,8 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_resize,
 		net_case_late_joiner,
 		net_case_view,
+		net_case_marks,
+		net_case_interest_oom,
 		net_case_fuzz,
 		net_case_messages,
 		net_case_messages_uring,

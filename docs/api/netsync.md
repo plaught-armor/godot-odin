@@ -56,8 +56,8 @@ odin run <godot-odin>/tools/codecgen -- src --out src/gen_codec.odin --package g
 ```
 
 `tools/codecgen/main.odin` lists every tag. The generated file holds `game_codec`, which returns
-the `codec.Codec`, and `GAME_BUILD_HASH`, which goes in `endpoint.Config.build_hash` (also as
-`cd.build_hash`). Its `#assert`s fail the build when a synced struct changes and the file was
+the `codec.Codec`, and `GAME_BUILD_HASH` (also as `cd.build_hash`), which `Netsync.build_hash`
+mixes into the hash for `endpoint.Config.build_hash`. Its `#assert`s fail the build when a synced struct changes and the file was
 not made again. A server and a client with a different codec are refused at hello, both sides
 logging both hashes, so packets carry no schema of their own.
 
@@ -115,7 +115,7 @@ channels, or start a longer list with those four: `CHANNEL_FULL` (0, `.Reliable`
 ```odin
 cfg := endpoint.Config {
 	security   = .Encrypted,
-	build_hash = cd.build_hash, // GAME_BUILD_HASH
+	build_hash = Netsync.build_hash(&cd, max_n[:], tick_rate), // the same on both sides
 	channels   = Netsync.CHANNELS[:],
 	max_conns  = 64,
 	on_event   = server_events,
@@ -124,7 +124,7 @@ cfg := endpoint.Config {
 cfg.transport.log = Netsync.engine_log
 cfg.transport.backend, cfg.transport.bind = .Uring, transport.addr4(0, 0, 0, 0, 7777)
 cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and server_public
-endpoint.open(&ep, cfg)
+if !endpoint.open(&ep, cfg, context.allocator) { return } // the log says what was wrong
 ```
 
 A server holds a welcomed connection as pending until the first authenticated data packet from
@@ -138,6 +138,19 @@ Hellos are limited per source IP, `hello_rate` a second with a burst of `hello_b
 be spoofed too, so a hello over the limit is answered with a cookie, and one that echoes a valid
 cookie has a second limit of the same size: a flood that spoofs a player's IP does not keep that
 player out.
+
+`cfg.transport.bind` is an IPv4 address, or an IPv6 one with `v6` set. A server bound to `0.0.0.0` or
+`::` answers each client from the address that client dialled, so it works on a machine with several.
+A server on `::` takes IPv4 clients too (unless `net.ipv6.bindv6only` is on) and sees them as
+`::ffff:a.b.c.d`. A client reaches IPv4 and IPv6 servers when it binds `::`, and only IPv4 ones when it
+binds `0.0.0.0`: `endpoint.connect` logs an error and returns false for an address its socket cannot
+reach. It also refuses an IPv6 link-local address (`fe80::`), as `transport.Addr` does not name an
+interface; a server does answer a client that has one.
+
+`cfg.transport.mtu` is the largest UDP payload this side sends: `MTU_DEFAULT` (1200) to `MTU_MAX` (1472).
+Every side receives up to `MTU_MAX`, so the two ends may differ. Only raise it where the whole path
+carries it: a larger packet is split into IP fragments, a lost fragment loses the packet, and GSO does
+not work for it.
 
 ### Transport backends
 
@@ -169,10 +182,17 @@ one thread; a game that runs its network off the main thread opens the endpoint 
 A call from another thread panics under `-debug` and, in a release build, logs one error and
 does nothing.
 
+`endpoint.close` may be called in an `on_event` callback, on a "kicked" message for example. It takes
+effect when that `poll` returns, and no event follows it. Keep the `Endpoint` and what `user` points
+to until then, and open it again only after.
+
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
-client whose hash differs, and both sides log an error naming both hashes. The codec's hash
-changes with every synced struct, tag and seed; a game that changes its channel list or anything
-else on the wire mixes that into the hash it passes.
+client whose hash differs, and both sides log an error naming both hashes. `Netsync.build_hash`
+makes it from the codec's hash, which changes with every synced struct, tag and seed, every kind's
+`max_n` and the tick rate. Both sides must have the same three: with another `max_n` a client
+would show entities at the wrong ids or refuse every snapshot, and with another tick rate its
+prediction clock would jump. A `max_n` that follows the map must follow it on both sides. A game
+that changes its channel list or anything else on the wire mixes that into the hash it passes.
 
 `security` is one of two modes, and both sides must pick the same one:
 
@@ -379,7 +399,7 @@ Netsync.client_init(&client, &cd, max_n[:], dst[:])
 defer Netsync.client_destroy(&client)
 
 client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Event) {
-	taken, applied := Netsync.client_event(&game(user).client, ev)
+	taken, _ := Netsync.client_event(&game(user).client, ev) // the second result: a snapshot was applied
 	if taken { return }
 	// the game's own events
 }
@@ -441,8 +461,8 @@ Netsync.predict_add(&client, 0, avatar)
 
 // step: one tick of the predicted ids, from the input structs; it writes only them
 step :: proc(user: rawptr, tick: u32, replay: bool) {
-	unit := &game(user).units[avatar]
-	unit.pos += game(user).move.dir * SPEED / TICK_RATE
+	d := game(user).move.dir * SPEED / TICK_RATE
+	game(user).units[avatar].pos += {d.x, 0, d.y}
 }
 
 // each frame, after polling: set move, then
@@ -485,7 +505,7 @@ is not a bug. Bad calls from the game (a value out of range, no free id) are log
 
 One-off messages (a purchase, a chat line, an RPC) are sent once and reliably, never diffed. Tag
 each message struct for codecgen with `--message <Struct>`; it writes a put and a get proc per
-struct and a `Msg` union of the message types (`Net_Msg` with `--prefix Net_`). A message must be
+struct and a `Msg` union of the message types (`Game_Msg` with `--prefix game_`). A message must be
 a struct: a bare value, such as a chat line, is a struct of one field. Fields take the snapshot
 tags, plus `max=N` on a `string`, `[]u8` or `[]T` (its most bytes or entries) and `nil` on a union
 that may be empty. Strings and slices in a decoded message point into the side's arena.
@@ -493,12 +513,12 @@ that may be empty. Strings and slices in a decoded message point into the side's
 ```odin
 Net_Chat :: struct { text: string `wire:"max=200"` }
 
-m: Net_Msg = Net_Chat{text = "gg"}
+m: Game_Msg = Net_Chat{text = "gg"}
 Netsync.server_msg(&server, e, conn, &m, now_ns) // or Netsync.client_msg(&client, e, &m, now_ns)
 ```
 
-`server_msg` and `client_msg` queue a message; `server_tick` and `client_send_input` send what is
-queued, as one batch on `CHANNEL_MSG`. A batch that fills (1 KiB) goes out at once, and a message
+`server_msg` and `client_msg` queue a message; `server_tick` and `client_send_input` (`client_frame`
+on a predicting client) send what is queued, as one batch on `CHANNEL_MSG`. A batch that fills (1 KiB) goes out at once, and a message
 larger than a batch goes alone, up to 64 KiB. When the endpoint takes no more (the peer is silent
 and the reliable window is full) the open batch waits and goes with a later send; once it is full
 too, `server_msg` and `client_msg` return false and the message was not taken: queue it again later.
@@ -506,7 +526,7 @@ They also return false for a message that is itself refused (logged; see below),
 never works, and for a connection that is gone. `blocked` in the connection's `Msg_Conn` tells them
 apart: it rises only when the endpoint took no more. A message for which they returned true arrives,
 once and in order, as long as the connection lasts. Read what came in after a `server_event` or
-`client_event` with `Netsync.inbox(&server.inbox, Net_Msg)`; the slice, and the strings in it, are
+`client_event` with `Netsync.inbox(&server.inbox, Game_Msg)`; the slice, and the strings in it, are
 valid until the next event.
 
 Each side has one Inbox: `MSG_BATCH_MAX` (256) decode slots, the codec's arena (its bound for one
@@ -712,14 +732,17 @@ Each client's relevant set is a sorted list of ids, at most `max_relevant`. Past
 always-relevant id stays in it, and the others take turns in the places left: a window that rotates
 through them, a quarter of the window a tick, so every relevant id still comes round. The tick logs
 an error, so raise the cap. With `max_relevant` always-relevant ids or more there is no place left
-for the others: the always-relevant ids alone take turns, and the error names both counts. An
-always-relevant id takes its place even while its entity does not exist, so call
-`set_always(..., false)` when the entity goes for good. Views in one grid cell share a rotation,
-which moves at the pace of the slowest of them. A client that connects after `server_interest`
-tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
+for the others: the always-relevant ids alone take turns, and the error names both counts. Views in
+one grid cell share a rotation, which moves at the pace of the slowest of them. A client that connects
+after `server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
 in flight); while that list is full no new id enters, and despawns free room. So a client's memory
 and encode work follow its relevant set, not the kind's `max_n`. A group, and the always-relevant
 set, hold at most `max_n` ids each.
+
+A mark (`set_always`, `group_add`, `set_owned`) is the entity's, not the id's: set it once
+`codec.server_spawn` has returned the id, in the same tick if you like. `server_tick` takes the marks
+of despawned entities off, so the next entity with the id starts with none. A mark on an id that is
+not spawned is refused and logged.
 
 A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
 stores each client's set sparsely, a sorted list of ids with their flags, so its encode work
@@ -804,29 +827,34 @@ Gains flatten past 8 workers; the cause is not measured.
 
 ## Memory
 
-All memory is allocated when the endpoint and the snapshot open. Nothing grows afterward: the
-game's `#soa` slices are `max_n` slots from the start.
+All memory is allocated when the endpoint and the snapshot open: the game's `#soa` slices are `max_n`
+slots from the start. Two things allocate later: `set_budget` makes the connection's in-flight lists
+again, and a worker's log of hold changes grows when a tick outruns it.
 
 | Part | Bytes |
 |---|---|
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
-| All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
-| UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
+| All connections | that, plus 64, times `max_conns`; plus a record of about 13 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
+| UDP receive pool | `rx_slots × MTU_MAX` (1472), or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
-| Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
+| Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side, plus one more snapshot (two on the client) and 24 bytes per id of bitsets, ranks, ids and masks; plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |
 | Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
 | Prediction | `PRED_RING` (64) input rows; per predicted kind `PRED_RING × max_pred` slots, two blocks of `max_n` slots, and `2 × max_pred` smoothing offsets of 4 bytes per float (16 per quaternion), plus about 1.3 KiB of ids and masks per kind |
 | Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or 5 bits per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
-| Views, per server | `codec.view_memory`: per kind 2 bytes of hold count and 3 bitsets per id, plus 21 bytes per id to find and order a packet's ops, and 4 bytes per id of the largest kind to join owned ids into a relevant set |
+| Views, per server | `codec.view_memory`: about 18 bytes per id: 2 of hold count, a bit for a despawned id still held, and 16 for the 128 bitsets (two per ring tick) of what changed; plus the encode scratch of the main thread |
+| Encode scratch, main thread and each worker | about 30 bytes and two rows per id: 21 bytes to find and order a packet's ops, the rest to join owned ids into a relevant set and to compare rows |
+| Workers, each | the encode scratch, plus 24 bytes and 4 per field for each id, and one `MAX_MESSAGE` buffer. There are `workers` of them, one per core by default |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
 | Messages, per side | one Inbox: `MSG_BATCH_MAX × stride` (the `Msg` union's size), the codec's arena bound, and 64 KiB plus 8 for a lone large message |
 
 At the defaults (`chunks_per_conn` 128, `sent_packets` 512, Netsync's four channels, two of them
-reliable) a connection costs about 334 KiB, plus 4 KiB of short-form tags with `.Encrypted`, so
-64 connections cost about 21.1 MiB (the tags 256 KiB of it). With GRO on, the default 64 receive
+reliable) a connection costs about 345 KiB, plus 4 KiB of short-form tags with `.Encrypted`, so
+64 connections cost about 21.8 MiB (the tags 256 KiB of it). A server of 100,000 entities with 4
+fields and 16-byte rows holds 122 MB, 102 MB of it the snapshot ring, and 10.3 MB more for each worker:
+165 MB on 16 threads. A worker's pages that no tick has written yet are reserved, not resident. With GRO on, the default 64 receive
 slots cost 4 MiB, against 75 KiB without it. `.Uring` at the default 64 slots and 1200-byte MTU
 costs 64 × 1344 = 84 KiB of pool. The kernel's own socket buffers come on top:
 `sock_buf`, 4 MiB by default, capped at `net.core.rmem_max` and `wmem_max`. Past the cap the
