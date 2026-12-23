@@ -136,7 +136,7 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 		err.error = .OK
 	}
 
-	h := new(Hook)
+	h := new(Hook, kept_allocator())
 	h.f = rawptr(f)
 	h.self = self
 	h.n = i32(len(binds))
@@ -365,7 +365,7 @@ hook_free :: proc "c" (userdata: rawptr) {
 	h := (^Hook)(userdata)
 	for i in 0 ..< h.n { gde.variant_destroy(&h.binds[i]) }
 	if h.release != nil { h.release(h.self) }
-	free(h)
+	free(h, ctx.allocator)
 }
 
 @(private)

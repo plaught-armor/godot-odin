@@ -769,6 +769,15 @@ here :: #force_inline proc "contextless" () -> runtime.Context {
 	return this_thread().ctx^
 }
 
+// The allocator for what outlives the call that makes it and is freed in a later one: the library's
+// own, whatever the caller's `context.allocator` is, a temp arena perhaps. In a real-time scope the
+// allocation counts in `audio_counts`, as one through the scope's context does, but it is made.
+@(private)
+kept_allocator :: proc "contextless" () -> runtime.Allocator {
+	if this_thread().realtime { intrinsics.atomic_add_explicit(&audio_counts.allocations, 1, .Relaxed) }
+	return ctx.allocator
+}
+
 // True on the engine's main thread, the one `entry` ran on.
 on_main_thread :: #force_inline proc "contextless" () -> bool {
 	return this_thread().main

@@ -30,6 +30,17 @@ register_walk :: proc() {
 		d := d
 		godot.dictionary_set(&d, key, v)
 	}, {"d", "key", "v"})
+	// The Callable outlives the call, and so must what is behind it, whatever allocator the proc is on.
+	godot.method(c, "hook_on_temp", proc(self: ^Looper) -> godot.Callable {
+		context.allocator = context.temp_allocator
+		return godot.callable(proc(into: godot.Array, bound: i64) {
+			into := into
+			godot.array_append(&into, godot.variant(bound))
+		}, godot.variant(i64(7)))
+	})
+	godot.method(c, "scribble", proc(self: ^Looper) {
+		for &x in make([]u8, 32 << 10, context.temp_allocator) { x = 0x41 }
+	})
 	godot.method(c, "merge", proc(self: ^Looper, d: godot.Dictionary, other: godot.Dictionary) {
 		d := d
 		godot.dictionary_merge(&d, other, true)

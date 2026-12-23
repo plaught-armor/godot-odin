@@ -93,6 +93,7 @@ func _initialize() -> void:
 	_stops("an object with no _iter_next", Stuck.new(), [7], "odin: a value being walked cannot be stepped")
 	_stops("an object with no _iter_get", Unread.new(), [], "odin: a value being walked cannot be read")
 	_check_freed()
+	_check_kept()
 	OS.remove_logger(_counter)
 	if _failures == 0:
 		print("walk: PASS %d checks" % _checks)
@@ -225,3 +226,14 @@ class Last:
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_PREDELETE:
 			_look.call()
+
+
+# A Callable an Odin proc made while its own allocator was the temp one, whose memory goes when the
+# proc returns.
+func _check_kept() -> void:
+	var hook: Callable = _looper.hook_on_temp()
+	_looper.scribble()
+	var into: Array = []
+	hook.call(into)
+	hook.call(into)
+	_expect("a Callable made on the temp allocator", into, [7, 7])
