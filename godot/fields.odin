@@ -44,6 +44,11 @@ Field :: struct {
 	// OBJECT: the field's class is RefCounted or Object, so what it holds may be counted. A field of
 	// any other class is held raw and never touched at store, create or free.
 	counted:  bool,
+	// OBJECT of class Object, which holds counted objects and plain ones: bytes from the field to
+	// its word behind the record, the plain object a property write put there. A plain object is not
+	// held, so it may be freed by the time the field lets go of it, and is not asked what it is. 0
+	// for every other field.
+	plain:    uintptr,
 	// OBJECT, tagged `godot:"new"`: the class each new instance constructs its own object of.
 	fresh:    ^StringName,
 	// OBJECT, tagged `class:"Name"`: the extension class a Variant write must be, which its class
@@ -62,6 +67,8 @@ Layout :: struct {
 	// Some field needs work at create or free: an Array, Dictionary, counted builtin or counted
 	// object. Without one, create only copies the template in and free does nothing.
 	counted:  bool,
+	// Bytes behind the record, for the `plain` words of its fields.
+	extra:    uintptr,
 	// `fields` again, open addressed by the name's handle, for the get and set hooks: a slot with
 	// key 0 is empty (no field has the empty name). Length a power of two, at least twice the field
 	// count, so a probe always ends at an empty slot; empty when the class has no fields.
@@ -288,6 +295,12 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 			}
 		}
 		if counted(f.type) || (f.type == .OBJECT && f.counted) { c.layout.counted = true }
+		if f.type == .OBJECT && object_class(sf) == "Object" {
+			// The words start at the first aligned byte behind the record.
+			if c.layout.extra == 0 { c.layout.extra = uintptr(-size_of(T) & (size_of(rawptr) - 1)) }
+			f.plain = size_of(T) + c.layout.extra - f.offset
+			c.layout.extra += size_of(rawptr)
+		}
 		append(&c.layout.fields, f)
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "category"); ok { open_category(&c.name, g) }
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "group"); ok { open_group(&c.name, g, false) }
@@ -902,19 +915,36 @@ counted_object :: proc(obj: rawptr) -> RefCounted {
 	return cast_to(Object(obj), RefCounted)
 }
 
+// The object the counted field `f` at `p` holds, as a RefCounted when it is one, else nil. A plain
+// object that a property write put there is not read, since it may be freed. One that native code
+// put there is.
+@(private)
+held_object :: proc(f: ^Field, p: rawptr) -> RefCounted {
+	obj := (^rawptr)(p)^
+	if f.plain != 0 && obj != nil && plain_word(f, p)^ == obj { return nil }
+	return counted_object(obj)
+}
+
+@(private)
+plain_word :: #force_inline proc "contextless" (f: ^Field, p: rawptr) -> ^rawptr {
+	return (^rawptr)(uintptr(p) + f.plain)
+}
+
 // Stores `obj` in the object field `f` at `p`, holding a reference when it is RefCounted and
 // releasing the one the field held.
 @(private)
 store_object :: proc(f: ^Field, p: rawptr, obj: rawptr) {
-	old := (^rawptr)(p)^
-	if obj == old { return }
 	if !f.counted {
 		(^rawptr)(p)^ = obj
 		return
 	}
-	if rc := counted_object(obj); rc != nil { ref_counted_reference(rc) }
+	// No way out early for the same address: a new object may stand where a freed one stood.
+	rc := counted_object(obj)
+	if rc != nil { ref_counted_reference(rc) }
+	old := held_object(f, p)
 	(^rawptr)(p)^ = obj
-	if rc := counted_object(old); rc != nil { release(rc) }
+	if f.plain != 0 { plain_word(f, p)^ = obj if rc == nil else nil }
+	if old != nil { release(old) }
 }
 
 // `obj` with one more reference when it is RefCounted, for returning an engine object that is kept:
@@ -963,7 +993,7 @@ field_get_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 		mark := enter()
 		context = call_context(mark)
 		obj := (^rawptr)(p)^
-		if f.counted && counted_object(obj) != nil {
+		if f.counted && held_object(f, p) != nil {
 			gde.ref_set_object(ret, gde.ObjectPtr(obj))
 		} else {
 			(^rawptr)(ret)^ = obj
@@ -1205,7 +1235,10 @@ fields_init :: proc(l: ^Layout, self: rawptr) {
 				(^rawptr)(p)^ = rawptr(obj)
 				continue
 			}
-			if rc := counted_object((^rawptr)(p)^); rc != nil { ref_counted_reference(rc) }
+			obj := (^rawptr)(p)^
+			rc := counted_object(obj)
+			if rc != nil { ref_counted_reference(rc) }
+			if f.plain != 0 { plain_word(f, p)^ = obj if rc == nil else nil }
 		case:
 			if l.template != nil && counted(f.type) {
 				src := [1]gde.ConstTypePtr{rawptr(uintptr(l.template) + f.offset)}
@@ -1222,7 +1255,7 @@ fields_release :: proc(l: ^Layout, self: rawptr) {
 		p := rawptr(uintptr(self) + f.offset)
 		if f.type == .OBJECT {
 			if !f.counted { continue }
-			if rc := counted_object((^rawptr)(p)^); rc != nil { release(rc) }
+			if rc := held_object(f, p); rc != nil { release(rc) }
 		} else if counted(f.type) {
 			destroy[f.type](p)
 		}

@@ -310,6 +310,12 @@ what:
 - **Object fields written from Odin** go through `godot.hold(&self.field, obj)`, which takes a
   reference and drops the old one, as a script's assignment does. `godot.hold_name` does the
   same for StringName fields.
+- **An object that is not RefCounted is not held.** A field of a Node class, or one of class
+  `Object` with a plain object in it, is a bare pointer, and does not become null when the object is
+  freed. Writing null or another object from a script is safe then, and so is freeing the record.
+  Reading the field is not, from Odin or from a script: clear it when the object goes, or keep the
+  object's instance id. `godot.hold` reads the old object too, so where that one may be gone, set the
+  field to nil first.
 
 **Temp memory is free to use.** Every call from the engine runs inside an `enter`/`leave` pair
 that rolls the temp arena back when the call returns. So `fmt.tprintf` and

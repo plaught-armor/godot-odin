@@ -565,10 +565,10 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 	}
 	// Makes the instance behind `object`: the header and a `T` as `fields` sets it.
 	attach :: proc "contextless" (c: ^Class(T), object: gde.ObjectPtr) -> gde.ClassInstancePtr {
-		h := (^Header)(static_alloc(uint(HEADER + size_of(T))))
+		l := &c.layout
+		h := (^Header)(static_alloc(uint(HEADER + size_of(T) + l.extra)))
 		h^ = {object = Object(object), class = c}
 		self := rawptr(uintptr(h) + HEADER)
-		l := &c.layout
 		if l.template != nil {
 			intrinsics.mem_copy(self, l.template, size_of(T))
 		} else {

@@ -81,6 +81,7 @@ func _initialize() -> void:
 	_check_scene()
 	_check_unsaved()
 	_check_card()
+	_check_freed()
 	if _failures == 0:
 		print("tags: PASS %d checks" % _checks)
 	else:
@@ -240,6 +241,30 @@ func _check_unsaved() -> void:
 	_expect("usage of a card's seen", _named(theirs, "seen").usage, PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY)
 	_expect("class of a card's who", _named(theirs, "who").class_name, &"Node2D")
 	tagged.free()
+
+
+# A field of class Object may hold what someone else frees. Writing over it and freeing the instance
+# then leave the freed object alone, and a counted object in it is held as ever.
+func _check_freed() -> void:
+	var card: TaggedCard = TaggedCard.new()
+	var kept: RefCounted = RefCounted.new()
+	for next: Object in [null, Curve.new(), root]:
+		var plain: Node2D = Node2D.new()
+		card.any = plain
+		plain.free()
+		card.any = next
+		_expect("what replaced a freed object", card.any, next)
+	card.any = kept
+	_expect("references to a kept object", kept.get_reference_count(), 2)
+	var last: Object = Object.new()
+	card.any = last
+	_expect("references once it is replaced", kept.get_reference_count(), 1)
+	last.free()
+	card = null
+	card = TaggedCard.new()
+	card.any = kept
+	card = null
+	_expect("references once the card is gone", kept.get_reference_count(), 1)
 
 
 # A resource's node fields work from a script, and its file holds none of them.
