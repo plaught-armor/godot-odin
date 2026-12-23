@@ -185,6 +185,7 @@ Client :: struct {
 	events:       []Events,
 	rows:         []i32, // per id of one kind, its slot in the record of the packet's base (Lanes.rows)
 	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
+	max_message:  int, // the most bytes client_apply takes in a packet
 }
 
 Refusal :: enum u8 {
@@ -655,8 +656,8 @@ planes_get :: proc "contextless" (r: ^bits.Reader, sc: ^Kind_Scratch, f: int, wo
 
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the client. An applied packet writes its spawned and changed entities there.
-client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
-	c^ = {}
+client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, max_message := endpoint.MAX_MESSAGE) -> bool {
+	c^ = {max_message = max_message}
 	if !common_init(&c.common, codec, max_n, dst, &c.build, false, allocator, log, "codec.client_init") { return false }
 	err, herr: mem.Allocator_Error
 	c.events, err = make([]Events, len(codec.kinds), allocator)
@@ -740,7 +741,7 @@ client_newest :: #force_inline proc "contextless" (c: ^Client) -> ^Snap {
 // despawns and all of the full spawns.
 client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	c.stats.bytes_in += len(pkt)
-	if len(pkt) > endpoint.MAX_MESSAGE {
+	if len(pkt) > c.max_message {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated] += 1
 		return .Malformed

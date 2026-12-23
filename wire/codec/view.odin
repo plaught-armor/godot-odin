@@ -119,6 +119,7 @@ Peer :: struct {
 	fly_n:      []i32, // FLY x kinds x Op: the ids of each op in each packet
 	fly_ids:    []u32, // FLY x cap_ids, a slot's ids by kind, then op
 	cap_ids:    int,
+	max_message: int, // the most bytes of a packet, budget or not
 	cap:        int, // the packet cap in bits, overhead included
 	overhead:   int, // bits each packet costs outside the snapshot (endpoint header, AEAD tag)
 	rate:       int, // ticks a second, 0 for no budget
@@ -450,9 +451,9 @@ oldest_waiting :: proc(s: ^Server, p: ^Peer) -> (age, kind: int, id: u32) {
 // each packet costs outside the snapshot (the endpoint's header and AEAD tag). max_held, one per
 // kind, caps the ids the client tracks of each kind (held, or with a presence op in flight); nil
 // or 0 for the kind's max_n. Tracking costs 5 bytes an id of cap.
-peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, overhead_bytes := 0, max_held: []int = nil) -> bool {
+peer_init :: proc(s: ^Server, p: ^Peer, bytes_per_second := 0, tick_rate := 60, overhead_bytes := 0, max_held: []int = nil, max_message := endpoint.MAX_MESSAGE) -> bool {
 	assert(max_held == nil || len(max_held) == len(s.max_n), "wire: codec.peer_init: max_held needs one cap per kind")
-	p^ = {allocator = s.allocator, est_scale = 1, slack = SLACK_NONE}
+	p^ = {allocator = s.allocator, est_scale = 1, slack = SLACK_NONE, max_message = max_message}
 	nk := len(s.codec.kinds)
 	total, words := 0, 0
 	for k in 0 ..< len(s.max_n) {
@@ -624,7 +625,7 @@ packet_floor :: proc "contextless" (s: ^Server, overhead_bytes: int) -> int {
 // cap in bytes; ok false, with nothing changed, when the in-flight lists cannot be allocated.
 set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_bytes: int) -> (cap_bytes: int, clamped, ok: bool) {
 	assert(bytes_per_second >= 0 && tick_rate >= 1 && overhead_bytes >= 0, "wire: codec.set_budget: a negative budget or overhead, or no tick rate")
-	most := endpoint.MAX_MESSAGE * 8 + overhead_bytes * 8
+	most := p.max_message * 8 + overhead_bytes * 8
 	cap := most
 	floor := packet_floor(s, overhead_bytes)
 	if bytes_per_second != 0 {
@@ -1535,6 +1536,7 @@ EST_SCALE_MIN :: 1.0 / 64
 @(private)
 encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool) {
 	assert(s.tick != 0, "codec.server_encode before the first capture")
+	assert(len(wk.out) >= p.max_message, "wire: codec: a peer whose packets outgrow the worker's buffer")
 	defer peer_refs(s, wk, p)
 	v := wk
 	t := s.tick
@@ -1556,7 +1558,7 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	}
 	full = p.need_full
 	if full && p.full_tick != 0 && t - p.full_tick < SNAP_RING { return nil, true }
-	avail := endpoint.MAX_MESSAGE * 8
+	avail := p.max_message * 8
 	if p.rate != 0 { avail = min(avail, p.credit / p.rate - p.overhead, p.cap - p.overhead) }
 	empty := SNAP_HEADER_BITS + len(p.kinds) + 7
 	// Under the floor a tick's credit pays for an empty packet or less. The peer saves it up until
