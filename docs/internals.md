@@ -17,7 +17,7 @@ the engine dumps, and writes:
 | `godot/gen_utility.odin` | `@GlobalScope` utility functions. |
 | `godot/gen_virtuals.odin` | One `override_<class>_<virtual>` per engine virtual. |
 | `godot/gen_calls.odin` | Per-arity call dispatch for registered methods. |
-| `godot/gen_skipped.txt` | Anything the generator could not bind (empty for 4.7). |
+| `godot/gen_skipped.txt` | Anything the generator could not bind (empty now). |
 
 `tools/gen_caps.py` writes the engine's case tables and letter ranges, which the API dumps do not
 carry, from the engine source's `core/string/ucaps.h` and `core/string/char_range.cpp`. The case
@@ -29,9 +29,12 @@ Each release whose tables differ has its own file, picked at load by `check_caps
 written by `tools/gen_caps.py ucaps.h char_range.cpp godot/gen_caps_48.odin _48`. When a later
 release changes the tables, add a file with its own suffix and a case to `check_caps_version`.
 
-The hand-written core (`core.odin`, `class.odin`, `fields.odin`, `variant.odin`, `callable.odin`,
-`access.odin`, `tasks.odin`) turns Odin structs and procs into engine classes. It uses the
-generated code; the generated code calls back into `core.odin` only to look up its engine pointers.
+The hand-written files are the rest of `godot/*.odin`. The core among them (`core.odin`, `class.odin`,
+`fields.odin`, `variant.odin`, `callable.odin`, `access.odin`, `tasks.odin`) turns Odin structs and
+procs into engine classes. The others hold the builtin types' methods written in Odin, the bulk procs
+on the servers, and helpers such as saving and audio; the [API outline](api.md) lists them by job.
+They use the generated code; the generated code calls back into `core.odin` only to look up its
+engine pointers.
 
 ## Method calls
 
@@ -114,9 +117,13 @@ Variant layout, which the core checks at load and stops on if it differs.
 Every call from the engine into Odin runs between `enter` and `leave`. `enter` marks the temp
 arena, and `leave` rolls it back when the call returns. Most calls take no temp memory, and
 then the rollback is only a counter change. The rare real rollback sits in a call of its own, so a
-proc that never reads the context does not keep a copy of it. `enter` reaches the arena through a
-global, not the runtime's thread-local lookup, which would cost a `__tls_get_addr` call per engine
-call in a shared library.
+proc that never reads the context does not keep a copy of it.
+
+The arena is in a record that each thread has one of. In a shared library a thread-local read is a
+`__tls_get_addr` call, about 1 ns, so `enter` avoids it on the main thread: it compares the thread
+pointer (`%fs:0`, one load) with the one saved at load, and on a match takes the main thread's
+record, a global. On any other thread it makes the one thread-local read. `leave` and the context
+use the record `enter` found, so a call never pays for a second read.
 
 ## Hot reload
 

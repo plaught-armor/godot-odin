@@ -188,7 +188,7 @@ Walker :: struct {
 arrived: godot.TypedSignal(proc(steps: i64))
 
 register :: proc() {
-	c := godot.class(Walker, "Walker", "Node")
+	c := godot.class(Walker, "Walker", "Node", nil, godot.Options(Walker){destroy = destroy})
 	godot.fields(c, &Walker{speed = 1.5})           // fields become properties; the template sets defaults
 	godot.method(c, "walk", walk, {"time"}, {1.0})  // parameter names, then defaults for the last ones
 	arrived = godot.signal(c, "arrived", proc(steps: i64))
@@ -203,6 +203,11 @@ walk :: proc(self: ^Walker, time: f64) -> f64 {
 
 process :: proc(self: ^Walker, delta: f64) {
 	walk(self, delta)
+}
+
+// Runs just before the instance is freed. The core frees properties, not Odin-only fields.
+destroy :: proc(self: ^Walker) {
+	delete(self.trail)
 }
 ```
 
@@ -482,6 +487,7 @@ mismatch:
 |---|---|
 | `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
 | `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
+| `bench golden` | The bench pairs `tools/bench_gen.py` generates with the committed `bench/src/gen_replaced.odin`. Runs even without an engine path. |
 | `scene golden` | The Scene_Path constants `tools/odin_scenegen.py` generates from the example's scenes with the committed `example/src/gen_scene_*.odin`. Runs even without an engine path. |
 | `scene typo` | A package that uses a mistyped scene path constant must fail to build with `Undeclared name`. Runs even without an engine path. |
 | `gpu golden` | The std430 checks and GLSL struct `tools/odin_gpugen.py` generates from the example's `// std430` structs with the committed `example/src/gen_gpu.odin` and `example/project/compute_probe.glslinc`. Runs even without an engine path. |
@@ -492,18 +498,31 @@ mismatch:
 | `pod padding bad` | A `// pod` struct that Odin pads past the sum of its fields must fail to build, naming the struct. Runs even without an engine path. |
 | `pod stale bad` | A `// pod` struct changed without rerunning `tools/odin_podgen.py` must fail to build with `rerun it`. Runs even without an engine path. |
 | `docgen golden` | `example/golden/docgen.txt`: the help XML `tools/odin_docgen.py` writes for a small class with a signal, an enum and a two-paragraph comment. Runs even without an engine path. |
+| `codec golden` | The codecs `tools/codecgen` generates for `wire/` and the example with the committed ones. Runs even without an engine path. |
+| `codec refuses` | `tools/codecgen` must refuse each type it cannot encode, with that case's message. Runs even without an engine path. |
+| `codec stale` | A struct changed without rerunning `tools/codecgen` must fail to build with `rerun tools/codecgen`. Runs even without an engine path. |
+| `pretty golden` | `example/golden/pretty.txt`: how `tools/godot_pretty.py` prints engine values in gdb. Needs gdb. |
 | `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
 | `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
 | `release-trace golden` | `example/golden/release-trace.txt`: the lines of `trace.txt` that differ in a game exported in release with an `-o:speed` library. Needs the engine's release template, beside the engine or installed for its version; without one the run prints `release export: SKIP`. |
-| `errors-main-4.7 golden`, `errors-trace-4.7 golden`, `errors-guard-4.7 golden`, `errors-growth-4.7 golden`, `errors-panic-4.7 golden` | `example/golden/errors-main-4.7.txt`, `errors-trace-4.7.txt`, `errors-guard-4.7.txt`, `errors-growth-4.7.txt` and `errors-panic-4.7.txt`, one set per engine version: where the errors and warnings that `test.gd`, `golden_trace.gd`, `task_guard_test.gd` and `crash_test.gd` raise on purpose come from, and `errors-compute-4.7.txt` for the buffer `compute_render_test.gd` leaks on purpose under each renderer with a RenderingDevice, and `errors-saveload-4.7.txt` for the damaged files `saveload_test.gd` refuses on purpose, and `errors-args-4.9.txt` for the arguments `args_test.gd` has refused on purpose, and `errors-audio-4.7.txt` for the violations `audio_test.gd` reports on purpose, each kind, function and file with a count. One more error, or one from somewhere new, fails. Every other run fails on any error or warning. |
+| `errors-NAME-4.9 golden` | `example/golden/errors-NAME-4.9.txt`, one set per engine version: where the errors and warnings that a run raises on purpose come from, each kind, function and file with a count. One more error, or one from somewhere new, fails. The names: `main` (`test.gd`), `trace` and `growth` (`golden_trace.gd`), `release` (the trace in an exported game), `guard` (`task_guard_test.gd`), `bounds`, `args`, `walk`, `saveload`, `netsync`, `parent` and `audio` (the `_test.gd` of that name), `panic`, `mix_panic`, `tasks` and `peer_foreign` (modes of `crash_test.gd`), `csharp_editor` (`csharp_editor_test.gd`), and `compute` (the buffer `compute_render_test.gd` leaks under each renderer with a RenderingDevice). Every other run fails on any error or warning. |
 
-Two checks need no golden file. `growth` runs the trace's calls twice to fill the caches, then
+Two kinds of check need no golden file. `growth` runs the trace's calls twice to fill the caches, then
 three more times, and fails if the live object, resource or node count changes or the engine's
 static memory grows at all over those three passes. So a String or array that one method leaks
-on every call fails, even though it is freed at exit. `panic report`, `null report` and
-`overflow report` run `example/project/crash_test.gd`, which panics, writes through a null
-pointer, or overflows the stack in an Odin method. Each check passes when the fatal-signal report
-names that method's file and line.
+on every call fails, even though it is freed at exit.
+
+The report checks stop the process on purpose, and pass when the fatal-signal report names the Odin
+proc's file and line:
+
+- `crash report`: a coroutine started off the main thread.
+- `bounds report`, `contextless bounds report`: an index out of range, in a proc with a context and
+  in a `"contextless"` one.
+- `panic report`, `mix panic report`: a panic in a method, and in an audio mix.
+- `null report`, `overflow report`, `coroutine overflow report`: a write through a null pointer, and
+  a stack overflow in a method and in a coroutine.
+- `group`, `overrun`, `heap`, `tasks` and the `peer_` reports: a fault on many threads at once, a
+  broken heap, a worker group with no threads, and several Odin libraries in one process.
 
 After a change that is meant to alter one of them, check the diff, then rewrite the golden files
 with `example/build.sh --update /path/to/godot`, once with each engine version for the errors
@@ -522,7 +541,7 @@ tools/dump_api.sh /path/to/godot
 
 This dumps `api/` from that binary and regenerates `gdextension/` and every `godot/gen_*` file.
 The generated code is plain, so the diff shows what changed in the engine's API.
-`godot/gen_skipped.txt` lists anything the generator could not bind. It is empty for 4.7.
+`godot/gen_skipped.txt` lists anything the generator could not bind. It is empty now.
 
 A double-precision engine build (`precision=double`) also needs `CONFIG` changed in
 `tools/odin_bindgen.py`, and `single` changed to `double` in the library keys of your `.gdextension`
