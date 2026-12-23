@@ -482,7 +482,7 @@ if [ $# -gt 0 ]; then
 		[override_twice]='class Refused overrides Node\._process twice'
 		[variant_new]="$no_instance" [variant_unregistered]="$no_instance"
 	)
-	for case in "${!refused[@]}" fits; do
+	for case in "${!refused[@]}" fits singletons; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
 		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || true) 2>/dev/null &
 	done
@@ -496,6 +496,13 @@ if [ $# -gt 0 ]; then
 	run=$(<"$scratch/refused-fits.txt")
 	clean "refused tags" "$run"
 	grep -qx 'refused: PASS fits' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
+	# A singleton name the engine refuses stays with whoever has it when the library goes: two errors,
+	# both from the registering.
+	run=$(<"$scratch/refused-singletons.txt")
+	if ! grep -qx 'refused: PASS singletons' <<<"$run" || [ "$(grep -cE '^(SCRIPT |USER )?(ERROR|WARNING)' <<<"$run")" -ne 2 ] ||
+		! grep -q "^ERROR: Singleton already registered: 'ExampleTally'" <<<"$run" || ! grep -q "^ERROR: Singleton name is not a valid identifier: 'no name'" <<<"$run"; then
+		printf '%s\n' "$run"; echo "refused singletons: FAIL"; exit 1
+	fi
 	echo "refused tags: PASS ${#refused[@]} cases"
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
 	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The

@@ -1,7 +1,8 @@
 // An extension library whose one class has field tags or overrides that registration refuses, or that
 // hands over a pointer to no instance, loaded at run time
 // by refused_test.gd only. The environment's `REFUSED` names the case: each stops the process, so
-// the test runs once per case. `fits` is the case that registers.
+// the test runs once per case. `fits` is the case that registers, and `singletons` the one that
+// gives the engine two names it refuses beside one it takes.
 package refused
 
 import "core:os"
@@ -90,6 +91,9 @@ register :: proc() {
 	case "variant_unregistered":
 		v := godot.variant(new(Later))
 		gde.variant_destroy(&v)
+	case "singletons":
+		os_object := godot.Object(godot.os_singleton())
+		for name in ([?]cstring{"ExampleTally", "no name", "RefusedOwn"}) { godot.register_singleton(name, os_object) }
 	case: panic("refused: REFUSED names no case")
 	}
 }

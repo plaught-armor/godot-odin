@@ -1417,14 +1417,19 @@ editor_plugin :: proc(c: ^Class($T)) {
 
 // Makes `object` the engine singleton `name`, which GDScript reaches as a global and Odin through
 // `singleton`. Call it from `register`. The name is taken back at unload, before `unload` runs;
-// the object stays the caller's to free, in `unload` or after.
+// the object stays the caller's to free, in `unload` or after. A name that is taken or no identifier
+// logs the engine's error, and whoever has it keeps it.
 register_singleton :: proc(name: cstring, object: Object) {
 	assert(object != nil, "godot_odin: a singleton needs an object")
 	singleton_name := new(StringName)
 	gde.string_name_new_with_utf8_chars(singleton_name, name)
-	engine_register_singleton(engine_singleton(), singleton_name^, object)
 	append(&owned, singleton_name)
-	append(&singletons, singleton_name)
+	// The engine refuses a name that is taken or no identifier. Such a name is not ours to take back:
+	// at unload it would take another owner's singleton away.
+	engine := engine_singleton()
+	taken := engine_has_singleton(engine, singleton_name^)
+	engine_register_singleton(engine, singleton_name^, object)
+	if !taken && engine_has_singleton(engine, singleton_name^) { append(&singletons, singleton_name) }
 }
 
 // A PropertyInfo for Odin type `A` named `name`; an engine class argument names its class.

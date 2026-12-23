@@ -280,7 +280,7 @@ c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5
 | Proc | Use |
 |---|---|
 | `editor_plugin(c)` | Adds an EditorPlugin class to the editor. Call it from `entry`'s `editor` proc. |
-| `register_singleton(name, object)` | Makes `object` a global in GDScript. Call it from `register`. The name is taken back at unload, and the object stays yours to free. |
+| `register_singleton(name, object)` | Makes `object` a global in GDScript. Call it from `register`. The name is taken back at unload, and the object stays yours to free. A name that is taken or no identifier logs the engine's error and stays with whoever has it. |
 | `singleton(name) -> gde.ObjectPtr` | Looks up an engine singleton by name. The generated `<class>_singleton()` procs are the usual way. |
 
 ## Instances and objects
