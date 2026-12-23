@@ -874,6 +874,8 @@ DIFF_SWEEP_MIN :: 32 // below this many ids the gather is as cheap
 
 // bits.zigzag of the coded difference of a Delta or Wrap lane. Past 2^31 steps a Delta difference
 // does not fit an i32, and the value does not come back.
+// tools/proofs proves what this proc, lane_unzz, lane_pred and the sweeps rest on: a change to one of
+// them changes the model there too, and tools/proofs.sh checks both.
 lane_zz :: #force_inline proc "contextless" (cur, base: u32, $STEPS: u64, $CODE: Lane_Code) -> u32 {
 	when CODE == .Delta { #assert(STEPS <= 1 << 31) }
 	d := i64(cur) - i64(base)
