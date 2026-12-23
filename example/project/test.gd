@@ -7681,9 +7681,18 @@ func _check_coroutines() -> int:
 	if WalkMath.co_state(2) != 1 or WalkMath.co_state(1) != 1001 or WalkMath.co_resume():
 		print("FAIL: a cancelled coroutine: %d cancelled, %d finished" % [WalkMath.co_state(2), WalkMath.co_state(1)])
 		failures += 1
+	var sum: Variant = WalkMath.co_call(_co_sum.bind(1000))
+	if sum != 500500 or WalkMath.co_state(4) != stacks:
+		print("FAIL: a script 1000 calls deep in a coroutine answered %s" % sum)
+		failures += 1
 	WalkMath.co_count(5)
 	_checks_ended += 1
 	return failures
+
+
+# A script recursion near the engine's limit of 1024 calls, which must fit a coroutine's stack.
+func _co_sum(n: int) -> int:
+	return 0 if n == 0 else n + _co_sum(n - 1)
 
 
 func _co_resume_deeper(depth: int) -> bool:

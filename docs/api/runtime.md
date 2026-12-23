@@ -120,8 +120,10 @@ What a coroutine may hold across a wait:
 - Wait only at the depth the coroutine was resumed at, in the proc `start` ran, not in a callback
   it calls into the engine.
 
-Each coroutine has a 1 MiB stack with a guard page below it. An overflow stops the process with a
-crash report. Stacks are pooled: a coroutine that ends gives its stack to the next.
+Each coroutine has an 8 MiB stack, as the main thread does, so a scene load or a deep script
+recursion works in one too. That is address space: a coroutine takes memory only for the pages it has
+touched. An overflow stops the process with a crash report that says the coroutine's stack is full.
+Stacks are pooled: a coroutine that ends gives its stack to the next.
 
 ## Handles and sets
 

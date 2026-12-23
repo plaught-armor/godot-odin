@@ -285,6 +285,7 @@ register_extras :: proc() {
 	godot.method(b, "misuse_null", bag_misuse_null, {"at"})
 	godot.method(b, "misuse_overflow", bag_misuse_overflow, {"depth"})
 	godot.method(b, "misuse_co_overflow", bag_misuse_co_overflow, {"depth"})
+	godot.method(b, "misuse_co_stride", bag_misuse_co_stride, {"depth"})
 	godot.method(b, "misuse_overrun", bag_misuse_overrun)
 	godot.method(b, "misuse_heap", bag_misuse_heap)
 	godot.method(b, "misuse_odin_parent", bag_misuse_odin_parent, {"child", "parent"})
@@ -5949,13 +5950,31 @@ bag_misuse_overflow :: proc(self: ^Bag, depth: i64) -> i64 {
 	return overflow_frame(depth)
 }
 
-// The same recursion in a coroutine, whose stack is 1 MiB with a guard page below it: the fault
-// on the guard page reaches the same report.
+// The same recursion in a coroutine, whose stack has a guard below it: the fault on the guard
+// reaches the same report.
 bag_misuse_co_overflow :: proc(self: ^Bag, depth: i64) -> i64 {
 	run :: proc(data: rawptr) { (^i64)(data)^ = overflow_frame((^i64)(data)^) }
 	depth := depth
 	godot.coroutine_start(run, &depth)
 	return depth
+}
+
+// A recursion in a coroutine that touches one word in each 200 KiB of its stack: it must fault on the
+// guard, not step over it into the memory below.
+bag_misuse_co_stride :: proc(self: ^Bag, depth: i64) -> i64 {
+	run :: proc(data: rawptr) { (^i64)(data)^ = stride_frame((^i64)(data)^) }
+	depth := depth
+	godot.coroutine_start(run, &depth)
+	return depth
+}
+
+@(private = "file")
+stride_frame :: proc(depth: i64) -> i64 {
+	frame: [200 * 128]i64 = ---
+	if depth <= 0 { return 0 }
+	at := &frame[len(frame) - 1 - int(depth % 8)]
+	intrinsics.volatile_store(at, depth)
+	return stride_frame(depth - 1) + intrinsics.volatile_load(at)
 }
 
 @(private = "file")

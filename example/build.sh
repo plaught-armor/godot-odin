@@ -554,12 +554,27 @@ if [ $# -gt 0 ]; then
 	clean "coroutine overflow crash" "$crash"
 	if ! grep -q '^odin: fatal signal SIGSEGV,' <<<"$crash" ||
 		! grep -q '^0x[0-9a-f]*: example::\[extras.odin\]::overflow_frame at .*/extras.odin:[0-9]' <<<"$crash" ||
+		! grep -q "^odin: a coroutine's stack is full" <<<"$crash" ||
 		! grep -q '^odin: the frame above repeats [0-9]* more times$' <<<"$crash"; then
 		echo "coroutine overflow report: FAIL"; exit 1
 	fi
 	kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "coroutine overflow report: PASS"
+	# The same where thousands of the engine's frames lie over the coroutine's own, and where each
+	# frame of the recursion leaves most of itself untouched, which a narrow guard would miss.
+	while read -r mode at; do
+		crash=$("$1" --headless --path project -s crash_test.gd -- "$mode" 2>&1 || true)
+		clean "$mode crash" "$crash"
+		if ! grep -q "^odin: a coroutine's stack is full" <<<"$crash" ||
+			! grep -q "^0x[0-9a-f]*: $at" <<<"$crash"; then
+			printf '%s\n' "$crash" | tail -30; echo "$mode report: FAIL"; exit 1
+		fi
+		kept=$(sed -n 's/^odin: this report is also in //p' <<<"$crash")
+		[ -n "$kept" ] && rm -f "$kept"
+		echo "$mode report: PASS"
+	done <<<'co_script example::co_call
+co_stride example::\[extras.odin\]::stride_frame at .*/extras.odin:[0-9]'
 	# The same on a pool thread and on a script's Thread. Each gets its alternate signal stack at its
 	# first call into the library.
 	for mode in pool_overflow thread_overflow; do

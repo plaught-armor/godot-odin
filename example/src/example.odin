@@ -65,6 +65,7 @@ register :: proc() {
 	godot.method(m, "co_resume", co_resume)
 	godot.method(m, "co_cancel", co_cancel)
 	godot.method(m, "co_state", co_state, {"which"})
+	godot.method(m, "co_call", co_call, {"body"})
 
 	register_extras()
 	register_swarm()
@@ -148,6 +149,21 @@ co_resume :: proc() -> bool {
 co_cancel :: proc() {
 	if co != nil { godot.coroutine_cancel(co) }
 	co = nil
+}
+
+// Calls `body` from inside a coroutine, and answers what it did.
+co_call :: proc(body: godot.Callable) -> godot.Variant {
+	Call :: struct {
+		body:   godot.Callable,
+		answer: godot.Variant,
+	}
+	run :: proc(data: rawptr) {
+		call := (^Call)(data)
+		call.answer = godot.callable_call(&call.body)
+	}
+	call := Call{body = body}
+	godot.coroutine_start(run, &call)
+	return call.answer
 }
 
 // By `which`: 0 steps taken, 1 finished runs, 2 cancelled runs, 3 locals lost, 4 stacks mapped

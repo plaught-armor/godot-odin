@@ -6,6 +6,8 @@ extends SceneTree
 #   null      a write through a null pointer
 #   overflow  a recursion past the end of the main thread's stack
 #   co_overflow  the same recursion past the end of a coroutine's stack
+#   co_script  a script's recursion past the end of a coroutine's stack, called from the coroutine
+#   co_stride  a recursion that touches one word in each 200 KiB of a coroutine's stack
 #   pool_overflow, thread_overflow  the same past the end of a pool thread's stack, and of a script's Thread's
 #   mix_panic an Odin `panic` inside a real-time `_mix` on the audio thread, logged first too
 #   group     a write through a null pointer by every call of a worker group, on many threads, microseconds apart
@@ -36,6 +38,10 @@ func _initialize() -> void:
 			print(b.misuse_overflow(1 << 20))
 		"co_overflow":
 			print(b.misuse_co_overflow(1 << 20))
+		"co_script":
+			print(WalkMath.co_call(_deep_script().new().down.bind(1000)))
+		"co_stride":
+			print(b.misuse_co_stride(1 << 20))
 		"pool_overflow":
 			WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(b.misuse_overflow.bind(1 << 20)))
 		"thread_overflow":
@@ -92,6 +98,19 @@ func _initialize() -> void:
 			return
 	print("crash %s: FAIL no stop" % mode)
 	quit(1)
+
+
+# A script whose `down` keeps 1000 locals, about 24 KiB of stack a level, so that it fills a
+# coroutine's stack before the engine's limit of 1024 script calls ends it.
+func _deep_script() -> GDScript:
+	var lines: PackedStringArray = ["extends RefCounted", "func down(n: int) -> int:"]
+	for i: int in 1000:
+		lines.append("\tvar v%d: int = n" % i)
+	lines.append("\treturn 0 if n == 0 else v999 + down(n - 1)")
+	var script: GDScript = GDScript.new()
+	script.source_code = "\n".join(lines)
+	script.reload()
+	return script
 
 
 func _peers() -> void:
