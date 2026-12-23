@@ -4,6 +4,7 @@ import "core:math"
 import "core:math/linalg"
 import "core:math/rand"
 import "core:testing"
+import "core:time"
 import "../transport"
 
 // A server and a predicting client of the test codec over two delayed lossy queues, one global
@@ -52,6 +53,7 @@ Sim :: struct {
 	draw:       #soa[]Test_Ship, // the drawn ships, with smooth: predict_draw around each reconcile
 	smooth:     bool,
 	paused:     bool, // the client runs no live tick (its process stalled)
+	last:       u32, // no tick after it on either side, nor a packet for one; 0 for no end
 	jump:       f32, // the most a drawn owned ship moved across one reconcile
 	lag:        f32, // the most a drawn owned ship stood off the state just after a reconcile
 	gen:        rand.Generator,
@@ -192,12 +194,18 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 		s.move.stick = {rand.float32(s.gen) * 1.4 - 0.7, rand.float32(s.gen) * 1.4 - 0.7}
 		s.move.yaw = rand.float32(s.gen) * 6.28
 	}
-	if !s.paused && s.g + s.lead >= 1 && !testing.expect(t, predict_tick(&s.pred, u32(s.g + s.lead))) { return false }
-	queue(s, &s.upq, input_client_encode(&s.icl, client_ack(&s.client)), s.up, s.loss_up)
+	ended := s.last != 0 && s.g + s.lead > int(s.last)
+	if !s.paused && !ended && s.g + s.lead >= 1 && !testing.expect(t, predict_tick(&s.pred, u32(s.g + s.lead))) { return false }
+	if !ended { queue(s, &s.upq, input_client_encode(&s.icl, client_ack(&s.client)), s.up, s.loss_up) }
+	if ended && s.last == MAX { testing.expect(t, !predict_tick(&s.pred, MAX)) }
 	// Server: take the inputs due, step tick g, capture, send.
 	for due(s, &s.upq, &buf) {
 		ack, ok := input_server_take(&s.isrv, buf[:], s.server.tick)
 		if ok { server_ack(&s.server, &s.peer, ack) }
+	}
+	if s.last != 0 && s.server.tick == s.last {
+		if s.last == MAX { testing.expect(t, !server_capture(&s.server)) }
+		return sim_apply(t, s)
 	}
 	inputs_for(&s.isrv, s.server.tick + 1, {&s.smove, &s.saim})
 	ship_step(s.ships, s.owned[:], s.smove, s.remote, s.couple)
@@ -209,7 +217,14 @@ sim_tick :: proc(t: ^testing.T, s: ^Sim, input := true) -> bool {
 	if !testing.expect(t, server_capture(&s.server)) { return false }
 	pkt, full := server_encode(&s.server, &s.peer)
 	if len(pkt) > 0 { queue(s, &s.downq, pkt, s.down, 0 if full else s.loss_down) }
-	// Client: apply the snapshots due, reconcile each.
+	return sim_apply(t, s)
+}
+
+// The client's end of a tick: applies the snapshots due, reconciling each.
+@(private = "file")
+sim_apply :: proc(t: ^testing.T, s: ^Sim) -> bool {
+	buf: [dynamic]u8
+	defer delete(buf)
 	if s.smooth { predict_smooth(&s.pred, DT) }
 	for due(s, &s.downq, &buf) {
 		before: #soa[PSHIPS]Test_Ship
@@ -399,6 +414,83 @@ predict_storm :: proc(t: ^testing.T) {
 		testing.expectf(t, st.replayed == (st.mispredicts + st.forced) * (s.lead + s.down), "storm %v: %v", storm, st)
 		testing.expect_value(t, perrors, 0)
 	}
+}
+
+// The client's last tick: it predicts MAX, then only corrects. The snapshots still on their way
+// replay up to MAX, and the last one leaves the state the server has at MAX.
+@(test)
+limit_replay :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 20 * time.Second)
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 51) { return }
+	server_start_at(&s.server, MAX - 200)
+	s.g = int(MAX - 200)
+	s.storm = 1
+	if !sim_run(t, &s, 200 - s.lead) { return }
+	testing.expect_value(t, s.pred.newest, MAX)
+	s.paused = true
+	before := s.pred.stats
+	if !sim_run(t, &s, 2, input = false) { return }
+	s.storm = 0
+	if !sim_run(t, &s, 2, input = false) { return }
+	testing.expect_value(t, s.server.tick, MAX)
+	// No tick after it, and trying one changes nothing the corrections below need.
+	for tick in ([4]u32{MAX - 1, MAX, 0, 1}) { testing.expect(t, !predict_tick(&s.pred, tick)) }
+	testing.expect_value(t, s.pred.stats.resets, before.resets)
+	// The server is done: only its last snapshots arrive. Since the pause, those of the kicked ticks
+	// MAX - 6 to MAX - 2 each correct; after the replay from MAX - 2 the last two agree with it.
+	buf: [dynamic]u8
+	defer delete(buf)
+	for _ in 0 ..< s.down {
+		s.g += 1
+		for due(&s, &s.downq, &buf) {
+			testing.expect_value(t, client_apply(&s.client, buf[:]), Refusal.None)
+			predict_reconcile(&s.pred)
+		}
+	}
+	testing.expect_value(t, s.client.newest, MAX)
+	st := s.pred.stats
+	testing.expectf(t, st.mispredicts == before.mispredicts + 5 && st.forced == before.forced, "%v, before %v", st, before)
+	for id in s.owned { testing.expectf(t, ship_dist(s.got[id], s.ships[id]) < 0.05, "ship %d: %v, server %v", id, s.got[id], s.ships[id]) }
+	testing.expect_value(t, perrors, 2) // each side took its last tick
+}
+
+// The last 200 ticks before MAX and 100 after, with loss, reorder and corrections, beside a twin
+// that ends as many ticks after a low start: the same seed and the same place in every ring, so
+// only a tick near MAX taken for something else could tell the two apart. Each side logs one error.
+@(test)
+limit_predict_twin :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 60 * time.Second)
+	at_end := 0
+	for seed in u64(80) ..< 84 {
+		hi, lo: Sim
+		defer sim_destroy(&hi)
+		defer sim_destroy(&lo)
+		starts := [2]u32{MAX - 200, (MAX - 200) % (1 << 16)}
+		for s, i in ([2]^Sim{&hi, &lo}) {
+			if !sim_init(t, s, seed) { return }
+			server_start_at(&s.server, starts[i])
+			s.g = int(starts[i])
+			s.last = starts[i] + 200
+			s.loss_up, s.loss_down, s.jitter, s.storm = 0.2, 0.2, 2, 0.1
+		}
+		for i in 1 ..= 300 {
+			if !sim_run(t, &hi, 1) || !sim_run(t, &lo, 1) { return }
+			ok := hi.pred.stats == lo.pred.stats && hi.server.stats == lo.server.stats && hi.isrv.stats == lo.isrv.stats
+			ok &&= hi.client.stats == lo.client.stats && hi.peer.stats == lo.peer.stats
+			for id in 0 ..< PSHIPS { ok &&= hi.ships[id] == lo.ships[id] && hi.got[id] == lo.got[id] }
+			if !testing.expectf(t, ok, "seed %d, %d ticks after the start: the twins differ: %v, %v", seed, i, hi.pred.stats, lo.pred.stats) { return }
+		}
+		testing.expect_value(t, hi.server.tick, MAX)
+		testing.expect_value(t, hi.pred.newest, MAX)
+		testing.expect(t, hi.pred.stats.mispredicts > 0)
+		testing.expect_value(t, perrors, 2)
+		if hi.client.newest != MAX { continue }
+		at_end += 1
+		for id in hi.owned { testing.expect(t, ship_dist(hi.got[id], hi.ships[id]) < 0.05) }
+	}
+	testing.expect(t, at_end > 0)
 }
 
 // A round trip past the ring: every snapshot is taken as it is, none replays.

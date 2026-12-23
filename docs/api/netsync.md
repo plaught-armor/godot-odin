@@ -572,9 +572,23 @@ its fields are coded against where its last two acked values lead, not against t
 
 ## Ticks
 
-The first captured tick is 1, and 0 means none. A u32 tick wraps after 2^32 ticks, about 2.2
-years at 60 Hz. Capture refuses to go past the last tick rather than wrap. Every comparison is a
-plain u32 comparison, so a tick never compares as newer because it wrapped.
+The first captured tick is 1, and 0 means none. Ticks do not wrap: every comparison is a plain
+u32 comparison.
+
+**Tick limit.** The last tick is 2^32 - 1, which a server at 60 Hz reaches after about 2.2 years,
+and one at 128 Hz after about 1.1. It is a tick like any other, and the last one:
+
+- `server_tick` logs one error as it captures it. Every later call sends the queued messages,
+  captures nothing and returns false, with no further error.
+- A predicting client runs ahead of the server, so it gets there first. `client_frame` logs one
+  error as it takes that tick's input, then runs no tick and captures no input.
+- The connection stays up, and messages still arrive both ways. The state on both sides stands
+  still. A snapshot lost in the last ticks is not sent again, so a client can end a few ticks behind.
+- A client that joins in the last ticks gets a snapshot but may run no tick; one that joins after
+  the end gets none.
+
+Restart the server before then: a new one counts from 1, and a client that connects to it starts
+over (`client_event`).
 
 ## Baselines and acks
 

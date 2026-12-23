@@ -10,7 +10,7 @@ import "wire:transport"
 
 // The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
-PSHIP_BUILD_HASH :: u64(0x9655b670e582519e)
+PSHIP_BUILD_HASH :: u64(0x6c7cc3939f0d4602)
 
 #assert(intrinsics.type_struct_field_count(Pred_Ship) == 1, "Pred_Ship changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Pred_Ship, "pos") == 0, "Pred_Ship changed: rerun tools/codecgen")
@@ -18,6 +18,9 @@ PSHIP_BUILD_HASH :: u64(0x9655b670e582519e)
 #assert(intrinsics.type_struct_field_count(Pred_Move) == 1, "Pred_Move changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Pred_Move, "stick") == 0, "Pred_Move changed: rerun tools/codecgen")
 #assert(type_of(Pred_Move{}.stick) == [2]f32, "Pred_Move changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Pred_Note) == 1, "Pred_Note changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Pred_Note, "n") == 0, "Pred_Note changed: rerun tools/codecgen")
+#assert(type_of(Pred_Note{}.n) == u32, "Pred_Note changed: rerun tools/codecgen")
 
 @(private = "file")
 pship_pred_ship_names := [?]string{"Pred_Ship.pos"}
@@ -240,6 +243,76 @@ pship_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l
 	codec.apply_f32(([^]f32)(&s0.stick), codec.lane_region(u8, blk, 0, 2, max_n), li.c[0], max_n, 2, -1.0, 0.008)
 }
 
+// ---- Messages ----
+
+// Every --message type. Decode fills a []Pship_Msg in arrival order; strings and slices in it point
+// into the caller's codec.Msg_Arena and live until it is reset.
+Pship_Msg :: union {Pred_Note}
+
+PSHIP_MSG_ID_BITS :: 0
+#assert(codec.MSG_MAX_BYTES == 65536, "codec.MSG_MAX_BYTES changed: rebuild tools/codecgen")
+// The most arena bytes one message takes.
+PSHIP_MSG_MAX_ARENA :: 0
+// The arena one decoded batch can need: a batch of MSG_BATCH_BYTES, or one message alone.
+PSHIP_MSG_ARENA :: max(PSHIP_MSG_MAX_ARENA, 0)
+
+@(private = "file")
+pship_mput_Pred_Note :: #force_inline proc(w: ^bits.Writer, o: ^codec.Msg_Out, m: ^Pred_Note) -> bool {
+	codec.mput_bits(w, u32(u32(m.n)), 0xffffffff, 32, 1795807601, 0)
+	return true
+}
+
+@(private = "file")
+pship_mget_Pred_Note :: #force_inline proc(r: ^bits.Reader, m: ^Pred_Note, a: ^codec.Msg_Arena) -> codec.Fault {
+	(^u32)(&m.n)^ = u32(codec.mget_bits(r, 32, 1795807601))
+	return .None
+}
+
+@(private = "file")
+pship_msg_put_any :: proc(o: ^codec.Msg_Out, msg: rawptr) -> bool {
+	w: bits.Writer
+	staged, ok: bool
+	switch &v in (^Pship_Msg)(msg)^ {
+	case Pred_Note:
+		w, staged = codec.msg_begin(o, 33)
+		codec.mput_tag(&w, 0, 0)
+		ok = pship_mput_Pred_Note(&w, o, &v)
+	case:
+		ok = codec.msg_refuse_nil(o, -1)
+	}
+	return codec.msg_end(o, w, staged, ok)
+}
+
+@(private = "file")
+pship_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^codec.Msg_Arena) -> codec.Fault {
+	r := rp^
+	f := codec.Fault.Id
+	o := (^Pship_Msg)(out)
+	switch codec.mget_tag(&r, 0) {
+	case 0:
+		o^ = Pred_Note{}
+		f = pship_mget_Pred_Note(&r, &o^.(Pred_Note), a)
+	}
+	rp^ = r
+	return f
+}
+
+@(private = "file")
+pship_msg_leaves := [?]string{
+	"Pred_Note.n",
+}
+
+// Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
+pship_msg_put :: proc(o: ^codec.Msg_Out, m: Pship_Msg) -> bool {
+	m := m
+	return codec.msg_put(o, &m)
+}
+
+// Decodes one batch into out (codec.msg_decode).
+pship_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Pship_Msg, a: ^codec.Msg_Arena, st: ^codec.Msg_Stats) -> (n: int, f: codec.Fault) {
+	return codec.msg_decode(c, data, raw_data(out), len(out), a, st)
+}
+
 @(private = "file")
 pship_kinds := [?]codec.Kind{
 	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 69, field_names = pship_pred_ship_names[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
@@ -261,8 +334,13 @@ pship_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool)
 		if log != nil { log(.Error, "wire: Pred_Move.stick's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
+	if string(reflect.struct_field_by_name(Pred_Note, "n").tag) != `` {
+		if log != nil { log(.Error, "wire: Pred_Note.n's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
 	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 5}
 	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, coded = 2, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
 	capture = pship_input_capture, diff = pship_input_diff, put = pship_input_put, get = pship_input_get, apply = pship_input_apply}
+	c.msgs = codec.Msg_Table{count = 1, id_bits = 0, put = pship_msg_put_any, get = pship_msg_get_any, leaf_names = pship_msg_leaves[:], stride = size_of(Pship_Msg), arena = PSHIP_MSG_ARENA}
 	return c, true
 }
