@@ -18,7 +18,7 @@ forge :: proc(e: ^Endpoint, ci: int, n: int, now: i64, off: u64 = 1 << 20) {
 	b: [80]u8
 	base := c.sess.rx.top + off
 	for i in 0 ..< n {
-		for &x, j in b { x = u8(i * 31 + j * 17 + 5) }
+		for &x, j in b { x = u8(i * 31 + j * 17 + 5) } // wraps: fill pattern
 		b[0] = DATA_MARK | HDR_LONG
 		endian.unchecked_put_u32le(b[1:], c.id)
 		endian.unchecked_put_u32le(b[5:], u32(base + u64(i)))

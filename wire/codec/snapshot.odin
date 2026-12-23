@@ -387,7 +387,7 @@ server_destroy :: proc(s: ^Server) {
 // A new entity of kind, present from the next capture; ok false, logged, when every id is taken
 // or still waiting out its reuse delay (Id_Set).
 server_spawn :: proc(s: ^Server, kind: int) -> (id: u32, ok: bool) {
-	id, ok = id_alloc(&s.ids[kind], s.tick + 1)
+	id, ok = id_alloc(&s.ids[kind], s.tick + 1) // wraps: 0 at the last tick, which has no next
 	if !ok {
 		transport.logf(s.log, .Error, "wire: codec.server_spawn: kind %s: no free id among %d (%d despawned, still held by clients)", s.codec.kinds[kind].name, s.max_n[kind], held_despawned(s, kind))
 	}
@@ -397,13 +397,13 @@ server_spawn :: proc(s: ^Server, kind: int) -> (id: u32, ok: bool) {
 // Despawns a present entity of kind from the next capture; false, logged, for an id not present.
 server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
 	held := int(id) < s.max_n[kind] && s.view.holds[kind][id] != 0
-	if !id_release(&s.ids[kind], id, s.tick + 1, !held) {
+	if !id_release(&s.ids[kind], id, s.tick + 1, !held) { // wraps: 0 at the last tick, which has no next
 		transport.logf(s.log, .Error, "wire: codec.server_despawn: kind %s: id %d is not present", s.codec.kinds[kind].name, id)
 		return false
 	}
 	if held {
 		s.view.waiting[kind][id >> 6] |= u64(1) << (id & 63)
-		s.ids[kind].gone[id] = s.tick + 1
+		s.ids[kind].gone[id] = s.tick + 1 // wraps: 0 at the last tick, which has no next
 	}
 	return true
 }

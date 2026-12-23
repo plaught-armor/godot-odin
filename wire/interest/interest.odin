@@ -512,7 +512,7 @@ cut_source :: #force_inline proc "contextless" (it: ^Interest, v: int) -> int {
 
 // Of ids a and b, the one a scan up from c, wrapping, meets first.
 @(private)
-first_from :: #force_inline proc "contextless" (c, a, b: u32) -> u32 { return a if a - c <= b - c else b }
+first_from :: #force_inline proc "contextless" (c, a, b: u32) -> u32 { return a if a - c <= b - c else b } // wraps: the distance up from c
 
 // Fills dst with the window of ids, sorted and at least as many, from the first at or past cursor,
 // wrapping, still sorted: the wrapped head, then the tail. Returns the id a quarter window on.

@@ -352,7 +352,7 @@ frame_next :: proc "contextless" (p: []u8, off: ^int, nchan: int, f: ^Frame) -> 
 // newer: a is after b in u16 sequence space.
 @(private)
 newer :: #force_inline proc "contextless" (a, b: u16) -> bool {
-	return a != b && a - b < 0x8000
+	return a != b && a - b < 0x8000 // wraps: sequence space
 }
 
 // Send -----------------------------------------------------------------------------------------
@@ -376,13 +376,13 @@ chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
 	nfrag := frag_count(len(data))
 	if ch.kind != .Reliable {
 		id := ch.tx_id
-		ch.tx_id += 1
+		ch.tx_id += 1 // wraps: sequence space
 		for f in 0 ..< nfrag {
 			if r := pkt_frame(e, ci, u8(chan), id, frag_piece(data, f), f, nfrag, false); r != .Ok { return r }
 		}
 		return .Ok
 	}
-	if ch.tx_id - ch.tx_base >= WINDOW { return .Window_Full }
+	if ch.tx_id - ch.tx_base >= WINDOW { return .Window_Full } // wraps: sequence space
 	if cs.nfree < nfrag { return .No_Memory }
 	drains := nfrag == 1 && ch.tx_big == 0
 	if !drains || cs.rx_big != 0 {
@@ -408,7 +408,7 @@ chan_send :: proc(e: ^Endpoint, ci: int, chan: int, data: []u8) -> Send_Result {
 		m.chunks[f] = k
 		copy(chunk(cs, k), frag_piece(data, f))
 	}
-	ch.tx_id += 1
+	ch.tx_id += 1 // wraps: sequence space
 	if nfrag > 1 { ch.tx_big += 1 }
 	if drains { cs.tx_drain += 1 }
 	// The message is stored: a frame that does not go out now goes out on resend.
@@ -437,7 +437,7 @@ chan_resend :: proc(e: ^Endpoint, ci: int) {
 	for i in 0 ..< cs.nchan {
 		ch := &cs.chans[i]
 		if ch.kind != .Reliable { continue }
-		for id := ch.tx_base; id != ch.tx_id; id += 1 {
+		for id := ch.tx_base; id != ch.tx_id; id += 1 { // wraps: sequence space
 			m := &ch.tx_msgs[id % WINDOW]
 			if !m.live || m.id != id || e.now - m.when_ns < wait { continue }
 			m.when_ns = e.now
@@ -497,7 +497,7 @@ head_big :: #force_inline proc "contextless" (ch: ^Chan) -> bool {
 // the next channel whose head is fragmented.
 @(private)
 head_advance :: proc "contextless" (cs: ^Chan_Set, c: int) {
-	cs.chans[c].rx_next += 1
+	cs.chans[c].rx_next += 1 // wraps: sequence space
 	if cs.rx_big == c + 1 {
 		cs.rx_big = 0
 		for i in 1 ..= cs.nchan {
@@ -559,7 +559,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		}
 		ch := &cs.chans[f.chan]
 		if ch.kind == .Reliable {
-			if d := f.id - ch.rx_next; d >= WINDOW && d < 0x8000 { e.stats.bad_frames += 1; return }
+			if d := f.id - ch.rx_next; d >= WINDOW && d < 0x8000 { e.stats.bad_frames += 1; return } // wraps: sequence space
 			reliable = true
 		}
 	}
@@ -579,7 +579,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		ch := &cs.chans[f.chan]
 		switch ch.kind {
 		case .Reliable:
-			if f.id - ch.rx_next < WINDOW {
+			if f.id - ch.rx_next < WINDOW { // wraps: sequence space
 				if f.id == ch.rx_next && f.count == 1 && !ch.rx_msgs[f.id % WINDOW].live {
 					head_advance(cs, int(f.chan))
 					emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = f.data})

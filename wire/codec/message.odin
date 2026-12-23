@@ -405,7 +405,7 @@ mq_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u
 		// the convert's result is then not used.
 		t := (f64(x) - MIN) * INV_Q + 0.5
 		bad = !(t >= 0) | !(t < f64(STEPS))
-		return u64(abs_enc(u32(i64(t)), OFF, STEPS)), bad
+		return u64(abs_enc(u32(i64(t)), OFF, STEPS)), bad // wraps: not used when bad
 	}
 }
 
@@ -414,7 +414,7 @@ mq_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS: u
 mq_int :: #force_inline proc "contextless" (v: i64, $MIN: i64, $STEPS: u64, $OFF: u32) -> (k: u64, bad: bool) {
 	d := i128(v) - i128(MIN)
 	bad = d < 0 || d > i128(STEPS - 1)
-	return u64(abs_enc(u32(d), OFF, STEPS)), bad
+	return u64(abs_enc(u32(d), OFF, STEPS)), bad // wraps: not used when bad
 }
 
 // Raw bits in their wire form.

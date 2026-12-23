@@ -3535,7 +3535,7 @@ snap_since_refs_vs_full :: proc(t: ^testing.T) {
 				st := u32(w.server.tick)
 				acks[0] = {newest = st + 5, mask = ~u32(0)} // future
 				acks[1] = {newest = 1, mask = ~u32(0)} // ancient
-				acks[2] = {newest = st - 1 if st % 2 == 0 else st - 2, mask = ~u32(0)} // never sent
+				acks[2] = {newest = st - 1 if st % 2 == 0 else st - 2, mask = ~u32(0)} // never sent; wraps: at tick 1
 				if n := sent[i][(tick + LAG - 4) % (LAG + 1)]; n != 0 {
 					acks[3] = {newest = n, mask = rand.uint32(w.g)}
 					acks[4] = acks[3] // repeated

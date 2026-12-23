@@ -1088,7 +1088,7 @@ probe_acked :: proc "contextless" (c: ^Conn, body: []u8) -> (acked, guessed: boo
 	for i in 0 ..= u64(64) {
 		if i > 0 && mask & (u64(1) << (i - 1)) == 0 { continue }
 		seq := top - i
-		if seq - c.probe_lo >= PROBE_SKIP { continue } // below the block wraps to a huge number
+		if seq - c.probe_lo >= PROBE_SKIP { continue } // wraps: below the block, to a huge number
 		if seq == c.probe_seq { acked = true } else { guessed = true }
 	}
 	return
@@ -1754,6 +1754,7 @@ send_long :: proc "contextless" (e: ^Endpoint, c: ^Conn, seq: u64) -> bool {
 
 // The one seq s with s = r (mod 2^bits) in (top - behind, top - behind + 2^bits]. Wraps below
 // zero to a value at or past SEQ_LIMIT, which the caller drops.
+// wraps: as said above, and r - lo is taken modulo 2^bits
 @(private)
 seq_place :: #force_inline proc "contextless" (top, r, behind: u64, bits: uint) -> u64 {
 	lo := top - behind
