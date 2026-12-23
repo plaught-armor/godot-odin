@@ -75,7 +75,7 @@ blank_reads :: proc(self: ^Blank) -> (wrong: i64) {
 	godot.array_destroy(&keys)
 	godot.array_destroy(&values)
 	// Reading makes nothing: both are still unset, and there is nothing to destroy.
-	if a != {} || d != {} { wrong += 1 }
+	if a._opaque != {} || d._opaque != {} { wrong += 1 }
 	return
 }
 

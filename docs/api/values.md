@@ -67,6 +67,17 @@ A write to an unset `TypedArray` or `TypedDictionary` makes an untyped one, sinc
 the `Array` or `Dictionary` inside. Start a typed local with `array_typed_of` or `dict_typed_of`,
 which take an empty slice. A typed field of a registered struct starts typed by itself.
 
+### Comparing
+
+`==` does not compile on a String, NodePath, Array, Dictionary, packed array or Variant, and none of
+them can be a map key: Odin would compare the pointers inside, and two Strings of the same text have
+two. Use:
+
+- `string_equal(&a, &b)` for two Strings, `string_equal_text(&s, "text")` for a String and Odin text.
+- `variant_eval(.EQUAL, &a, &b)` for all others, each side in a Variant. It gives GDScript's `==`.
+- A StringName as the map key where you would take a String. StringName, RID, Callable and Signal
+  keep `==`, which is the engine's answer.
+
 ### Any Variant, as GDScript
 
 | Proc | Use |

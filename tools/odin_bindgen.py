@@ -686,11 +686,20 @@ class Interface:
         return "".join(out)
 
 
+# The opaque values whose words are equal exactly when the engine's `==` says so.
+SAME_WORDS = {"StringName", "RID", "Callable", "Signal"}
+
+
 def opaque_struct(name, size):
     """An engine value we only hold, as words: a copy of one is then moved a word at a time, where
     bytes would be stored one at a time and a word read of the copy would stall on forwarding."""
     assert size % 8 == 0, (name, size)
-    return f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64 }}\n"
+    if name in SAME_WORDS:
+        return f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64 }}\n"
+    # Two equal Strings are two pointers, so Odin's `==`, and a map key, would compare them wrong
+    # without a word. A field of a type with no `==` makes both a compile error; it takes no space.
+    return (f"{name} :: struct #align(8) {{ _opaque: [{size // 8}]u64, _no_eq: [0]map[u8]u8 }}\n"
+            f"#assert(size_of({name}) == {size} && !intrinsics.type_is_comparable({name}))\n")
 
 
 def snake(name):
@@ -1044,7 +1053,7 @@ class Api:
     # Files -----------------------------------------------------------------------------------
 
     def emit_types(self):
-        out = [HEADER, "package godot\n\n"]
+        out = [HEADER, 'package godot\n\nimport "base:intrinsics"\n\n']
         for e in self.data["global_enums"]:
             out.append(self.emit_enum(e["name"].replace(".", "_"), e))
         for name, b in self.builtins.items():

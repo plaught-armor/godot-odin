@@ -47,6 +47,7 @@ no proc of the same name.
 | GDScript | Odin |
 |---|---|
 | `x as T` | `godot.cast_to(x, T)`, `godot.instance_of(x, c)` |
+| `a == b` on a String, Array, Dictionary, packed array or Variant | `godot.string_equal`, `godot.variant_eval`; see [Comparing](values.md#comparing) |
 | `$Path`, `get_node(path)` | `godot.get_node(node, "Path", T)`, or a field with an `onready:"Path"` tag |
 | `@export`, `@onready` | [Fields](core.md#fields) and their tags |
 | `@rpc` | [Methods and properties](core.md#methods-and-properties) |
