@@ -82,6 +82,9 @@ my_game/
     └── bin/                 the built library goes here
 ```
 
+The repo may also sit inside the Godot project. The `.gdignore` file at its root keeps the engine
+out of it.
+
 Your package imports two packages from the repo:
 
 - `godot-odin/gdextension` is the raw C interface: function pointers and C types.

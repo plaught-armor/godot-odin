@@ -544,6 +544,15 @@ if [ $# -gt 0 ]; then
 	clean "refused tags" "$run"
 	grep -qx 'refused: PASS fits' <<<"$run" && ! grep -q '^exit status' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
 	echo "refused tags: PASS ${#refused[@]} cases"
+	# A game that holds this repo, as a git submodule say, imports without an error: the .gdignore at
+	# the root keeps the engine from opening the test extensions, which a checkout has no library for.
+	mkdir -p "$scratch/holder/repo"
+	echo 'config_version=5' >"$scratch/holder/project.godot"
+	(cd .. && find . -path ./tmp -prune -o -type f \( -name .gdignore -o -name '*.gdextension' -o -name project.godot \) \
+		-exec cp --parents -t "$scratch/holder/repo" {} +)
+	run=$(../tools/import_project.sh "$1" "$scratch/holder" 2>&1) || { printf '%s\n' "$run"; echo "repo in a game: FAIL exit"; exit 1; }
+	clean "repo in a game" "$run"
+	echo "repo in a game: PASS"
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
 	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
 	# report then logs one engine error per count that grew.
