@@ -124,7 +124,7 @@ cfg := endpoint.Config {
 cfg.transport.log = Netsync.engine_log
 cfg.transport.backend, cfg.transport.bind = .Uring, transport.addr4(0, 0, 0, 0, 7777)
 cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and server_public
-endpoint.open(&ep, cfg)
+if !endpoint.open(&ep, cfg, context.allocator) { return } // the log says what was wrong
 ```
 
 A server holds a welcomed connection as pending until the first authenticated data packet from
@@ -461,8 +461,8 @@ Netsync.predict_add(&client, 0, avatar)
 
 // step: one tick of the predicted ids, from the input structs; it writes only them
 step :: proc(user: rawptr, tick: u32, replay: bool) {
-	unit := &game(user).units[avatar]
-	unit.pos += game(user).move.dir * SPEED / TICK_RATE
+	d := game(user).move.dir * SPEED / TICK_RATE
+	game(user).units[avatar].pos += {d.x, 0, d.y}
 }
 
 // each frame, after polling: set move, then
