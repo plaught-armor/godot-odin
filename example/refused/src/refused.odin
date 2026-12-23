@@ -79,6 +79,7 @@ register :: proc() {
 	case "array_object": refuse(struct { f: godot.Object `class:"Curve" array:"Curve"` })
 	case "dict_packed": refuse(struct { f: godot.PackedInt32Array `dict:"int,int"` })
 	case "dict_object": refuse(struct { f: godot.Object `class:"Curve" dict:"int,int"` })
+	case "weak_counted": refuse(struct { f: godot.Weak(godot.Curve) })
 	case "class_unknown": refuse(struct { f: godot.Object `class:"Later"` })
 	case "array_unknown": refuse(struct { f: godot.Array `array:"Later"` })
 	case "dict_key_unknown": refuse(struct { f: godot.Dictionary `dict:"Later,int"` })

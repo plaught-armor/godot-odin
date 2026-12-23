@@ -593,6 +593,7 @@ if [ $# -gt 0 ]; then
 		[group_comma]='group "Salt, pepper": what follows the last comma is the fields'"'"' prefix, a part of their names; end a name that has a comma with one more'
 		[array_packed]="$no_array" [array_object]="$no_array"
 		[array_dict]="$no_dict" [dict_packed]="$no_dict" [dict_object]="$no_dict"
+		[weak_counted]='field f: a Weak of a RefCounted class, which nothing would keep alive; use a plain Curve field, or tag it godot:"-"'
 		[class_unknown]="$unknown" [array_unknown]="$unknown" [array_late]="$unknown"
 		[dict_key_unknown]="$unknown" [dict_value_unknown]="$unknown"
 		[override_class]='class Refused cannot override Node\._process: it does not extend Node'

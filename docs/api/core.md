@@ -154,6 +154,9 @@ container of its type, after the error.
 | `fields(c, template = nil)` | Makes every field of `T` a property, in field order, with `get_<field>` and `set_<field>`. `template` (copied) is the value each new instance starts as. A transform, `Basis`, `Quaternion`, `Projection` or `Color` it leaves all zeros starts as in GDScript: identity, or opaque black. For a transparent `Color` or a zero transform, set the field in `init`. |
 | `hold(&self.field, obj)` | Writes an object field from Odin. It takes a reference to `obj` if RefCounted and drops the old one. Null clears. |
 | `hold_name(&self.field, name)` | The same for a StringName field. |
+| `Weak(T)` | A field type for an object that may be freed first: `target: godot.Weak(godot.Node2D)`. It keeps the instance id, holds nothing alive, and reads as null once the object is freed. A property of class `T` with the inspector, tags and scene paths of a plain `T` field. `T` is an engine class that is not RefCounted, or `godot.Object`, whose `class` tag works too; a field tagged `godot:"-"` takes any class. |
+| `weak(obj) -> Weak(T)` | `obj`, alive or nil, for a `Weak` field: `self.target = godot.weak(node)`. |
+| `weak_get(w) -> T` | The object, or nil when there is none or it is freed. |
 
 ### Field tags
 

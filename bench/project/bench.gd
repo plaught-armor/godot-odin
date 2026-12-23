@@ -982,18 +982,21 @@ func _initialize() -> void:
 	timer.free()
 	_report("GDScript Bench.new() + release", func() -> float: return _new_bench())
 	_report("GDScript RefCounted.new() + release", func() -> float: return _new_refcounted())
-	_report("GDScript BenchHolder.new() + release, 4 fields", func() -> float: return _new_holder())
+	_report("GDScript BenchHolder.new() + release, 5 fields", func() -> float: return _new_holder())
 	var h: BenchHolder = BenchHolder.new()
 	var held: Node = Node.new()
 	h.any = held
 	h.node = held
 	h.res = c
+	h.weak = held
 	_report("GDScript -> Odin field get, Object", func() -> float: return _holder_get_any(h))
 	_report("GDScript -> Odin field get, Node", func() -> float: return _holder_get_node(h))
+	_report("GDScript -> Odin field get, Weak Node", func() -> float: return _holder_get_weak(h))
 	_report("GDScript -> Odin field get, Resource", func() -> float: return _holder_get_res(h))
 	_report("GDScript -> Odin field get, Array", func() -> float: return _holder_get_items(h))
 	_report("GDScript -> Odin field set, Object", func() -> float: return _holder_set_any(h, held))
 	_report("GDScript -> Odin field set, Node", func() -> float: return _holder_set_node(h, held))
+	_report("GDScript -> Odin field set, Weak Node", func() -> float: return _holder_set_weak(h, held))
 	_report("GDScript -> Odin field set, Resource", func() -> float: return _holder_set_res(h, c))
 	_report("Odin object_call by name, 1 arg", func() -> float: return h.object_call_ns(N))
 	held.free()
@@ -1245,6 +1248,13 @@ func _holder_get_node(h: BenchHolder) -> float:
 	return float(Time.get_ticks_usec() - t) * 1000.0 / N
 
 
+func _holder_get_weak(h: BenchHolder) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		var x: Node = h.weak
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
 func _holder_get_res(h: BenchHolder) -> float:
 	var t: int = Time.get_ticks_usec()
 	for i in N:
@@ -1270,6 +1280,13 @@ func _holder_set_node(h: BenchHolder, to: Node) -> float:
 	var t: int = Time.get_ticks_usec()
 	for i in N:
 		h.node = to
+	return float(Time.get_ticks_usec() - t) * 1000.0 / N
+
+
+func _holder_set_weak(h: BenchHolder, to: Node) -> float:
+	var t: int = Time.get_ticks_usec()
+	for i in N:
+		h.weak = to
 	return float(Time.get_ticks_usec() - t) * 1000.0 / N
 
 
