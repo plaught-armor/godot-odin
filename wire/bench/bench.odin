@@ -281,7 +281,8 @@ main :: proc() {
 	// profiling them, "wbench io" only the cipher, transport and endpoint rows, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
 	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin), "wbench view" only the culling
 	// and budget rows (view.odin), "wbench layout" only the layout rows (layout.odin), "wbench predict" only the
-	// prediction rows (predict.odin). Every row runs even when a gate before it failed; the failures are printed
+	// prediction rows (predict.odin), "wbench watch" only the watch rows (watch.odin), "wbench record" only the record and replay
+	// rows (record.odin). Every row runs even when a gate before it failed; the failures are printed
 	// together at the end, and any fails the run.
 	arg := os.args[1] if len(os.args) >= 2 else ""
 	switch arg {
@@ -290,6 +291,8 @@ main :: proc() {
 	case "flood": bench_flood()
 	case "predict": bench_predict()
 	case "rekey": bench_rekey()
+	case "record": bench_record()
+	case "watch": bench_watch()
 	case "view": bench_view()
 	case "view-once": bench_view(true)
 	case "view-full": bench_view(full = true)
@@ -318,6 +321,8 @@ main :: proc() {
 			bench_flood()
 			bench_view()
 			bench_predict()
+			bench_watch()
+			bench_record()
 		}
 		if arg != "messages" { bench_codec() }
 		if !bench_messages() { gate_fail("message bench: its FAIL lines are above") }

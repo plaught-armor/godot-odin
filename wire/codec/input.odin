@@ -59,12 +59,17 @@ Input_Client :: struct {
 Input_Server :: struct {
 	codec:     ^Codec,
 	ticks:     [INPUT_RING]u32, // the tick each ring row holds, 0 for none
+	seen:      [INPUT_RING]u32, // per ring row, the snapshot tick the client held (seen_last)
 	blks:      []u8, // INPUT_RING rows
 	decoded:   []u8, // INPUT_COPIES rows, a packet's inputs before they are filed
 	last:      []u8, // the row inputs_for gave last
 	store:     []u8, // blks, decoded and last
 	given:     u32, // the newest tick inputs_for gave, 0 for none
 	newest:    u32, // the newest input tick received, late or ahead ones too, 0 for none
+	// The newest snapshot tick the client had applied when it made the input of last, 0 for none.
+	// The client's own word, at most the server's tick when it came. When an input's own packet was
+	// lost, the tick is that of the later packet that brought it, so a little newer.
+	seen_last: u32,
 	have_last: bool,
 	stats:     Input_Stats,
 	allocator: mem.Allocator,
@@ -148,6 +153,43 @@ input_client_capture :: proc(c: ^Input_Client, tick: u32, src: []rawptr) -> bool
 	return true
 }
 
+// Writes one input: whole with prev nil, else against prev, the one before it.
+input_row_put :: #force_inline proc(w: ^bits.Writer, kd: ^Kind, cur, prev: []u8) {
+	ids := [1]u32{0}
+	masks: [1]u64
+	lane_ids: [64]u32 = --- // Lanes.ids of one id, at most 64 fields; lanes_split writes before it reads
+	kd.diff(cur, prev, 1, ids[:], masks[:])
+	l := Lanes{masks = masks[:], ids = lane_ids[:]}
+	if prev == nil {
+		l.s_ids = ids[:]
+	} else {
+		bits.put(w, u32(masks[0] == 0), 1)
+		if masks[0] == 0 { return }
+		l.c_ids = ids[:]
+	}
+	mask_put(w, masks[0], kd.fields)
+	kd.put(w, cur, prev, 1, &l)
+}
+
+// Reads one input_row_put wrote into cur, which holds the one before it unless whole. On a fault cur
+// is part written.
+input_row_get :: #force_inline proc(r: ^bits.Reader, kd: ^Kind, cur: []u8, whole: bool) -> Fault {
+	ids := [1]u32{0}
+	masks: [1]u64
+	lane_ids: [64]u32 = --- // Lanes.ids of one id, at most 64 fields; lanes_split writes before it reads
+	l := Lanes{masks = masks[:], ids = lane_ids[:]}
+	if whole {
+		mem.zero_slice(cur)
+		l.s_ids = ids[:]
+	} else {
+		if bits.get(r, 1) == 1 { return .None }
+		l.c_ids = ids[:]
+	}
+	masks[0] = mask_get(r, kd.fields)
+	if !whole && masks[0] == 0 { return .Truncated if r.bad else .Mask }
+	return kd.get(r, cur, 1, &l)
+}
+
 // The packet for this tick: the last captured inputs and ack. Valid until the next encode.
 input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 	kd := &c.codec.input
@@ -158,30 +200,10 @@ input_client_encode :: proc(c: ^Input_Client, ack: Ack) -> []u8 {
 	bits.put(&w, ack.mask, 32)
 	bits.put(&w, c.newest if n > 0 else 0, 32)
 	bits.put(&w, u32(n), 3)
-	ids := [1]u32{0}
-	masks: [1]u64
-	lane_ids: [64]u32 // Lanes.ids of one id: at most 64 fields
 	for i in 0 ..< n {
 		t := c.newest - u32(n - 1 - i)
 		cur := input_row(c.blks, row, int(t % INPUT_COPIES))
-		masks[0] = 0
-		if i == 0 {
-			kd.diff(cur, nil, 1, ids[:], masks[:])
-			mask_put(&w, masks[0], kd.fields)
-			l := Lanes{s_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
-			kd.put(&w, cur, nil, 1, &l)
-			continue
-		}
-		prev := input_row(c.blks, row, int((t - 1) % INPUT_COPIES))
-		kd.diff(cur, prev, 1, ids[:], masks[:])
-		if masks[0] == 0 {
-			bits.put(&w, 1, 1)
-			continue
-		}
-		bits.put(&w, 0, 1)
-		mask_put(&w, masks[0], kd.fields)
-		l := Lanes{c_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
-		kd.put(&w, cur, prev, 1, &l)
+		input_row_put(&w, kd, cur, nil if i == 0 else input_row(c.blks, row, int((t - 1) % INPUT_COPIES)))
 	}
 	bytes, ok := bits.finish(&w)
 	assert(ok, "wire: codec.input_client_encode: a packet past input_max_bytes")
@@ -210,7 +232,7 @@ input_server_init :: proc(s: ^Input_Server, codec: ^Codec, allocator: mem.Alloca
 
 // Forgets every input and the stats, for a new client on the same state: allocates nothing.
 input_server_reset :: proc "contextless" (s: ^Input_Server) {
-	s.ticks, s.newest, s.given, s.have_last, s.stats = {}, 0, 0, false, {}
+	s.ticks, s.newest, s.given, s.seen_last, s.have_last, s.stats = {}, 0, 0, 0, false, {}
 }
 
 input_server_destroy :: proc(s: ^Input_Server) {
@@ -235,28 +257,11 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 	} else if (n == 0) != (newest == 0) || u32(n) > newest || (n > 0 && kd.fields == 0) {
 		fault = .Range
 	}
-	ids := [1]u32{0}
-	masks: [1]u64
-	lane_ids: [64]u32 // Lanes.ids of one id: at most 64 fields
 	for i in 0 ..< n {
 		if fault != .None { break }
 		cur := input_row(s.decoded, row, i)
-		if i == 0 {
-			mem.zero_slice(cur)
-			masks[0] = mask_get(&r, kd.fields)
-			l := Lanes{s_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
-			fault = kd.get(&r, cur, 1, &l)
-			continue
-		}
-		copy(cur, input_row(s.decoded, row, i - 1))
-		if bits.get(&r, 1) == 1 { continue }
-		masks[0] = mask_get(&r, kd.fields)
-		if masks[0] == 0 {
-			fault = .Truncated if r.bad else .Mask
-			break
-		}
-		l := Lanes{c_ids = ids[:], masks = masks[:], ids = lane_ids[:]}
-		fault = kd.get(&r, cur, 1, &l)
+		if i > 0 { copy(cur, input_row(s.decoded, row, i - 1)) }
+		fault = input_row_get(&r, kd, cur, i == 0)
 	}
 	if fault == .None {
 		if r.bad {
@@ -280,6 +285,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 		case s.ticks[slot] == t: s.stats.dup += 1
 		case:
 			s.ticks[slot] = t
+			s.seen[slot] = min(ack.newest, now)
 			copy(input_row(s.blks, row, slot), input_row(s.decoded, row, i))
 			s.stats.inputs += 1
 		}
@@ -304,6 +310,7 @@ inputs_for :: proc(s: ^Input_Server, tick: u32, dst: []rawptr) -> (fresh: bool) 
 	slot := int(tick % INPUT_RING)
 	if tick != 0 && s.ticks[slot] == tick {
 		copy(s.last, input_row(s.blks, row, slot))
+		s.seen_last = s.seen[slot]
 		s.have_last = true
 		fresh = true
 	} else {

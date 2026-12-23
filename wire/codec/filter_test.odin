@@ -19,13 +19,13 @@ Filter_World :: struct {
 }
 
 @(private)
-world_make :: proc(t: ^testing.T, w: ^Filter_World, n_ships, n_units: int, write_back: bool) -> bool {
+world_make :: proc(t: ^testing.T, w: ^Filter_World, n_ships, n_units: int, write_back: bool, history_cap := 0) -> bool {
 	ok: bool
 	w.codec, ok = test_codec()
 	if !testing.expect(t, ok) { return false }
 	w.ships = make(#soa[]Test_Ship, n_ships)
 	w.units = make(#soa[]Test_Unit, n_units)
-	return testing.expect(t, server_init(&w.s, &w.codec, {n_ships, n_units}, {&w.ships, &w.units}, context.allocator, nil, write_back))
+	return testing.expect(t, server_init(&w.s, &w.codec, {n_ships, n_units}, {&w.ships, &w.units}, context.allocator, nil, write_back, history_cap))
 }
 
 @(private)

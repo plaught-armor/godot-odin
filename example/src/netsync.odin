@@ -700,6 +700,7 @@ net_case_interest_oom :: proc() -> (string, bool) {
 	needs := 0
 	for at_last in ([3]int{-1, 4, 0}) { // counts the allocations; fails the workers', then the last
 		if !Netsync.server_init(v, &cd, {NET_MAX_ENTITIES}, {&units}, CONNS, {net_oom_proc, &o}, 60, 2) { return "interest oom: server_init refused", false }
+		ok = Netsync.server_log_start(v, 1, 1 * mem.Megabyte, 1) && ok // for the live count at the end
 		Netsync.server_event(v, {kind = .Connected, conn = {index = 1}})
 		ok = ok && v.is_live[1]
 		live := o.live
@@ -1483,6 +1484,8 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_restart,
 		net_case_stall,
 		net_case_limit,
+		net_case_replay,
+		net_case_watch,
 	}
 	b := strings.builder_make(context.temp_allocator)
 	all := true

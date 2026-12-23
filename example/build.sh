@@ -254,6 +254,7 @@ codecs=(
 	"codec/codec_gen_msg_seed_test.odin|../wire/codec --package codec --wire ../ --prefix msgseed_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d74"
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
 	"codec/codec_gen_msg_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plainmsg_ --message Test_Purchase --message Test_Chat --message Test_Wrap --no-shuffle"
+	"replay/codec_gen_test.odin|../wire/replay --package replay --wire ../ --prefix rep_ --state Rep_Ship --state Rep_Mine --input Rep_Move --input Rep_Fire --seed 0x5e1a"
 )
 for entry in "${codecs[@]}"; do
 	file=${entry%%|*}

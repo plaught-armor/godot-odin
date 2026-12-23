@@ -2,9 +2,9 @@
 
 Lean 4 proofs about small pieces of Odin arithmetic. Nothing here ships or is needed to build.
 
-`tools/proofs.sh` takes about 6 seconds. It checks the proofs, then runs `check.sh`, which gives the
-model 120,000 inputs and compares the Odin procs with the results. The proofs are about the model,
-which is written by hand; that second step is a test, not a proof, that the code does the same.
+`tools/proofs.sh` takes about 10 seconds. It checks the proofs, then runs `check.sh`, which gives the
+models 180,000 inputs and compares the Odin procs with the results. The proofs are about the models,
+which are written by hand; that second step is a test, not a proof, that the code does the same.
 
 `example/build.sh` runs it after the wire tests. Without Lean the script says so and exits 77, and
 the build goes on. CI has no Lean, so it skips the step.
@@ -42,13 +42,24 @@ The scalar lane arithmetic of `wire/codec/codec.odin`, in `LaneProofs.lean`:
 | `sweepZz_eq`, `sweepPred_eq` | The 32-bit sweeps give what the procs that go id by id give. |
 | `sweepPred_fails_past` | `SWEEP_STEPS` is exact: one step more and a Delta sweep overflows. |
 
+The false flags of `wire/watch/watch.odin`, in `FlagProofs.lean`:
+
+| Theorem | Says |
+|---|---|
+| `honest_flags` | A player whose chance to hit is never over `honest`, whatever came before, gets on average at most one flag of a signal in `flag_hours` x signals of play, repeats at half the evidence included. |
+
+It is about exact numbers; the Odin score is an f32 and drifts by less than 0.001 in the test. It
+says nothing about whether real players stay under `honest`: that is measured, not proved.
+
 ## When to add one
 
 Use a proof for a small pure integer proc whose bound is subtle and whose inputs are too many to
-try them all: packing, wrapping, rounding, overflow limits. Keep tests for everything else. State
-machines, memory, SIMD code and speed are out of reach of this setup.
+try them all: packing, wrapping, rounding, overflow limits. A short recurrence whose promise is about
+rare events or every possible history, which no test run is long enough to show, is worth one too.
+Keep tests for everything else. Large state machines, memory, SIMD code and speed are out of reach of
+this setup.
 
-To add one here: model the proc in a `.lean` file on the same machine types, prove the bound, and let
+To add one here: model the proc in a `.lean` file, integers on the same machine types, prove the bound, and let
 `check.sh` compare the real proc with the model. Then change the Odin proc on purpose and see the
 script fail.
 

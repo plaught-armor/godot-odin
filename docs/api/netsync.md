@@ -2,13 +2,14 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
-Two parts do the work. `wire/` is plain Odin with no Godot in it, in five packages:
+Two parts do the work. `wire/` is plain Odin with no Godot in it, in eight packages:
 `wire:bits` (the bit writer and reader), `wire:transport` (Linux UDP with `sendmmsg`/`recvmmsg`,
 GSO and GRO, or an in-process ring, and the log type), `wire:crypto` (Noise handshakes and
 sessions), `wire:endpoint` (connections, channels and fragments; channels live in the endpoint
-package, there is no `wire:channel`), and `wire:codec` (the snapshot and input sync and the codec
-helpers). `tools/codecgen` writes the codec, the
-procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
+package, there is no `wire:channel`), `wire:codec` (the snapshot and input sync and the codec
+helpers), `wire:interest` (which entities a client may see), `wire:watch` (flags inputs no hand
+made), and `wire:replay` (a log of the last seconds, and clips of it). `tools/codecgen` writes the
+codec, the procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
 log messages turned into engine errors, and the frame loop that ties snapshots and inputs to an
 endpoint's channels.
 
@@ -444,6 +445,38 @@ paid when only the way down is cut: the server then repeats the client's last in
 second, though the way up still works. While a jump holds and no tick runs, `client_frame` still
 acks each new snapshot, in an input packet with no new input.
 
+### What a player saw
+
+A player aims at what the client showed, which is older than the server's state by the trip down
+and back. `Netsync.server_seen` gives the newest snapshot tick the client had applied when it made
+the input `server_input` gave last, and `Netsync.server_past` writes what an entity was at that
+tick, so a hit test runs against the target the player aimed at:
+
+```odin
+SEEN_MAX :: 12 // the furthest back a shot reaches, in ticks: 200 ms at 60 Hz
+
+past := make(#soa[]Unit, 1) // once, kept by the server
+defer delete(past)
+
+// each shot
+now := server.snap.tick // the newest captured tick
+seen := max(Netsync.server_seen(&server, conn), now - min(now, SEEN_MAX))
+if Netsync.server_past(&server, 0, target, seen, &past) { // kind 0: the first --state struct
+	// test the shot against past[0]
+}
+```
+
+The tick is the client's own word, never past the server's. A cheat can claim an older one to
+shoot at where a target used to be, so bound how far back a shot reaches, as `SEEN_MAX` does. A
+client that draws other entities some ticks behind its newest snapshot has shown them that much
+older: subtract those ticks. When an input's own packet was lost, the tick is the one of the later
+packet that brought the input.
+
+`server_past` reads the snapshot ring, so it reaches back `SNAP_RING - 1` ticks (with a history
+cap, as far as the cap holds) and keeps nothing of its own. It gives the values the clients got,
+quantized, and false for a tick it no longer has or an entity that was not there. Call it from the
+thread that runs `server_tick`.
+
 ### Prediction
 
 `Netsync.client_predict` turns a client's prediction on (`codec.Predict`, with the clock above):
@@ -500,6 +533,167 @@ One `Server` or `Client` per endpoint, on the endpoint's thread. `codec.Stats` a
 `codec.Input_Stats` count captures, fulls, deltas, acks, refusals and bytes. A packet that fails a
 check changes nothing and is counted, with no engine error: bad input comes from the network, it
 is not a bug. Bad calls from the game (a value out of range, no free id) are logged.
+
+### Flagging inputs no hand made
+
+The server simulates every input itself, so a client cannot move too fast or shoot too often. What
+is left to a cheat is input that is legal tick by tick but that no person makes: an aim bot, a
+trigger bot, an auto clicker, a macro. `wire:watch` looks for those and returns the players to look
+at. It never refuses an input, and what a flag leads to is the game's choice.
+
+```odin
+FIRE :: 1 // the buttons that shoot, a bit each: at most watch.FIRE_MAX (4) of them
+
+// once, after server_init
+w: watch.Watch
+cfg := watch.config_default(tick_rate, FIRE)
+if !watch.init(&w, cfg, max_conns, context.allocator, Netsync.engine_log) { return }
+defer watch.destroy(&w)
+
+// when a player joins; watch.close(&w, player) when it leaves
+player := int(conn.index)
+watch.open(&w, player)
+
+// when an enemy comes into the player's view, and when it goes out of it
+watch.cue(&w, player, enemy, server.snap.tick + 1) // the first snapshot that shows it
+watch.cue_end(&w, player, enemy)
+
+// each tick, for each player, after its server_input
+seen := Netsync.server_seen(&server, conn)
+if fresh { watch.put(&w, player, aim, buttons, seen) } // aim: a unit vector; fresh: what server_input returned
+if pressed_at != 0 { watch.act(&w, player, pressed_at) } // it pressed fire with its aim on this enemy
+if near != 0 && Netsync.server_past(&server, 0, near, seen, &past) { // the enemy nearest its crosshair
+	watch.follow(&w, player, near, eye, ([3]f32)(past[0].pos))
+}
+
+// each tick, once, after all of them
+for f in watch.tick(&w, tick) {
+	fmt.printfln("player %d: %v, %d of %d", f.player, f.signal, f.hits, f.trials)
+}
+```
+
+| Signal | A hit is | Needs | Hits in a row to a flag |
+|---|---|---|---|
+| `Reaction` | a shot under 100 ms after the enemy came into view | `cue`, `act` | 7 |
+| `Snap` | a turn over 30 degrees, from still to still, in 50 ms or less | `put` | 9 |
+| `Tracking` | 2 s in which the aim answers the target's changes of direction within 100 ms | `follow` | 8 |
+| `Press_Rate` | a second with over 15 presses of one fire button | `put` | 5 |
+| `Press_Rhythm` | 32 presses as even as a clock's | `put` | 31 |
+| `Automation` | a minute whose mix of input equals one of the 4 before | `put` | 13 |
+
+Each hit adds to the player's score for that signal, each miss takes away, and the score never goes
+below 0, so clean play buys no credit. The first flag comes at the limit, and the score then goes
+on from half of it: a player flagged once is flagged again on half the evidence. Every number is in
+`watch.Config`, and `cfg.signals` picks the signals.
+
+`cfg.flag_hours` sets how often an honest player is flagged by mistake: by default at most once in
+1,000 hours of play on average, over all six signals together, repeats included. That is still one
+false flag an hour on a server with 1,000 honest players, so look at a player with several flags, or
+at the clip (below), before doing anything. The limit is proved in Lean (`tools/proofs`), on two
+conditions the proof cannot check: an honest player's trials hit no more often than
+`cfg.odds[signal].honest`, whatever came before, and there are at most `hourly` of them in an hour.
+The default odds are estimates from published studies, not measurements of your game. So first run
+the game with the flags only logged, and set the odds from its own players.
+
+Time counts in the client's own ticks, from the input that first had the snapshot, so ping and
+jitter do not make a player look fast. When the packet that first had the enemy is lost, the client
+gets it a round trip later: loss makes a player look slower, never faster. A tick without an input
+breaks off what was being measured. A client that draws enemies some ticks behind its newest
+snapshot shows them that much later: subtract those ticks from `seen`, as for a hit test, or
+reactions come out too long and bots pass.
+
+Honest players it can take for a cheat, so leave the button or the signal out:
+
+- A fire button that may be bound to the mouse wheel, or a worn mouse switch that clicks twice:
+  `Press_Rate`.
+- A button pressed to a beat, as in a rhythm game or for an attack on a fixed cooldown:
+  `Press_Rhythm`.
+- Aim assist, a turn key or a teleport: call `watch.aim_reset` when the game turns the aim itself,
+  and do not call `follow` while assist is on.
+- A target that moves on a fixed path, which a player can learn: no `follow` for it.
+
+Cheats it misses: a bot that stays within human limits, such as one that waits 200 ms, turns
+smoothly or clicks unevenly; a clicker held down by a client's low frame rate; and a client under 10
+frames a second, whose turns are no trials.
+
+`watch.tick` takes 21 to 41 ns a player on a Ryzen 7 7700X, up to 49 ns with the machine under load.
+The example runs a trigger bot and a person through it: `example/src/netsync_watch.odin`.
+
+### The last seconds, and clips of them
+
+`Netsync.server_log_start` keeps the last seconds of the game in memory: the world once for all
+players, and each player's inputs with the snapshot it had seen. `Netsync.server_clip` cuts one
+player's part out of it, to show what happened around a flag or a report. The log keeps what already
+passed, so a clip can start before anyone knew there was a reason for it.
+
+```odin
+// once, after server_init: the last 30 s, the world in at most 16 MiB
+if !Netsync.server_log_start(&server) { return }
+
+clip: replay.Clip
+file: ^os.File
+
+// on a flag f of conn's player: from 10 s before it to 3 s after
+if file == nil {
+	note := fmt.tprintf("%v, %d of %d", f.signal, f.hits, f.trials) // the game's own, up to 4 KiB
+	if Netsync.server_clip(&server, &clip, conn, f.tick, 10 * tick_rate, 3 * tick_rate, transmute([]u8)note) {
+		err: os.Error
+		file, err = os.create("flag.clip")
+		if err != nil { replay.clip_close(&clip) }
+	}
+}
+
+// each tick, after server_tick
+if file != nil {
+	bytes, state := replay.clip_step(&server.log, &clip)
+	_, err := os.write(file, bytes)
+	if state != .Copying || err != nil {
+		os.close(file)
+		file = nil
+		replay.clip_close(&clip)
+	}
+}
+```
+
+`clip_step` copies at most 256 KiB a call, so a long clip is spread over ticks. It ends `.Done`, or
+`.Lost`, logged, when the log no longer had the next tick. A clip starts at a full snapshot, one of
+which is recorded every 5 s, so it can start up to 5 s earlier than asked. The player may leave
+while it is copied, or before it is opened, as long as nobody else has taken its connection index.
+
+`replay.clip_open(&server.log, &clip, replay.NO_PLAYER, tick, 0, max(u32))` is the world alone,
+without an end: step it every tick, and it is the replay of a whole match.
+
+To play one back, a program with the same codec reads the world into `#soa` slices, as a client has
+them, and the input beside it:
+
+```odin
+units := make(#soa[]Unit, MAX_UNITS)
+defer delete(units)
+dst := [1]rawptr{&units}
+r: replay.Reader
+if replay.reader_init(&r, &cd, max_n[:], dst[:], clip, context.allocator, Netsync.engine_log) != .None { return }
+defer replay.reader_destroy(&r)
+
+// each tick played
+if replay.reader_next(&r) != .Tick { return } // .End, or .Broken
+present := codec.client_present(&r.client, 0) // the ids to draw from units
+move: Move
+inputs := [1]rawptr{&move}
+if replay.reader_input(&r, inputs[:]) {
+	// what the player pressed at tick r.tick, when the newest snapshot it had was r.seen
+}
+```
+
+`r.info` has the tick the clip is about (`mark`), the tick rate, the first and last tick, and the
+note. The slices show the world as the server had it at `r.tick`. For what the player saw, step a
+second reader of the same clip to `r.seen`. `replay.reader_rewind` starts over. `reader_init`
+refuses a clip from another build: the world is stored as that build's packets.
+
+A clip holds every entity, also those that culling kept from the player: keep the files on the
+server's side.
+
+With 4096 ships and 1000 players the log costs 4.4 ns an input and 49 us a tick for the world on the
+same CPU, and a clip of 30 s is 2.3 MB.
 
 ## Messages
 
@@ -828,8 +1022,9 @@ Gains flatten past 8 workers; the cause is not measured.
 ## Memory
 
 All memory is allocated when the endpoint and the snapshot open: the game's `#soa` slices are `max_n`
-slots from the start. Two things allocate later: `set_budget` makes the connection's in-flight lists
-again, and a worker's log of hold changes grows when a tick outruns it.
+slots from the start. Three things allocate later: `set_budget` makes the connection's in-flight lists
+again, a worker's log of hold changes grows when a tick outruns it, and `server_clip` makes the
+clip's buffer.
 
 | Part | Bytes |
 |---|---|
@@ -838,7 +1033,7 @@ again, and a worker's log of hold changes grows when a tick outruns it.
 | UDP receive pool | `rx_slots × MTU_MAX` (1472), or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side, plus one more snapshot (two on the client) and 24 bytes per id of bitsets, ranks, ids and masks; plus one `MAX_MESSAGE` buffer on the server |
-| Inputs | `INPUT_RING × input slot bytes` per connection on the server |
+| Inputs | `INPUT_RING × (input slot bytes + 8)` per connection on the server |
 | Client clock | a `codec.Clock`, about 400 bytes, on a predicting client |
 | Prediction | `PRED_RING` (64) input rows; per predicted kind `PRED_RING × max_pred` slots, two blocks of `max_n` slots, and `2 × max_pred` smoothing offsets of 4 bytes per float (16 per quaternion), plus about 1.3 KiB of ids and masks per kind |
 | Views, per connection | `codec.peer_memory`: per kind 5 bytes per id it may track (`2 × max_relevant` for a culled kind, else `max_n`), or 5 bits per id of `max_n` when that cap is at least 5% of `max_n`, plus the ids in flight: `FLY × 4` bytes for each of `cap / 20` ids, where `cap` is the budget in bits a tick (with no budget, `MAX_MESSAGE × 8 / 20`, at most the kinds' `max_n` in all; 3.4 MB at 100k entities), plus 40 bytes per kind for its owned ids |
@@ -847,6 +1042,9 @@ again, and a worker's log of hold changes grows when a tick outruns it.
 | Workers, each | the encode scratch, plus 24 bytes and 4 per field for each id, and one `MAX_MESSAGE` buffer. There are `workers` of them, one per core by default |
 | Interest, per culled kind | per connection, 4 bytes per id of `max_relevant` for its set and a bitset of its groups; per group and for the always-relevant set, 4 bytes per id of `max_n`; per entity, 20 bytes of cell order and merge space, and the cell table |
 | Short-form tags (`.Encrypted`) | 4 KiB per connection: the first 4 tag bytes for each of the 1024 seqs of the replay window, cleared when a connection opens in the slot and kept across a rekey |
+| Watch (`wire:watch`), per player | 1952 bytes at 60 ticks a second |
+| Log (`server_log_start`) | `world_bytes` (16 MiB by default); per tick kept and per connection, the input row, 4 bytes and 2 bits; 28 bytes more per tick; one more view and a packet buffer the size of a full snapshot |
+| Clip being cut | 256 KiB, or the largest snapshot if that is more; plus the note and an input row |
 | Messages, per connection | a `Msg_Conn`, 2880 bytes (two batches of buffer, its log and counters) |
 | Messages, per side | one Inbox: `MSG_BATCH_MAX × stride` (the `Msg` union's size), the codec's arena bound, and 64 KiB plus 8 for a lone large message |
 
@@ -1182,7 +1380,7 @@ mispredictions replaying 600 × D ticks otherwise.
 1. Done: `wire` (UDP and ring transports, Noise endpoint, channels, snapshot) and `godot/Netsync`.
 2. Done: the generated codec (`tools/codecgen`): quantization, bit packing, id-based spawns and despawns, inputs with the ack, and a per-build shuffle of the packet layout.
 3. Done: the io_uring transport (`.Uring`).
-4. Replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
+4. Done: replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Done: client prediction and reconciliation, with a clock that keeps the inputs on time and smoothed corrections.
-6. Server-side validation of client input, and bot detection that flags players rather than banning them.
+6. Done: bot detection that flags players rather than banning them (`wire:watch`), and clips of what they did (`wire:replay`).
 7. NAT traversal, connect tokens, and tools to inspect traffic.

@@ -1,10 +1,14 @@
 package game
 
+import "core:fmt"
+import "core:os"
 import "repo:godot/Netsync"
 import "wire:codec"
 import "wire:crypto"
 import "wire:endpoint"
+import "wire:replay"
 import "wire:transport"
+import "wire:watch"
 
 MAX_UNITS :: 128
 SPEED :: 5
@@ -42,19 +46,44 @@ client :: proc(cd: codec.Codec, max_n: [1]int, units: #soa[]Unit, move: Move) {
 
 //@ docs/api/netsync.md 5 decls
 
+shot :: proc(server: Netsync.Server, conn: endpoint.Conn_Handle, target: u32) {
+	server := server
+//@ docs/api/netsync.md 5 body
+}
+
+//@ docs/api/netsync.md 6 decls
+
 predict :: proc(client: Netsync.Client, move: Move, game: rawptr, drawn: #soa[]Unit) {
 	client, move, drawn := client, move, drawn
-//@ docs/api/netsync.md 5 body
+//@ docs/api/netsync.md 6 body
+}
+
+//@ docs/api/netsync.md 7 decls
+
+watching :: proc(server: Netsync.Server, conn: endpoint.Conn_Handle, enemy, pressed_at, near, buttons: u32, aim, eye: [3]f32, fresh: bool, past: #soa[]Unit) {
+	server, past := server, past
+//@ docs/api/netsync.md 7 body
+}
+
+clips :: proc(server: Netsync.Server, conn: endpoint.Conn_Handle, f: watch.Flag) {
+	server := server
+//@ docs/api/netsync.md 8 body
+}
+
+playback :: proc(cd: codec.Codec, max_n: [1]int, clip: []u8) {
+	cd, max_n := cd, max_n
+//@ docs/api/netsync.md 9 body
+	_ = present
 }
 
 message :: proc(server: Netsync.Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle) {
 	server := server
-//@ docs/api/netsync.md 6 body
+//@ docs/api/netsync.md 10 body
 }
 
 interest :: proc(server: Netsync.Server, cd: codec.Codec, max_n: [1]int, src: [1]rawptr, positions: [][3]f32, conn: endpoint.Conn_Handle, eye: [3]f32, team: int, id, flag_id: u32) {
 	server, cd, max_n, src := server, cd, max_n, src
-//@ docs/api/netsync.md 7 body
+//@ docs/api/netsync.md 11 body
 	_, _ = cap, ok
 }
 

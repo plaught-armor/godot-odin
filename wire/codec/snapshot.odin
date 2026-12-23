@@ -163,6 +163,7 @@ Server :: struct {
 	reach:        u32,
 	history_cap:  int, // server_init's: bytes for every kind's records; 0 for no cap
 	out:          []u8, // endpoint.MAX_MESSAGE
+	past:         []u8, // one row of the widest kind (server_past)
 	view:         View_Server,
 }
 
@@ -184,6 +185,7 @@ Client :: struct {
 	events:       []Events,
 	rows:         []i32, // per id of one kind, its slot in the record of the packet's base (Lanes.rows)
 	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
+	max_message:  int, // the most bytes client_apply takes in a packet
 }
 
 Refusal :: enum u8 {
@@ -343,6 +345,10 @@ server_init :: proc(s: ^Server, codec: ^Codec, max_n: []int, src: []rawptr, allo
 	ok := err1 == nil && err2 == nil && err3 == nil
 	if ok { s.filter, err1 = make([]Capture_Filter, nk, allocator) }
 	ok = ok && err1 == nil
+	widest := 0
+	for kd in codec.kinds { widest = max(widest, kd.row) }
+	if ok { s.past, err1 = make([]u8, widest, allocator) }
+	ok = ok && err1 == nil
 	for &kd, k in codec.kinds {
 		if !ok { break }
 		if kd.raw == nil {
@@ -380,6 +386,7 @@ server_destroy :: proc(s: ^Server) {
 	}
 	delete(s.filter, s.allocator)
 	delete(s.out, s.allocator)
+	delete(s.past, s.allocator)
 	view_server_destroy(s)
 	common_destroy(&s.common)
 	s^ = {}
@@ -649,8 +656,8 @@ planes_get :: proc "contextless" (r: ^bits.Reader, sc: ^Kind_Scratch, f: int, wo
 
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the client. An applied packet writes its spawned and changed entities there.
-client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
-	c^ = {}
+client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil, max_message := endpoint.MAX_MESSAGE) -> bool {
+	c^ = {max_message = max_message}
 	if !common_init(&c.common, codec, max_n, dst, &c.build, false, allocator, log, "codec.client_init") { return false }
 	err, herr: mem.Allocator_Error
 	c.events, err = make([]Events, len(codec.kinds), allocator)
@@ -734,7 +741,7 @@ client_newest :: #force_inline proc "contextless" (c: ^Client) -> ^Snap {
 // despawns and all of the full spawns.
 client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	c.stats.bytes_in += len(pkt)
-	if len(pkt) > endpoint.MAX_MESSAGE {
+	if len(pkt) > c.max_message {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated] += 1
 		return .Malformed

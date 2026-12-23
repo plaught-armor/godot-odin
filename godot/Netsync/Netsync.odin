@@ -23,6 +23,9 @@
 // client_draw shows smoothed. The server marks such ids with set_owned, so their changes go the
 // tick they happen.
 //
+// server_log_start keeps the last seconds in memory (package wire/replay), and server_clip cuts a
+// player's out of them, to be played back.
+//
 // One Server or Client per Endpoint, on the endpoint's thread.
 package Netsync
 
@@ -33,6 +36,7 @@ import "wire:transport"
 import "wire:endpoint"
 import "wire:codec"
 import "wire:interest"
+import "wire:replay"
 
 CHANNEL_FULL :: 0
 CHANNEL_DELTA :: 1
@@ -214,6 +218,7 @@ Server :: struct {
 	iworkers:  [][]Interest_Worker,
 	upd_kind:  int,
 	upd_pass:  int,
+	log:       replay.Log, // server_log_start's; ticks 0 for none
 }
 
 // The struct field interest hides the package inside Server.
@@ -293,6 +298,7 @@ server_destroy :: proc(s: ^Server) {
 	delete(s.tick_ack, s.allocator)
 	delete(s.tick_conn, s.allocator)
 	delete(s.joined, s.allocator)
+	replay.log_destroy(&s.log, &s.snap)
 	codec.server_destroy(&s.snap)
 	for &in_s in s.inputs { codec.input_server_destroy(&in_s) }
 	delete(s.peers, s.allocator)
@@ -337,6 +343,7 @@ server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 		}
 		s.live[i], s.is_live[i], s.acks[i], s.joined[i] = ev.conn, true, {}, s.snap.tick
 		codec.input_server_reset(&s.inputs[i])
+		if s.log.ticks > 0 { replay.log_join(&s.log, i) }
 		msg_conn_init(&s.msgs[i], s.cd, &s.inbox, ev.conn)
 	case .Disconnected, .Timed_Out:
 		if s.is_live[i] && s.live[i] == ev.conn { conn_drop(s, i) }
@@ -376,7 +383,47 @@ conn_drop :: proc(s: ^Server, i: int) {
 server_input :: proc(s: ^Server, conn: endpoint.Conn_Handle, tick: u32, dst: []rawptr) -> (fresh: bool) {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return false }
-	return codec.inputs_for(&s.inputs[i], tick, dst)
+	fresh = codec.inputs_for(&s.inputs[i], tick, dst)
+	if s.log.ticks > 0 { replay.log_input(&s.log, i, tick, &s.inputs[i], fresh) }
+	return
+}
+
+// The newest snapshot tick conn had applied when it made the input server_input gave last: what the
+// player was looking at, or a little newer than that: an entity whose packet was lost reaches it a
+// round trip later. 0 before its first input or snapshot, and for a connection that is gone. The
+// client's own word: bound how far back a hit test goes.
+server_seen :: proc(s: ^Server, conn: endpoint.Conn_Handle) -> (tick: u32) {
+	i := int(conn.index)
+	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn { return 0 }
+	return s.inputs[i].seen_last
+}
+
+// Writes what entity id of a kind was at an earlier tick into dst, a pointer to a one-slot
+// #soa[]Kind of the game's struct: codec.server_past, for a hit test at the tick of server_seen.
+server_past :: proc(s: ^Server, kind: int, id: u32, tick: u32, dst: rawptr) -> (ok: bool) {
+	return codec.server_past(&s.snap, kind, id, tick, dst)
+}
+
+// Keeps the last seconds of the game in s.log from the next tick on, until server_destroy: the world
+// once, in at most world_bytes (raised to two of its largest snapshots), and each input server_input
+// gives. A world_bytes too small for the seconds keeps fewer: replay.log_oldest(&s.log) is the first
+// tick held. A clip starts at a full snapshot, of which there is one every full_seconds. False,
+// logged, when out of memory.
+server_log_start :: proc(s: ^Server, seconds := 30, world_bytes := 16 * mem.Megabyte, full_seconds := 5) -> bool {
+	assert(seconds > 0 && full_seconds > 0, "odin: Netsync.server_log_start: seconds and full_seconds must be above 0")
+	assert(s.log.ticks == 0, "odin: Netsync.server_log_start: called twice")
+	return replay.log_init(&s.log, &s.snap, len(s.peers), seconds * s.tick_rate, world_bytes, full_seconds * s.tick_rate, s.tick_rate, s.allocator, engine_log)
+}
+
+// Opens a clip of conn's player around tick mark: replay.clip_open, which says what before, after and
+// note are. Call replay.clip_step(&s.log, c) after every server_tick from then on, and write what it
+// returns to the end of a file, until it is not .Copying; then replay.clip_close. conn may have left,
+// as long as nobody else has its index. False when somebody has, or, logged, when out of memory.
+// For the world alone, or a whole match: replay.clip_open(&s.log, c, replay.NO_PLAYER, ...).
+server_clip :: proc(s: ^Server, c: ^replay.Clip, conn: endpoint.Conn_Handle, mark, before, after: u32, note: []u8 = nil) -> bool {
+	i := int(conn.index)
+	if i >= len(s.peers) || s.live[i] != conn { return false }
+	return replay.clip_open(&s.log, c, i, mark, before, after, note)
 }
 
 // Queues message m (a pointer to the codec's Msg union) for conn; server_tick sends it. A batch
@@ -444,6 +491,8 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 		if live { msg_send_queued(&s.msgs[i], e, now_ns) }
 	}
 	if !codec.server_capture(&s.snap) { return false }
+	// Before anything below can fail: the log takes every captured tick.
+	if s.log.ticks > 0 { replay.log_tick(&s.log, &s.snap) }
 	for &it, k in s.interest {
 		if it.max_n == 0 { continue }
 		if s.snap.despawned { interest.sweep_marks(&it, codec.server_present(&s.snap, k)) }
