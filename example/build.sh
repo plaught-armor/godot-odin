@@ -332,21 +332,24 @@ clean() {
 	unicode "$1" "$2"
 	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
 }
-# render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run and
-# its exit status in $status. It runs with tools/nosbrk.c preloaded, which keeps the engine's
-# bundled SDL from sharing the brk heap with glibc malloc: see that file for the engine bug.
+# render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run. One
+# that exits with a status other than 0 stops the run, whatever it printed before. It runs with
+# tools/nosbrk.c preloaded, which keeps the engine's bundled SDL from sharing the brk heap with
+# glibc malloc: see that file for the engine bug.
 render() {
 	status=0
 	run=$(LD_PRELOAD="$nosbrk${LD_PRELOAD:+:$LD_PRELOAD}" "$1" --path project --rendering-method "$method" -s "$2" 2>&1) || status=$?
+	[ "$status" -eq 0 ] || no_verdict "$method ${2%.gd}" "died"
 }
-# no_verdict NAME: stops the run on a render test that printed no verdict. A test that dies or is
-# cut short says nothing of why in its verdict line, so this keeps all it printed and how it ended
-# in tmp/, and shows the end of it.
+# no_verdict NAME [WHY]: stops the run on a test that printed no verdict, or that WHY says failed. A
+# test that dies or is cut short says nothing of why in its verdict line, so this keeps all it
+# printed and how it ended in tmp/, and shows its FAIL lines and the end of it.
 no_verdict() {
 	mkdir -p ../tmp
 	local keep="../tmp/no-verdict-${1// /-}.log"
 	{ echo "exit status $status"; printf '%s\n' "$run"; } >"$keep"
-	echo "$1: FAIL no verdict, exit status $status; all it printed is in tmp/${keep##*/}, ending:"
+	grep '^FAIL' <<<"$run" | head -20 || true
+	echo "$1: FAIL ${2:-no verdict}, exit status $status; all it printed is in tmp/${keep##*/}, ending:"
 	tail -n 20 <<<"$run"
 	exit 1
 }
@@ -515,7 +518,7 @@ if [ $# -gt 0 ]; then
 	)
 	for case in "${!refused[@]}" fits; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
-		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || true) 2>/dev/null &
+		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || echo "exit status $?" >>"$scratch/refused-$case.txt") 2>/dev/null &
 	done
 	wait
 	for case in "${!refused[@]}"; do
@@ -526,7 +529,7 @@ if [ $# -gt 0 ]; then
 	done
 	run=$(<"$scratch/refused-fits.txt")
 	clean "refused tags" "$run"
-	grep -qx 'refused: PASS fits' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
+	grep -qx 'refused: PASS fits' <<<"$run" && ! grep -q '^exit status' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
 	echo "refused tags: PASS ${#refused[@]} cases"
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
 	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
@@ -667,7 +670,9 @@ if [ $# -gt 0 ]; then
 	[ -n "$kept" ] && rm -f "$kept"
 	echo "csharp game: PASS"
 	# peer loads beside threads that allocate without a pause: the layout checks count only their own.
-	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1 || true)
+	status=0
+	run=$(timeout 60 "$1" --headless --path project -s busy_load_test.gd 2>&1) || status=$?
+	[ "$status" -eq 0 ] || no_verdict "busy load" "died"
 	clean "busy load" "$run"
 	if ! grep -qx 'busy load: PASS' <<<"$run"; then
 		printf '%s\n' "$run" | tail -30; echo "busy load: FAIL"; exit 1
@@ -1005,7 +1010,9 @@ while c.recv(65536): pass
 	echo "${icon:-icon: FAIL no verdict}"
 	grep -qx 'icon: PASS\|icon: SKIP no EditorInterface.get_class_icon' <<<"$icon" || exit 1
 	# Hot reload runs only in the editor: the reload_test addon runs it when given --reload-test.
-	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1 || true)
+	status=0
+	run=$("$1" --headless -e --path project --quit-after 300 -- --reload-test 2>&1) || status=$?
+	[ "$status" -eq 0 ] || no_verdict reload "died"
 	clean reload "$run"
 	verdict=$(grep '^reload:' <<<"$run" || true)
 	echo "${verdict:-reload: FAIL no verdict}"
