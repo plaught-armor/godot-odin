@@ -2983,7 +2983,8 @@ snap_slack :: proc(t: ^testing.T) {
 
 // The masks field by field: ships of which most change hp, few score and half heat send a flag per
 // id and field, and the client holds what the server does. Every tenth tick all change alike and
-// share one mask. Every prefix of the first packet is refused.
+// share one mask, and every tenth from the fifth each half changes its own fields, whose two masks
+// are smaller id by id than as planes. Every prefix of the first packet is refused.
 @(test)
 snap_mask_planes :: proc(t: ^testing.T) {
 	N :: 100
@@ -3002,11 +3003,16 @@ snap_mask_planes :: proc(t: ^testing.T) {
 	testing.expect(t, full && pkt != nil)
 	if !world_apply(t, &w, pkt) { return }
 	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+	half := u32(1) << s.maps[0].bits / 2 // ids go in mapped order
 	r := u32(1)
 	for step in 0 ..< 40 {
 		for id in 0 ..< N {
 			r = r * 1664525 + 1013904223
 			sh := &w.ships[id]
+			if step % 10 == 4 {
+				if bits.id_map(s.maps[0], u32(id)) < half { sh.hp += 1 } else { sh.score += 1; sh.heat += 1 }
+				continue
+			}
 			if step % 10 == 9 || r >> 24 < 230 { sh.hp += 1 }
 			if step % 10 == 9 || r >> 16 & 255 < 20 { sh.score += 1 }
 			if step % 10 == 9 || r >> 8 & 1 == 0 { sh.heat += 1 }
@@ -3022,7 +3028,7 @@ snap_mask_planes :: proc(t: ^testing.T) {
 		mask_forms = {}
 		if !world_apply(t, &w, pkt) { return }
 		want: [Mask_Form]int
-		want[.Shared if step % 10 == 9 else .Planes] = 1
+		want[.Shared if step % 10 == 9 else .Each if step % 10 == 4 else .Planes] = 1
 		testing.expect_value(t, mask_forms, want)
 		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
 		if !world_check(t, &w) { return }
@@ -3093,6 +3099,17 @@ snap_planes_edges :: proc(t: ^testing.T) {
 				rd = bits.reader(buf[:size])
 				testing.expect_value(t, planes_get(&rd, &sc, f, flags[:]), Fault.None if i < ns else Fault.Mask)
 				testing.expect(t, clear(flags[:]))
+				// A field whose gaps leave the ids is refused, though every bit was there.
+				w = bits.writer(buf[:])
+				bits.put(&w, 0b110, 3)
+				bits.gamma_put(&w, 1)
+				bits.put(&w, 0, 5)
+				bits.egk_put(&w, u32(n), 0)
+				for _ in 1 ..< f { bits.put(&w, 0b11, 2) }
+				size, _ = bits.finish(&w)
+				rd = bits.reader(buf[:size])
+				testing.expect_value(t, planes_get(&rd, &sc, f, flags[:]), Fault.Mask)
+				testing.expect(t, !rd.bad && clear(flags[:]))
 			}
 		}
 	}

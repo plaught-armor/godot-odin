@@ -524,7 +524,8 @@ flags_get :: proc "contextless" (r: ^Reader, words: []u64, n: int) -> (most, ok:
 		most = get(r, 1) == 0
 		count := gamma_get(r)
 		k := uint(get(r, 5))
-		ok = !r.bad && int(count) <= n
+		ok = !r.bad
+		// A gap moves at by 1 or more, so a count over n ends at the first id past n.
 		at := -1
 		for _ in 0 ..< count {
 			if !ok { break }
