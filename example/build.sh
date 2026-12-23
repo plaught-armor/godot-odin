@@ -50,6 +50,8 @@ for f in "$scratch"/scenegen/gen_scene_*.odin; do
 	if ! diff -u "src/${f##*/}" "$f"; then echo "scene golden: FAIL ${f##*/}"; exit 1; fi
 done
 echo "scene golden: PASS"
+# Scenes as the editor writes them, with what the example's have none of.
+python3 ../tools/scenegen_test.py "$scratch/scenecases"
 # A path the scene does not have fails the build: a package two levels below the repo, as src is,
 # with the player scene's constants and one use of a mistyped one.
 bad=$(mktemp -d "$(cd .. && pwd)/tmp/scenebad.XXXXXX")

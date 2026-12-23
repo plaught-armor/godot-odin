@@ -330,6 +330,9 @@ sprite := godot.get_node(godot.object_of(self), player_body_sprite) // a godot.S
 - The type comes from the node's `type=`. A node of a class your extension registers (found as
   `godot.class(Struct, "Name", ...)` in the `--classes` folder) gives `^Struct`. A node with only a
   GDScript script on it keeps its engine `type=`: the generator does not read scripts.
+- An imported model (`.glb`, `.gltf`, `.blend`, `.fbx`) in a scene gives one constant, its root, with
+  the class set in its import settings, `Node3D` by default. Its inner nodes get none. A binary
+  `.scn` cannot be read: save it as `.tscn`.
 - Pass the root of an instance of that scene, such as `object_of(self)` from the class on the
   scene's root. Paths are relative to it, and `%Name` resolves only among the nodes that instance
   owns.

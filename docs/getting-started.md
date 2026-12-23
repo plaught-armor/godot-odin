@@ -440,6 +440,7 @@ mismatch:
 | `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
 | `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
 | `scene golden` | The Scene_Path constants `tools/odin_scenegen.py` generates from the example's scenes with the committed `example/src/gen_scene_*.odin`. Runs even without an engine path. |
+| `scene cases` | `tools/scenegen_test.py`: the constants and refusals for small scenes written as the editor writes them. Runs even without an engine path. |
 | `scene typo` | A package that uses a mistyped scene path constant must fail to build with `Undeclared name`. Runs even without an engine path. |
 | `gpu golden` | The std430 checks and GLSL struct `tools/odin_gpugen.py` generates from the example's `// std430` structs with the committed `example/src/gen_gpu.odin` and `example/project/compute_probe.glslinc`. Runs even without an engine path. |
 | `gpu layout bad` | A struct whose 2-vector Odin puts at byte 4, where std430 puts it at 8, must fail to build, naming the field. Runs even without an engine path. |
