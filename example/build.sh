@@ -208,7 +208,7 @@ if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then ec
 "$scratch/codecgen" src --out "$scratch/codec/example_gen_pred_codec.odin" --package example --prefix pship_ --state Pred_Ship --input Pred_Move --message Pred_Note --seed 0x7072 >/dev/null
 if ! diff -u src/gen_pred_codec.odin "$scratch/codec/example_gen_pred_codec.odin"; then echo "codec golden src/gen_pred_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
-# Message types codecgen refuses: each case is the error it prints, then a package's source.
+# Types codecgen refuses: each case is the error it prints, then a package's source.
 bad_msgs=(
 	'contains itself|Bad :: struct { next: []Bad `wire:"max=4"` }'
 	'nests 9 structs deep|Bad :: struct { a: B1 }
@@ -248,6 +248,22 @@ Bad :: struct { u: U `wire:"nil"` }'
 	'min=-1 does not fit a u64|Bad :: struct { v: u64 `wire:"min=-1,max=1"` }'
 	'max=9007199254740992 is past 2^53 - 1|Bad :: struct { v: u64 `wire:"min=9007199254740000,max=9007199254740993"` }'
 	'min=-9007199254740992 is past 2^53 - 1|Bad :: struct { v: i64 `wire:"min=-9007199254740992,max=-9007199254740000"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `wire: "min=0,max=5"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `wire:min=0,max=5` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `Wire:"min=0,max=5"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `json:"v",wire:"min=0,max=5"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `wire:"min=0" wire:"max=5"` }'
+	'unterminated wire tag|Bad :: struct { v: u8 `json:"v wire:"min=0,max=5"` }'
+	'max=256 does not fit a u8, 0 to 255|Bad :: struct { v: u8 "wire:\"min=0,max=256\"" }'
+	'max is in the wire tag twice|Bad :: struct { v: u8 `wire:"min=0,max=5,max=6"` }'
+	'norm<= is for vectors with min, max and q|Bad :: struct { v: u8 `wire:"min=0,max=5,norm<=1"` }'
+	'norm<= is for vectors with min, max and q|Bad :: struct { v: f32 `wire:"norm<=1"` }'
+	'wrap needs min, max and q|Bad :: struct { v: f32 `wire:"wrap"` }'
+	'an enum takes no range|E :: enum { A, B, C }
+Bad :: struct { v: E `wire:"min=0,max=1"` }'
+	'quat=N takes no other item|Bad :: struct { r: quaternion128 `wire:"quat=9,min=-1,max=1"` }'
+	'quat=9.9: a whole number|Bad :: struct { r: quaternion128 `wire:"quat=9.9"` }'
+	'is a #raw_union|Bad :: struct #raw_union { a: u8, b: u16 }'
 )
 badpkg=$(mktemp -d "$scratch/badmsg.XXXXXX")
 for entry in "${bad_msgs[@]}"; do

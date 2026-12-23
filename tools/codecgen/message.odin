@@ -141,6 +141,7 @@ msg_struct :: proc(m: ^Msgs, name: string) -> ^Msg_Struct {
 	r, src, _ := resolve_src(m.d, te, m.d.src[name])
 	st, is_st := r.derived.(^ast.Struct_Type)
 	if !is_st { die("%s is not a struct", name) }
+	if st.is_raw_union { die("%s is a #raw_union: its fields share their bytes, and the last one read would win", name) }
 	append(&m.stack, name)
 	s := new(Msg_Struct)
 	s.name = name

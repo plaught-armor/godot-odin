@@ -305,17 +305,52 @@ Tag :: struct {
 	quat:                          int,
 }
 
+// What is between the quotes of a tag's wire:"...". Dies on a tag that says wire and has no such
+// key, by a typo: the field would be sent raw, and its range never checked.
+wire_body :: proc(whole, pos: string) -> (body: string, found: bool) {
+	keys: strings.Builder // the tag without its quoted values
+	start := -1 // of the quoted value we are in
+	is_wire := false
+	for i := 0; i < len(whole); i += 1 {
+		c := whole[i]
+		switch {
+		case start >= 0 && c == '\\':
+			i += 1
+		case start >= 0 && c == '"':
+			if is_wire { body, found = whole[start:i], true }
+			start = -1
+		case c == '"':
+			key := strings.to_string(keys)
+			is_wire = !found && (key == "wire:" || strings.has_suffix(key, " wire:"))
+			start = i + 1
+		case start < 0:
+			strings.write_byte(&keys, c)
+		}
+	}
+	if start >= 0 { die("%s: unterminated wire tag", pos) }
+	said := strings.count(strings.to_lower(strings.to_string(keys)), "wire")
+	if said != (1 if found else 0) { die("%s: the tag `%s` says wire, but is not one wire:\"...\"", pos, whole) }
+	return
+}
+
+// The part of a tag's item that names it: min of min=0, norm of norm<=1.
+item_key :: proc(item: string) -> string {
+	it := strings.trim_space(item)
+	i := strings.index_any(it, "<=")
+	return it if i < 0 else it[:i]
+}
+
 parse_tag :: proc(raw: string, pos: string) -> (t: Tag, whole: string) {
 	if raw == "" { return }
-	whole = strings.trim(raw, "`")
-	i := strings.index(whole, "wire:\"")
-	if i < 0 { return }
-	body := whole[i + 6:]
-	j := strings.index_byte(body, '"')
-	if j < 0 { die("%s: unterminated wire tag", pos) }
-	body = body[:j]
-	for item in strings.split(body, ",") {
+	err: strconv.Error
+	whole, _, err = strconv.unquote_string(raw)
+	if err != nil { die("%s: the tag %s is not a string: %v", pos, raw, err) }
+	body, found := wire_body(whole, pos)
+	if !found { return }
+	items := strings.split(body, ",")
+	for item, i in items {
 		it := strings.trim_space(item)
+		for o in items[:i] { if item_key(o) == item_key(it) { die("%s: %s is in the wire tag twice", pos, item_key(it)) } }
 		num :: proc(s, pos, key: string) -> f64 {
 			v, ok := strconv.parse_f64(s)
 			if !ok || v - v != 0 { die("%s: %s=%q is not a number", pos, key, s) }
@@ -336,7 +371,9 @@ parse_tag :: proc(raw: string, pos: string) -> (t: Tag, whole: string) {
 		case strings.has_prefix(it, "q="):
 			t.q, t.has_q = num(it[2:], pos, "q"), true
 		case strings.has_prefix(it, "quat="):
-			t.quat = int(num(it[5:], pos, "quat"))
+			v := num(it[5:], pos, "quat")
+			if v != math.floor(v) { die("%s: quat=%v: a whole number of bits per component", pos, v) }
+			t.quat = int(v)
 			// At 2 bits an honest rotation can round to a length past 1, which decode refuses; at 24
 			// a part of 1/sqrt 2 rounds up to 2^24, past its bits, and comes back with its sign turned.
 			if t.quat < 3 || t.quat > 23 { die("%s: quat=%d: 3 to 23 bits per component", pos, t.quat) }
@@ -433,6 +470,7 @@ build_kind :: proc(d: ^Decls, name: string, structs: []string) -> Kind {
 		if !ok { die("no struct %s in the package", sname) }
 		st, is_st := te.derived.(^ast.Struct_Type)
 		if !is_st { die("%s is not a struct", sname) }
+		if st.is_raw_union { die("%s is a #raw_union: its fields share their bytes, and the last one read would win", sname) }
 		src := d.src[sname]
 		count := 0
 		for af in st.fields.list {
@@ -474,8 +512,11 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 	f := Field{type_text = type_text, tag = whole, pos = pos}
 	if tag.nil_ok { die("%s: nil is for a union in a message", pos) }
 	ranged := tag.has_min || tag.has_max || tag.has_q
+	if tag.quat > 0 && (ranged || tag.wrap || tag.norm > 0) { die("%s: quat=N takes no other item", pos) }
+	if tag.wrap && !ranged { die("%s: wrap needs min, max and q", pos) }
 	n, quat_type := f32_lanes(d, e)
 	r := resolve(d, e)
+	if tag.norm > 0 && (n < 2 || !ranged) { die("%s: norm<= is for vectors with min, max and q", pos) }
 	switch {
 	case tag.quat > 0:
 		if n != 4 { die("%s: quat= needs quaternion128, Quaternion or [4]f32", pos) }
@@ -503,7 +544,6 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 		f.min, f.q, f.wrap = tag.min, q, tag.wrap
 		f.src_type = "f32"
 		if tag.norm > 0 {
-			if n < 2 { die("%s: norm<= is for vectors", pos) }
 			// The encoder shortens a long vector by rounding each component toward zero, so zero must
 			// be a step of the grid: from one between two steps, a zero component would round away.
 			zero := -tag.min / q
@@ -552,6 +592,7 @@ scalar_of :: proc(d: ^Decls, e: ^ast.Expr, tag: Tag, whole, type_text, pos: stri
 				f.valid = f.steps - 1
 			}
 		case ^ast.Enum_Type:
+			if ranged { die("%s: an enum takes no range: every value it names is sent", pos) }
 			count, size := enum_info(d, v, pos)
 			if count < 2 { die("%s: an enum of %d values", pos, count) }
 			f.form, f.steps, f.imin, f.bits = .Int, u64(count), 0, bit_len(u64(count - 1))
