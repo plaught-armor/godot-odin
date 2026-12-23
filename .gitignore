@@ -1,6 +1,7 @@
 example/project/.godot/
 example/project/bin/
 example/peer/bin/
+example/refused/bin/
 *.uid
 *.import
 __pycache__/

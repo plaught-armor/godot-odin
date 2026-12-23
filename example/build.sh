@@ -413,6 +413,11 @@ if [ $# -gt 0 ]; then
 	errors args "$args"
 	grep '^args:' <<<"$args"
 	grep -q '^args: PASS' <<<"$args" || exit 1
+	# What a field's tags register, against GDScript's exports, and a scene saved with such fields.
+	tags=$("$1" --headless --path project -s tags_test.gd 2>&1) || { printf '%s\n' "$tags"; echo "tags: FAIL exit"; exit 1; }
+	grep '^tags:' <<<"$tags"
+	clean tags "$tags"
+	grep -q '^tags: PASS' <<<"$tags" || exit 1
 	# A loop body that changes what variant_next walks sees what GDScript's own `for` sees. Two engine
 	# errors: a walk that cannot be stepped, and one that cannot be read.
 	walk=$("$1" --headless --path project -s walk_test.gd 2>&1) || { printf '%s\n' "$walk"; echo "walk: FAIL exit"; exit 1; }
@@ -444,8 +449,46 @@ if [ $# -gt 0 ]; then
 	grep -q '^ERROR: godot_odin: class OdinChild refused: its parent Bag is an Odin class of this library, and an Odin class cannot extend another extension class' <<<"$parent" || { echo "odin parent: FAIL message"; exit 1; }
 	grep -q '^ERROR: godot_odin: class OdinPeerChild refused: its parent PeerParent is an extension class of another library, and' <<<"$parent" || { echo "odin parent: FAIL peer message"; exit 1; }
 	grep -q "^ERROR: Attempt to register an extension class 'OdinOrphan' using non-existing parent class 'OdinLater'" <<<"$parent" || { echo "odin parent: FAIL orphan message"; exit 1; }
+	grep -q '^ERROR: godot_odin: class OdinSecond refused: its struct Odin_Child is already the class OdinFirst, and' <<<"$parent" || { echo "odin parent: FAIL same struct message"; exit 1; }
 	grep '^parent:' <<<"$parent"
 	grep -q '^parent: PASS' <<<"$parent" || exit 1
+	# Field tags that do not fit the field stop registration, each with a message that names the field.
+	# One process a case, four at once, and no core kept. `fits` has a range on every type that takes
+	# one, and registers.
+	mkdir -p refused/bin
+	odin build refused/src -build-mode:shared -debug -out:refused/bin/librefused.linux.x86_64.so
+	unfit='field f: a range does not fit a field of type'
+	names='field f: a range on an enum or a bit_set, whose hint is its names'
+	elements='field f: a range on the elements of an Array or a Dictionary is not supported yet'
+	one='field f: a hint tag beside a range, array or dict tag; a property has one hint'
+	no_array='field f: an array tag on a field that is not an Array'
+	no_dict='field f: a dict tag on a field that is not a Dictionary'
+	unknown='field f: its tag names Later, which is no registered class\. Call godot\.class for every class before godot\.fields for any; a script'"'"'s class_name does not count'
+	declare -A refused=(
+		[range_string]="$unfit STRING" [range_color]="$unfit COLOR" [range_bool]="$unfit BOOL"
+		[range_packed]="$unfit PACKED_FLOAT32_ARRAY" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
+		[range_enum]="$names" [range_flags]="$names" [range_array]="$elements" [range_dict]="$elements"
+		[range_hint]="$one" [hint_array]="$one" [hint_dict]="$one"
+		[array_packed]="$no_array" [array_object]="$no_array"
+		[array_dict]="$no_dict" [dict_packed]="$no_dict" [dict_object]="$no_dict"
+		[class_unknown]="$unknown" [array_unknown]="$unknown" [array_late]="$unknown"
+		[dict_key_unknown]="$unknown" [dict_value_unknown]="$unknown"
+	)
+	for case in "${!refused[@]}" fits; do
+		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
+		(ulimit -c 0; REFUSED=$case "$1" --headless --path project -s refused_test.gd >"$scratch/refused-$case.txt" 2>&1 || true) 2>/dev/null &
+	done
+	wait
+	for case in "${!refused[@]}"; do
+		run=$(<"$scratch/refused-$case.txt")
+		if grep -q '^refused:' <<<"$run" || ! grep -qE "^ERROR: (panic|runtime assertion): godot_odin: ${refused[$case]}\$" <<<"$run"; then
+			printf '%s\n' "$run"; echo "refused tags: FAIL $case"; exit 1
+		fi
+	done
+	run=$(<"$scratch/refused-fits.txt")
+	clean "refused tags" "$run"
+	grep -qx 'refused: PASS fits' <<<"$run" || { printf '%s\n' "$run"; echo "refused tags: FAIL fits"; exit 1; }
+	echo "refused tags: PASS ${#refused[@]} cases"
 	# Real-time audio: a tone mixes and a gain effect processes off main on the Dummy driver, a ring
 	# carries a worker's sequence in order, and what the mix may not do is refused and counted. The
 	# report then logs one engine error per count that grew.

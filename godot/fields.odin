@@ -30,10 +30,12 @@ Field :: struct {
 	type:     gde.VariantType,
 	// INT: the Odin integer is unsigned (a bit_set is), so it widens with zeros.
 	unsigned: bool,
-	// OBJECT: the class tag a Variant write must match. ARRAY: the element class of a typed array.
+	// OBJECT: the class tag a Variant write must match.
 	tag:      rawptr,
+	// ARRAY and DICTIONARY with a tag that types them: the element or value class, empty for a
+	// builtin or Variant.
 	array_of: ^StringName,
-	// ARRAY with `array_of`: the element type, OBJECT for a class or the builtin `array_of` names.
+	// ARRAY with `array_of`: the element type, OBJECT for a class.
 	// DICTIONARY with `array_of`: the value type, the same way; NIL for Variant.
 	element:  gde.VariantType,
 	// DICTIONARY with `array_of`: the key class (empty for a builtin key) and the key type.
@@ -446,7 +448,14 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		hint_string = &empty_string,
 		usage       = u32(PropertyUsageFlags_PROPERTY_USAGE_DEFAULT),
 	}
+	check_tags(sf, f.type)
 	hint_text := ""
+	// What the getter and the setter state of a container's elements, by name, where the property
+	// states them as a TYPE_STRING.
+	typed_hint := PropertyHint.PROPERTY_HINT_NONE
+	typed_text := ""
+	// Whether a file can hold the field: what GDScript lets a class export.
+	savable := true
 	if r, has_range := reflect.struct_tag_lookup(sf.tag, "range"); has_range {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_RANGE)
 		hint_text = r
@@ -455,44 +464,38 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		// A tool button is a Callable the inspector calls, not a value to save.
 		if info.hint == u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON) { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR) }
 	} else if a, has_array := reflect.struct_tag_lookup(sf.tag, "array"); has_array {
-		assert(f.type == .ARRAY, "godot_odin: an array tag on a field that is not an Array")
-		f.array_of = new(StringName)
-		f.array_of^ = name_of(a)
-		append(&owned, f.array_of)
-		f.element = builtin_named(a)
-		if f.element == .NIL {
-			f.element = .OBJECT
-			info.hint, hint_text = array_hint(f.array_of^, a)
-		} else {
-			info.hint, hint_text = u32(PropertyHint.PROPERTY_HINT_ARRAY_TYPE), a
-		}
-	} else if element := packed_element(f.type); element != .NIL {
-		// The element type, as GDScript states it for an exported packed array.
+		f.element, f.array_of = element_type(sf.name, a)
+		assert(f.element != .NIL, "godot_odin: an array tag of Variant; an Array field with no tag holds any value")
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
-		hint_text = fmt.tprintf("%d:", int(element))
+		hint_text = element_hint(f.element, f.array_of, a)
+		typed_hint, typed_text = .PROPERTY_HINT_ARRAY_TYPE, a
+		savable = can_save(class^, f.element, f.array_of^)
+	} else if element := packed_element(f.type); element != .NIL {
+		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
+		hint_text = element_hint(element, &empty_name, "")
 	} else if f.type == .OBJECT {
 		class_text := object_class(sf)
 		class_sn := new(StringName)
 		class_sn^ = name_of(class_text)
-		// A Resource class shows as a resource picker, a Node class as a node picker, as the
-		// engine's own properties do; any other object has no hint.
-		resource_sn := name_of("Resource")
-		node_sn := name_of("Node")
-		db := class_db_singleton()
-		if class_db_is_parent_class(db, class_sn^, resource_sn) {
-			info.hint = u32(PropertyHint.PROPERTY_HINT_RESOURCE_TYPE)
-			hint_text = class_text
-		} else if class_db_is_parent_class(db, class_sn^, node_sn) {
-			info.hint = u32(PropertyHint.PROPERTY_HINT_NODE_TYPE)
+		if f.exact != nil { check_class(sf.name, class_sn^, class_text) }
+		if picker := class_picker(class_sn^); picker != .PROPERTY_HINT_NONE {
+			info.hint = u32(picker)
 			hint_text = class_text
 		}
-		destroy[.STRING_NAME](&resource_sn)
-		destroy[.STRING_NAME](&node_sn)
+		savable = can_save(class^, .OBJECT, class_sn^)
 		append(&owned, class_sn)
 		info.class_name = class_sn
 	} else if d, has_dict := reflect.struct_tag_lookup(sf.tag, "dict"); has_dict {
-		assert(f.type == .DICTIONARY, "godot_odin: a dict tag on a field that is not a Dictionary")
-		info.hint, hint_text = dict_types(f, d)
+		comma := strings.index_byte(d, ',')
+		assert(comma > 0, "godot_odin: a dict tag is \"Key,Value\"")
+		key_text := strings.trim_space(d[:comma])
+		value_text := strings.trim_space(d[comma + 1:])
+		f.key, f.key_of = element_type(sf.name, key_text)
+		f.element, f.array_of = element_type(sf.name, value_text)
+		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
+		hint_text = fmt.tprintf("%s;%s", element_hint(f.key, f.key_of, key_text), element_hint(f.element, f.array_of, value_text))
+		typed_hint, typed_text = .PROPERTY_HINT_DICTIONARY_TYPE, fmt.tprintf("%s;%s", key_text, value_text)
+		savable = can_save(class^, f.key, f.key_of^) && can_save(class^, f.element, f.array_of^)
 	} else if set, is_set := runtime.type_info_base(sf.type).variant.(^runtime.Type_Info_Bit_Set); is_set {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_FLAGS)
 		hint_text = enum_hint(set.elem.id, flags = true)
@@ -514,10 +517,19 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 
 	get_sn, set_sn := accessor_names(class^, sf.name)
 	meta := field_meta(f)
+	// The inspector and a saved scene read the property: only a TYPE_STRING tells them that a
+	// container's elements are nodes, to pick in the tree and to save as paths. GDScript's analyzer
+	// types the property from its getter, and reads a container's elements from ARRAY_TYPE and
+	// DICTIONARY_TYPE alone. So each states what GDScript states there: an export, or a method.
 	ret_info := info
 	ret_info.name = &empty_name
+	typed_string := string_of(typed_text)
+	if info.hint == u32(PropertyHint.PROPERTY_HINT_TYPE_STRING) {
+		ret_info.hint = u32(typed_hint)
+		ret_info.hint_string = &typed_string
+	}
 	arg_name := name_of("value")
-	arg_info := info
+	arg_info := ret_info
 	arg_info.name = &arg_name
 	getter := gde.ClassMethodInfo {
 		name                  = &get_sn,
@@ -539,6 +551,11 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		arguments_info     = &arg_info,
 		arguments_metadata = &meta,
 	}
+	// What a file cannot hold is neither saved nor shown. Saved, a node would go into the file as a copy
+	// that nothing frees at load. Scripts still read and write it, and a tag below can say otherwise.
+	if !savable { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
+	// Whatever a tag below leaves of the usage, an enum stays an enum and a bit_set a bitfield.
+	names := info.usage & u32(PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_ENUM | PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD)
 	// `godot:"readonly"`: no setter, so a script's assignment fails and `set` leaves the value. It is
 	// shown, not saved: a saved value would be refused at load for want of a setter.
 	f.readonly = reflect.struct_tag_get(sf.tag, "godot") == "readonly"
@@ -546,7 +563,7 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	if f.readonly {
 		destroy[.STRING_NAME](&set_sn)
 		set_sn = name_of("")
-		info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR | PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY)
+		info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR | PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY) | names
 	} else {
 		gde.classdb_register_extension_class_method(library, class, &setter)
 	}
@@ -555,13 +572,45 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	// default, so the property is neither. Scripts still read and write it.
 	if f.fresh != nil { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
 	// `godot:"storage"`, GDScript's `@export_storage`: saved with the object, not shown in the inspector.
-	if reflect.struct_tag_get(sf.tag, "godot") == "storage" { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_STORAGE) }
+	if reflect.struct_tag_get(sf.tag, "godot") == "storage" { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_STORAGE) | names }
 	gde.classdb_register_extension_class_property(library, class, &info, &set_sn, &get_sn)
 	destroy[.STRING_NAME](&get_sn)
 	destroy[.STRING_NAME](&set_sn)
 	destroy[.STRING_NAME](&arg_name)
+	destroy[.STRING](&typed_string)
 	destroy[.STRING](hint_string)
 	free(hint_string)
+}
+
+// The types the inspector reads a range on (editor_properties.cpp, get_editor_for_property).
+@(private)
+RANGE_TYPES :: bit_set[gde.VariantType]{
+	.INT, .FLOAT, .VECTOR2, .VECTOR2I, .VECTOR3, .VECTOR3I, .VECTOR4, .VECTOR4I, .RECT2, .RECT2I,
+	.TRANSFORM2D, .PLANE, .QUATERNION, .AABB, .BASIS, .TRANSFORM3D, .PROJECTION,
+}
+
+// Refuses field `sf`, crossing as `type`, whose `range`, `hint`, `array` and `dict` tags do not fit
+// it. A property has one hint, so one tag decides it, and any other would be dropped unseen. A
+// range on an enum or a bit_set would drop its names.
+@(private)
+check_tags :: proc(sf: reflect.Struct_Field, type: gde.VariantType) {
+	_, range := reflect.struct_tag_lookup(sf.tag, "range")
+	_, hint := reflect.struct_tag_lookup(sf.tag, "hint")
+	_, array := reflect.struct_tag_lookup(sf.tag, "array")
+	_, dict := reflect.struct_tag_lookup(sf.tag, "dict")
+	if array { fmt.assertf(type == .ARRAY, "godot_odin: field %s: an array tag on a field that is not an Array", sf.name) }
+	if dict { fmt.assertf(type == .DICTIONARY, "godot_odin: field %s: a dict tag on a field that is not a Dictionary", sf.name) }
+	if array || dict {
+		fmt.assertf(!range, "godot_odin: field %s: a range on the elements of an Array or a Dictionary is not supported yet", sf.name)
+	}
+	fmt.assertf(int(range) + int(hint) + int(array) + int(dict) <= 1, "godot_odin: field %s: a hint tag beside a range, array or dict tag; a property has one hint", sf.name)
+	if range {
+		#partial switch _ in runtime.type_info_base(sf.type).variant {
+		case ^runtime.Type_Info_Enum, ^runtime.Type_Info_Bit_Set:
+			fmt.panicf("godot_odin: field %s: a range on an enum or a bit_set, whose hint is its names", sf.name)
+		}
+		fmt.assertf(type in RANGE_TYPES, "godot_odin: field %s: a range does not fit a field of type %v", sf.name, type)
+	}
 }
 
 // One `hint:"kind"` or `hint:"kind:text"` of a field: the engine hint, the Variant types it fits,
@@ -618,7 +667,6 @@ field_hint :: proc(t: gde.VariantType, tag: string) -> (u32, string) {
 	fmt.panicf("godot_odin: no hint %s", name)
 }
 
-// The hint for an Array of `class` elements, as GDScript states it for an exported typed array: a
 // The builtin Variant type the engine names `name` ("PackedInt32Array"), or NIL for a class name.
 @(private)
 builtin_named :: proc(name: string) -> gde.VariantType {
@@ -633,48 +681,70 @@ builtin_named :: proc(name: string) -> gde.VariantType {
 	return .NIL
 }
 
-// TYPE_STRING of a resource or node picker per element, or ARRAY_TYPE for any other class.
+// The inspector's picker for an object of `class`, as the engine's own properties state it: a
+// resource picker for a Resource class, a node picker for a Node class, none for any other.
 @(private)
-array_hint :: proc(class: StringName, name: string) -> (u32, string) {
+class_picker :: proc(class: StringName) -> PropertyHint {
 	resource_sn := name_of("Resource")
 	defer destroy[.STRING_NAME](&resource_sn)
 	node_sn := name_of("Node")
 	defer destroy[.STRING_NAME](&node_sn)
 	db := class_db_singleton()
-	picker := PropertyHint.PROPERTY_HINT_NONE
-	if class_db_is_parent_class(db, class, resource_sn) {
-		picker = .PROPERTY_HINT_RESOURCE_TYPE
-	} else if class_db_is_parent_class(db, class, node_sn) {
-		picker = .PROPERTY_HINT_NODE_TYPE
-	}
-	if picker == .PROPERTY_HINT_NONE { return u32(PropertyHint.PROPERTY_HINT_ARRAY_TYPE), name }
-	element := fmt.tprintf("%d/%d:%s", int(gde.VariantType.OBJECT), int(picker), name)
-	return u32(PropertyHint.PROPERTY_HINT_TYPE_STRING), element
+	if class_db_is_parent_class(db, class, resource_sn) { return .PROPERTY_HINT_RESOURCE_TYPE }
+	if class_db_is_parent_class(db, class, node_sn) { return .PROPERTY_HINT_NODE_TYPE }
+	return .PROPERTY_HINT_NONE
 }
 
-// Types a Dictionary field by its `dict:"Key,Value"` tag, each a builtin type name, a class, or
-// `Variant`, and returns its DICTIONARY_TYPE hint.
+// Whether a file can hold a value of Variant type `type`, or an object of `class`, in a field of
+// `owner`, by GDScript's rule for an export: a resource in any class, a node only in a Node class,
+// where a scene keeps it as a path, and no other object.
 @(private)
-dict_types :: proc(f: ^Field, tag: string) -> (u32, string) {
-	comma := strings.index_byte(tag, ',')
-	assert(comma > 0, "godot_odin: a dict tag is \"Key,Value\"")
-	key_text := strings.trim_space(tag[:comma])
-	value_text := strings.trim_space(tag[comma + 1:])
-	f.key, f.key_of = dict_side(key_text)
-	f.element, f.array_of = dict_side(value_text)
-	return u32(PropertyHint.PROPERTY_HINT_DICTIONARY_TYPE), fmt.tprintf("%s;%s", key_text, value_text)
+can_save :: proc(owner: StringName, type: gde.VariantType, class: StringName) -> bool {
+	if type != .OBJECT { return true }
+	picker := class_picker(class)
+	if picker == .PROPERTY_HINT_NODE_TYPE { return class_picker(owner) == .PROPERTY_HINT_NODE_TYPE }
+	return picker == .PROPERTY_HINT_RESOURCE_TYPE
 }
 
-// One side of a typed dictionary: its Variant type, and its class name, empty for a builtin.
+// Refuses `field`, whose tag names `class`, when ClassDB has no such class. The field would get no
+// picker, and a saved scene would hold a copy of a node in place of its path. Only the editor binary
+// refuses, headless or not, so the author learns of a misspelled or late name before exporting. An
+// export template may leave out an editor class, which must not stop a shipped game: there the field
+// registers with no picker and no message. An engine type the field itself is typed as is never
+// checked, for the same reason.
 @(private)
-dict_side :: proc(text: string) -> (gde.VariantType, ^StringName) {
+check_class :: proc(field: string, class: StringName, name: string) {
+	if class_db_class_exists(class_db_singleton(), class) { return }
+	fmt.assertf(
+		!editor_build(),
+		"godot_odin: field %s: its tag names %s, which is no registered class. Call godot.class for every class before godot.fields for any; a script's class_name does not count",
+		field, name,
+	)
+}
+
+// The element type an `array` tag of `field`, or one side of its `dict` tag, names: a builtin type,
+// NIL for `Variant`, or OBJECT and the class. The class name is empty for the first two.
+@(private)
+element_type :: proc(field, text: string) -> (gde.VariantType, ^StringName) {
 	if text == "Variant" { return .NIL, &empty_name }
 	t := builtin_named(text)
 	if t != .NIL { return t, &empty_name }
 	class_sn := new(StringName)
 	class_sn^ = name_of(text)
 	append(&owned, class_sn)
+	check_class(field, class_sn^, text)
 	return .OBJECT, class_sn
+}
+
+// A container's elements, or one side of a dictionary, in a TYPE_STRING hint, as GDScript states
+// them for an exported container: "2:" for int, "0:" for Variant, "24/34:Node2D" for a class with a
+// picker, "24:RefCounted" for one without. `name` is the class's; a builtin's is left out.
+@(private)
+element_hint :: proc(type: gde.VariantType, class: ^StringName, name: string) -> string {
+	if type != .OBJECT { return fmt.tprintf("%d:", int(type)) }
+	picker := class_picker(class^)
+	if picker == .PROPERTY_HINT_NONE { return fmt.tprintf("%d:%s", int(type), name) }
+	return fmt.tprintf("%d/%d:%s", int(type), int(picker), name)
 }
 
 // The ENUM hint text for enum type `id`: "Name:value" for each value, comma-separated, each
@@ -949,7 +1019,7 @@ field_set_container :: proc "contextless" (f: ^Field, p: rawptr, src: rawptr) {
 	made: Variant = ---
 	if f.array_of != nil {
 		if f.type == .ARRAY {
-			took = array_take((^Array)(src), f.element, f.array_of if f.element == .OBJECT else &empty_name, &made)
+			took = array_take((^Array)(src), f.element, f.array_of, &made)
 		} else {
 			took = dict_take((^Dictionary)(src), f.key, f.key_of, f.element, f.array_of, &made)
 		}
@@ -1081,8 +1151,7 @@ fields_init :: proc(l: ^Layout, self: rawptr) {
 				gde.dictionary_set_typed(p, f.key, f.key_of, &nil_variant, f.element, f.array_of, &nil_variant)
 				continue
 			}
-			class := f.array_of if f.element == .OBJECT else &empty_name
-			gde.array_set_typed(p, f.element, class, &nil_variant)
+			gde.array_set_typed(p, f.element, f.array_of, &nil_variant)
 		case .OBJECT:
 			if !f.counted { continue }
 			if f.fresh != nil {

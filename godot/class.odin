@@ -464,7 +464,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 // `options`, when given, sets the class's other hooks (`Options`). `T` = `Static` registers an
 // abstract class for static methods only. `parent` is an engine class: an extension class, this
 // library's or another's, is refused with an engine error, and the class is not registered (see
-// `class_options`).
+// `class_options`). So is a second class of the same `T`, `Static` apart.
 class :: proc {
 	class_plain,
 	class_options,
@@ -500,6 +500,19 @@ class_options :: proc($T: typeid, name, parent: cstring, notification: proc(self
 		)
 		append(&owned, &c.name, &c.parent)
 		return c
+	}
+	// A struct leads back to one class: a second would take the first's place wherever a `^T` is
+	// checked, and the first's objects would read as nil there. Refused as above. `Static` has no
+	// instances to check, so any number of classes share it.
+	when T != Static {
+		if first := (^Class(T))(class_slot(T)^); first != nil {
+			error(
+				"godot_odin: class %s refused: its struct %v is already the class %s, and a struct makes one class. Give %s a struct of its own: a distinct %v, or one that embeds it",
+				name, typeid_of(T), first.title, name, typeid_of(T), loc = loc,
+			)
+			append(&owned, &c.name, &c.parent)
+			return c
+		}
 	}
 	c.title = string(name)
 	c.notification = notification
