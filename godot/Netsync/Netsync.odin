@@ -6,8 +6,9 @@
 // it needs no wire. A project that does builds with `-collection:wire=<godot-odin>/wire`.
 //
 // The game's state and input structs carry wire tags, and tools/codecgen makes their codec (see
-// wire/codec/codec.odin): server and client pass the same codec, and its build_hash as the endpoints'
-// endpoint.Config.build_hash, so a peer built from another schema or seed is refused at hello.
+// wire/codec/codec.odin): server and client pass the same codec, max_n and tick rate, and
+// build_hash of them as the endpoints' endpoint.Config.build_hash, so a peer built from another
+// schema or seed, or with other numbers, is refused at hello.
 // What this package adds to wire: wire's messages logged as engine errors and warnings, and the
 // frame loop that ties a wire snapshot and the inputs to an endpoint's channels. Full snapshots
 // ride CHANNEL_FULL (reliable), so a late joiner gets one at any loss rate; deltas ride
@@ -191,6 +192,7 @@ Server :: struct {
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
 	tick_rate: int,
+	over_max:  bool, // a connection past max_conns was logged (server_event)
 	// Per kind: interest (max_n 0 for a kind every client gets whole; one view per connection
 	// index, whose set it builds each tick), and the ids a client holds of it (0 for max_n).
 	interest:  []interest.Interest,
@@ -217,6 +219,12 @@ Server :: struct {
 // The struct field interest hides the package inside Server.
 @(private)
 Interest_Worker :: interest.Worker
+
+// What both endpoints' endpoint.Config.build_hash must be: the codec's hash with every max_n and
+// the tick rate, the ones server_init, client_init and client_predict get (codec.session_hash).
+build_hash :: proc "contextless" (cd: ^codec.Codec, max_n: []int, tick_rate := 60) -> u64 {
+	return codec.session_hash(cd, max_n, tick_rate)
+}
 
 // cd is the generated codec; max_n and src are as codec.server_init takes them (per kind,
 // the most entities and the game's ^#soa[]Kind), and must outlive the server. max_conns is the
@@ -299,10 +307,17 @@ server_destroy :: proc(s: ^Server) {
 // Takes the server endpoint's event: connections come and go, input packets file their inputs
 // and move the client's baseline, message batches fill s.inbox (from s.inbox.from). Returns true
 // when the event was an input packet or a message batch, which the game does not see as such.
+// A connection past server_init's max_conns gets nothing, logged once as an error.
 server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 	s.inbox.n = 0
 	i := int(ev.conn.index)
-	if i >= len(s.peers) { return false }
+	if i >= len(s.peers) {
+		if !s.over_max {
+			s.over_max = true
+			godot.error("odin: Netsync.server_event: connection index %d is past server_init's max_conns %d: it gets no snapshots, and nothing it sends is read; make endpoint.Config.max_conns the same", i, len(s.peers))
+		}
+		return false
+	}
 	#partial switch ev.kind {
 	case .Connected:
 		if s.is_live[i] { conn_drop(s, i) }
@@ -431,6 +446,7 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	if !codec.server_capture(&s.snap) { return false }
 	for &it, k in s.interest {
 		if it.max_n == 0 { continue }
+		if s.snap.despawned { interest.sweep_marks(&it, codec.server_present(&s.snap, k)) }
 		if !update_interest(s, k) { return false }
 		for live, i in s.is_live {
 			if live { s.peers[i].kinds[k].relevant = interest.view_set(&it, i) }
@@ -461,6 +477,12 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 		codec.worker_replay(&s.snap, &wk)
 	}
 	if !ok { return false }
+	// After the encode: an owned id's despawn went first with its mark on. Not at the end: on_event,
+	// called from cut_silent, may despawn, and those marks are the next tick's.
+	if s.snap.despawned {
+		for p in s.tick_peer[:n] { codec.peer_sweep_owned(&s.snap, p) }
+		s.snap.despawned = false
+	}
 	for p, j in s.tick_peer[:n] {
 		// nil: nothing the budget lets go this tick, or a full snapshot still on its way.
 		if p.pkt == nil { continue }
@@ -536,7 +558,23 @@ server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 
 	cfg := interest.Config{max_n = max_n, max_views = n, max_groups = max_groups, dims = dims, radius = radius, max_relevant = max_relevant}
 	it := &s.interest[kind]
 	if !interest.init(it, cfg, s.allocator, engine_log) { return false }
+	if !interest_open(s, kind) {
+		// As if never called: every client still gets the whole kind, and a second call can work.
+		for i in 0 ..< n { if s.is_live[i] { s.peers[i].kinds[kind].relevant = nil } }
+		for &wk in s.iworkers[kind] { interest.worker_destroy(&wk, s.allocator) }
+		delete(s.iworkers[kind], s.allocator)
+		s.iworkers[kind] = nil
+		interest.destroy(it)
+		return false
+	}
 	s.max_held[kind] = min(2 * it.max_relevant, max_n)
+	return true
+}
+
+// The scratch of kind's update ranges, and a view for each live client.
+@(private)
+interest_open :: proc(s: ^Server, kind: int) -> bool {
+	it := &s.interest[kind]
 	if nr := min(interest.view_words(it), len(s.workers)); nr > 1 {
 		ws, err := make([]interest.Worker, nr, s.allocator)
 		if err != nil {
@@ -548,7 +586,7 @@ server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 
 			if !interest.worker_init(it, &wk, s.allocator) { return false }
 		}
 	}
-	for i in 0 ..< n {
+	for i in 0 ..< len(s.peers) {
 		if !s.is_live[i] { continue }
 		if !interest.view_open(it, i) { return false }
 		s.peers[i].kinds[kind].relevant = interest.view_set(it, i)
@@ -613,10 +651,11 @@ leave_group :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind, group: int) ->
 	return it != nil && interest.view_leave(it, v, group)
 }
 
-// Puts entity id of kind in group, or takes it out. A group per client holds what it owns.
+// Puts entity id of kind in group, or takes it out. A group per client holds what it owns. An id
+// that is not spawned is refused, logged; a despawned entity leaves its groups by itself.
 group_add :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
 	it := culled(s, kind, "group_add")
-	return it != nil && interest.group_add(it, group, id)
+	return it != nil && markable(s, kind, id, "group_add") && interest.group_add(it, group, id)
 }
 
 group_remove :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
@@ -624,10 +663,20 @@ group_remove :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
 	return it != nil && interest.group_remove(it, group, id)
 }
 
-// Makes entity id of kind relevant to every client, or no longer.
+// Makes entity id of kind relevant to every client, or no longer. An id that is not spawned is
+// refused, logged; a despawned entity's mark comes off by itself.
 set_always :: proc(s: ^Server, kind: int, id: u32, on: bool) -> bool {
 	it := culled(s, kind, "set_always")
-	return it != nil && interest.set_always(it, id, on)
+	return it != nil && (!on || markable(s, kind, id, "set_always")) && interest.set_always(it, id, on)
+}
+
+// Whether id may take a mark: one on an id that is not spawned would go to the next entity that
+// gets the id.
+@(private)
+markable :: proc(s: ^Server, kind: int, id: u32, who: string) -> bool {
+	if codec.server_live(&s.snap, kind, id) { return true }
+	godot.error("odin: Netsync.%s: kind %d id %d is not spawned", who, kind, id)
+	return false
 }
 
 // Caps what conn's snapshots send, in bytes a second of UDP payload (0 for no cap): each
@@ -655,8 +704,10 @@ set_budget :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle
 
 // Marks entity id of kind as owned by conn (its avatar, say), or no longer (on false), through
 // codec.peer_own: an owned id is relevant to conn whatever the interest says, and its changes go
-// the tick they happen, before the rest of the budget. At most codec.OWNED_MAX ids of a kind. False
-// for a gone connection, a kind or id out of range, or an id codec.peer_own refuses (logged).
+// the tick they happen, before the rest of the budget. At most codec.OWNED_MAX ids of a kind; a
+// despawned entity's mark comes off by itself, after its despawn went first too. False for a gone
+// connection, a kind or id out of range, an id that is not spawned, or one codec.peer_own refuses
+// (all logged).
 set_owned :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, id: u32, on := true) -> bool {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn {
@@ -667,6 +718,7 @@ set_owned :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, id: u32, on
 		godot.error("odin: Netsync.set_owned: kind %d id %d is out of range", kind, id)
 		return false
 	}
+	if on && !markable(s, kind, id, "set_owned") { return false }
 	return codec.peer_own(&s.snap, &s.peers[i], kind, id, on)
 }
 
@@ -684,10 +736,12 @@ Client :: struct {
 	pred:       codec.Predict,
 	clock:      codec.Clock,
 	predicting: bool,
+	malformed:  bool, // this connection's first malformed snapshot was logged (client_event)
 	acked:      u32, // the newest snapshot client_frame sent an ack for
 }
 
-// cd, max_n and dst as codec.client_init takes them; dst must outlive the client.
+// cd, max_n and dst as codec.client_init takes them; dst must outlive the client. max_n must be
+// the server's (build_hash).
 // redundancy is how many of the last ticks' inputs each input packet carries, 1 to 7.
 client_init :: proc(c: ^Client, cd: ^codec.Codec, max_n: []int, dst: []rawptr, allocator := context.allocator, redundancy := 3) -> bool {
 	c^ = {cd = cd, allocator = allocator}
@@ -722,12 +776,13 @@ client_destroy :: proc(c: ^Client) {
 // applied (codec.predict_reconcile). A new connection may be to a new server, whose ticks and
 // ids mean something else, so .Connected restarts the snapshots, the inputs, the clock and the
 // prediction (codec.client_reset): the game keeps the old state until the first snapshot applies,
-// which despawns every old id and spawns every new one.
+// which despawns every old id and spawns every new one. A connection's first malformed snapshot is
+// logged as an error.
 client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 	c.inbox.n = 0
 	#partial switch ev.kind {
 	case .Connected:
-		c.conn, c.connected = ev.conn, true
+		c.conn, c.connected, c.malformed = ev.conn, true, false
 		msg_conn_init(c.msgs, c.cd, &c.inbox, ev.conn)
 		codec.client_reset(&c.snap)
 		codec.input_client_reset(&c.input)
@@ -746,7 +801,12 @@ client_event :: proc(c: ^Client, ev: endpoint.Event) -> (taken, applied: bool) {
 		}
 		if ev.channel != CHANNEL_FULL && ev.channel != CHANNEL_DELTA { return false, false }
 		if !c.connected || ev.conn != c.conn { return true, false } // an old connection's
-		applied = codec.client_apply(&c.snap, ev.data) == .None
+		refusal := codec.client_apply(&c.snap, ev.data)
+		applied = refusal == .None
+		if refusal == .Malformed && !c.malformed {
+			c.malformed = true
+			godot.error("odin: Netsync.client_event: refused a malformed snapshot of %d bytes; further ones are only counted. If every one is, the server has another max_n: both sides' endpoint.Config.build_hash must come from Netsync.build_hash", len(ev.data))
+		}
 		if applied && c.predicting {
 			pred_bind(c)
 			codec.predict_reconcile(&c.pred)
@@ -787,7 +847,7 @@ client_send_input :: proc(c: ^Client, e: ^endpoint.Endpoint, src: []rawptr, tick
 // game's: client_frame captures them each tick, written back quantized. max_pred gives, per kind,
 // the most ids predicted, 0 to codec.PRED_MAX; predict_add picks them. step steps the game one
 // tick from the input structs (codec.Predict_Step: the predicted ids only), with user. tick_rate
-// is the server's. The input structs must outlive the client.
+// is the server's (build_hash). The input structs must outlive the client.
 client_predict :: proc(c: ^Client, inputs: []rawptr, max_pred: []int, step: codec.Predict_Step, user: rawptr, tick_rate := 60) -> bool {
 	if c.predicting {
 		godot.error("odin: Netsync.client_predict: the client predicts already")

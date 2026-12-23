@@ -95,7 +95,7 @@ resolve_src :: proc(d: ^Decls, e: ^ast.Expr, src: string) -> (^ast.Expr, string,
 	for _ in 0 ..< 16 {
 		#partial switch v in e.derived {
 		case ^ast.Ident:
-			t, ok := d.types[v.name]
+			t, ok := decl_of(d, v.name)
 			if !ok { return e, src, name }
 			e, src, name = t, d.src[v.name], v.name
 		case ^ast.Distinct_Type:
@@ -136,11 +136,12 @@ msgs_build :: proc(d: ^Decls, names: []string, rng: ^Rng, shuffle: bool) -> Msgs
 msg_struct :: proc(m: ^Msgs, name: string) -> ^Msg_Struct {
 	if s, ok := m.structs[name]; ok { return s }
 	for o in m.stack { if o == name { die("message struct %s contains itself: recursive types are not supported", name) } }
-	te, ok := m.d.types[name]
+	te, ok := decl_of(m.d, name)
 	if !ok { die("no struct %s in the package", name) }
 	r, src, _ := resolve_src(m.d, te, m.d.src[name])
 	st, is_st := r.derived.(^ast.Struct_Type)
 	if !is_st { die("%s is not a struct", name) }
+	if st.is_raw_union { die("%s is a #raw_union: its fields share their bytes, and the last one read would win", name) }
 	append(&m.stack, name)
 	s := new(Msg_Struct)
 	s.name = name
@@ -371,7 +372,7 @@ emit_put :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 	case .String:
 		fmt.sbprintfln(b, "%sif !%smput_str(w, o, %s, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
 	case .Bytes:
-		fmt.sbprintfln(b, "%sif !%smput_bytes(w, o, %s, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
+		fmt.sbprintfln(b, "%sif !%smput_bytes(w, o, (^[]u8)(&%s)^, %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
 	case .Slice:
 		fmt.sbprintfln(b, "%sif !%smput_len(w, o, len(%s), %d, %d, %d) {{ return false }}", ind, W, x, nd.max, nd.len_bits, nd.leaf)
 		fmt.sbprintfln(b, "%sfor &e%d in %s {{", ind, t, x)
@@ -424,7 +425,7 @@ emit_get :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix, x: string, nd: ^No
 	case .String:
 		fmt.sbprintfln(b, "%sif f%d := %smget_str(r, a, &%s, %d, %d); f%d != .None {{ return f%d }}", ind, t, W, x, nd.max, nd.len_bits, t, t)
 	case .Bytes:
-		fmt.sbprintfln(b, "%sif f%d := %smget_bytes(r, a, &%s, %d, %d); f%d != .None {{ return f%d }}", ind, t, W, x, nd.max, nd.len_bits, t, t)
+		fmt.sbprintfln(b, "%sif f%d := %smget_bytes(r, a, (^[]u8)(&%s), %d, %d); f%d != .None {{ return f%d }}", ind, t, W, x, nd.max, nd.len_bits, t, t)
 	case .Slice:
 		fmt.sbprintfln(b, "%sif f%d := %smget_slice(r, a, &%s, %d, %d, %d); f%d != .None {{ return f%d }}", ind, t, W, x, nd.max, nd.len_bits, nd.elem.min_bits, t, t)
 		fmt.sbprintfln(b, "%sfor &e%d in %s {{", ind, t, x)
@@ -513,7 +514,7 @@ emit_put_fast :: proc(b: ^strings.Builder, m: ^Msgs, W, B: string, s: ^Msg_Struc
 			lane := x if sc.n == 1 else fmt.tprintf("%s[%d]", x, c)
 			switch sc.form {
 			case .F32:
-				fmt.sbprintfln(b, "\t\tk%d, b%d := %smq_f32(%s, %s, %s, %d, %d, %s)", k, k, W, lane, flt(sc.min), flt(1 / sc.q), sc.steps, f.node.off, flag(sc.wrap))
+				fmt.sbprintfln(b, "\t\tk%d, b%d := %smq_f32(f32(%s), %s, %s, %d, %d, %s)", k, k, W, lane, flt(sc.min), flt(1 / sc.q), sc.steps, f.node.off, flag(sc.wrap))
 				append(&bads, fmt.tprintf("b%d", k))
 			case .Int:
 				fmt.sbprintfln(b, "\t\tk%d, b%d := %smq_int(i64(%s), %d, %d, %d)", k, k, W, x, sc.imin, sc.steps, f.node.off)
@@ -595,10 +596,10 @@ emit_get_fast :: proc(b: ^strings.Builder, m: ^Msgs, W: string, s: ^Msg_Struct) 
 		switch sc.form {
 		case .F32:
 			if sc.n == 1 {
-				fmt.sbprintfln(b, "\t\t\t%s = %sdequant_f32(k%d, %s, %s)", x, W, k, flt(sc.min), flt(sc.q))
+				fmt.sbprintfln(b, "\t\t\t%s = auto_cast %sdequant_f32(k%d, %s, %s)", x, W, k, flt(sc.min), flt(sc.q))
 			} else {
 				for c in 0 ..< sc.n {
-					fmt.sbprintfln(b, "\t\t\t%s[%d] = %sdequant_f32(k%d, %s, %s)", x, c, W, k + c, flt(sc.min), flt(sc.q))
+					fmt.sbprintfln(b, "\t\t\t%s[%d] = auto_cast %sdequant_f32(k%d, %s, %s)", x, c, W, k + c, flt(sc.min), flt(sc.q))
 				}
 			}
 		case .Int:

@@ -48,12 +48,21 @@ addr4 :: proc "contextless" (a, b, c, d: u8, port: u16) -> Addr {
 	return {ip = {0 = a, 1 = b, 2 = c, 3 = d}, port = port}
 }
 
+// One of this machine's own addresses: the one a datagram came to, or the one to send it from. The
+// zero value leaves the choice to the kernel, which takes the address of the route it sends on.
+Local :: struct {
+	ip:    [16]u8, // IPv4 in the first 4 bytes
+	iface: i32, // the interface's index for an IPv6 link-local address, which needs it; 0 for others
+	v6:    bool,
+}
+
 // One datagram: `buf` is the whole slot, `len` the bytes in use.
 Datagram :: struct {
-	buf:  []u8,
-	len:  int,
-	addr: Addr,
-	slot: i32, // the Ring pool slot this buffer is, or -1
+	buf:   []u8,
+	len:   int,
+	addr:  Addr,
+	slot:  i32, // the Ring pool slot this buffer is, or -1
+	local: Local, // received: where it came to, with Config.report_local; sent: where it leaves from
 }
 
 Log_Level :: enum u8 {
@@ -63,18 +72,23 @@ Log_Level :: enum u8 {
 }
 
 // Where wire's few messages go: a fallback taken at open, a bound reached. Malformed packets are
-// counted in stats, never logged. nil drops the messages.
+// counted in stats, never logged; the first truncated datagram is. nil drops the messages.
 Log_Proc :: #type proc(level: Log_Level, msg: string)
 
 Config :: struct {
 	backend:  Backend,
-	mtu:      int, // largest datagram, 0 for MTU_DEFAULT
+	mtu:      int, // largest datagram to send, 0 for MTU_DEFAULT; up to MTU_MAX is received whatever it is (.Ring: both sides need the same)
 	tx_slots: int, // datagrams one send_batch can take, 0 for 64
 	rx_slots: int, // datagrams (or GRO buffers) one recv_batch can take, 0 for 64
 	// .Udp
 	bind:     Addr,
 	gso:      bool, // use UDP_SEGMENT when the kernel has it
 	gro:      bool, // use UDP_GRO when the kernel has it: each rx slot is then GRO_SLOT_BYTES
+	// With a wildcard bind (0.0.0.0 or ::), put the address each datagram came to in its local, so
+	// that the answer can leave from there. Without it, on a machine with several addresses, the
+	// kernel may answer from another one, which the peer does not know. A server wants this; a client
+	// does not, as it must follow the machine to a new network.
+	report_local: bool,
 	sock_buf: int, // SO_RCVBUF and SO_SNDBUF to ask for, 0 for SOCK_BUF_DEFAULT; the kernel caps it at net.core.rmem_max / wmem_max
 	// .Ring
 	link:     ^Ring_Link,
@@ -92,7 +106,7 @@ Stats :: struct {
 	gso_batches:  int, // sendmmsg entries that carried more than one segment
 	rx_datagrams: int,
 	rx_bytes:     int,
-	rx_truncated: int,
+	rx_truncated: int, // longer than the receive buffer, so dropped; the first is logged
 	rx_port0:     int, // received buffers dropped: source port 0, which the kernel sends nothing to
 	rx_calls:     int,
 	gro_batches:  int, // received buffers the kernel had coalesced
@@ -141,10 +155,10 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	ntx := cfg.tx_slots if cfg.tx_slots > 0 else 64
 	nrx := cfg.rx_slots if cfg.rx_slots > 0 else 64
 	err: mem.Allocator_Error
-	if t.tx, err = make([]Datagram, ntx, allocator); err != nil { return false }
-	if t.tx_mem, err = make([]u8, ntx * t.mtu, allocator); err != nil { return false }
+	if t.tx, err = make([]Datagram, ntx, allocator); err != nil { return oom(t) }
+	if t.tx_mem, err = make([]u8, ntx * t.mtu, allocator); err != nil { return oom(t) }
 	for &d, i in t.tx { d = {buf = t.tx_mem[i * t.mtu:][:t.mtu], slot = -1} }
-	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, len(t.tx), allocator) { return false }
+	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, len(t.tx), allocator) { return oom(t) }
 	ok := false
 	switch t.backend {
 	case .Udp:  ok = udp_open(t, cfg, nrx)
@@ -153,6 +167,13 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	}
 	if !ok { close(t) }
 	return ok
+}
+
+// An allocation failed in open: logs it. Returns false, for open to return.
+@(private)
+oom :: proc(t: ^Transport) -> bool {
+	logf(t.log, .Error, "wire: transport.open: out of memory")
+	return false
 }
 
 close :: proc(t: ^Transport) {
@@ -238,6 +259,15 @@ Kernel_Queue :: struct {
 	drops:  int, // datagrams dropped since the socket opened, its queue full
 	queued: int, // bytes queued
 	limit:  int, // the queue's limit in bytes
+}
+
+// Counts a datagram longer than its receive buffer, and logs the first.
+@(private)
+rx_truncated :: proc(t: ^Transport) {
+	if t.stats.rx_truncated == 0 {
+		logf(t.log, .Warning, "wire: dropped a datagram of more than %d bytes: the sender's mtu is too large; later ones only count in stats.rx_truncated", t.udp.rslot)
+	}
+	t.stats.rx_truncated += 1
 }
 
 // Counts sent (the datagrams that left) out of n tried.

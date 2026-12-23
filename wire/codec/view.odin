@@ -198,7 +198,6 @@ Worker :: struct {
 	log:     [dynamic]u32,
 	direct:  bool,
 	failed:  int, // the range index of the first peer that could not be done, -1 for none
-	log_failed: bool, // the log could not grow
 	range:   []^Peer, // the last range's peers, for worker_replay's table growth
 	lists:   []u32, // own scratch lists and words (worker_init)
 	lanes:   []u32, // own Lanes.ids, every kind's fields * max_n (worker_init)
@@ -348,12 +347,11 @@ worker_free :: proc(wk: ^Worker) {
 @(private)
 view_server_destroy :: proc(s: ^Server) {
 	v := &s.view
-	for k in 0 ..< len(v.holds) {
-		delete(v.holds[k], s.allocator)
-		delete(v.waiting[k], s.allocator)
-		delete(v.changed[k], s.allocator)
-		delete(v.since[k], s.allocator)
-	}
+	// One loop each: when view_server_init failed, some of the four are nil and some not.
+	for x in v.holds { delete(x, s.allocator) }
+	for x in v.waiting { delete(x, s.allocator) }
+	for x in v.changed { delete(x, s.allocator) }
+	for x in v.since { delete(x, s.allocator) }
 	delete(v.holds, s.allocator)
 	delete(v.waiting, s.allocator)
 	delete(v.changed, s.allocator)
@@ -387,10 +385,23 @@ hold_dec :: proc(s: ^Server, wk: ^Worker, k: int, id: u32) {
 	hold_dec_now(s, k, id)
 }
 
-// A worker's hold change, for worker_replay; a log it cannot grow fails the range.
+// A worker's hold change, for worker_replay. log_room has made the room.
 @(private)
 log_hold :: #force_inline proc(wk: ^Worker, e: u32) {
-	if _, err := append(&wk.log, e); err != nil { wk.log_failed = true }
+	_, err := append(&wk.log, e)
+	assert(err == nil, "wire: codec: a hold change past the room log_room kept")
+}
+
+// Room in wk's log for every hold change p's next ack and encode can make, so that none is lost
+// once p is stepped. The ack drops tracked ids and may enter one full's; the encode may drop those
+// again (a flight taken for lost) and enter up to the hold cap: n + cap, then cap + cap. False
+// when the log could not grow.
+@(private)
+log_room :: proc(wk: ^Worker, p: ^Peer) -> bool {
+	need := len(wk.log)
+	for &pk in p.kinds { need += pk.n + 3 * pk.cap }
+	if need <= cap(wk.log) { return true }
+	return reserve(&wk.log, max(need, 2 * cap(wk.log))) == nil
 }
 
 @(private)
@@ -738,6 +749,21 @@ peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
 		pk.n_owned -= 1
 	}
 	return true
+}
+
+// Takes p's owned marks off the ids whose entities despawned (server_live). An owned id's despawn
+// goes before the rest only while its mark is on, so sweep after the tick's encode; an id is taken
+// again no sooner than SNAP_RING ticks after its release (id_alloc), long after that.
+peer_sweep_owned :: proc "contextless" (s: ^Server, p: ^Peer) {
+	for &pk, k in p.kinds {
+		n := 0
+		for id in pk.owned[:pk.n_owned] {
+			if !id_has(s.ids[k].present, id) { continue }
+			pk.owned[n] = id
+			n += 1
+		}
+		pk.n_owned = n
+	}
 }
 
 // The share of a packet the owned ops alone may take: half of endpoint.MAX_MESSAGE.
@@ -1533,6 +1559,9 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	avail := endpoint.MAX_MESSAGE * 8
 	if p.rate != 0 { avail = min(avail, p.credit / p.rate - p.overhead, p.cap - p.overhead) }
 	empty := SNAP_HEADER_BITS + len(p.kinds) + 7
+	// Under the floor a tick's credit pays for an empty packet or less. The peer saves it up until
+	// one op of any size fits, else empty packets would spend it all and nothing would ever arrive.
+	if p.rate != 0 && p.credit < packet_floor(s, p.overhead / 8) * p.rate { avail = min(avail, empty - 1) }
 	// Owned ids go even past the budget (peer_own).
 	owns := false
 	for &pk in p.kinds { owns |= pk.n_owned > 0 }

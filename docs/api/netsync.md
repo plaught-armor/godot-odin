@@ -56,8 +56,8 @@ odin run <godot-odin>/tools/codecgen -- src --out src/gen_codec.odin --package g
 ```
 
 `tools/codecgen/main.odin` lists every tag. The generated file holds `game_codec`, which returns
-the `codec.Codec`, and `GAME_BUILD_HASH`, which goes in `endpoint.Config.build_hash` (also as
-`cd.build_hash`). Its `#assert`s fail the build when a synced struct changes and the file was
+the `codec.Codec`, and `GAME_BUILD_HASH` (also as `cd.build_hash`), which `Netsync.build_hash`
+mixes into the hash for `endpoint.Config.build_hash`. Its `#assert`s fail the build when a synced struct changes and the file was
 not made again. A server and a client with a different codec are refused at hello, both sides
 logging both hashes, so packets carry no schema of their own.
 
@@ -115,7 +115,7 @@ channels, or start a longer list with those four: `CHANNEL_FULL` (0, `.Reliable`
 ```odin
 cfg := endpoint.Config {
 	security   = .Encrypted,
-	build_hash = cd.build_hash, // GAME_BUILD_HASH
+	build_hash = Netsync.build_hash(&cd, max_n[:], tick_rate), // the same on both sides
 	channels   = Netsync.CHANNELS[:],
 	max_conns  = 64,
 	on_event   = server_events,
@@ -124,7 +124,7 @@ cfg := endpoint.Config {
 cfg.transport.log = Netsync.engine_log
 cfg.transport.backend, cfg.transport.bind = .Uring, transport.addr4(0, 0, 0, 0, 7777)
 cfg.role, cfg.keypair = .Server, server_keypair // the client sets .Client and server_public
-endpoint.open(&ep, cfg)
+if !endpoint.open(&ep, cfg, context.allocator) { return } // the log says what was wrong
 ```
 
 A server holds a welcomed connection as pending until the first authenticated data packet from
@@ -138,6 +138,19 @@ Hellos are limited per source IP, `hello_rate` a second with a burst of `hello_b
 be spoofed too, so a hello over the limit is answered with a cookie, and one that echoes a valid
 cookie has a second limit of the same size: a flood that spoofs a player's IP does not keep that
 player out.
+
+`cfg.transport.bind` is an IPv4 address, or an IPv6 one with `v6` set. A server bound to `0.0.0.0` or
+`::` answers each client from the address that client dialled, so it works on a machine with several.
+A server on `::` takes IPv4 clients too (unless `net.ipv6.bindv6only` is on) and sees them as
+`::ffff:a.b.c.d`. A client reaches IPv4 and IPv6 servers when it binds `::`, and only IPv4 ones when it
+binds `0.0.0.0`: `endpoint.connect` logs an error and returns false for an address its socket cannot
+reach. It also refuses an IPv6 link-local address (`fe80::`), as `transport.Addr` does not name an
+interface; a server does answer a client that has one.
+
+`cfg.transport.mtu` is the largest UDP payload this side sends: `MTU_DEFAULT` (1200) to `MTU_MAX` (1472).
+Every side receives up to `MTU_MAX`, so the two ends may differ. Only raise it where the whole path
+carries it: a larger packet is split into IP fragments, a lost fragment loses the packet, and GSO does
+not work for it.
 
 ### Transport backends
 
@@ -169,10 +182,17 @@ one thread; a game that runs its network off the main thread opens the endpoint 
 A call from another thread panics under `-debug` and, in a release build, logs one error and
 does nothing.
 
+`endpoint.close` may be called in an `on_event` callback, on a "kicked" message for example. It takes
+effect when that `poll` returns, and no event follows it. Keep the `Endpoint` and what `user` points
+to until then, and open it again only after.
+
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
-client whose hash differs, and both sides log an error naming both hashes. The codec's hash
-changes with every synced struct, tag and seed; a game that changes its channel list or anything
-else on the wire mixes that into the hash it passes.
+client whose hash differs, and both sides log an error naming both hashes. `Netsync.build_hash`
+makes it from the codec's hash, which changes with every synced struct, tag and seed, every kind's
+`max_n` and the tick rate. Both sides must have the same three: with another `max_n` a client
+would show entities at the wrong ids or refuse every snapshot, and with another tick rate its
+prediction clock would jump. A `max_n` that follows the map must follow it on both sides. A game
+that changes its channel list or anything else on the wire mixes that into the hash it passes.
 
 `security` is one of two modes, and both sides must pick the same one:
 
@@ -441,8 +461,8 @@ Netsync.predict_add(&client, 0, avatar)
 
 // step: one tick of the predicted ids, from the input structs; it writes only them
 step :: proc(user: rawptr, tick: u32, replay: bool) {
-	unit := &game(user).units[avatar]
-	unit.pos += game(user).move.dir * SPEED / TICK_RATE
+	d := game(user).move.dir * SPEED / TICK_RATE
+	game(user).units[avatar].pos += {d.x, 0, d.y}
 }
 
 // each frame, after polling: set move, then
@@ -712,14 +732,17 @@ Each client's relevant set is a sorted list of ids, at most `max_relevant`. Past
 always-relevant id stays in it, and the others take turns in the places left: a window that rotates
 through them, a quarter of the window a tick, so every relevant id still comes round. The tick logs
 an error, so raise the cap. With `max_relevant` always-relevant ids or more there is no place left
-for the others: the always-relevant ids alone take turns, and the error names both counts. An
-always-relevant id takes its place even while its entity does not exist, so call
-`set_always(..., false)` when the entity goes for good. Views in one grid cell share a rotation,
-which moves at the pace of the slowest of them. A client that connects after `server_interest`
-tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
+for the others: the always-relevant ids alone take turns, and the error names both counts. Views in
+one grid cell share a rotation, which moves at the pace of the slowest of them. A client that connects
+after `server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
 in flight); while that list is full no new id enters, and despawns free room. So a client's memory
 and encode work follow its relevant set, not the kind's `max_n`. A group, and the always-relevant
 set, hold at most `max_n` ids each.
+
+A mark (`set_always`, `group_add`, `set_owned`) is the entity's, not the id's: set it once
+`codec.server_spawn` has returned the id, in the same tick if you like. `server_tick` takes the marks
+of despawned entities off, so the next entity with the id starts with none. A mark on an id that is
+not spawned is refused and logged.
 
 A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
 stores each client's set sparsely, a sorted list of ids with their flags, so its encode work
@@ -811,7 +834,7 @@ game's `#soa` slices are `max_n` slots from the start.
 |---|---|
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
 | All connections | that, plus 64, times `max_conns`; plus a record of about 7 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
-| UDP receive pool | `rx_slots × mtu`, or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
+| UDP receive pool | `rx_slots × MTU_MAX` (1472), or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side (one more snapshot on the client), plus one `MAX_MESSAGE` buffer on the server |
 | Inputs | `INPUT_RING × input slot bytes` per connection on the server |

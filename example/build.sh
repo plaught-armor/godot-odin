@@ -158,9 +158,10 @@ mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
 # and the snapshots. wire/bench is a program, built by the bench step.
 # A failing run prints its whole report, which names the failing tests; a passing one, its summary.
+# A leak or a bad free in a test fails it; without the define it is only a warning nobody sees.
 wire_test() {
 	local test_out
-	if ! test_out=$(odin test "$@" -o:speed 2>&1); then
+	if ! test_out=$(odin test "$@" -o:speed -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true 2>&1); then
 		printf '%s\n' "$test_out" | tail -80
 		echo "wire tests: FAIL $*"
 		exit 1
@@ -174,6 +175,8 @@ for pkg in ../wire ../wire/*/; do
 done
 # The endpoint again with rekey_at cut to 1024 failed tags, so its floods rekey on their own.
 wire_test ../wire/endpoint -define:WIRE_REKEY_AT=1024
+# The check that one thread uses an endpoint is only in a debug build.
+wire_test ../wire/endpoint -debug -define:ODIN_TEST_NAMES=endpoint.test_other_thread_poll,endpoint.test_other_thread_close
 # The codec's lane arithmetic against its Lean proofs. 77: no Lean on this machine.
 ../tools/proofs.sh || [ $? = 77 ]
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
@@ -189,7 +192,7 @@ codecs=(
 	"codec/codec_gen_seed_test.odin|../wire/codec --package codec --wire ../ --prefix seed_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --seed 0x5eee"
 	"codec/codec_gen_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plain_ --state Test_Ship --state Test_Unit --input Test_Move --input Test_Aim --no-shuffle"
 	"codec/codec_gen_wide_test.odin|../wire/codec --package codec --wire ../ --prefix wide_ --state Test_Wide --state Test_Unit --seed 0x77de"
-	"codec/codec_gen_edge_test.odin|../wire/codec --package codec --wire ../ --prefix edge_ --state Edge_Row --input Edge_Input --message Edge_Note --message Edge_Pair --message Edge_Far --message Edge_Heat --no-shuffle"
+	"codec/codec_gen_edge_test.odin|../wire/codec --package codec --wire ../ --prefix edge_ --state Edge_Row --input Edge_Input --message Edge_Note --message Edge_Pair --message Edge_Far --message Edge_Heat --message Edge_Reach --message Edge_Trail --no-shuffle"
 	"codec/codec_gen_msg_test.odin|../wire/codec --package codec --wire ../ --prefix msg_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d73"
 	"codec/codec_gen_msg_seed_test.odin|../wire/codec --package codec --wire ../ --prefix msgseed_ --message Test_Purchase --message Test_Chat --message Test_Bulk --seed 0x6d74"
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
@@ -209,7 +212,7 @@ if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then ec
 "$scratch/codecgen" src --out "$scratch/codec/example_gen_pred_codec.odin" --package example --prefix pship_ --state Pred_Ship --input Pred_Move --message Pred_Note --seed 0x7072 >/dev/null
 if ! diff -u src/gen_pred_codec.odin "$scratch/codec/example_gen_pred_codec.odin"; then echo "codec golden src/gen_pred_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
-# Message types codecgen refuses: each case is the error it prints, then a package's source.
+# Types codecgen refuses: each case is the error it prints, then a package's source.
 bad_msgs=(
 	'contains itself|Bad :: struct { next: []Bad `wire:"max=4"` }'
 	'nests 9 structs deep|Bad :: struct { a: B1 }
@@ -249,6 +252,30 @@ Bad :: struct { u: U `wire:"nil"` }'
 	'min=-1 does not fit a u64|Bad :: struct { v: u64 `wire:"min=-1,max=1"` }'
 	'max=9007199254740992 is past 2^53 - 1|Bad :: struct { v: u64 `wire:"min=9007199254740000,max=9007199254740993"` }'
 	'min=-9007199254740992 is past 2^53 - 1|Bad :: struct { v: i64 `wire:"min=-9007199254740992,max=-9007199254740000"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `wire: "min=0,max=5"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `wire:min=0,max=5` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `Wire:"min=0,max=5"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `json:"v",wire:"min=0,max=5"` }'
+	'says wire, but is not one|Bad :: struct { v: u8 `wire:"min=0" wire:"max=5"` }'
+	'unterminated wire tag|Bad :: struct { v: u8 `json:"v wire:"min=0,max=5"` }'
+	'max=256 does not fit a u8, 0 to 255|Bad :: struct { v: u8 "wire:\"min=0,max=256\"" }'
+	'max is in the wire tag twice|Bad :: struct { v: u8 `wire:"min=0,max=5,max=6"` }'
+	'norm<= is for vectors with min, max and q|Bad :: struct { v: u8 `wire:"min=0,max=5,norm<=1"` }'
+	'norm<= is for vectors with min, max and q|Bad :: struct { v: f32 `wire:"norm<=1"` }'
+	'wrap needs min, max and q|Bad :: struct { v: f32 `wire:"wrap"` }'
+	'an enum takes no range|E :: enum { A, B, C }
+Bad :: struct { v: E `wire:"min=0,max=1"` }'
+	'quat=N takes no other item|Bad :: struct { r: quaternion128 `wire:"quat=9,min=-1,max=1"` }'
+	'quat=9.9: a whole number|Bad :: struct { r: quaternion128 `wire:"quat=9.9"` }'
+	'is a #raw_union|Bad :: struct #raw_union { a: u8, b: u16 }'
+	'E is declared more than once, in|#+build linux
+package bad
+E :: enum { A, B }
+Bad :: struct { v: E }
+--- the second file:
+#+build windows
+package bad
+E :: enum { A, B, C }'
 )
 badpkg=$(mktemp -d "$scratch/badmsg.XXXXXX")
 for entry in "${bad_msgs[@]}"; do
@@ -256,7 +283,14 @@ for entry in "${bad_msgs[@]}"; do
 	rest=${entry#*|}
 	extra=""
 	if [[ $rest == *"|--message Bad" ]]; then rest=${rest%|--message Bad}; extra="--message Bad"; fi
-	printf 'package bad\n\n%s\n' "$rest" >"$badpkg/types.odin"
+	# A case of two files brings its own package lines.
+	rm -f "$badpkg/more.odin"
+	if [[ $rest == *$'\n--- the second file:\n'* ]]; then
+		printf '%s\n' "${rest#*$'\n--- the second file:\n'}" >"$badpkg/more.odin"
+		printf '%s\n' "${rest%%$'\n--- the second file:\n'*}" >"$badpkg/types.odin"
+	else
+		printf 'package bad\n\n%s\n' "$rest" >"$badpkg/types.odin"
+	fi
 	# shellcheck disable=SC2086
 	if bad_out=$("$scratch/codecgen" "$badpkg" --out "$badpkg/gen.odin" --package bad --message Bad $extra 2>&1); then
 		rm -rf "${badpkg:?}"; echo "codec refuses ($want): FAIL it generated"; exit 1

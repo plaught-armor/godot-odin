@@ -228,23 +228,24 @@ test_uring_wrong_thread :: proc(t: ^testing.T) {
 	}
 }
 
-// Every buffer taken by datagrams that are dropped, empty ones and then ones over the mtu: each
+// Every buffer taken by datagrams that are dropped, empty ones and then ones over MTU_MAX: each
 // batch is empty with rx_raw set, recv_done gives the buffers back, and a real datagram arrives.
 @(test)
 test_uring_dropped_batches :: proc(t: ^testing.T) {
 	log_errors = 0
 	a, b: Transport
 	lo := addr4(127, 0, 0, 1, 0)
-	if !testing.expect(t, open(&a, {backend = .Udp, mtu = MTU_MAX, bind = lo}, context.allocator)) { return }
+	if !testing.expect(t, open(&a, {backend = .Udp, bind = lo}, context.allocator)) { return }
 	defer close(&a)
 	if !testing.expect(t, open(&b, {backend = .Uring, bind = lo, rx_slots = 4, log = count_log}, context.allocator)) { return }
 	defer close(&b)
 	if !expect_uring(t, &b) { return }
 	nbufs := b.uring.nbufs
-	for size in ([?]int{0, MTU_DEFAULT + 1}) {
+	long: [MTU_MAX + 1]u8
+	for size in ([?]int{0, MTU_MAX + 1}) {
 		for sent := 0; sent < nbufs; {
 			tx := tx_begin(&a, min(nbufs - sent, 16))
-			for &d in tx { fill(&d, size, 0, local(&b)) }
+			for &d in tx { d.buf, d.len, d.addr = long[:], size, local(&b) }
 			testing.expect_value(t, send_batch(&a, len(tx), 0), len(tx))
 			sent += len(tx)
 		}

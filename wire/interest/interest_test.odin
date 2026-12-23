@@ -1,6 +1,7 @@
 package interest
 
 import "core:math/rand"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:testing"
@@ -301,9 +302,10 @@ test_interest_always_cut :: proc(t: ^testing.T) {
 	N :: 256
 	M :: 16
 	V :: 5
+	OFF :: 62 // the views stand on both sides of a word of the view bitsets
 	ALWAYS := [?]u32{0, 6, 41, 130, 255} // two in the grid
 	it: Interest
-	testing.expect(t, init(&it, {max_n = N, max_views = V, max_groups = 2, dims = 2, radius = 100, max_relevant = M}, log = always_log))
+	testing.expect(t, init(&it, {max_n = N, max_views = OFF + V, max_groups = 2, dims = 2, radius = 100, max_relevant = M}, log = always_log))
 	defer destroy(&it)
 	pos := make([][2]f32, N, context.temp_allocator)
 	present := make([]u64, it.words, context.temp_allocator)
@@ -319,26 +321,26 @@ test_interest_always_cut :: proc(t: ^testing.T) {
 	for id in ALWAYS { testing.expect(t, set_always(&it, id, true)) }
 	testing.expect(t, set_positions_2d(&it, pos))
 	for v in 0 ..< V {
-		testing.expect(t, view_open(&it, v))
-		if v < 4 { testing.expect(t, view_set_grid(&it, v, {1, 1, 0}, v == 3)) }
+		testing.expect(t, view_open(&it, OFF + v))
+		if v < 4 { testing.expect(t, view_set_grid(&it, OFF + v, {1, 1, 0}, v == 3)) }
 	}
-	testing.expect(t, view_join(&it, 1, 0))
-	testing.expect(t, view_join(&it, 2, 1))
-	testing.expect(t, view_join(&it, 3, 0))
-	testing.expect(t, view_join(&it, 4, 0))
+	testing.expect(t, view_join(&it, OFF + 1, 0))
+	testing.expect(t, view_join(&it, OFF + 2, 1))
+	testing.expect(t, view_join(&it, OFF + 3, 0))
+	testing.expect(t, view_join(&it, OFF + 4, 0))
 	// A round takes the ids of every view of the cell over the step: 40 + 30 + 30 over (16 - 5) / 4.
 	ROUND :: 50
 	last: [V][N]int
 	for r in 1 ..= 6 * ROUND {
 		first := 0 if r <= 3 * ROUND else 1 // then the view that built the cell's set is gone
-		if r == 3 * ROUND + 1 { view_close(&it, 0) }
+		if r == 3 * ROUND + 1 { view_close(&it, OFF) }
 		testing.expect(t, update(&it, present))
 		testing.expect_value(t, always_errors, r)
 		testing.expect_value(t, it.truncated, V - first)
 		for v in first ..< V {
-			testing.expect_value(t, len(view_set(&it, v)), M)
-			for id in ALWAYS { testing.expectf(t, in_set(t, &it, v, id), "update %d view %d: always id %d is out", r, v, id) }
-			for id in view_set(&it, v) { last[v][id] = r }
+			testing.expect_value(t, len(view_set(&it, OFF + v)), M)
+			for id in ALWAYS { testing.expectf(t, in_set(t, &it, OFF + v, id), "update %d view %d: always id %d is out", r, v, id) }
+			for id in view_set(&it, OFF + v) { last[v][id] = r }
 			for id in 0 ..< N {
 				may := v < 4 && id < 80 && id % 2 == 0 && (v != 3 || pos[id].x == 0)
 				may |= (v == 1 || v == 3 || v == 4) && id < 60 && id % 2 == 1
@@ -622,4 +624,117 @@ range_twin :: proc(t: ^testing.T, workers: int, seed: u64) {
 		testing.expectf(t, bad == 0, "workers %d round %d: %d view sets differ", workers, round, bad)
 		testing.expectf(t, out == 0, "workers %d round %d: %d always ids out of a set", workers, round, out)
 	}
+}
+
+// sweep_marks takes the ids present lacks out of every group and the always set, and leaves the
+// rest sorted, so that a list that was full takes ids again.
+@(test)
+test_sweep_marks :: proc(t: ^testing.T) {
+	N :: 200
+	it: Interest
+	testing.expect(t, init(&it, {max_n = N, max_views = 1, max_groups = 3, dims = 2, radius = 10}))
+	defer destroy(&it)
+	present := make([]u64, it.words)
+	defer delete(present)
+	for id in 0 ..< u32(N) {
+		if id % 3 != 0 { set_bit(present, int(id)) }
+		testing.expect(t, set_always(&it, id, true))
+		testing.expect(t, group_add(&it, int(id % 2), id))
+	}
+	testing.expect_value(t, it.always_n, N)
+	sweep_marks(&it, present)
+	for id in 0 ..< u32(N) {
+		testing.expect_value(t, list_has(it.always_ids, it.always_n, id), id % 3 != 0)
+		for g in 0 ..< u32(3) {
+			ids := it.group_ids[int(g) * it.group_cap:][:it.group_cap]
+			testing.expect_value(t, list_has(ids, it.group_n[g], id), id % 3 != 0 && id % 2 == g)
+		}
+	}
+	testing.expect_value(t, it.always_n, 133)
+	testing.expect_value(t, it.group_n[0] + it.group_n[1], 133)
+	testing.expect_value(t, it.group_n[2], 0)
+}
+
+// An exact view of a 2D kind ignores the eye's z, as the docs say: a camera 500 above still sees
+// what is within the radius, and nothing past it.
+@(test)
+test_interest_exact_2d_height :: proc(t: ^testing.T) {
+	it: Interest
+	testing.expect(t, init(&it, {max_n = 3, max_views = 1, dims = 2, radius = 100}))
+	defer destroy(&it)
+	testing.expect(t, set_positions_2d(&it, {{0, 0}, {99, 0}, {101, 0}}))
+	testing.expect(t, view_open(&it, 0))
+	testing.expect(t, view_set_grid(&it, 0, {0, 0, 500}, true))
+	testing.expect(t, update(&it, {0b111}))
+	testing.expectf(t, slice.equal(view_set(&it, 0), []u32{0, 1}), "the set is %v", view_set(&it, 0))
+}
+
+// view_leave drops the group's ids, group_remove of an id the group lacks changes nothing, a closed
+// view has an empty set and no shape, and the next view in its slot starts without its groups.
+@(test)
+test_interest_view_slot :: proc(t: ^testing.T) {
+	it: Interest
+	testing.expect(t, init(&it, {max_n = 64, max_views = 1, max_groups = 2, dims = 2, radius = 100}))
+	defer destroy(&it)
+	pos := make([][2]f32, 64, context.temp_allocator)
+	present := []u64{max(u64)}
+	testing.expect(t, set_positions_2d(&it, pos))
+	for id in ([]u32{3, 5, 9}) { testing.expect(t, group_add(&it, 0, id)) }
+	testing.expect(t, group_add(&it, 1, 20))
+	shows :: proc(t: ^testing.T, it: ^Interest, present: []u64, want: []u32, loc := #caller_location) {
+		testing.expect(t, update(it, present), loc = loc)
+		testing.expectf(t, slice.equal(view_set(it, 0), want), "the set is %v, not %v", view_set(it, 0), want, loc = loc)
+	}
+	testing.expect(t, view_open(&it, 0))
+	testing.expect(t, view_join(&it, 0, 0) && view_join(&it, 0, 1))
+	shows(t, &it, present, {3, 5, 9, 20})
+	for id in ([]u32{4, 63}) { testing.expect(t, group_remove(&it, 0, id)) } // between two and past the last
+	shows(t, &it, present, {3, 5, 9, 20})
+	testing.expect(t, view_leave(&it, 0, 0))
+	shows(t, &it, present, {20})
+	testing.expect(t, view_set_grid(&it, 0, {}))
+	shows(t, &it, {0b111}, {0, 1, 2, 20}) // presence bounds the grid only
+	view_close(&it, 0)
+	testing.expect_value(t, len(view_set(&it, 0)), 0)
+	shows(t, &it, present, {})
+	testing.expect(t, view_open(&it, 0))
+	shows(t, &it, present, {})
+	testing.expect(t, view_join(&it, 0, 0))
+	shows(t, &it, present, {3, 5, 9})
+}
+
+// init takes each limit itself and refuses one past it.
+@(test)
+test_interest_config_limits :: proc(t: ^testing.T) {
+	OK :: Config{max_n = 1, max_views = 1, dims = 2, radius = 1}
+	good, bad := [6]Config{0 ..< 6 = OK}, [12]Config{0 ..< 12 = OK}
+	good[1].max_views, good[2].max_groups, good[3].dims = 1 << 16, 1 << 20, 3
+	good[4].radius, good[5].max_n = 1e30, 1 << 24
+	good[2].group_cap = 1
+	bad[0].max_n, bad[1].max_n, bad[2].max_views, bad[3].max_views = 0, 1 << 24 + 1, 0, 1 << 16 + 1
+	bad[4].max_groups, bad[5].max_groups, bad[6].dims, bad[7].dims = -1, 1 << 20 + 1, 1, 4
+	bad[8].max_relevant, bad[9].group_cap, bad[10].radius, bad[11].radius = -1, -1, 0, 2e30
+	for cfg, i in good {
+		it: Interest
+		testing.expectf(t, init(&it, cfg), "good %d refused", i)
+		destroy(&it)
+	}
+	for cfg, i in bad {
+		it: Interest
+		testing.expectf(t, !init(&it, cfg), "bad %d taken", i)
+		destroy(&it)
+	}
+}
+
+// memory counts every byte init allocated.
+@(test)
+test_interest_memory :: proc(t: ^testing.T) {
+	track: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&track, context.allocator)
+	defer mem.tracking_allocator_destroy(&track)
+	it: Interest
+	testing.expect(t, init(&it, {max_n = 1000, max_views = 70, max_groups = 65, dims = 3, radius = 1, max_relevant = 100, group_cap = 10}, mem.tracking_allocator(&track)))
+	testing.expect_value(t, memory(&it), int(track.current_memory_allocated))
+	destroy(&it)
+	testing.expect_value(t, track.current_memory_allocated, 0)
 }

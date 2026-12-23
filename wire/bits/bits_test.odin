@@ -327,6 +327,7 @@ test_bits_append :: proc(t: ^testing.T) {
 			put(&a, 0x5a & u32((u64(1) << (lead - 31)) - 1), lead - 31)
 			put(&b, 0x5a & u32((u64(1) << (lead - 31)) - 1), lead - 31)
 		}
+		for &x in a_buf[size:] { x = GUARD }
 		append(&a, src_buf[:], n)
 		for i in 0 ..< count { put(&b, vals[i], widths[i]) }
 		testing.expectf(t, written(&a) == written(&b), "round %d: %d bits, want %d", round, written(&a), written(&b))
@@ -335,7 +336,70 @@ test_bits_append :: proc(t: ^testing.T) {
 		an, _ := finish(&a)
 		bn, _ := finish(&b)
 		testing.expectf(t, an == bn && string(a_buf[:an]) == string(b_buf[:bn]), "round %d: bytes differ", round)
+		testing.expectf(t, guard_holds(a_buf[size:]), "round %d: written past the buffer", round)
 	}
+}
+
+// What a test fills the bytes past a buffer's end with, to see that nothing is written there.
+@(private = "file")
+GUARD :: 0xa5
+
+@(private = "file")
+guard_holds :: proc(past: []u8) -> bool {
+	for x in past { if x != GUARD { return false } }
+	return true
+}
+
+// put_wide writes what put does in two parts, for every width at every number of bits held, with
+// room for its 8 byte store and in a buffer that ends right after the bits.
+@(test)
+test_bits_put_wide :: proc(t: ^testing.T) {
+	r := rand.create(5)
+	g := rand.default_random_generator(&r)
+	for held in 0 ..< uint(32) {
+		for n in 0 ..= uint(64) {
+			for tight in ([2]bool{false, true}) {
+				size := (int(held + n) + 7) / 8 if tight else 32
+				a_buf, b_buf: [32]u8
+				for &x in a_buf[size:] { x = GUARD }
+				a, b := writer(a_buf[:size]), writer(b_buf[:size])
+				lead := rand.uint32(g) & ((1 << held) - 1)
+				v := rand.uint64(g) & (max(u64) if n == 64 else (1 << n) - 1)
+				put(&a, lead, held)
+				put(&b, lead, held)
+				put_wide(&a, v, n)
+				put(&b, u32(v), min(n, 32))
+				if n > 32 { put(&b, u32(v >> 32), n - 32) }
+				testing.expectf(t, written(&a) == written(&b), "%d bits after %d: %d written", n, held, written(&a))
+				if !tight { // and what follows it lands in its place
+					put(&a, 0x5, 3)
+					put(&b, 0x5, 3)
+				}
+				an, a_ok := finish(&a)
+				bn, b_ok := finish(&b)
+				testing.expectf(t, a_ok && b_ok && an == bn && slice.equal(a_buf[:an], b_buf[:bn]), "%d bits after %d, tight %v: bytes differ", n, held, tight)
+				testing.expectf(t, guard_holds(a_buf[size:]), "%d bits after %d, tight %v: written past the buffer", n, held, tight)
+			}
+		}
+	}
+}
+
+// A gamma code that starts at the end, has no 1 bit, or whose 1 bit is past the end reads as 0 and
+// marks the reader.
+@(test)
+test_bits_gamma_bad :: proc(t: ^testing.T) {
+	zeros: [16]u8
+	last := [16]u8{0 = 0x40} // its first 1 is bit 6
+	Case :: struct { buf: []u8, pos, end: int, what: string }
+	for c in ([?]Case{{zeros[:], 128, 128, "at the end"}, {zeros[:], 0, 128, "no 1 bit"}, {last[:], 0, 6, "1 bit past the end"}}) {
+		rd := reader(c.buf)
+		rd.pos, rd.end = c.pos, c.end
+		got := gamma_get(&rd)
+		testing.expectf(t, got == 0 && rd.bad && rd.pos == rd.end, "%s: %d, bad %v, at %d of %d", c.what, got, rd.bad, rd.pos, rd.end)
+	}
+	rd := reader(last[:]) // the same code whole: 6 zeros, the 1, 6 bits of zeros
+	testing.expect_value(t, gamma_get(&rd), 64)
+	testing.expect(t, !rd.bad)
 }
 
 @(test)

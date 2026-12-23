@@ -559,3 +559,33 @@ lane_plain_range :: proc(t: ^testing.T) {
 exact_copy :: proc(pkt: []u8) -> []u8 {
 	return slice.clone(pkt, runtime.heap_allocator())
 }
+
+// session_hash holds the codec's hash, every kind's max_n in its place, and the tick rate: each of
+// these differs from all the others, though 300, 260 and 512 make the same id map.
+@(test)
+test_session_hash :: proc(t: ^testing.T) {
+	Session :: struct {
+		build:     u64,
+		max_n:     [2]int,
+		tick_rate: int,
+	}
+	cases := [?]Session{
+		{1, {300, 64}, 60},
+		{2, {300, 64}, 60},
+		{1, {260, 64}, 60},
+		{1, {512, 64}, 60},
+		{1, {513, 64}, 60},
+		{1, {300, 65}, 60},
+		{1, {64, 300}, 60},
+		{1, {300, 64}, 30},
+		{1, {300, 60}, 64},
+	}
+	hashes: [len(cases)]u64
+	for &c, i in cases {
+		cd := Codec{build_hash = c.build}
+		hashes[i] = session_hash(&cd, c.max_n[:], c.tick_rate)
+		testing.expect_value(t, session_hash(&cd, c.max_n[:], c.tick_rate), hashes[i])
+		testing.expect(t, hashes[i] != c.build)
+		for h, j in hashes[:i] { testing.expectf(t, h != hashes[i], "%v and %v have one hash", cases[j], c) }
+	}
+}

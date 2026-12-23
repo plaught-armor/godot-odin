@@ -8,6 +8,7 @@ import "core:encoding/endian"
 import "core:encoding/hex"
 import "core:mem"
 import "core:testing"
+import "core:time"
 import "../transport"
 
 @(private = "file")
@@ -450,5 +451,88 @@ test_crypto_short_vectors :: proc(t: ^testing.T) {
 		session_seal(&s, 1, aad[:], transmute([]u8)msg, out[:10], out[10:])
 		got := string(hex.encode(out[:], context.temp_allocator))
 		testing.expectf(t, got == want[cipher], "%v: %s", cipher, got)
+	}
+}
+
+// random_bytes keys the cookies, the address hashes and the connection ids: it fills all of dst,
+// and no two draws are alike.
+@(test)
+test_crypto_random_bytes :: proc(t: ^testing.T) {
+	a, b: [64]u8
+	random_bytes(a[:])
+	random_bytes(b[:])
+	testing.expect(t, a != b)
+	for half in 0 ..< 2 {
+		testing.expect(t, mem.check_zero(a[half * 32:][:32]) == false)
+		testing.expect(t, mem.check_zero(b[half * 32:][:32]) == false)
+	}
+}
+
+// Forged welcomes before the real one: each is refused, and the real one still completes.
+@(test)
+test_crypto_forged_welcome :: proc(t: ^testing.T) {
+	kp, _ := keypair_generate()
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		hc, hs: Handshake
+		m1buf, m2buf, pbuf: [256]u8
+		cli, srv: Session
+		m1, ok1 := handshake_client_begin(&hc, cipher, kp.public, PROLOGUE[:], nil, m1buf[:])
+		_, ok2 := handshake_server_read(&hs, cipher, &kp, PROLOGUE[:], m1, pbuf[:])
+		m2, ok3 := handshake_server_finish(&hs, {7, 8}, m2buf[:], &srv)
+		if !testing.expect(t, ok1 && ok2 && ok3) { return }
+		for at in ([?]int{0, 31, 32, len(m2) - 1}) { // in the server's key, then in the sealed payload
+			forged := m2buf
+			forged[at] ~= 0x10
+			_, ok := handshake_client_finish(&hc, forged[:len(m2)], pbuf[:], &cli)
+			testing.expectf(t, !ok && !cli.ready, "%v: a welcome with byte %d changed is taken", cipher, at)
+		}
+		p, ok4 := handshake_client_finish(&hc, m2, pbuf[:], &cli)
+		testing.expectf(t, ok4 && len(p) == 2 && p[1] == 8, "%v: the real welcome is refused after the forged ones", cipher)
+		pkt, out: [64]u8
+		n := seal_one(&cli, 1, "hi", pkt[:]) if ok4 else 0
+		testing.expect(t, ok4 && open_one(&srv, pkt[:n], out[:]))
+		session_destroy(&cli)
+		session_destroy(&srv)
+		handshake_reset(&hc)
+	}
+}
+
+// A jump of 2^40 packets clears the window at once: marking walks the words of the window at most,
+// never the gap (2^34 words here, which would hold the server for many seconds).
+@(test)
+test_crypto_replay_far_jump :: proc(t: ^testing.T) {
+	r: Replay
+	replay_init(&r)
+	for seq in u64(1) ..= 100 { replay_mark(&r, seq) }
+	FAR :: u64(1) << 40
+	start := time.tick_now()
+	replay_mark(&r, FAR)
+	testing.expectf(t, time.tick_since(start) < time.Second, "marking took %v", time.tick_since(start))
+	testing.expect(t, !replay_check(&r, FAR) && !replay_check(&r, 100) && !replay_check(&r, FAR - REPLAY_BITS))
+	for back in u64(1) ..< REPLAY_BITS { testing.expectf(t, replay_check(&r, FAR - back), "%d back is refused", back) }
+	testing.expect(t, replay_check(&r, FAR + 1))
+}
+
+// A destroyed session and a dropped receive key hold no key bytes.
+@(test)
+test_crypto_wipes :: proc(t: ^testing.T) {
+	kp, _ := keypair_generate()
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		for tag in ([?]int{TAG_BYTES, SHORT_TAG_BYTES}) {
+			cli, srv: Session
+			if !pair(t, &kp, kp.public, &cli, &srv, cipher) { return }
+			session_set_tag(&srv, cipher, tag)
+			session_rekey_rx_begin(&srv)
+			wiped :: proc(v: ^$T) -> bool { return mem.check_zero(mem.ptr_to_bytes(v)) }
+			if tag == SHORT_TAG_BYTES { testing.expect(t, !wiped(&srv.rk.key)) }
+			session_rekey_rx_drop(&srv)
+			testing.expectf(t, wiped(&srv.next.key) && wiped(&srv.next.h) && wiped(&srv.next.ecb), "%v tag %d: the dropped next key is still there", cipher, tag)
+			key := srv.rk
+			rx_key_reset(&key)
+			testing.expectf(t, wiped(&key.key) && wiped(&key.h) && wiped(&key.ctr) && wiped(&key.ecb), "%v tag %d: rx_key_reset leaves key bytes", cipher, tag)
+			session_destroy(&srv)
+			testing.expectf(t, wiped(&srv), "%v tag %d: session_destroy leaves bytes", cipher, tag)
+			session_destroy(&cli)
+		}
 	}
 }

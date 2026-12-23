@@ -9,7 +9,7 @@ import "../transport"
 
 // The schema and the seed together: endpoint.Config.build_hash, so a peer built from other
 // structs, tags or seed is refused at hello.
-EDGE_BUILD_HASH :: u64(0xbbea0b2a079944b3)
+EDGE_BUILD_HASH :: u64(0x126f9bdfdbf216e3)
 
 #assert(intrinsics.type_struct_field_count(Edge_Row) == 16, "Edge_Row changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Row, "rot") == 0, "Edge_Row changed: rerun tools/codecgen")
@@ -135,6 +135,18 @@ EDGE_BUILD_HASH :: u64(0xbbea0b2a079944b3)
 #assert(type_of(Edge_Heat{}.one) == f32, "Edge_Heat changed: rerun tools/codecgen")
 #assert(intrinsics.type_field_index_of(Edge_Heat, "rest") == 3, "Edge_Heat changed: rerun tools/codecgen")
 #assert(type_of(Edge_Heat{}.rest) == []Edge_Meters, "Edge_Heat changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Edge_Reach) == 3, "Edge_Reach changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Reach, "at") == 0, "Edge_Reach changed: rerun tools/codecgen")
+#assert(type_of(Edge_Reach{}.at) == Edge_Meters, "Edge_Reach changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Reach, "way") == 1, "Edge_Reach changed: rerun tools/codecgen")
+#assert(type_of(Edge_Reach{}.way) == [3]Edge_Meters, "Edge_Reach changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Reach, "n") == 2, "Edge_Reach changed: rerun tools/codecgen")
+#assert(type_of(Edge_Reach{}.n) == u32, "Edge_Reach changed: rerun tools/codecgen")
+#assert(intrinsics.type_struct_field_count(Edge_Trail) == 2, "Edge_Trail changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Trail, "reach") == 0, "Edge_Trail changed: rerun tools/codecgen")
+#assert(type_of(Edge_Trail{}.reach) == Edge_Reach, "Edge_Trail changed: rerun tools/codecgen")
+#assert(intrinsics.type_field_index_of(Edge_Trail, "marks") == 1, "Edge_Trail changed: rerun tools/codecgen")
+#assert(type_of(Edge_Trail{}.marks) == []Edge_Byte, "Edge_Trail changed: rerun tools/codecgen")
 
 @(private = "file")
 edge_edge_row_names := [?]string{"Edge_Row.rot", "Edge_Row.turn", "Edge_Row.part", "Edge_Row.low", "Edge_Row.dip", "Edge_Row.b", "Edge_Row.sb", "Edge_Row.h", "Edge_Row.sh", "Edge_Row.w", "Edge_Row.sw", "Edge_Row.d", "Edge_Row.sd", "Edge_Row.e", "Edge_Row.se", "Edge_Row.raw"}
@@ -659,15 +671,16 @@ edge_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l:
 
 // Every --message type. Decode fills a []Edge_Msg in arrival order; strings and slices in it point
 // into the caller's codec.Msg_Arena and live until it is reset.
-Edge_Msg :: union #no_nil {Edge_Note, Edge_Pair, Edge_Far, Edge_Heat}
+Edge_Msg :: union #no_nil {Edge_Note, Edge_Pair, Edge_Far, Edge_Heat, Edge_Reach, Edge_Trail}
 
-EDGE_MSG_ID_BITS :: 2
+EDGE_MSG_ID_BITS :: 3
 #assert(MSG_MAX_BYTES == 65536, "codec.MSG_MAX_BYTES changed: rebuild tools/codecgen")
 EDGE_MSG_ARENA_Edge_Heat :: (4 * size_of(Edge_Pair) + align_of(Edge_Pair) - 1) + (3 * size_of(Edge_Meters) + align_of(Edge_Meters) - 1)
+EDGE_MSG_ARENA_Edge_Trail :: (3)
 // The most arena bytes one message takes.
-EDGE_MSG_MAX_ARENA :: EDGE_MSG_ARENA_Edge_Heat
+EDGE_MSG_MAX_ARENA :: max(EDGE_MSG_ARENA_Edge_Heat, EDGE_MSG_ARENA_Edge_Trail)
 // The arena one decoded batch can need: a batch of MSG_BATCH_BYTES, or one message alone.
-EDGE_MSG_ARENA :: max(EDGE_MSG_MAX_ARENA, (MSG_BATCH_BYTES * 8 / 72) * size_of(Edge_Pair) + (MSG_BATCH_BYTES * 8 / 3) * (align_of(Edge_Pair) - 1) + (MSG_BATCH_BYTES * 8 / 32) * size_of(Edge_Meters) + (MSG_BATCH_BYTES * 8 / 2) * (align_of(Edge_Meters) - 1))
+EDGE_MSG_ARENA :: max(EDGE_MSG_MAX_ARENA, (MSG_BATCH_BYTES * 8 / 72) * size_of(Edge_Pair) + (MSG_BATCH_BYTES * 8 / 3) * (align_of(Edge_Pair) - 1) + (MSG_BATCH_BYTES * 8 / 32) * size_of(Edge_Meters) + (MSG_BATCH_BYTES * 8 / 2) * (align_of(Edge_Meters) - 1) + MSG_BATCH_BYTES)
 
 @(private = "file")
 edge_mput_Edge_Note :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Edge_Note) -> bool {
@@ -867,26 +880,92 @@ edge_mget_Edge_Heat :: #force_inline proc(r: ^bits.Reader, m: ^Edge_Heat, a: ^Ms
 }
 
 @(private = "file")
+edge_mput_Edge_Reach :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Edge_Reach) -> bool {
+	{
+		k0, b0 := mq_f32(f32(m.at), 0.0, 2.0, 201, 0, false)
+		k1, b1 := mq_f32(f32(m.way[0]), -1.0, 4.0, 9, 0, false)
+		k2, b2 := mq_f32(f32(m.way[1]), -1.0, 4.0, 9, 0, false)
+		k3, b3 := mq_f32(f32(m.way[2]), -1.0, 4.0, 9, 0, false)
+		k4 := mq_bits(u32(u32(m.n)), 0xffffffff, 0)
+		if !(b0 | b1 | b2 | b3) {
+			bits.put_wide(w, k0 | k1 << 8 | k2 << 12 | k3 << 16 | k4 << 20, 52)
+			return true
+		}
+	}
+	if !mput_f32(w, o, ([^]f32)(&m.at), 1, 0.0, 0.5, 2.0, 201, 8, 0, false, 0.0, 27) { return false }
+	if !mput_f32(w, o, ([^]f32)(&m.way), 3, -1.0, 0.25, 4.0, 9, 4, 0, false, 0.0, 28) { return false }
+	mput_bits(w, u32(u32(m.n)), 0xffffffff, 32, 0, 29)
+	return true
+}
+
+@(private = "file")
+edge_mget_Edge_Reach :: #force_inline proc(r: ^bits.Reader, m: ^Edge_Reach, a: ^Msg_Arena) -> Fault {
+	if p := r.pos; (p + 52) >> 3 + 8 <= len(r.buf) {
+		w0 := mwin(r.buf, p)
+		k0, b0 := mfield(w0, 0, 8, 0, 201)
+		k1, b1 := mfield(w0, 8, 4, 0, 9)
+		k2, b2 := mfield(w0, 12, 4, 0, 9)
+		k3, b3 := mfield(w0, 16, 4, 0, 9)
+		k4, _ := mfield(w0, 20, 32, 0, 4294967296)
+		if !(b0 | b1 | b2 | b3) {
+			m.at = auto_cast dequant_f32(k0, 0.0, 0.5)
+			m.way[0] = auto_cast dequant_f32(k1, -1.0, 0.25)
+			m.way[1] = auto_cast dequant_f32(k2, -1.0, 0.25)
+			m.way[2] = auto_cast dequant_f32(k3, -1.0, 0.25)
+			(^u32)(&m.n)^ = u32(k4)
+			r.pos = p + 52
+			return .None
+		}
+	}
+	if !mget_f32(r, ([^]f32)(&m.at), 1, 0.0, 0.5, 201, 8, 0, 0.0) { return .Range }
+	if !mget_f32(r, ([^]f32)(&m.way), 3, -1.0, 0.25, 9, 4, 0, 0.0) { return .Range }
+	(^u32)(&m.n)^ = u32(mget_bits(r, 32, 0))
+	return .None
+}
+
+@(private = "file")
+edge_mput_Edge_Trail :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Edge_Trail) -> bool {
+	if !edge_mput_Edge_Reach(w, o, &m.reach) { return false }
+	if !mput_bytes(w, o, (^[]u8)(&m.marks)^, 3, 2, 30) { return false }
+	return true
+}
+
+@(private = "file")
+edge_mget_Edge_Trail :: #force_inline proc(r: ^bits.Reader, m: ^Edge_Trail, a: ^Msg_Arena) -> Fault {
+	if f67 := edge_mget_Edge_Reach(r, &m.reach, a); f67 != .None { return f67 }
+	if f68 := mget_bytes(r, a, (^[]u8)(&m.marks), 3, 2); f68 != .None { return f68 }
+	return .None
+}
+
+@(private = "file")
 edge_msg_put_any :: proc(o: ^Msg_Out, msg: rawptr) -> bool {
 	w: bits.Writer
 	staged, ok: bool
 	switch &v in (^Edge_Msg)(msg)^ {
 	case Edge_Note:
-		w, staged = msg_begin(o, 215)
-		mput_tag(&w, 0, 2)
+		w, staged = msg_begin(o, 216)
+		mput_tag(&w, 0, 3)
 		ok = edge_mput_Edge_Note(&w, o, &v)
 	case Edge_Pair:
-		w, staged = msg_begin(o, 75)
-		mput_tag(&w, 1, 2)
+		w, staged = msg_begin(o, 76)
+		mput_tag(&w, 1, 3)
 		ok = edge_mput_Edge_Pair(&w, o, &v)
 	case Edge_Far:
-		w, staged = msg_begin(o, 43)
-		mput_tag(&w, 2, 2)
+		w, staged = msg_begin(o, 44)
+		mput_tag(&w, 2, 3)
 		ok = edge_mput_Edge_Far(&w, o, &v)
 	case Edge_Heat:
-		w, staged = msg_begin(o, 496)
-		mput_tag(&w, 3, 2)
+		w, staged = msg_begin(o, 497)
+		mput_tag(&w, 3, 3)
 		ok = edge_mput_Edge_Heat(&w, o, &v)
+	case Edge_Reach:
+		w, staged = msg_begin(o, 56)
+		mput_tag(&w, 4, 3)
+		ok = edge_mput_Edge_Reach(&w, o, &v)
+	case Edge_Trail:
+		w, staged = msg_begin(o, 82)
+		mput_tag(&w, 5, 3)
+		ok = edge_mput_Edge_Trail(&w, o, &v)
 	}
 	return msg_end(o, w, staged, ok)
 }
@@ -896,7 +975,7 @@ edge_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault 
 	r := rp^
 	f := Fault.Id
 	o := (^Edge_Msg)(out)
-	switch mget_tag(&r, 2) {
+	switch mget_tag(&r, 3) {
 	case 0:
 		o^ = Edge_Note{}
 		f = edge_mget_Edge_Note(&r, &o^.(Edge_Note), a)
@@ -909,6 +988,12 @@ edge_msg_get_any :: proc(rp: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault 
 	case 3:
 		o^ = Edge_Heat{}
 		f = edge_mget_Edge_Heat(&r, &o^.(Edge_Heat), a)
+	case 4:
+		o^ = Edge_Reach{}
+		f = edge_mget_Edge_Reach(&r, &o^.(Edge_Reach), a)
+	case 5:
+		o^ = Edge_Trail{}
+		f = edge_mget_Edge_Trail(&r, &o^.(Edge_Trail), a)
 	}
 	rp^ = r
 	return f
@@ -943,6 +1028,10 @@ edge_msg_leaves := [?]string{
 	"Edge_Heat.one",
 	"Edge_Heat.rest",
 	"Edge_Heat.rest[]",
+	"Edge_Reach.at",
+	"Edge_Reach.way",
+	"Edge_Reach.n",
+	"Edge_Trail.marks",
 }
 
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
@@ -1205,9 +1294,29 @@ edge_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Edge_Heat.rest's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
+	if string(reflect.struct_field_by_name(Edge_Reach, "at").tag) != `wire:"min=0,max=100,q=0.5"` {
+		if log != nil { log(.Error, "wire: Edge_Reach.at's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Reach, "way").tag) != `wire:"min=-1,max=1,q=0.25"` {
+		if log != nil { log(.Error, "wire: Edge_Reach.way's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Reach, "n").tag) != `` {
+		if log != nil { log(.Error, "wire: Edge_Reach.n's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Trail, "reach").tag) != `` {
+		if log != nil { log(.Error, "wire: Edge_Trail.reach's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
+	if string(reflect.struct_field_by_name(Edge_Trail, "marks").tag) != `wire:"max=3"` {
+		if log != nil { log(.Error, "wire: Edge_Trail.marks's tag changed since tools/codecgen ran: rerun it") }
+		return {}, false
+	}
 	c = Codec{kinds = edge_kinds[:], wire_order = edge_wire_order[:], build_hash = EDGE_BUILD_HASH, gen_version = 5}
 	c.input = {name = "input", fields = 16, row = 35, lanes = {3, 7, 9}, coded = 15, full_bits = 212, field_names = edge_input_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 	capture = edge_input_capture, diff = edge_input_diff, put = edge_input_put, get = edge_input_get, apply = edge_input_apply}
-	c.msgs = Msg_Table{count = 4, id_bits = 2, put = edge_msg_put_any, get = edge_msg_get_any, leaf_names = edge_msg_leaves[:], stride = size_of(Edge_Msg), arena = EDGE_MSG_ARENA}
+	c.msgs = Msg_Table{count = 6, id_bits = 3, put = edge_msg_put_any, get = edge_msg_get_any, leaf_names = edge_msg_leaves[:], stride = size_of(Edge_Msg), arena = EDGE_MSG_ARENA}
 	return c, true
 }

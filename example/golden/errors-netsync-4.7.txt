@@ -1,3 +1,7 @@
-      2 ERROR engine_log (godot/Netsync/Netsync.odin)
+      3 ERROR client_event (godot/Netsync/Netsync.odin)
+      3 ERROR engine_log (godot/Netsync/Netsync.odin)
+      1 ERROR interest_open (godot/Netsync/Netsync.odin)
+      1 ERROR markable (godot/Netsync/Netsync.odin)
+      1 ERROR server_event (godot/Netsync/Netsync.odin)
       5 WARNING cut_silent (godot/Netsync/Netsync.odin)
       1 WARNING msg_conn_send (godot/Netsync/Netsync.odin)

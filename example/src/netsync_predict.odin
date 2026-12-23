@@ -226,7 +226,7 @@ pred_sim_open :: proc(s: ^Pred_Sim, seed: u64, latency_ns: i64 = 0, jitter_ns: i
 	ok or_return
 	cfg := endpoint.Config {
 		security   = .Encrypted,
-		build_hash = s.codec.build_hash,
+		build_hash = Netsync.build_hash(&s.codec, max_n[:]),
 		channels   = Netsync.CHANNELS[:],
 		max_conns  = 1,
 		user       = s,

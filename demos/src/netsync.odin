@@ -196,7 +196,7 @@ netsync_setup :: proc(self: ^NetsyncOdin, count: i64, seed: i64, ring: bool, enc
 	}
 	cfg := endpoint.Config {
 		security   = .Encrypted if encrypted else .Plaintext,
-		build_hash = self.codec.build_hash,
+		build_hash = Netsync.build_hash(&self.codec, self.max_n[:]),
 		channels   = Netsync.CHANNELS[:],
 		max_conns  = 1,
 		user       = self,

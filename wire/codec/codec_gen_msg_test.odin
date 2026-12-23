@@ -211,7 +211,7 @@ msg_mput_Test_Bulk :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^Test_
 	mput_bits(w, u32(transmute(u32)m.heat), 0xffffffff, 32, 4129737632, 20)
 	mput_bits(w, u32(transmute(u8)m.alive), 0x1, 1, 1, 19)
 	if !mput_f32(w, o, ([^]f32)(&m.pos), 3, -100.0, 0.01, 100.0, 20001, 15, 6922, false, 50.0, 9) { return false }
-	if !mput_bytes(w, o, m.blob, 3000, 12, 8) { return false }
+	if !mput_bytes(w, o, (^[]u8)(&m.blob)^, 3000, 12, 8) { return false }
 	if !mput_f32(w, o, ([^]f32)(&m.yaw), 1, 0.0, 0.0016, 625.0, 3927, 12, 2178, true, 0.0, 22) { return false }
 	if !mput_len(w, o, len(m.shapes), 8, 4, 16) { return false }
 	for &e39 in m.shapes {
@@ -281,7 +281,7 @@ msg_mget_Test_Bulk :: #force_inline proc(r: ^bits.Reader, m: ^Test_Bulk, a: ^Msg
 	if !is_finite(f32(m.heat)) { return .Range }
 	(^u8)(&m.alive)^ = u8(mget_bits(r, 1, 1))
 	if !mget_f32(r, ([^]f32)(&m.pos), 3, -100.0, 0.01, 20001, 15, 6922, 50.0) { return .Range }
-	if f62 := mget_bytes(r, a, &m.blob, 3000, 12); f62 != .None { return f62 }
+	if f62 := mget_bytes(r, a, (^[]u8)(&m.blob), 3000, 12); f62 != .None { return f62 }
 	if !mget_f32(r, ([^]f32)(&m.yaw), 1, 0.0, 0.0016, 3927, 12, 2178, 0.0) { return .Range }
 	if f64 := mget_slice(r, a, &m.shapes, 8, 4, 11); f64 != .None { return f64 }
 	for &e64 in m.shapes {
